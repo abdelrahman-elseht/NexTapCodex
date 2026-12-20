@@ -152,11 +152,11 @@ router.post(owner + "/brand", async (context) => {
   await requireAiTier(context);
   const body = await input(context, z.object({ images: z.array(image).max(6).default([]), texts: z.array(z.string().max(2000)).max(3).default([]),
     links: z.array(z.string().max(300)).max(10).default([]), batch: z.boolean().default(true),
-    logoColors: z.array(z.string().regex(/^#[0-9a-f]{6}$/i)).max(6).default([]), logo: image.optional() }).strict());
+    logoColors: z.array(z.string().regex(/^#[0-9a-f]{6}$/i)).max(6).default([]), logo: image.optional(), arabicFirst: z.boolean().default(false) }).strict());
   const page = await brandPage(context);
   const palettes = await brandPalettes(context.env.DB);
   try {
-    return context.json(await suggestBrand(modelsOf(context), { businessName: page.name, pageLanguage: pageLanguageOf(page.content), batch: body.batch, links: body.links,
+    return context.json(await suggestBrand(modelsOf(context), { businessName: page.name, pageLanguage: pageLanguageOf(page.content), arabicFirst: body.arabicFirst, batch: body.batch, links: body.links,
       preset: getBusinessTypePreset(page.presetId), cartEntitled: getEntitlements(page.planTier).cart, texts: body.texts, palettes, logoColors: body.logoColors, ...(body.logo && !body.logoColors.length ? { logo: { mimeType: body.logo.mimeType, bytes: bytesOf(body.logo.dataBase64, body.logo.mimeType) } } : {}), images: body.images.map((entry) => ({ mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) })) }));
   } catch (error) {
     if (error instanceof ModelUnavailableError) return aiUnavailable(context, "/brand", error);

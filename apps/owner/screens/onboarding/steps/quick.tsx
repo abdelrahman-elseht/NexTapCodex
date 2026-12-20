@@ -8,31 +8,39 @@ import { Input } from "@/apps/shared/components/ui/input";
 import type { OnboardingCopy } from "../copy";
 import { FieldRow } from "../field-row";
 import { statusOf } from "../fields";
-import { isVodafoneNumber, type QuickExtras } from "../quick-actions";
+import { isInstapayAddress, isVodafoneNumber, type QuickExtras } from "../quick-actions";
 import type { FieldStatuses, TextFieldKey } from "../types";
 import { wifiProblem, type WifiForm } from "../wifi";
 
 type ListKey = "instapay" | "links";
 const EMPTY_LOOK = "border-2 border-dashed border-yellow-600 bg-yellow-50";
 
-function Rows({ label, values, always, inputMode, placeholder, remove, onChange }: {
+function Rows({ label, values, always, inputMode, placeholder, remove, onChange, invalid, invalidText }: {
   label: string; values: string[]; always: boolean; inputMode: "tel" | "url"; placeholder?: string; remove: string; onChange: (values: string[]) => void;
+  /** A row that has text this says is wrong shows `invalidText` under it (in red) instead of being quietly dropped. */
+  invalid?: (value: string) => boolean; invalidText?: string;
 }) {
   const shown = always && values.length === 0 ? [""] : values;
   const set = (index: number, value: string) => onChange(shown.map((item, position) => (position === index ? value : item)));
   return (
     <>
-      {shown.map((value, index) => (
-        <div key={index} className="flex gap-2" data-row>
-          <Input aria-label={label} dir="auto" inputMode={inputMode} value={value} placeholder={placeholder} autoComplete="off"
-            className={`h-12 min-w-0 flex-1 rounded-[10px] px-3 text-base ${value.trim() ? "border border-input bg-background" : EMPTY_LOOK}`} onChange={(event) => set(index, event.target.value)} />
-          {(!always || shown.length > 1 || value) && (
-            <button type="button" aria-label={remove} onClick={() => onChange(shown.filter((_, position) => position !== index))} className="flex size-12 shrink-0 items-center justify-center rounded-[10px] border text-muted-foreground">
-              <X aria-hidden="true" className="size-4" />
-            </button>
-          )}
-        </div>
-      ))}
+      {shown.map((value, index) => {
+        const bad = Boolean(invalid && value.trim() && invalid(value));
+        return (
+          <div key={index} className="grid gap-1" data-row>
+            <div className="flex gap-2">
+              <Input aria-label={label} dir="auto" inputMode={inputMode} value={value} placeholder={placeholder} autoComplete="off" aria-invalid={bad}
+                className={`h-12 min-w-0 flex-1 rounded-[10px] px-3 text-base ${bad ? "border-2 border-red-600 bg-red-50" : value.trim() ? "border border-input bg-background" : EMPTY_LOOK}`} onChange={(event) => set(index, event.target.value)} />
+              {(!always || shown.length > 1 || value) && (
+                <button type="button" aria-label={remove} onClick={() => onChange(shown.filter((_, position) => position !== index))} className="flex size-12 shrink-0 items-center justify-center rounded-[10px] border text-muted-foreground">
+                  <X aria-hidden="true" className="size-4" />
+                </button>
+              )}
+            </div>
+            {bad && invalidText && <p role="status" className="text-xs text-red-800">{invalidText}</p>}
+          </div>
+        );
+      })}
     </>
   );
 }
@@ -81,12 +89,13 @@ export function QuickStep({ t, values, fields, aiFilled, extras, wifi, onWifi, o
     <FieldRow id={`ob-${key}`} label={label} value={values[key]} status={statusOf(fields, key)} tags={t.page.tags} fromPhotos={aiFilled.has(key)} index={aiFilled.has(key) ? index : undefined}
       confirmLabel={t.confirmField} {...(inputMode ? { inputMode } : {})} {...(key === "address" ? { placeholder: q.addressPlaceholder } : {})} onChange={(value) => onEdit(key, value)} onConfirm={() => onConfirm(key)} />
   );
-  const list = (key: ListKey, label: string, add: string, options: { always?: boolean; inputMode: "tel" | "url"; placeholder?: string }) => {
+  const list = (key: ListKey, label: string, add: string, options: { always?: boolean; inputMode: "tel" | "url"; placeholder?: string; invalid?: (value: string) => boolean; invalidText?: string }) => {
     const items = extras[key];
     const show = items.length > 0 || options.always;
     return (
       <div className="grid gap-2" data-list={key}>
         {show && <Rows label={label} values={items} always={Boolean(options.always)} inputMode={options.inputMode} {...(options.placeholder ? { placeholder: options.placeholder } : {})} remove={t.remove}
+          {...(options.invalid ? { invalid: options.invalid } : {})} {...(options.invalidText ? { invalidText: options.invalidText } : {})}
           onChange={(next) => onExtras({ ...extras, [key]: next })} />}
         {(!options.always || items.length > 0) && <AddButton label={add} onClick={() => onExtras({ ...extras, [key]: [...items, ""] })} />}
       </div>
@@ -106,7 +115,7 @@ export function QuickStep({ t, values, fields, aiFilled, extras, wifi, onWifi, o
       </section>
       <section className="grid gap-3" aria-label={q.sections.pay}>
         <h2 className="text-[15px] font-semibold">{q.sections.pay}</h2>
-        <div className="grid gap-1.5"><span className="text-sm font-semibold">{q.fields.instapay}</span>{list("instapay", q.fields.instapay, q.more.instapay, { always: true, inputMode: "url", placeholder: q.linkPlaceholder })}</div>
+        <div className="grid gap-1.5"><span className="text-sm font-semibold">{q.fields.instapay}</span>{list("instapay", q.fields.instapay, q.more.instapay, { always: true, inputMode: "url", placeholder: q.linkPlaceholder, invalid: (value) => !isInstapayAddress(value), invalidText: q.instapayBad })}</div>
         <div className="grid gap-1.5">
           <label htmlFor="ob-vodafone" className="text-sm font-semibold">{q.fields.vodafone}</label>
           <Input id="ob-vodafone" dir="auto" inputMode="tel" value={extras.vodafone} aria-invalid={vodafoneBad} onChange={(event) => onExtras({ ...extras, vodafone: event.target.value })}

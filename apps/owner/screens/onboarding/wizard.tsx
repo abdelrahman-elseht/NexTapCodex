@@ -2,7 +2,7 @@
 // does (saving a step's own work before moving on). The steps are welcome (name and uploads), page, quick actions, services, a home page
 // preview, menu, photos, a catalog preview, options, offers, cart (with ordering), a final preview, publish and done. Excludes loading
 // (onboarding-screen.tsx), the state (use-onboarding.ts) and each step's layout (steps/*.tsx).
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { imageUrl, type EditorContext } from "@/apps/owner/screens/live-editor/editors/photo-picker";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
@@ -13,6 +13,7 @@ import { ConfirmSheet } from "./confirm-sheet";
 import { copyFor } from "./copy";
 import { contactMinimumMet, missingWithoutReds, PAGE_FIELDS, QUICK_FIELDS, readField, statusOf } from "./fields";
 import { footerModel, WizardFooter } from "./footer";
+import { resumePhotosOf } from "./resume";
 import { readExtras, writeExtras, type QuickExtras } from "./quick-actions";
 import { publishSheet, templateSheet } from "./sheets";
 import { CartStep } from "./steps/cart";
@@ -59,11 +60,16 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
   const exit = () => navigate(pathFor(businessId, pageId, "overview"));
 
   const intake = usePhotoIntake({
-    businessId, pageId, businessAlt: model.businessName, ai: aiAvailable,
+    businessId, pageId, businessAlt: model.businessName, ai: aiAvailable, restored: ob.progress?.resume.photos,
+    // a fresh page is written Arabic first with English second (fields.ts withBilingualPage), so the brand route writes the About that way
+    arabicFirst: !model.businessName.trim() || model.language === "ar",
     onLogo: (logo) => ob.update((current) => ({ ...current, logo })),
     onCover: (cover) => ob.update((current) => ({ ...current, cover })),
     onResult: ob.applyIntake, onMenu: ob.setMenuReading,
   });
+  // The tiles' photo names and statuses go to the progress save, so a reload brings them back (resume.ts).
+  const { setPhotos } = ob;
+  useEffect(() => { setPhotos(resumePhotosOf({ logo: intake.logo, cover: intake.cover, social: intake.social, menu: intake.menu })); }, [setPhotos, intake.logo, intake.cover, intake.social, intake.menu]);
   const preview = usePreviewNonce(step === "page" || step in CHECKPOINTS, model, ob.flush);
   const services = useServicesStep({ businessId, pageId, model, suggestion: ob.suggestion, update: ob.update });
   const options = useOptionsStep({ ctx, active: step === "options", language });

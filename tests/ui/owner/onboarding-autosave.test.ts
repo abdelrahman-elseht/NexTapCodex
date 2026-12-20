@@ -9,7 +9,7 @@ import type { ProgressSnapshot } from "@/apps/owner/screens/onboarding/api";
 import { createProgressSaver, progressPatch, snapshotOf } from "@/apps/owner/screens/onboarding/progress-save";
 import { emptyStatuses, normalizeProgress, type Progress } from "@/apps/owner/screens/onboarding/types";
 
-const snapshot = (change: Partial<ProgressSnapshot> = {}): ProgressSnapshot => ({ step: "page", fields: emptyStatuses(), skipped: [], ...change });
+const snapshot = (change: Partial<ProgressSnapshot> = {}): ProgressSnapshot => ({ step: "page", fields: emptyStatuses(), skipped: [], resume: {}, ...change });
 const withFields = (fields: Partial<ProgressSnapshot["fields"]>) => snapshot({ fields: { ...emptyStatuses(), ...fields } });
 type Call = { method: string; url: string; body: unknown; keepalive: boolean };
 
@@ -53,7 +53,7 @@ describe("auto-save", () => {
 
   it("sends nothing for an unchanged value: the same content in another key order, an edit undone before the wait ends, or a value already saved", async () => {
     const progressSaver = saver();
-    progressSaver.change({ skipped: [], fields: emptyStatuses(), step: "page" });
+    progressSaver.change({ skipped: [], fields: emptyStatuses(), step: "page", resume: {} });
     progressSaver.change(withFields({ phone: "ok" }));
     await vi.advanceTimersByTimeAsync(1000);
     progressSaver.change(snapshot());
@@ -176,7 +176,7 @@ describe("wizard wiring", () => {
   it("saves the draft 2 s after the last change, flushes both saves on a step change, and on a hidden tab, pagehide and leaving with keepalive", () => {
     expect(onboarding).toContain("useProfileDraft({ businessId, pageId, locale, autosaveMs: AUTOSAVE_DELAY_MS })");
     expect(onboarding).toMatch(/if \(shownStep\.current === step\) return;[\s\S]*progressSaver\.flush\(\);[\s\S]*flushDraft\.current\(\)/);
-    expect(onboarding).toMatch(/bindFlushOnLeave\(\{ document, window \}, \(\) => \{ void progressSaver\.flush\(true\); void flushDraft\.current\(\{ keepalive: true \}\); \}\)/);
+    expect(onboarding).toMatch(/bindFlushOnLeave\(\{ document, window \}, \(\) => \{ void progressSaver\.flush\(true\); void nameSaver\.flush\(true\); void flushDraft\.current\(\{ keepalive: true \}\); \}\)/);
     expect(onboarding).not.toContain("setTimeout(() => { void putProgress");
   });
 

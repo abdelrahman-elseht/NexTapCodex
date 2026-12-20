@@ -31,6 +31,12 @@ export type FieldStatuses = Record<FieldKey, FieldStatus>;
 /** The text fields the owner types in (the number box covers both phone and whatsapp). */
 export type TextFieldKey = "nameAr" | "nameEn" | "area" | "hours" | "phone" | "whatsapp" | "address";
 
+/** One upload tile's photo as kept across a reload: its name and status only (the photo stays on the owner's phone). */
+export type ResumePhoto = { name: string; state: "used" | "unusable" | "ready" | "failed"; reason?: "unreadable" | "unrelated" | "nothing" | "logoPicked" | "coverPicked"; rows?: number };
+export type ResumePhotos = { logo?: ResumePhoto; cover?: ResumePhoto; social?: ResumePhoto[]; menu?: ResumePhoto[] };
+/** What the wizard keeps of its view across a reload (the Worker's `resume`, migration 0054): the style being looked at, the fields found in photos, the hours text the AI read that is not a week, and the photos' names and statuses. */
+export type Resume = { template?: string; found?: TextFieldKey[]; hoursHint?: string; photos?: ResumePhotos };
+
 export type Progress = {
   step: Step;
   fields: FieldStatuses;
@@ -39,6 +45,7 @@ export type Progress = {
   completedAt: string | null;
   published: boolean;
   templateChosen: boolean;
+  resume: Resume;
 };
 
 /** One field of POST .../onboarding/profile: where it came from is the screenshot's index. */
@@ -87,7 +94,14 @@ export function normalizeProgress(raw: Partial<Progress> | null | undefined): Pr
     completedAt: raw?.completedAt ?? null,
     published: raw?.published === true,
     templateChosen: raw?.templateChosen === true,
+    resume: raw?.resume && typeof raw.resume === "object" ? raw.resume : {},
   };
+}
+
+/** The step the wizard opens at: where the owner stopped, except that a page that is live opens at `done` (the live page's link and share) instead of asking to publish again, and a finished page that was left unpublished opens at publish. */
+export function openingStep(saved: Pick<Progress, "step" | "published">): Step {
+  if (saved.step === "done") return saved.published ? "done" : "publish";
+  return saved.published && saved.step === "publish" ? "done" : saved.step;
 }
 
 /** The skipped list after the owner skips `step` (kept once, in the order skipped). */

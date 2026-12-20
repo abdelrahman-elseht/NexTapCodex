@@ -1,5 +1,5 @@
 // Owns the welcome step: a warm greeting and the owner's name, and below it on the same screen the uploads: logo, cover, social media
-// screenshots and menu photos, each with thumbnails and every photo's status as the AI reads it (reading, used, not usable and why).
+// screenshots and menu photos, each with thumbnails and every photo's status as the AI reads it (reading, used, not usable and why); after a reload the rows come back with their name and status but no thumbnail.
 // Below tier 3 only the logo and cover tiles show (they save; nothing is read). Excludes the reading itself (use-photo-intake.ts).
 import { useRef } from "react";
 import { Loader2, X } from "lucide-react";
@@ -15,7 +15,7 @@ function Thumb({ item, t, onRemove }: { item: PhotoItem; t: OnboardingCopy; onRe
   const why = item.reason ? ` — ${t.uploads.why[item.reason]}` : item.rows ? ` — ${t.uploads.rows(item.rows)}` : "";
   return (
     <li className="flex items-center gap-3" data-photo-state={state}>
-      <img src={item.url} alt="" className="h-[42px] w-[34px] shrink-0 rounded-md bg-muted object-cover" />
+      {item.url ? <img src={item.url} alt="" className="h-[42px] w-[34px] shrink-0 rounded-md bg-muted object-cover" /> : <span aria-hidden="true" className="h-[42px] w-[34px] shrink-0 rounded-md bg-muted" />}
       <span className="grid min-w-0 flex-1 gap-0.5">
         <span className="truncate text-sm">{item.name}</span>
         <span className={`flex items-center gap-1 text-xs font-semibold ${tone}`}>

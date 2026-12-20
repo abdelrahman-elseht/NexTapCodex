@@ -133,7 +133,7 @@ describe("AI onboarding routes", () => {
         return [answer("guard", ["clean", 0.98])];
       } },
       vision: {
-        readProfileFields: async () => ({}),
+        readProfileFields: async () => ({}), suggestArabicName: async () => null,
         extractMenuRows: async (image) => { visionCalls.push(Buffer.from(image.bytes).toString());
           return [{ section: "Hot", nameEn: "Latte", nameAr: "لاتيه", priceMinor: 7500 }, { section: "Hot", nameEn: "Mocha", priceMinor: 8000 }]; },
         writeBrandCopy: async (input) => { copyCalls += 1; copyInputs.push(input); return copyReply(input); },
@@ -478,6 +478,14 @@ describe("AI onboarding routes", () => {
     const screenshot = await brand({ images: [imageOf("brandsocial1", "post.jpg")] });
     expect(screenshot).toMatchObject({ tone: null, languageStyle: null });
     expect(screenshot.unsure).toEqual(["tone", "language", "template", "cta"]);
+  });
+
+  it("writes the About Arabic first with English second for the wizard's Arabic-first page (arabicFirst), whatever language the screenshots are in", async () => {
+    const result = await brand({ images: [imageOf("brand1", "insta.png")], texts: ["brand bio"], arabicFirst: true });
+    expect(result.languageChoice).toEqual({ primary: "ar", second: "en", set: false });
+    expect(copyInputs.at(-1)).toMatchObject({ languages: ["ar", "en"], about: true });
+    expect((await brand({ images: [imageOf("brand1", "insta.png")], texts: ["brand bio"] })).languageChoice).toEqual({ primary: "en", second: null, set: false });
+    expect((await post("brand", { texts: ["brand bio"], arabicFirst: "yes" })).status).toBe(400);
   });
 
   it("treats Franco as Arabic and says so", async () => {

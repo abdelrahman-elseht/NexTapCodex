@@ -12,13 +12,17 @@ const contentOf = (input: DecisionInput) => input.image ? new TextDecoder().deco
 
 interface Script {
   guard?: Record<string, ClosedAnswer>; kind?: Record<string, ClosedAnswer>;
+  /** per content: d1's answer to "is this a real photograph?" for a cover candidate (default: a photograph at 0.9) */
+  cover?: Record<string, ClosedAnswer>;
   /** per content: the answers to the fit and read questions, by question id; anything not listed is "yes" at 0.97 */
   checks?: Record<string, Record<string, ClosedAnswer>>;
   read?: Record<string, RawProfileFields>;
   tooLarge?: string[];
+  /** What the writer suggests as the Arabic version of a Latin name (by name); unlisted names make it unavailable like the stand-in. */
+  arabic?: Record<string, string | null>;
 }
 function models(script: Script) {
-  const calls: Array<{ content: string; ids: string[] }> = []; const reads: string[] = [];
+  const calls: Array<{ content: string; ids: string[] }> = []; const reads: string[] = []; const arabicAsked: string[] = [];
   const decision: DecisionModel = { classify: async (input) => {
     const content = contentOf(input);
     if (script.tooLarge?.includes(content)) throw new ImageTooLargeError(20000, 10000);
@@ -26,14 +30,15 @@ function models(script: Script) {
     return input.questions.map((question) => {
       if (question.id === "guard") return script.guard?.[content] ?? answer("guard", ["clean", 0.98]);
       if (question.id === "kind") return script.kind?.[content] ?? answer("kind", ["social", 0.9]);
+      if (question.id === "cover") return script.cover?.[content] ?? answer("cover", ["photo", 0.9]);
       return script.checks?.[content]?.[question.id] ?? answer(question.id, ["yes", 0.97]);
     });
   } };
   const vision: VisionTextModel = { ...unconfiguredVisionModel, readProfileFields: async (source) => {
     const content = "image" in source ? new TextDecoder().decode(source.image.bytes) : source.text; reads.push(content);
     return script.read?.[content] ?? {};
-  } };
-  return { decision, vision, calls, reads };
+  }, suggestArabicName: async (name) => { arabicAsked.push(name); const written = script.arabic?.[name]; if (written === undefined) throw new ModelUnavailableError("text"); return written; } };
+  return { decision, vision, calls, reads, arabicAsked };
 }
 const run = (fake: ReturnType<typeof models>, images: string[], texts: string[] = []) =>
   prefillProfile(fake, { images: images.map(image), texts, batch: false });
@@ -90,6 +95,42 @@ describe("profile prefill", () => {
     const result = await run(fake, ["a", "b"]);
     if (result.refused) throw new Error("refused");
     expect(result.fields.nameEn).toEqual({ value: "Nile Cafe", status: "unsure", source: { imageIndex: 0 } });
+  });
+
+  it("writes the Arabic name from a Latin-only name as an unsure suggestion, and never when the screenshot printed an Arabic name or the writer has nothing", async () => {
+    const read = { insta: { nameEn: "Griffin" }, both: { nameEn: "Griffin", nameAr: "جريفين كافيه" } };
+    const written = await run(models({ read, arabic: { Griffin: "جريفين" } }), ["insta"]);
+    if (written.refused) throw new Error("refused");
+    expect(written.fields.nameAr).toEqual({ value: "جريفين", status: "unsure", source: { imageIndex: 0 } });
+    expect(written.fields.nameEn?.status).toBe("ok");
+    const printed = models({ read, arabic: { Griffin: "جريفين" } });
+    const kept = await run(printed, ["both"]);
+    if (kept.refused) throw new Error("refused");
+    expect(kept.fields.nameAr).toEqual({ value: "جريفين كافيه", status: "ok", source: { imageIndex: 0 } });
+    expect(printed.arabicAsked).toEqual([]);
+    // no usable Arabic, or the writer is unavailable: the field stays empty and the Latin text is never copied into it
+    for (const arabic of [{ Griffin: null }, {}]) {
+      const none = await run(models({ read, arabic }), ["insta"]);
+      if (none.refused) throw new Error("refused");
+      expect(none.fields.nameAr).toBeUndefined();
+    }
+  });
+
+  const coverOf = async (fake: ReturnType<typeof models>, ids: string[]) => {
+    const result = await run(fake, ids);
+    if (result.refused) throw new Error("refused");
+    return result.coverCandidate;
+  };
+
+  it("never takes a poster, text graphic or screenshot as the cover, even when d1 calls it a photo of the place: the next plain photograph wins, else there is no cover", async () => {
+    const kind = { poster: answer("kind", ["place", 0.9]), shop: answer("kind", ["place", 0.8]), dish: answer("kind", ["food", 0.9]) };
+    const cover = { poster: answer("cover", ["graphic", 0.9]), dish: answer("cover", ["screenshot", 0.8], ["photo", 0.1]) };
+    expect(await coverOf(models({ kind, cover }), ["poster", "shop"])).toEqual({ imageIndex: 1 });
+    expect(await coverOf(models({ kind, cover }), ["poster", "dish"])).toBeNull();
+    // d1 unsure whether it is a photograph: not a cover either
+    expect(await coverOf(models({ kind, cover: { shop: answer("cover", ["photo", 0.45], ["graphic", 0.4]) } }), ["shop"])).toBeNull();
+    // a place photograph still beats a food one
+    expect(await coverOf(models({ kind }), ["dish", "shop"])).toEqual({ imageIndex: 1 });
   });
 
   it("skips a photo that is too big or confidently unrelated, and does not read a food photo, which can still be the cover", async () => {

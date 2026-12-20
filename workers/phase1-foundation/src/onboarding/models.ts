@@ -50,6 +50,8 @@ export type RawProfileFields = Partial<Record<RawProfileFieldId, string>>;
 export interface VisionTextModel {
   /** The business's own name, area, phone, WhatsApp, address and hours exactly as printed in ONE image or ONE owner text (strict JSON, only what is shown; nothing is looked up or invented). */
   readProfileFields(source: { image: { bytes: ArrayBuffer; mimeType: string } } | { text: string }, options: { batch: boolean }): Promise<RawProfileFields>;
+  /** The Arabic version of a business name that was read in Latin letters: a transliteration for a brand or person's name, a translation for an ordinary word; null when the answer is not pure Arabic letters. Only ever a suggestion. */
+  suggestArabicName(nameEn: string, options: { batch: boolean }): Promise<string | null>;
   /** Rows of one menu page photo (only photos the decision model passed as readable with prices). Fixed JSON, no tools. */
   extractMenuRows(image: { bytes: ArrayBuffer; mimeType: string }, options: { batch: boolean }): Promise<RawMenuRow[]>;
   /** Up to 3 add-on groups (names only, no prices) for each section where add-ons are common (sandwiches: coleslaw, fries); a section with none common is left out. */
@@ -62,6 +64,7 @@ export interface VisionTextModel {
 
 export const unconfiguredVisionModel: VisionTextModel = {
   readProfileFields: async () => { throw new ModelUnavailableError("text"); },
+  suggestArabicName: async () => { throw new ModelUnavailableError("text"); },
   extractMenuRows: async () => { throw new ModelUnavailableError("text"); },
   suggestAddOns: async () => { throw new ModelUnavailableError("text"); },
   suggestDescriptions: async () => { throw new ModelUnavailableError("text"); },

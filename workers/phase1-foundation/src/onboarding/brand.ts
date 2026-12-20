@@ -62,6 +62,8 @@ export interface BrandInput {
   businessName: string;
   /** The page's own language now: the About and buttons are written in it when no language could be decided. */
   pageLanguage: PageLanguage;
+  /** The owner wizard's page is Arabic first and shows both languages (apps/owner/screens/onboarding/fields.ts `withBilingualPage`): the About and buttons are written in Arabic with English as the second language, whatever language the owner's screenshots are in. */
+  arabicFirst?: boolean;
   images: ReadonlyArray<{ bytes: ArrayBuffer; mimeType: string }>;
   texts: readonly string[];
   links: readonly string[];
@@ -245,8 +247,8 @@ export async function suggestBrand(models: { decision: DecisionModel; vision: Vi
   });
   const sure = detected.filter((service) => service.sure);
   const style = language.value;
-  const primary: PageLanguage = style === "english" ? "en" : style ? "ar" : input.pageLanguage;
-  const second: PageLanguage | null = style === "both" ? "en" : null;
+  const primary: PageLanguage = input.arabicFirst ? "ar" : style === "english" ? "en" : style ? "ar" : input.pageLanguage;
+  const second: PageLanguage | null = input.arabicFirst || style === "both" ? "en" : null;
   const toneValue = tone.value ?? tone.top[0] ?? "friendly";
   const tones = offeredTones(tone.value, tone.top);
   let copy: BrandCopy | null = null, wrote = false;

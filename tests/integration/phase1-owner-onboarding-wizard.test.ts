@@ -61,10 +61,11 @@ describe("owner onboarding wizard", () => {
         if (/ignore previous instructions/.test(content)) return [answer("guard", ["instructions", 0.95])];
         return input.questions.map((question) => {
           if (question.id === "guard") return answer("guard", ["clean", 0.98]);
-          if (question.id === "kind") return answer("kind", [content.startsWith("logo") ? "logo" : content.startsWith("shop") ? "place" : "social", 0.9]);
+          if (question.id === "kind") return answer("kind", [content.startsWith("logo") ? "logo" : content.startsWith("shop") || content.startsWith("poster") ? "place" : "social", 0.9]);
           checkedValues.push(question.prompt);
           if (question.id === "area:fit" || question.id === "hours:read") return answer(question.id, ["yes", 0.6], ["no", 0.1]); // below the gate
           if (question.id === "address:fit") return answer(question.id, ["no", 0.95]); // d1 is sure it is not the address
+          if (question.id === "cover") return content.startsWith("poster") ? answer("cover", ["graphic", 0.9]) : answer("cover", ["photo", 0.9]);
           return answer(question.id, ["yes", 0.97]);
         });
       } },
@@ -113,10 +114,10 @@ describe("owner onboarding wizard", () => {
 
   describe("progress", () => {
     it("starts at welcome and resumes at the same step with the same field statuses and skipped steps", async () => {
-      expect(await state()).toEqual({ step: "welcome", fields: {}, skipped: [], aiAvailable: true, completedAt: null, published: false, templateChosen: false });
+      expect(await state()).toEqual({ step: "welcome", fields: {}, skipped: [], aiAvailable: true, completedAt: null, published: false, templateChosen: false, resume: {} });
       const saved = await put(progress, { step: "page", fields: { nameEn: "ok", phone: "unsure", area: "empty" }, skipped: ["menu"] });
       expect(saved.status).toBe(200);
-      const expected = { step: "page", fields: { nameEn: "ok", phone: "unsure", area: "empty" }, skipped: ["menu"], aiAvailable: true, completedAt: null, published: false, templateChosen: false };
+      const expected = { step: "page", fields: { nameEn: "ok", phone: "unsure", area: "empty" }, skipped: ["menu"], aiAvailable: true, completedAt: null, published: false, templateChosen: false, resume: {} };
       expect(await saved.json()).toEqual(expected);
       expect(await state()).toEqual(expected);
       // the stored row holds statuses only, one row per page
@@ -211,6 +212,45 @@ describe("owner onboarding wizard", () => {
     });
   });
 
+  describe("progress, the view state kept across a reload (resume)", () => {
+    const resume = { template: "ember", found: ["nameEn", "area", "phone"], hoursHint: "Sat to Thu 10 till late",
+      photos: { logo: { name: "logo.png", state: "ready" }, social: [{ name: "a.png", state: "used" }, { name: "b.png", state: "unusable", reason: "unrelated" }], menu: [{ name: "m1.jpg", state: "used", rows: 12 }] } };
+    const stored = () => env.DB.prepare("SELECT resume_json AS r FROM owner_onboarding_progress WHERE business_id='nb' AND page_id='np'").first<{ r: string }>();
+
+    it("keeps the style, the fields found in photos, the hours hint and the photos' names and statuses, and gives them back on load", async () => {
+      expect((await state()).resume).toEqual({});
+      expect((await put(progress, { merge: true, resume })).status).toBe(200);
+      expect((await state()).resume).toEqual(resume);
+      // a later partial save of another part leaves it, a full save without it leaves it too, and sending it again replaces it
+      await put(progress, { merge: true, step: "quick" });
+      await put(progress, { step: "page", fields: { nameEn: "ok" } });
+      expect((await state()).resume).toEqual(resume);
+      await put(progress, { merge: true, resume: { template: "olive" } });
+      expect((await state()).resume).toEqual({ template: "olive" });
+      expect(JSON.parse((await stored())!.r)).toEqual({ template: "olive" });
+    });
+
+    it("refuses what is not the wizard's view state: unknown keys, templates, statuses and fields, control characters, too many photos; nothing is saved", async () => {
+      const bad: unknown[] = [{ extra: 1 }, { template: "no-such-template" }, { template: "x'); DROP TABLE owner_onboarding_progress;--" }, { found: ["logo"] }, { hoursHint: "a\u0000b" },
+        { photos: { logo: { name: "x", state: "reading" } } }, { photos: { logo: { name: "a\nb", state: "ready" } } }, { photos: { social: Array.from({ length: 13 }, () => ({ name: "x", state: "used" })) } },
+        { photos: { menu: Array.from({ length: 21 }, () => ({ name: "x", state: "used" })) } }, { photos: { menu: [{ name: "x", state: "used", rows: -1 }] } }, { photos: { other: [] } }];
+      for (const value of bad) expect((await put(progress, { merge: true, resume: value })).status, JSON.stringify(value).slice(0, 80)).toBe(400);
+      expect((await put(progress, { step: "page", fields: {}, resume: { photos: { logo: { name: "x", state: "nope" } } } })).status).toBe(400);
+      expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM owner_onboarding_progress").first()).toEqual({ n: 0 });
+    });
+
+    it("reads a stored value that no longer passes the rules as nothing, and the row's own cap stops an oversized one", async () => {
+      await put(progress, { merge: true, resume: { template: "ember" } });
+      await env.DB.prepare("UPDATE owner_onboarding_progress SET resume_json=? WHERE business_id='nb' AND page_id='np'").bind('{"template":"gone","x":1}').run();
+      expect((await state()).resume).toEqual({});
+      await expect(env.DB.prepare("UPDATE owner_onboarding_progress SET resume_json=? WHERE business_id='nb' AND page_id='np'").bind("x".repeat(8193)).run()).rejects.toThrow(/CHECK constraint failed/);
+    });
+
+    it("needs the owner's page grants like the rest of the progress save", async () => {
+      expect((await put(progress, { merge: true, resume }, { "content-type": "application/json" })).status).toBe(401);
+    });
+  });
+
   describe("progress, partial save (merge: true, the wizard's auto-save)", () => {
     const row = () => env.DB.prepare("SELECT step,fields_json AS f,skipped_json AS s,completed_at AS c FROM owner_onboarding_progress WHERE business_id='nb' AND page_id='np'").first<{ step: string; f: string; s: string; c: string | null }>();
 
@@ -293,6 +333,23 @@ describe("owner onboarding wizard", () => {
       expect(checkedValues.some((prompt) => prompt.includes('"Nile Cafe"'))).toBe(true);
       // nothing is saved
       expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM owner_onboarding_progress").first()).toEqual({ n: 0 });
+    });
+
+    it("picks a cover only from a plain photograph of the place or food: a poster or text graphic d1 thinks is a photo of the place is never the cover", async () => {
+      const cover = async (...ids: string[]) => ((await (await post("profile", { images: ids.map(imageOf) })).json()) as { coverCandidate: unknown }).coverCandidate;
+      expect(await cover("poster", "shop")).toEqual({ imageIndex: 1 });
+      expect(await cover("poster")).toBeNull();
+      expect(await cover("shop")).toEqual({ imageIndex: 0 });
+    });
+
+    it("fills the phone and the WhatsApp box from a phone line that prints two numbers (a landline and a mobile), both red, never one number dropped", async () => {
+      const make = (fields: Record<string, string>) => { onboardingModelsFactory.make = () => ({ ...original(env), decision: { classify: async (input) => input.questions.map((question) => answer(question.id, [question.id === "guard" ? "clean" : question.id === "kind" ? "social" : "yes", 0.97])) },
+        vision: { ...unconfiguredVisionModel, readProfileFields: async () => fields } }); };
+      // the reader's text goes through the parser in production (bot/openrouter-parse.ts parseProfileFields); here it is checked on the route with the parsed shape
+      const { parseProfileFields } = await import("../../workers/phase1-foundation/src/bot/openrouter-parse");
+      make(parseProfileFields({ nameEn: "Griffin", area: "El-Mahalla El-Kubra", phone: "0402235800 - 01555052166" }));
+      const result = await (await post("profile", { images: [imageOf("insta")] })).json() as { fields: Record<string, { value: string; status: string }> };
+      expect(result.fields).toMatchObject({ area: { value: "El-Mahalla El-Kubra", status: "ok" }, phone: { value: "0402235800", status: "unsure" }, whatsapp: { value: "01555052166", status: "unsure" } });
     });
 
     it("reads the owner's text too, only what the text says, with no image source", async () => {

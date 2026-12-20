@@ -92,6 +92,7 @@ const ar = {
     addressPlaceholder: "العنوان أو لينك الخريطة",
     linkPlaceholder: "https://",
     vodafoneBad: "11 رقم، بيبدأ بـ 010 أو 011 أو 012 أو 015",
+    instapayBad: "ده مش لينك إنستاباي. لينك إنستاباي بيبدأ بـ ipn.eg أو instapay.com.eg، والباقي حطه في السوشيال واللينكات.",
     reviewRed: "لازم تأكد الأرقام بنفسك",
   },
   services: {
@@ -177,7 +178,7 @@ const ar = {
   cart: {
     title: "السلة",
     tax: { title: "الضريبة", ask: "نسيبها كده؟", keep: (n: number) => `نسيبها ${n}٪`, edit: "غيّرها", none: "من غير ضريبة", percent: "النسبة ٪" },
-    service: { title: "خدمة على الطلبات", ask: "فيه خدمة على الطلبات في المكان؟", yes: "آه", no: "لأ", percent: "النسبة ٪" },
+    service: { title: "خدمة على الطلبات", ask: "فيه خدمة على الطلبات في المكان؟", yes: "آه", no: "لأ", percent: "النسبة ٪", note: "بتتحسب على الطلبات في المكان لما تفتحها في أنواع الطلب." },
     delivery: { title: "التوصيل", fee: "قيمة التوصيل (جنيه)", hint: "سيبها فاضية لو التوصيل ببلاش" },
     bad: "اكتب رقم صح",
   },
@@ -306,6 +307,7 @@ const en: Copy = {
     addressPlaceholder: "Address or map link",
     linkPlaceholder: "https://",
     vodafoneBad: "11 digits, starting with 010, 011, 012 or 015",
+    instapayBad: "That is not an InstaPay link. An InstaPay link is on ipn.eg or instapay.com.eg; put other links under social and links.",
     reviewRed: "Confirm the numbers yourself",
   },
   services: {
@@ -391,7 +393,7 @@ const en: Copy = {
   cart: {
     title: "Cart",
     tax: { title: "Tax", ask: "Keep it as it is?", keep: (n: number) => `Keep ${n}%`, edit: "Change it", none: "No tax", percent: "Rate %" },
-    service: { title: "Service charge", ask: "Add a service charge to on-site orders?", yes: "Yes", no: "No", percent: "Rate %" },
+    service: { title: "Service charge", ask: "Add a service charge to on-site orders?", yes: "Yes", no: "No", percent: "Rate %", note: "It applies to on-site orders once you turn them on in the order types." },
     delivery: { title: "Delivery", fee: "Delivery fee (EGP)", hint: "Leave empty if delivery is free" },
     bad: "Enter a valid number",
   },

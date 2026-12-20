@@ -24,9 +24,11 @@ const DISPLAY_ORDER: Record<Locale, number[]> = { ar: [5, 6, 0, 1, 2, 3, 4], en:
 
 export function HoursField({ t, locale, model, status, hint, onEdit, onConfirm }: Props) {
   const h = t.page.hours;
-  const [idle, setIdle] = useState<DayTimes>(DEFAULT_TIMES);
+  // No day is open yet: the time boxes stay empty (an unknown field never shows made-up hours); the first day switched on takes the times typed, else the usual 09:00 to 17:00.
+  const [idle, setIdle] = useState<DayTimes>({ start: "", end: "" });
+  const ready = (times: DayTimes): DayTimes => ({ start: times.start || DEFAULT_TIMES.start, end: times.end || DEFAULT_TIMES.end });
   const [ownOpen, setOwnOpen] = useState(false);
-  const rows = weekOf(model) ?? emptyWeek(idle);
+  const rows = weekOf(model) ?? emptyWeek(ready(idle));
   const anyOpen = rows.some((row) => row.open);
   const main = anyOpen ? mainTimes(rows) : idle;
   const names = DAY_NAMES[locale];
@@ -35,7 +37,7 @@ export function HoursField({ t, locale, model, status, hint, onEdit, onConfirm }
   const tag = status === "ok" ? "" : t.page.tags[status];
   const showOwn = ownOpen || hasOwnHours(rows);
   const change = (edit: (current: DayRow[], times: DayTimes) => DayRow[]) =>
-    onEdit((current) => { const week = weekOf(current) ?? emptyWeek(idle); return withWeek(current, edit(week, week.some((row) => row.open) ? mainTimes(week) : idle)); });
+    onEdit((current) => { const week = weekOf(current) ?? emptyWeek(ready(idle)); return withWeek(current, edit(week, week.some((row) => row.open) ? mainTimes(week) : ready(idle))); });
   return (
     <div className="grid gap-2" data-field-status={status} data-field="hours">
       <div className="flex min-h-6 items-center justify-between gap-2">

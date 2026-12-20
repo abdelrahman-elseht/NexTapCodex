@@ -1,10 +1,10 @@
-// Owns what the wizard's auto-save sends of its progress: the partial body (only the step, the field statuses and the skipped list that changed since the last save)
+// Owns what the wizard's auto-save sends of its progress: the partial body (only the step, the field statuses, the skipped list and the view state (`resume`) that changed since the last save)
 // and the saver that sends it (a 409 reloads the progress from the server and keeps the server's values). Excludes the timing and flush rules (apps/owner/autosave.ts)
 // and the request itself (api.ts putProgress).
 import { OwnerConflictError } from "@/apps/owner/api";
 import { AUTOSAVE_DELAY_MS, createAutosaver, stableJson, type Autosaver } from "@/apps/owner/autosave";
 import { getProgress, putProgress, type ProgressPatch, type ProgressSnapshot } from "./api";
-import type { FieldKey, Progress } from "./types";
+import { openingStep, type FieldKey, type Progress } from "./types";
 
 const asSet = (skipped: readonly string[]) => [...new Set(skipped)].sort();
 
@@ -16,12 +16,13 @@ export function progressPatch(saved: ProgressSnapshot, next: ProgressSnapshot): 
     ...(saved.step !== next.step ? { step: next.step } : {}),
     ...(changed.length ? { fields: Object.fromEntries(changed.map((key) => [key, next.fields[key]])) } : {}),
     ...(stableJson(asSet(saved.skipped)) !== stableJson(asSet(next.skipped)) ? { skipped: [...new Set(next.skipped)] } : {}),
+    ...(stableJson(saved.resume) !== stableJson(next.resume) ? { resume: next.resume } : {}),
   };
   return Object.keys(patch).length > 1 ? patch : null;
 }
 
-/** What the progress auto-save compares and sends (a saved `done` shows as the publish step, where the wizard reopens). */
-export const snapshotOf = (saved: Progress): ProgressSnapshot => ({ step: saved.step === "done" ? "publish" : saved.step, fields: saved.fields, skipped: saved.skipped });
+/** What the progress auto-save compares and sends (a saved `done` as the step the wizard reopens at, see `openingStep`: `done` for a live page, publish for an unpublished one; a live page saved at publish is saved as `done` once it opens there). */
+export const snapshotOf = (saved: Progress): ProgressSnapshot => ({ step: saved.step === "done" ? openingStep(saved) : saved.step, fields: saved.fields, skipped: saved.skipped, resume: saved.resume });
 
 /** The progress saver: a partial PUT of what changed, after `delayMs`. On a 409 the saved progress is read again, adopted by `onReload` and the unsaved change is dropped, never written over it. */
 export function createProgressSaver(options: { businessId: string; pageId: string; onReload: (latest: Progress) => void; delayMs?: number }): Autosaver<ProgressSnapshot> {

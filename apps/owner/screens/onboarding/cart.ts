@@ -1,6 +1,6 @@
 // Owns the cart step's rules over the profile-view `orderCharges` (the page's tax, on-site service charge and delivery fee, the same
 // shape the live editor's order charges editor and the Worker's domain/order-charges.ts use): the form with its Egyptian defaults (14% tax, 12%
-// service charge when the owner wants one), reading the saved charges back, and writing the form for the order types the page offers.
+// service charge when the owner wants one, asked on every page), reading the saved charges back, and writing the form for the order types the page offers.
 // Dine-in-only pages are never asked about delivery. Pure: no DOM, no network.
 import type { OrderCharges } from "@/workers/phase1-foundation/src/domain/order-charges";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
@@ -30,18 +30,19 @@ const feeOf = (text: string): number | null | undefined => { if (!text.trim()) r
 export type CartProblem = "tax" | "service" | "delivery";
 export function cartProblem(form: CartForm, modes: readonly OrderMode[]): CartProblem | null {
   if (form.tax === "edit" && percentOf(form.taxPercent) === null) return "tax";
-  if (form.service && modes.includes("onsite") && percentOf(form.servicePercent) === null) return "service";
+  if (form.service && percentOf(form.servicePercent) === null) return "service";
   if (modes.includes("delivery") && feeOf(form.deliveryFee) === null) return "delivery";
   return null;
 }
 
-/** The charges for the order types the page offers: tax on each of them, service on-site only, the fee on delivery only. */
+/** The charges: tax on each order type the page offers, the fee on delivery only, and the service charge on the on-site charges (the only place the Worker takes it), kept even while the page offers no on-site orders yet so the owner's choice is not lost when they turn them on. */
 export function chargesOf(form: CartForm, modes: readonly OrderMode[]): OrderCharges {
   const tax = form.tax === "none" ? undefined : form.tax === "keep" ? DEFAULT_TAX : percentOf(form.taxPercent) ?? undefined;
   const service = form.service ? percentOf(form.servicePercent) ?? undefined : undefined;
   const fee = feeOf(form.deliveryFee) ?? undefined;
   const charges: OrderCharges = {};
-  if (modes.includes("onsite") && (tax !== undefined || service !== undefined)) charges.onsite = { ...(tax !== undefined ? { taxPercent: tax } : {}), ...(service !== undefined ? { servicePercent: service } : {}) };
+  const onsite = { ...(modes.includes("onsite") && tax !== undefined ? { taxPercent: tax } : {}), ...(service !== undefined ? { servicePercent: service } : {}) };
+  if (Object.keys(onsite).length) charges.onsite = onsite;
   if (modes.includes("delivery") && (tax !== undefined || fee !== undefined)) charges.delivery = { ...(tax !== undefined ? { taxPercent: tax } : {}), ...(fee !== undefined ? { deliveryFeeMinor: fee } : {}) };
   if (modes.includes("pickup") && tax !== undefined) charges.pickup = { taxPercent: tax };
   return charges;
@@ -51,5 +52,6 @@ export function chargesOf(form: CartForm, modes: readonly OrderMode[]): OrderCha
 export function writeCart(model: ProfileModel, form: CartForm, modes: readonly OrderMode[]): ProfileModel {
   return cartProblem(form, modes) ? model : { ...model, orderCharges: chargesOf(form, modes) };
 }
-export const asksService = (modes: readonly OrderMode[]) => modes.includes("onsite");
+/** The service charge is always asked (default 12%, editable); `serviceNote` is true while the page offers no on-site orders, where it would apply. */
+export const serviceNote = (modes: readonly OrderMode[]) => !modes.includes("onsite");
 export const asksDelivery = (modes: readonly OrderMode[]) => modes.includes("delivery");

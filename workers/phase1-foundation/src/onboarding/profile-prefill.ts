@@ -1,12 +1,12 @@
 // Owns the AI prefill of the owner wizard's page step (owner decisions 2026-12-20): from the owner's social-media screenshots, logo, cover photo and pasted
 // text, it fills the page's name (Arabic and English), area, phone, WhatsApp, address and hours, each with a status, and names which photo looks like the logo
-// and which like the cover. Order of work: 1) the decision model's guard on every image and every text, and what each image is, before anything is read (a confident bad
+// and which like the cover (a plain photograph of the place or of food that d1 is sure is not a screenshot or a text graphic). Order of work: 1) the decision model's guard on every image and every text, and what each image is, before anything is read (a confident bad
 // answer refuses everything, an unsure one does not); 2) the vision text model (GLM) only READS the free text of each image or text into a fixed JSON shape, one source at a time
 // so every value keeps its source; 3) the decision model (d1) checks every read value against its own source with closed questions (is this the business's phone? is it clearly
-// readable?) and decides placement; 4) the 0.85 gate: sure gives `ok`, anything below `unsure` (a confident "no" is dropped), a field nothing read is left out and never invented. Phone and WhatsApp are always
+// readable?) and decides placement; 4) the 0.85 gate: sure gives `ok`, anything below `unsure` (a confident "no" is dropped), a field nothing read is left out and never invented. A printed phone field may hold several numbers (bot/openrouter-parse.ts splits them into the phone and WhatsApp boxes). Phone and WhatsApp are always
 // `unsure`: the owner must confirm a number. Owner text must also contain what was read from it. Links are never fetched. Nothing is saved: the owner reviews and applies the values.
 // Models are injected. Excludes the route and the size limits (routes/owner-onboarding.ts), and the brand assistant (brand.ts).
-import { gate, guardVerdict, ImageTooLargeError, type ClosedAnswer, type ClosedQuestion, type DecisionModel } from "../bot/models";
+import { gate, guardVerdict, ImageTooLargeError, ModelUnavailableError, type ClosedAnswer, type ClosedQuestion, type DecisionModel } from "../bot/models";
 import { parseProfileFields } from "../bot/openrouter-parse";
 import { guardQuestion } from "./brand";
 import { IMAGE_KIND_GATE } from "./menu";
@@ -38,6 +38,9 @@ const kindQuestion: ClosedQuestion = { id: "kind", prompt: "What is this image?"
 const WHAT: Record<RawProfileFieldId, string> = { nameAr: "the business's own name, written in Arabic", nameEn: "the business's own name, written in English",
   area: "the neighbourhood or city where the business is", phone: "a phone number of this business for calls",
   whatsapp: "a WhatsApp number of this business", address: "the street address of this business", hours: "the opening hours of this business" };
+/** A cover must be a real photograph: the kind question alone let a story, a highlight or a text graphic through as "a photo of the space or of food". */
+const coverQuestion: ClosedQuestion = { id: "cover", prompt: "Is this a real photograph taken with a camera, with no overlaid headline, poster text, app screen or profile page?", gate: IMAGE_KIND_GATE, options: [
+  { id: "photo", label: "yes, a plain photograph" }, { id: "graphic", label: "no, a graphic, poster or text design" }, { id: "screenshot", label: "no, a screenshot of an app or page" }] };
 const choice = (id: string, prompt: string, options: Array<[string, string]>): ClosedQuestion => ({ id, prompt, options: options.map(([option, label]) => ({ id: option, label })) });
 const fitQuestion = (field: RawProfileFieldId, value: string) => choice(`${field}:fit`, `Is ${JSON.stringify(value)} ${WHAT[field]}, as this content shows it?`, [["yes", "yes"], ["no", "no"], ["unclear", "not sure"]]);
 const readQuestion = (field: RawProfileFieldId, value: string) => choice(`${field}:read`, `Is ${JSON.stringify(value)} printed here clearly and completely, exactly as written?`, [["yes", "yes"], ["partly", "partly"], ["no", "no"]]);
@@ -105,9 +108,24 @@ export async function prefillProfile(models: { decision: DecisionModel; vision: 
     const disputed = mine.some((other) => other !== best && other.status === "ok" && squash(other.value) !== squash(best.value));
     fields[field] = { value: best.value, status: disputed ? "unsure" : best.status, source: best.source.index === null ? null : { imageIndex: best.source.index } };
   }
-  // the logo and the cover are the images d1 is sure about, the best of each; a cover is a photo of the place, or else of food
-  const pickKind = (ids: string[]) => used.flatMap((entry) => entry.kind && ids.includes(entry.kind.id) && entry.source.index !== null ? [{ index: entry.source.index, id: entry.kind.id, confidence: entry.kind.confidence }] : [])
+  // a name read only in Latin letters gets an Arabic version written by the writer model (a transliteration of a brand name, a translation of an ordinary word): always unsure, the owner confirms it.
+  // The input is the name that already passed the guard and d1's checks above; the answer is Arabic letters only (parseArabicName), never the Latin text copied.
+  if (!fields.nameAr && fields.nameEn) {
+    try {
+      const arabic = await models.vision.suggestArabicName(fields.nameEn.value, { batch: input.batch });
+      if (arabic) fields.nameAr = { value: arabic, status: "unsure", source: fields.nameEn.source };
+    } catch (error) {
+      if (!(error instanceof ModelUnavailableError)) throw error;
+    }
+  }
+  // the logo and the cover are the images d1 is sure about, the best of each; a cover is a photo of the place, or else of food, and only one d1 is sure is a plain photograph (never a screenshot or a text graphic)
+  const pickKind = (ids: string[], keep: ReadonlySet<number> | null = null) => used.flatMap((entry) => entry.kind && ids.includes(entry.kind.id) && entry.source.index !== null && (!keep || keep.has(entry.source.index)) ? [{ index: entry.source.index, id: entry.kind.id, confidence: entry.kind.confidence }] : [])
     .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id) || b.confidence - a.confidence || a.index - b.index)[0];
-  const logo = pickKind(["logo"]), cover = pickKind(["place", "food"]);
+  const photoChecks = await Promise.all(used.flatMap((entry) => entry.kind && ["place", "food"].includes(entry.kind.id) && "image" in entry.source ? [(async () => {
+    const source = entry.source as Extract<Source, { image: unknown }>;
+    const answers = await models.decision.classify({ image: source.image, questions: [coverQuestion] });
+    return topOf(answers, coverQuestion)?.id === "photo" ? [source.index] : [];
+  })()] : []));
+  const logo = pickKind(["logo"]), cover = pickKind(["place", "food"], new Set(photoChecks.flat()));
   return { refused: false, fields, logoCandidate: logo ? { imageIndex: logo.index } : null, coverCandidate: cover ? { imageIndex: cover.index } : null, skipped: skipped.sort((a, b) => a.imageIndex - b.imageIndex) };
 }

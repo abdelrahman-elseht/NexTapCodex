@@ -2,16 +2,16 @@
 // Excludes the draft (live-editor/use-profile-draft.ts), the template choice (apps/owner/api.ts chooseOwnerTemplate) and publishing.
 import { ownerBusinessPath, ownerGet, ownerPost, ownerPut, ownerRequest } from "@/apps/owner/api";
 import { makeAiReadingCopy } from "@/workers/phase1-foundation/src/browser-media/ai-reading-copy";
-import { normalizeProgress, STEPS, type BrandSuggestion, type FieldStatuses, type ProfileReading, type Progress, type ReadingImage, type Step } from "./types";
+import { normalizeProgress, STEPS, type BrandSuggestion, type FieldStatuses, type ProfileReading, type Progress, type ReadingImage, type Resume, type Step } from "./types";
 
 export async function getProgress(businessId: string, pageId: string): Promise<Progress> {
   return normalizeProgress(await ownerGet<Partial<Progress>>(businessId, pageId, "/onboarding/progress"));
 }
 
-/** What the wizard saves of its progress: the step, each field's status and the skipped steps. */
-export type ProgressSnapshot = { step: Step; fields: FieldStatuses; skipped: string[] };
+/** What the wizard saves of its progress: the step, each field's status, the skipped steps and the view state kept across a reload. */
+export type ProgressSnapshot = { step: Step; fields: FieldStatuses; skipped: string[]; resume: Resume };
 /** A partial save (`merge: true`): only the parts that changed, the fields as just the changed keys; the Worker merges it into the stored progress. */
-export type ProgressPatch = { merge: true; step?: Step; fields?: Partial<FieldStatuses>; skipped?: string[] };
+export type ProgressPatch = { merge: true; step?: Step; fields?: Partial<FieldStatuses>; skipped?: string[]; resume?: Resume };
 
 export function putProgress(businessId: string, pageId: string, body: ProgressSnapshot | ProgressPatch, init: { keepalive?: boolean } = {}): Promise<unknown> {
   // the Worker refuses more entries than there are steps; a skipped list is a set of steps, so it never has more
@@ -19,8 +19,8 @@ export function putProgress(businessId: string, pageId: string, body: ProgressSn
 }
 
 /** The owner's own name (shown in greetings); discovery returns it as `displayName`. */
-export function savePersonName(displayName: string): Promise<{ displayName: string }> {
-  return ownerRequest<{ displayName: string }>("/owner/profile-name", { method: "PUT", body: JSON.stringify({ displayName }) });
+export function savePersonName(displayName: string, init: { keepalive?: boolean } = {}): Promise<{ displayName: string }> {
+  return ownerRequest<{ displayName: string }>("/owner/profile-name", { method: "PUT", body: JSON.stringify({ displayName }), ...(init.keepalive ? { keepalive: true } : {}) });
 }
 
 export async function loadPersonName(): Promise<string> {
@@ -47,8 +47,8 @@ export function readProfile(businessId: string, pageId: string, images: ReadingI
   return ownerPost<ProfileReading>(businessId, pageId, "/onboarding/profile", { images: images.slice(0, PROFILE_IMAGES) });
 }
 
-export function suggestTemplates(businessId: string, pageId: string, images: ReadingImage[], logoColors: string[]): Promise<BrandSuggestion> {
-  return ownerPost<BrandSuggestion>(businessId, pageId, "/onboarding/brand", { images: images.slice(0, 6), logoColors: logoColors.slice(0, 6) });
+export function suggestTemplates(businessId: string, pageId: string, images: ReadingImage[], logoColors: string[], arabicFirst = false): Promise<BrandSuggestion> {
+  return ownerPost<BrandSuggestion>(businessId, pageId, "/onboarding/brand", { images: images.slice(0, 6), logoColors: logoColors.slice(0, 6), ...(arabicFirst ? { arabicFirst: true } : {}) });
 }
 
 export type MenuImageFinding = { imageId: string; status: string; rows: number };

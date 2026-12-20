@@ -203,12 +203,17 @@ describe("services, options, offers and cart steps", () => {
     expect(render(<OffersStep t={t} locale="ar" phase="ready" running={[]} ideas={[]} kept={new Set()} ticked={new Set()} saving={false} failed={false} onRunning={noop} onIdea={noop} />)).toContain(t.offers.nothing);
   });
 
-  it("the cart asks service only for on-site pages and delivery only for delivery pages, with the 14% and 12% defaults", () => {
+  it("the cart always asks the service charge (12% default, a note while there are no on-site orders) and delivery only for delivery pages, with the 14% default", () => {
     const render3 = (modes: Array<"onsite" | "delivery" | "pickup">) => render(<CartStep t={t} form={defaultCart()} modes={modes} onChange={noop} />);
     expect(render3(["onsite", "delivery", "pickup"])).toContain(t.cart.delivery.fee);
     expect(render3(["onsite"])).not.toContain(t.cart.delivery.fee);
     expect(render3(["onsite"])).toContain(t.cart.service.ask);
-    expect(render3(["delivery", "pickup"])).not.toContain(t.cart.service.ask);
+    expect(render3(["delivery", "pickup"])).toContain(t.cart.service.ask);
+    expect(render3(["delivery", "pickup"])).toContain(t.cart.service.note);
+    expect(render3(["onsite"])).not.toContain(t.cart.service.note);
+    // a service charge chosen on a page with no on-site orders yet is kept (on the on-site charges, no on-site tax), not lost
+    expect(chargesOf({ ...defaultCart(), service: true }, ["delivery", "pickup"])).toEqual({ onsite: { servicePercent: 12 }, delivery: { taxPercent: 14 }, pickup: { taxPercent: 14 } });
+    expect(cartProblem({ ...defaultCart(), service: true, servicePercent: "x" }, ["delivery"])).toBe("service");
     expect(chargesOf(defaultCart(), ["onsite", "delivery", "pickup"])).toEqual({ onsite: { taxPercent: 14 }, delivery: { taxPercent: 14 }, pickup: { taxPercent: 14 } });
     expect(chargesOf({ ...defaultCart(), service: true, deliveryFee: "20" }, ["onsite", "delivery"])).toEqual({ onsite: { taxPercent: 14, servicePercent: 12 }, delivery: { taxPercent: 14, deliveryFeeMinor: 2000 } });
     expect(chargesOf({ ...defaultCart(), service: true, deliveryFee: "20" }, ["onsite"])).toEqual({ onsite: { taxPercent: 14, servicePercent: 12 } });

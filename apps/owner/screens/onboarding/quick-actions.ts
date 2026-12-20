@@ -1,6 +1,6 @@
 // Owns how the quick-actions step's contact ways live in the profile-view draft, with no new fields, in the shape of the demo pages
 // (one Call, one WhatsApp): the phone number is `contact.phone` and the WhatsApp number `contact.whatsapp` (the page's Call and WhatsApp
-// buttons, and every WhatsApp "Book now" that has no number of its own); InstaPay links and the social and other links are `socialLinks`
+// buttons, and every WhatsApp "Book now" that has no number of its own); InstaPay links (only `ipn.eg` and `instapay.com.eg` addresses, `isInstapayAddress`) and the social and other links are `socialLinks`
 // tiles (https links, told apart by their address and icon; Instagram, TikTok and Facebook get their icon and the @name from the address);
 // the Vodafone Cash number is `vodafoneCash`; InstaPay and Vodafone Cash also add their chip to `payments`; the Wi-Fi name and password
 // are the page's `wifi` (the page's Wi-Fi button, with the QR drawn in the owner's browser). A `tel:` or wa.me tile an earlier edit
@@ -32,6 +32,13 @@ export function webAddress(value: string): string {
   if (!typed) return "";
   const full = /^https?:\/\//i.test(typed) ? typed : /^[^\s/]+\.[^\s]+$/.test(typed) ? `https://${typed}` : "";
   try { return full && /^https?:$/.test(new URL(full).protocol) ? full : ""; } catch { return ""; }
+}
+
+/** An InstaPay payment link lives on `ipn.eg` or `instapay.com.eg` (or one of their subdomains): any other address is not one (an Instagram link must never be published as InstaPay). */
+export function isInstapayAddress(value: string): boolean {
+  const address = webAddress(value);
+  if (!address) return false;
+  try { const host = new URL(address).hostname.toLowerCase(); return ["ipn.eg", "instapay.com.eg"].some((domain) => host === domain || host.endsWith(`.${domain}`)); } catch { return false; }
 }
 
 const isTel = (link: ProfileLink) => /^tel:/i.test(link.href);
@@ -73,13 +80,13 @@ export function writeQuick(model: ProfileModel, quick: QuickActions): ProfileMod
   const kept = model.socialLinks.filter((link) => isTel(link) || isWhatsapp(link));
   const socialLinks: ProfileLink[] = [
     ...kept,
-    ...quick.instapay.map(webAddress).filter(Boolean).map((href): ProfileLink => ({ label: "InstaPay", href, icon: INSTAPAY_ICON })),
+    ...quick.instapay.filter(isInstapayAddress).map(webAddress).map((href): ProfileLink => ({ label: "InstaPay", href, icon: INSTAPAY_ICON })),
     ...quick.links.map(webAddress).filter(Boolean).map((href): ProfileLink => ({ href, ...linkLabel(href) })),
   ];
   const next: ProfileModel = { ...model, contact: { ...model.contact, phone: quick.phone, whatsapp: quick.whatsapp }, socialLinks };
   const vodafone = isVodafoneNumber(quick.vodafone);
   if (vodafone) next.vodafoneCash = { number: quick.vodafone }; else delete next.vodafoneCash;
-  const hasInstapay = quick.instapay.some((value) => webAddress(value));
+  const hasInstapay = quick.instapay.some(isInstapayAddress);
   next.payments = withPayment(withPayment(model.payments, "InstaPay", hasInstapay, `${ICON}icon-instapay.svg`), "Vodafone Cash", vodafone, `${ICON}icon-vodafone.svg`);
   return next;
 }

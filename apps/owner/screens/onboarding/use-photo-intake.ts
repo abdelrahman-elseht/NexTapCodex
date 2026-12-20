@@ -1,20 +1,27 @@
 // Owns the welcome step's uploads: four tiles (social screenshots, logo, cover, menu photos), uploading the logo and cover, and the AI
 // reading that starts by itself as photos arrive (tier 3 and up): the screenshots give the page fields and, with the logo's colours, the
 // style suggestions and service cards; the menu photos give the menu's rows. Each photo's status moves as it is read. Below tier 3 the
-// logo and cover still save and nothing is read. Excludes the draft and progress (use-onboarding.ts receives the results) and the layout (steps/welcome.tsx).
+// logo and cover still save and nothing is read. After a reload the tiles come back from what the Worker kept (`restored`: each photo's name and status, no file),
+// so the owner still sees what was read; those photos are never read again. Excludes the draft and progress (use-onboarding.ts receives the results) and the layout (steps/welcome.tsx).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { logoColoursOf } from "@/workers/phase1-foundation/src/browser-media/logo-colours-canvas";
+import { restoredItem } from "./resume";
 import { PROFILE_IMAGES, readMenuPhotos, readingImage, readProfile, suggestTemplates, type MenuReading } from "./api";
 import { profileImageOf, uploadSlotPhoto } from "./upload-photo";
 import type { ProfileImage } from "@/apps/owner/screens/live-editor/profile-model";
-import type { BrandSuggestion, PhotoState, ProfileReading, ReadingImage } from "./types";
+import type { BrandSuggestion, PhotoState, ProfileReading, ReadingImage, ResumePhotos } from "./types";
 
-export type PhotoItem = { id: string; name: string; file: File; url: string; state: PhotoState; rows?: number | undefined; reason?: "unreadable" | "unrelated" | "nothing" | "logoPicked" | "coverPicked" | undefined };
+/** A tile row. `file` is null for a photo restored after a reload (only its name and status were kept); it has no thumbnail (`url` is empty) and is never read again. */
+export type PhotoItem = { id: string; name: string; file: File | null; url: string; state: PhotoState; rows?: number | undefined; reason?: "unreadable" | "unrelated" | "nothing" | "logoPicked" | "coverPicked" | undefined };
 export type IntakePhase = "idle" | "reading" | "done" | "failed";
 export type IntakeResult = { reading: ProfileReading | null; suggestion: BrandSuggestion | null };
 
 type Options = {
   businessId: string; pageId: string; businessAlt: string; ai: boolean;
+  /** Whether the page will be written Arabic first with English second (a fresh page: fields.ts `withBilingualPage`): the brand route then writes the About and buttons that way. */
+  arabicFirst?: boolean | undefined;
+  /** The tiles as the Worker kept them before a reload. */
+  restored?: ResumePhotos | undefined;
   onLogo: (image: ProfileImage) => void; onCover: (image: ProfileImage) => void;
   onResult: (result: IntakeResult) => void; onMenu: (reading: MenuReading | null) => void;
 };
@@ -40,7 +47,7 @@ export function settleSocialPhotos(items: PhotoItem[], sent: PhotoItem[], readin
   if (coverPick !== undefined) usedIndexes.add(coverPick);
   return items.map((item) => {
     const index = sent.findIndex((entry) => entry.id === item.id);
-    if (item.state === "unusable") return item;
+    if (item.state === "unusable" || !item.file) return item;
     if (index >= 0 && !reading && readingFailed) return { ...item, state: "failed" as const, reason: undefined };
     if (index < 0 || !reading) return { ...item, state: "ready" as const };
     const skippedWhy = reading.skipped?.find((entry) => entry.imageIndex === index)?.reason;
@@ -50,11 +57,11 @@ export function settleSocialPhotos(items: PhotoItem[], sent: PhotoItem[], readin
   });
 }
 
-export function usePhotoIntake({ businessId, pageId, businessAlt, ai, onLogo, onCover, onResult, onMenu }: Options) {
-  const [social, setSocial] = useState<PhotoItem[]>([]);
-  const [menu, setMenu] = useState<PhotoItem[]>([]);
-  const [logo, setLogo] = useState<PhotoItem | null>(null);
-  const [cover, setCover] = useState<PhotoItem | null>(null);
+export function usePhotoIntake({ businessId, pageId, businessAlt, ai, arabicFirst = false, restored, onLogo, onCover, onResult, onMenu }: Options) {
+  const [social, setSocial] = useState<PhotoItem[]>(() => (restored?.social ?? []).map((photo, index) => restoredItem(photo, `restored-social-${index}`)));
+  const [menu, setMenu] = useState<PhotoItem[]>(() => (restored?.menu ?? []).map((photo, index) => restoredItem(photo, `restored-menu-${index}`)));
+  const [logo, setLogo] = useState<PhotoItem | null>(() => (restored?.logo ? restoredItem(restored.logo, "restored-logo") : null));
+  const [cover, setCover] = useState<PhotoItem | null>(() => (restored?.cover ? restoredItem(restored.cover, "restored-cover") : null));
   const [phase, setPhase] = useState<IntakePhase>("idle");
   const [menuPhase, setMenuPhase] = useState<IntakePhase>("idle");
   const colours = useRef<string[]>([]);
@@ -67,9 +74,11 @@ export function usePhotoIntake({ businessId, pageId, businessAlt, ai, onLogo, on
   // The name only words a photo's alt text, so a name that changes while photos are being read must not start every reading again.
   const alt = useRef(businessAlt);
   alt.current = businessAlt;
+  const arabic = useRef(arabicFirst);
+  arabic.current = arabicFirst;
   // The photos each reading started on (the key of the list), so photos still waiting out the settling moment count as being read.
-  const [startedSocial, setStartedSocial] = useState("");
-  const [startedMenu, setStartedMenu] = useState("");
+  const [startedSocial, setStartedSocial] = useState(() => socialKeyOf(social, logo));
+  const [startedMenu, setStartedMenu] = useState(() => menuKeyOf(menu));
   useEffect(() => { alive.current = true; return () => { alive.current = false; urls.current.forEach((url) => URL.revokeObjectURL(url)); }; }, []);
   const track = (item: PhotoItem) => { urls.current.push(item.url); return item; };
 
@@ -101,19 +110,21 @@ export function usePhotoIntake({ businessId, pageId, businessAlt, ai, onLogo, on
 
   /** Reads the screenshots (page fields) and, with the logo's colours, asks for the style and service suggestions. */
   const readSocial = useCallback(async () => {
-    const { social: files, logo: logoItem, cover: coverItem } = latest.current;
-    setStartedSocial(socialKeyOf(files, logoItem));
+    const { social: shown, logo: logoItem, cover: coverItem } = latest.current;
+    setStartedSocial(socialKeyOf(shown, logoItem));
+    // photos restored after a reload have no file: they keep the status they had and are never sent
+    const files = shown.filter((item) => item.file);
     const withColours = logoItem?.state === "ready" && colours.current.length > 0;
     if (!files.length && !withColours) return;
     setPhase("reading");
-    setSocial((current) => current.map((item) => ({ ...item, state: "reading", reason: undefined })));
+    setSocial((current) => current.map((item) => (item.file ? { ...item, state: "reading", reason: undefined } : item)));
     const images: ReadingImage[] = [];
     const sent: PhotoItem[] = [];
     for (const [index, item] of files.slice(0, PROFILE_IMAGES).entries()) {
-      try { images.push(await readingImage(item.file, index)); sent.push(item); }
+      try { images.push(await readingImage(item.file!, index)); sent.push(item); }
       catch { if (alive.current) setSocial((current) => patch(current, item.id, { state: "unusable", reason: "unreadable" })); }
     }
-    const [profile, brand] = await Promise.allSettled([images.length ? readProfile(businessId, pageId, images) : Promise.resolve(null), suggestTemplates(businessId, pageId, images, colours.current)]);
+    const [profile, brand] = await Promise.allSettled([images.length ? readProfile(businessId, pageId, images) : Promise.resolve(null), suggestTemplates(businessId, pageId, images, colours.current, arabic.current)]);
     if (!alive.current) return;
     const reading = profile.status === "fulfilled" ? profile.value : null;
     const suggestion = brand.status === "fulfilled" ? brand.value : null;
@@ -123,24 +134,28 @@ export function usePhotoIntake({ businessId, pageId, businessAlt, ai, onLogo, on
     const coverPick = reading?.coverCandidate?.imageIndex;
     setSocial((current) => settleSocialPhotos(current, sent, reading, readingFailed, { logo: Boolean(logoItem), cover: Boolean(coverItem) }));
     // A screenshot the AI picked as the logo or cover fills that tile when the owner added none.
-    if (reading && logoPick !== undefined && !logoItem && sent[logoPick]) void addSingle(sent[logoPick]!.file, "logo");
-    if (reading && coverPick !== undefined && !coverItem && sent[coverPick]) void addSingle(sent[coverPick]!.file, "cover");
+    if (reading && logoPick !== undefined && !logoItem && sent[logoPick]) void addSingle(sent[logoPick]!.file!, "logo");
+    if (reading && coverPick !== undefined && !coverItem && sent[coverPick]) void addSingle(sent[coverPick]!.file!, "cover");
     setPhase(readingFailed || (!reading && !suggestion) ? "failed" : "done");
     callbacks.current.onResult({ reading, suggestion });
   }, [businessId, pageId, addSingle]);
 
   /** Reads the menu photos into rows for the menu step's review. */
   const readMenu = useCallback(async () => {
-    const files = latest.current.menu;
-    setStartedMenu(menuKeyOf(files));
-    if (!files.length) { callbacks.current.onMenu(null); setMenuPhase("idle"); return; }
+    const shown = latest.current.menu;
+    setStartedMenu(menuKeyOf(shown));
+    if (!shown.length) { callbacks.current.onMenu(null); setMenuPhase("idle"); return; }
+    // photos restored after a reload (no file) keep their status and rows; only photos added now are read
+    const files = shown.filter((item) => item.file);
+    if (!files.length) { setMenuPhase("idle"); return; }
     setMenuPhase("reading");
-    setMenu((current) => current.map((item) => ({ ...item, state: "reading", reason: undefined, rows: undefined })));
+    setMenu((current) => current.map((item) => (item.file ? { ...item, state: "reading", reason: undefined, rows: undefined } : item)));
     try {
-      const images = await Promise.all(files.slice(0, 20).map((item, index) => readingImage(item.file, index)));
+      const images = await Promise.all(files.slice(0, 20).map((item, index) => readingImage(item.file!, index)));
       const result = await readMenuPhotos(businessId, pageId, images);
       if (!alive.current) return;
       setMenu((current) => current.map((item) => {
+        if (!item.file) return item;
         const finding = result.images[files.findIndex((entry) => entry.id === item.id)];
         return finding?.rows ? { ...item, state: "used" as const, rows: finding.rows } : { ...item, state: "unusable" as const, reason: "nothing" as const };
       }));
@@ -148,7 +163,7 @@ export function usePhotoIntake({ businessId, pageId, businessAlt, ai, onLogo, on
       callbacks.current.onMenu(result.csv?.trim() ? result : null);
     } catch {
       if (!alive.current) return;
-      setMenu((current) => current.map((item) => ({ ...item, state: "failed" as const, rows: undefined })));
+      setMenu((current) => current.map((item) => (item.file ? { ...item, state: "failed" as const, rows: undefined } : item)));
       setMenuPhase("failed");
       callbacks.current.onMenu(null);
     }

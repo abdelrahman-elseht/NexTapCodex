@@ -1,10 +1,10 @@
 // Owns the cart step, shown only with the ordering entitlement: the tax (14% unless changed or removed), whether on-site orders carry a
-// service charge (12% when yes) and the delivery fee (not asked of a dine-in-only page). The values are the page's `orderCharges`.
+// service charge (12% when yes, asked on every page) and the delivery fee (not asked of a dine-in-only page). The values are the page's `orderCharges`.
 // Excludes the rules and writing (cart.ts).
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { Labeled, INPUT_CLASS } from "../check-card";
-import { asksDelivery, asksService, cartProblem, DEFAULT_TAX, type CartForm, type TaxChoice } from "../cart";
+import { asksDelivery, cartProblem, serviceNote, DEFAULT_TAX, type CartForm, type TaxChoice } from "../cart";
 import type { OrderMode } from "../api";
 import type { OnboardingCopy } from "../copy";
 
@@ -33,19 +33,18 @@ export function CartStep({ t, form, modes, onChange }: Props) {
           <Labeled label={c.tax.percent}><Input dir="ltr" inputMode="decimal" value={form.taxPercent} aria-invalid={problem === "tax"} className={INPUT_CLASS} onChange={(event) => onChange({ ...form, taxPercent: event.target.value })} /></Labeled>
         )}
       </section>
-      {asksService(modes) && (
-        <section className="grid gap-2" aria-label={c.service.title}>
-          <h2 className="text-[15px] font-semibold">{c.service.title}</h2>
-          <p className="text-sm text-muted-foreground">{c.service.ask}</p>
-          <div className="grid grid-cols-2 gap-1.5" role="group" aria-label={c.service.title}>
-            <Choice label={c.service.yes} on={form.service} onPress={() => onChange({ ...form, service: true })} />
-            <Choice label={c.service.no} on={!form.service} onPress={() => onChange({ ...form, service: false })} />
-          </div>
-          {form.service && (
-            <Labeled label={c.service.percent}><Input dir="ltr" inputMode="decimal" value={form.servicePercent} aria-invalid={problem === "service"} className={INPUT_CLASS} onChange={(event) => onChange({ ...form, servicePercent: event.target.value })} /></Labeled>
-          )}
-        </section>
-      )}
+      <section className="grid gap-2" aria-label={c.service.title}>
+        <h2 className="text-[15px] font-semibold">{c.service.title}</h2>
+        <p className="text-sm text-muted-foreground">{c.service.ask}</p>
+        <div className="grid grid-cols-2 gap-1.5" role="group" aria-label={c.service.title}>
+          <Choice label={c.service.yes} on={form.service} onPress={() => onChange({ ...form, service: true })} />
+          <Choice label={c.service.no} on={!form.service} onPress={() => onChange({ ...form, service: false })} />
+        </div>
+        {form.service && (
+          <Labeled label={c.service.percent}><Input dir="ltr" inputMode="decimal" value={form.servicePercent} aria-invalid={problem === "service"} className={INPUT_CLASS} onChange={(event) => onChange({ ...form, servicePercent: event.target.value })} /></Labeled>
+        )}
+        {serviceNote(modes) && <p className="text-xs text-muted-foreground">{c.service.note}</p>}
+      </section>
       {asksDelivery(modes) && (
         <section className="grid gap-2" aria-label={c.delivery.title}>
           <h2 className="text-[15px] font-semibold">{c.delivery.title}</h2>

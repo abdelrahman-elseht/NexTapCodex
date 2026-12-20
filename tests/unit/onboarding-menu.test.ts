@@ -6,7 +6,7 @@ import { readMenu } from "../../workers/phase1-foundation/src/onboarding/menu";
 import { ImageTooLargeError, ModelUnavailableError, type ClosedAnswer, type DecisionInput, type DecisionModel } from "../../workers/phase1-foundation/src/bot/models";
 import type { VisionTextModel } from "../../workers/phase1-foundation/src/onboarding/models";
 
-const noExtras = { readProfileFields: async () => ({}), suggestAddOns: async () => [], suggestDescriptions: async () => [] };
+const noExtras = { readProfileFields: async () => ({}), suggestArabicName: async () => null, suggestAddOns: async () => [], suggestDescriptions: async () => [] };
 const answer = (questionId: string, ...ranked: Array<[string, number]>): ClosedAnswer => ({ questionId, ranked: ranked.map(([optionId, confidence]) => ({ optionId, confidence })) });
 const bytes = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;
 const photo = (id: string) => ({ id, name: `${id}.jpg`, mimeType: "image/jpeg", bytes: bytes(id) });

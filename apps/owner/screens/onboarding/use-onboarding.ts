@@ -1,9 +1,10 @@
 // Owns the wizard's state: progress (step, field statuses, skipped steps) and the profile-view draft (through the live editor's useProfileDraft) saved as the owner goes, the page's template,
 // the AI's suggestions, the catalog, whether the plan has a cart and the page address. Saving is low-cost: 2 s after the last change, only what changed, and at once on a step change, a hidden tab or a closing page.
+// What a reload must bring back is saved with the progress (`resume.ts`: the style being looked at, the fields found in photos, the hours hint, the photos' names and statuses) and the owner's typed name with its own save.
 // Excludes the screens (steps/*.tsx), the AI reading of photos (use-photo-intake.ts) and publishing rules (live-editor/publish.ts).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { chooseOwnerTemplate, ownerBusinessRequest, ownerGet, type OwnerBusinessBrand, type OwnerProfilePalettes } from "@/apps/owner/api";
-import { AUTOSAVE_DELAY_MS, bindFlushOnLeave } from "@/apps/owner/autosave";
+import { AUTOSAVE_DELAY_MS, bindFlushOnLeave, createAutosaver } from "@/apps/owner/autosave";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import { useProfileDraft } from "@/apps/owner/screens/live-editor/use-profile-draft";
 import { asError } from "@/apps/owner/ui";
@@ -11,12 +12,13 @@ import { getProgress, loadCartAccess, loadOrderModes, loadPersonName, loadWifiEn
 import { pickAboutOption, withAboutOption } from "./about";
 import { hasHours } from "./hours-week";
 import { createProgressSaver, snapshotOf } from "./progress-save";
+import { buildResume } from "./resume";
 import {
-  allRedKeys, clearRedFields, missingWithoutReds, PAGE_FIELDS, QUICK_FIELDS, readField, redKeys, statusAfterEdit, statusOf, withStatus, writeField,
+  allRedKeys, clearRedFields, holdsOwnText, missingWithoutReds, PAGE_FIELDS, QUICK_FIELDS, redKeys, statusAfterEdit, statusOf, withStatus, writeField, withBilingualPage,
   applyReading,
 } from "./fields";
 import type { IntakeResult } from "./use-photo-intake";
-import { emptyStatuses, GROUPS, STEPS, withoutSkipped, withSkipped, type BrandSuggestion, type FieldStatuses, type GroupId, type Locale, type Progress, type Step, type StepperStep, type TextFieldKey } from "./types";
+import { emptyStatuses, GROUPS, openingStep, STEPS, withoutSkipped, withSkipped, type BrandSuggestion, type FieldStatuses, type GroupId, type Locale, type Progress, type ResumePhotos, type Step, type StepperStep, type TextFieldKey } from "./types";
 
 /** What the wizard needs of the saved catalog: its sections and each item's name, section and photo. */
 export type CatalogLite = {
@@ -44,7 +46,8 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
   const [fields, setFields] = useState<FieldStatuses>(emptyStatuses);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [aiFilled, setAiFilled] = useState<ReadonlySet<TextFieldKey>>(new Set());
-  const [personName, setPersonName] = useState("");
+  const [personName, setPersonNameState] = useState("");
+  const [photos, setPhotos] = useState<ResumePhotos>({});
   const [brand, setBrand] = useState<OwnerBusinessBrand | null>(null);
   const [suggestion, setSuggestion] = useState<BrandSuggestion | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
@@ -62,6 +65,16 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
   // Progress auto-save: sends only what changed since the last save (a partial PUT), see progress-save.ts. A 409 reloads the progress from the server (applyProgress) and keeps the server's values.
   const applyProgressRef = useRef<(saved: Progress) => void>(() => undefined);
   const progressSaver = useMemo(() => createProgressSaver({ businessId, pageId, onReload: (latest) => applyProgressRef.current(latest) }), [businessId, pageId]);
+  // The owner's typed name is saved as they type it (a moment after the last key, only when it changed and is a name the Worker takes), not only when Continue is pressed.
+  const nameSaver = useMemo(() => createAutosaver<string>({
+    delayMs: AUTOSAVE_DELAY_MS,
+    save: async (name, _saved, { keepalive }) => {
+      const trimmed = name.trim();
+      if (!trimmed) return true; // a name cannot be cleared on the Worker: nothing to send
+      try { await savePersonName(trimmed, { keepalive }); return true; } catch { return false; } // a name the Worker refuses stays unsaved; the next change or Continue tries again
+    },
+  }), []);
+  const setPersonName = useCallback((name: string) => { setPersonNameState(name); nameSaver.change(name); }, [nameSaver]);
   // Edits from several places (typing, two photo uploads finishing together) each start from the latest model, never an older render's.
   const liveModel = useRef<ProfileModel | null>(null);
   liveModel.current = draft.model;
@@ -89,11 +102,14 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
     ]).then(([saved, name, palette, products, url, cart, modes, wifi]) => {
       if (!current) return;
       progressSaver.reset(snapshotOf(saved));
-      setProgress(saved); setStepState(saved.step === "done" ? "publish" : saved.step); setFields(saved.fields); setSkipped(saved.skipped);
-      setPersonName(name); setBrand(palette); setCatalog(products); setCatalogChecked(true); setPageUrl(url); setCartAccess(cart); setOrderModes(modes); setWifiEntitled(wifi);
+      nameSaver.reset(name);
+      setProgress(saved); setStepState(openingStep(saved)); setFields(saved.fields); setSkipped(saved.skipped);
+      // the view the owner left: the style they were looking at, the fields found in photos, the hours hint and the photos' statuses
+      setPicked(saved.resume.template ?? null); setAiFilled(new Set(saved.resume.found ?? [])); setHoursHint(saved.resume.hoursHint ?? ""); setPhotos(saved.resume.photos ?? {});
+      setPersonNameState(name); setBrand(palette); setCatalog(products); setCatalogChecked(true); setPageUrl(url); setCartAccess(cart); setOrderModes(modes); setWifiEntitled(wifi);
     }).catch((failure) => { if (current) setLoadError(asError(failure)); });
     return () => { current = false; };
-  }, [businessId, pageId, attempt, progressSaver]);
+  }, [businessId, pageId, attempt, progressSaver, nameSaver]);
 
   // Fields that already hold text in the draft (an existing page) start as the owner's own, not blank.
   const reconciled = useRef(false);
@@ -101,7 +117,7 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
     if (reconciled.current || !draft.model || !progress) return;
     reconciled.current = true;
     const model = draft.model;
-    setFields((current) => [...PAGE_FIELDS, ...QUICK_FIELDS].reduce((next, key) => (statusOf(next, key) === "empty" && readField(model, key).trim() ? withStatus(next, key, "ok") : next), current));
+    setFields((current) => [...PAGE_FIELDS, ...QUICK_FIELDS].reduce((next, key) => (statusOf(next, key) === "empty" && holdsOwnText(model, key) ? withStatus(next, key, "ok") : next), current));
   }, [draft.model, progress]);
 
   const steps = useMemo(() => visibleSteps(catalog !== null || !catalogChecked, cartAccess), [catalog, catalogChecked, cartAccess]);
@@ -111,9 +127,10 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
   // Progress is saved 2 s after the last change, as a partial save of what changed; a failed save is retried by the next change.
   applyProgressRef.current = (latest) => {
     progressSaver.reset(snapshotOf(latest));
-    setProgress(latest); setStepState(latest.step === "done" ? "publish" : latest.step); setFields(latest.fields); setSkipped(latest.skipped);
+    setProgress(latest); setStepState(openingStep(latest)); setFields(latest.fields); setSkipped(latest.skipped);
   };
-  useEffect(() => { progressSaver.change({ step, fields, skipped }); }, [progressSaver, step, fields, skipped]);
+  const resume = useMemo(() => buildResume({ picked, found: aiFilled, hoursHint, photos }), [picked, aiFilled, hoursHint, photos]);
+  useEffect(() => { progressSaver.change({ step, fields, skipped, resume }); }, [progressSaver, step, fields, skipped, resume]);
   // A step change saves what is waiting (progress and the draft) at once; a hidden tab, a closing page and leaving the wizard do too, as keepalive requests.
   const flushDraft = useRef(draft.flush);
   flushDraft.current = draft.flush;
@@ -122,9 +139,10 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
     if (shownStep.current === step) return;
     shownStep.current = step;
     void progressSaver.flush();
+    void nameSaver.flush();
     void flushDraft.current();
-  }, [progressSaver, step]);
-  useEffect(() => bindFlushOnLeave({ document, window }, () => { void progressSaver.flush(true); void flushDraft.current({ keepalive: true }); }), [progressSaver]);
+  }, [progressSaver, nameSaver, step]);
+  useEffect(() => bindFlushOnLeave({ document, window }, () => { void progressSaver.flush(true); void nameSaver.flush(true); void flushDraft.current({ keepalive: true }); }), [progressSaver, nameSaver]);
 
   const suggested = useMemo(() => (suggestion ? templateIdsOf(suggestion) : []), [suggestion]);
   const templateChosen = Boolean(progress?.templateChosen || brand?.ownerTemplateChosenAt);
@@ -150,9 +168,10 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
   const confirmField = useCallback((key: TextFieldKey) => setFields((current) => withStatus(current, key, "ok")), []);
 
   const saveName = useCallback(async (name: string) => {
-    setPersonName(name);
-    await savePersonName(name.trim()).catch(() => undefined);
-  }, []);
+    setPersonNameState(name);
+    nameSaver.change(name);
+    await nameSaver.flush();
+  }, [nameSaver]);
 
   const applyIntake = useCallback(({ reading, suggestion }: IntakeResult) => {
     if (!reading && !suggestion) setReadingFailed(true);
@@ -160,8 +179,12 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
     const base = liveModel.current;
     if (!base) return;
     const outcome = reading ? applyReading(base, fields, reading) : { model: base, fields, hoursHint: "" };
-    // the brand route's About (in the voice it decided on) fills the About section while the owner has written none
-    const model = withAboutOption(outcome.model, suggestion ? pickAboutOption(suggestion.aboutOptions, suggestion.tone) : null);
+    // the brand route's About (in the voice it decided on) fills the About section while the owner has written none; the wizard's page is Arabic first, so a fresh page takes the
+    // bilingual shape before it, and an About written in another language than the page's is not put on it
+    const option = suggestion ? pickAboutOption(suggestion.aboutOptions, suggestion.tone) : null;
+    const prepared = option && !outcome.model.businessName.trim() ? withBilingualPage(outcome.model) : outcome.model;
+    const language = suggestion?.languageChoice?.primary;
+    const model = withAboutOption(prepared, option && (!language || language === prepared.language) ? option : null);
     if (model !== base) update(() => model);
     if (!reading) return;
     setFields(outcome.fields);
@@ -214,7 +237,7 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
   }, [draft, fields, go]);
 
   /** Marks the wizard finished (step done) and saves that before the screen leaves. */
-  const finish = useCallback(async () => { progressSaver.change({ step: "done", fields, skipped }); await progressSaver.flush(); }, [progressSaver, fields, skipped]);
+  const finish = useCallback(async () => { progressSaver.change({ step: "done", fields, skipped, resume }); await progressSaver.flush(); }, [progressSaver, fields, skipped, resume]);
 
   const refreshCatalog = useCallback(() => { void ownerGet<CatalogLite>(businessId, pageId, "/catalog").then(setCatalog, () => undefined); }, [businessId, pageId]);
 
@@ -223,7 +246,7 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
     loading: (!progress && !loadError) || draft.loading, loadError: loadError ?? draft.loadError, retry: () => { setAttempt((value) => value + 1); void draft.reload(); },
     progress, step, steps, fields, skipped, aiFilled, personName, setPersonName, model, draft, brand, suggestion, suggested, picked, setPicked, templateChosen, chosenTemplate, activeTemplate,
     catalog, refreshCatalog, cartAccess, orderModes, menuReading, setMenuReading, pageUrl, readingFailed, busy, error, reds: allRedKeys(fields), pageReds: redKeys(fields, PAGE_FIELDS), quickReds: redKeys(fields, QUICK_FIELDS),
-    wifiEntitled, hoursHint, flush: draft.flush, go, next, skip, back, update, editField, editHours, confirmField, saveName, applyIntake, confirmTemplate, publish, finish,
+    wifiEntitled, hoursHint, setPhotos, photos, flush: draft.flush, go, next, skip, back, update, editField, editHours, confirmField, saveName, applyIntake, confirmTemplate, publish, finish,
   };
 }
 

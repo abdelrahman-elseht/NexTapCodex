@@ -20,6 +20,13 @@ function translatedName(model: ProfileModel, language: "en" | "ar"): string {
   return text(record(record(model.i18n)[language]).businessName);
 }
 
+const ARABIC_LETTER = /[\u0600-\u06FF\u0750-\u077F]/u;
+/** Whether the page already holds text for a field that the wizard may call the owner's own: the Arabic name needs Arabic letters, so a Latin name kept in the page's own name slot (a page with only an English name) is not "an Arabic name". */
+export const holdsOwnText = (model: ProfileModel, key: TextFieldKey): boolean => {
+  const value = readField(model, key).trim();
+  return Boolean(value) && (key !== "nameAr" || ARABIC_LETTER.test(value));
+};
+
 /** What the owner sees in a field. A field whose status is empty always reads blank, whatever fallback text the page holds. */
 export function readField(model: ProfileModel, key: TextFieldKey, status: FieldStatus = "ok"): string {
   if (status === "empty") return "";
