@@ -66,7 +66,12 @@ describe("staff AI check", () => {
   const as = (subject: string) => ({ "x-local-test-staff": subject });
 
   it("is for administrators only, and off in production or without the switch", async () => {
-    expect((await app.request("/admin/ai-check", { headers: as("test-admin") }, env)).status).toBe(200);
+    const page = await app.request("/admin/ai-check", { headers: as("test-admin") }, env);
+    expect(page.status).toBe(200);
+    // Every inline script must at least parse: one broken string once left the page doing nothing at all.
+    const scripts = [...(await page.text()).matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]!);
+    expect(scripts.length).toBeGreaterThanOrEqual(2);
+    for (const script of scripts) expect(() => new Function(script)).not.toThrow();
     expect((await app.request("/admin/ai-check", { headers: as("test-editor") }, env)).status).toBe(403);
     expect((await app.request("/admin/ai-check", { headers: as("test-admin") }, { ...env, AI_MODELS_ENABLED: "false" })).status).toBe(503);
     // In production the local test sign-in is refused first; the route itself refuses production too.

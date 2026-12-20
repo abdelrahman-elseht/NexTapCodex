@@ -21,7 +21,7 @@ const PAGE = `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><me
 <title>AI check</title><body style="font-family:system-ui;max-width:640px;margin:24px auto;padding:0 16px">
 <h1>تجربة الموديلات (staging)</h1>
 <p>سجّلي فويس من هنا (30 ثانية بالكتير) أو ارفعي ملف، وارفعي صورة منيو. كل ضغطة على "جرّب" بتعمل طلبات بفلوس قليلة على OpenRouter، ومفيش حاجة بتتحفظ.</p>
-<form id="check">
+<form id="check" method="post" enctype="multipart/form-data">
 <p><button type="button" id="rec">🎙️ سجّل</button> <span id="recstate"></span></p>
 <p><label>أو ملف فويس<br><input type="file" name="voice" accept="audio/*"></label></p>
 <p><label>أصناف المنيو اللي الفويس ممكن يتكلم عنها، صنف في كل سطر<br><textarea name="items" rows="6" style="width:100%">لاتيه
@@ -31,6 +31,7 @@ const PAGE = `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><me
 <p><label>صورة المنيو (بتتصغّر لـ 1568 بكسل قبل ما تتبعت)<br><input type="file" name="menu" accept="image/*"></label></p>
 <p><button type="submit">جرّب</button></p></form>
 <pre id="out" dir="ltr" style="white-space:pre-wrap;background:#f4f4f4;padding:12px;border-radius:8px"></pre>
+<script>window.addEventListener("error", (event) => { document.getElementById("out").textContent = "خطأ في الصفحة: " + event.message; });</script>
 <script>
 const MAX_SECONDS = 30, MAX_SIDE = 1568;
 async function shrink(file) {
@@ -87,7 +88,7 @@ document.getElementById("check").addEventListener("submit", async (event) => {
     try {
       const small = await shrink(photo);
       form.set("menu", small.blob, "menu.jpg");
-      sent = "الصورة: " + small.from + " اتبعتت " + small.width + "x" + small.height + " (" + Math.round(small.blob.size / 1024) + " KB)\n\n";
+      sent = "الصورة: " + small.from + " اتبعتت " + small.width + "x" + small.height + " (" + Math.round(small.blob.size / 1024) + " KB)\\n\\n";
     } catch { out.textContent = "مقدرتش أفتح الصورة دي، جربي JPEG أو PNG."; return; }
   }
   out.textContent = sent + "بيجرّب...";
