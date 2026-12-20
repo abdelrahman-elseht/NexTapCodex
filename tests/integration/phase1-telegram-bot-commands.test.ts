@@ -14,7 +14,8 @@ import { botText } from "../../workers/phase1-foundation/src/bot/texts";
 import { getCatalog } from "../../workers/phase1-foundation/src/domain/catalog";
 // Covers the bot's command layers with stand-in models: L0 patterns with no model, the decision model's closed answers
 // and its confidence gate (buttons when unsure), the guard, voice limits and misses, closed price lists for voice, a new
-// item through the text model, confirmations, other unpublished app edits, permissions, and the models being down.
+// item through the text model, confirmations, other unpublished app edits, permissions, and the models being down, an
+// unsure guard (asks to rephrase, no refusal), and the section-then-item choice on a menu too big for one list.
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
@@ -147,6 +148,111 @@ describe("Telegram bot commands", () => {
     expect(last()).toBe(botText.refused);
     expect((await env.DB.prepare("SELECT outcome, metadata_json FROM audit_events WHERE operation='telegram.refused'").first<{ outcome: string; metadata_json: string }>()))
       .toEqual({ outcome: "denied", metadata_json: JSON.stringify({ kind: "text", reason: "change_bot" }) });
+  });
+
+  it("refuses only a confident bad guard answer; an unsure guard asks to rephrase and writes no refusal", async () => {
+    const refusals = () => env.DB.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE operation='telegram.refused'").first<{ n: number }>();
+    script = () => [answer("guard", ["normal", 0.82], ["off_topic", 0.1]), answer("intent", ["unclear", 0.9]), answer("item", ["item:mocha", 0.95])];
+    await say("البنية الساقعة خلصت");
+    expect(last()).toBe(botText.guardUnsure);
+    expect(await refusals()).toEqual({ n: 0 });
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM catalog_sold_out WHERE page_id='np'").first()).toEqual({ n: 0 });
+
+    script = () => [answer("guard", ["off_topic", 0.6], ["normal", 0.4]), answer("intent", ["price", 0.6], ["unclear", 0.3]), answer("item", ["item:mocha", 0.95])];
+    await say("البنية الساقعة بقت بكام");
+    expect(last()).toBe(botText.guardUnsure);
+    expect(await refusals()).toEqual({ n: 0 });
+
+    // An unsure guard goes on when the same call decided a real action intent: normal 0.82 with a decided price.
+    script = () => [answer("guard", ["normal", 0.82], ["off_topic", 0.1]), answer("intent", ["price", 0.94]), answer("item", ["item:mocha", 0.95])];
+    await say("الموكا المثلجة بقت 85");
+    expect(last()).toContain("موكا مثلجة من 80 جنيه لـ 85 جنيه؟");
+    expect(await refusals()).toEqual({ n: 0 });
+
+    script = () => [answer("guard", ["off_topic", 0.93], ["normal", 0.04]), answer("intent", ["help", 0.5]), answer("item", ["none", 0.9])];
+    await say("إيه رأيك في الماتش امبارح");
+    expect(last()).toBe(botText.refused);
+    expect(await refusals()).toEqual({ n: 1 });
+    expect(await env.DB.prepare("SELECT json_extract(metadata_json,'$.reason') AS reason FROM audit_events WHERE operation='telegram.refused'").first()).toEqual({ reason: "off_topic" });
+  });
+
+  it("applies the same guard rule to a typed new-item name and to a voice note", async () => {
+    const down: DecisionModel = { classify: async () => { throw new ModelUnavailableError("decision"); } };
+    await say("ضيف صنف جديد", down);
+    expect(last()).toBe(botText.typeNewItemName);
+    script = () => [answer("guard", ["normal", 0.8])];
+    await say("بسبوسة");
+    expect(last()).toBe(botText.guardUnsure); // still waiting for the name
+    script = () => [answer("guard", ["normal", 0.95])];
+    await say("بسبوسة");
+    expect(last()).toBe(botText.typeNewItemPrice);
+
+    script = () => [answer("guard", ["normal", 0.8]), answer("intent", ["unclear", 0.9]), answer("item", ["item:mocha", 0.95])];
+    await send({ kind: "voice", fileId: "u1", durationSeconds: 5 });
+    expect(last()).toBe(botText.voiceRepeat);
+    script = () => [answer("guard", ["normal", 0.8]), answer("intent", ["sold_out", 0.95]), answer("item", ["item:mocha", 0.95])];
+    await send({ kind: "voice", fileId: "u3", durationSeconds: 5 });
+    expect(last()).toContain("موكا مثلجة خلصان");
+    script = () => [answer("guard", ["outside_data", 0.94]), answer("intent", ["help", 0.5]), answer("item", ["none", 0.9])];
+    await send({ kind: "voice", fileId: "u2", durationSeconds: 5 });
+    expect(last()).toBe(botText.refused);
+    expect((await env.DB.prepare("SELECT json_extract(metadata_json,'$.kind') AS kind FROM audit_events WHERE operation='telegram.refused'").all()).results).toEqual([{ kind: "voice" }]);
+  });
+
+  describe("a menu too big for one list", () => {
+    const letters = (index: number) => String.fromCharCode(97 + Math.floor(index / 26)) + String.fromCharCode(97 + index % 26);
+    const itemTitle = (section: "hot" | "bak", index: number) => ({ en: `${section}${letters(index)}`, ar: `${section === "hot" ? "ساخن" : "مخبوز"}${letters(index)}` });
+    beforeEach(async () => {
+      const products = (["hot", "bak"] as const).flatMap((section) => Array.from({ length: 40 }, (_, index) => ({ id: `${section}${index}`, productCode: `${section}${index}`,
+        title: itemTitle(section, index), options: [], priceMinor: 5000, visible: true, priceVisible: true, categoryIds: [section] })));
+      expect((await app.request("/admin/businesses/nb/pages/np/catalog", { method: "PUT", headers: staff, body: JSON.stringify({ expectedRevision: 2,
+        categories: [{ id: "hot", title: { en: "Hot", ar: "سخن" } }, { id: "bak", title: { en: "Bakery", ar: "مخبوزات" } }], products }) }, env)).status).toBe(200);
+      expect((await app.request("/admin/businesses/nb/pages/np/catalog/publish", { method: "POST", headers: staff, body: JSON.stringify({ expectedRevision: 3 }) }, env)).status).toBe(200);
+      publishes = [];
+    });
+    const soldOut = async () => (await env.DB.prepare("SELECT product_id FROM catalog_sold_out WHERE page_id='np'").all<{ product_id: string }>()).results.map((row) => row.product_id);
+
+    it("asks the section in the first call, then the item inside it, and runs the change", async () => {
+      script = (input) => input.questions[0]?.id === "guard"
+        ? [normal, answer("intent", ["sold_out", 0.94]), answer("section", ["section:bak", 0.92]), answer("item", ["none", 0.4])]
+        : [answer("item", ["item:bak31", 0.95])];
+      const message = `${itemTitle("bak", 31).en}x خلصت`; // a typo of one name: not an exact match, but the nearest item
+      await say(message);
+      expect(decisionCalls.map((call) => call.questions.map((question) => question.id))).toEqual([["guard", "intent", "section", "item"], ["item"]]);
+      const second = decisionCalls[1]!.questions[0]!.options.map((option) => option.id);
+      expect(second[0]).toBe("item:bak31");
+      expect(second.filter((id) => id.startsWith("item:hot"))).toEqual([]);
+      expect(second.length).toBeLessThanOrEqual(15 + 2);
+      expect(decisionCalls[1]!.text).toBe(message);
+      expect(await soldOut()).toEqual(["bak31"]);
+    });
+
+    it("uses the nearest-items answer from the first call when the section does not decide, with no second call", async () => {
+      script = () => [normal, answer("intent", ["sold_out", 0.94]), answer("section", ["section:hot", 0.55], ["section:bak", 0.5]), answer("item", ["item:hot7", 0.93])];
+      await say("الحاجة دي خلصت");
+      expect(decisionCalls).toHaveLength(1);
+      expect(await soldOut()).toEqual(["hot7"]);
+    });
+
+    it("still offers buttons when the item inside the section does not decide", async () => {
+      script = (input) => input.questions[0]?.id === "guard"
+        ? [normal, answer("intent", ["hide_item", 0.94]), answer("section", ["section:hot", 0.93]), answer("item", ["none", 0.4])]
+        : [answer("item", ["item:hot3", 0.6], ["item:hot4", 0.5])];
+      await say("شيل الحاجة الساخنة دي");
+      expect(decisionCalls).toHaveLength(2);
+      expect(sent.at(-1)?.buttons?.flat().map((button) => button.text)).toEqual([itemTitle("hot", 3).ar, itemTitle("hot", 4).ar]);
+    });
+
+    it("reaches an item beyond the 60th in menu order from a voice note: the section in the first call, the item in a second call with the audio again", async () => {
+      script = (input) => input.questions[0]?.id === "guard"
+        ? [normal, answer("intent", ["sold_out", 0.94]), answer("section", ["section:bak", 0.95])]
+        : [answer("item", ["item:bak35", 0.96])];
+      await send({ kind: "voice", fileId: "v1", durationSeconds: 5 });
+      expect(decisionCalls.map((call) => call.questions.map((question) => question.id))).toEqual([["guard", "intent", "section"], ["item"]]);
+      expect(decisionCalls.every((call) => call.audio !== undefined)).toBe(true);
+      expect(decisionCalls[1]!.questions[0]!.options.map((option) => option.id)).toContain("item:bak35"); // the 76th item in menu order
+      expect(await soldOut()).toEqual(["bak35"]);
+    });
   });
 
   it("does not treat a typed yes as an answer to a list of items, and the buttons keep working", async () => {

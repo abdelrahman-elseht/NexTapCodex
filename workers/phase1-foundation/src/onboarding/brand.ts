@@ -4,7 +4,7 @@
 // wording comes from a fixed table per tone; the vision text model writes only a short tagline and about text, from the
 // services the review found, after every input passed the guard. Links to social pages are not fetched (Instagram,
 // Facebook and TikTok forbid automated reading in their terms); they come back as profile links to add.
-import { gate, ImageTooLargeError, ModelUnavailableError, type ClosedAnswer, type ClosedQuestion, type DecisionModel } from "../bot/models";
+import { gate, guardVerdict, ImageTooLargeError, ModelUnavailableError, type ClosedAnswer, type ClosedQuestion, type DecisionModel } from "../bot/models";
 import { siteTemplates } from "../domain/site-templates";
 import type { BrandCopy, VisionTextModel } from "./models";
 
@@ -102,9 +102,11 @@ export async function suggestBrand(models: { decision: DecisionModel; vision: Vi
       if (error instanceof ImageTooLargeError) continue; // a photo d1 cannot read is left out; the other inputs still count
       throw error;
     }
-    const guard = gate(guardQuestion, answers.find((answer) => answer.questionId === "guard"));
-    // Any input that is not plainly the café's own content stops the whole suggestion: nothing of it reaches the copy.
-    if (!guard.decided || guard.optionId !== "clean") return emptySuggestions(input.links, true);
+    const guard = guardVerdict(guardQuestion, answers.find((answer) => answer.questionId === "guard"), "clean");
+    // An input a bad guard option confidently claims stops the whole suggestion: nothing of it reaches the copy. An input the
+    // guard is unsure of is left out like an unreadable photo (its answers are not used); the other inputs still count.
+    if (guard.verdict === "refused") return emptySuggestions(input.links, true);
+    if (guard.verdict === "unsure") continue;
     results.push(answers);
   }
   if (!results.length) return emptySuggestions(input.links, false);

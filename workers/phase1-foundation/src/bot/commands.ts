@@ -1,6 +1,7 @@
 // Owns understanding a linked person's message, cheapest first: L0 patterns (buttons, commands, voice length, exact item
-// name with a known verb and a clear number), L1 the decision model's closed questions in one call (guard, intent, item
-// from the nearest items), L2 a closed list of values when the number is not clear, L3 open wording (GLM only, after
+// name with a known verb and a clear number), L1 the decision model's closed questions in one call (guard, intent and
+// the item: the menu section, plus the nearest items as the fallback), then one more call for the item inside the chosen
+// section (item-choice.ts) when the menu is too big for one list, L2 a closed list of values when the number is not clear, L3 open wording (GLM only, after
 // the guard). Then actions.ts asks, confirms or runs. Excludes linking (conversation.ts) and publishing (publisher.ts).
 import type { D1Database } from "@cloudflare/workers-types";
 import type { BotEvent } from "./updates";
@@ -8,11 +9,11 @@ import type { TelegramClient } from "./telegram-api";
 import type { BotPerson } from "./links";
 import type { Publisher, PublishOutcome } from "./publisher";
 import { ModelUnavailableError, type DecisionModel, type TextModel } from "./models";
-import { answerOf, askGuardOnly, classify, menuItems, refuse } from "./understanding";
+import { answerOf, askGuardOnly, classify, guardAllows, guardOf, loadMenu, menuItems, refuse } from "./understanding";
 import { understandVoice } from "./voice";
-import { GUARD_NORMAL, INTENTS, ITEM_NONE, ITEM_SEVERAL, OTHER_NUMBER, guardQuestion, intentQuestion, itemQuestion, optionPriceTargets,
-  type Intent } from "./questions";
+import { INTENTS, OTHER_NUMBER, guardQuestion, intentQuestion, itemQuestion, optionPriceTargets, sectionQuestion, type Intent } from "./questions";
 import { exactMatches, nearestItems, normaliseName, type SearchItem } from "./item-search";
+import { planItemChoice, resolveItem } from "./item-choice";
 import { onePriceMinor } from "./numbers";
 import { loadSession, saveSession, buttonChoice, type RequestDraft, type SessionState } from "./session";
 import { advance, ask, itemName, type ActionContext } from "./actions";
@@ -145,7 +146,8 @@ async function answerTyped(deps: CommandDeps, ctx: ActionContext, state: Session
     if (!name || /^\//.test(name)) return null;
     // Free text goes through the guard when the model is there; it is stored only as an item name either way.
     const guard = await askGuardOnly(deps.decision, name);
-    if (guard === "refused") { await refuse(ctx, "text", "name"); return { ...state, draft: undefined, awaiting: undefined }; }
+    if (guard.verdict === "refused") { await refuse(ctx, "text", "name"); return { ...state, draft: undefined, awaiting: undefined }; }
+    if (guard.verdict === "unsure") { await ctx.telegram.sendMessage(ctx.person.chatId, botText.guardUnsure); return state; }
     const arabic = /[\u0600-\u06FF]/.test(name);
     const newItem = { ...draft.newItem, ...(arabic ? { nameAr: name } : { nameEn: name }) };
     return advance(ctx, { ...state, awaiting: undefined, draft: { ...draft, newItem } });
@@ -178,7 +180,8 @@ async function continueDraft(ctx: ActionContext, state: SessionState): Promise<S
 }
 
 async function understandText(deps: CommandDeps, ctx: ActionContext, state: SessionState, text: string): Promise<SessionState> {
-  const items = await menuItems(ctx);
+  const menu = await loadMenu(ctx);
+  const items = [...menu.items];
   // L0: a known verb, one exact item and (for a price) one clear number: no model at all.
   const intent = keywordIntent(text);
   const exact = exactMatches(text, items);
@@ -189,10 +192,11 @@ async function understandText(deps: CommandDeps, ctx: ActionContext, state: Sess
     return continueDraft(ctx, { ...state, draft: { intent, itemId: exact[0]!.id, text, ...(price !== null ? { priceMinor: price } : {}) } });
   }
 
-  // L1: guard, intent and item in one call.
+  // L1: guard, intent and the item question(s) in one call: the menu section (plus the nearest items as the fallback) when
+  // the menu is bigger than one list, else the nearest items alone.
   const near = nearestItems(text, items);
-  const itemQ = itemQuestion(near);
-  const answers = await classify(deps.decision, { text, questions: [guardQuestion, intentQuestion, itemQ] });
+  const plan = planItemChoice(menu, text, { section: sectionQuestion, item: itemQuestion }, { limit: 15, eager: true });
+  const answers = await classify(deps.decision, { text, questions: [guardQuestion, intentQuestion, ...plan.first] });
   if (!answers) {
     // Model down: buttons and patterns only.
     if (intent && ITEM_INTENTS.has(intent)) return continueDraft(ctx, { ...state, draft: { intent, text, ...(onePriceMinor(text) !== null && intent === "price" ? { priceMinor: onePriceMinor(text)! } : {}) } });
@@ -200,9 +204,11 @@ async function understandText(deps: CommandDeps, ctx: ActionContext, state: Sess
     await ctx.telegram.sendMessage(ctx.person.chatId, botText.notUnderstood);
     return state;
   }
-  const guard = answerOf(answers, guardQuestion);
-  if (guard.decided && guard.optionId !== GUARD_NORMAL) { await refuse(ctx, "text", guard.optionId); return state; }
-  if (!guard.decided) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.notUnderstood); return state; }
+  // Refuse only when a bad option passed the gate; an unsure guard goes on when the intent is a decided action (guardAllows),
+  // otherwise it asks the owner to rephrase and writes no refusal.
+  const guard = guardOf(answers);
+  if (guard.verdict === "refused") { await refuse(ctx, "text", guard.reason); return state; }
+  if (!guardAllows(guard, answers)) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.guardUnsure); return state; }
   const intentAnswer = answerOf(answers, intentQuestion);
   if (!intentAnswer.decided) {
     const candidates = intentAnswer.candidates.filter((candidate) => candidate !== "unclear" && intentNames[candidate as Intent]);
@@ -218,14 +224,11 @@ async function understandText(deps: CommandDeps, ctx: ActionContext, state: Sess
   if (ITEM_INTENTS.has(decidedIntent)) {
     if (exact.length === 1) draft.itemId = exact[0]!.id;
     else {
-      const item = answerOf(answers, itemQ);
-      if (item.decided && item.optionId.startsWith("item:")) draft.itemId = item.optionId.slice(5);
-      else if (item.decided && item.optionId === ITEM_SEVERAL) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.sendOneByOne); return state; }
-      else if (item.decided && item.optionId === ITEM_NONE) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.itemNotFound); return state; }
-      else {
-        const ids = item.decided ? [] : item.candidates.filter((candidate) => candidate.startsWith("item:")).map((candidate) => candidate.slice(5));
-        return askItem(ctx, { ...state, draft }, ids.length ? items.filter((entry) => ids.includes(entry.id)) : near.slice(0, 3));
-      }
+      const item = await resolveItem(plan, answers, (questions) => classify(deps.decision, { text, questions }));
+      if (item.kind === "item") draft.itemId = item.id;
+      else if (item.kind === "several") { await ctx.telegram.sendMessage(ctx.person.chatId, botText.sendOneByOne); return state; }
+      else if (item.kind === "none") { await ctx.telegram.sendMessage(ctx.person.chatId, botText.itemNotFound); return state; }
+      else return askItem(ctx, { ...state, draft }, item.ids.length ? items.filter((entry) => item.ids.includes(entry.id)) : near.slice(0, 3));
     }
     if (decidedIntent === "price") {
       const price = onePriceMinor(text);

@@ -19,6 +19,24 @@ Scope / last verified: 2026-12-20, commit fdcce44 (ai-bot). Source root: `worker
 1. Options that the question does not list are dropped first. A model cannot introduce an id.
 2. The answer is decided only when the top option has confidence of at least 0.85 and leads the second option by at least 0.2.
 3. Otherwise it is undecided. The candidates are the top three options with confidence of at least 0.2. Callers show them as buttons.
+4. A question may carry its own gate (`ClosedQuestion.gate`: `minConfidence`, `minMargin`). Without one the defaults apply. Rule: only a question whose wrong answer cannot change the page may have its own gate. Every action question (intent, section, item, price and other values) stays on the default. No question sets one today.
+
+### 0.3 Guard verdict
+
+`guardVerdict()` in `bot/models.ts` reads every guard question (bot text, voice and typed new-item names, onboarding photos, brand inputs):
+
+1. Refused: only when a non-ok option other than "unclear" itself passes the gate. The bot writes the `telegram.refused` audit row and replies `refused`.
+2. Ok: the ok option (`normal` or `clean`) passes the gate.
+3. Unsure: neither passes, or "unclear" passes. This is never a refusal and writes no audit row. Bot text and voice go on anyway when the same call's intent is decided as a real action intent (`guardAllows`, `bot/understanding.ts`: sold_out, back, price, hide_item, new_item, multiple, undo, help), because every action is a closed choice on the owner's own menu, prices and new items are confirmed, and the rest is undoable. Otherwise bot text and typed names reply `guardUnsure` (ask to rephrase; a typed name keeps waiting). Voice counts a miss (`voiceRepeat`, then `voiceUseText`). A menu photo is `unsure`. A brand input is left out of the suggestion.
+
+### 0.4 Two-step item choice
+
+`bot/item-choice.ts` (`planItemChoice`, `resolveItem`) picks an item for the bot text, bot voice and onboarding photo matching:
+
+1. One question over the nearest items (as before) when the menu has at most `limit` items (15 for text and photos, 60 for voice) or fewer than two sections with items.
+2. Otherwise: which menu section (`section:<id>`, up to 40, plus an "other items" pseudo-section for items in none, plus `none` and `unclear`), then which item inside the decided section (nearest items up to the limit, plus `none`, plus `several` for the bot).
+3. Section `none` decided: no item. Section undecided or `unclear`, no items in it, or the item question answers `none`: the old nearest-items question decides. For text and photos that question is in the first call already (no extra call). For voice it is asked only then (one more call with the audio).
+4. An item question that does not decide returns its candidates (buttons in the bot, `suggested` for photos).
 
 ## 1. Owner AI onboarding (owner app routes)
 
@@ -36,11 +54,10 @@ Route: `POST .../onboarding/menu`. Capability: `catalog:products_edit`. Body: up
 `readMenu` (`onboarding/menu.ts`) runs these steps:
 
 1. Per photo, one decision call with the image and these closed questions: guard (`imageGuardQuestion`), kind (`imageKindQuestion`), quality, readable, prices, language, and, when the file name points at existing items, an item-photo match (`itemPhotoQuestion`).
-   - Guard not clean: the photo gets status `refused`.
-   - Guard or kind undecided, or model down: the photo is skipped as `unsure`.
+   - Guard: a bad option passing the gate gives status `refused`. The guard unsure (section 0.3), the kind undecided, or the model down: the photo is skipped as `unsure`.
 2. Menu pages that are both readable and priced go to GLM `extractMenuRows`. At most 150 rows are kept per page.
 3. Rows are reviewed in calls of up to 40 rows (`ROWS_PER_CALL`, `reviewRows`). Each row gets closed answers for the price as printed, the section and the row kind.
-4. Pass 2 matches item photos to rows. A candidate needs confidence of at least 0.5. If the gate decides it, the match is `auto`; otherwise it is `suggested` (`applyItemMatch`).
+4. Item photos are matched to items by the two-step choice (section 0.4). For existing items the section and nearest-items questions ride in the photo's call and the item in the section is a second call with the photo. Pass 2 does the same against the rows read. A decided item is `auto`. The likeliest item at confidence of at least 0.5 that is not decided is `suggested` (`applyItemMatch`).
 5. Output: `{ rows, csv, images, reviewed }`. Nothing is persisted. CSV is built by `toImportCsv` (`onboarding/import-rows.ts`), which is formula-safe.
 
 ### 1.2 Menu from PDF text
@@ -62,7 +79,7 @@ Route: `POST .../onboarding/brand`. Capability: `page:edit`. Body: up to 6 image
 `suggestBrand` (`onboarding/brand.ts`):
 
 1. One decision call per input. Inputs are the images and the non-empty texts. Each call asks the guard, tone, language, template, palette, CTA, and 12 yes/no service questions (`SERVICES`).
-2. If any input's guard is not decided as `clean`, the whole suggestion is refused and nothing from it is used.
+2. If any input's guard is decided as a bad option (`instructions`, `unrelated`), the whole suggestion is refused and nothing from it is used. An input whose guard is unsure (section 0.3) is left out and the other inputs still count.
 3. Answers are combined across inputs. Each single-choice question is decided by the gate. If it is not decided, the top three options are returned.
 4. Services: a `yes` decided by the gate is `sure`. A `yes` with confidence of at least 0.5 but not decided is returned as not sure.
 5. Buttons come from a fixed table (`BUTTONS`) with calm and lively wording, ordered by the CTA's top options (default `view_menu`). Tone `friendly`, `playful` or `youthful` gives lively wording.
@@ -140,7 +157,7 @@ A Telegram user with no link gets no reply, apart from the `/start` answer.
 3. **Voice**: `understandVoice` (`bot/voice.ts`). See section 5.3.
 4. **Text**: trimmed and cut to 1,000 characters.
    1. If a confirmation or choice is open, a typed yes or no answers it.
-   2. If the bot is waiting for a typed answer (`item_name`, `price_number`, `new_item_name`), `answerTyped` takes it as written. A new item name passes the guard (`askGuardOnly`) first.
+   2. If the bot is waiting for a typed answer (`item_name`, `price_number`, `new_item_name`), `answerTyped` takes it as written. A new item name passes the guard (`askGuardOnly`, section 0.3) first: refused ends the draft, unsure asks for the name again.
    3. Otherwise `understandText` runs with the draft cleared.
 
 ## 5. Understanding a message
@@ -152,9 +169,9 @@ A Telegram user with no link gets no reply, apart from the `/start` answer.
    - `exactMatches`: exactly one menu item matches by name.
    - For `sold_out`, `back`, `price` and `hide_item`, one exact item is enough. `price` also needs one clear number (`onePriceMinor`, `bot/numbers.ts`). Then the draft goes to `continueDraft`.
    - `undo` runs `undoBotChange("latest")`. `help` replies with the help text.
-2. **L1, one decision call.** `classify` asks three closed questions in one call: guard, intent (16 options, `INTENTS`) and item (the nearest items, plus `none` and `several`). Questions are in `bot/questions.ts`.
+2. **L1, one decision call.** `classify` asks closed questions in one call: guard, intent (16 options, `INTENTS`) and the item question(s) of section 0.4 (the menu section plus the nearest items for a menu over 15 items, else the nearest items alone, each with `none`). Questions are in `bot/questions.ts`. For an item intent, when the section decides, one more call asks the item inside that section.
    - Model down: only the L0 patterns and buttons work. `new_item` goes to `advance`. Anything else gets `notUnderstood`.
-   - Guard not `normal`: `refuse` writes audit `telegram.refused` and replies `refused`.
+   - Guard refused (section 0.3): `refuse` writes audit `telegram.refused` and replies `refused`. Guard unsure: replies `guardUnsure`, no audit row.
    - Intent undecided: buttons with the candidate intents.
    - `multiple`: `splitAndQueue` asks GLM `splitCommands`, keeps at most 5 parts and queues them.
    - `undo`: `undoBotChange("latest")`.
@@ -171,8 +188,8 @@ Not yet: `new_offer`, `end_offer`, `hours`, `closed_today`, `announcement`, `loy
 ### 5.3 Voice (`understandVoice`, `bot/voice.ts`)
 
 1. Voice notes up to 30 seconds (`VOICE_MAX_SECONDS`), checked before download.
-2. One decision call with the audio. The item question uses the first 60 items (`VOICE_ITEM_OPTIONS`).
-3. A miss (guard not decided, intent not decided or `unclear`, and similar) counts toward `voiceMisses`. The second miss replies `voiceUseText` and resets the counter.
+2. One decision call with the audio: guard, intent and, for a menu over 60 items with two or more sections, the menu section. The item inside the chosen section is a second call with the audio again (up to `VOICE_ITEM_OPTIONS` = 60 items of that section in menu order). A small menu keeps one question over its items. d1 bills the audio per call, so an item intent costs two audio calls on a big menu.
+3. A miss (guard unsure, intent not decided or `unclear`, and similar) counts toward `voiceMisses`. The second miss replies `voiceUseText` and resets the counter.
 4. Model down: `voiceUnavailable`.
 
 ## 6. Confirmations (`advance`, `bot/actions.ts`)

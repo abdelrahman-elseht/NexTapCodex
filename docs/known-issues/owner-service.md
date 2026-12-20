@@ -245,7 +245,8 @@ Symptom: publishing a fresh profile showed an empty list of sections to complete
 - **Status:** Open (verified with live models 2026-12-20; not fixed).
 - **Symptom:** "الكرواسون خلص" (the croissant is finished) scored 0.82 on the guard's normal option, below the 0.85 gate, so the model path would refuse an ordinary message.
 - **Verified cause:** The guard question (`bot/questions.ts`, `guardQuestion`) is gated at `GATE_MIN_CONFIDENCE` 0.85 (`bot/models.ts`), and ordinary item wording scores close to it. The message reaches the normal reply only because the keyword and exact-item path in `bot/commands.ts` handles it before the model runs.
-- **Next step:** Not changed. Change the guard wording or gate only with a verified set of live examples.
+- **Mitigation (2026-12-20):** The model path no longer refuses an unsure guard: only a bad option that itself passes the gate refuses (`guardVerdict`, `bot/models.ts`). An unsure guard now replies `guardUnsure` ("ask again, clearer") and writes no audit row, so "الكرواسون خلص" at 0.82 is asked to rephrase instead of refused. The score still stops the message there, so it is not fixed.
+- **Next step:** Change the guard wording or give the guard its own gate (`ClosedQuestion.gate`) only with a verified set of live examples.
 - **Regression guard:** Pending: add cases with normal item wording to `tests/integration/phase1-telegram-bot-commands.test.ts`.
 
 ## Bot sold-out reply says the item returns at 4 AM (not a bug)

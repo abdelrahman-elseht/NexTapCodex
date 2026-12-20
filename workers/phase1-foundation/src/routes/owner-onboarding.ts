@@ -52,7 +52,8 @@ router.post(owner + "/menu", async (context) => {
   const catalog = await getCatalog(context.env.DB, { businessId, pageId: context.req.param("pageId") ?? "" }).catch(() => null);
   const result = await readMenu(onboardingModelsFactory.make(context.env), { batch: body.batch, ...(body.pdfText ? { pdfText: body.pdfText } : {}),
     images: body.images.map((entry) => ({ id: entry.id, name: entry.name, mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) })),
-    existingItems: (catalog?.products ?? []).map((product) => ({ id: product.id, title: product.title, priceMinor: product.priceMinor })),
+    existingItems: (catalog?.products ?? []).map((product) => ({ id: product.id, title: product.title, priceMinor: product.priceMinor, sectionIds: product.categoryIds })),
+    existingSections: (catalog?.categories ?? []).map((category) => ({ id: category.id, title: category.title })),
     sections: (catalog?.categories ?? []).map((category) => category.title.ar || category.title.en || "").filter(Boolean) });
   if (!result.reviewed && body.images.length && !body.pdfText) return context.json({ error: "ai_not_configured" }, 503);
   return context.json(result);

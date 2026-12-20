@@ -1,10 +1,13 @@
 // Owns the AI menu reader (tiers 3 and 4): each uploaded photo gets one decision-model call of closed questions (guard,
-// kind, quality, readable, prices, language, and which item it shows), only a readable menu page with prices goes to the
+// kind, quality, readable, prices, language, and which item it shows: the menu section first, then the item inside it, as
+// the bot does), only a readable menu page with prices goes to the
 // vision model for rows, a PDF's text is read by fixed patterns, every row is reviewed with closed questions, and the
 // result is rows in the owner app's CSV importer columns with unsure cells marked. Excludes saving: the owner reviews and
 // saves in the existing importer. Photos arrive already compressed by the owner's browser; the server never re-encodes.
-import { gate, ImageTooLargeError, ModelUnavailableError, type ClosedAnswer, type ClosedQuestion, type DecisionModel } from "../bot/models";
-import { nearestItems, type SearchItem } from "../bot/item-search";
+import { gate, guardVerdict, ImageTooLargeError, ModelUnavailableError, type ClosedAnswer, type ClosedQuestion, type DecisionModel } from "../bot/models";
+import type { MenuMap, SearchItem, SearchSection } from "../bot/item-search";
+import { planItemChoice, resolveItem, type ItemChoice } from "../bot/item-choice";
+import { sectionQuestion } from "../bot/questions";
 import { pdfTextToRows, toImportCsv, toImportRow, type ImportColumn, type ReviewedRow } from "./import-rows";
 import type { RawMenuRow, VisionTextModel } from "./models";
 
@@ -33,19 +36,27 @@ function itemPhotoQuestion(items: readonly SearchItem[]): ClosedQuestion {
 }
 
 const decided = (answers: ClosedAnswer[], question: ClosedQuestion) => gate(question, answers.find((answer) => answer.questionId === question.id));
-const top = (answers: ClosedAnswer[], question: ClosedQuestion) => {
-  const allowed = new Set(question.options.map((option) => option.id));
-  return [...(answers.find((answer) => answer.questionId === question.id)?.ranked ?? [])].filter((entry) => allowed.has(entry.optionId)).sort((a, b) => b.confidence - a.confidence)[0];
-};
+const photoKit = { section: (sections: readonly SearchSection[]) => sectionQuestion(sections, "photo"), item: itemPhotoQuestion };
+const ITEMS_PER_QUESTION = 15;
 
 export async function readMenu(models: { decision: DecisionModel; vision: VisionTextModel }, input: {
   images: readonly OnboardingImage[]; pdfText?: string | undefined; existingItems: readonly SearchItem[]; sections: readonly string[]; batch: boolean;
+  /** The page's menu sections with ids (items name theirs in sectionIds), for choosing a photo's item section first. */
+  existingSections?: readonly SearchSection[];
   /** Staff AI check only: a photo d1 did not pass (other than one it refused) still goes to the vision model, marked. */
   alwaysRead?: boolean;
 }): Promise<MenuReadResult> {
   const raw: Array<{ row: RawMenuRow; source: ReviewedRow["source"] }> = (input.pdfText ? pdfTextToRows(input.pdfText) : []).map((row) => ({ row, source: "pdf_text" }));
   const findings: ImageFinding[] = [];
   const itemPhotos: OnboardingImage[] = [];
+  const existing: MenuMap = { items: input.existingItems, sections: input.existingSections ?? [] };
+  /** Photo-matching steps ask again with the same photo; a model that is down is no answer. */
+  const askAbout = (image: OnboardingImage) => async (questions: ClosedQuestion[]): Promise<ClosedAnswer[] | null> => {
+    try { return await models.decision.classify({ image: { bytes: image.bytes, mimeType: image.mimeType }, questions }); } catch (error) {
+      if (!(error instanceof ModelUnavailableError)) throw error;
+      return null;
+    }
+  };
   let modelDown = false;
   const readRows = async (image: OnboardingImage): Promise<RawMenuRow[] | null> => {
     try { return (await models.vision.extractMenuRows({ bytes: image.bytes, mimeType: image.mimeType }, { batch: input.batch })).slice(0, 150); } catch (error) {
@@ -61,9 +72,9 @@ export async function readMenu(models: { decision: DecisionModel; vision: Vision
     findings.push({ imageId: image.id, status: "read_unsure", rows: rows?.length ?? 0, itemMatch: "none", skipped: status });
   };
   for (const image of input.images) {
-    const candidates = nearestItems(image.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), input.existingItems);
-    const questions = [imageGuardQuestion, imageKindQuestion, imageQualityQuestion, menuReadableQuestion, menuPricesQuestion, languageQuestion,
-      ...(candidates.length ? [itemPhotoQuestion(candidates)] : [])];
+    // The photo's file name ranks the items; the section question (when the menu is too big for one list) rides in this call.
+    const plan = input.existingItems.length ? planItemChoice(existing, nameText(image), photoKit, { limit: ITEMS_PER_QUESTION, eager: true }) : null;
+    const questions = [imageGuardQuestion, imageKindQuestion, imageQualityQuestion, menuReadableQuestion, menuPricesQuestion, languageQuestion, ...(plan?.first ?? [])];
     let answers: ClosedAnswer[];
     try { answers = await models.decision.classify({ image: { bytes: image.bytes, mimeType: image.mimeType }, questions }); } catch (error) {
       if (error instanceof ImageTooLargeError) { await skip(image, "too_large"); continue; }
@@ -72,8 +83,9 @@ export async function readMenu(models: { decision: DecisionModel; vision: Vision
       await skip(image, "unsure");
       continue;
     }
-    const guard = decided(answers, imageGuardQuestion);
-    if (!guard.decided || guard.optionId !== "clean") { await skip(image, guard.decided ? "refused" : "unsure"); continue; }
+    // Refused only when a bad option passed the gate; an unsure guard leaves the photo unsure.
+    const guard = guardVerdict(imageGuardQuestion, answers.find((answer) => answer.questionId === imageGuardQuestion.id), "clean");
+    if (guard.verdict !== "ok") { await skip(image, guard.verdict === "refused" ? "refused" : "unsure"); continue; }
     const kind = decided(answers, imageKindQuestion);
     if (!kind.decided) { await skip(image, "unsure"); continue; }
     if (kind.optionId === "menu_page") {
@@ -95,7 +107,7 @@ export async function readMenu(models: { decision: DecisionModel; vision: Vision
     const status: ImageStatus = kind.optionId === "item" || kind.optionId === "drink" ? "item_photo" : kind.optionId === "place" ? "place" : kind.optionId === "logo" ? "logo" : "other";
     if (input.alwaysRead) { await skip(image, status); continue; }
     const finding: ImageFinding = { imageId: image.id, status, rows: 0, itemMatch: "none" };
-    if (status === "item_photo" && candidates.length) applyItemMatch(finding, answers, itemPhotoQuestion(candidates));
+    if (status === "item_photo" && plan) applyItemMatch(finding, await resolveItem(plan, answers, askAbout(image)));
     else if (status === "item_photo") itemPhotos.push(image);
     findings.push(finding);
   }
@@ -104,32 +116,32 @@ export async function readMenu(models: { decision: DecisionModel; vision: Vision
   const reviewed = review.rows;
   modelDown ||= review.modelDown;
   // Item photos of a new café are matched against the rows just read (by name), as the importer's own filename match does.
-  const rowItems: SearchItem[] = reviewed.map((row, index) => ({ id: `row:${index}`, title: { ...(row.values["name AR"] ? { ar: row.values["name AR"] } : {}),
-    ...(row.values["name EN"] ? { en: row.values["name EN"] } : {}) }, priceMinor: null }));
+  const rowSections = [...new Set(reviewed.map((row) => row.values.section).filter(Boolean))];
+  const rowMenu: MenuMap = { sections: rowSections.map((section, index) => ({ id: `row-section:${index}`, title: { en: section } })),
+    items: reviewed.map((row, index): SearchItem => ({ id: `row:${index}`, title: { ...(row.values["name AR"] ? { ar: row.values["name AR"] } : {}),
+      ...(row.values["name EN"] ? { en: row.values["name EN"] } : {}) }, priceMinor: null,
+      sectionIds: row.values.section ? [`row-section:${rowSections.indexOf(row.values.section)}`] : [] })) };
   for (const image of itemPhotos) {
-    const candidates = nearestItems(image.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), rowItems);
-    if (!candidates.length) continue;
-    const question = itemPhotoQuestion(candidates);
-    try {
-      const answers = await models.decision.classify({ image: { bytes: image.bytes, mimeType: image.mimeType }, questions: [question] });
-      const finding = findings.find((entry) => entry.imageId === image.id);
-      if (finding) applyItemMatch(finding, answers, question);
-    } catch (error) {
-      if (!(error instanceof ModelUnavailableError)) throw error;
-    }
+    if (!rowMenu.items.length) continue;
+    const plan = planItemChoice(rowMenu, nameText(image), photoKit, { limit: ITEMS_PER_QUESTION, eager: true });
+    const ask = askAbout(image);
+    const answers = await ask(plan.first);
+    const finding = findings.find((entry) => entry.imageId === image.id);
+    if (answers && finding) applyItemMatch(finding, await resolveItem(plan, answers, ask));
   }
   return { rows: reviewed, csv: toImportCsv(reviewed), images: findings, reviewed: !modelDown };
 }
 
-/** 0.85 or more: matched; 0.5 to 0.85: suggested for the owner to accept; less: none (manual, as the importer does). */
-function applyItemMatch(finding: ImageFinding, answers: ClosedAnswer[], question: ClosedQuestion): void {
-  const best = top(answers, question);
-  if (!best || best.optionId === "none" || best.confidence < 0.5) return;
-  const sure = decided(answers, question);
-  const id = best.optionId.slice(best.optionId.indexOf(":") + 1);
+/** Decided: matched; the likeliest item at 0.5 or more but not decided: suggested for the owner to accept; less: none (manual, as the importer does). */
+function applyItemMatch(finding: ImageFinding, choice: ItemChoice): void {
+  const id = choice.kind === "item" ? choice.id : choice.kind === "candidates" && choice.best && choice.best.confidence >= 0.5 ? choice.best.id : null;
+  if (!id) return;
   if (id.startsWith("row:")) finding.rowIndex = Number(id.slice(4)); else finding.itemId = id;
-  finding.itemMatch = sure.decided ? "auto" : "suggested";
+  finding.itemMatch = choice.kind === "item" ? "auto" : "suggested";
 }
+
+/** The photo's file name without its extension, as words, for ranking items. */
+const nameText = (image: OnboardingImage) => image.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " ");
 
 const ROWS_PER_CALL = 40;
 
