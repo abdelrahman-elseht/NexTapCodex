@@ -182,3 +182,25 @@ export function parseProfileFields(json: unknown): RawProfileFields {
   set("phone", phone); set("whatsapp", mobile);
   return fields;
 }
+
+/** The photo step's grouping of one menu section (text only). Items are sent as short numbers ("i1"), which the answer repeats; `fromNumbers` maps them back to ids. */
+export const GROUP_ITEMS_LIMITS = { maxTokens: 6000, reasoningEffort: "low" } as const;
+export const GROUP_ITEMS_PROMPT = 'Reply {"groups":[entry]} where an entry is either an item number (string like "i3") or a group {"label":string,"labelAr":string,"children":[entry]}. '
+  + 'Group the café menu items of ONE section by what the dish or drink LOOKS like in a photo: items that are the same dish and differ only in flavour, topping, filling or colour (Blueberry, Kinder, Lotus San Sebastian; Chocolate, Vanilla Muffin) form one group; a dish that looks different stays a single item number. '
+  + '"label" is a short concrete visual description in English (the dish and how it looks, e.g. "San Sebastian cheesecake (burnt top, creamy)", "muffin", "waffle with toppings"), "labelAr" the same in Arabic. '
+  + 'No group and no level may have more than 6 entries: when there would be more, nest groups of visually similar dishes (for coffee, e.g. espresso-based drinks by look, turkish coffee, cold drinks). Every item number appears exactly once; never invent a number; never change a name. Prices and names are not looks.';
+export const PHOTO_DESCRIBE_PROMPT = 'Reply {"description":string}: one short sentence (at most 25 words) saying what this café photo visibly shows: the kind of dish or drink and what can be seen on it or in it (topping, filling, colour, cup or plate). '
+  + 'Describe only what is visible. Do not guess a menu name, brand or flavour you cannot see.';
+export const PHOTO_DESCRIBE_LIMITS = { maxTokens: 1500, reasoningEffort: "low" } as const;
+
+/** The answer's tree with item numbers replaced by ids (an unknown number is left as is, so validation rejects it). */
+export function fromNumbers(json: unknown, ids: readonly string[]): unknown {
+  const walk = (entry: unknown, depth: number): unknown => {
+    if (typeof entry === "string") { const match = /^i(\d+)$/.exec(entry.trim()); return match && ids[Number(match[1]) - 1] ? ids[Number(match[1]) - 1] : entry; }
+    if (!entry || typeof entry !== "object" || depth > 6) return entry;
+    const group = entry as Record<string, unknown>;
+    return { label: group.label, labelAr: group.labelAr, children: Array.isArray(group.children) ? group.children.map((child) => walk(child, depth + 1)) : group.children };
+  };
+  const groups = (json as { groups?: unknown } | null)?.groups;
+  return Array.isArray(groups) ? groups.map((entry) => walk(entry, 1)) : null;
+}

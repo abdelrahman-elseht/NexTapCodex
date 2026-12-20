@@ -70,6 +70,10 @@ export interface VisionTextModel {
   suggestDescriptions(items: DescriptionItemInput[], languages: Array<"ar" | "en">, options: { batch: boolean }): Promise<Array<{ key: string; ar?: string; en?: string }>>;
   /** The other language of names, descriptions and section names a menu printed in one language only (up to about 100 entries per call): each answer is in the language opposite to its source. Suggestions only; the caller validates and marks them. */
   writeOtherLanguage(entries: MenuLanguageEntry[], style: MenuLanguageStyle, options: { batch: boolean }): Promise<WrittenMenuLanguage[]>;
+  /** Photo step, text only: the items of one menu section grouped by what the dish looks like (dish, then flavour, topping or filling), as a raw tree for onboarding/photo-groups.ts to validate strictly. Optional: without it the photo step groups by the shared words of the names. */
+  groupMenuItems?(items: Array<{ id: string; en?: string; ar?: string }>, options: { batch: boolean }): Promise<unknown>;
+  /** Photo step: one short description of what ONE photo visibly shows (dish and visible topping or flavour, never a guessed menu name); null when there is none. Optional. */
+  describePhoto?(image: { bytes: ArrayBuffer; mimeType: string }, options: { batch: boolean }): Promise<string | null>;
   /** For each wanted tone, the About section (heading and body) and the text of service cards from the facts above, in each wanted language. */
   writeBrandCopy(input: BrandCopyInput, options: { batch: boolean }): Promise<BrandCopy>;
 }
