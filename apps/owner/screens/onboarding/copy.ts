@@ -148,6 +148,11 @@ const ar = {
     needPick: (n: number) => `${n} صورة محتاجة تحدد لأي صنف`,
     unusable: (n: number) => `${n} صورة مش مفيدة`,
     skipPhoto: "سيبها",
+    failed: (n: number) => `${n} صورة محتاجة تتبعت تاني`,
+    retry: "ابعتها تاني",
+    replace: "غيّرها",
+    remove: "شيلها",
+    photoState: { pick: "اختار الصنف بتاعها", unusable: "الصورة دي مش مفيدة. غيّرها أو شيلها.", failed: "الصورة دي ما اترفعتش. ابعتها تاني." },
     aiDown: "مقدرناش نوزّع الصور دلوقتي. ضيفها بإيدك.",
   },
   options: {
@@ -366,6 +371,11 @@ const en: Copy = {
     needPick: (n: number) => `${n} photos need an item`,
     unusable: (n: number) => `${n} photos not usable`,
     skipPhoto: "Leave it",
+    failed: (n: number) => `${n} photos need sending again`,
+    retry: "Send again",
+    replace: "Replace",
+    remove: "Remove",
+    photoState: { pick: "Choose which item it is", unusable: "This photo can't be used. Replace or remove it.", failed: "This photo did not upload. Send it again." },
     aiDown: "We couldn't sort the photos right now. Add them by hand.",
   },
   options: {

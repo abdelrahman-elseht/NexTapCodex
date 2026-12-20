@@ -11,7 +11,7 @@ import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-mode
 import type { CatalogLite } from "../use-onboarding";
 import { pathFor } from "@/apps/owner/ui";
 import { hasImage } from "../upload-photo";
-import { addGallery, attachMatched, placeMatched, type PendingPhoto } from "../media-placement";
+import { addGallery, attachMatched, placeMatched } from "../media-placement";
 import type { OnboardingCopy } from "../copy";
 import type { Locale } from "../types";
 
@@ -38,20 +38,28 @@ export function mediaProgress(model: ProfileModel, catalog: CatalogLite | null, 
 type Props = { t: OnboardingCopy; ctx: EditorContext; aiAvailable: boolean; model: ProfileModel; catalog: CatalogLite | null;
   onModel: (model: ProfileModel) => void; onProductsChanged: () => void };
 
+/** A photo that needs the owner: its own status and its own actions (pick an item, send again, replace, remove). Photos that were placed are not listed and are never touched. */
+type Problem = { id: number; row: MediaRow; file: File; state: "pick" | "unusable" | "failed"; candidates: Array<{ id: string; title: string }> };
+let problemCounter = 0;
+
 export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProductsChanged }: Props) {
   const input = useRef<HTMLInputElement>(null);
+  const replaceInput = useRef<HTMLInputElement>(null);
   const target = useRef<MediaRow>({ key: "gallery", part: "gallery", done: 0, total: null });
+  const replacing = useRef<Problem | null>(null);
+  const latestModel = useRef(model);
+  latestModel.current = model;
   const [working, setWorking] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [problems, setProblems] = useState<Problem[]>([]);
   const titles = useMemo(() => new Map((catalog?.products ?? []).flatMap((product) => product.id ? [[product.id, product.title?.[ctx.locale] || product.title?.en || product.title?.ar || ""] as const] : [])), [catalog, ctx.locale]);
-  const [pending, setPending] = useState<Array<PendingPhoto & { part: "items" | "services" }>>([]);
 
-  async function onFiles(files: File[]) {
+  /** Sends `files` for one row. Each photo ends with its own outcome; only the ones that need the owner are listed as problems. `busyKey` is what shows as working. */
+  async function process(row: MediaRow, files: File[], busyKey = row.key) {
     if (!files.length) return;
-    const row = target.current;
     const { part } = row;
-    setWorking(row.key); setProgress(null); setNotes((current) => ({ ...current, [row.key]: "" }));
+    setWorking(busyKey); setProgress(null); setNotes((current) => ({ ...current, [row.key]: "" }));
     const say = (note: string) => setNotes((current) => ({ ...current, [row.key]: note }));
     try {
       if (part === "gallery") {
@@ -59,31 +67,35 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
         onModel(result.model);
         say(t.media.placed(result.added));
       } else {
-        const result = await placeMatched(ctx, part === "items" ? "catalog" : "services", files, model, { categoryId: row.categoryId, titles, onProgress: (done, total) => setProgress({ done, total }) });
+        const result = await placeMatched(ctx, part === "items" ? "catalog" : "services", files, latestModel.current, { categoryId: row.categoryId, titles, onProgress: (done, total) => setProgress({ done, total }) });
         onModel(result.model);
         if (part === "items") onProductsChanged();
-        setPending((current) => [...current, ...result.pending.map((item) => ({ ...item, part }))]);
-        say([t.media.placedOf(result.placed, files.length), result.pending.length ? t.media.needPick(result.pending.length) : "", result.unusable ? t.media.unusable(result.unusable) : ""].filter(Boolean).join(" · "));
+        setProblems((current) => [...current, ...result.outcomes.flatMap((outcome): Problem[] => outcome.state === "placed" ? [] :
+          [{ id: ++problemCounter, row, file: outcome.file, state: outcome.state, candidates: outcome.state === "pick" ? outcome.candidates : [] }])]);
+        say([t.media.placedOf(result.placed, files.length), result.pending.length ? t.media.needPick(result.pending.length) : "", result.unusable ? t.media.unusable(result.unusable) : "", result.failed ? t.media.failed(result.failed) : ""].filter(Boolean).join(" · "));
       }
     } catch { say(t.media.aiDown); } finally { setWorking(null); setProgress(null); }
   }
 
-  async function pickFor(index: number, itemId: string) {
-    const photo = pending[index];
-    if (!photo) return;
-    setWorking(`pick:${index}`);
+  const dismiss = (id: number) => setProblems((current) => current.filter((problem) => problem.id !== id));
+  /** Sends only this photo again (or a replacement for it); every other photo stays as it is. */
+  async function resend(problem: Problem, file: File = problem.file) { dismiss(problem.id); await process(problem.row, [file], `photo:${problem.id}`); }
+
+  async function pickFor(problem: Problem, itemId: string) {
+    setWorking(`photo:${problem.id}`);
     try {
-      onModel(await attachMatched(ctx, photo.part === "items" ? "catalog" : "services", photo.file, itemId, model));
-      if (photo.part === "items") onProductsChanged();
-      setPending((current) => current.filter((_, position) => position !== index));
-    } catch { setNotes((current) => ({ ...current, pick: t.media.aiDown })); } finally { setWorking(null); }
+      onModel(await attachMatched(ctx, problem.row.part === "items" ? "catalog" : "services", problem.file, itemId, model));
+      if (problem.row.part === "items") onProductsChanged();
+      dismiss(problem.id);
+    } catch { setProblems((current) => current.map((entry) => (entry.id === problem.id ? { ...entry, state: "failed" as const } : entry))); } finally { setWorking(null); }
   }
 
   const route = (part: Part) => pathFor(ctx.businessId, ctx.pageId, part === "items" ? "catalog" : "pages");
   return (
     <div className="grid gap-3">
       <h1 className="text-xl font-semibold">{t.media.title}</h1>
-      <input ref={input} type="file" accept="image/*" multiple className="hidden" onChange={(event) => { void onFiles(Array.from(event.target.files ?? [])); event.target.value = ""; }} />
+      <input ref={input} type="file" accept="image/*" multiple className="hidden" onChange={(event) => { void process(target.current, Array.from(event.target.files ?? [])); event.target.value = ""; }} />
+      <input ref={replaceInput} type="file" accept="image/*" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; const problem = replacing.current; if (file && problem) void resend(problem, file); event.target.value = ""; }} />
       {mediaProgress(model, catalog, ctx.locale).map((row) => {
         const { part, done, total } = row;
         const byHand = part !== "gallery" && !aiAvailable;
@@ -104,13 +116,15 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
           </section>
         );
       })}
-      {notes.pick && <p role="status" className="text-sm text-muted-foreground">{notes.pick}</p>}
-      {pending.map((photo, index) => (
-        <div key={`${photo.file.name}-${index}`} className="grid gap-2 rounded-xl border p-3">
-          <span className="truncate text-sm">{photo.file.name}</span>
+      {problems.map((problem) => (
+        <div key={problem.id} data-photo-state={problem.state} className="grid gap-2 rounded-xl border p-3">
+          <span className="truncate text-sm">{problem.file.name}</span>
+          <p className={`text-sm ${problem.state === "pick" ? "text-muted-foreground" : "text-red-700"}`}>{t.media.photoState[problem.state]}</p>
           <div className="flex flex-wrap gap-2">
-            {photo.candidates.map((candidate) => <Button key={candidate.id} type="button" size="touch" variant="outline" disabled={working !== null} onClick={() => void pickFor(index, candidate.id)}>{candidate.title}</Button>)}
-            <Button type="button" size="touch" variant="ghost" onClick={() => setPending((current) => current.filter((_, position) => position !== index))}>{t.media.skipPhoto}</Button>
+            {problem.candidates.map((candidate) => <Button key={candidate.id} type="button" size="touch" variant="outline" disabled={working !== null} onClick={() => void pickFor(problem, candidate.id)}>{candidate.title}</Button>)}
+            {problem.state !== "pick" && <Button type="button" size="touch" variant="outline" disabled={working !== null} onClick={() => void resend(problem)}>{t.media.retry}</Button>}
+            <Button type="button" size="touch" variant="outline" disabled={working !== null} onClick={() => { replacing.current = problem; replaceInput.current?.click(); }}>{t.media.replace}</Button>
+            <Button type="button" size="touch" variant="ghost" disabled={working === `photo:${problem.id}`} onClick={() => dismiss(problem.id)}>{problem.state === "pick" ? t.media.skipPhoto : t.media.remove}</Button>
           </div>
         </div>
       ))}

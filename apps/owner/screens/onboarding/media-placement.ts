@@ -6,11 +6,14 @@ import { attachPhotoAssets } from "@/apps/owner/screens/live-editor/editors/cata
 import { loadCatalog, saveCatalog } from "@/apps/owner/screens/live-editor/editors/catalog-api";
 import type { EditorContext } from "@/apps/owner/screens/live-editor/editors/photo-picker";
 import type { GalleryImage, ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
-import { matchPhotos, readingImage, type PhotoTarget } from "./api";
+import { matchPhotos, readingImage, type PhotoMatch, type PhotoTarget } from "./api";
 import { profileImageOf, uploadSlotPhoto } from "./upload-photo";
 
 export type PendingPhoto = { file: File; candidates: Array<{ id: string; title: string }> };
-export type Placement = { placed: number; unusable: number; pending: PendingPhoto[]; model: ProfileModel };
+/** What became of one photo. `placed`: attached. `pick`: the AI did not decide, the owner taps an item. `unusable`: the AI could not use it (blurry, not food, unsure). `failed`: a step broke for this photo alone
+ *  (matching, compression or upload); sending it again is all it needs. Each photo has its own outcome, and one never changes another's. */
+export type PhotoOutcome = { file: File; state: "placed" | "unusable" | "failed" } | { file: File; state: "pick"; candidates: PendingPhoto["candidates"] };
+export type Placement = { placed: number; unusable: number; failed: number; pending: PendingPhoto[]; outcomes: PhotoOutcome[]; model: ProfileModel };
 
 /** The model after attaching one uploaded photo to a services card. */
 function withServicePhoto(model: ProfileModel, serviceId: string, image: GalleryImage): ProfileModel {
@@ -39,33 +42,51 @@ export async function attachMatched(ctx: EditorContext, target: "catalog" | "ser
 const MATCH_BATCH = 20;
 export type PlaceOptions = { categoryId?: string | undefined; onProgress?: ((done: number, total: number) => void) | undefined; /** Item names by id, to offer an automatic match as a pick when its upload fails. */ titles?: ReadonlyMap<string, string> | undefined };
 
+/** One call's matches. A call that fails as a whole is asked again photo by photo, so a bad photo (or a flaky moment) fails only itself. */
+async function matchBatch(ctx: EditorContext, images: ReadingImageLike[], target: PhotoTarget): Promise<Array<PhotoMatch | undefined>> {
+  try {
+    const matches = await matchPhotos(ctx.businessId, ctx.pageId, images, target);
+    return images.map((image) => matches.find((entry) => entry.imageId === image.id));
+  } catch {
+    if (images.length === 1) return [undefined];
+    return Promise.all(images.map(async (image) => (await matchPhotos(ctx.businessId, ctx.pageId, [image], target).catch(() => [])).find((entry) => entry.imageId === image.id)));
+  }
+}
+type ReadingImageLike = Awaited<ReturnType<typeof readingImage>>;
+
 /** Matches `files` to the page's items (of one section when `categoryId` is given) or services, one batch of 20 at a time, and places the automatic matches;
- *  the rest, suggestions included, wait for the owner's pick with the suggested item first. Each batch's photos are prepared and uploaded, then attached with one catalog save. */
+ *  the rest, suggestions included, wait for the owner's pick with the suggested item first. Each photo is prepared and uploaded on its own and every photo gets its own outcome:
+ *  a photo that fails (opening, matching, compressing, uploading) is a `failed` outcome and never rejects the call or touches the others. The batch's matched photos are then attached with one catalog save (that save failing fails those photos). */
 export async function placeMatched(ctx: EditorContext, target: "catalog" | "services", files: File[], model: ProfileModel, options: PlaceOptions = {}): Promise<Placement> {
   const photoTarget: PhotoTarget = target === "catalog" ? { kind: "catalog", ...(options.categoryId ? { categoryId: options.categoryId } : {}) } : { kind: "services" };
   let next = model;
-  let placed = 0;
-  let unusable = 0;
-  const pending: PendingPhoto[] = [];
+  const outcomes: PhotoOutcome[] = [];
   for (let start = 0; start < files.length; start += MATCH_BATCH) {
     const chunk = files.slice(start, start + MATCH_BATCH);
-    const images = await Promise.all(chunk.map((file, index) => readingImage(file, start + index)));
-    const matches = await matchPhotos(ctx.businessId, ctx.pageId, images, photoTarget);
-    const uploads: Array<{ productId: string; assetId: string; file: File; candidates: PendingPhoto["candidates"] }> = [];
-    for (const [index, image] of images.entries()) {
-      const file = chunk[index]!;
-      const match = matches.find((entry) => entry.imageId === image.id);
-      if (!match || match.status !== "ok") { unusable += 1; continue; }
-      if (match.match !== "auto" || !match.itemId) { pending.push({ file, candidates: choicesOf(match, options.titles) }); continue; }
+    const opened = await Promise.all(chunk.map((file, index) => readingImage(file, start + index).then((image) => ({ file, image }), () => ({ file, image: null }))));
+    for (const entry of opened) if (!entry.image) outcomes.push({ file: entry.file, state: "unusable" });
+    const readable = opened.flatMap((entry) => entry.image ? [{ file: entry.file, image: entry.image }] : []);
+    const matches = readable.length ? await matchBatch(ctx, readable.map((entry) => entry.image), photoTarget) : [];
+    const uploads: Array<{ productId: string; assetId: string; file: File }> = [];
+    for (const [index, { file }] of readable.entries()) {
+      const match = matches[index];
+      if (!match) { outcomes.push({ file, state: "failed" }); continue; }
+      if (match.status !== "ok") { outcomes.push({ file, state: match.status === "unsure" ? "failed" : "unusable" }); continue; }
+      if (match.match !== "auto" || !match.itemId) { outcomes.push({ file, state: "pick", candidates: choicesOf(match, options.titles) }); continue; }
       try {
-        if (target === "catalog") uploads.push({ productId: match.itemId, assetId: (await uploadSlotPhoto(ctx.businessId, ctx.pageId, file, "catalog")).id, file, candidates: choicesOf(match, options.titles) });
-        else { next = await attachMatched(ctx, target, file, match.itemId, next); placed += 1; }
-      } catch { pending.push({ file, candidates: choicesOf(match, options.titles) }); }
+        if (target === "catalog") uploads.push({ productId: match.itemId, assetId: (await uploadSlotPhoto(ctx.businessId, ctx.pageId, file, "catalog")).id, file });
+        else { next = await attachMatched(ctx, target, file, match.itemId, next); outcomes.push({ file, state: "placed" }); }
+      } catch { outcomes.push({ file, state: "failed" }); }
     }
-    try { await attachToCatalog(ctx, uploads); placed += uploads.length; } catch { pending.push(...uploads.map(({ file, candidates }) => ({ file, candidates }))); }
+    try { await attachToCatalog(ctx, uploads); outcomes.push(...uploads.map(({ file }): PhotoOutcome => ({ file, state: "placed" }))); }
+    catch {
+      // the one save failed (a changed catalog, a flaky moment): each photo is attached on its own, so only a photo that still fails is `failed`
+      for (const upload of uploads) outcomes.push({ file: upload.file, state: await attachToCatalog(ctx, [upload]).then(() => "placed" as const, () => "failed" as const) });
+    }
     options.onProgress?.(Math.min(start + chunk.length, files.length), files.length);
   }
-  return { placed, unusable, pending, model: next };
+  const count = (state: PhotoOutcome["state"]) => outcomes.filter((outcome) => outcome.state === state).length;
+  return { placed: count("placed"), unusable: count("unusable"), failed: count("failed"), pending: outcomes.flatMap((outcome) => outcome.state === "pick" ? [{ file: outcome.file, candidates: outcome.candidates }] : []), outcomes, model: next };
 }
 
 /** The picks for a photo the AI did not place: the matched or suggested item first, then the other candidates. */

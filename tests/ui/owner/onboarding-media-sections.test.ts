@@ -2,17 +2,18 @@
 // section (target.categoryId), in batches of 20, placing automatic matches with one catalog save per batch and leaving suggestions for the owner's pick.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const calls = vi.hoisted(() => ({ match: [] as Array<{ count: number; target: unknown }>, saves: [] as Array<Array<{ id: string; imageAssetId?: string | null }>>, uploads: 0 }));
+const calls = vi.hoisted(() => ({ match: [] as Array<{ count: number; target: unknown; names: string[] }>, saves: [] as Array<Array<{ id: string; imageAssetId?: string | null }>>, uploads: 0, badFails: true }));
 vi.mock("@/apps/owner/screens/onboarding/api", () => ({
   readingImage: async (file: File, index: number) => ({ id: `img-${index}`, name: file.name, mimeType: "image/jpeg", dataBase64: "" }),
   matchPhotos: async (_b: string, _p: string, images: Array<{ id: string; name: string }>, target: unknown) => {
-    calls.match.push({ count: images.length, target });
-    return images.map((image) => image.name.startsWith("auto") ? { imageId: image.id, status: "ok", match: "auto", itemId: "p1", candidates: [] }
+    calls.match.push({ count: images.length, target, names: images.map((image) => image.name) });
+    if (images.some((image) => image.name.startsWith("bad") && calls.badFails)) throw new Error("model error");
+    return images.map((image) => image.name.startsWith("blurry") ? { imageId: image.id, status: "not_clear", match: "none", candidates: [] } : image.name.startsWith("auto") || image.name.startsWith("bad") ? { imageId: image.id, status: "ok", match: "auto", itemId: "p1", candidates: [] }
       : image.name.startsWith("maybe") ? { imageId: image.id, status: "ok", match: "suggested", itemId: "p2", candidates: [{ id: "p1", title: "One" }, { id: "p2", title: "Two" }] }
       : { imageId: image.id, status: "unsure", match: "none", candidates: [] });
   },
 }));
-vi.mock("@/apps/owner/screens/onboarding/upload-photo", () => ({ uploadSlotPhoto: async () => ({ id: `asset-${++calls.uploads}`, contentType: "image/webp" }), profileImageOf: () => ({}), hasImage: () => false }));
+vi.mock("@/apps/owner/screens/onboarding/upload-photo", () => ({ uploadSlotPhoto: async (_b: string, _p: string, file: File) => { if (file.name.startsWith("squash")) throw new Error("compression failed"); return { id: `asset-${++calls.uploads}`, contentType: "image/webp" }; }, profileImageOf: () => ({}), hasImage: () => false }));
 vi.mock("@/apps/owner/screens/live-editor/editors/catalog-api", () => ({
   loadCatalog: async () => ({ categories: [], products: [{ id: "p1", imageAssetId: null }, { id: "p2", imageAssetId: null }] }),
   saveCatalog: async (_ctx: unknown, _catalog: unknown, next: { products: Array<{ id: string; imageAssetId?: string | null }> }) => { calls.saves.push(next.products); },
@@ -27,7 +28,7 @@ const file = (name: string) => new File(["x"], name, { type: "image/jpeg" });
 const model = normalizeProfileModel({ businessName: "Cafe", language: "ar" }, "rtl");
 
 describe("media step per section", () => {
-  beforeEach(() => { calls.match.length = 0; calls.saves.length = 0; calls.uploads = 0; });
+  beforeEach(() => { calls.match.length = 0; calls.saves.length = 0; calls.uploads = 0; calls.badFails = true; });
 
   it("shows one row per menu section with its own count, then the items with no section, services and the gallery", () => {
     const rows = mediaProgress(model, {
@@ -41,9 +42,9 @@ describe("media step per section", () => {
     const progress: Array<[number, number]> = [];
     const files = Array.from({ length: 25 }, (_, index) => file(index === 0 ? "auto.jpg" : "other.jpg"));
     const result = await placeMatched(ctx, "catalog", files, model, { categoryId: "c1", onProgress: (done, total) => progress.push([done, total]) });
-    expect(calls.match).toEqual([{ count: 20, target: { kind: "catalog", categoryId: "c1" } }, { count: 5, target: { kind: "catalog", categoryId: "c1" } }]);
+    expect(calls.match.map(({ count, target }) => ({ count, target }))).toEqual([{ count: 20, target: { kind: "catalog", categoryId: "c1" } }, { count: 5, target: { kind: "catalog", categoryId: "c1" } }]);
     expect(progress).toEqual([[20, 25], [25, 25]]);
-    expect(result).toMatchObject({ placed: 1, unusable: 24, pending: [] });
+    expect(result).toMatchObject({ placed: 1, failed: 24, pending: [] });
     expect(calls.saves).toHaveLength(1);
     expect(calls.saves[0]!.find((product) => product.id === "p1")?.imageAssetId).toBe("asset-1");
   });
@@ -53,5 +54,31 @@ describe("media step per section", () => {
     expect(result.placed).toBe(1);
     expect(result.pending).toHaveLength(1);
     expect(result.pending[0]!.candidates.map((candidate) => candidate.id)).toEqual(["p2", "p1"]);
+  });
+
+  it("one bad photo in a batch of 5 fails alone: the other 4 stay placed, and sending it again sends only that one", async () => {
+    const files = [file("auto-1.jpg"), file("auto-2.jpg"), file("bad.jpg"), file("auto-3.jpg"), file("auto-4.jpg")];
+    const first = await placeMatched(ctx, "catalog", files, model, { categoryId: "c1" });
+    expect(first.outcomes.map((outcome) => [outcome.file.name, outcome.state]).sort()).toEqual([["auto-1.jpg", "placed"], ["auto-2.jpg", "placed"], ["auto-3.jpg", "placed"], ["auto-4.jpg", "placed"], ["bad.jpg", "failed"]]);
+    expect(first).toMatchObject({ placed: 4, failed: 1 });
+    // the whole call failed, so the photos were asked again one by one: no good photo is lost to the bad one
+    expect(calls.match.map((entry) => entry.count)).toEqual([5, 1, 1, 1, 1, 1]);
+    const savesBefore = calls.saves.length;
+    calls.match.length = 0; calls.badFails = false;
+    const retry = await placeMatched(ctx, "catalog", [files[2]!], model, { categoryId: "c1" });
+    expect(calls.match.map((entry) => entry.names)).toEqual([["bad.jpg"]]);
+    expect(retry.outcomes.map((outcome) => outcome.state)).toEqual(["placed"]);
+    expect(calls.saves.length).toBe(savesBefore + 1);
+  });
+
+  it("a photo whose compression or upload fails is failed alone; the rest of its batch is placed", async () => {
+    const result = await placeMatched(ctx, "catalog", [file("auto-a.jpg"), file("squash-auto.jpg"), file("auto-b.jpg")], model, { categoryId: "c1" });
+    expect(result.outcomes.map((outcome) => [outcome.file.name, outcome.state]).sort()).toEqual([["auto-a.jpg", "placed"], ["auto-b.jpg", "placed"], ["squash-auto.jpg", "failed"]]);
+    expect(calls.saves[0]!.find((product) => product.id === "p1")?.imageAssetId).toMatch(/^asset-/);
+  });
+
+  it("a photo the AI cannot use is unusable and does not touch the others", async () => {
+    const result = await placeMatched(ctx, "catalog", [file("auto.jpg"), file("blurry.jpg")], model, { categoryId: "c1" });
+    expect(result.outcomes.map((outcome) => [outcome.file.name, outcome.state]).sort()).toEqual([["auto.jpg", "placed"], ["blurry.jpg", "unusable"]]);
   });
 });
