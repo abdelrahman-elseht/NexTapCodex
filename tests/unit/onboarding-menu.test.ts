@@ -249,7 +249,35 @@ describe("section names across pages", () => {
     } };
     const result = await readMenu({ decision, vision }, { images: [photo("a"), photo("b")], sections: [], batch: false });
     expect(new Set(sectionOptions.map((labels) => labels.join("|")))).toEqual(new Set(["المشروبات الساخنة Hot Drinks|وجبات الإفطار Breakfast"]));
-    expect(result.rows.map((row) => row.values.section)).toEqual(Array(5).fill("المشروبات الساخنة Hot Drinks"));
+    // d1 says option 1 (Hot Drinks) for every row, but a row keeps the heading it is printed under: it fills only a row with no heading at all
+    expect(result.rows.map((row) => row.values.section)).toEqual(["المشروبات الساخنة Hot Drinks", "المشروبات الساخنة Hot Drinks", "المشروبات الساخنة Hot Drinks", "وجبات الإفطار Breakfast", "وجبات الإفطار Breakfast"]);
+    expect(result.rows.map((row) => row.unsure.includes("section"))).toEqual([false, false, false, true, true]);
+  });
+
+  it("keeps every printed sub-section: d1 confidently answering the first section for all rows does not flatten them (live Griffin: 57 rows in one Cold Drinks block)", async () => {
+    const page = [
+      ...["Mojito A", "Mojito B"].map((nameEn) => ({ section: "Cold Drinks / Mojito", nameEn, priceMinor: 8000 })),
+      ...["Iced Latte", "Iced Mocha"].map((nameEn) => ({ section: "Cold Drinks / Iced Coffee", nameEn, priceMinor: 9000 })),
+      ...["Orange", "Lemon"].map((nameEn) => ({ section: "Cold Drinks / Fresh Juice", nameEn, priceMinor: 7000 })),
+      { section: "Cold Drinks", nameEn: "Water", priceMinor: 1000 },
+    ];
+    const vision: VisionTextModel = { extractMenuRows: async () => page, writeBrandCopy: async () => ({ options: [] }), ...noExtras };
+    const sectionOptions: string[][] = [];
+    const decision: DecisionModel = { classify: async (input) => {
+      if (!isReview(input)) return menuPage;
+      sectionOptions.push(...input.questions.filter((question) => question.id.endsWith(":section")).map((question) => question.options.map((option) => option.label)));
+      return input.questions.map((question) => answer(question.id, [question.options[0]!.id, 0.97]));
+    } };
+    const result = await readMenu({ decision, vision }, { images: [photo("p")], sections: [], batch: false });
+    expect(new Set(result.rows.map((row) => row.values.section))).toEqual(new Set(["Cold Drinks / Mojito", "Cold Drinks / Iced Coffee", "Cold Drinks / Fresh Juice", "Cold Drinks"]));
+    expect(sectionOptions[0]).toEqual(["Cold Drinks / Mojito", "Cold Drinks / Iced Coffee", "Cold Drinks / Fresh Juice", "Cold Drinks"]);
+  });
+
+  it("d1 still places a row that has no heading anywhere", async () => {
+    const vision: VisionTextModel = { extractMenuRows: async () => [{ nameEn: "Mystery", priceMinor: 1000 }], writeBrandCopy: async () => ({ options: [] }), ...noExtras };
+    const decision: DecisionModel = { classify: async (input) => (isReview(input) ? input.questions.map((question) => answer(question.id, [question.options[0]!.id, 0.97])) : menuPage) };
+    const result = await readMenu({ decision, vision }, { images: [photo("p")], sections: ["Hot"], batch: false });
+    expect(result.rows[0]!.values.section).toBe("Hot");
   });
 });
 

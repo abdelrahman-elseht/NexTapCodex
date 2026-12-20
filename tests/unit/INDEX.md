@@ -24,4 +24,6 @@ Navigation: Parent [tests index](../INDEX.md).
 
 `order-text-cut.test.ts` covers cutting staff order text at a word with "…" (`clipWords` and its copy in the owner service worker give the same result) and the lock screen lines for a long item name, a long option list and a scanned line not on the menu (English and Arabic).
 
+`owner-catalog-import.test.ts` covers the owner importer (`live-editor/editors/catalog-import.ts`): CSV parsing, row validation (a name in Arabic or English is enough, the missing language a warning, the page language given the one name, products valid for either page language), the menu reading's structured size groups, unsure marks and add-on groups (`previewRead`), batching and photo matching; `onboarding-menu.test.ts` also covers that a row keeps its printed section whatever d1 answers (sub-sections are not flattened).
+
 `onboarding-menu-clean.test.ts` covers the offline clean-up of the menu reader's rows (`onboarding/menu-clean.ts` and its rules): app chrome and the NEW badge, price bands and odd decimals, repeats across screenshots, S/D and M/L size groups, an Extras section as add-on groups (also in the trial catalog), the wiring in `readMenu`, and a trimmed real café read against its truth (`tests/fixtures/griffin-*.json`).

@@ -11,7 +11,7 @@ import type { Env } from "../../workers/phase1-foundation/src/env";
 import { onboardingModelsFactory } from "../../workers/phase1-foundation/src/onboarding/models";
 import { ModelUnavailableError, type ClosedAnswer, type DecisionInput } from "../../workers/phase1-foundation/src/bot/models";
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
-import type { BrandCopy, BrandCopyInput } from "../../workers/phase1-foundation/src/onboarding/models";
+import type { BrandCopy, BrandCopyInput, RawMenuRow } from "../../workers/phase1-foundation/src/onboarding/models";
 import { BRAND_TEXT_LIMITS, CTA_IDS, CTA_WORDING, suggestOrderModes } from "../../workers/phase1-foundation/src/onboarding/brand-patch";
 import { validateProfileCtas } from "../../workers/phase1-foundation/src/domain/profile-cta";
 import { validateProfileLabels } from "../../workers/phase1-foundation/src/domain/profile-labels";
@@ -72,6 +72,8 @@ describe("AI onboarding routes", () => {
   let miniflare: Miniflare;
   let env: Env;
   let visionCalls: string[];
+  /** Rows the stand-in vision model reads from a menu page when a test sets them (default: Latte and Mocha). */
+  let menuRows: RawMenuRow[] | null;
   let copyCalls: number;
   let decisionCalls: number;
   let copyInputs: BrandCopyInput[];
@@ -105,7 +107,7 @@ describe("AI onboarding routes", () => {
       DB.prepare(`INSERT INTO owner_memberships(id,identity_id,business_id,membership_kind,grant_revision,created_at,updated_at)
         VALUES ('om','oi','nb','owner',3,'now','now')`),
     ]);
-    visionCalls = []; copyCalls = 0; copyInputs = [];
+    visionCalls = []; menuRows = null; copyCalls = 0; copyInputs = [];
     copyReply = (input) => copyFor(input);
     decisionCalls = 0;
     onboardingModelsFactory.make = () => ({
@@ -135,7 +137,7 @@ describe("AI onboarding routes", () => {
       vision: {
         readProfileFields: async () => ({}),
         extractMenuRows: async (image) => { visionCalls.push(Buffer.from(image.bytes).toString());
-          return [{ section: "Hot", nameEn: "Latte", nameAr: "لاتيه", priceMinor: 7500 }, { section: "Hot", nameEn: "Mocha", priceMinor: 8000 }]; },
+          return menuRows ?? [{ section: "Hot", nameEn: "Latte", nameAr: "لاتيه", priceMinor: 7500 }, { section: "Hot", nameEn: "Mocha", priceMinor: 8000 }]; },
         writeBrandCopy: async (input) => { copyCalls += 1; copyInputs.push(input); return copyReply(input); },
         suggestAddOns: async (categories) => categories.map((category) => ({ key: category.key, groups: [{ titleAr: "إضافات", titleEn: "Extras", names: [{ ar: "كول سلو", en: "Coleslaw" }, { ar: "بطاطس", en: "Fries" }] }] })),
         suggestDescriptions: async (items) => items.map((item) => ({ key: item.key, en: `${item.name} as served` })),
@@ -163,9 +165,34 @@ describe("AI onboarding routes", () => {
     expect(result.images.map((entry) => [entry.imageId, entry.status])).toEqual([["menu1", "menu_read"], ["shaky", "not_clear"], ["ignore", "refused"], ["latte", "item_photo"]]);
     expect(result.rows.map((row) => [row.values["name EN"], row.values.price, row.source, row.unsure])).toEqual([
       // PDF rows and the photo's rows are reviewed in separate calls now, so "r1:price" (unclear) is the photo's second row.
-      ["Kunafa", "55", "pdf_text", []], ["Latte", "75", "photo", []], ["Mocha", "80", "photo", ["price"]]]);
+      // the stand-in d1 answers the first section for every row: a row printed under "Hot" keeps it and its section cell is marked
+      ["Kunafa", "55", "pdf_text", []], ["Latte", "75", "photo", ["section"]], ["Mocha", "80", "photo", ["price", "section"]]]);
+    expect(result.rows.filter((row) => row.source === "photo").map((row) => row.values.section)).toEqual(["Hot", "Hot"]);
     expect(result.images.find((entry) => entry.imageId === "latte")).toEqual({ imageId: "latte", status: "item_photo", rows: 0, note: "product_photos_in_photo_step" });
     expect(result.csv.split("\n")[0]).toBe("section,name EN,name AR,description EN,description AR,price,original price,tags,option groups,sold out");
+  });
+
+  it("hands the wizard everything it imports with: size groups on the rows, the Extras as add-on groups with their sections, an English-only menu's rows with one name", async () => {
+    menuRows = [
+      { section: "Hot Drinks", nameEn: "Latte", priceMinor: 6000, sizes: [{ label: "Small", priceMinor: 6000 }, { label: "Large", priceMinor: 8000 }] },
+      { section: "Hot Drinks", nameEn: "Mocha", priceMinor: 8000 },
+      { section: "Sandwiches", nameEn: "Cheese toast", priceMinor: 5000 },
+      { section: "Extras", nameEn: "Extra cheese", priceMinor: 1500 },
+      { section: "Extras", nameEn: "Extra shot", priceMinor: 1000 },
+    ];
+    const response = await post("menu", { images: [imageOf("menu1", "page1.jpg")] });
+    expect(response.status).toBe(200);
+    const result = await response.json() as { rows: Array<{ values: Record<string, string>; unsure: string[]; options: Array<{ id: string; values: unknown[] }> }>;
+      addOns: Array<{ group: { id: string; values: unknown[] }; sections: string[] }>; csv: string };
+    const latte = result.rows.find((row) => row.values["name EN"] === "Latte")!;
+    expect(latte.values["name AR"]).toBe("");
+    expect(latte.options.map((group) => group.id)).toEqual(["read-size"]);
+    expect(latte.options[0]!.values).toHaveLength(2);
+    expect(result.rows.map((row) => row.values.section)).toEqual(["Hot Drinks", "Hot Drinks", "Sandwiches"]);
+    expect(result.addOns).toHaveLength(1);
+    expect(result.addOns[0]!.group.values).toHaveLength(2);
+    expect(result.addOns[0]!.sections).toEqual(["Sandwiches"]);
+    expect(result.csv).not.toContain("Extra cheese");
   });
 
   describe("menu suggestions, the owner's picks and the photo step", () => {

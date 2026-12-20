@@ -11,6 +11,7 @@ export type FooterModel = { kind: FooterKind; label: string; disabled: boolean; 
 export type FooterInput = {
   t: OnboardingCopy; step: Step; steps: readonly Step[]; name: string; /** Photos are still being read or uploaded. */ reading: boolean;
   pageReds: number; quickReds: number; templateReady: boolean; templateChosen: boolean; cartBad: boolean; basicsMet: boolean; busy: boolean;
+  /** Rows the menu step read that are not imported yet (0 when none, or off the menu step). */ menuPending?: number;
 };
 
 export function footerModel(input: FooterInput): FooterModel {
@@ -30,9 +31,10 @@ export function footerModel(input: FooterInput): FooterModel {
     case "cart": return { ...base, kind: "next", label: continueLabel, disabled: input.cartBad || busy, hint: input.cartBad ? t.cart.bad : "" };
     case "options":
     case "offers": return { ...base, kind: "next", label: continueLabel, disabled: busy, hint: "" };
+    // Moving on with rows read and not imported is allowed, but the hint says they will be left out.
+    case "menu": return { ...base, kind: "next", label: continueLabel, disabled: false, hint: (input.menuPending ?? 0) > 0 ? t.menu.notImported(input.menuPending!) : "" };
     case "services":
     case "home_check":
-    case "menu":
     case "media":
     case "catalog_check":
     case "final_check": return { ...base, kind: "next", label: continueLabel, disabled: false, hint: "" };

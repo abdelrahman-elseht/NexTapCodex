@@ -130,6 +130,7 @@ const ar = {
     aiDown: "مقدرناش نقرا المنيو دلوقتي. ضيفه بنفسك.",
     noCatalog: "المنيو مش متاح في باقتك.",
     review: "راجع الأصناف وبعدين احفظها",
+    notImported: (count: number) => (count === 1 ? "فيه صنف واحد اتقرا ولسه ما اتحفظش. دوس «استيراد الصفوف الصحيحة» قبل ما تكمّل، وإلا هيتساب." : `فيه ${count} أصناف اتقرت ولسه ما اتحفظتش. دوس «استيراد الصفوف الصحيحة» قبل ما تكمّل، وإلا هتتساب.`),
   },
   media: {
     title: "صور صفحتك",
@@ -344,6 +345,7 @@ const en: Copy = {
     aiDown: "We couldn't read the menu right now. Add it yourself.",
     noCatalog: "The menu isn't part of your plan.",
     review: "Check the items, then save them",
+    notImported: (count: number) => (count === 1 ? "1 item was read but is not imported yet. Tap “Import valid rows” before you continue, or it will be left out." : `${count} items were read but are not imported yet. Tap “Import valid rows” before you continue, or they will be left out.`),
   },
   media: {
     title: "Your page photos",

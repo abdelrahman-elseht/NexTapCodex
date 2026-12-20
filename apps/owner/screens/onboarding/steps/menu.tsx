@@ -14,19 +14,28 @@ import type { OnboardingCopy } from "../copy";
 type Mode = "choose" | "reading" | "review" | "manual" | "waiting";
 /** Menu photos the owner already added on the welcome step, with the Worker's reading of them: the step opens straight on the review. */
 export type MenuUpload = { reading: MenuReading; names: string[] };
-type Props = { t: OnboardingCopy; ctx: EditorContext; aiAvailable: boolean; onSaved: () => void; upload?: MenuUpload | null; /** The welcome step's menu photos are still being read. */ waiting?: boolean };
+type Props = {
+  t: OnboardingCopy; ctx: EditorContext; aiAvailable: boolean; onSaved: () => void; upload?: MenuUpload | null; /** The welcome step's menu photos are still being read. */ waiting?: boolean;
+  /** The page's language: a name or description is saved in it (the other language is optional). */ language?: "en" | "ar";
+  /** How many read rows are still waiting to be imported, each time that changes (0 when the step closes); the footer warns before the owner moves on with them. */ onPending?: (rows: number) => void;
+};
 
 /** Where the step opens: on the review of the photos read at welcome; while they are still being read, on that wait; else on choosing photos (or by hand without the AI). */
 export function menuOpensIn(input: { upload: MenuUpload | null; waiting: boolean; aiAvailable: boolean }): Mode {
   return input.upload ? "review" : input.waiting ? "waiting" : input.aiAvailable ? "choose" : "manual";
 }
 
-export function MenuStep({ t, ctx, aiAvailable, onSaved, upload = null, waiting = false }: Props) {
+export function MenuStep({ t, ctx, aiAvailable, onSaved, upload = null, waiting = false, language, onPending }: Props) {
   const [mode, setMode] = useState<Mode>(menuOpensIn({ upload, waiting, aiAvailable }));
   const [files, setFiles] = useState<File[]>([]);
   const [reading, setReading] = useState<MenuReading | null>(upload?.reading ?? null);
   const [failed, setFailed] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  // Rows read and not imported: the importer's own count once it has the list, else every row read.
+  const [left, setLeft] = useState<number | null>(null);
+  const pending = mode === "review" || mode === "manual" ? left ?? (mode === "review" && reading ? reading.rows.length : 0) : 0;
+  useEffect(() => { onPending?.(pending); }, [pending]);
+  useEffect(() => () => onPending?.(0), []);
   // The welcome reading may finish after this step has opened (it takes as long as the Worker takes): it opens the review once, as soon as it is there.
   const adopted = useRef(Boolean(upload));
   useEffect(() => {
@@ -62,7 +71,8 @@ export function MenuStep({ t, ctx, aiAvailable, onSaved, upload = null, waiting 
           </ul>
         )}
         {mode === "manual" && <p className="text-sm text-muted-foreground">{t.menu.manualBody}</p>}
-        <div className="-mx-4"><CatalogImportEditor ctx={ctx} onSaved={onSaved} onCancel={() => setMode(aiAvailable ? "choose" : "manual")} {...(mode === "review" && reading ? { initialCsv: reading.csv } : {})} /></div>
+        <div className="-mx-4"><CatalogImportEditor ctx={ctx} onSaved={onSaved} cards onPending={setLeft} onCancel={() => { setLeft(null); setMode(aiAvailable ? "choose" : "manual"); }}
+          {...(language ? { language } : {})} {...(mode === "review" && reading ? { initialCsv: reading.csv, initialRead: reading } : {})} /></div>
         <Button nativeButton={false} variant="outline" size="touch" render={<Link to={pathFor(ctx.businessId, ctx.pageId, "catalog")} />}>{t.menu.products}</Button>
       </div>
     );

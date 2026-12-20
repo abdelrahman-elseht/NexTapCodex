@@ -3,7 +3,7 @@
 // item-window details the page prints) unless the guard refuses it or d1 is confident it is not a menu, not readable or shows no prices (when d1 is only
 // unsure, about the guard, the kind, readable or prices, and a menu page is the likeliest kind, the page is read and its rows are marked), a PDF's text is read by fixed patterns, section names are made one per section
 // (section-names.ts), and every row is
-// reviewed with closed questions (a photo's rows together with that photo, its option prices in the same call). The result is
+// reviewed with closed questions (a photo's rows together with that photo, its option prices in the same call; a row keeps the section it is printed under: d1's section answer only fills a row with no heading, or marks the cell when it disagrees). The result is
 // rows in the owner app's CSV importer columns with unsure cells marked, plus the same rows as catalog options and details
 // (menu-options.ts). A photo of an item, the place or a logo gets its status and a note that product photos go to the later photo
 // step (product-photos.ts, against the saved catalog); nothing here matches a photo to an item. Excludes saving (the owner reviews
@@ -179,7 +179,7 @@ const optionsText = (row: RawMenuRow) => [
 /** Closed questions per row (price right as read, section, option prices when it has priced options), in calls of up to 40 rows and 100 questions. A photo's rows go with
  *  that photo (d1 bills the image once per call), so "right price as printed?" is checked against the print; PDF text rows
  *  are reviewed as text. A cell the review is not sure of is marked for the owner; nothing is changed by the model except
- *  picking a listed section. A call that fails leaves its own rows unmarked and makes modelDown true; rows of the calls that
+ *  picking a listed section for a row that has none. A call that fails leaves its own rows unmarked and makes modelDown true; rows of the calls that
  *  succeeded keep their marks. A photo d1 cannot read (type or size) is left out of its call, which then reviews the text only. */
 async function reviewRows(decision: DecisionModel, raw: readonly RawRow[], allSections: readonly string[], language: PageLanguage): Promise<{ rows: ReviewedRow[]; modelDown: boolean }> {
   const sections = allSections.slice(0, 40);
@@ -217,8 +217,12 @@ async function reviewRows(decision: DecisionModel, raw: readonly RawRow[], allSe
       let section = row.section;
       if (sectionQuestion) {
         const verdict = decided(answers, sectionQuestion);
-        if (verdict.decided) section = sections[Number(verdict.optionId.slice(1))];
-        else unsure.push("section");
+        const picked = verdict.decided ? sections[Number(verdict.optionId.slice(1))] : undefined;
+        // The heading a row is printed under is the evidence: d1 only fills a row that has no heading at all. A different confident pick marks the cell for the owner and
+        // changes nothing (live Griffin: a printed sub-heading such as "Cold Drinks / Mojito" was pulled into "Cold Drinks", 57 rows in one block).
+        if (!verdict.decided) unsure.push("section");
+        else if (!row.section) section = picked;
+        else if (picked !== row.section && sections.includes(row.section)) unsure.push("section");
       }
       const optionsQuestion = questions.find((question) => question.id === `r${index}:options`);
       if (optionsQuestion) { const verdict = decided(answers, optionsQuestion); if (!verdict.decided || verdict.optionId !== "yes") unsure.push("option groups"); }

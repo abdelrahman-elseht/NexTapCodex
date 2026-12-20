@@ -4,6 +4,15 @@ import { ChevronRight } from "lucide-react";
 import type { OnboardingCopy } from "../copy";
 import type { Step } from "../types";
 
+/**
+ * What the publish step lists as still to do: the steps the owner skipped (that this plan has), then the menu when the catalog has no product, however the owner got here
+ * (`products` is null until the catalog has loaded, and the menu is not listed then).
+ */
+export function pendingSteps(skipped: readonly string[], stepper: readonly string[], products: number | null): Step[] {
+  const steps = skipped.filter((item): item is Step => stepper.includes(item)) as Step[];
+  return products === 0 && stepper.includes("menu") && !steps.includes("menu") ? ["menu", ...steps] : steps;
+}
+
 type Props = { t: OnboardingCopy; skipped: Step[]; basicsMissing: boolean; issue: string; onGo: (step: Step) => void };
 
 export function PublishStep({ t, skipped, basicsMissing, issue, onGo }: Props) {

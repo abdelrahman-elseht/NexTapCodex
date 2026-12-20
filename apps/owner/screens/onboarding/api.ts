@@ -1,6 +1,7 @@
 // Owns the wizard's requests: progress, the owner's name, and the AI reads (profile, brand, menu, photo matching).
 // Excludes the draft (live-editor/use-profile-draft.ts), the template choice (apps/owner/api.ts chooseOwnerTemplate) and publishing.
 import { ownerBusinessPath, ownerGet, ownerPost, ownerPut, ownerRequest } from "@/apps/owner/api";
+import type { MenuRead } from "@/apps/owner/screens/live-editor/editors/catalog-import";
 import { makeAiReadingCopy } from "@/workers/phase1-foundation/src/browser-media/ai-reading-copy";
 import { normalizeProgress, STEPS, type BrandSuggestion, type FieldStatuses, type ProfileReading, type Progress, type ReadingImage, type Step } from "./types";
 
@@ -52,7 +53,8 @@ export function suggestTemplates(businessId: string, pageId: string, images: Rea
 }
 
 export type MenuImageFinding = { imageId: string; status: string; rows: number };
-export type MenuReading = { csv: string; rows: unknown[]; images: MenuImageFinding[]; reviewed: boolean };
+/** The Worker's menu reading: the rows (cells, structured options and details, unsure columns), the same rows as the importer's CSV, the menu's Extras as add-on groups, and what each photo gave. */
+export type MenuReading = MenuRead & { csv: string; images: MenuImageFinding[]; reviewed: boolean };
 
 export function readMenuPhotos(businessId: string, pageId: string, images: ReadingImage[]): Promise<MenuReading> {
   return ownerPost<MenuReading>(businessId, pageId, "/onboarding/menu", { images: images.slice(0, 20), batch: true });

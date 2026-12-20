@@ -4,7 +4,7 @@
 // products up to it and naming the rest, the menu's Extras add-on groups (menu-extras.ts) added to the products of the sections they name. Rows the reader was unsure of are kept and listed. Excludes reading the menu (menu.ts) and saving (domain/catalog.ts).
 import { CATALOG_PRODUCT_LIMIT } from "../domain/catalog-limits";
 import type { CatalogCategoryInput, CatalogProductInput } from "../domain/catalog";
-import { CATALOG_OPTIONS_MAX_BYTES, catalogOptionsBytes } from "../domain/catalog-validation";
+import { attachAddOns } from "./addon-attach";
 import type { ImportColumn, ReviewedRow } from "./import-rows";
 import type { ReadAddOn } from "./menu-extras";
 import { localize, type PageLanguage, type RowNote } from "./menu-options";
@@ -53,8 +53,7 @@ export function catalogFromRows(rows: readonly ReviewedRow[], language: PageLang
     const price = row.values.price.trim() === "" ? null : Math.round(Number(row.values.price) * 100);
     const priceMinor = price !== null && Number.isSafeInteger(price) && price >= 0 ? price : null;
     const description = localized(row.values["description AR"], row.values["description EN"], language, 2000);
-    const options = addOns.filter((addOn) => section && addOn.sections.includes(section)).reduce((groups, addOn) =>
-      (catalogOptionsBytes([...groups, addOn.group]) <= CATALOG_OPTIONS_MAX_BYTES ? [...groups, addOn.group] : groups), row.options);
+    const options = attachAddOns(row.options, section, addOns);
     return { id: `${token}-p${index + 1}`, productCode: `P${String(index + 1).padStart(3, "0")}`, title, ...(description ? { description } : {}),
       ...(row.details ? { details: row.details } : {}), options, priceMinor, visible: true, priceVisible: priceMinor !== null,
       categoryIds: section ? [categoryIds.get(section)!] : [] };

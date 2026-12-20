@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   assignPhoto, attachPhotoAssets, batchCatalogRows, categoriesWithImported, IMPORT_COLUMNS, matchPhotoFilename, matchPhotos, parseCsv, previewImport,
-  saveImportBatches, searchProducts, templateCsv,
+  previewRead, saveImportBatches, searchProducts, templateCsv, unattachedAddOns,
 } from "@/apps/owner/screens/live-editor/editors/catalog-import";
 import type { CatalogDraft, CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
+import { validateCatalogInputForLanguage } from "@/workers/phase1-foundation/src/domain/catalog-validation";
+import { toImportRow } from "@/workers/phase1-foundation/src/onboarding/import-rows";
+import { cleanRead } from "@/workers/phase1-foundation/src/onboarding/menu-clean";
+import type { RawMenuRow } from "@/workers/phase1-foundation/src/onboarding/models";
 
 const emptyDraft: CatalogDraft = { categories: [], products: [] };
 const header = IMPORT_COLUMNS.join(",");
@@ -54,9 +58,10 @@ describe("catalog import validation", () => {
     expect(row?.errors[0]?.message.en).toBe("Enter a price such as 150 or 12.50.");
   });
 
-  it("flags missing names, section, and an unknown sold-out value", () => {
+  it("flags a row with no name in either language, a section, and an unknown sold-out value", () => {
     const [row] = previewImport(parseCsv(`${header}\n,,,,,10,,,,maybe`), emptyDraft);
-    expect(row?.errors.map((error) => error.column)).toEqual(["name EN", "name AR", "sold out", "section"]);
+    expect(row?.errors.map((error) => error.column)).toEqual(["name EN", "sold out", "section"]);
+    expect(row?.errors[0]?.message.ar).toBe("أدخل الاسم بالعربية أو بالإنجليزية.");
   });
 
   it("maps a domain validator rejection to the cell that caused it", () => {
@@ -182,5 +187,110 @@ describe("catalog import manual photo picks", () => {
     expect(next[0]?.imageAssetId).toBe("asset-2");
     expect(next[1]).toBe(creme);
     expect(tea.imageAssetId).toBeUndefined();
+  });
+});
+
+
+describe("a menu printed in one language still imports (the catalog's rule: the page language is required, the other optional)", () => {
+  const english = `${header}\nMain,Latte,,Hot milk coffee,,45,,,,false`;
+  const arabic = `${header}\nMain,,لاتيه,,قهوة بالحليب,45,,,,false`;
+
+  it.each([["en", english], ["ar", arabic]] as const)("accepts a %s-only row: ready, no error, the missing language only a warning", (_language, csv) => {
+    const [row] = previewImport(parseCsv(csv), emptyDraft);
+    expect(row?.errors).toEqual([]);
+    expect(row?.product).toBeDefined();
+    expect(row?.warnings.map((warning) => warning.column)).toEqual([csv === english ? "name AR" : "name EN"]);
+  });
+
+  it("gives the page language the only name read and leaves the other language out, for an Arabic page and an English page", () => {
+    const [onAr] = previewImport(parseCsv(english), emptyDraft, "ar");
+    expect(onAr?.product?.title).toEqual({ en: "Latte", ar: "Latte" });
+    expect(onAr?.product?.description).toEqual({ en: "Hot milk coffee", ar: "Hot milk coffee" });
+    const [onEn] = previewImport(parseCsv(arabic), emptyDraft, "en");
+    expect(onEn?.product?.title).toEqual({ ar: "لاتيه", en: "لاتيه" });
+    const [both] = previewImport(parseCsv(`${header}\nMain,Latte,لاتيه,,,45,,,,false`), emptyDraft, "ar");
+    expect(both?.warnings).toEqual([]);
+    expect(both?.product?.title).toEqual({ en: "Latte", ar: "لاتيه" });
+  });
+
+  it("with the page language known only the page language is filled; the other stays out", () => {
+    const [row] = previewImport(parseCsv(`${header}\nMain,Latte,,,,45,,,,false`), emptyDraft, "en");
+    expect(row?.product?.title).toEqual({ en: "Latte" });
+  });
+
+  it("the saved product validates for either page language (the save API's validator is the authority)", () => {
+    for (const language of ["en", "ar"] as const) for (const csv of [english, arabic]) {
+      const [row] = previewImport(parseCsv(csv), emptyDraft, language);
+      expect(row?.product).toBeDefined();
+      const section = row!.product!.categoryIds![0]!;
+      expect(() => validateCatalogInputForLanguage({ products: [row!.product as never], categories: [{ id: section, title: { en: "Main", ar: "Main" } }] }, language)).not.toThrow();
+    }
+  });
+
+  it("still blocks a row with no name at all, and a row with a bad price", () => {
+    const [none, bad] = previewImport(parseCsv(`${header}\nMain,,,,,45,,,,false\nMain,Latte,,,,abc,,,,false`), emptyDraft);
+    expect(none?.product).toBeUndefined();
+    expect(none?.errors.map((error) => error.column)).toEqual(["name EN"]);
+    expect(bad?.errors.map((error) => error.column)).toEqual(["price"]);
+  });
+});
+
+describe("rows read from menu photos keep their sizes, options, marks and add-ons", () => {
+  const rawRows: RawMenuRow[] = [
+    { section: "Coffee", nameEn: "Latte", priceMinor: 6000, sizes: [{ label: "Small", priceMinor: 6000 }, { label: "Large", priceMinor: 8000 }] },
+    { section: "Coffee", nameEn: "Espresso", priceMinor: 4000 },
+    { section: "Sandwiches", nameEn: "Cheese toast", priceMinor: 5000, descriptionEn: "Melted cheese" },
+    { section: "Extras", nameEn: "Extra cheese", priceMinor: 1500 },
+    { section: "Extras", nameEn: "Extra shot", priceMinor: 1000 },
+  ];
+  const read = (language: "en" | "ar") => {
+    const cleaned = cleanRead(rawRows.map((row) => ({ row })), [], language);
+    return { addOns: cleaned.addOns, rows: cleaned.rows.map((entry, index) => toImportRow(entry.row, "photo", index === 1 ? ["price"] : [], language)) };
+  };
+
+  it.each(["en", "ar"] as const)("keeps the size group of a sized item and marks the unsure cell (%s page)", (language) => {
+    const preview = previewRead(read(language), emptyDraft, language);
+    const latte = preview.find((row) => row.values["name EN"] === "Latte")!;
+    expect(latte.errors).toEqual([]);
+    expect(latte.product?.options).toHaveLength(1);
+    expect(latte.product?.options[0]?.values).toEqual([{ label: expect.anything(), priceMinorDelta: 0 }, { label: expect.anything(), priceMinorDelta: 2000 }]);
+    expect(preview.find((row) => row.values["name EN"] === "Espresso")!.warnings.map((warning) => warning.column)).toEqual(expect.arrayContaining(["price", "name AR"]));
+    for (const row of preview) expect(row.product, row.values["name EN"]).toBeDefined();
+  });
+
+  it("puts the Extras add-on group on the items of the sections it names (and no others), keeping their own sizes, and the products still validate", () => {
+    const input = read("en");
+    // the stand-in reader found the extras mention cheese: the cheese toast's section takes the group
+    const addOn = { ...input.addOns[0]!, sections: ["Sandwiches"] };
+    const preview = previewRead({ ...input, addOns: [addOn] }, emptyDraft, "en");
+    const toast = preview.find((row) => row.values["name EN"] === "Cheese toast")!;
+    expect(toast.addOnsAttached).toBe(1);
+    expect(toast.product?.options.map((group) => group.id)).toEqual([addOn.group.id]);
+    expect(preview.find((row) => row.values["name EN"] === "Latte")!.addOnsAttached).toBe(0);
+    expect(preview.find((row) => row.values["name EN"] === "Latte")!.product?.options.map((group) => group.id)).toEqual(["read-size"]);
+    const products = preview.map((row) => row.product!);
+    const categories = [...new Set(products.flatMap((entry) => entry.categoryIds ?? []))].map((id) => ({ id, title: { en: "S", ar: "S" } }));
+    expect(() => validateCatalogInputForLanguage({ products: products as never, categories }, "en")).not.toThrow();
+  });
+
+  it("reports the add-on groups that no imported item received", () => {
+    const input = read("en");
+    // the reader itself matches "Extra cheese" to the Sandwiches section (the cheese toast mentions cheese)
+    expect(input.addOns[0]!.sections).toEqual(["Sandwiches"]);
+    expect(previewRead(input, emptyDraft, "en").reduce((sum, row) => sum + row.addOnsAttached, 0)).toBe(1);
+    const nowhere = { ...input, addOns: input.addOns.map((addOn) => ({ ...addOn, sections: [] })) };
+    const preview = previewRead(nowhere, emptyDraft, "en");
+    expect(preview.reduce((sum, row) => sum + row.addOnsAttached, 0)).toBe(0);
+    expect(unattachedAddOns(preview, nowhere.addOns)).toEqual(nowhere.addOns);
+    expect(unattachedAddOns(preview, [{ ...input.addOns[0]!, sections: ["Coffee"] }])).toEqual([]);
+  });
+
+  it("a menu printed in English only on an Arabic page imports whole: sizes and add-ons kept", () => {
+    const input = read("ar");
+    const preview = previewRead({ ...input, addOns: input.addOns.map((addOn) => ({ ...addOn, sections: ["Coffee"] })) }, emptyDraft, "ar");
+    expect(preview.every((row) => row.product)).toBe(true);
+    const latte = preview.find((row) => row.values["name EN"] === "Latte")!;
+    expect(latte.product?.title).toEqual({ en: "Latte", ar: "Latte" });
+    expect(latte.product?.options).toHaveLength(2);
   });
 });
