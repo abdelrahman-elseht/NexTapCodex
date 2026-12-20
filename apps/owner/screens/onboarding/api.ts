@@ -8,9 +8,14 @@ export async function getProgress(businessId: string, pageId: string): Promise<P
   return normalizeProgress(await ownerGet<Partial<Progress>>(businessId, pageId, "/onboarding/progress"));
 }
 
-export function putProgress(businessId: string, pageId: string, body: { step: Step; fields: FieldStatuses; skipped: string[] }): Promise<unknown> {
+/** What the wizard saves of its progress: the step, each field's status and the skipped steps. */
+export type ProgressSnapshot = { step: Step; fields: FieldStatuses; skipped: string[] };
+/** A partial save (`merge: true`): only the parts that changed, the fields as just the changed keys; the Worker merges it into the stored progress. */
+export type ProgressPatch = { merge: true; step?: Step; fields?: Partial<FieldStatuses>; skipped?: string[] };
+
+export function putProgress(businessId: string, pageId: string, body: ProgressSnapshot | ProgressPatch, init: { keepalive?: boolean } = {}): Promise<unknown> {
   // the Worker refuses more entries than there are steps; a skipped list is a set of steps, so it never has more
-  return ownerPut(businessId, pageId, "/onboarding/progress", { ...body, skipped: [...new Set(body.skipped)].slice(0, STEPS.length) });
+  return ownerPut(businessId, pageId, "/onboarding/progress", body.skipped ? { ...body, skipped: [...new Set(body.skipped)].slice(0, STEPS.length) } : body, init);
 }
 
 /** The owner's own name (shown in greetings); discovery returns it as `displayName`. */

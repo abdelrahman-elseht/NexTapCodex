@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { authenticateOwner } from "../security/identity";
 import { setOwnerDisplayName } from "../domain/owner-display-name";
-import { getOnboardingProgress, progressBodySchema, saveOnboardingProgress } from "../domain/onboarding-progress";
+import { getOnboardingProgress, progressRequestSchema, saveOnboardingProgress } from "../domain/onboarding-progress";
 import { onboardingModelsConfigured, onboardingModelsFactory } from "../onboarding/models";
 import { authorizeOwnerRoute, input } from "./owner-route-helpers";
 
@@ -30,11 +30,11 @@ router.get(progress, async (context) => {
   return context.json(await read(context));
 });
 
-/** Replaces the stored step, field statuses and (when sent) skipped steps; `done` sets `completedAt`, publishing never does. */
+/** Replaces the stored step, field statuses and (when sent) skipped steps, or with `merge: true` changes only the parts sent (the wizard's auto-save); `done` sets `completedAt`, publishing never does. */
 router.put(progress, async (context) => {
   const denied = await authorizeOwnerRoute(context, "page:edit");
   if (denied) return denied;
-  await saveOnboardingProgress(context.env.DB, { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, await input(context, progressBodySchema));
+  await saveOnboardingProgress(context.env.DB, { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, await input(context, progressRequestSchema));
   return context.json(await read(context));
 });
 

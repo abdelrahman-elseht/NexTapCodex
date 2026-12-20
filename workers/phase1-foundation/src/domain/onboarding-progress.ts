@@ -15,12 +15,25 @@ export type OnboardingField = (typeof ONBOARDING_FIELDS)[number];
 export type FieldStatus = (typeof FIELD_STATUSES)[number];
 export type FieldStatuses = Partial<Record<OnboardingField, FieldStatus>>;
 
+const fieldStatusMap = z.record(z.string(), z.enum(FIELD_STATUSES)).refine((fields) => Object.keys(fields).every((key) => (ONBOARDING_FIELDS as readonly string[]).includes(key)), "unknown_field");
+const skippedSteps = z.array(z.enum(ONBOARDING_STEPS)).max(ONBOARDING_STEPS.length).optional();
 /** The body of PUT .../onboarding/progress: unknown steps, field keys or statuses are 400. `fields` replaces the stored map; `skipped` (deduped) replaces the stored list, and left out keeps it. */
 export const progressBodySchema = z.object({
   step: z.enum(ONBOARDING_STEPS),
-  fields: z.record(z.string(), z.enum(FIELD_STATUSES)).default({}).refine((fields) => Object.keys(fields).every((key) => (ONBOARDING_FIELDS as readonly string[]).includes(key)), "unknown_field"),
-  skipped: z.array(z.enum(ONBOARDING_STEPS)).max(ONBOARDING_STEPS.length).optional(),
+  fields: fieldStatusMap.default({}),
+  skipped: skippedSteps,
 }).strict();
+
+/** A partial save (`merge: true`), sent by the wizard's auto-save: only what changed. `step` and `skipped` replace the stored value when sent; `fields` holds only the changed keys and is merged into the stored map
+ * (a key left out keeps its stored status). At least one of the three is required. Backward compatible: a body without `merge` is the full replace above. */
+export const progressPatchSchema = z.object({
+  merge: z.literal(true),
+  step: z.enum(ONBOARDING_STEPS).optional(),
+  fields: fieldStatusMap.optional(),
+  skipped: skippedSteps,
+}).strict().refine((body) => body.step !== undefined || body.fields !== undefined || body.skipped !== undefined, "nothing_to_save");
+/** What PUT .../onboarding/progress accepts: the full body, or a partial one (`merge: true`). */
+export const progressRequestSchema = z.union([progressBodySchema, progressPatchSchema]);
 
 export interface OnboardingProgress {
   step: OnboardingStep; fields: FieldStatuses; skipped: OnboardingStep[]; aiAvailable: boolean; completedAt: string | null; published: boolean; templateChosen: boolean;
@@ -59,13 +72,22 @@ export async function getOnboardingProgress(db: D1Database, ids: { businessId: s
     published: page?.published === 1, templateChosen: page?.chosen === 1 };
 }
 
-/** Replaces the page's stored step, field statuses and skipped steps. `completed_at` is set when the step is `done` and kept afterwards (a later step does not clear it); publishing never touches it. */
-export async function saveOnboardingProgress(db: D1Database, ids: { businessId: string; pageId: string }, body: z.infer<typeof progressBodySchema>): Promise<void> {
-  const fields = Object.fromEntries(ONBOARDING_FIELDS.flatMap((key) => body.fields[key] ? [[key, body.fields[key]]] : []));
-  const skipped = body.skipped ? JSON.stringify(ONBOARDING_STEPS.filter((step) => body.skipped!.includes(step))) : null;
+/** Saves the page's progress. A full body replaces the stored step, field statuses and skipped steps. A partial body (`merge: true`) changes only what it carries: the changed field keys are merged into the stored map
+ * in one statement (SQLite `json_patch`, so two quick partial saves never undo each other), `step` and `skipped` replace theirs when sent. `completed_at` is set when the step is `done` and kept afterwards (a later step does not clear it); publishing never touches it. */
+export async function saveOnboardingProgress(db: D1Database, ids: { businessId: string; pageId: string }, body: z.infer<typeof progressRequestSchema>): Promise<void> {
   const now = new Date().toISOString();
+  const orderedSteps = (steps: readonly OnboardingStep[] | undefined) => (steps ? JSON.stringify(ONBOARDING_STEPS.filter((step) => steps.includes(step))) : null);
+  const keptFields = (fields: Record<string, FieldStatus> | undefined) => JSON.stringify(Object.fromEntries(ONBOARDING_FIELDS.flatMap((key) => fields?.[key] ? [[key, fields[key]]] : [])));
+  const skipped = orderedSteps(body.skipped);
+  if ("merge" in body) {
+    await db.prepare(`INSERT INTO owner_onboarding_progress(business_id,page_id,step,fields_json,skipped_json,completed_at,updated_at) VALUES (?,?,?,?,?,?,?)
+      ON CONFLICT(business_id,page_id) DO UPDATE SET step=COALESCE(?,owner_onboarding_progress.step),fields_json=json_patch(owner_onboarding_progress.fields_json,excluded.fields_json),
+        skipped_json=COALESCE(?,owner_onboarding_progress.skipped_json),completed_at=COALESCE(owner_onboarding_progress.completed_at,excluded.completed_at),updated_at=excluded.updated_at`)
+      .bind(ids.businessId, ids.pageId, body.step ?? "welcome", keptFields(body.fields), skipped ?? "[]", body.step === "done" ? now : null, now, body.step ?? null, skipped).run();
+    return;
+  }
   await db.prepare(`INSERT INTO owner_onboarding_progress(business_id,page_id,step,fields_json,skipped_json,completed_at,updated_at) VALUES (?,?,?,?,?,?,?)
     ON CONFLICT(business_id,page_id) DO UPDATE SET step=excluded.step,fields_json=excluded.fields_json,skipped_json=COALESCE(?,owner_onboarding_progress.skipped_json),
       completed_at=COALESCE(owner_onboarding_progress.completed_at,excluded.completed_at),updated_at=excluded.updated_at`)
-    .bind(ids.businessId, ids.pageId, body.step, JSON.stringify(fields), skipped ?? "[]", body.step === "done" ? now : null, now, skipped).run();
+    .bind(ids.businessId, ids.pageId, body.step, keptFields(body.fields), skipped ?? "[]", body.step === "done" ? now : null, now, skipped).run();
 }

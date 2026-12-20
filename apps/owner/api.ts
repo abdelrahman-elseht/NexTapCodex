@@ -257,10 +257,13 @@ export function ownerPut<T>(
   pageId: string,
   suffix: string,
   value: unknown,
+  init: { keepalive?: boolean } = {},
 ): Promise<T> {
+  // `keepalive` lets a save started as the page is hidden or closed finish (auto-save; the body must stay under 64 KB, see autosave.ts).
   return ownerRequest<T>(ownerPath(businessId, pageId, suffix), {
     method: "PUT",
     body: JSON.stringify(value),
+    ...(init.keepalive ? { keepalive: true } : {}),
   });
 }
 

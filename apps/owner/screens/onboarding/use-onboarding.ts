@@ -1,14 +1,16 @@
-// Owns the wizard's state: progress (step, field statuses, skipped steps) saved as the owner goes, the profile-view draft
-// (through the live editor's useProfileDraft), the page's template, the AI's suggestions, the catalog, whether the plan has a cart and the page address.
+// Owns the wizard's state: progress (step, field statuses, skipped steps) and the profile-view draft (through the live editor's useProfileDraft) saved as the owner goes, the page's template,
+// the AI's suggestions, the catalog, whether the plan has a cart and the page address. Saving is low-cost: 2 s after the last change, only what changed, and at once on a step change, a hidden tab or a closing page.
 // Excludes the screens (steps/*.tsx), the AI reading of photos (use-photo-intake.ts) and publishing rules (live-editor/publish.ts).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { chooseOwnerTemplate, ownerBusinessRequest, ownerGet, type OwnerBusinessBrand, type OwnerProfilePalettes } from "@/apps/owner/api";
+import { AUTOSAVE_DELAY_MS, bindFlushOnLeave } from "@/apps/owner/autosave";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import { useProfileDraft } from "@/apps/owner/screens/live-editor/use-profile-draft";
 import { asError } from "@/apps/owner/ui";
-import { getProgress, loadCartAccess, loadOrderModes, loadPersonName, loadWifiEntitled, putProgress, savePersonName, type MenuReading, type OrderMode } from "./api";
+import { getProgress, loadCartAccess, loadOrderModes, loadPersonName, loadWifiEntitled, savePersonName, type MenuReading, type OrderMode } from "./api";
 import { pickAboutOption, withAboutOption } from "./about";
 import { hasHours } from "./hours-week";
+import { createProgressSaver, snapshotOf } from "./progress-save";
 import {
   allRedKeys, clearRedFields, missingWithoutReds, PAGE_FIELDS, QUICK_FIELDS, readField, redKeys, statusAfterEdit, statusOf, withStatus, writeField,
   applyReading,
@@ -34,7 +36,7 @@ export const stepGroups = (steps: readonly Step[]): Array<{ id: GroupId; steps: 
   GROUPS.map((group) => ({ id: group.id, steps: group.steps.filter((step) => steps.includes(step)) })).filter((group) => group.steps.length > 0);
 
 export function useOnboarding({ businessId, pageId, locale }: { businessId: string; pageId: string; locale: Locale }) {
-  const draft = useProfileDraft({ businessId, pageId, locale });
+  const draft = useProfileDraft({ businessId, pageId, locale, autosaveMs: AUTOSAVE_DELAY_MS });
   const [progress, setProgress] = useState<Progress | null>(null);
   const [loadError, setLoadError] = useState<Error | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -57,7 +59,9 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
   const [readingFailed, setReadingFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const ready = useRef(false);
+  // Progress auto-save: sends only what changed since the last save (a partial PUT), see progress-save.ts. A 409 reloads the progress from the server (applyProgress) and keeps the server's values.
+  const applyProgressRef = useRef<(saved: Progress) => void>(() => undefined);
+  const progressSaver = useMemo(() => createProgressSaver({ businessId, pageId, onReload: (latest) => applyProgressRef.current(latest) }), [businessId, pageId]);
   // Edits from several places (typing, two photo uploads finishing together) each start from the latest model, never an older render's.
   const liveModel = useRef<ProfileModel | null>(null);
   liveModel.current = draft.model;
@@ -84,11 +88,12 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
       loadWifiEntitled(businessId, pageId),
     ]).then(([saved, name, palette, products, url, cart, modes, wifi]) => {
       if (!current) return;
+      progressSaver.reset(snapshotOf(saved));
       setProgress(saved); setStepState(saved.step === "done" ? "publish" : saved.step); setFields(saved.fields); setSkipped(saved.skipped);
       setPersonName(name); setBrand(palette); setCatalog(products); setCatalogChecked(true); setPageUrl(url); setCartAccess(cart); setOrderModes(modes); setWifiEntitled(wifi);
     }).catch((failure) => { if (current) setLoadError(asError(failure)); });
     return () => { current = false; };
-  }, [businessId, pageId, attempt]);
+  }, [businessId, pageId, attempt, progressSaver]);
 
   // Fields that already hold text in the draft (an existing page) start as the owner's own, not blank.
   const reconciled = useRef(false);
@@ -97,19 +102,29 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
     reconciled.current = true;
     const model = draft.model;
     setFields((current) => [...PAGE_FIELDS, ...QUICK_FIELDS].reduce((next, key) => (statusOf(next, key) === "empty" && readField(model, key).trim() ? withStatus(next, key, "ok") : next), current));
-    ready.current = true;
   }, [draft.model, progress]);
 
   const steps = useMemo(() => visibleSteps(catalog !== null || !catalogChecked, cartAccess), [catalog, catalogChecked, cartAccess]);
   // A saved step this plan has no part for (the cart without ordering) opens at the page step.
   const step: Step = steps.includes(rawStep) ? rawStep : "page";
 
-  // Progress is saved shortly after every change; a failed save is retried by the next change.
+  // Progress is saved 2 s after the last change, as a partial save of what changed; a failed save is retried by the next change.
+  applyProgressRef.current = (latest) => {
+    progressSaver.reset(snapshotOf(latest));
+    setProgress(latest); setStepState(latest.step === "done" ? "publish" : latest.step); setFields(latest.fields); setSkipped(latest.skipped);
+  };
+  useEffect(() => { progressSaver.change({ step, fields, skipped }); }, [progressSaver, step, fields, skipped]);
+  // A step change saves what is waiting (progress and the draft) at once; a hidden tab, a closing page and leaving the wizard do too, as keepalive requests.
+  const flushDraft = useRef(draft.flush);
+  flushDraft.current = draft.flush;
+  const shownStep = useRef(step);
   useEffect(() => {
-    if (!ready.current) return;
-    const timer = window.setTimeout(() => { void putProgress(businessId, pageId, { step, fields, skipped }).catch(() => undefined); }, 300);
-    return () => window.clearTimeout(timer);
-  }, [businessId, pageId, step, fields, skipped]);
+    if (shownStep.current === step) return;
+    shownStep.current = step;
+    void progressSaver.flush();
+    void flushDraft.current();
+  }, [progressSaver, step]);
+  useEffect(() => bindFlushOnLeave({ document, window }, () => { void progressSaver.flush(true); void flushDraft.current({ keepalive: true }); }), [progressSaver]);
 
   const suggested = useMemo(() => (suggestion ? templateIdsOf(suggestion) : []), [suggestion]);
   const templateChosen = Boolean(progress?.templateChosen || brand?.ownerTemplateChosenAt);
@@ -199,7 +214,7 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
   }, [draft, fields, go]);
 
   /** Marks the wizard finished (step done) and saves that before the screen leaves. */
-  const finish = useCallback(async () => { await putProgress(businessId, pageId, { step: "done", fields, skipped }).catch(() => undefined); }, [businessId, pageId, fields, skipped]);
+  const finish = useCallback(async () => { progressSaver.change({ step: "done", fields, skipped }); await progressSaver.flush(); }, [progressSaver, fields, skipped]);
 
   const refreshCatalog = useCallback(() => { void ownerGet<CatalogLite>(businessId, pageId, "/catalog").then(setCatalog, () => undefined); }, [businessId, pageId]);
 

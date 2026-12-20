@@ -1,0 +1,40 @@
+// Owns what the wizard's auto-save sends of its progress: the partial body (only the step, the field statuses and the skipped list that changed since the last save)
+// and the saver that sends it (a 409 reloads the progress from the server and keeps the server's values). Excludes the timing and flush rules (apps/owner/autosave.ts)
+// and the request itself (api.ts putProgress).
+import { OwnerConflictError } from "@/apps/owner/api";
+import { AUTOSAVE_DELAY_MS, createAutosaver, stableJson, type Autosaver } from "@/apps/owner/autosave";
+import { getProgress, putProgress, type ProgressPatch, type ProgressSnapshot } from "./api";
+import type { FieldKey, Progress } from "./types";
+
+const asSet = (skipped: readonly string[]) => [...new Set(skipped)].sort();
+
+/** What changed from `saved` to `next`, as a partial save; null when nothing did (then nothing is sent). */
+export function progressPatch(saved: ProgressSnapshot, next: ProgressSnapshot): ProgressPatch | null {
+  const changed = (Object.keys(next.fields) as FieldKey[]).filter((key) => saved.fields[key] !== next.fields[key]);
+  const patch: ProgressPatch = {
+    merge: true,
+    ...(saved.step !== next.step ? { step: next.step } : {}),
+    ...(changed.length ? { fields: Object.fromEntries(changed.map((key) => [key, next.fields[key]])) } : {}),
+    ...(stableJson(asSet(saved.skipped)) !== stableJson(asSet(next.skipped)) ? { skipped: [...new Set(next.skipped)] } : {}),
+  };
+  return Object.keys(patch).length > 1 ? patch : null;
+}
+
+/** What the progress auto-save compares and sends (a saved `done` shows as the publish step, where the wizard reopens). */
+export const snapshotOf = (saved: Progress): ProgressSnapshot => ({ step: saved.step === "done" ? "publish" : saved.step, fields: saved.fields, skipped: saved.skipped });
+
+/** The progress saver: a partial PUT of what changed, after `delayMs`. On a 409 the saved progress is read again, adopted by `onReload` and the unsaved change is dropped, never written over it. */
+export function createProgressSaver(options: { businessId: string; pageId: string; onReload: (latest: Progress) => void; delayMs?: number }): Autosaver<ProgressSnapshot> {
+  const { businessId, pageId, onReload } = options;
+  return createAutosaver<ProgressSnapshot>({
+    delayMs: options.delayMs ?? AUTOSAVE_DELAY_MS,
+    save: async (next, saved, { keepalive }) => {
+      const patch = progressPatch(saved, next);
+      if (!patch) return true;
+      try { await putProgress(businessId, pageId, patch, { keepalive }); return true; } catch (failure) {
+        if (failure instanceof OwnerConflictError) await getProgress(businessId, pageId).then(onReload, () => undefined);
+        return false;
+      }
+    },
+  });
+}

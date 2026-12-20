@@ -12,7 +12,7 @@ describe("live editor save clash", () => {
     const keep = branch.indexOf("setConflict({ mine: content, latest })");
     expect(keep).toBeGreaterThan(-1);
     expect(branch.indexOf("if (!overLimit)")).toBeLessThan(keep);
-    expect(branch.slice(branch.indexOf("if (!overLimit)"), branch.indexOf("return;", keep))).not.toContain("applyDraft(");
+    expect(branch.slice(branch.indexOf("if (!overLimit)"), branch.indexOf("return false;", keep))).not.toContain("applyDraft(");
   });
 
   it("offers Keep my change (saved over the other version's revision) and Use the other version", () => {

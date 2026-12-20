@@ -211,6 +211,72 @@ describe("owner onboarding wizard", () => {
     });
   });
 
+  describe("progress, partial save (merge: true, the wizard's auto-save)", () => {
+    const row = () => env.DB.prepare("SELECT step,fields_json AS f,skipped_json AS s,completed_at AS c FROM owner_onboarding_progress WHERE business_id='nb' AND page_id='np'").first<{ step: string; f: string; s: string; c: string | null }>();
+
+    it("merges only the changed field keys into the stored map and leaves the step and the skipped list alone", async () => {
+      await put(progress, { step: "page", fields: { nameEn: "ok", phone: "unsure", area: "empty" }, skipped: ["menu"] });
+      const saved = await put(progress, { merge: true, fields: { phone: "ok", hours: "unsure" } });
+      expect(saved.status).toBe(200);
+      expect(await saved.json()).toMatchObject({ step: "page", fields: { nameEn: "ok", phone: "ok", area: "empty", hours: "unsure" }, skipped: ["menu"] });
+      expect(await row()).toMatchObject({ step: "page", s: '["menu"]' });
+      expect(JSON.parse((await row())!.f)).toEqual({ nameEn: "ok", phone: "ok", area: "empty", hours: "unsure" });
+    });
+
+    it("changes only the step when only the step is sent, and replaces the skipped list (deduped, in step order) when it is sent", async () => {
+      await put(progress, { step: "page", fields: { nameEn: "ok" }, skipped: ["menu"] });
+      expect((await put(progress, { merge: true, step: "quick" })).status).toBe(200);
+      expect(await state()).toMatchObject({ step: "quick", fields: { nameEn: "ok" }, skipped: ["menu"] });
+      await put(progress, { merge: true, skipped: ["media", "welcome", "media"] });
+      expect(await state()).toMatchObject({ step: "quick", fields: { nameEn: "ok" }, skipped: ["welcome", "media"] });
+      await put(progress, { merge: true, skipped: [] });
+      expect((await state()).skipped).toEqual([]);
+    });
+
+    it("starts a page's row from a partial save (welcome unless a step is sent), and sets completedAt at done like the full save", async () => {
+      expect((await put(progress, { merge: true, fields: { nameAr: "ok" } })).status).toBe(200);
+      expect(await state()).toMatchObject({ step: "welcome", fields: { nameAr: "ok" }, skipped: [], completedAt: null });
+      await put(progress, { merge: true, step: "done" });
+      const done = (await state()).completedAt as string;
+      expect(done).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+      await put(progress, { merge: true, step: "page" });
+      expect(await state()).toMatchObject({ step: "page", completedAt: done });
+    });
+
+    it("keeps two quick partial saves from undoing each other, and a full save still replaces everything", async () => {
+      await Promise.all([put(progress, { merge: true, fields: { nameEn: "ok" } }), put(progress, { merge: true, fields: { phone: "unsure" } }), put(progress, { merge: true, fields: { area: "ok" } })]);
+      expect(JSON.parse((await row())!.f)).toEqual({ nameEn: "ok", phone: "unsure", area: "ok" });
+      await put(progress, { step: "page", fields: { hours: "ok" } });
+      expect(JSON.parse((await row())!.f)).toEqual({ hours: "ok" });
+    });
+
+    it("is backward compatible: a body without merge is the full replace, and a stored retired key survives a merge unread", async () => {
+      await put(progress, { step: "page", fields: { nameEn: "ok" } });
+      await env.DB.prepare("UPDATE owner_onboarding_progress SET fields_json=? WHERE business_id='nb' AND page_id='np'").bind('{"nameEn":"ok","tagline":"unsure"}').run();
+      await put(progress, { merge: true, fields: { area: "ok" } });
+      expect((await state()).fields).toEqual({ nameEn: "ok", area: "ok" });
+    });
+
+    it("validates a partial save like a full one: unknown step, field keys and statuses, retired names, an empty body, merge not true, extra keys, too many skipped; nothing is saved", async () => {
+      await put(progress, { step: "page", fields: { nameEn: "ok" }, skipped: ["menu"] });
+      const before = await row();
+      const bad = [{ merge: true }, { merge: true, step: "nowhere" }, { merge: true, step: "photos" }, { merge: true, fields: { website: "ok" } },
+        { merge: true, fields: { nameEn: "great" } }, { merge: true, fields: { tagline: "ok" } }, { merge: true, fields: [] }, { merge: true, skipped: ["contact"] }, { merge: true, skipped: ["nowhere"] },
+        { merge: true, skipped: Array(wizardSteps.length + 1).fill("menu") }, { merge: false, step: "quick" }, { merge: "yes", step: "quick" }, { merge: true, step: "quick", extra: 1 },
+        { merge: true, fields: { "x'); DROP TABLE owner_onboarding_progress;--": "ok" } }, { merge: true, fields: { nameEn: "ok'); DROP TABLE owner_onboarding_progress;--" } }];
+      for (const body of bad) expect((await put(progress, body)).status, JSON.stringify(body)).toBe(400);
+      expect(await row()).toEqual(before);
+      expect((await put(progress, { merge: true, fields: { nameEn: "empty" } })).status).toBe(200);
+    });
+
+    it("needs the owner's page grants and revision headers, like the full save", async () => {
+      expect((await put(progress, { merge: true, step: "quick" }, signedIn)).status).toBe(400); // no revision headers
+      expect((await put(progress, { merge: true, step: "quick" }, { ...owner, "x-local-test-owner": "stranger" })).status).toBe(403);
+      expect((await put("/owner/businesses/nb/pages/missing/onboarding/progress", { merge: true, step: "quick" })).status).toBe(403);
+      expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM owner_onboarding_progress").first()).toEqual({ n: 0 });
+    });
+  });
+
   describe("profile prefill", () => {
     it("reads the screenshot, checks each value, gates ok at 0.85, keeps phone unsure, omits what d1 rejects and names the logo and cover", async () => {
       const response = await post("profile", { images: [imageOf("logo"), imageOf("shop"), imageOf("insta")] });
