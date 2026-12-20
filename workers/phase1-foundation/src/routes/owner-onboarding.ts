@@ -48,7 +48,7 @@ router.post(owner + "/menu", async (context) => {
   if (!body.images.length && !body.pdfText?.trim()) return context.json({ error: "nothing_to_read" }, 400);
   const businessId = context.req.param("businessId") ?? "";
   const catalog = await getCatalog(context.env.DB, { businessId, pageId: context.req.param("pageId") ?? "" }).catch(() => null);
-  const result = await readMenu(onboardingModelsFactory.make(), { batch: body.batch, ...(body.pdfText ? { pdfText: body.pdfText } : {}),
+  const result = await readMenu(onboardingModelsFactory.make(context.env), { batch: body.batch, ...(body.pdfText ? { pdfText: body.pdfText } : {}),
     images: body.images.map((entry) => ({ id: entry.id, name: entry.name, mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64) })),
     existingItems: (catalog?.products ?? []).map((product) => ({ id: product.id, title: product.title, priceMinor: product.priceMinor })),
     sections: (catalog?.categories ?? []).map((category) => category.title.ar || category.title.en || "").filter(Boolean) });
@@ -66,7 +66,7 @@ router.post(owner + "/brand", async (context) => {
   const business = await context.env.DB.prepare("SELECT name FROM businesses WHERE id=?").bind(businessId).first<{ name: string }>();
   const palettes = (await listProfilePalettes(context.env.DB, true)).map((palette) => ({ id: palette.id, nameEn: palette.nameEn, primary: palette.primaryColor, secondary: palette.secondaryColor }));
   try {
-    return context.json(await suggestBrand(onboardingModelsFactory.make(), { businessName: business?.name ?? "", batch: body.batch, links: body.links,
+    return context.json(await suggestBrand(onboardingModelsFactory.make(context.env), { businessName: business?.name ?? "", batch: body.batch, links: body.links,
       texts: body.texts, palettes, images: body.images.map((entry) => ({ mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64) })) }));
   } catch (error) {
     if (error instanceof ModelUnavailableError) return context.json({ error: "ai_not_configured" }, 503);

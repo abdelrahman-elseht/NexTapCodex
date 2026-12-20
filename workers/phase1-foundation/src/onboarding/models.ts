@@ -3,6 +3,8 @@
 // not waiting) is used only for what no list can hold: reading a menu photo into rows and writing short copy.
 import type { DecisionModel } from "../bot/models";
 import { ModelUnavailableError, unconfiguredDecisionModel } from "../bot/models";
+import type { Env } from "../env";
+import { openRouterDecisionModel, openRouterEnabled, openRouterTextModel } from "../bot/openrouter";
 
 /** One row read off a menu page, before review. Prices are in piastres. */
 export interface RawMenuRow { section?: string; nameAr?: string; nameEn?: string; descriptionAr?: string; descriptionEn?: string; priceMinor?: number; sizes?: Array<{ label: string; priceMinor: number }> }
@@ -24,7 +26,9 @@ export const unconfiguredVisionModel: VisionTextModel = {
 
 export interface OnboardingModels { decision: DecisionModel; vision: VisionTextModel }
 
-/** No provider is wired until keys exist and the owner agrees to the first paid run. */
-export const onboardingModelsFactory: { make: () => OnboardingModels } = {
-  make: () => ({ decision: unconfiguredDecisionModel, vision: unconfiguredVisionModel }),
+/** OpenRouter once the key is set and AI_MODELS_ENABLED is "true" (bot/openrouter.ts); the stand-ins otherwise. Tests replace make. */
+export const onboardingModelsFactory: { make: (env: Env) => OnboardingModels } = {
+  make: (env) => openRouterEnabled(env)
+    ? { decision: openRouterDecisionModel(env), vision: openRouterTextModel(env) }
+    : { decision: unconfiguredDecisionModel, vision: unconfiguredVisionModel },
 };

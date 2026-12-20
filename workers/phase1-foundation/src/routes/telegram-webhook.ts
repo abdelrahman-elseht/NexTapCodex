@@ -18,7 +18,7 @@ export const botDepsFactory: { make: (env: Env) => BotDeps } = {
   make: (env) => {
     const telegram = telegramClient(env);
     const now = () => new Date();
-    const models = botModels();
+    const models = botModels(env);
     return { db: env.DB, telegram, now,
       handleCommand: makeCommandHandler({ db: env.DB, telegram, publisher: queuePublisher(env, now), decision: models.decision, text: models.text, now,
         publishNow: (person) => publishPageNow(env, { businessId: person.businessId, pageId: person.pageId, actorId: person.actor.identityId, now: now() }) }) };
