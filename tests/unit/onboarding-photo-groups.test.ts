@@ -1,7 +1,7 @@
 // Covers the photo step's grouping (onboarding/photo-groups.ts): the model's tree is accepted only when it is exactly the section's items (each once, no invented id),
 // no level offers more than MAX_OPTIONS choices, a single-child group collapses, the deterministic fallback groups by shared words, and the result is cached per section.
 import { beforeEach, describe, expect, it } from "vitest";
-import { clearGroupCache, fallbackGroups, groupSection, leaves, MAX_OPTIONS, validateGroups, type GroupItem, type PhotoNode } from "../../workers/phase1-foundation/src/onboarding/photo-groups";
+import { clearGroupCache, fallbackGroups, groupSection, leaves, MAX_OPTIONS, validateGroups, validateLooks, shortLook, type GroupItem, type PhotoNode } from "../../workers/phase1-foundation/src/onboarding/photo-groups";
 
 const item = (id: string, en: string): GroupItem => ({ id, en, label: en });
 const cakes = ["Blueberry San Sebastian", "Kinder San Sebastian", "Lotus San Sebastian", "Muffin Chocolate", "Muffin Vanilla", "Tiramisu", "Honey Cake"].map((name, index) => item(`c${index}`, name));
@@ -84,5 +84,43 @@ describe("grouping a section once", () => {
       expect(result.source).toBe("fallback");
       expect(result.tree.flatMap(leaves)).toHaveLength(cakes.length);
     }
+  });
+});
+
+describe("the items' visual descriptions", () => {
+  const two = [item("x", "Lotus San Sebastian"), item("y", "Tiramisu")];
+  it("accepts exactly one non-empty look per item", () => {
+    expect([...validateLooks([{ id: "x", look: "burnt-top cheesecake with Lotus crumbs" }, { id: "y", look: "layered coffee dessert dusted with cocoa" }], two)!.keys()]).toEqual(["x", "y"]);
+  });
+  it("rejects an invented id, a repeated item, a missing item, an empty look, a look over 160 characters and a non-list", () => {
+    const ok = { id: "y", look: "layered dessert" };
+    expect(validateLooks([{ id: "x", look: "a" }, ok, { id: "nope", look: "a" }], two)).toBeNull();
+    expect(validateLooks([{ id: "x", look: "a" }, { id: "x", look: "b" }], two)).toBeNull();
+    expect(validateLooks([{ id: "x", look: "a" }], two)).toBeNull();
+    expect(validateLooks([{ id: "x", look: "  " }, ok], two)).toBeNull();
+    expect(validateLooks([{ id: "x", look: "w".repeat(161) }, ok], two)).toBeNull();
+    expect(validateLooks({ items: [] }, two)).toBeNull();
+  });
+  it("shortens a long look at a word for the label", () => {
+    expect(shortLook("short")).toBe("short");
+    expect(shortLook("a very long description of a dish ".repeat(5)).length).toBeLessThanOrEqual(75);
+  });
+  it("is written once per section, put into the labels d1 reads, and cached with the grouping (changed menu description: asked again)", async () => {
+    let calls = 0;
+    const vision = { groupMenuItems: async () => ["x", "y"], describeMenuItems: async (list: Array<{ id: string }>) => { calls += 1; return list.map((entry) => ({ id: entry.id, look: `look of ${entry.id}` })); } };
+    const first = await groupSection(two, vision);
+    expect(first.looks.get("x")).toBe("look of x");
+    expect(first.tree.map((node) => node.label)).toEqual(["Lotus San Sebastian (look of x)", "Tiramisu (look of y)"]);
+    expect((await groupSection(two, vision)).cached).toBe(true);
+    expect(calls).toBe(1);
+    await groupSection([{ ...two[0]!, about: "كريمة" }, two[1]!], vision);
+    expect(calls).toBe(2);
+  });
+  it("an unusable answer (or none) leaves the names alone and the tree is still built", async () => {
+    const bad = await groupSection(two, { groupMenuItems: async () => ["x", "y"], describeMenuItems: async () => [{ id: "x", look: "only one" }] });
+    expect(bad.looks.size).toBe(0);
+    expect(bad.tree.map((node) => node.label)).toEqual(["Lotus San Sebastian", "Tiramisu"]);
+    clearGroupCache();
+    expect((await groupSection(two, { groupMenuItems: async () => ["x", "y"], describeMenuItems: async () => { throw new Error("down"); } })).looks.size).toBe(0);
   });
 });
