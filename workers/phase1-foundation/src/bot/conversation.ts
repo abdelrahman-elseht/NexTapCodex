@@ -1,5 +1,5 @@
 // Owns the bot's top-level handling of one event: linking (/start <code>), unlinking (/revoke), refusing strangers, and
-// handing a linked person's message to the command layers. Excludes HTTP (webhook.ts) and Telegram calls (telegram-api.ts).
+// handing a linked person's message to the command layers, and the one short apology when that handling crashed. Excludes HTTP (webhook.ts) and Telegram calls (telegram-api.ts).
 import type { D1Database } from "@cloudflare/workers-types";
 import type { BotEvent } from "./updates";
 import type { TelegramClient } from "./telegram-api";
@@ -48,4 +48,19 @@ async function linkAccount(deps: BotDeps, event: BotEvent, code: string): Promis
     return;
   }
   await deps.telegram.sendMessage(event.chatId, botText.linked);
+}
+
+/**
+ * A handler crashed after the update was marked seen: tell the linked person once, in one fixed line, so they are not left
+ * waiting. A stranger or a closed link gets nothing (the bot reveals nothing about itself), the error is never shown, and
+ * anything failing here is only logged.
+ */
+export async function replyAfterFailure(deps: BotDeps, event: BotEvent): Promise<void> {
+  try {
+    const found = await findBotPerson(deps.db, event.userId);
+    if (found.status !== "active" || !found.person.chatId) return;
+    await deps.telegram.sendMessage(found.person.chatId, botText.somethingWrong);
+  } catch (error) {
+    console.error(JSON.stringify({ event: "telegram.failure_reply_failed", errorName: error instanceof Error ? error.name : "unknown" }));
+  }
 }

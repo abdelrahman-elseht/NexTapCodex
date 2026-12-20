@@ -1,0 +1,29 @@
+// Covers the AI reading copy's sizing (browser-media/ai-reading-copy.ts): the long side is cut to the shared limit, the
+// shape is kept and a small photo is never upscaled. Canvas encoding runs in the browser and is not tested here.
+import { describe, expect, it } from "vitest";
+import { AI_IMAGE_MAX_BYTES, AI_IMAGE_MAX_SIDE, AI_IMAGE_TYPES } from "../../workers/phase1-foundation/src/domain/ai-image-limits";
+import { readingCopySize } from "../../workers/phase1-foundation/src/browser-media/ai-reading-copy";
+import { D1_MAX_PATCHES, d1Patches } from "../../workers/phase1-foundation/src/bot/image-size";
+
+describe("AI reading copy size", () => {
+  it("cuts the long side to the limit and keeps the shape", () => {
+    expect(readingCopySize(4032, 3024)).toEqual({ width: 1568, height: 1176 });
+    expect(readingCopySize(3024, 4032)).toEqual({ width: 1176, height: 1568 });
+    expect(readingCopySize(8000, 100)).toEqual({ width: 1568, height: 20 });
+  });
+
+  it("never upscales, never reaches zero, and shrinks further on request", () => {
+    expect(readingCopySize(800, 600)).toEqual({ width: 800, height: 600 });
+    expect(readingCopySize(10_000, 1)).toEqual({ width: 1568, height: 1 });
+    expect(readingCopySize(4000, 4000, 0.5)).toEqual({ width: 784, height: 784 });
+  });
+
+  it("always fits d1's patch limit and the shared byte cap and types", () => {
+    for (const [width, height] of [[1568, 1568], [12_000, 12_000], [9000, 4000]] as const) {
+      expect(d1Patches(readingCopySize(width, height))).toBeLessThanOrEqual(D1_MAX_PATCHES);
+    }
+    expect(AI_IMAGE_MAX_SIDE).toBe(1568);
+    expect(AI_IMAGE_MAX_BYTES).toBe(600_000);
+    expect(AI_IMAGE_TYPES).toEqual(["image/jpeg", "image/png"]);
+  });
+});

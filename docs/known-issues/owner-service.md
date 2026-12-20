@@ -191,3 +191,66 @@ Symptom: publishing a fresh profile showed an empty list of sections to complete
 - **Fix (owner decision):** The line, `pushLate`, and the stored `arrivedAt` are removed from the staff screens and the kept order history; `receivedAt` (the server's send time, never later than the phone's clock) stays. Old stored orders keep an unused `arrivedAt` that `cleanPagerOrder` drops. The cashier Late badge (`counter-ring/late.ts`) still compares the phone clock with the server time and has the same skew risk at minute scale; it was not changed.
 - **Regression guard:** `tests/unit/pager-order-link.test.ts`, `tests/unit/owner-order-history.test.ts` (no `arrivedAt` is read or kept).
 - **Main page could never be archived (Job 8, fixed):** after a business was archived, archiving its main page still answered `409 main_page_archive_requires_business_archive`. Cause: `setPageArchived` in `domain/staff-lifecycle.ts` compared `businesses.status` with `archived`, but archiving a business writes status `inactive` plus `archived_at`. Fix: both checks read `CASE WHEN archived_at IS NOT NULL THEN 'archived' ELSE status END`, the same expression as the staff directory. Guard: "archives a main page only after its business is archived" in `tests/integration/phase2-contracts/staff/staff-lifecycle.test.ts`.
+
+## Typed Arabic "تراجع" never triggered undo
+
+- **Status:** Fixed (2026-12-20, commit `d43401a` on branch `claude/quirky-heisenberg-3nqcmm`).
+- **Symptom:** Typing "تراجع" to the Telegram bot did not undo the last step.
+- **Verified cause:** The undo pattern in `workers/phase1-foundation/src/bot/commands.ts` (`KEYWORDS`) ended in `\b`. JavaScript's `\b` is ASCII-only, so it never matches after an Arabic letter. `/undo@bot` was not accepted either.
+- **Solution:** The pattern ends with a Unicode lookahead, `(?![\p{L}\p{M}\p{N}_])`, under the `u` flag, so the word ends where a letter, mark or digit would continue it. `/undo@<bot>` is accepted.
+- **Regression guard:** `tests/integration/phase1-telegram-bot-publish.test.ts` ("undoes from the typed Arabic word, with or without punctuation, but not from a longer word").
+
+## Typed "تمام" or "ok" during a choice list ran publish-all
+
+- **Status:** Fixed (2026-12-20, commit `d43401a`).
+- **Symptom:** While the bot showed an item, intent, size or price list, a typed "تمام" or "ok" ran publish-all.
+- **Verified cause:** `commands.ts` mapped any typed yes to `publish_all` when the open choices had no "yes".
+- **Solution:** A typed yes answers "yes" if that choice is offered, otherwise `publish_all` only if it is offered. Otherwise the bot replies with `botText.useButtons` and keeps the buttons pending. Nothing runs.
+- **Regression guard:** `tests/integration/phase1-telegram-bot-commands.test.ts`.
+
+## AVIF and WebP onboarding photos became "unsure", and photo-only menu requests returned 503
+
+- **Status:** Fixed (2026-12-20, commit `d43401a`). Follow-up in progress: a browser-made JPEG "AI reading copy" (at most 1568 px on the long side), kept separate from the page's AVIF copy.
+- **Symptom:** AVIF and WebP onboarding photos were all read as "unsure", and a photo-only menu request returned 503.
+- **Verified cause:** `workers/phase1-foundation/src/routes/owner-onboarding.ts` accepted `image/avif` and `image/webp`. The d1 adapter (`bot/openrouter.ts`) reads only PNG and JPEG and throws for other types. The real Decisions API answers 422 "Images must be one of image/jpeg, image/png, image/webp" for AVIF (verified with a live call, 2026-12-20).
+- **Solution:** The route accepts only `image/jpeg` and `image/png`, and answers 400 `unsupported_image_type` before any model call.
+- **Regression guard:** `tests/integration/phase1-ai-onboarding.test.ts` (AVIF and WebP refused with `unsupported_image_type`).
+
+## One oversized photo marked the whole menu run model-down, and later chunks lost their unsure marks
+
+- **Status:** Fixed (2026-12-20, commit `d43401a`).
+- **Symptom:** One photo above d1's limit (more than 10,000 patches, for example 4000x3000 = 11,750 patches) marked the whole menu run model-down. Separately, once one review chunk failed, later successful chunks lost their unsure marks.
+- **Verified cause:** The oversized photo was handled as a model failure for the whole run, and one failure flag covered every review chunk.
+- **Solution:** `ImageTooLargeError` (`bot/models.ts`) becomes a per-photo status `too_large` in `onboarding/menu.ts`. `onboarding/brand.ts` skips that input and the other inputs still count. `reviewRows` in `onboarding/menu.ts` tracks `chunkDown` per chunk. Live check: 4000x3000 returned `too_large`, and the normal photo in the same run still read 8/8 rows with `reviewed:true`.
+- **Regression guard:** `tests/unit/onboarding-menu.test.ts` and `tests/unit/openrouter-models.test.ts`.
+
+## Brand copy is effectively never generated
+
+- **Status:** Reworked 2026-12-20 (not yet re-checked with live models).
+- **Symptom:** Brand suggestions return no copy in practice. `writeBrandCopy` is not reached for most real inputs.
+- **Verified findings:** `suggestBrand` (`onboarding/brand.ts`) calls `writeBrandCopy` only when the tone is decided. The tone is decided only when the gate passes at `GATE_MIN_CONFIDENCE` 0.85 with a `GATE_MIN_MARGIN` 0.2 lead (`bot/models.ts`). With live d1, text-only input gave "friendly" at 0.583. Averaging across inputs (`combine`) dilutes it further: a menu photo was voted "traditional", and language went from 0.96 to undecided in a combined run. `writeBrandCopy` (`bot/openrouter.ts`) works when called directly.
+- **Next step:** Re-run the live check. The brand step no longer waits for a decided tone (the likeliest tone, else `friendly`, is used and `tone` is listed in `unsure`), text-only tone, language, call to action and contact use a looser gate, and a one-choice question is averaged only over the inputs that can show it (menu photos are left out). The writer now writes the About and service cards from decided facts and the owner's text.
+- **Regression guard:** `tests/integration/phase1-ai-onboarding.test.ts` (menu photo ignored, text-only gate, per-input questions).
+
+## d1 image-cost estimate overcounts, so imageIgnored is a false positive
+
+- **Status:** Open; fix in progress (verified with live models 2026-12-20).
+- **Symptom:** The staff AI check (`/admin/ai-check`) sets `imageIgnored` on a photo that d1 did read.
+- **Verified cause:** `d1ImageTokens` in `workers/phase1-foundation/src/bot/image-size.ts` multiplies the image tokens by the number of questions. d1 bills the image once: a 1200x1600 photo billed 3,127 tokens against 17,100 expected. `bot/openrouter.ts` sets `imageIgnored` when prompt tokens are below half the expected count, so the flag is a false positive.
+- **Solution:** Fix in progress: count the image once per call, not once per question.
+- **Regression guard:** Pending.
+
+## Bot guard is near its threshold for ordinary item names
+
+- **Status:** Open (verified with live models 2026-12-20; not fixed).
+- **Symptom:** "الكرواسون خلص" (the croissant is finished) scored 0.82 on the guard's normal option, below the 0.85 gate, so the model path would refuse an ordinary message.
+- **Verified cause:** The guard question (`bot/questions.ts`, `guardQuestion`) is gated at `GATE_MIN_CONFIDENCE` 0.85 (`bot/models.ts`), and ordinary item wording scores close to it. The message reaches the normal reply only because the keyword and exact-item path in `bot/commands.ts` handles it before the model runs.
+- **Mitigation (2026-12-20):** The model path no longer refuses an unsure guard: only a bad option that itself passes the gate refuses (`guardVerdict`, `bot/models.ts`). An unsure guard now replies `guardUnsure` ("ask again, clearer") and writes no audit row, so "الكرواسون خلص" at 0.82 is asked to rephrase instead of refused. The score still stops the message there, so it is not fixed.
+- **Next step:** Change the guard wording or give the guard its own gate (`ClosedQuestion.gate`) only with a verified set of live examples.
+- **Regression guard:** Pending: add cases with normal item wording to `tests/integration/phase1-telegram-bot-commands.test.ts`.
+
+## Bot sold-out reply says the item returns at 4 AM (not a bug)
+
+- **Status:** Intended behavior (verified 2026-12-20).
+- **Behavior:** A sold-out item comes back at 04:00 on the next business day in the branch timezone. `domain/catalog-sold-out.ts` stores `until_utc` at the next 04:00 (`BUSINESS_DAY_START_HOUR` = 4, through `soldOutResetAt`), and the guest page compares it with `soldOutUntilUtc`. The reply is correct.
+- **Regression guard:** None. This record stops the 4 AM reset being reported as an error.

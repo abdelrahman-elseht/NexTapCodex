@@ -4,7 +4,9 @@
 // what the bot does with an answer (commands.ts).
 
 export interface ClosedOption { id: string; label: string }
-export interface ClosedQuestion { id: string; prompt: string; options: ClosedOption[] }
+/** A question's own gate (see gate() below); absent means the default 0.85 / 0.2. */
+export interface QuestionGate { minConfidence: number; minMargin: number }
+export interface ClosedQuestion { id: string; prompt: string; options: ClosedOption[]; gate?: QuestionGate }
 /** One question's options, most likely first, with the model's confidence (0 to 1). */
 export interface ClosedAnswer { questionId: string; ranked: Array<{ optionId: string; confidence: number }> }
 
@@ -28,6 +30,11 @@ export class ModelUnavailableError extends Error {
   constructor(readonly model: "decision" | "text") { super(`${model}_model_unavailable`); this.name = "ModelUnavailableError"; }
 }
 
+/** One photo is bigger than the decision model reads (D1_MAX_PATCHES). Not an outage: the model is fine, only this photo is skipped. */
+export class ImageTooLargeError extends Error {
+  constructor(readonly patches: number, readonly maxPatches: number) { super("image_too_large"); this.name = "ImageTooLargeError"; }
+}
+
 /** Until keys are provided (or while the provider is down) the bot runs on buttons, number patterns and exact names. */
 export const unconfiguredDecisionModel: DecisionModel = { classify: async () => { throw new ModelUnavailableError("decision"); } };
 export const unconfiguredTextModel: TextModel = {
@@ -41,15 +48,36 @@ export const GATE_MIN_MARGIN = 0.2;
 
 export type GateResult = { decided: true; optionId: string } | { decided: false; candidates: string[] };
 
-/** Execute only when the top option is at least 0.85 and leads the next by at least 0.2; otherwise offer the top two or
- *  three as buttons (none when the model gave nothing usable). Options the question does not list are dropped, so a
- *  model can never introduce an id. */
+/** Execute only when the top option reaches the question's minimum confidence and leads the next by its minimum margin
+ *  (default 0.85 and 0.2); otherwise offer the top two or three as buttons (none when the model gave nothing usable).
+ *  Options the question does not list are dropped, so a model can never introduce an id.
+ *
+ *  Rule for `question.gate`: a question may carry its own gate only where a wrong answer cannot change anything on the
+ *  page. Every action question (intent, item, price and any other value that edits the menu) keeps the default. The
+ *  menu-section question is the first user (0.5 / 0.2, `SECTION_GATE` in questions.ts): live d1 got the section right
+ *  first in 13 of 15 item messages but decided it at 0.85 in only a quarter, and a wrong section only makes the item step
+ *  (still 0.85 / 0.2) answer none, which falls back to the nearest-items question. The candidates threshold (0.2) is not per question. */
 export function gate(question: ClosedQuestion, answer: ClosedAnswer | undefined): GateResult {
+  const minConfidence = question.gate?.minConfidence ?? GATE_MIN_CONFIDENCE;
+  const minMargin = question.gate?.minMargin ?? GATE_MIN_MARGIN;
   const allowed = new Set(question.options.map((option) => option.id));
   const ranked = (answer?.ranked ?? [])
     .filter((entry) => allowed.has(entry.optionId) && Number.isFinite(entry.confidence))
     .sort((a, b) => b.confidence - a.confidence);
   const [top, second] = ranked;
-  if (top && top.confidence >= GATE_MIN_CONFIDENCE && top.confidence - (second?.confidence ?? 0) >= GATE_MIN_MARGIN) return { decided: true, optionId: top.optionId };
+  if (top && top.confidence >= minConfidence && top.confidence - (second?.confidence ?? 0) >= minMargin) return { decided: true, optionId: top.optionId };
   return { decided: false, candidates: ranked.slice(0, 3).filter((entry) => entry.confidence >= 0.2).map((entry) => entry.optionId) };
+}
+
+export const GUARD_UNCLEAR = "unclear";
+export type GuardVerdict = { verdict: "ok" } | { verdict: "refused"; reason: string } | { verdict: "unsure" };
+
+/** What a guard question's answer means, the same everywhere a guard is asked (bot text, voice, typed names, photos, brand
+ *  inputs): refuse only when a bad option (anything but `okId` and "unclear") itself passes the gate; `okId` passing the
+ *  gate is ok; anything else, including "unclear" passing or no option passing, is unsure and is never a refusal. */
+export function guardVerdict(question: ClosedQuestion, answer: ClosedAnswer | undefined, okId: string): GuardVerdict {
+  const result = gate(question, answer);
+  if (!result.decided) return { verdict: "unsure" };
+  if (result.optionId === okId) return { verdict: "ok" };
+  return result.optionId === GUARD_UNCLEAR ? { verdict: "unsure" } : { verdict: "refused", reason: result.optionId };
 }

@@ -1,7 +1,12 @@
 // Owns finding menu items by name in Arabic, English or Franco: a normalised exact match for the no-model path, and the
-// nearest items (up to 15) that become the decision model's closed options. Pure, no D1. Excludes intent.
+// nearest items (up to 15) that become the decision model's closed options. Pure, no D1. Excludes intent and the
+// two-step section-then-item choice (item-choice.ts).
 
-export interface SearchItem { id: string; title: Record<string, string>; priceMinor: number | null; options?: unknown[] }
+/** sectionIds: the menu sections (page categories) the item is listed in; absent or empty for an item in none. */
+export interface SearchItem { id: string; title: Record<string, string>; priceMinor: number | null; options?: unknown[]; sectionIds?: string[] }
+export interface SearchSection { id: string; title: Record<string, string> }
+/** The page's menu as the closed questions see it. */
+export interface MenuMap { items: readonly SearchItem[]; sections: readonly SearchSection[] }
 
 /** Lower case, no Arabic diacritics or tatweel, alef forms to ا, ى to ي, ة to ه, digits western, spaces single. */
 export function normaliseName(value: string): string {

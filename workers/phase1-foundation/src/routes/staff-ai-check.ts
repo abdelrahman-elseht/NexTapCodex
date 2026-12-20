@@ -2,7 +2,8 @@
 // real menu photo and sees what the decision model (d1) understood from the voice, what the menu reader (d1 gate, then
 // GLM) read from the photo, d1's own answers and whether it read the photo, and what each call cost on OpenRouter. The
 // page makes the photo at most 1568 pixels on its long side before sending (d1 reads 10,000 patches at most), and GLM
-// reads it even when d1 did not pass it, marked read_unsure. It saves nothing and spends only when pressed.
+// reads it even when d1 did not pass it, marked read_unsure. A second form runs the brand step on texts, links and photos
+// (staff-ai-check-brand.ts) and a chat box talks to the Telegram bot for a chosen page (staff-ai-check-bot.ts, real actions). It saves nothing and spends only when pressed.
 // Refused in production and while AI_MODELS_ENABLED is off. Excludes the bot and the owner app.
 import { Hono } from "hono";
 import type { AppVariables, Env } from "../env";
@@ -11,6 +12,8 @@ import { openRouterDecisionModel, openRouterEnabled, openRouterTextModel, type U
 import { gate } from "../bot/models";
 import { guardQuestion, intentQuestion, itemQuestion, newItemPriceQuestion } from "../bot/questions";
 import { readMenu } from "../onboarding/menu";
+import { BRAND_SCRIPT, brandForm, runBrandCheck, runBrandFinish } from "./staff-ai-check-brand";
+import { BOT_SCRIPT, botForm, listCheckPages, runBotTurn } from "./staff-ai-check-bot";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const router = new Hono<App>();
@@ -21,7 +24,7 @@ const PAGE = `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><me
 <title>AI check</title><body style="font-family:system-ui;max-width:640px;margin:24px auto;padding:0 16px">
 <h1>تجربة الموديلات (staging)</h1>
 <p>سجّلي فويس من هنا (30 ثانية بالكتير) أو ارفعي ملف، وارفعي صورة منيو. كل ضغطة على "جرّب" بتعمل طلبات بفلوس قليلة على OpenRouter، ومفيش حاجة بتتحفظ.</p>
-<form id="check">
+<form id="check" method="post" enctype="multipart/form-data">
 <p><button type="button" id="rec">🎙️ سجّل</button> <span id="recstate"></span></p>
 <p><label>أو ملف فويس<br><input type="file" name="voice" accept="audio/*"></label></p>
 <p><label>أصناف المنيو اللي الفويس ممكن يتكلم عنها، صنف في كل سطر<br><textarea name="items" rows="6" style="width:100%">لاتيه
@@ -30,9 +33,12 @@ const PAGE = `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><me
 كرواسون</textarea></label></p>
 <p><label>صورة المنيو (بتتصغّر لـ 1568 بكسل قبل ما تتبعت)<br><input type="file" name="menu" accept="image/*"></label></p>
 <p><button type="submit">جرّب</button></p></form>
+${brandForm()}
+<!--BOT-->
 <pre id="out" dir="ltr" style="white-space:pre-wrap;background:#f4f4f4;padding:12px;border-radius:8px"></pre>
+<script>window.addEventListener("error", (event) => { document.getElementById("out").textContent = "خطأ في الصفحة: " + event.message; });</script>
 <script>
-const MAX_SECONDS = 30, MAX_SIDE = 1568;
+const MAX_SECONDS = 30, MAX_SIDE = 1568; // MAX_SIDE equals AI_IMAGE_MAX_SIDE (domain/ai-image-limits.ts)
 async function shrink(file) {
   const url = URL.createObjectURL(file);
   try {
@@ -87,31 +93,46 @@ document.getElementById("check").addEventListener("submit", async (event) => {
     try {
       const small = await shrink(photo);
       form.set("menu", small.blob, "menu.jpg");
-      sent = "الصورة: " + small.from + " اتبعتت " + small.width + "x" + small.height + " (" + Math.round(small.blob.size / 1024) + " KB)\n\n";
+      sent = "الصورة: " + small.from + " اتبعتت " + small.width + "x" + small.height + " (" + Math.round(small.blob.size / 1024) + " KB)\\n\\n";
     } catch { out.textContent = "مقدرتش أفتح الصورة دي، جربي JPEG أو PNG."; return; }
   }
   out.textContent = sent + "بيجرّب...";
   const response = await fetch(location.pathname, { method: "POST", body: form });
   out.textContent = sent + JSON.stringify(await response.json(), null, 2);
 });
-</script></body></html>`;
+</script>
+${BRAND_SCRIPT}
+${BOT_SCRIPT}</body></html>`;
 
 function available(context: { env: Env }): boolean {
   return context.env.APP_ENV !== "production" && openRouterEnabled(context.env);
 }
 
-router.get("/admin/ai-check", (context) => {
+router.get("/admin/ai-check", async (context) => {
   const denied = requireCapability(context, "entitlement:manage");
   if (denied) return denied;
   if (!available(context)) return context.json({ error: "ai_not_configured" }, 503);
-  return context.html(PAGE, 200, { "cache-control": "no-store" });
+  const pages = await listCheckPages(context.env.DB);
+  return context.html(PAGE.replace("<!--BOT-->", () => botForm(pages)), 200, { "cache-control": "no-store" });
 });
 
 router.post("/admin/ai-check", async (context) => {
   const denied = requireCapability(context, "entitlement:manage");
   if (denied) return denied;
   if (!available(context)) return context.json({ error: "ai_not_configured" }, 503);
-  const form = await context.req.parseBody();
+  const form = await context.req.parseBody({ all: true });
+  if (form.kind === "bot") {
+    const turn = await runBotTurn(context.env, form);
+    return "error" in turn ? context.json({ error: turn.error }, turn.status) : context.json(turn, 200, { "cache-control": "no-store" });
+  }
+  if (form.kind === "brand") {
+    const brand = await runBrandCheck(context.env, form);
+    return "error" in brand ? context.json({ error: brand.error }, brand.status) : context.json(brand, 200, { "cache-control": "no-store" });
+  }
+  if (form.kind === "brandfinish") {
+    const finished = await runBrandFinish(context.env, form);
+    return "error" in finished ? context.json({ error: finished.error }, finished.status) : context.json(finished, 200, { "cache-control": "no-store" });
+  }
   const usage: UsageEntry[] = [];
   const meter = { record: (entry: UsageEntry) => { usage.push(entry); } };
   const decision = openRouterDecisionModel(context.env, meter);

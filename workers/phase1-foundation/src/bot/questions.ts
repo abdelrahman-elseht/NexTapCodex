@@ -1,8 +1,8 @@
 // Owns the closed questions the bot asks the decision model and their option lists, numbers included: the guard (asked
-// first, in the same call as the rest), intent, item (nearest items plus "none" and "several"), field, and the value
+// first, in the same call as the rest), intent, section and item (nearest items plus "none" and "several"), field, and the value
 // lists (prices around the current one, percents, durations). Pure. Excludes calling the model (models.ts).
 import type { ClosedOption, ClosedQuestion } from "./models";
-import type { SearchItem } from "./item-search";
+import type { SearchItem, SearchSection } from "./item-search";
 
 export const GUARD_NORMAL = "normal";
 export const guardQuestion: ClosedQuestion = { id: "guard", prompt:
@@ -34,6 +34,21 @@ export function itemQuestion(items: readonly SearchItem[]): ClosedQuestion {
   return { id: "item", prompt: "Which menu item is the message about?", options: [
     ...items.map((item) => ({ id: `item:${item.id}`, label: [item.title.ar, item.title.en].filter(Boolean).join(" / ") })),
     { id: ITEM_NONE, label: "none of these" }, { id: ITEM_SEVERAL, label: "more than one item" },
+  ] };
+}
+
+export const SECTION_NONE = "none";
+export const SECTION_UNCLEAR = "unclear";
+/** Option id of a menu section: `section:<id>`. */
+export const sectionOptionId = (id: string) => `section:${id}`;
+/** Which menu section a message (or photo) is about: the first of the two steps that pick an item (item-choice.ts). It has its
+ *  own, looser gate: a section alone changes nothing, the item step after it stays at the default, and a wrong section
+ *  makes the item step answer none, which falls back to the nearest-items question. */
+export const SECTION_GATE = { minConfidence: 0.5, minMargin: 0.2 } as const;
+export function sectionQuestion(sections: readonly SearchSection[], subject: "message" | "photo" = "message"): ClosedQuestion {
+  return { id: "section", gate: SECTION_GATE, prompt: subject === "photo" ? "Which menu section does the item in the photo belong to?" : "Which menu section is the message about?", options: [
+    ...sections.map((section) => ({ id: sectionOptionId(section.id), label: [section.title.ar, section.title.en].filter(Boolean).join(" / ") })),
+    { id: SECTION_NONE, label: "none of these sections" }, { id: SECTION_UNCLEAR, label: "unclear" },
   ] };
 }
 
