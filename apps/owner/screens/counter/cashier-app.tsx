@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
-import { PagerOrderCard, readPagerOrder, type MarkAlready } from "../pager-order";
+import { PagerOrderCard, readMarkAnswer, readPagerOrder } from "../pager-order";
 import { setCounterPhone } from "../../counter-mode";
 import { tap } from "../../haptic";
 import { counterBase, counterCall, newKey, typedDigits, type Answer, type CardView, type CounterState, type Lock } from "./counter-api";
@@ -18,6 +18,7 @@ import { amountText, minimumRefusal } from "../loyalty-minimum";
 import { freeItemAddress, readOrderStamp, stampsTowardNext, type OrderStampAnswer } from "../guest-card-share";
 import { FreeCodeScanner, canScanFreeCodes } from "./free-code-scan";
 import { OrderCodeScan } from "./order-code-scan";
+import { TodayOrders } from "../../order-history/today-orders";
 import { CounterRingButton } from "../../counter-ring/ring-button";
 import { subscribeThisPhone } from "../../pager-devices";
 
@@ -283,8 +284,13 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
 
   return (
     <div className="grid gap-4">
-      <PagerOrderCard locale={ar ? "ar" : "en"} pageUrl={base} onMark={async (orderId, action) => { const answer = await counterCall<{ already?: MarkAlready }>(`${base}/orders/${encodeURIComponent(orderId)}`, { action });
-        return answer.ok ? answer.data.already ?? true : false; }}
+      <PagerOrderCard locale={ar ? "ar" : "en"} pageUrl={base} onMark={async (orderId, action) => { const answer = await counterCall<unknown>(`${base}/orders/${encodeURIComponent(orderId)}`, { action });
+        // a confirm with a cashier signed in answers the stamp it gave, or why none (Dec 20)
+        return answer.ok ? readMarkAnswer(answer.data, (stamp) => readOrderStamp(stamp, ar, state.pageTitle)) : false; }}
+        onCancel={async (orderId) => {
+          const answer = await counterCall<{ stampsRemoved: number; stampsKept: number }>(`${base}/orders/${encodeURIComponent(orderId)}/cancel`, {});
+          return answer.ok ? { ok: true, stampsRemoved: Number(answer.data.stampsRemoved) || 0, stampsKept: Number(answer.data.stampsKept) || 0 } : { ok: false, error: answer.error };
+        }}
         onStamp={!loyalty ? undefined : async (orderId, idempotencyKey, guest) => {
           const answer = await counterCall<OrderStampAnswer>(`${base}/orders/${encodeURIComponent(orderId)}/stamp`, { idempotencyKey, ...guest });
           if (answer.ok) return readOrderStamp(answer.data, ar, state.pageTitle);
@@ -293,6 +299,8 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
           return { ok: false, error: answer.error, nextStampAt: card?.nextStampAt ?? null };
         }} />
       <OrderCodeScan ar={ar} base={base} onSignedOut={onSignedOut} />
+      {/* today's confirmed orders kept on this phone: Open shows the card, where one can be cancelled (Dec 20) */}
+      <TodayOrders ar={ar} pageId={decodeURIComponent(/\/pages\/([^/]+)\/counter$/.exec(base)?.[1] ?? "")} />
       {loyalty && !state.program.enabled && <p role="status" className="rounded-lg border p-3 text-sm">{tr("Loyalty stamps are off. The owner can turn them on.", "أختام الولاء متوقفة. يمكن للمالك تشغيلها.")}</p>}
       {!loyalty ? null : !found && scanning ? (
         <FreeCodeScanner ar={ar} onCancel={() => setScanning(false)} onCode={(token) => {

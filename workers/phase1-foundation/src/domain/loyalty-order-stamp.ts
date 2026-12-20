@@ -49,7 +49,7 @@ export async function stampSingleOrder(db: D1Database, orders: OrderBookApi, sec
   now: Date, sinceMs: number, meetsMinimum = false): Promise<OrderStampResult> {
   const at = now.toISOString();
   // Take the order (one write in the page's order book, so a second tap at once finds it taken).
-  const taken = await orders.takeClaim(orderId, sinceMs, at);
+  const taken = await orders.takeClaim(orderId, sinceMs, at, idempotencyKey);
   if ("refused" in taken) throw stampRefusal(taken.refused);
   const claim = { phone_key: taken.claim.key, phone_last3: taken.claim.last3, first_name: taken.claim.firstName };
   // Round trip 1: what the rules need.

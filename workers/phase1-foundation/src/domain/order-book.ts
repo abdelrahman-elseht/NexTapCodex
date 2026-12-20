@@ -42,6 +42,11 @@ const MIGRATIONS: readonly (readonly string[])[] = [
   // 2: the order's total for the loyalty minimum (owner, Dec 19): the server's priced total without the delivery fee, in
   // minor units; NULL when the order had no server price (an older guest page, items sent by name only).
   ["ALTER TABLE order_book ADD COLUMN stamp_total_minor INTEGER"],
+  // 3: staff cancel a confirmed order (owner, Dec 20: a delivery the guest never took). stamp_key: the idempotency key the
+  // order's stamp was given with (its group guests' stamps use it with ":g<n>"), so a cancel finds those stamps;
+  // staff_cancelled_at / _by: when and by whom. A cancelled order keeps its row and its place in the nightly totals.
+  ["ALTER TABLE order_book ADD COLUMN stamp_key TEXT", "ALTER TABLE order_book ADD COLUMN staff_cancelled_at INTEGER",
+    "ALTER TABLE order_book ADD COLUMN staff_cancelled_by TEXT"],
 ];
 export const ORDER_BOOK_SCHEMA_VERSION = MIGRATIONS.length;
 
@@ -82,6 +87,14 @@ export type GuardInput = {
 export type GuestOrderState = "waiting" | "confirmed" | "cancelled" | "ignored";
 export type CancelResult = { cancelled: { table: string } } | { state: GuestOrderState | null };
 /** totalMinor: the order's stampTotalMinor (null when the order had no server price, or was stored before Dec 19). */
+/** The stamps a staff cancel has to take back: the order's stamp key (null on an order stamped before Dec 20), its
+ * claim's card key and when it was stamped (finds an older stamp by card and time). */
+export type CancelledStamp = { key: string | null; claimKey: string | null; at: string };
+/** A staff cancel (staffCancel): `again` when this order was cancelled before (the stamps are tried again); `stamp` when
+ * the order still holds a stamp. Refused when the order is not confirmed, the guest cancelled it, or it is unknown or older
+ * than the window. */
+export type StaffCancelResult = { ok: true; again: boolean; stamp: CancelledStamp | null }
+  | { ok: false; reason: "not_confirmed" | "guest_cancelled" | "order_not_found" };
 export type TakeClaimResult = { claim: OrderClaim; totalMinor: number | null } | { refused: "already_stamped" | "order_cancelled" | "order_not_found" };
 export type DayTotals = { day: string; orders: number; confirmed: number; cancelled: number; ignored: number; blocked: number; dineIn: number;
   delivery: number; pickup: number; stamped: number; byHour: number[]; medianConfirmSeconds: number | null };
@@ -96,12 +109,14 @@ export interface OrderBookApi {
   state(orderId: string): Promise<GuestOrderState | null>;
   cancel(orderId: string, now?: number): Promise<CancelResult>;
   claimByPhone(orderId: string, claim: OrderClaim, sinceMs: number): Promise<boolean>;
-  takeClaim(orderId: string, sinceMs: number, at: string): Promise<TakeClaimResult>;
+  takeClaim(orderId: string, sinceMs: number, at: string, stampKey?: string | null): Promise<TakeClaimResult>;
   handBack(orderId: string, at: string): Promise<void>;
   keepStamped(orderId: string, at: string): Promise<void>;
   finishStamp(orderId: string, by: string, now?: number): Promise<void>;
   takeGroup(orderId: string, limit: number): Promise<unknown[]>;
   putBackGroup(orderId: string, members: unknown[]): Promise<void>;
+  staffCancel(orderId: string, by: string, sinceMs: number, now?: number): Promise<StaffCancelResult>;
+  stampRemoved(orderId: string): Promise<void>;
 }
 
 type Row = { table_key: string; device_key: string; state: string; created_at: number; repeat_key: string | null; ip_key: string | null; guest_cancelled: number };
@@ -220,13 +235,16 @@ export class OrderBook implements OrderBookApi {
         orderId, this.pageId);
       return changed > 0 ? { ok: true } : { ok: false };
     }
-    const changed = await this.sql.run("UPDATE order_book SET state='done',closed_by=?,closed_at=? WHERE id=? AND page_id=? AND state IN ('waiting','ignored')",
-      by.slice(0, 40), now, orderId, this.pageId);
-    if (changed > 0) return { ok: true };
-    const row = (await this.sql.all<{ state: string; closed_by: string | null; guest_cancelled: number }>(
-      "SELECT state,closed_by,guest_cancelled FROM order_book WHERE id=? AND page_id=?", orderId, this.pageId))[0];
+    // The confirm answers whether the order holds a claim not yet stamped, so the route can stamp it in the same request
+    // (owner, Dec 20: the stamp comes with the confirm) without a second read here.
+    const confirmed = await this.sql.all<{ claim: number; grp: number }>(`UPDATE order_book SET state='done',closed_by=?,closed_at=?
+      WHERE id=? AND page_id=? AND state IN ('waiting','ignored')
+      RETURNING (claim_key IS NOT NULL AND claim_stamped_at IS NULL) AS claim, (group_members IS NOT NULL) AS grp`, by.slice(0, 40), now, orderId, this.pageId);
+    if (confirmed[0]) return Number(confirmed[0].claim) === 1 ? { ok: true, claim: { group: Number(confirmed[0].grp) === 1 } } : { ok: true };
+    const row = (await this.sql.all<{ state: string; closed_by: string | null; guest_cancelled: number; staff_cancelled: number | null }>(
+      "SELECT state,closed_by,guest_cancelled,staff_cancelled_at AS staff_cancelled FROM order_book WHERE id=? AND page_id=?", orderId, this.pageId))[0];
     if (row?.state !== "done") return { ok: false };
-    return { ok: true, already: { by: row.closed_by ?? "", guestCancelled: Number(row.guest_cancelled) === 1 } };
+    return { ok: true, already: { by: row.closed_by ?? "", guestCancelled: Number(row.guest_cancelled) === 1, ...(row.staff_cancelled != null ? { staffCancelled: true } : {}) } };
   }
 
   /** The guest page's view. An order staff ignored reads 'ignored', so the guest's page clears it and says they can call
@@ -252,25 +270,27 @@ export class OrderBook implements OrderBookApi {
    * (not refused, not marked fake, not cancelled) and has no claim yet, so one order still gives one stamp. */
   async claimByPhone(orderId: string, claim: OrderClaim, sinceMs: number): Promise<boolean> {
     return (await this.sql.run(`UPDATE order_book SET claim_key=?,claim_last3=?,claim_first_name=? WHERE id=? AND page_id=? AND state IN ('waiting','done')
-      AND guest_cancelled=0 AND created_at>=? AND claim_key IS NULL`, claim.key, claim.last3, claim.firstName, orderId, this.pageId, sinceMs)) > 0;
+      AND guest_cancelled=0 AND staff_cancelled_at IS NULL AND created_at>=? AND claim_key IS NULL`, claim.key, claim.last3, claim.firstName, orderId, this.pageId, sinceMs)) > 0;
   }
 
-  /** Takes the order's claim for a stamp (one write, so two taps at once give one stamp), or says why not. */
-  async takeClaim(orderId: string, sinceMs: number, at: string): Promise<TakeClaimResult> {
-    const taken = await this.sql.all<{ claim_key: string; claim_last3: string; claim_first_name: string | null; total: number | null }>(`UPDATE order_book SET claim_stamped_at=?
-      WHERE id=? AND page_id=? AND claim_key IS NOT NULL AND claim_stamped_at IS NULL AND created_at>=? RETURNING claim_key,claim_last3,claim_first_name,stamp_total_minor AS total`,
-    at, orderId, this.pageId, sinceMs);
+  /** Takes the order's claim for a stamp (one write, so two taps at once give one stamp), or says why not. `stampKey` is
+   * the stamp's idempotency key, kept so a staff cancel finds the stamps. A staff-cancelled order is never taken. */
+  async takeClaim(orderId: string, sinceMs: number, at: string, stampKey: string | null = null): Promise<TakeClaimResult> {
+    const taken = await this.sql.all<{ claim_key: string; claim_last3: string; claim_first_name: string | null; total: number | null }>(`UPDATE order_book SET claim_stamped_at=?,stamp_key=?
+      WHERE id=? AND page_id=? AND claim_key IS NOT NULL AND claim_stamped_at IS NULL AND staff_cancelled_at IS NULL AND created_at>=?
+      RETURNING claim_key,claim_last3,claim_first_name,stamp_total_minor AS total`,
+    at, stampKey, orderId, this.pageId, sinceMs);
     if (taken[0]) return { claim: { key: taken[0].claim_key, last3: taken[0].claim_last3, firstName: taken[0].claim_first_name },
       totalMinor: taken[0].total === null || taken[0].total === undefined ? null : Number(taken[0].total) };
-    const row = (await this.sql.all<{ stamped: string | null; cancelled: number; created_at: number }>(
-      "SELECT claim_stamped_at AS stamped,guest_cancelled AS cancelled,created_at FROM order_book WHERE id=? AND page_id=?", orderId, this.pageId))[0];
+    const row = (await this.sql.all<{ stamped: string | null; cancelled: number; staff_cancelled: number | null; created_at: number }>(
+      "SELECT claim_stamped_at AS stamped,guest_cancelled AS cancelled,staff_cancelled_at AS staff_cancelled,created_at FROM order_book WHERE id=? AND page_id=?", orderId, this.pageId))[0];
     if (row?.stamped && Number(row.created_at) >= sinceMs) return { refused: "already_stamped" };
-    return { refused: Number(row?.cancelled) === 1 ? "order_cancelled" : "order_not_found" };
+    return { refused: Number(row?.cancelled) === 1 || row?.staff_cancelled != null ? "order_cancelled" : "order_not_found" };
   }
 
   /** The stamp was refused: the claim can be taken again. */
   async handBack(orderId: string, at: string): Promise<void> {
-    await this.sql.run("UPDATE order_book SET claim_stamped_at=NULL WHERE id=? AND page_id=? AND claim_stamped_at=?", orderId, this.pageId, at);
+    await this.sql.run("UPDATE order_book SET claim_stamped_at=NULL,stamp_key=NULL WHERE id=? AND page_id=? AND claim_stamped_at=?", orderId, this.pageId, at);
   }
 
   /** A retry of a stamp already given (same idempotency key): the order stays taken. */
@@ -303,6 +323,35 @@ export class OrderBook implements OrderBookApi {
     await this.sql.run("UPDATE order_book SET group_members=? WHERE id=? AND page_id=?", JSON.stringify([...members, ...parseList(row.members)]), orderId, this.pageId);
   }
 
+  /**
+   * Staff cancel an order they confirmed (owner, Dec 20: a delivery the guest never took), within the window from
+   * `sinceMs`. One write closes it to any later stamp: the claim goes unless it was stamped, and its group guests' claims
+   * go. The row stays: it still counts in the nightly orders and busiest hours (owner, Dec 20). A second cancel answers
+   * again, with the stamp still on the order, so the caller can try taking it back again.
+   */
+  async staffCancel(orderId: string, by: string, sinceMs: number, now = Date.now()): Promise<StaffCancelResult> {
+    type Found = { stamp_key: string | null; claim_key: string | null; stamped: string | null };
+    const stampOf = (row: Found): CancelledStamp | null => row.stamped ? { key: row.stamp_key ?? null, claimKey: row.claim_key ?? null, at: row.stamped } : null;
+    const changed = await this.sql.all<Found>(`UPDATE order_book SET staff_cancelled_at=?,staff_cancelled_by=?,group_members=NULL,
+      claim_key=CASE WHEN claim_stamped_at IS NULL THEN NULL ELSE claim_key END
+      WHERE id=? AND page_id=? AND state='done' AND guest_cancelled=0 AND staff_cancelled_at IS NULL AND created_at>=?
+      RETURNING stamp_key,claim_key,claim_stamped_at AS stamped`, now, by.slice(0, 40), orderId, this.pageId, sinceMs);
+    if (changed[0]) return { ok: true, again: false, stamp: stampOf(changed[0]) };
+    const row = (await this.sql.all<Found & { state: string; guest_cancelled: number; staff_cancelled: number | null; created_at: number }>(
+      `SELECT state,guest_cancelled,staff_cancelled_at AS staff_cancelled,created_at,stamp_key,claim_key,claim_stamped_at AS stamped
+      FROM order_book WHERE id=? AND page_id=?`, orderId, this.pageId))[0];
+    if (!row || row.state === "blocked" || Number(row.created_at) < sinceMs) return { ok: false, reason: "order_not_found" };
+    if (row.staff_cancelled != null) return { ok: true, again: true, stamp: stampOf(row) };
+    if (Number(row.guest_cancelled) === 1) return { ok: false, reason: "guest_cancelled" };
+    return { ok: false, reason: "not_confirmed" };
+  }
+
+  /** The cancelled order's stamps were all taken back: it no longer counts as stamped, and can never be stamped again. */
+  async stampRemoved(orderId: string): Promise<void> {
+    await this.sql.run("UPDATE order_book SET claim_stamped_at=NULL,stamp_key=NULL,claim_key=NULL WHERE id=? AND page_id=? AND staff_cancelled_at IS NOT NULL",
+      orderId, this.pageId);
+  }
+
   /** The page's time zone as orders last gave it. */
   async timeZone(): Promise<string> {
     if (this.zone === null) this.zone = (await this.sql.all<{ value: string }>("SELECT value FROM order_book_meta WHERE name=?", `zone:${this.pageId}`))[0]?.value ?? "";
@@ -313,6 +362,8 @@ export class OrderBook implements OrderBookApi {
    * The nightly totals: every whole local day (the page's time zone) after the saved checkpoint that has rows, written to
    * D1's page_order_days (one row per page a day), then the checkpoint. A day is counted again from its rows on a second
    * run, never added to, so running twice counts nothing twice. Stamps count on the order's day as they stand at the run.
+   * An order staff cancelled stays in its day's orders, confirmed and busiest hours (owner, Dec 20); only its stamp stops
+   * counting once taken back (stampRemoved).
    * Returns the days written.
    */
   async nightly(db: D1Database, now = Date.now()): Promise<DayTotals[]> {

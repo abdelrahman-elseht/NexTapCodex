@@ -82,6 +82,8 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
   async finishStamp(pageId: string, ...args: Parameters<OrderBookApi["finishStamp"]>) { return (await this.of(pageId)).finishStamp(...args); }
   async takeGroup(pageId: string, ...args: Parameters<OrderBookApi["takeGroup"]>) { return (await this.of(pageId)).takeGroup(...args); }
   async putBackGroup(pageId: string, ...args: Parameters<OrderBookApi["putBackGroup"]>) { return (await this.of(pageId)).putBackGroup(...args); }
+  async staffCancel(pageId: string, ...args: Parameters<OrderBookApi["staffCancel"]>) { return (await this.of(pageId)).staffCancel(...args); }
+  async stampRemoved(pageId: string, ...args: Parameters<OrderBookApi["stampRemoved"]>) { return (await this.of(pageId)).stampRemoved(...args); }
 
   /** The nightly run: yesterday's totals to D1, then the rows past retention go. A failed D1 write throws before the
    * prune, so the runtime retries the alarm and no row is removed before its day is counted. */

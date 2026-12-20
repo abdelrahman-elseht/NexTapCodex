@@ -39,12 +39,14 @@ async function answerFromList(order: CounterOrder, action: "done" | "ignore"): P
   const page = order.url ? /^\/owner\/businesses\/[^/]+\/pages\/([^/#]+)\//.exec(order.url) : null;
   if (!id || !page) return false;
   const deviceId = localStorage.getItem(`nextap.pager.deviceId.${decodeURIComponent(page[1]!)}`) ?? undefined;
-  const ok = isCounterPhone()
-    ? (await counterCall(`${page[0]}counter/orders/${encodeURIComponent(id)}`, { action })).ok
-    : await ownerRequest(`${page[0]}pager/orders/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ action, deviceId }) }).then(() => true, () => false);
-  if (!ok) return false;
+  // A confirm of an order with the guest's number may also give its stamp (Dec 20): order history then reads Stamped.
+  const answer: { ok: boolean; stamped: boolean } = isCounterPhone()
+    ? await counterCall<{ stamp?: unknown }>(`${page[0]}counter/orders/${encodeURIComponent(id)}`, { action }).then((call) => ({ ok: call.ok, stamped: call.ok && Boolean(call.data.stamp) }))
+    : await ownerRequest<{ stamp?: unknown } | undefined>(`${page[0]}pager/orders/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ action, deviceId }) })
+      .then((data) => ({ ok: true, stamped: Boolean(data?.stamp) }), () => ({ ok: false, stamped: false }));
+  if (!answer.ok) return false;
   markOrderAnswered(id);
-  void import("../order-history/store").then((history) => history.markKeptOrder(id, action === "done" ? "done" : "ignored")).catch(() => undefined);
+  void import("../order-history/store").then((history) => history.markKeptOrder(id, answer.stamped ? "stamped" : action === "done" ? "done" : "ignored")).catch(() => undefined);
   return true;
 }
 

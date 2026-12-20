@@ -89,7 +89,7 @@ export async function stampOrder(db: D1Database, orders: OrderBookApi, secret: s
   const at = now.toISOString();
   // The order is taken first, in one write, so two taps at once (owner app and counter, or a double tap with no gap
   // between stamps) give one stamp; a stamp that is then refused hands the order back.
-  const taken = await orders.takeClaim(orderId, sinceMs, at);
+  const taken = await orders.takeClaim(orderId, sinceMs, at, idempotencyKey);
   if ("refused" in taken) throw stampRefusal(taken.refused);
   const claim = taken.claim;
   let result: Awaited<ReturnType<typeof stampCard>>;

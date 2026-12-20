@@ -16,9 +16,9 @@ export function localStamp(ms: number): string {
 
 const copy = {
   en: { head: ["Received", "Type", "Table", "Name", "WhatsApp", "Delivery address or pickup time", "Building / floor / apartment", "Delivery instructions", "Items", "Item count", "Note", "Status", "Check (possible spam)", "Order id"],
-    type: { table: "Table", delivery: "Delivery", pickup: "Pickup" }, state: { open: "Open", done: "Done", ignored: "Ignored", stamped: "Stamped" }, yes: "Yes", more: (n: number) => `+${n} more` },
+    type: { table: "Table", delivery: "Delivery", pickup: "Pickup" }, state: { open: "Open", done: "Done", ignored: "Ignored", stamped: "Stamped", cancelled: "Cancelled" }, yes: "Yes", more: (n: number) => `+${n} more` },
   ar: { head: ["وقت الوصول", "النوع", "الطاولة", "الاسم", "واتساب", "عنوان التوصيل أو وقت الاستلام", "المبنى / الطابق / الشقة", "تعليمات التوصيل", "الأصناف", "عدد القطع", "ملاحظة", "الحالة", "تحقق (قد يكون مزعجًا)", "رقم الطلب"],
-    type: { table: "طاولة", delivery: "توصيل", pickup: "استلام" }, state: { open: "مفتوح", done: "تم", ignored: "تم تجاهله", stamped: "مختوم" }, yes: "نعم", more: (n: number) => `+${n} أخرى` },
+    type: { table: "طاولة", delivery: "توصيل", pickup: "استلام" }, state: { open: "مفتوح", done: "تم", ignored: "تم تجاهله", stamped: "مختوم", cancelled: "ملغي" }, yes: "نعم", more: (n: number) => `+${n} أخرى` },
 };
 
 /** One item per line: "2× Latte — Size: Large, Milk: Oat". Inside a CSV cell each line shows as its own line in Excel

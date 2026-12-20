@@ -10,6 +10,8 @@ import { pagerBackground, pagerPublicKeyCacheBust, sendPager } from "../domain/p
 import { operatingPageCondition } from "../domain/operating-pages";
 import { orderBook } from "../domain/order-book";
 import { requireFeature, type PlanFeature } from "../domain/entitlements";
+import { cancelConfirmedOrder } from "../domain/order-staff-cancel";
+import { stampWithConfirm } from "./order-confirm";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const owner = "/owner/businesses/:businessId/pages/:pageId";
@@ -130,18 +132,40 @@ router.patch(owner + "/pager/subscriptions/:subscriptionId", async (context) => 
 // Staff confirmed a guest order ("done", which frees its table's place and closes the guest's order) or marked it fake
 // ("ignore", which flags the phone's next orders). The first confirm wins: a later one answers 200 with who confirmed it
 // (this phone's label, from deviceId, its pager subscription on this page) or that the guest cancelled it.
+// A confirm of an order with the guest's number also gives its loyalty stamp (owner, Dec 20; routes/order-confirm.ts),
+// recorded as "Owner app": 200 { stamp } or { noStamp: { error } }. 204 when no stamp was tried.
 router.post(owner + "/pager/orders/:orderId", async (context) => {
-  const denied = await authorizeBranch(context, "cashierRing");
-  if (denied) return denied;
+  const access = await branchAccess(context, "cashierRing");
+  if ("denied" in access) return access.denied;
   const body = await input(context, z.object({ action: z.enum(["done", "ignore"]), deviceId: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).optional() }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
   const pageId = context.req.param("pageId") ?? "";
   const label = body.action === "done" && body.deviceId ? await context.env.DB.prepare("SELECT label FROM pager_push_subscriptions WHERE page_id=? AND id=?")
     .bind(pageId, body.deviceId).first<{ label: string | null }>() : null;
-  const result = await orderBook(context.env, pageId).mark(orderId, body.action, label?.label ?? "");
+  const orders = orderBook(context.env, pageId);
+  const result = await orders.mark(orderId, body.action, label?.label ?? "");
   if (!result.ok) return context.notFound();
-  return "already" in result ? context.json({ already: result.already }) : context.body(null, 204);
+  if ("already" in result) return context.json({ already: result.already });
+  const stamp = await stampWithConfirm(context, orders, orderId, result, access.planTier,
+    { businessId: context.req.param("businessId") ?? "", pageId, cashierId: null, cashierName: "Owner app" });
+  return stamp ? context.json(stamp) : context.body(null, 204);
+});
+
+// Staff cancel an order they confirmed (owner, Dec 20: a delivery the guest never took), within a day of it coming; its
+// loyalty stamps are taken back where they still can be (domain/order-staff-cancel.ts). The order still counts in the
+// busiest hours. Named after this phone's pager label when deviceId is sent.
+router.post(owner + "/pager/orders/:orderId/cancel", async (context) => {
+  const denied = await authorizeBranch(context, "cashierRing");
+  if (denied) return denied;
+  const body = await input(context, z.object({ deviceId: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).optional() }).strict());
+  const orderId = context.req.param("orderId") ?? "";
+  if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
+  const pageId = context.req.param("pageId") ?? "";
+  const label = body.deviceId ? await context.env.DB.prepare("SELECT label FROM pager_push_subscriptions WHERE page_id=? AND id=?")
+    .bind(pageId, body.deviceId).first<{ label: string | null }>() : null;
+  return context.json(await cancelConfirmedOrder(context.env.DB, orderBook(context.env, pageId), context.req.param("businessId") ?? "", orderId,
+    label?.label || "Owner app", new Date()));
 });
 
 export default router;

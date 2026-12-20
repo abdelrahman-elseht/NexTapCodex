@@ -204,6 +204,67 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM order_book WHERE claim_key IS NOT NULL").first("n")).toBe(0);
   });
 
+  it("gives the stamp with the confirm, says why when it gives none, and a staff cancel takes it back (owner, Dec 20)", async () => {
+    const { cookie, mona } = await lockedPhone({ cooldownMinutes: 0 });
+    const confirm = (orderId: string, viaCounter: boolean) => viaCounter
+      ? call(`${counter}/orders/${orderId}`, { body: { action: "done" }, cookie })
+      : call(`${page}/pager/orders/${orderId}`, { body: { action: "done" } });
+    // A cashier phone with no cashier signed in confirms but tries no stamp: the card keeps its Stamp button.
+    await order({ mode: "delivery", phone: phone, details: "12 Nile St", customerName: "Ali" });
+    const first = await orderIdOf();
+    expect((await confirm(first, true)).status).toBe(204);
+    expect(await DB.prepare("SELECT claim_stamped_at FROM order_book WHERE id=?").bind(first).first("claim_stamped_at")).toBeNull();
+    // Signed in: the confirm stamps the order's number in the same request, by that cashier.
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    await order({ mode: "delivery", phone: phone, details: "12 Nile St", customerName: "Ali" });
+    const second = await orderIdOf();
+    const confirmed = await confirm(second, true);
+    expect(confirmed.status).toBe(200);
+    const answer = await json(confirmed);
+    expect(answer.stamp.card).toMatchObject({ stamps: 1, stampsNeeded: 3, last3: "678" });
+    expect(answer.stamp.link.token).toMatch(/^[A-Za-z0-9_-]{64}$/);
+    expect(await DB.prepare("SELECT cashier_name, idempotency_key FROM loyalty_events").first()).toEqual({ cashier_name: "Mona", idempotency_key: `o-${second}` });
+    // A second confirm, from either app, answers who confirmed it and gives no second stamp.
+    expect(await json(await confirm(second, false))).toEqual({ already: { by: "Mona", guestCancelled: false } });
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events").first("n")).toBe(1);
+    // The owner app's confirm stamps too, as "Owner app"; a table order with no number tries no stamp.
+    await order({ mode: "pickup", phone: phone, details: "17:30", customerName: "Ali" });
+    const third = await orderIdOf();
+    expect((await json(await confirm(third, false))).stamp.card.stamps).toBe(2);
+    await order({ tableNumber: "4", customerName: "Ali" });
+    expect((await confirm(await orderIdOf(), false)).status).toBe(204);
+    // With a gap between stamps, the confirm still goes through and says why there is no stamp.
+    await call(settings + "/settings", { method: "PUT", body: { enabled: true, stampsNeeded: 3, rewardEn: "A free drink", rewardAr: "مشروب مجاني", cooldownMinutes: 30, cashierDailyCap: 200 } });
+    await order({ mode: "delivery", phone: phone, details: "12 Nile St", customerName: "Ali" });
+    const soon = await orderIdOf();
+    const refused = await confirm(soon, true);
+    expect(refused.status).toBe(200);
+    expect(await json(refused)).toEqual({ noStamp: { error: "too_soon", nextStampAt: expect.any(String) } });
+    expect(await DB.prepare("SELECT state FROM order_book WHERE id=?").bind(soon).first("state")).toBe("done");
+
+    // Cancel: only a confirmed order; the newest stamp goes back with it, hours after the cashier's undo window.
+    await order({ mode: "delivery", phone: "01099999999", details: "1 Nile St", customerName: "Sara" });
+    const waiting = await orderIdOf();
+    const notYet = await call(`${counter}/orders/${waiting}/cancel`, { body: {}, cookie });
+    expect(notYet.status).toBe(409);
+    expect((await json(notYet)).error).toBe("order_not_confirmed");
+    const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+    await DB.batch([DB.prepare("UPDATE loyalty_events SET created_at=? WHERE idempotency_key=?").bind(hoursAgo(4), `o-${second}`),
+      DB.prepare("UPDATE loyalty_events SET created_at=? WHERE idempotency_key=?").bind(hoursAgo(3), `o-${third}`)]);
+    const cancelled = await call(`${page}/pager/orders/${third}/cancel`, { body: {} });
+    expect(cancelled.status).toBe(200);
+    expect(await json(cancelled)).toEqual({ cancelled: true, again: false, stampsRemoved: 1, stampsKept: 0 });
+    expect((await json(await call(counter + "/lookup", { body: { phone }, cookie }))).card.stamps).toBe(1);
+    // The older order's stamp is no longer the card's newest once another came: it stays, and the owner fixes the count.
+    await call(settings + "/settings", { method: "PUT", body: { enabled: true, stampsNeeded: 3, rewardEn: "A free drink", rewardAr: "مشروب مجاني", cooldownMinutes: 0, cashierDailyCap: 200 } });
+    await order({ mode: "delivery", phone: phone, details: "12 Nile St", customerName: "Ali" });
+    expect((await json(await confirm(await orderIdOf(), true))).stamp.card.stamps).toBe(2);
+    expect(await json(await call(`${counter}/orders/${second}/cancel`, { body: {}, cookie }))).toEqual({ cancelled: true, again: false, stampsRemoved: 0, stampsKept: 1 });
+    // A cancelled order can't be stamped by hand afterwards, and still counts as an order (busiest hours, owner, Dec 20).
+    expect((await call(`${settings}/orders/${third}/stamp`, { body: { idempotencyKey: "after-cancel-1" } })).status).toBe(409);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM order_book WHERE staff_cancelled_at IS NOT NULL AND state='done'").first("n")).toBe(2);
+  });
+
   it("gives a stamp only for an order of at least the owner's minimum: its own total when priced, else staff's word", async () => {
     const { cookie, mona } = await lockedPhone({ cooldownMinutes: 0, minOrderMinor: 15_000 });
     expect((await json(await call(settings + "/settings"))).program).toMatchObject({ minOrderMinor: 15_000 });

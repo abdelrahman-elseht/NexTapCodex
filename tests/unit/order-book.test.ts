@@ -5,7 +5,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { D1Database } from "@cloudflare/workers-types";
-import { dayIn, migrateOrderBook, nextNightlyRun, OrderBook, type OrderSql } from "../../workers/phase1-foundation/src/domain/order-book";
+import { dayIn, migrateOrderBook, nextNightlyRun, OrderBook, ORDER_BOOK_SCHEMA_VERSION, type OrderSql } from "../../workers/phase1-foundation/src/domain/order-book";
 import { guardRetentionMs } from "../../workers/phase1-foundation/src/domain/pager-order-guard";
 import { fakeOrderBook } from "../fixtures/order-book-object-fake";
 
@@ -47,14 +47,14 @@ describe("order book schema and keys", () => {
   it("keeps the schema version and runs each migration once", async () => {
     const sql = memorySql();
     expect(await migrateOrderBook(sql)).toBe(0);
-    expect(await migrateOrderBook(sql)).toBe(2);
-    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "2" });
+    expect(await migrateOrderBook(sql)).toBe(ORDER_BOOK_SCHEMA_VERSION);
+    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: String(ORDER_BOOK_SCHEMA_VERSION) });
   });
 
   it("survives two first migrations at once (D1 has no object to queue them)", async () => {
     const sql = memorySql();
     await expect(Promise.all([migrateOrderBook(sql), migrateOrderBook(sql)])).resolves.toHaveLength(2);
-    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "2" });
+    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: String(ORDER_BOOK_SCHEMA_VERSION) });
   });
 
   it("keeps a priced order's total for the loyalty minimum and gives it back with the claim; an unpriced or older order gives null", async () => {
@@ -82,6 +82,77 @@ describe("order book schema and keys", () => {
     sql.file.prepare("INSERT INTO order_book (k,id,page_id,table_key,device_key,state,created_at,claim_key,claim_last3) VALUES (1,'old','p','1','d','waiting',?,'key','678')").run(Date.now());
     expect(await migrateOrderBook(sql)).toBe(1);
     expect(await new OrderBook(sql, "p").takeClaim("old", 0, new Date().toISOString())).toEqual({ claim: { key: "key", last3: "678", firstName: null }, totalMinor: null });
+  });
+
+  it("a confirm says whether the order holds a number not yet stamped, and whether it has group guests (owner, Dec 20)", async () => {
+    const sql = memorySql();
+    await migrateOrderBook(sql);
+    const book = new OrderBook(sql, "p");
+    const claim = { key: "k".repeat(64), last3: "678", firstName: "Ali" };
+    await book.guard({ table: "D:1", device: "a".repeat(32), orderId: "number", claim });
+    await book.guard({ table: "2", device: "b".repeat(32), orderId: "none" });
+    await book.guard({ table: "3", device: "c".repeat(32), orderId: "group", claim, groupMembers: "[[1,\"g\",\"111\",null]]" });
+    await book.guard({ table: "4", device: "d".repeat(32), orderId: "stamped", claim });
+    await book.takeClaim("stamped", 0, new Date().toISOString(), "key-stamped");
+    expect(await book.mark("number", "done", "Mona")).toEqual({ ok: true, claim: { group: false } });
+    expect(await book.mark("none", "done", "Mona")).toEqual({ ok: true });
+    expect(await book.mark("group", "done", "Mona")).toEqual({ ok: true, claim: { group: true } });
+    expect(await book.mark("stamped", "done", "Mona")).toEqual({ ok: true });
+    // a second confirm answers who confirmed it first, with no claim
+    expect(await book.mark("number", "done", "Omar")).toEqual({ ok: true, already: { by: "Mona", guestCancelled: false } });
+  });
+
+  it("staff cancel a confirmed order: no stamp after it, its stamp key back, its place in the totals kept (owner, Dec 20)", async () => {
+    const sql = memorySql();
+    await migrateOrderBook(sql);
+    const book = new OrderBook(sql, "p");
+    const claim = { key: "k".repeat(64), last3: "678", firstName: "Ali" };
+    const now = at(12);
+    await book.guard({ table: "D:1", device: "a".repeat(32), orderId: "stamped", claim, now: at(10) });
+    await book.guard({ table: "D:2", device: "b".repeat(32), orderId: "unstamped", claim, now: at(10, 5), groupMembers: "[[1,\"g\",\"111\",null]]" });
+    await book.guard({ table: "3", device: "c".repeat(32), orderId: "waiting", now: at(10, 10) });
+    const stampedAt = new Date(at(11)).toISOString();
+    await book.mark("stamped", "done", "Mona", at(11));
+    expect(await book.takeClaim("stamped", 0, stampedAt, "o-stamped")).toEqual({ claim, totalMinor: null });
+    await book.mark("unstamped", "done", "Mona", at(11));
+    // a waiting order is ignored, not cancelled; an unknown or too old one is refused
+    expect(await book.staffCancel("waiting", "Mona", 0, now)).toEqual({ ok: false, reason: "not_confirmed" });
+    expect(await book.staffCancel("nope", "Mona", 0, now)).toEqual({ ok: false, reason: "order_not_found" });
+    expect(await book.staffCancel("stamped", "Mona", at(10, 30), now)).toEqual({ ok: false, reason: "order_not_found" });
+    expect(await book.staffCancel("stamped", "Mona", 0, now)).toEqual({ ok: true, again: false, stamp: { key: "o-stamped", claimKey: claim.key, at: stampedAt } });
+    // the unstamped one loses its claim and its group guests, so no tap can stamp it now
+    expect(await book.staffCancel("unstamped", "Mona", 0, now)).toEqual({ ok: true, again: false, stamp: null });
+    expect(await book.takeClaim("unstamped", 0, new Date(now).toISOString())).toEqual({ refused: "order_cancelled" });
+    expect(await book.claimByPhone("unstamped", claim, 0)).toBe(false);
+    expect(await book.takeGroup("unstamped", 5)).toEqual([]);
+    // a second cancel hands back the stamp still on the order, so its removal can be tried again
+    expect(await book.staffCancel("stamped", "Omar", 0, now)).toEqual({ ok: true, again: true, stamp: { key: "o-stamped", claimKey: claim.key, at: stampedAt } });
+    expect(await book.mark("stamped", "done", "Omar")).toEqual({ ok: true, already: { by: "Mona", guestCancelled: false, staffCancelled: true } });
+    await book.stampRemoved("stamped");
+    expect(await book.staffCancel("stamped", "Omar", 0, now)).toEqual({ ok: true, again: true, stamp: null });
+    expect(await book.takeClaim("stamped", 0, new Date(now).toISOString())).toEqual({ refused: "order_cancelled" });
+    // the guest's own cancel is not a staff cancel
+    await book.guard({ table: "5", device: "e".repeat(32), orderId: "guest", now: at(11, 59) });
+    await book.cancel("guest", at(11, 59));
+    expect(await book.staffCancel("guest", "Mona", 0, now)).toEqual({ ok: false, reason: "guest_cancelled" });
+    // the nightly totals: both cancelled orders still count in orders, confirmed and busiest hours; neither counts as stamped
+    const { db, rows } = daysTable();
+    await book.nightly(db, Date.UTC(2026, 11, 11, 8));
+    const day = rows.get("p|2026-12-10")!;
+    expect(day.slice(2, 11)).toEqual([4, 2, 1, 0, 0, 2, 2, 0, 0]);
+    expect(JSON.parse(day[11] as string)[10]).toBe(3);
+  });
+
+  it("a stamp handed back clears its key, so a cancel finds no stamp", async () => {
+    const sql = memorySql();
+    await migrateOrderBook(sql);
+    const book = new OrderBook(sql, "p");
+    await book.guard({ table: "D:1", device: "a".repeat(32), orderId: "o", claim: { key: "key", last3: "678", firstName: null } });
+    const stampedAt = new Date().toISOString();
+    await book.takeClaim("o", 0, stampedAt, "o-o");
+    await book.handBack("o", stampedAt);
+    await book.mark("o", "done", "Mona");
+    expect(await book.staffCancel("o", "Mona", 0)).toEqual({ ok: true, again: false, stamp: null });
   });
 
   it("seeds the key counter from the largest stored key, so a restart never reuses one", async () => {

@@ -189,6 +189,20 @@ export async function stampCard(db: D1Database, actor: StampActor, input: { key:
   return { card: await view(db, card, program, now), eventId, replayed: false, program };
 }
 
+/** After a stamp event was marked undone at `at` (in the same batch, before these): the card as it was before that stamp,
+ * and the day's totals. Shared by undoStamp and a staff-cancelled order (loyalty-order-cancel.ts). */
+export function undoneStampStatements(db: D1Database, eventId: string, at: string) {
+  return [
+    // A stamp that moved the card to a new stamps needed puts back the card as it was (loyalty-target.ts).
+    db.prepare(`UPDATE loyalty_cards SET stamps=COALESCE(stamps_from, stamps-1), stamps_target=COALESCE(target_from, stamps_target), stamps_from=NULL, target_from=NULL,
+      updated_at=?1, last_stamp_at=(SELECT MAX(created_at) FROM loyalty_events
+      WHERE card_id=loyalty_cards.id AND kind='stamp' AND undone_at IS NULL), round_marks=${keepNewest("round_marks", "length(coalesce(round_marks,''))/5-1")},
+      last_stamp_by=(SELECT cashier_name FROM loyalty_events WHERE card_id=loyalty_cards.id AND kind='stamp' AND undone_at IS NULL ORDER BY created_at DESC LIMIT 1)
+      WHERE id=(SELECT card_id FROM loyalty_events WHERE id=?2 AND undone_at=?1) AND stamps>0`).bind(at, eventId),
+    undoInDaily(db, eventId, at),
+  ];
+}
+
 /** Takes back the card's latest stamp within the program's undo minutes, unless a free item was given after it. */
 export async function undoStamp(db: D1Database, businessId: string, key: string, eventId: string, now: Date): Promise<LoyaltyCardView> {
   const program = await getProgram(db, businessId);
@@ -199,13 +213,7 @@ export async function undoStamp(db: D1Database, businessId: string, key: string,
       AND card_id=(SELECT id FROM loyalty_cards WHERE business_id=? AND phone_key=?)
       AND NOT EXISTS (SELECT 1 FROM loyalty_events l WHERE l.card_id=loyalty_events.card_id AND l.id!=loyalty_events.id AND l.created_at>=loyalty_events.created_at
         AND (l.kind='redeem' OR l.undone_at IS NULL))`).bind(at, eventId, businessId, cutoff, businessId, key),
-    // A stamp that moved the card to a new stamps needed puts back the card as it was (loyalty-target.ts).
-    db.prepare(`UPDATE loyalty_cards SET stamps=COALESCE(stamps_from, stamps-1), stamps_target=COALESCE(target_from, stamps_target), stamps_from=NULL, target_from=NULL,
-      updated_at=?1, last_stamp_at=(SELECT MAX(created_at) FROM loyalty_events
-      WHERE card_id=loyalty_cards.id AND kind='stamp' AND undone_at IS NULL), round_marks=${keepNewest("round_marks", "length(coalesce(round_marks,''))/5-1")},
-      last_stamp_by=(SELECT cashier_name FROM loyalty_events WHERE card_id=loyalty_cards.id AND kind='stamp' AND undone_at IS NULL ORDER BY created_at DESC LIMIT 1)
-      WHERE id=(SELECT card_id FROM loyalty_events WHERE id=?2 AND undone_at=?1) AND stamps>0`).bind(at, eventId),
-    undoInDaily(db, eventId, at),
+    ...undoneStampStatements(db, eventId, at),
   ]);
   const undone = await db.prepare("SELECT 1 AS ok FROM loyalty_events WHERE id=? AND undone_at=?").bind(eventId, at).first();
   if (!undone) throw new DomainError("undo_unavailable", 409);

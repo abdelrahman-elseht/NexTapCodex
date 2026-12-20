@@ -63,8 +63,10 @@ export async function repeatKey(pageId: string, table: string, lines: Array<{ na
 
 /** How an order was closed before this tap: who confirmed it (a cashier's name or a phone's label, empty when it had
  * none), or that the guest cancelled it because a waiter took it by hand. */
-export type ClosedBefore = { by: string; guestCancelled: boolean };
-export type MarkResult = { ok: true } | { ok: true; already: ClosedBefore } | { ok: false };
+export type ClosedBefore = { by: string; guestCancelled: boolean; staffCancelled?: boolean };
+/** `claim` on a fresh confirm: the order holds a guest's number not yet stamped (group: it has group guests too), so the
+ * route can stamp it with the confirm (routes/order-confirm.ts). */
+export type MarkResult = { ok: true; claim?: { group: boolean } } | { ok: true; already: ClosedBefore } | { ok: false };
 
 /** The page a public slug names (the guest's status and cancel calls carry the slug), or null. One D1 read. */
 export async function pageOfSlug(db: D1Database, slug: string): Promise<string | null> {

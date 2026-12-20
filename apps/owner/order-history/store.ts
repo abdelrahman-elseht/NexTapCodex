@@ -1,4 +1,4 @@
-// Owns this phone's order history in IndexedDB: listing, Done/Ignored/Stamped marks and clearing. Orders are written by
+// Owns this phone's order history in IndexedDB: listing, Done/Ignored/Stamped/Cancelled marks and clearing. Orders are written by
 // public/pager-sw.js when their push arrives (even with the app closed); the database, store and index names, the
 // 60 days and the 5,000 cap are written there too and must match. Nothing here talks to a server.
 import { cleanPagerOrder, type PagerOrder } from "../screens/pager-order";
@@ -6,7 +6,9 @@ import { cleanPagerOrder, type PagerOrder } from "../screens/pager-order";
 export const KEEP_DAYS = 60;
 export const KEEP_MAX = 5000;
 
-export type KeptState = "done" | "ignored" | "stamped";
+/** cancelled: staff cancelled the order after confirming it (owner, Dec 20). */
+export type KeptState = "done" | "ignored" | "stamped" | "cancelled";
+const keptStates: readonly unknown[] = ["done", "ignored", "stamped", "cancelled"];
 export type KeptOrder = PagerOrder & { key: string; pageId: string; state?: KeptState };
 
 function openHistory(): Promise<IDBDatabase> {
@@ -41,7 +43,7 @@ export function listKeptOrders(pageId: string): Promise<KeptOrder[]> {
       const rows = (event.target as IDBRequest<Array<Record<string, unknown>>>).result ?? [];
       finish(rows.filter((row) => row && row.p === pageId && typeof row.k === "string").reverse().map((row) => ({
         ...cleanPagerOrder(row), key: row.k as string, pageId,
-        ...(row.state === "done" || row.state === "ignored" || row.state === "stamped" ? { state: row.state } : {}),
+        ...(keptStates.includes(row.state) ? { state: row.state as KeptState } : {}),
       })));
     };
   });
@@ -67,8 +69,8 @@ export function markKeptOrder(orderId: string, state: KeptState): Promise<void> 
     const read = store.get(orderId);
     read.onsuccess = () => {
       const row = read.result as Record<string, unknown> | undefined;
-      // Stamped also means done, so a later Done never replaces it.
-      if (row && row.state !== "stamped") store.put({ ...row, state });
+      // Stamped also means done, so a later Done never replaces it; only a cancel does. Cancelled is the last word.
+      if (row && row.state !== "cancelled" && (row.state !== "stamped" || state === "cancelled")) store.put({ ...row, state });
     };
   });
 }
@@ -79,7 +81,7 @@ export function keptOrderState(orderId: string): Promise<KeptState | undefined> 
     finish(undefined);
     store.get(orderId).onsuccess = (event) => {
       const state = ((event.target as IDBRequest<Record<string, unknown> | undefined>).result ?? {}).state;
-      finish(state === "done" || state === "ignored" || state === "stamped" ? state : undefined);
+      finish(keptStates.includes(state) ? state as KeptState : undefined);
     };
   });
 }

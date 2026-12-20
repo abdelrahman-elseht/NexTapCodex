@@ -27,6 +27,8 @@ import { getLateMinutes } from "../domain/late-order-settings";
 import { orderCodeProblem } from "../domain/order-code-age";
 import { pricingSource, PRICING_PATHS } from "../domain/order-pricing";
 import { priceOrderCode } from "../domain/order-code-pricing";
+import { cancelConfirmedOrder } from "../domain/order-staff-cancel";
+import { stampWithConfirm } from "./order-confirm";
 
 type App = { Bindings: Env; Variables: AppVariables };
 export const COUNTER_COOKIE = "nextap_counter";
@@ -107,7 +109,8 @@ const actorOf = (context: OwnerContext) => {
 };
 
 // A cashier phone confirms a guest order of its own page or marks it fake (domain/pager-order-guard.ts), like
-// routes/owner-pager.ts; a confirm is named after the signed-in cashier (or the phone's label).
+// routes/owner-pager.ts; a confirm is named after the signed-in cashier (or the phone's label). With a cashier signed in
+// and tier 4, a confirm of an order with the guest's number also gives its stamp by that cashier (routes/order-confirm.ts).
 // The id pattern keeps "/orders/scan" (below) from being read as an order id: Hono tries routes in the order they are added.
 router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}", async (context) => {
   const denied = await requireCounter(context, "phone");
@@ -116,9 +119,23 @@ router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}", async (context) => {
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
   const lock = context.get("counterLock")!;
-  const result = await orderBook(context.env, lock.pageId).mark(orderId, body.action, lock.cashierName ?? lock.label ?? "");
+  const orders = orderBook(context.env, lock.pageId);
+  const result = await orders.mark(orderId, body.action, lock.cashierName ?? lock.label ?? "");
   if (!result.ok) return context.notFound();
-  return "already" in result ? context.json({ already: result.already }) : context.body(null, 204);
+  if ("already" in result) return context.json({ already: result.already });
+  const stamp = await stampWithConfirm(context, orders, orderId, result, context.get("counterPlanTier") ?? null, lock.cashierId ? actorOf(context) : null);
+  return stamp ? context.json(stamp) : context.body(null, 204);
+});
+
+// A cashier phone cancels an order of its page that staff confirmed (routes/owner-pager.ts has the owner app's), and takes
+// back its stamps where it still can (domain/order-staff-cancel.ts). Named after the signed-in cashier or the phone's label.
+router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}/cancel", async (context) => {
+  const denied = await requireCounter(context, "phone");
+  if (denied) return denied;
+  await input(context, z.object({}).strict());
+  const lock = context.get("counterLock")!;
+  return context.json(await cancelConfirmedOrder(context.env.DB, orderBook(context.env, lock.pageId), lock.businessId, context.req.param("orderId") ?? "",
+    lock.cashierName ?? lock.label ?? "", new Date()));
 });
 
 // The waiter scanned a guest's order code (the QR on the guest's phone when its order could not be sent, or while it
