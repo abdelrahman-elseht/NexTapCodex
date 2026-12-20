@@ -1,0 +1,332 @@
+Font notices for the guest site template fonts (one block per family; copyright lines are the fonts' own name-table notices).
+Licence: SIL Open Font License 1.1 (OFL.txt) unless the block says Apache License 2.0 (APACHE-2.0.txt).
+
+Abril Fatface
+  Copyright (c) 2011, Copyright (c) 2011, TypeTogether (www.type-together.com), with Reserved Font Names "Abril" and "Abril Fatface"
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: velvet-latin.51bdd7e7872d8702.woff2
+
+Alexandria
+  Copyright 2022 The Alexandria Project Authors (https://github.com/Gue3bara/Alexandria)
+  Licence: SIL Open Font License 1.1
+  Used for: body, Arabic; body, Latin
+  Files: body-alexandria-400.6d7634ba134e03a6.woff2, body-alexandria-600.eec50cf22b7abec0.woff2, body-alexandria-ar-400.6e11b6a35771e3cc.woff2, body-alexandria-ar-600.dbf13ffb18aa1d86.woff2
+
+Anton
+  Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont.git)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: bakesale-latin.0963fdad67f73f47.woff2
+
+Antonio
+  Copyright 2013 The Antonio Project Authors (https://github.com/googlefonts/antonioFont)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: freshprep-latin.b8d0e3117f8a4607.woff2
+
+Archivo Black
+  Copyright 2017 The Archivo Black Project Authors (https://github.com/Omnibus-Type/ArchivoBlack)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: cobalt-latin.7748a001afadcb95.woff2
+
+Badeen Display
+  Copyright 2024 The Badeen Project Authors (https://github.com/haniadnansd/Badeen-Display)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Arabic
+  Files: candy-arabic.ee432c406a604bb7.woff2
+
+Bagel Fat One
+  Copyright 2022 The Bagel Fat Project Authors (https://github.com/JAMO-TYPEFACE/BagelFat)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: neon-latin.e3216c0e87ba4b99.woff2
+
+Baloo 2
+  Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: cookieblue-latin.e5a0f4afa1acd99e.woff2
+
+Baloo Bhaijaan 2
+  Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Arabic
+  Files: bakesale-arabic.c1693fa7c644df2b.woff2, softserve-arabic.5c749af03d32e748.woff2
+
+Barlow Condensed
+  Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: sky-latin.9068cef5636f95cb.woff2
+
+Bebas Neue
+  Copyright 2019 The Bebas Neue Project Authors (https://github.com/dharmatype/Bebas-Neue)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: riot-latin.7f54966e8a6adcbb.woff2
+
+Big Shoulders Display
+  Copyright 2019 The Big Shoulders Project Authors (https://github.com/xotypeco/big_shoulders)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: night-latin.4219e6b36c227282.woff2
+
+Bowlby One
+  Copyright (c) 2011 by vernon adams (vern@newtypography.co.uk), with Reserved Font Names "Bowlby" "Bowlby One" and "Bowlby One SC". This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: http://scripts.sil.org/OFL
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: garden-latin.fd0b8f38026812d3.woff2
+
+Bricolage Grotesque
+  Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: sprout-latin.1022e7199c374e66.woff2
+
+Bungee
+  Copyright 2023 The Bungee Project Authors (https://github.com/djrrb/Bungee)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: fiesta-latin.e2b538c4cf977d8f.woff2
+
+Cairo
+  Copyright 2009 The Cairo Project Authors (https://github.com/Gue3bara/Cairo)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Arabic
+  Files: cobalt-arabic.0f90425ab830d5f0.woff2, sprout-arabic.fa145bf56ccfe68c.woff2, sky-arabic.15b36513460843dc.woff2
+
+Changa
+  Copyright 2018 The Changa Project Authors (https://github.com/eliheuer/changa-vf)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Arabic
+  Files: freshprep-arabic.f6967d670c13a8ad.woff2, records-arabic.59932d2f7c185196.woff2
+
+Chango
+  Copyright (c) 2011 Fontstage (info@fontstage.com), with Reserved Font Name "Chango"
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: checker-latin.ce25289ae1604b02.woff2
+
+Cherry Bomb One
+  Copyright 2019 The Cherry Bomb Project Authors (https://github.com/satsuyako/CherryBomb)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: honey-latin.744d16da624e16a8.woff2
+
+Cherry Swash
+  Copyright (c) 2012, Natalia Kasatkina (kasatkinanataliya@gmail.com)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: chefgreen-latin.8cca60ca0e3fad07.woff2
+
+Chewy
+  Copyright (c) 2010 by Font Diner, Inc DBA Sideshow. All rights reserved.
+  Licence: Apache License 2.0
+  Used for: heading, Latin
+  Files: chocorange-latin.3b498175c8556dbf.woff2
+
+DM Serif Display
+  Copyright 2014 - 2017 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name 'Source'. Copyright 2019 Google LLC.
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: olive-latin.efda8ea8992ff0fe.woff2
+
+El Messiri
+  Copyright 2015 The El Messiri Project Authors (https://github.com/Gue3bara/El-Messiri)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Arabic
+  Files: espresso-arabic.089d1a6eca3831cf.woff2, velvet-arabic.4bb354ded26e7b05.woff2
+
+Fredoka
+  Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: paprika-latin.2ba3ebff4b3ae1f2.woff2
+
+Gluten
+  Copyright 2020 The Gluten Project Authors (https://github.com/Etcetera-Type-Co/Gluten)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: grape-latin.56c197b66d7db003.woff2
+
+Grandstander
+  Copyright 2020 The Grandstander Project Authors (https://github.com/Etcetera-Type-Co/Grandstander)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: softserve-latin.1fec841483abc28a.woff2
+
+IBM Plex Sans
+  Copyright 2019 IBM Corp. All rights reserved.
+  Licence: SIL Open Font License 1.1
+  Used for: body, Latin
+  Files: body-plex-400.5f87c4b7308c9e54.woff2, body-plex-600.ce009036fa03c215.woff2
+
+Kanit
+  Copyright 2020 The Kanit Project Authors (https://github.com/cadsondemak/kanit)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: crimson-latin.fbe65fe9db408ea0.woff2
+
+Lalezar
+  Copyright 2015 The Lalezar Project Authors (https://github.com/BornaIz/Lalezar)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Arabic
+  Files: garden-arabic.3fa2327378e054c7.woff2
+
+League Gothic
+  Copyright 2020 The League Gothic Project Authors (https://github.com/theleagueof/league-gothic)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: streetyellow-latin.18209b1f1281bfd8.woff2
+
+Lemonada
+  Copyright 2011 The Lemonada Project Authors (https://github.com/Gue3bara/Lemonada)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Arabic
+  Files: ember-arabic.2746527299f03d42.woff2, honey-arabic.86a51b34cb6076f7.woff2
+
+Lilita One
+  Copyright (c) 2011 Juan Montoreano (juan@remolacha.biz), with Reserved Font Names "Lilita One"
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: crumbs-latin.5fa89a8af127da9e.woff2
+
+Lobster
+  Copyright 2010 The Lobster Project Authors (https://github.com/impallari/The-Lobster-Font), with Reserved Font Name "Lobster".
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: menublue-latin.b75216c33355c50c.woff2
+
+Luckiest Guy
+  Copyright (c) 2010 by Brian J. Bonislawsky DBA Astigmatic (AOETI). All rights reserved. Available under the Apache 2.0 licence. http://www.apache.org/licenses/LICENSE-2.0.html
+  Licence: Apache License 2.0
+  Used for: heading, Latin
+  Files: bunday-latin.b8c8308040b5c009.woff2
+
+Mada
+  Copyright 2015-2022 The Mada Project Authors (https://github.com/aliftype/mada), with Reserved Font Name "Source".
+  Licence: SIL Open Font License 1.1
+  Used for: body, Arabic
+  Files: body-rubik-ar-400.f5f257ae456ef5ad.woff2, body-rubik-ar-600.a8451db0b6757837.woff2
+
+Marhey
+  Copyright 2022 The Marhey Project Authors (https://github.com/namelatype/Marhey)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Arabic
+  Files: grape-arabic.03dbda84452736f2.woff2, neon-arabic.75945635c11208d3.woff2
+
+Mirza
+  Copyright 2015, 2016 KB-Studio (www.k-b-studio.com|tarobish@gmail.com). Copyright 2015, 2016 Lasse Fister (lasse@graphicore.de). Copyright 2015, 2016 Eduardo Tunni(edu@tipo.net.ar).
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Arabic
+  Files: menublue-arabic.656b367b74b85ec4.woff2
+
+Noto Naskh Arabic
+  Copyright 2022 The Noto Project Authors (https://github.com/notofonts/arabic)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Arabic
+  Files: satori-arabic.bf853ffb15a9fd25.woff2
+
+Oswald
+  Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: records-latin.e90551bb1ecbfbce.woff2
+
+Playfair Display
+  Copyright 2017 The Playfair Display Project Authors (https://github.com/clauseggers/Playfair-Display), with Reserved Font Name "Playfair Display".
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: espresso-latin.285d73b6ae199d01.woff2
+
+Rakkas
+  Copyright 2017 The Rakkas Project Authors (https://github.com/zeynepakay/Rakkas)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Arabic
+  Files: bunday-arabic.776eaf7ffd4705b6.woff2
+
+Rammetto One
+  Copyright 2011 The Rammetto Project Authors (https://github.com/googlefonts/RammettoFont), with Reserved Font Name Rammetto.
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: doughy-latin.cee766ebdd0344f0.woff2
+
+Readex Pro
+  Copyright 2019 The Readex Pro Project Authors (https://github.com/ThomasJockin/readexpro)
+  Licence: SIL Open Font License 1.1
+  Used for: body, Arabic; body, Latin; heading, Arabic
+  Files: body-readex-400.1ca4791e895df6a4.woff2, body-readex-600.f1dca377ba9d31e0.woff2, body-readex-ar-400.1570d098436035bf.woff2, body-readex-ar-600.54cda11920f2027f.woff2, tangerine-arabic.e18e95681e19575b.woff2
+
+Reem Kufi
+  Copyright 2015-2022 The Reem Kufi Project Authors (https://github.com/aliftype/reem-kufi).
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Arabic
+  Files: chefgreen-arabic.fa18340cda46b9ed.woff2
+
+Reem Kufi Fun
+  Copyright 2015-2022 The Reem Kufi Fun Project Authors (https://github.com/aliftype/reem-kufi).
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Arabic
+  Files: sweetshop-arabic.fd885f4161c34603.woff2
+
+Righteous
+  Copyright (c) 2011 by Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved Font Name "Righteous"
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: cherrypink-latin.bf6d5dda7120a5ce.woff2
+
+Rubik
+  Copyright 2015 The Rubik Project Authors (https://github.com/googlefonts/rubik)
+  Licence: SIL Open Font License 1.1
+  Used for: body, Latin
+  Files: body-rubik-400.dcb67c644c153883.woff2, body-rubik-600.c60f3c62f99fa510.woff2
+
+Shrikhand
+  Copyright (c) 2015 Jonny Pinhorn (jonpinhorn.typedesign@gmail.com)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: candy-latin.c35e07e0897b1a93.woff2
+
+Sniglet
+  Copyright (c) 2008, Haley Fiege (haley@kingdomofawesome.com), Copyright (c) 2012, Brenda Gallo (gbrenda1987@gmail.com) Copyright (c) 2013, Pablo Impallari (www.impallari.com|impallari@gmail.com), with no Reserved Font Name.
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: sweetshop-latin.53c3cbb21d9248a0.woff2
+
+Syne
+  Copyright 2019 The Syne Project Authors (https://gitlab.com/bonjour-monde/fonderie/syne-typeface)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: tangerine-latin.0e2c61ac72611c89.woff2
+
+Titan One
+  Copyright (c) 2011 Rodrigo Fuenzalida (hello@rfuenzalida.com), with Reserved Font Name "Titan One"
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: ember-latin.86648c7fa086858a.woff2
+
+Unbounded
+  Copyright 2022 The Unbounded Project Authors (https://github.com/googlefonts/unbounded)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: clay-latin.7dcff99b12a7452a.woff2
+
+Vazirmatn
+  Copyright 2015 The Vazirmatn Project Authors (https://github.com/rastikerdar/vazirmatn)
+  Licence: SIL Open Font License 1.1
+  Used for: body, Arabic
+  Files: body-plex-ar-400.0b86eab60de7ecef.woff2, body-plex-ar-600.9588ef1ac320f5e3.woff2
+
+Yeseva One
+  Copyright 2012 The Yeseva One Project Authors (lemonad@jovanny.ru), with Reserved Font Name "Yeseva".
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: satori-latin.13cc49df0add5af0.woff2
+
+Young Serif
+  Copyright 2023 The Young Serif Project Authors (https://github.com/noirblancrouge/YoungSerif)
+  Licence: SIL Open Font License 1.1
+  Used for: heading, Latin
+  Files: candycart-latin.dd97bae4d220e8d0.woff2

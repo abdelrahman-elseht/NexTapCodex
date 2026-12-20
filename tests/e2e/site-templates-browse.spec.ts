@@ -1,23 +1,25 @@
-// Owner template picker, browsing only (no pick is made): group tabs, one preview dialog for all 16 templates (N of 16, arrows,
+// Owner template picker, browsing only (no pick is made): group tabs, one preview dialog for all 37 templates (N of 37, arrows,
 // keys, swipe, stops at the ends), one iframe, preview size and colours, white strip, pinned Use button, keyboard, RTL,
 // tap targets, reduced motion, slow network. The one-time pick itself is site-templates-pick.spec.ts.
 // Run: npx.cmd playwright test -c tests/e2e/playwright.config.ts tests/e2e/site-templates-browse.spec.ts --workers=1
 // Desktop project runs everything except "[touch]" tests, which belong to mobile-chromium. Shared helpers: site-templates-helpers.ts.
 import { expect, test } from "@playwright/test";
 import {
-  BIZ, BRIEF_GROUP_SIZES, BRIEF_ORDER, GROUP_NAMES, GROUP_ORDER, WORKER, ownerId,
+  BIZ, BRIEF_GROUP_SIZES, BRIEF_ORDER, GROUP_NAMES, GROUP_ORDER, TEMPLATE_COUNT, WORKER, ownerId,
   boxSizes, cardTab, catalogOrder, closeDialog, counterOf, dialogOf, dialogSwatch, evidenceDir, expectFreshBusiness,
   expectNoFindings, expectedPrimary, frameBox, iframeCount, nextButton, observe, openEditor, openTemplate, ownerPalettes,
   previewFacts, previousButton, rightEdgeWhite, saveJson, setOwnerLanguage, templateById, templatesOf, useButton, waitPreviewLoaded,
 } from "./site-templates-helpers";
 
 test.setTimeout(180_000);
+/** Ember opens the bold group, so the dialog counter reads this number when it is opened from the keyboard. */
+const EMBER_AT = BRIEF_ORDER.indexOf("ember") + 1;
 
 test.describe("picker browsing, desktop project", () => {
   // eslint-disable-next-line no-empty-pattern
   test.beforeEach(({}, info) => { test.skip(info.project.name !== "desktop-chromium", "desktop-chromium only"); });
 
-  test("the card shows 4 group tabs in order; each tab shows only its own swatches (5 + 5 + 4 + 2 = 16)", async ({ page }) => {
+  test("the card shows 4 group tabs in order; each tab shows only its own swatches (10 + 11 + 7 + 9 = 37)", async ({ page }) => {
     const findings = observe(page);
     const shots = evidenceDir("browse-tabs");
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -39,11 +41,11 @@ test.describe("picker browsing, desktop project", () => {
       seen.push(...ids);
       await page.screenshot({ path: `${shots}/tab-${group}.png` });
     }
-    expect(seen, "all 16 swatches across the 4 tabs, in the brief's order").toEqual(BRIEF_ORDER);
+    expect(seen, "all 37 swatches across the 4 tabs, in the brief's order").toEqual(BRIEF_ORDER);
     expectNoFindings(findings);
   });
 
-  test("Arabic owner app: tab names and order, RTL, Arabic swatch names, counter, arrows, reversed arrow keys, no horizontal scroll", async ({ page }) => {
+  test("Arabic owner app: tab names and order, RTL, English swatch names, counter, arrows, reversed arrow keys, no horizontal scroll", async ({ page }) => {
     const findings = observe(page);
     const shots = evidenceDir("browse-arabic");
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -55,12 +57,12 @@ test.describe("picker browsing, desktop project", () => {
     for (const group of GROUP_ORDER) {
       await cardTab(page, group).click();
       const names = await page.locator(`#picker-${group}-panel [data-template]`).allTextContents();
-      expect(names.map((name) => name.trim()), `${group} Arabic swatch names`).toEqual(templatesOf(group).map((item) => item.nameAr));
+      expect(names.map((name) => name.trim()), `${group} swatch names stay English in the Arabic app`).toEqual(templatesOf(group).map((item) => item.nameEn));
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), "page horizontal overflow (px)").toBeLessThanOrEqual(0);
     await openTemplate(page, "olive");
     await waitPreviewLoaded(page);
-    await expect(counterOf(page)).toHaveText("3 من 16");
+    await expect(counterOf(page)).toHaveText(`3 من ${TEMPLATE_COUNT}`);
     await expect(nextButton(page, "ar")).toBeEnabled();
     await expect(previousButton(page, "ar")).toBeEnabled();
     const facts = await previewFacts(page);
@@ -69,18 +71,18 @@ test.describe("picker browsing, desktop project", () => {
     await page.screenshot({ path: `${shots}/dialog-olive-ar.png` });
     // In Arabic the page flips: ArrowLeft goes to the next template, ArrowRight to the previous one.
     await page.keyboard.press("ArrowLeft");
-    await expect(counterOf(page)).toHaveText("4 من 16");
+    await expect(counterOf(page)).toHaveText(`4 من ${TEMPLATE_COUNT}`);
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
-    await expect(counterOf(page)).toHaveText("2 من 16");
+    await expect(counterOf(page)).toHaveText(`2 من ${TEMPLATE_COUNT}`);
     expect(await page.evaluate(() => document.querySelector("dialog[open]")!.scrollWidth - document.querySelector("dialog[open]")!.clientWidth), "dialog horizontal overflow (px)").toBeLessThanOrEqual(0);
     await closeDialog(page);
     expectNoFindings(findings);
   });
 
-  test("one dialog browses all 16 in order with Next and Previous: N of 16, one iframe, stops at both ends, template colours on screen", async ({ page }) => {
+  test("one dialog browses all 37 in order with Next and Previous: N of 37, one iframe, stops at both ends, template colours on screen", async ({ page }) => {
     const findings = observe(page);
-    const shots = evidenceDir("browse-all-16");
+    const shots = evidenceDir("browse-all-37");
     await page.setViewportSize({ width: 390, height: 844 });
     await openEditor(page);
     const baselineFrames = await iframeCount(page);
@@ -88,7 +90,7 @@ test.describe("picker browsing, desktop project", () => {
     const table: Array<Record<string, unknown>> = [];
     for (let index = 0; index < BRIEF_ORDER.length; index += 1) {
       const id = BRIEF_ORDER[index]!;
-      await expect(counterOf(page), `counter on ${id}`).toHaveText(`${index + 1} of 16`);
+      await expect(counterOf(page), `counter on ${id}`).toHaveText(`${index + 1} of ${TEMPLATE_COUNT}`);
       await waitPreviewLoaded(page);
       const facts = await previewFacts(page);
       expect(facts.src, `preview route for ${id}`).toBe(`/owner/businesses/${BIZ}/site-templates/${id}/preview?lang=en`);
@@ -105,16 +107,16 @@ test.describe("picker browsing, desktop project", () => {
       if (index === 0) await expect(previousButton(page), "Previous is disabled on the first").toBeDisabled();
       if (index < BRIEF_ORDER.length - 1) await nextButton(page).click();
     }
-    saveJson("browse-all-16", "primary-catalog-vs-screen", table);
+    saveJson("browse-all-37", "primary-catalog-vs-screen", table);
     await expect(nextButton(page), "Next is disabled on the last").toBeDisabled();
     await page.keyboard.press("ArrowRight");
-    await expect(counterOf(page), "ArrowRight on the last does not wrap").toHaveText("16 of 16");
+    await expect(counterOf(page), "ArrowRight on the last does not wrap").toHaveText(`${TEMPLATE_COUNT} of ${TEMPLATE_COUNT}`);
     for (let index = BRIEF_ORDER.length - 2; index >= 0; index -= 1) {
       await previousButton(page).click();
-      await expect(counterOf(page), `going back to ${BRIEF_ORDER[index]}`).toHaveText(`${index + 1} of 16`);
+      await expect(counterOf(page), `going back to ${BRIEF_ORDER[index]}`).toHaveText(`${index + 1} of ${TEMPLATE_COUNT}`);
     }
     await page.keyboard.press("ArrowLeft");
-    await expect(counterOf(page), "ArrowLeft on the first does not wrap").toHaveText("1 of 16");
+    await expect(counterOf(page), "ArrowLeft on the first does not wrap").toHaveText(`1 of ${TEMPLATE_COUNT}`);
     await closeDialog(page);
     expect(await iframeCount(page), "iframes after closing").toBe(baselineFrames);
     expectNoFindings(findings);
@@ -136,7 +138,7 @@ test.describe("picker browsing, desktop project", () => {
     await page.screenshot({ path: `${shots}/focus-ring-espresso.png` });
     await page.keyboard.press("Enter");
     await expect(dialogOf(page)).toHaveCount(1);
-    await expect(counterOf(page)).toHaveText("2 of 16");
+    await expect(counterOf(page)).toHaveText(`2 of ${TEMPLATE_COUNT}`);
     await page.keyboard.press("Escape");
     await expect(dialogOf(page)).toHaveCount(0);
     expect(await focusedTemplate(), "focus returns to the swatch that opened the dialog (Enter)").toBe("espresso");
@@ -152,11 +154,11 @@ test.describe("picker browsing, desktop project", () => {
     expect(await focusedTemplate()).toBe("ember");
     await page.keyboard.press("Space");
     await expect(dialogOf(page)).toHaveCount(1);
-    await expect(counterOf(page)).toHaveText("6 of 16");
+    await expect(counterOf(page)).toHaveText(`${EMBER_AT} of ${TEMPLATE_COUNT}`);
     await page.keyboard.press("ArrowRight");
-    await expect(counterOf(page), "ArrowRight steps to the next template").toHaveText("7 of 16");
+    await expect(counterOf(page), "ArrowRight steps to the next template").toHaveText(`${EMBER_AT + 1} of ${TEMPLATE_COUNT}`);
     await page.keyboard.press("ArrowLeft");
-    await expect(counterOf(page)).toHaveText("6 of 16");
+    await expect(counterOf(page)).toHaveText(`${EMBER_AT} of ${TEMPLATE_COUNT}`);
     await page.screenshot({ path: `${shots}/dialog-ember.png` });
     await page.keyboard.press("Escape");
     await expect(dialogOf(page)).toHaveCount(0);
@@ -216,10 +218,10 @@ test.describe("picker browsing, desktop project", () => {
     }
     const cycleMs = Date.now() - started;
     await openTemplate(page, "classic");
-    for (let step = 0; step < 15; step += 1) await nextButton(page).click({ noWaitAfter: true });
-    await expect(counterOf(page)).toHaveText("16 of 16");
-    for (let step = 0; step < 15; step += 1) await previousButton(page).click({ noWaitAfter: true });
-    await expect(counterOf(page)).toHaveText("1 of 16");
+    for (let step = 0; step < TEMPLATE_COUNT - 1; step += 1) await nextButton(page).click({ noWaitAfter: true });
+    await expect(counterOf(page)).toHaveText(`${TEMPLATE_COUNT} of ${TEMPLATE_COUNT}`);
+    for (let step = 0; step < TEMPLATE_COUNT - 1; step += 1) await previousButton(page).click({ noWaitAfter: true });
+    await expect(counterOf(page)).toHaveText(`1 of ${TEMPLATE_COUNT}`);
     await waitPreviewLoaded(page);
     expect((await frameBox(page)).iframesInDocument, "iframes in the document after the click storm").toBe(baseline + 1);
     await closeDialog(page);
@@ -393,20 +395,20 @@ test.describe("picker browsing, touch", () => {
     await openTemplate(page, "espresso");
     await waitPreviewLoaded(page);
     await swipe(300, 80);
-    await expect(counterOf(page), "swipe left in English goes to the next template").toHaveText("3 of 16");
+    await expect(counterOf(page), "swipe left in English goes to the next template").toHaveText(`3 of ${TEMPLATE_COUNT}`);
     await page.screenshot({ path: `${shots}/after-swipe-left-en.png` });
     await swipe(80, 300);
-    await expect(counterOf(page), "swipe right in English goes back").toHaveText("2 of 16");
+    await expect(counterOf(page), "swipe right in English goes back").toHaveText(`2 of ${TEMPLATE_COUNT}`);
     await swipe(200, 180);
-    await expect(counterOf(page), "a 20 px drag is not a swipe").toHaveText("2 of 16");
+    await expect(counterOf(page), "a 20 px drag is not a swipe").toHaveText(`2 of ${TEMPLATE_COUNT}`);
     await closeDialog(page);
     await setOwnerLanguage(page, "ar");
     await openTemplate(page, "espresso");
     await swipe(300, 80);
-    await expect(counterOf(page), "swipe left in Arabic goes to the previous template").toHaveText("1 من 16");
+    await expect(counterOf(page), "swipe left in Arabic goes to the previous template").toHaveText(`1 من ${TEMPLATE_COUNT}`);
     await page.screenshot({ path: `${shots}/after-swipe-left-ar.png` });
     await swipe(80, 300);
-    await expect(counterOf(page), "swipe right in Arabic goes to the next template").toHaveText("2 من 16");
+    await expect(counterOf(page), "swipe right in Arabic goes to the next template").toHaveText(`2 من ${TEMPLATE_COUNT}`);
     await closeDialog(page);
     expect(await iframeCount(page), "no preview iframe left").toBe(baselineFrames);
     expectNoFindings(findings);

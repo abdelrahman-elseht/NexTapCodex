@@ -254,3 +254,34 @@ Symptom: publishing a fresh profile showed an empty list of sections to complete
 - **Status:** Intended behavior (verified 2026-12-20).
 - **Behavior:** A sold-out item comes back at 04:00 on the next business day in the branch timezone. `domain/catalog-sold-out.ts` stores `until_utc` at the next 04:00 (`BUSINESS_DAY_START_HOUR` = 4, through `soldOutResetAt`), and the guest page compares it with `soldOutUntilUtc`. The reply is correct.
 - **Regression guard:** None. This record stops the 4 AM reset being reported as an error.
+
+## Voice notes in AI onboarding are off (the decision model accepts no audio)
+
+- **Status:** Open; off by design until an audio-capable model is adopted (verified 2026-12-20).
+- **Symptom:** Every voice note in the AI onboarding bot gets the "ask in text" reply (`voiceOff`) at once, with no download and no model call.
+- **Verified cause:** The current decision model (d1) accepts text and image input only. A live call with audio returned HTTP 400 ("accepts text and image_url"). `VOICE_NOTES_ENABLED` in `bot/voice.ts` has been false since 2026-12-20.
+- **Next step:** Revisit when an audio-capable model is adopted. Then run a live check of the kept logic (section 5.3 of [the AI onboarding workflows](../implementation/ai-onboarding-and-telegram-bot-workflows.md)) before setting `VOICE_NOTES_ENABLED` to true.
+- **Regression guard:** None while off.
+
+## Logo-based custom palette for the guest page is postponed
+
+- **Status:** Postponed (owner decision 2026-12-20). Superseded for now by template suggestion in the brand step.
+- **Decision:** No palette is made from the logo. The brand step instead ranks the guest templates by colour distance from the logo's dominant colours. Source: [the brand step decisions](../implementation/ai-onboarding-and-telegram-bot-workflows.md) (`suggestBrand`).
+- **Regression guard:** None (nothing built).
+
+## Catalog cap of 100 products is below real menus of about 200 items (product decision pending)
+
+- **Status:** Open; product decision pending. The cap is unchanged (verified 2026-12-20).
+- **Symptom:** A menu of about 200 items cannot be saved in full. The staff trial (`onboarding/trial-catalog.ts`) saves the first 100 named rows in reading order and lists the rest as "over the catalog limit, not saved". The owner editor refuses a 101st product with `catalog_product_limit`. The menu reader and suggestions accept up to 300 items.
+- **Verified cause:** The cap is global, not per plan tier. `assertCatalogProductCount` in `workers/phase1-foundation/src/domain/catalog-validation.ts` refuses a count above 100 with `catalog_product_limit`. It is also enforced at `routes/owner-catalog.ts` and `routes/domain.ts`. [docs/DATA_MODEL.md](../DATA_MODEL.md) says the limit is service-enforced because D1 has no cross-row count constraint. No rationale for the number 100 is documented.
+- **Next step:** Product decision on the limit. Do not change the cap without it.
+- **Regression guard:** `tests/integration/phase2-contracts/owner/owner-catalog.test.ts` (101st product refused, 100 kept), `tests/integration/phase1-entitlements.test.ts`, `tests/integration/phase1-staff-ai-check.test.ts` (first 100 saved, rest reported).
+
+## Guest template fonts may be Modified Versions of fonts with Reserved Font Names (renaming pending)
+
+- **Status:** Open; pending a licence decision (recorded 2026-12-20).
+- **Symptom:** Several of the 37 guest page template fonts declare Reserved Font Names (RFN) in their licence notice, for example Abril, Bowlby, Lobster, Playfair, Righteous and Titan One. We ship subset cuts of them in `workers/phase1-foundation/public/profile-assets/fonts/templates/` under the original family names (`Poppins` and `NexTapHeadAr` in the page's CSS stand in for them, but the files and the notices in `FONT-NOTICES.txt` carry the original names).
+- **Verified cause:** The SIL Open Font License treats subsetting as making a Modified Version, and a Modified Version may not use a Reserved Font Name. The data source is the j10 mockup (`docs/mockups/guest-templates`), which kept the original names.
+- **Next step:** Either rename the affected families inside the font files (name table) and in `FONT-NOTICES.txt`, or confirm each font's RFN status against its upstream licence text and keep only the ones that declare none. Do this before the 37-template set is announced.
+- **Related, existing:** `workers/phase1-foundation/public/profile-assets/profile-sw-routing.js` treats only the flat `/profile-assets/fonts/` files as immutable, not `/profile-assets/fonts/templates/`, so the service worker does not keep the template fonts as immutable files. Unchanged by this work.
+- **Regression guard:** `tests/unit/site-template-fonts.test.ts` checks that each template page names only its own font files, each with a content hash and an immutable cache rule in `_headers`; it does not check licences.

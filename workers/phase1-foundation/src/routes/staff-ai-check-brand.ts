@@ -17,6 +17,7 @@ import { siteTemplates } from "../domain/site-templates";
 import { suggestBrand, type BrandSuggestions } from "../onboarding/brand";
 import { brandFinishSchema, finishBrand, type BrandFinish } from "../onboarding/brand-finish";
 import { brandPalettes } from "../onboarding/brand-input";
+import { cleanLogoColours } from "../onboarding/template-rank";
 import { escapeHtml as esc } from "../profile-ui/profile-view-model";
 
 const MAX_PHOTO_BYTES = 1_500_000;
@@ -35,6 +36,8 @@ export function brandForm(): string {
 <p><textarea name="text" rows="3" dir="auto" placeholder="نص تاني" style="${field}"></textarea></p>
 <p><textarea name="text" rows="3" dir="auto" placeholder="نص تالت" style="${field}"></textarea></p>
 <p><label>لينكات السوشيال (لينك في كل سطر، مش بتتفتح)<textarea name="links" rows="3" dir="ltr" style="${field}"></textarea></label></p>
+<p><label>ألوان اللوجو (hex مفصولة بمسافة أو فاصلة، الأغلب أولًا، مثال: #1f3d2b #c9a24a؛ اختياري: بتختار الـ template بالألوان)<input name="logoColors" dir="ltr" placeholder="#1f3d2b #c9a24a" style="${field}"></label></p>
+<p><label>صورة اللوجو (اختياري، JPEG أو PNG؛ لو مكتبتيش ألوان فوق، d1 بيقرا ألوانها من الصورة)<input type="file" name="logo" accept="image/jpeg,image/png" style="${field}"></label></p>
 <p><label>صور (لحد 6: سكرينشوت سوشيال أو صور المكان، مش المنيو)<input type="file" name="photos" accept="image/*" multiple style="${field}"></label></p>
 <p><button type="submit" style="font-size:16px;padding:10px 20px">جرّب البراند</button></p></form>
 <div id="brandout" style="margin-top:12px"></div>`;
@@ -62,8 +65,11 @@ document.getElementById("brand").addEventListener("submit", async (event) => {
   form.set("kind", "brand");
   const photos = form.getAll("photos").filter((file) => file && file.size).slice(0, 6);
   form.delete("photos");
-  box.textContent = photos.length ? "بيصغّر الصور..." : "بيجرّب...";
+  const logo = form.get("logo");
+  form.delete("logo");
+  box.textContent = photos.length || (logo && logo.size) ? "بيصغّر الصور..." : "بيجرّب...";
   try {
+    if (logo && logo.size) form.append("logo", (await shrink(logo)).blob, "logo.jpg");
     for (const [index, photo] of photos.entries()) form.append("photos", (await shrink(photo)).blob, "photo" + index + ".jpg");
   } catch { box.textContent = "مقدرتش أفتح صورة، جربي JPEG أو PNG."; return; }
   box.textContent = "بيجرّب... (ممكن ياخد نص دقيقة)";
@@ -105,7 +111,7 @@ type Failure = { error: string; status: 400 | 502 };
 export type BrandCheck = { brand: BrandSuggestions; usage: UsageEntry[]; totalCostUsd: number | null; html: string };
 export type FinishCheck = { result: BrandFinish; validators: Record<string, string>; usage: UsageEntry[]; totalCostUsd: number | null; html: string };
 
-const costOf = (usage: readonly UsageEntry[]) => {
+export const costOf = (usage: readonly UsageEntry[]) => {
   const known = usage.filter((entry) => entry.costUsd !== null);
   return known.length ? Number(known.reduce((sum, entry) => sum + entry.costUsd!, 0).toFixed(6)) : null;
 };
@@ -122,12 +128,16 @@ export async function runBrandCheck(env: Env, form: Record<string, unknown>): Pr
   const presetId = parseBusinessTypePresetId(form.preset) ?? "restaurant";
   const pageLanguage = form.pageLanguage === "en" ? "en" : "ar";
   const businessName = String(form.businessName ?? "").trim().slice(0, 120) || "Test café";
+  const logoColors = cleanLogoColours(String(form.logoColors ?? "").split(/[\s,;]+/));
+  const logoFile = asList(form.logo).find((value): value is File => value instanceof File && value.size > 0);
+  if (logoFile && (logoFile.size > MAX_PHOTO_BYTES || !AI_IMAGE_TYPES.includes((logoFile.type || "image/jpeg").toLowerCase()))) return { error: logoFile.size > MAX_PHOTO_BYTES ? "photo_too_large" : "unsupported_image_type", status: 400 };
+  const logo = logoFile && !logoColors.length ? { mimeType: (logoFile.type || "image/jpeg").toLowerCase(), bytes: await logoFile.arrayBuffer() } : null;
   const usage: UsageEntry[] = [];
   const meter = { record: (entry: UsageEntry) => { usage.push(entry); } };
   const palettes = await brandPalettes(env.DB);
   let brand: BrandSuggestions;
   try {
-    brand = await suggestBrand({ decision: openRouterDecisionModel(env, meter), vision: openRouterTextModel(env, meter) }, { businessName, pageLanguage, batch: false, links, texts, palettes,
+    brand = await suggestBrand({ decision: openRouterDecisionModel(env, meter), vision: openRouterTextModel(env, meter) }, { businessName, pageLanguage, batch: false, links, texts, palettes, logoColors, ...(logo ? { logo } : {}),
       preset: getBusinessTypePreset(presetId), cartEntitled: getEntitlements("T3").cart,
       images: await Promise.all(files.map(async (file) => ({ mimeType: (file.type || "image/jpeg").toLowerCase(), bytes: await file.arrayBuffer() }))) });
   } catch (error) {
@@ -167,13 +177,13 @@ export async function runBrandFinish(env: Env, form: Record<string, unknown>): P
   return { result, validators, usage, totalCostUsd, html: renderFinish(result, validators, usage, totalCostUsd, palettes) };
 }
 
-const block = (title: string, body: string) => `<section style="border:1px solid #ddd;border-radius:10px;padding:10px 12px;margin:10px 0"><h3 style="margin:0 0 6px;font-size:16px">${esc(title)}</h3>${body}</section>`;
-const line = (text: string) => `<div dir="auto" style="margin:4px 0;overflow-wrap:anywhere">${esc(text)}</div>`;
-const tag = (text: string, color = "#eee") => `<span dir="auto" style="display:inline-block;background:${color};border-radius:6px;padding:2px 8px;margin:2px;font-size:14px">${esc(text)}</span>`;
+export const block = (title: string, body: string) => `<section style="border:1px solid #ddd;border-radius:10px;padding:10px 12px;margin:10px 0"><h3 style="margin:0 0 6px;font-size:16px">${esc(title)}</h3>${body}</section>`;
+export const line = (text: string) => `<div dir="auto" style="margin:4px 0;overflow-wrap:anywhere">${esc(text)}</div>`;
+export const tag = (text: string, color = "#eee") => `<span dir="auto" style="display:inline-block;background:${color};border-radius:6px;padding:2px 8px;margin:2px;font-size:14px">${esc(text)}</span>`;
 const lang = (code: string) => `<small style="color:#666">${esc(code)}</small>`;
-const input = "box-sizing:border-box;width:100%;font-size:16px;padding:8px;margin-top:4px";
+export const input = "box-sizing:border-box;width:100%;font-size:16px;padding:8px;margin-top:4px";
 /** One tappable choice: a card with a radio or checkbox; the label is the whole card so a tap anywhere picks it. */
-const choice = (type: "radio" | "checkbox", name: string, value: string, body: string, checked = false) =>
+export const choice = (type: "radio" | "checkbox", name: string, value: string, body: string, checked = false) =>
   `<label style="display:block;border:1px solid #ccc;border-radius:10px;padding:10px;margin:8px 0"><input type="${type}" name="${name}" value="${esc(value)}"${checked ? " checked" : ""} style="width:20px;height:20px;vertical-align:middle;margin-inline-end:8px">${body}</label>`;
 const aboutBlock = (about: { heading?: string; body?: string }) => `${about.heading ? `<b dir="auto">${esc(about.heading)}</b>` : ""}${about.body ? line(about.body) : ""}`;
 const labelLines = (labels: Record<string, unknown> | undefined) => Object.entries(labels ?? {}).filter(([id]) => id !== "i18n").map(([id, text]) => line(`${id}: ${String(text)}`)).join("");
@@ -195,6 +205,9 @@ export function renderBrand(brand: BrandSuggestions, usage: readonly UsageEntry[
     const services = brand.serviceOptions.map((service) => choice("checkbox", "service", service.id, `<b dir="auto">${esc(`${service.ar} / ${service.en}`)}</b> `
       + (service.source === "suggested" ? tag("مقترح، مش من اللي بعتّيه (suggested, not from your inputs)", "#ffd") : tag("من اللي بعتّيه", "#bfb")), service.source === "detected"));
     const pickers = (name: string, ids: string[], nameOf: (id: string) => string) => ids.length ? `<select name="${name}" style="${input}"><option value="">—</option>${ids.map((id) => `<option value="${esc(id)}">${esc(nameOf(id))}</option>`).join("")}</select>` : line("—");
+    // the template picker: the three options (the closest colour match marked), then "choose another" with the full list
+    const templatePicker = `<select name="template" style="${input}"><option value="">—</option>${brand.templateIds.map((id) => `<option value="${esc(id)}">${esc(templateName(id))}${id === brand.templateChoice.closest ? " ★ الأقرب بالألوان" : ""}</option>`).join("")}`
+      + `<optgroup label="اختاري تاني (choose another)">${siteTemplates.filter((template) => !brand.templateIds.includes(template.id)).map((template) => `<option value="${esc(template.id)}">${esc(template.nameEn)}</option>`).join("")}</optgroup></select>`;
     out.push(`<form id="brandpick">`
       + block("About: اختاري واحد", (about.join("") || line("الكاتب مرجعش نص مناسب")) + choice("radio", "about", "custom", `<b>اكتبي بنفسك</b><input name="aboutHeading" maxlength="40" dir="auto" placeholder="العنوان" style="${input}">`
         + `<textarea name="aboutBody" rows="3" maxlength="500" dir="auto" placeholder="الوصف" style="${input}"></textarea><label style="display:block;margin-top:6px"><input type="checkbox" name="polish"> حسّن صياغته (بعد الفحص)</label>`))
@@ -202,7 +215,7 @@ export function renderBrand(brand: BrandSuggestions, usage: readonly UsageEntry[
         + `<select name="ctaTo" style="${input}"><option value="">بدون وجهة</option><option value="whatsapp">whatsapp</option><option value="call">call</option><option value="sms">sms</option></select>`))
       + block("الخدمات (كروت بدون صورة، محتاجة صورة)", services.join("") + `<div style="border:1px dashed #ccc;border-radius:10px;padding:10px;margin:8px 0"><b>خدمة من عندك</b><input name="svcTitle" maxlength="32" dir="auto" placeholder="العنوان" style="${input}">`
         + `<textarea name="svcText" rows="2" maxlength="125" dir="auto" placeholder="الوصف" style="${input}"></textarea><input name="svcLabel" maxlength="18" dir="auto" placeholder="كلمة الزرار (اختياري)" style="${input}"></div>`)
-      + block("Template وPalette (اختياري)", pickers("template", brand.templateIds, templateName) + pickers("palette", brand.paletteIds, paletteName))
+      + block("Template وPalette (اختياري)", templatePicker + line(`template: ${brand.templateChoice.source === "colour" ? `بالألوان، المرشحين: ${brand.templateChoice.candidates.map(templateName).join(" / ")}` : "من غير ألوان لوجو (look)"}`) + pickers("palette", brand.paletteIds, paletteName))
       + `<button type="submit" style="font-size:16px;padding:10px 20px">كمّل (finish)</button></form><div id="brandfinal" style="margin-top:12px"></div>`);
     out.push(block("أنواع الطلب والواي فاي", `${brand.orderModes.modes.map((mode) => tag(mode, "#cdf")).join("") || tag("مفيش")}${brand.orderModes.note ? line(`note: ${brand.orderModes.note}`) : ""}`
       + line(`Wi-Fi quick action: ${brand.wifiQuickAction ? "أيوه" : "لا"}`)));
@@ -212,7 +225,7 @@ export function renderBrand(brand: BrandSuggestions, usage: readonly UsageEntry[
   return out.join("");
 }
 
-function costBlock(usage: readonly UsageEntry[], totalCostUsd: number | null): string {
+export function costBlock(usage: readonly UsageEntry[], totalCostUsd: number | null): string {
   return block(`التكلفة: ${totalCostUsd === null ? "—" : `$${totalCostUsd}`} (${usage.length} طلبات)`, `<table dir="ltr" style="font-size:13px;border-collapse:collapse;width:100%">`
     + usage.map((entry) => `<tr><td>${esc(entry.model)}</td><td>${entry.ms} ms</td><td>${entry.promptTokens}/${entry.completionTokens}</td><td>${entry.costUsd === null ? "—" : `$${entry.costUsd}`}</td>`
       + `<td>${entry.error ? esc(entry.error) : ""}</td></tr>`).join("") + `</table>`);

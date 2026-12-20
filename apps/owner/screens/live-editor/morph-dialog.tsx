@@ -10,7 +10,7 @@ import "./morph-dialog.css";
 type Props = {
   open: boolean;
   origin: PreviewRect | null;
-  title: string;
+  title: ReactNode;
   locale: Locale;
   onRequestClose: () => void;
   onClosed: () => void;

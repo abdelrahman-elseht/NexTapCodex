@@ -56,7 +56,7 @@ export type GateResult = { decided: true; optionId: string } | { decided: false;
  *  page. Every action question (intent, item, price and any other value that edits the menu) keeps the default. The
  *  menu-section question is the first user (0.5 / 0.2, `SECTION_GATE` in questions.ts): live d1 got the section right
  *  first in 13 of 15 item messages but decided it at 0.85 in only a quarter, and a wrong section only makes the item step
- *  (still 0.85 / 0.2) answer none, which falls back to the nearest-items question. The candidates threshold (0.2) is not per question. */
+ *  (still 0.85 / 0.2) answer none, which falls back to the nearest-items question. The photo questions "can the menu page be read" and "what does the photo show" (onboarding/menu.ts) are the others (0.5 / 0.2): a wrong answer only changes a status or marks a page's rows unsure. The candidates threshold (0.2) is not per question. */
 export function gate(question: ClosedQuestion, answer: ClosedAnswer | undefined): GateResult {
   const minConfidence = question.gate?.minConfidence ?? GATE_MIN_CONFIDENCE;
   const minMargin = question.gate?.minMargin ?? GATE_MIN_MARGIN;

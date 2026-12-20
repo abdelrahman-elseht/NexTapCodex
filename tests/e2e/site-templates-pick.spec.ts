@@ -5,7 +5,7 @@
 // tests/e2e/site-templates-pick.spec.ts --project=desktop-chromium --workers=1. Tests run in order and depend on each other.
 import { expect, test, type BrowserContext, type Page, type Request } from "@playwright/test";
 import {
-  BIZ, SLUG, WORKER, ownerId, cardSwatch, cardTab, closeDialog, counterOf, dialogOf, evidenceDir, expectFreshBusiness, expectNoFindings,
+  BIZ, BRIEF_ORDER, SLUG, TEMPLATE_COUNT, WORKER, ownerId, cardSwatch, cardTab, closeDialog, counterOf, dialogOf, evidenceDir, expectFreshBusiness, expectNoFindings,
   expectedPrimary, guestFacts, nextButton, observe, openEditor, openTemplate, ownerPalettes, previewFacts, saveJson, templateById, useButton, waitPreviewLoaded,
   type Finding,
 } from "./site-templates-helpers";
@@ -49,7 +49,7 @@ test("1 owner picks espresso: failed save keeps the pick, a triple tap sends one
   page.on("response", (response) => { const entry = puts.find((item) => item.request === response.request()); if (entry) entry.status = response.status(); });
 
   await openTemplate(page, "espresso");
-  await expect(counterOf(page)).toHaveText("2 of 16");
+  await expect(counterOf(page)).toHaveText(`2 of ${TEMPLATE_COUNT}`);
   await waitPreviewLoaded(page);
   expect((await previewFacts(page)).primary, "espresso colours show in the preview").toBe(expectedPrimary("espresso").shown);
   await page.screenshot({ path: `${shots}/01-espresso-preview.png` });
@@ -67,7 +67,7 @@ test("1 owner picks espresso: failed save keeps the pick, a triple tap sends one
   expect(errorText.length, "the error text is not empty").toBeGreaterThan(0);
   expect(errorText, "the error text is not a raw 'undefined' or '[object Object]'").not.toMatch(/undefined|\[object/);
   await expect(useButton(page), "the Use button works again so the owner can retry").toBeEnabled();
-  await expect(counterOf(page), "the dialog still shows espresso").toHaveText("2 of 16");
+  await expect(counterOf(page), "the dialog still shows espresso").toHaveText(`2 of ${TEMPLATE_COUNT}`);
   const afterFailure = await ownerPalettes(page);
   expect(afterFailure.canChooseTemplate, "nothing was saved by the failed attempt").toBe(true);
   expect(afterFailure.brand.ownerTemplateChosenAt).toBeNull();
@@ -98,7 +98,7 @@ test("1 owner picks espresso: failed save keeps the pick, a triple tap sends one
   await expect(useButton(page), "browsing after the pick is view-only: no Use button").toHaveCount(0);
   await expect(dialogOf(page).getByRole("status").filter({ hasText: CONTACT_NOTE })).toBeVisible();
   await nextButton(page).click();
-  await expect(counterOf(page), "arrows still browse after the pick").toHaveText("7 of 16");
+  await expect(counterOf(page), "arrows still browse after the pick").toHaveText(`${BRIEF_ORDER.indexOf("ember") + 2} of ${TEMPLATE_COUNT}`);
   await page.screenshot({ path: `${shots}/05-view-only-browsing.png` });
   await closeDialog(page);
   const stored = await ownerPalettes(page);

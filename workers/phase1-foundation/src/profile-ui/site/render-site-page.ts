@@ -143,11 +143,11 @@ interface ShellOptions {
   head?: string[];
   /** The café's colours (site-palette.ts); the template's own when absent. */
   palette?: SitePalette;
-  templateVars?: string;
-  templateStyle?: string;
+  templateVars?: string; templateStyle?: string;
+  templateFonts?: string; // a template's font faces, in the head after the page's stylesheets (site-template.ts)
 }
 
-function documentShell({ title, shareMeta = [], bodyClass, body, siteData, fontLinks, revealPreloads = [], firstScreenPreload = [], scripts, language = "en", editor = false, htmlAttrs = "", deferScripts = false, fontSheetInBody = false, head = headScripts, palette = sitePalette(null), templateVars = "", templateStyle = "" }: ShellOptions): string {
+function documentShell({ title, shareMeta = [], bodyClass, body, siteData, fontLinks, revealPreloads = [], firstScreenPreload = [], scripts, language = "en", editor = false, htmlAttrs = "", deferScripts = false, fontSheetInBody = false, head = headScripts, palette = sitePalette(null), templateVars = "", templateStyle = "", templateFonts = "" }: ShellOptions): string {
   const rtl = language === "ar";
   // The page scripts sit at the end of the body, after the embedded site data (about 100 KB in), so the browser met them only
   // when the whole page had arrived; a preload in the head starts them with the first bytes (they still run in order, after parsing).
@@ -173,6 +173,7 @@ function documentShell({ title, shareMeta = [], bodyClass, body, siteData, fontL
     ...firstViewPreloads,
     ...revealPreloads,
     ...(rtl ? [`<link rel="stylesheet" href="${arabicStylesheet}">`] : []),
+    ...(templateFonts ? [templateFonts] : []), // after the stylesheets: a later face of a family wins
     ...(editor ? ['<link rel="stylesheet" href="/profile-assets/editor/editor-bridge.css">'] : []),
     ...(editor ? ['<script src="/profile-assets/editor/editor-bridge.js" defer></script>'] : []),
     ...head.map(deferScripts ? deferScriptTag : scriptTag),
@@ -244,7 +245,7 @@ export function renderSitePage(input: BusinessProfileViewModel, options: { edito
     .replace('<button class="tab" type="button" data-index="2"', '<button class="tab" type="button" hidden data-index="2"');
   // A one-page business (no catalog, so no cart either) has nothing to switch to, so the bottom navigation goes (owner, Dec 17).
   if (!catalogEnabled) overlays = overlays.replace('<nav class="tabbar"', '<nav hidden class="tabbar"');
-  const template = siteTemplateMarkup(options.siteTemplateId);
+  const template = siteTemplateMarkup(options.siteTemplateId, language);
   const palette = template.id !== "classic"
     ? sitePalette({ primary: template.colors.main, secondary: template.colors.accent })
     : sitePalette(model.presentation?.palette);
@@ -266,23 +267,22 @@ export function renderSitePage(input: BusinessProfileViewModel, options: { edito
     title: `${escapeHtml(model.businessName)} – ${profileTitle}`,
     ...(editor ? {} : { shareMeta: siteShareMetaTags(model, options.pageUrl) }),
     bodyClass: "",
-    body: renderSiteProfileBody(pageModel, { preloader: !editor, marks }) + overlays
+    body: renderSiteProfileBody(pageModel, { preloader: !editor, marks, introStyle: template.introStyle }) + overlays
       + tapBeaconScript(pageModel.analyticsPageId, pageModel.analyticsEnabled, editor),
     // A published page carries its menu version, the token of its `/v` file (site-version.ts); previews and demos do not.
     siteData: options.version && !editor ? { ...siteData, v: siteDataVersion(JSON.stringify(siteData)) } : siteData,
-    fontLinks: language === "ar" ? [...arabicFontLinks, ...template.preloads] : editor ? selfHostedFontLinks : selfHostedFontPreloads.map((link) => template.replacePoppinsPreload ? link.replace(`${siteAssetBase}/fonts/poppins-basic-600.woff2`, `/profile-assets/fonts/templates/${template.replacePoppinsPreload}`) : link),
+    fontLinks: template.id !== "classic" ? template.preloads : language === "ar" ? arabicFontLinks : editor ? selfHostedFontLinks : selfHostedFontPreloads,
     ...(editor ? {} : { firstScreenPreload: siteFirstScreenPreloads(pageModel) }),
     ...(editor || !catalogEnabled ? {} : { revealPreloads: siteRevealPreloads(siteData) }),
     scripts: editor ? editorScripts : bundle ? [FIRST_VIEW_BUNDLE] : customerFirstViewScripts,
     ...(bundle ? { head: [] } : {}),
     deferScripts: !editor,
-    fontSheetInBody: !editor && language !== "ar",
-    language,
-    editor,
+    fontSheetInBody: !editor && language !== "ar" && template.id === "classic",
+    language, editor,
     htmlAttrs: sampleCatalog ? ' data-edit-sample-catalog="true"' : "",
     palette,
     templateVars: template.vars,
-    templateStyle: template.style,
+    templateStyle: template.style, templateFonts: template.fontStyle,
   });
 }
 

@@ -6,6 +6,7 @@
 import type { Env } from "../env";
 import { ImageTooLargeError, ModelUnavailableError, type ClosedAnswer, type DecisionInput, type DecisionModel, type NewItemDraft, type TextModel } from "./models";
 import type { BrandCopy, BrandServiceText, RawMenuRow, ToneCopy, VisionTextModel } from "../onboarding/models";
+import { addOnsPrompt, descriptionsPrompt, MENU_LIMITS, MENU_ROWS_PROMPT, minor, named, parseAddOns, parseDescriptions, parseMenuRows, text } from "./openrouter-parse";
 import { D1_MAX_PATCHES, d1ImageTokens, d1Patches, imageSize, isD1ImageType } from "./image-size";
 
 export const DEFAULT_DECISION_MODEL = "liquid/d1.3-ultra";
@@ -150,13 +151,6 @@ function rawAnswer(answer: { type?: unknown; probabilities?: unknown; choice?: u
     top: probabilities.flatMap(([key, value]) => typeof value === "number" ? [{ option: id(key), p: Math.round(value * 1000) / 1000 }] : []).sort((a, b) => b.p - a.p).slice(0, 3) };
 }
 
-const text = (value: unknown, max: number) => typeof value === "string" && value.trim() ? value.replace(/\s+/g, " ").trim().slice(0, max) : undefined;
-/** A name in its own script: English needs Latin letters, Arabic needs Arabic letters, so ":" or "—" is no name. */
-const named = (value: unknown, language: "ar" | "en", max: number) => {
-  const name = text(value, max);
-  return name && (language === "ar" ? /\p{Script=Arabic}/u : /\p{Script=Latin}/u).test(name) ? name : undefined;
-};
-const minor = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value > 0 && value <= 1_000_000 ? Math.round(value * 100) : undefined;
 /** The brand writer's limits (live check 2026-12-20). GLM's reasoning is mandatory (`reasoning.enabled:false` is a 400) and counts inside max_tokens: with no
  * effort set it used 1,500 of 1,500 tokens on reasoning and returned no JSON; with effort "low" a one-tone call used about 300 tokens in a few seconds; three tones in one call need more room, hence 4,500. */
 const BRAND_LIMITS = { maxTokens: 4500, reasoningEffort: "low" } as const;
@@ -181,24 +175,13 @@ export function openRouterTextModel(env: OpenRouterEnv, meter?: UsageMeter): Tex
       return named(json?.name, to, 120) ?? null;
     },
     async extractMenuRows(image): Promise<RawMenuRow[]> {
-      const json = await ask('Reply {"rows":[{"section"?:string,"nameAr"?:string,"nameEn"?:string,"descriptionAr"?:string,"descriptionEn"?:string,"price"?:number,"sizes"?:[{"label":string,"price":number}]}]} with every item printed on this menu page, prices in EGP as printed.',
-        [{ type: "image_url", image_url: { url: `data:${image.mimeType};base64,${base64(image.bytes)}` } }]) as { rows?: unknown } | null;
-      if (!Array.isArray(json?.rows)) return [];
-      return json.rows.slice(0, 150).flatMap((entry): RawMenuRow[] => {
-        const row = entry as Record<string, unknown>;
-        const result: RawMenuRow = {};
-        for (const [key, max] of [["section", 80], ["nameAr", 120], ["nameEn", 120], ["descriptionAr", 400], ["descriptionEn", 400]] as const) {
-          const value = text(row[key], max);
-          if (value) result[key] = value;
-        }
-        const price = minor(row.price);
-        if (price) result.priceMinor = price;
-        if (Array.isArray(row.sizes)) {
-          const sizes = row.sizes.slice(0, 8).flatMap((size) => { const s = size as Record<string, unknown>; const label = text(s.label, 40); const p = minor(s.price); return label && p ? [{ label, priceMinor: p }] : []; });
-          if (sizes.length) result.sizes = sizes;
-        }
-        return result.nameAr || result.nameEn ? [result] : [];
-      });
+      return parseMenuRows(await ask(MENU_ROWS_PROMPT, [{ type: "image_url", image_url: { url: `data:${image.mimeType};base64,${base64(image.bytes)}` } }], MENU_LIMITS));
+    },
+    async suggestAddOns(categories, languages) {
+      return parseAddOns(await ask(addOnsPrompt(languages), [{ type: "text", text: JSON.stringify(categories.slice(0, 12).map((category) => ({ key: category.key, title: category.title, items: category.items.slice(0, 12) }))) }], BRAND_LIMITS), categories);
+    },
+    async suggestDescriptions(items, languages) {
+      return parseDescriptions(await ask(descriptionsPrompt(languages), [{ type: "text", text: JSON.stringify(items.slice(0, 40)) }], BRAND_LIMITS), items);
     },
     async writeBrandCopy(input): Promise<BrandCopy> {
       const wanted = input.languages.join(" and ");

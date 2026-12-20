@@ -30,9 +30,10 @@ export const CTA_WORDING: Record<CtaId, { label: LabelId; calm: Pair; lively: Pa
 };
 
 type Texts<T> = Partial<Record<PageLanguage, T>>;
-/** A service card without its photo (the page needs one: the owner adds it, see `needsPhoto`). Appended to the page's services. */
+/** A service card without its photo (the owner adds it, see `needsPhoto`). Appended to the page's services. `image` is the empty image the owner app writes for a card with no photo
+ * (src empty, alt the title): the page needs the object and draws nothing for it (site-profile-bands.ts hasImage), so the card publishes as it is. */
 export interface ServiceCardPatch {
-  id: string; title: string; description: string; actionLabel?: string; cta?: ProfileCta; i18n?: Texts<BrandServiceText>;
+  id: string; title: string; image: { src: ""; alt: string }; description: string; actionLabel?: string; cta?: ProfileCta; i18n?: Texts<BrandServiceText>;
 }
 /** Fields of the profile-view draft the owner may accept; each is shaped as the page stores it. */
 export interface ProfilePatch {
@@ -102,7 +103,7 @@ function serviceCards(copy: Pick<ToneCopy, "services"> | null, ids: readonly str
     const cta: ProfileCta | undefined = id === "booking" && contact ? { to: contact } : undefined;
     const otherKept: BrandServiceText = { ...otherText };
     if (otherKept.actionLabel && !labelOk(otherKept.actionLabel)) delete otherKept.actionLabel;
-    const card: ServiceCardPatch = { id: `svc-${id}`, title: own.title, description: own.description,
+    const card: ServiceCardPatch = { id: `svc-${id}`, title: own.title, image: { src: "", alt: own.title }, description: own.description,
       ...(own.actionLabel && labelOk(own.actionLabel) ? { actionLabel: own.actionLabel } : {}),
       ...(cta && passes(() => validateProfileCtas({ services: [{ cta }] })) ? { cta } : {}),
       ...(second && Object.keys(otherKept).length ? { i18n: { [second]: otherKept } } : {}) };

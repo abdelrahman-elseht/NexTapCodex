@@ -72,6 +72,10 @@ function validateStatusLabels(labels: Record<string, string>): void {
   }
 }
 
+/** The database refuses a product whose option groups are over 8192 bytes of JSON (catalog_products.options_json CHECK); AI suggestions are checked against it before they are offered. */
+export const CATALOG_OPTIONS_MAX_BYTES = 8192;
+export const catalogOptionsBytes = (options: unknown[]): number => new TextEncoder().encode(JSON.stringify(options)).byteLength;
+
 export function validateOptions(options: unknown[], language: "en" | "ar"): void {
   if (options.length > 100) throw new DomainError("invalid_catalog_options", 400);
   for (const option of options) {
