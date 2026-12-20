@@ -9,7 +9,6 @@ import { normalizeProfileModel } from "@/apps/owner/screens/live-editor/profile-
 import { validatePublishableProfile } from "@/workers/phase1-foundation/src/domain/profile-validation";
 import { copyFor } from "@/apps/owner/screens/onboarding/copy";
 import { contactMinimumMet, missingWithoutReds, publishMissing } from "@/apps/owner/screens/onboarding/fields";
-import { createFrameGate } from "@/apps/owner/screens/onboarding/frame-gate";
 import { DAY_CHIP_NAMES, everyDay, withWeek } from "@/apps/owner/screens/onboarding/hours-week";
 import { LANGUAGE_KEY, rememberWizardLanguage, wizardLanguage } from "@/apps/owner/screens/onboarding/language";
 import { publishSheet } from "@/apps/owner/screens/onboarding/sheets";
@@ -134,7 +133,7 @@ describe("page step: style cards and hours chips", () => {
     const t = copyFor("en");
     const html = render(<StyleCard id="espresso" t={t} target={target} nonce={1} picked={false} closest />);
     const chip = html.indexOf(t.styles.closest);
-    const name = html.indexOf("Espresso");
+    const name = html.indexOf(">Espresso<");
     expect(chip).toBeGreaterThan(-1);
     expect(chip).toBeLessThan(name);
     const nameTag = html.slice(html.lastIndexOf("<bdi", name), name);
@@ -149,24 +148,6 @@ describe("page step: style cards and hours chips", () => {
     const html = render(<StyleCard id="olive" t={t} target={target} nonce={0} ready={false} picked={false} />);
     expect(html).toContain(t.styles.loading);
     expect(html).not.toContain("site-thumb");
-  });
-
-  it("loads at most two thumbnails at a time and starts the next as one finishes", async () => {
-    const gate = createFrameGate(2);
-    const freed: Array<() => void> = [];
-    const started: number[] = [];
-    [1, 2, 3, 4].forEach((n) => void gate.acquire().then((release) => { started.push(n); freed.push(release); }));
-    await Promise.resolve();
-    expect(started).toEqual([1, 2]);
-    expect(gate.waiting()).toBe(2);
-    freed[0]!();
-    freed[0]!();
-    await Promise.resolve();
-    expect(started).toEqual([1, 2, 3]);
-    freed[1]!();
-    await Promise.resolve();
-    expect(started).toEqual([1, 2, 3, 4]);
-    expect(gate.active()).toBe(2);
   });
 
   it("names the day chips in short English and the existing Arabic day names", () => {

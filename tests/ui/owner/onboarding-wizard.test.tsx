@@ -227,7 +227,7 @@ describe("field statuses", () => {
       const html = render(<PageStep {...pageProps(locale)} />);
       expect(JSON.stringify(t.page.fields)).not.toMatch(/tagline|جملة تعريفية/i);
       expect(html).toContain('data-testid="hero-preview"');
-      // the hero's page loads in its turn (frame-gate.ts), so the first markup holds its box with the loading label, not yet its frame
+      // the hero's box shows the loading label until its page has loaded
       expect(html).toContain(t.styles.loading);
       expect(html).toContain('data-field="hours"');
       expect(html.match(/data-day=/g)).toHaveLength(7);
