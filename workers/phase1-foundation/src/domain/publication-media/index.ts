@@ -247,7 +247,7 @@ export function transformCatalogMedia(
       return asset ? { ...category, imageAssetId: asset.publicId, imageContentType: asset.content_type as "image/avif" | "image/webp" } : category;
     }),
     products: catalog.products.map((withChoices) => {
-      const product = { ...withChoices, options: transformChoicePhotos(withChoices.options, assets) };
+      const product = { ...withChoices, options: transformChoicePhotos(withChoices.options, assets), ...(withChoices.details?.photos ? { details: transformMorePhotos(withChoices.details, assets) } : {}) };
       if (!product.imageAssetId) return product;
       const asset = assets.get(product.imageAssetId);
       if (!asset) throw new DomainError("publication_catalog_media_missing", 409);
@@ -257,6 +257,18 @@ export function transformCatalogMedia(
         ...(window ? { imageWindowAssetId: window.publicId, imageWindowContentType: window.content_type as "image/avif" | "image/webp" } : {}) };
     }),
   };
+}
+
+/** An item's more photos (details.photos) get their public ids and types, the larger item-window file when there is one (the window shows them); one that is not published is left off. */
+function transformMorePhotos<T extends { photos?: Array<{ imageAssetId: string }> }>(details: T, assets: ReadonlyMap<string, PublicationMediaRow>): T {
+  const photos = (details.photos ?? []).flatMap((photo) => {
+    const card = assets.get(photo.imageAssetId);
+    const asset = (card?.companionAssetId ? assets.get(card.companionAssetId) : undefined) ?? card;
+    return asset ? [{ imageAssetId: asset.publicId, imageContentType: asset.content_type as "image/avif" | "image/webp" }] : [];
+  });
+  const rest = { ...details };
+  delete rest.photos;
+  return photos.length ? { ...rest, photos } : rest;
 }
 
 /** A choice's own photo gets its public id and type; a photo that is not published is left off the choice, never failing the page. */

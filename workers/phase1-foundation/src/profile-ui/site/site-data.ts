@@ -61,7 +61,7 @@ export interface SiteCatalogProduct {
   /**
    * Every photo of the item window, in order; the first is the item's own photo (the window shows it from imageWindowSrc
    * or the card's file). Absent means that one photo: it is shown alone, with no dots. More than one gives the swipe
-   * carousel and its dots. The owner side does not store extra photos yet.
+   * carousel and its dots. The owner's more photos of an item come from details.photos (catalog.ts ProductMorePhoto).
    */
   photos?: string[];
   categoryIds: string[];
@@ -159,7 +159,7 @@ export function siteCatalogData(catalog: PublishedCatalog | null | undefined, li
       products: source.products.map((product) => ({
         id: product.id, productCode: product.productCode, title: product.title,
         ...(product.description ? { description: product.description } : {}),
-        ...(product.details ? { details: product.details } : {}),
+        ...siteDetailsAndPhotos(product, mediaBasePath),
         options: optionGroups(product.options), position: product.position, imageAssetId: product.imageAssetId,
         ...(product.imageAssetId && product.imageWindowAssetId ? {
           imageWindowSrc: `${mediaBasePath}/${encodeURIComponent(product.imageWindowAssetId)}.${product.imageWindowContentType === "image/webp" ? "webp" : "avif"}`,
@@ -177,6 +177,18 @@ export function siteCatalogData(catalog: PublishedCatalog | null | undefined, li
     ...catalogPreviews(source.products),
     presentation: {},
   };
+}
+
+const photoSrc = (base: string, id: string, type: string | undefined) => `${base}/${encodeURIComponent(id)}.${type === "image/webp" ? "webp" : "avif"}`;
+/** The product's details without its more photos, and the item window's photo list when it has more photos: its own photo first (the window file, else the card), then the more photos. */
+function siteDetailsAndPhotos(product: PublishedCatalog["products"][number], mediaBasePath: string): { details?: SiteCatalogProduct["details"]; photos?: string[] } {
+  const details = product.details;
+  if (!details) return {};
+  const { photos: more, ...rest } = details;
+  const kept = Object.keys(rest).length ? { details: rest } : {};
+  if (!more?.length || !product.imageAssetId) return kept;
+  const own = product.imageWindowAssetId ? photoSrc(mediaBasePath, product.imageWindowAssetId, product.imageWindowContentType) : photoSrc(mediaBasePath, product.imageAssetId, product.imageContentType);
+  return { ...kept, photos: [own, ...more.map((photo) => photoSrc(mediaBasePath, photo.imageAssetId, photo.imageContentType))] };
 }
 
 /** SiteData.previews of the products' card photos, once per media id; nothing when no product photo has a preview. */

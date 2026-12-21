@@ -26,11 +26,17 @@ export interface CatalogProductInput {
 }
 
 export type CatalogLocalizedText = Partial<Record<"en" | "ar", string>>;
-export interface CatalogProductDetails { tags?: CatalogLocalizedText[]; facts?: { label: CatalogLocalizedText; value: CatalogLocalizedText }[]; includes?: CatalogLocalizedText[]; sizeChart?: SizeChart }
+/** An item's photos after its own one (owner request 2026-12-21: two photos that fit one item both go on it), shown in the item window's swipe carousel; at most MORE_PRODUCT_PHOTOS.
+ *  The type is set on published snapshots only (publication-media transformCatalogMedia). */
+export interface ProductMorePhoto { imageAssetId: string; imageContentType?: "image/avif" | "image/webp" }
+export const MORE_PRODUCT_PHOTOS = 2;
+export interface CatalogProductDetails { tags?: CatalogLocalizedText[]; facts?: { label: CatalogLocalizedText; value: CatalogLocalizedText }[]; includes?: CatalogLocalizedText[]; sizeChart?: SizeChart; photos?: ProductMorePhoto[] }
 export type CatalogOptionValue = string | CatalogLocalizedText | { label: string | CatalogLocalizedText; priceMinorDelta?: number; soldOut?: boolean; productId?: string; imageAssetId?: string; imageContentType?: "image/avif" | "image/webp" };
-/** Every photo a product uses: its own and its choices' (a choice's photo, such as Cheesy fries, shows in the item window when picked). */
-export function productImageIds(product: { imageAssetId?: string | null; options?: unknown[] }): string[] {
+/** Every photo a product uses: its own, its more photos (details.photos) and its choices' (a choice's photo, such as Cheesy fries, shows in the item window when picked). */
+export function productImageIds(product: { imageAssetId?: string | null; options?: unknown[]; details?: unknown }): string[] {
   const ids = new Set<string>(product.imageAssetId ? [product.imageAssetId] : []);
+  const more = product.details && typeof product.details === "object" ? (product.details as { photos?: unknown }).photos : undefined;
+  if (Array.isArray(more)) for (const photo of more) { const id = photo && typeof photo === "object" ? (photo as { imageAssetId?: unknown }).imageAssetId : undefined; if (typeof id === "string" && id) ids.add(id); }
   for (const group of product.options ?? []) {
     const values = group && typeof group === "object" ? (group as { values?: unknown }).values : undefined;
     if (!Array.isArray(values)) continue;
@@ -51,7 +57,7 @@ export interface CatalogOptionGroup {
 export interface CatalogCategoryInput { id: string; title: Record<string, string>; imageAssetId?: string | null }
 
 /** Every photo a catalog draft uses: its products' (productImageIds) and its categories' own photos, each once. */
-export function catalogImageIds(input: { categories?: ReadonlyArray<{ imageAssetId?: string | null }>; products: ReadonlyArray<{ imageAssetId?: string | null; options?: unknown[] }> }): string[] {
+export function catalogImageIds(input: { categories?: ReadonlyArray<{ imageAssetId?: string | null }>; products: ReadonlyArray<{ imageAssetId?: string | null; options?: unknown[]; details?: unknown }> }): string[] {
   return [...new Set([...input.products.flatMap(productImageIds), ...(input.categories ?? []).flatMap((category) => category.imageAssetId ? [category.imageAssetId] : [])])];
 }
 

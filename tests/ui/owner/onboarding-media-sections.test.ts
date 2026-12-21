@@ -3,12 +3,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const calls = vi.hoisted(() => ({ match: [] as Array<{ count: number; target: unknown; names: string[] }>, saves: [] as Array<Array<{ id: string; imageAssetId?: string | null }>>, uploads: 0, uploadRequests: 0, badFails: true }));
+// "auto-7.jpg" is matched to item p7 (one photo per item, as the Worker sends a batch); any other automatic match to p1
+const itemOf = vi.hoisted(() => (name: string) => { const number = /^auto-(\d+)\./.exec(name)?.[1]; return number ? `p${number}` : "p1"; });
 vi.mock("@/apps/owner/screens/onboarding/api", () => ({
   readingImage: async (file: File, index: number) => ({ id: `img-${index}`, name: file.name, mimeType: "image/jpeg", dataBase64: "" }),
   matchPhotos: async (_b: string, _p: string, images: Array<{ id: string; name: string }>, target: unknown) => {
     calls.match.push({ count: images.length, target, names: images.map((image) => image.name) });
     if (images.some((image) => image.name.startsWith("bad") && calls.badFails)) throw new Error("model error");
-    return images.map((image) => image.name.startsWith("blurry") ? { imageId: image.id, status: "not_clear", match: "none", candidates: [] } : image.name.startsWith("auto") || image.name.startsWith("bad") ? { imageId: image.id, status: "ok", match: "auto", itemId: "p1", candidates: [] }
+    return images.map((image) => image.name.startsWith("blurry") ? { imageId: image.id, status: "not_clear", match: "none", candidates: [] } : image.name.startsWith("auto") || image.name.startsWith("bad") ? { imageId: image.id, status: "ok", match: "auto", itemId: itemOf(image.name), candidates: [] }
       : image.name.startsWith("extra") ? { imageId: image.id, status: "ok", match: "suggested", reason: "extra_photo", group: "Latte", itemId: "p1", candidates: [{ id: "p1", title: "One" }, { id: "p2", title: "Two" }] }
       : image.name.startsWith("maybe") ? { imageId: image.id, status: "ok", match: "suggested", itemId: "p2", candidates: [{ id: "p1", title: "One" }, { id: "p2", title: "Two" }] }
       : { imageId: image.id, status: "unsure", match: "none", candidates: [] });
@@ -24,7 +26,7 @@ vi.mock("@/apps/owner/screens/onboarding/upload-photo", () => {
   };
 });
 vi.mock("@/apps/owner/screens/live-editor/editors/catalog-api", () => ({
-  loadCatalog: async () => ({ categories: [], products: [{ id: "p1", imageAssetId: null }, { id: "p2", imageAssetId: null }] }),
+  loadCatalog: async () => ({ categories: [], products: Array.from({ length: 30 }, (_, index) => ({ id: `p${index}`, imageAssetId: null })) }),
   saveCatalog: async (_ctx: unknown, _catalog: unknown, next: { products: Array<{ id: string; imageAssetId?: string | null }> }) => { calls.saves.push(next.products); },
 }));
 
@@ -119,6 +121,6 @@ describe("media step per section", () => {
     calls.saves.length = 0;
     if (placed.state !== "placed") throw new Error("not placed");
     await movePlaced(ctx, "catalog", placed, "p2", model);
-    expect(calls.saves[0]!.map((product) => [product.id, product.imageAssetId])).toEqual([["p1", null], ["p2", "asset-1"]]);
+    expect(calls.saves[0]!.filter((product) => product.id === "p1" || product.id === "p2").map((product) => [product.id, product.imageAssetId])).toEqual([["p1", null], ["p2", "asset-1"]]);
   });
 });

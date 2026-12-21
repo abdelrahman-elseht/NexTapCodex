@@ -9,8 +9,8 @@
 // taken (confident autos of this batch, items that already hold a photo in the draft) are asked again alone, one call per photo at most (1 left: that item or "none of these", only for one
 // undecided photo; 2 to 4 left: the leaf question over those); an answer there is only a suggestion. A SECOND OPINION then goes to the vision model (GLM, a different model, so independent evidence)
 // for the photos still undecided (the likeliest item at 0.5 or more but below the gate, or an elimination answer): the same closed choice (their 2 to 4 candidates and "none"); the photo becomes `auto`
-// only when GLM picks the same item and is confident, otherwise it stays `suggested`; decided photos and clear rejections are never asked. Then photo-assign.ts gives each item at most one photo (the stronger match wins); a photo decided for an item that already has
-// one is `suggested` for the same item with reason "extra_photo" (the owner adds or skips it), and an item already holding a photo in the draft is never filled automatically.
+// only when GLM picks the same item and is confident, otherwise it stays `suggested`; decided photos and clear rejections are never asked. Then photo-assign.ts gives each item one main photo (the stronger match wins); a photo decided for an item that already has
+// one stays `auto` with reason "extra_photo", a more photo for that item (up to two a batch, past that suggested), and an item already holding a photo in the draft never gets a new main photo.
 // The file name is never used: real files are named IMG_1234.
 // Stateless and saves nothing: the owner app uploads each photo through its normal preparePhoto/media path and attaches it in the catalog draft; an
 // unmatched item simply stays without a photo, so the step can be skipped and resumed with a later batch.
@@ -40,7 +40,7 @@ export type PhotoStatus = "ok" | "refused" | "unsure" | "not_clear" | "too_large
 export type PhotoKind = "item" | "drink" | "place" | "menu_page" | "logo" | "other";
 export interface PhotoCandidate { id: string; title: string }
 /** `gallery`: for the gallery target, what the photo shows (food, place or other). */
-export interface PhotoResult { imageId: string; status: PhotoStatus; kind?: PhotoKind; match: "auto" | "suggested" | "none"; itemId?: string; candidates: PhotoCandidate[]; gallery?: "food" | "place" | "other"; /** `extra_photo`: suggested for an item that already has a photo, to add or skip. `group`: for a suggestion, the dish group it points into (the owner app lists suggestions by it). */ reason?: "extra_photo"; group?: string }
+export interface PhotoResult { imageId: string; status: PhotoStatus; kind?: PhotoKind; match: "auto" | "suggested" | "none"; itemId?: string; candidates: PhotoCandidate[]; gallery?: "food" | "place" | "other"; /** `extra_photo`: for an item that already has a photo: with `auto`, added as a more photo; with `suggested`, to add or skip. `group`: for a suggestion, the dish group it points into (the owner app lists suggestions by it). */ reason?: "extra_photo"; group?: string }
 export interface PhotoMatchResult { target: PhotoTarget; photos: PhotoResult[]; reviewed: boolean }
 
 const label = (title: Record<string, string>) => [title.ar, title.en].filter(Boolean).join(" / ");
@@ -227,18 +227,18 @@ export async function matchProductPhotos(models: PhotoModels, input: { images: r
   const queue = input.images.slice(0, PHOTOS_PER_BATCH);
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => { while (nextIndex < queue.length) { const index = nextIndex++; await one(queue[index]!, index); } }));
   pending.sort((a, b) => a.index - b.index);
-  // Elimination round, then one photo per item: the stronger match wins; a photo decided for an item that already holds one is suggested as its extra photo.
+  // Elimination round, then one main photo per item: the stronger match wins; a photo decided for an item that already holds one is its more photo (catalog items only) or a suggestion.
   const taken = new Set([...(input.loaded.kind === "catalog" ? input.loaded.notes ?? [] : [])].flatMap(([id, note]) => note.taken ? [id] : []));
   const titles = plan?.titles ?? new Map<string, string>();
-  let assigned = assignBatch(pending.map((entry) => entry.claim), taken);
+  let assigned = assignBatch(pending.map((entry) => entry.claim), taken, input.loaded.kind === "catalog");
   if (plan && pending.length) {
     const confident = new Set([...taken, ...assigned.flatMap((claim) => claim.match === "auto" && claim.itemId ? [claim.itemId] : [])]);
     const classify = async (image: OnboardingImage, question: ClosedQuestion) => models.decision.classify({ image: { bytes: image.bytes, mimeType: image.mimeType }, questions: [question], purpose: "photo.elimination" }).catch(() => null);
     const stats = await eliminate(pending, assigned, confident, titles, plan.subject, classify);
-    if (stats.decided) assigned = assignBatch(pending.map((entry) => entry.claim), taken);
+    if (stats.decided) assigned = assignBatch(pending.map((entry) => entry.claim), taken, input.loaded.kind === "catalog");
     const choose = models.vision?.choosePhotoItem && ((image: OnboardingImage, options: Array<{ id: string; label: string }>) => models.vision!.choosePhotoItem!({ bytes: image.bytes, mimeType: image.mimeType }, options, { batch: false }));
     const second = await secondOpinion(pending, new Set([...taken, ...assigned.flatMap((claim) => claim.match === "auto" && claim.itemId ? [claim.itemId] : [])]), titles, choose);
-    if (second.agreed) assigned = assignBatch(pending.map((entry) => entry.claim), taken);
+    if (second.agreed) assigned = assignBatch(pending.map((entry) => entry.claim), taken, input.loaded.kind === "catalog");
   }
   pending.forEach((entry, position) => {
     const final = assigned[position]!;

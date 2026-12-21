@@ -3,12 +3,12 @@
 // in batches of 20 (the Worker gives each item at most one photo of a batch), then the auto-matched photos are prepared in the browser and uploaded together (upload-photo.ts,
 // several a request) and attached with one catalog save for the whole call; gallery photos are uploaded together too.
 // Excludes the step layout (steps/media.tsx) and the catalog importer. Reuses the live editor's catalog load/save and photo attach rules.
-import { attachPhotoAssets } from "@/apps/owner/screens/live-editor/editors/catalog-import";
 import { loadCatalog, saveCatalog } from "@/apps/owner/screens/live-editor/editors/catalog-api";
 import type { EditorContext } from "@/apps/owner/screens/live-editor/editors/photo-picker";
 import type { GalleryImage, ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import { matchPhotos, readingImage, type PhotoMatch, type PhotoTarget } from "./api";
 import { profileImageOf, uploadSlotPhoto, uploadSlotPhotos } from "./upload-photo";
+import { attachWithMore, detachPhoto, type PhotoAttach } from "./more-photos";
 
 export type Candidate = { id: string; title: string };
 export type PendingPhoto = { file: File; candidates: Candidate[]; group?: string; extraFor?: string };
@@ -24,17 +24,21 @@ function withServicePhoto(model: ProfileModel, serviceId: string, image: Gallery
   return { ...model, services: model.services.map((service) => (service.id === serviceId ? { ...service, image } : service)) };
 }
 
-async function attachToCatalog(ctx: EditorContext, uploads: Array<{ productId: string; assetId: string }>): Promise<void> {
-  if (!uploads.length) return;
+/** Puts the uploads on their items with one save (more-photos.ts: an item that has a photo takes the new one as a more photo) and returns those that found no room. */
+async function attachToCatalog(ctx: EditorContext, uploads: readonly PhotoAttach[], replaceLast = false): Promise<PhotoAttach[]> {
+  if (!uploads.length) return [];
   const catalog = await loadCatalog(ctx);
-  await saveCatalog(ctx, catalog, { categories: catalog.categories, products: attachPhotoAssets(catalog.products, uploads) });
+  const placed = attachWithMore(catalog.products, uploads, replaceLast);
+  if (placed.overflow.length < uploads.length) await saveCatalog(ctx, catalog, { categories: catalog.categories, products: placed.products });
+  return placed.overflow;
 }
 
 /** Uploads one file to the item or service it was matched with and returns the changed model (catalog items save themselves). */
 export async function attachMatched(ctx: EditorContext, target: "catalog" | "services", file: File, itemId: string, model: ProfileModel): Promise<ProfileModel> {
   if (target === "catalog") {
     const asset = await uploadSlotPhoto(ctx.businessId, ctx.pageId, file, "catalog");
-    await attachToCatalog(ctx, [{ productId: itemId, assetId: asset.id }]);
+    // the owner's own add: an item with a photo takes it as a more photo; a full item's last more photo is replaced
+    await attachToCatalog(ctx, [{ productId: itemId, assetId: asset.id }], true);
     return model;
   }
   const asset = await uploadSlotPhoto(ctx.businessId, ctx.pageId, file, "service");
@@ -97,10 +101,13 @@ export async function placeMatched(ctx: EditorContext, target: "catalog" | "serv
     options.onProgress?.(Math.min(start + chunk.length, files.length), files.length);
   }
   const placedOf = (upload: (typeof uploads)[number]): PhotoOutcome => ({ file: upload.file, state: "placed", itemId: upload.productId, assetId: upload.assetId, alternatives: upload.alternatives });
-  try { await attachToCatalog(ctx, uploads); outcomes.push(...uploads.map(placedOf)); }
+  // a photo for an item whose photos are full (its own and two more) is offered to the owner instead
+  const fullOf = (upload: (typeof uploads)[number]): PhotoOutcome => ({ file: upload.file, state: "pick", candidates: choicesOf({ itemId: upload.productId, candidates: upload.alternatives }, options.titles), extraFor: upload.productId });
+  const settle = (list: typeof uploads, overflow: readonly PhotoAttach[]) => list.map((upload) => overflow.some((entry) => entry.assetId === upload.assetId) ? fullOf(upload) : placedOf(upload));
+  try { outcomes.push(...settle(uploads, await attachToCatalog(ctx, uploads))); }
   catch {
     // the one save failed (a changed catalog, a flaky moment): each photo is attached on its own, so only a photo that still fails is `failed`
-    for (const upload of uploads) outcomes.push(await attachToCatalog(ctx, [upload]).then(() => placedOf(upload), (): PhotoOutcome => ({ file: upload.file, state: "failed" })));
+    for (const upload of uploads) outcomes.push(...await attachToCatalog(ctx, [upload]).then((overflow) => settle([upload], overflow), (): PhotoOutcome[] => [{ file: upload.file, state: "failed" }]));
   }
   const count = (state: PhotoOutcome["state"]) => outcomes.filter((outcome) => outcome.state === state).length;
   return { placed: count("placed"), unusable: count("unusable"), failed: count("failed"), pending: outcomes.flatMap((outcome) => outcome.state === "pick" ? [{ file: outcome.file, candidates: outcome.candidates, ...(outcome.group ? { group: outcome.group } : {}), ...(outcome.extraFor ? { extraFor: outcome.extraFor } : {}) }] : []), outcomes, model: next };
@@ -110,7 +117,9 @@ export async function placeMatched(ctx: EditorContext, target: "catalog" | "serv
 export async function movePlaced(ctx: EditorContext, target: "catalog" | "services", placed: PlacedPhoto, toId: string, model: ProfileModel): Promise<ProfileModel> {
   if (target === "catalog") {
     const catalog = await loadCatalog(ctx);
-    await saveCatalog(ctx, catalog, { categories: catalog.categories, products: catalog.products.map((product) => product.id === placed.itemId ? { ...product, imageAssetId: null } : product.id === toId ? { ...product, imageAssetId: placed.assetId ?? null } : product) });
+    // the photo leaves its item (a more photo moves up when it was the own photo) and becomes the new item's own photo
+    const left = placed.assetId ? detachPhoto(catalog.products, placed.itemId, placed.assetId) : catalog.products;
+    await saveCatalog(ctx, catalog, { categories: catalog.categories, products: left.map((product) => product.id === toId ? { ...product, imageAssetId: placed.assetId ?? null } : product) });
     return model;
   }
   return { ...model, services: model.services.map((service) => service.id === placed.itemId ? { ...service, image: { src: "", alt: "" } } : service.id === toId && placed.image ? { ...service, image: placed.image } : service) };

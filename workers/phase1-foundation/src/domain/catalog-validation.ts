@@ -154,7 +154,12 @@ export function validateDetails(details: unknown, language: "en" | "ar"): void {
   if (details === undefined) return;
   if (!details || typeof details !== "object" || Array.isArray(details)) throw new DomainError("invalid_catalog_details", 400);
   const record = details as Record<string, unknown>;
-  if (Object.keys(record).some((key) => !["tags", "facts", "includes", "sizeChart"].includes(key))) throw new DomainError("invalid_catalog_details", 400);
+  if (Object.keys(record).some((key) => !["tags", "facts", "includes", "sizeChart", "photos"].includes(key))) throw new DomainError("invalid_catalog_details", 400);
+  // the item's more photos (catalog.ts ProductMorePhoto): ids only (whose they are is checked with every other catalog photo), at most two, no repeats
+  if (record.photos !== undefined && (!Array.isArray(record.photos) || record.photos.length > 2 || new Set(record.photos.map((photo) => (photo as { imageAssetId?: unknown } | null)?.imageAssetId)).size !== record.photos.length
+    || record.photos.some((photo) => !photo || typeof photo !== "object" || Array.isArray(photo) || typeof (photo as Record<string, unknown>).imageAssetId !== "string"
+      || !(photo as Record<string, string>).imageAssetId!.trim() || (photo as Record<string, string>).imageAssetId!.length > MEDIA_ASSET_ID_MAX_LENGTH || Object.keys(photo).some((key) => key !== "imageAssetId" && key !== "imageContentType")
+      || ((photo as Record<string, unknown>).imageContentType !== undefined && !["image/avif", "image/webp"].includes((photo as Record<string, string>).imageContentType!))))) throw new DomainError("invalid_catalog_details", 400);
   if (record.sizeChart !== undefined) validateSizeChart(record.sizeChart);
   const localized = (value: unknown, max: number): boolean => {
     if (!value || typeof value !== "object" || Array.isArray(value)) return false;
