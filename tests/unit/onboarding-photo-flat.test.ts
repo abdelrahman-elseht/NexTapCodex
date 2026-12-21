@@ -35,16 +35,19 @@ describe("one-category photo matching: two looks over the names", () => {
     expect(result.photos[0]).toMatchObject({ match: "auto", itemId: "c0" });
   });
 
-  it("places only when both looks agree, look 2 at 0.85 or more and 0.3 ahead; otherwise the top pick is a suggestion with the close items", async () => {
+  it("places only when both looks agree, look 2 at 0.85 or more and 0.3 ahead; otherwise the top pick is a suggestion with 3 buttons", async () => {
     const look1 = [answer("item", ["c0", 0.6], ["c1", 0.35])];
     expect((await run(look1, [answer("item2", ["c0", 0.84], ["c1", 0.1])])).result.photos[0]).toMatchObject({ match: "suggested", itemId: "c0" });
     expect((await run(look1, [answer("item2", ["c0", 0.86], ["c1", 0.6])])).result.photos[0]).toMatchObject({ match: "suggested", itemId: "c0" });
     // look 2 sure of another item than look 1: not placed
     const disagree = (await run(look1, [answer("item2", ["c1", 0.95], ["c0", 0.03])])).result.photos[0]!;
     expect(disagree).toMatchObject({ match: "suggested", itemId: "c1" });
-    expect(disagree.candidates.map((candidate) => candidate.id)).toEqual(["c1"]);
+    expect(disagree.candidates.map((candidate) => candidate.id)).toEqual(["c1", "c0"]);
     const torn = (await run(look1, [answer("item2", ["c0", 0.5], ["c1", 0.4], ["c2", 0.06], ["none", 0.04])])).result.photos[0]!;
-    expect(torn.candidates.map((candidate) => candidate.id)).toEqual(["c0", "c1"]);
+    // always 3 buttons, with no cut relative to the top (owner decision 2026-12-21: the cut hid the right item on 5 photos)
+    expect(torn.candidates.map((candidate) => candidate.id)).toEqual(["c0", "c1", "c2"]);
+    const sure = (await run([answer("item", ["c0", 0.6], ["c1", 0.3], ["c2", 0.05])], [answer("item2", ["c1", 0.97], ["c0", 0.01])])).result.photos[0]!;
+    expect(sure.candidates.map((candidate) => candidate.id)).toEqual(["c1", "c0", "c2"]);
   });
 
   it("rejects when look 2's \"none of these\" leads at 0.5 or more, keeping the close items to tap; a menu page or place is never matched", async () => {
@@ -54,6 +57,14 @@ describe("one-category photo matching: two looks over the names", () => {
     const place = await run([answer("item", ["c0", 0.9])], [answer("item2", ["c0", 0.95])], [photo("p")], "place");
     expect(place.calls).toHaveLength(1);
     expect(place.result.photos[0]).toMatchObject({ match: "none", kind: "place" });
+  });
+
+  it("a second photo of an item that passes the same gate goes on it as a more photo with no same-dish check (owner decision 2026-12-21)", async () => {
+    let asked = 0;
+    const decision: DecisionModel = { classify: async (input) => qids(input)[0] === "guard" ? [...shows(), answer("item", ["c0", 0.9])] : [answer("item2", ["c0", 0.95], ["c1", 0.02])] };
+    const result = await matchProductPhotos({ decision, vision: { sameDish: async () => { asked += 1; return { same: false, confidence: 0.9 }; } } }, { images: [photo("p1"), photo("p2")], target: { kind: "catalog", categoryId: "s" }, loaded });
+    expect(result.photos.map((entry) => [entry.match, entry.itemId, entry.reason])).toEqual([["auto", "c0", undefined], ["auto", "c0", "extra_photo"]]);
+    expect(asked).toBe(0);
   });
 
   it("when look 2 fails, look 1 alone only suggests", async () => {

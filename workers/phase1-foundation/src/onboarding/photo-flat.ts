@@ -14,7 +14,7 @@ export const FLAT_LEAD = 0.3;
 const SHORTLIST = 5;
 /** "None of these" at this or more in look 2: the photo is not on this category's menu. */
 const NONE_REJECTS = 0.5;
-/** The owner's choice shows the items near the top pick: at most this many, each at least a quarter of the top's confidence (and 0.05). */
+/** The owner's choice shows this many items (fewer only when the category has fewer). */
 const CLOSE_MAX = 3;
 const NONE_LABEL = "None of these: the photo shows a different food or drink";
 
@@ -57,11 +57,8 @@ export function decideFlat(look1: ReadonlyArray<{ optionId: string; confidence: 
   const first = look2[0];
   const items2 = look2.filter((entry) => entry.optionId !== NONE);
   const top = items2[0] ?? look1.find((entry) => entry.optionId !== NONE);
-  const close = (list: ReadonlyArray<{ optionId: string; confidence: number }>) => {
-    const head = list[0];
-    return head ? list.filter((entry) => entry.confidence >= Math.max(0.05, head.confidence / 4)).slice(0, CLOSE_MAX).map((entry) => entry.optionId) : [];
-  };
-  const candidates = close(items2.length ? items2 : look1.filter((entry) => entry.optionId !== NONE));
+  // the owner's buttons: always the top 3 (owner decision 2026-12-21: a cut relative to the top hid the right item on 5 photos), look 2's order first, then look 1's
+  const candidates = [...items2, ...look1.filter((entry) => entry.optionId !== NONE)].map((entry) => entry.optionId).filter((id, at, all) => all.indexOf(id) === at).slice(0, CLOSE_MAX);
   if (!top) return { match: "none", candidates: [], confidence: 0 };
   if (first?.optionId === NONE && first.confidence >= NONE_REJECTS) return { match: "none", candidates, confidence: 0 };
   const lead = (first?.confidence ?? 0) - (look2[1]?.confidence ?? 0);

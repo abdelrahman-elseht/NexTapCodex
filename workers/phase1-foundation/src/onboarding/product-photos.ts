@@ -281,7 +281,8 @@ export async function matchProductPhotos(models: PhotoModels, input: { images: r
   }
   // The more-photo check: a decided photo kept as an item's more photo is checked against the item's own photo of this batch by the vision model; only a sure "same" keeps it
   const same = models.vision?.sameDish && ((first: OnboardingImage, second: OnboardingImage) => models.vision!.sameDish!({ bytes: first.bytes, mimeType: first.mimeType }, { bytes: second.bytes, mimeType: second.mimeType }, { batch: false }));
-  assigned = await checkMorePhotos(pending, assigned, same, new Set(earlier));
+  // a one-category photo that passed the two looks' gate is as sure for a second photo of an item as for the first (owner decision 2026-12-21): no same-dish check
+  if (!flat) assigned = await checkMorePhotos(pending, assigned, same, new Set(earlier));
   // An item that comes in flavours or colours (a merged family): d1 names the flavour of each automatic photo, and only a decided one tags the photo to it.
   const chosen = flat ? new Map(pending.flatMap((entry, position) => { const id = assigned[position]!.match === "auto" ? assigned[position]!.itemId : undefined; const sure = id ? entry.flat?.flavours.get(id)?.decided : undefined; return sure !== undefined ? [[position, sure] as const] : []; }))
     : flavoured.size ? await flavourRound(assigned, pending.map((entry) => entry.image), flavoured, (image, question) => models.decision.classify({ image, questions: [question], purpose: "photo.flavour" })) : new Map<number, number>();
