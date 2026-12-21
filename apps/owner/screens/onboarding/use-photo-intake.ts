@@ -2,7 +2,8 @@
 // reading that starts by itself as photos arrive (tier 3 and up): the screenshots give the page fields and, with the logo's colours, the
 // style suggestions and service cards; the menu photos give the menu's rows. Each photo's status moves as it is read. Below tier 3 the
 // logo and cover still save and nothing is read. After a reload the tiles come back from what the Worker kept (`restored`: each photo's name and status, no file),
-// so the owner still sees what was read; those photos are never read again. Excludes the draft and progress (use-onboarding.ts receives the results) and the layout (steps/welcome.tsx).
+// so the owner still sees what was read; those photos are never read again. A re-read (a page added) uploads only the new photos: the Worker keeps the earlier ones a few
+// hours and is sent their hashes (api.ts readMenuPhotos). Excludes the draft and progress (use-onboarding.ts receives the results) and the layout (steps/welcome.tsx).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { logoColoursOf } from "@/workers/phase1-foundation/src/browser-media/logo-colours-canvas";
 import { restoredItem } from "./resume";
@@ -65,6 +66,9 @@ export function usePhotoIntake({ businessId, pageId, businessAlt, ai, arabicFirs
   const [phase, setPhase] = useState<IntakePhase>("idle");
   const [menuPhase, setMenuPhase] = useState<IntakePhase>("idle");
   const colours = useRef<string[]>([]);
+  // Each menu photo's reading copies, made once (a weak phone redraws nothing on a re-read), and the hashes the Worker was sent, so a re-read uploads only new photos (plan item 1).
+  const prepared = useRef(new Map<string, ReadingImage>());
+  const sentHashes = useRef(new Set<string>());
   const urls = useRef<string[]>([]);
   const alive = useRef(true);
   const latest = useRef({ social, menu, logo, cover });
@@ -151,8 +155,14 @@ export function usePhotoIntake({ businessId, pageId, businessAlt, ai, arabicFirs
     setMenuPhase("reading");
     setMenu((current) => current.map((item) => (item.file ? { ...item, state: "reading", reason: undefined, rows: undefined } : item)));
     try {
-      const images = await menuReadingImages(files.slice(0, 20).map((item) => item.file!));
-      const result = await readMenuPhotos(businessId, pageId, images);
+      const reading = files.slice(0, 20);
+      const missing = reading.filter((item) => !prepared.current.has(item.id));
+      const largerBytes = [...prepared.current.values()].reduce((sum, image) => sum + Math.floor((image.readDataBase64?.length ?? 0) * 3 / 4), 0);
+      const made = await menuReadingImages(missing.map((item) => item.file!), largerBytes);
+      missing.forEach((item, index) => { if (made[index]) prepared.current.set(item.id, made[index]!); });
+      const images = reading.flatMap((item) => prepared.current.get(item.id) ?? []);
+      const result = await readMenuPhotos(businessId, pageId, images, sentHashes.current);
+      for (const image of images) for (const hash of [image.sha256, image.readSha256]) if (hash) sentHashes.current.add(hash);
       if (!alive.current) return;
       setMenu((current) => current.map((item) => {
         if (!item.file) return item;

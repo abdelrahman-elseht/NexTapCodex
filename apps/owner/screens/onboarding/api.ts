@@ -1,6 +1,6 @@
 // Owns the wizard's requests: progress, the owner's name, and the AI reads (profile, brand, menu, photo matching).
 // Excludes the draft (live-editor/use-profile-draft.ts), the template choice (apps/owner/api.ts chooseOwnerTemplate) and publishing.
-import { ownerBusinessPath, ownerGet, ownerPost, ownerPut, ownerRequest } from "@/apps/owner/api";
+import { OwnerConflictError, ownerBusinessPath, ownerGet, ownerPost, ownerPut, ownerRequest } from "@/apps/owner/api";
 import type { MenuRead } from "@/apps/owner/screens/live-editor/editors/catalog-import";
 import { makeAiReadingCopy, makeMenuCopies } from "@/workers/phase1-foundation/src/browser-media/ai-reading-copy";
 import { AI_MENU_READ_TOTAL_BYTES } from "@/workers/phase1-foundation/src/domain/ai-image-limits";
@@ -36,6 +36,10 @@ function base64Of(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
+  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 /** The throwaway JPEG the AI reads (at most 1568 px and 600 KB), made in the browser; the original is never sent. */
 export async function readingImage(file: File, index: number): Promise<ReadingImage> {
   const copy = await makeAiReadingCopy(file);
@@ -44,13 +48,20 @@ export async function readingImage(file: File, index: number): Promise<ReadingIm
 
 /** The menu photos' copies: each as `readingImage` (d1: at most 1568 px and 600 KB) plus, when the photo is bigger than that, a larger copy for the vision model (at most 3 MP and 800 KB),
  * so a tall phone screenshot keeps its width. Past AI_MENU_READ_TOTAL_BYTES of larger copies the rest go with the small copy only. */
-export async function menuReadingImages(files: File[]): Promise<ReadingImage[]> {
-  let budget = AI_MENU_READ_TOTAL_BYTES;
+export async function menuReadingImages(files: File[], used = 0): Promise<ReadingImage[]> {
+  // `used`: bytes of larger copies already made for earlier photos of the same menu
+  let budget = AI_MENU_READ_TOTAL_BYTES - used;
   const images: ReadingImage[] = [];
   for (const [index, file] of files.entries()) {
     const { guard, read } = await makeMenuCopies(file);
-    const image: ReadingImage = { id: `img-${index}-${Math.random().toString(36).slice(2, 8)}`, name: file.name.slice(0, 200), mimeType: guard.contentType, dataBase64: base64Of(new Uint8Array(await guard.blob.arrayBuffer())) };
-    if (read && read.blob.size <= budget) { budget -= read.blob.size; image.readDataBase64 = base64Of(new Uint8Array(await read.blob.arrayBuffer())); }
+    const small = await guard.blob.arrayBuffer();
+    const image: ReadingImage = { id: `img-${index}-${Math.random().toString(36).slice(2, 8)}`, name: file.name.slice(0, 200), mimeType: guard.contentType, dataBase64: base64Of(new Uint8Array(small)), sha256: await sha256Hex(small) };
+    if (read && read.blob.size <= budget) {
+      budget -= read.blob.size;
+      const large = await read.blob.arrayBuffer();
+      image.readDataBase64 = base64Of(new Uint8Array(large));
+      image.readSha256 = await sha256Hex(large);
+    }
     images.push(image);
   }
   return images;
@@ -71,8 +82,18 @@ export type MenuImageFinding = { imageId: string; status: string; rows: number }
 /** The Worker's menu reading: the rows (cells, structured options and details, unsure columns), the same rows as the importer's CSV, the menu's Extras as add-on groups, and what each photo gave. */
 export type MenuReading = MenuRead & { csv: string; images: MenuImageFinding[]; reviewed: boolean };
 
-export function readMenuPhotos(businessId: string, pageId: string, images: ReadingImage[]): Promise<MenuReading> {
-  return ownerPost<MenuReading>(businessId, pageId, "/onboarding/menu", { images: images.slice(0, 20), batch: true });
+/** A photo the Worker already has (`sent`: hashes it was sent in an earlier reading) goes as its hashes only, so a new page added to the menu uploads only itself
+ * (plan item 1: 10 pages are about 14 MB, minutes on 3G). When the Worker no longer has one (`photos_needed`) every photo goes again with its bytes. */
+export async function readMenuPhotos(businessId: string, pageId: string, images: ReadingImage[], sent: ReadonlySet<string> = new Set()): Promise<MenuReading> {
+  const send = (light: boolean) => ownerPost<MenuReading>(businessId, pageId, "/onboarding/menu", { batch: true, images: images.slice(0, 20).map((image) => {
+    const known = light && image.sha256 && sent.has(image.sha256) && (!image.readSha256 || sent.has(image.readSha256));
+    if (!known) return image;
+    return { id: image.id, name: image.name, mimeType: image.mimeType, sha256: image.sha256, ...(image.readSha256 ? { readSha256: image.readSha256 } : {}) };
+  }) });
+  try { return await send(true); } catch (error) {
+    if (error instanceof OwnerConflictError && error.code === "photos_needed") return send(false);
+    throw error;
+  }
 }
 
 export type PhotoTarget = { kind: "catalog"; categoryId?: string } | { kind: "services" | "gallery" };

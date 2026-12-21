@@ -13,6 +13,7 @@ import { ModelUnavailableError } from "../bot/models";
 import { onboardingModelsFactory } from "../onboarding/models";
 import { usageLogMeter } from "../bot/model-config";
 import { openRouterEnabled } from "../bot/openrouter";
+import { keepPhotos, keptPhoto, SHA256_HEX, sha256Hex } from "../bot/kept-photos";
 import { readMenu } from "../onboarding/menu";
 import { buildShopBrief, shopBriefFacts, type ShopBriefFacts } from "../onboarding/shop-brief";
 import { finishMenuPicks, menuFinishSchema, menuSuggestSchema, suggestMenuExtras } from "../onboarding/menu-suggest";
@@ -41,6 +42,10 @@ const image = z.object({ id: identifier, name: z.string().max(200), mimeType: z.
   dataBase64: z.string().max(Math.ceil(AI_IMAGE_MAX_BYTES / 3) * 4 + 4),
   // The menu route only: the larger copy the vision model reads (AI_MENU_READ_MAX_BYTES), while d1 gets the small dataBase64 copy; same type.
   readDataBase64: z.string().max(Math.ceil(AI_MENU_READ_MAX_BYTES / 3) * 4 + 4).optional() }).strict();
+
+/** A menu photo: its bytes, or (sent before) only the SHA-256 of each copy, read back from the kept photos (bot/kept-photos.ts, plan item 1). */
+const menuImage = image.extend({ dataBase64: image.shape.dataBase64.optional(), sha256: z.string().regex(SHA256_HEX).optional(), readSha256: z.string().regex(SHA256_HEX).optional() })
+  .refine((entry) => Boolean(entry.dataBase64) || Boolean(entry.sha256), { message: "photo_bytes_or_hash" });
 
 async function requireAiTier(context: OwnerContext): Promise<void> {
   const { planTier } = await getBusinessEntitlements(context.env.DB, context.req.param("businessId") ?? "");
@@ -83,7 +88,7 @@ router.post(owner + "/menu", async (context) => {
   const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
   if (denied) return denied;
   await requireAiTier(context);
-  const body = await input(context, z.object({ images: z.array(image).max(20).default([]), pdfText: z.string().max(60_000).optional(),
+  const body = await input(context, z.object({ images: z.array(menuImage).max(20).default([]), pdfText: z.string().max(60_000).optional(),
     batch: z.boolean().default(true),
     // The brand step's tone and language style, when the owner app has them: the other-language writer follows them (default: an Egyptian café's own menu style).
     tone: z.enum(TONES).optional(), languageStyle: z.enum(LANGUAGE_STYLES).optional(),
@@ -91,14 +96,29 @@ router.post(owner + "/menu", async (context) => {
     amenities: z.array(z.string().max(30)).max(14).optional() }).strict());
   if (!body.images.length && !body.pdfText?.trim()) return context.json({ error: "nothing_to_read" }, 400);
   const businessId = context.req.param("businessId") ?? "";
+  // Photos sent before come back from the kept copies; one no longer kept is asked for again (the owner app then sends every photo's bytes).
+  const fresh: Array<{ sha: string; bytes: ArrayBuffer }> = [];
+  const bytesFor = async (mimeType: string, data: string | undefined, sha: string | undefined, maxBytes = AI_IMAGE_MAX_BYTES): Promise<ArrayBuffer | null> => {
+    if (data) { const bytes = bytesOf(data, mimeType, maxBytes); fresh.push({ sha: await sha256Hex(bytes), bytes }); return bytes; }
+    if (!AI_IMAGE_TYPES.includes(mimeType.toLowerCase())) throw new DomainError("unsupported_image_type", 400);
+    const kept = sha ? await keptPhoto(context.env.LOOKUP_CACHE, businessId, sha) : null;
+    return kept && kept.byteLength <= maxBytes ? kept : null;
+  };
+  const images = await Promise.all(body.images.map(async (entry) => {
+    const bytes = await bytesFor(entry.mimeType, entry.dataBase64, entry.sha256);
+    const readBytes = entry.readDataBase64 || entry.readSha256 ? await bytesFor(entry.mimeType, entry.readDataBase64, entry.readSha256, AI_MENU_READ_MAX_BYTES) : undefined;
+    return bytes && readBytes !== null ? { id: entry.id, name: entry.name, mimeType: entry.mimeType, bytes, ...(readBytes ? { readBytes } : {}) } : null;
+  }));
+  if (images.some((entry) => entry === null)) return context.json({ error: "photos_needed" }, 409);
+  const keeping = keepPhotos(context.env.LOOKUP_CACHE, businessId, fresh);
   const catalog = await getCatalog(context.env.DB, { businessId, pageId: context.req.param("pageId") ?? "" }).catch(() => null);
   const page = await brandPage(context);
   const sections = sectionNamesOf(catalog);
   const brief = shopBriefOf(page, sections, { ...(body.tone ? { tone: body.tone } : {}), ...(body.languageStyle ? { languageStyle: body.languageStyle } : {}), ...(body.amenities ? { amenities: body.amenities } : {}) });
   const result = await readMenu(modelsOf(context, brief), { batch: body.batch, language: pageLanguageOf(page.content), ...(body.tone ? { tone: body.tone } : {}), ...(body.languageStyle ? { languageStyle: body.languageStyle } : {}), ...(body.pdfText ? { pdfText: body.pdfText } : {}),
-    images: body.images.map((entry) => ({ id: entry.id, name: entry.name, mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType),
-      ...(entry.readDataBase64 ? { readBytes: bytesOf(entry.readDataBase64, entry.mimeType, AI_MENU_READ_MAX_BYTES) } : {}) })),
+    images: images.filter((entry): entry is NonNullable<typeof entry> => entry !== null),
     sections });
+  await keeping;
   // Counts only: never a name, a description or a photo.
   if (result.written.asked) console.log(JSON.stringify({ event: "ai.menu_other_language", businessId: context.req.param("businessId") ?? "unknown", pageId: context.req.param("pageId") ?? "unknown", ...result.written }));
   if (!result.reviewed && body.images.length && !body.pdfText) return aiUnavailable(context, "/menu");

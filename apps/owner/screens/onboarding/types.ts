@@ -74,7 +74,8 @@ export type BrandSuggestion = {
 
 /** A photo sent to the AI: a JPEG reading copy, never stored. */
 /** `readDataBase64`: a menu photo's larger copy for the vision model (api.ts menuReadingImage), next to the d1 copy in `dataBase64`. */
-export type ReadingImage = { id: string; name: string; mimeType: string; dataBase64: string; readDataBase64?: string };
+/** `sha256` and `readSha256`: each copy's hash, so a photo the Worker already has is named by hash and not sent again (plan item 1). */
+export type ReadingImage = { id: string; name: string; mimeType: string; dataBase64: string; readDataBase64?: string; sha256?: string; readSha256?: string };
 
 /** `ready` is added and not read (no AI, or the photo is past the reading limit); `failed` is sent for reading and the reading did not come back (AI off, network, timeout). */
 export type PhotoState = "reading" | "used" | "unusable" | "ready" | "failed";
