@@ -1,6 +1,7 @@
 // Owns the options step ("want to add options?"): the add-on groups the assistant suggests per menu section as checkbox cards that expand
 // inline once ticked (the group's name, its choices and an optional extra price for each), and the owner's own groups. Suggestions are
 // shown as suggestions; nothing is added to the menu until the owner ticks and continues. Excludes the rules (options.ts) and the state (use-options.ts).
+import { useEffect, useRef } from "react";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
@@ -54,6 +55,9 @@ function Body({ t, card, sections, onEdit, onMove }: { t: OnboardingCopy; card: 
 
 export function OptionsStep({ t, phase, cards, sections, saving, error, canAdd, prep, suggestions, onTick, onEdit, onMove, onRemove, onAdd }: Props) {
   const o = t.options;
+  // a failed save is shown where the owner looks: the step can be longer than a phone screen, and Continue sits below it (browser test 851aa6d)
+  const alert = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (error) alert.current?.scrollIntoView?.({ block: "center", behavior: "smooth" }); }, [error]);
   return (
     <div className="grid gap-3">
       <h1 className="text-xl font-semibold leading-snug">{o.title}</h1>
@@ -75,7 +79,7 @@ export function OptionsStep({ t, phase, cards, sections, saving, error, canAdd, 
       {canAdd && <Button type="button" variant="outline" size="touch" className="w-full border-dashed" onClick={onAdd}>{o.own}</Button>}
       {prep && <PrepTimes t={t} rows={prep.rows} onMinutes={prep.onMinutes} onConfirm={prep.onConfirm} onItem={prep.onItem} />}
       {saving && <p role="status" className="text-sm text-muted-foreground">{o.saving}</p>}
-      {error && <p role="alert" className="text-sm text-red-700">{o.saveFailed}</p>}
+      {error && <p ref={alert} role="alert" className="text-sm text-red-700">{o.saveFailed}</p>}
     </div>
   );
 }

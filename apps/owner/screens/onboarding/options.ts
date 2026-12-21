@@ -58,14 +58,17 @@ export const ownAddOn = (card: AddOnCard, itemsOf: (key: string) => Array<{ key:
   ({ categoryKey: card.categoryKey, title: card.title.trim(), names: namedChoices(card).map((choice) => choice.name).slice(0, 8), items: itemsOf(card.categoryKey) });
 
 /** The card as an option group on one product: the choices in the page language (and the other when the AI named it), priced when the owner typed a price. */
+/** The owner's own text in both languages: the page's saved language can differ from the language the wizard writes in (eval 851aa6d: an Arabic group on a page
+ *  saved as English was refused with 400 invalid_catalog_options), so the other language holds the same words until the owner writes them. */
+const bothLanguages = (text: string): Record<"ar" | "en", string> => ({ ar: text, en: text });
 export function optionFor(card: AddOnCard, source: AddOnGroup | null, product: CatalogProduct, locale: Locale): CatalogOption {
   const choices = namedChoices(card);
   const values: OptionChoice[] = choices.map((choice, index) => {
-    const label = card.edited || !source?.values[index] ? { [locale]: choice.name } : source.values[index]!;
+    const label = card.edited || !source?.values[index] ? { ...bothLanguages(choice.name), [locale]: choice.name } : source.values[index]!;
     const price = parseCatalogPriceMinor(choice.price);
     return price ? { label, priceMinorDelta: price } : label;
   });
-  const title = card.edited || !source ? { [locale]: card.title.trim() } : source.title;
+  const title = card.edited || !source ? bothLanguages(card.title.trim()) : source.title;
   return { id: `${card.uid}-${product.id}`.slice(0, 100), title, values, selection: "multi", max: Math.min(values.length, 20) };
 }
 
