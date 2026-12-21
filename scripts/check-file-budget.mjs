@@ -11,8 +11,12 @@ const reviewLimit = 300;
 const splitLimit = 500;
 const sourceFiles = [];
 
+// Local eval output (git-ignored `run/` bundles under scripts/*-eval) is not source.
+const evalOutputDirectories = new Set(["run", "out", "photos"]);
+
 async function collect(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
+    if (entry.isDirectory() && (generatedDirectories.has(entry.name) || evalOutputDirectories.has(entry.name))) continue;
     const path = resolve(directory, entry.name);
     if (entry.isDirectory()) await collect(path);
     else if (/\.(?:ts|mjs|cjs)$/.test(path)) sourceFiles.push(path);
