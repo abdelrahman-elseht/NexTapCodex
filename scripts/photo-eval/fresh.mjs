@@ -26,7 +26,11 @@ const MODE = process.env.MODE || "flat";
 // The menu is merged by default, as in the product: one item per dish with its flavours under it (owner, 2026-12-21). MERGE=0 keeps every name separate.
 const MERGED = process.env.MERGE !== "0";
 if (!["flat", "flatdesc", "layered", "rounds", "tournament"].includes(MODE)) throw new Error(`MODE must be flat, flatdesc, layered, rounds or tournament, not ${MODE}`);
-const key = JSON.parse(readFileSync(keyFile, "utf8"));
+const rawKey = JSON.parse(readFileSync(keyFile, "utf8"));
+// ONE_SECTION=1: every section's items in one list and every photo uploaded to it, to test a big category (the fair set's four sections give about 27
+// merged items). Decoys are still scored as decoys, though a decoy of one section may now be on the menu.
+const ONE = "Café menu";
+const key = process.env.ONE_SECTION === "1" ? { sections: { [ONE]: Object.values(rawKey.sections).flat() }, photos: Object.fromEntries(Object.entries(rawKey.photos).map(([file, entry]) => [file, { ...entry, section: ONE }])) } : rawKey;
 const costs = [];
 const errors = {};
 const meter = { record: (entry) => { costs.push(entry.costUsd ?? 0); if (entry.error) { const kind = String(entry.error).replace(/\d{4,}/g, "#").slice(0, 60); errors[kind] = (errors[kind] ?? 0) + 1; } } };
@@ -135,7 +139,7 @@ async function lookFlat(section, entries, traits, file, image, bytesSalt) {
     { id: "item", prompt: `Which of these "${section}" menu items is shown in this photo?`, options: [
       ...shuffled(shortlist, `${file}|2`).map((name) => ({ id: name, label: labelOf(name, traits, shortlist) })), { id: "none", label: NONE_LABEL }] },
   ] }) : [];
-  return { fit: prob(top(first, "fit"), "yes"), listed: prob(top(first, "listed"), "yes"), look1: ranked1.slice(0, 7), look2: top(second, "item").slice(0, 6), ...(families.length ? { flavours } : {}) };
+  return { fit: prob(top(first, "fit"), "yes"), listed: prob(top(first, "listed"), "yes"), look1: ranked1.slice(0, 10), look2: top(second, "item").slice(0, 6), ...(families.length ? { flavours } : {}) };
 }
 
 async function lookLayered(section, entries, traits, file, image, bytesSalt) {
@@ -298,7 +302,7 @@ if (MODE === "rounds" || MODE === "tournament") {
   const groupRight = asked.filter((row) => row.accept.some((name) => row.groupItems.includes(name))).length;
   console.log(`\nstep 1 picked the group holding the right item: ${groupRight} of ${asked.length} non-decoy photos`);
 } else {
-  console.log(`\nlook 1 top answer right: ${asked.filter((row) => row.accept.includes(row.look1[0]?.optionId)).length} of ${asked.length} non-decoy photos; right item in look 1's top 5: ${asked.filter((row) => row.look1.slice(0, 5).some((r) => row.accept.includes(r.optionId))).length}`);
+  console.log(`\nlook 1 top answer right: ${asked.filter((row) => row.accept.includes(row.look1[0]?.optionId)).length} of ${asked.length} non-decoy photos; right item in look 1's top 5: ${asked.filter((row) => row.look1.slice(0, 5).some((r) => row.accept.includes(r.optionId))).length}, top 8: ${asked.filter((row) => row.look1.slice(0, 8).some((r) => row.accept.includes(r.optionId))).length}`);
 }
 const flavoured = rows.filter((row) => row.flavour && row.accept.includes(row.flavour.item));
 if (MERGED) console.log(`flavour asked on ${rows.filter((row) => row.flavour).length} photos; on the right item: right ${flavoured.filter((row) => row.flavour.right).length}, wrong ${flavoured.filter((row) => !row.flavour.right).length}`);
