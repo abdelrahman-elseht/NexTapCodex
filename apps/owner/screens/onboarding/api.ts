@@ -97,11 +97,20 @@ export async function readMenuPhotos(businessId: string, pageId: string, images:
 }
 
 export type PhotoTarget = { kind: "catalog"; categoryId?: string } | { kind: "services" | "gallery" };
-export type PhotoMatch = { imageId: string; status: "ok" | "refused" | "unsure" | "not_clear" | "too_large"; match: "auto" | "suggested" | "none"; itemId?: string; candidates: Array<{ id: string; title: string }>; /** `extra_photo`: the suggested item already has a photo. */ reason?: "extra_photo"; /** The dish group a suggestion points into. */ group?: string };
+export type PhotoMatch = { imageId: string; status: "ok" | "refused" | "unsure" | "not_clear" | "too_large"; match: "auto" | "suggested" | "none"; itemId?: string; candidates: Array<{ id: string; title: string }>; /** `extra_photo`: the suggested item already has a photo. */ reason?: "extra_photo"; /** The dish group a suggestion points into. */ group?: string; /** A more photo for an item placed in an earlier batch of the same call: check it with `samePhotos`. */ confirm?: true };
 
-export async function matchPhotos(businessId: string, pageId: string, images: ReadingImage[], target: PhotoTarget): Promise<PhotoMatch[]> {
-  const result = await ownerPost<{ photos: PhotoMatch[] }>(businessId, pageId, "/onboarding/photos", { images: images.slice(0, 20), target });
+/** `earlier`: catalog items this call placed in its earlier batches (saved only after the last one), so the Worker treats them as having a photo. */
+export async function matchPhotos(businessId: string, pageId: string, images: ReadingImage[], target: PhotoTarget, earlier: readonly string[] = []): Promise<PhotoMatch[]> {
+  const result = await ownerPost<{ photos: PhotoMatch[] }>(businessId, pageId, "/onboarding/photos", { images: images.slice(0, 20), target, ...(earlier.length ? { earlier: earlier.slice(0, 200) } : {}) });
   return result.photos ?? [];
+}
+/** The route checks at most this many pairs per call (`SAME_PAIRS_MAX`, onboarding/photo-key-round.ts). */
+export const SAME_PAIRS = 8;
+/** Each more photo against its item's own photo: true where the Worker is sure they show the same menu item. */
+export async function samePhotos(businessId: string, pageId: string, pairs: ReadonlyArray<{ main: ReadingImage; extra: ReadingImage }>): Promise<boolean[]> {
+  const strip = (image: ReadingImage) => ({ id: image.id, name: image.name, mimeType: image.mimeType, dataBase64: image.dataBase64 });
+  const result = await ownerPost<{ same?: boolean[] }>(businessId, pageId, "/onboarding/photos/same", { pairs: pairs.slice(0, SAME_PAIRS).map((pair) => ({ main: strip(pair.main), extra: strip(pair.extra) })) });
+  return pairs.slice(0, SAME_PAIRS).map((_, index) => result.same?.[index] === true);
 }
 
 /** The services step's one card, worded by the brand assistant's second step (`profilePatch.services`); the route answers 422 when it refuses. */

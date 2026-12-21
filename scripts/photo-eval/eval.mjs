@@ -5,6 +5,7 @@
 // Live models: NODE_USE_ENV_PROXY=1 OPENROUTER_API_KEY=... AI_MODELS_ENABLED=true. Never prints headers or keys. Bundled by run.sh, which aliases SRC to the Worker source.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { matchProductPhotos } from "SRC/onboarding/product-photos";
+import { samePairs } from "SRC/onboarding/photo-key-round";
 import { openRouterDecisionModel, openRouterTextModel } from "SRC/bot/openrouter";
 import { gate } from "SRC/bot/models";
 
@@ -62,20 +63,30 @@ for (const [section, names] of Object.entries(key.sections)) {
   const items = names.map((name) => ({ id: slug(section, name), title: { en: name }, priceMinor: 1000, sectionIds: ["s"] }));
   const images = files.map((file) => { const bytes = readFileSync(`${photosDir}/${file}`); const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength); fileOf.set(buffer, file); return { id: file, name: file, mimeType: "image/jpeg", bytes: buffer }; });
   const before = { ...count }, costBefore = costs.length, started = Date.now();
-  // The owner app sends 20 photos per call; items that earlier calls auto-placed count as taken (the Worker reads them from the draft).
+  // As the owner app does (media-placement.ts placeMatched): 20 photos per call, the items placed by earlier calls sent as `earlier` (the draft is saved only
+  // after the last call), and each `confirm` more photo checked against its item's own photo at the end (the photo pair route, samePairs).
   const photos = [];
-  const notes = new Map();
+  const mains = new Map();
+  const toConfirm = [];
   for (let start = 0; start < images.length; start += 20) {
     // LOOKALIKES=1 measures the look-alike questions (off in the product since 2026-12-21)
-    const result = await matchProductPhotos({ decision, vision, groupStore, lookalikes: Boolean(process.env.LOOKALIKES) }, { target: { kind: "catalog", categoryId: "s" }, images: images.slice(start, start + 20),
-      loaded: { kind: "catalog", categoryId: "s", notes, menu: { items, sections: [] } } });
-    for (const photo of result.photos) { photos.push(photo); if (photo.match === "auto" && photo.itemId) notes.set(photo.itemId, { taken: true }); }
+    const batch = images.slice(start, start + 20);
+    const result = await matchProductPhotos({ decision, vision, groupStore, lookalikes: Boolean(process.env.LOOKALIKES) }, { target: { kind: "catalog", categoryId: "s" }, images: batch,
+      loaded: { kind: "catalog", categoryId: "s", notes: new Map(), earlier: [...mains.keys()], menu: { items, sections: [] } } });
+    for (const photo of result.photos) {
+      photos.push(photo);
+      const image = batch.find((entry) => entry.id === photo.imageId);
+      if (photo.confirm && photo.itemId && mains.has(photo.itemId)) toConfirm.push({ photo, main: mains.get(photo.itemId), image });
+      else if (photo.match === "auto" && photo.itemId && !mains.has(photo.itemId)) mains.set(photo.itemId, image);
+    }
   }
+  const answers = await samePairs(toConfirm.map((entry) => ({ main: entry.main, extra: entry.image })), vision.sameDish && ((first, second) => vision.sameDish(first, second, { batch: false })));
+  toConfirm.forEach((entry, index) => { entry.photo.pairChecked = true; if (answers[index]) entry.photo.match = "auto"; });
   const title = (id) => id ? names.find((name) => slug(section, name) === id) ?? null : null;
   perCategory[section] = { photos: files.length, ms: Date.now() - started, cost: costs.slice(costBefore).reduce((a, b) => a + b, 0), d1: count.d1 - before.d1, glmPhoto: count.glmPhoto - before.glmPhoto, glmText: count.glmText - before.glmText, glmChoice: count.glmChoice - before.glmChoice };
   for (const photo of photos) {
     const expected = key.photos[photo.imageId];
-    rows.push({ file: photo.imageId, section, quality: expected.quality, item: expected.item, accept: expected.accept, status: photo.status, match: photo.match, reason: photo.reason ?? null, got: title(photo.itemId), candidates: photo.candidates.map((entry) => title(entry.id)) });
+    rows.push({ file: photo.imageId, section, quality: expected.quality, item: expected.item, accept: expected.accept, status: photo.status, match: photo.match, reason: photo.reason ?? null, pairChecked: Boolean(photo.pairChecked), got: title(photo.itemId), candidates: photo.candidates.map((entry) => title(entry.id)) });
   }
   console.log(`${section}: ${files.length} photos ${(Date.now() - started) / 1000}s`);
 }

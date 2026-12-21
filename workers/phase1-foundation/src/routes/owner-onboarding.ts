@@ -19,6 +19,7 @@ import { buildShopBrief, shopBriefFacts, type ShopBriefFacts } from "../onboardi
 import { finishMenuPicks, menuFinishSchema, menuSuggestSchema, suggestMenuExtras } from "../onboarding/menu-suggest";
 import { kvGroupStore } from "../onboarding/photo-groups";
 import { loadPhotoTarget } from "../onboarding/photo-targets";
+import { samePairs, SAME_PAIRS_MAX } from "../onboarding/photo-key-round";
 import { prepTimesSchema, suggestPrepTimes } from "../onboarding/prep-times";
 import { matchProductPhotos, photoTargetSchema, PHOTOS_PER_BATCH } from "../onboarding/product-photos";
 import { LANGUAGE_STYLES, suggestBrand, TONES } from "../onboarding/brand";
@@ -173,14 +174,28 @@ router.post(owner + "/photos", async (context) => {
   const denied = await authorizeOwnerRoute(context, ["services", "branches", "gallery"].includes(String(peek?.target?.kind)) ? "page:edit" : "catalog:products_edit");
   if (denied) return denied;
   await requireAiTier(context);
-  const body = await input(context, z.object({ images: z.array(image).min(1).max(PHOTOS_PER_BATCH), target: photoTargetSchema.default({ kind: "catalog" }) }).strict());
-  const loaded = await loadPhotoTarget(context.env.DB, { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, body.target);
+  const body = await input(context, z.object({ images: z.array(image).min(1).max(PHOTOS_PER_BATCH), target: photoTargetSchema.default({ kind: "catalog" }),
+    /** Items the app placed in earlier batches of the same call (saved only after the last one). */ earlier: z.array(identifier).max(200).optional() }).strict());
+  const target = await loadPhotoTarget(context.env.DB, { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, body.target);
+  const loaded = target.kind === "catalog" && body.earlier?.length ? { ...target, earlier: body.earlier } : target;
   const scope = { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" };
   const [page, catalog] = await Promise.all([brandPage(context), getCatalog(context.env.DB, scope).catch(() => null)]);
   const result = await matchProductPhotos({ ...modelsOf(context, shopBriefOf(page, sectionNamesOf(catalog))), groupStore: kvGroupStore(context.env.LOOKUP_CACHE) }, { target: body.target, loaded,
     images: body.images.map((entry) => ({ id: entry.id, name: entry.name, mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) })) });
   if (!result.reviewed && result.photos.every((photo) => photo.status === "unsure")) return aiUnavailable(context, "/photos");
   return context.json(result);
+});
+
+/** A more photo against its item's own photo from an earlier batch of the same call (the `confirm` results of /photos): true for a sure "same". Saves nothing. */
+router.post(owner + "/photos/same", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
+  if (denied) return denied;
+  await requireAiTier(context);
+  const body = await input(context, z.object({ pairs: z.array(z.object({ main: image, extra: image }).strict()).min(1).max(SAME_PAIRS_MAX) }).strict());
+  const vision = modelsOf(context).vision;
+  const of = (entry: z.infer<typeof image>) => ({ id: entry.id, name: entry.name, mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) });
+  const same = await samePairs(body.pairs.map((pair) => ({ main: of(pair.main), extra: of(pair.extra) })), vision.sameDish && ((first, second) => vision.sameDish!(first, second, { batch: false })));
+  return context.json({ same });
 });
 
 /** The page's own language in the draft (`language`), else the page row's, as the published page and the menu save read it (domain/page-language.ts). */

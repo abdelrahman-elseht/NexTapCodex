@@ -28,3 +28,7 @@ The photos are fetched from the Pexels image CDN at 1200 px wide, so their bytes
 ## 2026-12-21: several photos per item, billed cost
 
 Several photos of one item are allowed now (each extra photo is checked against the item's own photo by GLM's same-dish question), so "items given more than one auto photo" is a count, not a failure; a wrong extra photo counts in WRONG auto. The same-dish calls are counted in the GLM total. `BILLED=1` reads what OpenRouter billed for each call of the run (by its generation id, a few seconds after the run) and prints it beside the cost the answers reported, because the two were seen to differ (run 3: the answers said $0.0269, the credit balance moved $0.0130; the balance can lag, so the per-call bill is the check).
+
+## 2026-12-21: same-dish pairs and earlier batches
+- `./pairs.sh <photos> <key.json> <out.json>` asks the same-dish check about every two exact photos of one item and about pairs of different items in one section (look-alikes first, `MAX_NEGATIVE`, default 40; `REPEAT=n`). It prints, for bars 0.5 to 0.9, how many same-item pairs pass and how many different-item pairs pass. A bar is safe only when no different-item pair passes it. Cost is about $0.0005 a pair.
+- `eval.mjs` now sends earlier batches as the owner app does: the items placed by earlier calls go as `earlier` (the draft is saved only after the last call), and each `confirm` more photo is checked against its item's own photo at the end (`samePairs`). Rows carry `pairChecked`.

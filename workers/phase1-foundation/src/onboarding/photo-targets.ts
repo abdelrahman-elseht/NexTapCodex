@@ -9,7 +9,7 @@ import type { PhotoCard, PhotoTarget } from "./product-photos";
 
 /** What a catalog target knows about its items beyond their titles: whether the item already holds a photo in the draft (`taken`). */
 export type ItemNotes = ReadonlyMap<string, { taken?: boolean }>;
-export type LoadedTarget = { kind: "catalog"; menu: MenuMap; categoryId?: string; /** The section's name, when one section is loaded. */ sectionTitle?: string; notes?: ItemNotes } | { kind: "services" | "branches"; cards: PhotoCard[] } | { kind: "gallery" };
+export type LoadedTarget = { kind: "catalog"; menu: MenuMap; categoryId?: string; /** The section's name, when one section is loaded. */ sectionTitle?: string; notes?: ItemNotes; /** Items the owner app placed in earlier batches of the same call (not saved yet). */ earlier?: readonly string[] } | { kind: "services" | "branches"; cards: PhotoCard[] } | { kind: "gallery" };
 
 const record = (value: unknown): Record<string, unknown> | undefined => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 const text = (value: unknown, max: number) => typeof value === "string" && value.trim() ? value.trim().slice(0, max) : undefined;

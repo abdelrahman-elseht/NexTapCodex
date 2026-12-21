@@ -9,7 +9,7 @@
 export const MORE_PHOTOS_PER_BATCH = Number.POSITIVE_INFINITY;
 
 /** One photo's match as ids: `candidates` best first (the `itemId` first when there is one); `confidence` ranks claims on the same item. */
-export interface Claim { match: "auto" | "suggested" | "none"; itemId?: string | undefined; candidates: string[]; confidence: number; /** The item already has a photo (in the draft or from a stronger photo of this batch). */ reason?: "extra_photo" | undefined }
+export interface Claim { match: "auto" | "suggested" | "none"; itemId?: string | undefined; candidates: string[]; confidence: number; /** The item already has a photo (in the draft or from a stronger photo of this batch). */ reason?: "extra_photo" | undefined; /** A suggested more photo the owner app checks against the item's own photo of an earlier batch of the same call (checkMorePhotos). */ confirm?: true | undefined }
 
 /** `taken`: items that already hold a photo in the draft (earlier batches). The owner replaces one by confirming a suggestion or with "change". */
 /** `moreAllowed`: false for the services cards and branches, which hold one photo each (a decided photo for a card that has one is then only suggested). */

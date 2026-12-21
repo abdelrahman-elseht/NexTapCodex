@@ -70,9 +70,14 @@ export const SAME_DISH_CONFIDENCE = 0.8;
 const EXTRA_TOP_MIN = 0.8;
 const leafFor = (entry: RoundEntry | undefined, itemId: string | undefined) => Boolean(itemId) && (entry?.keyPick === itemId
   || (entry?.outcome.kind === "suggest" && (entry.outcome.leaf?.id === itemId || (entry.outcome.top?.id === itemId && (entry.outcome.top?.confidence ?? 0) >= EXTRA_TOP_MIN))));
-export async function checkMorePhotos(pending: RoundEntry[], assigned: Claim[], same: ((first: OnboardingImage, second: OnboardingImage) => Promise<{ same: boolean | null; confidence: number } | null>) | undefined): Promise<Claim[]> {
+export async function checkMorePhotos(pending: RoundEntry[], assigned: Claim[], same: ((first: OnboardingImage, second: OnboardingImage) => Promise<{ same: boolean | null; confidence: number } | null>) | undefined,
+  earlier: ReadonlySet<string> = new Set()): Promise<Claim[]> {
   const owner = new Map<string, number>();
   assigned.forEach((claim, position) => { if (claim.match === "auto" && claim.itemId && !claim.reason) owner.set(claim.itemId, position); });
+  // An item whose own photo the owner app placed in an earlier batch of this call (`earlier`): its photo isn't here, so a more photo the walk was sure of is a
+  // suggestion the app checks against that photo (the photo pair route); before, it stayed automatic unchecked (eval59: 0056 and 0058 never got the check).
+  assigned = assigned.map((claim, position) => claim.reason === "extra_photo" && claim.itemId && earlier.has(claim.itemId) && !owner.has(claim.itemId)
+    && (claim.match === "auto" || (claim.match === "suggested" && leafFor(pending[position], claim.itemId))) ? { ...claim, match: "suggested", confirm: true } : claim);
   const checks = assigned.flatMap((claim, position) => (claim.match === "auto" || (claim.match === "suggested" && leafFor(pending[position], claim.itemId))) && claim.reason === "extra_photo" && claim.itemId && owner.has(claim.itemId)
     ? [{ position, main: owner.get(claim.itemId)!, promote: claim.match === "suggested" }] : []);
   if (!checks.length) return assigned;
@@ -88,3 +93,18 @@ export async function checkMorePhotos(pending: RoundEntry[], assigned: Claim[], 
   return next;
 }
 
+
+/** The photo pair route (POST photos/same): each extra photo against its item's own photo, which the owner app placed in an earlier batch of the same call.
+ *  True only for a sure "same", the bar a more photo of one batch meets; three at a time. */
+export const SAME_PAIRS_MAX = 8;
+export async function samePairs(pairs: ReadonlyArray<{ main: OnboardingImage; extra: OnboardingImage }>, same: ((first: OnboardingImage, second: OnboardingImage) => Promise<{ same: boolean | null; confidence: number } | null>) | undefined): Promise<boolean[]> {
+  const result: boolean[] = pairs.map(() => false);
+  if (!same) return result;
+  for (let start = 0; start < pairs.length; start += 3) {
+    await Promise.all(pairs.slice(start, start + 3).map(async (pair, offset) => {
+      const answer = await same(pair.main, pair.extra).catch(() => null);
+      result[start + offset] = answer?.same === true && answer.confidence >= SAME_DISH_CONFIDENCE;
+    }));
+  }
+  return result;
+}

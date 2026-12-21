@@ -2,13 +2,16 @@
 // section (target.categoryId), in batches of 20, uploading a batch's automatic matches together and attaching them with one catalog save per call, leaving suggestions for the owner's pick.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const calls = vi.hoisted(() => ({ match: [] as Array<{ count: number; target: unknown; names: string[] }>, saves: [] as Array<Array<{ id: string; imageAssetId?: string | null }>>, categorySaves: [] as Array<Array<{ id: string; imageAssetId?: string | null }>>, uploads: 0, uploadRequests: 0, badFails: true }));
+const calls = vi.hoisted(() => ({ same: [] as Array<Array<[string, string]>>, match: [] as Array<{ count: number; target: unknown; names: string[]; earlier?: readonly string[] }>, saves: [] as Array<Array<{ id: string; imageAssetId?: string | null }>>, categorySaves: [] as Array<Array<{ id: string; imageAssetId?: string | null }>>, uploads: 0, uploadRequests: 0, badFails: true }));
 // "auto-7.jpg" is matched to item p7 (one photo per item, as the Worker sends a batch); any other automatic match to p1
 const itemOf = vi.hoisted(() => (name: string) => { const number = /^auto-(\d+)\./.exec(name)?.[1]; return number ? `p${number}` : "p1"; });
 vi.mock("@/apps/owner/screens/onboarding/api", () => ({
   readingImage: async (file: File, index: number) => ({ id: `img-${index}`, name: file.name, mimeType: "image/jpeg", dataBase64: "" }),
-  matchPhotos: async (_b: string, _p: string, images: Array<{ id: string; name: string }>, target: unknown) => {
-    calls.match.push({ count: images.length, target, names: images.map((image) => image.name) });
+  SAME_PAIRS: 8,
+  samePhotos: async (_b: string, _p: string, pairs: Array<{ main: { name: string }; extra: { name: string } }>) => { calls.same.push(pairs.map((pair) => [pair.main.name, pair.extra.name])); return pairs.map((pair) => pair.extra.name.includes("yes")); },
+  matchPhotos: async (_b: string, _p: string, images: Array<{ id: string; name: string }>, target: unknown, earlier?: readonly string[]) => {
+    calls.match.push({ count: images.length, target, names: images.map((image) => image.name), ...(earlier?.length ? { earlier } : {}) });
+    if (images.some((image) => image.name.startsWith("confirm"))) return images.map((image) => image.name.startsWith("confirm") ? { imageId: image.id, status: "ok", match: "suggested", reason: "extra_photo", confirm: true, itemId: "p1", candidates: [{ id: "p1", title: "One" }] } : { imageId: image.id, status: "unsure", match: "none", candidates: [] });
     if (images.some((image) => image.name.startsWith("bad") && calls.badFails)) throw new Error("model error");
     return images.map((image) => image.name.startsWith("blurry") ? { imageId: image.id, status: "not_clear", match: "none", candidates: [] } : image.name.startsWith("auto") || image.name.startsWith("bad") ? { imageId: image.id, status: "ok", match: "auto", itemId: itemOf(image.name), candidates: [] }
       : image.name.startsWith("extra") ? { imageId: image.id, status: "ok", match: "suggested", reason: "extra_photo", group: "Latte", itemId: "p1", candidates: [{ id: "p1", title: "One" }, { id: "p2", title: "Two" }] }
@@ -43,7 +46,7 @@ const file = (name: string) => new File(["x"], name, { type: "image/jpeg" });
 const model = normalizeProfileModel({ businessName: "Cafe", language: "ar" }, "rtl");
 
 describe("media step per section", () => {
-  beforeEach(() => { calls.match.length = 0; calls.saves.length = 0; calls.categorySaves.length = 0; calls.uploads = 0; calls.uploadRequests = 0; calls.badFails = true; });
+  beforeEach(() => { calls.same.length = 0; calls.match.length = 0; calls.saves.length = 0; calls.categorySaves.length = 0; calls.uploads = 0; calls.uploadRequests = 0; calls.badFails = true; });
 
   it("shows one row per menu section with its own count, then the items with no section, services and the gallery", () => {
     const rows = mediaProgress(model, {
@@ -69,6 +72,17 @@ describe("media step per section", () => {
     const result = await placeMatched(ctx, "catalog", files, model, { categoryId: "c1" });
     expect(result.placed).toBe(25);
     expect(calls.uploadRequests).toBe(2); // one upload call per batch of 20 (the transport sends up to 8 photos a request)
+    expect(calls.saves).toHaveLength(1);
+  });
+
+  it("sends the items placed by earlier batches, and checks each more photo the Worker flags against that item's own photo in one call at the end", async () => {
+    const files = [file("auto.jpg"), ...Array.from({ length: 19 }, () => file("other.jpg")), file("confirm-yes.jpg"), file("confirm-no.jpg")];
+    const result = await placeMatched(ctx, "catalog", files, model, { categoryId: "c1" });
+    expect(calls.match.map((call) => call.earlier)).toEqual([undefined, ["p1"]]);
+    expect(calls.same).toEqual([[["auto.jpg", "confirm-yes.jpg"], ["auto.jpg", "confirm-no.jpg"]]]);
+    expect(result.placed).toBe(2);
+    expect(result.pending).toEqual([expect.objectContaining({ extraFor: "p1" })]);
+    expect(result.pending[0]!.file.name).toBe("confirm-no.jpg");
     expect(calls.saves).toHaveLength(1);
   });
 

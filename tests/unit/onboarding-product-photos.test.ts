@@ -6,6 +6,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { matchProductPhotos, type PhotoModels } from "../../workers/phase1-foundation/src/onboarding/product-photos";
 import { clearGroupCache } from "../../workers/phase1-foundation/src/onboarding/photo-groups";
+import { samePairs } from "../../workers/phase1-foundation/src/onboarding/photo-key-round";
 import type { LoadedTarget } from "../../workers/phase1-foundation/src/onboarding/photo-targets";
 import { ImageTooLargeError, ModelUnavailableError, type ClosedAnswer, type DecisionInput, type DecisionModel } from "../../workers/phase1-foundation/src/bot/models";
 
@@ -283,6 +284,25 @@ describe("one photo per item, extra photos and the runner-up group", () => {
     delete withoutCheck.sameDish;
     const { result } = await run(script, category, [photo("own"), photo("more")], inCategory, withoutCheck);
     expect(result.photos[1]).toMatchObject({ match: "suggested", reason: "extra_photo" });
+  });
+
+  it("an item the owner app placed in an earlier batch of the same call: a decided photo for it is a suggestion to check against that photo (confirm), never a new own photo and never auto unchecked", async () => {
+    const loaded = { ...category, earlier: ["b6"] } as LoadedTarget;
+    const { result } = await run(() => [...shows("item"), answer("pick", ["item:b6", 0.95])], loaded, [photo("p1"), photo("p2")]);
+    expect(result.photos.map((entry) => [entry.match, entry.itemId, entry.reason, entry.confirm])).toEqual([["suggested", "b6", "extra_photo", true], ["suggested", "b6", "extra_photo", true]]);
+    expect(sameAsked).toEqual([]);
+    // an item whose photo is in the saved draft keeps its decision, as before (the app holds no copy of that photo to compare)
+    const draft = await run(() => [...shows("item"), answer("pick", ["item:b6", 0.95])], { ...category, notes: new Map([["b6", { taken: true }]]) } as LoadedTarget);
+    expect(draft.result.photos[0]).toMatchObject({ match: "auto", reason: "extra_photo" });
+    expect(draft.result.photos[0]!.confirm).toBeUndefined();
+  });
+
+  it("the photo pair route's check: only a sure \"same\" is true; no, unsure, a weak yes, an error or no model are false", async () => {
+    const pair = (id: string) => ({ main: photo(`m-${id}`), extra: photo(id) });
+    const answers: Record<string, { same: boolean | null; confidence: number } | null> = { a: { same: true, confidence: 0.85 }, b: { same: false, confidence: 0.9 }, c: { same: null, confidence: 0.5 }, d: { same: true, confidence: 0.7 }, e: null };
+    const ask = async (_main: { bytes: ArrayBuffer }, extra: { bytes: ArrayBuffer }) => { const id = Buffer.from(extra.bytes).toString(); if (id === "f") throw new Error("down"); return answers[id] ?? null; };
+    expect(await samePairs(["a", "b", "c", "d", "e", "f"].map(pair), ask)).toEqual([true, false, false, false, false, false]);
+    expect(await samePairs([pair("a")], undefined)).toEqual([false]);
   });
 
   it("an item that already holds a photo in the draft never gets a new own photo: a decided photo is added as its more photo", async () => {

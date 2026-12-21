@@ -43,7 +43,7 @@ export type PhotoStatus = "ok" | "refused" | "unsure" | "not_clear" | "too_large
 export type PhotoKind = "item" | "drink" | "place" | "menu_page" | "logo" | "other";
 export interface PhotoCandidate { id: string; title: string }
 /** `gallery`: for the gallery target, what the photo shows (food, place or other). */
-export interface PhotoResult { imageId: string; status: PhotoStatus; kind?: PhotoKind; match: "auto" | "suggested" | "none"; itemId?: string; candidates: PhotoCandidate[]; gallery?: "food" | "place" | "other"; /** `extra_photo`: for an item that already has a photo: with `auto`, added as a more photo; with `suggested`, to add or skip. `group`: for a suggestion, the dish group it points into (the owner app lists suggestions by it). */ reason?: "extra_photo"; group?: string }
+export interface PhotoResult { imageId: string; status: PhotoStatus; kind?: PhotoKind; match: "auto" | "suggested" | "none"; itemId?: string; candidates: PhotoCandidate[]; gallery?: "food" | "place" | "other"; /** `extra_photo`: for an item that already has a photo: with `auto`, added as a more photo; with `suggested`, to add or skip. `group`: for a suggestion, the dish group it points into (the owner app lists suggestions by it). */ reason?: "extra_photo"; group?: string; /** A more photo for an item the owner app placed earlier in the same call: the app checks it against that photo (POST photos/same). */ confirm?: true }
 export interface PhotoMatchResult { target: PhotoTarget; photos: PhotoResult[]; reviewed: boolean }
 
 const label = (title: Record<string, string>) => [title.ar, title.en].filter(Boolean).join(" / ");
@@ -249,7 +249,8 @@ export async function matchProductPhotos(models: PhotoModels, input: { images: r
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => { while (nextIndex < queue.length) { const index = nextIndex++; await one(queue[index]!, index); } }));
   pending.sort((a, b) => a.index - b.index);
   // Elimination round, then one main photo per item: the stronger match wins; a photo decided for an item that already holds one is its more photo (catalog items only) or a suggestion.
-  const taken = new Set([...(input.loaded.kind === "catalog" ? input.loaded.notes ?? [] : [])].flatMap(([id, note]) => note.taken ? [id] : []));
+  const earlier = input.loaded.kind === "catalog" ? input.loaded.earlier ?? [] : [];
+  const taken = new Set([...[...(input.loaded.kind === "catalog" ? input.loaded.notes ?? [] : [])].flatMap(([id, note]) => note.taken ? [id] : []), ...earlier]);
   const titles = plan?.titles ?? new Map<string, string>();
   let assigned = assignBatch(pending.map((entry) => entry.claim), taken, input.loaded.kind === "catalog");
   if (plan && pending.length) {
@@ -266,10 +267,10 @@ export async function matchProductPhotos(models: PhotoModels, input: { images: r
   }
   // The more-photo check: a decided photo kept as an item's more photo is checked against the item's own photo of this batch by the vision model; only a sure "same" keeps it
   const same = models.vision?.sameDish && ((first: OnboardingImage, second: OnboardingImage) => models.vision!.sameDish!({ bytes: first.bytes, mimeType: first.mimeType }, { bytes: second.bytes, mimeType: second.mimeType }, { batch: false }));
-  assigned = await checkMorePhotos(pending, assigned, same);
+  assigned = await checkMorePhotos(pending, assigned, same, new Set(earlier));
   pending.forEach((entry, position) => {
     const final = assigned[position]!;
-    photos[entry.index] = { ...photos[entry.index]!, match: final.match, ...(final.itemId ? { itemId: final.itemId } : {}), ...(final.reason ? { reason: final.reason } : {}),
+    photos[entry.index] = { ...photos[entry.index]!, match: final.match, ...(final.itemId ? { itemId: final.itemId } : {}), ...(final.reason ? { reason: final.reason } : {}), ...(final.confirm ? { confirm: true as const } : {}),
       ...(final.match !== "auto" && entry.outcome.kind === "suggest" && entry.outcome.group ? { group: entry.outcome.group.short } : {}),
       candidates: final.candidates.filter((id) => id !== final.itemId || final.match !== "auto").flatMap((id) => titles.has(id) ? [{ id, title: titles.get(id)! }] : []) };
   });

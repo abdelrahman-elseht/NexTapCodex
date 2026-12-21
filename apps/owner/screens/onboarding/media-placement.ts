@@ -6,7 +6,7 @@
 import { loadCatalog, saveCatalog } from "@/apps/owner/screens/live-editor/editors/catalog-api";
 import type { EditorContext } from "@/apps/owner/screens/live-editor/editors/photo-picker";
 import type { GalleryImage, ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
-import { matchPhotos, readingImage, type PhotoMatch, type PhotoTarget } from "./api";
+import { matchPhotos, readingImage, SAME_PAIRS, samePhotos, type PhotoMatch, type PhotoTarget } from "./api";
 import { profileImageOf, uploadSlotPhoto, uploadSlotPhotos } from "./upload-photo";
 import { attachWithMore, detachPhoto, type PhotoAttach } from "./more-photos";
 
@@ -61,14 +61,25 @@ const MATCH_BATCH = 20;
 export type PlaceOptions = { categoryId?: string | undefined; onProgress?: ((done: number, total: number) => void) | undefined; /** Item names by id, to offer an automatic match as a pick when its upload fails. */ titles?: ReadonlyMap<string, string> | undefined };
 
 /** One call's matches. A call that fails as a whole is asked again photo by photo, so a bad photo (or a flaky moment) fails only itself. */
-async function matchBatch(ctx: EditorContext, images: ReadingImageLike[], target: PhotoTarget): Promise<Array<PhotoMatch | undefined>> {
+async function matchBatch(ctx: EditorContext, images: ReadingImageLike[], target: PhotoTarget, earlier: readonly string[]): Promise<Array<PhotoMatch | undefined>> {
   try {
-    const matches = await matchPhotos(ctx.businessId, ctx.pageId, images, target);
+    const matches = await matchPhotos(ctx.businessId, ctx.pageId, images, target, earlier);
     return images.map((image) => matches.find((entry) => entry.imageId === image.id));
   } catch {
     if (images.length === 1) return [undefined];
-    return Promise.all(images.map(async (image) => (await matchPhotos(ctx.businessId, ctx.pageId, [image], target).catch(() => [])).find((entry) => entry.imageId === image.id)));
+    return Promise.all(images.map(async (image) => (await matchPhotos(ctx.businessId, ctx.pageId, [image], target, earlier).catch(() => [])).find((entry) => entry.imageId === image.id)));
   }
+}
+
+type Confirm = { file: File; image: ReadingImageLike; itemId: string; main: ReadingImageLike; alternatives: Candidate[]; candidates: Candidate[] };
+/** The more photos for items placed in an earlier batch of this call, each against that item's own photo (one call per SAME_PAIRS); a call that fails confirms none. */
+async function confirmMore(ctx: EditorContext, list: Confirm[]): Promise<boolean[]> {
+  const answers: boolean[] = [];
+  for (let start = 0; start < list.length; start += SAME_PAIRS) {
+    const part = list.slice(start, start + SAME_PAIRS);
+    answers.push(...await samePhotos(ctx.businessId, ctx.pageId, part.map((entry) => ({ main: entry.main, extra: entry.image }))).catch(() => part.map(() => false)));
+  }
+  return answers;
 }
 type ReadingImageLike = Awaited<ReturnType<typeof readingImage>>;
 
@@ -81,20 +92,25 @@ export async function placeMatched(ctx: EditorContext, target: "catalog" | "serv
   const outcomes: PhotoOutcome[] = [];
   // every auto-matched catalog photo of this call, attached with one catalog save at the end
   const uploads: Array<{ productId: string; assetId: string; file: File; alternatives: Candidate[] }> = [];
+  // each item's own photo from an earlier batch of this call (reading copy), and the more photos the Worker asks to check against it
+  const mains = new Map<string, ReadingImageLike>();
+  const toConfirm: Confirm[] = [];
   for (let start = 0; start < files.length; start += MATCH_BATCH) {
     const chunk = files.slice(start, start + MATCH_BATCH);
     const opened = await Promise.all(chunk.map((file, index) => readingImage(file, start + index).then((image) => ({ file, image }), () => ({ file, image: null }))));
     for (const entry of opened) if (!entry.image) outcomes.push({ file: entry.file, state: "unusable" });
     const readable = opened.flatMap((entry) => entry.image ? [{ file: entry.file, image: entry.image }] : []);
-    const matches = readable.length ? await matchBatch(ctx, readable.map((entry) => entry.image), photoTarget) : [];
+    const matches = readable.length ? await matchBatch(ctx, readable.map((entry) => entry.image), photoTarget, target === "catalog" ? [...mains.keys()] : []) : [];
     const toUpload: Array<{ file: File; productId: string; alternatives: Candidate[] }> = [];
-    for (const [index, { file }] of readable.entries()) {
+    for (const [index, { file, image }] of readable.entries()) {
       const match = matches[index];
       if (!match) { outcomes.push({ file, state: "failed" }); continue; }
       if (match.status !== "ok") { outcomes.push({ file, state: match.status === "unsure" ? "failed" : "unusable" }); continue; }
+      const main = match.confirm && match.itemId ? mains.get(match.itemId) : undefined;
+      if (main && match.itemId) { toConfirm.push({ file, image, itemId: match.itemId, main, alternatives: match.candidates.filter((candidate) => candidate.id !== match.itemId), candidates: choicesOf(match, options.titles) }); continue; }
       if (match.match !== "auto" || !match.itemId) { outcomes.push({ file, state: "pick", candidates: choicesOf(match, options.titles), ...(match.group ? { group: match.group } : {}), ...(match.reason === "extra_photo" && match.itemId ? { extraFor: match.itemId } : {}) }); continue; }
       const alternatives = match.candidates.filter((candidate) => candidate.id !== match.itemId);
-      if (target === "catalog") { toUpload.push({ file, productId: match.itemId, alternatives }); continue; }
+      if (target === "catalog") { toUpload.push({ file, productId: match.itemId, alternatives }); if (!mains.has(match.itemId)) mains.set(match.itemId, image); continue; }
       try {
         next = await attachMatched(ctx, target, file, match.itemId, next);
         const image = next.services.find((service) => service.id === match.itemId)?.image;
@@ -109,6 +125,18 @@ export async function placeMatched(ctx: EditorContext, target: "catalog" | "serv
       else outcomes.push({ file: item.file, state: "failed" });
     });
     options.onProgress?.(Math.min(start + chunk.length, files.length), files.length);
+  }
+  // a more photo the Worker is sure shows the same menu item as its item's own photo goes up with the rest; any other waits for the owner's pick
+  if (toConfirm.length) {
+    const answers = await confirmMore(ctx, toConfirm);
+    const sure = toConfirm.filter((_, index) => answers[index]);
+    for (const [index, entry] of toConfirm.entries()) if (!answers[index]) outcomes.push({ file: entry.file, state: "pick", candidates: entry.candidates, extraFor: entry.itemId });
+    const stored = sure.length ? await uploadSlotPhotos(ctx.businessId, ctx.pageId, sure.map((entry) => ({ file: entry.file, slot: "catalog" as const }))) : [];
+    sure.forEach((entry, index) => {
+      const asset = stored[index];
+      if (asset && !(asset instanceof Error)) uploads.push({ productId: entry.itemId, assetId: asset.id, file: entry.file, alternatives: entry.alternatives });
+      else outcomes.push({ file: entry.file, state: "failed" });
+    });
   }
   const placedOf = (upload: (typeof uploads)[number]): PhotoOutcome => ({ file: upload.file, state: "placed", itemId: upload.productId, assetId: upload.assetId, alternatives: upload.alternatives });
   // a photo for an item whose photos are full (its own and two more) is offered to the owner instead
