@@ -175,6 +175,15 @@ describe("OpenRouter models", () => {
     expect(calls[1]!.body.provider).toEqual({ sort: "price", allow_fallbacks: true, data_collection: "deny", max_price: { prompt: 0.12, completion: 0.4 } });
   });
 
+  it("meters the second read of a page as menu.verify, and asks once more when an answer is no JSON at all", async () => {
+    const { calls, env } = fakeApi("not json at all");
+    const lines: string[] = [];
+    const rows = await openRouterTextModel(env, usageLogMeter((line) => lines.push(line))).extractMenuRows({ bytes: new Uint8Array([1]).buffer, mimeType: "image/jpeg" }, { batch: false, verify: true });
+    expect(rows).toEqual([]);
+    expect(calls).toHaveLength(2); // the unreadable first answer is asked again, then given up
+    expect(lines.map((line) => JSON.parse(line).purpose)).toEqual(["menu.verify", "menu.verify", "menu.verify", "menu.verify"]);
+  });
+
   it("reads the compact menu answer: one group per heading, a row is its names, its price and one object of extras; the older row objects still read", async () => {
     const compact = { sections: [
       { section: { en: "Sourdough" }, rows: [["Pastrami Sourdough", 180], ["كابتشينو", "Cappuccino", 45, { sizes: [{ label: "S", price: 45 }, { label: "D", price: 60 }], tags: ["NEW"], price: 1 }]] },

@@ -3,6 +3,7 @@
 // The key never leaves the Authorization header; nothing here is logged but tokens, cost, time, provider and the kind of failure.
 import { schemaEnabled } from "./openrouter-schema";
 import { ModelUnavailableError } from "./models";
+import { parseAnswer } from "./openrouter-tolerant";
 import type { OpenRouterEnv, UsageEntry, UsageMeter } from "./openrouter";
 
 export const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
@@ -91,5 +92,6 @@ export async function chat(env: OpenRouterEnv, model: string, system: string, pa
   // An answer that is no JSON is noted on the meter (the cost report counts these), then read as no answer.
   const unreadable = () => { meter?.record({ model, promptTokens: 0, completionTokens: 0, costUsd: null, ms: 0, error: "unreadable answer: not JSON", ...(purpose ? { purpose } : {}) }); return null; };
   if (typeof content !== "string") return unreadable();
-  try { return JSON.parse(content.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch { return unreadable(); }
+  // parseAnswer is JSON.parse, but a merged group (a repeated "rows" key) is cut back into its groups instead of losing all but the last (openrouter-tolerant.ts).
+  return parseAnswer(content.replace(/^```(?:json)?\s*|\s*```$/g, "")) ?? unreadable();
 }

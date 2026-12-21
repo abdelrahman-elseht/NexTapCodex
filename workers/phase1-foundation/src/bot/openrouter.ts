@@ -173,7 +173,9 @@ export function openRouterTextModel(env: OpenRouterEnv, meter?: UsageMeter, brie
     },
     async extractMenuRows(image, options): Promise<RawMenuRow[]> {
       // "menu.verify" is the second read of the same page (menu-agree.ts): the same prompt and limits, no shop brief, so the two reads stay independent; it is metered on its own.
-      return parseMenuRows(await ask(options?.verify ? "menu.verify" : "menu.read", MENU_ROWS_PROMPT, [{ type: "image_url", image_url: { url: `data:${image.mimeType};base64,${base64(image.bytes)}` } }], MENU_LIMITS));
+      const read = () => ask(options?.verify ? "menu.verify" : "menu.read", MENU_ROWS_PROMPT, [{ type: "image_url", image_url: { url: `data:${image.mimeType};base64,${base64(image.bytes)}` } }], MENU_LIMITS);
+      // A page whose answer is no JSON at all (seen live: reasoning used the whole budget) is asked once more instead of becoming a page with no rows; the failed call stays on the meter.
+      return parseMenuRows(await read() ?? await read());
     },
     async suggestAddOns(categories, languages) {
       return cleanest("menu.addons", [], async (tally) => parseAddOns(await ask("menu.addons", addOnsPrompt(languages), [{ type: "text", text: JSON.stringify(categories.slice(0, 12).map((category) => ({ key: category.key, title: category.title, items: category.items.slice(0, 12) }))) }], BRAND_LIMITS), categories, tally));
