@@ -28,13 +28,13 @@ const opinions = [];
 // every same-dish check (the more-photo check): the photo already on the item, the photo checked, and the answer
 const sames = [];
 const eliminations = [];
-// TRACE=1: the top three options d1 gave to every question of every photo, written next to the output (for diagnosing a photo).
+// TRACE=1: the top seven options (and the option count) d1 gave to every question of every photo, written next to the output (for diagnosing a photo).
 const trace = process.env.TRACE ? [] : null;
 let fileOf = new Map();
 const decision = { classify: async (input) => {
   count.d1++;
   const answers = await d1.classify(input);
-  if (trace) trace.push({ file: input.image ? fileOf.get(input.image.bytes) : "text", answers: answers.map((a) => ({ q: a.questionId, top: [...a.ranked].sort((x, y) => y.confidence - x.confidence).slice(0, 3).map((r) => `${r.optionId}=${r.confidence.toFixed(2)}`) })) });
+  if (trace) trace.push({ file: input.image ? fileOf.get(input.image.bytes) : "text", answers: answers.map((a) => ({ q: a.questionId, n: input.questions.find((question) => question.id === a.questionId)?.options.length, top: [...a.ranked].sort((x, y) => y.confidence - x.confidence).slice(0, 7).map((r) => `${r.optionId}=${r.confidence.toFixed(2)}`) })) });
   const question = input.questions.find((entry) => entry.id.startsWith("left:"));
   if (question && input.questions.length === 1) {
     const verdict = gate(question, answers.find((answer) => answer.questionId === question.id));
