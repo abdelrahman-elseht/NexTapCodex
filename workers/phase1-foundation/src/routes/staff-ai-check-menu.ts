@@ -4,6 +4,7 @@
 // Every text from a model or the form is escaped. Saves nothing; each press spends only what it calls.
 import type { Env } from "../env";
 import { openRouterDecisionModel, openRouterTextModel, type UsageEntry } from "../bot/openrouter";
+import { uncached } from "../bot/openrouter-cache";
 import { ModelUnavailableError } from "../bot/models";
 import type { MenuReadResult } from "../onboarding/menu";
 import { finishMenuPicks, menuFinishSchema, menuSuggestSchema, suggestMenuExtras, type MenuFinish, type MenuSuggestions } from "../onboarding/menu-suggest";
@@ -37,7 +38,7 @@ export async function runMenuSuggest(env: Env, form: Record<string, unknown>): P
   const usage: UsageEntry[] = [];
   const meter = { record: (entry: UsageEntry) => { usage.push(entry); } };
   let result: MenuSuggestions;
-  try { result = await suggestMenuExtras({ decision: openRouterDecisionModel(env, meter), vision: openRouterTextModel(env, meter) }, { ...parsed.data, batch: false }, language); } catch (error) {
+  try { result = await suggestMenuExtras({ decision: openRouterDecisionModel(uncached(env), meter), vision: openRouterTextModel(uncached(env), meter) }, { ...parsed.data, batch: false }, language); } catch (error) {
     if (error instanceof ModelUnavailableError) return { error: "model_unavailable", status: 502 };
     throw error;
   }
@@ -72,7 +73,7 @@ export async function runMenuFinish(env: Env, form: Record<string, unknown>): Pr
   const usage: UsageEntry[] = [];
   const meter = { record: (entry: UsageEntry) => { usage.push(entry); } };
   let result: MenuFinish;
-  try { result = await finishMenuPicks({ decision: openRouterDecisionModel(env, meter) }, parsed.data, form.language === "en" ? "en" : "ar"); } catch (error) {
+  try { result = await finishMenuPicks({ decision: openRouterDecisionModel(uncached(env), meter) }, parsed.data, form.language === "en" ? "en" : "ar"); } catch (error) {
     if (error instanceof ModelUnavailableError) return { error: "model_unavailable", status: 502 };
     throw error;
   }

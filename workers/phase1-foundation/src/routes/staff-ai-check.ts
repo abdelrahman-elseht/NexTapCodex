@@ -13,6 +13,7 @@ import { Hono } from "hono";
 import type { AppVariables, Env } from "../env";
 import { requireCapability } from "../security/identity";
 import { openRouterDecisionModel, openRouterEnabled, openRouterTextModel, type UsageEntry } from "../bot/openrouter";
+import { uncached } from "../bot/openrouter-cache";
 import { gate } from "../bot/models";
 import { guardQuestion, intentQuestion, itemQuestion, newItemPriceQuestion } from "../bot/questions";
 import { readMenu } from "../onboarding/menu";
@@ -166,8 +167,8 @@ router.post("/admin/ai-check", async (context) => {
   }
   const usage: UsageEntry[] = [];
   const meter = { record: (entry: UsageEntry) => { usage.push(entry); } };
-  const decision = openRouterDecisionModel(context.env, meter);
-  const text = openRouterTextModel(context.env, meter);
+  const decision = openRouterDecisionModel(uncached(context.env), meter);
+  const text = openRouterTextModel(uncached(context.env), meter);
   const result: Record<string, unknown> = {};
 
   const voice = form.voice;

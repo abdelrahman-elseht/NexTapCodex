@@ -33,3 +33,6 @@ export async function readAnswer<T>(kv: KVNamespace, key: string): Promise<T | n
 export async function keepAnswer(kv: KVNamespace, key: string, answer: unknown): Promise<void> {
   try { await kv.put(key, JSON.stringify(answer), { expirationTtl: ANSWER_CACHE_TTL_S }); } catch { /* the answer is still used */ }
 }
+
+/** The same environment with the answer cache off: the staff AI check measures the models themselves, each call and its cost. */
+export const uncached = <T extends AnswerCacheEnv>(env: T): T => ({ ...env, AI_CACHE: "off" });
