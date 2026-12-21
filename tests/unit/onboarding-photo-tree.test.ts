@@ -35,9 +35,12 @@ describe("a level where none of these leads", () => {
     expect(outcome.kind === "suggest" && (outcome.best?.confidence ?? 0) < 0.5).toBe(true);
   });
 
-  it("at 0.6 or more is a plain rejection with no candidates", async () => {
-    const outcome = await walk([["none", 0.65], ["group:g1", 0.25]]);
+  it("at 0.6 or more and four times the best real option is a plain rejection with no candidates; under four times it walks on for candidates only (HO_0026, honey cake: none 0.71 against 0.23)", async () => {
+    const outcome = await walk([["none", 0.65], ["group:g1", 0.15]]);
     expect(outcome).toMatchObject({ kind: "suggest", ids: [] });
+    const honey = await walk([["none", 0.71], ["group:g1", 0.23]]);
+    expect(honey).toMatchObject({ kind: "suggest", ids: ["a", "b"], contenders: [] });
+    expect(honey.kind === "suggest" && (honey.best?.confidence ?? 0) < 0.5).toBe(true);
     // the clear-lead rule never decides "none of these" (held-out run: it threw away sure levels above): only the fixed gate does
     expect(await walk([["none", 0.8], ["group:g1", 0.1]])).toMatchObject({ kind: "suggest", ids: [] });
     expect(await walk([["none", 0.9], ["group:g1", 0.05]])).toEqual({ kind: "none" });
@@ -76,6 +79,16 @@ describe("inside a group, \"none\" and \"can't tell which\" (held-out run 2026-1
     expect(basque).toMatchObject({ kind: "suggest" });
     expect(basque.kind === "suggest" && basque.ids).toEqual(expect.arrayContaining(["kinder", "lotus"]));
     expect(basque.kind === "suggest" && (basque.best?.confidence ?? 0) < 0.5).toBe(true);
+  });
+
+  it("a close second group is asked in the same call even when the level decided, and its items are offered (Cappuccino under a sure latte family, eval59 runs 14 and 15)", async () => {
+    const asked: string[][] = [];
+    const question = levelQuestion(tree, "menu item");
+    const answer = { questionId: question.id, ranked: [{ optionId: "group:r1", confidence: 0.75 }, { optionId: "group:m3", confidence: 0.24 }] };
+    const levels: Record<string, Array<[string, number]>> = { "pick:r1": [["item:kinder", 0.5], ["item:lotus", 0.4]], "rival:m3": [["item:nutella-w", 0.7], ["item:kinder-w", 0.2]] };
+    const outcome = await resolveTree(tree, question, answer, { photo: async (questions) => { asked.push(questions.map((entry) => entry.id)); return questions.map((entry) => ({ questionId: entry.id, ranked: (levels[entry.id] ?? []).map(([optionId, confidence]) => ({ optionId, confidence })) })); } }, "menu item");
+    expect(asked).toEqual([["pick:r1", "rival:m3"]]);
+    expect(outcome.kind === "suggest" && outcome.rivals).toEqual(["nutella-w", "kinder-w"]);
   });
 
   it("\"none\" leading inside a group walks on into the best sub-group to offer its items (HO_0032: none 0.73, fruit waffles 0.25)", async () => {

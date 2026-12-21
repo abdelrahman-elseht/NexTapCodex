@@ -50,10 +50,13 @@ for (const floor of [0.4, 0.5, 0.6, 0.7]) for (const over of [2, 3, 4]) rules.pu
 const either = (...tests) => (level, sibling) => current(level, sibling) || tests.some((test) => test(level));
 const top = ({ ranked }) => ranked[0]?.p ?? 0;
 const runnerUp = ({ ranked }) => Math.max(ranked[1]?.p ?? 0, 0.01);
+/** The product since the held-out run: "can't tell which" is never the runner-up (photo-tree.ts SIBLING_GATE.notRivals), for the fixed gate too. */
+const real = (level) => ({ ...level, ranked: [level.ranked[0], ...level.ranked.slice(1).filter((entry) => entry.id !== "cannot_tell")].filter(Boolean) });
 const named = [
+  ["(a2) product now: (a), can't tell is no runner-up", (level, sibling) => { const own = sibling ? real(level) : level; return current(own, sibling) || (top(own) >= 0.7 && top(own) >= 3 * runnerUp(own) && own.ranked[0].id !== "none"); }],
   ["(a) 7ad3b2d: fixed, or 0.7 AND 3x", either((level) => top(level) >= 0.7 && top(level) >= 3 * runnerUp(level))],
   ["(b) owner: fixed, or 0.7, or 4x", either((level) => top(level) >= 0.7, (level) => top(level) >= 4 * runnerUp(level))],
-  ["(c) product now: fixed, or 0.7 AND 2x, or 0.4 AND 4x", either((level) => top(level) >= 0.7 && top(level) >= 2 * runnerUp(level), (level) => top(level) >= 0.4 && top(level) >= 4 * runnerUp(level))],
+  ["(c) fea642e: fixed, or 0.7 AND 2x, or 0.4 AND 4x", either((level) => top(level) >= 0.7 && top(level) >= 2 * runnerUp(level), (level) => top(level) >= 0.4 && top(level) >= 4 * runnerUp(level))],
 ];
 // the same relative rules, keeping today's harder gate inside groups
 for (const [name, rule] of rules.slice(1)) rules.push([`${name}; groups as today`, (level, sibling) => sibling ? current(level, true) : rule(level, false)]);

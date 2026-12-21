@@ -132,8 +132,6 @@ const SECOND_MIN_CONFIDENCE = 0.9;
 const SECOND_MIN_LEAF = 0.8;
 /** An elimination answer (d1 made to choose among the items nobody took, where live it picked a look-alike of an item missing from the menu at 0.95) needs GLM to be surer still. */
 const SECOND_MIN_ELIMINATED = 0.95;
-/** A walk that ended undecided with its likeliest item between this and the 0.5 of a suggestion is still put to the second opinion (below it the photo is left as none). */
-const SECOND_BAND_MIN = 0.3;
 /** d1's item, its look-alikes and the runner-up group's items (Latte beside Flat White and Cappuccino). */
 const SECOND_MAX_OPTIONS = 5;
 /** What the second opinion did in one batch: photos asked, GLM picking d1's item (confident), and everything else (another item, none, unsure, no answer). */
@@ -145,9 +143,10 @@ async function secondOpinion(pending: Pending[], confident: ReadonlySet<string>,
   const stats: SecondOpinionStats = { asked: 0, agreed: 0, disagreed: 0 };
   const byItem = new Map<string, Pending[]>();
   for (const entry of pending) {
-    // d1's pick: the suggested item, or the likeliest item of a walk that ended undecided just under a suggestion. An item that already holds a photo is that photo's extra, never asked.
+    // d1's pick: its decided last level, the suggested item, or the look-alike pick. A walk that ended under a suggestion (0.3 to 0.5) is no longer asked: held-out HO_0028,
+    // a plain croissant d1 leaned 0.45 against 0.36 to Croissant Roll Plain, was placed there when GLM said so at 0.9. An item that already holds a photo is that photo's extra, never asked.
     const leaf = entry.outcome.kind === "suggest" ? entry.outcome.leaf : undefined;
-    const best = entry.asked ? entry.claim.itemId : entry.keyPick ?? leaf?.id ?? (entry.claim.match === "suggested" ? entry.claim.itemId : entry.claim.match === "none" && entry.outcome.kind === "suggest" && entry.outcome.best && entry.outcome.best.confidence >= SECOND_BAND_MIN ? entry.outcome.best.id : narrowedPick(entry));
+    const best = entry.asked ? entry.claim.itemId : entry.keyPick ?? leaf?.id ?? (entry.claim.match === "suggested" ? entry.claim.itemId : narrowedPick(entry));
     if (!choose || !best || !titles.has(best) || confident.has(best)) continue;
     byItem.set(best, [...(byItem.get(best) ?? []), entry]);
   }
@@ -160,7 +159,7 @@ async function secondOpinion(pending: Pending[], confident: ReadonlySet<string>,
       const ids = [...new Set([itemId, ...(entry.narrowed ?? []), ...(entry.asked ?? []), ...entry.claim.candidates, ...(outcome?.rivals ?? []), ...(outcome?.ids ?? [])])].filter((id) => titles.has(id)).slice(0, SECOND_MAX_OPTIONS);
       stats.asked++;
       const answer = await Promise.resolve().then(() => choose!(entry.image, ids.map((id) => ({ id, label: choices.get(id) ?? titles.get(id)! })))).catch(() => null);
-      const weak = entry.claim.match === "none" && !(outcome?.best && outcome.best.confidence >= SECOND_BAND_MIN) && narrowedPick(entry) === itemId;
+      const weak = entry.claim.match === "none" && narrowedPick(entry) === itemId;
       const bar = entry.asked ? SECOND_MIN_ELIMINATED : entry.keyPick === itemId || outcome?.leaf?.id === itemId ? SECOND_MIN_LEAF : weak ? SECOND_MIN_NARROWED : SECOND_MIN_CONFIDENCE;
       if (answer?.id === itemId && answer.confidence >= bar) { stats.agreed++; entry.claim = { match: "auto", itemId, candidates: [itemId, ...ids.filter((id) => id !== itemId)].slice(0, 3), confidence: strength(entry) }; return; }
       stats.disagreed++;

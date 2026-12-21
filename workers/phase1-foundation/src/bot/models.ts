@@ -7,7 +7,8 @@ export interface ClosedOption { id: string; label: string }
 /** A question's own gate (see gate() below); absent means the default 0.85 / 0.2. `relative` also decides when the top answer holds at least `floor`
  *  and `times` the runner-up's confidence, for any one of its rules (owner idea 2026-12-21: 60% against 10-15% for the rest says more than 60% against 40%). */
 export interface QuestionGate { minConfidence: number; minMargin: number; relative?: ReadonlyArray<{ floor: number; times: number }>;
-  /** Options only the fixed gate may decide (the photo walk's "none of these": a clear lead for it threw away sure levels above, held-out run 2026-12-21). */ fixedOnly?: readonly string[] }
+  /** Options only the fixed gate may decide (the photo walk's "none of these": a clear lead for it threw away sure levels above, held-out run 2026-12-21). */ fixedOnly?: readonly string[];
+  /** Options never counted as the runner-up (the photo walk's "can't tell which": a hedge, not a rival item; it took the lead's margin in 8 to 10 photos a run). */ notRivals?: readonly string[] }
 export interface ClosedQuestion { id: string; prompt: string; options: ClosedOption[]; gate?: QuestionGate }
 /** One question's options, most likely first, with the model's confidence (0 to 1). */
 export interface ClosedAnswer { questionId: string; ranked: Array<{ optionId: string; confidence: number }> }
@@ -68,7 +69,8 @@ export function gate(question: ClosedQuestion, answer: ClosedAnswer | undefined)
   const ranked = (answer?.ranked ?? [])
     .filter((entry) => allowed.has(entry.optionId) && Number.isFinite(entry.confidence))
     .sort((a, b) => b.confidence - a.confidence);
-  const [top, second] = ranked;
+  const top = ranked[0];
+  const second = ranked.slice(1).find((entry) => !question.gate?.notRivals?.includes(entry.optionId));
   if (top && top.confidence >= minConfidence && top.confidence - (second?.confidence ?? 0) >= minMargin) return { decided: true, optionId: top.optionId };
   const relative = question.gate?.relative;
   if (top && !question.gate?.fixedOnly?.includes(top.optionId) && relative?.some((rule) => top.confidence >= rule.floor && top.confidence >= rule.times * Math.max(second?.confidence ?? 0, 0.01))) return { decided: true, optionId: top.optionId };

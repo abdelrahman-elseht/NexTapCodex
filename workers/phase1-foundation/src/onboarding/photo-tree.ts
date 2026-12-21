@@ -30,20 +30,24 @@ export type TreeOutcome =
 /** Inside a picked group the siblings differ only in flavour, topping or filling, where live d1 was confidently wrong (a Spanish latte photo as "Cappuccino" at 0.89),
  * so those levels are gated tighter than the default 0.85 / 0.2: a stricter gate only turns an `auto` into a `suggested`. */
 /** A runner-up group is asked about only when it is at least this likely. */
-const RIVAL_MIN = 0.25;
+const RIVAL_MIN = 0.2;
 /** Items taken from the runner-up group's answer (eval59 run 3: Cappuccino was the runner-up group's second item at 0.11 behind Flat White, and never offered). */
-const RIVAL_ITEMS = 2;
+const RIVAL_ITEMS = 3;
 /** An item d1 gave at least this much at the last level it was asked is a contender for the elimination round. */
 const CONTENDER_MIN = 0.1;
 /** A level where "none of these" leads but under this is not a rejection: the walk goes on into the best real option, only to offer its items as candidates (the confidences multiplied keep it from being suggested). */
 const NONE_SOFT = 0.6;
-/** Every level also decides on a clear lead (QuestionGate.relative): 0.7 or more and twice the runner-up, or 0.4 or more and four times it. The owner's rule
- *  (2026-12-21: 0.7, or four times the runner-up) with a floor on each branch, so 0.7 against 0.65 or 0.2 against 0.05 decides nothing; on every traced run it places
- *  as many as the owner's rule. Re-scoring (scripts/photo-eval/rescore.mjs): eval59 runs 3 to 15, 21 photos placed by the walk in each instead of 12; 40 held-out
- *  photos, 16 instead of 6; none wrong. Under the 0.7 floor with twice the runner-up, Macchiato photos (0005, 0059) went on Spanish Latte. */
-export const RELATIVE_GATE = [{ floor: 0.7, times: 2 }, { floor: 0.4, times: 4 }] as const;
+/** At the root, "none of these" that is under this many times the best real option is not a rejection either (held-out HO_0026: a honey cake at none 0.71 against its
+ *  cake group at 0.23 lost every candidate). A decoy's "none" leads far more (0.9 and over against under 0.05). The walk then only offers candidates, with no contenders
+ *  for the elimination round, so a photo of something else never becomes a suggestion that way. */
+const NONE_ROOT_TIMES = 4;
+/** Every level also decides on a clear lead (QuestionGate.relative): 0.7 or more and three times the runner-up. Re-scoring the traced eval59 runs 3 to 17
+ *  (scripts/photo-eval/rescore.mjs) and 40 held-out photos: 21 and 12 photos placed by the walk instead of 12 and 6, none wrong. The owner's "0.7, or four times"
+ *  (also with floors: 0.7 and twice, or 0.4 and four times) put a Nutella waffle (IMG_0008) on Strawberry Waffle in two runs, and 0.6 with twice put Macchiatos
+ *  (0005, 0059) on Spanish Latte. */
+export const RELATIVE_GATE = [{ floor: 0.7, times: 3 }] as const;
 export const TOP_GATE = { minConfidence: 0.85, minMargin: 0.2, relative: RELATIVE_GATE, fixedOnly: [NONE] } as const;
-export const SIBLING_GATE = { minConfidence: 0.9, minMargin: 0.3, relative: RELATIVE_GATE, fixedOnly: [NONE] } as const;
+export const SIBLING_GATE = { minConfidence: 0.9, minMargin: 0.3, relative: RELATIVE_GATE, fixedOnly: [NONE], notRivals: [CANNOT_TELL] } as const;
 
 /** One level's question: the siblings' labels and "none of these". `parent` is the group already picked (its short name is in the prompt). */
 export function levelQuestion(nodes: readonly PhotoNode[], subject: string, parent?: PhotoNode): ClosedQuestion {
@@ -76,7 +80,7 @@ const rankedOf = (question: ClosedQuestion, answer: ClosedAnswer | undefined) =>
 /** `answer`: d1's answer to `question` (the root level, asked in the photo's first call). */
 export async function resolveTree(root: readonly PhotoNode[], question: ClosedQuestion, answer: ClosedAnswer | undefined, ask: TreeAsk, subject: string): Promise<TreeOutcome> {
   let level: readonly PhotoNode[] = root, parent: Extract<PhotoNode, { kind: "group" }> | undefined, current = question, given = answer;
-  let rivalAsked = false, auto = true, path = 1, described: string | null | undefined, viaDescription = false;
+  let rivalAsked = false, noneLed = false, auto = true, path = 1, described: string | null | undefined, viaDescription = false;
   /** The runner-up group's likeliest item, asked in the same call as the top group's level when the walk first stops being sure (only to offer it as a candidate). */
   let rival: string[] = [];
   const descend = async (group: Extract<PhotoNode, { kind: "group" }>, runnerUp?: Extract<PhotoNode, { kind: "group" }>): Promise<boolean> => {
@@ -104,7 +108,7 @@ export async function resolveTree(root: readonly PhotoNode[], question: ClosedQu
   const topOf = (ranked: ReadonlyArray<{ optionId: string; confidence?: number }>) => { const first = ranked.find((entry) => level.some((node) => node.kind === "item" && optionId(node) === entry.optionId));
     const node = first && level.find((candidate) => optionId(candidate) === first.optionId); return node && first.confidence !== undefined ? { top: { id: node.id, confidence: first.confidence } } : {}; };
   const stop = (ranked: ReadonlyArray<{ optionId: string; confidence?: number }>, best?: { id: string; confidence: number }, leaf?: { id: string; confidence: number }): TreeOutcome => ({ kind: "suggest", ...(best ? { best } : {}), ...(leaf ? { leaf } : {}), ...(rival.length ? { rivals: [...rival] } : {}), ...topOf(ranked), ids: nearby(ranked),
-    contenders: ranked.flatMap((entry) => { const node = level.find((candidate) => optionId(candidate) === entry.optionId); return node?.kind === "item" && (entry.confidence ?? 0) >= CONTENDER_MIN ? [node.id] : []; }), ...(parent ? { group: parent } : {}) });
+    contenders: noneLed ? [] : ranked.flatMap((entry) => { const node = level.find((candidate) => optionId(candidate) === entry.optionId); return node?.kind === "item" && (entry.confidence ?? 0) >= CONTENDER_MIN ? [node.id] : []; }), ...(parent ? { group: parent } : {}) });
   for (;;) {
     const byOption = new Map(level.map((node) => [optionId(node), node]));
     const ranked = rankedOf(current, given);
@@ -136,13 +140,24 @@ export async function resolveTree(root: readonly PhotoNode[], question: ClosedQu
       // after a description pick higher up, an item level d1 decided itself still counts as its decided last level (eval59: French Toast 0.99 lost it)
       const ownLevel = verdict.decided && picked?.kind === "item" && verdict.optionId === optionId(picked) ? { id: picked.id, confidence: ranked[0]?.confidence ?? 0 } : undefined;
       if (picked?.kind === "item") return viaDescription ? stop(ranked, { id: picked.id, confidence: Math.min(path, 0.5) }, ownLevel) : { kind: "item", id: picked.id, confidence: path, others: nearby(ranked, 4).filter((id) => id !== picked.id).slice(0, 3) };
-      if (picked) { if (await descend(picked)) continue; return stop([]); }
+      if (picked) {
+        // a close second group is asked about in the same call even when this level decided, so its items can be offered (eval59 runs 14 and 15: Cappuccino and Flat White
+        // under a sure latte family with their own group at 0.20 to 0.41, Cheese Cake under the other cake group at 0.25, never among the candidates)
+        const runnerUp = !rivalAsked && picked.kind === "group" ? ranked.find((entry) => entry.optionId !== optionId(picked!) && byOption.get(entry.optionId)?.kind === "group" && entry.confidence >= RIVAL_MIN) : undefined;
+        const rivalGroup = runnerUp ? byOption.get(runnerUp.optionId) : undefined;
+        if (rivalGroup) rivalAsked = true;
+        if (await descend(picked, rivalGroup?.kind === "group" ? rivalGroup : undefined)) continue;
+        return stop([]);
+      }
       auto = false;
     }
     // From the first undecided level the walk only suggests: the likeliest option each level, the confidences multiplied.
     // Inside a group "none" never ends the suggestion walk (held-out HO_0032: a strawberry waffle ended at none 0.73 with only the group's other waffles offered,
     // its own subgroup at 0.25 never walked); "can't tell which" ends it with the group's items.
-    const live = ranked[0]?.optionId === NONE && (ranked[0].confidence < NONE_SOFT || parent) ? ranked.slice(1) : ranked;
+    const firstReal = ranked.find((entry) => entry.optionId !== NONE && entry.optionId !== CANNOT_TELL);
+    const softRoot = !parent && ranked[0]?.optionId === NONE && ranked[0].confidence >= NONE_SOFT && firstReal !== undefined && ranked[0].confidence < NONE_ROOT_TIMES * firstReal.confidence;
+    if (softRoot) noneLed = true;
+    const live = ranked[0]?.optionId === NONE && (ranked[0].confidence < NONE_SOFT || parent || softRoot) ? ranked.slice(1) : ranked;
     const top = live[0], node = top ? byOption.get(top.optionId) : undefined;
     if (!top || !node) return stop(ranked);
     path *= top.confidence;

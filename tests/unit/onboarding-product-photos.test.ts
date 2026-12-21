@@ -121,21 +121,24 @@ describe("product photos against the saved catalog", () => {
     expect(result.photos[0]).toMatchObject({ match: "auto", itemId: "b4" });
   });
 
-  it("a level gated tighter inside a group: 0.88 on a sibling is a suggestion, unless it leads clearly (0.7 and twice the runner-up, or 0.4 and four times it: the owner's rule with floors, rescore of eval59)", async () => {
+  it("a level gated tighter inside a group: 0.88 on a sibling is a suggestion, unless it leads clearly (0.7 or more and three times the runner-up; \"can't tell which\" is no runner-up)", async () => {
     const sibling = async (...ranked: Array<[string, number]>) => (await run((input) => ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["group:r1", 0.95])] : [answer("pick:r1", ...ranked)])).result.photos[0];
-    expect(await sibling(["item:b1", 0.88], ["item:b2", 0.45])).toMatchObject({ match: "suggested", itemId: "b1" });
-    expect(await sibling(["item:b1", 0.72], ["item:b2", 0.35])).toMatchObject({ match: "auto", itemId: "b1" });
-    expect(await sibling(["item:b1", 0.45], ["item:b2", 0.1])).toMatchObject({ match: "auto", itemId: "b1" });
-    // under 0.7 twice the runner-up is not enough (0.53 against 0.25 is the Macchiato on Spanish Latte), and four times needs 0.4 (0.2 against 0.05 decides nothing)
-    expect(await sibling(["item:b1", 0.53], ["item:b2", 0.25])).toMatchObject({ match: "suggested", itemId: "b1" });
-    expect(await sibling(["item:b1", 0.2], ["item:b2", 0.05])).toMatchObject({ match: "none" });
+    expect(await sibling(["item:b1", 0.88], ["item:b2", 0.35])).toMatchObject({ match: "suggested", itemId: "b1" });
+    expect(await sibling(["item:b1", 0.72], ["item:b2", 0.24])).toMatchObject({ match: "auto", itemId: "b1" });
+    // the owner's "or four times" (0.45 against 0.1) put a Nutella waffle on Strawberry Waffle in replay: not decided
+    const weak = await sibling(["item:b1", 0.45], ["item:b2", 0.1]);
+    expect(weak).toMatchObject({ match: "none" });
+    expect(weak!.candidates.map((candidate) => candidate.id)[0]).toBe("b1");
+    expect(await sibling(["item:b1", 0.65], ["item:b2", 0.05])).toMatchObject({ match: "suggested", itemId: "b1" });
+    // a hedge on "can't tell which" is not a rival item: the lead is measured against the next real item
+    expect(await sibling(["item:b1", 0.75], ["cannot_tell", 0.3], ["item:b2", 0.05])).toMatchObject({ match: "auto", itemId: "b1" });
   });
 
   it("when the top level does not decide between two or three groups, describes the photo (once) and goes on with the group its words name; a pick that rests on the description is only suggested (the second opinion may confirm it)", async () => {
     described = "A chocolate muffin with a cream swirl on a white plate";
     const { calls, result } = await run((input) => ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["group:r1", 0.5], ["group:r2", 0.45])] : [answer("pick:r2", ["item:b4", 0.97])]);
     expect(describeCalls).toBe(1);
-    expect(calls.map(ids).filter((list) => !list[0]!.startsWith("left:"))).toEqual([["guard", "kind", "quality", "pick"], ["pick:r2"]]);
+    expect(calls.map(ids).filter((list) => !list[0]!.startsWith("left:"))).toEqual([["guard", "kind", "quality", "pick"], ["pick:r2", "rival:r1"]]);
     expect(result.photos[0]).toMatchObject({ match: "suggested", itemId: "b4" });
   });
 
@@ -430,12 +433,11 @@ describe("the second opinion (the vision model, the same closed choice)", () => 
     expect(noVision.result.photos[0]).toMatchObject({ match: "suggested", itemId: "b2" });
   });
 
-  it("a walk that ended just under a suggestion (likeliest item 0.3 to 0.5) is asked too: auto when it agrees, else it stays none with its candidates", async () => {
+  it("a walk that ended just under a suggestion (likeliest item 0.3 to 0.5) is never asked: GLM alone never places a photo (held-out HO_0028, a croissant d1 leaned 0.45 to Croissant Roll Plain)", async () => {
     const weak = (input: DecisionInput): ClosedAnswer[] => ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["group:r1", 0.65], ["none", 0.3])] : [answer("pick:r1", ["item:b2", 0.6], ["item:b3", 0.3])];
     opinion = () => ({ id: "b2", confidence: 0.95 });
-    expect((await run(weak)).result.photos[0]).toMatchObject({ match: "auto", itemId: "b2" });
-    opinion = () => ({ id: null, confidence: 0.95 });
     expect((await run(weak)).result.photos[0]).toMatchObject({ match: "none" });
+    expect(opinions).toEqual([]);
     const hopeless = (input: DecisionInput): ClosedAnswer[] => ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["group:r1", 0.4], ["none", 0.35])] : [answer("pick:r1", ["item:b2", 0.5], ["item:b3", 0.3])];
     opinions = [];
     await run(hopeless);
