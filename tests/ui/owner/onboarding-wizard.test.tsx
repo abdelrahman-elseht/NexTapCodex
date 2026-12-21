@@ -203,6 +203,17 @@ describe("services, options, offers and cart steps", () => {
     expect(render(<OffersStep t={t} locale="ar" phase="ready" running={[]} ideas={[]} kept={new Set()} ticked={new Set()} saving={false} failed={false} onRunning={noop} onIdea={noop} />)).toContain(t.offers.nothing);
   });
 
+  it("a failed suggestions call says so with Try again, never the endless preparing line or a silent no-suggestions (run 3, P4)", () => {
+    const failed = render(<OptionsStep t={t} phase="ready" cards={[]} sections={[]} saving={false} error={null} canAdd={false} suggestions={{ failed: true, retrying: false, onRetry: noop }} onTick={noop} onEdit={noop} onMove={noop} onRemove={noop} onAdd={noop} />);
+    expect(failed).toContain(t.options.suggestFailed);
+    expect(failed).toContain(t.options.retry);
+    expect(failed).not.toContain(t.options.nothing);
+    expect(failed).not.toContain(t.options.loading);
+    const retrying = render(<OptionsStep t={t} phase="ready" cards={[]} sections={[]} saving={false} error={null} canAdd={false} suggestions={{ failed: false, retrying: true, onRetry: noop }} onTick={noop} onEdit={noop} onMove={noop} onRemove={noop} onAdd={noop} />);
+    expect(retrying).toContain(t.options.loading);
+    expect(retrying).not.toContain(t.options.nothing);
+  });
+
   it("the cart always asks the service charge (12% default, a note while there are no on-site orders) and delivery only for delivery pages, with the 14% default", () => {
     const render3 = (modes: Array<"onsite" | "delivery" | "pickup">) => render(<CartStep t={t} form={defaultCart()} modes={modes} onChange={noop} />);
     expect(render3(["onsite", "delivery", "pickup"])).toContain(t.cart.delivery.fee);

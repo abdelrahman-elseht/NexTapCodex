@@ -117,6 +117,7 @@ The scratchpad may be gone in a new session; the findings below stand on their o
 - **Verify:** a scripted AR/EN sweep of the public page finds no text in the other script, except brand names.
 
 ### P4. The options step hangs on "بنجهّز الاقتراحات..."; prep times never shown
+- **Status (2026-12-21):** fixed on the branch: `menu.addons` and `copy.descriptions` take the 40 s timeout; a failed suggestions call shows "مقدرناش نجهّز الاقتراحات" with Try again; a d1 429 was already retried once by `post`; prep times load on their own. Repeats are free through the answer cache (`bot/openrouter-cache.ts`). Browser check pending.
 - **Evidence:**
   - Screenshot: shots/options-watch-end.png.
   - In worker.log, `menu.addons` timed out at 20 s twice ("error":"http 200" after 20000 ms, i.e. a body cut off by the timeout, then the retry also timed out).

@@ -14,6 +14,8 @@ import type { OptionsError, OptionsPhase } from "../use-options";
 
 type Props = {
   t: OnboardingCopy; phase: OptionsPhase; cards: AddOnCard[]; sections: Array<{ key: string; title: string }>; saving: boolean; error: OptionsError; canAdd: boolean;
+  /** The suggestions call failed (run 3, P4): Try again instead of the endless "preparing" or a silent "no suggestions". */
+  suggestions?: { failed: boolean; retrying: boolean; onRetry: () => void };
   /** The "ready in" time per section and its changes; left out, the block is not shown. */
   prep?: { rows: PrepRow[]; onMinutes: (key: string, minutes: number) => void; onConfirm: (key: string) => void; onItem: (key: string, id: string, minutes: number | null) => void };
   onTick: (uid: string, ticked: boolean) => void; onEdit: (uid: string, patch: Partial<AddOnCard>) => void; onMove: (uid: string, key: string) => void; onRemove: (uid: string) => void; onAdd: () => void;
@@ -50,13 +52,19 @@ function Body({ t, card, sections, onEdit, onMove }: { t: OnboardingCopy; card: 
   );
 }
 
-export function OptionsStep({ t, phase, cards, sections, saving, error, canAdd, prep, onTick, onEdit, onMove, onRemove, onAdd }: Props) {
+export function OptionsStep({ t, phase, cards, sections, saving, error, canAdd, prep, suggestions, onTick, onEdit, onMove, onRemove, onAdd }: Props) {
   const o = t.options;
   return (
     <div className="grid gap-3">
       <h1 className="text-xl font-semibold leading-snug">{o.title}</h1>
-      {phase === "loading" && <p role="status" className="text-sm text-muted-foreground">{o.loading}</p>}
-      {phase === "ready" && cards.length === 0 && <p className="text-sm text-muted-foreground">{o.nothing}</p>}
+      {(phase === "loading" || suggestions?.retrying) && <p role="status" className="text-sm text-muted-foreground">{o.loading}</p>}
+      {phase === "ready" && suggestions?.failed && !suggestions.retrying && (
+        <div role="alert" className="grid gap-2 rounded-xl border p-3">
+          <p className="text-sm">{o.suggestFailed}</p>
+          <Button type="button" variant="outline" size="touch" className="justify-self-start" onClick={suggestions.onRetry}>{o.retry}</Button>
+        </div>
+      )}
+      {phase === "ready" && !suggestions?.failed && !suggestions?.retrying && cards.length === 0 && <p className="text-sm text-muted-foreground">{o.nothing}</p>}
       {cards.map((card) => (
         <CheckCard key={card.uid} id={card.uid} checked={card.ticked} onChange={(ticked) => onTick(card.uid, ticked)} title={card.title || o.fields.title}
           note={[card.own ? "" : o.noteSuggested, card.sectionTitle ? o.inSection(card.sectionTitle) : "", card.applyTo.length ? o.appliesTo(card.applyTo.length) : ""].filter(Boolean).join(" · ")}>

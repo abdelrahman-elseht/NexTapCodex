@@ -20,6 +20,9 @@ export function useOptionsStep({ ctx, active, language }: { ctx: EditorContext; 
   const [prep, setPrep] = useState<PrepRow[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<OptionsError>(null);
+  // The suggestions call failed (down, timed out): the step says so with Try again, instead of the "no suggestions" line (run 3, P4).
+  const [suggestFailed, setSuggestFailed] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const catalog = useRef<CatalogState | null>(null);
   const sources = useRef(new Map<string, AddOnGroup>());
   const loaded = useRef(false);
@@ -39,7 +42,7 @@ export function useOptionsStep({ ctx, active, language }: { ctx: EditorContext; 
         // The "ready in" times are independent of the add-ons: a failure of either leaves the other as it is.
         const prepLoaded = suggestPrepTimes(ctx.businessId, ctx.pageId, grouped.slice(0, 40).map((section) => ({ key: section.key, title: section.title, items: section.products.slice(0, 12).map((product) => product.title[language] || product.title.en || product.title.ar) })))
           .catch(() => []).then((times) => { if (live) setPrep(prepRowsOf(grouped, times, language)); });
-        const suggestions = await suggestAddOns(ctx.businessId, ctx.pageId, suggestInput(current, language)).catch(() => []);
+        const suggestions = await suggestAddOns(ctx.businessId, ctx.pageId, suggestInput(current, language)).catch(() => { if (live) setSuggestFailed(true); return []; });
         suggestions.forEach((suggestion) => sources.current.set(suggestion.group.id, suggestion.group));
         if (live) setCards(suggestions.map((suggestion) => cardOf(suggestion, grouped.find((section) => section.key === suggestion.categoryKey)?.title ?? "", language)));
         await prepLoaded;
@@ -47,6 +50,20 @@ export function useOptionsStep({ ctx, active, language }: { ctx: EditorContext; 
     })();
     return () => { live = false; };
   }, [active, ctx, language]);
+
+  /** Try again after a failed suggestions call: asks once more and adds what comes back, keeping the owner's own cards. */
+  const retrySuggestions = useCallback(async () => {
+    const current = catalog.current;
+    if (!current || retrying) return;
+    setRetrying(true); setSuggestFailed(false);
+    try {
+      const grouped = sectionsOf(current, language);
+      const suggestions = await suggestAddOns(ctx.businessId, ctx.pageId, suggestInput(current, language));
+      suggestions.forEach((suggestion) => sources.current.set(suggestion.group.id, suggestion.group));
+      const added = suggestions.map((suggestion) => cardOf(suggestion, grouped.find((section) => section.key === suggestion.categoryKey)?.title ?? "", language));
+      setCards((cardsNow) => [...cardsNow.filter((card) => card.own), ...added]);
+    } catch { setSuggestFailed(true); } finally { setRetrying(false); }
+  }, [ctx, language, retrying]);
 
   const change = useCallback((uid: string, patch: Partial<AddOnCard>) => setCards((current) => current.map((card) => (card.uid === uid ? { ...card, ...patch } : card))), []);
   /** Typing in a card marks it edited, so its own words (in the page's language) are what gets saved. */
@@ -98,5 +115,5 @@ export function useOptionsStep({ ctx, active, language }: { ctx: EditorContext; 
     } catch { setError("failed"); return false; } finally { setSaving(false); }
   }, [cards, prep, ctx, language]);
 
-  return { phase, cards, sections, prep, saving, error, change, edit, addOwn, moveTo, remove, setPrepMinutes, confirmPrep, setPrepItem, save };
+  return { phase, cards, sections, prep, saving, error, suggestFailed, retrying, retrySuggestions, change, edit, addOwn, moveTo, remove, setPrepMinutes, confirmPrep, setPrepItem, save };
 }

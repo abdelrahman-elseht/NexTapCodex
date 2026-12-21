@@ -162,7 +162,7 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
         {step === "menu" && <MenuStep t={t} ctx={ctx} aiAvailable={aiAvailable} waiting={intake.menuWaiting} language={language} onPending={setMenuPending} onSaved={() => { ob.setMenuReading(null); ob.refreshCatalog(); ob.next(); }}
           upload={ob.menuReading ? { reading: ob.menuReading, names: intake.menu.map((item) => item.name) } : null} />}
         {step === "media" && <MediaStep t={t} ctx={ctx} aiAvailable={aiAvailable} model={model} catalog={ob.catalog} onModel={(next) => ob.update(() => next)} onProductsChanged={ob.refreshCatalog} />}
-        {step === "options" && <OptionsStep t={t} phase={options.phase} cards={options.cards} sections={options.sections} saving={options.saving} error={options.error} canAdd={options.sections.length > 0}
+        {step === "options" && <OptionsStep t={t} phase={options.phase} cards={options.cards} sections={options.sections} saving={options.saving} error={options.error} canAdd={options.sections.length > 0} suggestions={{ failed: options.suggestFailed, retrying: options.retrying, onRetry: () => void options.retrySuggestions() }}
           prep={{ rows: options.prep, onMinutes: options.setPrepMinutes, onConfirm: options.confirmPrep, onItem: options.setPrepItem }}
           onTick={(uid, ticked) => options.change(uid, { ticked })} onEdit={options.edit} onMove={options.moveTo} onRemove={options.remove} onAdd={options.addOwn} />}
         {step === "offers" && <OffersStep t={t} locale={locale} phase={offers.phase} running={offers.running} ideas={offers.ideas} kept={offers.kept} ticked={offers.ticked} saving={offers.saving} failed={offers.failed}

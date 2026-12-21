@@ -85,6 +85,15 @@ describe("the one retry", () => {
     await expect(openRouterTextModel(env).writeBrandCopy(brand, { batch: false })).rejects.toThrow();
     expect(timeouts).toEqual([40_000, 40_000]); // 80 s in all, inside the 85 s budget
   });
+
+  it("add-on suggestions take the long-answer timeout too (run 3: menu.addons timed out at 20 s twice, P4)", async () => {
+    const timeouts: number[] = [];
+    const real = AbortSignal.timeout.bind(AbortSignal);
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => { timeouts.push(ms); return real(ms); });
+    const { env } = api(["timeout", "timeout"]);
+    await expect(openRouterTextModel(env).suggestAddOns([{ key: "c1", title: "Sandwiches", items: ["Club"] }], ["en"], { batch: false })).rejects.toThrow();
+    expect(timeouts).toEqual([40_000, 40_000]);
+  });
 });
 
 describe("temperature", () => {
