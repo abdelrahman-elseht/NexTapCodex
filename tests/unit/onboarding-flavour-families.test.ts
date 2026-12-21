@@ -61,4 +61,10 @@ describe("flavour families", () => {
     expect(families.map((family) => [family.base.en, family.members.map((member) => member.id)])).toEqual([["Shirt", ["t1", "t2"]]]);
     expect(mergeFamily(shirts, families[0]!)[0]!.options[0]!.title).toEqual({ en: "Colour", ar: "اللون" });
   });
+
+  it("under a kind-of-dish word (cake, coffee) takes only plain flavours: Cheese Cake and Honey Cake stay apart, Chocolate and Vanilla Cake merge", () => {
+    const cakes = [item("e", "English Cake", "", 1), item("c", "Cheese Cake", "", 1), item("h", "Honey Cake", "", 1), item("ch", "Chocolate Cake", "", 1), item("v", "Vanilla Cake", "", 1),
+      item("t", "Turkish Coffee", "", 1), item("f", "French Coffee", "", 1)];
+    expect(flavourFamilies(cakes, "en").map((family) => [family.base.en, family.members.map((member) => member.id)])).toEqual([["Cake", ["ch", "v"]]]);
+  });
 });

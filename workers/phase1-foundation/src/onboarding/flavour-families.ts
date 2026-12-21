@@ -4,7 +4,7 @@
 // at most three words. Items whose other choices, description, tags or price visibility differ are left out, so a merge never loses what an item held.
 // The merged item keeps the first item's id and section, the lowest price, and each flavour as a single choice whose added price keeps what a guest pays;
 // a flavour's photo and sold-out mark go on its choice. Pure; the owner taps to merge (catalog-import-editor.tsx), and nothing merges by itself.
-import { COLOURS, gramsOf, NOT_A_DISH, wordsOf } from "./menu-words";
+import { COLOURS, GENERIC_DISHES, GENERIC_FLAVOURS, gramsOf, NOT_A_DISH, wordsOf } from "./menu-words";
 
 type Text = { en?: string | undefined; ar?: string | undefined };
 type Choice = string | Text | { label: string | Text; priceMinorDelta?: number; soldOut?: boolean; productId?: string; imageAssetId?: string };
@@ -75,7 +75,9 @@ export function flavourFamilies(items: readonly FamilyItem[], language: "en" | "
         // the items like the first holder, each with a short flavour (or none: "Plain")
         const members = holders.filter((item) => alike(item, holders[0]!)).flatMap((item) => {
           const flavour = rest(item.title[language], dish.words);
-          return flavour !== null && wordsOf(flavour).length <= MAX_FLAVOUR_WORDS ? [{ item, flavour }] : [];
+          // under a kind-of-dish word only a plain flavour counts ("Chocolate Cake" yes, "Cheese Cake" or "Honey Cake" no: other cakes)
+          const plainFlavour = dish.words.length > 1 || !GENERIC_DISHES.has(dish.words[0]!) || (flavour !== null && flavour !== "" && wordsOf(flavour).every((word) => GENERIC_FLAVOURS.has(word.key)));
+          return flavour !== null && plainFlavour && wordsOf(flavour).length <= MAX_FLAVOUR_WORDS ? [{ item, flavour }] : [];
         });
         const flavours = new Set(members.map((member) => member.flavour.toLowerCase()));
         if (members.length < 2 || flavours.size < members.length || members.filter((member) => member.flavour).length < 2) continue;

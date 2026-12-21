@@ -9,6 +9,12 @@ export const NOT_A_DISH = new Set(["chocolate", "vanilla", "strawberry", "bluebe
 export const COLOURS = new Set(["red", "blue", "green", "black", "white", "grey", "gray", "pink", "yellow", "orange", "purple", "brown", "beige", "navy", "olive",
   "احمر", "ازرق", "اخضر", "اسود", "ابيض", "رمادي", "وردي", "بمبي", "اصفر", "برتقالي", "بنفسجي", "بني", "بيج", "كحلي", "زيتي"]);
 for (const colour of COLOURS) NOT_A_DISH.add(colour);
+/** Dish words that name a kind of dish rather than one dish ("Cheese Cake" and "Honey Cake" are different cakes; "Turkish Coffee" and "French Coffee" different coffees):
+ *  a flavour family under one of them takes only members named by a plain flavour (GENERIC_FLAVOURS), so "Chocolate Cake" and "Vanilla Cake" still merge. */
+export const GENERIC_DISHES = new Set(["cake", "coffee", "tea", "juice", "drink", "salad", "dessert", "كيك", "كيكه", "قهوه", "شاي", "عصير", "سلطه", "مشروب", "حلو"]);
+export const GENERIC_FLAVOURS = new Set(["chocolate", "vanilla", "strawberry", "blueberry", "blubberry", "berry", "caramel", "nutella", "nuttella", "kinder", "lotus", "pistachio", "oreo", "mango",
+  "banana", "hazelnut", "lemon", "orange", "peach", "raspberry", "cherry", "coconut", "mint", "شوكولاته", "شيكولاته", "شوكولا", "فانيليا", "فراوله", "توت", "كراميل", "نوتيلا", "كيندر", "لوتس",
+  "فستق", "اوريو", "مانجو", "موز", "بندق", "ليمون", "برتقال", "خوخ", "كرز", "جوز", "نعناع"]);
 export const STOP = new Set(["with", "and", "the", "of", "من", "مع", "و", "في", "بال", "ب"]);
 const MARKS = /[\u064B-\u065F\u0670\u0640]/g;
 /** One word as a comparison key: lower case, Arabic marks and letter variants folded (أ إ آ ا; ى ي; ة ه), the Arabic "ال" and a plural "s" dropped. */
