@@ -1,9 +1,10 @@
 // Owns what counts as clean Arabic in text the model wrote for a page (About, service cards, descriptions, add-ons, translated names):
 // only the letters of standard Arabic, no Persian or Urdu letters (ی ک گ پ چ ژ ڤ ٹ ڈ ں ھ ہ ے ...), no Latin script, and no other script.
-// A Latin word is allowed only as a brand or name token the owner gave (the business name). Pure; callers retry the call once and then drop
+// A Latin word is allowed only as a brand or name token the owner gave (the business name). Two signs of a broken answer are refused too (run 3, P2):
+// brackets that do not pair ("...ويدجر - هاش براون)") and a lone letter standing as a word (other than the conjunction و). Pure; callers retry the call once and then drop
 // only the field that failed (bot/openrouter.ts). An empty title or name is `emptyProblem`'s business, because only the caller knows which fields its shape requires.
 
-export type ArabicCopyProblem = "persian_or_urdu_letter" | "latin_script" | "other_script";
+export type ArabicCopyProblem = "persian_or_urdu_letter" | "latin_script" | "other_script" | "unbalanced_brackets" | "stray_letter";
 
 /** Standard Arabic letters: hamza to ghayn (U+0621-063A), feh to yeh (U+0641-064A, which holds ك ي and the alef variants, ة and ى are inside the first two ranges), tatweel (U+0640). Anything else in the Arabic script is a Persian, Urdu or other letter. */
 const STANDARD_ARABIC_LETTER = /^[\u0621-\u063A\u0640-\u064A]$/u;
@@ -18,6 +19,15 @@ export function arabicCopyProblem(value: string, allowedLatin: readonly string[]
     rest = rest.replace(new RegExp(`(?<![\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "giu"), " ");
   }
   let problem: ArabicCopyProblem | null = null;
+  // brackets must pair, in order
+  const open: string[] = [];
+  for (const char of value) {
+    if ("([{".includes(char)) open.push(char);
+    else if (")]}".includes(char) && open.pop() !== "([{"[")]}".indexOf(char)]) return "unbalanced_brackets";
+  }
+  if (open.length) return "unbalanced_brackets";
+  // a single Arabic letter as a word of its own (marks and tatweel taken out first, so "مَكان" stays one word); و ("and") is often written apart in Egyptian menus
+  if (rest.replace(/[\p{M}\u0640]/gu, "").split(/[^\p{L}]+/u).some((word) => word.length === 1 && ARABIC_SCRIPT_LETTER.test(word) && word !== "و")) return "stray_letter";
   for (const char of rest) {
     if (char === "\u0640") continue; // tatweel (a stretching mark) is a letter by category only
     if (/[\u06F0-\u06F9]/u.test(char)) return "persian_or_urdu_letter"; // Persian digits (۴ ۵ ۶ differ from the Arabic-Indic ones)

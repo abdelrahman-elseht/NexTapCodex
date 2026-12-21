@@ -5,8 +5,19 @@ import { arabicCopyProblem, emptyProblem } from "../../workers/phase1-foundation
 import { openRouterTextModel, type OpenRouterEnv, type UsageEntry } from "../../workers/phase1-foundation/src/bot/openrouter";
 
 describe("Arabic copy rules", () => {
+  it("refuses brackets that do not pair and a lone letter standing as a word (run 3, P2), but keeps a written-apart و", () => {
+    expect(arabicCopyProblem("بيض مخفوق ويدجز - هاش براون)")).toBe("unbalanced_brackets");
+    expect(arabicCopyProblem("توست (جبنة")).toBe("unbalanced_brackets");
+    expect(arabicCopyProblem("توست [جبنة)")).toBe("unbalanced_brackets");
+    expect(arabicCopyProblem("توست (جبنة رومي) مع خيار")).toBeNull();
+    expect(arabicCopyProblem("قهوة س ساخنة")).toBe("stray_letter");
+    expect(arabicCopyProblem("قهوة و شاي")).toBeNull();
+    expect(arabicCopyProblem("وجبة ٢ قطعة")).toBeNull();
+    expect(arabicCopyProblem("مَكان هادئ")).toBeNull();
+  });
+
   it("accepts standard Arabic with marks, digits, punctuation and Egyptian wording", () => {
-    for (const ok of ["قهوة ساخنة", "كابتشينو بالحليب", "مَكان هادئ، للجميع!", "ـ مشروبات باردة", "فرع ٢ في المعادي", "سندوتش الجبنة 3 قطع", "إسبريسو وأيس لاتيه", "مأكولات بحرية ى ة"])
+    for (const ok of ["قهوة ساخنة", "كابتشينو بالحليب", "مَكان هادئ، للجميع!", "ـ مشروبات باردة", "فرع ٢ في المعادي", "سندوتش الجبنة 3 قطع", "إسبريسو وأيس لاتيه", "مأكولات بحرية مستوى عالي"])
       expect(arabicCopyProblem(ok), ok).toBeNull();
   });
 
