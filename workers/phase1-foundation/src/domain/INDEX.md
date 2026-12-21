@@ -21,6 +21,8 @@ Important files: `prep-time.ts` (the item window's "Ready in" fact: the minutes 
 
 Navigation: Parent [source index](../INDEX.md).
 
+`arabic-copy.ts` owns what counts as clean Arabic in model-written page text (standard Arabic letters only: no Persian or Urdu letters, no Latin except the owner's name tokens, no other script; an empty required title or name); `bot/openrouter.ts` asks the call once more and drops only the failing field.
+
 `business-type-wording.ts` owns each business type's default guest-page wording (titles and buttons it renames within the `profile-labels.ts` limits, the catalog search hint, the Book now message, and for booking types (salon, clinic) the cart's visitor messages that make its pickup mode a booking request: a preferred time and the visitor's details sent on WhatsApp, the business replying with its free times, as there is no booking system); it fills only what the owner left unset, general and restaurant keep the built-in café words, and the owner editor shows it as placeholders. `profile-presentation.ts` also gives each type's `suggestedPlanTier` (tier 1 with no catalog and no cart) for the staff create form.
 
 `size-chart.ts` owns a product's size chart (catalog details `sizeChart`): its shape, limits, validation and the ready charts the owner starts from.

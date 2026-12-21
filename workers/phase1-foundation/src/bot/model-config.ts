@@ -14,7 +14,7 @@ export function usageLogMeter(sink: (line: string) => void = console.log): Usage
       // The error is cut to its kind ("http 404", "network", "image ..."): OpenRouter's message text is not logged.
       const error = entry.error?.split(/[:\s]+/, 2).join(" ").slice(0, 40);
       sink(JSON.stringify({ event: "ai.usage", businessId: meter.businessId, purpose: entry.purpose ?? "unlabeled", ...(entry.provider ? { provider: entry.provider } : {}), model: entry.model, promptTokens: entry.promptTokens,
-        completionTokens: entry.completionTokens, costUsd: entry.costUsd, ms: entry.ms, ...(error ? { error } : {}), ...(entry.imageIgnored ? { imageIgnored: true } : {}) }));
+        completionTokens: entry.completionTokens, costUsd: entry.costUsd, ms: entry.ms, ...(error ? { error } : {}), ...(entry.imageIgnored ? { imageIgnored: true } : {}), ...(entry.retries ? { retries: entry.retries } : {}), ...(entry.schemaFallback ? { schemaFallback: true } : {}) }));
     } };
   return meter;
 }
