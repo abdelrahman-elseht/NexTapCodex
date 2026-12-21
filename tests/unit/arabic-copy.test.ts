@@ -16,6 +16,14 @@ describe("Arabic copy rules", () => {
     expect(arabicCopyProblem("مَكان هادئ")).toBeNull();
   });
 
+  it("refuses a letter three times running and letters run together past any real word, but keeps long real words", () => {
+    expect(arabicCopyProblem("قهوووة ساخنة")).toBe("repeated_letter");
+    expect(arabicCopyProblem("كابتشينوبالحليبالساخنجدا")).toBe("overlong_word");
+    expect(arabicCopyProblem("والمشروبات الساخنة")).toBeNull();
+    expect(arabicCopyProblem("بالشوكولاتة والكراميل")).toBeNull();
+    expect(arabicCopyProblem("مشروبات ٢٠٠٠ مل")).toBeNull();
+  });
+
   it("accepts standard Arabic with marks, digits, punctuation and Egyptian wording", () => {
     for (const ok of ["قهوة ساخنة", "كابتشينو بالحليب", "مَكان هادئ، للجميع!", "ـ مشروبات باردة", "فرع ٢ في المعادي", "سندوتش الجبنة 3 قطع", "إسبريسو وأيس لاتيه", "مأكولات بحرية مستوى عالي"])
       expect(arabicCopyProblem(ok), ok).toBeNull();

@@ -54,6 +54,6 @@ describe("profile field parser", () => {
     expect(parseArabicName({ name: "" })).toBeUndefined();
     expect(parseArabicName({ name: 5 })).toBeUndefined();
     expect(parseArabicName(null)).toBeUndefined();
-    expect(parseArabicName({ name: "ا".repeat(200) })?.length).toBe(80);
+    expect(parseArabicName({ name: "قهوتي ".repeat(40) })?.length).toBe(80);
   });
 });
