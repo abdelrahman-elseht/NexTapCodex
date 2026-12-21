@@ -13,13 +13,14 @@ export type PageLanguage = "en" | "ar";
 /** Path from the model root to the object that holds the field, e.g. ["services", 2]. */
 export type Spot = ReadonlyArray<string | number>;
 /** `limit` is the page card's character limit for that field (text-limits.ts), which the other language keeps too. */
-export type TranslatableField = { id: string; spot: Spot; field: string; label: [en: string, ar: string]; long?: boolean; limit?: number };
+/** `list`: the field is a list of short lines (a service's points), edited as one text with a line per entry. */
+export type TranslatableField = { id: string; spot: Spot; field: string; label: [en: string, ar: string]; long?: boolean; limit?: number; list?: boolean };
 
 export const otherLanguage = (language: PageLanguage): PageLanguage => (language === "ar" ? "en" : "ar");
 
 type Bag = Record<string, unknown>;
 const isRecord = (value: unknown): value is Bag => Boolean(value) && typeof value === "object" && !Array.isArray(value);
-const text = (value: unknown): string => (typeof value === "string" ? value : "");
+const text = (value: unknown): string => (typeof value === "string" ? value : Array.isArray(value) ? value.filter((line) => typeof line === "string").join("\n") : "");
 
 function at(model: ProfileModel, spot: Spot): Bag | null {
   let value: unknown = model;
@@ -45,7 +46,7 @@ function withAt(model: ProfileModel, spot: Spot, next: Bag): ProfileModel {
   return put(model, 0) as ProfileModel;
 }
 
-type Candidate = { field: string; label: [string, string]; long?: boolean; limit?: number };
+type Candidate = { field: string; label: [string, string]; long?: boolean; limit?: number; list?: boolean };
 
 const HERO: Candidate[] = [
   { field: "businessName", label: ["Business name", "اسم النشاط"] },
@@ -56,6 +57,8 @@ const SERVICE: Candidate[] = [
   { field: "title", label: ["Name", "الاسم"], limit: TEXT_LIMITS.serviceTitle.max },
   { field: "description", label: ["Description", "الوصف"], long: true, limit: TEXT_LIMITS.serviceDescription.max },
   { field: "detail", label: ["Back title", "عنوان الخلف"], limit: TEXT_LIMITS.serviceBackTitle.max },
+  // one language per page view (owner, Dec 21): a card's points show on the other page only when written in its language
+  { field: "points", label: ["Points, one per line", "النقاط، كل نقطة في سطر"], long: true, list: true },
   { field: "actionLabel", label: ["Button text", "نص الزر"], limit: MAX_CTA_LABEL_LENGTH },
 ];
 const REVIEW: Candidate[] = [
@@ -137,7 +140,8 @@ export function withTranslation(model: ProfileModel, field: TranslatableField, l
   if (!holder) return model;
   const i18n = isRecord(holder.i18n) ? holder.i18n : {};
   const texts: Bag = { ...(isRecord(i18n[language]) ? i18n[language] as Bag : {}) };
-  if (value.trim()) texts[field.field] = value;
+  // a list keeps its lines as typed (spaces and empty lines too, so typing reads naturally); the page drops empty points
+  if (value.trim()) texts[field.field] = field.list ? value.split("\n") : value;
   else delete texts[field.field];
   const nextI18n: Bag = { ...i18n };
   if (Object.keys(texts).length) nextI18n[language] = texts;

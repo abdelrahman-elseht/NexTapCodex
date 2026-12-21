@@ -35,6 +35,20 @@ describe("owner second-language text (translation-fields)", () => {
     expect(translatableFields(m, "gallery", 0)).toEqual([]);
   });
 
+  it("edits a service card's points as one line each, and the other-language page shows them (one language per view, Dec 21)", () => {
+    let m = normalizeProfileModel({ language: "en", businessName: "Bean", services: [{ id: "s1", title: "Latte", points: ["Hot", "Iced"], image: { src: "", alt: "" } }] }, "ltr");
+    const fields = translatableFields(m, "services", 0);
+    const points = fields.find((field) => field.field === "points")!;
+    expect(points.list).toBe(true);
+    expect(sourceText(m, points)).toBe("Hot\nIced");
+    m = withTranslation(m, fields.find((field) => field.field === "title")!, "ar", "لاتيه");
+    m = withTranslation(m, points, "ar", "ساخن\nمثلج ");
+    expect(translatedText(m, points, "ar")).toBe("ساخن\nمثلج ");
+    expect(() => validateProfileTranslations(m)).not.toThrow();
+    const ar = translatedProfile(m, "ar") as unknown as { services: Array<{ points?: string[] }> };
+    expect(ar.services[0]!.points).toEqual(["ساخن", "مثلج "]);
+  });
+
   it("writes beside the field, removes empty text and empty blocks, and counts what is left", () => {
     let m = model();
     const [title, description] = translatableFields(m, "services", 0);

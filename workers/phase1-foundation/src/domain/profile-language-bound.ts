@@ -58,7 +58,7 @@ export function rebaseUntranslatedBound(source: Bag, out: Bag, to: PageLanguage,
 
 /** The About and services card text that is written per language: one language per page view (owner decision 2026-12-21). */
 const ABOUT_FIELDS = ["heading", "body"] as const;
-const SERVICE_FIELDS = ["title", "description", "points"] as const;
+const SERVICE_FIELDS = ["title", "description", "detail", "points"] as const;
 const hasText = (value: unknown): boolean => filled(value) || (Array.isArray(value) && value.some(filled));
 const blank = (field: string): unknown => (field === "points" ? [] : "");
 
