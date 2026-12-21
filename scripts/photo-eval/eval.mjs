@@ -80,7 +80,7 @@ for (const [section, names] of Object.entries(key.sections)) {
     // LOOKALIKES=1 measures the look-alike questions (off in the product since 2026-12-21)
     const batch = images.slice(start, start + 20);
     const result = await matchProductPhotos({ decision, vision, groupStore, lookalikes: Boolean(process.env.LOOKALIKES) }, { target: { kind: "catalog", categoryId: "s" }, images: batch,
-      loaded: { kind: "catalog", categoryId: "s", notes: new Map(), earlier: [...mains.keys()], menu: { items, sections: [] } } });
+      loaded: { kind: "catalog", categoryId: "s", sectionTitle: section, notes: new Map(), earlier: [...mains.keys()], menu: { items, sections: [] } } });
     for (const photo of result.photos) {
       photos.push(photo);
       const image = batch.find((entry) => entry.id === photo.imageId);

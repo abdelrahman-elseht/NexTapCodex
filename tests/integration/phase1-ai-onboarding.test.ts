@@ -122,7 +122,7 @@ describe("AI onboarding routes", () => {
         const ids = input.questions.map((question) => question.id);
         if (ids[0]?.startsWith("r0:")) return input.questions.map((question) => question.id === "r1:price" ? answer(question.id, ["unclear", 0.7], ["yes", 0.3])
           : question.id.endsWith(":price") ? answer(question.id, ["yes", 0.95]) : answer(question.id, [question.options[0]!.id, 0.9]));
-        if (ids[0] === "item" || ids[0] === "pick") return [answer(ids[0], [input.questions[0]!.options.find((option) => option.label.includes("Latte"))?.id ?? "none", 0.93])];
+        if (ids[0] === "item" || ids[0] === "pick" || ids[0] === "item2") return [answer(ids[0], [input.questions[0]!.options.find((option) => option.label.includes("Latte"))?.id ?? "none", 0.93])];
         const brand = brandAnswers(content);
         if (brand) return brand;
         if (content.includes("menu")) return [answer("guard", ["clean", 0.98]), answer("kind", ["menu_page", 0.95]), answer("readable", ["yes", 0.92]), answer("prices", ["yes", 0.94])];
@@ -130,7 +130,7 @@ describe("AI onboarding routes", () => {
         if (content.includes("ignore")) return [answer("guard", ["instructions", 0.9])];
         if (content.includes("latte")) {
           // the photo step rides the top question (a section, or the tree's first level) in the same call: the photo shows the Latte
-          const top = input.questions.find((question) => question.id === "pick" || question.id === "section");
+          const top = input.questions.find((question) => question.id === "pick" || question.id === "section" || question.id === "item");
           return [answer("guard", ["clean", 0.98]), answer("kind", ["drink", 0.96]), answer("quality", ["clear", 0.95]),
             ...(top ? [answer(top.id, [top.options.find((option) => option.label.includes("Latte"))?.id ?? "none", 0.93])] : [])];
         }
@@ -262,7 +262,8 @@ describe("AI onboarding routes", () => {
       expect(await response.json()).toMatchObject({ target: { kind: "catalog" }, reviewed: true, photos: [{ imageId: "latte", status: "ok", kind: "drink", match: "auto", itemId: "latte" }] });
       const inCategory = await post("photos", { images: [imageOf("latte", "latte.jpg")], target: { kind: "catalog", categoryId: "hot" } });
       expect(await inCategory.json()).toMatchObject({ photos: [{ match: "auto", itemId: "latte" }] });
-      expect(lastQuestions.map((question) => question.id)).toEqual(["guard", "kind", "quality", "pick"]);
+      // one category: the two looks over its items' names (photo-flat.ts), the second over look 1's top items plus none
+      expect(lastQuestions.map((question) => question.id)).toEqual(["item2"]);
       expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM catalog_products WHERE image_asset_id IS NOT NULL").first()).toEqual(before);
       expect((await post("photos", { images: [imageOf("latte", "latte.jpg")], target: { kind: "catalog", categoryId: "nope" } })).status).toBe(404);
     });

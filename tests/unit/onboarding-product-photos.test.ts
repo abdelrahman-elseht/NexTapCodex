@@ -17,8 +17,9 @@ const ids = (call: DecisionInput) => call.questions.map((question) => question.i
 const names = ["Blueberry San Sebastian", "Kinder San Sebastian", "Lotus San Sebastian", "Chocolate Muffin", "Vanilla Muffin", "Tiramisu", "Honey Cake", "Plain Waffle"];
 const bakery = names.map((en, index) => ({ id: `b${index + 1}`, title: { en }, priceMinor: 1000, sectionIds: ["bakery"] }));
 const hot = [{ id: "h1", title: { en: "Latte" }, priceMinor: 1000, sectionIds: ["hot"] }, { id: "h2", title: { en: "Mocha" }, priceMinor: 1000, sectionIds: ["hot"] }];
-const category: LoadedTarget = { kind: "catalog", categoryId: "bakery", menu: { items: bakery, sections: [] } };
-const inCategory = { kind: "catalog" as const, categoryId: "bakery" };
+// The walk (photo-tree.ts) now serves a whole-catalog upload; a one-category upload takes the two looks (photo-flat.ts, its own tests below).
+const category: LoadedTarget = { kind: "catalog", menu: { items: bakery, sections: [] } };
+const inCategory = { kind: "catalog" as const };
 const whole: LoadedTarget = { kind: "catalog", menu: { items: [...hot, ...bakery], sections: [{ id: "hot", title: { en: "Hot" } }, { id: "bakery", title: { en: "Bakery" } }] } };
 /** The names' shared words group San Sebastian (r1: b1 to b3) and Muffin (r2: b4, b5); b6, b7, b8 stay single, so the stand-in model is asked only about those three. */
 let described: string | null, groupCalls: number, describeCalls: number, grouped: unknown[];
@@ -190,7 +191,7 @@ describe("product photos against the saved catalog", () => {
 
   it("a section with more than 6 items at the top still asks at most 6 options plus none in every question", async () => {
     const many = Array.from({ length: 25 }, (_, index) => ({ id: `m${index}`, title: { en: `Dish${String.fromCharCode(97 + index)}` }, priceMinor: 1, sectionIds: ["x"] }));
-    const { calls } = await run(() => [...shows("item"), answer("pick", ["none", 0.9])], { kind: "catalog", categoryId: "x", menu: { items: many, sections: [] } }, [photo("p")], { kind: "catalog", categoryId: "x" }, undefined);
+    const { calls } = await run(() => [...shows("item"), answer("pick", ["none", 0.9])], { kind: "catalog", menu: { items: many, sections: [] } }, [photo("p")], { kind: "catalog" }, undefined);
     expect(calls[0]!.questions[3]!.options.length).toBeLessThanOrEqual(7);
   });
 
@@ -296,7 +297,7 @@ describe("one photo per item, extra photos and the runner-up group", () => {
 
   it("an item with a flavour choice (a merged family): the photo goes on it, and d1's decided flavour tags the photo to that choice; unsure leaves the item only", async () => {
     const flavour = { id: "flavour", title: { en: "Flavour" }, selection: "single", required: true, values: [{ label: { en: "Nutella", ar: "نوتيلا" } }, { label: { en: "Strawberry" }, priceMinorDelta: 500 }] };
-    const waffle: LoadedTarget = { kind: "catalog", categoryId: "bakery", menu: { items: [{ id: "w", title: { en: "Waffle" }, priceMinor: 8500, sectionIds: ["bakery"], options: [flavour] }, ...bakery.slice(5, 7)], sections: [] } };
+    const waffle: LoadedTarget = { kind: "catalog", menu: { items: [{ id: "w", title: { en: "Waffle" }, priceMinor: 8500, sectionIds: ["bakery"], options: [flavour] }, ...bakery.slice(5, 7)], sections: [] } };
     const script = (pick: Array<[string, number]>) => (input: DecisionInput) => ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["item:w", 0.95])] : ids(input)[0] === "flavour" ? [answer("flavour", ...pick)] : [];
     const sure = await run(script([["flavour:1", 0.95], ["cannot_tell", 0.03]]), waffle);
     expect(sure.result.photos[0]).toMatchObject({ match: "auto", itemId: "w", choice: 1 });
@@ -415,7 +416,7 @@ describe("the elimination round", () => {
 
   it("more than four left, or a photo whose likeliest item already has a photo (probably its extra photo), is not forced onto the items that are left", async () => {
     const many = Array.from({ length: 5 }, (_, index) => ({ id: `s${index}`, title: { en: `Flavour${index} Special` }, priceMinor: 1, sectionIds: ["x"] }));
-    const wide = await run((input) => ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["group:r1", 0.65], ["none", 0.3])] : [answer("pick:r1", ["item:s0", 0.5], ["item:s1", 0.3])], { kind: "catalog", categoryId: "x", menu: { items: many, sections: [] } }, [photo("p")], { kind: "catalog", categoryId: "x" }, undefined);
+    const wide = await run((input) => ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["group:r1", 0.65], ["none", 0.3])] : [answer("pick:r1", ["item:s0", 0.5], ["item:s1", 0.3])], { kind: "catalog", menu: { items: many, sections: [] } }, [photo("p")], { kind: "catalog" }, undefined);
     expect(wide.calls.filter((call) => ids(call)[0]!.startsWith("left:"))).toHaveLength(0);
     const likeliest = await run((input) => ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["group:r1", 0.92], ["none", 0.05])] : [answer("pick:r1", ["item:b1", 0.62], ["item:b2", 0.2])], withTaken("b1"));
     expect(leftCalls(likeliest.calls)).toHaveLength(0);

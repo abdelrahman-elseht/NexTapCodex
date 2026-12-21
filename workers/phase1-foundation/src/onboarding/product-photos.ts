@@ -1,5 +1,5 @@
 // Owns the later photo step of AI onboarding (owner decisions 2026-12-20): a batch of up to 20 reading-copy photos is matched to what the
-// owner has already saved, guided by a target the owner picks (a catalog section: only its items, no section question; the whole catalog:
+// owner has already saved, guided by a target the owner picks (a catalog section: only its items, matched by two looks over their names, photo-flat.ts, and none of the walk below; the whole catalog:
 // the menu section first, then the item in it; the services cards; the branches; or the gallery: no match, only what the photo shows).
 // Per photo, call 1 asks guard, kind, quality and the top question of the section's tree of small questions (photo-groups.ts: the items grouped by shared words of
 // their names, never more than 6 choices in one question); the later levels are asked one call each inside the picked group (photo-tree.ts, which also holds the description
@@ -30,6 +30,7 @@ import type { LoadedTarget } from "./photo-targets";
 import { sectionKeys, type LookalikeSet } from "./photo-keys";
 import { flavourRound, flavoursOf } from "./photo-flavours";
 import { checkMorePhotos, lookalikeRound, narrowedPick, SECOND_MIN_NARROWED, type RoundEntry } from "./photo-key-round";
+import { finishFlat, lookOne, type FlatResult } from "./photo-flat";
 
 /** What the owner is attaching photos to. `categoryId` limits a catalog batch to one section's items. */
 export const photoTargetSchema = z.union([
@@ -45,7 +46,8 @@ export type PhotoKind = "item" | "drink" | "place" | "menu_page" | "logo" | "oth
 export interface PhotoCandidate { id: string; title: string }
 /** `gallery`: for the gallery target, what the photo shows (food, place or other). */
 export interface PhotoResult { imageId: string; status: PhotoStatus; kind?: PhotoKind; match: "auto" | "suggested" | "none"; itemId?: string; candidates: PhotoCandidate[]; gallery?: "food" | "place" | "other"; /** `extra_photo`: for an item that already has a photo: with `auto`, added as a more photo; with `suggested`, to add or skip. `group`: for a suggestion, the dish group it points into (the owner app lists suggestions by it). */ reason?: "extra_photo"; group?: string; /** A more photo for an item the owner app placed earlier in the same call: the app checks it against that photo (POST photos/same). */ confirm?: true;
-  /** For an item with a flavour or colour choice: the choice (its place in the group) d1 decided the photo shows; the owner app puts the photo on that choice too. */ choice?: number }
+  /** For an item with a flavour or colour choice: the choice (its place in the group) d1 decided the photo shows; the owner app puts the photo on that choice too. */ choice?: number;
+  /** One-category uploads: the flavour d1 found likeliest for the photo's item, pre-selected for the owner to confirm (never saved by itself). */ flavourGuess?: number }
 export interface PhotoMatchResult { target: PhotoTarget; photos: PhotoResult[]; reviewed: boolean }
 
 const label = (title: Record<string, string>) => [title.ar, title.en].filter(Boolean).join(" / ");
@@ -93,7 +95,7 @@ function claimOf(outcome: TreeOutcome, titles: ReadonlyMap<string, string>): Cla
 
 const ELIMINATION_MAX = 4;
 /** A photo still waiting for the batch's assignment: its claim, how the walk ended, and where it can be asked again. `asked`: the items of its elimination question (the second opinion's choices). */
-type Pending = RoundEntry & { index: number };
+type Pending = RoundEntry & { index: number; /** One-category uploads: the two looks' result (photo-flat.ts). */ flat?: FlatResult };
 
 /** The elimination round: for each group that holds undecided photos, the items nobody has taken (`confident`: autos of this batch and items already holding a photo) are asked again alone.
  * One left: asked only when exactly one photo is undecided in the group (that item or "none of these"); 2 to 4 left: each undecided photo gets the leaf question over those. At most one call per photo.
@@ -177,6 +179,9 @@ export async function matchProductPhotos(models: PhotoModels, input: { images: r
   const photos: PhotoResult[] = [];
   let modelDown = false;
   const plan = planFor(input.loaded);
+  // A photo uploaded into one menu category: the two looks over that category's items, names only (photo-flat.ts); other targets keep the walk.
+  const flavoured = flavoursOf(input.loaded.kind === "catalog" ? input.loaded.menu.items : []);
+  const flat = plan && input.loaded.kind === "catalog" && input.loaded.categoryId ? { items: plan.things.map((thing) => ({ id: thing.id, label: thing.label })), category: input.loaded.sectionTitle ?? "menu" } : null;
   // The tree is built once per section (and cached by its items), before the first photo that needs it.
   const trees = new Map<string, ReturnType<typeof groupSection>>();
   // each tree's items, and its look-alike sets asked for only when a photo needs them
@@ -184,13 +189,14 @@ export async function matchProductPhotos(models: PhotoModels, input: { images: r
   const keySets = new Map<string, Promise<LookalikeSet[]>>();
   const setsOf = (treeKey: string) => { if (!keySets.has(treeKey)) keySets.set(treeKey, sectionKeys(thingsOf.get(treeKey) ?? [], models.vision, models.groupStore).catch(() => [])); return keySets.get(treeKey)!; };
   const treeOf = (key: string, things: GroupItem[]) => { if (!trees.has(key)) { trees.set(key, groupSection(things, models.vision, models.groupStore)); thingsOf.set(key, things); } return trees.get(key)!; };
-  const root = plan && !plan.sections ? await treeOf("all", plan.things) : null;
+  const root = plan && !plan.sections && !flat ? await treeOf("all", plan.things) : null;
   const rootTree = root?.tree ?? null;
   // Matched photos wait for the batch's assignment (one photo per item) before they are final.
   const pending: Pending[] = [];
   const one = async (image: OnboardingImage, index: number): Promise<void> => {
-    const rootQuestion = plan?.sections?.question ?? (plan && rootTree ? levelQuestion(rootTree, plan.subject) : null);
-    const questions = [imageGuardQuestion, imageKindQuestion, imageQualityQuestion, ...(rootQuestion ? [rootQuestion] : [])];
+    const flatQuestions = flat ? lookOne(flat.items, flat.category, image.id, flavoured) : [];
+    const rootQuestion = flatQuestions[0] ?? plan?.sections?.question ?? (plan && rootTree ? levelQuestion(rootTree, plan.subject) : null);
+    const questions = [imageGuardQuestion, imageKindQuestion, imageQualityQuestion, ...(flat ? flatQuestions : rootQuestion ? [rootQuestion] : [])];
     const finish = (status: PhotoStatus, rest: Partial<PhotoResult> = {}) => { photos[index] = { imageId: image.id, status, match: "none", candidates: [], ...rest }; };
     const send = (more: ClosedQuestion[], purpose = "photo.walk") => models.decision.classify({ image: { bytes: image.bytes, mimeType: image.mimeType }, questions: more, purpose });
     let answers: ClosedAnswer[];
@@ -222,6 +228,13 @@ export async function matchProductPhotos(models: PhotoModels, input: { images: r
       const ask = { photo: photoAsk,
         ...(describe ? { description: () => described ??= describe.call(models.vision, { bytes: image.bytes, mimeType: image.mimeType }, { batch: false }).catch(() => null) } : {}),
         text: async (text: string, more: ClosedQuestion[]) => { try { return await models.decision.classify({ text, questions: more, purpose: "photo.walk" }); } catch (error) { if (error instanceof ModelUnavailableError) return null; throw error; } } };
+      if (flat) {
+        const found = await finishFlat(flat.items, flat.category, image.id, flatQuestions, answers, photoAsk);
+        finish("ok", { kind: shows });
+        const outcome: TreeOutcome = found.match === "auto" && found.itemId ? { kind: "item", id: found.itemId, confidence: found.confidence, others: found.candidates.slice(1) } : { kind: "suggest", ids: found.candidates, contenders: [] };
+        pending.push({ index, claim: { match: found.match, itemId: found.itemId, candidates: found.candidates, confidence: found.confidence }, outcome, treeKey: "flat", image, drink: shows === "drink", flat: found });
+        return;
+      }
       let tree = rootTree, treeKey = "all", question = rootQuestion, answer = answers.find((entry) => entry.questionId === rootQuestion.id);
       if (plan.sections) {
         const section = gate(rootQuestion, answer);
@@ -254,7 +267,7 @@ export async function matchProductPhotos(models: PhotoModels, input: { images: r
   const taken = new Set([...[...(input.loaded.kind === "catalog" ? input.loaded.notes ?? [] : [])].flatMap(([id, note]) => note.taken ? [id] : []), ...earlier]);
   const titles = plan?.titles ?? new Map<string, string>();
   let assigned = assignBatch(pending.map((entry) => entry.claim), taken, input.loaded.kind === "catalog");
-  if (plan && pending.length) {
+  if (plan && pending.length && !flat) {
     const confident = new Set([...taken, ...assigned.flatMap((claim) => claim.match === "auto" && claim.itemId ? [claim.itemId] : [])]);
     const classify = async (image: OnboardingImage, question: ClosedQuestion) => models.decision.classify({ image: { bytes: image.bytes, mimeType: image.mimeType }, questions: [question], purpose: "photo.elimination" }).catch(() => null);
     const stats = await eliminate(pending, assigned, confident, titles, plan.subject, classify);
@@ -270,11 +283,12 @@ export async function matchProductPhotos(models: PhotoModels, input: { images: r
   const same = models.vision?.sameDish && ((first: OnboardingImage, second: OnboardingImage) => models.vision!.sameDish!({ bytes: first.bytes, mimeType: first.mimeType }, { bytes: second.bytes, mimeType: second.mimeType }, { batch: false }));
   assigned = await checkMorePhotos(pending, assigned, same, new Set(earlier));
   // An item that comes in flavours or colours (a merged family): d1 names the flavour of each automatic photo, and only a decided one tags the photo to it.
-  const flavoured = flavoursOf(input.loaded.kind === "catalog" ? input.loaded.menu.items : []);
-  const chosen = flavoured.size ? await flavourRound(assigned, pending.map((entry) => entry.image), flavoured, (image, question) => models.decision.classify({ image, questions: [question], purpose: "photo.flavour" })) : new Map<number, number>();
+  const chosen = flat ? new Map(pending.flatMap((entry, position) => { const id = assigned[position]!.match === "auto" ? assigned[position]!.itemId : undefined; const sure = id ? entry.flat?.flavours.get(id)?.decided : undefined; return sure !== undefined ? [[position, sure] as const] : []; }))
+    : flavoured.size ? await flavourRound(assigned, pending.map((entry) => entry.image), flavoured, (image, question) => models.decision.classify({ image, questions: [question], purpose: "photo.flavour" })) : new Map<number, number>();
   pending.forEach((entry, position) => {
     const final = assigned[position]!;
     photos[entry.index] = { ...photos[entry.index]!, match: final.match, ...(final.itemId ? { itemId: final.itemId } : {}), ...(final.reason ? { reason: final.reason } : {}), ...(final.confirm ? { confirm: true as const } : {}), ...(chosen.has(position) ? { choice: chosen.get(position)! } : {}),
+      ...(final.itemId && entry.flat?.flavours.get(final.itemId)?.likeliest !== undefined ? { flavourGuess: entry.flat.flavours.get(final.itemId)!.likeliest! } : {}),
       ...(final.match !== "auto" && entry.outcome.kind === "suggest" && entry.outcome.group ? { group: entry.outcome.group.short } : {}),
       candidates: final.candidates.filter((id) => id !== final.itemId || final.match !== "auto").flatMap((id) => titles.has(id) ? [{ id, title: titles.get(id)! }] : []) };
   });
