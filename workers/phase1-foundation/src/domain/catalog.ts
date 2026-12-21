@@ -1,6 +1,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import type { SizeChart } from "./size-chart";
 import { DomainError } from "./errors";
+import { checkInPageLanguage, pageLanguages, type PageLanguageCode } from "./page-language";
 import { COUNTED_IMAGE_SQL, assertImageLimit, getBusinessEntitlements } from "./entitlements";
 import { localizedText } from "./localized-text";
 import { CATALOG_DESCRIPTION_MAX_LENGTH, CATALOG_SNAPSHOT_MAX_BYTES, CATALOG_STATUS_LABEL_MAX_LENGTH } from "./catalog-limits";
@@ -246,12 +247,11 @@ async function catalogSnapshotFromDraft(db: D1Database, draft: Catalog, scope: {
 export async function getDraftCatalogPreview(db: D1Database, scope: { businessId: string; pageId: string }): Promise<PublishedCatalog | null> {
   const [draft, page, effectivePageId] = await Promise.all([
     getCatalog(db, scope),
-    db.prepare("SELECT language FROM business_pages WHERE id=? AND business_id=? AND deleted_at IS NULL")
-      .bind(scope.pageId, scope.businessId).first<{ language: string | null }>(),
+    pageLanguages(db, scope.businessId, scope.pageId).catch(() => null),
     getEffectiveCatalogPageId(db, scope.businessId, scope.pageId),
   ]);
   if (!draft) return null;
-  const pageLanguage = page?.language === "ar" ? "ar" : "en";
+  const pageLanguage = page?.language ?? "en";
   const snapshot = await catalogSnapshotFromDraft(db, draft, { businessId: scope.businessId, pageId: effectivePageId }, { keepUnusedCategories: true, includeHidden: true });
   const complete = (value: Partial<Record<"en" | "ar", string>> | undefined) => ({
     en: localizedText(value, "en", pageLanguage), ar: localizedText(value, "ar", pageLanguage),
@@ -316,14 +316,12 @@ export async function activateCatalogPublication(db: D1Database, input: {
   return catalog;
 }
 
-export async function saveCatalog(db: D1Database, input: CatalogInput, requestedPageLanguage?: "en" | "ar"): Promise<Catalog> {
-  const requestedPage = requestedPageLanguage ? null : await db.prepare("SELECT language FROM business_pages WHERE id=? AND business_id=? AND deleted_at IS NULL")
-    .bind(input.pageId, input.businessId).first<{ language: "en" | "ar" }>();
-  const language = requestedPageLanguage ?? requestedPage?.language;
-  if (!language) throw new DomainError("page_not_found", 404);
+export async function saveCatalog(db: D1Database, input: CatalogInput, requestedPageLanguage?: PageLanguageCode | { language: PageLanguageCode; stored: PageLanguageCode }): Promise<Catalog> {
+  const languages = typeof requestedPageLanguage === "string" ? { language: requestedPageLanguage, stored: requestedPageLanguage }
+    : requestedPageLanguage ?? await pageLanguages(db, input.businessId, input.pageId);
   const effectivePageId = await getEffectiveCatalogPageId(db, input.businessId, input.pageId);
-  if (effectivePageId !== input.pageId) return saveCatalog(db, { ...input, pageId: effectivePageId }, language);
-  validateCatalogInputForLanguage(input, language);
+  if (effectivePageId !== input.pageId) return saveCatalog(db, { ...input, pageId: effectivePageId }, languages);
+  checkInPageLanguage((language) => validateCatalogInputForLanguage(input, language), languages);
   assertReadsBack(input.products);
   const entitlement = await requireCatalog(db, input.businessId);
   await validateCustomFieldValues(db, input.businessId, input.products);

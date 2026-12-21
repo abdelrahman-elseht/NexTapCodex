@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { finishMenuPicks, menuFinishSchema, menuSuggestSchema, suggestMenuExtras } from "../../workers/phase1-foundation/src/onboarding/menu-suggest";
 import { openRouterTextModel, type OpenRouterEnv } from "../../workers/phase1-foundation/src/bot/openrouter";
-import type { ClosedAnswer, DecisionInput, DecisionModel } from "../../workers/phase1-foundation/src/bot/models";
+import { ModelUnavailableError, type ClosedAnswer, type DecisionInput, type DecisionModel } from "../../workers/phase1-foundation/src/bot/models";
 import { catalogOptionsBytes, validateOptions } from "../../workers/phase1-foundation/src/domain/catalog-validation";
 import type { VisionTextModel } from "../../workers/phase1-foundation/src/onboarding/models";
 // The writer's add-on suggestions are under test here: the add-on rules by section kind (add-on-rules.ts, its own test) are switched off.
@@ -125,6 +125,19 @@ describe("the owner's own picks", () => {
     expect(result.addOns[0]).toMatchObject({ categoryKey: "c0", applyTo: ["0"], tooBig: ["1"], group: { title: { ar: "إضافات" }, selection: "multi", max: 2, values: [{ ar: "كول سلو" }, { ar: "بطاطس" }] } });
     expect(catalogOptionsBytes([result.addOns[0]!.group])).toBeLessThan(8192);
     expect(result.rejected).toEqual([{ part: "addOn", ref: "c1", reason: "not_plain_text" }, { part: "addOn", ref: "c2", reason: "too_long" }]);
+  });
+
+  it("gives the owner's own add-on words their other language: the common list first, the writer for the rest, so neither page view shows a copy", async () => {
+    const asked: string[][] = [];
+    const writer = vision({ writeOtherLanguage: async (entries) => { asked.push(entries.map((entry) => entry.name!.text)); return entries.map((entry) => ({ key: entry.key, name: "Cup size" })); } });
+    const result = await finishMenuPicks({ decision: decision().model, vision: writer }, menuFinishSchema.parse({ addOns: [
+      { categoryKey: "c0", title: "حجم الكوب", names: ["صغير", "كبير"], items: [{ key: "0" }] }] }), "en");
+    expect(asked).toEqual([["حجم الكوب"]]);
+    expect(result.addOns[0]!.group.title).toEqual({ ar: "حجم الكوب", en: "Cup size" });
+    expect(result.addOns[0]!.group.values).toEqual([{ ar: "صغير", en: "Small" }, { ar: "كبير", en: "Large" }]);
+    const down = await finishMenuPicks({ decision: decision().model, vision: vision({ writeOtherLanguage: async () => { throw new ModelUnavailableError("text"); } }) }, menuFinishSchema.parse({ addOns: [
+      { categoryKey: "c0", title: "Toppings", names: ["Oreo", "Lotus"], items: [{ key: "0" }] }] }), "en");
+    expect(down.addOns[0]!.group).toMatchObject({ title: { en: "Toppings" }, values: [{ en: "Oreo" }, { en: "Lotus" }] });
   });
 
   it("sends a description the owner wrote through the guard first, and refuses it without echoing it", async () => {

@@ -115,7 +115,7 @@ router.post(owner + "/menu", async (context) => {
   const page = await brandPage(context);
   const sections = sectionNamesOf(catalog);
   const brief = shopBriefOf(page, sections, { ...(body.tone ? { tone: body.tone } : {}), ...(body.languageStyle ? { languageStyle: body.languageStyle } : {}), ...(body.amenities ? { amenities: body.amenities } : {}) });
-  const result = await readMenu(modelsOf(context, brief), { batch: body.batch, language: pageLanguageOf(page.content), ...(body.tone ? { tone: body.tone } : {}), ...(body.languageStyle ? { languageStyle: body.languageStyle } : {}), ...(body.pdfText ? { pdfText: body.pdfText } : {}),
+  const result = await readMenu(modelsOf(context, brief), { batch: body.batch, language: pageLanguageOf(page), ...(body.tone ? { tone: body.tone } : {}), ...(body.languageStyle ? { languageStyle: body.languageStyle } : {}), ...(body.pdfText ? { pdfText: body.pdfText } : {}),
     images: images.filter((entry): entry is NonNullable<typeof entry> => entry !== null),
     sections });
   await keeping;
@@ -133,7 +133,7 @@ router.post(owner + "/menu/suggest", async (context) => {
   const body = await input(context, menuSuggestSchema);
   const page = await brandPage(context);
   try {
-    const result = await suggestMenuExtras(modelsOf(context), body, pageLanguageOf(page.content));
+    const result = await suggestMenuExtras(modelsOf(context), body, pageLanguageOf(page));
     return context.json(result, result.refused ? 422 : 200);
   } catch (error) {
     if (error instanceof ModelUnavailableError) return aiUnavailable(context, "/menu/suggest", error);
@@ -158,7 +158,7 @@ router.post(owner + "/menu/finish", async (context) => {
   const body = await input(context, menuFinishSchema);
   const page = await brandPage(context);
   try {
-    const result = await finishMenuPicks(modelsOf(context), body, pageLanguageOf(page.content));
+    const result = await finishMenuPicks(modelsOf(context), body, pageLanguageOf(page));
     return context.json(result, result.rejected.length && !result.addOns.length && !result.descriptions.length ? 422 : 200);
   } catch (error) {
     if (error instanceof ModelUnavailableError) return aiUnavailable(context, "/menu/finish", error);
@@ -183,17 +183,18 @@ router.post(owner + "/photos", async (context) => {
   return context.json(result);
 });
 
-/** The page's own language in the draft (`language`), "en" when the draft has none or is unreadable. */
-function pageLanguageOf(content: string | null): "ar" | "en" {
-  try { return (JSON.parse(content ?? "{}") as { language?: unknown }).language === "ar" ? "ar" : "en"; } catch { return "en"; }
+/** The page's own language in the draft (`language`), else the page row's, as the published page and the menu save read it (domain/page-language.ts). */
+function pageLanguageOf(page: { content: string | null; stored: string | null }): "ar" | "en" {
+  const stored = page.stored === "ar" ? "ar" : "en";
+  try { const own = (JSON.parse(page.content ?? "{}") as { language?: unknown }).language; return own === "ar" || own === "en" ? own : stored; } catch { return stored; }
 }
 
 /** The page row both brand steps need: its business name, plan, business type and language. 404 `page_not_found`. */
 async function brandPage(context: OwnerContext) {
-  const page = await context.env.DB.prepare(`SELECT b.name AS name, b.plan_tier AS planTier, p.business_type_preset_id AS presetId, s.content_json AS content
+  const page = await context.env.DB.prepare(`SELECT b.name AS name, b.plan_tier AS planTier, p.business_type_preset_id AS presetId, p.language AS stored, s.content_json AS content
     FROM business_pages p JOIN businesses b ON b.id=p.business_id LEFT JOIN page_sections s ON s.page_id=p.id AND s.section_kind='profile-view'
     WHERE p.id=? AND p.business_id=? AND p.deleted_at IS NULL`).bind(context.req.param("pageId") ?? "", context.req.param("businessId") ?? "")
-    .first<{ name: string; planTier: string | null; presetId: string | null; content: string | null }>();
+    .first<{ name: string; planTier: string | null; presetId: string | null; stored: string | null; content: string | null }>();
   if (!page) throw new DomainError("page_not_found", 404);
   return page;
 }
@@ -209,7 +210,7 @@ router.post(owner + "/brand", async (context) => {
   const palettes = await brandPalettes(context.env.DB);
   try {
     const catalog = await getCatalog(context.env.DB, { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }).catch(() => null);
-    return context.json(await suggestBrand(modelsOf(context, shopBriefOf(page, sectionNamesOf(catalog))), { businessName: page.name, pageLanguage: pageLanguageOf(page.content), arabicFirst: body.arabicFirst, batch: body.batch, links: body.links,
+    return context.json(await suggestBrand(modelsOf(context, shopBriefOf(page, sectionNamesOf(catalog))), { businessName: page.name, pageLanguage: pageLanguageOf(page), arabicFirst: body.arabicFirst, batch: body.batch, links: body.links,
       preset: getBusinessTypePreset(page.presetId), cartEntitled: getEntitlements(page.planTier).cart, texts: body.texts, palettes, logoColors: body.logoColors, ...(body.logo && !body.logoColors.length ? { logo: { mimeType: body.logo.mimeType, bytes: bytesOf(body.logo.dataBase64, body.logo.mimeType) } } : {}), images: body.images.map((entry) => ({ mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) })) }));
   } catch (error) {
     if (error instanceof ModelUnavailableError) return aiUnavailable(context, "/brand", error);

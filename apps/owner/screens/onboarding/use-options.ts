@@ -141,7 +141,7 @@ export function useOptionsStep({ ctx, active, language, ahead = false }: { ctx: 
       const itemsOf = (key: string) => (sectionsOf(base, language).find((section) => section.key === key)?.products ?? []).map((product) => ({ key: product.id, optionsBytes: Math.max(2, optionsBytesOf(product)) }));
       const checked = await Promise.all(ticked.map(async (card) => {
         const found = (await finishAddOns(ctx.businessId, ctx.pageId, [ownAddOn(card, itemsOf)])).find((entry) => entry.categoryKey === card.categoryKey);
-        return found ? { ...card, applyTo: found.applyTo, tooBig: found.tooBig } : null;
+        return found ? { ...card, applyTo: found.applyTo, tooBig: found.tooBig, finished: found.group } : null;
       }));
       if (checked.some((card) => card === null)) { setError("invalid"); return false; }
       const next = applyPrepRows(ticked.length ? applyCards(base, checked as AddOnCard[], sources.current, language) : base, prep);

@@ -16,6 +16,7 @@ import { guarded } from "./brand-finish";
 import { localize, plainText, type PageLanguage } from "./menu-options";
 import type { VisionTextModel } from "./models";
 import { ruleAddOns } from "./add-on-rules";
+import { writeOtherLanguage } from "./menu-translate";
 
 export const ADD_ON_NOTE = { en: "Suggested, not on your menu", ar: "مقترح، مش على المنيو بتاعك" } as const;
 /** A request names up to the catalog's product limit of items in 30 sections (a read menu can hold more than a catalog's products): the guard is one call, the add-ons are asked in calls of 12 sections (what the writer takes), the descriptions in calls of 40 items. */
@@ -131,11 +132,12 @@ export interface MenuFinish { addOns: Array<{ categoryKey: string; group: Catalo
 
 /**
  * Add-on names are short labels: only the catalog's validators and the plain-text rule look at them, never a model, and a name over its limit
- * is refused, never cut. A description is long text: the guard reads all of them in one call first and a confident bad answer refuses every one
+ * is refused, never cut; the names then get their other language (writeOtherLanguage). A description is long text: the guard reads all of them in one call first and a confident bad answer refuses every one
  * (the text is never echoed). Nothing here prices anything.
  */
-export async function finishMenuPicks(models: { decision: DecisionModel }, body: MenuFinishBody, language: PageLanguage): Promise<MenuFinish> {
+export async function finishMenuPicks(models: { decision: DecisionModel; vision?: VisionTextModel }, body: MenuFinishBody, language: PageLanguage): Promise<MenuFinish> {
   const result: MenuFinish = { addOns: [], descriptions: [], rejected: [] };
+  const own: Array<{ pick: MenuFinishBody["addOns"][number]; group: CatalogOptionGroup }> = [];
   for (const pick of body.addOns) {
     const names: CatalogLocalizedText[] = [];
     let bad: MenuRejection["reason"] | null = null;
@@ -152,8 +154,15 @@ export async function finishMenuPicks(models: { decision: DecisionModel }, body:
     const title = bad || !titleText ? null : titleText === "Extras" && !pick.title?.trim() ? { en: "Extras", ar: "إضافات" } : localize(titleText, language);
     const group = !bad && title ? addOnGroup(`own-${pick.categoryKey}`, title, names, language) : null;
     if (!group) { result.rejected.push({ part: "addOn", ref: pick.categoryKey, reason: bad ?? "invalid" }); continue; }
-    result.addOns.push({ categoryKey: pick.categoryKey, group, ...placement(pick.items.map((entry) => ({ ...entry, name: "", hasDescription: false, optionLabels: [] })), group) });
+    own.push({ pick, group });
   }
+  // One language per page view: the owner's own words get their other language (the common list first, then the writer), so the other view
+  // shows no copy of them; a group the writer can't fill keeps the words as typed. Placed after, as the filled group is larger.
+  const filled = own.length && models.vision ? (await writeOtherLanguage(models.vision, [], own.map((entry) => ({ group: entry.group, sections: [], suggested: true as const, needsPrice: false })), { language, known: [], style: {}, batch: false })).addOns : [];
+  own.forEach(({ pick }, index) => {
+    const group = filled[index]?.group ?? own[index]!.group;
+    result.addOns.push({ categoryKey: pick.categoryKey, group, ...placement(pick.items.map((entry) => ({ ...entry, name: "", hasDescription: false, optionLabels: [] })), group) });
+  });
   const texts = body.descriptions.map((entry) => ({ ...entry, text: entry.text.replace(/\s+/g, " ").trim() })).filter((entry) => entry.text);
   const guard = await guarded(models.decision, texts.map((entry) => entry.text));
   const reason = guard ? (guard === "instructions" ? "instructions" as const : "unrelated" as const) : null;

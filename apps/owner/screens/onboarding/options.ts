@@ -36,7 +36,7 @@ export function suggestInput(catalog: CatalogDraft, locale: Locale): MenuSuggest
 }
 
 /** One add-on group as a card: ticked or not, with the choice names and optional prices the owner may edit. */
-export type AddOnCard = { uid: string; categoryKey: string; sectionTitle: string; title: string; names: string[]; prices: string[]; applyTo: string[]; tooBig: string[]; ticked: boolean; own: boolean; edited: boolean };
+export type AddOnCard = { uid: string; categoryKey: string; sectionTitle: string; title: string; names: string[]; prices: string[]; applyTo: string[]; tooBig: string[]; ticked: boolean; own: boolean; edited: boolean; /** The group the finish route sent back: the owner's words with their other language. */ finished?: AddOnGroup };
 
 export function cardOf(suggestion: AddOnSuggestion, sectionTitle: string, locale: Locale): AddOnCard {
   const names = suggestion.group.values.map((value) => titleOf(value, locale));
@@ -57,18 +57,18 @@ export const cardReady = (card: AddOnCard): boolean => Boolean(card.title.trim()
 export const ownAddOn = (card: AddOnCard, itemsOf: (key: string) => Array<{ key: string; optionsBytes: number }>): OwnAddOn =>
   ({ categoryKey: card.categoryKey, title: card.title.trim(), names: namedChoices(card).map((choice) => choice.name).slice(0, 8), items: itemsOf(card.categoryKey) });
 
-/** The card as an option group on one product: the choices in the page language (and the other when the AI named it), priced when the owner typed a price. */
-/** The owner's own text in both languages: the page's saved language can differ from the language the wizard writes in (eval 851aa6d: an Arabic group on a page
- *  saved as English was refused with 400 invalid_catalog_options), so the other language holds the same words until the owner writes them. */
-const bothLanguages = (text: string): Record<"ar" | "en", string> => ({ ar: text, en: text });
+/** The card as an option group on one product: the choices in the page language (and the other when the AI or the finish route wrote it), priced when the owner typed a price. */
 export function optionFor(card: AddOnCard, source: AddOnGroup | null, product: CatalogProduct, locale: Locale): CatalogOption {
+  // The owner's own words as the finish route checked them, with their other language (menu-suggest.ts finishMenuPicks), so neither page view shows a copy;
+  // a word the route didn't send back stays in the page language only.
+  const own = (text: string): Partial<Record<Locale, string>> => [card.finished?.title, ...(card.finished?.values ?? [])].find((words) => words && (words.ar === text || words.en === text)) ?? { [locale]: text };
   const choices = namedChoices(card);
   const values: OptionChoice[] = choices.map((choice, index) => {
-    const label = card.edited || !source?.values[index] ? { ...bothLanguages(choice.name), [locale]: choice.name } : source.values[index]!;
+    const label = card.edited || !source?.values[index] ? own(choice.name) : source.values[index]!;
     const price = parseCatalogPriceMinor(choice.price);
     return price ? { label, priceMinorDelta: price } : label;
   });
-  const title = card.edited || !source ? bothLanguages(card.title.trim()) : source.title;
+  const title = card.edited || !source ? own(card.title.trim()) : source.title;
   return { id: `${card.uid}-${product.id}`.slice(0, 100), title, values, selection: "multi", max: Math.min(values.length, 20) };
 }
 
