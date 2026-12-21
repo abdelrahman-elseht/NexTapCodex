@@ -4,6 +4,6 @@ Purpose: the live regression eval of product-photo matching (`workers/phase1-fou
 
 Boundary: Tooling only; no photo is committed (`photos/` is git-ignored and filled by `fetch.mjs`). Matching rules live in the Worker, not here.
 
-Important files: `README.md` (how to run it), `eval.mjs` (the harness), `run.sh` (bundles and runs it), `fetch.mjs` with `sources.json` (downloads the 59 fair-set photos), `keys/fair.json` (the key: 44 exact, 9 loose, 6 decoys), `griffin-sections.json` (the four section item lists alone).
+Important files: `README.md` (how to run it), `eval.mjs` (the harness), `run.sh` (bundles and runs it), `fresh.mjs` with `fresh.sh` (the fresh-design two-look test), `fetch.mjs` with `sources.json` (downloads the 59 fair-set photos), `keys/fair.json` (the key: 44 exact, 9 loose, 6 decoys), `griffin-sections.json` (the four section item lists alone).
 
 Navigation: Parent [scripts index](../INDEX.md).

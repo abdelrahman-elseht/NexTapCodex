@@ -33,3 +33,14 @@ Several photos of one item are allowed now (each extra photo is checked against 
 - `./pairs.sh <photos> <key.json> <out.json>` asks the same-dish check about every two exact photos of one item and about pairs of different items in one section (look-alikes first, `MAX_NEGATIVE`, default 40; `REPEAT=n`). It prints, for bars 0.5 to 0.9, how many same-item pairs pass and how many different-item pairs pass. A bar is safe only when no different-item pair passes it. Cost is about $0.0005 a pair.
 - `eval.mjs` now sends earlier batches as the owner app does: the items placed by earlier calls go as `earlier` (the draft is saved only after the last call), and each `confirm` more photo is checked against its item's own photo at the end (`samePairs`). Rows carry `pairChecked`.
 - `node scripts/photo-eval/rescore.mjs <key.json> <run.json>...` replays traced runs (TRACE=1) under other gate rules: fixed bars against relative ones (top N times the runner-up, the top's share against chance). It makes no model call, holds out the last third of the runs (`HOLDOUT=n`), and prints the photos each rule places on the walk alone and how many of them are wrong. TRACE now keeps the top seven options and the question's option count.
+
+## 2026-12-21: fresh-design test (`fresh.mjs`)
+
+Tests option C of the fresh design (no name-word groups, no GLM): look 1 asks d1, in one call, whether the photo is from the section, which item over all the section's items (shuffled), and whether it is one of the listed items; look 2 asks which item over look 1's top 5 plus "none of these", in another order. Code places a photo only when both looks pick the same item and look 2 clears the bar. It prints the counts for five bars from the same answers, so one run shows the trade-off. It does not touch the Worker.
+
+```bash
+SEED=a scripts/photo-eval/fresh.sh scripts/photo-eval/photos scripts/photo-eval/keys/fair.json scripts/photo-eval/out/fresh-a.json
+SEED=b scripts/photo-eval/fresh.sh scripts/photo-eval/photos scripts/photo-eval/keys/fair.json scripts/photo-eval/out/fresh-b.json
+```
+
+Two d1 calls a photo, about $0.01 a run. `FAKE=1` runs it with random answers and no model call, only to check that it runs. The bars are read on the same 59 photos in both runs, so a bar that only one run supports is not settled.
