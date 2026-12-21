@@ -6,7 +6,7 @@
 // reviewed with closed questions (a photo's rows together with that photo, its option prices in the same call; a row keeps the section it is printed under: d1's section answer only fills a row with no heading, or marks the cell when it disagrees). The result is
 // rows in the owner app's CSV importer columns with unsure cells marked, plus the same rows as catalog options and details
 // (menu-options.ts); a name, description or section the menu printed in one language only gets the other language written by the writer model in calls of about 100 names
-// (menu-translate.ts), marked unsure for the owner. A photo of an item, the place or a logo gets its status and a note that product photos go to the later photo
+// (menu-translate.ts), listed as `aiWritten` ("translated by AI", not unsure). A photo of an item, the place or a logo gets its status and a note that product photos go to the later photo
 // step (product-photos.ts, against the saved catalog); nothing here matches a photo to an item. Excludes saving (the owner reviews
 // and saves in the existing importer) and add-on suggestions (menu-suggest.ts). Photos arrive already compressed by the owner's browser.
 import { isD1ImageType } from "../bot/image-size";

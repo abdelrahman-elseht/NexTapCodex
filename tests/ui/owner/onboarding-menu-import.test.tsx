@@ -45,6 +45,16 @@ describe("the import preview on a phone", () => {
     expect(html).not.toContain("أدخل الاسم بالعربية."); // the old blocking message is gone
   });
 
+  it("shows an AI-written cell as a calm 'translated by AI' note, not yellow, and keeps yellow for a real doubt", () => {
+    const written = previewImport(parseCsv(csv), { categories: [], products: [] }, "en", { rows: [{ aiWritten: ["description AR"] }, { unsure: ["price"] }, undefined] });
+    expect(written[0]!.warnings.find((entry) => entry.column === "description AR")).toMatchObject({ kind: "ai", message: { en: "Translated by AI: check the wording." } });
+    expect(written[1]!.warnings.find((entry) => entry.column === "price")?.kind).toBeUndefined();
+    const html = render(<ImportPreview rows={written.slice(0, 1)} locale="en" cards />);
+    expect(html).toContain("Translated by AI: check the wording.");
+    expect(html).toContain("bg-sky-50");
+    expect(render(<ImportPreview rows={written.slice(1, 2)} locale="en" cards />)).toContain("Check this cell: the reader was not sure.");
+  });
+
   it("truncates long description text instead of growing the card", () => {
     expect(render(<ImportPreview rows={rows()} locale="en" cards />)).toMatch(/<p dir="auto" class="truncate[^"]*">Eggs with melted cheese/);
   });

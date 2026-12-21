@@ -5,7 +5,8 @@
 // photos that already passed the guard, so there is no guard call here; the owner's own section names and the rows of a PDF's text (owner text) are never sent, so
 // an owner's section keeps its text and joins their existing category in the importer. Every answer is a suggestion: it is checked with the catalog's own title and
 // description validators (domain/catalog-validation.ts) and a plain-text rule, must be in the other script only (the source script is never copied into the other field) and
-// differ from the source; one that fails is dropped and the cell stays empty. A written cell is marked unsure (the importer's columns have no "suggested" mark), so the owner reviews it.
+// differ from the source; one that fails is dropped and the cell stays empty. A written cell is listed in the row's `aiWritten` ("translated by AI"), never in `unsure`: unsure is kept for real doubts about what was read. A section's written half is not marked at all
+// (it is one heading, not a read cell).
 // A section is one importer cell: the written part joins the printed one as "arabic english", the form a bilingual heading already has (section-names.ts). When the writer
 // is down or not configured the rows come back as read. Pure but for the writer call; nothing is saved. Excludes reading the menu (menu.ts) and the prompt (bot/openrouter-parse.ts).
 import { validateCatalogDescription, validateCatalogTitle } from "../domain/catalog-validation";
@@ -49,7 +50,7 @@ const passes = (check: () => void): boolean => { try { check(); return true; } c
 interface Item { index: number; key: string; name?: { lang: Lang; text: string }; description?: { lang: Lang; text: string } }
 
 /**
- * Writes the other language of the one-language names, descriptions and sections of `rows` (photo rows only) and returns the rows with those cells filled and marked unsure,
+ * Writes the other language of the one-language names, descriptions and sections of `rows` (photo rows only) and returns the rows with those cells filled (names and descriptions listed in `aiWritten`, the section heading not marked),
  * and the add-ons with their section names followed. `known` are the owner's own section names (kept as they are).
  */
 export async function writeOtherLanguage(vision: VisionTextModel, rows: readonly ReviewedRow[], addOns: readonly ReadAddOn[], options: {
@@ -97,7 +98,7 @@ export async function writeOtherLanguage(vision: VisionTextModel, rows: readonly
   }));
 
   const result = rows.map((row): ReviewedRow => ({ ...row, values: { ...row.values }, unsure: [...row.unsure] }));
-  const mark = (row: ReviewedRow, columnName: ImportColumn) => { if (!row.unsure.includes(columnName)) row.unsure.push(columnName); };
+  const mark = (row: ReviewedRow, columnName: ImportColumn) => { const list = row.aiWritten ??= []; if (!list.includes(columnName)) list.push(columnName); };
   for (const item of items) {
     const row = result[item.index]!, written = answers.get(item.key);
     for (const kind of ["name", "description"] as const) {
@@ -126,7 +127,7 @@ export async function writeOtherLanguage(vision: VisionTextModel, rows: readonly
   }
   for (const row of result) {
     const next = renamed.get(row.values.section.trim());
-    if (next) { row.values.section = next; mark(row, "section"); }
+    if (next) row.values.section = next;
   }
   return { rows: result, addOns: addOns.map((addOn) => ({ ...addOn, sections: addOn.sections.map((section) => renamed.get(section) ?? section) })), counts };
 }

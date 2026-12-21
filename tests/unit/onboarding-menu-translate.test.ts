@@ -27,7 +27,7 @@ const arabicOf = (text: string) => `ع${"ب".repeat(Math.min(text.length, 20))}`
 const options = { language: "en" as const, known: [] as string[], style: {}, batch: false };
 
 describe("writeOtherLanguage", () => {
-  it("writes the Arabic of an English-only name, description and section, and marks each written cell unsure", async () => {
+  it("writes the Arabic of an English-only name, description and section, and lists each written cell as AI-written, never unsure", async () => {
     const { vision, calls } = writer((entry) => entry.kind === "section" ? { name: "مشروبات باردة" } : { name: "سبانش لاتيه", description: "قهوة بالحليب المحلى" });
     const rows = [photoRow({ section: "Cold Drinks", nameEn: "SPANISH LATTE", descriptionEn: "Espresso with sweet milk", priceMinor: 9500 }, ["price"])];
     const addOns = [{ group: { id: "g", title: { en: "Extras" }, values: [], selection: "multi", max: 1 }, sections: ["Cold Drinks"], suggested: true, needsPrice: false }] as unknown as ReadAddOn[];
@@ -38,7 +38,8 @@ describe("writeOtherLanguage", () => {
     expect(row.values["description EN"]).toBe("Espresso with sweet milk");
     expect(row.values["description AR"]).toBe("قهوة بالحليب المحلى");
     expect(row.values.section).toBe("مشروبات باردة Cold Drinks");
-    expect(row.unsure).toEqual(["price", "name AR", "description AR", "section"]);
+    expect(row.unsure).toEqual(["price"]);
+    expect(row.aiWritten).toEqual(["name AR", "description AR"]); // the section's written half is not marked at all
     expect(out.addOns[0]!.sections).toEqual(["مشروبات باردة Cold Drinks"]);
     expect(out.counts).toMatchObject({ asked: 2, names: 1, descriptions: 1, sections: 1, dropped: 0, calls: 1, unavailable: 0 });
     // The writer is told each text with its language, and a section once.
@@ -52,7 +53,8 @@ describe("writeOtherLanguage", () => {
     const rows = [photoRow({ nameAr: "موكا", priceMinor: 5000 }), photoRow({ nameAr: "لاتيه", nameEn: "Latte", priceMinor: 6000 })];
     const out = await writeOtherLanguage(vision, rows, [], options);
     expect(out.rows[0]!.values["name EN"]).toBe("Mocha");
-    expect(out.rows[0]!.unsure).toEqual(["name EN"]);
+    expect(out.rows[0]!.unsure).toEqual([]);
+    expect(out.rows[0]!.aiWritten).toEqual(["name EN"]);
     expect(out.rows[1]).toEqual(rows[1]);
     expect(calls[0]!.map((entry) => entry.key)).toEqual(["i0"]);
   });
@@ -86,8 +88,9 @@ describe("writeOtherLanguage", () => {
     const out = await writeOtherLanguage(vision, rows, [], options);
     expect(out.rows.map((row) => row.values["name AR"])).toEqual(["", "", "", "", "", "سبانش لاتيه", "موكا"]);
     expect(out.rows[6]!.values["description AR"]).toBe("");
-    expect(out.rows[6]!.unsure).toEqual(["name AR"]);
-    expect(out.rows.filter((row) => row.unsure.length).length).toBe(2);
+    expect(out.rows[6]!.aiWritten).toEqual(["name AR"]);
+    expect(out.rows.filter((row) => row.aiWritten?.length).length).toBe(2);
+    expect(out.rows.every((row) => row.unsure.length === 0)).toBe(true);
     expect(out.counts).toMatchObject({ names: 2, descriptions: 0, dropped: 6 });
     for (const row of out.rows) for (const [kind, other] of [["name AR", "name EN"], ["description AR", "description EN"]] as const) {
       if (row.values[kind]) expect(row.values[kind]).not.toMatch(/\p{Script=Latin}/u);
@@ -175,8 +178,8 @@ describe("the menu reader with a one-language menu", () => {
   it("fills the Arabic in the rows and the CSV, keeps the English as read, and reports counts only", async () => {
     const { vision, styles } = writer((entry) => ({ name: entry.kind === "section" ? "مشروبات باردة" : entry.name!.text === "SPANISH LATTE" ? "سبانش لاتيه" : "موكا مثلج" }));
     const result = await readMenu({ decision, vision: { ...vision, extractMenuRows: async () => menu } }, { images: [photo], sections: [], batch: false, tone: "friendly" });
-    expect(result.rows.map((row) => [row.values["name EN"], row.values["name AR"], row.values.section, row.unsure.join()])).toEqual([
-      ["SPANISH LATTE", "سبانش لاتيه", "مشروبات باردة Cold Drinks", "name AR,section"], ["ICED MOCHA", "موكا مثلج", "مشروبات باردة Cold Drinks", "name AR,section"]]);
+    expect(result.rows.map((row) => [row.values["name EN"], row.values["name AR"], row.values.section, `${row.unsure.join()}|${row.aiWritten?.join()}`])).toEqual([
+      ["SPANISH LATTE", "سبانش لاتيه", "مشروبات باردة Cold Drinks", "|name AR"], ["ICED MOCHA", "موكا مثلج", "مشروبات باردة Cold Drinks", "|name AR"]]);
     expect(result.csv).toContain("SPANISH LATTE,سبانش لاتيه");
     expect(result.written).toEqual({ asked: 3, names: 2, descriptions: 0, sections: 1, dropped: 0, calls: 1, unavailable: 0 });
     expect(styles).toEqual([{ tone: "friendly" }]);

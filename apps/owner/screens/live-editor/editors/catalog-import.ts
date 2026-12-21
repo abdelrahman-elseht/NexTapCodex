@@ -13,11 +13,13 @@ export const IMPORT_COLUMNS = ["section", "name EN", "name AR", "description EN"
 export type ImportColumn = (typeof IMPORT_COLUMNS)[number];
 export type ImportRow = Record<ImportColumn, string>;
 export type ImportMessage = { en: string; ar: string };
-export type ImportCellError = { column: ImportColumn; message: ImportMessage };
+/** `kind: "ai"` marks a warning that is only "translated by AI" (shown calm, not yellow); a warning without it is a real doubt or a missing cell. */
+export type ImportCellError = { column: ImportColumn; message: ImportMessage; kind?: "ai" };
 /** `errors` block the row; `warnings` mark a cell yellow (a language not given, a cell the reader was unsure of) and never block it; `addOnsAttached` counts the menu's add-on groups put on the product. */
 export type ImportPreviewRow = { row: number; values: ImportRow; product?: CatalogProduct; errors: ImportCellError[]; warnings: ImportCellError[]; addOnsAttached: number };
 /** What a menu reading knows about a row beyond its cells: the structured option groups and details (the cells are lossy), and the columns the review was unsure of. */
-export type ReadRowExtra = { options?: readonly CatalogOptionGroup[]; details?: CatalogProductDetails; unsure?: readonly ImportColumn[] };
+/** `unsure`: columns the reader doubted (yellow); `aiWritten`: cells the AI wrote in the other language (a calm "translated by AI" note, not a doubt). */
+export type ReadRowExtra = { options?: readonly CatalogOptionGroup[]; details?: CatalogProductDetails; unsure?: readonly ImportColumn[]; aiWritten?: readonly ImportColumn[] };
 /** `rows` line up with the rows previewed; `addOns` are the menu's Extras groups, attached to the products of the sections they name. */
 export type ReadContext = { rows: ReadonlyArray<ReadRowExtra | undefined>; addOns?: readonly AttachableAddOn[] };
 export type ImportRun = { saved: CatalogProduct[]; pending: CatalogProduct[]; failure: string | null };
@@ -147,13 +149,14 @@ export function previewImport(rows: ImportRow[], existing: CatalogDraft, languag
     const fail = (column: ImportColumn, en: string, ar: string) => errors.push({ column, message: { en, ar } });
     const nameEn = values["name EN"], nameAr = values["name AR"], section = values.section;
     const warnings: ImportCellError[] = [];
-    const warn = (column: ImportColumn, en: string, ar: string) => { if (!warnings.some((entry) => entry.column === column)) warnings.push({ column, message: { en, ar } }); };
+    const warn = (column: ImportColumn, en: string, ar: string, kind?: "ai") => { if (!warnings.some((entry) => entry.column === column)) warnings.push({ column, message: { en, ar }, ...(kind ? { kind } : {}) }); };
     // A menu printed in one language still imports: one name is enough, the other language is only marked.
     if (!nameEn && !nameAr) fail("name EN", "Enter a name in Arabic or English.", "أدخل الاسم بالعربية أو بالإنجليزية.");
     else if (!nameEn) warn("name EN", "Add the English name too (optional).", "أضف الاسم بالإنجليزية أيضًا (اختياري).");
     else if (!nameAr) warn("name AR", "Add the Arabic name too (optional).", "أضف الاسم بالعربية أيضًا (اختياري).");
     const extra = read?.rows[index];
     for (const column of extra?.unsure ?? []) warn(column, "Check this cell: the reader was not sure.", "راجع هذه الخانة: لم يتأكد القارئ منها.");
+    for (const column of extra?.aiWritten ?? []) warn(column, "Translated by AI: check the wording.", "ترجمة بالذكاء الاصطناعي: راجع الصياغة.", "ai");
     const price = parseCatalogPriceMinor(values.price);
     if (price === undefined || price === null) fail("price", "Enter a price such as 150 or 12.50.", "أدخل سعرًا مثل 150 أو 12.50.");
     const original = values["original price"] ? parseCatalogPriceMinor(values["original price"]) : null;
