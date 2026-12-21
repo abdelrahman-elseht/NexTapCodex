@@ -44,22 +44,39 @@ const SECTIONS: readonly Entry[] = [
   { en: "Kids Menu", ar: ["منيو الأطفال", "منيو الاطفال"] }, { en: "Soft Drinks", ar: ["مشروبات غازية", "مشروبات غازيه"] },
 ];
 
+/** Common add-on and size choices and option titles (plan item 4, 2026-12-21): written per language with no model call. */
+const CHOICES: readonly Entry[] = [
+  { en: "Small", ar: ["صغير"] }, { en: "Medium", ar: ["وسط", "متوسط"] }, { en: "Large", ar: ["كبير"] }, { en: "Regular", ar: ["عادي"] },
+  { en: "Single", ar: ["سنجل"] }, { en: "Double", ar: ["دبل"] }, { en: "Hot", ar: ["ساخن"] }, { en: "Iced", ar: ["مثلج", "آيس"] },
+  { en: "Extra shot", ar: ["شوت إسبريسو زيادة", "شوت زيادة"] }, { en: "Oat milk", ar: ["لبن شوفان"] }, { en: "Almond milk", ar: ["لبن لوز"] },
+  { en: "Coconut milk", ar: ["لبن جوز هند"] }, { en: "Skimmed milk", ar: ["لبن خالي الدسم"] }, { en: "Whipped cream", ar: ["كريمة", "كريمة شانتيه"] },
+  { en: "Caramel syrup", ar: ["صوص كراميل"] }, { en: "Vanilla syrup", ar: ["صوص فانيليا"] }, { en: "Hazelnut syrup", ar: ["صوص بندق"] },
+  { en: "Extra cheese", ar: ["جبنة زيادة"] }, { en: "Extra egg", ar: ["بيضة زيادة"] }, { en: "Fries", ar: ["بطاطس"] }, { en: "Coleslaw", ar: ["كول سلو"] },
+  { en: "Mushrooms", ar: ["مشروم"] }, { en: "Grilled chicken", ar: ["فراخ مشوية"] }, { en: "Avocado", ar: ["أفوكادو"] }, { en: "Nutella", ar: ["نوتيلا"] },
+  { en: "Lotus", ar: ["لوتس"] }, { en: "Ice cream scoop", ar: ["بولة آيس كريم"] }, { en: "Toast", ar: ["توست"] }, { en: "Honey", ar: ["عسل"] },
+  { en: "Sugar free", ar: ["بدون سكر"] }, { en: "No sugar", ar: ["بدون سكر"] },
+  { en: "Extras", ar: ["إضافات", "اضافات"] }, { en: "Add-ons", ar: ["إضافات"] }, { en: "Toppings", ar: ["إضافات"] }, { en: "Sides", ar: ["إضافات جانبية"] },
+  { en: "Size", ar: ["الحجم"] }, { en: "Milk", ar: ["اللبن", "لبن"] }, { en: "Sauce", ar: ["الصوص", "صوص"] }, { en: "Choice", ar: ["اختيار"] },
+];
+
 const key = (text: string) => foldWords(text).join(" ");
 function index(entries: readonly Entry[]) {
   const toAr = new Map<string, string>(), toEn = new Map<string, string>();
   for (const entry of entries) {
     toAr.set(key(entry.en), entry.ar[0]!);
-    for (const spelling of entry.ar) toEn.set(key(spelling), entry.en);
+    for (const spelling of entry.ar) if (!toEn.has(key(spelling))) toEn.set(key(spelling), entry.en); // the first entry wins ("إضافات" is Extras)
   }
   return { toAr, toEn };
 }
-const items = index(ITEMS), sections = index(SECTIONS);
+const items = index(ITEMS), sections = index(SECTIONS), choices = index(CHOICES);
 
 /** The other language of a whole common name or heading, or undefined when the list does not hold it exactly. */
-export function knownOtherLanguage(kind: "item" | "section", text: string, from: "ar" | "en"): string | undefined {
-  const list = kind === "item" ? items : sections;
-  return (from === "en" ? list.toAr : list.toEn).get(key(text));
+export function knownOtherLanguage(kind: "item" | "section" | "choice", text: string, from: "ar" | "en"): string | undefined {
+  // a choice may also be a whole item's name ("Espresso" as an add-on)
+  const lists = kind === "item" ? [items] : kind === "section" ? [sections] : [choices, items];
+  for (const list of lists) { const found = (from === "en" ? list.toAr : list.toEn).get(key(text)); if (found) return found; }
+  return undefined;
 }
 
 /** For the tests: how many names each list holds. */
-export const dictionarySize = { items: ITEMS.length, sections: SECTIONS.length };
+export const dictionarySize = { items: ITEMS.length, sections: SECTIONS.length, choices: CHOICES.length };

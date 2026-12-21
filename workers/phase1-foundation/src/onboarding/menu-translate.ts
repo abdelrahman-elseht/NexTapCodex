@@ -8,13 +8,15 @@
 // differ from the source; one that fails is dropped and the cell stays empty. A written cell is listed in the row's `aiWritten` ("translated by AI"), never in `unsure`: unsure is kept for real doubts about what was read. A section's written half is not marked at all
 // (it is one heading, not a read cell).
 // A whole name or heading on the common café names list (menu-dictionary.ts) takes the list's spelling and is not sent to the writer (cost plan 2026-12-21).
+// Option titles and choices (sizes, extras, add-ons read from the menu) printed in one language get the other one the same way (plan item 4, one language per page view).
 // A section is one importer cell: the written part joins the printed one as "arabic english", the form a bilingual heading already has (section-names.ts). When the writer
 // is down or not configured the rows come back as read. Pure but for the writer call; nothing is saved. Excludes reading the menu (menu.ts) and the prompt (bot/openrouter-parse.ts).
-import { validateCatalogDescription, validateCatalogTitle } from "../domain/catalog-validation";
+import { CATALOG_OPTIONS_MAX_BYTES, catalogOptionsBytes, validateCatalogDescription, validateCatalogTitle, validateOptions } from "../domain/catalog-validation";
 import { DomainError } from "../domain/errors";
 import { ModelUnavailableError } from "../bot/models";
 import type { ImportColumn, ReviewedRow } from "./import-rows";
-import { plainText, type PageLanguage } from "./menu-options";
+import { optionsCell, plainText, type PageLanguage } from "./menu-options";
+import type { CatalogOptionGroup } from "../domain/catalog";
 import type { ReadAddOn } from "./menu-extras";
 import type { MenuLanguageEntry, MenuLanguageStyle, VisionTextModel, WrittenMenuLanguage } from "./models";
 import { foldWords } from "./section-names";
@@ -25,8 +27,8 @@ export const NAMES_PER_WRITE_CALL = 50;
 const MAX_NAME = 200, MAX_SECTION = 80, MAX_DESCRIPTION = 400;
 
 /** What one run did, counts only (no menu text is ever logged): entries asked, cells written by kind, answers dropped, calls made and calls the writer could not answer. */
-export interface OtherLanguageCounts { asked: number; names: number; descriptions: number; sections: number; dropped: number; calls: number; unavailable: number; /** Names and headings written from the common-name list (menu-dictionary.ts), not asked of the writer. */ fromList: number }
-export const noCounts = (): OtherLanguageCounts => ({ asked: 0, names: 0, descriptions: 0, sections: 0, dropped: 0, calls: 0, unavailable: 0, fromList: 0 });
+export interface OtherLanguageCounts { asked: number; names: number; descriptions: number; sections: number; dropped: number; calls: number; unavailable: number; /** Names and headings written from the common-name list (menu-dictionary.ts), not asked of the writer. */ fromList: number; /** Option titles and choices (sizes, extras, add-ons) given their other language. */ options: number }
+export const noCounts = (): OtherLanguageCounts => ({ asked: 0, names: 0, descriptions: 0, sections: 0, dropped: 0, calls: 0, unavailable: 0, fromList: 0, options: 0 });
 
 type Lang = "ar" | "en";
 const other = (lang: Lang): Lang => (lang === "ar" ? "en" : "ar");
@@ -48,6 +50,32 @@ function acceptable(written: string | undefined, source: string, target: Lang, m
 }
 
 const passes = (check: () => void): boolean => { try { check(); return true; } catch (error) { if (error instanceof DomainError) return false; throw error; } };
+
+/** An option title or choice label as menu-options.ts stores it: one language's text, copied into the page's language when that one was missing. */
+type Localized = Partial<Record<Lang, string>>;
+const isLocalized = (value: unknown): value is Localized => Boolean(value) && typeof value === "object" && !Array.isArray(value) && ("en" in (value as object) || "ar" in (value as object));
+/** The text of `value` in its own script and the language it lacks, when only one language is really there (the other missing or a copy); null otherwise. */
+function loneOption(value: Localized): { lang: Lang; text: string } | null {
+  const en = value.en?.trim(), ar = value.ar?.trim();
+  const realEn = en && onlyLang(en) === "en" ? en : undefined, realAr = ar && onlyLang(ar) === "ar" ? ar : undefined;
+  if (realEn && !realAr) return { lang: "en", text: realEn };
+  if (realAr && !realEn) return { lang: "ar", text: realAr };
+  return null;
+}
+/** Every localized title and label in the groups, for reading and filling in place. */
+function optionTexts(groups: readonly CatalogOptionGroup[]): Localized[] {
+  const out: Localized[] = [];
+  for (const group of groups) {
+    if (isLocalized(group.title)) out.push(group.title);
+    for (const value of group.values) {
+      if (isLocalized(value)) out.push(value);
+      else if (value && typeof value === "object" && "label" in value && isLocalized(value.label)) out.push(value.label);
+    }
+  }
+  return out;
+}
+const cloneGroups = (groups: readonly CatalogOptionGroup[]): CatalogOptionGroup[] => JSON.parse(JSON.stringify(groups)) as CatalogOptionGroup[];
+const MAX_OPTION = 60;
 
 interface Item { index: number; key: string; name?: { lang: Lang; text: string }; description?: { lang: Lang; text: string }; /** The name's other language from the common-name list (menu-dictionary.ts). */ listed?: string }
 
@@ -79,6 +107,18 @@ export async function writeOtherLanguage(vision: VisionTextModel, rows: readonly
     if (lang) sections.set(section, { key: `s${sections.size}`, lang, text: section, ...(knownOtherLanguage("section", section, lang) ? { listed: knownOtherLanguage("section", section, lang)! } : {}) });
   }
 
+  // Option titles and choices (sizes, extras, read add-ons) written in one language only (plan item 4: one language per page view): each text once, from the
+  // common list when it holds it, else from the writer with the other names.
+  const optionSources = new Map<string, { key: string; lang: Lang; text: string; listed?: string }>();
+  const optionKey = (lone: { lang: Lang; text: string }) => `${lone.lang}:${fold(lone.text)}`;
+  const photoGroups = [...rows.filter((row) => row.source === "photo").map((row) => row.options), ...addOns.map((addOn) => [addOn.group])];
+  for (const groups of photoGroups) for (const text of optionTexts(groups)) {
+    const lone = loneOption(text);
+    if (!lone || optionSources.has(optionKey(lone))) continue;
+    const listed = knownOtherLanguage("choice", lone.text, lone.lang);
+    optionSources.set(optionKey(lone), { key: `o${optionSources.size}`, ...lone, ...(listed ? { listed } : {}) });
+  }
+
   // A name or heading on the common-name list is not sent: the writer gets only what the list does not hold (an item with a listed name still sends its description).
   const entries: MenuLanguageEntry[] = [
     ...items.flatMap((item): MenuLanguageEntry[] => {
@@ -89,8 +129,9 @@ export async function writeOtherLanguage(vision: VisionTextModel, rows: readonly
       return [{ key: item.key, kind: "item", ...(name ? { name } : {}), ...(item.description ? { description: item.description } : {}), ...(context ? { context } : {}) }];
     }),
     ...[...sections.values()].filter((section) => !section.listed).map((section): MenuLanguageEntry => ({ key: section.key, kind: "section", name: { lang: section.lang, text: section.text } })),
+    ...[...optionSources.values()].filter((option) => !option.listed).map((option): MenuLanguageEntry => ({ key: option.key, kind: "item", name: { lang: option.lang, text: option.text }, context: "a menu option or add-on choice" })),
   ];
-  const listedCount = items.filter((item) => item.listed).length + [...sections.values()].filter((section) => section.listed).length;
+  const listedCount = items.filter((item) => item.listed).length + [...sections.values()].filter((section) => section.listed).length + [...optionSources.values()].filter((option) => option.listed).length;
   counts.asked = entries.length;
   if (!entries.length && !listedCount) return { rows: [...rows], addOns: [...addOns], counts };
 
@@ -139,5 +180,36 @@ export async function writeOtherLanguage(vision: VisionTextModel, rows: readonly
     const next = renamed.get(row.values.section.trim());
     if (next) row.values.section = next;
   }
-  return { rows: result, addOns: addOns.map((addOn) => ({ ...addOn, sections: addOn.sections.map((section) => renamed.get(section) ?? section) })), counts };
+  // Fills the option texts on a copy of each row's groups; a row keeps its old groups when the filled ones fail the catalog's checks (validators, the options cap).
+  const optionWritten = new Map<string, string>();
+  for (const [id, option] of optionSources) {
+    const text = acceptable(option.listed ?? answers.get(option.key)?.name, option.text, other(option.lang), MAX_OPTION);
+    if (text) optionWritten.set(id, text); else if (answers.get(option.key)?.name !== undefined) counts.dropped += 1;
+  }
+  const filled = (groups: readonly CatalogOptionGroup[]): CatalogOptionGroup[] | null => {
+    if (!optionWritten.size) return null;
+    const copy = cloneGroups(groups);
+    let changed = 0;
+    for (const text of optionTexts(copy)) {
+      const lone = loneOption(text), written = lone && optionWritten.get(optionKey(lone));
+      if (!lone || !written) continue;
+      text[other(lone.lang)] = written;
+      changed += 1;
+    }
+    if (!changed || !passes(() => validateOptions(copy, options.language)) || catalogOptionsBytes(copy) > CATALOG_OPTIONS_MAX_BYTES) return null;
+    counts.options += changed;
+    return copy;
+  };
+  for (const row of result) {
+    if (row.source !== "photo" || !row.options.length) continue;
+    const groups = filled(row.options);
+    if (!groups) continue;
+    row.options = groups;
+    row.values["option groups"] = optionsCell(groups, options.language).cell;
+  }
+  const keptAddOns = addOns.map((addOn) => {
+    const groups = filled([addOn.group]);
+    return { ...addOn, ...(groups ? { group: groups[0]! } : {}), sections: addOn.sections.map((section) => renamed.get(section) ?? section) };
+  });
+  return { rows: result, addOns: keptAddOns, counts };
 }

@@ -13,6 +13,14 @@ const row = (raw: RawMenuRow) => toImportRow(raw, "photo", [], "en");
 const options = { language: "en" as const, known: [] as string[], style: {}, batch: false };
 
 describe("common café names list", () => {
+  it("knows common add-on, size and option words, and falls back to item names for a choice (plan item 4)", () => {
+    expect(knownOtherLanguage("choice", "Oat milk", "en")).toBe("لبن شوفان");
+    expect(knownOtherLanguage("choice", "large", "en")).toBe("كبير");
+    expect(knownOtherLanguage("choice", "إضافات", "ar")).toBe("Extras");
+    expect(knownOtherLanguage("choice", "Espresso", "en")).toBe("إسبريسو");
+    expect(knownOtherLanguage("item", "Oat milk", "en")).toBeUndefined();
+  });
+
   it("knows whole names both ways, folding case, alef and ya forms, never part of a longer name", () => {
     expect(knownOtherLanguage("item", "SPANISH LATTE", "en")).toBe("سبانش لاتيه");
     expect(knownOtherLanguage("item", "spanish latte", "en")).toBe("سبانش لاتيه");

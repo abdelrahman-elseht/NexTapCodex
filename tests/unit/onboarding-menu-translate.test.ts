@@ -43,11 +43,33 @@ describe("writeOtherLanguage", () => {
     expect(row.unsure).toEqual(["price"]);
     expect(row.aiWritten).toEqual(["name AR", "description AR"]); // the section's written half is not marked at all
     expect(out.addOns[0]!.sections).toEqual(["مشروبات باردة Cold Drinks"]);
-    expect(out.counts).toMatchObject({ asked: 2, names: 1, descriptions: 1, sections: 1, dropped: 0, calls: 1, unavailable: 0 });
-    // The writer is told each text with its language, and a section once.
+    expect(out.counts).toMatchObject({ asked: 3, names: 1, descriptions: 1, sections: 1, dropped: 0, calls: 1, unavailable: 0 });
+    // The writer is told each text with its language, a section once, and the add-on's English-only title (plan item 4).
     expect(calls[0]).toEqual([
       { key: "i0", kind: "item", name: { lang: "en", text: "SPANISH LATTE" }, description: { lang: "en", text: "Espresso with sweet milk" }, context: "Cold Drinks" },
-      { key: "s0", kind: "section", name: { lang: "en", text: "Cold Drinks" } }]);
+      { key: "s0", kind: "section", name: { lang: "en", text: "Cold Drinks" } },
+      { key: "o0", kind: "item", name: { lang: "en", text: "Extras" }, context: "a menu option or add-on choice" }]);
+  });
+
+  it("writes the other language of option titles and choices, each text once, on copies of the rows (plan item 4)", async () => {
+    const answers: Record<string, string> = { "Milk": "اللبن", "Oat": "شوفان", "Almond": "لوز", "Sauces": "صوصات", "Mint": "نعناع" };
+    const { vision, calls } = writer((entry) => (entry.kind === "item" && answers[entry.name!.text] ? { name: answers[entry.name!.text]! } : null));
+    const withMilk = (nameEn: string) => photoRow({ nameEn, nameAr: "قهوة", priceMinor: 5000, options: [{ title: "Milk", multi: false, choices: [{ label: "Oat" }, { label: "Almond", plusMinor: 500 }] }] });
+    const rows = [withMilk("Latte"), withMilk("Mocha")];
+    const addOns = [{ group: { id: "g", title: { en: "Sauces" }, values: [{ en: "Mint" }], selection: "multi", max: 1 }, sections: [], suggested: true, needsPrice: false }] as unknown as ReadAddOn[];
+    const out = await writeOtherLanguage(vision, rows, addOns, options);
+    // each text is asked once, though both rows print it
+    expect(calls[0]!.map((entry) => entry.name!.text)).toEqual(["Milk", "Oat", "Almond", "Sauces", "Mint"]);
+    for (const row of out.rows) {
+      expect(row.options[0]!.title).toEqual({ en: "Milk", ar: "اللبن" });
+      expect(row.options[0]!.values).toEqual([{ en: "Oat", ar: "شوفان" }, { label: { en: "Almond", ar: "لوز" }, priceMinorDelta: 500 }]);
+      expect(row.values["option groups"]).toBe("Milk:Oat|Almond=5"); // the importer cell holds the page's language
+    }
+    expect(out.addOns[0]!.group.title).toEqual({ en: "Sauces", ar: "صوصات" });
+    expect(out.addOns[0]!.group.values).toEqual([{ en: "Mint", ar: "نعناع" }]);
+    expect(out.counts.options).toBe(8);
+    // the input rows are left as they were
+    expect(rows[0]!.options[0]!.title).toEqual({ en: "Milk" });
   });
 
   it("writes the English of an Arabic-only item, and leaves a row that already has both languages alone", async () => {
@@ -183,7 +205,7 @@ describe("the menu reader with a one-language menu", () => {
     expect(result.rows.map((row) => [row.values["name EN"], row.values["name AR"], row.values.section, `${row.unsure.join()}|${row.aiWritten?.join()}`])).toEqual([
       ["SPANISH LATTE", "سبانش لاتيه", "مشروبات باردة Cold Drinks", "|name AR"], ["ICED MOCHA", "موكا مثلج", "مشروبات باردة Cold Drinks", "|name AR"]]);
     expect(result.csv).toContain("SPANISH LATTE,سبانش لاتيه");
-    expect(result.written).toEqual({ asked: 3, names: 2, descriptions: 0, sections: 1, dropped: 0, calls: 1, unavailable: 0, fromList: 0 });
+    expect(result.written).toEqual({ asked: 3, names: 2, descriptions: 0, sections: 1, dropped: 0, calls: 1, unavailable: 0, fromList: 0, options: 0 });
     expect(styles).toEqual([{ tone: "friendly" }]);
     expect(result.reviewed).toBe(true);
   });
