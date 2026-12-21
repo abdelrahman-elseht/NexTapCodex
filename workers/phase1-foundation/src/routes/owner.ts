@@ -14,8 +14,6 @@ import { DomainError } from "../domain/errors";
 import { updateSection } from "../domain/drafts";
 import { getOwnerDraftPage, listOwnerBusinessPages, reorderOwnerSections, setOwnerSectionEnabled } from "../domain/owner-pages";
 import { publishPage } from "../domain/publication";
-import { getProgram } from "../domain/loyalty";
-import { pageLoyalty } from "../domain/loyalty-page-line";
 import { quoteCsvCell } from "./csv";
 import { getBusinessPlanUsage } from "../domain/entitlements";
 import { getOwnerDisplayName } from "../domain/owner-display-name";
@@ -34,24 +32,16 @@ import { chooseOwnerPalette, listProfilePalettes } from "../domain/palettes";
 import { chooseOwnerSiteTemplate } from "../domain/site-template-choice";
 import { listBusinessTypePresets } from "../domain/profile-presentation";
 import { getBusinessBrandSettings } from "../domain/staff-brand";
-import { applyBusinessBrandSettings, applyMediaContentTypes, attachPreviewWindows, offerMediaIds, previewCatalogMedia } from "../domain/publication-media";
-import { resolveProfilePresentation } from "../domain/profile-presentation";
-import { getEntitlements, tierHasFeature } from "../domain/entitlements";
-import { analyticsActionsFor } from "../domain/profile-tracking";
 import { getProfileTemplate } from "../profile-templates";
-import type { BusinessProfileViewModel } from "../profile-ui/profile-view-model";
-import { withProfileDraftDefaults } from "../profile-ui/profile-draft-defaults";
-import { catalogImageIds, getDraftCatalogPreview, publishedShapeOfPreview } from "../domain/catalog";
-import { applyOfferEffectsToCatalog, liveOffersOf, loadLiveOfferEffects } from "../domain/schedule-effects";
-import { withSoldOut } from "../domain/catalog-sold-out";
-import { languageSwitchOn, otherLanguage, translatedProfile, withoutTranslations } from "../domain/profile-translations";
-import { guestFirstProfile } from "../domain/publication-pages";
 import { siteTemplates } from "../domain/site-templates";
 import { northsideDemoProfile } from "../profile-ui/demo-fixtures";
 import { northsideDemoProfileAr } from "../profile-ui/site/site-demo-ar";
 import { renderSitePage } from "../profile-ui/site/render-site-page";
 import { assetsSource, inlineSiteStylesheet, readSiteStylesheet, SITE_RTL_SHEET } from "../domain/publication-site-assets";
 import { previewMediaResponse } from "./preview-media-response";
+import { loadPreviewSource } from "../domain/preview-context";
+import { previewPageHtml } from "../domain/preview-page";
+import { collectMediaIds } from "../domain/publication-media";
 export { input, identifier, mediaAssetId, revision, authorizeOwnerRoute } from "./owner-route-helpers";
 type App = { Bindings: Env; Variables: AppVariables };
 type APIContext = Context<App>;
@@ -232,76 +222,35 @@ router.get(owner + "/preview", async (context) => {
   if (denied) return denied;
   const pageId = context.req.param("pageId") ?? "";
   const businessId = context.req.param("businessId") ?? "";
-  const db = context.env.DB;
   const basePath = owner.replace(":businessId", encodeURIComponent(businessId)).replace(":pageId", encodeURIComponent(pageId));
-  // The reads below do not depend on each other, so they go to D1 together: each sequential D1 call is one network
-  // round trip, and the preview opens on every editor load, Edit/Customer switch and save. The catalog read starts here
-  // too and is used only when the plan includes the catalog (a failure then still fails the preview, as before).
-  const catalogRead = settle(getDraftCatalogPreview(db, { businessId, pageId }));
-  const [row, brandRead, wifiRead, programRead, offerEffectsRead] = await Promise.all([
-    db.prepare(`SELECT p.id,p.template_id,p.business_id,p.business_type_preset_id,p.language,b.plan_tier,s.content_json
-    FROM business_pages p JOIN businesses b ON b.id=p.business_id JOIN page_sections s ON s.page_id=p.id AND s.section_kind='profile-view'
-    WHERE p.id=? AND p.business_id=? AND p.deleted_at IS NULL AND p.archived_at IS NULL`)
-      .bind(pageId, businessId).first<{ id: string; template_id: string; business_id: string; business_type_preset_id: string; language: string; plan_tier: string | null; content_json: string }>(),
-    settle(getBusinessBrandSettings(db, businessId)),
-    settle(db.prepare(`SELECT f.enabled,f.fields_json,a.assigned FROM wifi_forms f
-        LEFT JOIN page_feature_assignments a ON a.page_id=f.page_id AND a.feature_id='wifi_leads' WHERE f.page_id=?`)
-      .bind(pageId).first<{ enabled: number; fields_json: string; assigned: number | null }>()),
-    settle(getProgram(db, businessId)),
-    settle(loadLiveOfferEffects(db, pageId)),
-  ]);
-  if (!row) return context.json({ error: "not_found" }, 404);
-  const template = getProfileTemplate(row.template_id);
-  if (!template) return context.json({ error: "unknown_template" }, 422);
+  // ?view=customer: the draft rendered exactly as publishing renders a page (no pills or examples; intro and customer scripts), with the
+  // catalog in its published shape. No pager target, so an on-site order from it rings nobody. The same pure step draws the owner app's
+  // in-browser preview from GET .../preview/context (domain/preview-page.ts).
+  const customer = context.req.query("view") === "customer";
+  const source = await loadPreviewSource(context.env.DB, { businessId, pageId, basePath }, { customer, mediaIds: collectMediaIds });
+  if (!source) return context.json({ error: "not_found" }, 404);
+  if (!getProfileTemplate(source.context.templateId)) return context.json({ error: "unknown_template" }, 422);
   try {
-    const brand = unwrap(brandRead);
-    const content = JSON.parse(row.content_json) as Partial<BusinessProfileViewModel> & { orderModes?: unknown };
-    const catalogEnabled = getEntitlements(row.plan_tier).catalog;
-    const draftCatalogRead = await catalogRead;
-    const [presentation, model] = await Promise.all([
-      resolveProfilePresentation(db, { businessTypePresetId: row.business_type_preset_id, orderModes: content.orderModes }, brand),
-      applyMediaContentTypes(db, applyBusinessBrandSettings(withProfileDraftDefaults(content, row.language), brand), businessId),
-    ]);
-    if (model.wifi) {
-      const wifiForm = unwrap(wifiRead);
-      const fields = wifiForm?.enabled === 1 && wifiForm.assigned === 1
-        ? JSON.parse(wifiForm.fields_json) as NonNullable<BusinessProfileViewModel["wifi"]>["fields"] : [];
-      model.wifi = { ...model.wifi, fields, formEnabled: fields.length > 0 };
-    }
-    model.presentation = presentation;
-    model.catalogEnabled = catalogEnabled;
-    model.mediaBasePath = `${basePath}/preview/media`;
-    model.analyticsPageId = pageId;
-    model.editorCatalogReference = `${basePath}/preview/catalog.json`;
-    model.analyticsActions = analyticsActionsFor(row.plan_tier, model);
-    model.analyticsEnabled = tierHasFeature(row.plan_tier, "analyticsPack");
-    model.waiterScan = tierHasFeature(row.plan_tier, "waiterScan");
-    model.loyalty = pageLoyalty(unwrap(programRead));
-    const draftCatalog = catalogEnabled ? unwrap(draftCatalogRead) : null;
-    // ?view=customer: the draft rendered exactly as publishing renders a page (no pills or examples; intro and customer
-    // scripts), with the catalog in its published shape. No pager target, so an on-site order from it rings nobody.
-    const customer = context.req.query("view") === "customer";
-    const previewCatalog = draftCatalog ? await attachPreviewWindows(db, businessId, draftCatalog) : null;
-    const catalog = previewCatalog ? await withSoldOut(db, pageId, customer ? publishedShapeOfPreview(previewCatalog) : previewCatalog) : null;
-    if (catalog) {
-      model.liveOffers = liveOffersOf(applyOfferEffectsToCatalog(catalog, unwrap(offerEffectsRead)));
-      // the draft's product and category photos and the live offers' own photos and stickers, from /preview/media like every draft photo
-      model.catalogMedia = await previewCatalogMedia(db, businessId,
-        [...catalogImageIds(catalog), ...offerMediaIds(unwrap(offerEffectsRead))], model.mediaBasePath);
-    }
-    // Customer view shows the page in the language guests see first (the owner's choice); with the switch on it shows the
-    // switch, and ?lang=<other> shows the other language, exactly as publishing does (domain/publication-pages.ts).
-    const guest = customer ? guestFirstProfile(model) : model;
-    const second = customer && languageSwitchOn(guest) ? otherLanguage(guest.language) : null;
-    const showSecond = second !== null && context.req.query("lang") === second;
-    const shown = showSecond ? translatedProfile(guest, second) : withoutTranslations(guest);
-    if (second) shown.languageSwitchHref = showSecond ? "?view=customer#lang" : `?view=customer&lang=${second}#lang`;
     // ?template=<id>: the same draft in another page style, for the setup wizard's style cards and full-screen preview; nothing is saved.
-    const styled = siteTemplates.find((entry) => entry.id === context.req.query("template"))?.id;
-    return context.html(template.renderProfile(shown, { editor: !customer, catalog, siteTemplateId: styled ?? presentation.siteTemplate ?? null }), 200, { "cache-control": "private, no-store" });
+    const html = previewPageHtml(source.content, source.context, { customer, lang: context.req.query("lang") ?? null, template: context.req.query("template") ?? null });
+    if (html === null) return context.json({ error: "unknown_template" }, 422);
+    return context.html(html, 200, { "cache-control": "private, no-store" });
   } catch {
     return context.json({ error: "invalid_profile_view" }, 422);
   }
+});
+
+// What the owner app's in-browser preview needs beside the draft it holds (domain/preview-page.ts PreviewContext): one read instead of a
+// render per change. Photo facts cover every photo the page may show, since the app draws drafts the Worker has not seen yet.
+router.get(owner + "/preview/context", async (context) => {
+  const denied = await authorizeOwnerPreview(context);
+  if (denied) return denied;
+  const pageId = context.req.param("pageId") ?? "";
+  const businessId = context.req.param("businessId") ?? "";
+  const basePath = owner.replace(":businessId", encodeURIComponent(businessId)).replace(":pageId", encodeURIComponent(pageId));
+  const source = await loadPreviewSource(context.env.DB, { businessId, pageId, basePath }, { customer: context.req.query("view") === "customer" });
+  if (!source) return context.json({ error: "not_found" }, 404);
+  return context.json(source.context, 200, { "cache-control": "private, no-store" });
 });
 
 router.put(owner + "/sections/:sectionKind", async (context) => {
@@ -485,12 +434,3 @@ export async function auditOwnerLeadAccess(context: APIContext, operation: strin
 export async function auditLeadAccess(context: APIContext, operation: string, metadata: Record<string,string|number|boolean>): Promise<void> { const result=await context.env.DB.prepare(`INSERT INTO audit_events (id,actor_id,operation,business_id,entity_type,entity_id,outcome,metadata_json,created_at) SELECT ?,?,?,?,'wifi_lead_access',?,'succeeded',?,? WHERE EXISTS (SELECT 1 FROM business_pages WHERE id=? AND business_id=?)`).bind(crypto.randomUUID(),context.get("actor").subject,operation,context.req.param("businessId"),context.req.param("pageId"),JSON.stringify(metadata),new Date().toISOString(),context.req.param("pageId"),context.req.param("businessId")).run(); if(!result.success||result.meta.changes!==1) throw new DomainError("lead_audit_failed",500); }
 export default router;
 
-type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
-/** Lets reads run side by side without an early failure leaving the others unobserved; unwrap rethrows in order. */
-function settle<T>(promise: Promise<T>): Promise<Settled<T>> {
-  return promise.then((value) => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, error }));
-}
-function unwrap<T>(result: Settled<T>): T {
-  if (!result.ok) throw result.error;
-  return result.value;
-}

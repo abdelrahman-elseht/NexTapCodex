@@ -97,8 +97,16 @@ export function parseBusinessTypePresetId(value: unknown): BusinessTypePresetId 
 export async function resolveProfilePresentation(db: D1Database, page: { businessTypePresetId?: string | null; orderModes?: unknown },
   brand: { paletteId?: string | null; siteTemplateId?: string | null }) {
   const template = siteTemplate(brand.siteTemplateId);
-  const palette = template.id !== "classic" ? { primary: template.colors.main, secondary: template.colors.accent }
-    : await resolvePaletteColors(db, brand.paletteId);
+  const classic = template.id !== "classic" ? null : await resolvePaletteColors(db, brand.paletteId);
+  return presentationOf(page, brand, classic);
+}
+
+/** The page's presentation from what is already known: the business type, its order types, the brand's style and, for the classic style, the
+ *  palette's colours (null for another style, whose own colours are used). Pure, so the owner app's in-browser preview shares it. */
+export function presentationOf(page: { businessTypePresetId?: string | null; orderModes?: unknown }, brand: { siteTemplateId?: string | null },
+  classicPalette: { primary: string; secondary: string } | null) {
+  const template = siteTemplate(brand.siteTemplateId);
+  const palette = template.id !== "classic" || !classicPalette ? { primary: template.colors.main, secondary: template.colors.accent } : classicPalette;
   const preset = getBusinessTypePreset(page.businessTypePresetId);
   const offered = effectiveOrderModes(preset, page.orderModes);
   return { preset: { ...preset, fulfilmentModes: preset.fulfilmentModes.filter((mode) => offered.includes(orderModeByFulfilment[mode])) },

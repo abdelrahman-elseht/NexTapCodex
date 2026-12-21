@@ -4,7 +4,7 @@ Purpose: Resolves private profile and business-brand media for publication (with
 
 Boundary: This module owns media selection and view-model transformations only. `derivatives.ts` owns public derivative copies and their `media_assets` rows, shared by page and catalog publication. Copies run at most `DERIVATIVE_COPY_CONCURRENCY` (4) at a time, under the Worker's 6 open connections (`forEachLimited`, also used by `publication-site-assets.ts`). A photo whose two public files R2 already holds (same SHA-256 and size, checked with `head`) is not read or written again; a missing or wrong file is written from the verified private source (guard: `tests/integration/phase1-photo-publish-skip.test.ts`). Publication orchestration, artifact hashing, manifest construction, activation, and rollback remain in `publication.ts` and `catalog-publication.ts`.
 
-Important files: `index.ts`, `derivatives.ts`.
+Important files: `index.ts`, `derivatives.ts`, `media-info.ts` (pure: puts a private photo's type, blurred preview and a logo's larger view onto each photo reference; shared with the owner app's in-browser preview, `../preview-page.ts`).
 
 Navigation: Parent [domain module index](../INDEX.md).
 
