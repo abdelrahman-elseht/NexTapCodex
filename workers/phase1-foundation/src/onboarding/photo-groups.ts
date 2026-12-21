@@ -6,6 +6,7 @@
 // rules alone are a valid tree. The model's raw answer is frozen per section (cached by a hash of the items, in memory and, when a store is given,
 // beyond this isolate), so reruns give the same tree. Pure apart from the cache, the store and the one model call; excludes asking d1 (photo-tree.ts) and the batch (product-photos.ts).
 import type { VisionTextModel } from "./models";
+import { gramsOf, NOT_A_DISH, type Gram } from "./menu-words";
 
 /** Most choices in one question (plus "none of these"). */
 export const MAX_OPTIONS = 6;
@@ -79,26 +80,6 @@ export function validateGroups(raw: unknown, items: readonly GroupItem[], idPref
 
 
 // ---- the rules: shared words of the names, Arabic and English
-/** Words that name a flavour, topping, size or temperature, never a dish: a group is never headed by one ("Chocolate" holds a muffin and a brookie). */
-const NOT_A_DISH = new Set(["chocolate", "vanilla", "strawberry", "blueberry", "blubberry", "berry", "caramel", "salted", "plain", "mix", "mixed", "cheese", "chesse", "honey", "nutella", "nuttella", "kinder", "lotus", "pistachio", "oreo", "mango", "banana", "hazelnut", "small", "large", "medium", "big", "hot", "iced", "cold", "double", "single", "extra", "special", "classic", "original", "fresh", "new",
-  "شوكولاته", "شيكولاته", "شوكولا", "فانيليا", "فراوله", "توت", "كراميل", "مملح", "سادهه", "ساده", "جبنه", "جبن", "عسل", "نوتيلا", "كيندر", "لوتس", "فستق", "اوريو", "مانجو", "موز", "بندق", "صغير", "كبير", "وسط", "ساخن", "بارد", "مثلج", "دبل", "سنجل", "اكسترا", "ميكس", "مشكل"]);
-const STOP = new Set(["with", "and", "the", "of", "من", "مع", "و", "في", "بال", "ب"]);
-const MARKS = /[\u064B-\u065F\u0670\u0640]/g;
-/** One word as a comparison key: lower case, Arabic marks and letter variants folded (أ إ آ ا; ى ي; ة ه), the Arabic "ال" and a plural "s" dropped. */
-function keyOf(word: string): string {
-  let key = word.toLowerCase().replace(MARKS, "").replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه");
-  if (/^[a-z]+$/.test(key)) key = key.length > 4 && key.endsWith("ies") ? `${key.slice(0, -3)}y` : key.length > 3 && key.endsWith("s") && !key.endsWith("ss") ? key.slice(0, -1) : key;
-  else if (key.length > 4 && key.startsWith("ال")) key = key.slice(2);
-  return key;
-}
-interface Gram { key: string; surface: string; words: string[] }
-/** The words and adjacent two-word phrases of one name, each as a key (what is compared) and the surface the owner wrote (what is shown). */
-function gramsOf(text: string | undefined): Gram[] {
-  const words = (text ?? "").replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim().split(" ").filter((word) => word.length > 1 && !/^\d+$/.test(word))
-    .map((surface) => ({ surface, key: keyOf(surface) })).filter((word) => !STOP.has(word.key));
-  return [...words.map((word): Gram => ({ key: word.key, surface: word.surface, words: [word.key] })),
-    ...words.slice(1).map((word, index): Gram => ({ key: `${words[index]!.key} ${word.key}`, surface: `${words[index]!.surface} ${word.surface}`, words: [words[index]!.key, word.key] }))];
-}
 const ownGrams = (item: GroupItem): Gram[] => { const seen = new Set<string>(); return [...gramsOf(item.en), ...gramsOf(item.ar)].filter((gram) => !seen.has(gram.key) && seen.add(gram.key)); };
 
 /** The rules alone: items whose names share a word or two-word phrase (not a flavour word) form a group, the biggest first, repeated inside a group on the words that are left;

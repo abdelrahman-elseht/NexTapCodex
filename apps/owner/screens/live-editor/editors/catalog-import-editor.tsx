@@ -10,6 +10,7 @@ import {
   assignPhoto, attachPhotoAssets, categoriesWithImported, matchPhotos, parseCsvCells, previewImport, previewRead, rowsFromCells, saveImportBatches, searchProducts,
   templateCsv, templateRows, unattachedAddOns, type ImportPreviewRow, type MenuRead, type PhotoPick,
 } from "./catalog-import";
+import { FlavourMerge } from "./flavour-merge";
 import { ImportPreview } from "./catalog-import-preview";
 import { loadCatalog, saveCatalog, type CatalogState } from "./catalog-api";
 import { MAX_XLSX_BYTES, readXlsxRows } from "./xlsx-reader";
@@ -210,6 +211,7 @@ export function CatalogImportEditor({ ctx, onSaved, onCancel, initialCsv, initia
       }} />
     </div>
 
+    {cards && <FlavourMerge rows={rows} language={language ?? ctx.locale} locale={ctx.locale} onRows={setRows} />}
     <ImportPreview rows={rows} locale={ctx.locale} cards={cards} />
     {addOnNote && <p role="status" className="text-sm text-muted-foreground">{addOnNote}</p>}
     {rows.length > 0 && <div className="flex justify-end gap-2">
