@@ -79,7 +79,8 @@ function claimOf(outcome: TreeOutcome, titles: ReadonlyMap<string, string>): Cla
   const known = (ids: readonly string[]) => ids.filter((id) => titles.has(id));
   if (outcome.kind === "item") return titles.has(outcome.id) ? { match: "auto", itemId: outcome.id, candidates: [outcome.id, ...known(outcome.others)].slice(0, 3), confidence: outcome.confidence } : { match: "none", candidates: [], confidence: 0 };
   if (outcome.kind !== "suggest") return { match: "none", candidates: [], confidence: 0 };
-  const best = outcome.best && outcome.best.confidence >= 0.5 && titles.has(outcome.best.id) ? outcome.best : null;
+  // an item its own level decided is suggested for it even when the levels above make it weaker (the batch may confirm it)
+  const best = outcome.leaf && titles.has(outcome.leaf.id) ? outcome.leaf : outcome.best && outcome.best.confidence >= 0.5 && titles.has(outcome.best.id) ? outcome.best : null;
   const candidates = known([...(best ? [best.id] : []), ...outcome.ids]).filter((id, index, all) => all.indexOf(id) === index).slice(0, 3);
   return best ? { match: "suggested", itemId: best.id, candidates, confidence: best.confidence } : { match: "none", candidates, confidence: 0 };
 }
@@ -89,20 +90,24 @@ const ELIMINATION_MAX = 4;
 interface Pending { index: number; claim: Claim; outcome: TreeOutcome; treeKey: string; image: OnboardingImage; asked?: string[] }
 
 /** A more photo stays automatic only when the vision model says, with SAME_DISH_CONFIDENCE or more, that it shows exactly the item its own photo of this batch shows; "no", unsure,
- *  a weaker answer, no answer or the model down make it a suggestion for that item, which the owner adds or skips. A more photo for an item whose own photo came earlier (the draft) keeps its decision. */
+ *  a weaker answer, no answer or the model down make it a suggestion for that item, which the owner adds or skips. A more photo for an item whose own photo came earlier (the draft) keeps its decision.
+ *  A suggested more photo whose own level was decided for that item (`leaf`, eval59 run 3: French Toast 0.99, Turkish coffee 0.92 and 0.98, Blueberry Waffle 0.97 left as suggestions) is
+ *  checked the same way and becomes automatic on a sure "same". */
 export const SAME_DISH_CONFIDENCE = 0.8;
+const leafFor = (entry: Pending | undefined, itemId: string | undefined) => Boolean(itemId) && entry?.outcome.kind === "suggest" && entry.outcome.leaf?.id === itemId;
 async function checkMorePhotos(pending: Pending[], assigned: Claim[], same: ((first: OnboardingImage, second: OnboardingImage) => Promise<{ same: boolean | null; confidence: number } | null>) | undefined): Promise<Claim[]> {
   const owner = new Map<string, number>();
   assigned.forEach((claim, position) => { if (claim.match === "auto" && claim.itemId && !claim.reason) owner.set(claim.itemId, position); });
-  const checks = assigned.flatMap((claim, position) => claim.match === "auto" && claim.reason === "extra_photo" && claim.itemId && owner.has(claim.itemId) ? [{ position, main: owner.get(claim.itemId)! }] : []);
+  const checks = assigned.flatMap((claim, position) => (claim.match === "auto" || (claim.match === "suggested" && leafFor(pending[position], claim.itemId))) && claim.reason === "extra_photo" && claim.itemId && owner.has(claim.itemId)
+    ? [{ position, main: owner.get(claim.itemId)!, promote: claim.match === "suggested" }] : []);
   if (!checks.length) return assigned;
   const next = [...assigned];
   for (let start = 0; start < checks.length; start += 3) {
-    await Promise.all(checks.slice(start, start + 3).map(async ({ position, main }) => {
+    await Promise.all(checks.slice(start, start + 3).map(async ({ position, main, promote }) => {
       const answer = same ? await same(pending[main]!.image, pending[position]!.image).catch(() => null) : null;
-      if (answer?.same === true && answer.confidence >= SAME_DISH_CONFIDENCE) return;
       const claim = next[position]!;
-      next[position] = { ...claim, match: "suggested" };
+      if (answer?.same === true && answer.confidence >= SAME_DISH_CONFIDENCE) { if (promote) next[position] = { ...claim, match: "auto" }; return; }
+      if (!promote) next[position] = { ...claim, match: "suggested" };
     }));
   }
   return next;
@@ -142,11 +147,15 @@ async function eliminate(pending: Pending[], assigned: readonly Claim[], confide
 
 /** GLM must be at least this sure of the item d1 picked for the second opinion to make the photo `auto`. */
 const SECOND_MIN_CONFIDENCE = 0.9;
+/** When d1 decided the item at its own level (`leaf`: the siblings' question passed the 0.9 / 0.3 gate) and only a level above was unsure, two models agree on one item:
+ *  GLM's agreement at this or more is enough (eval59 run 3: GLM named the right item 18 times of 21 but under 0.9 for most, so 14 of 44 exact photos were placed). */
+const SECOND_MIN_LEAF = 0.8;
 /** An elimination answer (d1 made to choose among the items nobody took, where live it picked a look-alike of an item missing from the menu at 0.95) needs GLM to be surer still. */
 const SECOND_MIN_ELIMINATED = 0.95;
 /** A walk that ended undecided with its likeliest item between this and the 0.5 of a suggestion is still put to the second opinion (below it the photo is left as none). */
 const SECOND_BAND_MIN = 0.3;
-const SECOND_MAX_OPTIONS = 4;
+/** d1's item, its look-alikes and the runner-up group's items (Latte beside Flat White and Cappuccino). */
+const SECOND_MAX_OPTIONS = 5;
 /** What the second opinion did in one batch: photos asked, GLM picking d1's item (confident), and everything else (another item, none, unsure, no answer). */
 export interface SecondOpinionStats { asked: number; agreed: number; disagreed: number }
 
@@ -157,17 +166,21 @@ async function secondOpinion(pending: Pending[], confident: ReadonlySet<string>,
   const byItem = new Map<string, Pending[]>();
   for (const entry of pending) {
     // d1's pick: the suggested item, or the likeliest item of a walk that ended undecided just under a suggestion. An item that already holds a photo is that photo's extra, never asked.
-    const best = entry.claim.match === "suggested" ? entry.claim.itemId : entry.claim.match === "none" && entry.outcome.kind === "suggest" && entry.outcome.best && entry.outcome.best.confidence >= SECOND_BAND_MIN ? entry.outcome.best.id : undefined;
+    const leaf = entry.outcome.kind === "suggest" ? entry.outcome.leaf : undefined;
+    const best = entry.asked ? entry.claim.itemId : leaf?.id ?? (entry.claim.match === "suggested" ? entry.claim.itemId : entry.claim.match === "none" && entry.outcome.kind === "suggest" && entry.outcome.best && entry.outcome.best.confidence >= SECOND_BAND_MIN ? entry.outcome.best.id : undefined);
     if (!choose || !best || !titles.has(best) || confident.has(best)) continue;
     byItem.set(best, [...(byItem.get(best) ?? []), entry]);
   }
   await Promise.all([...byItem.entries()].map(async ([itemId, entries]) => {
-    const strength = (entry: Pending) => entry.claim.match === "none" && entry.outcome.kind === "suggest" ? entry.outcome.best?.confidence ?? 0 : entry.claim.confidence;
+    const strength = (entry: Pending) => entry.outcome.kind === "suggest" && entry.outcome.leaf?.id === itemId ? entry.outcome.leaf.confidence
+      : entry.claim.match === "none" && entry.outcome.kind === "suggest" ? entry.outcome.best?.confidence ?? 0 : entry.claim.confidence;
     for (const entry of entries.sort((a, b) => strength(b) - strength(a) || a.index - b.index)) {
-      const ids = [...new Set([itemId, ...(entry.asked ?? []), ...entry.claim.candidates, ...(entry.outcome.kind === "suggest" ? entry.outcome.ids : [])])].filter((id) => titles.has(id)).slice(0, SECOND_MAX_OPTIONS);
+      const outcome = entry.outcome.kind === "suggest" ? entry.outcome : undefined;
+      const ids = [...new Set([itemId, ...(entry.asked ?? []), ...entry.claim.candidates, ...(outcome?.rivals ?? []), ...(outcome?.ids ?? [])])].filter((id) => titles.has(id)).slice(0, SECOND_MAX_OPTIONS);
       stats.asked++;
       const answer = await Promise.resolve().then(() => choose!(entry.image, ids.map((id) => ({ id, label: titles.get(id)! })))).catch(() => null);
-      if (answer?.id === itemId && answer.confidence >= (entry.asked ? SECOND_MIN_ELIMINATED : SECOND_MIN_CONFIDENCE)) { stats.agreed++; entry.claim = { match: "auto", itemId, candidates: [itemId, ...ids.filter((id) => id !== itemId)].slice(0, 3), confidence: strength(entry) }; return; }
+      const bar = entry.asked ? SECOND_MIN_ELIMINATED : outcome?.leaf?.id === itemId ? SECOND_MIN_LEAF : SECOND_MIN_CONFIDENCE;
+      if (answer?.id === itemId && answer.confidence >= bar) { stats.agreed++; entry.claim = { match: "auto", itemId, candidates: [itemId, ...ids.filter((id) => id !== itemId)].slice(0, 3), confidence: strength(entry) }; return; }
       stats.disagreed++;
     }
   }));

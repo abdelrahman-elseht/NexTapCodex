@@ -17,12 +17,17 @@ export interface TreeAsk {
 export type TreeOutcome =
   | { kind: "item"; id: string; /** The decided probabilities multiplied. */ confidence: number; /** Likely look-alikes, best first. */ others: string[] }
   | { kind: "none" }
-  | { kind: "suggest"; best?: { id: string; confidence: number }; ids: string[]; /** The items of the last level d1 gave at least CONTENDER_MIN: the only ones the elimination round may pick. */ contenders: string[]; /** The group the walk ended in (its last answer pointed into it); absent when it never entered one. */ group?: Extract<PhotoNode, { kind: "group" }> };
+  | { kind: "suggest"; best?: { id: string; confidence: number }; ids: string[]; /** The items of the last level d1 gave at least CONTENDER_MIN: the only ones the elimination round may pick. */ contenders: string[]; /** The group the walk ended in (its last answer pointed into it); absent when it never entered one. */ group?: Extract<PhotoNode, { kind: "group" }>;
+      /** The last level (the item's own siblings) was decided for this item although a level above it was not (eval59 run 3, 2026-12-21: Cheese Cake 0.98, Mocha 0.93 to 0.98, Strawberry Waffle 0.94 to 0.96 under an
+       *  undecided top level). Not `auto` by itself: the batch makes it `auto` when an independent check agrees (product-photos.ts). */ leaf?: { id: string; confidence: number };
+      /** The runner-up group's likeliest items (at most RIVAL_ITEMS): look-alikes that sit in another group (Latte against Cappuccino and Flat White), offered to the second opinion. */ rivals?: string[] };
 
 /** Inside a picked group the siblings differ only in flavour, topping or filling, where live d1 was confidently wrong (a Spanish latte photo as "Cappuccino" at 0.89),
  * so those levels are gated tighter than the default 0.85 / 0.2: a stricter gate only turns an `auto` into a `suggested`. */
 /** A runner-up group is asked about only when it is at least this likely. */
 const RIVAL_MIN = 0.25;
+/** Items taken from the runner-up group's answer (eval59 run 3: Cappuccino was the runner-up group's second item at 0.11 behind Flat White, and never offered). */
+const RIVAL_ITEMS = 2;
 /** An item d1 gave at least this much at the last level it was asked is a contender for the elimination round. */
 const CONTENDER_MIN = 0.1;
 /** A level where "none of these" leads but under this is not a rejection: the walk goes on into the best real option, only to offer its items as candidates (the confidences multiplied keep it from being suggested). */
@@ -67,9 +72,8 @@ export async function resolveTree(root: readonly PhotoNode[], question: ClosedQu
     const answers = await ask.photo(other ? [next, other] : [next]);
     if (!answers) return false;
     if (other) {
-      const first = rankedOf(other, answers.find((entry) => entry.questionId === other.id)).find((entry) => entry.optionId.startsWith("item:"));
-      const node = first ? runnerUp!.children.find((child) => optionId(child) === first.optionId) : undefined;
-      rival = node ? [node.id] : [];
+      rival = rankedOf(other, answers.find((entry) => entry.questionId === other.id)).filter((entry) => entry.optionId.startsWith("item:")).slice(0, RIVAL_ITEMS)
+        .flatMap((entry) => { const node = runnerUp!.children.find((child) => optionId(child) === entry.optionId); return node ? [node.id] : []; });
     }
     level = group.children; parent = group; current = next; given = answers.find((entry) => entry.questionId === next.id);
     return true;
@@ -82,9 +86,9 @@ export async function resolveTree(root: readonly PhotoNode[], question: ClosedQu
     for (const entry of ranked) { const node = byOption.get(entry.optionId); if (node?.kind === "item") add(node.id); }
     for (const node of level) if (node.kind === "item") add(node.id);
     for (const id of parent ? leaves(parent) : []) add(id);
-    return max > 3 ? ids : [...new Set([...ids.slice(0, 2), ...rival, ...ids.slice(2)])].slice(0, max);
+    return max > 3 ? ids : [...new Set([...ids.slice(0, 2), ...rival.slice(0, 1), ...ids.slice(2)])].slice(0, max);
   };
-  const stop = (ranked: ReadonlyArray<{ optionId: string; confidence?: number }>, best?: { id: string; confidence: number }): TreeOutcome => ({ kind: "suggest", ...(best ? { best } : {}), ids: nearby(ranked),
+  const stop = (ranked: ReadonlyArray<{ optionId: string; confidence?: number }>, best?: { id: string; confidence: number }, leaf?: { id: string; confidence: number }): TreeOutcome => ({ kind: "suggest", ...(best ? { best } : {}), ...(leaf ? { leaf } : {}), ...(rival.length ? { rivals: [...rival] } : {}), ids: nearby(ranked),
     contenders: ranked.flatMap((entry) => { const node = level.find((candidate) => optionId(candidate) === entry.optionId); return node?.kind === "item" && (entry.confidence ?? 0) >= CONTENDER_MIN ? [node.id] : []; }), ...(parent ? { group: parent } : {}) });
   for (;;) {
     const byOption = new Map(level.map((node) => [optionId(node), node]));
@@ -121,7 +125,8 @@ export async function resolveTree(root: readonly PhotoNode[], question: ClosedQu
     const top = live[0], node = top ? byOption.get(top.optionId) : undefined;
     if (!top || !node) return stop(ranked);
     path *= top.confidence;
-    if (node.kind === "item") return stop(ranked, { id: node.id, confidence: path });
+    // the item's own level decided for it (its gate, tighter inside a group), though a level above was not
+    if (node.kind === "item") return stop(ranked, { id: node.id, confidence: path }, verdict.decided && verdict.optionId === top.optionId ? { id: node.id, confidence: top.confidence } : undefined);
     // The first level that is not sure: a close second group is asked about in the same call, so its likeliest item can be offered too.
     const second = !rivalAsked && live[1]?.confidence !== undefined && live[1].confidence >= RIVAL_MIN ? byOption.get(live[1].optionId) : undefined;
     rivalAsked = true;

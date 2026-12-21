@@ -77,6 +77,33 @@ describe("product photos against the saved catalog", () => {
     expect(none.result.photos[0]!.candidates.length).toBeGreaterThan(0);
   });
 
+  it("an item its own level decided under an unsure level above becomes auto when GLM names it at 0.8 or more; without that decided level 0.85 is not enough (eval59 run 3)", async () => {
+    const leafScript = (leafConfidence: number) => (input: DecisionInput) => ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["group:r1", 0.7], ["none", 0.3])] : [answer("pick:r1", ["item:b1", leafConfidence], ["item:b2", 0.02])];
+    opinion = (_photo, options) => ({ id: options[0]!, confidence: 0.85 });
+    const decided = await run(leafScript(0.97));
+    expect(decided.result.photos[0]).toMatchObject({ match: "auto", itemId: "b1" });
+    expect(opinions[0]!.options[0]).toBe("b1");
+    opinions = [];
+    const unsure = await run(leafScript(0.88));
+    expect(unsure.result.photos[0]).toMatchObject({ match: "suggested", itemId: "b1" });
+    opinion = (_photo, options) => ({ id: options[1]!, confidence: 0.95 });
+    const disagrees = await run(leafScript(0.97));
+    expect(disagrees.result.photos[0]).toMatchObject({ match: "suggested", itemId: "b1" });
+  });
+
+  it("a second photo its own level decided for an item that already has one goes on it when the same-dish check is sure, and stays a suggestion otherwise", async () => {
+    const script = (input: DecisionInput) => {
+      const own = Buffer.from(input.image!.bytes).toString() === "own";
+      return ids(input)[0] === "guard" ? [...shows("item"), answer("pick", own ? ["group:r1", 0.95] : ["group:r1", 0.7], ["none", own ? 0.02 : 0.3])] : [answer("pick:r1", ["item:b1", 0.97], ["item:b2", 0.01])];
+    };
+    const kept = await run(script, category, [photo("own"), photo("more")]);
+    expect(kept.result.photos.map((entry) => [entry.match, entry.itemId, entry.reason])).toEqual([["auto", "b1", undefined], ["auto", "b1", "extra_photo"]]);
+    expect(sameAsked).toEqual([["own", "more"]]);
+    sameAnswer = () => ({ same: false, confidence: 0.9 });
+    const held = await run(script, category, [photo("own"), photo("more")]);
+    expect(held.result.photos[1]).toMatchObject({ match: "suggested", itemId: "b1", reason: "extra_photo" });
+  });
+
   it("a level gated tighter inside a group: 0.88 on a sibling is a suggestion, never auto", async () => {
     const { result } = await run((input) => ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["group:r1", 0.95])] : [answer("pick:r1", ["item:b1", 0.88], ["none", 0.05])]);
     expect(result.photos[0]).toMatchObject({ match: "suggested", itemId: "b1" });
@@ -250,9 +277,11 @@ describe("one photo per item, extra photos and the runner-up group", () => {
 
   it("when the top level is not sure between two groups, the runner-up group's question rides in the same call and its likeliest item is offered as a candidate", async () => {
     const { calls, result } = await run((input) => ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["group:r1", 0.5], ["group:r2", 0.4])]
-      : [answer("pick:r1", ["item:b1", 0.5], ["item:b2", 0.3], ["item:b3", 0.1]), answer("rival:r2", ["item:b5", 0.8], ["item:b4", 0.1])]);
+      : [answer("pick:r1", ["item:b1", 0.9], ["item:b2", 0.05], ["item:b3", 0.03]), answer("rival:r2", ["item:b5", 0.8], ["item:b4", 0.1])]);
     expect(calls.map(ids).filter((list) => list[0] !== "left:r1")).toEqual([["guard", "kind", "quality", "pick"], ["pick:r1", "rival:r2"]]);
     expect(result.photos[0]!.candidates.map((candidate) => candidate.id)).toEqual(["b1", "b2", "b5"]);
+    // the runner-up group's two likeliest items go to the second opinion (eval59: Cappuccino was the rival group's second item and never offered)
+    expect(opinions[0]!.options).toEqual(expect.arrayContaining(["b1", "b5", "b4"]));
   });
 });
 
