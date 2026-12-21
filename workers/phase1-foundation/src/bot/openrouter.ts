@@ -8,7 +8,7 @@ import { ImageTooLargeError, ModelUnavailableError, type ClosedAnswer, type Deci
 import type { BrandCopy, BrandServiceText, RawMenuRow, ToneCopy, VisionTextModel, WrittenMenuLanguage } from "../onboarding/models";
 import { SCHEMAS, brandCopySchema, otherLanguageSchema } from "./openrouter-schema";
 import { chat, DECISIONS_ENDPOINT, post, TEXT_PROVIDER_ROUTING, type Part } from "./openrouter-call";
-import { addOnsPrompt, ARABIC_NAME_PROMPT, arabicNamed, type ArabicTally, compactLanguageEntry, descriptionsPrompt, fromNumbers, GROUP_ITEMS_LIMITS, GROUP_ITEMS_PROMPT, MENU_LIMITS, MENU_ROWS_PROMPT, minor, named, OTHER_LANGUAGE_LIMITS, otherLanguagePrompt, parseAddOns, parseArabicName, parseDescriptions, parseMenuRows, parseOtherLanguage, parseProfileFields, parsePhotoChoice, PHOTO_CHOICE_LIMITS, PHOTO_CHOICE_PROMPT, PHOTO_DESCRIBE_LIMITS, PHOTO_DESCRIBE_PROMPT, PROFILE_FIELDS_PROMPT, PROFILE_LIMITS, text } from "./openrouter-parse";
+import { addOnsPrompt, ARABIC_NAME_PROMPT, arabicNamed, type ArabicTally, compactLanguageEntry, descriptionsPrompt, fromNumbers, GROUP_ITEMS_LIMITS, GROUP_ITEMS_PROMPT, MENU_LIMITS, MENU_ROWS_PROMPT, minor, named, OTHER_LANGUAGE_LIMITS, otherLanguagePrompt, parseAddOns, parseArabicName, parseDescriptions, parseMenuRows, parseOtherLanguage, parseProfileFields, parsePhotoChoice, PHOTO_CHOICE_LIMITS, PHOTO_CHOICE_PROMPT, SAME_DISH_LIMITS, SAME_DISH_PROMPT, parseSameDish, PHOTO_DESCRIBE_LIMITS, PHOTO_DESCRIBE_PROMPT, PROFILE_FIELDS_PROMPT, PROFILE_LIMITS, text } from "./openrouter-parse";
 import { D1_MAX_PATCHES, d1ImageTokens, d1Patches, imageSize, isD1ImageType } from "./image-size";
 import { answerCache, answerKey, keepAnswer, readAnswer, type AnswerCacheEnv } from "./openrouter-cache";
 
@@ -218,6 +218,10 @@ export function openRouterTextModel(env: OpenRouterEnv, meter?: UsageMeter, brie
       const json = await ask("photo.second_opinion", PHOTO_CHOICE_PROMPT, [{ type: "text", text: list }, { type: "image_url", image_url: { url: `data:${image.mimeType.toLowerCase().replace("jpg", "jpeg")};base64,${base64(image.bytes)}` } }], PHOTO_CHOICE_LIMITS);
       const choice = parsePhotoChoice(json, listed.length);
       return choice ? { id: choice.index === null ? null : listed[choice.index]!.id, confidence: choice.confidence } : null;
+    },
+    async sameDish(first, second) {
+      const part = (image: { bytes: ArrayBuffer; mimeType: string }): Part => ({ type: "image_url", image_url: { url: `data:${image.mimeType.toLowerCase().replace("jpg", "jpeg")};base64,${base64(image.bytes)}` } });
+      return parseSameDish(await ask("photo.same_dish", SAME_DISH_PROMPT, [part(first), part(second)], SAME_DISH_LIMITS));
     },
     async writeOtherLanguage(entries, style) {
       const sent = entries.slice(0, 100);

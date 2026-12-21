@@ -23,14 +23,17 @@ const whole: LoadedTarget = { kind: "catalog", menu: { items: [...hot, ...bakery
 let described: string | null, groupCalls: number, describeCalls: number, grouped: unknown[];
 /** The second opinion's stand-in: what the vision model answers for a photo (by default no usable answer), and the options each call was given. */
 let opinion: (photoId: string, options: string[]) => { id: string | null; confidence: number } | null, opinions: Array<{ photo: string; options: string[] }>;
+/** The more-photo check's stand-in: its answer for (own photo, more photo), and the pairs it was asked about. */
+let sameAnswer: (first: string, second: string) => { same: boolean | null; confidence: number } | null, sameAsked: Array<[string, string]>;
 const vision = (): NonNullable<PhotoModels["vision"]> => ({ groupMenuItems: async (items) => { groupCalls += 1; grouped = items.map((entry) => entry.id); return grouped; }, describePhoto: async () => { describeCalls += 1; return described; },
-  choosePhotoItem: async (image, options) => { const photoId = Buffer.from(image.bytes).toString(); opinions.push({ photo: photoId, options: options.map((option) => option.id) }); return opinion(photoId, options.map((option) => option.id)); } });
+  choosePhotoItem: async (image, options) => { const photoId = Buffer.from(image.bytes).toString(); opinions.push({ photo: photoId, options: options.map((option) => option.id) }); return opinion(photoId, options.map((option) => option.id)); },
+  sameDish: async (first, second) => { const pair: [string, string] = [Buffer.from(first.bytes).toString(), Buffer.from(second.bytes).toString()]; sameAsked.push(pair); return sameAnswer(...pair); } });
 function run(script: (input: DecisionInput) => ClosedAnswer[], loaded: LoadedTarget = category, images = [photo("p")], target: Parameters<typeof matchProductPhotos>[1]["target"] = inCategory, withVision: PhotoModels["vision"] = vision()) {
   const calls: DecisionInput[] = [];
   const decision: DecisionModel = { classify: async (input) => { calls.push(input); return script(input); } };
   return matchProductPhotos({ decision, vision: withVision }, { images, target, loaded }).then((result) => ({ calls, result }));
 }
-beforeEach(() => { clearGroupCache(); opinion = () => null; opinions = []; described = null; groupCalls = 0; describeCalls = 0; grouped = []; });
+beforeEach(() => { clearGroupCache(); opinion = () => null; opinions = []; sameAnswer = () => ({ same: true, confidence: 0.9 }); sameAsked = []; described = null; groupCalls = 0; describeCalls = 0; grouped = []; });
 
 describe("product photos against the saved catalog", () => {
   it("asks the guard, kind, quality and the top question first, then one question per level inside the picked group, each with at most 6 options plus none", async () => {
@@ -221,6 +224,22 @@ describe("one photo per item, extra photos and the runner-up group", () => {
     };
     const { result } = await run(script, category, [photo("weak"), photo("strong")]);
     expect(result.photos.map((entry) => [entry.imageId, entry.match, entry.itemId, entry.reason])).toEqual([["weak", "auto", "b6", "extra_photo"], ["strong", "auto", "b6", undefined]]);
+  });
+
+  it("a more photo is checked against the item's own photo of the batch: only a sure \"same\" keeps it; no, unsure, a weak yes or no answer make it a suggestion", async () => {
+    const script = (input: DecisionInput): ClosedAnswer[] => { const who = Buffer.from(input.image!.bytes).toString(); return [...shows("item"), answer("pick", ["item:b6", who === "own" ? 0.99 : 0.95])]; };
+    const kept = await run(script, category, [photo("own"), photo("more")]);
+    expect(sameAsked).toEqual([["own", "more"]]);
+    expect(kept.result.photos[1]).toMatchObject({ match: "auto", itemId: "b6", reason: "extra_photo" });
+    for (const answerNow of [{ same: false, confidence: 0.95 }, { same: null, confidence: 0.9 }, { same: true, confidence: 0.6 }, null]) {
+      sameAnswer = () => answerNow;
+      const { result } = await run(script, category, [photo("own"), photo("more")]);
+      expect(result.photos.map((entry) => [entry.match, entry.reason]), JSON.stringify(answerNow)).toEqual([["auto", undefined], ["suggested", "extra_photo"]]);
+    }
+    const withoutCheck = vision();
+    delete withoutCheck.sameDish;
+    const { result } = await run(script, category, [photo("own"), photo("more")], inCategory, withoutCheck);
+    expect(result.photos[1]).toMatchObject({ match: "suggested", reason: "extra_photo" });
   });
 
   it("an item that already holds a photo in the draft never gets a new own photo: a decided photo is added as its more photo", async () => {

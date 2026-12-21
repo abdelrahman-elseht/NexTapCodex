@@ -247,6 +247,18 @@ export const PHOTO_CHOICE_PROMPT = 'Reply {"choice":number,"confidence":number}.
   + '"choice" is the number of the one item the photo shows exactly (same dish, same topping, filling, flavour and colour), or 0 when it is a different dish, when it is only similar to a listed item, or when you cannot tell which one. '
   + '"confidence" is how sure you are, from 0 to 1, that the photo shows exactly that listed item and no other. Judge only what is visible (shape, colour, topping, filling, cup, plate); the list order means nothing.';
 export const PHOTO_CHOICE_LIMITS = { maxTokens: 3750, reasoningEffort: "medium" } as const;
+/** The more-photo check (owner request 2026-12-21: every photo of one item goes on it, and none may go on the wrong one): two photos, the first already on a menu item. */
+export const SAME_DISH_PROMPT = 'Reply {"same":"yes"|"no"|"unsure","confidence":number}. Both photos are from one café. The first photo is already on a menu item. '
+  + '"same" is "yes" only when the second photo shows exactly the same menu item (same dish or drink, same topping, filling, flavour and colour; another angle, plate or light is fine), '
+  + '"no" when it is a different item or a different flavour, and "unsure" when you cannot tell. "confidence" is how sure you are, from 0 to 1. Judge only what is visible.';
+export const SAME_DISH_LIMITS = { maxTokens: 3750, reasoningEffort: "medium" } as const;
+/** The answer as `same` (true, false, or null for unsure) and its confidence; null for an answer outside the shape. */
+export function parseSameDish(json: unknown): { same: boolean | null; confidence: number } | null {
+  const answer = json && typeof json === "object" ? json as { same?: unknown; confidence?: unknown } : null;
+  if (!answer || (answer.same !== "yes" && answer.same !== "no" && answer.same !== "unsure")) return null;
+  const confidence = typeof answer.confidence === "number" && answer.confidence >= 0 && answer.confidence <= 1 ? answer.confidence : 0;
+  return { same: answer.same === "unsure" ? null : answer.same === "yes", confidence };
+}
 /** The chosen position (0-based) and the confidence, or null for "none of them" and for any answer that is not a whole number inside the list. */
 export function parsePhotoChoice(json: unknown, count: number): { index: number | null; confidence: number } | null {
   const answer = json && typeof json === "object" ? json as { choice?: unknown; confidence?: unknown } : null;

@@ -10,7 +10,8 @@
 // undecided photo; 2 to 4 left: the leaf question over those); an answer there is only a suggestion. A SECOND OPINION then goes to the vision model (GLM, a different model, so independent evidence)
 // for the photos still undecided (the likeliest item at 0.5 or more but below the gate, or an elimination answer): the same closed choice (their 2 to 4 candidates and "none"); the photo becomes `auto`
 // only when GLM picks the same item and is confident, otherwise it stays `suggested`; decided photos and clear rejections are never asked. Then photo-assign.ts gives each item one main photo (the stronger match wins); a photo decided for an item that already has
-// one stays `auto` with reason "extra_photo", a more photo for that item (up to two a batch, past that suggested), and an item already holding a photo in the draft never gets a new main photo.
+// one stays `auto` with reason "extra_photo", a more photo for that item, but only when the vision model confirms it shows the same item as that item's own photo of this batch
+// (`checkMorePhotos`, otherwise it is suggested); an item already holding a photo in the draft never gets a new main photo.
 // The file name is never used: real files are named IMG_1234.
 // Stateless and saves nothing: the owner app uploads each photo through its normal preparePhoto/media path and attaches it in the catalog draft; an
 // unmatched item simply stays without a photo, so the step can be skipped and resumed with a later batch.
@@ -87,6 +88,26 @@ const ELIMINATION_MAX = 4;
 /** A photo still waiting for the batch's assignment: its claim, how the walk ended, and where it can be asked again. `asked`: the items of its elimination question (the second opinion's choices). */
 interface Pending { index: number; claim: Claim; outcome: TreeOutcome; treeKey: string; image: OnboardingImage; asked?: string[] }
 
+/** A more photo stays automatic only when the vision model says, with SAME_DISH_CONFIDENCE or more, that it shows exactly the item its own photo of this batch shows; "no", unsure,
+ *  a weaker answer, no answer or the model down make it a suggestion for that item, which the owner adds or skips. A more photo for an item whose own photo came earlier (the draft) keeps its decision. */
+export const SAME_DISH_CONFIDENCE = 0.8;
+async function checkMorePhotos(pending: Pending[], assigned: Claim[], same: ((first: OnboardingImage, second: OnboardingImage) => Promise<{ same: boolean | null; confidence: number } | null>) | undefined): Promise<Claim[]> {
+  const owner = new Map<string, number>();
+  assigned.forEach((claim, position) => { if (claim.match === "auto" && claim.itemId && !claim.reason) owner.set(claim.itemId, position); });
+  const checks = assigned.flatMap((claim, position) => claim.match === "auto" && claim.reason === "extra_photo" && claim.itemId && owner.has(claim.itemId) ? [{ position, main: owner.get(claim.itemId)! }] : []);
+  if (!checks.length) return assigned;
+  const next = [...assigned];
+  for (let start = 0; start < checks.length; start += 3) {
+    await Promise.all(checks.slice(start, start + 3).map(async ({ position, main }) => {
+      const answer = same ? await same(pending[main]!.image, pending[position]!.image).catch(() => null) : null;
+      if (answer?.same === true && answer.confidence >= SAME_DISH_CONFIDENCE) return;
+      const claim = next[position]!;
+      next[position] = { ...claim, match: "suggested" };
+    }));
+  }
+  return next;
+}
+
 /** The elimination round: for each group that holds undecided photos, the items nobody has taken (`confident`: autos of this batch and items already holding a photo) are asked again alone.
  * One left: asked only when exactly one photo is undecided in the group (that item or "none of these"); 2 to 4 left: each undecided photo gets the leaf question over those. At most one call per photo.
  * Only a decided answer changes a claim, and only to `suggested` for that item (the second opinion confirms it); anything else leaves the photo as the walk found it. Returns how many calls were made and how many decided. */
@@ -153,7 +174,7 @@ async function secondOpinion(pending: Pending[], confident: ReadonlySet<string>,
   return stats;
 }
 
-export type PhotoModels = { decision: DecisionModel; vision?: Pick<VisionTextModel, "groupMenuItems" | "describePhoto" | "choosePhotoItem"> | undefined; /** Keeps the model's grouping of a section beyond one isolate. */ groupStore?: GroupStore | undefined };
+export type PhotoModels = { decision: DecisionModel; vision?: Pick<VisionTextModel, "groupMenuItems" | "describePhoto" | "choosePhotoItem" | "sameDish"> | undefined; /** Keeps the model's grouping of a section beyond one isolate. */ groupStore?: GroupStore | undefined };
 
 export async function matchProductPhotos(models: PhotoModels, input: { images: readonly OnboardingImage[]; target: PhotoTarget; loaded: LoadedTarget }): Promise<PhotoMatchResult> {
   const photos: PhotoResult[] = [];
@@ -240,6 +261,9 @@ export async function matchProductPhotos(models: PhotoModels, input: { images: r
     const second = await secondOpinion(pending, new Set([...taken, ...assigned.flatMap((claim) => claim.match === "auto" && claim.itemId ? [claim.itemId] : [])]), titles, choose);
     if (second.agreed) assigned = assignBatch(pending.map((entry) => entry.claim), taken, input.loaded.kind === "catalog");
   }
+  // The more-photo check: a decided photo kept as an item's more photo is checked against the item's own photo of this batch by the vision model; only a sure "same" keeps it
+  const same = models.vision?.sameDish && ((first: OnboardingImage, second: OnboardingImage) => models.vision!.sameDish!({ bytes: first.bytes, mimeType: first.mimeType }, { bytes: second.bytes, mimeType: second.mimeType }, { batch: false }));
+  assigned = await checkMorePhotos(pending, assigned, same);
   pending.forEach((entry, position) => {
     const final = assigned[position]!;
     photos[entry.index] = { ...photos[entry.index]!, match: final.match, ...(final.itemId ? { itemId: final.itemId } : {}), ...(final.reason ? { reason: final.reason } : {}),

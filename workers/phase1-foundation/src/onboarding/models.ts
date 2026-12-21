@@ -76,6 +76,8 @@ export interface VisionTextModel {
   describePhoto?(image: { bytes: ArrayBuffer; mimeType: string }, options: { batch: boolean }): Promise<string | null>;
   /** Photo step, the second opinion: the same closed choice d1 answered (2 to 4 menu items; `id` null is "none of them"), asked of this model for ONE photo, with how sure it is (0 to 1); null when it gave no usable answer. Optional. */
   choosePhotoItem?(image: { bytes: ArrayBuffer; mimeType: string }, options: Array<{ id: string; label: string }>, settings: { batch: boolean }): Promise<{ id: string | null; confidence: number } | null>;
+  /** Photo step, the more-photo check: whether `second` shows exactly the item `first` is already on (`same` null: unsure), with how sure it is; null when it gave no usable answer. Optional. */
+  sameDish?(first: { bytes: ArrayBuffer; mimeType: string }, second: { bytes: ArrayBuffer; mimeType: string }, settings: { batch: boolean }): Promise<{ same: boolean | null; confidence: number } | null>;
   /** For each wanted tone, the About section (heading and body) and the text of service cards from the facts above, in each wanted language. */
   writeBrandCopy(input: BrandCopyInput, options: { batch: boolean }): Promise<BrandCopy>;
 }
