@@ -81,14 +81,14 @@ function missingFieldsOf(error: unknown): string[] {
 /** One user action: checks the page is ready, publishes the catalog when its draft changed, then the page. Stops at the first failing step. */
 /** Publishes the catalog (when it has unpublished changes) and then the page; resolves to the live page address, if any. */
 export async function publishEverything(businessId: string, pageId: string, expectedDraftRevision: number): Promise<string | null> {
-  const notReady = await pageNotReady(businessId, pageId);
+  // the two reads leave together (one Worker request, apps/owner/api-batch.ts); a page that is not ready still stops before the catalog step
+  const [notReady, catalogRead] = await Promise.all([
+    pageNotReady(businessId, pageId),
+    catalogRevisionToPublish(businessId, pageId).then((revision) => ({ revision }), (error: unknown) => ({ error })),
+  ]);
   if (notReady) throw new PublishStepError("page", notReady, false);
-  let catalogRevision: number | null;
-  try {
-    catalogRevision = await catalogRevisionToPublish(businessId, pageId);
-  } catch (error) {
-    throw new PublishStepError("catalog", error, false);
-  }
+  if ("error" in catalogRead) throw new PublishStepError("catalog", catalogRead.error, false);
+  const catalogRevision = catalogRead.revision;
   if (catalogRevision !== null) {
     try {
       await ownerPost(businessId, pageId, "/catalog/publish", { expectedRevision: catalogRevision });

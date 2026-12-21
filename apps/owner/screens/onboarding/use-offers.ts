@@ -43,7 +43,11 @@ export function useOffersStep({ ctx, active }: { ctx: EditorContext; active: boo
     setSaving(true); setFailed(false);
     try {
       for (const offer of running.filter((item) => !kept.has(item.id))) { await endOffer(ctx, offer); setRunning((current) => current.filter((item) => item.id !== offer.id)); }
-      for (const idea of ideas.filter((item) => ticked.has(item.id) && !saved.current.has(item.id))) { await saveOffer(ctx, null, idea.draft, windowOf(idea, new Date())); saved.current.add(idea.id); }
+      // the ticked ideas are saved together (one Worker request, apps/owner/api-batch.ts); one that fails stays unsaved for the next try
+      const toSave = ideas.filter((item) => ticked.has(item.id) && !saved.current.has(item.id));
+      const results = await Promise.allSettled(toSave.map((idea) => saveOffer(ctx, null, idea.draft, windowOf(idea, new Date()))));
+      results.forEach((result, index) => { if (result.status === "fulfilled") saved.current.add(toSave[index]!.id); });
+      if (results.some((result) => result.status === "rejected")) throw new Error("offer_not_saved");
       return true;
     } catch { setFailed(true); return false; } finally { setSaving(false); }
   }, [ctx, running, kept, ideas, ticked]);
