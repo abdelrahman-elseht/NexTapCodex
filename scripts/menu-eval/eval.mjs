@@ -14,7 +14,7 @@ import { prepare } from "./prepare.mjs";
 const photosDir = process.env.PHOTOS, outFile = process.env.OUT;
 const usage = [];
 const meter = { record: (entry) => usage.push({ purpose: entry.purpose ?? "unlabeled", provider: entry.provider ?? null, model: entry.model, prompt: entry.promptTokens, completion: entry.completionTokens, cost: entry.costUsd ?? 0, ms: entry.ms, error: entry.error ?? null, reasoning: entry.reasoningTokens ?? 0, truncated: Boolean(entry.truncated) }) };
-const env = { OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY ?? "proxy-injected", AI_MODELS_ENABLED: "true", MODEL_EFFORT: process.env.MODEL_EFFORT, MODEL_TEMP: process.env.MODEL_TEMP };
+const env = { OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY ?? "proxy-injected", AI_MODELS_ENABLED: "true", MODEL_EFFORT: process.env.MODEL_EFFORT, MODEL_TEMP: process.env.MODEL_TEMP, MODEL_SCHEMA: process.env.MODEL_SCHEMA };
 // The shop brief the writer and reader get (BRIEF=off: none, the old behaviour; BRIEF=full: also the menu's section names and services, as on a re-import). Default: what a first read has,
 // the confirmed name, type and the brand step's tone and style, with no sections yet.
 const griffin = { nameEn: "Griffin", nameAr: "جريفين", placeType: "restaurant", tone: "friendly", languageStyle: "both" };

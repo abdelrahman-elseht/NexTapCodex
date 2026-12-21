@@ -86,3 +86,17 @@ describe("the one retry", () => {
     expect(timeouts).toEqual([40_000, 40_000]); // 80 s in all, inside the 85 s budget
   });
 });
+
+describe("temperature", () => {
+  it("copy.write asks at 0.05 (owner decision 2026-12-21), every other GLM role at 0, and the eval-only MODEL_TEMP overrides both", async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const fake = { fetch: async (_url: string, init: RequestInit) => { bodies.push(JSON.parse(String(init.body)));
+      return new Response(JSON.stringify({ provider: "Wafer", choices: [{ message: { content: '{"name":"قهوة","options":[]}' } }] })); } };
+    const env = { OPENROUTER_API_KEY: "k", AI_MODELS_ENABLED: "true", OPENROUTER_API: fake as unknown as NonNullable<OpenRouterEnv["OPENROUTER_API"]> } satisfies OpenRouterEnv;
+    const brand = { businessName: "Griffin", tones: ["friendly"], languages: ["en"] as Array<"en">, amenities: [], ownerText: [], about: true, services: [], limits: { aboutHeading: 40, aboutBody: 500, serviceTitle: 32, serviceDescription: 125, actionLabel: 18 } };
+    await openRouterTextModel(env).writeBrandCopy(brand, { batch: false });
+    await openRouterTextModel(env).suggestArabicName("Griffin", { batch: false });
+    await openRouterTextModel({ ...env, MODEL_TEMP: "0" }).writeBrandCopy(brand, { batch: false });
+    expect(bodies.map((body) => body.temperature)).toEqual([0.05, 0, 0]);
+  });
+});

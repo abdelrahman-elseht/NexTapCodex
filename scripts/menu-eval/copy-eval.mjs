@@ -1,6 +1,6 @@
 // Copy-writing setting comparison (eval only; see README): runs the production brand writer (About AR+EN in two tones, five service lines) and the production
 // other-language writer (20 real Griffin menu names, half with a description) live, under each MODEL_EFFORT / MODEL_TEMP setting, twice, and scores each answer with the
-// production parsers and the page's limits. Outputs are saved BLIND (labels A-D, runs 1-2) to OUT_DIR/copy.md, the key to OUT_DIR/key.json. It never judges the copy.
+// production parsers and the page's limits. Outputs are saved BLIND (one label per setting, runs 1-2) to OUT_DIR/copy.md, the key to OUT_DIR/key.json. It never judges the copy.
 // Usage: ./run.sh <ignored> <ignored> via ENTRY=copy-eval.mjs OUT_DIR=<dir> (run.sh bundles it). Live models: NODE_USE_ENV_PROXY=1 OPENROUTER_API_KEY=... AI_MODELS_ENABLED=true. Never prints headers or keys.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { randomInt } from "node:crypto";
@@ -12,8 +12,10 @@ import { MAX_CTA_LABEL_LENGTH } from "SRC/domain/profile-cta";
 
 const outDir = process.env.OUT_DIR;
 mkdirSync(outDir, { recursive: true });
-const SETTINGS = [["low", "0"], ["medium", "0"], ["medium", process.env.HOT ?? "0.4"], ["low", process.env.HOT ?? "0.4"]].map(([effort, temp]) => ({ effort, temp, name: `${effort}/temp${temp}` }));
-const RUNS = 2;
+// SETTINGS="low:0,high:0:all" runs those settings (effort:temp[:schema], schema = MODEL_SCHEMA: all, off or purposes); the default is the 2026-12-21 comparison of effort and temperature.
+const SETTINGS = (process.env.SETTINGS ? process.env.SETTINGS.split(",").map((entry) => entry.split(":")) : [["low", "0"], ["low", "0.05"], ["medium", "0"], ["medium", process.env.HOT ?? "0.4"], ["low", process.env.HOT ?? "0.4"]])
+  .map(([effort, temp, schema]) => ({ effort, temp, schema, name: `${effort}/temp${temp}${schema ? `/schema-${schema}` : ""}` }));
+const RUNS = Number(process.env.RUNS ?? 2);
 const griffin = { nameEn: "Griffin", nameAr: "جريفين", placeType: "restaurant", tone: "friendly", languageStyle: "both", area: "Maadi, Cairo", sections: truth.sections, services: ["Catering", "Events"], amenities: ["wifi", "delivery", "takeaway"] };
 const brief = buildShopBrief(griffin);
 const TONES = ["friendly", "premium"];
@@ -85,7 +87,7 @@ function scoreTranslate(written) {
 const slot = (usage) => ({ calls: usage.length, seconds: usage.reduce((sum, entry) => sum + entry.ms, 0) / 1000, cost: usage.reduce((sum, entry) => sum + (entry.costUsd ?? 0), 0), out: usage.reduce((sum, entry) => sum + entry.completionTokens, 0), reasoning: usage.reduce((sum, entry) => sum + (entry.reasoningTokens ?? 0), 0), truncated: usage.filter((entry) => entry.truncated).length, errors: usage.filter((entry) => entry.error).length, errorTexts: usage.filter((entry) => entry.error).map((entry) => entry.error.slice(0, 80)) });
 async function once(setting) {
   const usage = [], meter = { record: (entry) => usage.push(entry) };
-  const model = openRouterTextModel({ OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY ?? "proxy-injected", AI_MODELS_ENABLED: "true", MODEL_EFFORT: setting.effort, MODEL_TEMP: setting.temp }, meter, brief);
+  const model = openRouterTextModel({ OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY ?? "proxy-injected", AI_MODELS_ENABLED: "true", MODEL_EFFORT: setting.effort, MODEL_TEMP: setting.temp, ...(setting.schema ? { MODEL_SCHEMA: setting.schema } : {}) }, meter, brief);
   const started = Date.now();
   const settle = (promise) => promise.catch((error) => ({ failed: String(error?.name ?? error) }));
   const [about, services, translate] = await Promise.all([settle(model.writeBrandCopy(aboutInput, { batch: false })), settle(model.writeBrandCopy(servicesInput, { batch: false })), settle(model.writeOtherLanguage(entries, { tone: "friendly", languageStyle: "both" }, { batch: false }))]);
@@ -98,12 +100,12 @@ const jobs = SETTINGS.flatMap((setting) => Array.from({ length: RUNS }, (_, run)
 const results = await Promise.all(jobs.map(async (job) => ({ ...job, result: await once(job.setting) })));
 
 // ---- blind files: random letter per setting
-const letters = ["A", "B", "C", "D"], order = [...SETTINGS.keys()];
+const letters = ["A", "B", "C", "D", "E", "F"].slice(0, SETTINGS.length), order = [...SETTINGS.keys()];
 for (let i = order.length - 1; i > 0; i -= 1) { const j = randomInt(i + 1); [order[i], order[j]] = [order[j], order[i]]; }
 const labelOf = new Map(order.map((settingIndex, position) => [SETTINGS[settingIndex].name, letters[position]]));
 const key = Object.fromEntries([...labelOf].map(([name, letter]) => [letter, name]));
 const shown = (text) => String(text ?? "").replace(/\n+/g, " ");
-let md = "# Copy comparison (blind): labels A-D are settings, 1/2 are the two runs of each. Same inputs everywhere.\n\n## Inputs\n- Brand writer: Griffin, tones friendly + premium, Arabic + English; owner text: " + ownerText[0] + "; amenities wifi, delivery, takeaway; services: " + SERVICES.map((s) => s.name).join(", ") + "\n- Translation (English to Arabic), 20 Griffin menu entries:\n" + entries.map((e) => `  - ${e.key}: ${e.name.text}${e.description ? ` | ${e.description.text}` : ""} (${e.context})`).join("\n") + "\n";
+let md = "# Copy comparison (blind): each label is one setting, 1/2 are the two runs of each. Same inputs everywhere.\n\n## Inputs\n- Brand writer: Griffin, tones friendly + premium, Arabic + English; owner text: " + ownerText[0] + "; amenities wifi, delivery, takeaway; services: " + SERVICES.map((s) => s.name).join(", ") + "\n- Translation (English to Arabic), 20 Griffin menu entries:\n" + entries.map((e) => `  - ${e.key}: ${e.name.text}${e.description ? ` | ${e.description.text}` : ""} (${e.context})`).join("\n") + "\n";
 for (const letter of letters) for (let run = 1; run <= RUNS; run += 1) {
   const item = results.find((r) => labelOf.get(r.setting.name) === letter && r.run === run).result;
   md += `\n---\n\n## ${letter}${run}\n\n### About\n`;
