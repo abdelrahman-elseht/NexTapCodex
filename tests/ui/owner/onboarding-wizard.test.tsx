@@ -50,7 +50,7 @@ const uploads = (change: Partial<Uploads> = {}): Uploads => ({
   onSocial: noop, onMenu: noop, onRemoveSocial: noop, onRemoveMenu: noop, onLogo: noop, onCover: noop, onClear: noop, onRetry: noop, ...change,
 });
 const pageProps = (locale: Locale): React.ComponentProps<typeof PageStep> => ({
-  t: copyFor(locale), locale, model: model(), values, fields: fields(), aiFilled: new Set<TextFieldKey>(), personName: "Mona", foundByAi: false, hoursHint: "", templateId: "olive", target, nonce: 1, ready: true,
+  t: copyFor(locale), locale, model: model(), values, fields: fields(), aiFilled: new Set<TextFieldKey>(), personName: "Mona", foundByAi: false, hoursHint: "", templateId: "olive", target, nonce: 1, ready: true, cardNonce: 1, cardsReady: true,
   suggested: [], closest: null, picked: null, fixed: null, onEdit: noop, onConfirm: noop, onHours: noop, onModel: noop, onPick: noop, onPreview: noop,
 });
 const FORBIDDEN = [/set by the NexTap team/i, /written by the team/i, /locked/i, /الفريق/, /مقفول/, /team when your account/i];
@@ -65,7 +65,7 @@ describe("wizard steps render in Arabic and English", () => {
     const html = [
       render(<WelcomeStep t={t} name="Mona" onName={noop} uploads={uploads()} />),
       render(<PageStep t={t} locale={locale} model={model()} values={values} fields={fields()} aiFilled={new Set<TextFieldKey>(["nameAr"])} personName="Mona" foundByAi hoursHint="" templateId="olive"
-        target={target} nonce={1} ready suggested={["olive", "ember", "freshprep"]} closest="olive" picked={null} fixed={null} onEdit={noop} onConfirm={noop} onHours={noop} onModel={noop} onPick={noop} onPreview={noop} />),
+        target={target} nonce={1} ready cardNonce={1} cardsReady suggested={["olive", "ember", "freshprep"]} closest="olive" picked={null} fixed={null} onEdit={noop} onConfirm={noop} onHours={noop} onModel={noop} onPick={noop} onPreview={noop} />),
       render(<QuickStep t={t} values={values} fields={fields()} aiFilled={new Set()} extras={{ instapay: [], vodafone: "", links: [] }} wifi={{ ssid: "", password: "" }} onWifi={noop} onExtras={noop} onEdit={noop} onConfirm={noop} />),
       render(<ServicesStep t={t} locale={locale} model={withService} options={serviceOptions} writing={new Set()} failed={new Set()} onTick={noop} onAdd={noop} onChange={noop} onRemove={noop} />),
       render(<Checkpoint t={t} kind="home" target={target} nonce={1} ready hasItems />),

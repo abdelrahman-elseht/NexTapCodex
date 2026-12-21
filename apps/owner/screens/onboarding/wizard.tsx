@@ -36,7 +36,7 @@ import { stepperSteps, type Onboarding } from "./use-onboarding";
 import { useOffersStep } from "./use-offers";
 import { useOptionsStep } from "./use-options";
 import { usePhotoIntake } from "./use-photo-intake";
-import { usePreviewNonce } from "./use-preview-nonce";
+import { previewKeys, usePreviewNonce } from "./use-preview-nonce";
 import { useServicesStep } from "./use-services";
 import type { Locale, Step, TextFieldKey } from "./types";
 
@@ -72,7 +72,10 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
   // The tiles' photo names and statuses go to the progress save, so a reload brings them back (resume.ts).
   const { setPhotos } = ob;
   useEffect(() => { setPhotos(resumePhotosOf({ logo: intake.logo, cover: intake.cover, social: intake.social, menu: intake.menu })); }, [setPhotos, intake.logo, intake.cover, intake.social, intake.menu]);
-  const preview = usePreviewNonce(step === "page" || step in CHECKPOINTS, model, ob.flush);
+  // Each frame loads again only when what it shows changed (use-preview-nonce.ts): the hero and the full previews, and apart from them the style cards.
+  const keys = useMemo(() => previewKeys(model), [model]);
+  const preview = usePreviewNonce(step === "page" || step in CHECKPOINTS, keys.page, ob.flush);
+  const cards = usePreviewNonce(step === "page", keys.cards, ob.flush);
   const services = useServicesStep({ businessId, pageId, model, suggestion: ob.suggestion, update: ob.update });
   const options = useOptionsStep({ ctx, active: step === "options", language });
   const offers = useOffersStep({ ctx, active: step === "offers" });
@@ -139,7 +142,7 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
       <main className="flex flex-1 flex-col gap-3 overflow-y-auto px-4 pb-3 pt-3.5">
         {step === "welcome" && <WelcomeStep t={t} name={ob.personName} onName={ob.setPersonName} uploads={uploads} />}
         {step === "page" && <PageStep t={t} locale={locale} model={model} values={values} fields={ob.fields} aiFilled={ob.aiFilled} personName={ob.personName} foundByAi={ob.aiFilled.size > 0} hoursHint={ob.hoursHint}
-          templateId={ob.activeTemplate} target={target} nonce={preview.nonce} ready={preview.ready} suggested={ob.suggested} closest={ob.suggestion?.templateChoice?.closest ?? null} picked={ob.picked} fixed={ob.chosenTemplate}
+          templateId={ob.activeTemplate} target={target} nonce={preview.nonce} ready={preview.ready} cardNonce={cards.nonce} cardsReady={cards.ready} suggested={ob.suggested} closest={ob.suggestion?.templateChoice?.closest ?? null} picked={ob.picked} fixed={ob.chosenTemplate}
           onEdit={ob.editField} onConfirm={ob.confirmField} onHours={ob.editHours} onModel={ob.update} onPick={ob.setPicked} onPreview={setPreviewId} />}
         {step === "quick" && <QuickStep t={t} values={values} fields={ob.fields} aiFilled={ob.aiFilled} extras={extras} wifi={ob.wifiEntitled ? readWifi(model) : null}
           onWifi={(form) => ob.update((current) => writeWifi(current, form))} onEdit={ob.editField} onConfirm={ob.confirmField}
