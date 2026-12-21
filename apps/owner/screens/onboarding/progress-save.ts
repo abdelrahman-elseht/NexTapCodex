@@ -24,15 +24,15 @@ export function progressPatch(saved: ProgressSnapshot, next: ProgressSnapshot): 
 /** What the progress auto-save compares and sends (a saved `done` as the step the wizard reopens at, see `openingStep`: `done` for a live page, publish for an unpublished one; a live page saved at publish is saved as `done` once it opens there). */
 export const snapshotOf = (saved: Progress): ProgressSnapshot => ({ step: saved.step === "done" ? openingStep(saved) : saved.step, fields: saved.fields, skipped: saved.skipped, resume: saved.resume });
 
-/** The progress saver: a partial PUT of what changed, after `delayMs`. On a 409 the saved progress is read again, adopted by `onReload` and the unsaved change is dropped, never written over it. */
-export function createProgressSaver(options: { businessId: string; pageId: string; onReload: (latest: Progress) => void; delayMs?: number }): Autosaver<ProgressSnapshot> {
+/** The progress saver: a partial PUT of what changed, after `delayMs` (null: only when flushed). On a 409 the saved progress is read again, adopted by `onReload` and the unsaved change is dropped, never written over it. */
+export function createProgressSaver(options: { businessId: string; pageId: string; onReload: (latest: Progress) => void; /** After the server took a save. */ onSaved?: (saved: ProgressSnapshot) => void; delayMs?: number | null }): Autosaver<ProgressSnapshot> {
   const { businessId, pageId, onReload } = options;
   return createAutosaver<ProgressSnapshot>({
-    delayMs: options.delayMs ?? AUTOSAVE_DELAY_MS,
+    delayMs: options.delayMs === undefined ? AUTOSAVE_DELAY_MS : options.delayMs,
     save: async (next, saved, { keepalive }) => {
       const patch = progressPatch(saved, next);
       if (!patch) return true;
-      try { await putProgress(businessId, pageId, patch, { keepalive }); return true; } catch (failure) {
+      try { await putProgress(businessId, pageId, patch, { keepalive }); options.onSaved?.(next); return true; } catch (failure) {
         if (failure instanceof OwnerConflictError) await getProgress(businessId, pageId).then(onReload, () => undefined);
         return false;
       }

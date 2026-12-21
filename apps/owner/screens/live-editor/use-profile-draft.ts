@@ -15,7 +15,7 @@ import { publishEverything, publishIssueFrom, type PublishIssue } from "./publis
 
 export type SaveStatus = "idle" | "saving" | "saved" | "error";
 
-type Options = { businessId: string; pageId: string; locale: Locale; onDraftChanged?: () => void; autosaveMs?: number };
+type Options = { businessId: string; pageId: string; locale: Locale; onDraftChanged?: () => void; /** Auto-save mode: the delay after the last change, or null to save only on flush. */ autosaveMs?: number | null };
 
 export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, autosaveMs }: Options) {
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -188,5 +188,8 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
     onDraftChangedRef.current?.();
   }, [conflict, applyDraft]);
 
-  return { draft, model, loading, loadError, status, notice, liveUrl, dismissNotice, conflict: conflict !== null, keepMine, takeLatest, publishing, publishIssue, reload: load, commit, publish, adoptDraftRevision, flush };
+  /** The draft revision the server holds as far as this screen knows (after the load and each save). */
+  const savedRevision = useCallback(() => revisionRef.current, []);
+
+  return { draft, model, loading, loadError, status, notice, liveUrl, dismissNotice, conflict: conflict !== null, keepMine, takeLatest, publishing, publishIssue, reload: load, commit, publish, adoptDraftRevision, flush, savedRevision };
 }

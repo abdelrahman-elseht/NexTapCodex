@@ -14,13 +14,16 @@ export const KEEPALIVE_LIMIT_BYTES = 60_000;
 export const keepaliveFits = (body: string): boolean => new TextEncoder().encode(body).length < KEEPALIVE_LIMIT_BYTES;
 
 export const AUTOSAVE_DELAY_MS = 2000;
+/** The setup wizard saves on a step change and when the page is left, not on a timer (owner decision 2026-12-21: far fewer Worker
+ *  requests); between those moments the browser keeps a local copy (screens/onboarding/local-copy.ts). */
+export const SAVE_ON_STEP_CHANGE = null;
 
 export type Autosaver<T> = {
   /** The value the server holds now (after a load or a reload). Nothing is sent for it, and edits are compared with it. */
   baseline(value: T): void;
   /** Drops what is waiting and takes the server's value as the one on screen (after a 409 reload). */
   reset(value: T): void;
-  /** The owner's latest value: it is sent `delayMs` after the last change, unless it equals what was last saved (then nothing is sent and any wait ends). */
+  /** The owner's latest value: it is sent `delayMs` after the last change (never on a timer when `delayMs` is null: only on flush), unless it equals what was last saved (then nothing is sent and any wait ends). */
   change(value: T): void;
   /** Sends the latest value now when it differs from the saved one, after any save in flight; resolves when the queue is empty. `keepalive` (a page leave) starts the request at once when none is in flight. */
   flush(keepalive?: boolean): Promise<void>;
@@ -32,7 +35,7 @@ export type Autosaver<T> = {
  * A debounced, serial, change-only saver for one section. `save(value, saved, { keepalive })` resolves true when the server took it (the value then becomes the saved one)
  * and false when not (it stays unsaved, so the next change or flush tries again); it must not throw. Before `baseline` is called nothing is sent.
  */
-export function createAutosaver<T>(options: { delayMs: number; save: (value: T, saved: T, mode: { keepalive: boolean }) => Promise<boolean> }): Autosaver<T> {
+export function createAutosaver<T>(options: { delayMs: number | null; save: (value: T, saved: T, mode: { keepalive: boolean }) => Promise<boolean> }): Autosaver<T> {
   let saved: { value: T; text: string } | null = null;
   let latest: T | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -58,7 +61,8 @@ export function createAutosaver<T>(options: { delayMs: number; save: (value: T, 
       if (!saved) return;
       latest = value;
       stop();
-      if (stableJson(value) !== saved.text) timer = setTimeout(() => { timer = undefined; void saver.flush(false); }, options.delayMs);
+      const delayMs = options.delayMs;
+      if (delayMs !== null && stableJson(value) !== saved.text) timer = setTimeout(() => { timer = undefined; void saver.flush(false); }, delayMs);
     },
     flush(keepalive = false) {
       stop();

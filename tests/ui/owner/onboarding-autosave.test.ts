@@ -101,19 +101,23 @@ describe("auto-save", () => {
     listeners.get("visibilitychange")!();
     expect(calls).toHaveLength(0);
     document.visibilityState = "hidden";
-    listeners.get("visibilitychange")!(); // the request starts in this very call: a closing page gets no later turn
+    listeners.get("visibilitychange")!();
+    // the request starts within this same task (after a few microtasks, so page-leave saves made together leave as one keepalive batch): a closing page gets no later turn
+    await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
     expect(puts()).toHaveLength(1);
     expect(puts()[0]).toMatchObject({ keepalive: true, body: { merge: true, fields: { nameEn: "ok" } } });
 
     await vi.advanceTimersByTimeAsync(0);
     progressSaver.change(withFields({ nameEn: "ok", phone: "unsure" }));
     listeners.get("pagehide")!();
+    await vi.advanceTimersByTimeAsync(0);
     expect(puts()).toHaveLength(2);
     expect(puts()[1]).toMatchObject({ keepalive: true, body: { merge: true, fields: { phone: "unsure" } } });
 
     await vi.advanceTimersByTimeAsync(0);
     progressSaver.change(withFields({ nameEn: "ok", phone: "unsure", area: "ok" }));
     unbind();
+    await vi.advanceTimersByTimeAsync(0);
     expect(puts()).toHaveLength(3);
     expect(listeners.size).toBe(0);
     await vi.advanceTimersByTimeAsync(0);
@@ -173,10 +177,13 @@ describe("wizard wiring", () => {
   const onboarding = readFileSync("apps/owner/screens/onboarding/use-onboarding.ts", "utf8");
   const draft = readFileSync("apps/owner/screens/live-editor/use-profile-draft.ts", "utf8");
 
-  it("saves the draft 2 s after the last change, flushes both saves on a step change, and on a hidden tab, pagehide and leaving with keepalive", () => {
-    expect(onboarding).toContain("useProfileDraft({ businessId, pageId, locale, autosaveMs: AUTOSAVE_DELAY_MS })");
+  it("saves the draft, progress and name only on a step change, a hidden tab, pagehide and leaving (keepalive), never on a timer, with a local copy in between", () => {
+    expect(onboarding).toContain("useProfileDraft({ businessId, pageId, locale, autosaveMs: SAVE_ON_STEP_CHANGE })");
+    expect(onboarding).toContain("createProgressSaver({ businessId, pageId, delayMs: SAVE_ON_STEP_CHANGE,");
+    expect(onboarding).toMatch(/createAutosaver<string>\(\{\s*delayMs: SAVE_ON_STEP_CHANGE,/);
     expect(onboarding).toMatch(/if \(shownStep\.current === step\) return;[\s\S]*progressSaver\.flush\(\);[\s\S]*flushDraft\.current\(\)/);
-    expect(onboarding).toMatch(/bindFlushOnLeave\(\{ document, window \}, \(\) => \{ void progressSaver\.flush\(true\); void nameSaver\.flush\(true\); void flushDraft\.current\(\{ keepalive: true \}\); \}\)/);
+    expect(onboarding).toMatch(/bindFlushOnLeave\(\{ document, window \}, \(\) => \{ localWriter\.flush\(\); void progressSaver\.flush\(true\); void nameSaver\.flush\(true\); void flushDraft\.current\(\{ keepalive: true \}\); \}\)/);
+    expect(onboarding).toContain("localWriter.change({ baseRevision: savedRevision(), baseProgress: serverProgress.current,");
     expect(onboarding).not.toContain("setTimeout(() => { void putProgress");
   });
 
