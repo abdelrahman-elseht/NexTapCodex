@@ -56,7 +56,8 @@ const CHOICES: readonly Entry[] = [
   { en: "Lotus", ar: ["لوتس"] }, { en: "Ice cream scoop", ar: ["بولة آيس كريم"] }, { en: "Toast", ar: ["توست"] }, { en: "Honey", ar: ["عسل"] },
   { en: "Sugar free", ar: ["بدون سكر"] }, { en: "No sugar", ar: ["بدون سكر"] },
   { en: "Extras", ar: ["إضافات", "اضافات"] }, { en: "Add-ons", ar: ["إضافات"] }, { en: "Toppings", ar: ["إضافات"] }, { en: "Sides", ar: ["إضافات جانبية"] },
-  { en: "Size", ar: ["الحجم"] }, { en: "Milk", ar: ["اللبن", "لبن"] }, { en: "Sauce", ar: ["الصوص", "صوص"] }, { en: "Choice", ar: ["اختيار"] },
+  { en: "Size", ar: ["الحجم"] }, { en: "Cup size", ar: ["حجم الكوب", "حجم الكوباية"] }, { en: "Sugar", ar: ["السكر", "سكر"] },
+  { en: "Sauces", ar: ["الصوصات", "صوصات"] }, { en: "Flavour", ar: ["النكهة", "الطعم"] }, { en: "Bread", ar: ["العيش", "عيش"] }, { en: "Milk", ar: ["اللبن", "لبن"] }, { en: "Sauce", ar: ["الصوص", "صوص"] }, { en: "Choice", ar: ["اختيار"] },
 ];
 
 const key = (text: string) => foldWords(text).join(" ");

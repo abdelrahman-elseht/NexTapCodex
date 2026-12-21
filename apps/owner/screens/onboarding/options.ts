@@ -36,15 +36,30 @@ export function suggestInput(catalog: CatalogDraft, locale: Locale): MenuSuggest
 }
 
 /** One add-on group as a card: ticked or not, with the choice names and optional prices the owner may edit. */
-export type AddOnCard = { uid: string; categoryKey: string; sectionTitle: string; title: string; names: string[]; prices: string[]; applyTo: string[]; tooBig: string[]; ticked: boolean; own: boolean; edited: boolean; /** The group the finish route sent back: the owner's words with their other language. */ finished?: AddOnGroup };
+export type AddOnCard = { uid: string; categoryKey: string; sectionTitle: string; title: string; names: string[]; prices: string[]; applyTo: string[]; tooBig: string[]; ticked: boolean; own: boolean; edited: boolean; /** The group the finish route sent back: the owner's words with their other language. */ finished?: AddOnGroup;
+  /** Guests pick exactly one (a cup size); otherwise several. pickSet: the owner chose it, so a title change no longer guesses it. */ pickOne: boolean; pickSet?: boolean };
+
+/** A title that names one thing a guest picks once (a size, the milk, the sugar): the card starts as "pick one" (browser test 2026-12-21: a cup size saved as "choose up to 2"). */
+export const pickOneTitle = (title: string): boolean => /\b(size|sizes|milk|sugar|temperature|cup|bread|doneness)\b|حجم|الحجم|مقاس|لبن|اللبن|سكر|السكر|حرار|العيش|عيش/iu.test(title);
+const arabicScript = (text: string) => /\p{Script=Arabic}/u.test(text);
+/** A title kept only in one language (the writer was down) gets a plain word in the other one, never the same text in the wrong script (browser test 2026-12-21:
+ *  the English page showed "حجم الكوب"). */
+function bothLanguages(title: Partial<Record<Locale, string>>, pickOne: boolean): Partial<Record<Locale, string>> {
+  const words = [title.en?.trim(), title.ar?.trim()].filter((text): text is string => Boolean(text));
+  const en = words.find((text) => !arabicScript(text)), ar = [...words].reverse().find(arabicScript);
+  const sized = pickOneTitle(`${en ?? ""} ${ar ?? ""}`) && /size|حجم|مقاس/iu.test(`${en ?? ""} ${ar ?? ""}`);
+  const plain = sized ? { en: "Size", ar: "الحجم" } : pickOne ? { en: "Choice", ar: "اختيار" } : { en: "Extras", ar: "إضافات" };
+  return { en: en ?? plain.en, ar: ar ?? plain.ar };
+}
 
 export function cardOf(suggestion: AddOnSuggestion, sectionTitle: string, locale: Locale): AddOnCard {
   const names = suggestion.group.values.map((value) => titleOf(value, locale));
-  return { uid: suggestion.group.id, categoryKey: suggestion.categoryKey, sectionTitle, title: titleOf(suggestion.group.title, locale), names, prices: names.map(() => ""), applyTo: suggestion.applyTo, tooBig: suggestion.tooBig, ticked: false, own: false, edited: false };
+  return { uid: suggestion.group.id, categoryKey: suggestion.categoryKey, sectionTitle, title: titleOf(suggestion.group.title, locale), names, prices: names.map(() => ""), applyTo: suggestion.applyTo, tooBig: suggestion.tooBig, ticked: false, own: false, edited: false,
+    pickOne: pickOneTitle(`${suggestion.group.title.en ?? ""} ${suggestion.group.title.ar ?? ""}`) };
 }
 let ownCount = 0;
 export const blankCard = (categoryKey: string, sectionTitle: string, locale: Locale, applyTo: string[]): AddOnCard =>
-  ({ uid: `own-${categoryKey}-${++ownCount}`, categoryKey, sectionTitle, title: locale === "ar" ? "إضافات" : "Extras", names: ["", ""], prices: ["", ""], applyTo, tooBig: [], ticked: true, own: true, edited: true });
+  ({ uid: `own-${categoryKey}-${++ownCount}`, categoryKey, sectionTitle, title: locale === "ar" ? "إضافات" : "Extras", names: ["", ""], prices: ["", ""], applyTo, tooBig: [], ticked: true, own: true, edited: true, pickOne: false });
 
 /** The names the owner left in the card (blank ones are dropped, with their prices). */
 export function namedChoices(card: AddOnCard): Array<{ name: string; price: string }> {
@@ -68,8 +83,10 @@ export function optionFor(card: AddOnCard, source: AddOnGroup | null, product: C
     const price = parseCatalogPriceMinor(choice.price);
     return price ? { label, priceMinorDelta: price } : label;
   });
-  const title = card.edited || !source ? own(card.title.trim()) : source.title;
-  return { id: `${card.uid}-${product.id}`.slice(0, 100), title, values, selection: "multi", max: Math.min(values.length, 20) };
+  const title = bothLanguages(card.edited || !source ? own(card.title.trim()) : source.title, card.pickOne);
+  const id = `${card.uid}-${product.id}`.slice(0, 100);
+  // pick one: the guest must choose one (a size has no "none"); several: up to all of them.
+  return card.pickOne && values.length > 1 ? { id, title, values, selection: "single", required: true } : { id, title, values, selection: "multi", max: Math.min(values.length, 20) };
 }
 
 /** Adds each ticked card's group to the items it applies to; an item already holding the group (same id) keeps it as it is. */

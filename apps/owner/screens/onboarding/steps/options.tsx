@@ -8,7 +8,7 @@ import { Input } from "@/apps/shared/components/ui/input";
 import { parseCatalogPriceMinor } from "@/apps/owner/screens/catalog/catalog-model";
 import { CheckCard, INPUT_CLASS, Labeled } from "../check-card";
 import type { OnboardingCopy } from "../copy";
-import type { AddOnCard } from "../options";
+import { pickOneTitle, type AddOnCard } from "../options";
 import type { PrepRow } from "../prep-times";
 import { PrepTimes } from "./prep-times";
 import type { OptionsError, OptionsPhase } from "../use-options";
@@ -35,7 +35,16 @@ function Body({ t, card, sections, onEdit, onMove }: { t: OnboardingCopy; card: 
           </select>
         </Labeled>
       )}
-      <Labeled label={o.fields.title}><Input dir="auto" value={card.title} className={INPUT_CLASS} onChange={(event) => onEdit(card.uid, { title: event.target.value })} /></Labeled>
+      <Labeled label={o.fields.title}><Input dir="auto" value={card.title} className={INPUT_CLASS} onChange={(event) => onEdit(card.uid, { title: event.target.value, ...(card.pickSet ? {} : { pickOne: pickOneTitle(event.target.value) }) })} /></Labeled>
+      <div role="radiogroup" aria-label={o.pick.label} className="grid gap-1 text-sm">
+        <span className="text-muted-foreground">{o.pick.label}</span>
+        <div className="grid grid-cols-2 gap-2">
+          {([true, false] as const).map((one) => (
+            <button key={String(one)} type="button" role="radio" aria-checked={card.pickOne === one} onClick={() => onEdit(card.uid, { pickOne: one, pickSet: true })}
+              className={`min-h-12 rounded-[10px] border px-3 ${card.pickOne === one ? "border-2 border-primary bg-primary/10 font-medium" : "bg-background"}`}>{one ? o.pick.one : o.pick.several}</button>
+          ))}
+        </div>
+      </div>
       {card.names.map((name, index) => {
         const badPrice = (card.prices[index] ?? "").trim() !== "" && parseCatalogPriceMinor(card.prices[index] ?? "") === undefined;
         return (

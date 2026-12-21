@@ -129,11 +129,15 @@ describe("the owner's own picks", () => {
 
   it("gives the owner's own add-on words their other language: the common list first, the writer for the rest, so neither page view shows a copy", async () => {
     const asked: string[][] = [];
-    const writer = vision({ writeOtherLanguage: async (entries) => { asked.push(entries.map((entry) => entry.name!.text)); return entries.map((entry) => ({ key: entry.key, name: "Cup size" })); } });
+    const writer = vision({ writeOtherLanguage: async (entries) => { asked.push(entries.map((entry) => entry.name!.text)); return entries.map((entry) => ({ key: entry.key, name: "Serving style" })); } });
     const result = await finishMenuPicks({ decision: decision().model, vision: writer }, menuFinishSchema.parse({ addOns: [
+      { categoryKey: "c0", title: "طريقة التقديم", names: ["صغير", "كبير"], items: [{ key: "0" }] }] }), "en");
+    expect(asked).toEqual([["طريقة التقديم"]]);
+    expect(result.addOns[0]!.group.title).toEqual({ ar: "طريقة التقديم", en: "Serving style" });
+    // a common title is on the list: no writer needed, so it has both languages even when the writer is down (browser test 2026-12-21)
+    const listed = await finishMenuPicks({ decision: decision().model, vision: vision({ writeOtherLanguage: async () => { throw new ModelUnavailableError("text"); } }) }, menuFinishSchema.parse({ addOns: [
       { categoryKey: "c0", title: "حجم الكوب", names: ["صغير", "كبير"], items: [{ key: "0" }] }] }), "en");
-    expect(asked).toEqual([["حجم الكوب"]]);
-    expect(result.addOns[0]!.group.title).toEqual({ ar: "حجم الكوب", en: "Cup size" });
+    expect(listed.addOns[0]!.group.title).toEqual({ ar: "حجم الكوب", en: "Cup size" });
     expect(result.addOns[0]!.group.values).toEqual([{ ar: "صغير", en: "Small" }, { ar: "كبير", en: "Large" }]);
     const down = await finishMenuPicks({ decision: decision().model, vision: vision({ writeOtherLanguage: async () => { throw new ModelUnavailableError("text"); } }) }, menuFinishSchema.parse({ addOns: [
       { categoryKey: "c0", title: "Toppings", names: ["Oreo", "Lotus"], items: [{ key: "0" }] }] }), "en");

@@ -56,7 +56,7 @@ const pageProps = (locale: Locale): React.ComponentProps<typeof PageStep> => ({
 const FORBIDDEN = [/set by the NexTap team/i, /written by the team/i, /locked/i, /الفريق/, /مقفول/, /team when your account/i];
 
 describe("wizard steps render in Arabic and English", () => {
-  const card = (uid: string, change: Partial<AddOnCard> = {}): AddOnCard => ({ uid, categoryKey: "c1", sectionTitle: "Burgers", title: "Extras", names: ["Cheese", "Bacon"], prices: ["", "5"], applyTo: ["a", "b"], tooBig: [], ticked: false, own: false, edited: false, ...change });
+  const card = (uid: string, change: Partial<AddOnCard> = {}): AddOnCard => ({ uid, categoryKey: "c1", sectionTitle: "Burgers", title: "Extras", names: ["Cheese", "Bacon"], prices: ["", "5"], applyTo: ["a", "b"], tooBig: [], ticked: false, own: false, edited: false, pickOne: false, ...change });
 
   it.each(locales)("renders every step in %s", (locale) => {
     const t = copyFor(locale);
