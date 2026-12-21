@@ -235,7 +235,7 @@ describe("menu page gate", () => {
 });
 
 describe("section names across pages", () => {
-  it("asks d1 one option for each section: bilingual, Arabic-only and reversed spellings are one section, and rows with no heading take the one above them", async () => {
+  it("makes one section of bilingual, Arabic-only and reversed spellings, and asks d1 no section question for a row printed under a heading", async () => {
     const pages: Record<string, Array<Record<string, string | number>>> = {
       a: [{ section: "المشروبات الساخنة Hot Drinks", nameEn: "Latte", priceMinor: 4500 }, { nameEn: "Mocha", priceMinor: 5000 }],
       b: [{ section: "المشروبات الساخنة", nameEn: "Cortado", priceMinor: 4000 }, { section: "الإفطار وجبات", nameEn: "Eggs", priceMinor: 6000 }, { section: "وجبات الإفطار Breakfast", nameEn: "Ful", priceMinor: 3000 }],
@@ -248,10 +248,10 @@ describe("section names across pages", () => {
       return input.questions.map((question) => answer(question.id, [question.options[0]!.id, 0.95]));
     } };
     const result = await readMenu({ decision, vision }, { images: [photo("a"), photo("b")], sections: [], batch: false });
-    expect(new Set(sectionOptions.map((labels) => labels.join("|")))).toEqual(new Set(["المشروبات الساخنة Hot Drinks|وجبات الإفطار Breakfast"]));
-    // d1 says option 1 (Hot Drinks) for every row, but a row keeps the heading it is printed under: it fills only a row with no heading at all
+    expect(sectionOptions).toEqual([]);
+    // a row keeps the heading it is printed under (a row with no heading at all is the only one d1 places)
     expect(result.rows.map((row) => row.values.section)).toEqual(["المشروبات الساخنة Hot Drinks", "المشروبات الساخنة Hot Drinks", "المشروبات الساخنة Hot Drinks", "وجبات الإفطار Breakfast", "وجبات الإفطار Breakfast"]);
-    expect(result.rows.map((row) => row.unsure.includes("section"))).toEqual([false, false, false, true, true]);
+    expect(result.rows.map((row) => row.unsure.includes("section"))).toEqual([false, false, false, false, false]);
   });
 
   it("keeps every printed sub-section: d1 confidently answering the first section for all rows does not flatten them (live Griffin: 57 rows in one Cold Drinks block)", async () => {
@@ -270,7 +270,7 @@ describe("section names across pages", () => {
     } };
     const result = await readMenu({ decision, vision }, { images: [photo("p")], sections: [], batch: false });
     expect(new Set(result.rows.map((row) => row.values.section))).toEqual(new Set(["Cold Drinks / Mojito", "Cold Drinks / Iced Coffee", "Cold Drinks / Fresh Juice", "Cold Drinks"]));
-    expect(sectionOptions[0]).toEqual(["Cold Drinks / Mojito", "Cold Drinks / Iced Coffee", "Cold Drinks / Fresh Juice", "Cold Drinks"]);
+    expect(sectionOptions).toEqual([]);
   });
 
   it("d1 still places a row that has no heading anywhere", async () => {
@@ -294,8 +294,8 @@ describe("options on the rows", () => {
     } };
     const result = await readMenu({ decision, vision }, { images: [photo("page")], sections: [], batch: false, language: "ar" });
     const review = calls.find(isReview)!;
-    expect(review.questions.map((question) => question.id)).toEqual(["r0:price", "r0:section", "r0:options", "r1:price", "r1:section"]);
-    expect(review.questions[2]!.prompt).toContain("جبنة +10");
+    expect(review.questions.map((question) => question.id)).toEqual(["r0:price", "r0:options", "r1:price"]);
+    expect(review.questions[1]!.prompt).toContain("جبنة +10");
     expect(review.image).toBeDefined();
     expect(result.rows[0]!.unsure).toEqual(["option groups"]);
     expect(result.rows[1]!.options).toEqual([]);
@@ -314,6 +314,6 @@ describe("options on the rows", () => {
     const decision: DecisionModel = { classify: async (input) => { if (isReview(input)) { sizes.push(input.questions.length); return reviewAnswers(input); } return menuPage; } };
     await readMenu({ decision, vision: { ...vision, extractMenuRows: async () => many } }, { images: [photo("page")], sections: [], batch: false });
     expect(sizes.every((size) => size <= 100)).toBe(true);
-    expect(sizes.reduce((sum, size) => sum + size, 0)).toBe(120);
+    expect(sizes.reduce((sum, size) => sum + size, 0)).toBe(80);
   });
 });

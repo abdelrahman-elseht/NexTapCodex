@@ -149,6 +149,9 @@ export async function readMenu(models: { decision: DecisionModel; vision: Vision
 const ROWS_PER_CALL = 40;
 /** Questions in one review call: a row asks its price, its section and, with priced options, those too (our own cap; d1's own question limit is not documented in the repo). */
 const QUESTIONS_PER_CALL = 100;
+/** The section question (26 options on a menu like Griffin's) is the bulk of a review call's tokens, and a row printed under a heading is the evidence for its section: d1's pick only fills a row with
+ *  no heading. Measured on the ten Griffin screenshots, its disagreement mark fell on 175 of 179 rows with the right section and on all 24 with a wrong one, so it told the owner nothing; it is asked for rows without a heading only. */
+const asksSection = (row: RawMenuRow, sections: readonly string[]) => sections.length > 0 && !row.section;
 const priced = (row: RawMenuRow) => Boolean(row.sizes?.length || row.options?.some((group) => group.choices.some((choice) => choice.plusMinor)));
 
 /** A row read in this run; a photo's rows carry that photo so the review can look at it. `pageUnsure`: d1 was not sure the page can be read, so the name and price cells are marked.
@@ -195,12 +198,12 @@ async function reviewRows(decision: DecisionModel, raw: readonly RawRow[], allSe
   const sections = allSections.slice(0, 40);
   const reviewed: ReviewedRow[] = [];
   let modelDown = false;
-  for (const { rows: chunk, image } of reviewChunks(raw, (row) => 1 + (sections.length ? 1 : 0) + (priced(row) ? 1 : 0))) {
+  for (const { rows: chunk, image } of reviewChunks(raw, (row) => 1 + (asksSection(row, sections) ? 1 : 0) + (priced(row) ? 1 : 0))) {
     const questions = chunk.flatMap(({ row }, index) => {
       const name = [row.nameAr, row.nameEn].filter(Boolean).join(" / ");
       return [
         q(`r${index}:price`, `Is ${row.priceMinor === undefined ? "no price" : `${row.priceMinor / 100} EGP`} the right price for "${name}" as printed?`, [["yes", "yes"], ["no", "no"], ["unclear", "unclear"]]),
-        ...(sections.length ? [q(`r${index}:section`, `Which section does "${name}" belong to?`, sections.map((section, sectionIndex): [string, string] => [`s${sectionIndex}`, section]))] : []),
+        ...(asksSection(row, sections) ? [q(`r${index}:section`, `Which section does "${name}" belong to?`, sections.map((section, sectionIndex): [string, string] => [`s${sectionIndex}`, section]))] : []),
         ...(priced(row) ? [q(`r${index}:options`, `Are these option prices right for "${name}" as printed (sizes with their own price, extras with the amount added)? ${optionsText(row)}`, [["yes", "yes"], ["no", "no"], ["unclear", "unclear"]])] : []),
       ];
     });

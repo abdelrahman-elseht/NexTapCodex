@@ -165,8 +165,8 @@ describe("AI onboarding routes", () => {
     expect(result.images.map((entry) => [entry.imageId, entry.status])).toEqual([["menu1", "menu_read"], ["shaky", "not_clear"], ["ignore", "refused"], ["latte", "item_photo"]]);
     expect(result.rows.map((row) => [row.values["name EN"], row.values.price, row.source, row.unsure])).toEqual([
       // PDF rows and the photo's rows are reviewed in separate calls now, so "r1:price" (unclear) is the photo's second row.
-      // the stand-in d1 answers the first section for every row: a row printed under "Hot" keeps it and its section cell is marked
-      ["Kunafa", "55", "pdf_text", []], ["Latte", "75", "photo", ["section"]], ["Mocha", "80", "photo", ["price", "section"]]]);
+      // a row printed under "Hot" keeps it and d1 is not asked its section (only a row with no heading is)
+      ["Kunafa", "55", "pdf_text", []], ["Latte", "75", "photo", []], ["Mocha", "80", "photo", ["price"]]]);
     expect(result.rows.filter((row) => row.source === "photo").map((row) => row.values.section)).toEqual(["Hot", "Hot"]);
     expect(result.images.find((entry) => entry.imageId === "latte")).toEqual({ imageId: "latte", status: "item_photo", rows: 0, note: "product_photos_in_photo_step" });
     expect(result.csv.split("\n")[0]).toBe("section,name EN,name AR,description EN,description AR,price,original price,tags,option groups,sold out");
