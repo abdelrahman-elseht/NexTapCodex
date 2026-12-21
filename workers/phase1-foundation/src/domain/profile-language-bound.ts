@@ -2,8 +2,8 @@
 // text (`actionLabel`) and Book now wording (`cta.subject`, `cta.message`), and the page default's email subject
 // (`bookNow.subject`). On the page in the other language such text is never shown in the language it was written in:
 // it shows the owner's translation, or else that language's built-in wording, as visitor messages do.
-// Used by profile-translations.ts (translatedProfile, rebasedProfile). Excludes every other field, which falls back to the
-// page's own text.
+// Used by profile-translations.ts (translatedProfile, rebasedProfile). The About and the services cards are never shown in the other language's text either
+// (`dropUntranslatedCopy`, owner decision 2026-12-21). Excludes every other field, which falls back to the page's own text.
 import type { PageLanguage } from "./profile-translations";
 
 type Bag = Record<string, unknown>;
@@ -54,4 +54,68 @@ export function rebaseUntranslatedBound(source: Bag, out: Bag, to: PageLanguage,
       holder.to.i18n = i18n;
     }
   }
+}
+
+/** The About and services card text that is written per language: one language per page view (owner decision 2026-12-21). */
+const ABOUT_FIELDS = ["heading", "body"] as const;
+const SERVICE_FIELDS = ["title", "description", "points"] as const;
+const hasText = (value: unknown): boolean => filled(value) || (Array.isArray(value) && value.some(filled));
+const blank = (field: string): unknown => (field === "points" ? [] : "");
+
+/**
+ * After translatedProfile: an Arabic page is all Arabic and an English page all English. About and services text with no
+ * translation in `language` is cleared (an About heading falls back to that language's built-in heading; an About with no
+ * body hides), and a services card with no title in `language` is left off this view. All of it stays stored for the
+ * page in its own language.
+ */
+export function dropUntranslatedCopy(source: Bag, out: Bag, language: PageLanguage): void {
+  if (isRecord(source.about) && isRecord(out.about)) {
+    const texts = textsIn(source.about, language);
+    const about: Bag = { ...out.about };
+    for (const field of ABOUT_FIELDS) if (!hasText(texts[field])) about[field] = "";
+    out.about = about;
+  }
+  if (!Array.isArray(source.services) || !Array.isArray(out.services)) return;
+  const sourceServices = source.services;
+  out.services = out.services.flatMap((service, index) => {
+    const own = sourceServices[index];
+    if (!isRecord(own) || !isRecord(service)) return [];
+    const texts = textsIn(own, language);
+    if (!filled(texts.title)) return [];
+    const kept: Bag = { ...service };
+    for (const field of SERVICE_FIELDS) if (field in own && !hasText(texts[field])) kept[field] = blank(field);
+    return [kept];
+  });
+}
+
+/**
+ * After rebasedProfile: About and services text with no translation in `to` moves to `i18n[from]`, so the page guests see
+ * first holds only `to` text and the page in `from` still shows it. A card left with no title is skipped by withoutBlankServices.
+ */
+export function rebaseUntranslatedCopy(source: Bag, out: Bag, to: PageLanguage, from: PageLanguage): void {
+  const move = (own: Bag, made: Bag, fields: readonly string[]) => {
+    const texts = textsIn(own, to);
+    for (const field of fields) {
+      if (hasText(texts[field]) || !hasText(own[field])) continue;
+      made[field] = blank(field);
+      const i18n: Bag = isRecord(made.i18n) ? { ...made.i18n } : {};
+      i18n[from] = { ...(isRecord(i18n[from]) ? i18n[from] as Bag : {}), [field]: own[field] };
+      made.i18n = i18n;
+    }
+  };
+  if (isRecord(source.about) && isRecord(out.about)) move(source.about, out.about, ABOUT_FIELDS);
+  const sourceServices = Array.isArray(source.services) ? source.services : [];
+  const outServices = Array.isArray(out.services) ? out.services : [];
+  sourceServices.forEach((service, index) => {
+    const made = outServices[index];
+    if (isRecord(service) && isRecord(made)) move(service, made, SERVICE_FIELDS);
+  });
+}
+
+/** The page guests see: services cards with no title in this language are left off (they are another language's cards). */
+export function withoutBlankServices<T>(profile: T): T {
+  const bag = profile as unknown as Bag;
+  if (!Array.isArray(bag.services)) return profile;
+  const services = bag.services.filter((service) => isRecord(service) && filled(service.title));
+  return services.length === bag.services.length ? profile : { ...bag, services } as unknown as T;
 }

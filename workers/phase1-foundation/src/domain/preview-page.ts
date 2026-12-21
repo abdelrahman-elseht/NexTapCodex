@@ -10,6 +10,7 @@ import { getEntitlements, tierHasFeature } from "./entitlements";
 import type { PageLoyalty } from "./loyalty-page-line";
 import { presentationOf } from "./profile-presentation";
 import { analyticsActionsFor } from "./profile-tracking";
+import { withoutBlankServices } from "./profile-language-bound";
 import { guestLanguageOf, languageSwitchOn, otherLanguage, rebasedProfile, translatedProfile, withoutTranslations, type PageLanguage } from "./profile-translations";
 import { applyBusinessBrandSettings } from "./publication-media";
 import { applyMediaInfo, type PreviewMediaInfo } from "./publication-media/media-info";
@@ -76,7 +77,7 @@ export function previewPageHtml(content: Partial<BusinessProfileViewModel> & { o
   const guest = options.customer ? rebasedProfile(model, guestLanguageOf(model)) : model;
   const second = options.customer && languageSwitchOn(guest) ? otherLanguage(guest.language) : null;
   const showSecond = second !== null && options.lang === second;
-  const shown = showSecond ? translatedProfile(guest, second) : withoutTranslations(guest);
+  const shown = showSecond ? translatedProfile(guest, second) : options.customer ? withoutBlankServices(withoutTranslations(guest)) : withoutTranslations(guest);
   if (second) shown.languageSwitchHref = (options.languageSwitchHref ?? defaultSwitchHref)(second, showSecond);
   const styled = siteTemplates.find((entry) => entry.id === options.template)?.id;
   return template.renderProfile(shown, { editor: !options.customer, catalog: context.catalog, siteTemplateId: styled ?? presentation.siteTemplate ?? null });

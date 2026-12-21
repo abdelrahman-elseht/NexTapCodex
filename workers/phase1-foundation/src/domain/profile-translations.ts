@@ -15,7 +15,7 @@
 // rebasedProfile, withoutTranslations.
 import { DomainError } from "./errors";
 import { VISITOR_MESSAGE_KEYS } from "./profile-visitor-settings";
-import { dropUntranslatedBound, rebaseUntranslatedBound } from "./profile-language-bound";
+import { dropUntranslatedBound, dropUntranslatedCopy, rebaseUntranslatedBound, rebaseUntranslatedCopy } from "./profile-language-bound";
 
 export type PageLanguage = "en" | "ar";
 
@@ -25,6 +25,8 @@ export const otherLanguage = (language: PageLanguage): PageLanguage => language 
 export const MAX_TRANSLATED_TEXT_LENGTH = 2000;
 /** Generous for a full page (every service, FAQ, review, branch and message); stops a runaway draft. */
 export const MAX_TRANSLATED_FIELDS = 1500;
+/** The most entries a translated list (a services card's points) may hold. */
+const MAX_TRANSLATED_LIST_ITEMS = 20;
 const MAX_DEPTH = 12;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -61,8 +63,12 @@ export function validateProfileTranslations(content: unknown): void {
         if ((language !== "en" && language !== "ar") || !isRecord(texts)) fail();
         for (const [field, text] of Object.entries(texts as Record<string, unknown>)) {
           const own = value[field];
-          if (field === "i18n" || (own !== undefined && typeof own !== "string")) fail();
-          if (typeof text !== "string" || text.length > MAX_TRANSLATED_TEXT_LENGTH) fail();
+          if (field === "i18n") fail();
+          // a services card's points are a list, so their text in the other language is one too
+          if (Array.isArray(own) || Array.isArray(text)) {
+            if (!Array.isArray(text) || (own !== undefined && !Array.isArray(own)) || text.length > MAX_TRANSLATED_LIST_ITEMS
+              || text.some((entry) => typeof entry !== "string" || entry.length > MAX_TRANSLATED_TEXT_LENGTH)) fail();
+          } else if ((own !== undefined && typeof own !== "string") || typeof text !== "string" || text.length > MAX_TRANSLATED_TEXT_LENGTH) fail();
           fields += 1;
           if (fields > MAX_TRANSLATED_FIELDS) fail();
         }
@@ -88,6 +94,7 @@ export function translatedProfile<T extends { language: PageLanguage; direction:
   // the brand bar repeats the business name unless the owner set a separate one, so it follows the translated name
   const brandName = source.brandName === source.businessName ? out.businessName : out.brandName;
   dropUntranslatedBound(source as unknown as Record<string, unknown>, out as unknown as Record<string, unknown>, language);
+  dropUntranslatedCopy(source as unknown as Record<string, unknown>, out as unknown as Record<string, unknown>, language);
   return {
     ...out, ...(brandName !== undefined ? { brandName } : {}), ...visitorMessagesIn(profile, language),
     language, direction: language === "ar" ? "rtl" : "ltr",
@@ -106,6 +113,7 @@ export function rebasedProfile<T extends { language: PageLanguage; direction: "l
   const source = profile as T & { brandName?: string; businessName?: string; visitorMessages?: unknown };
   const brandName = source.brandName === source.businessName ? out.businessName : out.brandName;
   rebaseUntranslatedBound(source as unknown as Record<string, unknown>, out as unknown as Record<string, unknown>, language, from);
+  rebaseUntranslatedCopy(source as unknown as Record<string, unknown>, out as unknown as Record<string, unknown>, language, from);
   const messages = isRecord(source.visitorMessages) ? source.visitorMessages : null;
   const own = messages ? Object.fromEntries(Object.entries(messages).filter((entry): entry is [string, string] =>
     (VISITOR_MESSAGE_KEYS as readonly string[]).includes(entry[0]) && typeof entry[1] === "string" && Boolean(entry[1].trim()))) : {};
@@ -132,6 +140,9 @@ function rebase(value: unknown, to: PageLanguage, from: PageLanguage, depth: num
     if (typeof text === "string" && text.trim()) {
       out[key] = text.trim();
       if (typeof item === "string" && item.trim()) moved[key] = item;
+    } else if (Array.isArray(item) && textList(text)) {
+      out[key] = text;
+      if (textList(item)) moved[key] = item;
     } else out[key] = rebase(item, to, from, depth + 1);
   }
   for (const [key, text] of Object.entries(texts)) {
@@ -167,13 +178,21 @@ function translate(value: unknown, language: PageLanguage | null, depth: number)
   for (const [key, item] of Object.entries(value)) {
     if (key === "i18n") continue;
     const text = texts?.[key];
-    out[key] = typeof item === "string" && typeof text === "string" && text.trim() ? text.trim() : translate(item, language, depth + 1);
+    if (typeof item === "string" && typeof text === "string" && text.trim()) out[key] = text.trim();
+    else if (Array.isArray(item) && textList(text)) out[key] = text;
+    else out[key] = translate(item, language, depth + 1);
   }
   // a field the page's own language left empty can still have text in this language
   if (texts) {
     for (const [key, text] of Object.entries(texts)) {
       if (out[key] === undefined && typeof text === "string" && text.trim()) out[key] = text.trim();
+      else if (textList(text) && (out[key] === undefined || (Array.isArray(out[key]) && !(out[key] as unknown[]).length))) out[key] = text;
     }
   }
   return out;
+}
+
+/** A list of strings with some text (a services card's points), as an `i18n` entry may hold. */
+function textList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === "string") && value.some((item) => Boolean(item.trim()));
 }

@@ -9,8 +9,9 @@ import {
   GuestLanguageField, guestLanguageMode, missingNote, withGuestLanguage,
 } from "../../apps/owner/screens/live-editor/editors/guest-language";
 import {
-  guestLanguageOf, rebasedProfile, translatedProfile, validateProfileTranslations,
+  guestLanguageOf, rebasedProfile, translatedProfile, validateProfileTranslations, withoutTranslations,
 } from "../../workers/phase1-foundation/src/domain/profile-translations";
+import { withoutBlankServices } from "../../workers/phase1-foundation/src/domain/profile-language-bound";
 import { guestFirstProfile } from "../../workers/phase1-foundation/src/domain/publication-pages";
 import { missingLanguageCount } from "../../workers/phase1-foundation/src/domain/localized-text";
 
@@ -38,8 +39,10 @@ describe("guest language on the Worker (profile-translations)", () => {
     expect(ar.businessName).toBe("بن");
     expect(ar.brandName).toBe("بن");
     expect(ar.location).toBe("Maadi");
-    expect(ar.about).toEqual({ heading: "About", body: "قهوة طازجة", i18n: { en: { body: "Fresh coffee" } } });
-    expect(ar.services).toEqual([{ title: "لاتيه", i18n: { en: { title: "Latte" } } }, { title: "Mocha" }]);
+    // one language per view (owner, Dec 21): English-only About and services text moves to i18n.en
+    expect(ar.about).toEqual({ heading: "", body: "قهوة طازجة", i18n: { en: { heading: "About", body: "Fresh coffee" } } });
+    expect(ar.services).toEqual([{ title: "لاتيه", i18n: { en: { title: "Latte" } } }, { title: "", i18n: { en: { title: "Mocha" } } }]);
+    expect(withoutBlankServices(withoutTranslations(ar)).services).toEqual([{ title: "لاتيه" }]);
     expect(ar.visitorMessages).toEqual({ hello: "أهلًا", i18n: { en: { hello: "Hi!" } } });
     // the English page drawn from the rebased one is the page as written
     const en = translatedProfile(ar, "en");

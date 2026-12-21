@@ -9,6 +9,7 @@ import type { Fetcher, R2Bucket } from "@cloudflare/workers-types";
 import type { BusinessProfileViewModel } from "../profile-ui/profile-view-model";
 import { sha256Hex } from "./digests";
 import { DomainError } from "./errors";
+import { withoutBlankServices } from "./profile-language-bound";
 import { guestLanguageOf, languageSwitchOn, otherLanguage, rebasedProfile, translatedProfile, withoutTranslations, type PageLanguage } from "./profile-translations";
 import { writeAndVerify } from "./publication-media/derivatives";
 import { assetsSource, fingerprintSitePage, storeSiteAssets, type SiteAssetFile } from "./publication-site-assets";
@@ -53,7 +54,8 @@ async function renderOne(input: PageRenderInput, model: BusinessProfileViewModel
 /** The page, and the other-language page when the switch is on. Neither carries the draft's `i18n` blocks. */
 export async function renderPublicationPages(input: PageRenderInput): Promise<{ primary: RenderedPage; second: LanguagePage | null }> {
   const secondLanguage = languageSwitchOn(input.profile) ? otherLanguage(input.profile.language) : null;
-  const primaryModel = withoutTranslations(input.profile);
+  // cards that hold only the other language's text (a page rebased on the guests' language) are left off this view
+  const primaryModel = withoutBlankServices(withoutTranslations(input.profile));
   if (secondLanguage) primaryModel.languageSwitchHref = `/${staticLanguagePageKey(input.slug, secondLanguage)}#lang`;
   const primary = await renderOne(input, primaryModel, input.pageUrl);
   if (!secondLanguage) return { primary, second: null };
