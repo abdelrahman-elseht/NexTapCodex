@@ -37,6 +37,7 @@ import { applyOfferEffectsToCatalog, applyScheduleEffectsToSnapshot, liveOffersO
 import { authorizeBusinessScope, requireBusinessGrant } from "./security/authorization";
 import { processScheduledWork } from "./scheduled-work";
 import { deliveryReady, publicDeliveryStatus } from "./domain/public-delivery-settings";
+import { previewMediaResponse } from "./routes/preview-media-response";
 
 const app = new Hono<{ Bindings: Env; Variables: AppVariables }>();
 
@@ -210,17 +211,7 @@ app.get("/local/preview/:pageId/media/:assetFile", authenticateStaff, async (con
     || !Number.isSafeInteger(asset.byte_length) || asset.byte_length < 0
     || !asset.object_key.startsWith(`private/${page.business_id}/`)) return context.notFound();
 
-  const object = await context.env.PRIVATE_MEDIA.get(asset.object_key);
-  if (!object) return context.notFound();
-  const bytes = await object.arrayBuffer();
-  const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(bytes))),
-    (byte) => byte.toString(16).padStart(2, "0")).join("");
-  if (digest !== asset.sha256 || bytes.byteLength !== asset.byte_length) return context.notFound();
-  return new Response(bytes, { headers: {
-    "content-type": asset.content_type,
-    "cache-control": "private, no-store",
-    "x-content-type-options": "nosniff",
-  } });
+  return await previewMediaResponse(context.env.PRIVATE_MEDIA, asset, context.req.header("if-none-match")) ?? context.notFound();
 });
 
 app.get("/local/preview/:pageId", authenticateStaff, async (context) => {

@@ -51,6 +51,7 @@ import { northsideDemoProfile } from "../profile-ui/demo-fixtures";
 import { northsideDemoProfileAr } from "../profile-ui/site/site-demo-ar";
 import { renderSitePage } from "../profile-ui/site/render-site-page";
 import { assetsSource, inlineSiteStylesheet, readSiteStylesheet, SITE_RTL_SHEET } from "../domain/publication-site-assets";
+import { previewMediaResponse } from "./preview-media-response";
 export { input, identifier, mediaAssetId, revision, authorizeOwnerRoute } from "./owner-route-helpers";
 type App = { Bindings: Env; Variables: AppVariables };
 type APIContext = Context<App>;
@@ -222,12 +223,8 @@ router.get(owner + "/preview/media/:assetFile", async (context) => {
     .first<{ object_key: string; content_type: string; byte_length: number; sha256: string }>();
   if (!asset || asset.content_type !== (extension === ".webp" ? "image/webp" : "image/avif") || !/^[a-f0-9]{64}$/.test(asset.sha256) ||
     !Number.isSafeInteger(asset.byte_length) || asset.byte_length < 0 || !asset.object_key.startsWith(`private/${businessId}/`)) return context.json({ error: "not_found" }, 404);
-  const object = await context.env.PRIVATE_MEDIA.get(asset.object_key);
-  if (!object) return context.json({ error: "not_found" }, 404);
-  const bytes = await object.arrayBuffer();
-  const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (byte) => byte.toString(16).padStart(2, "0")).join("");
-  if (digest !== asset.sha256 || bytes.byteLength !== asset.byte_length) return context.json({ error: "not_found" }, 404);
-  return new Response(bytes, { headers: { "content-type": asset.content_type, "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
+  // a repeat view answers 304 from the ETag before R2 is read; otherwise the bytes stream (preview-media-response.ts)
+  return await previewMediaResponse(context.env.PRIVATE_MEDIA, asset, context.req.header("if-none-match")) ?? context.json({ error: "not_found" }, 404);
 });
 
 router.get(owner + "/preview", async (context) => {
