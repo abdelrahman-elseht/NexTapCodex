@@ -73,7 +73,7 @@ export function survivors(set: LookalikeSet, decided: ReadonlyMap<string, string
 }
 
 async function hashOf(items: readonly GroupItem[]): Promise<string> {
-  const text = `keys-v1|${JSON.stringify(items.map((item) => [item.id, item.en ?? "", item.ar ?? ""]).sort((a, b) => a[0]! < b[0]! ? -1 : 1))}`;
+  const text = `keys-v2|${JSON.stringify(items.map((item) => [item.id, item.en ?? "", item.ar ?? "", item.description ?? ""]).sort((a, b) => a[0]! < b[0]! ? -1 : 1))}`;
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
@@ -90,7 +90,7 @@ export async function sectionKeys(items: readonly GroupItem[], vision: Pick<Visi
   try { const text = await store?.get(`photo-keys:${key}`); raw = text ? JSON.parse(text) : null; } catch { raw = null; }
   let sets = raw ? validateKeys(raw, items) : [];
   if (!raw && vision?.writeLookalikeKeys) {
-    raw = await vision.writeLookalikeKeys(items.slice(0, 60).map((item) => ({ id: item.id, ...(item.en ? { en: item.en } : {}), ...(item.ar ? { ar: item.ar } : {}) })), { batch: false }).catch(() => null);
+    raw = await vision.writeLookalikeKeys(items.slice(0, 60).map((item) => ({ id: item.id, ...(item.en ? { en: item.en } : {}), ...(item.ar ? { ar: item.ar } : {}), ...(item.description ? { description: item.description } : {}) })), { batch: false }).catch(() => null);
     sets = validateKeys(raw, items);
     if (sets.length) await store?.put(`photo-keys:${key}`, JSON.stringify(raw)).catch(() => undefined);
   }

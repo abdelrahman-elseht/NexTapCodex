@@ -55,10 +55,10 @@ describe("look-alike round in the photo batch", () => {
   beforeEach(() => { clearGroupCache(); clearKeyCache(); });
   const answer = (questionId: string, ...ranked: Array<[string, number]>): ClosedAnswer => ({ questionId, ranked: ranked.map(([optionId, confidence]) => ({ optionId, confidence })) });
   const loaded: LoadedTarget = { kind: "catalog", categoryId: "cakes", menu: { items: items.map((item) => ({ id: item.id, title: { en: item.en }, priceMinor: 1000, sectionIds: ["cakes"] })), sections: [] } };
-  const run = async (keyAnswers: ClosedAnswer[], glm: { id: string | null; confidence: number } | null) => {
-    const asked: string[][] = [];
-    const vision: NonNullable<PhotoModels["vision"]> = { groupMenuItems: async () => null, describePhoto: async () => null, writeLookalikeKeys: async () => sets,
-      choosePhotoItem: async (_image, options) => { asked.push(options.map((option) => option.id)); return glm; } };
+  const run = async (keyAnswers: ClosedAnswer[], glm: { id: string | null; confidence: number } | null, target: LoadedTarget = loaded) => {
+    const asked: string[][] = [], labels: string[][] = [], keyInputs: unknown[] = [];
+    const vision: NonNullable<PhotoModels["vision"]> = { groupMenuItems: async () => null, describePhoto: async () => null, writeLookalikeKeys: async (input) => { keyInputs.push(input); return sets; },
+      choosePhotoItem: async (_image, options) => { asked.push(options.map((option) => option.id)); labels.push(options.map((option) => option.label)); return glm; } };
     const decision = { classify: async (input: DecisionInput): Promise<ClosedAnswer[]> => {
       const first = input.questions[0]!.id;
       if (first === "guard") return [answer("guard", ["clean", 0.98]), answer("kind", ["item", 0.95]), answer("quality", ["clear", 0.95]), answer("pick", ["group:r1", 0.7], ["none", 0.3])];
@@ -66,8 +66,8 @@ describe("look-alike round in the photo batch", () => {
       if (first === "pick:r1") return [answer("pick:r1", ["item:b1", 0.5], ["item:b2", 0.4], ["item:b3", 0.05])];
       return [];
     } };
-    const result = await matchProductPhotos({ decision, vision }, { images: [{ id: "p", name: "p.jpg", mimeType: "image/jpeg", bytes: new TextEncoder().encode("p").buffer as ArrayBuffer }], target: { kind: "catalog", categoryId: "cakes" }, loaded });
-    return { photo: result.photos[0]!, asked };
+    const result = await matchProductPhotos({ decision, vision }, { images: [{ id: "p", name: "p.jpg", mimeType: "image/jpeg", bytes: new TextEncoder().encode("p").buffer as ArrayBuffer }], target: { kind: "catalog", categoryId: "cakes" }, loaded: target });
+    return { photo: result.photos[0]!, asked, labels, keyInputs };
   };
   const decided = [answer("key:s0:k0", ["a1", 0.95], ["a0", 0.03]), answer("key:s0:k1", ["a1", 0.93], ["a0", 0.04])];
 
@@ -87,5 +87,12 @@ describe("look-alike round in the photo batch", () => {
     const { photo, asked } = await run(unsure, { id: "b1", confidence: 0.85 }); // under the usual 0.9: only a key pick or a decided last level lowers the bar
     expect(photo.match).not.toBe("auto");
     expect(asked.length).toBeLessThanOrEqual(1);
+  });
+
+  it("gives the menu's description to the look-alike questions and to GLM's options", async () => {
+    const described = { ...loaded, menu: { ...loaded.menu, items: loaded.menu.items.map((item) => item.id === "b2" ? { ...item, description: { en: "Kinder chocolate sauce and Kinder bar on top" } } : item) } } as LoadedTarget;
+    const { labels, keyInputs } = await run(decided, { id: "b2", confidence: 0.85 }, described);
+    expect(JSON.stringify(keyInputs[0])).toContain("Kinder bar on top");
+    expect(labels[0]![0]).toBe("Kinder San Sebastian: Kinder chocolate sauce and Kinder bar on top");
   });
 });

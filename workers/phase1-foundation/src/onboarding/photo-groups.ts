@@ -14,7 +14,7 @@ const MAX_DEPTH = 4;
 /** `label` is what d1 reads (Arabic and English, or a visual description for a group); `short` is one plain phrase for wording a bucket. */
 export type PhotoNode = { kind: "item"; id: string; label: string; short: string } | { kind: "group"; id: string; label: string; short: string; children: PhotoNode[] };
 /** An item of the section: `label` as d1 is shown it; `en` / `ar` the titles the grouping reads. */
-export interface GroupItem { id: string; label: string; en?: string | undefined; ar?: string | undefined }
+export interface GroupItem { id: string; label: string; en?: string | undefined; ar?: string | undefined; /** The menu description (ingredients, toppings), for the look-alike questions only: never in the tree or its hash. */ description?: string | undefined }
 /** `rules`: the shared words of the names alone; `model`: the model also grouped the items the rules left single. */
 export type GroupSource = "rules" | "model";
 

@@ -212,7 +212,7 @@ export function openRouterTextModel(env: OpenRouterEnv, meter?: UsageMeter, brie
     },
     async writeLookalikeKeys(items) {
       // the raw answer, item numbers and all: photo-keys.ts validates it against the same numbered list
-      return ask("photo.keys", LOOKALIKE_KEYS_PROMPT, [{ type: "text", text: JSON.stringify(items.slice(0, 60).map((item, index) => ({ n: `i${index + 1}`, en: item.en, ar: item.ar }))) }], LOOKALIKE_KEYS_LIMITS);
+      return ask("photo.keys", LOOKALIKE_KEYS_PROMPT, [{ type: "text", text: JSON.stringify(items.slice(0, 60).map((item, index) => ({ n: `i${index + 1}`, en: item.en, ar: item.ar, ...(item.description ? { d: item.description } : {}) }))) }], LOOKALIKE_KEYS_LIMITS);
     },
     async describePhoto(image) {
       const json = await ask("photo.describe", PHOTO_DESCRIBE_PROMPT, [{ type: "image_url", image_url: { url: `data:${image.mimeType.toLowerCase().replace("jpg", "jpeg")};base64,${base64(image.bytes)}` } }], PHOTO_DESCRIBE_LIMITS) as { description?: unknown } | null;

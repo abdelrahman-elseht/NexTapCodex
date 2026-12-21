@@ -53,8 +53,9 @@ export const PHOTOS_PER_BATCH = 20;
 const CONCURRENCY = 5;
 
 /** What a photo is matched against: one flat list of things (a section's items, the services cards or the branches), grouped into a tree of small questions; the whole catalog asks the section first. */
-interface Plan { subject: string; things: GroupItem[]; titles: Map<string, string>; sections?: { question: ClosedQuestion; things: (sectionId: string) => GroupItem[] } }
-const itemOf = (item: SearchItem): GroupItem => ({ id: item.id, label: label(item.title), en: item.title.en, ar: item.title.ar });
+interface Plan { subject: string; things: GroupItem[]; titles: Map<string, string>; /** The second opinion's option text: the name and, when the menu has one, its description. */ choices?: Map<string, string>; sections?: { question: ClosedQuestion; things: (sectionId: string) => GroupItem[] } }
+const describedAs = (item: SearchItem) => (item.description?.en ?? item.description?.ar ?? "").replace(/\s+/g, " ").trim().slice(0, 160) || undefined;
+const itemOf = (item: SearchItem): GroupItem => ({ id: item.id, label: label(item.title), en: item.title.en, ar: item.title.ar, ...(describedAs(item) ? { description: describedAs(item) } : {}) });
 
 function planFor(target: LoadedTarget): Plan | null {
   if (target.kind === "gallery") return null;
@@ -62,11 +63,12 @@ function planFor(target: LoadedTarget): Plan | null {
     const { menu } = target;
     if (!menu.items.length) return null;
     const titles = new Map(menu.items.map((item) => [item.id, label(item.title)]));
-    if (target.categoryId) return { subject: "menu item", things: menu.items.map(itemOf), titles };
+    const choices = new Map(menu.items.map((item) => [item.id, describedAs(item) ? `${label(item.title)}: ${describedAs(item)}`.slice(0, 120) : label(item.title)]));
+    if (target.categoryId) return { subject: "menu item", things: menu.items.map(itemOf), titles, choices };
     const sections = menu.sections.filter((section) => itemsOfSection(menu, section.id).length > 0).slice(0, SECTIONS_PER_QUESTION);
     // A small catalog (or one section) is one tree; the section question only narrows a catalog that needs it.
-    if (sections.length < 2 || menu.items.length <= MAX_OPTIONS) return { subject: "menu item", things: menu.items.map(itemOf), titles };
-    return { subject: "menu item", things: [], titles, sections: { question: sectionQuestion(sections, "photo"), things: (id) => itemsOfSection(menu, id).map(itemOf) } };
+    if (sections.length < 2 || menu.items.length <= MAX_OPTIONS) return { subject: "menu item", things: menu.items.map(itemOf), titles, choices };
+    return { subject: "menu item", things: [], titles, choices, sections: { question: sectionQuestion(sections, "photo"), things: (id) => itemsOfSection(menu, id).map(itemOf) } };
   }
   if (!target.cards.length) return null;
   const things = target.cards.map((card): GroupItem => ({ id: card.id, en: card.title, label: card.description ? `${card.title}: ${card.description}` : card.title }));
@@ -163,7 +165,7 @@ export interface SecondOpinionStats { asked: number; agreed: number; disagreed: 
 
 /** The second opinion: each photo that is still only `suggested` (not an extra photo of a taken item) is put to GLM as the same closed choice d1 answered; `auto` only when GLM picks d1's item with confidence.
  * The photos of one item are asked one after the other (strongest first) and the asking stops at the first that agrees, so an item takes at most one `auto` and the rest are extra photos. */
-async function secondOpinion(pending: Pending[], confident: ReadonlySet<string>, titles: ReadonlyMap<string, string>, choose: ((image: OnboardingImage, options: Array<{ id: string; label: string }>) => Promise<{ id: string | null; confidence: number } | null>) | undefined): Promise<SecondOpinionStats> {
+async function secondOpinion(pending: Pending[], confident: ReadonlySet<string>, titles: ReadonlyMap<string, string>, choices: ReadonlyMap<string, string>, choose: ((image: OnboardingImage, options: Array<{ id: string; label: string }>) => Promise<{ id: string | null; confidence: number } | null>) | undefined): Promise<SecondOpinionStats> {
   const stats: SecondOpinionStats = { asked: 0, agreed: 0, disagreed: 0 };
   const byItem = new Map<string, Pending[]>();
   for (const entry of pending) {
@@ -181,7 +183,7 @@ async function secondOpinion(pending: Pending[], confident: ReadonlySet<string>,
       const outcome = entry.outcome.kind === "suggest" ? entry.outcome : undefined;
       const ids = [...new Set([itemId, ...(entry.narrowed ?? []), ...(entry.asked ?? []), ...entry.claim.candidates, ...(outcome?.rivals ?? []), ...(outcome?.ids ?? [])])].filter((id) => titles.has(id)).slice(0, SECOND_MAX_OPTIONS);
       stats.asked++;
-      const answer = await Promise.resolve().then(() => choose!(entry.image, ids.map((id) => ({ id, label: titles.get(id)! })))).catch(() => null);
+      const answer = await Promise.resolve().then(() => choose!(entry.image, ids.map((id) => ({ id, label: choices.get(id) ?? titles.get(id)! })))).catch(() => null);
       const bar = entry.asked ? SECOND_MIN_ELIMINATED : entry.keyPick === itemId || outcome?.leaf?.id === itemId ? SECOND_MIN_LEAF : SECOND_MIN_CONFIDENCE;
       if (answer?.id === itemId && answer.confidence >= bar) { stats.agreed++; entry.claim = { match: "auto", itemId, candidates: [itemId, ...ids.filter((id) => id !== itemId)].slice(0, 3), confidence: strength(entry) }; return; }
       stats.disagreed++;
@@ -281,7 +283,7 @@ export async function matchProductPhotos(models: PhotoModels, input: { images: r
     const keys = await lookalikeRound(pending, assigned, setsOf, keyAsk, CONCURRENCY);
     if (keys.picked) assigned = assignBatch(pending.map((entry) => entry.claim), taken, input.loaded.kind === "catalog");
     const choose = models.vision?.choosePhotoItem && ((image: OnboardingImage, options: Array<{ id: string; label: string }>) => models.vision!.choosePhotoItem!({ bytes: image.bytes, mimeType: image.mimeType }, options, { batch: false }));
-    const second = await secondOpinion(pending, new Set([...taken, ...assigned.flatMap((claim) => claim.match === "auto" && claim.itemId ? [claim.itemId] : [])]), titles, choose);
+    const second = await secondOpinion(pending, new Set([...taken, ...assigned.flatMap((claim) => claim.match === "auto" && claim.itemId ? [claim.itemId] : [])]), titles, plan.choices ?? titles, choose);
     if (second.agreed) assigned = assignBatch(pending.map((entry) => entry.claim), taken, input.loaded.kind === "catalog");
   }
   // The more-photo check: a decided photo kept as an item's more photo is checked against the item's own photo of this batch by the vision model; only a sure "same" keeps it
