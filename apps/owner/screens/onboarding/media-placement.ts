@@ -25,12 +25,22 @@ function withServicePhoto(model: ProfileModel, serviceId: string, image: Gallery
 }
 
 /** Puts the uploads on their items with one save (more-photos.ts: an item that has a photo takes the new one as a more photo) and returns those that found no room. */
-async function attachToCatalog(ctx: EditorContext, uploads: readonly PhotoAttach[], replaceLast = false): Promise<PhotoAttach[]> {
+async function attachToCatalog(ctx: EditorContext, uploads: readonly PhotoAttach[], replaceLast = false, categoryId?: string): Promise<PhotoAttach[]> {
   if (!uploads.length) return [];
   const catalog = await loadCatalog(ctx);
   const placed = attachWithMore(catalog.products, uploads, replaceLast);
-  if (placed.overflow.length < uploads.length) await saveCatalog(ctx, catalog, { categories: catalog.categories, products: placed.products });
+  // A section with no photo of its own takes the first photo that became one of its items' own photo, in the same save (owner request 2026-12-21);
+  // the owner can change it on the section's row. The guest menu chip shows it.
+  const cover = categoryId ? uploads.find((upload) => placed.products.some((product) => product.id === upload.productId && product.imageAssetId === upload.assetId)) : undefined;
+  const categories = catalog.categories.map((category) => category.id === categoryId && !category.imageAssetId && cover ? { ...category, imageAssetId: cover.assetId } : category);
+  if (placed.overflow.length < uploads.length) await saveCatalog(ctx, catalog, { categories, products: placed.products });
   return placed.overflow;
+}
+
+/** Sets a section's own photo (null: none, the menu then shows one of its items' photos); the owner's choice on the section's row. */
+export async function saveSectionPhoto(ctx: EditorContext, categoryId: string, assetId: string | null): Promise<void> {
+  const catalog = await loadCatalog(ctx);
+  await saveCatalog(ctx, catalog, { categories: catalog.categories.map((category) => category.id === categoryId ? { ...category, imageAssetId: assetId } : category), products: catalog.products });
 }
 
 /** Uploads one file to the item or service it was matched with and returns the changed model (catalog items save themselves). */
@@ -104,10 +114,10 @@ export async function placeMatched(ctx: EditorContext, target: "catalog" | "serv
   // a photo for an item whose photos are full (its own and two more) is offered to the owner instead
   const fullOf = (upload: (typeof uploads)[number]): PhotoOutcome => ({ file: upload.file, state: "pick", candidates: choicesOf({ itemId: upload.productId, candidates: upload.alternatives }, options.titles), extraFor: upload.productId });
   const settle = (list: typeof uploads, overflow: readonly PhotoAttach[]) => list.map((upload) => overflow.some((entry) => entry.assetId === upload.assetId) ? fullOf(upload) : placedOf(upload));
-  try { outcomes.push(...settle(uploads, await attachToCatalog(ctx, uploads))); }
+  try { outcomes.push(...settle(uploads, await attachToCatalog(ctx, uploads, false, options.categoryId))); }
   catch {
     // the one save failed (a changed catalog, a flaky moment): each photo is attached on its own, so only a photo that still fails is `failed`
-    for (const upload of uploads) outcomes.push(...await attachToCatalog(ctx, [upload]).then((overflow) => settle([upload], overflow), (): PhotoOutcome[] => [{ file: upload.file, state: "failed" }]));
+    for (const upload of uploads) outcomes.push(...await attachToCatalog(ctx, [upload], false, options.categoryId).then((overflow) => settle([upload], overflow), (): PhotoOutcome[] => [{ file: upload.file, state: "failed" }]));
   }
   const count = (state: PhotoOutcome["state"]) => outcomes.filter((outcome) => outcome.state === state).length;
   return { placed: count("placed"), unusable: count("unusable"), failed: count("failed"), pending: outcomes.flatMap((outcome) => outcome.state === "pick" ? [{ file: outcome.file, candidates: outcome.candidates, ...(outcome.group ? { group: outcome.group } : {}), ...(outcome.extraFor ? { extraFor: outcome.extraFor } : {}) }] : []), outcomes, model: next };

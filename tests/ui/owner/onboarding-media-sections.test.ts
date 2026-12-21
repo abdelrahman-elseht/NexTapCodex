@@ -2,7 +2,7 @@
 // section (target.categoryId), in batches of 20, uploading a batch's automatic matches together and attaching them with one catalog save per call, leaving suggestions for the owner's pick.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const calls = vi.hoisted(() => ({ match: [] as Array<{ count: number; target: unknown; names: string[] }>, saves: [] as Array<Array<{ id: string; imageAssetId?: string | null }>>, uploads: 0, uploadRequests: 0, badFails: true }));
+const calls = vi.hoisted(() => ({ match: [] as Array<{ count: number; target: unknown; names: string[] }>, saves: [] as Array<Array<{ id: string; imageAssetId?: string | null }>>, categorySaves: [] as Array<Array<{ id: string; imageAssetId?: string | null }>>, uploads: 0, uploadRequests: 0, badFails: true }));
 // "auto-7.jpg" is matched to item p7 (one photo per item, as the Worker sends a batch); any other automatic match to p1
 const itemOf = vi.hoisted(() => (name: string) => { const number = /^auto-(\d+)\./.exec(name)?.[1]; return number ? `p${number}` : "p1"; });
 vi.mock("@/apps/owner/screens/onboarding/api", () => ({
@@ -26,12 +26,16 @@ vi.mock("@/apps/owner/screens/onboarding/upload-photo", () => {
   };
 });
 vi.mock("@/apps/owner/screens/live-editor/editors/catalog-api", () => ({
-  loadCatalog: async () => ({ categories: [], products: Array.from({ length: 30 }, (_, index) => ({ id: `p${index}`, imageAssetId: null })) }),
-  saveCatalog: async (_ctx: unknown, _catalog: unknown, next: { products: Array<{ id: string; imageAssetId?: string | null }> }) => { calls.saves.push(next.products); },
+  loadCatalog: async () => ({ categories: [{ id: "c1", title: { en: "Coffee" }, imageAssetId: null }, { id: "c2", title: { en: "Cakes" }, imageAssetId: "own-cover" }], products: Array.from({ length: 30 }, (_, index) => ({ id: `p${index}`, imageAssetId: null })) }),
+  saveCatalog: async (_ctx: unknown, _catalog: unknown, next: { categories: Array<{ id: string; imageAssetId?: string | null }>; products: Array<{ id: string; imageAssetId?: string | null }> }) => { calls.saves.push(next.products); calls.categorySaves.push(next.categories); },
 }));
 
-const { groupByDish, movePlaced, placeMatched } = await import("@/apps/owner/screens/onboarding/media-placement");
-const { mediaProgress } = await import("@/apps/owner/screens/onboarding/steps/media");
+const { groupByDish, movePlaced, placeMatched, saveSectionPhoto } = await import("@/apps/owner/screens/onboarding/media-placement");
+const { MediaStep, mediaProgress } = await import("@/apps/owner/screens/onboarding/steps/media");
+const { copyFor } = await import("@/apps/owner/screens/onboarding/copy");
+const { renderToStaticMarkup } = await import("react-dom/server");
+const { MemoryRouter } = await import("react-router-dom");
+const { createElement } = await import("react");
 const { normalizeProfileModel } = await import("@/apps/owner/screens/live-editor/profile-normalize");
 
 const ctx = { businessId: "b", pageId: "p", locale: "ar" as const };
@@ -39,7 +43,7 @@ const file = (name: string) => new File(["x"], name, { type: "image/jpeg" });
 const model = normalizeProfileModel({ businessName: "Cafe", language: "ar" }, "rtl");
 
 describe("media step per section", () => {
-  beforeEach(() => { calls.match.length = 0; calls.saves.length = 0; calls.uploads = 0; calls.uploadRequests = 0; calls.badFails = true; });
+  beforeEach(() => { calls.match.length = 0; calls.saves.length = 0; calls.categorySaves.length = 0; calls.uploads = 0; calls.uploadRequests = 0; calls.badFails = true; });
 
   it("shows one row per menu section with its own count, then the items with no section, services and the gallery", () => {
     const rows = mediaProgress(model, {
@@ -112,6 +116,32 @@ describe("media step per section", () => {
   it("a photo the AI cannot use is unusable and does not touch the others", async () => {
     const result = await placeMatched(ctx, "catalog", [file("auto.jpg"), file("blurry.jpg")], model, { categoryId: "c1" });
     expect(result.outcomes.map((outcome) => [outcome.file.name, outcome.state]).sort()).toEqual([["auto.jpg", "placed"], ["blurry.jpg", "unusable"]]);
+  });
+
+  it("a section with no photo of its own takes its first placed item photo in the same save; one with its own photo keeps it (owner request 2026-12-21)", async () => {
+    await placeMatched(ctx, "catalog", [file("auto-3.jpg"), file("auto-4.jpg")], model, { categoryId: "c1" });
+    expect(calls.saves).toHaveLength(1);
+    expect(calls.categorySaves[0]!.map((category) => [category.id, category.imageAssetId])).toEqual([["c1", "asset-1"], ["c2", "own-cover"]]);
+    calls.categorySaves.length = 0;
+    await placeMatched(ctx, "catalog", [file("auto-5.jpg")], model, { categoryId: "c2" });
+    expect(calls.categorySaves[0]!.find((category) => category.id === "c2")?.imageAssetId).toBe("own-cover");
+  });
+
+  it("each menu section's row offers its own photo, says what happens without one, and mounts the photo field only when opened", () => {
+    const t = copyFor("en");
+    const catalog = { categories: [{ id: "c1", title: { en: "Coffee" }, imageAssetId: null }, { id: "c2", title: { en: "Cakes" }, imageAssetId: "cover" }], products: [{ id: "a", categoryIds: ["c1"] }, { id: "b", categoryIds: ["c2"] }] };
+    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(MediaStep, { t, ctx, aiAvailable: true, model, catalog, onModel: () => {}, onProductsChanged: () => {} })));
+    expect(html).toContain(t.media.sectionCoverAdd);
+    expect(html).toContain(t.media.sectionCoverSet);
+    expect(html).toContain("we use one of its item photos");
+    expect(html).not.toContain("Choose from your photos");
+  });
+
+  it("the owner sets or clears a section's own photo on its row", async () => {
+    await saveSectionPhoto(ctx, "c2", null);
+    expect(calls.categorySaves[0]!.map((category) => [category.id, category.imageAssetId])).toEqual([["c1", null], ["c2", null]]);
+    await saveSectionPhoto(ctx, "c1", "chosen");
+    expect(calls.categorySaves[1]!.find((category) => category.id === "c1")?.imageAssetId).toBe("chosen");
   });
 
   it("a placed photo records where it went (item, stored asset) so the owner can change it, and 'change' moves the photo and empties the old item", async () => {

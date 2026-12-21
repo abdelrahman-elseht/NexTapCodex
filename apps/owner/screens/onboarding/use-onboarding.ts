@@ -24,7 +24,7 @@ import { emptyStatuses, GROUPS, openingStep, STEPS, withoutSkipped, withSkipped,
 
 /** What the wizard needs of the saved catalog: its sections and each item's name, section and photo. */
 export type CatalogLite = {
-  categories?: Array<{ id: string; title: { ar?: string; en?: string } }>;
+  categories?: Array<{ id: string; title: { ar?: string; en?: string }; imageAssetId?: string | null; imageContentType?: "image/avif" | "image/webp" | null }>;
   products: Array<{ id?: string; title?: { ar?: string; en?: string }; categoryIds?: string[]; imageAssetId?: string | null }>;
 };
 

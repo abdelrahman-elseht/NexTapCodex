@@ -136,6 +136,9 @@ const ar = {
   media: {
     title: "صور صفحتك",
     sectionPhotos: (name: string) => `صور الـ${name}`,
+    sectionCoverAdd: "ضيف صورة للقسم",
+    sectionCoverSet: "غيّر صورة القسم",
+    sectionCoverHint: "لو مختارتش صورة، هنختار واحدة من صور الأصناف اللي فيه.",
     rows: { services: "صور الخدمات", gallery: "صور المعرض", items: "صور الأصناف" },
     of: (done: number, total: number) => `${done} من ${total}`,
     count: (n: number) => `${n} صور`,
@@ -371,6 +374,9 @@ const en: Copy = {
   media: {
     title: "Your page photos",
     sectionPhotos: (name: string) => `${name} photos`,
+    sectionCoverAdd: "Add a section photo",
+    sectionCoverSet: "Change the section photo",
+    sectionCoverHint: "If you don't pick one, we use one of its item photos.",
     rows: { services: "Service photos", gallery: "Gallery photos", items: "Item photos" },
     of: (done: number, total: number) => `${done} of ${total}`,
     count: (n: number) => `${n} photos`,

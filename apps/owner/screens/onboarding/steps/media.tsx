@@ -12,7 +12,8 @@ import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-mode
 import type { CatalogLite } from "../use-onboarding";
 import { pathFor } from "@/apps/owner/ui";
 import { hasImage } from "../upload-photo";
-import { addGallery, attachMatched, groupByDish, movePlaced, placeMatched, type Candidate, type PlacedPhoto as PlacedInfo } from "../media-placement";
+import { addGallery, attachMatched, groupByDish, movePlaced, placeMatched, saveSectionPhoto, type Candidate, type PlacedPhoto as PlacedInfo } from "../media-placement";
+import { CategoryPhotoField } from "@/apps/owner/screens/live-editor/editors/category-photo-field";
 import { ExtraPhoto, PhotoThumb, PlacedPhoto, SuggestedPhoto } from "../photo-review";
 import type { OnboardingCopy } from "../copy";
 import type { Locale } from "../types";
@@ -58,6 +59,13 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [problems, setProblems] = useState<Problem[]>([]);
   const [placed, setPlaced] = useState<Placed[]>([]);
+  // the section whose own photo field is open (the field and its photo library mount only then)
+  const [sectionPhoto, setSectionPhoto] = useState<string | null>(null);
+  async function setCover(categoryId: string, assetId: string | null) {
+    setWorking(`cover:${categoryId}`);
+    try { await saveSectionPhoto(ctx, categoryId, assetId); onProductsChanged(); }
+    catch { setNotes((current) => ({ ...current, [`items:${categoryId}`]: t.media.changeFailed })); } finally { setWorking(null); }
+  }
   const [changing, setChanging] = useState<number | null>(null);
   const titles = useMemo(() => new Map((catalog?.products ?? []).flatMap((product) => product.id ? [[product.id, product.title?.[ctx.locale] || product.title?.en || product.title?.ar || ""] as const] : [])), [catalog, ctx.locale]);
 
@@ -144,6 +152,21 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
               : <Button type="button" variant="outline" size="touch" disabled={working !== null} onClick={() => { target.current = row; input.current?.click(); }}>
                 {working === row.key ? <><Loader2 aria-hidden="true" className="animate-spin" />{progress ? t.media.progress(progress.done, progress.total) : t.media.working}</> : t.media.add}
               </Button>}
+            {row.categoryId && (() => {
+              const category = catalog?.categories?.find((entry) => entry.id === row.categoryId);
+              if (!category) return null;
+              const open = sectionPhoto === row.categoryId;
+              return (
+                <div className="grid gap-2">
+                  <Button type="button" variant="ghost" size="touch" className="justify-self-start" aria-expanded={open} disabled={working !== null && !open} onClick={() => setSectionPhoto(open ? null : row.categoryId!)}>
+                    {category.imageAssetId ? t.media.sectionCoverSet : t.media.sectionCoverAdd}
+                  </Button>
+                  {!category.imageAssetId && !open && <p className="text-sm text-muted-foreground">{t.media.sectionCoverHint}</p>}
+                  {open && <CategoryPhotoField ctx={ctx} category={{ id: category.id, title: { ar: category.title.ar ?? "", en: category.title.en ?? "" }, imageAssetId: category.imageAssetId ?? null, imageContentType: category.imageContentType ?? null }}
+                    onChange={(next) => void setCover(category.id, next.imageAssetId ?? null)} />}
+                </div>
+              );
+            })()}
             {notes[row.key] && <p role="status" className="text-sm text-muted-foreground">{notes[row.key]}</p>}
           </section>
         );
