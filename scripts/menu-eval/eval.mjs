@@ -13,8 +13,8 @@ import { prepare } from "./prepare.mjs";
 
 const photosDir = process.env.PHOTOS, outFile = process.env.OUT;
 const usage = [];
-const meter = { record: (entry) => usage.push({ purpose: entry.purpose ?? "unlabeled", provider: entry.provider ?? null, model: entry.model, prompt: entry.promptTokens, completion: entry.completionTokens, cost: entry.costUsd ?? 0, ms: entry.ms, error: entry.error ?? null }) };
-const env = { OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY ?? "proxy-injected", AI_MODELS_ENABLED: "true" };
+const meter = { record: (entry) => usage.push({ purpose: entry.purpose ?? "unlabeled", provider: entry.provider ?? null, model: entry.model, prompt: entry.promptTokens, completion: entry.completionTokens, cost: entry.costUsd ?? 0, ms: entry.ms, error: entry.error ?? null, reasoning: entry.reasoningTokens ?? 0, truncated: Boolean(entry.truncated) }) };
+const env = { OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY ?? "proxy-injected", AI_MODELS_ENABLED: "true", MODEL_EFFORT: process.env.MODEL_EFFORT, MODEL_TEMP: process.env.MODEL_TEMP };
 // The shop brief the writer and reader get (BRIEF=off: none, the old behaviour; BRIEF=full: also the menu's section names and services, as on a re-import). Default: what a first read has,
 // the confirmed name, type and the brand step's tone and style, with no sections yet.
 const griffin = { nameEn: "Griffin", nameAr: "جريفين", placeType: "restaurant", tone: "friendly", languageStyle: "both" };
@@ -86,6 +86,7 @@ score.addOnGroups = result.addOns.length; score.addOnChoices = result.addOns.red
 // ---- cost
 const byPurpose = {};
 for (const entry of usage) { const slot = byPurpose[entry.purpose] ??= { calls: 0, prompt: 0, completion: 0, cost: 0, errors: 0 }; slot.calls += 1; slot.prompt += entry.prompt; slot.completion += entry.completion; slot.cost += entry.cost; if (entry.error) slot.errors += 1; }
+const reasoningTokens = usage.reduce((sum, entry) => sum + entry.reasoning, 0), truncatedCalls = usage.filter((entry) => entry.truncated).length, timeouts = usage.filter((entry) => /timeout|abort/i.test(entry.error ?? "")).length;
 const total = Object.values(byPurpose).reduce((sum, slot) => ({ calls: sum.calls + slot.calls, prompt: sum.prompt + slot.prompt, completion: sum.completion + slot.completion, cost: sum.cost + slot.cost }), { calls: 0, prompt: 0, completion: 0, cost: 0 });
 const pct = (a, b) => b ? `${(100 * a / b).toFixed(1)}%` : "-";
 console.log(`wrong prices marked for the owner ${score.priceWrongMarked}/${wrongPrice.length}; section right ${score.sectionRight}/${score.found}, section marked on right rows ${score.sectionMarkedRight}, on wrong rows ${score.sectionMarkedWrong}; rows marked unsure ${rows.filter((row) => row.unsure.length).length}`);
@@ -94,6 +95,7 @@ for (const [purpose, slot] of Object.entries(byPurpose).sort()) console.log(`${p
 console.log(`${"TOTAL".padEnd(18)} calls ${String(total.calls).padStart(3)}  in ${String(total.prompt).padStart(7)}  out ${String(total.completion).padStart(6)}  $${total.cost.toFixed(4)}  ${seconds.toFixed(0)}s`);
 const byProvider = {};
 for (const entry of usage) if (entry.provider) byProvider[entry.provider] = (byProvider[entry.provider] ?? 0) + 1;
+console.log(`reasoning tokens ${reasoningTokens}, truncated calls ${truncatedCalls}, timeouts ${timeouts}, errors ${usage.filter((entry) => entry.error).length}, unsure rows ${rows.filter((row) => row.unsure.length).length}`);
 console.log("providers:", JSON.stringify(byProvider));
 console.log("images:", result.images.map((image) => `${image.imageId.slice(5, 7)}${image.imageId.includes("#") ? image.imageId.slice(8) : ""}:${image.status}:${image.rows}`).join(" "));
-writeFileSync(outFile, JSON.stringify({ score, byPurpose, total, seconds, missing, wrongPrice, repeats, extras, images: result.images, dropped: result.dropped, written: result.written, usage }, null, 1));
+writeFileSync(outFile, JSON.stringify({ score, reasoningTokens, truncatedCalls, timeouts, unsureRows: rows.filter((row) => row.unsure.length).length, byPurpose, total, seconds, missing, wrongPrice, repeats, extras, images: result.images, dropped: result.dropped, written: result.written, usage }, null, 1));

@@ -8,5 +8,5 @@ OUT=$(realpath -m "$2")
 BUNDLE="$HERE/run/eval.bundle.$(basename "$2" .json).mjs"
 mkdir -p "$HERE/run" "$(dirname "$OUT")"
 cd "$ROOT"
-npx esbuild "$HERE/eval.mjs" --bundle --platform=node --format=esm --external:sharp --alias:SRC="$SRC" --outfile="$BUNDLE" --log-level=error
-PHOTOS=$(realpath "$1") OUT="$OUT" NODE_USE_ENV_PROXY=1 OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-proxy-injected}" AI_MODELS_ENABLED=true node "$BUNDLE"
+npx esbuild "$HERE/${ENTRY:-eval.mjs}" --bundle --platform=node --format=esm --external:sharp --alias:SRC="$SRC" --outfile="$BUNDLE" --log-level=error
+PHOTOS=$(realpath -m "$1") OUT="$OUT" NODE_USE_ENV_PROXY=1 OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-proxy-injected}" AI_MODELS_ENABLED=true node "$BUNDLE"

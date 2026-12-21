@@ -17,7 +17,8 @@ const TIMEOUT_MS = 20_000;
 const LONG_ANSWER_TIMEOUT_MS = 40_000;
 
 type Part = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } } | { type: "input_audio"; input_audio: { data: string; format: string } };
-export type OpenRouterEnv = Pick<Env, "OPENROUTER_API_KEY" | "OPENROUTER_API" | "AI_MODELS_ENABLED" | "OPENROUTER_DECISION_MODEL" | "OPENROUTER_TEXT_MODEL">;
+/** MODEL_EFFORT ("low" | "medium") and MODEL_TEMP (a number) are eval-only overrides read by chat(); production never sets them, so GLM stays at effort "low" and temperature 0. */
+export type OpenRouterEnv = Pick<Env, "OPENROUTER_API_KEY" | "OPENROUTER_API" | "AI_MODELS_ENABLED" | "OPENROUTER_DECISION_MODEL" | "OPENROUTER_TEXT_MODEL"> & { MODEL_EFFORT?: string; MODEL_TEMP?: string };
 
 /**
  * What each call used and cost, as OpenRouter reports it (usage accounting); for the staff AI check and cost checks. A d1
@@ -30,6 +31,8 @@ export interface UsageEntry {
   purpose?: string;
   /** The provider that served the call, as OpenRouter names it in the response ("Fireworks", "Wafer"); absent on a failed call. */
   provider?: string;
+  /** Tokens GLM spent on reasoning (they count inside completionTokens and max_tokens), and whether the answer was cut off at max_tokens (finish_reason "length"). */
+  reasoningTokens?: number; truncated?: true;
   image?: { width: number; height: number; patches: number; expectedImageTokens: number }; imageIgnored?: boolean;
   answers?: Record<string, { choice: string | null; top: Array<{ option: string; p: number }> } | { refused: true }>;
 }
@@ -73,16 +76,21 @@ async function post(env: OpenRouterEnv, url: string, model: string, kind: "decis
     const message = (body?.error as { message?: unknown } | undefined)?.message;
     return fail(`http ${response.status}${typeof message === "string" ? `: ${message}` : ""}`);
   }
-  const usage = (body.usage ?? {}) as { prompt_tokens?: number; completion_tokens?: number; input_tokens?: number; output_tokens?: number; cost?: number };
+  const usage = (body.usage ?? {}) as { prompt_tokens?: number; completion_tokens?: number; input_tokens?: number; output_tokens?: number; cost?: number; completion_tokens_details?: { reasoning_tokens?: number } };
+  const finish = (body.choices as Array<{ finish_reason?: unknown }> | undefined)?.[0]?.finish_reason;
   const entry: UsageEntry = { model, promptTokens: usage.prompt_tokens ?? usage.input_tokens ?? 0, completionTokens: usage.completion_tokens ?? usage.output_tokens ?? 0,
     costUsd: typeof usage.cost === "number" ? usage.cost : null, ms: Date.now() - started, ...(purpose ? { purpose } : {}),
-    ...(typeof body.provider === "string" ? { provider: body.provider.slice(0, 40) } : {}) };
+    ...(typeof body.provider === "string" ? { provider: body.provider.slice(0, 40) } : {}),
+    ...(typeof usage.completion_tokens_details?.reasoning_tokens === "number" ? { reasoningTokens: usage.completion_tokens_details.reasoning_tokens } : {}),
+    ...(finish === "length" ? { truncated: true as const } : {}) };
   meter?.record(entry);
   return { body, entry };
 }
 
 async function chat(env: OpenRouterEnv, model: string, system: string, parts: Part[], meter?: UsageMeter, limits?: { maxTokens: number; reasoningEffort: "low"; longAnswer?: boolean }, purpose?: string): Promise<unknown> {
-  const { body } = await post(env, CHAT_ENDPOINT, model, "text", { temperature: 0, response_format: { type: "json_object" }, usage: { include: true }, ...(limits ? { max_tokens: limits.maxTokens, reasoning: { effort: limits.reasoningEffort } } : {}),
+  // Eval-only overrides (MODEL_EFFORT, MODEL_TEMP): medium effort gets 2.5x the room because reasoning counts inside max_tokens.
+  const medium = env.MODEL_EFFORT === "medium", temperature = env.MODEL_TEMP !== undefined && env.MODEL_TEMP !== "" && Number.isFinite(Number(env.MODEL_TEMP)) ? Number(env.MODEL_TEMP) : 0;
+  const { body } = await post(env, CHAT_ENDPOINT, model, "text", { temperature, response_format: { type: "json_object" }, usage: { include: true }, ...(limits ? { max_tokens: medium ? Math.round(limits.maxTokens * 2.5) : limits.maxTokens, reasoning: { effort: medium ? "medium" : limits.reasoningEffort } } : {}),
     messages: [{ role: "system", content: system }, { role: "user", content: parts }] }, meter, purpose, limits?.longAnswer ? LONG_ANSWER_TIMEOUT_MS : TIMEOUT_MS);
   const content = (body.choices as Array<{ message?: { content?: unknown } }> | undefined)?.[0]?.message?.content;
   if (typeof content !== "string") return null;
