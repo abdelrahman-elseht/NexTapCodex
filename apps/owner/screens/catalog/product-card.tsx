@@ -11,6 +11,7 @@ import { parseCatalogPriceMinor, type CatalogCategory, type CatalogProduct, type
 import { ProductAdvanced } from "./product-advanced";
 import { SoldOutSwitch, isSoldOutNow } from "../live-editor/editors/sold-out-switch";
 import { decimalText } from "@/apps/owner/number-text";
+import { PhotoPicker } from "../live-editor/editors/photo-picker";
 
 type Props = {
   businessId: string; pageId: string; product: CatalogProduct; index: number; count: number; categories: CatalogCategory[];
@@ -42,16 +43,23 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
     else values[field.fieldKey] = value;
     set({ customFields: values });
   }
-  return <details role="group" aria-label={product.productCode} className="rounded-md border" data-testid={`product-${product.productCode}`}>
+  // A product whose title blocks the save opens by itself, so the red field is in view (browser test 2026-12-21: Save categories did nothing visible on an Arabic page).
+  return <details role="group" aria-label={product.productCode} className="rounded-md border" data-testid={`product-${product.productCode}`} open={titleError ? true : undefined}>
     <summary className="flex cursor-pointer flex-wrap items-center gap-2 p-3">
       <span className="w-full min-w-0 flex-1 break-words font-medium">{title}</span>
       <span className="text-xs text-muted-foreground">{product.productCode}</span>
       <Badge variant="secondary">{product.priceMinor == null ? text(locale, "No price", "بلا سعر") : (product.priceMinor / 100).toFixed(2)}</Badge>
+      {titleError && <Badge variant="destructive">{text(locale, "Needs a title", "محتاج عنوان")}</Badge>}
       {!product.categoryIds?.length && <Badge variant="destructive">{text(locale, "Not shown: no category", "لا يظهر: بلا فئة")}</Badge>}
       <Badge variant={product.visible ? "outline" : "secondary"}>{product.visible ? text(locale, "Available", "متاح") : text(locale, "Hidden", "مخفي")}</Badge>
       {isSoldOutNow(product.soldOutUntilUtc) && <Badge variant="destructive">{text(locale, "Sold out today", "نفد اليوم")}</Badge>}
     </summary>
     <div className="grid gap-3 border-t p-3 sm:grid-cols-2">
+      <div className="sm:col-span-2">
+        <PhotoPicker ctx={{ businessId, pageId, locale }} slot="catalog" label={text(locale, "Photo", "الصورة")} alt={title}
+          image={product.imageAssetId ? { src: "", alt: title, mediaAssetId: product.imageAssetId, ...(product.imageContentType ? { mediaContentType: product.imageContentType } : {}) } : null}
+          onChange={(next) => set({ imageAssetId: next.mediaAssetId ?? null, imageContentType: next.mediaContentType ?? null })} />
+      </div>
       <label className="grid gap-1 text-sm">{text(locale, "English title", "العنوان بالإنجليزية")}
         <Input value={product.title.en ?? ""} maxLength={200} aria-invalid={Boolean(errors[`${product.id}:title.en`])} aria-describedby={errors[`${product.id}:title.en`] ? `${product.id}-title-en-error` : undefined} onChange={(event) => set({ title: { ...product.title, en: event.target.value } })} />
         {errors[`${product.id}:title.en`] && <span id={`${product.id}-title-en-error`} className="text-destructive">{errors[`${product.id}:title.en`]}</span>}
