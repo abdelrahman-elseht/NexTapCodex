@@ -258,10 +258,15 @@ export const PHOTO_CHOICE_PROMPT = 'Reply {"choice":number,"confidence":number}.
   + '"choice" is the number of the one item the photo shows exactly (same dish, same topping, filling, flavour and colour), or 0 when it is a different dish, when it is only similar to a listed item, or when you cannot tell which one. '
   + '"confidence" is how sure you are, from 0 to 1, that the photo shows exactly that listed item and no other. Judge only what is visible (shape, colour, topping, filling, cup, plate); the list order means nothing.';
 export const PHOTO_CHOICE_LIMITS = { maxTokens: 3750, reasoningEffort: "medium" } as const;
-/** The more-photo check (owner request 2026-12-21: every photo of one item goes on it, and none may go on the wrong one): two photos, the first already on a menu item. */
+/** The more-photo check (owner request 2026-12-21: every photo of one item goes on it, and none may go on the wrong one): two photos, the first already on a menu item.
+ *  It asks about the menu item, not the photo (eval59 runs 8 and 9: two French toasts with red berries were called different at 0.85 to 0.90, only 1 of 4 clear pairs
+ *  passed): what a guest orders by name counts, how the café served or shot it that day does not. */
 export const SAME_DISH_PROMPT = 'Reply {"same":"yes"|"no"|"unsure","confidence":number}. Both photos are from one café. The first photo is already on a menu item. '
-  + '"same" is "yes" only when the second photo shows exactly the same menu item (same dish or drink, same topping, filling, flavour and colour; another angle, plate or light is fine), '
-  + '"no" when it is a different item or a different flavour, and "unsure" when you cannot tell. "confidence" is how sure you are, from 0 to 1. Judge only what is visible.';
+  + 'Would a guest ordering that menu item by name get what the second photo shows? Judge the menu item, not the photo. '
+  + 'What makes the item: the kind of dish or drink, and the topping, sauce, filling or flavour it is named for (for example Lotus or Nutella, chocolate or caramel, iced or hot). '
+  + 'What does not: the angle, distance, light, background, plate, cup, glass or mug, the portion, how it is arranged, latte art, and small garnish (a few berries, a mint leaf, sugar dust, a drizzle). '
+  + '"same" is "yes" when it is the same menu item, "no" when the kind of dish or drink or what it is named for clearly differs, and "unsure" when you cannot tell. '
+  + '"confidence" is how sure you are of that answer, from 0 to 1.';
 export const SAME_DISH_LIMITS = { maxTokens: 3750, reasoningEffort: "medium" } as const;
 /** The answer as `same` (true, false, or null for unsure) and its confidence; null for an answer outside the shape. */
 export function parseSameDish(json: unknown): { same: boolean | null; confidence: number } | null {
