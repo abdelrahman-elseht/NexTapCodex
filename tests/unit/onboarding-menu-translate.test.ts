@@ -1,7 +1,7 @@
 // Covers writing the other language of a one-language menu (onboarding/menu-translate.ts, run by menu.ts) with a fake writer model: calls of up to 50 names, answers dropped when the
 // catalog's validators or the plain-text rule refuse them, the source script never copied into the other field, written cells marked unsure, the owner's own sections and PDF rows
 // never sent, add-on sections following a renamed section, the page's tone passed on, and the writer down or not configured.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ModelUnavailableError, type ClosedAnswer, type DecisionModel } from "../../workers/phase1-foundation/src/bot/models";
 import { OTHER_LANGUAGE_LIMITS, otherLanguagePrompt, parseOtherLanguage } from "../../workers/phase1-foundation/src/bot/openrouter-parse";
 import { toImportRow } from "../../workers/phase1-foundation/src/onboarding/import-rows";
@@ -9,6 +9,8 @@ import { readMenu } from "../../workers/phase1-foundation/src/onboarding/menu";
 import type { ReadAddOn } from "../../workers/phase1-foundation/src/onboarding/menu-extras";
 import { NAMES_PER_WRITE_CALL, writeOtherLanguage } from "../../workers/phase1-foundation/src/onboarding/menu-translate";
 import { unconfiguredVisionModel, type MenuLanguageEntry, type MenuLanguageStyle, type RawMenuRow, type VisionTextModel, type WrittenMenuLanguage } from "../../workers/phase1-foundation/src/onboarding/models";
+// The writer itself is under test here: the common-name list (menu-dictionary.ts, its own test) is switched off so these names still go to the fake writer.
+vi.mock("../../workers/phase1-foundation/src/onboarding/menu-dictionary", () => ({ knownOtherLanguage: () => undefined }));
 
 const ARABIC = /^[\p{Script=Arabic}\s]+$/u;
 const noExtras = { readProfileFields: async () => ({}), suggestArabicName: async () => null, suggestAddOns: async () => [], suggestDescriptions: async () => [], writeBrandCopy: async () => ({ options: [] }) };
@@ -181,7 +183,7 @@ describe("the menu reader with a one-language menu", () => {
     expect(result.rows.map((row) => [row.values["name EN"], row.values["name AR"], row.values.section, `${row.unsure.join()}|${row.aiWritten?.join()}`])).toEqual([
       ["SPANISH LATTE", "سبانش لاتيه", "مشروبات باردة Cold Drinks", "|name AR"], ["ICED MOCHA", "موكا مثلج", "مشروبات باردة Cold Drinks", "|name AR"]]);
     expect(result.csv).toContain("SPANISH LATTE,سبانش لاتيه");
-    expect(result.written).toEqual({ asked: 3, names: 2, descriptions: 0, sections: 1, dropped: 0, calls: 1, unavailable: 0 });
+    expect(result.written).toEqual({ asked: 3, names: 2, descriptions: 0, sections: 1, dropped: 0, calls: 1, unavailable: 0, fromList: 0 });
     expect(styles).toEqual([{ tone: "friendly" }]);
     expect(result.reviewed).toBe(true);
   });

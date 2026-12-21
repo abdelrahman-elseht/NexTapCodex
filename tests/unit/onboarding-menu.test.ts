@@ -1,10 +1,12 @@
 // Covers the AI menu reader's failure handling (onboarding/menu.ts) with stand-in models: a photo too big for d1 is skipped
 // alone without marking the model down, and a failed review call leaves only its own rows unmarked; an unsure guard or kind still reads a
 // page that looks like a menu, marked (only a confident bad guard answer refuses a photo; other unsure photos stay unsure); item photos are matched to a menu section first, then to an item.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readMenu } from "../../workers/phase1-foundation/src/onboarding/menu";
 import { ImageTooLargeError, ModelUnavailableError, type ClosedAnswer, type DecisionInput, type DecisionModel } from "../../workers/phase1-foundation/src/bot/models";
 import type { VisionTextModel } from "../../workers/phase1-foundation/src/onboarding/models";
+// The writer itself is under test here: the common-name list (menu-dictionary.ts, its own test) is switched off so these names still go to the fake writer.
+vi.mock("../../workers/phase1-foundation/src/onboarding/menu-dictionary", () => ({ knownOtherLanguage: () => undefined }));
 
 const noExtras = { readProfileFields: async () => ({}), suggestArabicName: async () => null, suggestAddOns: async () => [], suggestDescriptions: async () => [], writeOtherLanguage: async () => [] };
 const answer = (questionId: string, ...ranked: Array<[string, number]>): ClosedAnswer => ({ questionId, ranked: ranked.map(([optionId, confidence]) => ({ optionId, confidence })) });

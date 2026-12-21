@@ -7,6 +7,7 @@
 // description validators (domain/catalog-validation.ts) and a plain-text rule, must be in the other script only (the source script is never copied into the other field) and
 // differ from the source; one that fails is dropped and the cell stays empty. A written cell is listed in the row's `aiWritten` ("translated by AI"), never in `unsure`: unsure is kept for real doubts about what was read. A section's written half is not marked at all
 // (it is one heading, not a read cell).
+// A whole name or heading on the common café names list (menu-dictionary.ts) takes the list's spelling and is not sent to the writer (cost plan 2026-12-21).
 // A section is one importer cell: the written part joins the printed one as "arabic english", the form a bilingual heading already has (section-names.ts). When the writer
 // is down or not configured the rows come back as read. Pure but for the writer call; nothing is saved. Excludes reading the menu (menu.ts) and the prompt (bot/openrouter-parse.ts).
 import { validateCatalogDescription, validateCatalogTitle } from "../domain/catalog-validation";
@@ -17,14 +18,15 @@ import { plainText, type PageLanguage } from "./menu-options";
 import type { ReadAddOn } from "./menu-extras";
 import type { MenuLanguageEntry, MenuLanguageStyle, VisionTextModel, WrittenMenuLanguage } from "./models";
 import { foldWords } from "./section-names";
+import { knownOtherLanguage } from "./menu-dictionary";
 
 /** Entries (item names and section names together) in one writer call: 50, not 100, since the writer runs at medium effort (owner decision 2026-12-21): with 100 a call took 12 to 40 s and some hit the 40 s limit twice, leaving 200 names unwritten. */
 export const NAMES_PER_WRITE_CALL = 50;
 const MAX_NAME = 200, MAX_SECTION = 80, MAX_DESCRIPTION = 400;
 
 /** What one run did, counts only (no menu text is ever logged): entries asked, cells written by kind, answers dropped, calls made and calls the writer could not answer. */
-export interface OtherLanguageCounts { asked: number; names: number; descriptions: number; sections: number; dropped: number; calls: number; unavailable: number }
-export const noCounts = (): OtherLanguageCounts => ({ asked: 0, names: 0, descriptions: 0, sections: 0, dropped: 0, calls: 0, unavailable: 0 });
+export interface OtherLanguageCounts { asked: number; names: number; descriptions: number; sections: number; dropped: number; calls: number; unavailable: number; /** Names and headings written from the common-name list (menu-dictionary.ts), not asked of the writer. */ fromList: number }
+export const noCounts = (): OtherLanguageCounts => ({ asked: 0, names: 0, descriptions: 0, sections: 0, dropped: 0, calls: 0, unavailable: 0, fromList: 0 });
 
 type Lang = "ar" | "en";
 const other = (lang: Lang): Lang => (lang === "ar" ? "en" : "ar");
@@ -47,7 +49,7 @@ function acceptable(written: string | undefined, source: string, target: Lang, m
 
 const passes = (check: () => void): boolean => { try { check(); return true; } catch (error) { if (error instanceof DomainError) return false; throw error; } };
 
-interface Item { index: number; key: string; name?: { lang: Lang; text: string }; description?: { lang: Lang; text: string } }
+interface Item { index: number; key: string; name?: { lang: Lang; text: string }; description?: { lang: Lang; text: string }; /** The name's other language from the common-name list (menu-dictionary.ts). */ listed?: string }
 
 /**
  * Writes the other language of the one-language names, descriptions and sections of `rows` (photo rows only) and returns the rows with those cells filled (names and descriptions listed in `aiWritten`, the section heading not marked),
@@ -65,27 +67,32 @@ export async function writeOtherLanguage(vision: VisionTextModel, rows: readonly
       return en && !ar ? { lang: "en" as const, text: en } : ar && !en ? { lang: "ar" as const, text: ar } : undefined;
     };
     const name = lone("name"), description = lone("description");
-    if (name || description) items.push({ index, key: `i${index}`, ...(name ? { name } : {}), ...(description ? { description } : {}) });
+    const listed = name ? knownOtherLanguage("item", name.text, name.lang) : undefined;
+    if (name || description) items.push({ index, key: `i${index}`, ...(name ? { name } : {}), ...(description ? { description } : {}), ...(listed ? { listed } : {}) });
   });
   const owned = new Set(options.known.map(fold));
-  const sections = new Map<string, { key: string; lang: Lang; text: string }>();
+  const sections = new Map<string, { key: string; lang: Lang; text: string; listed?: string }>();
   for (const row of rows) {
     const section = row.values.section.trim();
     if (row.source !== "photo" || !section || sections.has(section) || owned.has(fold(section))) continue;
     const lang = onlyLang(section);
-    if (lang) sections.set(section, { key: `s${sections.size}`, lang, text: section });
+    if (lang) sections.set(section, { key: `s${sections.size}`, lang, text: section, ...(knownOtherLanguage("section", section, lang) ? { listed: knownOtherLanguage("section", section, lang)! } : {}) });
   }
 
+  // A name or heading on the common-name list is not sent: the writer gets only what the list does not hold (an item with a listed name still sends its description).
   const entries: MenuLanguageEntry[] = [
-    ...items.map((item): MenuLanguageEntry => {
+    ...items.flatMap((item): MenuLanguageEntry[] => {
       const row = rows[item.index]!;
-      const context = item.name ? row.values.section.trim() : [row.values["name EN"], row.values["name AR"]].filter(Boolean).join(" / ");
-      return { key: item.key, kind: "item", ...(item.name ? { name: item.name } : {}), ...(item.description ? { description: item.description } : {}), ...(context ? { context } : {}) };
+      const name = item.listed ? undefined : item.name;
+      if (!name && !item.description) return [];
+      const context = name ? row.values.section.trim() : [row.values["name EN"], row.values["name AR"]].filter(Boolean).join(" / ");
+      return [{ key: item.key, kind: "item", ...(name ? { name } : {}), ...(item.description ? { description: item.description } : {}), ...(context ? { context } : {}) }];
     }),
-    ...[...sections.values()].map((section): MenuLanguageEntry => ({ key: section.key, kind: "section", name: { lang: section.lang, text: section.text } })),
+    ...[...sections.values()].filter((section) => !section.listed).map((section): MenuLanguageEntry => ({ key: section.key, kind: "section", name: { lang: section.lang, text: section.text } })),
   ];
+  const listedCount = items.filter((item) => item.listed).length + [...sections.values()].filter((section) => section.listed).length;
   counts.asked = entries.length;
-  if (!entries.length) return { rows: [...rows], addOns: [...addOns], counts };
+  if (!entries.length && !listedCount) return { rows: [...rows], addOns: [...addOns], counts };
 
   const parts = Array.from({ length: Math.ceil(entries.length / NAMES_PER_WRITE_CALL) }, (_, index) => entries.slice(index * NAMES_PER_WRITE_CALL, (index + 1) * NAMES_PER_WRITE_CALL));
   counts.calls = parts.length;
@@ -105,20 +112,23 @@ export async function writeOtherLanguage(vision: VisionTextModel, rows: readonly
       const source = item[kind];
       if (!source) continue;
       const target = other(source.lang);
-      const text = acceptable(written?.[kind], source.text, target, kind === "name" ? MAX_NAME : MAX_DESCRIPTION);
+      const fromList = kind === "name" ? item.listed : undefined;
+      const text = acceptable(fromList ?? written?.[kind], source.text, target, kind === "name" ? MAX_NAME : MAX_DESCRIPTION);
       const joined = { [source.lang]: source.text, ...(text ? { [target]: text } : {}) };
       const valid = text !== undefined && passes(() => (kind === "name" ? validateCatalogTitle(joined, options.language) : validateCatalogDescription(joined, options.language)));
       if (!valid) { if (written?.[kind] !== undefined) counts.dropped += 1; continue; }
       row.values[column(kind, target)] = text!;
       mark(row, column(kind, target));
       counts[kind === "name" ? "names" : "descriptions"] += 1;
+      if (fromList) counts.fromList += 1;
     }
   }
 
   const renamed = new Map<string, string>();
   for (const [section, entry] of sections) {
-    const written = answers.get(entry.key)?.name;
+    const written = entry.listed ?? answers.get(entry.key)?.name;
     const text = acceptable(written, entry.text, other(entry.lang), MAX_SECTION);
+    if (entry.listed && text) counts.fromList += 1;
     // One importer cell: the Arabic part first, as a bilingual heading is printed and merged (section-names.ts).
     const combined = text ? (entry.lang === "ar" ? `${entry.text} ${text}` : `${text} ${entry.text}`) : undefined;
     if (!combined || !passes(() => validateCatalogTitle({ en: combined, ar: combined }, options.language))) { if (written !== undefined) counts.dropped += 1; continue; }

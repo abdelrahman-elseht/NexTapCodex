@@ -204,13 +204,16 @@ describe("AI onboarding routes", () => {
     const result = await response.json() as { rows: Array<{ values: Record<string, string>; unsure: string[]; options: Array<{ id: string; values: unknown[] }> }>;
       addOns: Array<{ group: { id: string; values: unknown[] }; sections: string[] }>; csv: string };
     const latte = result.rows.find((row) => row.values["name EN"] === "Latte")!;
-    expect(latte.values["name AR"]).toBe("");
+    // "Latte" is on the common café names list (menu-dictionary.ts), so it gets its Arabic even with this fake writer; "Cheese toast" is not and keeps one name
+    expect(latte.values["name AR"]).toBe("لاتيه");
+    expect(result.rows.find((row) => row.values["name EN"] === "Cheese toast")!.values["name AR"]).toBe("");
     expect(latte.options.map((group) => group.id)).toEqual(["read-size"]);
     expect(latte.options[0]!.values).toHaveLength(2);
-    expect(result.rows.map((row) => row.values.section)).toEqual(["Hot Drinks", "Hot Drinks", "Sandwiches"]);
+    // listed headings get their Arabic too, and the add-ons follow the renamed section
+    expect(result.rows.map((row) => row.values.section)).toEqual(["مشروبات ساخنة Hot Drinks", "مشروبات ساخنة Hot Drinks", "سندوتشات Sandwiches"]);
     expect(result.addOns).toHaveLength(1);
     expect(result.addOns[0]!.group.values).toHaveLength(2);
-    expect(result.addOns[0]!.sections).toEqual(["Sandwiches"]);
+    expect(result.addOns[0]!.sections).toEqual(["سندوتشات Sandwiches"]);
     expect(result.csv).not.toContain("Extra cheese");
   });
 
