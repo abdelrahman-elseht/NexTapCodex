@@ -27,6 +27,8 @@ import { groupSection, leaves, MAX_OPTIONS, type GroupItem, type GroupStore, typ
 import { assignBatch, type Claim } from "./photo-assign";
 import { eliminationQuestion, levelQuestion, resolveTree, type TreeOutcome } from "./photo-tree";
 import type { LoadedTarget } from "./photo-targets";
+import { sectionKeys, type LookalikeSet } from "./photo-keys";
+import { lookalikeRound, type RoundEntry } from "./photo-key-round";
 
 /** What the owner is attaching photos to. `categoryId` limits a catalog batch to one section's items. */
 export const photoTargetSchema = z.union([
@@ -87,14 +89,14 @@ function claimOf(outcome: TreeOutcome, titles: ReadonlyMap<string, string>): Cla
 
 const ELIMINATION_MAX = 4;
 /** A photo still waiting for the batch's assignment: its claim, how the walk ended, and where it can be asked again. `asked`: the items of its elimination question (the second opinion's choices). */
-interface Pending { index: number; claim: Claim; outcome: TreeOutcome; treeKey: string; image: OnboardingImage; asked?: string[] }
+type Pending = RoundEntry & { index: number };
 
 /** A more photo stays automatic only when the vision model says, with SAME_DISH_CONFIDENCE or more, that it shows exactly the item its own photo of this batch shows; "no", unsure,
  *  a weaker answer, no answer or the model down make it a suggestion for that item, which the owner adds or skips. A more photo for an item whose own photo came earlier (the draft) keeps its decision.
  *  A suggested more photo whose own level was decided for that item (`leaf`, eval59 run 3: French Toast 0.99, Turkish coffee 0.92 and 0.98, Blueberry Waffle 0.97 left as suggestions) is
  *  checked the same way and becomes automatic on a sure "same". */
 export const SAME_DISH_CONFIDENCE = 0.8;
-const leafFor = (entry: Pending | undefined, itemId: string | undefined) => Boolean(itemId) && entry?.outcome.kind === "suggest" && entry.outcome.leaf?.id === itemId;
+const leafFor = (entry: Pending | undefined, itemId: string | undefined) => Boolean(itemId) && (entry?.keyPick === itemId || (entry?.outcome.kind === "suggest" && entry.outcome.leaf?.id === itemId));
 async function checkMorePhotos(pending: Pending[], assigned: Claim[], same: ((first: OnboardingImage, second: OnboardingImage) => Promise<{ same: boolean | null; confidence: number } | null>) | undefined): Promise<Claim[]> {
   const owner = new Map<string, number>();
   assigned.forEach((claim, position) => { if (claim.match === "auto" && claim.itemId && !claim.reason) owner.set(claim.itemId, position); });
@@ -167,19 +169,20 @@ async function secondOpinion(pending: Pending[], confident: ReadonlySet<string>,
   for (const entry of pending) {
     // d1's pick: the suggested item, or the likeliest item of a walk that ended undecided just under a suggestion. An item that already holds a photo is that photo's extra, never asked.
     const leaf = entry.outcome.kind === "suggest" ? entry.outcome.leaf : undefined;
-    const best = entry.asked ? entry.claim.itemId : leaf?.id ?? (entry.claim.match === "suggested" ? entry.claim.itemId : entry.claim.match === "none" && entry.outcome.kind === "suggest" && entry.outcome.best && entry.outcome.best.confidence >= SECOND_BAND_MIN ? entry.outcome.best.id : undefined);
+    const best = entry.asked ? entry.claim.itemId : entry.keyPick ?? leaf?.id ?? (entry.claim.match === "suggested" ? entry.claim.itemId : entry.claim.match === "none" && entry.outcome.kind === "suggest" && entry.outcome.best && entry.outcome.best.confidence >= SECOND_BAND_MIN ? entry.outcome.best.id : undefined);
     if (!choose || !best || !titles.has(best) || confident.has(best)) continue;
     byItem.set(best, [...(byItem.get(best) ?? []), entry]);
   }
   await Promise.all([...byItem.entries()].map(async ([itemId, entries]) => {
-    const strength = (entry: Pending) => entry.outcome.kind === "suggest" && entry.outcome.leaf?.id === itemId ? entry.outcome.leaf.confidence
+    const strength = (entry: Pending) => entry.keyPick === itemId ? Math.max(0.5, entry.outcome.kind === "suggest" && entry.outcome.leaf?.id === itemId ? entry.outcome.leaf.confidence : 0)
+      : entry.outcome.kind === "suggest" && entry.outcome.leaf?.id === itemId ? entry.outcome.leaf.confidence
       : entry.claim.match === "none" && entry.outcome.kind === "suggest" ? entry.outcome.best?.confidence ?? 0 : entry.claim.confidence;
     for (const entry of entries.sort((a, b) => strength(b) - strength(a) || a.index - b.index)) {
       const outcome = entry.outcome.kind === "suggest" ? entry.outcome : undefined;
-      const ids = [...new Set([itemId, ...(entry.asked ?? []), ...entry.claim.candidates, ...(outcome?.rivals ?? []), ...(outcome?.ids ?? [])])].filter((id) => titles.has(id)).slice(0, SECOND_MAX_OPTIONS);
+      const ids = [...new Set([itemId, ...(entry.narrowed ?? []), ...(entry.asked ?? []), ...entry.claim.candidates, ...(outcome?.rivals ?? []), ...(outcome?.ids ?? [])])].filter((id) => titles.has(id)).slice(0, SECOND_MAX_OPTIONS);
       stats.asked++;
       const answer = await Promise.resolve().then(() => choose!(entry.image, ids.map((id) => ({ id, label: titles.get(id)! })))).catch(() => null);
-      const bar = entry.asked ? SECOND_MIN_ELIMINATED : outcome?.leaf?.id === itemId ? SECOND_MIN_LEAF : SECOND_MIN_CONFIDENCE;
+      const bar = entry.asked ? SECOND_MIN_ELIMINATED : entry.keyPick === itemId || outcome?.leaf?.id === itemId ? SECOND_MIN_LEAF : SECOND_MIN_CONFIDENCE;
       if (answer?.id === itemId && answer.confidence >= bar) { stats.agreed++; entry.claim = { match: "auto", itemId, candidates: [itemId, ...ids.filter((id) => id !== itemId)].slice(0, 3), confidence: strength(entry) }; return; }
       stats.disagreed++;
     }
@@ -187,7 +190,7 @@ async function secondOpinion(pending: Pending[], confident: ReadonlySet<string>,
   return stats;
 }
 
-export type PhotoModels = { decision: DecisionModel; vision?: Pick<VisionTextModel, "groupMenuItems" | "describePhoto" | "choosePhotoItem" | "sameDish"> | undefined; /** Keeps the model's grouping of a section beyond one isolate. */ groupStore?: GroupStore | undefined };
+export type PhotoModels = { decision: DecisionModel; vision?: Pick<VisionTextModel, "groupMenuItems" | "describePhoto" | "choosePhotoItem" | "sameDish" | "writeLookalikeKeys"> | undefined; /** Keeps the model's grouping of a section beyond one isolate. */ groupStore?: GroupStore | undefined };
 
 export async function matchProductPhotos(models: PhotoModels, input: { images: readonly OnboardingImage[]; target: PhotoTarget; loaded: LoadedTarget }): Promise<PhotoMatchResult> {
   const photos: PhotoResult[] = [];
@@ -195,7 +198,11 @@ export async function matchProductPhotos(models: PhotoModels, input: { images: r
   const plan = planFor(input.loaded);
   // The tree is built once per section (and cached by its items), before the first photo that needs it.
   const trees = new Map<string, ReturnType<typeof groupSection>>();
-  const treeOf = (key: string, things: GroupItem[]) => { if (!trees.has(key)) trees.set(key, groupSection(things, models.vision, models.groupStore)); return trees.get(key)!; };
+  // each tree's items, and its look-alike sets asked for only when a photo needs them
+  const thingsOf = new Map<string, GroupItem[]>();
+  const keySets = new Map<string, Promise<LookalikeSet[]>>();
+  const setsOf = (treeKey: string) => { if (!keySets.has(treeKey)) keySets.set(treeKey, sectionKeys(thingsOf.get(treeKey) ?? [], models.vision, models.groupStore).catch(() => [])); return keySets.get(treeKey)!; };
+  const treeOf = (key: string, things: GroupItem[]) => { if (!trees.has(key)) { trees.set(key, groupSection(things, models.vision, models.groupStore)); thingsOf.set(key, things); } return trees.get(key)!; };
   const root = plan && !plan.sections ? await treeOf("all", plan.things) : null;
   const rootTree = root?.tree ?? null;
   // Matched photos wait for the batch's assignment (one photo per item) before they are final.
@@ -270,6 +277,9 @@ export async function matchProductPhotos(models: PhotoModels, input: { images: r
     const classify = async (image: OnboardingImage, question: ClosedQuestion) => models.decision.classify({ image: { bytes: image.bytes, mimeType: image.mimeType }, questions: [question], purpose: "photo.elimination" }).catch(() => null);
     const stats = await eliminate(pending, assigned, confident, titles, plan.subject, classify);
     if (stats.decided) assigned = assignBatch(pending.map((entry) => entry.claim), taken, input.loaded.kind === "catalog");
+    const keyAsk = async (image: OnboardingImage, questions: ClosedQuestion[]) => models.decision.classify({ image: { bytes: image.bytes, mimeType: image.mimeType }, questions, purpose: "photo.keys" }).catch(() => null);
+    const keys = await lookalikeRound(pending, assigned, setsOf, keyAsk, CONCURRENCY);
+    if (keys.picked) assigned = assignBatch(pending.map((entry) => entry.claim), taken, input.loaded.kind === "catalog");
     const choose = models.vision?.choosePhotoItem && ((image: OnboardingImage, options: Array<{ id: string; label: string }>) => models.vision!.choosePhotoItem!({ bytes: image.bytes, mimeType: image.mimeType }, options, { batch: false }));
     const second = await secondOpinion(pending, new Set([...taken, ...assigned.flatMap((claim) => claim.match === "auto" && claim.itemId ? [claim.itemId] : [])]), titles, choose);
     if (second.agreed) assigned = assignBatch(pending.map((entry) => entry.claim), taken, input.loaded.kind === "catalog");

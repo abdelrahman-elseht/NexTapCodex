@@ -73,6 +73,8 @@ export interface VisionTextModel {
   /** Photo step, text only: the items of one menu section grouped by what the dish looks like (dish, then flavour, topping or filling), as a raw tree for onboarding/photo-groups.ts to validate strictly. Optional: without it the photo step groups by the shared words of the names. */
   groupMenuItems?(items: Array<{ id: string; en?: string; ar?: string }>, options: { batch: boolean }): Promise<unknown>;
   /** Photo step: one short description of what ONE photo visibly shows (dish and visible topping or flavour, never a guessed menu name); null when there is none. Optional. */
+  /** The section's look-alike sets and the photo questions that tell them apart, raw (onboarding/photo-keys.ts validates it). */
+  writeLookalikeKeys?(items: Array<{ id: string; en?: string; ar?: string }>, options: { batch: boolean }): Promise<unknown>;
   describePhoto?(image: { bytes: ArrayBuffer; mimeType: string }, options: { batch: boolean }): Promise<string | null>;
   /** Photo step, the second opinion: the same closed choice d1 answered (2 to 4 menu items; `id` null is "none of them"), asked of this model for ONE photo, with how sure it is (0 to 1); null when it gave no usable answer. Optional. */
   choosePhotoItem?(image: { bytes: ArrayBuffer; mimeType: string }, options: Array<{ id: string; label: string }>, settings: { batch: boolean }): Promise<{ id: string | null; confidence: number } | null>;

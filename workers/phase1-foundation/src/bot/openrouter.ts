@@ -8,7 +8,7 @@ import { ImageTooLargeError, ModelUnavailableError, type ClosedAnswer, type Deci
 import type { BrandCopy, BrandServiceText, RawMenuRow, ToneCopy, VisionTextModel, WrittenMenuLanguage } from "../onboarding/models";
 import { SCHEMAS, brandCopySchema, otherLanguageSchema } from "./openrouter-schema";
 import { chat, DECISIONS_ENDPOINT, post, TEXT_PROVIDER_ROUTING, type Part } from "./openrouter-call";
-import { addOnsPrompt, ARABIC_NAME_PROMPT, arabicNamed, type ArabicTally, compactLanguageEntry, descriptionsPrompt, fromNumbers, GROUP_ITEMS_LIMITS, GROUP_ITEMS_PROMPT, MENU_LIMITS, MENU_ROWS_PROMPT, minor, named, OTHER_LANGUAGE_LIMITS, otherLanguagePrompt, parseAddOns, parseArabicName, parseDescriptions, parseMenuRows, parseOtherLanguage, parseProfileFields, parsePhotoChoice, PHOTO_CHOICE_LIMITS, PHOTO_CHOICE_PROMPT, SAME_DISH_LIMITS, SAME_DISH_PROMPT, parseSameDish, PHOTO_DESCRIBE_LIMITS, PHOTO_DESCRIBE_PROMPT, PROFILE_FIELDS_PROMPT, PROFILE_LIMITS, text } from "./openrouter-parse";
+import { addOnsPrompt, ARABIC_NAME_PROMPT, arabicNamed, type ArabicTally, compactLanguageEntry, descriptionsPrompt, fromNumbers, GROUP_ITEMS_LIMITS, GROUP_ITEMS_PROMPT, LOOKALIKE_KEYS_LIMITS, LOOKALIKE_KEYS_PROMPT, MENU_LIMITS, MENU_ROWS_PROMPT, minor, named, OTHER_LANGUAGE_LIMITS, otherLanguagePrompt, parseAddOns, parseArabicName, parseDescriptions, parseMenuRows, parseOtherLanguage, parseProfileFields, parsePhotoChoice, PHOTO_CHOICE_LIMITS, PHOTO_CHOICE_PROMPT, SAME_DISH_LIMITS, SAME_DISH_PROMPT, parseSameDish, PHOTO_DESCRIBE_LIMITS, PHOTO_DESCRIBE_PROMPT, PROFILE_FIELDS_PROMPT, PROFILE_LIMITS, text } from "./openrouter-parse";
 import { D1_MAX_PATCHES, d1ImageTokens, d1Patches, imageSize, isD1ImageType } from "./image-size";
 import { answerCache, answerKey, keepAnswer, readAnswer, type AnswerCacheEnv } from "./openrouter-cache";
 
@@ -209,6 +209,10 @@ export function openRouterTextModel(env: OpenRouterEnv, meter?: UsageMeter, brie
     async groupMenuItems(items) {
       const sent = items.slice(0, 60);
       return fromNumbers(await ask("photo.group", GROUP_ITEMS_PROMPT, [{ type: "text", text: JSON.stringify(sent.map((item, index) => ({ n: `i${index + 1}`, en: item.en, ar: item.ar }))) }], GROUP_ITEMS_LIMITS), sent.map((item) => item.id));
+    },
+    async writeLookalikeKeys(items) {
+      // the raw answer, item numbers and all: photo-keys.ts validates it against the same numbered list
+      return ask("photo.keys", LOOKALIKE_KEYS_PROMPT, [{ type: "text", text: JSON.stringify(items.slice(0, 60).map((item, index) => ({ n: `i${index + 1}`, en: item.en, ar: item.ar }))) }], LOOKALIKE_KEYS_LIMITS);
     },
     async describePhoto(image) {
       const json = await ask("photo.describe", PHOTO_DESCRIBE_PROMPT, [{ type: "image_url", image_url: { url: `data:${image.mimeType.toLowerCase().replace("jpg", "jpeg")};base64,${base64(image.bytes)}` } }], PHOTO_DESCRIBE_LIMITS) as { description?: unknown } | null;

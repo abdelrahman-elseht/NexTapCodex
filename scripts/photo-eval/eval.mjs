@@ -45,7 +45,7 @@ const vision = new Proxy(glm, { get: (target, prop) => {
   const fn = target[prop];
   if (typeof fn !== "function") return fn;
   return (...args) => {
-    if (prop === "describePhoto") count.glmPhoto++; else if (prop === "groupMenuItems") count.glmText++; else if (prop === "sameDish") count.glmSame++;
+    if (prop === "describePhoto") count.glmPhoto++; else if (prop === "groupMenuItems" || prop === "writeLookalikeKeys") count.glmText++; else if (prop === "sameDish") count.glmSame++;
     if (prop === "choosePhotoItem") { count.glmChoice++; return fn.apply(target, args).then((answer) => { opinions.push({ file: fileOf.get(args[0].bytes), options: args[1].map((o) => o.id), answer }); return answer; }); }
     return fn.apply(target, args);
   };
