@@ -30,7 +30,12 @@ const key = JSON.parse(readFileSync(keyFile, "utf8"));
 const costs = [];
 const errors = {};
 const meter = { record: (entry) => { costs.push(entry.costUsd ?? 0); if (entry.error) { const kind = String(entry.error).replace(/\d{4,}/g, "#").slice(0, 60); errors[kind] = (errors[kind] ?? 0) + 1; } } };
-const env = { OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY ?? "proxy-injected", AI_MODELS_ENABLED: "true" };
+// DECISION_MODEL=<OpenRouter id> swaps the decision model (default d1, as the product), e.g. google/gemini-decision-2, which takes the same Decisions request.
+const env = { OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY ?? "proxy-injected", AI_MODELS_ENABLED: "true", ...(process.env.DECISION_MODEL ? { OPENROUTER_DECISION_MODEL: process.env.DECISION_MODEL } : {}) };
+const MODEL_NAME = process.env.DECISION_MODEL || "d1 (product default)";
+// FLAVOUR=inline (flat modes): each merged item's flavour question rides in look 1's call (billed once with the photo), and the answer for the item the photo
+// lands on is read from it; no flavour call. Default (after): one more call after the item, as before.
+const FLAVOUR_INLINE = process.env.FLAVOUR === "inline";
 
 // Seeded order, so a run can be repeated and two seeds give two different orders (decision models lean toward the first option).
 const hash = (text) => { let h = 2166136261; for (const ch of text) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
@@ -110,6 +115,7 @@ const labelOf = (name, traits, present = []) => {
 
 async function lookFlat(section, entries, traits, file, image, bytesSalt) {
   const names = entries.map((entry) => entry.name);
+  const families = FLAVOUR_INLINE ? entries.filter((entry) => entry.flavours) : [];
   const first = await classify({ image, bytesSalt, purpose: "photo.fresh.look1", questions: [
     { id: "fit", prompt: `Is this photo of a food or drink of the kind a café sells in its "${section}" menu section?`, options: [
       { id: "yes", label: `The photo shows a food or drink of the kind sold in the "${section}" section` },
@@ -119,14 +125,17 @@ async function lookFlat(section, entries, traits, file, image, bytesSalt) {
     { id: "listed", prompt: `Is the food or drink in this photo one of these menu items: ${names.join(", ")}?`, options: [
       { id: "yes", label: "It is one of the listed menu items" },
       { id: "no", label: "It is a different food or drink that is not in the list, even if it looks similar to one" }] },
+    ...families.map((family) => ({ id: `flavour:${family.name}`, prompt: `If this photo shows ${family.name}, which flavour of ${family.name} is it?`,
+      options: shuffled(family.flavours, `${file}|f`).map((entry) => ({ id: entry.name, label: entry.flavour })) })),
   ] });
   const ranked1 = top(first, "item");
+  const flavours = Object.fromEntries(families.map((family) => [family.name, top(first, `flavour:${family.name}`).slice(0, 3)]));
   const shortlist = ranked1.filter((r) => r.optionId !== "none").slice(0, 5).map((r) => r.optionId);
   const second = shortlist.length ? await classify({ image, bytesSalt, purpose: "photo.fresh.look2", questions: [
     { id: "item", prompt: `Which of these "${section}" menu items is shown in this photo?`, options: [
       ...shuffled(shortlist, `${file}|2`).map((name) => ({ id: name, label: labelOf(name, traits, shortlist) })), { id: "none", label: NONE_LABEL }] },
   ] }) : [];
-  return { fit: prob(top(first, "fit"), "yes"), listed: prob(top(first, "listed"), "yes"), look1: ranked1.slice(0, 7), look2: top(second, "item").slice(0, 6) };
+  return { fit: prob(top(first, "fit"), "yes"), listed: prob(top(first, "listed"), "yes"), look1: ranked1.slice(0, 7), look2: top(second, "item").slice(0, 6), ...(families.length ? { flavours } : {}) };
 }
 
 async function lookLayered(section, entries, traits, file, image, bytesSalt) {
@@ -236,7 +245,10 @@ for (const [section, names] of Object.entries(key.sections)) {
         const row = { ...base, ...answer };
         // flavour, after the item: only for a merged item the photo is placed or suggested on at the default bar
         const d = decide(row, 0.85, 0.3), family = d.got && entries.find((entry) => entry.name === d.got && entry.flavours);
-        if (family) {
+        if (family && row.flavours?.[family.name]) {
+          const ranked = row.flavours[family.name];
+          row.flavour = { item: family.name, got: ranked[0]?.optionId ?? null, confidence: ranked[0]?.confidence ?? 0, right: (expected.accept ?? []).includes(ranked[0]?.optionId), inline: true };
+        } else if (family) {
           const answers = await classify({ image, bytesSalt: file, purpose: "photo.fresh.flavour", questions: [{ id: "flavour", prompt: `Which flavour of ${family.name} is shown in this photo?`,
             options: shuffled(family.flavours, `${file}|f`).map((entry) => ({ id: entry.name, label: entry.flavour })) }] });
           const ranked = top(answers, "flavour");
@@ -249,10 +261,10 @@ for (const [section, names] of Object.entries(key.sections)) {
   console.log(`${section}: ${files.length} photos${MERGED ? `, ${entries.length} items after merging` : ""}`);
 }
 const seconds = (Date.now() - started) / 1000;
-writeFileSync(outFile, JSON.stringify({ seed, mode: MODE, merge: Boolean(MERGED), bars: BARS, traits: DESC || MODE === "layered" ? store : null, rows }, null, 1));
+writeFileSync(outFile, JSON.stringify({ seed, model: MODEL_NAME, flavourInline: FLAVOUR_INLINE, mode: MODE, merge: Boolean(MERGED), bars: BARS, traits: DESC || MODE === "layered" ? store : null, rows }, null, 1));
 
 // ---- report: per bar, exact / loose / decoy counts. WRONG auto must be 0.
-console.log(`\nmode ${MODE}${DESC ? " + descriptions" : ""}${MERGED ? " + merge" : ""}, seed ${seed}`);
+console.log(`\nmodel ${MODEL_NAME}, mode ${MODE}${DESC ? " + descriptions" : ""}${MERGED ? " + merge" : ""}${FLAVOUR_INLINE ? ", flavour inline" : ""}, seed ${seed}`);
 for (const [bar, lead] of BARS) {
   const t = {};
   for (const row of rows) {
