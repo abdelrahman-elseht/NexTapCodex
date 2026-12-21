@@ -8,6 +8,9 @@ import { gate, type ClosedAnswer, type ClosedQuestion } from "../bot/models";
 import { leaves, optionId, type PhotoNode } from "./photo-groups";
 
 export const NONE = "none";
+/** Inside a group: "this kind of dish, but I can't tell which one" (owner idea 2026-12-21: a Basque cheesecake with no topping to see was "none" under two sure
+ *  levels and lost every candidate). Never `auto`: the walk stops there and offers the group's items. "none of these" there means a different dish. */
+export const CANNOT_TELL = "cannot_tell";
 /** The walk's questions: the photo with them, and the text-only questions about its description. A missing function is that fallback unavailable; null is the model down. */
 export interface TreeAsk {
   photo(questions: ClosedQuestion[]): Promise<ClosedAnswer[] | null>;
@@ -34,16 +37,19 @@ const RIVAL_ITEMS = 2;
 const CONTENDER_MIN = 0.1;
 /** A level where "none of these" leads but under this is not a rejection: the walk goes on into the best real option, only to offer its items as candidates (the confidences multiplied keep it from being suggested). */
 const NONE_SOFT = 0.6;
-/** Every level also decides on a clear lead (QuestionGate.relative): 0.7 or more and three times the runner-up. Re-scoring the traced eval59 runs 3 to 11
- *  (scripts/photo-eval/rescore.mjs): 20 photos placed by the walk instead of 12, none wrong; 0.6 with twice the runner-up put a Macchiato on Spanish Latte, so the
- *  floor and the ratio each sit one step past that. */
-export const RELATIVE_GATE = { floor: 0.7, times: 3 } as const;
-export const TOP_GATE = { minConfidence: 0.85, minMargin: 0.2, relative: RELATIVE_GATE } as const;
-export const SIBLING_GATE = { minConfidence: 0.9, minMargin: 0.3, relative: RELATIVE_GATE } as const;
+/** Every level also decides on a clear lead (QuestionGate.relative): 0.7 or more and twice the runner-up, or 0.4 or more and four times it. The owner's rule
+ *  (2026-12-21: 0.7, or four times the runner-up) with a floor on each branch, so 0.7 against 0.65 or 0.2 against 0.05 decides nothing; on every traced run it places
+ *  as many as the owner's rule. Re-scoring (scripts/photo-eval/rescore.mjs): eval59 runs 3 to 15, 21 photos placed by the walk in each instead of 12; 40 held-out
+ *  photos, 16 instead of 6; none wrong. Under the 0.7 floor with twice the runner-up, Macchiato photos (0005, 0059) went on Spanish Latte. */
+export const RELATIVE_GATE = [{ floor: 0.7, times: 2 }, { floor: 0.4, times: 4 }] as const;
+export const TOP_GATE = { minConfidence: 0.85, minMargin: 0.2, relative: RELATIVE_GATE, fixedOnly: [NONE] } as const;
+export const SIBLING_GATE = { minConfidence: 0.9, minMargin: 0.3, relative: RELATIVE_GATE, fixedOnly: [NONE] } as const;
 
 /** One level's question: the siblings' labels and "none of these". `parent` is the group already picked (its short name is in the prompt). */
 export function levelQuestion(nodes: readonly PhotoNode[], subject: string, parent?: PhotoNode): ClosedQuestion {
-  return { id: parent ? `pick:${parent.id}` : "pick", gate: parent ? SIBLING_GATE : TOP_GATE, options: [...nodes.map((node) => ({ id: optionId(node), label: node.label })), { id: NONE, label: "none of these" }],
+  const ends = parent ? [{ id: CANNOT_TELL, label: `${parent.short}, but I can't tell which one (its flavour, topping or filling isn't visible)` }, { id: NONE, label: `not ${parent.short}: a different dish or drink` }]
+    : [{ id: NONE, label: "none of these" }];
+  return { id: parent ? `pick:${parent.id}` : "pick", gate: parent ? SIBLING_GATE : TOP_GATE, options: [...nodes.map((node) => ({ id: optionId(node), label: node.label })), ...ends],
     prompt: parent ? `The photo shows ${parent.short}. Which one exactly does it show?` : `Which ${subject} does the photo show?` };
 }
 
@@ -106,7 +112,9 @@ export async function resolveTree(root: readonly PhotoNode[], question: ClosedQu
     if (auto) {
       let picked: PhotoNode | undefined;
       if (verdict.decided) {
-        if (verdict.optionId === NONE) return { kind: "none" };
+        // inside a group, a sure "none" or "can't tell which" keeps the group's items as candidates (the levels above were sure); never `auto`
+        if (verdict.optionId === NONE) return parent ? stop(ranked) : { kind: "none" };
+        if (verdict.optionId === CANNOT_TELL) return stop(ranked);
         picked = byOption.get(verdict.optionId);
         path *= ranked[0]?.confidence ?? 1;
       } else {
@@ -132,7 +140,9 @@ export async function resolveTree(root: readonly PhotoNode[], question: ClosedQu
       auto = false;
     }
     // From the first undecided level the walk only suggests: the likeliest option each level, the confidences multiplied.
-    const live = ranked[0]?.optionId === NONE && ranked[0].confidence < NONE_SOFT ? ranked.slice(1) : ranked;
+    // Inside a group "none" never ends the suggestion walk (held-out HO_0032: a strawberry waffle ended at none 0.73 with only the group's other waffles offered,
+    // its own subgroup at 0.25 never walked); "can't tell which" ends it with the group's items.
+    const live = ranked[0]?.optionId === NONE && (ranked[0].confidence < NONE_SOFT || parent) ? ranked.slice(1) : ranked;
     const top = live[0], node = top ? byOption.get(top.optionId) : undefined;
     if (!top || !node) return stop(ranked);
     path *= top.confidence;
@@ -151,5 +161,7 @@ export function eliminationQuestion(group: Extract<PhotoNode, { kind: "group" }>
   const nodes = group.children.flatMap(function items(node): PhotoNode[] { return node.kind === "item" ? (left.includes(node.id) ? [node] : []) : node.children.flatMap(items); });
   const base = levelQuestion(nodes, subject, group);
   // the clear-lead rule was measured on the walk's levels only: the elimination round keeps the fixed gate
-  return { ...base, id: `left:${group.id}`, gate: { minConfidence: SIBLING_GATE.minConfidence, minMargin: SIBLING_GATE.minMargin }, prompt: nodes.length === 1 ? `The photo shows ${group.short}. Does it show ${nodes[0]!.label}?` : `The photo shows ${group.short}. Which one exactly does it show? Only these are left.` };
+  // and its options as before the walk's "can't tell which" (the items left and "none of these")
+  return { ...base, id: `left:${group.id}`, gate: { minConfidence: SIBLING_GATE.minConfidence, minMargin: SIBLING_GATE.minMargin },
+    options: [...nodes.map((node) => ({ id: optionId(node), label: node.label })), { id: NONE, label: "none of these" }], prompt: nodes.length === 1 ? `The photo shows ${group.short}. Does it show ${nodes[0]!.label}?` : `The photo shows ${group.short}. Which one exactly does it show? Only these are left.` };
 }

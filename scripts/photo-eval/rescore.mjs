@@ -51,9 +51,9 @@ const either = (...tests) => (level, sibling) => current(level, sibling) || test
 const top = ({ ranked }) => ranked[0]?.p ?? 0;
 const runnerUp = ({ ranked }) => Math.max(ranked[1]?.p ?? 0, 0.01);
 const named = [
-  ["(a) product: fixed, or 0.7 AND 3x", either((level) => top(level) >= 0.7 && top(level) >= 3 * runnerUp(level))],
+  ["(a) 7ad3b2d: fixed, or 0.7 AND 3x", either((level) => top(level) >= 0.7 && top(level) >= 3 * runnerUp(level))],
   ["(b) owner: fixed, or 0.7, or 4x", either((level) => top(level) >= 0.7, (level) => top(level) >= 4 * runnerUp(level))],
-  ["(c) fixed, or 0.7 AND 2x, or 0.4 AND 4x", either((level) => top(level) >= 0.7 && top(level) >= 2 * runnerUp(level), (level) => top(level) >= 0.4 && top(level) >= 4 * runnerUp(level))],
+  ["(c) product now: fixed, or 0.7 AND 2x, or 0.4 AND 4x", either((level) => top(level) >= 0.7 && top(level) >= 2 * runnerUp(level), (level) => top(level) >= 0.4 && top(level) >= 4 * runnerUp(level))],
 ];
 // the same relative rules, keeping today's harder gate inside groups
 for (const [name, rule] of rules.slice(1)) rules.push([`${name}; groups as today`, (level, sibling) => sibling ? current(level, true) : rule(level, false)]);

@@ -38,8 +38,50 @@ describe("a level where none of these leads", () => {
   it("at 0.6 or more is a plain rejection with no candidates", async () => {
     const outcome = await walk([["none", 0.65], ["group:g1", 0.25]]);
     expect(outcome).toMatchObject({ kind: "suggest", ids: [] });
-    // "none of these" with a clear lead (0.7 or more, three times the runner-up) is decided: no match
-    expect(await walk([["none", 0.7], ["group:g1", 0.2]])).toEqual({ kind: "none" });
+    // the clear-lead rule never decides "none of these" (held-out run: it threw away sure levels above): only the fixed gate does
+    expect(await walk([["none", 0.8], ["group:g1", 0.1]])).toMatchObject({ kind: "suggest", ids: [] });
+    expect(await walk([["none", 0.9], ["group:g1", 0.05]])).toEqual({ kind: "none" });
+  });
+});
+
+describe("inside a group, \"none\" and \"can't tell which\" (held-out run 2026-12-21: HO_0017, HO_0018, HO_0032)", () => {
+  const item = (id: string): PhotoNode => ({ kind: "item", id, label: id, short: id });
+  const cakes: PhotoNode = { kind: "group", id: "r1", label: "San Sebastian cheesecakes", short: "a San Sebastian cheesecake", children: [item("kinder"), item("lotus"), item("blueberry")] };
+  const waffles: PhotoNode = { kind: "group", id: "m3", label: "Waffles", short: "a waffle", children: [item("kinder-w"), item("nutella-w"), item("lotus-w"),
+    { kind: "group", id: "m2", label: "Fruit waffles", short: "a fruit waffle", children: [item("strawberry-w"), item("blueberry-w")] }] };
+  const tree: PhotoNode[] = [cakes, waffles, item("honey")];
+  const walk = (root: Array<[string, number]>, levels: Record<string, Array<[string, number]>>) => {
+    const question = levelQuestion(tree, "menu item");
+    const answer = { questionId: question.id, ranked: root.map(([optionId, confidence]) => ({ optionId, confidence })) };
+    return resolveTree(tree, question, answer, { photo: async (questions) => questions.map((entry) => ({ questionId: entry.id, ranked: (levels[entry.id] ?? []).map(([optionId, confidence]) => ({ optionId, confidence })) })) }, "menu item");
+  };
+
+  it("asks a group's level with \"can't tell which\" and \"a different dish\", the root with \"none of these\" only", () => {
+    expect(levelQuestion(tree, "menu item").options.map((option) => option.id)).toEqual(["group:r1", "group:m3", "item:honey", "none"]);
+    const inside = levelQuestion(cakes.kind === "group" ? cakes.children : [], "menu item", cakes as Extract<PhotoNode, { kind: "group" }>);
+    expect(inside.options.map((option) => option.id)).toEqual(["item:kinder", "item:lotus", "item:blueberry", "cannot_tell", "none"]);
+    expect(inside.options.at(-2)!.label).toContain("can't tell which");
+  });
+
+  it("\"can't tell which\" keeps the group's items as candidates and is never automatic", async () => {
+    const outcome = await walk([["group:r1", 0.95]], { "pick:r1": [["cannot_tell", 0.95], ["item:kinder", 0.03]] });
+    expect(outcome).toMatchObject({ kind: "suggest", ids: ["kinder", "lotus", "blueberry"], group: { id: "r1" } });
+    expect(outcome.kind === "suggest" && outcome.best).toBeFalsy();
+  });
+
+  it("a sure \"none\" under a sure group keeps the group's items as candidates (Basque: none 0.84 under 0.95), and the clear lead never decides it", async () => {
+    const decided = await walk([["group:r1", 0.95]], { "pick:r1": [["none", 0.96], ["item:kinder", 0.02]] });
+    expect(decided).toMatchObject({ kind: "suggest", ids: ["kinder", "lotus", "blueberry"] });
+    const basque = await walk([["group:r1", 0.95]], { "pick:r1": [["none", 0.84], ["item:kinder", 0.07], ["item:lotus", 0.04]] });
+    expect(basque).toMatchObject({ kind: "suggest" });
+    expect(basque.kind === "suggest" && basque.ids).toEqual(expect.arrayContaining(["kinder", "lotus"]));
+    expect(basque.kind === "suggest" && (basque.best?.confidence ?? 0) < 0.5).toBe(true);
+  });
+
+  it("\"none\" leading inside a group walks on into the best sub-group to offer its items (HO_0032: none 0.73, fruit waffles 0.25)", async () => {
+    const outcome = await walk([["group:m3", 0.64], ["none", 0.36]], { "pick:m3": [["none", 0.73], ["group:m2", 0.25]], "pick:m2": [["item:strawberry-w", 0.6], ["item:blueberry-w", 0.3]] });
+    expect(outcome).toMatchObject({ kind: "suggest" });
+    expect(outcome.kind === "suggest" && outcome.ids[0]).toBe("strawberry-w");
   });
 });
 
