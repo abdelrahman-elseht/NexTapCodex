@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { normalizeProfileModel } from "@/apps/owner/screens/live-editor/profile-normalize";
 import { LANGUAGE_HASH, needsNewContext } from "@/apps/owner/screens/onboarding/browser-preview";
-import { pageSrc, ScaledSiteFrame, SiteFrame } from "@/apps/owner/screens/onboarding/site-frame";
+import { frameContent, pageSrc, ScaledSiteFrame, SiteFrame } from "@/apps/owner/screens/onboarding/site-frame";
 import type { PreviewContext } from "@/workers/phase1-foundation/src/domain/preview-page";
 
 const target = { businessId: "b1", pageId: "p1" };
@@ -33,6 +33,14 @@ describe("setup preview drawn in the browser", () => {
     expect(full).toContain("Loading");
     const small = renderToStaticMarkup(<ScaledSiteFrame src={pageSrc(target, { nonce: 1 })} draw={null} waiting title="Preview" loadingLabel="Loading" />);
     expect(small).not.toContain("<iframe");
+  });
+
+  it("a new nonce with the same drawn page is the same load, so the frame never waits for a load that never comes (browser round 5: hero stall after an edit the hero does not show)", () => {
+    const html = "<html><body>hero</body></html>";
+    expect(frameContent(true, html, pageSrc(target, { nonce: 1 }))).toBe(frameContent(true, html, pageSrc(target, { nonce: 2 })));
+    expect(frameContent(true, null, pageSrc(target, { nonce: 1 }))).not.toBe(frameContent(true, null, pageSrc(target, { nonce: 2 })));
+    expect(frameContent(true, html, "a")).not.toBe(frameContent(true, "<html>new</html>", "a"));
+    expect(frameContent(false, html, "a")).toBeNull();
   });
 
   it("reads the context again for a new photo, but never twice for the same one", () => {

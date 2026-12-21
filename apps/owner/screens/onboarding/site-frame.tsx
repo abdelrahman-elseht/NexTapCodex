@@ -31,6 +31,10 @@ function catchLanguage(doc: Document, onLanguage: ((language: string) => void) |
   });
 }
 
+/** What a frame loads: the drawn document when there is one, else the Worker's address; null while it loads nothing. A frame shows "loading" again only
+ *  when this changes, since a new nonce with the same drawn document fires no new load event. */
+export const frameContent = (shown: boolean, html: string | null, src: string): string | null => (shown ? html ?? src : null);
+
 /** The page at full size; the loading state shows until the document has loaded. */
 export function SiteFrame({ src, draw, waiting = false, title, loadingLabel, onLoaded, onLanguage, className = "" }: FrameProps) {
   const [loaded, setLoaded] = useState(false);
@@ -38,7 +42,10 @@ export function SiteFrame({ src, draw, waiting = false, title, loadingLabel, onL
   drawRef.current = draw;
   // drawn again only for a new `src` (the draft's version, style or language), never per render
   const html = useMemo(() => (waiting ? null : drawRef.current?.() ?? null), [src, Boolean(draw), waiting]);
-  useEffect(() => setLoaded(false), [src, html, waiting]);
+  // reset only when what the frame loads changes: a new nonce in `src` with the same drawn document fires no new load, and the box would show
+  // "loading" for good (browser round 5: the hero showed retry 22 s after an edit and redrew only at 55 s)
+  const content = frameContent(!waiting, html, src);
+  useEffect(() => setLoaded(false), [content]);
   return (
     <div className={`relative overflow-hidden bg-background ${className}`} aria-busy={!loaded}>
       {!waiting && <iframe {...(html ? { srcDoc: html } : { src })} title={title} data-testid="site-frame" data-drawn={html ? "browser" : "worker"} frameBorder="0" className="absolute inset-0 block size-full border-0 bg-background"
@@ -82,12 +89,13 @@ export function ScaledSiteFrame({ src, draw, waiting = false, title, loadingLabe
     return () => { resize?.disconnect(); watch?.disconnect(); };
   }, []);
   // A new address (the draft changed) loads again from the start.
-  useEffect(() => { setLoaded(false); setStalled(false); }, [src, html, waiting]);
+  const content = frameContent(near && !waiting, html, src); // as in SiteFrame: same document, same load
+  useEffect(() => { setLoaded(false); setStalled(false); }, [content]);
   useEffect(() => {
     if (!near || waiting || loaded || stalled) return;
     const timer = window.setTimeout(() => setStalled(true), FRAME_STALL_MS);
     return () => window.clearTimeout(timer);
-  }, [near, waiting, loaded, stalled, src, html, attempt]);
+  }, [near, waiting, loaded, stalled, content, attempt]);
   return (
     <div ref={box} dir="ltr" className="relative w-full overflow-hidden bg-muted" style={{ height: height * scale }} aria-busy={near && !loaded && !stalled}>
       {near && !waiting && !stalled && (
