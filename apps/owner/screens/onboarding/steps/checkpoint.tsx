@@ -5,9 +5,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { OnboardingCopy } from "../copy";
 import { pageSrc, SiteFrame, type FrameTarget } from "../site-frame";
+import type { DrawOptions } from "../browser-preview";
 
 export type CheckpointKind = "home" | "catalog" | "final";
-type Props = { t: OnboardingCopy; kind: CheckpointKind; target: FrameTarget; nonce: number; ready: boolean; hasItems: boolean };
+type Props = { t: OnboardingCopy; kind: CheckpointKind; target: FrameTarget; nonce: number; ready: boolean; hasItems: boolean; /** Draws the page in the browser; null: the Worker's preview. */ draw?: ((options?: DrawOptions) => string | null) | null };
 
 const CARD = '[data-md-trigger][aria-controls="item-sheet"]';
 const CLOSE = "#sheet-close";
@@ -20,7 +21,7 @@ function openFirstItem(doc: Document, stop: { current: boolean }, tries = TRIES)
   if (tries > 0 && !stop.current) window.setTimeout(() => openFirstItem(doc, stop, tries - 1), 250);
 }
 
-export function Checkpoint({ t, kind, target, nonce, ready, hasItems }: Props) {
+export function Checkpoint({ t, kind, target, nonce, ready, hasItems, draw = null }: Props) {
   const c = t.checkpoint;
   const [tab, setTab] = useState<"home" | "item">("home");
   const stop = useRef(false);
@@ -28,6 +29,8 @@ export function Checkpoint({ t, kind, target, nonce, ready, hasItems }: Props) {
   // The loaded page; a tab switch acts in it, and only a page without the item window's close button is loaded again.
   const doc = useRef<Document | null>(null);
   const [reload, setReload] = useState(0);
+  // the guests' other language, when the drawn page's language switch is tapped (the Worker's preview follows its own link instead)
+  const [lang, setLang] = useState<string | null>(null);
   const choose = (id: "home" | "item") => {
     stop.current = false;
     setTab(id);
@@ -53,7 +56,7 @@ export function Checkpoint({ t, kind, target, nonce, ready, hasItems }: Props) {
       )}
       {itemTab && !hasItems && <p className="text-sm text-muted-foreground">{c.noItem}</p>}
       {ready ? (
-        <SiteFrame key={`${nonce}-${reload}`} src={pageSrc(target, { nonce })} title={c.frame} loadingLabel={c.loading} className="h-[66svh] min-h-[420px] rounded-xl border"
+        <SiteFrame key={`${nonce}-${reload}-${lang ?? ""}`} src={pageSrc(target, { nonce, lang })} draw={draw ? () => draw({ lang }) : null} onLanguage={setLang} title={c.frame} loadingLabel={c.loading} className="h-[66svh] min-h-[420px] rounded-xl border"
           onLoaded={(loaded: Document) => { doc.current = loaded; if (itemTab && hasItems) { stop.current = false; openFirstItem(loaded, stop); } }} />
       ) : <p role="status" className="text-sm text-muted-foreground">{c.loading}</p>}
     </div>

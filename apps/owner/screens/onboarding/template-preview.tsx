@@ -7,11 +7,12 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { siteTemplate } from "@/workers/phase1-foundation/src/domain/site-templates";
 import type { OnboardingCopy } from "./copy";
 import { pageSrc, SiteFrame, type FrameTarget } from "./site-frame";
+import type { DrawOptions } from "./browser-preview";
 import type { Locale } from "./types";
 
-type Props = { t: OnboardingCopy; locale: Locale; target: FrameTarget; nonce: number; ids: readonly string[]; index: number; picked: string | null; onIndex: (index: number) => void; onClose: () => void; onChoose: (id: string) => void };
+type Props = { t: OnboardingCopy; locale: Locale; target: FrameTarget; nonce: number; draw?: ((options?: DrawOptions) => string | null) | null; ids: readonly string[]; index: number; picked: string | null; onIndex: (index: number) => void; onClose: () => void; onChoose: (id: string) => void };
 
-export function StylePreview({ t, locale, target, nonce, ids, index, picked, onIndex, onClose, onChoose }: Props) {
+export function StylePreview({ t, locale, target, nonce, draw = null, ids, index, picked, onIndex, onClose, onChoose }: Props) {
   const id = ids[index] ?? ids[0]!;
   const template = siteTemplate(id);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -51,7 +52,7 @@ export function StylePreview({ t, locale, target, nonce, ids, index, picked, onI
         <Button type="button" variant="ghost" size="touch-icon" aria-label={t.styles.previous} disabled={index === 0} onClick={() => step(-1)}><ChevronLeft aria-hidden="true" className="rtl:rotate-180" /></Button>
         <Button type="button" variant="ghost" size="touch-icon" aria-label={t.styles.next} disabled={index === ids.length - 1} onClick={() => step(1)}><ChevronRight aria-hidden="true" className="rtl:rotate-180" /></Button>
       </div>
-      <SiteFrame key={id} src={pageSrc(target, { template: id, nonce })} title={t.styles.cardLabel(template.nameEn)} loadingLabel={t.styles.loading} className="min-h-0 flex-1" />
+      <SiteFrame key={id} src={pageSrc(target, { template: id, nonce })} draw={draw ? () => draw({ template: id }) : null} title={t.styles.cardLabel(template.nameEn)} loadingLabel={t.styles.loading} className="min-h-0 flex-1" />
       <div className="border-t px-4 pb-4 pt-2.5" {...swipe}>
         <Button type="button" size="touch" className="h-[52px] w-full rounded-xl text-base font-semibold" onClick={() => onChoose(id)}>{picked === id ? t.styles.picked : t.styles.choose}</Button>
       </div>

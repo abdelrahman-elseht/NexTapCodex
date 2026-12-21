@@ -1,0 +1,86 @@
+// Owns drawing the setup wizard's page previews in the owner's browser (owner decision 2026-12-21): the page is drawn from the draft the
+// wizard holds and one read of what the Worker knows beside it (GET .../preview/context), with the Worker's own pure step
+// (domain/preview-page.ts), so every edit shows without a save or a render on the Worker. The drawing code is a chunk of its own, loaded
+// only when a preview step opens, once. The context is read again when a preview step opens (the catalog may have changed) and when the
+// draft shows a photo the context does not know yet. Any failure falls back to the Worker's preview (site-frame.tsx `pageSrc`).
+// Excludes the frames (site-frame.tsx) and when they draw again (use-preview-nonce.ts).
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ownerGet } from "@/apps/owner/api";
+import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
+import type { PreviewContext, previewPageHtml } from "@/workers/phase1-foundation/src/domain/preview-page";
+
+type Renderer = { previewPageHtml: typeof previewPageHtml };
+let renderer: Promise<Renderer> | null = null;
+/** The drawing code, loaded once and kept. */
+export function loadPreviewRenderer(): Promise<Renderer> {
+  renderer ??= import("@/workers/phase1-foundation/src/domain/preview-page").catch((error: unknown) => { renderer = null; throw error; });
+  return renderer;
+}
+
+/** The language switch's link inside a drawn page: a hash the frame catches (site-frame.tsx), never a navigation away from the drawn page. */
+export const LANGUAGE_HASH = "#nextap-lang-";
+
+/** Every photo id the draft refers to. */
+function mediaIdsOf(value: unknown, into: Set<string> = new Set()): Set<string> {
+  if (Array.isArray(value)) { for (const item of value) mediaIdsOf(item, into); return into; }
+  if (!value || typeof value !== "object") return into;
+  const record = value as Record<string, unknown>;
+  if (typeof record.mediaAssetId === "string") into.add(record.mediaAssetId);
+  for (const child of Object.values(record)) mediaIdsOf(child, into);
+  return into;
+}
+
+/** Whether the draft shows a photo the context has no facts for (a photo uploaded since it was read), leaving out the ids already asked
+ *  about: a photo the Worker does not know (removed, or not this page's) is never asked about twice, so a read never repeats in a loop. */
+export function needsNewContext(model: ProfileModel, context: PreviewContext, asked: ReadonlySet<string> = new Set()): boolean {
+  for (const id of mediaIdsOf(model)) if (!Object.prototype.hasOwnProperty.call(context.media, id) && !asked.has(id)) return true;
+  return false;
+}
+
+export type DrawOptions = { template?: string | null; lang?: string | null };
+export type BrowserPreview = {
+  /** True once the context and the drawing code are here: frames may draw from `draw`. False while loading, and for good after a failure (frames use the Worker). */
+  ready: boolean;
+  failed: boolean;
+  /** The page's HTML for these options, or null when it cannot be drawn here (the frame then uses the Worker's preview). */
+  draw: (options?: DrawOptions) => string | null;
+};
+
+/** The in-browser preview while `active` (a preview step is on screen) for the draft `model`. */
+export function useBrowserPreview({ active, model, businessId, pageId }: { active: boolean; model: ProfileModel; businessId: string; pageId: string }): BrowserPreview {
+  const [context, setContext] = useState<PreviewContext | null>(null);
+  const [render, setRender] = useState<Renderer | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [reads, setReads] = useState(0);
+  const modelRef = useRef(model);
+  modelRef.current = model;
+  const reading = useRef(false);
+  // the photo ids the draft held when the context was last asked for
+  const asked = useRef<Set<string>>(new Set());
+  // A preview step opening reads the context again; leaving it keeps the last one, unused.
+  useEffect(() => { if (active) setReads((value) => value + 1); }, [active]);
+  useEffect(() => {
+    if (!active || reads === 0 || failed) return;
+    let live = true;
+    reading.current = true;
+    asked.current = mediaIdsOf(modelRef.current);
+    Promise.all([ownerGet<PreviewContext>(businessId, pageId, "/preview/context?view=customer"), loadPreviewRenderer()])
+      .then(([loaded, module]) => { if (live) { setContext(loaded); setRender(() => module); } })
+      .catch(() => { if (live) setFailed(true); })
+      .finally(() => { reading.current = false; });
+    return () => { live = false; };
+  }, [active, reads, failed, businessId, pageId]);
+  // A photo uploaded since the read: read once more, so the page shows it with its own type and blurred preview.
+  useEffect(() => {
+    if (active && context && !reading.current && needsNewContext(model, context, asked.current)) setReads((value) => value + 1);
+  }, [active, context, model]);
+  const draw = useCallback((options: DrawOptions = {}): string | null => {
+    if (!context || !render) return null;
+    try {
+      return render.previewPageHtml(model as unknown as Parameters<Renderer["previewPageHtml"]>[0], context, {
+        customer: true, lang: options.lang ?? null, template: options.template ?? null, languageSwitchHref: (target) => `${LANGUAGE_HASH}${target}`,
+      });
+    } catch { return null; }
+  }, [context, render, model]);
+  return { ready: Boolean(context && render) && !failed, failed, draw };
+}

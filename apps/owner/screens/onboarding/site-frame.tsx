@@ -1,29 +1,47 @@
 // Owns showing the owner's own page, as the Worker renders it for guests (the live editor's customer-view preview, `.../preview?view=customer`,
 // optionally in another page style with `&template=`): one frame at full size for the checkpoints and the full-screen style preview, and a
-// small scaled one for the style cards. Excludes what the page holds (the draft) and the screens around the frames.
-import { useEffect, useRef, useState } from "react";
+// small scaled one for the style cards. A frame given `draw` shows the page as drawn in the browser (browser-preview.ts) instead of loading
+// it from the Worker (it draws again only when `src`, which names the draft's version, style and language, changes, and a small copy only once near the screen); a tap on its language switch is caught and handed to `onLanguage`. Excludes what the page holds (the draft) and the screens around the frames.
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ownerPath } from "@/apps/owner/api";
 import { LoadingState } from "@/apps/shared/data-state";
+import { LANGUAGE_HASH } from "./browser-preview";
 
 export type FrameTarget = { businessId: string; pageId: string };
 /** The draft page as guests would see it. `template` shows it in another page style (nothing is saved); `nonce` forces a fresh load after the draft changed. */
-export function pageSrc({ businessId, pageId }: FrameTarget, options: { template?: string | null; nonce?: string | number } = {}): string {
+export function pageSrc({ businessId, pageId }: FrameTarget, options: { template?: string | null; nonce?: string | number; lang?: string | null } = {}): string {
   const query = new URLSearchParams({ view: "customer" });
   if (options.template) query.set("template", options.template);
+  if (options.lang) query.set("lang", options.lang);
   if (options.nonce !== undefined) query.set("v", String(options.nonce));
   return ownerPath(businessId, pageId, `/preview?${query.toString()}`);
 }
 
-type FrameProps = { src: string; title: string; loadingLabel: string; onLoaded?: (doc: Document) => void; className?: string };
+type FrameProps = { src: string; /** Draws the page in the browser; its HTML is shown instead of loading `src` (null: load `src`). Called again only when `src` changes. */ draw?: (() => string | null) | null; title: string; loadingLabel: string; onLoaded?: (doc: Document) => void; /** A tap on the drawn page's language switch. */ onLanguage?: (language: string) => void; className?: string };
+
+/** Catches a tap on a drawn page's language switch (its link is a LANGUAGE_HASH hash, never a navigation). */
+function catchLanguage(doc: Document, onLanguage: ((language: string) => void) | undefined) {
+  if (!onLanguage) return;
+  doc.addEventListener("click", (event) => {
+    const link = (event.target as Element | null)?.closest?.(`a[href^="${LANGUAGE_HASH}"]`);
+    if (!link) return;
+    event.preventDefault();
+    onLanguage(link.getAttribute("href")!.slice(LANGUAGE_HASH.length));
+  });
+}
 
 /** The page at full size; the loading state shows until the document has loaded. */
-export function SiteFrame({ src, title, loadingLabel, onLoaded, className = "" }: FrameProps) {
+export function SiteFrame({ src, draw, title, loadingLabel, onLoaded, onLanguage, className = "" }: FrameProps) {
   const [loaded, setLoaded] = useState(false);
-  useEffect(() => setLoaded(false), [src]);
+  const drawRef = useRef(draw);
+  drawRef.current = draw;
+  // drawn again only for a new `src` (the draft's version, style or language), never per render
+  const html = useMemo(() => drawRef.current?.() ?? null, [src, Boolean(draw)]);
+  useEffect(() => setLoaded(false), [src, html]);
   return (
     <div className={`relative overflow-hidden bg-background ${className}`} aria-busy={!loaded}>
-      <iframe src={src} title={title} data-testid="site-frame" frameBorder="0" className="absolute inset-0 block size-full border-0 bg-background"
-        onLoad={(event) => { setLoaded(true); const doc = event.currentTarget.contentDocument; if (doc) onLoaded?.(doc); }} />
+      <iframe {...(html ? { srcDoc: html } : { src })} title={title} data-testid="site-frame" data-drawn={html ? "browser" : "worker"} frameBorder="0" className="absolute inset-0 block size-full border-0 bg-background"
+        onLoad={(event) => { setLoaded(true); const doc = event.currentTarget.contentDocument; if (doc) { catchLanguage(doc, onLanguage); onLoaded?.(doc); } }} />
       {!loaded && <div className="pointer-events-none absolute inset-0 grid content-center bg-background p-4"><LoadingState label={loadingLabel} /></div>}
     </div>
   );
@@ -32,7 +50,7 @@ export function SiteFrame({ src, title, loadingLabel, onLoaded, className = "" }
 const PHONE_WIDTH = 390;
 const PHONE_HEIGHT = 720;
 
-type ScaledProps = Omit<FrameProps, "onLoaded" | "className"> & { height?: number; retryLabel?: string };
+type ScaledProps = Omit<FrameProps, "onLoaded" | "className" | "onLanguage"> & { height?: number; retryLabel?: string };
 
 /** How long a small copy may take to load before the box offers a retry instead of "preparing" for good. */
 const FRAME_STALL_MS = 20_000;
@@ -41,13 +59,17 @@ const FRAME_STALL_MS = 20_000;
  *  screen (a card further down stays an empty box until the owner scrolls near it; a full-page screenshot is what catches one mid-start).
  *  A load that has not finished after FRAME_STALL_MS offers a retry. `height` cuts the copy to the top of the page (the page step shows just
  *  the hero); the style cards show the first 720 px. */
-export function ScaledSiteFrame({ src, title, loadingLabel, retryLabel = loadingLabel, height = PHONE_HEIGHT }: ScaledProps) {
+export function ScaledSiteFrame({ src, draw, title, loadingLabel, retryLabel = loadingLabel, height = PHONE_HEIGHT }: ScaledProps) {
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.44);
   const [near, setNear] = useState(typeof IntersectionObserver === "undefined");
   const [loaded, setLoaded] = useState(false);
   const [stalled, setStalled] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const drawRef = useRef(draw);
+  drawRef.current = draw;
+  // drawn only once the box is near the screen, and again only for a new `src`: a card far below costs no work on a weak phone
+  const html = useMemo(() => (near ? drawRef.current?.() ?? null : null), [near, src, Boolean(draw)]);
   useEffect(() => {
     const element = box.current;
     if (!element) return;
@@ -59,16 +81,16 @@ export function ScaledSiteFrame({ src, title, loadingLabel, retryLabel = loading
     return () => { resize?.disconnect(); watch?.disconnect(); };
   }, []);
   // A new address (the draft changed) loads again from the start.
-  useEffect(() => { setLoaded(false); setStalled(false); }, [src]);
+  useEffect(() => { setLoaded(false); setStalled(false); }, [src, html]);
   useEffect(() => {
     if (!near || loaded || stalled) return;
     const timer = window.setTimeout(() => setStalled(true), FRAME_STALL_MS);
     return () => window.clearTimeout(timer);
-  }, [near, loaded, stalled, src, attempt]);
+  }, [near, loaded, stalled, src, html, attempt]);
   return (
     <div ref={box} dir="ltr" className="relative w-full overflow-hidden bg-muted" style={{ height: height * scale }} aria-busy={near && !loaded && !stalled}>
       {near && !stalled && (
-        <iframe key={attempt} src={src} title={title} tabIndex={-1} data-testid="site-thumb" frameBorder="0" onLoad={() => setLoaded(true)}
+        <iframe key={attempt} {...(html ? { srcDoc: html } : { src })} title={title} tabIndex={-1} data-testid="site-thumb" data-drawn={html ? "browser" : "worker"} frameBorder="0" onLoad={() => setLoaded(true)}
           className="pointer-events-none absolute start-0 top-0 block border-0 bg-background" style={{ width: PHONE_WIDTH, height, transform: `scale(${scale})`, transformOrigin: "top left" }} />
       )}
       {stalled

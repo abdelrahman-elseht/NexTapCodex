@@ -10,6 +10,7 @@ import { FieldRow, LOOK } from "../field-row";
 import { statusOf } from "../fields";
 import { pageSrc, ScaledSiteFrame, type FrameTarget } from "../site-frame";
 import { StyleChooser } from "../template-cards";
+import type { DrawOptions } from "../browser-preview";
 import type { FieldStatuses, Locale, TextFieldKey } from "../types";
 import { HoursField } from "./hours-field";
 
@@ -19,12 +20,12 @@ const TEXT_FIELDS = ["nameAr", "nameEn", "area"] as const satisfies readonly Tex
 
 type Props = {
   t: OnboardingCopy; locale: Locale; model: ProfileModel; values: Record<TextFieldKey, string>; fields: FieldStatuses; aiFilled: ReadonlySet<TextFieldKey>; personName: string; foundByAi: boolean;
-  hoursHint: string; templateId: string | null; target: FrameTarget; nonce: number; ready: boolean; /** The style cards' own load: a new logo or cover only (use-preview-nonce.ts). */ cardNonce: number; cardsReady: boolean; suggested: string[]; closest: string | null; picked: string | null; fixed: string | null;
+  hoursHint: string; templateId: string | null; target: FrameTarget; nonce: number; ready: boolean; /** The style cards' own load: a new logo or cover only (use-preview-nonce.ts). */ cardNonce: number; cardsReady: boolean; /** Draws the page in the browser (browser-preview.ts); null: the frames load the Worker's preview. */ draw?: ((options?: DrawOptions) => string | null) | null; suggested: string[]; closest: string | null; picked: string | null; fixed: string | null;
   onEdit: (key: TextFieldKey, value: string) => void; onConfirm: (key: TextFieldKey) => void; onHours: (change: (model: ProfileModel) => ProfileModel) => void;
   onModel: (change: (model: ProfileModel) => ProfileModel) => void; onPick: (id: string) => void; onPreview: (id: string) => void;
 };
 
-export function PageStep({ t, locale, model, values, fields, aiFilled, personName, foundByAi, hoursHint, templateId, target, nonce, ready, cardNonce, cardsReady, suggested, closest, picked, fixed, onEdit, onConfirm, onHours, onModel, onPick, onPreview }: Props) {
+export function PageStep({ t, locale, model, values, fields, aiFilled, personName, foundByAi, hoursHint, templateId, target, nonce, ready, cardNonce, cardsReady, draw = null, suggested, closest, picked, fixed, onEdit, onConfirm, onHours, onModel, onPick, onPreview }: Props) {
   const about = readAbout(model);
   const aboutLook = LOOK[about.body.trim() ? "ok" : "empty"].input;
   return (
@@ -33,7 +34,7 @@ export function PageStep({ t, locale, model, values, fields, aiFilled, personNam
       <figure className="mx-auto grid w-full max-w-[390px] gap-1.5" data-testid="hero-preview">
         <div className="overflow-hidden rounded-xl border">
           {ready
-            ? <ScaledSiteFrame src={pageSrc(target, { template: templateId, nonce })} title={t.page.preview} loadingLabel={t.styles.loading} retryLabel={t.styles.failed} height={HERO_HEIGHT} />
+            ? <ScaledSiteFrame src={pageSrc(target, { template: templateId, nonce })} draw={draw ? () => draw({ template: templateId }) : null} title={t.page.preview} loadingLabel={t.styles.loading} retryLabel={t.styles.failed} height={HERO_HEIGHT} />
             : <p role="status" className="p-4 text-sm text-muted-foreground">{t.styles.loading}</p>}
         </div>
         <figcaption className="text-xs text-muted-foreground">{t.page.preview}</figcaption>
@@ -60,7 +61,7 @@ export function PageStep({ t, locale, model, values, fields, aiFilled, personNam
             onChange={(event) => onModel((current) => writeAbout(current, { body: event.target.value }))} />
         </label>
       </section>
-      <StyleChooser t={t} target={target} nonce={cardNonce} ready={cardsReady} suggested={suggested} closest={closest} picked={picked} fixed={fixed} onPick={onPick} onPreview={onPreview} />
+      <StyleChooser t={t} target={target} nonce={cardNonce} ready={cardsReady} draw={draw} suggested={suggested} closest={closest} picked={picked} fixed={fixed} onPick={onPick} onPreview={onPreview} />
     </div>
   );
 }
