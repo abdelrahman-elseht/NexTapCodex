@@ -1,4 +1,5 @@
-// Owns the options step's state: on opening it loads the saved catalog and asks for suggested add-on groups (names only, never a price),
+// Owns the options step's state: on opening it loads the saved catalog and asks for suggested add-on groups (names only, never a price; asked ahead
+// from the media and catalog check steps and reused when the sections and names have not changed, P14),
 // holds the cards the owner ticks and edits, and on Continue checks each ticked card's names with the menu finish route (validators, no model)
 // and saves the catalog with the groups added to the items they apply to. It also holds the "ready in" time per section (suggested by the model or its default,
 // red until the owner confirms, an optional time per item) and writes it as the items' "Ready in" fact in the same save. Excludes the rules (options.ts) and the layout (steps/options.tsx).
@@ -13,7 +14,27 @@ export type OptionsPhase = "idle" | "loading" | "ready";
 export type OptionsError = "invalid" | "failed" | null;
 type Language = "ar" | "en";
 
-export function useOptionsStep({ ctx, active, language }: { ctx: EditorContext; active: boolean; language: Language }) {
+/** The suggestion calls for one catalog, started ahead (P14) and reused when the step opens on the same sections and names. */
+type Ahead = { key: string; suggestions: Promise<Awaited<ReturnType<typeof suggestAddOns>> | null>; times: Promise<Awaited<ReturnType<typeof suggestPrepTimes>>> };
+const prepInput = (grouped: ReturnType<typeof sectionsOf>, language: Language) => grouped.slice(0, 40).map((section) => ({ key: section.key, title: section.title,
+  items: section.products.slice(0, 12).map((product) => product.title[language] || product.title.en || product.title.ar) }));
+/** The suggestion inputs of a catalog and their key: calls asked ahead are reused only for the same key. */
+export const inputsOf = (current: CatalogState, language: Language) => {
+  const input = suggestInput(current, language), prep = prepInput(sectionsOf(current, language), language);
+  return { input, prep, key: JSON.stringify([input, prep]) };
+};
+export function askAhead(ctx: EditorContext, current: CatalogState, language: Language): Ahead {
+  const { input, prep, key } = inputsOf(current, language);
+  return {
+    key,
+    // null: the suggestions call failed (the step offers Try again)
+    suggestions: suggestAddOns(ctx.businessId, ctx.pageId, input).catch(() => null),
+    times: suggestPrepTimes(ctx.businessId, ctx.pageId, prep).catch(() => []),
+  };
+}
+
+/** `ahead`: the owner is on a step before this one with the menu saved (media, catalog check), so the slow suggestion calls start now and are ready when the step opens (P14). */
+export function useOptionsStep({ ctx, active, language, ahead = false }: { ctx: EditorContext; active: boolean; language: Language; ahead?: boolean }) {
   const [phase, setPhase] = useState<OptionsPhase>("idle");
   const [cards, setCards] = useState<AddOnCard[]>([]);
   const [sections, setSections] = useState<Array<{ key: string; title: string }>>([]);
@@ -26,6 +47,17 @@ export function useOptionsStep({ ctx, active, language }: { ctx: EditorContext; 
   const catalog = useRef<CatalogState | null>(null);
   const sources = useRef(new Map<string, AddOnGroup>());
   const loaded = useRef(false);
+  const early = useRef<Ahead | null>(null);
+
+  useEffect(() => {
+    if (!ahead || active || loaded.current || early.current) return;
+    // a placeholder at once, so a second render does not ask twice; the real calls replace it once the catalog is read
+    const placeholder: Ahead = { key: "", suggestions: Promise.resolve(null), times: Promise.resolve([]) };
+    early.current = placeholder;
+    loadCatalog(ctx).then((current) => {
+      if (early.current === placeholder && current.products.length) early.current = askAhead(ctx, current, language);
+    }).catch(() => { if (early.current === placeholder) early.current = null; });
+  }, [ahead, active, ctx, language]);
 
   useEffect(() => {
     if (!active || loaded.current) return;
@@ -39,10 +71,14 @@ export function useOptionsStep({ ctx, active, language }: { ctx: EditorContext; 
         const grouped = sectionsOf(current, language);
         if (live) setSections(grouped.map((section) => ({ key: section.key, title: section.title })));
         if (!current.products.length) return;
+        // The calls started ahead are used when the sections and names are still the same; otherwise they are asked now.
+        const calls = early.current && early.current.key === inputsOf(current, language).key ? early.current : askAhead(ctx, current, language);
+        early.current = null;
         // The "ready in" times are independent of the add-ons: a failure of either leaves the other as it is.
-        const prepLoaded = suggestPrepTimes(ctx.businessId, ctx.pageId, grouped.slice(0, 40).map((section) => ({ key: section.key, title: section.title, items: section.products.slice(0, 12).map((product) => product.title[language] || product.title.en || product.title.ar) })))
-          .catch(() => []).then((times) => { if (live) setPrep(prepRowsOf(grouped, times, language)); });
-        const suggestions = await suggestAddOns(ctx.businessId, ctx.pageId, suggestInput(current, language)).catch(() => { if (live) setSuggestFailed(true); return []; });
+        const prepLoaded = calls.times.then((times) => { if (live) setPrep(prepRowsOf(grouped, times, language)); });
+        const answered = await calls.suggestions;
+        if (!answered && live) setSuggestFailed(true);
+        const suggestions = answered ?? [];
         suggestions.forEach((suggestion) => sources.current.set(suggestion.group.id, suggestion.group));
         if (live) setCards(suggestions.map((suggestion) => cardOf(suggestion, grouped.find((section) => section.key === suggestion.categoryKey)?.title ?? "", language)));
         await prepLoaded;

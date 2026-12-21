@@ -86,7 +86,7 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
   const preview = usePreviewNonce(step === "page" || step in CHECKPOINTS, keys.page, browser.ready ? noSave : ob.flush);
   const cards = usePreviewNonce(step === "page", keys.cards, browser.ready ? noSave : ob.flush);
   const services = useServicesStep({ businessId, pageId, model, suggestion: ob.suggestion, update: ob.update });
-  const options = useOptionsStep({ ctx, active: step === "options", language });
+  const options = useOptionsStep({ ctx, active: step === "options", language, ahead: step === "media" || step === "catalog_check" });
   const offers = useOffersStep({ ctx, active: step === "offers" });
 
   const values = useMemo(() => Object.fromEntries([...PAGE_FIELDS, ...QUICK_FIELDS].map((key) => [key, readField(model, key, statusOf(ob.fields, key))])) as Record<TextFieldKey, string>, [model, ob.fields]);
