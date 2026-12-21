@@ -169,6 +169,36 @@ The scratchpad may be gone in a new session; the findings below stand on their o
   - the staff AI check counts 8 usage entries for 6 calls;
   - the staff AI-check page and PDF pages still render at 1568 px.
 
+### P10. English mixed into the Arabic page (the owner asks why)
+- **Evidence** (the owner's phone screenshots of the public page and the wizard preview):
+  - The item window in AR shows the add-on group title "Extras" and the choices "EXTRA PASTRAMI", "CHEESE SAUCE", "EXTRA MOZZARELLA", "EXTRA TOAST", "EXTRA MUSHROOMS", "EXTRA SMOKED TURKEY" and "EXTRA SMOKED BEEF" in English capitals.
+  - The wizard's home preview opens in EN ("Griffin", "Add to contacts", "El-Mahalla El-Kubra") while the owner works in Arabic.
+- **The owner's question:** why does English appear in the Arabic page at all?
+- **Answer to find and fix:** every owner-facing and guest-facing string needs its AR value when the page has Arabic.
+  - Add-on groups and choices from an Extras section are copied as printed and never translated (`menu-extras.ts`, `addon-attach.ts`). Translate them through `menu.translate`, keeping the printed English for EN.
+  - The preview's language should follow the owner app's language, or the page's primary language, not EN.
+  - Brand names (Griffin) may stay as written, but the Arabic name confirmed by the owner (جريفين) should show in AR mode.
+- **Ties to:** P3.
+
+### P11. The currency "ج.م" sits higher than the price digits
+- **Evidence:** in the item window and the cart, "ج.م 149.99" and "+29.99 ج.م": the currency text is raised above the baseline of the digits, and smaller.
+- **Fix:** align the currency on the digits' baseline: same line box, with `vertical-align: baseline` or a flex `align-items: baseline`, and no `sup` or translateY. Check it in AR (RTL) and EN, in the item window, cart lines, totals and the menu cards.
+- **Files:** the public site's price rendering under `profile-ui/site/` and `public/profile-assets/site/` (look for the currency span).
+- **Rule:** the live demo (`claude/project-thread-yl8kz5`) is the motion and design reference. Change no animation timing.
+
+### P12. A partly filled row of buttons leaves scattered gaps
+- **Evidence:**
+  - Quick actions, a row of up to 5: when a row has fewer than 5, the buttons stay their fixed width and leave gaps.
+  - The add-on choice grid in the item window: a last row of 1–2 choices sits in odd positions, for example "EXTRA TOAST" and "EXTRA MUSHROOMS" with empty space between them.
+- **The owner wants:** in an incomplete row, the buttons grow wider and fill the row, with no gaps.
+- **How (the owner insists on the lightest, most optimised way for weak CPUs):**
+  - CSS only, no JS measuring, no ResizeObserver, no per-frame work, no duplicated markup.
+  - Use flexbox with `flex-wrap: wrap` and each item `flex: 1 1 <basis>`, where basis is `calc((100% - (N-1) * gap) / N)` for N per row, plus `min-width: 0`. The last row's items then grow to fill it.
+  - CSS grid with `auto-fit` does NOT stretch the last row, so don't use it here.
+  - Keep the existing tap targets, ripple and press animations, and their timing.
+  - Check RTL and LTR at 390 px, with 1 to 5 items per row and long labels (wrapping, no overflow).
+- **Files:** the quick actions and the option grid CSS under `public/profile-assets/site/` (`site.css` and the windows and options styles). Keep within the CSS budget files if they apply.
+
 ## Cost of a full setup (run 3, live, medium effort)
 
 280 calls, $0.0468 in total: GLM $0.0334 across 6 providers, d1 $0.0130.
