@@ -87,6 +87,17 @@ describe("owner batch", () => {
     expect(saved.sections.find((section) => section.kind === "profile-view")!.content.businessName).toBe("Batch Cafe");
   });
 
+  it("runs the AI suggestions that save nothing beside each other and answers each as the route alone does", async () => {
+    const result = await batch([
+      { method: "POST", path: `${base}/onboarding/menu/prep-times`, headers: fences, body: { sections: [{ key: "c1", title: "Coffee", items: ["Latte"] }] } },
+      { method: "POST", path: `${base}/onboarding/menu/suggest`, headers: fences, body: { categories: [], languages: ["en"], addOns: true, descriptions: false } },
+    ]);
+    expect(result.status).toBe(200);
+    const alonePrep = await alone("POST", `${base}/onboarding/menu/prep-times`, { sections: [{ key: "c1", title: "Coffee", items: ["Latte"] }] });
+    expect(result.parts[0]!.status).toBe(alonePrep.status);
+    expect(result.parts[0]!.body).toEqual(alonePrep.body);
+  });
+
   it("keeps each part's own authorization: a stranger gets the route's 401 or 403, not data", async () => {
     const stranger = { "content-type": "application/json", "x-local-test-owner": "someone-else", "x-local-test-owner-email": "else@example.test" };
     const result = await batch([{ method: "GET", path: `${base}/draft`, headers: fences }], stranger);
@@ -101,6 +112,8 @@ describe("owner batch", () => {
       { method: "PUT", path: `${base}/media` },
       { method: "PUT", path: "/owner/batch" },
       { method: "POST", path: `${base}/publish` },
+      { method: "POST", path: `${base}/onboarding/menu` },
+      { method: "POST", path: `${base}/onboarding/photos` },
       { method: "DELETE", path: `${base}/draft` },
       { method: "GET", path: "/admin/businesses" },
       { method: "GET", path: `/owner/../admin/businesses` },

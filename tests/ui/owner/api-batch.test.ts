@@ -12,7 +12,11 @@ describe("owner request batching", () => {
   it("joins only quick owner reads and saves", () => {
     expect(joinable(`${page}/draft`)).toBe(true);
     expect(joinable(`${page}/sections/profile-view`, { method: "PUT", body: "{}" })).toBe(true);
-    expect(joinable(`${page}/onboarding/menu`, { method: "POST", body: "{}" })).toBe(false);
+    expect(joinable(`${page}/onboarding/menu`, { method: "POST", body: "{}" })).toBe(false); // the menu read goes alone
+    expect(joinable(`${page}/onboarding/photos`, { method: "POST", body: "{}" })).toBe(false);
+    expect(joinable(`${page}/publish`, { method: "POST", body: "{}" })).toBe(false);
+    expect(joinable(`${page}/onboarding/brand`, { method: "POST", body: "{}" })).toBe(true); // AI suggestions that save nothing
+    expect(joinable(`${page}/onboarding/menu/prep-times`, { method: "POST", body: "{}" })).toBe(true);
     expect(joinable(`${page}/preview?view=customer`)).toBe(false);
     expect(joinable(`${page}/preview/media/a.avif`)).toBe(false);
     expect(joinable(`${page}/media`, { method: "PUT", body: "{}" })).toBe(false);
@@ -44,12 +48,30 @@ describe("owner request batching", () => {
     expect(requestTally).toEqual({ requests: 1, batched: 2 });
   });
 
-  it("sends a lone request as it was asked, and never holds a POST", async () => {
+  it("puts the AI suggestions made together in their own batch, so quick reads and saves never wait for a model", async () => {
+    const bodies: Array<Array<{ method: string; path: string }>> = [];
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const { parts } = JSON.parse(String(init?.body)) as { parts: Array<{ method: string; path: string }> };
+      bodies.push(parts.map(({ method, path }) => ({ method, path })));
+      return json({ parts: parts.map(() => ({ status: 200, headers: {}, body: {} })) });
+    });
+    const send = batchingFetch(fetcher as unknown as typeof fetch);
+    await Promise.all([
+      send(`${page}/onboarding/profile`, { method: "POST", body: "{}" }), send(`${page}/onboarding/brand`, { method: "POST", body: "{}" }),
+      send(`${page}/onboarding/progress`, { method: "PUT", body: "{}" }), send(`${page}/draft`),
+    ]);
+    expect(bodies).toEqual([
+      [{ method: "PUT", path: `${page}/onboarding/progress` }, { method: "GET", path: `${page}/draft` }],
+      [{ method: "POST", path: `${page}/onboarding/profile` }, { method: "POST", path: `${page}/onboarding/brand` }],
+    ]);
+  });
+
+  it("sends a lone request as it was asked, and never holds a POST that saves", async () => {
     const fetcher = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async () => json({ ok: true }));
     const send = batchingFetch(fetcher as unknown as typeof fetch);
     const lone = new URL(`http://owner.local${page}/draft`);
     await send(lone, { headers: { a: "1" } });
-    await send(`${page}/onboarding/menu`, { method: "POST", body: "{}" });
+    await send(`${page}/onboarding/menu`, { method: "POST", body: "{}" }); // the menu read: never batched
     expect(fetcher.mock.calls[0]![0]).toBe(lone);
     expect(String(fetcher.mock.calls[1]![0])).toBe(`${page}/onboarding/menu`);
   });
