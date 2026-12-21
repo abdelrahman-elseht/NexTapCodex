@@ -66,7 +66,7 @@ describe("look-alike round in the photo batch", () => {
       if (first === "pick:r1") return [answer("pick:r1", ["item:b1", 0.5], ["item:b2", 0.4], ["item:b3", 0.05])];
       return [];
     } };
-    const result = await matchProductPhotos({ decision, vision }, { images: [{ id: "p", name: "p.jpg", mimeType: "image/jpeg", bytes: new TextEncoder().encode("p").buffer as ArrayBuffer }], target: { kind: "catalog", categoryId: "cakes" }, loaded: target });
+    const result = await matchProductPhotos({ decision, vision, lookalikes: true }, { images: [{ id: "p", name: "p.jpg", mimeType: "image/jpeg", bytes: new TextEncoder().encode("p").buffer as ArrayBuffer }], target: { kind: "catalog", categoryId: "cakes" }, loaded: target });
     return { photo: result.photos[0]!, asked, labels, keyInputs };
   };
   const decided = [answer("key:s0:k0", ["a1", 0.95], ["a0", 0.03]), answer("key:s0:k1", ["a1", 0.93], ["a0", 0.04])];
@@ -95,4 +95,29 @@ describe("look-alike round in the photo batch", () => {
     expect(JSON.stringify(keyInputs[0])).toContain("Kinder bar on top");
     expect(labels[0]![0]).toBe("Kinder San Sebastian: Kinder chocolate sauce and Kinder bar on top");
   });
+
+  it("puts a photo d1 barely leaned on to GLM when the look-alike answers left two items, and places it only on the one d1 ranked first, at 0.85 or more", async () => {
+    // the walk leans under 0.3 (pick:r1 at 0.7 times b1 0.3); the brown topping rules out b1 only, leaving b2 and b3
+    const weakWalk = [answer("key:s0:k0", ["a1", 0.95], ["a0", 0.03]), answer("key:s0:k1", ["a0", 0.5], ["a1", 0.5])];
+    const base = { ...loaded, menu: { ...loaded.menu } } as LoadedTarget;
+    const placed = await runWeak(weakWalk, { id: "b2", confidence: 0.9 }, base);
+    expect(placed.photo).toMatchObject({ match: "auto", itemId: "b2" });
+    expect(placed.asked[0]!.slice(0, 2)).toEqual(["b2", "b3"]);
+    expect((await runWeak(weakWalk, { id: "b3", confidence: 0.95 }, base)).photo.match).not.toBe("auto");
+    expect((await runWeak(weakWalk, { id: "b2", confidence: 0.8 }, base)).photo.match).not.toBe("auto");
+  });
+  const runWeak = async (keyAnswers: ClosedAnswer[], glm: { id: string | null; confidence: number } | null, target: LoadedTarget) => {
+    const asked: string[][] = [];
+    const vision: NonNullable<PhotoModels["vision"]> = { groupMenuItems: async () => null, describePhoto: async () => null, writeLookalikeKeys: async () => sets,
+      choosePhotoItem: async (_image, options) => { asked.push(options.map((option) => option.id)); return glm; } };
+    const decision = { classify: async (input: DecisionInput): Promise<ClosedAnswer[]> => {
+      const first = input.questions[0]!.id;
+      if (first === "guard") return [answer("guard", ["clean", 0.98]), answer("kind", ["item", 0.95]), answer("quality", ["clear", 0.95]), answer("pick", ["group:r1", 0.7], ["none", 0.3])];
+      if (first.startsWith("key:")) return keyAnswers;
+      if (first === "pick:r1") return [answer("pick:r1", ["item:b2", 0.3], ["item:b3", 0.28], ["item:b1", 0.27])];
+      return [];
+    } };
+    const result = await matchProductPhotos({ decision, vision, lookalikes: true }, { images: [{ id: "p", name: "p.jpg", mimeType: "image/jpeg", bytes: new TextEncoder().encode("p").buffer as ArrayBuffer }], target: { kind: "catalog", categoryId: "cakes" }, loaded: target });
+    return { photo: result.photos[0]!, asked };
+  };
 });

@@ -24,6 +24,8 @@ const env = { OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY ?? "proxy-injec
 const d1 = openRouterDecisionModel(env, meter), glm = openRouterTextModel(env, meter);
 const count = { d1: 0, glmPhoto: 0, glmText: 0, glmChoice: 0, glmAgree: 0, glmSame: 0 };
 const opinions = [];
+// every same-dish check (the more-photo check): the photo already on the item, the photo checked, and the answer
+const sames = [];
 const eliminations = [];
 // TRACE=1: the top three options d1 gave to every question of every photo, written next to the output (for diagnosing a photo).
 const trace = process.env.TRACE ? [] : null;
@@ -46,6 +48,7 @@ const vision = new Proxy(glm, { get: (target, prop) => {
   if (typeof fn !== "function") return fn;
   return (...args) => {
     if (prop === "describePhoto") count.glmPhoto++; else if (prop === "groupMenuItems" || prop === "writeLookalikeKeys") count.glmText++; else if (prop === "sameDish") count.glmSame++;
+    if (prop === "sameDish") return fn.apply(target, args).then((answer) => { sames.push({ main: fileOf.get(args[0].bytes), file: fileOf.get(args[1].bytes), same: answer?.same ?? null, confidence: answer?.confidence ?? null }); return answer; });
     if (prop === "choosePhotoItem") { count.glmChoice++; return fn.apply(target, args).then((answer) => { opinions.push({ file: fileOf.get(args[0].bytes), options: args[1].map((o) => o.id), answer }); return answer; }); }
     return fn.apply(target, args);
   };
@@ -63,7 +66,8 @@ for (const [section, names] of Object.entries(key.sections)) {
   const photos = [];
   const notes = new Map();
   for (let start = 0; start < images.length; start += 20) {
-    const result = await matchProductPhotos({ decision, vision, groupStore }, { target: { kind: "catalog", categoryId: "s" }, images: images.slice(start, start + 20),
+    // LOOKALIKES=1 measures the look-alike questions (off in the product since 2026-12-21)
+    const result = await matchProductPhotos({ decision, vision, groupStore, lookalikes: Boolean(process.env.LOOKALIKES) }, { target: { kind: "catalog", categoryId: "s" }, images: images.slice(start, start + 20),
       loaded: { kind: "catalog", categoryId: "s", notes, menu: { items, sections: [] } } });
     for (const photo of result.photos) { photos.push(photo); if (photo.match === "auto" && photo.itemId) notes.set(photo.itemId, { taken: true }); }
   }
@@ -77,24 +81,25 @@ for (const [section, names] of Object.entries(key.sections)) {
 }
 const elimination = eliminations.map((entry) => { const row = rows.find((candidate) => candidate.file === entry.file); const picked = entry.picked && Object.entries(key.sections).flatMap(([section, names]) => names.map((name) => [slug(section, name), name])).find(([id]) => id === entry.picked)?.[1]; return { ...entry, quality: row?.quality, right: picked ? row.accept.includes(picked) : null }; });
 const nameOf = (id) => Object.entries(key.sections).flatMap(([section, names]) => names.map((name) => [slug(section, name), name])).find(([slugged]) => slugged === id)?.[1] ?? null;
+for (const row of rows) { const check = sames.find((entry) => entry.file === row.file); row.sameDish = check ? { called: true, main: check.main, same: check.same, confidence: check.confidence } : { called: false }; }
 const second = opinions.map((entry) => { const row = rows.find((candidate) => candidate.file === entry.file); const picked = nameOf(entry.answer?.id); return { file: entry.file, quality: row?.quality, item: row?.item, picked, confidence: entry.answer?.confidence ?? null, right: picked ? row.accept.includes(picked) : null, final: row?.match }; });
-writeFileSync(outFile, JSON.stringify({ rows, perCategory, elimination, second, opinions, ...(trace ? { trace } : {}) }, null, 1));
+writeFileSync(outFile, JSON.stringify({ rows, perCategory, elimination, second, opinions, sames, ...(trace ? { trace } : {}) }, null, 1));
 
 // ---- report
 const tally = (filter) => {
-  const t = { n: 0, autoOk: 0, autoWrong: 0, sugHit: 0, sugMiss: 0, extra: 0, noneHit: 0, none: 0, other: 0, decoyRejected: 0, decoyAuto: 0, decoySuggested: 0 };
+  const t = { n: 0, autoOk: 0, autoWrong: 0, sugHit: 0, sugMiss: 0, sugWrongFirst: 0, extra: 0, noneHit: 0, none: 0, other: 0, decoyRejected: 0, decoyAuto: 0, decoySuggested: 0 };
   for (const row of rows.filter(filter)) {
     t.n++;
     if (row.quality === "decoy") { if (row.match === "none") t.decoyRejected++; else if (row.match === "auto") t.decoyAuto++; else t.decoySuggested++; continue; }
     if (row.status !== "ok") { t.other++; continue; }
     const hit = (list) => list.some((name) => name && row.accept.includes(name));
     if (row.match === "auto") t[hit([row.got]) ? "autoOk" : "autoWrong"]++;
-    else if (row.match === "suggested") { if (row.reason === "extra_photo") t.extra++; t[hit([row.got, ...row.candidates]) ? "sugHit" : "sugMiss"]++; }
+    else if (row.match === "suggested") { if (row.reason === "extra_photo") t.extra++; if (!hit([row.got])) t.sugWrongFirst++; t[hit([row.got, ...row.candidates]) ? "sugHit" : "sugMiss"]++; }
     else t[hit(row.candidates) ? "noneHit" : "none"]++;
   }
   return t;
 };
-const line = (label, t) => `${label.padEnd(16)} n=${String(t.n).padStart(2)} | auto ok ${t.autoOk} | WRONG auto ${t.autoWrong} | suggested right-in-candidates ${t.sugHit} / miss ${t.sugMiss} (extra-photo ${t.extra}) | none ${t.none} (right in candidates ${t.noneHit}) | not usable ${t.other} | decoys: rejected ${t.decoyRejected}, auto ${t.decoyAuto}, suggested ${t.decoySuggested}`;
+const line = (label, t) => `${label.padEnd(16)} n=${String(t.n).padStart(2)} | auto ok ${t.autoOk} | WRONG auto ${t.autoWrong} | suggested right-in-candidates ${t.sugHit} / miss ${t.sugMiss} (extra-photo ${t.extra}, wrong item first ${t.sugWrongFirst}) | none ${t.none} (right in candidates ${t.noneHit}) | not usable ${t.other} | decoys: rejected ${t.decoyRejected}, auto ${t.decoyAuto}, suggested ${t.decoySuggested}`;
 for (const quality of ["exact", "loose", "near"]) {
   if (!rows.some((row) => row.quality === quality)) continue;
   console.log(`\n== ${quality} photos`);
@@ -111,6 +116,7 @@ const all = Object.values(perCategory), sum = (pick) => all.reduce((a, c) => a +
 console.log(`\ncalls/photo: d1 ${(sum((c) => c.d1) / total).toFixed(2)}, GLM photo-description ${(sum((c) => c.glmPhoto) / total).toFixed(2)} (${sum((c) => c.glmPhoto)} of ${total} photos), GLM section text calls ${sum((c) => c.glmText)} total`);
 console.log(`GLM second opinion: ${sum((c) => c.glmChoice)} calls on ${new Set(opinions.map((entry) => entry.file)).size} of ${total} photos (${(100 * new Set(opinions.map((entry) => entry.file)).size / total).toFixed(0)}%); final auto from it: ${rows.filter((row) => row.match === "auto" && second.some((entry) => entry.file === row.file)).length}; GLM picked something and was right ${second.filter((entry) => entry.right).length}, wrong ${second.filter((entry) => entry.picked && entry.right === false).length}`);
 console.log(`time/photo ${(sum((c) => c.ms) / total / 1000).toFixed(2)}s, cost/photo $${(sum((c) => c.cost) / total).toFixed(5)} (section calls included), total $${sum((c) => c.cost).toFixed(4)}`);
+console.log(`same-dish checks: ${sames.length} (same at 0.8+: ${sames.filter((entry) => entry.same === true && entry.confidence >= 0.8).length}); extra-photo suggestions never checked: ${rows.filter((row) => row.reason === "extra_photo" && row.match === "suggested" && !row.sameDish.called).length}`);
 console.log(`GLM same-dish checks (extra photos): ${count.glmSame}; GLM calls in all: ${count.glmPhoto + count.glmText + count.glmChoice + count.glmSame}`);
 // BILLED=1: reads what OpenRouter billed for every call of this run (GET /api/v1/generation, a few seconds after the run), since the cost each answer reports can differ from the bill.
 if (process.env.BILLED && generations.length) {

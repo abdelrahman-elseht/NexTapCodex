@@ -20,7 +20,9 @@ export type TreeOutcome =
   | { kind: "suggest"; best?: { id: string; confidence: number }; ids: string[]; /** The items of the last level d1 gave at least CONTENDER_MIN: the only ones the elimination round may pick. */ contenders: string[]; /** The group the walk ended in (its last answer pointed into it); absent when it never entered one. */ group?: Extract<PhotoNode, { kind: "group" }>;
       /** The last level (the item's own siblings) was decided for this item although a level above it was not (eval59 run 3, 2026-12-21: Cheese Cake 0.98, Mocha 0.93 to 0.98, Strawberry Waffle 0.94 to 0.96 under an
        *  undecided top level). Not `auto` by itself: the batch makes it `auto` when an independent check agrees (product-photos.ts). */ leaf?: { id: string; confidence: number };
-      /** The runner-up group's likeliest items (at most RIVAL_ITEMS): look-alikes that sit in another group (Latte against Cappuccino and Flat White), offered to the second opinion. */ rivals?: string[] };
+      /** The runner-up group's likeliest items (at most RIVAL_ITEMS): look-alikes that sit in another group (Latte against Cappuccino and Flat White), offered to the second opinion. */ rivals?: string[];
+      /** The likeliest item d1 named at the last level it was asked, with that level's own confidence (not multiplied): a second photo of an item that already has one is
+       *  checked with the same-dish question when this is that item at 0.8 or more (eval59: French Toast and Molten at 0.99 were never checked). */ top?: { id: string; confidence: number } };
 
 /** Inside a picked group the siblings differ only in flavour, topping or filling, where live d1 was confidently wrong (a Spanish latte photo as "Cappuccino" at 0.89),
  * so those levels are gated tighter than the default 0.85 / 0.2: a stricter gate only turns an `auto` into a `suggested`. */
@@ -88,7 +90,9 @@ export async function resolveTree(root: readonly PhotoNode[], question: ClosedQu
     for (const id of parent ? leaves(parent) : []) add(id);
     return max > 3 ? ids : [...new Set([...ids.slice(0, 2), ...rival.slice(0, 1), ...ids.slice(2)])].slice(0, max);
   };
-  const stop = (ranked: ReadonlyArray<{ optionId: string; confidence?: number }>, best?: { id: string; confidence: number }, leaf?: { id: string; confidence: number }): TreeOutcome => ({ kind: "suggest", ...(best ? { best } : {}), ...(leaf ? { leaf } : {}), ...(rival.length ? { rivals: [...rival] } : {}), ids: nearby(ranked),
+  const topOf = (ranked: ReadonlyArray<{ optionId: string; confidence?: number }>) => { const first = ranked.find((entry) => level.some((node) => node.kind === "item" && optionId(node) === entry.optionId));
+    const node = first && level.find((candidate) => optionId(candidate) === first.optionId); return node && first.confidence !== undefined ? { top: { id: node.id, confidence: first.confidence } } : {}; };
+  const stop = (ranked: ReadonlyArray<{ optionId: string; confidence?: number }>, best?: { id: string; confidence: number }, leaf?: { id: string; confidence: number }): TreeOutcome => ({ kind: "suggest", ...(best ? { best } : {}), ...(leaf ? { leaf } : {}), ...(rival.length ? { rivals: [...rival] } : {}), ...topOf(ranked), ids: nearby(ranked),
     contenders: ranked.flatMap((entry) => { const node = level.find((candidate) => optionId(candidate) === entry.optionId); return node?.kind === "item" && (entry.confidence ?? 0) >= CONTENDER_MIN ? [node.id] : []; }), ...(parent ? { group: parent } : {}) });
   for (;;) {
     const byOption = new Map(level.map((node) => [optionId(node), node]));
@@ -116,7 +120,9 @@ export async function resolveTree(root: readonly PhotoNode[], question: ClosedQu
         }
       }
       // A pick that rests on the description is only a suggestion (the batch's second opinion may confirm it): matching words is weaker evidence than a decided answer.
-      if (picked?.kind === "item") return viaDescription ? stop(ranked, { id: picked.id, confidence: Math.min(path, 0.5) }) : { kind: "item", id: picked.id, confidence: path, others: nearby(ranked, 4).filter((id) => id !== picked.id).slice(0, 3) };
+      // after a description pick higher up, an item level d1 decided itself still counts as its decided last level (eval59: French Toast 0.99 lost it)
+      const ownLevel = verdict.decided && picked?.kind === "item" && verdict.optionId === optionId(picked) ? { id: picked.id, confidence: ranked[0]?.confidence ?? 0 } : undefined;
+      if (picked?.kind === "item") return viaDescription ? stop(ranked, { id: picked.id, confidence: Math.min(path, 0.5) }, ownLevel) : { kind: "item", id: picked.id, confidence: path, others: nearby(ranked, 4).filter((id) => id !== picked.id).slice(0, 3) };
       if (picked) { if (await descend(picked)) continue; return stop([]); }
       auto = false;
     }

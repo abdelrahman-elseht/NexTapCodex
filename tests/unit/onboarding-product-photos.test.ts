@@ -104,6 +104,22 @@ describe("product photos against the saved catalog", () => {
     expect(held.result.photos[1]).toMatchObject({ match: "suggested", itemId: "b1", reason: "extra_photo" });
   });
 
+  it("a second photo d1 names first at 0.8 or more for an item that already has its photo goes to the same-dish check, even when no level was decided (eval59: French Toast, Molten)", async () => {
+    const script = (input: DecisionInput) => Buffer.from(input.image!.bytes).toString() === "own"
+      ? [...shows("item"), answer("pick", ["item:b6", 0.95])]
+      : [...shows("item"), answer("pick", ["item:b6", 0.82], ["group:r1", 0.15])];
+    const { result } = await run(script, category, [photo("own"), photo("more")]);
+    expect(sameAsked).toEqual([["own", "more"]]);
+    expect(result.photos.map((entry) => [entry.match, entry.itemId, entry.reason])).toEqual([["auto", "b6", undefined], ["auto", "b6", "extra_photo"]]);
+  });
+
+  it("after a description pick, an item level d1 decided itself still counts as decided (the description path no longer drops it)", async () => {
+    described = "A chocolate muffin with a cream swirl";
+    opinion = (_photo, options) => ({ id: options[0]!, confidence: 0.82 });
+    const { result } = await run((input) => ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["group:r1", 0.5], ["group:r2", 0.45])] : [answer("pick:r2", ["item:b4", 0.97], ["item:b5", 0.01])]);
+    expect(result.photos[0]).toMatchObject({ match: "auto", itemId: "b4" });
+  });
+
   it("a level gated tighter inside a group: 0.88 on a sibling is a suggestion, never auto", async () => {
     const { result } = await run((input) => ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["group:r1", 0.95])] : [answer("pick:r1", ["item:b1", 0.88], ["none", 0.05])]);
     expect(result.photos[0]).toMatchObject({ match: "suggested", itemId: "b1" });

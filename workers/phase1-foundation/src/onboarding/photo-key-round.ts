@@ -1,4 +1,4 @@
-// Owns the look-alike round of the photo step (owner decision 2026-12-21: look-alikes must still be placed automatically, with no wrong placement): a photo still not placed
+// Owns the rounds after the walk that check one photo against another or a set of questions: the more-photo (same-dish) check and the look-alike round of the photo step (owner decision 2026-12-21: look-alikes must still be placed automatically, with no wrong placement): a photo still not placed
 // after the walk and the elimination round is asked its look-alike set's questions (photo-keys.ts) by d1 in one call. Pure apart from the `ask` and `setsOf` calls the batch
 // supplies; excludes the batch, the second opinion and the assignment (product-photos.ts, photo-assign.ts).
 import { gate, type ClosedAnswer, type ClosedQuestion } from "../bot/models";
@@ -13,7 +13,7 @@ export interface RoundEntry { claim: Claim; outcome: TreeOutcome; treeKey: strin
   /** The look-alike set's items left by those answers when more than one is: the second opinion's first choices. */ narrowed?: string[] }
 
 /** The items a photo still undecided may be: d1's likeliest first (its decided last level, the suggestion, the walk's likeliest), then its other candidates and the runner-up group's items. */
-function poolOf(entry: RoundEntry): string[] {
+export function poolOf(entry: RoundEntry): string[] {
   const outcome = entry.outcome.kind === "suggest" ? entry.outcome : undefined;
   return [...new Set([...(entry.asked ?? []), ...(outcome?.leaf ? [outcome.leaf.id] : []), ...(entry.claim.itemId ? [entry.claim.itemId] : []), ...(outcome?.best ? [outcome.best.id] : []),
     ...entry.claim.candidates, ...(outcome?.rivals ?? []), ...(outcome?.ids ?? [])])];
@@ -52,5 +52,39 @@ export async function lookalikeRound(pending: RoundEntry[], assigned: readonly C
     }
   }));
   return stats;
+}
+
+
+/** A photo d1 barely leaned on whose look-alike answers left 2 or 3 items: GLM may pick among those, at this or more, and only the one d1's walk ranked first
+ *  (eval59: the unplaced Lattes and Espressos were never put to GLM). GLM picking another of them, or being less sure, places nothing. */
+export const SECOND_MIN_NARROWED = 0.85;
+const NARROWED_MAX = 3;
+export const narrowedPick = (entry: RoundEntry): string | undefined => entry.narrowed && entry.narrowed.length <= NARROWED_MAX ? poolOf(entry).find((id) => entry.narrowed!.includes(id)) : undefined;
+
+/** A more photo stays automatic only when the vision model says, with SAME_DISH_CONFIDENCE or more, that it shows exactly the item its own photo of this batch shows; "no", unsure,
+ *  a weaker answer, no answer or the model down make it a suggestion for that item, which the owner adds or skips. A more photo for an item whose own photo came earlier (the draft) keeps its decision.
+ *  A suggested more photo whose own level was decided for that item (`leaf`, eval59 run 3: French Toast 0.99, Turkish coffee 0.92 and 0.98, Blueberry Waffle 0.97 left as suggestions) is
+ *  checked the same way and becomes automatic on a sure "same". */
+export const SAME_DISH_CONFIDENCE = 0.8;
+/** d1 named the item first with 0.8 or more at some level: its decided last level, the look-alike pick, or the last level's likeliest item. */
+const EXTRA_TOP_MIN = 0.8;
+const leafFor = (entry: RoundEntry | undefined, itemId: string | undefined) => Boolean(itemId) && (entry?.keyPick === itemId
+  || (entry?.outcome.kind === "suggest" && (entry.outcome.leaf?.id === itemId || (entry.outcome.top?.id === itemId && (entry.outcome.top?.confidence ?? 0) >= EXTRA_TOP_MIN))));
+export async function checkMorePhotos(pending: RoundEntry[], assigned: Claim[], same: ((first: OnboardingImage, second: OnboardingImage) => Promise<{ same: boolean | null; confidence: number } | null>) | undefined): Promise<Claim[]> {
+  const owner = new Map<string, number>();
+  assigned.forEach((claim, position) => { if (claim.match === "auto" && claim.itemId && !claim.reason) owner.set(claim.itemId, position); });
+  const checks = assigned.flatMap((claim, position) => (claim.match === "auto" || (claim.match === "suggested" && leafFor(pending[position], claim.itemId))) && claim.reason === "extra_photo" && claim.itemId && owner.has(claim.itemId)
+    ? [{ position, main: owner.get(claim.itemId)!, promote: claim.match === "suggested" }] : []);
+  if (!checks.length) return assigned;
+  const next = [...assigned];
+  for (let start = 0; start < checks.length; start += 3) {
+    await Promise.all(checks.slice(start, start + 3).map(async ({ position, main, promote }) => {
+      const answer = same ? await same(pending[main]!.image, pending[position]!.image).catch(() => null) : null;
+      const claim = next[position]!;
+      if (answer?.same === true && answer.confidence >= SAME_DISH_CONFIDENCE) { if (promote) next[position] = { ...claim, match: "auto" }; return; }
+      if (!promote) next[position] = { ...claim, match: "suggested" };
+    }));
+  }
+  return next;
 }
 
