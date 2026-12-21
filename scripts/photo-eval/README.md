@@ -52,3 +52,5 @@ Two d1 calls a photo, about $0.01 a run. `FAKE=1` runs it with random answers an
 ```bash
 for MODE in flat flatdesc layered; do MODE=$MODE SEED=a TRAITS_STORE=scripts/photo-eval/out/traits.json scripts/photo-eval/fresh.sh scripts/photo-eval/photos scripts/photo-eval/keys/fair.json scripts/photo-eval/out/fresh-$MODE-a.json; done
 ```
+
+`MODE=rounds` (the owner's second proposal): the items in a shuffled order, in rounds of 5; each round asks "one of these, or none of these?" and the first round that picks an item ends it. It prints how often an earlier round locked in an item before the right item's round. `MODE=tournament`: every round at once, then a final round over each round's winner (and its runner-up at 0.2 or more) plus "none of these", in a new order; it prints how often the right item reached the final.

@@ -6,6 +6,10 @@
 // MODE=layered (the owner's proposal, 2026-12-21): GLM writes 2 to 4 look-alike groups per section, each with its visible traits, and each item's traits.
 //   Step 1, one d1 call: which group's traits does the photo show, or "none of these" (wrong section or decoy). Step 2, one d1 call: which item of that
 //   group (name and traits), or "none of these". Auto only when both steps clear the bar. A group of one item still gets step 2 (that item or none), since a 2026-12-21 run placed a Mocha on a one-item group's French Coffee.
+// MODE=rounds (the owner's proposal 2, 2026-12-21): the items in a shuffled order, cut into rounds of 5. Round 1: one of these 5, or none of these? A pick
+//   ends it; "none" goes on to the next round; none in every round means not in this section. One d1 call per round, one after the other.
+// MODE=tournament (rounds, improved): every round is asked at once, then a final round over each round's winner (and its runner-up at 0.2 or more) plus
+//   "none of these", in a new order, so an early round can't lock in a look-alike when the real item sits in a later round.
 // Merged by default (MERGE=0 turns it off), in every mode: flavour families (flavour-families.ts) are merged into one item each first, and a photo placed or suggested on a merged item gets one
 //   more d1 call for its flavour. The flavour is scored apart and never changes the placement.
 // Several bars are printed from the same answers, so one run shows the trade-off without new calls.
@@ -21,7 +25,7 @@ const seed = process.env.SEED ?? "a";
 const MODE = process.env.MODE || "flat";
 // The menu is merged by default, as in the product: one item per dish with its flavours under it (owner, 2026-12-21). MERGE=0 keeps every name separate.
 const MERGED = process.env.MERGE !== "0";
-if (!["flat", "flatdesc", "layered"].includes(MODE)) throw new Error(`MODE must be flat, flatdesc or layered, not ${MODE}`);
+if (!["flat", "flatdesc", "layered", "rounds", "tournament"].includes(MODE)) throw new Error(`MODE must be flat, flatdesc, layered, rounds or tournament, not ${MODE}`);
 const key = JSON.parse(readFileSync(keyFile, "utf8"));
 const costs = [];
 const errors = {};
@@ -124,8 +128,40 @@ async function lookLayered(section, entries, traits, file, image, bytesSalt) {
   return { groupRanked: groupRanked.slice(0, 5), groupItems: picked.items, itemRanked: top(second, "item").slice(0, 7) };
 }
 
+const ROUND_SIZE = 5;
+const roundsOf = (names, file) => { const order = shuffled(names, `${file}|r`), out = []; for (let i = 0; i < order.length; i += ROUND_SIZE) out.push(order.slice(i, i + ROUND_SIZE)); return out; };
+const askRound = async (section, items, file, image, bytesSalt, salt, purpose) => top(await classify({ image, bytesSalt, purpose, questions: [
+  { id: "item", prompt: `This photo was uploaded to the café's "${section}" menu section. Which of these menu items is shown in it?`, options: [
+    ...shuffled(items, `${file}|${salt}`).map((name) => ({ id: name, label: name })), { id: "none", label: "None of these: the photo shows a different food or drink, a place, a menu page, a logo, or a person" }] },
+] }), "item");
+
+async function lookRounds(section, entries, file, image, bytesSalt) {
+  const rounds = roundsOf(entries.map((entry) => entry.name), file);
+  if (MODE === "rounds") {
+    const asked = [];
+    for (const [index, items] of rounds.entries()) {
+      const ranked = await askRound(section, items, file, image, bytesSalt, `r${index}`, "photo.fresh.round");
+      asked.push({ items, ranked: ranked.slice(0, 6) });
+      if (ranked[0] && ranked[0].optionId !== "none") return { rounds: asked, final: ranked.slice(0, 6) };
+    }
+    return { rounds: asked, final: asked.at(-1)?.ranked ?? [] };
+  }
+  const asked = await Promise.all(rounds.map(async (items, index) => ({ items, ranked: (await askRound(section, items, file, image, bytesSalt, `r${index}`, "photo.fresh.round")).slice(0, 6) })));
+  const finalists = [...new Set(asked.flatMap(({ ranked }) => ranked.filter((r) => r.optionId !== "none").filter((r, i) => i === 0 || r.confidence >= 0.2).slice(0, 2).map((r) => r.optionId)))];
+  if (!finalists.length) return { rounds: asked, final: [{ optionId: "none", confidence: 1 }] };
+  const final = await askRound(section, finalists, file, image, bytesSalt, "final", "photo.fresh.final");
+  return { rounds: asked, finalists, final: final.slice(0, 7) };
+}
+
 // ---- the gate in code, per bar. Returns { match: auto | suggested | none, got, candidates }.
 function decide(row, bar, lead) {
+  if (row.mode === "rounds" || row.mode === "tournament") {
+    const [f1, f2] = row.final;
+    const candidates = row.final.filter((r) => r.optionId !== "none").slice(0, 3).map((r) => r.optionId);
+    if (!f1 || f1.optionId === "none") return { match: "none", candidates };
+    if (f1.confidence >= bar && f1.confidence - (f2?.confidence ?? 0) >= lead) return { match: "auto", got: f1.optionId, candidates };
+    return f1.confidence >= 0.5 ? { match: "suggested", got: f1.optionId, candidates } : { match: "none", candidates };
+  }
   if (row.mode === "layered") {
     const [g1, g2] = row.groupRanked, [i1, i2] = row.itemRanked;
     const candidates = row.itemRanked.filter((r) => r.optionId !== "none").slice(0, 3).map((r) => r.optionId);
@@ -156,7 +192,7 @@ for (const [section, names] of Object.entries(key.sections)) {
   const files = Object.entries(key.photos).filter(([, entry]) => entry.section === section).map(([file]) => file).sort();
   if (!files.length) continue;
   const entries = entriesOf(section, names);
-  const traits = MODE === "flat" ? null : await traitsOf(section, entries);
+  const traits = MODE === "flatdesc" || MODE === "layered" ? await traitsOf(section, entries) : null;
   for (let start = 0; start < files.length; start += 5) {
     await Promise.all(files.slice(start, start + 5).map(async (file) => {
       const raw = readFileSync(`${photosDir}/${file}`);
@@ -166,7 +202,7 @@ for (const [section, names] of Object.entries(key.sections)) {
       const accept = entries.filter((entry) => entry.members.some((member) => (expected.accept ?? []).includes(member))).map((entry) => entry.name);
       const base = { file, section, mode: MODE, quality: expected.quality, item: expected.item, accept, acceptMembers: expected.accept ?? [] };
       try {
-        const answer = MODE === "layered" ? await lookLayered(section, entries, traits, file, image, file) : await lookFlat(section, entries, traits, file, image, file);
+        const answer = MODE === "layered" ? await lookLayered(section, entries, traits, file, image, file) : MODE === "rounds" || MODE === "tournament" ? await lookRounds(section, entries, file, image, file) : await lookFlat(section, entries, traits, file, image, file);
         const row = { ...base, ...answer };
         // flavour, after the item: only for a merged item the photo is placed or suggested on at the default bar
         const d = decide(row, 0.85, 0.3), family = d.got && entries.find((entry) => entry.name === d.got && entry.flavours);
@@ -183,7 +219,7 @@ for (const [section, names] of Object.entries(key.sections)) {
   console.log(`${section}: ${files.length} photos${MERGED ? `, ${entries.length} items after merging` : ""}`);
 }
 const seconds = (Date.now() - started) / 1000;
-writeFileSync(outFile, JSON.stringify({ seed, mode: MODE, merge: Boolean(MERGED), bars: BARS, traits: MODE === "flat" ? null : store, rows }, null, 1));
+writeFileSync(outFile, JSON.stringify({ seed, mode: MODE, merge: Boolean(MERGED), bars: BARS, traits: MODE === "flatdesc" || MODE === "layered" ? store : null, rows }, null, 1));
 
 // ---- report: per bar, exact / loose / decoy counts. WRONG auto must be 0.
 console.log(`\nmode ${MODE}${MERGED ? " + merge" : ""}, seed ${seed}`);
@@ -204,14 +240,19 @@ for (const [bar, lead] of BARS) {
   for (const [quality, q] of Object.entries(t)) console.log(quality === "decoy"
     ? `decoy  n=${q.n} | rejected ${q.rejected} | suggested ${q.sugInCands} | WRONG auto ${q.autoWrong}${q.error ? ` | errors ${q.error}` : ""}`
     : `${quality.padEnd(6)} n=${q.n} | auto ok ${q.autoOk} | WRONG auto ${q.autoWrong} | suggested right first ${q.sugRight} | right in candidates ${q.sugInCands + q.noneInCands} | right item missing ${q.miss}${q.error ? ` | errors ${q.error}` : ""}`);
-  if (MODE !== "layered") {
+  if (MODE === "flat" || MODE === "flatdesc") {
     const exact = rows.filter((row) => !row.error && row.quality !== "decoy").map((row) => ({ row, d: decideLook1(row, bar, lead) }));
     const decoys = rows.filter((row) => !row.error && row.quality === "decoy" && decideLook1(row, bar, lead).match === "auto").length;
     console.log(`look 1 alone: auto ok ${exact.filter(({ row, d }) => d.match === "auto" && row.accept.includes(d.got)).length} | WRONG auto ${exact.filter(({ row, d }) => d.match === "auto" && !row.accept.includes(d.got)).length + decoys} (exact and loose, decoys included)`);
   }
 }
 const asked = rows.filter((row) => !row.error && row.quality !== "decoy");
-if (MODE === "layered") {
+if (MODE === "rounds" || MODE === "tournament") {
+  const inRound = (row) => row.rounds.findIndex(({ items }) => items.some((name) => row.accept.includes(name)));
+  console.log(`\nrounds asked per photo: ${(rows.filter((row) => !row.error).reduce((a, row) => a + row.rounds.length, 0) / rows.filter((row) => !row.error).length).toFixed(2)}`);
+  if (MODE === "rounds") console.log(`a round before the right item's round picked an item (locked in early): ${asked.filter((row) => row.mode === "rounds" && inRound(row) > 0 && row.rounds.length <= inRound(row)).length}`);
+  if (MODE === "tournament") console.log(`right item among the finalists: ${asked.filter((row) => (row.finalists ?? []).some((name) => row.accept.includes(name))).length} of ${asked.length}`);
+} else if (MODE === "layered") {
   const groupRight = asked.filter((row) => row.accept.some((name) => row.groupItems.includes(name))).length;
   console.log(`\nstep 1 picked the group holding the right item: ${groupRight} of ${asked.length} non-decoy photos`);
 } else {
