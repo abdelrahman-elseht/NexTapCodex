@@ -1,4 +1,4 @@
-<!-- Paste-ready brief for a cloud orchestrator with GitHub access only (2026-12-17). Current state lives in CLAUDE_ORCHESTRATOR_HANDOFF.md. -->
+<!-- Paste-ready brief for a cloud orchestrator with GitHub access only (2026-12-17). History: current state, roles and the branch to start from are in CLAUDE_ORCHESTRATOR_HANDOFF.md. -->
 
 Continue the NexTap Cloudflare rebuild as orchestrator, working on your own cloud machine (Linux). Repo: github.com/abdelrahman-elseht/NexTapCodex. Start from branch `j10-tpl-int` (first pushed from the owner's PC at 1db301c; it has everything on `claude/project-thread-yl8kz5` plus the work below). Read docs/runbooks/FINISH_PLAN.md first (agreed audit, regressions, Phase 3 status and the ordered slices to production; it supersedes the NEXT list below where they differ), then docs/runbooks/CLAUDE_ORCHESTRATOR_HANDOFF.md section 3 (lanes) and AGENTS.md; do not re-derive what is below.
 
