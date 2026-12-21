@@ -96,9 +96,10 @@ export interface OnboardingModels { decision: DecisionModel; vision: VisionTextM
 export const onboardingModelsConfigured = (models: OnboardingModels): boolean => models.decision !== unconfiguredDecisionModel && models.vision !== unconfiguredVisionModel;
 
 /** OpenRouter once the key is set and AI_MODELS_ENABLED is "true" (bot/openrouter.ts); the stand-ins otherwise. The `meter` (the routes pass the
- * business's usage log meter) sees every model call, its cost and the kind of its failure. Tests replace make. */
-export const onboardingModelsFactory: { make: (env: Env, meter?: UsageMeter) => OnboardingModels } = {
-  make: (env, meter) => openRouterEnabled(env)
-    ? { decision: openRouterDecisionModel(env, meter), vision: openRouterTextModel(env, meter) }
+ * business's usage log meter) sees every model call, its cost and the kind of its failure. The `brief` (shop-brief.ts) is the writer's and reader's memory of the shop: it goes
+ * to the vision text model's writing and reading calls only, never to the decision model's closed questions. Tests replace make. */
+export const onboardingModelsFactory: { make: (env: Env, meter?: UsageMeter, brief?: string) => OnboardingModels } = {
+  make: (env, meter, brief) => openRouterEnabled(env)
+    ? { decision: openRouterDecisionModel(env, meter), vision: openRouterTextModel(env, meter, brief) }
     : { decision: unconfiguredDecisionModel, vision: unconfiguredVisionModel },
 };

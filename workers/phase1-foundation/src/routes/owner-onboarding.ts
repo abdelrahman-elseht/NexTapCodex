@@ -14,6 +14,7 @@ import { onboardingModelsFactory } from "../onboarding/models";
 import { usageLogMeter } from "../bot/model-config";
 import { openRouterEnabled } from "../bot/openrouter";
 import { readMenu } from "../onboarding/menu";
+import { buildShopBrief, shopBriefFacts, type ShopBriefFacts } from "../onboarding/shop-brief";
 import { finishMenuPicks, menuFinishSchema, menuSuggestSchema, suggestMenuExtras } from "../onboarding/menu-suggest";
 import { kvGroupStore } from "../onboarding/photo-groups";
 import { loadPhotoTarget } from "../onboarding/photo-targets";
@@ -45,11 +46,18 @@ async function requireAiTier(context: OwnerContext): Promise<void> {
 }
 
 /** The route's models, with the business's usage meter: each model call is one `ai.usage` log line (model, tokens, cost, time, the kind of failure), the same meter the bot uses. */
-function modelsOf(context: OwnerContext) {
+function modelsOf(context: OwnerContext, brief?: string) {
   const meter = usageLogMeter();
   meter.businessId = context.req.param("businessId") ?? "unknown";
-  return onboardingModelsFactory.make(context.env, meter);
+  return onboardingModelsFactory.make(context.env, meter, brief);
 }
+
+/** The shop brief (onboarding/shop-brief.ts) of this page's draft: its name, area and service cards, the business type, the catalog's section names and what the request confirms (the brand step's tone and
+ * language style, amenity ids). Rebuilt on every call, nothing stored; it goes only to the writing and reading calls of the models made with it. */
+function shopBriefOf(page: { name: string; presetId: string | null; content: string | null }, sections: readonly string[], confirmed: Pick<ShopBriefFacts, "tone" | "languageStyle" | "amenities"> = {}): string {
+  return buildShopBrief(shopBriefFacts(page.content, { businessName: page.name, ...(page.presetId ? { placeType: page.presetId } : {}), sections, ...confirmed }));
+}
+const sectionNamesOf = (catalog: Awaited<ReturnType<typeof getCatalog>>): string[] => (catalog?.categories ?? []).map((category) => category.title.ar || category.title.en || "").filter(Boolean);
 
 /** The 503 every AI route answers when no model could answer, and the log line saying why: models off (no key, or AI_MODELS_ENABLED not "true") or a model call that failed (its kind
  * is in the `ai.usage` line just before: "http 401", "network TimeoutError"). Never the key, the headers, the photos or the model's text. */
@@ -76,14 +84,18 @@ router.post(owner + "/menu", async (context) => {
   const body = await input(context, z.object({ images: z.array(image).max(20).default([]), pdfText: z.string().max(60_000).optional(),
     batch: z.boolean().default(true),
     // The brand step's tone and language style, when the owner app has them: the other-language writer follows them (default: an Egyptian café's own menu style).
-    tone: z.enum(TONES).optional(), languageStyle: z.enum(LANGUAGE_STYLES).optional() }).strict());
+    tone: z.enum(TONES).optional(), languageStyle: z.enum(LANGUAGE_STYLES).optional(),
+    // The brand step's confirmed service ids (brand.ts SERVICES): named in the shop brief by their neutral words; unknown ids are ignored.
+    amenities: z.array(z.string().max(30)).max(14).optional() }).strict());
   if (!body.images.length && !body.pdfText?.trim()) return context.json({ error: "nothing_to_read" }, 400);
   const businessId = context.req.param("businessId") ?? "";
   const catalog = await getCatalog(context.env.DB, { businessId, pageId: context.req.param("pageId") ?? "" }).catch(() => null);
   const page = await brandPage(context);
-  const result = await readMenu(modelsOf(context), { batch: body.batch, language: pageLanguageOf(page.content), ...(body.tone ? { tone: body.tone } : {}), ...(body.languageStyle ? { languageStyle: body.languageStyle } : {}), ...(body.pdfText ? { pdfText: body.pdfText } : {}),
+  const sections = sectionNamesOf(catalog);
+  const brief = shopBriefOf(page, sections, { ...(body.tone ? { tone: body.tone } : {}), ...(body.languageStyle ? { languageStyle: body.languageStyle } : {}), ...(body.amenities ? { amenities: body.amenities } : {}) });
+  const result = await readMenu(modelsOf(context, brief), { batch: body.batch, language: pageLanguageOf(page.content), ...(body.tone ? { tone: body.tone } : {}), ...(body.languageStyle ? { languageStyle: body.languageStyle } : {}), ...(body.pdfText ? { pdfText: body.pdfText } : {}),
     images: body.images.map((entry) => ({ id: entry.id, name: entry.name, mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) })),
-    sections: (catalog?.categories ?? []).map((category) => category.title.ar || category.title.en || "").filter(Boolean) });
+    sections });
   // Counts only: never a name, a description or a photo.
   if (result.written.asked) console.log(JSON.stringify({ event: "ai.menu_other_language", businessId: context.req.param("businessId") ?? "unknown", pageId: context.req.param("pageId") ?? "unknown", ...result.written }));
   if (!result.reviewed && body.images.length && !body.pdfText) return aiUnavailable(context, "/menu");
@@ -140,7 +152,9 @@ router.post(owner + "/photos", async (context) => {
   await requireAiTier(context);
   const body = await input(context, z.object({ images: z.array(image).min(1).max(PHOTOS_PER_BATCH), target: photoTargetSchema.default({ kind: "catalog" }) }).strict());
   const loaded = await loadPhotoTarget(context.env.DB, { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, body.target);
-  const result = await matchProductPhotos({ ...modelsOf(context), groupStore: kvGroupStore(context.env.LOOKUP_CACHE) }, { target: body.target, loaded,
+  const scope = { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" };
+  const [page, catalog] = await Promise.all([brandPage(context), getCatalog(context.env.DB, scope).catch(() => null)]);
+  const result = await matchProductPhotos({ ...modelsOf(context, shopBriefOf(page, sectionNamesOf(catalog))), groupStore: kvGroupStore(context.env.LOOKUP_CACHE) }, { target: body.target, loaded,
     images: body.images.map((entry) => ({ id: entry.id, name: entry.name, mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) })) });
   if (!result.reviewed && result.photos.every((photo) => photo.status === "unsure")) return aiUnavailable(context, "/photos");
   return context.json(result);
@@ -171,7 +185,8 @@ router.post(owner + "/brand", async (context) => {
   const page = await brandPage(context);
   const palettes = await brandPalettes(context.env.DB);
   try {
-    return context.json(await suggestBrand(modelsOf(context), { businessName: page.name, pageLanguage: pageLanguageOf(page.content), arabicFirst: body.arabicFirst, batch: body.batch, links: body.links,
+    const catalog = await getCatalog(context.env.DB, { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }).catch(() => null);
+    return context.json(await suggestBrand(modelsOf(context, shopBriefOf(page, sectionNamesOf(catalog))), { businessName: page.name, pageLanguage: pageLanguageOf(page.content), arabicFirst: body.arabicFirst, batch: body.batch, links: body.links,
       preset: getBusinessTypePreset(page.presetId), cartEntitled: getEntitlements(page.planTier).cart, texts: body.texts, palettes, logoColors: body.logoColors, ...(body.logo && !body.logoColors.length ? { logo: { mimeType: body.logo.mimeType, bytes: bytesOf(body.logo.dataBase64, body.logo.mimeType) } } : {}), images: body.images.map((entry) => ({ mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) })) }));
   } catch (error) {
     if (error instanceof ModelUnavailableError) return aiUnavailable(context, "/brand", error);

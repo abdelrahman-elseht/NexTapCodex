@@ -8,13 +8,19 @@ import truth from "./ground-truth.json";
 import sharp from "sharp";
 import { readMenu } from "SRC/onboarding/menu";
 import { openRouterDecisionModel, openRouterTextModel } from "SRC/bot/openrouter";
+import { buildShopBrief } from "SRC/onboarding/shop-brief";
 import { prepare } from "./prepare.mjs";
 
 const photosDir = process.env.PHOTOS, outFile = process.env.OUT;
 const usage = [];
 const meter = { record: (entry) => usage.push({ purpose: entry.purpose ?? "unlabeled", provider: entry.provider ?? null, model: entry.model, prompt: entry.promptTokens, completion: entry.completionTokens, cost: entry.costUsd ?? 0, ms: entry.ms, error: entry.error ?? null }) };
 const env = { OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY ?? "proxy-injected", AI_MODELS_ENABLED: "true" };
-const models = { decision: openRouterDecisionModel(env, meter), vision: openRouterTextModel(env, meter) };
+// The shop brief the writer and reader get (BRIEF=off: none, the old behaviour; BRIEF=full: also the menu's section names and services, as on a re-import). Default: what a first read has,
+// the confirmed name, type and the brand step's tone and style, with no sections yet.
+const griffin = { nameEn: "Griffin", nameAr: "جريفين", placeType: "restaurant", tone: "friendly", languageStyle: "both" };
+const brief = process.env.BRIEF === "off" ? undefined : buildShopBrief(process.env.BRIEF === "full" ? { ...griffin, area: "Maadi, Cairo", sections: truth.sections, services: ["Catering", "Events"], amenities: ["wifi", "delivery", "takeaway"] } : griffin);
+if (process.env.PRINT_BRIEF) console.log("BRIEF>>\n" + (brief ?? "(none)") + "\n<<BRIEF (" + (brief ?? "").length + " chars)");
+const models = { decision: openRouterDecisionModel(env, meter), vision: openRouterTextModel(env, meter, brief) };
 
 // ---- reading
 const images = [];

@@ -78,6 +78,8 @@ describe("AI onboarding routes", () => {
   let decisionCalls: number;
   let copyInputs: BrandCopyInput[];
   let lastQuestions: DecisionInput["questions"];
+  /** The shop brief each route handed the model factory (undefined when none). */
+  let briefs: Array<string | undefined>;
   let copyReply: (input: BrandCopyInput) => BrandCopy;
   const original = onboardingModelsFactory.make;
 
@@ -109,8 +111,8 @@ describe("AI onboarding routes", () => {
     ]);
     visionCalls = []; menuRows = null; copyCalls = 0; copyInputs = [];
     copyReply = (input) => copyFor(input);
-    decisionCalls = 0;
-    onboardingModelsFactory.make = () => ({
+    decisionCalls = 0; briefs = [];
+    onboardingModelsFactory.make = (_env, _meter, brief) => { briefs.push(brief); return ({
       decision: { classify: async (input) => {
         const content = contentOf(input);
         lastQuestions = input.questions; decisionCalls += 1;
@@ -142,7 +144,7 @@ describe("AI onboarding routes", () => {
         suggestAddOns: async (categories) => categories.map((category) => ({ key: category.key, groups: [{ titleAr: "إضافات", titleEn: "Extras", names: [{ ar: "كول سلو", en: "Coleslaw" }, { ar: "بطاطس", en: "Fries" }] }] })),
         suggestDescriptions: async (items) => items.map((item) => ({ key: item.key, en: `${item.name} as served` })),
       },
-    });
+    }); };
   });
 
   afterEach(async () => { onboardingModelsFactory.make = original; await miniflare?.dispose(); });
@@ -170,6 +172,21 @@ describe("AI onboarding routes", () => {
     expect(result.rows.filter((row) => row.source === "photo").map((row) => row.values.section)).toEqual(["Hot", "Hot"]);
     expect(result.images.find((entry) => entry.imageId === "latte")).toEqual({ imageId: "latte", status: "item_photo", rows: 0, note: "product_photos_in_photo_step" });
     expect(result.csv.split("\n")[0]).toBe("section,name EN,name AR,description EN,description AR,price,original price,tags,option groups,sold out");
+  });
+
+  it("hands the shop brief of the draft to the writing and reading routes: the page's name, its type, the confirmed tone and style, amenities and the saved sections, never a phone or a link", async () => {
+    expect((await post("menu", { pdfText: "Latte 75", tone: "premium", languageStyle: "both", amenities: ["wifi", "parking", "bogus"] })).status).toBe(200);
+    const brief = briefs.at(-1)!;
+    expect(brief).toContain("Shop brief");
+    expect(brief).toContain("tone: premium; language style: Arabic and English");
+    expect(brief).toContain("amenities: wifi, parking");
+    expect(brief).toMatch(/place: /);
+    expect(brief).not.toMatch(/https?:|@|\d{6}/);
+    expect(brief).not.toContain("bogus");
+    expect((await post("brand", { texts: ["A cosy place"] })).status).toBe(200);
+    expect(briefs.at(-1)).toContain("Shop brief");
+    expect((await post("photos", { images: [imageOf("latte", "latte.jpg")], target: { kind: "gallery" } })).status).toBe(200);
+    expect(briefs.at(-1)).toContain("Shop brief");
   });
 
   it("hands the wizard everything it imports with: size groups on the rows, the Extras as add-on groups with their sections, an English-only menu's rows with one name", async () => {

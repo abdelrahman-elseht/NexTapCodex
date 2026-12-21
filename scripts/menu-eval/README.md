@@ -11,6 +11,8 @@ export NODE_USE_ENV_PROXY=1 OPENROUTER_API_KEY=... AI_MODELS_ENABLED=true   # li
 scripts/menu-eval/run.sh scripts/menu-eval/photos scripts/menu-eval/out/run1.json [path-to-another-worker-src]
 ```
 
+`BRIEF=off` runs without the shop brief, `BRIEF=full` with the sections and services too (a re-import); the default is the brief of a first read (name, type, tone and style). `PRINT_BRIEF=1` prints it.
+
 A run takes about a minute and costs about half a cent. The browser's reading copy is reproduced with `sharp` in `prepare.mjs` (long side 1568, JPEG at most 600,000 bytes; `PREP=whole`, the default, sends each screenshot as one copy).
 
 ## Reading the output
@@ -28,3 +30,6 @@ Runs differ: GLM is served by a different provider on each call (price routing),
 | GLM routed to the cheapest provider | 204 | 192-197 | 204 | $0.0077-0.0079 |
 | + review asks the section only of rows with no heading | 197-207 | 191-200 | two runs lost calls to the 20 s timeout | $0.0049-0.0051 |
 | + compact GLM answers, 40 s for the long answers (kept) | 207-208 | 195-203 | 207-208 | $0.0056-0.0058 |
+| + shop brief on the GLM read and translate calls (2026-12-21): the two clean runs (first-read brief, then with sections and services) | 208 | 196, 201 | 207, 208 | $0.0064, $0.0069 (GLM input +5%, +11%; the translate answers also ran longer) |
+| same, runs hit by a provider error (a 40 s read timeout; three failed d1 reviews) | 199-203 | 182-192 of fewer rows | 195-203 | $0.0057-0.0060 |
+| Control, same day, no brief | 208 | 197-201 | 207-208 | $0.0060-0.0061 |
