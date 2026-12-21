@@ -257,6 +257,44 @@ The public-page sweep screenshots (public-ar-00..12) all show the top of the pag
 21. The currency sits above the baseline (P11); the add-ons are in English capitals (P10).
 22. **Check after the fixes:** the hours block when hours are empty, and the services block with one service and no photo.
 
+### P14. Wasted waiting: prepare each step before the owner reaches it (owner request 2026-12-21)
+
+The owner's point: today a step starts its AI work only when the owner opens it, although the data it needs exists steps earlier. The owner should find each step ready.
+
+**Principle:** start each AI job as soon as its inputs exist, run it in the background while the owner works on earlier steps, store the result with the draft (so reload keeps it, see P5), and show it instantly when the owner arrives. Show progress only when the owner reaches a step that is still being prepared.
+
+**What can start when:**
+
+| Owner action | Start right away, in the background | Used at |
+|---|---|---|
+| Uploads the logo | logo colours, then template ranking and palette (no model, instant) | page step (template/look) |
+| Uploads the cover or social screenshots | profile read (names, phones, area, hours) and brand inputs (tone, amenities) | page and quick steps |
+| Brand read done | About and services written for the likely tone (copy.write) and the shop brief | page (About) and services steps |
+| Uploads menu photos at WELCOME (the card already exists) | menu.guard, then menu.read and menu.verify per page, all pages in parallel within the provider limits; then dedupe and sections | menu step: rows ready |
+| Menu rows ready | menu.translate (50-name batches in parallel), menu.addons, menu.prep_times, offers suggestions, missing descriptions, photo-matching grouping per section (photo-groups.ts, cached) | options, offers and media steps; catalog check |
+| Products imported | SEO/GEO pieces from the shop brief (meta, JSON-LD, llms.txt), and the final-check checklist (P13 item 16) | final check and publish |
+
+**Rules:**
+1. **Persist results.** Every result is saved with the draft (D1 progress, or an R2 draft blob for large ones), keyed by an input hash. A reload or a revisit never recomputes it.
+2. **Inputs changed? Invalidate.** If the owner changes an input (new menu photo, another tone), only the jobs that depend on it rerun, by hash.
+3. **Spend only on near-certain needs.**
+   - Precompute jobs the owner almost always reaches.
+   - For choices (the tone), write only the AI's top pick ahead and generate other tones on demand.
+   - Cap background spend per session.
+4. **Where it runs.** Workers cannot run long after the response (`waitUntil` is short), so pick one:
+   - a client-orchestrated background queue in the owner app: fire-and-forget requests with a small concurrency limit, results saved server-side;
+   - Cloudflare Queues or a Durable Object per draft.
+   - Choose the simplest that survives the tab closing for the long jobs (the menu read). Document the choice in docs/ARCHITECTURE.md if it adds a component.
+5. **Show partial results.** The menu shows pages as they finish ("صفحة 3 من 10 جاهزة"); the owner can start reviewing while the rest reads.
+6. **Load the UI ahead too.** Prefetch the next step's code chunk and data while the owner is on the current step, with nothing heavy on weak CPUs (idle-time prefetch only).
+
+**Measure** the time from tapping "كمّل" to the next step being usable, per step, before and after. Target: under 1 s for every step whose inputs came earlier.
+
+**Other speed points from the run:**
+- **Menu read wall time:** 80–150 s for 10 pages. Check that pages run in parallel; read and verify already run together.
+- **Long calls of 20–40 s:** split them into parallel batches where the answer allows. `menu.addons` should go per section batch.
+- **d1 429:** retry with backoff, and keep fewer parallel d1 calls than the provider's limit.
+
 ## Cost of a full setup (run 3, live, medium effort)
 
 280 calls, $0.0468 in total: GLM $0.0334 across 6 providers, d1 $0.0130.
