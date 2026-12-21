@@ -3,6 +3,7 @@ import { ApiRequestError, createApiClient } from "@/apps/shared/api-client";
 import { noteCounterLocked } from "./counter-mode";
 import { noteOwnerAnswer } from "./session";
 import { hasOwnerErrorText, ownerErrorText } from "./error-text";
+import { batchingFetch, requestTally } from "./api-batch";
 
 export class OwnerAccessError extends Error {
   /** `code` carries the Worker error code, such as `catalog_not_entitled`, when screens need to tell denials apart. */
@@ -142,9 +143,13 @@ export function ownerErrorMissingFields(error: unknown): string[] {
   return error instanceof ApiRequestError ? missingFieldsByError.get(error) ?? [] : [];
 }
 
+// Quick reads and saves made in the same moment share one Worker request (api-batch.ts).
+const send = batchingFetch();
+if (typeof window !== "undefined" && import.meta.env?.DEV) (window as unknown as { __nextapRequests?: typeof requestTally }).__nextapRequests = requestTally;
+
 const api = createApiClient({
   fetcher: async (input, init) => {
-    const response = await fetch(input, init);
+    const response = await send(input, init);
     lastFailureBody = response.ok ? null : await response.clone().json().catch(() => null);
     learnFences(input, response);
     noteCounterLocked(response.status);

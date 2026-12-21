@@ -152,22 +152,31 @@ describe("owner API revision fences", () => {
   it("starts discovery for a screen outside the workspace shell, so its first requests carry the business's fences and are not refused as stale (setup wizard, Dec 20)", async () => {
     const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
       new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
+    // the Worker refuses a request whose grant fence is not the business's current one
+    const answer = (fence: string | null | undefined) => (fence === "4" ? { status: 200, body: { ok: true } } : { status: 403, body: { error: "stale_revision" } });
     const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith("/owner/discovery")) return json({ businesses: [{ businessId: "setup-biz", fences: { grantRevision: 4, serviceRevision: 2 } }] });
-      // the Worker refuses a request whose grant fence is not the business's current one
-      return new Headers(init?.headers).get("x-owner-grant-revision") === "4" ? json({ ok: true }) : json({ error: "stale_revision" }, 403);
+      if (url.endsWith("/owner/batch")) {
+        const { parts } = JSON.parse(String(init?.body)) as { parts: Array<{ path: string; headers: Record<string, string> }> };
+        return json({ parts: parts.map((part) => ({ ...answer(part.headers["x-owner-grant-revision"]), headers: {} })) });
+      }
+      const single = answer(new Headers(init?.headers).get("x-owner-grant-revision"));
+      return json(single.body, single.status);
     });
     vi.stubGlobal("fetch", fetcher);
 
     primeOwnerFences("setup-biz");
-    await Promise.all([ownerGet("setup-biz", "p1", "/draft"), ownerGet("setup-biz", "p1", "/onboarding/progress")]);
+    await expect(Promise.all([ownerGet("setup-biz", "p1", "/draft"), ownerGet("setup-biz", "p1", "/onboarding/progress")])).resolves.toEqual([{ ok: true }, { ok: true }]);
 
-    expect(fetcher.mock.calls.map((call) => String(call[0]).replace(/^.*\/owner\//, "/owner/"))).toEqual([
-      "/owner/discovery", "/owner/businesses/setup-biz/pages/p1/draft", "/owner/businesses/setup-biz/pages/p1/onboarding/progress",
+    // discovery first, then both reads in one batch request, each with the business's fences
+    expect(fetcher.mock.calls.map((call) => String(call[0]).replace(/^.*\/owner\//, "/owner/"))).toEqual(["/owner/discovery", "/owner/batch"]);
+    const { parts } = JSON.parse(String((fetcher.mock.calls[1]![1] as RequestInit).body)) as { parts: Array<{ method: string; path: string }> };
+    expect(parts.map((part) => [part.method, part.path])).toEqual([
+      ["GET", "/owner/businesses/setup-biz/pages/p1/draft"], ["GET", "/owner/businesses/setup-biz/pages/p1/onboarding/progress"],
     ]);
     primeOwnerFences("setup-biz"); // fences known now: no second discovery
-    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
   it("keeps a refusal's code, so a cancelled order's stamp never reads as a lost connection (Dec 13)", async () => {

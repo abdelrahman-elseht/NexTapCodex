@@ -38,6 +38,7 @@ import { authorizeBusinessScope, requireBusinessGrant } from "./security/authori
 import { processScheduledWork } from "./scheduled-work";
 import { deliveryReady, publicDeliveryStatus } from "./domain/public-delivery-settings";
 import { previewMediaResponse } from "./routes/preview-media-response";
+import { OWNER_BATCH_MAX_BYTES, ownerBatchSchema, runOwnerBatch } from "./routes/owner-batch";
 
 const app = new Hono<{ Bindings: Env; Variables: AppVariables }>();
 
@@ -394,6 +395,20 @@ app.route("/", waiterPageRoutes);
 app.route("/", ownerSignInRoutes);
 app.route("/", telegramWebhookRoutes);
 app.route("/", domainRoutes);
+
+// Several quick owner reads and saves in one Worker request (routes/owner-batch.ts); each part goes through the routes above as itself.
+app.post("/owner/batch", async (context) => {
+  const text = await context.req.text();
+  if (text.length > OWNER_BATCH_MAX_BYTES) return context.json({ error: "batch_too_large" }, 413);
+  let parsed: unknown;
+  try { parsed = JSON.parse(text); } catch { return context.json({ error: "invalid_request" }, 400); }
+  const body = ownerBatchSchema.safeParse(parsed);
+  if (!body.success) return context.json({ error: "invalid_request" }, 400);
+  let executionContext: ExecutionContext | undefined;
+  try { executionContext = context.executionCtx as unknown as ExecutionContext; } catch { executionContext = undefined; }
+  const parts = await runOwnerBatch(context.req.raw, body.data.parts, async (request) => app.fetch(request, context.env, executionContext));
+  return context.json({ parts }, 200, { "cache-control": "private, no-store" });
+});
 
 // Guest page addresses (/b/...) get the HTML not-available page (a missing /en or /ar goes to the page itself); every other path keeps the JSON 404.
 app.notFound((context) => (context.req.method === "GET" || context.req.method === "HEAD" ? guestMissResponse(context.req.path) : null)
