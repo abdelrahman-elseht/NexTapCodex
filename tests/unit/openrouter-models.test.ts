@@ -3,6 +3,7 @@
 // answers are cut to size. No real call is made.
 import { describe, expect, it } from "vitest";
 import { openRouterDecisionModel, openRouterEnabled, openRouterTextModel, type OpenRouterEnv, type UsageEntry } from "../../workers/phase1-foundation/src/bot/openrouter";
+import { parseOtherLanguage } from "../../workers/phase1-foundation/src/bot/openrouter-parse";
 import { gate, ImageTooLargeError, ModelUnavailableError } from "../../workers/phase1-foundation/src/bot/models";
 import { d1ImageTokens, imageSize } from "../../workers/phase1-foundation/src/bot/image-size";
 import { botModels, usageLogMeter } from "../../workers/phase1-foundation/src/bot/model-config";
@@ -171,6 +172,30 @@ describe("OpenRouter models", () => {
     expect(lines.map((line) => JSON.parse(line))).toMatchObject([{ purpose: "menu.guard" }, { purpose: "menu.read", provider: "Wafer" }]);
     expect(calls[0]!.body).not.toHaveProperty("provider");
     expect(calls[1]!.body.provider).toEqual({ sort: "price", allow_fallbacks: true });
+  });
+
+  it("reads the compact menu answer: one group per heading, a row is its names, its price and one object of extras; the older row objects still read", async () => {
+    const compact = { sections: [
+      { section: { en: "Sourdough" }, rows: [["Pastrami Sourdough", 180], ["كابتشينو", "Cappuccino", 45, { sizes: [{ label: "S", price: 45 }, { label: "D", price: 60 }], tags: ["NEW"], price: 1 }]] },
+      { rows: [["Water", 20], ["", 5], [7]] }] };
+    const rows = await openRouterTextModel(fakeApi(compact).env).extractMenuRows({ bytes: new Uint8Array([1]).buffer, mimeType: "image/jpeg" }, { batch: false });
+    expect(rows).toEqual([
+      { section: "Sourdough", nameEn: "Pastrami Sourdough", priceMinor: 18000 },
+      { section: "Sourdough", nameAr: "كابتشينو", nameEn: "Cappuccino", priceMinor: 4500, sizes: [{ label: "S", priceMinor: 4500 }, { label: "D", priceMinor: 6000 }], tags: ["NEW"] },
+      { nameEn: "Water", priceMinor: 2000 }]);
+    const older = await openRouterTextModel(fakeApi({ rows: [{ section: { en: "Hot" }, nameEn: "Latte", price: 75 }] }).env).extractMenuRows({ bytes: new Uint8Array([1]).buffer, mimeType: "image/jpeg" }, { batch: false });
+    expect(older).toEqual([{ section: "Hot", nameEn: "Latte", priceMinor: 7500 }]);
+  });
+
+  it("reads the compact other-language answer and sends entries as short lines", async () => {
+    const entries = [{ key: "i0", kind: "item" as const, name: { lang: "en" as const, text: "Latte" }, context: "Hot" }, { key: "i1", kind: "item" as const, name: { lang: "ar" as const, text: "موكا" }, description: { lang: "ar" as const, text: "شوكولاتة" } },
+      { key: "s0", kind: "section" as const, name: { lang: "en" as const, text: "Hot Drinks" } }];
+    const { calls, env } = fakeApi({ written: { i0: "لاتيه", i1: { name: "Mocha", description: "Chocolate" }, s0: "مشروبات ساخنة", zz: "ignored" } });
+    const written = await openRouterTextModel(env).writeOtherLanguage(entries, {}, { batch: false });
+    expect(written).toEqual([{ key: "i0", name: "لاتيه" }, { key: "i1", name: "Mocha", description: "Chocolate" }, { key: "s0", name: "مشروبات ساخنة" }]);
+    const sent = JSON.parse((calls[0]!.body.messages as Array<{ content: Array<{ text: string }> }>)[1]!.content[1]!.text) as unknown;
+    expect(sent).toEqual([{ k: "i0", en: "Latte", c: "Hot" }, { k: "i1", ar: "موكا", dar: "شوكولاتة" }, { k: "s0", en: "Hot Drinks", s: 1 }]);
+    expect(parseOtherLanguage({ items: [{ key: "i0", name: "لاتيه" }] }, entries)).toEqual([{ key: "i0", name: "لاتيه" }]);
   });
 
   it("meters the bot's models: one decision call is one logged entry with the business id and no message text", async () => {

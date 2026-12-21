@@ -6,13 +6,15 @@
 import type { Env } from "../env";
 import { ImageTooLargeError, ModelUnavailableError, type ClosedAnswer, type DecisionInput, type DecisionModel, type NewItemDraft, type TextModel } from "./models";
 import type { BrandCopy, BrandServiceText, RawMenuRow, ToneCopy, VisionTextModel } from "../onboarding/models";
-import { addOnsPrompt, ARABIC_NAME_PROMPT, descriptionsPrompt, fromNumbers, GROUP_ITEMS_LIMITS, GROUP_ITEMS_PROMPT, MENU_LIMITS, MENU_ROWS_PROMPT, minor, named, OTHER_LANGUAGE_LIMITS, otherLanguagePrompt, parseAddOns, parseArabicName, parseDescriptions, parseMenuRows, parseOtherLanguage, parseProfileFields, parsePhotoChoice, PHOTO_CHOICE_LIMITS, PHOTO_CHOICE_PROMPT, PHOTO_DESCRIBE_LIMITS, PHOTO_DESCRIBE_PROMPT, PROFILE_FIELDS_PROMPT, PROFILE_LIMITS, text } from "./openrouter-parse";
+import { addOnsPrompt, ARABIC_NAME_PROMPT, compactLanguageEntry, descriptionsPrompt, fromNumbers, GROUP_ITEMS_LIMITS, GROUP_ITEMS_PROMPT, MENU_LIMITS, MENU_ROWS_PROMPT, minor, named, OTHER_LANGUAGE_LIMITS, otherLanguagePrompt, parseAddOns, parseArabicName, parseDescriptions, parseMenuRows, parseOtherLanguage, parseProfileFields, parsePhotoChoice, PHOTO_CHOICE_LIMITS, PHOTO_CHOICE_PROMPT, PHOTO_DESCRIBE_LIMITS, PHOTO_DESCRIBE_PROMPT, PROFILE_FIELDS_PROMPT, PROFILE_LIMITS, text } from "./openrouter-parse";
 import { D1_MAX_PATCHES, d1ImageTokens, d1Patches, imageSize, isD1ImageType } from "./image-size";
 
 export const DEFAULT_DECISION_MODEL = "liquid/d1.3-ultra";
 export const DEFAULT_TEXT_MODEL = "z-ai/glm-5.3-flash";
 const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 const TIMEOUT_MS = 20_000;
+/** Calls that write a long answer (a menu page's rows, the other language of 100 names) get longer: at the cheapest providers 100 Arabic names took 12 to 18 seconds live and three runs hit the 20. */
+const LONG_ANSWER_TIMEOUT_MS = 40_000;
 
 type Part = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } } | { type: "input_audio"; input_audio: { data: string; format: string } };
 export type OpenRouterEnv = Pick<Env, "OPENROUTER_API_KEY" | "OPENROUTER_API" | "AI_MODELS_ENABLED" | "OPENROUTER_DECISION_MODEL" | "OPENROUTER_TEXT_MODEL">;
@@ -51,9 +53,9 @@ const CHAT_ENDPOINT = ENDPOINT;
 const DECISIONS_ENDPOINT = "https://openrouter.ai/api/v1/decisions";
 
 /** One POST to OpenRouter; records tokens, cost and any error on the meter, and throws ModelUnavailableError on failure. */
-async function post(env: OpenRouterEnv, url: string, model: string, kind: "decision" | "text", payload: Record<string, unknown>, meter?: UsageMeter, purpose?: string): Promise<{ body: Record<string, unknown>; entry: UsageEntry }> {
+async function post(env: OpenRouterEnv, url: string, model: string, kind: "decision" | "text", payload: Record<string, unknown>, meter?: UsageMeter, purpose?: string, timeoutMs = TIMEOUT_MS): Promise<{ body: Record<string, unknown>; entry: UsageEntry }> {
   const started = Date.now();
-  const init: RequestInit = { method: "POST", signal: AbortSignal.timeout(TIMEOUT_MS),
+  const init: RequestInit = { method: "POST", signal: AbortSignal.timeout(timeoutMs),
     headers: { "content-type": "application/json", authorization: `Bearer ${env.OPENROUTER_API_KEY}`, "x-title": "NexTap" },
     body: JSON.stringify({ model, ...(kind === "text" ? { provider: TEXT_PROVIDER_ROUTING } : {}), ...payload }) };
   const fail = (error: string): never => {
@@ -79,9 +81,9 @@ async function post(env: OpenRouterEnv, url: string, model: string, kind: "decis
   return { body, entry };
 }
 
-async function chat(env: OpenRouterEnv, model: string, system: string, parts: Part[], meter?: UsageMeter, limits?: { maxTokens: number; reasoningEffort: "low" }, purpose?: string): Promise<unknown> {
+async function chat(env: OpenRouterEnv, model: string, system: string, parts: Part[], meter?: UsageMeter, limits?: { maxTokens: number; reasoningEffort: "low"; longAnswer?: boolean }, purpose?: string): Promise<unknown> {
   const { body } = await post(env, CHAT_ENDPOINT, model, "text", { temperature: 0, response_format: { type: "json_object" }, usage: { include: true }, ...(limits ? { max_tokens: limits.maxTokens, reasoning: { effort: limits.reasoningEffort } } : {}),
-    messages: [{ role: "system", content: system }, { role: "user", content: parts }] }, meter, purpose);
+    messages: [{ role: "system", content: system }, { role: "user", content: parts }] }, meter, purpose, limits?.longAnswer ? LONG_ANSWER_TIMEOUT_MS : TIMEOUT_MS);
   const content = (body.choices as Array<{ message?: { content?: unknown } }> | undefined)?.[0]?.message?.content;
   if (typeof content !== "string") return null;
   try { return JSON.parse(content.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch { return null; }
@@ -216,7 +218,7 @@ export function openRouterTextModel(env: OpenRouterEnv, meter?: UsageMeter): Tex
       const sent = entries.slice(0, 100);
       // An answer that is not JSON or holds nothing usable (seen once live: 79 names lost) is asked once more and noted on the meter; two empty answers leave the other language empty.
       for (let attempt = 0; attempt < 2; attempt += 1) {
-        const written = parseOtherLanguage(await ask("menu.translate", otherLanguagePrompt(style), [{ type: "text", text: JSON.stringify(sent) }], OTHER_LANGUAGE_LIMITS), sent);
+        const written = parseOtherLanguage(await ask("menu.translate", otherLanguagePrompt(style), [{ type: "text", text: JSON.stringify(sent.map(compactLanguageEntry)) }], OTHER_LANGUAGE_LIMITS), sent);
         if (written.length || !sent.length) return written;
         meter?.record({ model, promptTokens: 0, completionTokens: 0, costUsd: null, ms: 0, error: "other language: no usable text in the model's answer", purpose: "menu.translate" });
       }
