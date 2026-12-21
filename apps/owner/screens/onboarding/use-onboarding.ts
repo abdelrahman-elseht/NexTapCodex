@@ -166,7 +166,11 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
   const shownStep = useRef(step);
   useEffect(() => {
     if (shownStep.current === step) return;
+    const from = shownStep.current;
     shownStep.current = step;
+    // Within one part (Home page, Catalog) a step change saves nothing: the local copy holds it, and the part's preview saves before it loads.
+    // Leaving a part, publishing and finishing save at once.
+    if (!savesOnStepChange(from, step)) return;
     void progressSaver.flush();
     void nameSaver.flush();
     void flushDraft.current();
@@ -277,6 +281,14 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
     catalog, refreshCatalog, cartAccess, orderModes, menuReading, setMenuReading, pageUrl, readingFailed, busy, error, reds: allRedKeys(fields), pageReds: redKeys(fields, PAGE_FIELDS), quickReds: redKeys(fields, QUICK_FIELDS),
     wifiEntitled, hoursHint, setPhotos, photos, flush: draft.flush, go, next, skip, back, update, editField, editHours, confirmField, saveName, applyIntake, confirmTemplate, publish, finish,
   };
+}
+
+/** Whether moving from one step to another saves at once: when it leaves a part of the top bar (or welcome), and on publish and done.
+ *  Within a part the browser's local copy holds the edits, and the part's preview saves before it loads (use-preview-nonce.ts). */
+export function savesOnStepChange(from: Step, to: Step): boolean {
+  if (to === "publish" || to === "done") return true;
+  const partOf = (step: Step) => GROUPS.find((group) => (group.steps as readonly Step[]).includes(step))?.id ?? step;
+  return partOf(from) !== partOf(to);
 }
 
 /** The suggestions in the order to show them: the colour-closest first, at most three. */

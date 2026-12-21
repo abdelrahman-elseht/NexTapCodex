@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAutosaver } from "@/apps/owner/autosave";
 import { createLocalCopyWriter, LOCAL_COPY_DELAY_MS, readLocalCopy, usableLocalCopy } from "@/apps/owner/screens/onboarding/local-copy";
+import { savesOnStepChange } from "@/apps/owner/screens/onboarding/use-onboarding";
 // The wizard saves to the Worker only on a step change and on leaving; between those it keeps a local copy, brought back only when it was made
 // from what the server still holds (owner decision 2026-12-21: far fewer Worker requests, nothing lost).
 
@@ -55,5 +56,17 @@ describe("wizard local copy", () => {
     store.items.set("nextap.setup.b.p", "{not json");
     expect(readLocalCopy(store, "b", "p")).toBeNull();
     expect(readLocalCopy(null, "b", "p")).toBeNull();
+  });
+
+  it("saves at once only when a step change leaves a part of the wizard, and on publish and done", () => {
+    expect(savesOnStepChange("welcome", "page")).toBe(true);
+    expect(savesOnStepChange("page", "quick")).toBe(false); // the local copy holds it; the home check's preview saves before it loads
+    expect(savesOnStepChange("services", "home_check")).toBe(false);
+    expect(savesOnStepChange("home_check", "menu")).toBe(true);
+    expect(savesOnStepChange("media", "catalog_check")).toBe(false);
+    expect(savesOnStepChange("offers", "cart")).toBe(true);
+    expect(savesOnStepChange("cart", "final_check")).toBe(true);
+    expect(savesOnStepChange("final_check", "publish")).toBe(true);
+    expect(savesOnStepChange("publish", "done")).toBe(true);
   });
 });
