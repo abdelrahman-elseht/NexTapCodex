@@ -79,9 +79,10 @@ export async function post(env: OpenRouterEnv, url: string, model: string, kind:
 }
 
 /** The GLM call: a fixed JSON answer. `schema` (see openrouter-schema.ts) asks for json_schema when its purpose is switched on; the parsers read the answer either way. */
-export async function chat(env: OpenRouterEnv, model: string, system: string, parts: Part[], meter?: UsageMeter, limits?: { maxTokens: number; reasoningEffort: "low"; longAnswer?: boolean; temperature?: number }, purpose?: string, schema?: Record<string, unknown>): Promise<unknown> {
-  // Eval-only overrides (MODEL_EFFORT, MODEL_TEMP; a call's own `limits.temperature` is its default, else 0): reasoning counts inside max_tokens, so medium effort gets 2.5x the room and high effort 5x (at most 64,000).
-  const effort = env.MODEL_EFFORT === "medium" || env.MODEL_EFFORT === "high" ? env.MODEL_EFFORT : undefined, room = effort === "high" ? 5 : effort === "medium" ? 2.5 : 1;
+export async function chat(env: OpenRouterEnv, model: string, system: string, parts: Part[], meter?: UsageMeter, limits?: { maxTokens: number; reasoningEffort: "low" | "medium"; longAnswer?: boolean; temperature?: number }, purpose?: string, schema?: Record<string, unknown>): Promise<unknown> {
+  // Eval-only overrides (MODEL_EFFORT, MODEL_TEMP; a call's own `limits.temperature` is its default, else 0). Each call's limits are for effort "medium" (owner decision 2026-12-21; max_tokens 2.5x what "low" needed,
+  // as reasoning counts inside max_tokens); the override "low" keeps them, "high" doubles them (at most 64,000).
+  const effort = env.MODEL_EFFORT === "low" || env.MODEL_EFFORT === "medium" || env.MODEL_EFFORT === "high" ? env.MODEL_EFFORT : undefined, room = effort === "high" ? 2 : 1;
   const temperature = env.MODEL_TEMP !== undefined && env.MODEL_TEMP !== "" && Number.isFinite(Number(env.MODEL_TEMP)) ? Number(env.MODEL_TEMP) : limits?.temperature ?? 0;
   const request = (responseFormat: Record<string, unknown>) => ({ temperature, response_format: responseFormat, usage: { include: true }, ...(limits ? { max_tokens: Math.min(Math.round(limits.maxTokens * room), room > 1 ? 64_000 : limits.maxTokens), reasoning: { effort: effort ?? limits.reasoningEffort } } : {}),
     messages: [{ role: "system", content: system }, { role: "user", content: parts }] });

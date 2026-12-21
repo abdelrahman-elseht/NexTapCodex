@@ -136,8 +136,8 @@ describe("OpenRouter models", () => {
     expect(JSON.stringify(calls[0]?.body)).toContain("under 500 characters");
     expect(JSON.stringify(calls[0]?.body)).toMatch(/Add no adjectives[^"]*no free/);
     expect(JSON.stringify(calls[0]?.body)).toContain("write it exactly as given in name");
-    // GLM's reasoning is mandatory and counts inside max_tokens: low effort and room for it, or the answer is cut off empty (live 2026-12-20)
-    expect(calls[0]?.body).toMatchObject({ max_tokens: 4500, reasoning: { effort: "low" } });
+    // GLM's reasoning is mandatory and counts inside max_tokens: medium effort (owner decision 2026-12-21) and 2.5x the room the "low" setting had, or the answer is cut off empty (live 2026-12-20)
+    expect(calls[0]?.body).toMatchObject({ max_tokens: 11250, reasoning: { effort: "medium" } });
   });
 
   it("writes the other language of one-language menu names through GLM: keeps only the opposite script of the keys sent, with the page's tone, and asks once more when an answer holds nothing", async () => {
@@ -147,7 +147,7 @@ describe("OpenRouter models", () => {
     expect(calls).toHaveLength(1);
     expect(JSON.stringify(calls[0]?.body)).toContain("Egyptian cafés");
     expect(JSON.stringify(calls[0]?.body)).toContain("The page's tone is premium");
-    expect(calls[0]?.body).toMatchObject({ max_tokens: 9000, reasoning: { effort: "low" } });
+    expect(calls[0]?.body).toMatchObject({ max_tokens: 22500, reasoning: { effort: "medium" } });
     const usage: UsageEntry[] = [];
     const empty = fakeApi("not json");
     expect(await openRouterTextModel(empty.env, { record: (entry) => usage.push(entry) }).writeOtherLanguage(entries, {}, { batch: false })).toEqual([]);
@@ -173,6 +173,19 @@ describe("OpenRouter models", () => {
     expect(lines.map((line) => JSON.parse(line))).toMatchObject([{ purpose: "menu.guard" }, { purpose: "menu.read", provider: "Wafer" }]);
     expect(calls[0]!.body).not.toHaveProperty("provider");
     expect(calls[1]!.body.provider).toEqual({ sort: "price", allow_fallbacks: true, data_collection: "deny", max_price: { prompt: 0.12, completion: 0.4 } });
+  });
+
+  it("every GLM role asks for medium reasoning with 2.5x the old room (owner decision 2026-12-21); the eval switch can still ask for low or high", async () => {
+    const { MENU_LIMITS, OTHER_LANGUAGE_LIMITS, PROFILE_LIMITS, GROUP_ITEMS_LIMITS, PHOTO_DESCRIBE_LIMITS, PHOTO_CHOICE_LIMITS } = await import("../../workers/phase1-foundation/src/bot/openrouter-parse");
+    const old = { MENU: 16000, OTHER: 9000, PROFILE: 3000, GROUP: 6000, DESCRIBE: 1500, CHOICE: 1500 };
+    expect([MENU_LIMITS, OTHER_LANGUAGE_LIMITS, PROFILE_LIMITS, GROUP_ITEMS_LIMITS, PHOTO_DESCRIBE_LIMITS, PHOTO_CHOICE_LIMITS].map((limits) => [limits.reasoningEffort, limits.maxTokens]))
+      .toEqual(Object.values(old).map((tokens) => ["medium", tokens * 2.5]));
+    const { calls, env } = fakeApi({ rows: [] });
+    await openRouterTextModel(env).extractMenuRows({ bytes: new Uint8Array([1]).buffer, mimeType: "image/jpeg" }, { batch: false });
+    expect(calls[0]?.body).toMatchObject({ max_tokens: 40000, reasoning: { effort: "medium" } });
+    const low = fakeApi({ rows: [] });
+    await openRouterTextModel({ ...low.env, MODEL_EFFORT: "low" }).extractMenuRows({ bytes: new Uint8Array([1]).buffer, mimeType: "image/jpeg" }, { batch: false });
+    expect(low.calls[0]?.body).toMatchObject({ max_tokens: 40000, reasoning: { effort: "low" } });
   });
 
   it("meters the second read of a page as menu.verify, and asks once more when an answer is no JSON at all", async () => {

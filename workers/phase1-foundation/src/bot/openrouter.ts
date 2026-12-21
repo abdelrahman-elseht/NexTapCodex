@@ -14,7 +14,7 @@ import { D1_MAX_PATCHES, d1ImageTokens, d1Patches, imageSize, isD1ImageType } fr
 export const DEFAULT_DECISION_MODEL = "liquid/d1.3-ultra";
 export const DEFAULT_TEXT_MODEL = "z-ai/glm-5.3-flash";
 export { TEXT_PROVIDER_ROUTING };
-/** MODEL_EFFORT ("low" | "medium" | "high"), MODEL_TEMP (a number) and MODEL_SCHEMA ("all", "off" or purposes separated by commas) are eval-only overrides read by chat(); production never sets them, so GLM stays at effort "low", temperature 0 and the purposes in JSON_SCHEMA_PURPOSES. */
+/** MODEL_EFFORT ("low" | "medium" | "high"), MODEL_TEMP (a number) and MODEL_SCHEMA ("all", "off" or purposes separated by commas) are eval-only overrides read by chat(); production never sets them, so GLM stays at effort "medium" (owner decision 2026-12-21), temperature 0 and the purposes in JSON_SCHEMA_PURPOSES. */
 export type OpenRouterEnv = Pick<Env, "OPENROUTER_API_KEY" | "OPENROUTER_API" | "AI_MODELS_ENABLED" | "OPENROUTER_DECISION_MODEL" | "OPENROUTER_TEXT_MODEL"> & { MODEL_EFFORT?: string; MODEL_TEMP?: string; MODEL_SCHEMA?: string };
 
 /**
@@ -122,7 +122,7 @@ function rawAnswer(answer: { type?: unknown; probabilities?: unknown; choice?: u
 
 /** The brand writer's limits (live check 2026-12-20). GLM's reasoning is mandatory (`reasoning.enabled:false` is a 400) and counts inside max_tokens: with no
  * effort set it used 1,500 of 1,500 tokens on reasoning and returned no JSON; with effort "low" a one-tone call used about 300 tokens in a few seconds; three tones in one call need more room, hence 4,500. */
-const BRAND_LIMITS = { maxTokens: 4500, reasoningEffort: "low" } as const;
+const BRAND_LIMITS = { maxTokens: 11250, reasoningEffort: "medium" } as const; // owner decision 2026-12-21: effort medium, 2.5x the max_tokens of the "low" setting (4,500)
 /** The brand writer (copy.write) takes the long-answer timeout: with the 20 s one it timed out in 3 of 8 live copy runs (About and service cards in two languages and two tones). */
 /** Temperature of the copywriting calls (copy.write): 0.05 (owner decision 2026-12-21); every other role stays at 0. */
 const BRAND_WRITER_TEMPERATURE = 0.05;

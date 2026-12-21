@@ -22,8 +22,9 @@ export const arabicNamed = (value: unknown, max: number, tally?: ArabicTally) =>
 };
 export const minor = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value > 0 && value <= 1_000_000 ? Math.round(value * 100) : undefined;
 
-/** Every menu page the reader sees: a page of up to 150 rows with options can need many tokens, and GLM's mandatory reasoning counts inside max_tokens (see BRAND_LIMITS). */
-export const MENU_LIMITS = { maxTokens: 16000, reasoningEffort: "low", longAnswer: true } as const;
+/** Reasoning effort of every GLM call is MEDIUM, with 2.5x the max_tokens the "low" calls had (reasoning counts inside max_tokens): owner decision 2026-12-21, measured in docs/implementation/ai-onboarding-and-telegram-bot-workflows.md section 0.1a.
+ *  Every menu page the reader sees: a page of up to 150 rows with options can need many tokens, and GLM's mandatory reasoning counts inside max_tokens (see BRAND_LIMITS). */
+export const MENU_LIMITS = { maxTokens: 40000, reasoningEffort: "medium", longAnswer: true } as const;
 /** The page as groups, one per heading, each row a short array (names, price, one object only when the item has more): the heading, the keys and the key names of every row were
  *  about half of the answer when each row was an object with its own section (live Griffin, ten screenshots). */
 export const MENU_ROWS_PROMPT = 'Reply {"sections":[{"section"?:{"ar"?:string,"en"?:string},"rows":[ROW]}]} with every item printed on this menu page, prices in EGP as printed. '
@@ -150,7 +151,7 @@ export function parseArabicName(json: unknown, tally?: ArabicTally): string | un
 }
 
 /** Tokens for one batch of up to 100 entries (GLM's mandatory reasoning counts inside max_tokens, see BRAND_LIMITS in openrouter.ts). */
-export const OTHER_LANGUAGE_LIMITS = { maxTokens: 9000, reasoningEffort: "low", longAnswer: true } as const;
+export const OTHER_LANGUAGE_LIMITS = { maxTokens: 22500, reasoningEffort: "medium", longAnswer: true } as const;
 export const otherLanguagePrompt = (style: MenuLanguageStyle) => 'Reply {"written":{"<k>":string | {"name"?:string,"description"?:string}}} with, for each entry given, its name and its description written in the OTHER language: a bare string is the entry\'s name, an object is used when the entry also has a description. '
   + 'An entry is {"k":key,"en"?:name,"ar"?:name,"den"?:description,"dar"?:description,"c"?:context,"s"?:1}: the name is in the language of its key ("en" English or "ar" Arabic) and is answered only in the opposite one (Arabic becomes English, English becomes Arabic); "den" and "dar" are descriptions in English or Arabic, answered the same way. '
   + '"c" is the item\'s section, or its other name when only its description is given: context for the wording, never to be written out. "s":1 is a section name. Answer a field only if the entry has it, and leave out what you cannot write well. '
@@ -188,7 +189,7 @@ export function parseOtherLanguage(json: unknown, entries: readonly MenuLanguage
 }
 
 /** The profile reader's limits (GLM's mandatory reasoning counts inside max_tokens, see BRAND_LIMITS in openrouter.ts): a handful of short strings. */
-export const PROFILE_LIMITS = { maxTokens: 3000, reasoningEffort: "low" } as const;
+export const PROFILE_LIMITS = { maxTokens: 7500, reasoningEffort: "medium" } as const;
 export const PROFILE_FIELDS_PROMPT = 'Reply {"nameAr"?:string,"nameEn"?:string,"area"?:string,"phone"?:string,"whatsapp"?:string,"address"?:string,"hours"?:string} '
   + "with the facts about the business this image or text itself prints or says, copied exactly as written. nameAr and nameEn are the business's own name in Arabic and in English (only if written that way). "
   + "area the neighbourhood or city it names (give it whenever the text names one, even when the address also repeats it), phone every number printed for calls (several: all of them, separated by \" / \"), whatsapp a number it says is for WhatsApp, "
@@ -232,20 +233,20 @@ export function parseProfileFields(json: unknown): RawProfileFields {
 }
 
 /** The photo step's grouping of one menu section (text only). Items are sent as short numbers ("i1"), which the answer repeats; `fromNumbers` maps them back to ids. */
-export const GROUP_ITEMS_LIMITS = { maxTokens: 6000, reasoningEffort: "low" } as const;
+export const GROUP_ITEMS_LIMITS = { maxTokens: 15000, reasoningEffort: "medium" } as const;
 export const GROUP_ITEMS_PROMPT = 'Reply {"groups":[entry]} where an entry is either an item number (string like "i3") or a group {"label":string,"labelAr":string,"children":[entry]}. '
   + 'Group the café menu items of ONE section by what the dish or drink LOOKS like in a photo: items that are the same dish and differ only in flavour, topping, filling or colour (Blueberry, Kinder, Lotus San Sebastian; Chocolate, Vanilla Muffin) form one group; a dish that looks different stays a single item number. '
   + '"label" is a short concrete visual description in English (the dish and how it looks, e.g. "San Sebastian cheesecake (burnt top, creamy)", "muffin", "waffle with toppings"), "labelAr" the same in Arabic. '
   + 'No group and no level may have more than 6 entries: when there would be more, nest groups of visually similar dishes (for coffee, e.g. espresso-based drinks by look, turkish coffee, cold drinks). Every item number appears exactly once; never invent a number; never change a name. Prices and names are not looks.';
 export const PHOTO_DESCRIBE_PROMPT = 'Reply {"description":string}: one short sentence (at most 25 words) saying what this café photo visibly shows: the kind of dish or drink and what can be seen on it or in it (topping, filling, colour, cup or plate). '
   + 'Describe only what is visible. Do not guess a menu name, brand or flavour you cannot see.';
-export const PHOTO_DESCRIBE_LIMITS = { maxTokens: 1500, reasoningEffort: "low" } as const;
+export const PHOTO_DESCRIBE_LIMITS = { maxTokens: 3750, reasoningEffort: "medium" } as const;
 
 /** The photo step's second opinion: the same closed choice d1 answered (a few menu items and "none"), asked of the vision model, which answers a number and how sure it is. */
 export const PHOTO_CHOICE_PROMPT = 'Reply {"choice":number,"confidence":number}. The photo is from a café, and the dish or drink in it may well NOT be on the list. The numbered list holds the only menu items it may match. '
   + '"choice" is the number of the one item the photo shows exactly (same dish, same topping, filling, flavour and colour), or 0 when it is a different dish, when it is only similar to a listed item, or when you cannot tell which one. '
   + '"confidence" is how sure you are, from 0 to 1, that the photo shows exactly that listed item and no other. Judge only what is visible (shape, colour, topping, filling, cup, plate); the list order means nothing.';
-export const PHOTO_CHOICE_LIMITS = { maxTokens: 1500, reasoningEffort: "low" } as const;
+export const PHOTO_CHOICE_LIMITS = { maxTokens: 3750, reasoningEffort: "medium" } as const;
 /** The chosen position (0-based) and the confidence, or null for "none of them" and for any answer that is not a whole number inside the list. */
 export function parsePhotoChoice(json: unknown, count: number): { index: number | null; confidence: number } | null {
   const answer = json && typeof json === "object" ? json as { choice?: unknown; confidence?: unknown } : null;
