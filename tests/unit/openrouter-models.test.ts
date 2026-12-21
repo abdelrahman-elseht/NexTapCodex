@@ -161,14 +161,16 @@ describe("OpenRouter models", () => {
     expect(usage.at(-1)?.error).toMatch(/brand copy/);
   });
 
-  it("logs what each call was for and which provider served it", async () => {
-    const { env } = fakeApi({ rows: [{ nameEn: "Latte", price: 75 }] }, 200, { q0: { type: "choice", choice: "o0", probabilities: { o0: 0.9, o1: 0.1 } } });
+  it("logs what each call was for and which provider served it, and routes chat calls (GLM) to the cheapest provider but not the decisions endpoint (d1)", async () => {
+    const { calls, env } = fakeApi({ rows: [{ nameEn: "Latte", price: 75 }] }, 200, { q0: { type: "choice", choice: "o0", probabilities: { o0: 0.9, o1: 0.1 } } });
     const lines: string[] = [];
     const meter = usageLogMeter((line) => lines.push(line));
     const question = { id: "guard", prompt: "What?", options: [{ id: "a", label: "a" }, { id: "b", label: "b" }] };
     await openRouterDecisionModel(env, meter).classify({ text: "x", questions: [question], purpose: "menu.guard" });
     await openRouterTextModel(env, meter).extractMenuRows({ bytes: new Uint8Array([1]).buffer, mimeType: "image/jpeg" }, { batch: false });
     expect(lines.map((line) => JSON.parse(line))).toMatchObject([{ purpose: "menu.guard" }, { purpose: "menu.read", provider: "Wafer" }]);
+    expect(calls[0]!.body).not.toHaveProperty("provider");
+    expect(calls[1]!.body.provider).toEqual({ sort: "price", allow_fallbacks: true });
   });
 
   it("meters the bot's models: one decision call is one logged entry with the business id and no message text", async () => {

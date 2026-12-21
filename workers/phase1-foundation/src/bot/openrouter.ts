@@ -45,6 +45,8 @@ function base64(bytes: ArrayBuffer): string {
   return btoa(binary);
 }
 
+/** Chat calls (GLM) go to the cheapest provider that serves the model; if it fails the next cheapest is tried. The decisions endpoint (d1) has one provider, so it needs no routing. */
+export const TEXT_PROVIDER_ROUTING = { sort: "price", allow_fallbacks: true } as const;
 const CHAT_ENDPOINT = ENDPOINT;
 const DECISIONS_ENDPOINT = "https://openrouter.ai/api/v1/decisions";
 
@@ -53,7 +55,7 @@ async function post(env: OpenRouterEnv, url: string, model: string, kind: "decis
   const started = Date.now();
   const init: RequestInit = { method: "POST", signal: AbortSignal.timeout(TIMEOUT_MS),
     headers: { "content-type": "application/json", authorization: `Bearer ${env.OPENROUTER_API_KEY}`, "x-title": "NexTap" },
-    body: JSON.stringify({ model, ...payload }) };
+    body: JSON.stringify({ model, ...(kind === "text" ? { provider: TEXT_PROVIDER_ROUTING } : {}), ...payload }) };
   const fail = (error: string): never => {
     meter?.record({ model, promptTokens: 0, completionTokens: 0, costUsd: null, ms: Date.now() - started, error: error.slice(0, 300), ...(purpose ? { purpose } : {}) });
     throw new ModelUnavailableError(kind);
