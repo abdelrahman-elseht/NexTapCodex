@@ -19,6 +19,8 @@ import { validateProfileTranslations } from "../../workers/phase1-foundation/src
 import { siteTemplates } from "../../workers/phase1-foundation/src/domain/site-templates";
 import { rankTemplatesByColour } from "../../workers/phase1-foundation/src/onboarding/template-rank";
 import { TEXT_LIMITS } from "../../apps/owner/screens/live-editor/text-limits";
+// The writer's add-on suggestions are under test here: the add-on rules by section kind (add-on-rules.ts, its own test) are switched off.
+vi.mock("../../workers/phase1-foundation/src/onboarding/add-on-rules", () => ({ ruleAddOns: () => null }));
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
 const staff = { "content-type": "application/json", "x-local-test-staff": "test-admin" };

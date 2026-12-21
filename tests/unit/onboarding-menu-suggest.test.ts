@@ -1,12 +1,14 @@
 // Covers the suggestions on the menu rows (onboarding/menu-suggest.ts, bot/openrouter.ts suggestAddOns/suggestDescriptions): add-on groups per section with
 // names only (the AI never sets a price), marked suggested, within the catalog validators and the 8192-byte options cap per product; the owner's own add-on
 // names go through the validators only, never a model; a description the owner writes goes through the guard first; the names sent for suggestions too.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { finishMenuPicks, menuFinishSchema, menuSuggestSchema, suggestMenuExtras } from "../../workers/phase1-foundation/src/onboarding/menu-suggest";
 import { openRouterTextModel, type OpenRouterEnv } from "../../workers/phase1-foundation/src/bot/openrouter";
 import type { ClosedAnswer, DecisionInput, DecisionModel } from "../../workers/phase1-foundation/src/bot/models";
 import { catalogOptionsBytes, validateOptions } from "../../workers/phase1-foundation/src/domain/catalog-validation";
 import type { VisionTextModel } from "../../workers/phase1-foundation/src/onboarding/models";
+// The writer's add-on suggestions are under test here: the add-on rules by section kind (add-on-rules.ts, its own test) are switched off.
+vi.mock("../../workers/phase1-foundation/src/onboarding/add-on-rules", () => ({ ruleAddOns: () => null }));
 
 const answer = (questionId: string, ...ranked: Array<[string, number]>): ClosedAnswer => ({ questionId, ranked: ranked.map(([optionId, confidence]) => ({ optionId, confidence })) });
 const clean = [answer("guard", ["clean", 0.98])];

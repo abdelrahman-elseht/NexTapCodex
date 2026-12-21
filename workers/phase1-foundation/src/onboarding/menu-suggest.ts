@@ -5,7 +5,7 @@
 // titles and item names sent for suggestions; a description the owner writes), GLM only words suggestions, and short names the owner types
 // go through the page's validators only, never a model. Every group is checked with the catalog's validateOptions and the 8192-byte
 // options cap per product. Stateless and saves nothing: the owner app applies the group into each product of the category it picks
-// (a fresh id per product) and saves through the catalog draft. Excludes reading the menu (menu.ts) and the catalog rules (domain/catalog-validation.ts).
+// (a fresh id per product) and saves through the catalog draft. A section whose name says its kind gets its add-ons by rule (add-on-rules.ts) with no model call. Excludes reading the menu (menu.ts) and the catalog rules (domain/catalog-validation.ts).
 import { z } from "zod";
 import type { DecisionModel } from "../bot/models";
 import type { CatalogLocalizedText, CatalogOptionGroup, CatalogOptionValue } from "../domain/catalog";
@@ -15,6 +15,7 @@ import { DomainError } from "../domain/errors";
 import { guarded } from "./brand-finish";
 import { localize, plainText, type PageLanguage } from "./menu-options";
 import type { VisionTextModel } from "./models";
+import { ruleAddOns } from "./add-on-rules";
 
 export const ADD_ON_NOTE = { en: "Suggested, not on your menu", ar: "مقترح، مش على المنيو بتاعك" } as const;
 /** A request names up to the catalog's product limit of items in 30 sections (a read menu can hold more than a catalog's products): the guard is one call, the add-ons are asked in calls of 12 sections (what the writer takes), the descriptions in calls of 40 items. */
@@ -67,17 +68,22 @@ export function addOnGroup(id: string, title: CatalogLocalizedText, names: Catal
 const same = (a: CatalogLocalizedText, b: ReadonlySet<string>) => [a.ar, a.en].some((text) => text && b.has(text.toLocaleLowerCase()));
 
 export async function suggestMenuExtras(models: { decision: DecisionModel; vision: VisionTextModel }, body: MenuSuggestBody, language: PageLanguage): Promise<MenuSuggestions> {
-  // The titles and names go to a model as quoted data: they come back from the owner's browser, so the guard looks first.
-  const reason = await guarded(models.decision, body.categories.flatMap((entry) => [entry.title, ...entry.items.map((product) => product.name)]).filter(Boolean));
+  // Rules first (cost plan 2026-12-21, add-on-rules.ts): a section whose name says its kind gets its fixed group with no model call; only the rest are asked.
+  const ruled = body.addOns ? body.categories.flatMap((entry) => { const groups = ruleAddOns(entry.title); return groups ? [{ key: entry.key, groups }] : []; }) : [];
+  const ruledKeys = new Set(ruled.map((entry) => entry.key));
+  const unruled = body.categories.filter((entry) => !ruledKeys.has(entry.key));
+  // The titles and names go to a model as quoted data: they come back from the owner's browser, so the guard looks first (only at what a model will read).
+  const read = body.descriptions ? body.categories : body.addOns ? unruled : [];
+  const reason = read.length ? await guarded(models.decision, read.flatMap((entry) => [entry.title, ...entry.items.map((product) => product.name)]).filter(Boolean)) : null;
   if (reason) return { refused: true, reason: reason === "instructions" ? "instructions" : "unrelated" };
   const languages = body.languages ?? [language];
   if (!languages.includes(language)) languages.unshift(language);
   const batch = { batch: body.batch };
   const addOns: AddOnSuggestion[] = [], descriptions: DescriptionSuggestion[] = [];
   if (body.addOns) {
-    const asked = body.categories.map((entry) => ({ key: entry.key, title: entry.title, items: entry.items.map((product) => product.name).slice(0, 12) }));
+    const asked = unruled.map((entry) => ({ key: entry.key, title: entry.title, items: entry.items.map((product) => product.name).slice(0, 12) }));
     const calls = Array.from({ length: Math.ceil(asked.length / SECTIONS_PER_ADD_ON_CALL) }, (_, index) => asked.slice(index * SECTIONS_PER_ADD_ON_CALL, (index + 1) * SECTIONS_PER_ADD_ON_CALL));
-    const proposed = (await Promise.all(calls.map((part) => models.vision.suggestAddOns(part, languages, batch)))).flat();
+    const proposed = [...ruled, ...(await Promise.all(calls.map((part) => models.vision.suggestAddOns(part, languages, batch)))).flat()];
     for (const entry of proposed) {
       const owned = body.categories.find((candidate) => candidate.key === entry.key);
       if (!owned) continue;
