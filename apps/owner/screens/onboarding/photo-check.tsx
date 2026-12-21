@@ -3,8 +3,8 @@
 // then shows its flavours the same way. Nothing is saved until the owner taps Confirm; "Other item" opens the category's items, "Not on the menu" leaves the
 // photo off every item. A small "3 of 19" line shows where the owner is. No scores or technical words. Presentation and the selection only: attaching the
 // photo belongs to steps/media.tsx and media-placement.ts.
-import { useEffect, useState } from "react";
-import { Check } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, Loader2 } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import type { OnboardingCopy } from "./copy";
 import type { Candidate } from "./media-placement";
@@ -12,7 +12,7 @@ import type { Candidate } from "./media-placement";
 /** A photo waiting for the owner: `suggested` is the model's pick (pre-selected), `extraFor` the item that already has a photo when this is another photo of it. */
 export type CheckPhoto = { id: number; file: File; candidates: Candidate[]; suggested?: string | undefined; extraFor?: string | undefined; flavourGuess?: number | undefined };
 type Props = {
-  t: OnboardingCopy; photos: readonly CheckPhoto[]; checked: number; busy: boolean;
+  t: OnboardingCopy; photos: readonly CheckPhoto[]; checked: number; busy: boolean; /** This photo is being saved: Confirm says so. */ saving?: boolean;
   /** Every item of the photo's category, for "Other item". */ itemsFor: (photo: CheckPhoto) => Candidate[];
   /** An item's flavour labels in choice order (empty: no flavours). */ flavoursOf: (itemId: string) => string[];
   nameOf: (itemId: string) => string;
@@ -28,13 +28,13 @@ function BigPhoto({ file, label }: { file: File; label: string }) {
     setUrl(made);
     return () => URL.revokeObjectURL(made);
   }, [file]);
-  return <div className="aspect-square w-full overflow-hidden rounded-xl bg-muted">{url && <img src={url} alt={label} decoding="async" className="size-full object-cover" />}</div>;
+  return <div className="aspect-[16/10] w-full overflow-hidden rounded-xl bg-muted">{url && <img src={url} alt={label} decoding="async" className="size-full object-cover" />}</div>;
 }
 
 function Choice({ label, selected, suggested, suggestedLabel, disabled, onTap, id }: { label: string; selected: boolean; suggested: boolean; suggestedLabel: string; disabled: boolean; onTap: () => void; id: string }) {
   return (
     <button type="button" role="radio" aria-checked={selected} data-choice={id} disabled={disabled} onClick={onTap}
-      className={`flex min-h-14 w-full items-center gap-3 rounded-xl border px-4 text-start text-[15px] disabled:opacity-50 ${selected ? "border-2 border-primary bg-primary/5 font-medium" : "bg-background"}`}>
+      className={`flex min-h-12 w-full items-center gap-3 rounded-xl border px-4 py-2 text-start text-[15px] disabled:opacity-50 ${selected ? "border-2 border-primary bg-primary/5 font-medium" : "bg-background"}`}>
       <span className={`flex size-6 shrink-0 items-center justify-center rounded-full border ${selected ? "border-primary text-primary" : "text-transparent"}`}><Check aria-hidden="true" className="size-4" /></span>
       <span className="min-w-0 flex-1 break-words">{label}</span>
       {suggested && <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{suggestedLabel}</span>}
@@ -49,13 +49,16 @@ export function PhotoCheck(props: Props) {
   return <OnePhoto key={photo.id} {...props} photo={photo} />;
 }
 
-function OnePhoto({ t, photo, photos, checked, busy, itemsFor, flavoursOf, nameOf, onConfirm, onSkip }: Props & { photo: CheckPhoto }) {
+function OnePhoto({ t, photo, photos, checked, busy, saving = false, itemsFor, flavoursOf, nameOf, onConfirm, onSkip }: Props & { photo: CheckPhoto }) {
   const c = t.media.check;
   const picked = photo.extraFor ?? photo.suggested;
   const guessFor = (id: string | undefined) => id && id === picked && photo.flavourGuess !== undefined && flavoursOf(id).length > photo.flavourGuess ? photo.flavourGuess : undefined;
   const [item, setItem] = useState<string | undefined>(picked);
   const [flavour, setFlavour] = useState<number | undefined>(() => guessFor(picked));
   const [other, setOther] = useState(false);
+  // each photo comes into view from its top, so its buttons and Confirm sit above the wizard's footer (browser check 2026-12-21: the footer hid Confirm)
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => { card.current?.scrollIntoView?.({ block: "start" }); }, []);
   const choices = (() => {
     const list = photo.candidates.slice(0, 3);
     return item && !list.some((entry) => entry.id === item) ? [...list, { id: item, title: nameOf(item) }] : list;
@@ -63,7 +66,7 @@ function OnePhoto({ t, photo, photos, checked, busy, itemsFor, flavoursOf, nameO
   const flavours = item ? flavoursOf(item) : [];
   const pickItem = (id: string) => { setItem(id); setFlavour(guessFor(id)); };
   return (
-    <section aria-label={t.media.reviewTitle} data-photo-check={photo.id} className="grid gap-3">
+    <section ref={card} aria-label={t.media.reviewTitle} data-photo-check={photo.id} className="grid scroll-mt-2 gap-3 pb-2">
       <p className="text-sm text-muted-foreground">{c.of(checked + 1, checked + photos.length)}</p>
       <BigPhoto file={photo.file} label={c.photo} />
       <h2 className="text-[17px] font-semibold">{photo.extraFor ? c.more(nameOf(photo.extraFor)) : c.item}</h2>
@@ -91,10 +94,11 @@ function OnePhoto({ t, photo, photos, checked, busy, itemsFor, flavoursOf, nameO
           </div>
         </div>
       )}
-      <Button type="button" size="touch" className="w-full" disabled={busy || !item} onClick={() => item && onConfirm(photo, item, flavours.length >= 2 ? flavour : undefined)}>{c.confirm}</Button>
+      <Button type="button" size="touch-lg" className="w-full" disabled={busy || !item} aria-busy={saving} onClick={() => item && onConfirm(photo, item, flavours.length >= 2 ? flavour : undefined)}>
+        {saving ? <><Loader2 aria-hidden="true" className="animate-spin" />{c.saving}</> : c.confirm}</Button>
       <div className="flex items-center justify-between gap-2">
-        <Button type="button" variant="ghost" size="touch" disabled={busy} aria-expanded={other} onClick={() => setOther(!other)}>{c.other}</Button>
-        <Button type="button" variant="ghost" size="touch" disabled={busy} onClick={() => onSkip(photo)}>{c.notOnMenu}</Button>
+        <Button type="button" variant="ghost" size="touch-lg" disabled={busy} aria-expanded={other} onClick={() => setOther(!other)}>{c.other}</Button>
+        <Button type="button" variant="ghost" size="touch-lg" disabled={busy} onClick={() => onSkip(photo)}>{c.notOnMenu}</Button>
       </div>
     </section>
   );

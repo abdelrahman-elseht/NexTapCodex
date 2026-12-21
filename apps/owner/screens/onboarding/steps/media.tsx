@@ -3,7 +3,7 @@
 // that section's items and one section is sent at a time, with its own progress and result.
 // Photos the AI placed are listed with their item and a "change" link, photos it only suggested with chips (photo-review.tsx), so nothing placed goes unseen.
 // Excludes the placement work (media-placement.ts) and saving the draft (the caller's commit).
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -16,6 +16,7 @@ import { addGallery, attachMatched, movePlaced, placeMatched, saveSectionPhoto, 
 import { CategoryPhotoField } from "@/apps/owner/screens/live-editor/editors/category-photo-field";
 import { PhotoThumb, PlacedPhoto } from "../photo-review";
 import { PhotoCheck, type CheckPhoto } from "../photo-check";
+import { warmPhotoEncoder } from "@/apps/owner/media-upload";
 import type { OnboardingCopy } from "../copy";
 import type { Locale } from "../types";
 
@@ -74,6 +75,8 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
   /** Sends `files` for one row. Each photo ends with its own outcome; only the ones that need the owner are listed as problems. `busyKey` is what shows as working. */
   async function process(row: MediaRow, files: File[], busyKey = row.key) {
     if (!files.length) return;
+    // every photo sent here is saved through the browser's encoder: start loading it now, while the photos are matched
+    warmPhotoEncoder();
     const { part } = row;
     setWorking(busyKey); setProgress(null); setNotes((current) => ({ ...current, [row.key]: "" }));
     const say = (note: string) => setNotes((current) => ({ ...current, [row.key]: note }));
@@ -120,7 +123,7 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
       ? (catalog?.products ?? []).filter((product) => product.id && (entry.row.categoryId ? product.categoryIds?.includes(entry.row.categoryId) : true)).map((product) => ({ id: product.id!, title: titles.get(product.id!) ?? "" }))
       : model.services.map((service) => ({ id: service.id, title: service.title ?? "" }));
     const seen = new Set([entry.itemId]);
-    return [...entry.alternatives, ...rowItems].filter((choice) => choice.title && !seen.has(choice.id) && seen.add(choice.id)).slice(0, 5);
+    return [...entry.alternatives.map((alt) => ({ id: alt.id, title: nameOf(entry, alt.id) || alt.title })), ...rowItems].filter((choice) => choice.title && !seen.has(choice.id) && seen.add(choice.id)).slice(0, 5);
   }
   async function changeTo(entry: Placed, toId: string) {
     setWorking(`placed:${entry.id}`);
@@ -134,6 +137,14 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
   }
 
   const picks: Array<Problem & CheckPhoto> = problems.filter((problem) => problem.state === "pick");
+  // the photos waiting for a tap live only in this page: the browser asks before a reload or close loses them
+  const waitingCount = picks.length;
+  useEffect(() => {
+    if (!waitingCount) return;
+    const hold = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", hold);
+    return () => window.removeEventListener("beforeunload", hold);
+  }, [waitingCount]);
   /** Every item of a row, for the one-tap check's "Other item". */
   const rowItemsOf = (row: MediaRow): Candidate[] => row.part === "items"
     ? (catalog?.products ?? []).filter((product) => product.id && (row.categoryId ? product.categoryIds?.includes(row.categoryId) : true)).map((product) => ({ id: product.id!, title: titles.get(product.id!) ?? "" })).filter((entry) => entry.title)
@@ -148,6 +159,13 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
   return (
     <div className="grid gap-3">
       <h1 className="text-xl font-semibold">{t.media.title}</h1>
+      {/* the photos waiting for the owner come first, one at a time, above the sections (browser check 2026-12-21) */}
+      {(picks.length > 0 || checked > 0) && (
+        <PhotoCheck t={t} photos={picks} checked={checked} busy={working !== null} saving={picks[0] ? working === `photo:${picks[0].id}` : false} nameOf={(id) => nameOf(picks[0] ?? { row: target.current }, id)}
+          itemsFor={(photo) => rowItemsOf(picks.find((entry) => entry.id === photo.id)?.row ?? target.current)} flavoursOf={flavourLabels}
+          onConfirm={(photo, itemId, choice) => { const problem = picks.find((entry) => entry.id === photo.id); if (problem) void pickFor(problem, itemId, choice); }}
+          onSkip={(photo) => settle(photo.id)} />
+      )}
       <input ref={input} type="file" accept="image/*" multiple className="hidden" onChange={(event) => { void process(target.current, Array.from(event.target.files ?? [])); event.target.value = ""; }} />
       <input ref={replaceInput} type="file" accept="image/*" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; const problem = replacing.current; if (file && problem) void resend(problem, file); event.target.value = ""; }} />
       {mediaProgress(model, catalog, ctx.locale).map((row) => {
@@ -162,8 +180,8 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
             </div>
             {total !== null && <div className="h-1 overflow-hidden rounded bg-muted"><div className="h-full bg-foreground" style={{ width: `${total ? Math.round((done / total) * 100) : 0}%` }} /></div>}
             {byHand
-              ? <Button nativeButton={false} variant="outline" size="touch" render={<Link to={route(part)} />}>{t.media.byHand}</Button>
-              : <Button type="button" variant="outline" size="touch" disabled={working !== null} onClick={() => { target.current = row; input.current?.click(); }}>
+              ? <Button nativeButton={false} variant="outline" size="touch-lg" render={<Link to={route(part)} />}>{t.media.byHand}</Button>
+              : <Button type="button" variant="outline" size="touch-lg" disabled={working !== null} onClick={() => { target.current = row; input.current?.click(); }}>
                 {working === row.key ? <><Loader2 aria-hidden="true" className="animate-spin" />{progress ? t.media.progress(progress.done, progress.total) : t.media.working}</> : t.media.add}
               </Button>}
             {row.categoryId && (() => {
@@ -172,7 +190,7 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
               const open = sectionPhoto === row.categoryId;
               return (
                 <div className="grid gap-2">
-                  <Button type="button" variant="ghost" size="touch" className="justify-self-start" aria-expanded={open} disabled={working !== null && !open} onClick={() => setSectionPhoto(open ? null : row.categoryId!)}>
+                  <Button type="button" variant="ghost" size="touch-lg" className="justify-self-start" aria-expanded={open} disabled={working !== null && !open} onClick={() => setSectionPhoto(open ? null : row.categoryId!)}>
                     {category.imageAssetId ? t.media.sectionCoverSet : t.media.sectionCoverAdd}
                   </Button>
                   {!category.imageAssetId && !open && <p className="text-sm text-muted-foreground">{t.media.sectionCoverHint}</p>}
@@ -194,20 +212,14 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
           ))}
         </section>
       )}
-      {(picks.length > 0 || checked > 0) && (
-        <PhotoCheck t={t} photos={picks} checked={checked} busy={working !== null} nameOf={(id) => nameOf(picks[0] ?? { row: target.current }, id)}
-          itemsFor={(photo) => rowItemsOf(picks.find((entry) => entry.id === photo.id)?.row ?? target.current)} flavoursOf={flavourLabels}
-          onConfirm={(photo, itemId, choice) => { const problem = picks.find((entry) => entry.id === photo.id); if (problem) void pickFor(problem, itemId, choice); }}
-          onSkip={(photo) => settle(photo.id)} />
-      )}
       {problems.map((problem) => problem.state === "pick" ? null : (
         <div key={problem.id} data-photo-state={problem.state} className="grid gap-2 rounded-xl border p-3">
           <div className="flex items-center gap-3"><PhotoThumb file={problem.file} /><span className="min-w-0 flex-1 truncate text-sm">{problem.file.name}</span></div>
           <p className="text-sm text-red-700">{t.media.photoState[problem.state]}</p>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="touch" variant="outline" disabled={working !== null} onClick={() => void resend(problem)}>{t.media.retry}</Button>
-            <Button type="button" size="touch" variant="outline" disabled={working !== null} onClick={() => { replacing.current = problem; replaceInput.current?.click(); }}>{t.media.replace}</Button>
-            <Button type="button" size="touch" variant="ghost" disabled={working === `photo:${problem.id}`} onClick={() => dismiss(problem.id)}>{t.media.remove}</Button>
+            <Button type="button" size="touch-lg" variant="outline" disabled={working !== null} onClick={() => void resend(problem)}>{t.media.retry}</Button>
+            <Button type="button" size="touch-lg" variant="outline" disabled={working !== null} onClick={() => { replacing.current = problem; replaceInput.current?.click(); }}>{t.media.replace}</Button>
+            <Button type="button" size="touch-lg" variant="ghost" disabled={working === `photo:${problem.id}`} onClick={() => dismiss(problem.id)}>{t.media.remove}</Button>
           </div>
         </div>
       ))}

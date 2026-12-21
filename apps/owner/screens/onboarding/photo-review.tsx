@@ -20,7 +20,7 @@ export function PhotoThumb({ file }: { file: File }) {
 
 type Chips = { t: OnboardingCopy; choices: Candidate[]; busy: boolean; onPick: (id: string) => void };
 const ItemChips = ({ choices, busy, onPick, firstIsSuggested }: Omit<Chips, "t"> & { firstIsSuggested: boolean }) => (
-  <>{choices.map((choice, index) => <Button key={choice.id} type="button" size="touch" variant={firstIsSuggested && index === 0 ? "default" : "outline"} disabled={busy} data-chip={choice.id} onClick={() => onPick(choice.id)}>{choice.title}</Button>)}</>
+  <>{choices.map((choice, index) => <Button key={choice.id} type="button" size="touch-lg" variant={firstIsSuggested && index === 0 ? "default" : "outline"} disabled={busy} data-chip={choice.id} onClick={() => onPick(choice.id)}>{choice.title}</Button>)}</>
 );
 
 /** A suggested photo: the AI's likeliest item first (filled), then the others, and "none of these" to leave the photo without an item. */
@@ -30,8 +30,8 @@ export function SuggestedPhoto({ t, file, choices, busy, onPick, onNone, onRepla
       <div className="flex items-center gap-3"><PhotoThumb file={file} /><p className="text-sm text-muted-foreground">{t.media.photoState.pick}</p></div>
       <div className="flex flex-wrap gap-2">
         <ItemChips choices={choices} busy={busy} onPick={onPick} firstIsSuggested />
-        <Button type="button" size="touch" variant="ghost" disabled={busy} data-chip="none" onClick={onNone}>{t.media.notThere}</Button>
-        <Button type="button" size="touch" variant="ghost" disabled={busy} onClick={onReplace}>{t.media.replace}</Button>
+        <Button type="button" size="touch-lg" variant="ghost" disabled={busy} data-chip="none" onClick={onNone}>{t.media.notThere}</Button>
+        <Button type="button" size="touch-lg" variant="ghost" disabled={busy} onClick={onReplace}>{t.media.replace}</Button>
       </div>
     </div>
   );
@@ -43,8 +43,8 @@ export function ExtraPhoto({ t, file, name, choices, busy, onAdd, onSkip, onPick
     <div data-photo-state="extra" className="grid gap-2 rounded-xl border p-3">
       <div className="flex items-center gap-3"><PhotoThumb file={file} /><p className="min-w-0 flex-1 text-sm font-medium">{t.media.extraPhoto(name)}</p></div>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="touch" disabled={busy} data-extra-add onClick={onAdd}>{t.media.addExtra}</Button>
-        <Button type="button" size="touch" variant="ghost" disabled={busy} data-extra-skip onClick={onSkip}>{t.media.skipPhoto}</Button>
+        <Button type="button" size="touch-lg" disabled={busy} data-extra-add onClick={onAdd}>{t.media.addExtra}</Button>
+        <Button type="button" size="touch-lg" variant="ghost" disabled={busy} data-extra-skip onClick={onSkip}>{t.media.skipPhoto}</Button>
         <ItemChips choices={choices} busy={busy} onPick={onPick} firstIsSuggested={false} />
       </div>
     </div>
@@ -58,12 +58,12 @@ export function PlacedPhoto({ t, file, name, open, choices, busy, onOpen, onClos
       <div className="flex items-center gap-3">
         <PhotoThumb file={file} />
         <span className="min-w-0 flex-1 truncate text-sm font-medium">{name}</span>
-        {!open && <Button type="button" size="touch" variant="link" disabled={busy} data-change onClick={onOpen}>{t.media.change}</Button>}
+        {!open && <Button type="button" size="touch-lg" variant="link" disabled={busy} data-change onClick={onOpen}>{t.media.change}</Button>}
       </div>
       {open && (
         <div className="flex flex-wrap gap-2">
           <ItemChips choices={choices} busy={busy} onPick={onPick} firstIsSuggested={false} />
-          <Button type="button" size="touch" variant="ghost" disabled={busy} onClick={onClose}>{t.media.cancelChange}</Button>
+          <Button type="button" size="touch-lg" variant="ghost" disabled={busy} onClick={onClose}>{t.media.cancelChange}</Button>
         </div>
       )}
     </div>

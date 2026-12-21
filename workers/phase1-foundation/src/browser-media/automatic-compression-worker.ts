@@ -16,7 +16,9 @@ type Trial = QualityTrial<ArrayBuffer>;
 let encoderPromise: Promise<typeof encodeAvif> | undefined;
 const worker = self as DedicatedWorkerGlobalScope;
 
-worker.onmessage = async (event: MessageEvent<Request | File>) => {
+worker.onmessage = async (event: MessageEvent<Request | File | { type: "warm" }>) => {
+  // load the AVIF encoder ahead of the first photo, so the owner's first save does not wait for it (browser check 2026-12-21: about 70 s on slow 3G)
+  if (!(event.data instanceof File) && event.data.type === "warm") { await getEncoder().catch(() => undefined); worker.postMessage({ warm: true }); return; }
   try {
     const request: Request = event.data instanceof File ? { type: "single", file: event.data, slot: "gallery", kind: "photo" } : event.data;
     const bitmap = await createImageBitmap(request.file, { imageOrientation: "from-image" });

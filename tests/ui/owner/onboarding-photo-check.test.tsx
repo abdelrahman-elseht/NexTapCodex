@@ -9,8 +9,8 @@ import { PhotoCheck, type CheckPhoto } from "@/apps/owner/screens/onboarding/pho
 const file = new File(["x"], "IMG_1.jpg", { type: "image/jpeg" });
 const names: Record<string, string> = { w: "Waffle", c: "Cheese Cake", s: "San Sebastian", m: "Muffin" };
 const photo = (over: Partial<CheckPhoto> = {}): CheckPhoto => ({ id: 1, file, candidates: [{ id: "c", title: "Cheese Cake" }, { id: "s", title: "San Sebastian" }], suggested: "c", ...over });
-const render = (locale: "ar" | "en", photos: CheckPhoto[], checked = 0) => renderToStaticMarkup(
-  <PhotoCheck t={copyFor(locale)} photos={photos} checked={checked} busy={false} nameOf={(id) => names[id] ?? ""} itemsFor={() => Object.entries(names).map(([id, title]) => ({ id, title }))}
+const render = (locale: "ar" | "en", photos: CheckPhoto[], checked = 0, saving = false) => renderToStaticMarkup(
+  <PhotoCheck t={copyFor(locale)} photos={photos} checked={checked} busy={saving} saving={saving} nameOf={(id) => names[id] ?? ""} itemsFor={() => Object.entries(names).map(([id, title]) => ({ id, title }))}
     flavoursOf={(id) => id === "w" ? ["Nutella", "Strawberry"] : []} onConfirm={() => undefined} onSkip={() => undefined} />);
 
 describe("one-tap photo check", () => {
@@ -24,6 +24,13 @@ describe("one-tap photo check", () => {
     expect(html.split(c.suggested)).toHaveLength(2);
     for (const words of [c.item, c.confirm, c.other, c.notOnMenu]) expect(html).toContain(words);
     expect(html.replace(/<[^>]+>/g, " ")).not.toMatch(/\d+\s*%|0\.\d/);
+  });
+
+  it("every control is at least 48 px tall, and a save in progress says so on Confirm (browser check 2026-12-21: 44 px buttons, a silent 70 s first save)", () => {
+    const html = render("en", [photo()]);
+    expect(html.match(/<button[^>]*>/g)!.every((button) => /\b(h-12|min-h-12)\b/.test(button))).toBe(true);
+    expect(render("en", [photo()], 0, true)).toContain(copyFor("en").media.check.saving);
+    expect(render("ar", [photo()], 0, true)).toContain(copyFor("ar").media.check.saving);
   });
 
   it("nothing is pre-selected when the model has no pick, so Confirm waits for a tap", () => {

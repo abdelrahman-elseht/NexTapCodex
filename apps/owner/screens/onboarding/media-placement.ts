@@ -166,7 +166,8 @@ export async function movePlaced(ctx: EditorContext, target: "catalog" | "servic
 /** The picks for a photo the AI did not place: the matched or suggested item first, then the other candidates. */
 function choicesOf(match: { itemId?: string | undefined; candidates: PendingPhoto["candidates"] }, titles: ReadonlyMap<string, string> | undefined): PendingPhoto["candidates"] {
   const own = match.itemId && !match.candidates.some((candidate) => candidate.id === match.itemId) && titles?.has(match.itemId) ? [{ id: match.itemId, title: titles.get(match.itemId)! }] : [];
-  return [...own, ...match.candidates].sort((a, b) => Number(b.id === match.itemId) - Number(a.id === match.itemId));
+  // the owner's own language only (browser check 2026-12-21: the Worker's titles read "كابتشينو / Cappuccino" on the English screen)
+  return [...own, ...match.candidates].map((candidate) => titles?.get(candidate.id) ? { id: candidate.id, title: titles.get(candidate.id)! } : candidate).sort((a, b) => Number(b.id === match.itemId) - Number(a.id === match.itemId));
 }
 
 /** The suggestions under the dish group each points into, in the order the groups first appear (a suggestion without a group is listed under ""). */

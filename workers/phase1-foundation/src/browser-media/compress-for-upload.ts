@@ -69,6 +69,20 @@ function returnWorker(worker: Worker) {
   idleTimer = setTimeout(() => { for (const entry of idleWorkers.splice(0)) entry.worker.terminate(); }, IDLE_WORKER_MS);
 }
 
+let warmed = false;
+/** Loads the AVIF encoder in a waiting worker once per session, ahead of the first photo that needs it (the matching step calls it as photos are sent),
+ *  so the first save is not held up by the encoder's download. Costs nothing more than the first photo would: the same files, fetched once. */
+export function warmPhotoEncoder(): void {
+  if (warmed || typeof Worker === "undefined") return;
+  warmed = true;
+  try {
+    const worker = takeWorker();
+    worker.onmessage = () => returnWorker(worker);
+    worker.onerror = () => worker.terminate();
+    worker.postMessage({ type: "warm" });
+  } catch { warmed = false; }
+}
+
 async function slotRendition(file: File, slot: PhotoSlot, crop?: Crop, focus?: { x: number; y: number }): Promise<PhotoRendition> {
   const size = PHOTO_SLOT_PIXELS[slot];
   const worker = takeWorker();
