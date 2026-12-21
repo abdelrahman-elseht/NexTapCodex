@@ -129,8 +129,13 @@ export function paletteFromNavigation(groups: NavigationGroup[], go: (href: stri
   }));
 }
 
+/** The owner's chosen language, kept on this device so a reload keeps it (browser re-check 2026-12-21: the app went back to English after a reload). */
+const LOCALE_KEY = "nextap.owner.locale";
+const savedLocale = (): "en" | "ar" => { try { return window.localStorage.getItem(LOCALE_KEY) === "ar" ? "ar" : "en"; } catch { return "en"; } };
+
 export function OwnerApplication() {
-  const [locale, setLocale] = useState<"en" | "ar">("en");
+  const [locale, setLocaleState] = useState<"en" | "ar">(savedLocale);
+  const setLocale = useCallback((next: "en" | "ar") => { setLocaleState(next); try { window.localStorage.setItem(LOCALE_KEY, next); } catch { /* private mode: this visit only */ } }, []);
   const [counterPhone, setCounterPhoneOn] = useState(isCounterPhone);
   const navigate = useNavigate();
   const leaveCounter = useCallback(() => { setCounterPhoneOn(false); navigate("/owner/", { replace: true }); }, [navigate]);
