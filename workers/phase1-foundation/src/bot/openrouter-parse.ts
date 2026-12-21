@@ -267,6 +267,8 @@ export const SAME_DISH_PROMPT = 'Reply {"same":"yes"|"no"|"unsure","confidence":
   + 'What does not: the angle, distance, light, background, plate, cup, glass or mug, the portion, how it is arranged, latte art, and small garnish (a few berries, a mint leaf, sugar dust, a drizzle). '
   + '"same" is "yes" when it is the same menu item, "no" when the kind of dish or drink or what it is named for clearly differs, and "unsure" when you cannot tell. '
   + '"confidence" is how sure you are of that answer, from 0 to 1.';
+/** The same check for an item that comes in flavours, toppings or colours (a merged family, owner decision 2026-12-21): any of them is that item. `name`: its plain catalog name. */
+export const sameDishAnyFlavourPrompt = (name: string) => `Reply {"same":"yes"|"no"|"unsure","confidence":number}. Both photos are from one café. The first photo is already on the menu item ${JSON.stringify(name.replace(/\s+/g, " ").trim().slice(0, 60))}, which comes in several flavours, toppings, fillings or colours. "same" is "yes" when the second photo also shows that kind of dish or drink, in any flavour, topping, filling or colour; "no" when it shows another kind of dish or drink; "unsure" when you cannot tell. Ignore the angle, light, plate, cup and garnish. "confidence" is how sure you are of that answer, from 0 to 1.`;
 export const SAME_DISH_LIMITS = { maxTokens: 3750, reasoningEffort: "medium" } as const;
 /** The answer as `same` (true, false, or null for unsure) and its confidence; null for an answer outside the shape. */
 export function parseSameDish(json: unknown): { same: boolean | null; confidence: number } | null {

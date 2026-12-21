@@ -7,7 +7,20 @@ import type { CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model"
 import { MORE_PRODUCT_PHOTOS } from "@/workers/phase1-foundation/src/domain/catalog-limits";
 export const MORE_PHOTOS = MORE_PRODUCT_PHOTOS;
 
-export type PhotoAttach = { productId: string; assetId: string };
+/** `choice`: for an item with a flavour or colour choice, the choice the photo shows (the Worker's decided flavour): the photo goes on that choice too, when it has none. */
+export type PhotoAttach = { productId: string; assetId: string; choice?: number | undefined };
+
+/** The product with the photo on its flavour choice `choice` (the group a merged family's flavours are in), unless that choice already has one. */
+export function withChoicePhoto(product: CatalogProduct, choice: number | undefined, assetId: string): CatalogProduct {
+  if (choice === undefined) return product;
+  return { ...product, options: product.options.map((group) => {
+    if (group.id !== "flavour" || !group.values[choice]) return group;
+    const value = group.values[choice]!;
+    if (typeof value === "object" && "label" in value && value.imageAssetId) return group;
+    const label = typeof value === "object" && "label" in value ? value : { label: value };
+    return { ...group, values: group.values.map((entry, index) => index === choice ? { ...label, imageAssetId: assetId } : entry) };
+  }) };
+}
 
 const photosOf = (product: CatalogProduct) => product.details?.photos ?? [];
 const has = (product: CatalogProduct, assetId: string) => product.imageAssetId === assetId || photosOf(product).some((photo) => photo.imageAssetId === assetId);
@@ -20,11 +33,12 @@ export function attachWithMore(products: readonly CatalogProduct[], uploads: rea
     const product = next.get(upload.productId);
     if (!product) { overflow.push(upload); continue; }
     if (has(product, upload.assetId)) continue;
-    if (!product.imageAssetId) { next.set(product.id, { ...product, imageAssetId: upload.assetId }); continue; }
+    const tagged = withChoicePhoto(product, upload.choice, upload.assetId);
+    if (!tagged.imageAssetId) { next.set(product.id, { ...tagged, imageAssetId: upload.assetId }); continue; }
     const photos = photosOf(product);
     if (photos.length >= MORE_PHOTOS && !replaceLast) { overflow.push(upload); continue; }
     const kept = photos.length >= MORE_PHOTOS ? photos.slice(0, MORE_PHOTOS - 1) : photos;
-    next.set(product.id, { ...product, details: { ...product.details, photos: [...kept, { imageAssetId: upload.assetId }] } });
+    next.set(product.id, { ...tagged, details: { ...tagged.details, photos: [...kept, { imageAssetId: upload.assetId }] } });
   }
   return { products: products.map((product) => next.get(product.id)!), overflow };
 }

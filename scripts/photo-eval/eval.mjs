@@ -6,6 +6,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { matchProductPhotos } from "SRC/onboarding/product-photos";
 import { samePairs } from "SRC/onboarding/photo-key-round";
+import { flavourFamilies, mergeFamily } from "SRC/onboarding/flavour-families";
 import { openRouterDecisionModel, openRouterTextModel } from "SRC/bot/openrouter";
 import { gate } from "SRC/bot/models";
 
@@ -60,7 +61,14 @@ const perCategory = {};
 for (const [section, names] of Object.entries(key.sections)) {
   const files = Object.entries(key.photos).filter(([, entry]) => entry.section === section).map(([file]) => file).sort();
   if (!files.length) continue;
-  const items = names.map((name) => ({ id: slug(section, name), title: { en: name }, priceMinor: 1000, sectionIds: ["s"] }));
+  // MERGE=1: the section's flavour families merged into one item each, as the owner's tap does in setup (flavour-families.ts); a merged item stands for its members
+  let items = names.map((name) => ({ id: slug(section, name), title: { en: name }, priceMinor: 1000, sectionIds: ["s"], categoryIds: ["s"], options: [], visible: true, priceVisible: true }));
+  const membersOf = new Map(items.map((item) => [item.id, [item.title.en]]));
+  if (process.env.MERGE) for (const family of flavourFamilies(items, "en")) {
+    membersOf.set(family.members[0].id, family.members.map((member) => names.find((name) => slug(section, name) === member.id)));
+    items = mergeFamily(items, family);
+  }
+  if (process.env.MERGE) console.log(`${section}: ${names.length} items, ${items.length} after merging`);
   const images = files.map((file) => { const bytes = readFileSync(`${photosDir}/${file}`); const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength); fileOf.set(buffer, file); return { id: file, name: file, mimeType: "image/jpeg", bytes: buffer }; });
   const before = { ...count }, costBefore = costs.length, started = Date.now();
   // As the owner app does (media-placement.ts placeMatched): 20 photos per call, the items placed by earlier calls sent as `earlier` (the draft is saved only
@@ -82,11 +90,13 @@ for (const [section, names] of Object.entries(key.sections)) {
   }
   const answers = await samePairs(toConfirm.map((entry) => ({ main: entry.main, extra: entry.image, drink: entry.photo.kind === "drink" })), vision.sameDish && ((first, second) => vision.sameDish(first, second, { batch: false })));
   toConfirm.forEach((entry, index) => { entry.photo.pairChecked = true; if (answers[index]) entry.photo.match = "auto"; });
-  const title = (id) => id ? names.find((name) => slug(section, name) === id) ?? null : null;
+  // a merged item is right when any of its members is accepted
+  const titleFor = (id, accept) => { if (!id) return null; const members = membersOf.get(id) ?? [names.find((name) => slug(section, name) === id)]; return members.find((name) => accept.includes(name)) ?? members[0] ?? null; };
   perCategory[section] = { photos: files.length, ms: Date.now() - started, cost: costs.slice(costBefore).reduce((a, b) => a + b, 0), d1: count.d1 - before.d1, glmPhoto: count.glmPhoto - before.glmPhoto, glmText: count.glmText - before.glmText, glmChoice: count.glmChoice - before.glmChoice };
   for (const photo of photos) {
     const expected = key.photos[photo.imageId];
-    rows.push({ file: photo.imageId, section, quality: expected.quality, item: expected.item, accept: expected.accept, status: photo.status, match: photo.match, reason: photo.reason ?? null, pairChecked: Boolean(photo.pairChecked), got: title(photo.itemId), candidates: photo.candidates.map((entry) => title(entry.id)) });
+    rows.push({ file: photo.imageId, section, quality: expected.quality, item: expected.item, accept: expected.accept, status: photo.status, match: photo.match, reason: photo.reason ?? null, pairChecked: Boolean(photo.pairChecked), got: titleFor(photo.itemId, expected.accept ?? []), candidates: photo.candidates.map((entry) => titleFor(entry.id, expected.accept ?? [])),
+      ...(photo.choice !== undefined ? { choice: membersOf.get(photo.itemId)?.[photo.choice] ?? null, choiceRight: (expected.accept ?? []).includes(membersOf.get(photo.itemId)?.[photo.choice]) } : {}) });
   }
   console.log(`${section}: ${files.length} photos ${(Date.now() - started) / 1000}s`);
 }
@@ -130,6 +140,7 @@ const all = Object.values(perCategory), sum = (pick) => all.reduce((a, c) => a +
 console.log(`\ncalls/photo: d1 ${(sum((c) => c.d1) / total).toFixed(2)}, GLM photo-description ${(sum((c) => c.glmPhoto) / total).toFixed(2)} (${sum((c) => c.glmPhoto)} of ${total} photos), GLM section text calls ${sum((c) => c.glmText)} total`);
 console.log(`GLM second opinion: ${sum((c) => c.glmChoice)} calls on ${new Set(opinions.map((entry) => entry.file)).size} of ${total} photos (${(100 * new Set(opinions.map((entry) => entry.file)).size / total).toFixed(0)}%); final auto from it: ${rows.filter((row) => row.match === "auto" && second.some((entry) => entry.file === row.file)).length}; GLM picked something and was right ${second.filter((entry) => entry.right).length}, wrong ${second.filter((entry) => entry.picked && entry.right === false).length}`);
 console.log(`time/photo ${(sum((c) => c.ms) / total / 1000).toFixed(2)}s, cost/photo $${(sum((c) => c.cost) / total).toFixed(5)} (section calls included), total $${sum((c) => c.cost).toFixed(4)}`);
+if (process.env.MERGE) console.log(`flavour tags: ${rows.filter((row) => row.choice !== undefined).length} (right ${rows.filter((row) => row.choiceRight === true).length}, WRONG ${rows.filter((row) => row.choice !== undefined && !row.choiceRight).length})`);
 console.log(`same-dish checks: ${sames.length} (same at 0.8+: ${sames.filter((entry) => entry.same === true && entry.confidence >= 0.8).length}); extra-photo suggestions never checked: ${rows.filter((row) => row.reason === "extra_photo" && row.match === "suggested" && !row.sameDish.called).length}`);
 console.log(`GLM same-dish checks (extra photos): ${count.glmSame}; GLM calls in all: ${count.glmPhoto + count.glmText + count.glmChoice + count.glmSame}`);
 // BILLED=1: reads what OpenRouter billed for every call of this run (GET /api/v1/generation, a few seconds after the run), since the cost each answer reports can differ from the bill.

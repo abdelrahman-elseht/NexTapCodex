@@ -294,6 +294,27 @@ describe("one photo per item, extra photos and the runner-up group", () => {
     expect(result.photos[1]).toMatchObject({ match: "suggested", reason: "extra_photo" });
   });
 
+  it("an item with a flavour choice (a merged family): the photo goes on it, and d1's decided flavour tags the photo to that choice; unsure leaves the item only", async () => {
+    const flavour = { id: "flavour", title: { en: "Flavour" }, selection: "single", required: true, values: [{ label: { en: "Nutella", ar: "نوتيلا" } }, { label: { en: "Strawberry" }, priceMinorDelta: 500 }] };
+    const waffle: LoadedTarget = { kind: "catalog", categoryId: "bakery", menu: { items: [{ id: "w", title: { en: "Waffle" }, priceMinor: 8500, sectionIds: ["bakery"], options: [flavour] }, ...bakery.slice(5, 7)], sections: [] } };
+    const script = (pick: Array<[string, number]>) => (input: DecisionInput) => ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["item:w", 0.95])] : ids(input)[0] === "flavour" ? [answer("flavour", ...pick)] : [];
+    const sure = await run(script([["flavour:1", 0.95], ["cannot_tell", 0.03]]), waffle);
+    expect(sure.result.photos[0]).toMatchObject({ match: "auto", itemId: "w", choice: 1 });
+    const question = sure.calls.find((call) => ids(call)[0] === "flavour")!.questions[0]!;
+    expect(question.options.map((option) => option.id)).toEqual(["flavour:0", "flavour:1", "cannot_tell", "none"]);
+    expect(question.options[0]!.label).toBe("Nutella / نوتيلا");
+    // "can't tell which" leading, or a flavour under the tight gate (0.85), tags nothing
+    expect((await run(script([["cannot_tell", 0.9], ["flavour:0", 0.05]]), waffle)).result.photos[0]!.choice).toBeUndefined();
+    expect((await run(script([["flavour:0", 0.85], ["flavour:1", 0.05]]), waffle)).result.photos[0]!.choice).toBeUndefined();
+    // a second photo of the item is asked whether it shows the waffle in any flavour
+    sameAsked = [];
+    let asked: string | undefined;
+    const flavouredVision = { ...vision(), sameDish: async (_first: { bytes: ArrayBuffer }, _second: { bytes: ArrayBuffer }, settings: { anyFlavourOf?: string | undefined }) => { asked = settings.anyFlavourOf; return { same: true, confidence: 0.9 }; } };
+    const both = await run(script([["flavour:0", 0.95]]), waffle, [photo("p1"), photo("p2")], inCategory, flavouredVision as NonNullable<PhotoModels["vision"]>);
+    expect(both.result.photos.map((entry) => entry.match)).toEqual(["auto", "auto"]);
+    expect(asked).toBe("Waffle");
+  });
+
   it("a drink's more photo in the same batch needs a same-dish answer of 0.9: 0.85 leaves it a suggestion, while a dish's stays at 0.8", async () => {
     const both = (kind: string) => run(() => [...shows(kind), answer("pick", ["item:b6", 0.95])], category, [photo("p1"), photo("p2")]);
     sameAnswer = () => ({ same: true, confidence: 0.85 });

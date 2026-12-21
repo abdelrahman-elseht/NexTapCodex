@@ -71,13 +71,13 @@ async function matchBatch(ctx: EditorContext, images: ReadingImageLike[], target
   }
 }
 
-type Confirm = { file: File; image: ReadingImageLike; itemId: string; main: ReadingImageLike; drink: boolean; alternatives: Candidate[]; candidates: Candidate[] };
+type Confirm = { file: File; image: ReadingImageLike; itemId: string; main: ReadingImageLike; drink: boolean; anyFlavourOf?: string | undefined; choice?: number | undefined; alternatives: Candidate[]; candidates: Candidate[] };
 /** The more photos for items placed in an earlier batch of this call, each against that item's own photo (one call per SAME_PAIRS); a call that fails confirms none. */
 async function confirmMore(ctx: EditorContext, list: Confirm[]): Promise<boolean[]> {
   const answers: boolean[] = [];
   for (let start = 0; start < list.length; start += SAME_PAIRS) {
     const part = list.slice(start, start + SAME_PAIRS);
-    answers.push(...await samePhotos(ctx.businessId, ctx.pageId, part.map((entry) => ({ main: entry.main, extra: entry.image, drink: entry.drink }))).catch(() => part.map(() => false)));
+    answers.push(...await samePhotos(ctx.businessId, ctx.pageId, part.map((entry) => ({ main: entry.main, extra: entry.image, drink: entry.drink, anyFlavourOf: entry.anyFlavourOf }))).catch(() => part.map(() => false)));
   }
   return answers;
 }
@@ -91,7 +91,7 @@ export async function placeMatched(ctx: EditorContext, target: "catalog" | "serv
   let next = model;
   const outcomes: PhotoOutcome[] = [];
   // every auto-matched catalog photo of this call, attached with one catalog save at the end
-  const uploads: Array<{ productId: string; assetId: string; file: File; alternatives: Candidate[] }> = [];
+  const uploads: Array<{ productId: string; assetId: string; file: File; alternatives: Candidate[]; choice?: number | undefined }> = [];
   // each item's own photo from an earlier batch of this call (reading copy), and the more photos the Worker asks to check against it
   const mains = new Map<string, ReadingImageLike>();
   const toConfirm: Confirm[] = [];
@@ -101,16 +101,16 @@ export async function placeMatched(ctx: EditorContext, target: "catalog" | "serv
     for (const entry of opened) if (!entry.image) outcomes.push({ file: entry.file, state: "unusable" });
     const readable = opened.flatMap((entry) => entry.image ? [{ file: entry.file, image: entry.image }] : []);
     const matches = readable.length ? await matchBatch(ctx, readable.map((entry) => entry.image), photoTarget, target === "catalog" ? [...mains.keys()] : []) : [];
-    const toUpload: Array<{ file: File; productId: string; alternatives: Candidate[] }> = [];
+    const toUpload: Array<{ file: File; productId: string; alternatives: Candidate[]; choice?: number | undefined }> = [];
     for (const [index, { file, image }] of readable.entries()) {
       const match = matches[index];
       if (!match) { outcomes.push({ file, state: "failed" }); continue; }
       if (match.status !== "ok") { outcomes.push({ file, state: match.status === "unsure" ? "failed" : "unusable" }); continue; }
       const main = match.confirm && match.itemId ? mains.get(match.itemId) : undefined;
-      if (main && match.itemId) { toConfirm.push({ file, image, itemId: match.itemId, main, drink: match.kind === "drink", alternatives: match.candidates.filter((candidate) => candidate.id !== match.itemId), candidates: choicesOf(match, options.titles) }); continue; }
+      if (main && match.itemId) { toConfirm.push({ file, image, itemId: match.itemId, main, drink: match.kind === "drink", anyFlavourOf: match.anyFlavourOf, choice: match.choice, alternatives: match.candidates.filter((candidate) => candidate.id !== match.itemId), candidates: choicesOf(match, options.titles) }); continue; }
       if (match.match !== "auto" || !match.itemId) { outcomes.push({ file, state: "pick", candidates: choicesOf(match, options.titles), ...(match.group ? { group: match.group } : {}), ...(match.reason === "extra_photo" && match.itemId ? { extraFor: match.itemId } : {}) }); continue; }
       const alternatives = match.candidates.filter((candidate) => candidate.id !== match.itemId);
-      if (target === "catalog") { toUpload.push({ file, productId: match.itemId, alternatives }); if (!mains.has(match.itemId)) mains.set(match.itemId, image); continue; }
+      if (target === "catalog") { toUpload.push({ file, productId: match.itemId, alternatives, choice: match.choice }); if (!mains.has(match.itemId)) mains.set(match.itemId, image); continue; }
       try {
         next = await attachMatched(ctx, target, file, match.itemId, next);
         const image = next.services.find((service) => service.id === match.itemId)?.image;
@@ -121,7 +121,7 @@ export async function placeMatched(ctx: EditorContext, target: "catalog" | "serv
     const stored = await uploadSlotPhotos(ctx.businessId, ctx.pageId, toUpload.map((item) => ({ file: item.file, slot: "catalog" as const })));
     toUpload.forEach((item, index) => {
       const asset = stored[index];
-      if (asset && !(asset instanceof Error)) uploads.push({ productId: item.productId, assetId: asset.id, file: item.file, alternatives: item.alternatives });
+      if (asset && !(asset instanceof Error)) uploads.push({ productId: item.productId, assetId: asset.id, file: item.file, alternatives: item.alternatives, choice: item.choice });
       else outcomes.push({ file: item.file, state: "failed" });
     });
     options.onProgress?.(Math.min(start + chunk.length, files.length), files.length);
@@ -134,7 +134,7 @@ export async function placeMatched(ctx: EditorContext, target: "catalog" | "serv
     const stored = sure.length ? await uploadSlotPhotos(ctx.businessId, ctx.pageId, sure.map((entry) => ({ file: entry.file, slot: "catalog" as const }))) : [];
     sure.forEach((entry, index) => {
       const asset = stored[index];
-      if (asset && !(asset instanceof Error)) uploads.push({ productId: entry.itemId, assetId: asset.id, file: entry.file, alternatives: entry.alternatives });
+      if (asset && !(asset instanceof Error)) uploads.push({ productId: entry.itemId, assetId: asset.id, file: entry.file, alternatives: entry.alternatives, choice: entry.choice });
       else outcomes.push({ file: entry.file, state: "failed" });
     });
   }

@@ -41,4 +41,11 @@ describe("more photos on an item", () => {
     expect(view(detachPhoto([product("a", "a0", ["a1"])], "a", "a0"))).toEqual([["a", "a1", []]]);
     expect(view(detachPhoto([product("a", "a0")], "a", "a0"))).toEqual([["a", null, []]]);
   });
+
+  it("puts a photo on the flavour choice the Worker was sure of, only when that choice has none (a merged family, owner decision 2026-12-21)", () => {
+    const flavoured = { ...product("w"), options: [{ id: "flavour", title: { en: "Flavour" }, selection: "single", values: [{ en: "Nutella" }, { label: { en: "Lotus" }, imageAssetId: "old" }] }] } as unknown as CatalogProduct;
+    const { products } = attachWithMore([flavoured], [{ productId: "w", assetId: "n1", choice: 0 }, { productId: "w", assetId: "l1", choice: 1 }, { productId: "w", assetId: "x1" }]);
+    expect(view(products)).toEqual([["w", "n1", ["l1", "x1"]]]);
+    expect(products[0]!.options[0]!.values).toEqual([{ label: { en: "Nutella" }, imageAssetId: "n1" }, { label: { en: "Lotus" }, imageAssetId: "old" }]);
+  });
 });
