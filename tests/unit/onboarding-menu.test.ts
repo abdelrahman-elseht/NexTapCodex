@@ -50,6 +50,17 @@ describe("menu reader failures", () => {
   });
 });
 
+describe("menu read copy", () => {
+  it("sends d1 the small copy and the vision model the larger one of the same photo", async () => {
+    const seen: string[] = [], guarded: string[] = [];
+    const vision: VisionTextModel = { extractMenuRows: async (image) => { seen.push(Buffer.from(image.bytes).toString()); return rows(1); }, writeBrandCopy: async () => ({ options: [] }), ...noExtras };
+    const decision: DecisionModel = { classify: async (input) => { if (input.image && !isReview(input)) guarded.push(Buffer.from(input.image.bytes).toString()); return isReview(input) ? reviewAnswers(input) : menuPage; } };
+    await readMenu({ decision, vision }, { images: [{ ...photo("small"), readBytes: bytes("large") }, photo("plain")], sections: [], batch: false });
+    expect(seen).toEqual(["large", "plain"]);
+    expect(guarded).toEqual(["small", "plain"]);
+  });
+});
+
 describe("price review sees the photo", () => {
   const imageOf = (input: DecisionInput) => input.image ? Buffer.from(input.image.bytes).toString() : null;
   const run = async (options: { vision: VisionTextModel; images: ReturnType<typeof photo>[]; pdfText?: string; classify?: (input: DecisionInput) => ClosedAnswer[] }) => {

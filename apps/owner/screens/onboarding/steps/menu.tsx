@@ -8,7 +8,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { CatalogImportEditor } from "@/apps/owner/screens/live-editor/editors/catalog-import-editor";
 import type { EditorContext } from "@/apps/owner/screens/live-editor/editors/photo-picker";
 import { pathFor } from "@/apps/owner/ui";
-import { readingImage, readMenuPhotos, type MenuReading } from "../api";
+import { menuReadingImages, readMenuPhotos, type MenuReading } from "../api";
 import type { OnboardingCopy } from "../copy";
 
 type Mode = "choose" | "reading" | "review" | "manual" | "waiting";
@@ -52,7 +52,7 @@ export function MenuStep({ t, ctx, aiAvailable, onSaved, upload = null, waiting 
   async function read() {
     setMode("reading"); setFailed(false);
     try {
-      const images = await Promise.all(files.map((file, index) => readingImage(file, index)));
+      const images = await menuReadingImages(files);
       const result = await readMenuPhotos(ctx.businessId, ctx.pageId, images);
       setReading(result);
       if (result.csv?.trim()) setMode("review"); else { setFailed(true); setMode("choose"); }

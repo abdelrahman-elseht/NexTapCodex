@@ -1,8 +1,8 @@
 // Covers the AI reading copy's sizing (browser-media/ai-reading-copy.ts): the long side is cut to the shared limit, the
 // shape is kept and a small photo is never upscaled. Canvas encoding runs in the browser and is not tested here.
 import { describe, expect, it } from "vitest";
-import { AI_IMAGE_MAX_BYTES, AI_IMAGE_MAX_SIDE, AI_IMAGE_TYPES } from "../../workers/phase1-foundation/src/domain/ai-image-limits";
-import { readingCopySize } from "../../workers/phase1-foundation/src/browser-media/ai-reading-copy";
+import { AI_IMAGE_MAX_BYTES, AI_IMAGE_MAX_SIDE, AI_IMAGE_TYPES, AI_MENU_READ_MAX_BYTES, AI_MENU_READ_MAX_PIXELS, AI_MENU_READ_TOTAL_BYTES } from "../../workers/phase1-foundation/src/domain/ai-image-limits";
+import { menuReadCopySize, readingCopySize } from "../../workers/phase1-foundation/src/browser-media/ai-reading-copy";
 import { D1_MAX_PATCHES, d1Patches } from "../../workers/phase1-foundation/src/bot/image-size";
 
 describe("AI reading copy size", () => {
@@ -25,6 +25,29 @@ describe("AI reading copy size", () => {
     expect(AI_IMAGE_MAX_SIDE).toBe(1568);
     expect(AI_IMAGE_MAX_BYTES).toBe(600_000);
     expect(AI_IMAGE_TYPES).toEqual(["image/jpeg", "image/png"]);
+  });
+});
+
+describe("AI menu read copy size (browser-media/ai-reading-copy.ts)", () => {
+  it("keeps the native width of a tall phone screenshot (1125x2436 is 2.74 MP) while the d1 copy is cut to 1568", () => {
+    expect(menuReadCopySize(1125, 2436)).toEqual({ width: 1125, height: 2436 });
+    expect(readingCopySize(1125, 2436)).toEqual({ width: 724, height: 1568 });
+  });
+
+  it("caps the pixels, keeps the shape, never upscales, shrinks on request", () => {
+    const { width, height } = menuReadCopySize(4000, 6000);
+    expect(width * height).toBeLessThanOrEqual(AI_MENU_READ_MAX_PIXELS);
+    expect(width * height).toBeGreaterThan(AI_MENU_READ_MAX_PIXELS * 0.99);
+    expect(Math.abs(width / height - 4000 / 6000)).toBeLessThan(0.002);
+    expect(menuReadCopySize(800, 600)).toEqual({ width: 800, height: 600 });
+    expect(menuReadCopySize(10_000, 1)).toEqual({ width: 10_000, height: 1 });
+    expect(menuReadCopySize(1000, 1000, 0.5)).toEqual({ width: 500, height: 500 });
+  });
+
+  it("has byte caps that keep a 20-photo request small enough", () => {
+    expect(AI_MENU_READ_MAX_BYTES).toBe(800_000);
+    expect(AI_MENU_READ_TOTAL_BYTES).toBeLessThanOrEqual(12_000_000);
+    expect(20 * (AI_IMAGE_MAX_BYTES + 0) + AI_MENU_READ_TOTAL_BYTES).toBeLessThan(25_000_000);
   });
 });
 

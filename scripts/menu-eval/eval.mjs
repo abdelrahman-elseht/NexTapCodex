@@ -2,7 +2,7 @@
 // ground-truth.json (215 items read by eye; scoring in score.mjs): items found, name EN right, name AR present, price right, sizes, add-ons, repeats, wrong extras, and calls, tokens and
 // cost per purpose. Usage: ./run.sh <photos-dir> <out.json>   (photos-dir holds menu-01.png ... menu-10.png).
 // Live models: NODE_USE_ENV_PROXY=1 OPENROUTER_API_KEY=... AI_MODELS_ENABLED=true. Never prints headers or keys. Bundled by run.sh, which aliases SRC to the Worker source.
-// The browser's reading copy is reproduced with sharp (long side 1568, JPEG at most 600,000 bytes); PREP=whole (default) sends each screenshot as one copy.
+// The browser's reading copies are reproduced with sharp (prepare.mjs): the d1 copy (long side 1568, JPEG at most 600,000 bytes) and the larger vision-read copy (3 MP, 800,000 bytes); PREP=small sends the d1 copy only.
 import { readFileSync, writeFileSync } from "node:fs";
 import truth from "./ground-truth.json";
 import sharp from "sharp";
@@ -24,12 +24,13 @@ if (process.env.PRINT_BRIEF) console.log("BRIEF>>\n" + (brief ?? "(none)") + "\n
 const models = { decision: openRouterDecisionModel(env, meter), vision: openRouterTextModel(env, meter, brief) };
 
 // ---- reading
-const images = [];
+const images = [], prep = [];
 for (let n = 1; n <= 10; n += 1) {
   const file = `menu-${String(n).padStart(2, "0")}.png`;
-  for (const [index, copy] of (await prepare(sharp, readFileSync(`${photosDir}/${file}`), process.env.PREP ?? "whole")).entries()) {
-    images.push({ id: `${file}#${index}`, name: file, mimeType: "image/jpeg", bytes: copy.buffer.slice(copy.byteOffset, copy.byteOffset + copy.byteLength), ...(index > 0 && process.env.PREP === "bands" ? {} : {}) });
-  }
+  const { guard, read } = await prepare(sharp, readFileSync(`${photosDir}/${file}`), process.env.PREP ?? "whole");
+  const own = (copy) => copy.buffer.buffer.slice(copy.buffer.byteOffset, copy.buffer.byteOffset + copy.buffer.byteLength);
+  images.push({ id: `${file}#0`, name: file, mimeType: "image/jpeg", bytes: own(guard), ...(read ? { readBytes: own(read) } : {}) });
+  prep.push({ page: n, guard: { width: guard.width, height: guard.height, bytes: guard.buffer.length }, read: read ? { width: read.width, height: read.height, bytes: read.buffer.length } : null });
 }
 const started = Date.now();
 const result = await readMenu(models, { images, sections: [], batch: false, language: "en" });
@@ -53,4 +54,4 @@ for (const entry of usage) if (entry.provider) byProvider[entry.provider] = (byP
 console.log(`reasoning tokens ${reasoningTokens}, truncated calls ${truncatedCalls}, timeouts ${timeouts}, errors ${usage.filter((entry) => entry.error).length}, unsure rows ${rows.filter((row) => row.unsure.length).length}`);
 console.log("providers:", JSON.stringify(byProvider));
 console.log("images:", result.images.map((image) => `${image.imageId.slice(5, 7)}${image.imageId.includes("#") ? image.imageId.slice(8) : ""}:${image.status}:${image.rows}`).join(" "));
-writeFileSync(outFile, JSON.stringify({ score, reasoningTokens, truncatedCalls, timeouts, unsureRows: rows.filter((row) => row.unsure.length).length, byPurpose, total, seconds, missing, wrongPrice, repeats, extras, images: result.images, dropped: result.dropped, written: result.written, result: { rows: result.rows, addOns: result.addOns }, usage }, null, 1));
+writeFileSync(outFile, JSON.stringify({ score, reasoningTokens, truncatedCalls, timeouts, unsureRows: rows.filter((row) => row.unsure.length).length, byPurpose, total, seconds, missing, wrongPrice, repeats, extras, images: result.images, dropped: result.dropped, written: result.written, prep, result: { rows: result.rows, addOns: result.addOns }, usage }, null, 1));

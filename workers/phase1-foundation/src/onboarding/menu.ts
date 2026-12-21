@@ -20,7 +20,8 @@ import type { PriceFlag } from "./menu-prices";
 import type { DroppedRow } from "./menu-chrome";
 import type { ReadAddOn } from "./menu-extras";
 
-export interface OnboardingImage { id: string; name: string; mimeType: string; bytes: ArrayBuffer }
+/** bytes: the copy d1 reads (at most 1568 px and 600 KB); readBytes: a larger copy of the same photo the vision model reads for the rows (same type), when the browser made one. */
+export interface OnboardingImage { id: string; name: string; mimeType: string; bytes: ArrayBuffer; readBytes?: ArrayBuffer }
 export type ImageStatus = "menu_read" | "menu_not_readable" | "item_photo" | "place" | "logo" | "other" | "not_clear" | "refused" | "unsure" | "too_large" | "read_unsure";
 /**
  * read_unsure: the photo went to the vision model although d1 did not pass it (a menu page d1 is not sure about: the guard, the kind or whether it can be read; or the staff
@@ -77,7 +78,7 @@ export async function readMenu(models: { decision: DecisionModel; vision: Vision
   const findings: ImageFinding[] = [];
   let modelDown = false;
   const readRows = async (image: OnboardingImage): Promise<RawMenuRow[] | null> => {
-    try { return (await models.vision.extractMenuRows({ bytes: image.bytes, mimeType: image.mimeType }, { batch: input.batch })).slice(0, 150); } catch (error) {
+    try { return (await models.vision.extractMenuRows({ bytes: image.readBytes ?? image.bytes, mimeType: image.mimeType }, { batch: input.batch })).slice(0, 150); } catch (error) {
       if (!(error instanceof ModelUnavailableError)) throw error;
       return null;
     }

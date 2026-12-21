@@ -2,7 +2,8 @@
 // Excludes the draft (live-editor/use-profile-draft.ts), the template choice (apps/owner/api.ts chooseOwnerTemplate) and publishing.
 import { ownerBusinessPath, ownerGet, ownerPost, ownerPut, ownerRequest } from "@/apps/owner/api";
 import type { MenuRead } from "@/apps/owner/screens/live-editor/editors/catalog-import";
-import { makeAiReadingCopy } from "@/workers/phase1-foundation/src/browser-media/ai-reading-copy";
+import { makeAiReadingCopy, makeMenuCopies } from "@/workers/phase1-foundation/src/browser-media/ai-reading-copy";
+import { AI_MENU_READ_TOTAL_BYTES } from "@/workers/phase1-foundation/src/domain/ai-image-limits";
 import { normalizeProgress, STEPS, type BrandSuggestion, type FieldStatuses, type ProfileReading, type Progress, type ReadingImage, type Resume, type Step } from "./types";
 
 export async function getProgress(businessId: string, pageId: string): Promise<Progress> {
@@ -39,6 +40,20 @@ function base64Of(bytes: Uint8Array): string {
 export async function readingImage(file: File, index: number): Promise<ReadingImage> {
   const copy = await makeAiReadingCopy(file);
   return { id: `img-${index}-${Math.random().toString(36).slice(2, 8)}`, name: file.name.slice(0, 200), mimeType: copy.contentType, dataBase64: base64Of(new Uint8Array(await copy.blob.arrayBuffer())) };
+}
+
+/** The menu photos' copies: each as `readingImage` (d1: at most 1568 px and 600 KB) plus, when the photo is bigger than that, a larger copy for the vision model (at most 3 MP and 800 KB),
+ * so a tall phone screenshot keeps its width. Past AI_MENU_READ_TOTAL_BYTES of larger copies the rest go with the small copy only. */
+export async function menuReadingImages(files: File[]): Promise<ReadingImage[]> {
+  let budget = AI_MENU_READ_TOTAL_BYTES;
+  const images: ReadingImage[] = [];
+  for (const [index, file] of files.entries()) {
+    const { guard, read } = await makeMenuCopies(file);
+    const image: ReadingImage = { id: `img-${index}-${Math.random().toString(36).slice(2, 8)}`, name: file.name.slice(0, 200), mimeType: guard.contentType, dataBase64: base64Of(new Uint8Array(await guard.blob.arrayBuffer())) };
+    if (read && read.blob.size <= budget) { budget -= read.blob.size; image.readDataBase64 = base64Of(new Uint8Array(await read.blob.arrayBuffer())); }
+    images.push(image);
+  }
+  return images;
 }
 
 /** The profile route reads at most six screenshots at once. */

@@ -25,7 +25,7 @@ import { prefillProfile } from "../onboarding/profile-prefill";
 import wizardRoutes from "./owner-onboarding-wizard";
 import { brandFinishSchema, finishBrand } from "../onboarding/brand-finish";
 import { brandPalettes } from "../onboarding/brand-input";
-import { AI_IMAGE_MAX_BYTES, AI_IMAGE_TYPES } from "../domain/ai-image-limits";
+import { AI_IMAGE_MAX_BYTES, AI_IMAGE_TYPES, AI_MENU_READ_MAX_BYTES } from "../domain/ai-image-limits";
 import { authorizeOwnerRoute, identifier, input, type OwnerContext } from "./owner-route-helpers";
 
 type App = { Bindings: Env; Variables: AppVariables };
@@ -38,7 +38,9 @@ export const AI_ONBOARDING_MIN_TIER = featureMinimumTier("aiOnboarding");
 /** Photos are the owner's browser-made reading copies; AI_IMAGE_MAX_BYTES keeps one request inside the Worker's memory, and
  * AI_IMAGE_TYPES are the only types the decision model reads (openrouter.ts): anything else would turn every photo into "unsure". */
 const image = z.object({ id: identifier, name: z.string().max(200), mimeType: z.string().max(100),
-  dataBase64: z.string().max(Math.ceil(AI_IMAGE_MAX_BYTES / 3) * 4 + 4) }).strict();
+  dataBase64: z.string().max(Math.ceil(AI_IMAGE_MAX_BYTES / 3) * 4 + 4),
+  // The menu route only: the larger copy the vision model reads (AI_MENU_READ_MAX_BYTES), while d1 gets the small dataBase64 copy; same type.
+  readDataBase64: z.string().max(Math.ceil(AI_MENU_READ_MAX_BYTES / 3) * 4 + 4).optional() }).strict();
 
 async function requireAiTier(context: OwnerContext): Promise<void> {
   const { planTier } = await getBusinessEntitlements(context.env.DB, context.req.param("businessId") ?? "");
@@ -67,11 +69,11 @@ function aiUnavailable(context: OwnerContext, route: string, error?: ModelUnavai
   return context.json({ error: "ai_not_configured" }, 503);
 }
 
-function bytesOf(base64: string, mimeType: string): ArrayBuffer {
+function bytesOf(base64: string, mimeType: string, maxBytes = AI_IMAGE_MAX_BYTES): ArrayBuffer {
   if (!AI_IMAGE_TYPES.includes(mimeType.toLowerCase())) throw new DomainError("unsupported_image_type", 400);
   let binary: string;
   try { binary = atob(base64); } catch { throw new DomainError("invalid_image", 400); }
-  if (binary.length === 0 || binary.length > AI_IMAGE_MAX_BYTES) throw new DomainError("invalid_image", 400);
+  if (binary.length === 0 || binary.length > maxBytes) throw new DomainError("invalid_image", 400);
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
   return bytes.buffer;
@@ -94,7 +96,8 @@ router.post(owner + "/menu", async (context) => {
   const sections = sectionNamesOf(catalog);
   const brief = shopBriefOf(page, sections, { ...(body.tone ? { tone: body.tone } : {}), ...(body.languageStyle ? { languageStyle: body.languageStyle } : {}), ...(body.amenities ? { amenities: body.amenities } : {}) });
   const result = await readMenu(modelsOf(context, brief), { batch: body.batch, language: pageLanguageOf(page.content), ...(body.tone ? { tone: body.tone } : {}), ...(body.languageStyle ? { languageStyle: body.languageStyle } : {}), ...(body.pdfText ? { pdfText: body.pdfText } : {}),
-    images: body.images.map((entry) => ({ id: entry.id, name: entry.name, mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) })),
+    images: body.images.map((entry) => ({ id: entry.id, name: entry.name, mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType),
+      ...(entry.readDataBase64 ? { readBytes: bytesOf(entry.readDataBase64, entry.mimeType, AI_MENU_READ_MAX_BYTES) } : {}) })),
     sections });
   // Counts only: never a name, a description or a photo.
   if (result.written.asked) console.log(JSON.stringify({ event: "ai.menu_other_language", businessId: context.req.param("businessId") ?? "unknown", pageId: context.req.param("pageId") ?? "unknown", ...result.written }));

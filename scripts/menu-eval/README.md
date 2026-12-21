@@ -13,7 +13,7 @@ scripts/menu-eval/run.sh scripts/menu-eval/photos scripts/menu-eval/out/run1.jso
 
 `BRIEF=off` runs without the shop brief, `BRIEF=full` with the sections and services too (a re-import); the default is the brief of a first read (name, type, tone and style). `PRINT_BRIEF=1` prints it.
 
-A run takes about a minute and costs about half a cent. The browser's reading copy is reproduced with `sharp` in `prepare.mjs` (long side 1568, JPEG at most 600,000 bytes; `PREP=whole`, the default, sends each screenshot as one copy).
+A run takes about a minute and costs about half a cent. The browser's reading copy is reproduced with `sharp` in `prepare.mjs` (the d1 copy: long side 1568, JPEG at most 600,000 bytes; and the larger copy GLM reads: at most 3 MP and 800,000 bytes; `PREP=small` sends the d1 copy only, as before).
 
 ## Reading the output
 

@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { logoColoursOf } from "@/workers/phase1-foundation/src/browser-media/logo-colours-canvas";
 import { restoredItem } from "./resume";
-import { PROFILE_IMAGES, readMenuPhotos, readingImage, readProfile, suggestTemplates, type MenuReading } from "./api";
+import { menuReadingImages, PROFILE_IMAGES, readMenuPhotos, readingImage, readProfile, suggestTemplates, type MenuReading } from "./api";
 import { profileImageOf, uploadSlotPhoto } from "./upload-photo";
 import type { ProfileImage } from "@/apps/owner/screens/live-editor/profile-model";
 import type { BrandSuggestion, PhotoState, ProfileReading, ReadingImage, ResumePhotos } from "./types";
@@ -151,7 +151,7 @@ export function usePhotoIntake({ businessId, pageId, businessAlt, ai, arabicFirs
     setMenuPhase("reading");
     setMenu((current) => current.map((item) => (item.file ? { ...item, state: "reading", reason: undefined, rows: undefined } : item)));
     try {
-      const images = await Promise.all(files.slice(0, 20).map((item, index) => readingImage(item.file!, index)));
+      const images = await menuReadingImages(files.slice(0, 20).map((item) => item.file!));
       const result = await readMenuPhotos(businessId, pageId, images);
       if (!alive.current) return;
       setMenu((current) => current.map((item) => {
