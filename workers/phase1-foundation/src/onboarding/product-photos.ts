@@ -44,7 +44,7 @@ export type PhotoStatus = "ok" | "refused" | "unsure" | "not_clear" | "too_large
 export type PhotoKind = "item" | "drink" | "place" | "menu_page" | "logo" | "other";
 export interface PhotoCandidate { id: string; title: string }
 /** `gallery`: for the gallery target, what the photo shows (food, place or other). */
-export interface PhotoResult { imageId: string; status: PhotoStatus; kind?: PhotoKind; match: "auto" | "suggested" | "none"; itemId?: string; candidates: PhotoCandidate[]; gallery?: "food" | "place" | "other"; /** `extra_photo`: for an item that already has a photo: with `auto`, added as a more photo; with `suggested`, to add or skip. `group`: for a suggestion, the dish group it points into (the owner app lists suggestions by it). */ reason?: "extra_photo"; group?: string; /** A more photo for an item the owner app placed earlier in the same call: the app checks it against that photo (POST photos/same), with `anyFlavourOf` when the item comes in flavours. */ confirm?: true; anyFlavourOf?: string;
+export interface PhotoResult { imageId: string; status: PhotoStatus; kind?: PhotoKind; match: "auto" | "suggested" | "none"; itemId?: string; candidates: PhotoCandidate[]; gallery?: "food" | "place" | "other"; /** `extra_photo`: for an item that already has a photo: with `auto`, added as a more photo; with `suggested`, to add or skip. `group`: for a suggestion, the dish group it points into (the owner app lists suggestions by it). */ reason?: "extra_photo"; group?: string; /** A more photo for an item the owner app placed earlier in the same call: the app checks it against that photo (POST photos/same). */ confirm?: true;
   /** For an item with a flavour or colour choice: the choice (its place in the group) d1 decided the photo shows; the owner app puts the photo on that choice too. */ choice?: number }
 export interface PhotoMatchResult { target: PhotoTarget; photos: PhotoResult[]; reviewed: boolean }
 
@@ -267,14 +267,14 @@ export async function matchProductPhotos(models: PhotoModels, input: { images: r
     if (second.agreed) assigned = assignBatch(pending.map((entry) => entry.claim), taken, input.loaded.kind === "catalog");
   }
   // The more-photo check: a decided photo kept as an item's more photo is checked against the item's own photo of this batch by the vision model; only a sure "same" keeps it
-  const same = models.vision?.sameDish && ((first: OnboardingImage, second: OnboardingImage, anyFlavourOf?: string) => models.vision!.sameDish!({ bytes: first.bytes, mimeType: first.mimeType }, { bytes: second.bytes, mimeType: second.mimeType }, { batch: false, anyFlavourOf }));
-  // An item that comes in flavours or colours (a merged family): any photo of it is its photo; d1 then names the flavour, and only a decided one tags the photo to it.
+  const same = models.vision?.sameDish && ((first: OnboardingImage, second: OnboardingImage) => models.vision!.sameDish!({ bytes: first.bytes, mimeType: first.mimeType }, { bytes: second.bytes, mimeType: second.mimeType }, { batch: false }));
+  assigned = await checkMorePhotos(pending, assigned, same, new Set(earlier));
+  // An item that comes in flavours or colours (a merged family): d1 names the flavour of each automatic photo, and only a decided one tags the photo to it.
   const flavoured = flavoursOf(input.loaded.kind === "catalog" ? input.loaded.menu.items : []);
-  assigned = await checkMorePhotos(pending, assigned, same, new Set(earlier), new Map([...flavoured].map(([id, item]) => [id, item.name])));
   const chosen = flavoured.size ? await flavourRound(assigned, pending.map((entry) => entry.image), flavoured, (image, question) => models.decision.classify({ image, questions: [question], purpose: "photo.flavour" })) : new Map<number, number>();
   pending.forEach((entry, position) => {
     const final = assigned[position]!;
-    photos[entry.index] = { ...photos[entry.index]!, match: final.match, ...(final.itemId ? { itemId: final.itemId } : {}), ...(final.reason ? { reason: final.reason } : {}), ...(final.confirm ? { confirm: true as const, ...(final.itemId && flavoured.has(final.itemId) ? { anyFlavourOf: flavoured.get(final.itemId)!.name } : {}) } : {}), ...(chosen.has(position) ? { choice: chosen.get(position)! } : {}),
+    photos[entry.index] = { ...photos[entry.index]!, match: final.match, ...(final.itemId ? { itemId: final.itemId } : {}), ...(final.reason ? { reason: final.reason } : {}), ...(final.confirm ? { confirm: true as const } : {}), ...(chosen.has(position) ? { choice: chosen.get(position)! } : {}),
       ...(final.match !== "auto" && entry.outcome.kind === "suggest" && entry.outcome.group ? { group: entry.outcome.group.short } : {}),
       candidates: final.candidates.filter((id) => id !== final.itemId || final.match !== "auto").flatMap((id) => titles.has(id) ? [{ id, title: titles.get(id)! }] : []) };
   });

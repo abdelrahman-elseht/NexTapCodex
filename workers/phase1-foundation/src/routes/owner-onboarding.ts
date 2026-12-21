@@ -191,11 +191,10 @@ router.post(owner + "/photos/same", async (context) => {
   const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
   if (denied) return denied;
   await requireAiTier(context);
-  const body = await input(context, z.object({ pairs: z.array(z.object({ main: image, extra: image, /** The extra photo shows a drink (its /photos result's kind): the higher bar. */ drink: z.boolean().optional(),
-    /** The item comes in flavours (its /photos result's anyFlavourOf): any of them is the same item. */ anyFlavourOf: z.string().max(200).optional() }).strict()).min(1).max(SAME_PAIRS_MAX) }).strict());
+  const body = await input(context, z.object({ pairs: z.array(z.object({ main: image, extra: image, /** The extra photo shows a drink (its /photos result's kind): the higher bar. */ drink: z.boolean().optional() }).strict()).min(1).max(SAME_PAIRS_MAX) }).strict());
   const vision = modelsOf(context).vision;
   const of = (entry: z.infer<typeof image>) => ({ id: entry.id, name: entry.name, mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) });
-  const same = await samePairs(body.pairs.map((pair) => ({ main: of(pair.main), extra: of(pair.extra), drink: pair.drink === true, anyFlavourOf: pair.anyFlavourOf })), vision.sameDish && ((first, second, anyFlavourOf) => vision.sameDish!(first, second, { batch: false, anyFlavourOf })));
+  const same = await samePairs(body.pairs.map((pair) => ({ main: of(pair.main), extra: of(pair.extra), drink: pair.drink === true })), vision.sameDish && ((first, second) => vision.sameDish!(first, second, { batch: false })));
   return context.json({ same });
 });
 

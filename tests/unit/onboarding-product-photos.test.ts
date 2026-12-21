@@ -306,13 +306,11 @@ describe("one photo per item, extra photos and the runner-up group", () => {
     // "can't tell which" leading, or a flavour under the tight gate (0.85), tags nothing
     expect((await run(script([["cannot_tell", 0.9], ["flavour:0", 0.05]]), waffle)).result.photos[0]!.choice).toBeUndefined();
     expect((await run(script([["flavour:0", 0.85], ["flavour:1", 0.05]]), waffle)).result.photos[0]!.choice).toBeUndefined();
-    // a second photo of the item is asked whether it shows the waffle in any flavour
-    sameAsked = [];
-    let asked: string | undefined;
-    const flavouredVision = { ...vision(), sameDish: async (_first: { bytes: ArrayBuffer }, _second: { bytes: ArrayBuffer }, settings: { anyFlavourOf?: string | undefined }) => { asked = settings.anyFlavourOf; return { same: true, confidence: 0.9 }; } };
-    const both = await run(script([["flavour:0", 0.95]]), waffle, [photo("p1"), photo("p2")], inCategory, flavouredVision as NonNullable<PhotoModels["vision"]>);
-    expect(both.result.photos.map((entry) => entry.match)).toEqual(["auto", "auto"]);
-    expect(asked).toBe("Waffle");
+    // a second photo of the item gets the strict same-dish question (same flavour too: an "any flavour" one put a cheesecake on a merged San Sebastian, run 21)
+    sameAnswer = () => ({ same: false, confidence: 0.9 });
+    const both = await run(script([["flavour:0", 0.95]]), waffle, [photo("p1"), photo("p2")]);
+    expect(both.result.photos.map((entry) => entry.match)).toEqual(["auto", "suggested"]);
+    expect(sameAsked).toEqual([["p1", "p2"]]);
   });
 
   it("a drink's more photo in the same batch needs a same-dish answer of 0.9: 0.85 leaves it a suggestion, while a dish's stays at 0.8", async () => {

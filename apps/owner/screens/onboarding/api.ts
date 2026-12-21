@@ -97,7 +97,7 @@ export async function readMenuPhotos(businessId: string, pageId: string, images:
 }
 
 export type PhotoTarget = { kind: "catalog"; categoryId?: string } | { kind: "services" | "gallery" };
-export type PhotoMatch = { imageId: string; status: "ok" | "refused" | "unsure" | "not_clear" | "too_large"; match: "auto" | "suggested" | "none"; itemId?: string; candidates: Array<{ id: string; title: string }>; /** `extra_photo`: the suggested item already has a photo. */ reason?: "extra_photo"; /** The dish group a suggestion points into. */ group?: string; /** What the photo shows ("drink" puts a more photo to a higher bar). */ kind?: string; /** A more photo for an item placed in an earlier batch of the same call: check it with `samePhotos` (with `anyFlavourOf` for an item that comes in flavours). */ confirm?: true; anyFlavourOf?: string;
+export type PhotoMatch = { imageId: string; status: "ok" | "refused" | "unsure" | "not_clear" | "too_large"; match: "auto" | "suggested" | "none"; itemId?: string; candidates: Array<{ id: string; title: string }>; /** `extra_photo`: the suggested item already has a photo. */ reason?: "extra_photo"; /** The dish group a suggestion points into. */ group?: string; /** What the photo shows ("drink" puts a more photo to a higher bar). */ kind?: string; /** A more photo for an item placed in an earlier batch of the same call: check it with `samePhotos`. */ confirm?: true;
   /** For an item with a flavour or colour choice: the choice the photo shows, when the Worker is sure. */ choice?: number };
 
 /** `earlier`: catalog items this call placed in its earlier batches (saved only after the last one), so the Worker treats them as having a photo. */
@@ -108,9 +108,9 @@ export async function matchPhotos(businessId: string, pageId: string, images: Re
 /** The route checks at most this many pairs per call (`SAME_PAIRS_MAX`, onboarding/photo-key-round.ts). */
 export const SAME_PAIRS = 8;
 /** Each more photo against its item's own photo: true where the Worker is sure they show the same menu item. */
-export async function samePhotos(businessId: string, pageId: string, pairs: ReadonlyArray<{ main: ReadingImage; extra: ReadingImage; drink?: boolean; anyFlavourOf?: string | undefined }>): Promise<boolean[]> {
+export async function samePhotos(businessId: string, pageId: string, pairs: ReadonlyArray<{ main: ReadingImage; extra: ReadingImage; drink?: boolean }>): Promise<boolean[]> {
   const strip = (image: ReadingImage) => ({ id: image.id, name: image.name, mimeType: image.mimeType, dataBase64: image.dataBase64 });
-  const result = await ownerPost<{ same?: boolean[] }>(businessId, pageId, "/onboarding/photos/same", { pairs: pairs.slice(0, SAME_PAIRS).map((pair) => ({ main: strip(pair.main), extra: strip(pair.extra), ...(pair.drink ? { drink: true } : {}), ...(pair.anyFlavourOf ? { anyFlavourOf: pair.anyFlavourOf } : {}) })) });
+  const result = await ownerPost<{ same?: boolean[] }>(businessId, pageId, "/onboarding/photos/same", { pairs: pairs.slice(0, SAME_PAIRS).map((pair) => ({ main: strip(pair.main), extra: strip(pair.extra), ...(pair.drink ? { drink: true } : {}) })) });
   return pairs.slice(0, SAME_PAIRS).map((_, index) => result.same?.[index] === true);
 }
 
