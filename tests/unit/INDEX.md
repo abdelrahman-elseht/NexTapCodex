@@ -26,4 +26,6 @@ Navigation: Parent [tests index](../INDEX.md).
 
 `owner-catalog-import.test.ts` covers the owner importer (`live-editor/editors/catalog-import.ts`): CSV parsing, row validation (a name in Arabic or English is enough, the missing language a warning, the page language given the one name, products valid for either page language), the menu reading's structured size groups, unsure marks and add-on groups (`previewRead`), batching and photo matching; `onboarding-menu.test.ts` also covers that a row keeps its printed section whatever d1 answers (sub-sections are not flattened).
 
+`onboarding-menu-agree.test.ts` covers comparing the two reads of a menu page (`onboarding/menu-agree.ts`: only rows whose prices differ are marked, same names matched by section) and `openrouter-tolerant.test.ts` the tolerant answer reader (`bot/openrouter-tolerant.ts`) with the saved answer that lost four rows live.
+
 `onboarding-menu-clean.test.ts` covers the offline clean-up of the menu reader's rows (`onboarding/menu-clean.ts` and its rules): app chrome and the NEW badge, price bands and odd decimals, repeats across screenshots, S/D and M/L size groups, an Extras section as add-on groups (also in the trial catalog), the wiring in `readMenu`, and a trimmed real café read against its truth (`tests/fixtures/griffin-*.json`).

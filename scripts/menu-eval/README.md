@@ -34,6 +34,18 @@ Runs differ: GLM is served by a different provider on each call (price routing),
 | same, runs hit by a provider error (a 40 s read timeout; three failed d1 reviews) | 199-203 | 182-192 of fewer rows | 195-203 | $0.0057-0.0060 |
 | Control, same day, no brief | 208 | 197-201 | 207-208 | $0.0060-0.0061 |
 
+## 2026-12-21 corrected scoring, full-size read and two reads
+
+Scoring (`score.mjs`) now reads add-ons from `group.values`, a size's price as the row's price plus the choice's delta, and a section by its Latin part; re-scored, the three saved traceback runs give sizes 4/4 and extras 11/11. `PREP=whole` (default) sends the d1 copy and the larger vision-read copy, `PREP=small` the d1 copy only. `node scripts/menu-eval/rescore.mjs <result.json>` re-scores saved runs (the output of this eval also holds `result.rows` and `result.addOns`).
+
+| Setting (temp 0, effort as marked) | found | prices right | AR names | rows unsure | cost | time |
+| --- | --- | --- | --- | --- | --- | --- |
+| d1 copy only, one read (before) | 215 | 195 of 208 rows | 208 | 208 | $0.0058 | 85 s |
+| larger copy, one read + d1 price review | 215 | 208 of 208 | 208 | 208 | $0.0078 | 97 s |
+| larger copy + second read (`menu.verify`), low, 2 runs | 215 | 208 of 208 (+7 add-on prices) | 208 | 16, 17 | $0.0075, $0.0078 | 77, 93 s |
+| same, medium, 100-name writer calls, 2 runs | 215 | all | 208 | 15, 21 | $0.0081, $0.0082 | 114, 149 s (a translate call timed out once in each) |
+| same, medium, 50-name writer calls (production), 2 runs | 215 | all | 206, 207 | 20, 17 | $0.0084, $0.0087 | 84, 87 s |
+
 ## Model-setting switches (eval only)
 
 `MODEL_EFFORT=low|medium|high`, `MODEL_TEMP=<number>` and `MODEL_SCHEMA=all|off|<purposes>` go to the writer through the environment of `run.sh`; `copy-eval.mjs` takes `SETTINGS="effort:temp[:schema],..."` and `RUNS=<n>` and saves its outputs blind (one letter per setting, the key in a separate file). 2026-12-21 results: docs/implementation/ai-onboarding-and-telegram-bot-workflows.md, section 0.1a.
