@@ -12,7 +12,9 @@ export interface ClosedAnswer { questionId: string; ranked: Array<{ optionId: st
 
 /** Input to the decision model: one message (text, voice note or image) and the independent questions about it, asked in
  *  one call so the message is counted once. */
-export interface DecisionInput { text?: string; audio?: { bytes: ArrayBuffer; mimeType: string }; image?: { bytes: ArrayBuffer; mimeType: string }; questions: ClosedQuestion[] }
+export interface DecisionInput { text?: string; audio?: { bytes: ArrayBuffer; mimeType: string }; image?: { bytes: ArrayBuffer; mimeType: string }; questions: ClosedQuestion[];
+  /** What the call is for ("menu.guard", "photo.walk" ...): carried to the usage meter so cost can be read per purpose; never sent to the model. */
+  purpose?: string }
 
 export interface DecisionModel { classify(input: DecisionInput): Promise<ClosedAnswer[]> }
 

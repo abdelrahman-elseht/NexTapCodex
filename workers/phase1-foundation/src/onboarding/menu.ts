@@ -92,7 +92,7 @@ export async function readMenu(models: { decision: DecisionModel; vision: Vision
   for (const image of input.images) {
     const questions = [imageGuardQuestion, imageKindQuestion, imageQualityQuestion, menuReadableQuestion, menuPricesQuestion, languageQuestion];
     let answers: ClosedAnswer[];
-    try { answers = await models.decision.classify({ image: { bytes: image.bytes, mimeType: image.mimeType }, questions }); } catch (error) {
+    try { answers = await models.decision.classify({ image: { bytes: image.bytes, mimeType: image.mimeType }, questions, purpose: "menu.guard" }); } catch (error) {
       if (error instanceof ImageTooLargeError) { await skip(image, "too_large"); continue; }
       if (!(error instanceof ModelUnavailableError)) throw error;
       modelDown = true;
@@ -208,9 +208,9 @@ async function reviewRows(decision: DecisionModel, raw: readonly RawRow[], allSe
     let answers: ClosedAnswer[] = [];
     let chunkDown = false;
     try {
-      try { answers = await decision.classify({ text, questions, ...(image && isD1ImageType(image.mimeType) ? { image: { bytes: image.bytes, mimeType: image.mimeType } } : {}) }); } catch (error) {
+      try { answers = await decision.classify({ text, questions, purpose: "menu.review", ...(image && isD1ImageType(image.mimeType) ? { image: { bytes: image.bytes, mimeType: image.mimeType } } : {}) }); } catch (error) {
         if (!image || !(error instanceof ImageTooLargeError)) throw error;
-        answers = await decision.classify({ text, questions });
+        answers = await decision.classify({ text, questions, purpose: "menu.review" });
       }
     } catch (error) {
       if (!(error instanceof ModelUnavailableError)) throw error;

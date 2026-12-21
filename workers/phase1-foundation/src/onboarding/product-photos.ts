@@ -170,9 +170,9 @@ export async function matchProductPhotos(models: PhotoModels, input: { images: r
     const rootQuestion = plan?.sections?.question ?? (plan && rootTree ? levelQuestion(rootTree, plan.subject) : null);
     const questions = [imageGuardQuestion, imageKindQuestion, imageQualityQuestion, ...(rootQuestion ? [rootQuestion] : [])];
     const finish = (status: PhotoStatus, rest: Partial<PhotoResult> = {}) => { photos[index] = { imageId: image.id, status, match: "none", candidates: [], ...rest }; };
-    const send = (more: ClosedQuestion[]) => models.decision.classify({ image: { bytes: image.bytes, mimeType: image.mimeType }, questions: more });
+    const send = (more: ClosedQuestion[], purpose = "photo.walk") => models.decision.classify({ image: { bytes: image.bytes, mimeType: image.mimeType }, questions: more, purpose });
     let answers: ClosedAnswer[];
-    try { answers = await send(questions); } catch (error) {
+    try { answers = await send(questions, "photo.guard"); } catch (error) {
       if (error instanceof ImageTooLargeError) { finish("too_large"); return; }
       // One photo's failure is that photo's `unsure` (the owner app sends it again alone); it never fails the batch.
       if (!(error instanceof ModelUnavailableError)) console.error(JSON.stringify({ code: "photo_match_failed", reason: error instanceof Error ? error.name : "unknown" }));
@@ -199,7 +199,7 @@ export async function matchProductPhotos(models: PhotoModels, input: { images: r
       let described: Promise<string | null> | undefined;
       const ask = { photo: photoAsk,
         ...(describe ? { description: () => described ??= describe.call(models.vision, { bytes: image.bytes, mimeType: image.mimeType }, { batch: false }).catch(() => null) } : {}),
-        text: async (text: string, more: ClosedQuestion[]) => { try { return await models.decision.classify({ text, questions: more }); } catch (error) { if (error instanceof ModelUnavailableError) return null; throw error; } } };
+        text: async (text: string, more: ClosedQuestion[]) => { try { return await models.decision.classify({ text, questions: more, purpose: "photo.walk" }); } catch (error) { if (error instanceof ModelUnavailableError) return null; throw error; } } };
       let tree = rootTree, treeKey = "all", question = rootQuestion, answer = answers.find((entry) => entry.questionId === rootQuestion.id);
       if (plan.sections) {
         const section = gate(rootQuestion, answer);
@@ -233,7 +233,7 @@ export async function matchProductPhotos(models: PhotoModels, input: { images: r
   let assigned = assignBatch(pending.map((entry) => entry.claim), taken);
   if (plan && pending.length) {
     const confident = new Set([...taken, ...assigned.flatMap((claim) => claim.match === "auto" && claim.itemId ? [claim.itemId] : [])]);
-    const classify = async (image: OnboardingImage, question: ClosedQuestion) => models.decision.classify({ image: { bytes: image.bytes, mimeType: image.mimeType }, questions: [question] }).catch(() => null);
+    const classify = async (image: OnboardingImage, question: ClosedQuestion) => models.decision.classify({ image: { bytes: image.bytes, mimeType: image.mimeType }, questions: [question], purpose: "photo.elimination" }).catch(() => null);
     const stats = await eliminate(pending, assigned, confident, titles, plan.subject, classify);
     if (stats.decided) assigned = assignBatch(pending.map((entry) => entry.claim), taken);
     const choose = models.vision?.choosePhotoItem && ((image: OnboardingImage, options: Array<{ id: string; label: string }>) => models.vision!.choosePhotoItem!({ bytes: image.bytes, mimeType: image.mimeType }, options, { batch: false }));

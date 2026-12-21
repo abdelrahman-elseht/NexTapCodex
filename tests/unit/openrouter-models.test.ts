@@ -14,7 +14,7 @@ function fakeApi(content: unknown, status = 200, decisions?: unknown, inputToken
     calls.push({ url, headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) });
     if (status !== 200) return new Response(JSON.stringify({ error: { message: "No endpoints found" } }), { status });
     if (url.endsWith("/decisions")) return new Response(JSON.stringify({ answers: decisions, usage: { input_tokens: inputTokens, output_tokens: 0, cost: 0.0000126 } }));
-    return new Response(JSON.stringify({ choices: [{ message: { content: typeof content === "string" ? content : JSON.stringify(content) } }] }), { status });
+    return new Response(JSON.stringify({ provider: "Wafer", choices: [{ message: { content: typeof content === "string" ? content : JSON.stringify(content) } }] }), { status });
   } };
   return { calls, env: { OPENROUTER_API_KEY: "test-key", AI_MODELS_ENABLED: "true", OPENROUTER_API: api as unknown as NonNullable<OpenRouterEnv["OPENROUTER_API"]> } satisfies OpenRouterEnv };
 }
@@ -161,6 +161,16 @@ describe("OpenRouter models", () => {
     expect(usage.at(-1)?.error).toMatch(/brand copy/);
   });
 
+  it("logs what each call was for and which provider served it", async () => {
+    const { env } = fakeApi({ rows: [{ nameEn: "Latte", price: 75 }] }, 200, { q0: { type: "choice", choice: "o0", probabilities: { o0: 0.9, o1: 0.1 } } });
+    const lines: string[] = [];
+    const meter = usageLogMeter((line) => lines.push(line));
+    const question = { id: "guard", prompt: "What?", options: [{ id: "a", label: "a" }, { id: "b", label: "b" }] };
+    await openRouterDecisionModel(env, meter).classify({ text: "x", questions: [question], purpose: "menu.guard" });
+    await openRouterTextModel(env, meter).extractMenuRows({ bytes: new Uint8Array([1]).buffer, mimeType: "image/jpeg" }, { batch: false });
+    expect(lines.map((line) => JSON.parse(line))).toMatchObject([{ purpose: "menu.guard" }, { purpose: "menu.read", provider: "Wafer" }]);
+  });
+
   it("meters the bot's models: one decision call is one logged entry with the business id and no message text", async () => {
     const { env } = fakeApi(null, 200, { q0: { type: "choice", choice: "o0", probabilities: { o0: 0.9, o1: 0.1 } } });
     const lines: string[] = [];
@@ -172,7 +182,7 @@ describe("OpenRouter models", () => {
     await botModels({ ...env, OPENROUTER_API_KEY: "k" } as unknown as Env, counting).decision.classify({ text: "اللاتيه خلص", questions: [question] });
     expect(entries).toHaveLength(1);
     expect(lines).toHaveLength(1);
-    expect(JSON.parse(lines[0]!)).toEqual({ event: "ai.usage", businessId: "nb", model: "liquid/d1.3-ultra", promptTokens: 300, completionTokens: 0, costUsd: 0.0000126, ms: expect.any(Number) });
+    expect(JSON.parse(lines[0]!)).toEqual({ event: "ai.usage", businessId: "nb", purpose: "unlabeled", model: "liquid/d1.3-ultra", promptTokens: 300, completionTokens: 0, costUsd: 0.0000126, ms: expect.any(Number) });
     expect(lines[0]).not.toContain("اللاتيه");
     const failing: string[] = [];
     const failMeter = usageLogMeter((line) => failing.push(line));

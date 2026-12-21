@@ -197,7 +197,7 @@ export async function suggestBrand(models: { decision: DecisionModel; vision: Vi
   let colours = cleanLogoColours(input.logoColors);
   if (!colours.length && input.logo) {
     try {
-      const answers = await models.decision.classify({ image: input.logo, questions: [guardQuestion, logoColourQuestion] });
+      const answers = await models.decision.classify({ image: input.logo, questions: [guardQuestion, logoColourQuestion], purpose: "brand.logo" });
       if (guardVerdict(guardQuestion, answers.find((answer) => answer.questionId === "guard"), "clean").verdict === "refused") return emptySuggestions(input.links, true, skipped, input.pageLanguage, [], known, []);
       colours = logoColoursFromAnswer(answers.find((answer) => answer.questionId === logoColourQuestion.id));
     } catch (error) {
@@ -212,7 +212,7 @@ export async function suggestBrand(models: { decision: DecisionModel; vision: Vi
   for (const item of inputs) {
     const asked = "image" in item ? [guardQuestion, kindQuestion, ...forKind("social")] : [guardQuestion, ...forKind("text")];
     let answers: ClosedAnswer[];
-    try { answers = await models.decision.classify({ ...item, questions: asked }); } catch (error) {
+    try { answers = await models.decision.classify({ ...item, questions: asked, purpose: "brand.inputs" }); } catch (error) {
       if (error instanceof ImageTooLargeError) { skipped.push("unreadable_photo"); continue; } // a photo d1 cannot read is left out; the other inputs still count
       throw error;
     }

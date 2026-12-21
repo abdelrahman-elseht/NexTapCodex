@@ -66,7 +66,7 @@ export async function prefillProfile(models: { decision: DecisionModel; vision: 
   const seen = await Promise.all(sources.map(async (source): Promise<Seen | { refused: string } | null> => {
     let answers: ClosedAnswer[];
     try {
-      answers = await models.decision.classify("image" in source ? { image: source.image, questions: [guardQuestion, kindQuestion] } : { text: source.text, questions: [guardQuestion] });
+      answers = await models.decision.classify("image" in source ? { image: source.image, questions: [guardQuestion, kindQuestion], purpose: "profile.guard" } : { text: source.text, questions: [guardQuestion], purpose: "profile.guard" });
     } catch (error) {
       if (error instanceof ImageTooLargeError && source.index !== null) { skipped.push({ imageIndex: source.index, reason: "unreadable_photo" }); return null; }
       throw error;
@@ -90,7 +90,7 @@ export async function prefillProfile(models: { decision: DecisionModel; vision: 
     });
     if (!found.length) return [];
     const questions = found.flatMap(({ field, value }) => "image" in source ? [fitQuestion(field, value), readQuestion(field, value)] : [fitQuestion(field, value)]);
-    const answers = await models.decision.classify("image" in source ? { image: source.image, questions } : { text: source.text, questions });
+    const answers = await models.decision.classify("image" in source ? { image: source.image, questions, purpose: "profile.review" } : { text: source.text, questions, purpose: "profile.review" });
     return found.flatMap(({ field, value }): Candidate[] => {
       const fit = topOf(answers, fitQuestion(field, value)), read = "image" in source ? topOf(answers, readQuestion(field, value)) : { id: "yes", confidence: 1 };
       if (fit?.id === "no") return []; // d1 is sure this is not that fact about the business: never offered
@@ -123,7 +123,7 @@ export async function prefillProfile(models: { decision: DecisionModel; vision: 
     .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id) || b.confidence - a.confidence || a.index - b.index)[0];
   const photoChecks = await Promise.all(used.flatMap((entry) => entry.kind && ["place", "food"].includes(entry.kind.id) && "image" in entry.source ? [(async () => {
     const source = entry.source as Extract<Source, { image: unknown }>;
-    const answers = await models.decision.classify({ image: source.image, questions: [coverQuestion] });
+    const answers = await models.decision.classify({ image: source.image, questions: [coverQuestion], purpose: "profile.cover" });
     return topOf(answers, coverQuestion)?.id === "photo" ? [source.index] : [];
   })()] : []));
   const logo = pickKind(["logo"]), cover = pickKind(["place", "food"], new Set(photoChecks.flat()));
