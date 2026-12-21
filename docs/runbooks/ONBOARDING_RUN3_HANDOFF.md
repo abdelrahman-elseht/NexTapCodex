@@ -295,6 +295,38 @@ The owner's point: today a step starts its AI work only when the owner opens it,
 - **Long calls of 20–40 s:** split them into parallel batches where the answer allows. `menu.addons` should go per section batch.
 - **d1 429:** retry with backoff, and keep fewer parallel d1 calls than the provider's limit.
 
+### P15. Performance waste found in the run's request log (local worker; confirm on staging)
+
+**Owner preview media is re-downloaded and re-hashed on every view** (`routes/owner.ts`, the `/preview/media/:assetFile` route). For every request it:
+- reads the whole object from R2 into memory (`arrayBuffer`);
+- computes SHA-256 over the full image on the Worker CPU;
+- returns it with `cache-control: private, no-store`.
+
+The cover image was fetched about 213 times in one session (231 `original_` requests in total), each with a full R2 read and hash.
+
+Fix:
+- Serve with `private, max-age=31536000, immutable`. The file name already carries the asset id, and the content never changes for an id. Add `ETag: "<sha256>"` and answer `If-None-Match` with 304 without reading R2.
+- Stream `object.body` instead of buffering.
+- Drop the per-request re-hash. Integrity is already checked on upload, and R2 has its own checksums. If an integrity check must stay, compare the R2 object's stored checksum or etag, not a hash of the bytes.
+- Serve a resized preview variant (the public page has size variants), not the original, inside the small preview frames.
+
+**The owner app refetches everything on each step or state change.** In one session there were about 118 GETs each of `/onboarding`, `/draft`, `/catalog` (144), `/wifi-network`, `/share` and `/order-modes`, and 285 full preview renders.
+
+Fix:
+- Load the shared data once, keep it in client state, and refetch only what a save changed: the save response returns the new revision or record.
+- Re-render the preview only when its inputs changed, and debounce it (one render after edits settle).
+- Do not reload the whole preview frame for a text change if the preview can patch.
+
+**About 80 separate profile-asset files per preview load, revalidated with 304s** (1,401 of 1,454 asset GETs were 304s). Each 304 is still a round trip.
+- Serve versioned or hashed asset URLs with `immutable` caching, so a repeat load makes zero requests.
+- Consider bundling the always-loaded scripts. Respect the per-file budgets and the live demo's motion.
+- Check what production does: the public page is served from R2/edge, and the local worker may differ.
+
+**Measure:**
+- requests and bytes per wizard step;
+- Worker CPU per preview;
+- the time to step usable, before and after.
+
 ## Cost of a full setup (run 3, live, medium effort)
 
 280 calls, $0.0468 in total: GLM $0.0334 across 6 providers, d1 $0.0130.
