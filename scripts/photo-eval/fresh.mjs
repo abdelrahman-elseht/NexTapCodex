@@ -27,8 +27,9 @@ const MODE = process.env.MODE || "flat";
 const MERGED = process.env.MERGE !== "0";
 if (!["flat", "flatdesc", "layered", "rounds", "tournament"].includes(MODE)) throw new Error(`MODE must be flat, flatdesc, layered, rounds or tournament, not ${MODE}`);
 const rawKey = JSON.parse(readFileSync(keyFile, "utf8"));
-// ONE_SECTION=1: every section's items in one list and every photo uploaded to it, to test a big category (the fair set's four sections give about 27
-// merged items). Decoys are still scored as decoys, though a decoy of one section may now be on the menu.
+// ONE_SECTION=1: every section's items in one list and every photo uploaded to it, to test a big category (the fair set's four sections give 27 merged
+// items). Flavours are merged inside each original section first, as the product does (flavourFamilies groups by category), so "French Toast" and
+// "French Coffee" stay two items. Decoys are still scored as decoys, though a decoy of one section may now be on the menu.
 const ONE = "Café menu";
 const key = process.env.ONE_SECTION === "1" ? { sections: { [ONE]: Object.values(rawKey.sections).flat() }, photos: Object.fromEntries(Object.entries(rawKey.photos).map(([file, entry]) => [file, { ...entry, section: ONE }])) } : rawKey;
 const costs = [];
@@ -234,7 +235,7 @@ const started = Date.now();
 for (const [section, names] of Object.entries(key.sections)) {
   const files = Object.entries(key.photos).filter(([, entry]) => entry.section === section).map(([file]) => file).sort();
   if (!files.length) continue;
-  const entries = entriesOf(section, names);
+  const entries = section === ONE && process.env.ONE_SECTION === "1" ? Object.entries(rawKey.sections).flatMap(([original, list]) => entriesOf(original, list)) : entriesOf(section, names);
   const traits = DESC || MODE === "layered" ? await traitsOf(section, entries) : null;
   for (let start = 0; start < files.length; start += 5) {
     await Promise.all(files.slice(start, start + 5).map(async (file) => {
