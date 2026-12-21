@@ -33,3 +33,7 @@ Runs differ: GLM is served by a different provider on each call (price routing),
 | + shop brief on the GLM read and translate calls (2026-12-21): the two clean runs (first-read brief, then with sections and services) | 208 | 196, 201 | 207, 208 | $0.0064, $0.0069 (GLM input +5%, +11%; the translate answers also ran longer) |
 | same, runs hit by a provider error (a 40 s read timeout; three failed d1 reviews) | 199-203 | 182-192 of fewer rows | 195-203 | $0.0057-0.0060 |
 | Control, same day, no brief | 208 | 197-201 | 207-208 | $0.0060-0.0061 |
+
+## Model-setting switches (eval only)
+
+`MODEL_EFFORT=low|medium|high`, `MODEL_TEMP=<number>` and `MODEL_SCHEMA=all|off|<purposes>` go to the writer through the environment of `run.sh`; `copy-eval.mjs` takes `SETTINGS="effort:temp[:schema],..."` and `RUNS=<n>` and saves its outputs blind (one letter per setting, the key in a separate file). 2026-12-21 results: docs/implementation/ai-onboarding-and-telegram-bot-workflows.md, section 0.1a.

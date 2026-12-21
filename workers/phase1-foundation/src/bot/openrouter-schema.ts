@@ -12,7 +12,7 @@ const list = (items: Schema): Schema => ({ type: "array", items });
 const either = (...options: Schema[]): Schema => ({ anyOf: options });
 
 /** The purposes whose answers are asked for as json_schema (the rest stay json_object). Measured on the live menu and copy evals (docs/implementation/ai-onboarding-and-telegram-bot-workflows.md, section 0.1); a purpose is listed only if it showed no loss. */
-export const JSON_SCHEMA_PURPOSES: ReadonlySet<string> = new Set<string>([]);
+export const JSON_SCHEMA_PURPOSES: ReadonlySet<string> = new Set<string>(["copy.write"]);
 
 /** The eval-only override MODEL_SCHEMA: "all", "off", or purposes separated by commas; unset means JSON_SCHEMA_PURPOSES. */
 export function schemaEnabled(purpose: string | undefined, override?: string): boolean {

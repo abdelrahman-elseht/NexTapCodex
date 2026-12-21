@@ -99,8 +99,9 @@ describe("writer JSON schemas", () => {
     expect(valid(schema, { items: [] })).toBe(false);
   });
 
-  it("is off by default and switched on per purpose by the eval-only override", () => {
-    expect(JSON_SCHEMA_PURPOSES.size).toBeGreaterThanOrEqual(0);
+  it("is on only for the purposes measured, and switched per purpose by the eval-only override", () => {
+    // Only what the live evals showed no loss on (2026-12-21): the brand writer. Every other purpose stays json_object.
+    expect([...JSON_SCHEMA_PURPOSES]).toEqual(["copy.write"]);
     expect(schemaEnabled("menu.read", "off")).toBe(false);
     expect(schemaEnabled("menu.read", "all")).toBe(true);
     expect(schemaEnabled("menu.read", "menu.read, copy.write")).toBe(true);
