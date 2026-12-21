@@ -16,7 +16,9 @@ const errors = {};
 const meter = { record: (entry) => { costs.push(entry.costUsd ?? 0); if (entry.error) { const kind = String(entry.error).replace(/\d{4,}/g, "#").slice(0, 60); errors[kind] = (errors[kind] ?? 0) + 1; } } };
 const env = { OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY ?? "proxy-injected", AI_MODELS_ENABLED: "true" };
 // FAKE=1: no model call and no cost; seeded random answers, only to check the script runs end to end.
-const d1 = process.env.FAKE ? { classify: async (input) => { meter.record({ costUsd: 0 }); return input.questions.map((q) => { const r = shuffled(q.options.map((o) => o.id), q.prompt + input.bytesSalt); const w = r.map((_, i) => 1 / (i + 1) ** 3); const sum = w.reduce((a, b) => a + b, 0); return { questionId: q.id, ranked: r.map((optionId, i) => ({ optionId, confidence: w[i] / sum })) }; }); } } : openRouterDecisionModel(env, meter);
+// A model that answered 429 or failed is asked again up to 3 times, 2, 4 and 8 seconds apart (a busy provider, not an answer). Every try is on the meter.
+function withRetry(model) { return { classify: async (input) => { for (let attempt = 0; ; attempt += 1) { try { return await model.classify(input); } catch (error) { if (attempt >= 3) throw error; await new Promise((resolve) => setTimeout(resolve, 2000 * 2 ** attempt)); } } } }; }
+const d1 = process.env.FAKE ? { classify: async (input) => { meter.record({ costUsd: 0 }); return input.questions.map((q) => { const r = shuffled(q.options.map((o) => o.id), q.prompt + input.bytesSalt); const w = r.map((_, i) => 1 / (i + 1) ** 3); const sum = w.reduce((a, b) => a + b, 0); return { questionId: q.id, ranked: r.map((optionId, i) => ({ optionId, confidence: w[i] / sum })) }; }); } } : withRetry(openRouterDecisionModel(env, meter));
 
 // Seeded order, so a run can be repeated and two seeds give two different orders (decision models lean toward the first option).
 const hash = (text) => { let h = 2166136261; for (const ch of text) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
