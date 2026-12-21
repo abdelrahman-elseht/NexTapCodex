@@ -1,4 +1,4 @@
-// Covers writing the other language of a one-language menu (onboarding/menu-translate.ts, run by menu.ts) with a fake writer model: calls of about 100 names, answers dropped when the
+// Covers writing the other language of a one-language menu (onboarding/menu-translate.ts, run by menu.ts) with a fake writer model: calls of up to 50 names, answers dropped when the
 // catalog's validators or the plain-text rule refuse them, the source script never copied into the other field, written cells marked unsure, the owner's own sections and PDF rows
 // never sent, add-on sections following a renamed section, the page's tone passed on, and the writer down or not configured.
 import { describe, expect, it } from "vitest";
@@ -59,15 +59,15 @@ describe("writeOtherLanguage", () => {
     expect(calls[0]!.map((entry) => entry.key)).toEqual(["i0"]);
   });
 
-  it("asks in calls of about 100 names, each section once, and keeps every answer in place", async () => {
+  it("asks in calls of up to 50 names, each section once, and keeps every answer in place", async () => {
     const total = 230;
     const { vision, calls } = writer((entry) => ({ name: arabicOf(entry.name!.text) }));
     const rows = Array.from({ length: total }, (_, index) => photoRow({ section: index % 2 ? "Hot Drinks" : "Cold Drinks", nameEn: `Item ${index}`, priceMinor: 1000 }));
     const out = await writeOtherLanguage(vision, rows, [], options);
-    // 230 items and 2 sections are 232 names: 100, 100, 32
-    expect(calls.map((part) => part.length)).toEqual([NAMES_PER_WRITE_CALL, NAMES_PER_WRITE_CALL, 32]);
+    // 230 items and 2 sections are 232 names: 50, 50, 50, 50, 32
+    expect(calls.map((part) => part.length)).toEqual([NAMES_PER_WRITE_CALL, NAMES_PER_WRITE_CALL, NAMES_PER_WRITE_CALL, NAMES_PER_WRITE_CALL, 32]);
     expect(calls.flat().filter((entry) => entry.kind === "section")).toHaveLength(2);
-    expect(out.counts).toMatchObject({ asked: 232, names: total, sections: 2, calls: 3 });
+    expect(out.counts).toMatchObject({ asked: 232, names: total, sections: 2, calls: 5 });
     expect(out.rows.every((row) => ARABIC.test(row.values["name AR"]))).toBe(true);
     expect(out.rows[7]!.values.section).toMatch(/Hot Drinks$/);
   });
@@ -132,10 +132,10 @@ describe("writeOtherLanguage", () => {
     expect(out.counts).toMatchObject({ asked: 1, calls: 1, unavailable: 1, names: 0 });
     let call = 0;
     const flaky: VisionTextModel = { ...down, writeOtherLanguage: async (entries) => { call += 1; if (call === 1) throw new ModelUnavailableError("text"); return entries.map((entry) => ({ key: entry.key, name: "ع" })); } };
-    const many = Array.from({ length: 150 }, (_, index) => photoRow({ nameEn: `Item ${index}`, priceMinor: 1 }));
+    const many = Array.from({ length: 3 * NAMES_PER_WRITE_CALL }, (_, index) => photoRow({ nameEn: `Item ${index}`, priceMinor: 1 }));
     const partial = await writeOtherLanguage(flaky, many, [], options);
-    expect(partial.rows.filter((row) => row.values["name AR"]).length).toBe(50);
-    expect(partial.counts).toMatchObject({ calls: 2, unavailable: 1, names: 50 });
+    expect(partial.rows.filter((row) => row.values["name AR"]).length).toBe(2 * NAMES_PER_WRITE_CALL);
+    expect(partial.counts).toMatchObject({ calls: 3, unavailable: 1, names: 2 * NAMES_PER_WRITE_CALL });
   });
 
   it("is a stand-in that throws ModelUnavailableError when no model is configured", async () => {

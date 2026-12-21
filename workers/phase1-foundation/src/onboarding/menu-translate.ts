@@ -1,7 +1,7 @@
 // Owns writing the other language of what a menu printed in one language only (owner decision 2026-12-20): an item read as English "SPANISH LATTE" keeps that
 // name and gets the Arabic one an Egyptian café would print (سبانش لاتيه), the same for its description and for each section name ("Cold Drinks" -> "مشروبات باردة"),
 // and the other way round for an Arabic-only menu. It runs once on the reviewed rows (menu.ts), after the offline clean-up (menu-clean.ts): the names go to the writer
-// model (GLM, `writeOtherLanguage`) in calls of about 100 entries (items and sections together, each section once). The input is only text the vision model read from
+// model (GLM, `writeOtherLanguage`) in calls of up to 50 entries (items and sections together, each section once). The input is only text the vision model read from
 // photos that already passed the guard, so there is no guard call here; the owner's own section names and the rows of a PDF's text (owner text) are never sent, so
 // an owner's section keeps its text and joins their existing category in the importer. Every answer is a suggestion: it is checked with the catalog's own title and
 // description validators (domain/catalog-validation.ts) and a plain-text rule, must be in the other script only (the source script is never copied into the other field) and
@@ -18,8 +18,8 @@ import type { ReadAddOn } from "./menu-extras";
 import type { MenuLanguageEntry, MenuLanguageStyle, VisionTextModel, WrittenMenuLanguage } from "./models";
 import { foldWords } from "./section-names";
 
-/** Entries (item names and section names together) in one writer call. */
-export const NAMES_PER_WRITE_CALL = 100;
+/** Entries (item names and section names together) in one writer call: 50, not 100, since the writer runs at medium effort (owner decision 2026-12-21): with 100 a call took 12 to 40 s and some hit the 40 s limit twice, leaving 200 names unwritten. */
+export const NAMES_PER_WRITE_CALL = 50;
 const MAX_NAME = 200, MAX_SECTION = 80, MAX_DESCRIPTION = 400;
 
 /** What one run did, counts only (no menu text is ever logged): entries asked, cells written by kind, answers dropped, calls made and calls the writer could not answer. */
