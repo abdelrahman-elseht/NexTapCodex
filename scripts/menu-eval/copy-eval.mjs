@@ -9,6 +9,7 @@ import { openRouterTextModel } from "SRC/bot/openrouter";
 import { buildShopBrief } from "SRC/onboarding/shop-brief";
 import { BRAND_TEXT_LIMITS } from "SRC/onboarding/brand-patch";
 import { MAX_CTA_LABEL_LENGTH } from "SRC/domain/profile-cta";
+import { arabicCopyProblem } from "SRC/domain/arabic-copy";
 
 const outDir = process.env.OUT_DIR;
 mkdirSync(outDir, { recursive: true });
@@ -43,6 +44,10 @@ const entries = picked.map((item, index) => {
 // ---- validators (production parsers already ran inside the writer; these add the page's limits and the writer prompt's own rules)
 const DIGITS = /[0-9٠-٩]/, BANNED_EN = /\b(free|cozy|cosy|comfortable|best|fast|talabat|elmenus|breadfast)\b/i, BANNED_AR = /مجاني|مجانا|مريح|أفضل|افضل|سريع|سريعة|تالبات|المنيوس/;
 const clean = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
+// Bilingual sweep and Arabic quality (plan item 5): Arabic text must pass the production Arabic rules (no Persian letters, no Latin but the brand, no stray or
+// repeated letters, no run-together words); English text must hold no Arabic letters. Both are counted on every string the writers return.
+const ARABIC_LETTER = /\p{Script=Arabic}/u;
+const languageClean = (text, lang) => !text || (lang === "ar" ? !arabicCopyProblem(text, ["Griffin"]) : !ARABIC_LETTER.test(text));
 const checks = (list) => ({ pass: list.filter(([, ok]) => ok).length, total: list.length, failed: list.filter(([, ok]) => !ok).map(([label]) => label) });
 function scoreAbout(copy) {
   const list = [];
@@ -55,6 +60,7 @@ function scoreAbout(copy) {
     const all = `${heading} ${body}`;
     list.push([`${tag} no digits`, !DIGITS.test(all)]);
     list.push([`${tag} no banned claims`, !(lang === "en" ? BANNED_EN : BANNED_AR).test(all)]);
+    list.push([`${tag} one language`, languageClean(heading, lang) && languageClean(body, lang)]);
   }
   return checks(list);
 }
@@ -68,6 +74,7 @@ function scoreServices(copy) {
     list.push([`${tag} desc<=${BRAND_TEXT_LIMITS.serviceDescription}`, Boolean(description) && description.length <= BRAND_TEXT_LIMITS.serviceDescription]);
     list.push([`${tag} label<=${MAX_CTA_LABEL_LENGTH}`, !label || label.length <= MAX_CTA_LABEL_LENGTH]);
     list.push([`${tag} no digits/banned`, !DIGITS.test(`${title} ${description}`) && !(lang === "en" ? BANNED_EN : BANNED_AR).test(`${title} ${description}`)]);
+    list.push([`${tag} one language`, [title, description, label].every((text) => languageClean(text, lang))]);
   }
   return checks(list);
 }
@@ -78,6 +85,9 @@ function scoreTranslate(written) {
     list.push([`${entry.key} name`, Boolean(got?.name)]);
     if (entry.description) list.push([`${entry.key} description`, Boolean(got?.description)]);
     const source = `${entry.name.text} ${entry.description?.text ?? ""}`, sourceDigits = (source.match(/[0-9]+/g) ?? []).join(",");
+    // the writer answers in Arabic for an English source; a skipped description is allowed (the prompt asks to skip when unsure) and counted apart
+    list.push([`${entry.key} clean Arabic`, languageClean(clean(got?.name), "ar") && languageClean(clean(got?.description), "ar")]);
+    if (entry.description && got?.description) list.push([`${entry.key} description at most 2x source`, clean(got.description).length <= 2 * entry.description.text.length]);
     list.push([`${entry.key} no new digits`, ((`${got?.name ?? ""} ${got?.description ?? ""}`.match(/[0-9]+/g) ?? []).join(",")) === sourceDigits]);
   }
   return checks(list);

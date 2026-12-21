@@ -49,3 +49,7 @@ Scoring (`score.mjs`) now reads add-ons from `group.values`, a size's price as t
 ## Model-setting switches (eval only)
 
 `MODEL_EFFORT=low|medium|high`, `MODEL_TEMP=<number>` and `MODEL_SCHEMA=all|off|<purposes>` go to the writer through the environment of `run.sh`; `copy-eval.mjs` takes `SETTINGS="effort:temp[:schema],..."` and `RUNS=<n>` and saves its outputs blind (one letter per setting, the key in a separate file). 2026-12-21 results: docs/implementation/ai-onboarding-and-telegram-bot-workflows.md, section 0.1a.
+
+## Language sweep in the copy eval (2026-12-21)
+
+`copy-eval.mjs` also scores every string for one language: Arabic must pass the production Arabic rules (`domain/arabic-copy.ts`: no Persian letters, no Latin but the brand, no stray or tripled letters, no run-together words), English must hold no Arabic letter, and a translated description may be at most twice its source. A description the writer skipped because it was unsure counts as missing, not as wrong. Run it before and after any prompt change (two runs each, about $0.05 a run).
