@@ -5,7 +5,7 @@
 // MODE=flatdesc: the same, with each item's visible traits after its name (written once per section by GLM, text only).
 // MODE=layered (the owner's proposal, 2026-12-21): GLM writes 2 to 4 look-alike groups per section, each with its visible traits, and each item's traits.
 //   Step 1, one d1 call: which group's traits does the photo show, or "none of these" (wrong section or decoy). Step 2, one d1 call: which item of that
-//   group (name and traits), or "none of these". Auto only when both steps clear the bar. A group of one item skips step 2.
+//   group (name and traits), or "none of these". Auto only when both steps clear the bar. A group of one item still gets step 2 (that item or none), since a 2026-12-21 run placed a Mocha on a one-item group's French Coffee.
 // Merged by default (MERGE=0 turns it off), in every mode: flavour families (flavour-families.ts) are merged into one item each first, and a photo placed or suggested on a merged item gets one
 //   more d1 call for its flavour. The flavour is scored apart and never changes the placement.
 // Several bars are printed from the same answers, so one run shows the trade-off without new calls.
@@ -117,7 +117,6 @@ async function lookLayered(section, entries, traits, file, image, bytesSalt) {
   const groupRanked = top(first, "group");
   const picked = groups.find((group) => group.id === groupRanked[0]?.optionId);
   if (!picked) return { groupRanked: groupRanked.slice(0, 5), groupItems: [], itemRanked: [] };
-  if (picked.items.length === 1) return { groupRanked: groupRanked.slice(0, 5), groupItems: picked.items, itemRanked: [{ optionId: picked.items[0], confidence: 1 }] };
   const second = await classify({ image, bytesSalt, purpose: "photo.fresh.item", questions: [
     { id: "item", prompt: `Which of these "${section}" menu items is shown in this photo?`, options: [
       ...shuffled(picked.items, `${file}|i`).map((name) => ({ id: name, label: labelOf(name, traits) })), { id: "none", label: NONE_LABEL }] },
