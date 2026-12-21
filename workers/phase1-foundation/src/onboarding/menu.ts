@@ -17,6 +17,7 @@ import type { RawMenuRow, VisionTextModel } from "./models";
 import { cleanRead } from "./menu-clean";
 import { writeOtherLanguage, type OtherLanguageCounts } from "./menu-translate";
 import type { PriceFlag } from "./menu-prices";
+import { priceDisagreements } from "./menu-agree";
 import type { DroppedRow } from "./menu-chrome";
 import type { ReadAddOn } from "./menu-extras";
 
@@ -77,18 +78,24 @@ export async function readMenu(models: { decision: DecisionModel; vision: Vision
   const raw: RawRow[] = (input.pdfText ? pdfTextToRows(input.pdfText) : []).map((row) => ({ row, source: "pdf_text" }));
   const findings: ImageFinding[] = [];
   let modelDown = false;
-  const readRows = async (image: OnboardingImage): Promise<RawMenuRow[] | null> => {
-    try { return (await models.vision.extractMenuRows({ bytes: image.readBytes ?? image.bytes, mimeType: image.mimeType }, { batch: input.batch })).slice(0, 150); } catch (error) {
+  const readRows = async (image: OnboardingImage, verify = false): Promise<RawMenuRow[] | null> => {
+    // The first read gets the page's larger copy; the second (verify) the small one (the same image when the browser made no larger copy), so a misread only the small size causes shows as a disagreement.
+    try { return (await models.vision.extractMenuRows({ bytes: verify ? image.bytes : image.readBytes ?? image.bytes, mimeType: image.mimeType }, { batch: input.batch, ...(verify ? { verify: true } : {}) })).slice(0, 150); } catch (error) {
       if (!(error instanceof ModelUnavailableError)) throw error;
       return null;
     }
   };
+  /** A page's rows read twice at once; each row says whether the second read's prices disagree with it (menu-agree.ts). A failed second read marks nothing. */
+  const readPage = async (image: OnboardingImage): Promise<{ rows: RawMenuRow[]; disagree: boolean[] } | null> => {
+    const [rows, again] = await Promise.all([readRows(image), readRows(image, true)]);
+    return rows ? { rows, disagree: priceDisagreements(rows, again) } : null;
+  };
   // A photo d1 did not pass: in the staff check's alwaysRead the vision model reads it anyway and the finding says so.
   const skip = async (image: OnboardingImage, status: ImageStatus): Promise<void> => {
     if (!input.alwaysRead || status === "refused") { findings.push({ imageId: image.id, status, rows: 0 }); return; }
-    const rows = await readRows(image);
-    raw.push(...(rows ?? []).map((row) => ({ row, source: "photo" as const, image })));
-    findings.push({ imageId: image.id, status: "read_unsure", rows: rows?.length ?? 0, skipped: status });
+    const page = await readPage(image);
+    raw.push(...(page?.rows ?? []).map((row, index) => ({ row, source: "photo" as const, image, ...(page!.disagree[index] ? { priceDisagrees: true } : {}) })));
+    findings.push({ imageId: image.id, status: "read_unsure", rows: page?.rows.length ?? 0, skipped: status });
   };
   for (const image of input.images) {
     const questions = [imageGuardQuestion, imageKindQuestion, imageQualityQuestion, menuReadableQuestion, menuPricesQuestion, languageQuestion];
@@ -120,12 +127,13 @@ export async function readMenu(models: { decision: DecisionModel; vision: Vision
         continue;
       }
       const clear = guard.verdict === "ok" && kind.decided && readable.decided && readable.optionId === "yes" && prices.decided && prices.optionId === "yes";
-      const rows = await readRows(image);
+      const page = await readPage(image);
+      const rows = page?.rows;
       if (!rows) { findings.push({ imageId: image.id, status: "menu_not_readable", rows: 0 }); continue; }
       // Only the guard was unsure, and its likeliest option is still "clean" while the kind is a decided menu page and readable and prices lean yes: the page is read
       // and nothing is marked up front, so the per-row review decides the marks as for a clear page (live Griffin: marking every cell made 160 correct prices yellow).
       const guardOnly = guard.verdict !== "ok" && kind.decided && kind.optionId === "menu_page" && likeliest(imageGuardQuestion) === "clean" && likeliest(menuReadableQuestion) === "yes" && likeliest(menuPricesQuestion) === "yes";
-      raw.push(...rows.map((row) => ({ row, source: "photo" as const, image, ...(clear || guardOnly ? {} : { pageUnsure: true }) })));
+      raw.push(...rows.map((row, index) => ({ row, source: "photo" as const, image, ...(clear || guardOnly ? {} : { pageUnsure: true }), ...(page!.disagree[index] ? { priceDisagrees: true } : {}) })));
       findings.push(clear ? { imageId: image.id, status: "menu_read", rows: rows.length } : { imageId: image.id, status: "read_unsure", rows: rows.length, skipped: guard.verdict !== "ok" || !kind.decided ? "unsure" : "menu_not_readable" });
       continue;
     }
@@ -139,16 +147,16 @@ export async function readMenu(models: { decision: DecisionModel; vision: Vision
 
   const language = input.language ?? "en";
   const named = cleanRead(raw, input.sections, language);
-  const review = modelDown ? { rows: named.rows.map((entry) => toImportRow(entry.row, entry.source, earlyMarks(entry), language)), modelDown: true } : await reviewRows(models.decision, named.rows, named.sections, language);
+  const review = modelDown ? { rows: named.rows.map((entry) => toImportRow(entry.row, entry.source, earlyMarks(entry), language)), modelDown: true, asked: false } : await reviewRows(models.decision, named.rows, named.sections, language);
   modelDown ||= review.modelDown;
   // The writer is its own model (GLM): when it is down or not configured the other language stays empty, and the review's `reviewed` is not touched.
   const filled = await writeOtherLanguage(models.vision, review.rows, named.addOns, { language, known: input.sections, batch: input.batch,
     style: { ...(input.tone ? { tone: input.tone } : {}), ...(input.languageStyle ? { languageStyle: input.languageStyle } : {}) } });
-  return { rows: filled.rows, csv: toImportCsv(filled.rows), images: findings, reviewed: !modelDown, addOns: filled.addOns, dropped: named.dropped, written: filled.counts };
+  return { rows: filled.rows, csv: toImportCsv(filled.rows), images: findings, reviewed: !modelDown && (input.images.length > 0 || review.asked), addOns: filled.addOns, dropped: named.dropped, written: filled.counts };
 }
 
 const ROWS_PER_CALL = 40;
-/** Questions in one review call: a row asks its price, its section and, with priced options, those too (our own cap; d1's own question limit is not documented in the repo). */
+/** Questions in one review call: a row asks its section (no heading) and, with priced options, those too (our own cap; d1's own question limit is not documented in the repo). */
 const QUESTIONS_PER_CALL = 100;
 /** The section question (26 options on a menu like Griffin's) is the bulk of a review call's tokens, and a row printed under a heading is the evidence for its section: d1's pick only fills a row with
  *  no heading. Measured on the ten Griffin screenshots, its disagreement mark fell on 175 of 179 rows with the right section and on all 24 with a wrong one, so it told the owner nothing; it is asked for rows without a heading only. */
@@ -156,11 +164,11 @@ const asksSection = (row: RawMenuRow, sections: readonly string[]) => sections.l
 const priced = (row: RawMenuRow) => Boolean(row.sizes?.length || row.options?.some((group) => group.choices.some((choice) => choice.plusMinor)));
 
 /** A row read in this run; a photo's rows carry that photo so the review can look at it. `pageUnsure`: d1 was not sure the page can be read, so the name and price cells are marked.
- *  `priceFlag`: the price looks misread (menu-prices.ts), so the price cell is marked. */
-interface RawRow { row: RawMenuRow; source: ReviewedRow["source"]; image?: OnboardingImage; pageUnsure?: boolean; priceFlag?: PriceFlag }
+ *  `priceFlag`: the price looks misread (menu-prices.ts), so the price cell is marked. `priceDisagrees`: the second read of the page printed other prices (menu-agree.ts), so it is marked too. */
+interface RawRow { row: RawMenuRow; source: ReviewedRow["source"]; image?: OnboardingImage; pageUnsure?: boolean; priceFlag?: PriceFlag; priceDisagrees?: boolean }
 const pageMarks = (row: RawMenuRow): ImportColumn[] => [...(row.nameEn ? ["name EN" as const] : []), ...(row.nameAr ? ["name AR" as const] : []), "price"];
 /** The marks a row has before any review (and when the review is down): an unsure page, or a price that looks misread. */
-const earlyMarks = ({ row, pageUnsure, priceFlag }: RawRow): ImportColumn[] => (pageUnsure ? pageMarks(row) : priceFlag ? ["price"] : []);
+const earlyMarks = ({ row, pageUnsure, priceFlag, priceDisagrees }: RawRow): ImportColumn[] => (pageUnsure ? pageMarks(row) : priceFlag || priceDisagrees ? ["price"] : []);
 
 /** Consecutive rows from the same photo (or from the PDF text) in calls of up to 40 rows and 100 questions: a photo's rows are reviewed with that photo. */
 function reviewChunks(raw: readonly RawRow[], questionsPerRow: (row: RawMenuRow) => number): Array<{ rows: RawRow[]; image?: OnboardingImage }> {
@@ -190,20 +198,19 @@ const optionsText = (row: RawMenuRow) => [
   ...(row.options ?? []).map((group) => `${group.title ?? "options"}: ${group.choices.map((choice) => `${choice.label}${choice.plusMinor ? ` +${choice.plusMinor / 100}` : ""}`).join(", ")}`),
 ].join("; ");
 
-/** Closed questions per row (price right as read, section, option prices when it has priced options), in calls of up to 40 rows and 100 questions. A photo's rows go with
+/** Closed questions per row (section when it has no heading, option prices when it has priced options; the price is NOT asked: the page is read twice instead, menu-agree.ts), in calls of up to 40 rows and 100 questions. A photo's rows go with
  *  that photo (d1 bills the image once per call), so "right price as printed?" is checked against the print; PDF text rows
  *  are reviewed as text. A cell the review is not sure of is marked for the owner; nothing is changed by the model except
  *  picking a listed section for a row that has none. A call that fails leaves its own rows unmarked and makes modelDown true; rows of the calls that
  *  succeeded keep their marks. A photo d1 cannot read (type or size) is left out of its call, which then reviews the text only. */
-async function reviewRows(decision: DecisionModel, raw: readonly RawRow[], allSections: readonly string[], language: PageLanguage): Promise<{ rows: ReviewedRow[]; modelDown: boolean }> {
+async function reviewRows(decision: DecisionModel, raw: readonly RawRow[], allSections: readonly string[], language: PageLanguage): Promise<{ rows: ReviewedRow[]; modelDown: boolean; asked: boolean }> {
   const sections = allSections.slice(0, 40);
   const reviewed: ReviewedRow[] = [];
-  let modelDown = false;
-  for (const { rows: chunk, image } of reviewChunks(raw, (row) => 1 + (asksSection(row, sections) ? 1 : 0) + (priced(row) ? 1 : 0))) {
+  let modelDown = false, asked = false;
+  for (const { rows: chunk, image } of reviewChunks(raw, (row) => (asksSection(row, sections) ? 1 : 0) + (priced(row) ? 1 : 0))) {
     const questions = chunk.flatMap(({ row }, index) => {
       const name = [row.nameAr, row.nameEn].filter(Boolean).join(" / ");
       return [
-        q(`r${index}:price`, `Is ${row.priceMinor === undefined ? "no price" : `${row.priceMinor / 100} EGP`} the right price for "${name}" as printed?`, [["yes", "yes"], ["no", "no"], ["unclear", "unclear"]]),
         ...(asksSection(row, sections) ? [q(`r${index}:section`, `Which section does "${name}" belong to?`, sections.map((section, sectionIndex): [string, string] => [`s${sectionIndex}`, section]))] : []),
         ...(priced(row) ? [q(`r${index}:options`, `Are these option prices right for "${name}" as printed (sizes with their own price, extras with the amount added)? ${optionsText(row)}`, [["yes", "yes"], ["no", "no"], ["unclear", "unclear"]])] : []),
       ];
@@ -212,7 +219,8 @@ async function reviewRows(decision: DecisionModel, raw: readonly RawRow[], allSe
     let answers: ClosedAnswer[] = [];
     let chunkDown = false;
     try {
-      try { answers = await decision.classify({ text, questions, purpose: "menu.review", ...(image && isD1ImageType(image.mimeType) ? { image: { bytes: image.bytes, mimeType: image.mimeType } } : {}) }); } catch (error) {
+      if (questions.length) asked = true;
+      if (questions.length) try { answers = await decision.classify({ text, questions, purpose: "menu.review", ...(image && isD1ImageType(image.mimeType) ? { image: { bytes: image.bytes, mimeType: image.mimeType } } : {}) }); } catch (error) {
         if (!image || !(error instanceof ImageTooLargeError)) throw error;
         answers = await decision.classify({ text, questions, purpose: "menu.review" });
       }
@@ -224,9 +232,8 @@ async function reviewRows(decision: DecisionModel, raw: readonly RawRow[], allSe
     chunk.forEach((entry, index) => {
       const { row, source, pageUnsure, priceFlag } = entry;
       const unsure: ImportColumn[] = [];
-      const price = questions.find((question) => question.id === `r${index}:price`)!;
-      const priceVerdict = decided(answers, price);
-      if (!priceVerdict.decided || priceVerdict.optionId !== "yes") unsure.push("price");
+      // The price is not asked of d1: it is marked when the page's second read printed other prices (menu-agree.ts) or the price looks misread (menu-prices.ts).
+      if (entry.priceDisagrees) unsure.push("price");
       const sectionQuestion = questions.find((question) => question.id === `r${index}:section`);
       let section = row.section;
       if (sectionQuestion) {
@@ -245,5 +252,5 @@ async function reviewRows(decision: DecisionModel, raw: readonly RawRow[], allSe
       reviewed.push(toImportRow({ ...row, ...(section ? { section } : {}) }, source, chunkDown ? earlyMarks(entry) : unsure, language));
     });
   }
-  return { rows: reviewed, modelDown };
+  return { rows: reviewed, modelDown, asked };
 }

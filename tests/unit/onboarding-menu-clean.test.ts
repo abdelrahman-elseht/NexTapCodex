@@ -230,11 +230,14 @@ describe("menu reading with the clean-up", () => {
   const shots: Record<string, RawMenuRow[]> = {
     one: [{ nameEn: "5:06" }, { section: "Extras", nameEn: "EXTRA SHOT", priceMinor: 1500 }, { section: "Extras", nameEn: "EXTRA CORTO CUP", priceMinor: 2000 },
       { section: "Cortado", nameEn: "CLASSIC CORTO", priceMinor: 7999 }, { section: "Cortado", nameEn: "CARAMEL CORTO", priceMinor: 8499 }, { section: "Cortado", nameEn: "MOCHA CORTO", priceMinor: 84999 }, { section: "Cortado", nameEn: "VANILLA CORTO", priceMinor: 8499 }],
+    // a size grid keeps its row asking d1 the option prices, so the review runs (and can fail)
+    sized: [{ section: "Cortado", nameEn: "CLASSIC CORTO", priceMinor: 7999 }, { section: "Cortado", nameEn: "CARAMEL CORTO", priceMinor: 8499 }, { section: "Cortado", nameEn: "VANILLA CORTO", priceMinor: 8499 },
+      { section: "Cortado", nameEn: "MOCHA CORTO", priceMinor: 84999, sizes: [{ label: "S", priceMinor: 84999 }, { label: "D", priceMinor: 90000 }] }],
     two: [{ nameEn: "VANILLA CORTO", priceMinor: 8499 }, { nameEn: "IRISH CORTO", priceMinor: 8499 }],
   };
   /** d1 says "yes" to every review question, so only the clean-up marks a price. */
   const decision = (down = false): DecisionModel => ({ classify: async (input) => {
-    if (input.questions[0]?.id === "r0:price") { if (down) throw new (await import("../../workers/phase1-foundation/src/bot/models")).ModelUnavailableError("decision"); return input.questions.map((question) => answer(question.id, [question.options[0]!.id, 0.95])); }
+    if (input.purpose === "menu.review") { if (down) throw new (await import("../../workers/phase1-foundation/src/bot/models")).ModelUnavailableError("decision"); return input.questions.map((question) => answer(question.id, [question.options[0]!.id, 0.95])); }
     return page;
   } });
   const vision: VisionTextModel = { extractMenuRows: async (image) => shots[Buffer.from(image.bytes).toString()]!, ...noExtras };
@@ -251,8 +254,8 @@ describe("menu reading with the clean-up", () => {
   });
 
   it("still marks the flagged price when the review cannot run", async () => {
-    const result = await readMenu({ decision: decision(true), vision }, { images: [photo("one")], sections: [], batch: false });
+    const result = await readMenu({ decision: decision(true), vision }, { images: [photo("sized")], sections: [], batch: false });
     expect(result.reviewed).toBe(false);
-    expect(result.rows.map((row) => row.unsure.join())).toEqual(["", "", "price", ""]);
+    expect(result.rows.map((row) => row.unsure.join())).toEqual(["", "", "", "price"]);
   });
 });

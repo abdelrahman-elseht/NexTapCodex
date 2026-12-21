@@ -63,7 +63,7 @@ export interface VisionTextModel {
   /** The Arabic version of a business name that was read in Latin letters: a transliteration for a brand or person's name, a translation for an ordinary word; null when the answer is not pure Arabic letters. Only ever a suggestion. */
   suggestArabicName(nameEn: string, options: { batch: boolean }): Promise<string | null>;
   /** Rows of one menu page photo (only photos the decision model passed as readable with prices). Fixed JSON, no tools. */
-  extractMenuRows(image: { bytes: ArrayBuffer; mimeType: string }, options: { batch: boolean }): Promise<RawMenuRow[]>;
+  extractMenuRows(image: { bytes: ArrayBuffer; mimeType: string }, options: { batch: boolean; /** The second read of the same page, to compare its prices with the first (menu-agree.ts). */ verify?: boolean }): Promise<RawMenuRow[]>;
   /** Up to 3 add-on groups (names only, no prices) for each section where add-ons are common (sandwiches: coleslaw, fries); a section with none common is left out. */
   suggestAddOns(categories: AddOnCategoryInput[], languages: Array<"ar" | "en">, options: { batch: boolean }): Promise<Array<{ key: string; groups: RawAddOnGroup[] }>>;
   /** A short generic description per item from its name alone, in each wanted language; the owner accepts, edits or skips it. */

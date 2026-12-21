@@ -138,8 +138,10 @@ describe("AI onboarding routes", () => {
       } },
       vision: {
         readProfileFields: async () => ({}), suggestArabicName: async () => null, writeOtherLanguage: async () => [],
-        extractMenuRows: async (image) => { visionCalls.push(Buffer.from(image.bytes).toString());
-          return menuRows ?? [{ section: "Hot", nameEn: "Latte", nameAr: "لاتيه", priceMinor: 7500 }, { section: "Hot", nameEn: "Mocha", priceMinor: 8000 }]; },
+        extractMenuRows: async (image, options) => { visionCalls.push(Buffer.from(image.bytes).toString());
+          const read = menuRows ?? [{ section: "Hot", nameEn: "Latte", nameAr: "لاتيه", priceMinor: 7500 }, { section: "Hot", nameEn: "Mocha", priceMinor: 8000 }];
+          // the second read of the page (menu-agree.ts) misreads Mocha's price, so only that row is marked
+          return options.verify ? read.map((row) => row.nameEn === "Mocha" ? { ...row, priceMinor: (row.priceMinor ?? 0) + 100 } : row) : read; },
         writeBrandCopy: async (input) => { copyCalls += 1; copyInputs.push(input); return copyReply(input); },
         suggestAddOns: async (categories) => categories.map((category) => ({ key: category.key, groups: [{ titleAr: "إضافات", titleEn: "Extras", names: [{ ar: "كول سلو", en: "Coleslaw" }, { ar: "بطاطس", en: "Fries" }] }] })),
         suggestDescriptions: async (items) => items.map((item) => ({ key: item.key, en: `${item.name} as served` })),
@@ -163,10 +165,10 @@ describe("AI onboarding routes", () => {
       pdfText: "Desserts\nKunafa 55" });
     expect(response.status).toBe(200);
     const result = await response.json() as { rows: Array<{ values: Record<string, string>; unsure: string[]; source: string }>; csv: string; images: Array<{ imageId: string; status: string; note?: string }>; reviewed: boolean };
-    expect(visionCalls).toEqual(["bytes-of-menu1"]);
+    expect(visionCalls).toEqual(["bytes-of-menu1", "bytes-of-menu1"]); // each page is read twice
     expect(result.images.map((entry) => [entry.imageId, entry.status])).toEqual([["menu1", "menu_read"], ["shaky", "not_clear"], ["ignore", "refused"], ["latte", "item_photo"]]);
     expect(result.rows.map((row) => [row.values["name EN"], row.values.price, row.source, row.unsure])).toEqual([
-      // PDF rows and the photo's rows are reviewed in separate calls now, so "r1:price" (unclear) is the photo's second row.
+      // the page's second read prints another price for Mocha: that row is the only one marked (d1 is not asked the price)
       // a row printed under "Hot" keeps it and d1 is not asked its section (only a row with no heading is)
       ["Kunafa", "55", "pdf_text", []], ["Latte", "75", "photo", []], ["Mocha", "80", "photo", ["price"]]]);
     expect(result.rows.filter((row) => row.source === "photo").map((row) => row.values.section)).toEqual(["Hot", "Hot"]);

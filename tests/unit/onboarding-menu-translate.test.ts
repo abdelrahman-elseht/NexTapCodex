@@ -171,7 +171,7 @@ describe("parseOtherLanguage", () => {
 describe("the menu reader with a one-language menu", () => {
   const answer = (questionId: string, ...ranked: Array<[string, number]>): ClosedAnswer => ({ questionId, ranked: ranked.map(([optionId, confidence]) => ({ optionId, confidence })) });
   const page = [answer("guard", ["clean", 0.98]), answer("kind", ["menu_page", 0.95]), answer("readable", ["yes", 0.92]), answer("prices", ["yes", 0.94])];
-  const decision: DecisionModel = { classify: async (input) => input.questions[0]?.id === "r0:price" ? input.questions.map((question) => answer(question.id, [question.options[0]!.id, 0.95])) : page };
+  const decision: DecisionModel = { classify: async (input) => input.purpose === "menu.review" ? input.questions.map((question) => answer(question.id, [question.options[0]!.id, 0.95])) : page };
   const photo = { id: "p", name: "p.jpg", mimeType: "image/jpeg", bytes: new TextEncoder().encode("p").buffer as ArrayBuffer };
   const menu: RawMenuRow[] = [{ section: "Cold Drinks", nameEn: "SPANISH LATTE", priceMinor: 9500 }, { section: "Cold Drinks", nameEn: "ICED MOCHA", priceMinor: 9000 }];
 
