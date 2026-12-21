@@ -133,6 +133,10 @@ Not verified in a browser yet. Next:
 
 Local test failures that predate this work: the missing `./tlds/tlds.js` under wrangler in node_modules (real-D1 suites), site-safe-urls, site-tap-areas, owner-photo-pipeline, and the staff-locale and public-journeys browser tests.
 
+## 5d. Where things stand (2026-12-21, owner onboarding wizard)
+
+Branch `claude/quirky-rubin-tz2em6` (session branch, pushed; no PR yet). The owner setup wizard (14 steps) and its AI are built; a live-AI browser run as a real owner reached publish. Open findings, owner decisions in force (GLM medium effort, temperature 0 and 0.05 for copy, cheapest provider, json_schema on copy only, photo matching v4, the logo-first palette rule) and the next steps are in `ONBOARDING_RUN3_HANDOFF.md`. Start there for wizard work.
+
 ## 6. Next steps
 
 0. (2026-12-11) The parity steps below compare against `confirm-bottom-up` and are on hold now that the live demo is the reference. Next: a full E2E run on the user's PC, the new acceptance-map rows in `docs/implementation/PHASE_2_ACCEPTANCE_MAP.md`, and the owner's review of the rendered flows.
