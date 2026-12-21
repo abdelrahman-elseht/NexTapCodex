@@ -11,7 +11,7 @@ export const named = (value: unknown, language: "ar" | "en", max: number) => {
   return name && (language === "ar" ? /\p{Script=Arabic}/u : /\p{Script=Latin}/u).test(name) ? name : undefined;
 };
 /** Counts what the Arabic copy rules (domain/arabic-copy.ts) rejected in one answer, so the caller can ask once more; `allowedLatin` are the owner's brand or name words that may stay in Latin letters. */
-export interface ArabicTally { rejected: number; allowedLatin?: readonly string[] }
+export interface ArabicTally { rejected: number; allowedLatin?: readonly string[]; /** The ask again after rejected fields: a new answer, not the cached one (openrouter-cache.ts). */ fresh?: true }
 /** Arabic copy the model wrote: Arabic letters only (no Persian or Urdu letters, no Latin except the owner's name tokens). A rejected field is dropped and counted; nothing else in the answer is touched. */
 export const arabicNamed = (value: unknown, max: number, tally?: ArabicTally) => {
   const name = named(value, "ar", max);

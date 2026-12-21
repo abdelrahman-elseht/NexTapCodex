@@ -10,12 +10,13 @@ import { SCHEMAS, brandCopySchema, otherLanguageSchema } from "./openrouter-sche
 import { chat, DECISIONS_ENDPOINT, post, TEXT_PROVIDER_ROUTING, type Part } from "./openrouter-call";
 import { addOnsPrompt, ARABIC_NAME_PROMPT, arabicNamed, type ArabicTally, compactLanguageEntry, descriptionsPrompt, fromNumbers, GROUP_ITEMS_LIMITS, GROUP_ITEMS_PROMPT, MENU_LIMITS, MENU_ROWS_PROMPT, minor, named, OTHER_LANGUAGE_LIMITS, otherLanguagePrompt, parseAddOns, parseArabicName, parseDescriptions, parseMenuRows, parseOtherLanguage, parseProfileFields, parsePhotoChoice, PHOTO_CHOICE_LIMITS, PHOTO_CHOICE_PROMPT, PHOTO_DESCRIBE_LIMITS, PHOTO_DESCRIBE_PROMPT, PROFILE_FIELDS_PROMPT, PROFILE_LIMITS, text } from "./openrouter-parse";
 import { D1_MAX_PATCHES, d1ImageTokens, d1Patches, imageSize, isD1ImageType } from "./image-size";
+import { answerCache, answerKey, keepAnswer, readAnswer, type AnswerCacheEnv } from "./openrouter-cache";
 
 export const DEFAULT_DECISION_MODEL = "liquid/d1.3-ultra";
 export const DEFAULT_TEXT_MODEL = "z-ai/glm-5.3-flash";
 export { TEXT_PROVIDER_ROUTING };
 /** MODEL_EFFORT ("low" | "medium" | "high"), MODEL_TEMP (a number) and MODEL_SCHEMA ("all", "off" or purposes separated by commas) are eval-only overrides read by chat(); production never sets them, so GLM stays at effort "medium" (owner decision 2026-12-21), temperature 0 and the purposes in JSON_SCHEMA_PURPOSES. */
-export type OpenRouterEnv = Pick<Env, "OPENROUTER_API_KEY" | "OPENROUTER_API" | "AI_MODELS_ENABLED" | "OPENROUTER_DECISION_MODEL" | "OPENROUTER_TEXT_MODEL"> & { MODEL_EFFORT?: string; MODEL_TEMP?: string; MODEL_SCHEMA?: string };
+export type OpenRouterEnv = Pick<Env, "OPENROUTER_API_KEY" | "OPENROUTER_API" | "AI_MODELS_ENABLED" | "OPENROUTER_DECISION_MODEL" | "OPENROUTER_TEXT_MODEL"> & { MODEL_EFFORT?: string; MODEL_TEMP?: string; MODEL_SCHEMA?: string } & AnswerCacheEnv;
 
 /**
  * What each call used and cost, as OpenRouter reports it (usage accounting); for the staff AI check and cost checks. A d1
@@ -32,6 +33,8 @@ export interface UsageEntry {
   retries?: 1; schemaFallback?: true;
   /** Tokens GLM spent on reasoning (they count inside completionTokens and max_tokens), and whether the answer was cut off at max_tokens (finish_reason "length"). */
   reasoningTokens?: number; truncated?: true;
+  /** The answer came from the answer cache (openrouter-cache.ts): no model call, no cost. */
+  cached?: true;
   image?: { width: number; height: number; patches: number; expectedImageTokens: number }; imageIgnored?: boolean;
   answers?: Record<string, { choice: string | null; top: Array<{ option: string; p: number }> } | { refused: true }>;
 }
@@ -87,7 +90,21 @@ export function openRouterDecisionModel(env: OpenRouterEnv, meter?: UsageMeter):
       if (input.text !== undefined) state.push(input.text);
       if (input.audio) state.push({ type: "input_audio", input_audio: { data: base64(input.audio.bytes), format: audioFormat(input.audio.mimeType) } });
       if (input.image) state.push({ type: "image_url", image_url: { url: `data:${input.image.mimeType.toLowerCase().replace("jpg", "jpeg")};base64,${base64(input.image.bytes)}` } });
-      const { body, entry } = await post(env, DECISIONS_ENDPOINT, model, "decision", { state: state.length === 1 && typeof state[0] === "string" ? state[0] : state, questions }, meter, input.purpose);
+      const request = { state: state.length === 1 && typeof state[0] === "string" ? state[0] : state, questions };
+      // The same photo or text with the same questions is answered from the answer cache (openrouter-cache.ts) when it was asked in the last 7 days.
+      const cache = answerCache(env, input.purpose);
+      const key = cache && input.purpose ? await answerKey(input.purpose, model, request) : null;
+      const started = Date.now();
+      const stored = cache && key ? await readAnswer<{ answers: Record<string, unknown> }>(cache, key) : null;
+      let body: Record<string, unknown>, entry: UsageEntry;
+      if (stored?.answers) {
+        body = { answers: stored.answers };
+        entry = { model, promptTokens: 0, completionTokens: 0, costUsd: 0, ms: Date.now() - started, cached: true, ...(input.purpose ? { purpose: input.purpose } : {}) };
+        meter?.record(entry);
+      } else {
+        ({ body, entry } = await post(env, DECISIONS_ENDPOINT, model, "decision", request, meter, input.purpose));
+        if (cache && key && body.answers && typeof body.answers === "object") await keepAnswer(cache, key, { answers: body.answers });
+      }
       const answers = (body.answers ?? {}) as Record<string, { type?: unknown; probabilities?: unknown; choice?: unknown; confidence?: unknown }>;
       if (size) {
         const expected = d1ImageTokens(size);
@@ -136,14 +153,16 @@ export const BRIEF_PURPOSES: ReadonlySet<string> = new Set(["menu.read", "menu.t
 export function openRouterTextModel(env: OpenRouterEnv, meter?: UsageMeter, brief?: string): TextModel & VisionTextModel {
   const model = env.OPENROUTER_TEXT_MODEL || DEFAULT_TEXT_MODEL;
   const withBrief = brief ? `${TEXT_SYSTEM}\n\n${brief}` : TEXT_SYSTEM;
-  const ask = (purpose: string, instruction: string, parts: Part[], limits?: Parameters<typeof chat>[5], schema: Record<string, unknown> | undefined = SCHEMAS[purpose]) => chat(env, model, BRIEF_PURPOSES.has(purpose) ? withBrief : TEXT_SYSTEM, [{ type: "text", text: instruction }, ...parts], meter, limits, purpose, schema);
+  /** `fresh`: a retry that wants a new answer, not the cached one (openrouter-cache.ts). */
+  const ask = (purpose: string, instruction: string, parts: Part[], limits?: Parameters<typeof chat>[5], schema: Record<string, unknown> | undefined = SCHEMAS[purpose], fresh = false) => chat(env, model, BRIEF_PURPOSES.has(purpose) ? withBrief : TEXT_SYSTEM, [{ type: "text", text: instruction }, ...parts], meter, limits, purpose, schema, fresh);
   /** Runs an Arabic-writing call; when the Arabic copy rules (domain/arabic-copy.ts) rejected fields in its answer, asks once more and keeps the answer with fewer rejections (the first on a tie). What is still rejected was dropped by the parser. */
   const cleanest = async <T>(purpose: string, allowedLatin: readonly string[], run: (tally: ArabicTally) => Promise<T>): Promise<T> => {
     const first: ArabicTally = { rejected: 0, allowedLatin };
     const answer = await run(first);
     if (!first.rejected) return answer;
     meter?.record({ model, promptTokens: 0, completionTokens: 0, costUsd: null, ms: 0, error: `arabic copy: ${first.rejected} field(s) rejected, asked again`, purpose });
-    const second: ArabicTally = { rejected: 0, allowedLatin };
+    // the second ask wants a new answer, not the cached first one
+    const second: ArabicTally = { rejected: 0, allowedLatin, fresh: true };
     try { const again = await run(second); return second.rejected < first.rejected ? again : answer; } catch (error) { if (error instanceof ModelUnavailableError) return answer; throw error; }
   };
   return {
@@ -159,7 +178,7 @@ export function openRouterTextModel(env: OpenRouterEnv, meter?: UsageMeter, brie
     },
     async translateName(name, to) {
       const write = async (tally?: ArabicTally) => {
-        const json = await ask("bot.translate", `Reply {"name":string}: this café menu item name in ${to === "ar" ? "Egyptian Arabic as cafés write it" : "English"}.`, [{ type: "text", text: name.slice(0, 120) }]) as { name?: unknown } | null;
+        const json = await ask("bot.translate", `Reply {"name":string}: this café menu item name in ${to === "ar" ? "Egyptian Arabic as cafés write it" : "English"}.`, [{ type: "text", text: name.slice(0, 120) }], undefined, undefined, tally?.fresh) as { name?: unknown } | null;
         return (to === "ar" ? arabicNamed(json?.name, 120, tally) : named(json?.name, to, 120)) ?? null;
       };
       return to === "ar" ? cleanest("bot.translate", [], write) : write();
@@ -169,19 +188,19 @@ export function openRouterTextModel(env: OpenRouterEnv, meter?: UsageMeter, brie
       return parseProfileFields(await ask("profile.read", PROFILE_FIELDS_PROMPT, [part], PROFILE_LIMITS));
     },
     async suggestArabicName(nameEn) {
-      return cleanest("profile.arabic_name", [], async (tally) => parseArabicName(await ask("profile.arabic_name", ARABIC_NAME_PROMPT, [{ type: "text", text: JSON.stringify({ name: nameEn.slice(0, 80) }) }], PROFILE_LIMITS), tally) ?? null);
+      return cleanest("profile.arabic_name", [], async (tally) => parseArabicName(await ask("profile.arabic_name", ARABIC_NAME_PROMPT, [{ type: "text", text: JSON.stringify({ name: nameEn.slice(0, 80) }) }], PROFILE_LIMITS, undefined, tally.fresh), tally) ?? null);
     },
     async extractMenuRows(image, options): Promise<RawMenuRow[]> {
       // "menu.verify" is the second read of the same page (menu-agree.ts): the same prompt and limits, no shop brief, so the two reads stay independent; it is metered on its own.
-      const read = () => ask(options?.verify ? "menu.verify" : "menu.read", MENU_ROWS_PROMPT, [{ type: "image_url", image_url: { url: `data:${image.mimeType};base64,${base64(image.bytes)}` } }], MENU_LIMITS);
+      const read = (fresh = false) => ask(options?.verify ? "menu.verify" : "menu.read", MENU_ROWS_PROMPT, [{ type: "image_url", image_url: { url: `data:${image.mimeType};base64,${base64(image.bytes)}` } }], MENU_LIMITS, undefined, fresh);
       // A page whose answer is no JSON at all (seen live: reasoning used the whole budget) is asked once more instead of becoming a page with no rows; the failed call stays on the meter.
-      return parseMenuRows(await read() ?? await read());
+      return parseMenuRows(await read() ?? await read(true));
     },
     async suggestAddOns(categories, languages) {
-      return cleanest("menu.addons", [], async (tally) => parseAddOns(await ask("menu.addons", addOnsPrompt(languages), [{ type: "text", text: JSON.stringify(categories.slice(0, 12).map((category) => ({ key: category.key, title: category.title, items: category.items.slice(0, 12) }))) }], BRAND_LIMITS), categories, tally));
+      return cleanest("menu.addons", [], async (tally) => parseAddOns(await ask("menu.addons", addOnsPrompt(languages), [{ type: "text", text: JSON.stringify(categories.slice(0, 12).map((category) => ({ key: category.key, title: category.title, items: category.items.slice(0, 12) }))) }], BRAND_LIMITS, undefined, tally.fresh), categories, tally));
     },
     async suggestDescriptions(items, languages) {
-      return cleanest("copy.descriptions", [], async (tally) => parseDescriptions(await ask("copy.descriptions", descriptionsPrompt(languages), [{ type: "text", text: JSON.stringify(items.slice(0, 40)) }], BRAND_LIMITS), items, tally));
+      return cleanest("copy.descriptions", [], async (tally) => parseDescriptions(await ask("copy.descriptions", descriptionsPrompt(languages), [{ type: "text", text: JSON.stringify(items.slice(0, 40)) }], BRAND_LIMITS, undefined, tally.fresh), items, tally));
     },
     async groupMenuItems(items) {
       const sent = items.slice(0, 60);
@@ -203,7 +222,7 @@ export function openRouterTextModel(env: OpenRouterEnv, meter?: UsageMeter, brie
       return cleanest("menu.translate", [], async (tally) => {
         // An answer that is not JSON or holds nothing usable (seen once live: 79 names lost) is asked once more and noted on the meter; two empty answers leave the other language empty.
         for (let attempt = 0; attempt < 2; attempt += 1) {
-          const written = parseOtherLanguage(await ask("menu.translate", otherLanguagePrompt(style), [{ type: "text", text: JSON.stringify(sent.map(compactLanguageEntry)) }], OTHER_LANGUAGE_LIMITS, otherLanguageSchema(sent)), sent, tally);
+          const written = parseOtherLanguage(await ask("menu.translate", otherLanguagePrompt(style), [{ type: "text", text: JSON.stringify(sent.map(compactLanguageEntry)) }], OTHER_LANGUAGE_LIMITS, otherLanguageSchema(sent), tally.fresh || attempt > 0), sent, tally);
           if (written.length || !sent.length) return written;
           meter?.record({ model, promptTokens: 0, completionTokens: 0, costUsd: null, ms: 0, error: "other language: no usable text in the model's answer", purpose: "menu.translate" });
         }

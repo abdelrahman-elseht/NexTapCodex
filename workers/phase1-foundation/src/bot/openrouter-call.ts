@@ -4,6 +4,7 @@
 import { schemaEnabled } from "./openrouter-schema";
 import { ModelUnavailableError } from "./models";
 import { parseAnswer } from "./openrouter-tolerant";
+import { answerCache, answerKey, keepAnswer, readAnswer } from "./openrouter-cache";
 import type { OpenRouterEnv, UsageEntry, UsageMeter } from "./openrouter";
 
 export const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
@@ -79,7 +80,8 @@ export async function post(env: OpenRouterEnv, url: string, model: string, kind:
 }
 
 /** The GLM call: a fixed JSON answer. `schema` (see openrouter-schema.ts) asks for json_schema when its purpose is switched on; the parsers read the answer either way. */
-export async function chat(env: OpenRouterEnv, model: string, system: string, parts: Part[], meter?: UsageMeter, limits?: { maxTokens: number; reasoningEffort: "low" | "medium"; longAnswer?: boolean; temperature?: number }, purpose?: string, schema?: Record<string, unknown>): Promise<unknown> {
+/** `fresh`: a retry that wants a new answer, so the answer cache (openrouter-cache.ts) is not read; its answer replaces the stored one. */
+export async function chat(env: OpenRouterEnv, model: string, system: string, parts: Part[], meter?: UsageMeter, limits?: { maxTokens: number; reasoningEffort: "low" | "medium"; longAnswer?: boolean; temperature?: number }, purpose?: string, schema?: Record<string, unknown>, fresh = false): Promise<unknown> {
   // Eval-only overrides (MODEL_EFFORT, MODEL_TEMP; a call's own `limits.temperature` is its default, else 0). Each call's limits are for effort "medium" (owner decision 2026-12-21; max_tokens 2.5x what "low" needed,
   // as reasoning counts inside max_tokens); the override "low" keeps them, "high" doubles them (at most 64,000).
   const effort = env.MODEL_EFFORT === "low" || env.MODEL_EFFORT === "medium" || env.MODEL_EFFORT === "high" ? env.MODEL_EFFORT : undefined, room = effort === "high" ? 2 : 1;
@@ -88,11 +90,25 @@ export async function chat(env: OpenRouterEnv, model: string, system: string, pa
     messages: [{ role: "system", content: system }, { role: "user", content: parts }] });
   const jsonObject = { type: "json_object" };
   const wanted = schema && schemaEnabled(purpose, env.MODEL_SCHEMA) ? { type: "json_schema", json_schema: { name: (purpose ?? "answer").replace(/[^A-Za-z0-9_-]/g, "_"), strict: true, schema } } : undefined;
-  const { body } = await post(env, CHAT_ENDPOINT, model, "text", request(wanted ?? jsonObject), meter, purpose, limits?.longAnswer ? LONG_ANSWER_TIMEOUT_MS : TIMEOUT_MS, wanted ? request(jsonObject) : undefined);
+  const cache = answerCache(env, purpose);
+  const key = cache && purpose ? await answerKey(purpose, model, request(wanted ?? jsonObject)) : null;
+  if (cache && key && !fresh) {
+    const started = Date.now();
+    const stored = await readAnswer<{ answer: unknown }>(cache, key);
+    if (stored && stored.answer !== null && stored.answer !== undefined) {
+      meter?.record({ model, promptTokens: 0, completionTokens: 0, costUsd: 0, ms: Date.now() - started, cached: true, ...(purpose ? { purpose } : {}) });
+      return stored.answer;
+    }
+  }
+  const { body, entry } = await post(env, CHAT_ENDPOINT, model, "text", request(wanted ?? jsonObject), meter, purpose, limits?.longAnswer ? LONG_ANSWER_TIMEOUT_MS : TIMEOUT_MS, wanted ? request(jsonObject) : undefined);
   const content = (body.choices as Array<{ message?: { content?: unknown } }> | undefined)?.[0]?.message?.content;
   // An answer that is no JSON is noted on the meter (the cost report counts these), then read as no answer.
   const unreadable = () => { meter?.record({ model, promptTokens: 0, completionTokens: 0, costUsd: null, ms: 0, error: "unreadable answer: not JSON", ...(purpose ? { purpose } : {}) }); return null; };
   if (typeof content !== "string") return unreadable();
   // parseAnswer is JSON.parse, but a merged group (a repeated "rows" key) is cut back into its groups instead of losing all but the last (openrouter-tolerant.ts).
-  return parseAnswer(content.replace(/^```(?:json)?\s*|\s*```$/g, "")) ?? unreadable();
+  const answer = parseAnswer(content.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+  if (answer === null || answer === undefined) return unreadable();
+  // An answer cut off at max_tokens is used but not kept: the next try may finish.
+  if (cache && key && !entry.truncated) await keepAnswer(cache, key, { answer });
+  return answer;
 }
