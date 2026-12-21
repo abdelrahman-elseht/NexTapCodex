@@ -199,6 +199,64 @@ The scratchpad may be gone in a new session; the findings below stand on their o
   - Check RTL and LTR at 390 px, with 1 to 5 items per row and long labels (wrapping, no overflow).
 - **Files:** the quick actions and the option grid CSS under `public/profile-assets/site/` (`site.css` and the windows and options styles). Keep within the CSS budget files if they apply.
 
+### P13. UX review: what worries, tires or confuses the owner and the guest (coordinator, from the run-3 screenshots)
+
+The public-page sweep screenshots (public-ar-00..12) all show the top of the page because the run's scroll did not work. The public findings below therefore come from the screens that were captured plus the text dumps. Re-capture the full page in the re-run.
+
+**Things that worry the owner:**
+1. **Waiting with no sign of progress or time.**
+   - Welcome shows only "بنقرا صورك..." with a greyed "يلا نبدأ".
+   - The menu read takes 80–150 s.
+   - The options and offers show "بنجهّز الاقتراحات..." / "ثواني..." with no failure state.
+   - Fix: per-item progress ("بنقرا صفحة 3 من 10"), an honest time hint, a failure message with retry or skip, and letting the owner move on while the AI works.
+2. **Red for AI doubt.**
+   - Page step: the pill "مش متأكدين — راجعها", the red bottom note "راجع اللي متعلّم بالأحمر الأول" and a disabled continue button.
+   - Red reads as "you did something wrong".
+   - Fix: a neutral or amber "اتأكد من دي" with the reason ("قريناها من صورة الإنستجرام"), and never block continue for an AI guess the owner can fix later.
+3. **Threatening wording that hides the action.**
+   - "فيه 208 أصناف اتقرت ولسه ما اتحفظتش... وإلا هتتساب" names a button that isn't visible, while "كمّل: الصور" stays enabled. Risk of data loss and anxiety.
+   - Fix: auto-save the read rows, or make one clear primary button "احفظ المنيو (208 صنف)" next to the message. Never let continue drop the work silently (P5).
+4. **Empty optional fields that look like errors.** InstaPay and Vodafone Cash show dashed yellow empty inputs, which look required or invalid. Show them plain and marked optional ("اختياري").
+5. **Things that look broken.**
+   - A big monospace "welcome" frame on first paint of the page step.
+   - Grey empty image blocks: the service card has no photo, and the item window shows a large grey placeholder for items without a photo.
+   - Fix: hide the image area, or fall back to the cover or a brand-colour tile with the item's initial. Never show an empty grey block.
+
+**Things that tire the owner:**
+6. **The page step does too much on one screen:** Arabic name, English name, area, hours, About, template picker. The template picker sits at the bottom, after the About. Split it, or order it as identity (name, logo, cover) → look (template) → info (area, hours) → About.
+7. **The services step starts empty** ("لسه مفيش خدمات"), although the AI knows the café. Suggest 3–5 services as one-tap cards (the copy writer already does). The manual form (name, description, button word, opens, number) is long; prefill everything from the choice.
+8. **The media step shows a card for every section (26),** including "Extras", which never needs photos. Collapse to the sections with items, put the sections that already have photos last, and hide add-on sections.
+9. **The menu step speaks like a developer:**
+   - It lists file names ("menu-01.png: اتقرا 8 صنف"), with bad grammar ("8 صنف" should read "8 أصناف").
+   - The CSV/XLSX template buttons appear for everyone.
+   - Fix: show "قرينا 10 صفحات · 208 صنف"; move the spreadsheet import under "عندك المنيو في ملف؟".
+
+**Things that confuse the owner:**
+10. **The step counting doesn't agree.**
+    - The bar has about 12 segments under 3 labels (الصفحة الرئيسية / الكتالوج / السلة).
+    - The caption says "X من 10".
+    - Two different steps are both called "المعاينة" (4 of 10 and 7 of 10).
+    - Fix: one count everywhere, and distinct step names.
+11. **Mixed digits:** offers show "٢٩٦" and "٣٣٫٩٩" next to "7 أيام" and "15٪". Pick one numeral style per language (Western digits as on the rest of the app, or the owner's choice) and use it everywhere.
+12. **Times in English format** ("05:00 PM") in the Arabic UI. Use "٥:٠٠ م" or "5:00 م" to match the numeral choice. The hours editor also starts with only Saturday selected; the default should be "كل يوم" with one time range.
+13. **Jargon:** "(IPN)" next to InstaPay, "الأوبشنز", "نافذة الصنف". Use plain words: "الإضافات والاختيارات" and "شكل الصنف لما الزبون يفتحه".
+14. **The template choice feels pointless:**
+    - The cards are tiny, with English names ("Espresso", "NexTap classic").
+    - They all look burgundy, because the palette ignores the logo (P1).
+    - Give the cards Arabic names, real colour differences, and a larger preview.
+15. **The preview opens in English** in an Arabic session (P10).
+
+**Things missing at the end:**
+16. **The final check is only a preview.** It needs a short checklist of what's missing or weak before publishing, each line tappable to its step: no photos for N items, no hours, About in one language only, no services, delivery off.
+17. **The publish screen ("جاهزين ننشر") is nearly empty.** Show what goes live (sections, items, photos, languages) and the link it will have.
+
+**Guest page:**
+18. The area shows in English on the Arabic page ("El-Mahalla El-Kubra"). Store it per language.
+19. EN quick-action labels are in capitals ("CALL", "WHATSAPP", "DIRECTIONS") while AR isn't. Use sentence case.
+20. The quick actions spread apart when there are fewer than 5 (P12).
+21. The currency sits above the baseline (P11); the add-ons are in English capitals (P10).
+22. **Check after the fixes:** the hours block when hours are empty, and the services block with one service and no photo.
+
 ## Cost of a full setup (run 3, live, medium effort)
 
 280 calls, $0.0468 in total: GLM $0.0334 across 6 providers, d1 $0.0130.
