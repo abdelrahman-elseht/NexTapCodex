@@ -1,4 +1,4 @@
-// Covers an item's more photos (details.photos, domain/catalog.ts ProductMorePhoto; owner request 2026-12-21): accepted on a product (two at most, no repeats, ids only),
+// Covers an item's more photos (details.photos, domain/catalog.ts ProductMorePhoto; owner request 2026-12-21): accepted on a product (no cap of two, a safety ceiling of ten, no repeats, ids only),
 // counted among the product's photos (so they are checked as the business's and published), given public ids and types at publish (the item-window file when there is
 // one; an unpublished one is left off), and shown in the guest item window's photo list after the item's own photo, never as a detail.
 import { describe, expect, it } from "vitest";
@@ -11,10 +11,10 @@ const asset = (id: string, extra: Partial<PublicationMediaRow> = {}) => ({ id, b
 const latte = (photos: unknown) => ({ id: "latte", productCode: "latte", title: { en: "Latte" }, options: [], priceMinor: 6000, visible: true, priceVisible: true, imageAssetId: "own", details: { tags: [{ en: "Hot" }], photos } }) as unknown as CatalogProductInput;
 
 describe("an item's more photos", () => {
-  it("are accepted as ids only, two at most, with no repeats, and counted among the product's photos", () => {
+  it("are accepted as ids only, up to the safety ceiling of ten, with no repeats, and counted among the product's photos", () => {
     expect(() => validateCatalogInputForLanguage({ products: [latte([{ imageAssetId: "m1" }, { imageAssetId: "m2" }])] }, "en")).not.toThrow();
     expect(productImageIds(latte([{ imageAssetId: "m1" }, { imageAssetId: "m2" }]))).toEqual(["own", "m1", "m2"]);
-    for (const bad of [[{ imageAssetId: "m1" }, { imageAssetId: "m2" }, { imageAssetId: "m3" }], [{ imageAssetId: "m1" }, { imageAssetId: "m1" }], [{ imageAssetId: "" }], [{ imageAssetId: "m1", src: "x" }], ["m1"], [{ imageAssetId: "m1", imageContentType: "image/png" }]])
+    for (const bad of [Array.from({ length: 11 }, (_, index) => ({ imageAssetId: `m${index}` })), [{ imageAssetId: "m1" }, { imageAssetId: "m1" }], [{ imageAssetId: "" }], [{ imageAssetId: "m1", src: "x" }], ["m1"], [{ imageAssetId: "m1", imageContentType: "image/png" }]])
       expect(() => validateDetails({ photos: bad }, "en"), JSON.stringify(bad)).toThrow(expect.objectContaining({ code: "invalid_catalog_details" }));
   });
 

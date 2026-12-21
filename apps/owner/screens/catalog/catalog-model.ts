@@ -1,5 +1,6 @@
 // Owns pure catalog draft types, normalization, ordering, duplication, and validation.
 import { validateSizeChart, type SizeChart } from "@/workers/phase1-foundation/src/domain/size-chart";
+import { MORE_PRODUCT_PHOTOS } from "@/workers/phase1-foundation/src/domain/catalog-limits";
 
 /** The server's own size chart check (domain/size-chart.ts), as a yes or no. */
 const sizeChartOk = (chart: unknown): boolean => { try { validateSizeChart(chart); return true; } catch { return false; } };
@@ -207,7 +208,7 @@ function validDetails(value: unknown, locale: Locale): boolean {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const details = value as Record<string, unknown>;
   return Object.keys(details).every((key) => ["tags", "facts", "includes", "sizeChart", "photos"].includes(key)) &&
-    (details.photos === undefined || Array.isArray(details.photos) && details.photos.length <= 2 && details.photos.every((photo) => Boolean(photo && typeof photo === "object" && typeof (photo as { imageAssetId?: unknown }).imageAssetId === "string"))) &&
+    (details.photos === undefined || Array.isArray(details.photos) && details.photos.length <= MORE_PRODUCT_PHOTOS && details.photos.every((photo) => Boolean(photo && typeof photo === "object" && typeof (photo as { imageAssetId?: unknown }).imageAssetId === "string"))) &&
     (details.sizeChart === undefined || sizeChartOk(details.sizeChart)) &&
     (details.tags === undefined || Array.isArray(details.tags) && details.tags.length <= 6 && details.tags.every((tag) => validLocalized(tag, locale, 40))) &&
     (details.facts === undefined || Array.isArray(details.facts) && details.facts.length <= 6 && details.facts.every((fact) => Boolean(fact && typeof fact === "object" && !Array.isArray(fact) && Object.keys(fact).every((key) => key === "label" || key === "value") && validLocalized((fact as {label?: unknown}).label, locale, 40) && validLocalized((fact as {value?: unknown}).value, locale, 40)))) &&

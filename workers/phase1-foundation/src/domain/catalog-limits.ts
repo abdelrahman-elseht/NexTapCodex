@@ -8,3 +8,5 @@ export const CATALOG_SNAPSHOT_MAX_BYTES = 262144;
 export const CATALOG_TITLE_MAX_LENGTH = 200;
 export const CATALOG_DESCRIPTION_MAX_LENGTH = 2000;
 export const CATALOG_STATUS_LABEL_MAX_LENGTH = 40;
+/** An item's more photos after its own one (catalog.ts ProductMorePhoto): a safety ceiling only, owner request 2026-12-21 (no cap of two). */
+export const MORE_PRODUCT_PHOTOS = 10;

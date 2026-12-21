@@ -26,10 +26,11 @@ export interface CatalogProductInput {
 }
 
 export type CatalogLocalizedText = Partial<Record<"en" | "ar", string>>;
-/** An item's photos after its own one (owner request 2026-12-21: two photos that fit one item both go on it), shown in the item window's swipe carousel; at most MORE_PRODUCT_PHOTOS.
+/** An item's photos after its own one (owner request 2026-12-21: every photo that fits one item goes on it, no cap of two), shown in the item window's swipe carousel; at most
+ *  MORE_PRODUCT_PHOTOS, a safety ceiling only (the page's photo limit of its plan still counts each one).
  *  The type is set on published snapshots only (publication-media transformCatalogMedia). */
 export interface ProductMorePhoto { imageAssetId: string; imageContentType?: "image/avif" | "image/webp" }
-export const MORE_PRODUCT_PHOTOS = 2;
+export { MORE_PRODUCT_PHOTOS } from "./catalog-limits";
 export interface CatalogProductDetails { tags?: CatalogLocalizedText[]; facts?: { label: CatalogLocalizedText; value: CatalogLocalizedText }[]; includes?: CatalogLocalizedText[]; sizeChart?: SizeChart; photos?: ProductMorePhoto[] }
 export type CatalogOptionValue = string | CatalogLocalizedText | { label: string | CatalogLocalizedText; priceMinorDelta?: number; soldOut?: boolean; productId?: string; imageAssetId?: string; imageContentType?: "image/avif" | "image/webp" };
 /** Every photo a product uses: its own, its more photos (details.photos) and its choices' (a choice's photo, such as Cheesy fries, shows in the item window when picked). */

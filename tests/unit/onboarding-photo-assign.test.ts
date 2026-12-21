@@ -17,9 +17,9 @@ describe("one photo per item", () => {
     expect(out[0]!.candidates).toEqual(["a", "b"]);
   });
 
-  it("keeps at most two more photos per item a batch, the strongest; the rest are suggested extras", () => {
+  it("keeps every decided photo of an item, with no cap of two (owner request 2026-12-21)", () => {
     const out = assignBatch([auto("a", 0.99), auto("a", 0.8), auto("a", 0.95), auto("a", 0.9)], new Set());
-    expect(out.map((claim) => [claim.match, claim.reason])).toEqual([["auto", undefined], ["suggested", "extra_photo"], ["auto", "extra_photo"], ["auto", "extra_photo"]]);
+    expect(out.map((claim) => [claim.match, claim.reason])).toEqual([["auto", undefined], ["auto", "extra_photo"], ["auto", "extra_photo"], ["auto", "extra_photo"]]);
   });
 
   it("an earlier batch's item is taken: its decided photo is a more photo for it, never a new main photo", () => {

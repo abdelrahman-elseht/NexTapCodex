@@ -47,10 +47,10 @@ describe("product photos against the saved catalog", () => {
     expect(grouped).toEqual(["b6", "b7", "b8"]);
   });
 
-  it("is one call when the top question already names a single item (no GLM), and groups the section once for the whole batch; the second photo of the same item is suggested for that same item as an extra photo", async () => {
+  it("is one call when the top question already names a single item (no GLM), and groups the section once for the whole batch; the second decided photo of the same item stays on it as a more photo (owner request 2026-12-21)", async () => {
     const { calls, result } = await run(() => [...shows("drink"), answer("pick", ["item:b6", 0.95])], category, [photo("p1"), photo("p2")]);
     expect(calls.map(ids)).toEqual([["guard", "kind", "quality", "pick"], ["guard", "kind", "quality", "pick"]]);
-    expect(result.photos.map((entry) => [entry.match, entry.itemId, entry.kind])).toEqual([["auto", "b6", "drink"], ["suggested", "b6", "drink"]]);
+    expect(result.photos.map((entry) => [entry.match, entry.itemId, entry.kind])).toEqual([["auto", "b6", "drink"], ["auto", "b6", "drink"]]);
     expect(result.photos[1]).toMatchObject({ reason: "extra_photo" });
     expect(result.photos[0]!.reason).toBeUndefined();
     expect(describeCalls).toBe(0);
@@ -214,19 +214,19 @@ describe("product photos against the saved catalog", () => {
 });
 
 describe("one photo per item, extra photos and the runner-up group", () => {
-  it("two photos claiming one item: the stronger match wins, the other is suggested for the same item as its extra photo", async () => {
+  it("two photos claiming one item: the stronger match is its own photo, the other stays on it as a more photo", async () => {
     const script = (input: DecisionInput): ClosedAnswer[] => {
       const who = Buffer.from(input.image!.bytes).toString();
       return [...shows("item"), answer("pick", ["item:b6", who === "weak" ? 0.9 : 0.99], ["item:b7", 0.05])];
     };
     const { result } = await run(script, category, [photo("weak"), photo("strong")]);
-    expect(result.photos.map((entry) => [entry.imageId, entry.match, entry.itemId, entry.reason])).toEqual([["weak", "suggested", "b6", "extra_photo"], ["strong", "auto", "b6", undefined]]);
+    expect(result.photos.map((entry) => [entry.imageId, entry.match, entry.itemId, entry.reason])).toEqual([["weak", "auto", "b6", "extra_photo"], ["strong", "auto", "b6", undefined]]);
   });
 
-  it("an item that already holds a photo in the draft is never filled automatically: the photo is a suggested extra photo for it", async () => {
+  it("an item that already holds a photo in the draft never gets a new own photo: a decided photo is added as its more photo", async () => {
     const loaded: LoadedTarget = { ...category, notes: new Map([["b6", { taken: true }]]) } as LoadedTarget;
     const { result } = await run(() => [...shows("item"), answer("pick", ["item:b6", 0.95])], loaded);
-    expect(result.photos[0]).toMatchObject({ match: "suggested", itemId: "b6", reason: "extra_photo" });
+    expect(result.photos[0]).toMatchObject({ match: "auto", itemId: "b6", reason: "extra_photo" });
   });
 
   it("when the top level is not sure between two groups, the runner-up group's question rides in the same call and its likeliest item is offered as a candidate", async () => {

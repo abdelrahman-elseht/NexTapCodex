@@ -1,5 +1,5 @@
 // Covers putting matched photos on menu items (onboarding/more-photos.ts, owner request 2026-12-21): an item with no photo takes it as its own; one that has a photo
-// keeps it and takes the new one as a more photo, up to two; an automatic match past that is handed back for the owner; the owner's own add replaces the last more photo;
+// keeps it and takes the new one as a more photo (no cap of two; a safety ceiling of ten); an automatic match past that is handed back for the owner; the owner's own add replaces the last more photo;
 // a photo already on the item is not added twice; taking a photo off moves the next one up.
 import { describe, expect, it } from "vitest";
 import type { CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
@@ -9,12 +9,17 @@ const product = (id: string, own: string | null = null, more: string[] = []) => 
 const view = (list: CatalogProduct[]) => list.map((entry) => [entry.id, entry.imageAssetId, (entry.details?.photos ?? []).map((photo) => photo.imageAssetId)]);
 
 describe("more photos on an item", () => {
-  it("gives the first photo as the item's own and the next ones as more photos, two at most; the rest overflow", () => {
-    expect(MORE_PHOTOS).toBe(2);
+  it("gives the first photo as the item's own and every next one as a more photo, with no cap of two (owner request 2026-12-21)", () => {
     const { products, overflow } = attachWithMore([product("a"), product("b", "b0")], [
       { productId: "a", assetId: "a1" }, { productId: "a", assetId: "a2" }, { productId: "a", assetId: "a3" }, { productId: "a", assetId: "a4" }, { productId: "b", assetId: "b1" }]);
-    expect(view(products)).toEqual([["a", "a1", ["a2", "a3"]], ["b", "b0", ["b1"]]]);
-    expect(overflow).toEqual([{ productId: "a", assetId: "a4" }]);
+    expect(view(products)).toEqual([["a", "a1", ["a2", "a3", "a4"]], ["b", "b0", ["b1"]]]);
+    expect(overflow).toEqual([]);
+  });
+
+  it("hands back only what passes the safety ceiling of ten more photos", () => {
+    expect(MORE_PHOTOS).toBe(10);
+    const full = product("a", "a0", Array.from({ length: 10 }, (_, index) => `m${index}`));
+    expect(attachWithMore([full], [{ productId: "a", assetId: "x" }]).overflow).toEqual([{ productId: "a", assetId: "x" }]);
   });
 
   it("keeps the item's other details, never adds a photo it already has, and hands back a photo for a missing item", () => {
@@ -25,8 +30,9 @@ describe("more photos on an item", () => {
   });
 
   it("an owner's own add on a full item replaces its last more photo", () => {
-    const { products, overflow } = attachWithMore([product("a", "a0", ["a1", "a2"])], [{ productId: "a", assetId: "a3" }], true);
-    expect(view(products)).toEqual([["a", "a0", ["a1", "a3"]]]);
+    const more = Array.from({ length: 10 }, (_, index) => `m${index}`);
+    const { products, overflow } = attachWithMore([product("a", "a0", more)], [{ productId: "a", assetId: "x" }], true);
+    expect(view(products)).toEqual([["a", "a0", [...more.slice(0, 9), "x"]]]);
     expect(overflow).toEqual([]);
   });
 

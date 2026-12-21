@@ -1,11 +1,12 @@
 // Owns giving a batch's photos their items once every photo is matched (workflow 1.6): each item gets one main photo, the stronger match wins (greedy by confidence),
 // and an item that already has a photo in the draft is never given a new main photo. A photo DECIDED for an item that already has one (in the draft, or from a stronger photo of this
-// batch) is kept for it as a more photo (`auto` with reason "extra_photo", owner request 2026-12-21: two photos that fit one item both go on it), up to MORE_PHOTOS_PER_BATCH a batch
-// per item; past that, and for any suggestion whose item already has a photo, it is suggested for the same item as an extra photo, which the owner adds or skips.
+// batch) is kept for it as a more photo (`auto` with reason "extra_photo", owner request 2026-12-21: every photo decided for one item goes on it); any suggestion whose
+// item already has a photo is suggested for the same item as an extra photo, which the owner adds or skips.
 // A suggestion keeps all its candidates. Pure; excludes asking the models (product-photos.ts, photo-tree.ts).
 
-/** More photos one item can get from one batch (the catalog keeps at most two, domain/catalog.ts MORE_PRODUCT_PHOTOS; the owner app adds only what fits). */
-export const MORE_PHOTOS_PER_BATCH = 2;
+/** More photos one item can get from one batch: no cap of its own (owner request 2026-12-21: every decided photo of an item goes on it); the catalog's safety ceiling
+ *  (domain/catalog.ts MORE_PRODUCT_PHOTOS) is applied by the owner app, which hands back what does not fit. */
+export const MORE_PHOTOS_PER_BATCH = Number.POSITIVE_INFINITY;
 
 /** One photo's match as ids: `candidates` best first (the `itemId` first when there is one); `confidence` ranks claims on the same item. */
 export interface Claim { match: "auto" | "suggested" | "none"; itemId?: string | undefined; candidates: string[]; confidence: number; /** The item already has a photo (in the draft or from a stronger photo of this batch). */ reason?: "extra_photo" | undefined }

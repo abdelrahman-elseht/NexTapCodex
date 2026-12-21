@@ -2,6 +2,7 @@
 import { CATALOG_DESCRIPTION_MAX_LENGTH, CATALOG_PRODUCT_LIMIT, CATALOG_STATUS_LABEL_MAX_LENGTH, CATALOG_TITLE_MAX_LENGTH } from "./catalog-limits";
 import { DomainError } from "./errors";
 import { MEDIA_ASSET_ID_MAX_LENGTH } from "./media-slots";
+import { MORE_PRODUCT_PHOTOS } from "./catalog-limits";
 import { validateSizeChart } from "./size-chart";
 import type { CatalogCategoryInput, CatalogProductInput } from "./catalog";
 
@@ -155,8 +156,8 @@ export function validateDetails(details: unknown, language: "en" | "ar"): void {
   if (!details || typeof details !== "object" || Array.isArray(details)) throw new DomainError("invalid_catalog_details", 400);
   const record = details as Record<string, unknown>;
   if (Object.keys(record).some((key) => !["tags", "facts", "includes", "sizeChart", "photos"].includes(key))) throw new DomainError("invalid_catalog_details", 400);
-  // the item's more photos (catalog.ts ProductMorePhoto): ids only (whose they are is checked with every other catalog photo), at most two, no repeats
-  if (record.photos !== undefined && (!Array.isArray(record.photos) || record.photos.length > 2 || new Set(record.photos.map((photo) => (photo as { imageAssetId?: unknown } | null)?.imageAssetId)).size !== record.photos.length
+  // the item's more photos (catalog.ts ProductMorePhoto): ids only (whose they are is checked with every other catalog photo), at most MORE_PRODUCT_PHOTOS, no repeats
+  if (record.photos !== undefined && (!Array.isArray(record.photos) || record.photos.length > MORE_PRODUCT_PHOTOS || new Set(record.photos.map((photo) => (photo as { imageAssetId?: unknown } | null)?.imageAssetId)).size !== record.photos.length
     || record.photos.some((photo) => !photo || typeof photo !== "object" || Array.isArray(photo) || typeof (photo as Record<string, unknown>).imageAssetId !== "string"
       || !(photo as Record<string, string>).imageAssetId!.trim() || (photo as Record<string, string>).imageAssetId!.length > MEDIA_ASSET_ID_MAX_LENGTH || Object.keys(photo).some((key) => key !== "imageAssetId" && key !== "imageContentType")
       || ((photo as Record<string, unknown>).imageContentType !== undefined && !["image/avif", "image/webp"].includes((photo as Record<string, string>).imageContentType!))))) throw new DomainError("invalid_catalog_details", 400);

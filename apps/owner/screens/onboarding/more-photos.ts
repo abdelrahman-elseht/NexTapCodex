@@ -1,10 +1,11 @@
 // Owns putting a matched photo on a menu item (owner request 2026-12-21): an item with no photo takes it as its own photo; an item that already has one keeps it and takes
-// the new one as a more photo (`details.photos`, at most MORE_PHOTOS), shown in the guest item window's swipe carousel. Automatic matches that find no room are handed back
+// the new one as a more photo (`details.photos`, no cap of two: at most the safety ceiling MORE_PHOTOS), shown in the guest item window's swipe carousel. Automatic matches that find no room are handed back
 // (`overflow`) for the owner to pick; an owner's own "add" on a full item replaces its last more photo. Pure. Excludes matching (the Worker) and uploading (upload-photo.ts).
 import type { CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
 
-/** The catalog keeps at most two more photos per item (the Worker's MORE_PRODUCT_PHOTOS). */
-export const MORE_PHOTOS = 2;
+/** The catalog's safety ceiling of more photos per item (the Worker's MORE_PRODUCT_PHOTOS); in practice an item takes every photo matched to it. */
+import { MORE_PRODUCT_PHOTOS } from "@/workers/phase1-foundation/src/domain/catalog-limits";
+export const MORE_PHOTOS = MORE_PRODUCT_PHOTOS;
 
 export type PhotoAttach = { productId: string; assetId: string };
 
