@@ -9,6 +9,11 @@ export const NOT_A_DISH = new Set(["chocolate", "vanilla", "strawberry", "bluebe
 export const COLOURS = new Set(["red", "blue", "green", "black", "white", "grey", "gray", "pink", "yellow", "orange", "purple", "brown", "beige", "navy", "olive",
   "احمر", "ازرق", "اخضر", "اسود", "ابيض", "رمادي", "وردي", "بمبي", "اصفر", "برتقالي", "بنفسجي", "بني", "بيج", "كحلي", "زيتي"]);
 for (const colour of COLOURS) NOT_A_DISH.add(colour);
+/** Words that say where a dish comes from or its style ("French Toast" and "French Coffee", "Turkish Coffee" and "Turkish Delight"): they never head a flavour
+ *  family, since two dishes that share one are not one item with a choice (owner check 2026-12-21). The photo walk's grouping does not use this list. */
+export const STYLE_WORDS = new Set(["french", "turkish", "spanish", "italian", "english", "american", "greek", "arabic", "egyptian", "lebanese", "syrian", "belgian", "swiss",
+  "german", "mexican", "indian", "japanese", "thai", "moroccan", "oriental", "eastern", "western", "irish", "vietnamese", "korean", "chinese", "fried", "grilled", "baked",
+  "فرنساوي", "فرنسي", "تركي", "اسباني", "سبانش", "ايطالي", "انجليزي", "امريكاني", "يوناني", "عربي", "مصري", "لبناني", "سوري", "بلجيكي", "شرقي", "غربي", "مقلي", "مشوي"]);
 /** Dish words that name a kind of dish rather than one dish ("Cheese Cake" and "Honey Cake" are different cakes; "Turkish Coffee" and "French Coffee" different coffees):
  *  a flavour family under one of them takes only members named by a plain flavour (GENERIC_FLAVOURS), so "Chocolate Cake" and "Vanilla Cake" still merge. */
 export const GENERIC_DISHES = new Set(["cake", "coffee", "tea", "juice", "drink", "salad", "dessert", "كيك", "كيكه", "قهوه", "شاي", "عصير", "سلطه", "مشروب", "حلو"]);

@@ -62,6 +62,18 @@ describe("flavour families", () => {
     expect(mergeFamily(shirts, families[0]!)[0]!.options[0]!.title).toEqual({ en: "Colour", ar: "اللون" });
   });
 
+  it("never merges two dishes that share only a style or origin word, and a style is never a flavour (owner check 2026-12-21: French Toast and French Coffee)", () => {
+    const names = (list: FamilyItem[]) => flavourFamilies(list, "en").map((family) => [family.base.en, family.members.map((member) => member.id)]);
+    expect(names([item("t", "French Toast", "فرنش توست", 5000), item("c", "French Coffee", "قهوة فرنساوي", 4000)])).toEqual([]);
+    expect(names([item("t", "Turkish Coffee", "قهوة تركي", 3000), item("d", "Turkish Delight", "ملبن", 2000)])).toEqual([]);
+    expect(names([item("l", "Latte", "لاتيه", 5000), item("s", "Spanish Latte", "سبانش لاتيه", 6000), item("c", "Caramel Latte", "كراميل لاتيه", 6000), item("h", "Hazelnut Latte", "بندق لاتيه", 6000)]))
+      .toEqual([["Latte", ["l", "c", "h"]]]);
+    // sections stay apart: the same dish in two categories is two families
+    const split = flavourFamilies([...waffles.slice(0, 2).map((entry) => ({ ...entry, categoryIds: ["a"] })), ...waffles.slice(2).map((entry) => ({ ...entry, categoryIds: ["b"] }))], "en");
+    expect(split.every((family) => new Set(family.members.map((member) => waffles.find((entry) => entry.id === member.id) && member.id)).size === family.members.length)).toBe(true);
+    expect(split.map((family) => family.section)).not.toContain(undefined);
+  });
+
   it("under a kind-of-dish word (cake, coffee) takes only plain flavours: Cheese Cake and Honey Cake stay apart, Chocolate and Vanilla Cake merge", () => {
     const cakes = [item("e", "English Cake", "", 1), item("c", "Cheese Cake", "", 1), item("h", "Honey Cake", "", 1), item("ch", "Chocolate Cake", "", 1), item("v", "Vanilla Cake", "", 1),
       item("t", "Turkish Coffee", "", 1), item("f", "French Coffee", "", 1)];

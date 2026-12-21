@@ -4,7 +4,10 @@
 // at most three words. Items whose other choices, description, tags or price visibility differ are left out, so a merge never loses what an item held.
 // The merged item keeps the first item's id and section, the lowest price, and each flavour as a single choice whose added price keeps what a guest pays;
 // a flavour's photo and sold-out mark go on its choice. Pure; the owner taps to merge (catalog-import-editor.tsx), and nothing merges by itself.
-import { COLOURS, GENERIC_DISHES, GENERIC_FLAVOURS, gramsOf, NOT_A_DISH, wordsOf } from "./menu-words";
+import { COLOURS, GENERIC_DISHES, GENERIC_FLAVOURS, gramsOf, NOT_A_DISH, STYLE_WORDS, wordsOf } from "./menu-words";
+
+/** A gram that can't head a family: it holds a flavour word, or it is only a style or origin word ("French" alone; "French Toast" still can). */
+const notADish = (gram: { words: string[] }) => gram.words.some((word) => NOT_A_DISH.has(word)) || gram.words.every((word) => STYLE_WORDS.has(word));
 
 type Text = { en?: string | undefined; ar?: string | undefined };
 type Choice = string | Text | { label: string | Text; priceMinorDelta?: number; soldOut?: boolean; productId?: string; imageAssetId?: string };
@@ -42,7 +45,7 @@ function rest(name: string | undefined, dish: readonly string[]): string | null 
 }
 /** The dish words of `members` in one language: the longest word or two-word phrase (not a flavour word) every member's name holds. */
 function dishOf(members: readonly FamilyItem[], language: "en" | "ar"): { key: string[]; surface: string } | null {
-  const [first, ...others] = members.map((item) => gramsOf(item.title[language]).filter((gram) => !gram.words.some((word) => NOT_A_DISH.has(word))));
+  const [first, ...others] = members.map((item) => gramsOf(item.title[language]).filter((gram) => !notADish(gram)));
   if (!first) return null;
   const shared = first.filter((gram) => others.every((grams) => grams.some((entry) => entry.key === gram.key))).sort((a, b) => b.words.length - a.words.length);
   return shared[0] ? { key: shared[0].words, surface: shared[0].surface } : null;
@@ -62,7 +65,7 @@ export function flavourFamilies(items: readonly FamilyItem[], language: "en" | "
     for (;;) {
       const counts = new Map<string, { words: string[]; surface: string; ids: string[] }>();
       for (const item of left) for (const gram of gramsOf(item.title[language])) {
-        if (gram.words.some((word) => NOT_A_DISH.has(word))) continue;
+        if (notADish(gram)) continue;
         const entry = counts.get(gram.key) ?? { words: gram.words, surface: gram.surface, ids: [] };
         if (!entry.ids.includes(item.id)) entry.ids.push(item.id);
         counts.set(gram.key, entry);
@@ -77,7 +80,9 @@ export function flavourFamilies(items: readonly FamilyItem[], language: "en" | "
           const flavour = rest(item.title[language], dish.words);
           // under a kind-of-dish word only a plain flavour counts ("Chocolate Cake" yes, "Cheese Cake" or "Honey Cake" no: other cakes)
           const plainFlavour = dish.words.length > 1 || !GENERIC_DISHES.has(dish.words[0]!) || (flavour !== null && flavour !== "" && wordsOf(flavour).every((word) => GENERIC_FLAVOURS.has(word.key)));
-          return flavour !== null && plainFlavour && wordsOf(flavour).length <= MAX_FLAVOUR_WORDS ? [{ item, flavour }] : [];
+          // a style or origin is another dish, never a flavour ("Spanish Latte" is not a Latte flavour; "French Toast" and "French Coffee" never share a family)
+          const styled = flavour !== null && wordsOf(flavour).some((word) => STYLE_WORDS.has(word.key));
+          return flavour !== null && plainFlavour && !styled && wordsOf(flavour).length <= MAX_FLAVOUR_WORDS ? [{ item, flavour }] : [];
         });
         const flavours = new Set(members.map((member) => member.flavour.toLowerCase()));
         if (members.length < 2 || flavours.size < members.length || members.filter((member) => member.flavour).length < 2) continue;
