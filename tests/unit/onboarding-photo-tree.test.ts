@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { matchDescription, resolveTree, levelQuestion } from "../../workers/phase1-foundation/src/onboarding/photo-tree";
 import type { PhotoNode } from "../../workers/phase1-foundation/src/onboarding/photo-groups";
 import { parsePhotoChoice } from "../../workers/phase1-foundation/src/bot/openrouter-parse";
+import type { ClosedQuestion } from "../../workers/phase1-foundation/src/bot/models";
 
 const options = [{ id: "a", text: "Nutella Waffle" }, { id: "b", text: "Lotus Waffle" }, { id: "c", text: "Strawberry Waffle" }];
 
@@ -89,6 +90,21 @@ describe("inside a group, \"none\" and \"can't tell which\" (held-out run 2026-1
     const outcome = await resolveTree(tree, question, answer, { photo: async (questions) => { asked.push(questions.map((entry) => entry.id)); return questions.map((entry) => ({ questionId: entry.id, ranked: (levels[entry.id] ?? []).map(([optionId, confidence]) => ({ optionId, confidence })) })); } }, "menu item");
     expect(asked).toEqual([["pick:r1", "rival:m3"]]);
     expect(outcome.kind === "suggest" && outcome.rivals).toEqual(["nutella-w", "kinder-w"]);
+  });
+
+  it("a rival group's decided item is suggested first when the picked group decides nothing, and never automatic (IMG_0047 run 22: Cheese Cake 0.96 in the rival, none in the group)", async () => {
+    const question = levelQuestion(tree, "menu item");
+    const answer = { questionId: question.id, ranked: [{ optionId: "group:r1", confidence: 0.8 }, { optionId: "group:m3", confidence: 0.13 }] };
+    const ask = (levels: Record<string, Array<[string, number]>>) => ({ photo: async (questions: ClosedQuestion[]) => questions.map((entry) => ({ questionId: entry.id, ranked: (levels[entry.id] ?? []).map(([optionId, confidence]) => ({ optionId, confidence })) })) });
+    const sure = await resolveTree(tree, question, answer, ask({ "pick:r1": [["none", 0.9], ["item:kinder", 0.05]], "rival:m3": [["item:nutella-w", 0.96], ["item:kinder-w", 0.02]] }), "menu item");
+    expect(sure).toMatchObject({ kind: "suggest", best: { id: "nutella-w", confidence: 0.96 } });
+    expect(sure.kind === "suggest" && sure.leaf).toBeFalsy();
+    // an unsure rival answer changes nothing: still only offered
+    const unsure = await resolveTree(tree, question, answer, ask({ "pick:r1": [["none", 0.9], ["item:kinder", 0.05]], "rival:m3": [["item:nutella-w", 0.6], ["item:kinder-w", 0.35]] }), "menu item");
+    expect(unsure.kind === "suggest" && unsure.best).toBeFalsy();
+    // the picked group's own decided item wins over the rival
+    const own = await resolveTree(tree, question, { ...answer, ranked: [{ optionId: "group:r1", confidence: 0.6 }, { optionId: "group:m3", confidence: 0.3 }] }, ask({ "pick:r1": [["item:kinder", 0.97], ["item:lotus", 0.01]], "rival:m3": [["item:nutella-w", 0.96]] }), "menu item");
+    expect(own.kind === "suggest" && own.best?.id).toBe("kinder");
   });
 
   it("asks the best other group even when \"none\" ranks between, and down to 0.12 (IMG_0032: none between the latte family and Cappuccino's group; IMG_0047 at 0.13)", async () => {

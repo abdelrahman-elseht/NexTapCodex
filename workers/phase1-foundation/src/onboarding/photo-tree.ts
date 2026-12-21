@@ -84,6 +84,9 @@ export async function resolveTree(root: readonly PhotoNode[], question: ClosedQu
   let rivalAsked = false, noneLed = false, auto = true, path = 1, described: string | null | undefined, viaDescription = false;
   /** The runner-up group's likeliest item, asked in the same call as the top group's level when the walk first stops being sure (only to offer it as a candidate). */
   let rival: string[] = [];
+  /** The runner-up group's item when its own question decided it (its gate, as any level inside a group): suggested first when the walk's own group decides nothing
+   *  (eval59 run 22: IMG_0047's rival answered Cheese Cake 0.96 with a clear lead, and the photo still ended with no match). Never auto from here. */
+  let rivalPick: { id: string; confidence: number } | undefined;
   const descend = async (group: Extract<PhotoNode, { kind: "group" }>, runnerUp?: Extract<PhotoNode, { kind: "group" }>): Promise<boolean> => {
     const next = levelQuestion(group.children, subject, group);
     const other = runnerUp ? { ...levelQuestion(runnerUp.children, subject, runnerUp), id: `rival:${runnerUp.id}` } : undefined;
@@ -92,6 +95,9 @@ export async function resolveTree(root: readonly PhotoNode[], question: ClosedQu
     if (other) {
       rival = rankedOf(other, answers.find((entry) => entry.questionId === other.id)).filter((entry) => entry.optionId.startsWith("item:")).slice(0, RIVAL_ITEMS)
         .flatMap((entry) => { const node = runnerUp!.children.find((child) => optionId(child) === entry.optionId); return node ? [node.id] : []; });
+      const said = answers.find((entry) => entry.questionId === other.id), sure = gate(other, said);
+      const node = sure.decided ? runnerUp!.children.find((child) => child.kind === "item" && optionId(child) === sure.optionId) : undefined;
+      if (node) rivalPick = { id: node.id, confidence: rankedOf(other, said)[0]?.confidence ?? 0 };
     }
     level = group.children; parent = group; current = next; given = answers.find((entry) => entry.questionId === next.id);
     return true;
@@ -108,8 +114,11 @@ export async function resolveTree(root: readonly PhotoNode[], question: ClosedQu
   };
   const topOf = (ranked: ReadonlyArray<{ optionId: string; confidence?: number }>) => { const first = ranked.find((entry) => level.some((node) => node.kind === "item" && optionId(node) === entry.optionId));
     const node = first && level.find((candidate) => optionId(candidate) === first.optionId); return node && first.confidence !== undefined ? { top: { id: node.id, confidence: first.confidence } } : {}; };
-  const stop = (ranked: ReadonlyArray<{ optionId: string; confidence?: number }>, best?: { id: string; confidence: number }, leaf?: { id: string; confidence: number }): TreeOutcome => ({ kind: "suggest", ...(best ? { best } : {}), ...(leaf ? { leaf } : {}), ...(rival.length ? { rivals: [...rival] } : {}), ...topOf(ranked), ids: nearby(ranked),
-    contenders: noneLed ? [] : ranked.flatMap((entry) => { const node = level.find((candidate) => optionId(candidate) === entry.optionId); return node?.kind === "item" && (entry.confidence ?? 0) >= CONTENDER_MIN ? [node.id] : []; }), ...(parent ? { group: parent } : {}) });
+  const stop = (ranked: ReadonlyArray<{ optionId: string; confidence?: number }>, own?: { id: string; confidence: number }, leaf?: { id: string; confidence: number }): TreeOutcome => {
+    const best = !leaf && !noneLed && rivalPick && (!own || own.confidence < rivalPick.confidence) ? rivalPick : own;
+    return { kind: "suggest", ...(best ? { best } : {}), ...(leaf ? { leaf } : {}), ...(rival.length ? { rivals: [...rival] } : {}), ...topOf(ranked), ids: nearby(ranked),
+    contenders: noneLed ? [] : ranked.flatMap((entry) => { const node = level.find((candidate) => optionId(candidate) === entry.optionId); return node?.kind === "item" && (entry.confidence ?? 0) >= CONTENDER_MIN ? [node.id] : []; }), ...(parent ? { group: parent } : {}) };
+  };
   for (;;) {
     const byOption = new Map(level.map((node) => [optionId(node), node]));
     const ranked = rankedOf(current, given);
