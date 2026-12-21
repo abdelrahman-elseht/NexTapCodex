@@ -116,6 +116,9 @@ for (const quality of ["exact", "loose", "near"]) {
   console.log(`\n== ${quality} photos`);
   for (const section of Object.keys(key.sections)) if (rows.some((row) => row.section === section && row.quality === quality)) console.log(line(section, tally((row) => row.section === section && row.quality === quality)));
   console.log(line("TOTAL", tally((row) => row.quality === quality)));
+  // the plain split by result, so the counts above (where "none" leaves out a none with the right item among its candidates) add up
+  const of = rows.filter((row) => row.quality === quality);
+  console.log(`rows: ${of.length} = auto ${of.filter((row) => row.status === "ok" && row.match === "auto").length} + suggested ${of.filter((row) => row.status === "ok" && row.match === "suggested").length} + none ${of.filter((row) => row.status === "ok" && row.match === "none").length} (right item in its candidates: ${of.filter((row) => row.status === "ok" && row.match === "none" && row.candidates.some((name) => name && row.accept.includes(name))).length}) + not usable ${of.filter((row) => row.status !== "ok").length}`);
 }
 if (rows.some((row) => row.quality === "decoy")) console.log(`\n== decoys\n${line("TOTAL", tally((row) => row.quality === "decoy"))}`);
 const autoCounts = new Map();
