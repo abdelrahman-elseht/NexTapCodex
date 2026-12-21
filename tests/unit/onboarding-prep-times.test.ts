@@ -28,10 +28,23 @@ describe("prep times", () => {
   });
 
   it("uses the section's default when the model does not decide, and when it is down", async () => {
-    const unsure = await suggestPrepTimes({ decision: scripted(() => [{ optionId: "m10", confidence: 0.2 }, { optionId: "m15", confidence: 0.19 }]).decision }, body(["Waffle", "Hot Drinks"]));
-    expect(unsure.sections.map((entry) => [entry.minutes, entry.source])).toEqual([[25, "default"], [10, "default"]]);
-    const down = await suggestPrepTimes({ decision: { classify: async () => { throw new ModelUnavailableError("decision"); } } }, body(["Waffle", "Hot Drinks"]));
-    expect(down).toMatchObject({ reviewed: false, sections: [{ minutes: 25, source: "default", unsure: true }, { minutes: 10, source: "default", unsure: true }] });
+    const unsure = await suggestPrepTimes({ decision: scripted(() => [{ optionId: "m10", confidence: 0.2 }, { optionId: "m15", confidence: 0.19 }]).decision }, body(["Chef's corner", "Specials"]));
+    expect(unsure.sections.map((entry) => [entry.minutes, entry.source])).toEqual([[20, "default"], [20, "default"]]);
+    const down = await suggestPrepTimes({ decision: { classify: async () => { throw new ModelUnavailableError("decision"); } } }, body(["Chef's corner", "Specials"]));
+    expect(down).toMatchObject({ reviewed: false, sections: [{ minutes: 20, source: "default", unsure: true }, { minutes: 20, source: "default", unsure: true }] });
+  });
+
+  it("answers sections a rule knows with no model call, and asks only about the rest (cost plan 2026-12-21)", async () => {
+    const known = scripted(() => [{ optionId: "m45", confidence: 0.9 }]);
+    const all = await suggestPrepTimes({ decision: known.decision }, body(["Waffle", "Hot Drinks", "كلوب ساندوتشات"]));
+    expect(known.calls).toHaveLength(0);
+    expect(all).toMatchObject({ reviewed: true, sections: [{ minutes: 25, source: "default" }, { minutes: 10, source: "default" }, { minutes: 20, source: "default" }] });
+    const mixed = scripted(() => [{ optionId: "m45", confidence: 0.9 }]);
+    const result = await suggestPrepTimes({ decision: mixed.decision }, body(["Waffle", "Chef's corner", "Hot Drinks"]));
+    expect(mixed.calls.map((call) => call.questions.length)).toEqual([1, 1]);
+    expect(String(mixed.calls[1]!.text)).toContain("Chef's corner");
+    expect(String(mixed.calls[1]!.text)).not.toContain("Waffle");
+    expect(result.sections.map((entry) => [entry.key, entry.minutes, entry.source])).toEqual([["c0", 25, "default"], ["c1", 45, "model"], ["c2", 10, "default"]]);
   });
 
   it("returns the refusal and no model times when the guard refuses the names", async () => {
