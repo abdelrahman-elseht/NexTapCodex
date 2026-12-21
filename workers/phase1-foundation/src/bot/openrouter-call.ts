@@ -55,6 +55,7 @@ async function attempt(env: OpenRouterEnv, url: string, model: string, kind: "de
   const entry: UsageEntry = { model, promptTokens: usage.prompt_tokens ?? usage.input_tokens ?? 0, completionTokens: usage.completion_tokens ?? usage.output_tokens ?? 0,
     costUsd: typeof usage.cost === "number" ? usage.cost : null, ms: Date.now() - started, ...(purpose ? { purpose } : {}), ...flags,
     ...(typeof body.provider === "string" ? { provider: body.provider.slice(0, 40) } : {}),
+    ...(typeof body.id === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(body.id) ? { generationId: body.id } : {}),
     ...(typeof usage.completion_tokens_details?.reasoning_tokens === "number" ? { reasoningTokens: usage.completion_tokens_details.reasoning_tokens } : {}),
     ...(finish === "length" ? { truncated: true as const } : {}) };
   meter?.record(entry);

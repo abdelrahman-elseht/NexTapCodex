@@ -29,6 +29,8 @@ export interface UsageEntry {
   purpose?: string;
   /** The provider that served the call, as OpenRouter names it in the response ("Fireworks", "Wafer"); absent on a failed call. */
   provider?: string;
+  /** OpenRouter's id of the call, so an eval can read what it was billed afterwards (GET /api/v1/generation); absent on a failed or cached call. */
+  generationId?: string;
   /** How many earlier attempts of this call failed (a timeout, 429 or 5xx): the one retry is the entry that carries 1. `schemaFallback` marks the retry that asked for json_object after the provider refused the json_schema. */
   retries?: 1; schemaFallback?: true;
   /** Tokens GLM spent on reasoning (they count inside completionTokens and max_tokens), and whether the answer was cut off at max_tokens (finish_reason "length"). */

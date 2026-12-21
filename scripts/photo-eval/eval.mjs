@@ -18,10 +18,11 @@ const slug = (section, name) => `${section.toLowerCase().replace(/[^a-z]+/g, "-"
 const costs = [];
 const errors = {};
 const byModel = {};
-const meter = { record: (entry) => { costs.push(entry.costUsd ?? 0); const m = byModel[entry.model] ??= { calls: 0, cost: 0, prompt: 0, completion: 0 }; m.calls++; m.cost += entry.costUsd ?? 0; m.prompt += entry.promptTokens ?? 0; m.completion += entry.completionTokens ?? 0; if (entry.error) { const kind = String(entry.error).replace(/\d{4,}/g, "#").slice(0, 60); errors[kind] = (errors[kind] ?? 0) + 1; } } };
+const generations = [];
+const meter = { record: (entry) => { costs.push(entry.costUsd ?? 0); if (entry.generationId) generations.push(entry.generationId); const m = byModel[entry.model] ??= { calls: 0, cost: 0, prompt: 0, completion: 0 }; m.calls++; m.cost += entry.costUsd ?? 0; m.prompt += entry.promptTokens ?? 0; m.completion += entry.completionTokens ?? 0; if (entry.error) { const kind = String(entry.error).replace(/\d{4,}/g, "#").slice(0, 60); errors[kind] = (errors[kind] ?? 0) + 1; } } };
 const env = { OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY ?? "proxy-injected", AI_MODELS_ENABLED: "true" };
 const d1 = openRouterDecisionModel(env, meter), glm = openRouterTextModel(env, meter);
-const count = { d1: 0, glmPhoto: 0, glmText: 0, glmChoice: 0, glmAgree: 0 };
+const count = { d1: 0, glmPhoto: 0, glmText: 0, glmChoice: 0, glmAgree: 0, glmSame: 0 };
 const opinions = [];
 const eliminations = [];
 // TRACE=1: the top three options d1 gave to every question of every photo, written next to the output (for diagnosing a photo).
@@ -44,7 +45,7 @@ const vision = new Proxy(glm, { get: (target, prop) => {
   const fn = target[prop];
   if (typeof fn !== "function") return fn;
   return (...args) => {
-    if (prop === "describePhoto") count.glmPhoto++; else if (prop === "groupMenuItems") count.glmText++;
+    if (prop === "describePhoto") count.glmPhoto++; else if (prop === "groupMenuItems") count.glmText++; else if (prop === "sameDish") count.glmSame++;
     if (prop === "choosePhotoItem") { count.glmChoice++; return fn.apply(target, args).then((answer) => { opinions.push({ file: fileOf.get(args[0].bytes), options: args[1].map((o) => o.id), answer }); return answer; }); }
     return fn.apply(target, args);
   };
@@ -103,11 +104,27 @@ for (const quality of ["exact", "loose", "near"]) {
 if (rows.some((row) => row.quality === "decoy")) console.log(`\n== decoys\n${line("TOTAL", tally((row) => row.quality === "decoy"))}`);
 const autoCounts = new Map();
 for (const row of rows) if (row.match === "auto") autoCounts.set(`${row.section}|${row.got}`, (autoCounts.get(`${row.section}|${row.got}`) ?? 0) + 1);
-console.log(`\nitems given two auto photos (should be 0): ${[...autoCounts].filter(([, n]) => n > 1).length}`);
+// Several photos of one item are allowed since 2026-12-21 (each extra one is checked against the item's own photo); a wrong extra counts in WRONG auto above.
+console.log(`\nitems given more than one auto photo (allowed; a wrong one counts as WRONG auto): ${[...autoCounts].filter(([, n]) => n > 1).length}, extra photos placed: ${[...autoCounts].reduce((a, [, n]) => a + Math.max(0, n - 1), 0)}`);
 console.log(`elimination round: ${elimination.length} calls, decided ${elimination.filter((entry) => entry.picked).length}, right ${elimination.filter((entry) => entry.right).length}, wrong ${elimination.filter((entry) => entry.picked && entry.right === false).length}`);
 const all = Object.values(perCategory), sum = (pick) => all.reduce((a, c) => a + pick(c), 0), total = sum((c) => c.photos);
 console.log(`\ncalls/photo: d1 ${(sum((c) => c.d1) / total).toFixed(2)}, GLM photo-description ${(sum((c) => c.glmPhoto) / total).toFixed(2)} (${sum((c) => c.glmPhoto)} of ${total} photos), GLM section text calls ${sum((c) => c.glmText)} total`);
 console.log(`GLM second opinion: ${sum((c) => c.glmChoice)} calls on ${new Set(opinions.map((entry) => entry.file)).size} of ${total} photos (${(100 * new Set(opinions.map((entry) => entry.file)).size / total).toFixed(0)}%); final auto from it: ${rows.filter((row) => row.match === "auto" && second.some((entry) => entry.file === row.file)).length}; GLM picked something and was right ${second.filter((entry) => entry.right).length}, wrong ${second.filter((entry) => entry.picked && entry.right === false).length}`);
 console.log(`time/photo ${(sum((c) => c.ms) / total / 1000).toFixed(2)}s, cost/photo $${(sum((c) => c.cost) / total).toFixed(5)} (section calls included), total $${sum((c) => c.cost).toFixed(4)}`);
+console.log(`GLM same-dish checks (extra photos): ${count.glmSame}; GLM calls in all: ${count.glmPhoto + count.glmText + count.glmChoice + count.glmSame}`);
+// BILLED=1: reads what OpenRouter billed for every call of this run (GET /api/v1/generation, a few seconds after the run), since the cost each answer reports can differ from the bill.
+if (process.env.BILLED && generations.length) {
+  await new Promise((resolve) => setTimeout(resolve, 5000));
+  let billed = 0, found = 0;
+  for (let start = 0; start < generations.length; start += 8) await Promise.all(generations.slice(start, start + 8).map(async (id) => {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const response = await fetch(`https://openrouter.ai/api/v1/generation?id=${encodeURIComponent(id)}`, { headers: { authorization: `Bearer ${env.OPENROUTER_API_KEY}` } }).catch(() => null);
+      const body = response?.ok ? await response.json().catch(() => null) : null;
+      if (typeof body?.data?.total_cost === "number") { billed += body.data.total_cost; found += 1; return; }
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+  }));
+  console.log(`billed by OpenRouter: $${billed.toFixed(4)} for ${found} of ${generations.length} calls (reported by the answers: $${costs.reduce((a, b) => a + b, 0).toFixed(4)})`);
+}
 console.log(`model call errors: ${Object.keys(errors).length ? JSON.stringify(errors) : "none"}`);
 for (const [model, m] of Object.entries(byModel)) console.log(`cost by model ${model}: ${m.calls} calls, $${m.cost.toFixed(4)} ($${(m.cost / m.calls).toFixed(5)}/call), tokens in ${(m.prompt / m.calls).toFixed(0)} out ${(m.completion / m.calls).toFixed(0)} per call`);
