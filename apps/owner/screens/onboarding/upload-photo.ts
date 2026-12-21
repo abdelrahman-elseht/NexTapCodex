@@ -1,7 +1,9 @@
 // Owns putting one browser photo into the page's media library for the wizard: the owner's existing slot preparation
-// (apps/owner/media-upload.ts, which sits on apps/shared/media/upload-compression.ts's compressor), then POST .../media.
+// (apps/owner/media-upload.ts, which sits on apps/shared/media/upload-compression.ts's compressor), then POST .../media; several photos go
+// together to POST .../media/batch (up to MEDIA_BATCH photos a request, each prepared one after another so a weak phone does one at a time).
 // Excludes picking, cropping and the profile model (the photo is returned as the profile's image shape).
-import { ownerPath, ownerRequest } from "@/apps/owner/api";
+import { OwnerAccessError, ownerPath, ownerRequest } from "@/apps/owner/api";
+import { ApiRequestError } from "@/apps/shared/api-client";
 import { prepareOwnerPhoto, type PhotoSlot } from "@/apps/owner/media-upload";
 import type { ProfileImage } from "@/apps/owner/screens/live-editor/profile-model";
 
@@ -17,6 +19,56 @@ export async function uploadSlotPhoto(businessId: string, pageId: string, file: 
   if (prepared.companion) body.set("companion", prepared.companion.blob, prepared.companion.fileName);
   if (prepared.share) body.set("share", prepared.share.blob, prepared.share.fileName);
   return ownerRequest<UploadedAsset>(ownerPath(businessId, pageId, "/media"), { method: "POST", body });
+}
+
+/** Photos per batch upload (the Worker's MEDIA_BATCH_MAX). */
+export const MEDIA_BATCH = 8;
+let batchRouteMissing = false;
+
+/** Compresses each file in the browser for its slot and uploads them together, MEDIA_BATCH a request; each result is the stored asset or
+ *  the Error for that photo alone. A Worker without the batch route gets them one by one. */
+export async function uploadSlotPhotos(businessId: string, pageId: string, items: ReadonlyArray<{ file: File; slot: PhotoSlot }>): Promise<Array<UploadedAsset | Error>> {
+  const results: Array<UploadedAsset | Error> = [];
+  for (let start = 0; start < items.length; start += MEDIA_BATCH) {
+    const chunk = items.slice(start, start + MEDIA_BATCH);
+    if (batchRouteMissing || chunk.length === 1) {
+      for (const item of chunk) results.push(await uploadSlotPhoto(businessId, pageId, item.file, item.slot).catch((error: unknown) => (error instanceof Error ? error : new Error(String(error)))));
+      continue;
+    }
+    const body = new FormData();
+    const prepared: Array<number> = [];
+    const chunkResults: Array<UploadedAsset | Error | null> = chunk.map(() => null);
+    for (const [index, item] of chunk.entries()) {
+      try {
+        const photo = await prepareOwnerPhoto(item.file, item.slot);
+        const n = prepared.length;
+        body.set(`slot_${n}`, photo.slot);
+        body.set(`photo_${n}`, photo.photo.blob, photo.photo.fileName);
+        if (photo.photo.preview) body.set(`preview_${n}`, photo.photo.preview);
+        if (photo.companion) body.set(`companion_${n}`, photo.companion.blob, photo.companion.fileName);
+        if (photo.share) body.set(`share_${n}`, photo.share.blob, photo.share.fileName);
+        prepared.push(index);
+      } catch (error) { chunkResults[index] = error instanceof Error ? error : new Error(String(error)); }
+    }
+    if (prepared.length) {
+      body.set("count", String(prepared.length));
+      try {
+        const answer = await ownerRequest<{ photos: Array<{ ok: boolean; id?: string; contentType?: string; error?: string }> }>(ownerPath(businessId, pageId, "/media/batch"), { method: "POST", body });
+        prepared.forEach((index, n) => {
+          const photo = answer.photos[n];
+          chunkResults[index] = photo?.ok && photo.id ? { id: photo.id, contentType: photo.contentType ?? "image/avif" } : new Error(photo?.error ?? "media_upload_failed");
+        });
+      } catch (error) {
+        if (error instanceof ApiRequestError && error.status === 404 && !(error instanceof OwnerAccessError)) {
+          // a Worker from before the batch route: these and later photos go one by one
+          batchRouteMissing = true;
+          for (const index of prepared) chunkResults[index] = await uploadSlotPhoto(businessId, pageId, chunk[index]!.file, chunk[index]!.slot).catch((failure: unknown) => (failure instanceof Error ? failure : new Error(String(failure))));
+        } else for (const index of prepared) chunkResults[index] = error instanceof Error ? error : new Error(String(error));
+      }
+    }
+    results.push(...chunkResults.map((result) => result ?? new Error("media_upload_failed")));
+  }
+  return results;
 }
 
 export function profileImageOf(asset: UploadedAsset, alt: string): ProfileImage {

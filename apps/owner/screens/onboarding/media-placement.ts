@@ -1,13 +1,14 @@
 // Owns placing the owner's photos on the page for the media step: the AI matches each photo to a saved item or service card
 // (for items, only the items of the one section the owner is filling: fewer choices for the decision model, better accuracy, lower cost),
-// in batches of 20 (the Worker gives each item at most one photo of a batch), then each auto-matched photo is prepared and uploaded in the browser (upload-photo.ts) and attached; gallery photos are added as they are.
+// in batches of 20 (the Worker gives each item at most one photo of a batch), then the auto-matched photos are prepared in the browser and uploaded together (upload-photo.ts,
+// several a request) and attached with one catalog save for the whole call; gallery photos are uploaded together too.
 // Excludes the step layout (steps/media.tsx) and the catalog importer. Reuses the live editor's catalog load/save and photo attach rules.
 import { attachPhotoAssets } from "@/apps/owner/screens/live-editor/editors/catalog-import";
 import { loadCatalog, saveCatalog } from "@/apps/owner/screens/live-editor/editors/catalog-api";
 import type { EditorContext } from "@/apps/owner/screens/live-editor/editors/photo-picker";
 import type { GalleryImage, ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import { matchPhotos, readingImage, type PhotoMatch, type PhotoTarget } from "./api";
-import { profileImageOf, uploadSlotPhoto } from "./upload-photo";
+import { profileImageOf, uploadSlotPhoto, uploadSlotPhotos } from "./upload-photo";
 
 export type Candidate = { id: string; title: string };
 export type PendingPhoto = { file: File; candidates: Candidate[]; group?: string; extraFor?: string };
@@ -57,42 +58,49 @@ async function matchBatch(ctx: EditorContext, images: ReadingImageLike[], target
 }
 type ReadingImageLike = Awaited<ReturnType<typeof readingImage>>;
 
-/** Matches `files` to the page's items (of one section when `categoryId` is given) or services, one batch of 20 at a time, and places the automatic matches;
+/** Matches `files` to the page's items (of one section when `categoryId` is given) or services, one batch of 20 at a time, and places the automatic matches (uploaded together, attached with one catalog save for the call);
  *  the rest, suggestions included, wait for the owner's pick with the suggested item first. Each photo is prepared and uploaded on its own and every photo gets its own outcome:
  *  a photo that fails (opening, matching, compressing, uploading) is a `failed` outcome and never rejects the call or touches the others. The batch's matched photos are then attached with one catalog save (that save failing fails those photos). */
 export async function placeMatched(ctx: EditorContext, target: "catalog" | "services", files: File[], model: ProfileModel, options: PlaceOptions = {}): Promise<Placement> {
   const photoTarget: PhotoTarget = target === "catalog" ? { kind: "catalog", ...(options.categoryId ? { categoryId: options.categoryId } : {}) } : { kind: "services" };
   let next = model;
   const outcomes: PhotoOutcome[] = [];
+  // every auto-matched catalog photo of this call, attached with one catalog save at the end
+  const uploads: Array<{ productId: string; assetId: string; file: File; alternatives: Candidate[] }> = [];
   for (let start = 0; start < files.length; start += MATCH_BATCH) {
     const chunk = files.slice(start, start + MATCH_BATCH);
     const opened = await Promise.all(chunk.map((file, index) => readingImage(file, start + index).then((image) => ({ file, image }), () => ({ file, image: null }))));
     for (const entry of opened) if (!entry.image) outcomes.push({ file: entry.file, state: "unusable" });
     const readable = opened.flatMap((entry) => entry.image ? [{ file: entry.file, image: entry.image }] : []);
     const matches = readable.length ? await matchBatch(ctx, readable.map((entry) => entry.image), photoTarget) : [];
-    const uploads: Array<{ productId: string; assetId: string; file: File; alternatives: Candidate[] }> = [];
+    const toUpload: Array<{ file: File; productId: string; alternatives: Candidate[] }> = [];
     for (const [index, { file }] of readable.entries()) {
       const match = matches[index];
       if (!match) { outcomes.push({ file, state: "failed" }); continue; }
       if (match.status !== "ok") { outcomes.push({ file, state: match.status === "unsure" ? "failed" : "unusable" }); continue; }
       if (match.match !== "auto" || !match.itemId) { outcomes.push({ file, state: "pick", candidates: choicesOf(match, options.titles), ...(match.group ? { group: match.group } : {}), ...(match.reason === "extra_photo" && match.itemId ? { extraFor: match.itemId } : {}) }); continue; }
+      const alternatives = match.candidates.filter((candidate) => candidate.id !== match.itemId);
+      if (target === "catalog") { toUpload.push({ file, productId: match.itemId, alternatives }); continue; }
       try {
-        const alternatives = match.candidates.filter((candidate) => candidate.id !== match.itemId);
-        if (target === "catalog") uploads.push({ productId: match.itemId, assetId: (await uploadSlotPhoto(ctx.businessId, ctx.pageId, file, "catalog")).id, file, alternatives });
-        else {
-          next = await attachMatched(ctx, target, file, match.itemId, next);
-          const image = next.services.find((service) => service.id === match.itemId)?.image;
-          outcomes.push({ file, state: "placed", itemId: match.itemId, alternatives, ...(image ? { image } : {}) });
-        }
+        next = await attachMatched(ctx, target, file, match.itemId, next);
+        const image = next.services.find((service) => service.id === match.itemId)?.image;
+        outcomes.push({ file, state: "placed", itemId: match.itemId, alternatives, ...(image ? { image } : {}) });
       } catch { outcomes.push({ file, state: "failed" }); }
     }
-    const placedOf = (upload: (typeof uploads)[number]): PhotoOutcome => ({ file: upload.file, state: "placed", itemId: upload.productId, assetId: upload.assetId, alternatives: upload.alternatives });
-    try { await attachToCatalog(ctx, uploads); outcomes.push(...uploads.map(placedOf)); }
-    catch {
-      // the one save failed (a changed catalog, a flaky moment): each photo is attached on its own, so only a photo that still fails is `failed`
-      for (const upload of uploads) outcomes.push(await attachToCatalog(ctx, [upload]).then(() => placedOf(upload), (): PhotoOutcome => ({ file: upload.file, state: "failed" })));
-    }
+    // this batch's matched photos go up together (a few per request); a photo whose upload failed fails alone
+    const stored = await uploadSlotPhotos(ctx.businessId, ctx.pageId, toUpload.map((item) => ({ file: item.file, slot: "catalog" as const })));
+    toUpload.forEach((item, index) => {
+      const asset = stored[index];
+      if (asset && !(asset instanceof Error)) uploads.push({ productId: item.productId, assetId: asset.id, file: item.file, alternatives: item.alternatives });
+      else outcomes.push({ file: item.file, state: "failed" });
+    });
     options.onProgress?.(Math.min(start + chunk.length, files.length), files.length);
+  }
+  const placedOf = (upload: (typeof uploads)[number]): PhotoOutcome => ({ file: upload.file, state: "placed", itemId: upload.productId, assetId: upload.assetId, alternatives: upload.alternatives });
+  try { await attachToCatalog(ctx, uploads); outcomes.push(...uploads.map(placedOf)); }
+  catch {
+    // the one save failed (a changed catalog, a flaky moment): each photo is attached on its own, so only a photo that still fails is `failed`
+    for (const upload of uploads) outcomes.push(await attachToCatalog(ctx, [upload]).then(() => placedOf(upload), (): PhotoOutcome => ({ file: upload.file, state: "failed" })));
   }
   const count = (state: PhotoOutcome["state"]) => outcomes.filter((outcome) => outcome.state === state).length;
   return { placed: count("placed"), unusable: count("unusable"), failed: count("failed"), pending: outcomes.flatMap((outcome) => outcome.state === "pick" ? [{ file: outcome.file, candidates: outcome.candidates, ...(outcome.group ? { group: outcome.group } : {}), ...(outcome.extraFor ? { extraFor: outcome.extraFor } : {}) }] : []), outcomes, model: next };
@@ -123,9 +131,8 @@ export function groupByDish<T extends { group?: string | undefined }>(list: read
 
 /** Adds each file to the gallery; resolves to the model with the ones that uploaded and how many did. */
 export async function addGallery(ctx: EditorContext, files: File[], model: ProfileModel): Promise<{ model: ProfileModel; added: number }> {
-  const added: GalleryImage[] = [];
-  for (const file of files) {
-    try { added.push(profileImageOf(await uploadSlotPhoto(ctx.businessId, ctx.pageId, file, "gallery"), "")); } catch { /* the count shows what landed */ }
-  }
+  // uploaded together, a few per request; the count shows what landed
+  const stored = await uploadSlotPhotos(ctx.businessId, ctx.pageId, files.map((file) => ({ file, slot: "gallery" as const })));
+  const added: GalleryImage[] = stored.flatMap((asset) => (asset instanceof Error ? [] : [profileImageOf(asset, "")]));
   return { model: { ...model, gallery: [...model.gallery, ...added] }, added: added.length };
 }

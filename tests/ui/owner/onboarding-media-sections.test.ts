@@ -1,8 +1,8 @@
 // Covers the media step's per-section upload: one progress row per menu section, and placing a section's photos by matching them only against that
-// section (target.categoryId), in batches of 20, placing automatic matches with one catalog save per batch and leaving suggestions for the owner's pick.
+// section (target.categoryId), in batches of 20, uploading a batch's automatic matches together and attaching them with one catalog save per call, leaving suggestions for the owner's pick.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const calls = vi.hoisted(() => ({ match: [] as Array<{ count: number; target: unknown; names: string[] }>, saves: [] as Array<Array<{ id: string; imageAssetId?: string | null }>>, uploads: 0, badFails: true }));
+const calls = vi.hoisted(() => ({ match: [] as Array<{ count: number; target: unknown; names: string[] }>, saves: [] as Array<Array<{ id: string; imageAssetId?: string | null }>>, uploads: 0, uploadRequests: 0, badFails: true }));
 vi.mock("@/apps/owner/screens/onboarding/api", () => ({
   readingImage: async (file: File, index: number) => ({ id: `img-${index}`, name: file.name, mimeType: "image/jpeg", dataBase64: "" }),
   matchPhotos: async (_b: string, _p: string, images: Array<{ id: string; name: string }>, target: unknown) => {
@@ -14,7 +14,15 @@ vi.mock("@/apps/owner/screens/onboarding/api", () => ({
       : { imageId: image.id, status: "unsure", match: "none", candidates: [] });
   },
 }));
-vi.mock("@/apps/owner/screens/onboarding/upload-photo", () => ({ uploadSlotPhoto: async (_b: string, _p: string, file: File) => { if (file.name.startsWith("squash")) throw new Error("compression failed"); return { id: `asset-${++calls.uploads}`, contentType: "image/webp" }; }, profileImageOf: () => ({}), hasImage: () => false }));
+vi.mock("@/apps/owner/screens/onboarding/upload-photo", () => {
+  const one = async (_b: string, _p: string, file: File) => { if (file.name.startsWith("squash")) throw new Error("compression failed"); return { id: `asset-${++calls.uploads}`, contentType: "image/webp" }; };
+  return {
+    uploadSlotPhoto: one,
+    // several photos per request: each one's asset or its own Error
+    uploadSlotPhotos: async (b: string, p: string, items: Array<{ file: File }>) => { calls.uploadRequests += items.length ? 1 : 0; return Promise.all(items.map((item) => one(b, p, item.file).catch((error: Error) => error))); },
+    profileImageOf: () => ({}), hasImage: () => false,
+  };
+});
 vi.mock("@/apps/owner/screens/live-editor/editors/catalog-api", () => ({
   loadCatalog: async () => ({ categories: [], products: [{ id: "p1", imageAssetId: null }, { id: "p2", imageAssetId: null }] }),
   saveCatalog: async (_ctx: unknown, _catalog: unknown, next: { products: Array<{ id: string; imageAssetId?: string | null }> }) => { calls.saves.push(next.products); },
@@ -29,7 +37,7 @@ const file = (name: string) => new File(["x"], name, { type: "image/jpeg" });
 const model = normalizeProfileModel({ businessName: "Cafe", language: "ar" }, "rtl");
 
 describe("media step per section", () => {
-  beforeEach(() => { calls.match.length = 0; calls.saves.length = 0; calls.uploads = 0; calls.badFails = true; });
+  beforeEach(() => { calls.match.length = 0; calls.saves.length = 0; calls.uploads = 0; calls.uploadRequests = 0; calls.badFails = true; });
 
   it("shows one row per menu section with its own count, then the items with no section, services and the gallery", () => {
     const rows = mediaProgress(model, {
@@ -48,6 +56,14 @@ describe("media step per section", () => {
     expect(result).toMatchObject({ placed: 1, failed: 24, pending: [] });
     expect(calls.saves).toHaveLength(1);
     expect(calls.saves[0]!.find((product) => product.id === "p1")?.imageAssetId).toBe("asset-1");
+  });
+
+  it("uploads a call's matched photos together and attaches them all with one catalog save, across batches of 20", async () => {
+    const files = Array.from({ length: 25 }, (_, index) => file(`auto-${index}.jpg`));
+    const result = await placeMatched(ctx, "catalog", files, model, { categoryId: "c1" });
+    expect(result.placed).toBe(25);
+    expect(calls.uploadRequests).toBe(2); // one upload call per batch of 20 (the transport sends up to 8 photos a request)
+    expect(calls.saves).toHaveLength(1);
   });
 
   it("places only automatic matches; a suggestion waits for the owner's pick with the suggested item first", async () => {
