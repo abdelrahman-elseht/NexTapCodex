@@ -19,15 +19,15 @@ export function styleOrder(suggested: readonly string[]): string[] {
   return [...first, ...GROUP_ORDER.flatMap((group) => siteTemplates.filter((template) => template.group === group).map((template) => template.id)).filter((id) => !first.includes(id))];
 }
 
-type CardProps = { id: string; t: OnboardingCopy; target: FrameTarget; nonce: number; ready?: boolean; draw?: ((options?: DrawOptions) => string | null) | null; picked: boolean; closest?: boolean; fixed?: boolean; onPick?: () => void; onPreview?: () => void };
+type CardProps = { id: string; t: OnboardingCopy; target: FrameTarget; nonce: number; ready?: boolean; draw?: ((options?: DrawOptions) => string | null) | null; waiting?: boolean; picked: boolean; closest?: boolean; fixed?: boolean; onPick?: () => void; onPreview?: () => void };
 
-export function StyleCard({ id, t, target, nonce, ready = true, draw = null, picked, closest = false, fixed = false, onPick, onPreview }: CardProps) {
+export function StyleCard({ id, t, target, nonce, ready = true, draw = null, waiting = false, picked, closest = false, fixed = false, onPick, onPreview }: CardProps) {
   const template = siteTemplate(id);
   return (
     <article data-template={id} data-picked={picked} className={`grid content-start gap-2 rounded-xl border-2 bg-card p-2 ${picked ? "border-foreground" : "border-border"}`}>
       <div className="overflow-hidden rounded-lg border">
         {ready
-          ? <ScaledSiteFrame src={pageSrc(target, { template: id, nonce })} draw={draw ? () => draw({ template: id }) : null} title={t.styles.cardLabel(template.nameEn)} loadingLabel={t.styles.loading} retryLabel={t.styles.failed} />
+          ? <ScaledSiteFrame src={pageSrc(target, { template: id, nonce })} draw={draw ? () => draw({ template: id }) : null} waiting={waiting} title={t.styles.cardLabel(template.nameEn)} loadingLabel={t.styles.loading} retryLabel={t.styles.failed} />
           : <p role="status" className="grid aspect-[390/720] place-content-center bg-muted p-2 text-center text-xs text-muted-foreground">{t.styles.loading}</p>}
       </div>
       {closest && <span className="justify-self-start rounded-full bg-muted px-2 py-0.5 text-xs">{t.styles.closest}</span>}
@@ -45,9 +45,9 @@ export function StyleCard({ id, t, target, nonce, ready = true, draw = null, pic
   );
 }
 
-type Props = { t: OnboardingCopy; target: FrameTarget; nonce: number; ready?: boolean; draw?: ((options?: DrawOptions) => string | null) | null; suggested: string[]; closest: string | null; picked: string | null; fixed: string | null; onPick: (id: string) => void; onPreview: (id: string) => void };
+type Props = { t: OnboardingCopy; target: FrameTarget; nonce: number; ready?: boolean; draw?: ((options?: DrawOptions) => string | null) | null; waiting?: boolean; suggested: string[]; closest: string | null; picked: string | null; fixed: string | null; onPick: (id: string) => void; onPreview: (id: string) => void };
 
-export function StyleChooser({ t, target, nonce, ready = true, draw = null, suggested, closest, picked, fixed, onPick, onPreview }: Props) {
+export function StyleChooser({ t, target, nonce, ready = true, draw = null, waiting = false, suggested, closest, picked, fixed, onPick, onPreview }: Props) {
   const ids = styleOrder(suggested);
   const first = ids.filter((id) => suggested.includes(id));
   const [all, setAll] = useState(first.length === 0);
@@ -55,12 +55,12 @@ export function StyleChooser({ t, target, nonce, ready = true, draw = null, sugg
     return (
       <section className="grid gap-2" aria-label={t.page.fixedStyle}>
         <h3 className="text-[15px] font-semibold">{t.page.fixedStyle}</h3>
-        <div className="w-1/2 min-w-36"><StyleCard id={fixed} t={t} target={target} nonce={nonce} ready={ready} draw={draw} picked fixed /></div>
+        <div className="w-1/2 min-w-36"><StyleCard id={fixed} t={t} target={target} nonce={nonce} ready={ready} draw={draw} waiting={waiting} picked fixed /></div>
       </section>
     );
   }
   const rest = ids.filter((id) => !first.includes(id));
-  const card = (id: string) => <StyleCard key={id} id={id} t={t} target={target} nonce={nonce} ready={ready} draw={draw} picked={picked === id} closest={id === closest} onPick={() => onPick(id)} onPreview={() => onPreview(id)} />;
+  const card = (id: string) => <StyleCard key={id} id={id} t={t} target={target} nonce={nonce} ready={ready} draw={draw} waiting={waiting} picked={picked === id} closest={id === closest} onPick={() => onPick(id)} onPreview={() => onPreview(id)} />;
   return (
     <section className="grid gap-3">
       <h3 className="text-[15px] font-semibold">{t.page.chooseStyle}</h3>

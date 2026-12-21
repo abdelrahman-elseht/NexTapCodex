@@ -17,7 +17,8 @@ export function pageSrc({ businessId, pageId }: FrameTarget, options: { template
   return ownerPath(businessId, pageId, `/preview?${query.toString()}`);
 }
 
-type FrameProps = { src: string; /** Draws the page in the browser; its HTML is shown instead of loading `src` (null: load `src`). Called again only when `src` changes. */ draw?: (() => string | null) | null; title: string; loadingLabel: string; onLoaded?: (doc: Document) => void; /** A tap on the drawn page's language switch. */ onLanguage?: (language: string) => void; className?: string };
+type FrameProps = { src: string; /** Draws the page in the browser; its HTML is shown instead of loading `src` (null: load `src`). Called again only when `src` changes. */ draw?: (() => string | null) | null;
+  /** The browser drawing is still loading: show the loading state and load nothing, so the frame never loads the Worker's page only to swap it for the drawn one (browser round 3: 12 Worker loads, 526 aborted script requests). */ waiting?: boolean; title: string; loadingLabel: string; onLoaded?: (doc: Document) => void; /** A tap on the drawn page's language switch. */ onLanguage?: (language: string) => void; className?: string };
 
 /** Catches a tap on a drawn page's language switch (its link is a LANGUAGE_HASH hash, never a navigation). */
 function catchLanguage(doc: Document, onLanguage: ((language: string) => void) | undefined) {
@@ -31,17 +32,17 @@ function catchLanguage(doc: Document, onLanguage: ((language: string) => void) |
 }
 
 /** The page at full size; the loading state shows until the document has loaded. */
-export function SiteFrame({ src, draw, title, loadingLabel, onLoaded, onLanguage, className = "" }: FrameProps) {
+export function SiteFrame({ src, draw, waiting = false, title, loadingLabel, onLoaded, onLanguage, className = "" }: FrameProps) {
   const [loaded, setLoaded] = useState(false);
   const drawRef = useRef(draw);
   drawRef.current = draw;
   // drawn again only for a new `src` (the draft's version, style or language), never per render
-  const html = useMemo(() => drawRef.current?.() ?? null, [src, Boolean(draw)]);
-  useEffect(() => setLoaded(false), [src, html]);
+  const html = useMemo(() => (waiting ? null : drawRef.current?.() ?? null), [src, Boolean(draw), waiting]);
+  useEffect(() => setLoaded(false), [src, html, waiting]);
   return (
     <div className={`relative overflow-hidden bg-background ${className}`} aria-busy={!loaded}>
-      <iframe {...(html ? { srcDoc: html } : { src })} title={title} data-testid="site-frame" data-drawn={html ? "browser" : "worker"} frameBorder="0" className="absolute inset-0 block size-full border-0 bg-background"
-        onLoad={(event) => { setLoaded(true); const doc = event.currentTarget.contentDocument; if (doc) { catchLanguage(doc, onLanguage); onLoaded?.(doc); } }} />
+      {!waiting && <iframe {...(html ? { srcDoc: html } : { src })} title={title} data-testid="site-frame" data-drawn={html ? "browser" : "worker"} frameBorder="0" className="absolute inset-0 block size-full border-0 bg-background"
+        onLoad={(event) => { setLoaded(true); const doc = event.currentTarget.contentDocument; if (doc) { catchLanguage(doc, onLanguage); onLoaded?.(doc); } }} />}
       {!loaded && <div className="pointer-events-none absolute inset-0 grid content-center bg-background p-4"><LoadingState label={loadingLabel} /></div>}
     </div>
   );
@@ -59,7 +60,7 @@ const FRAME_STALL_MS = 20_000;
  *  screen (a card further down stays an empty box until the owner scrolls near it; a full-page screenshot is what catches one mid-start).
  *  A load that has not finished after FRAME_STALL_MS offers a retry. `height` cuts the copy to the top of the page (the page step shows just
  *  the hero); the style cards show the first 720 px. */
-export function ScaledSiteFrame({ src, draw, title, loadingLabel, retryLabel = loadingLabel, height = PHONE_HEIGHT }: ScaledProps) {
+export function ScaledSiteFrame({ src, draw, waiting = false, title, loadingLabel, retryLabel = loadingLabel, height = PHONE_HEIGHT }: ScaledProps) {
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.44);
   const [near, setNear] = useState(typeof IntersectionObserver === "undefined");
@@ -69,7 +70,7 @@ export function ScaledSiteFrame({ src, draw, title, loadingLabel, retryLabel = l
   const drawRef = useRef(draw);
   drawRef.current = draw;
   // drawn only once the box is near the screen, and again only for a new `src`: a card far below costs no work on a weak phone
-  const html = useMemo(() => (near ? drawRef.current?.() ?? null : null), [near, src, Boolean(draw)]);
+  const html = useMemo(() => (near && !waiting ? drawRef.current?.() ?? null : null), [near, src, Boolean(draw), waiting]);
   useEffect(() => {
     const element = box.current;
     if (!element) return;
@@ -81,15 +82,15 @@ export function ScaledSiteFrame({ src, draw, title, loadingLabel, retryLabel = l
     return () => { resize?.disconnect(); watch?.disconnect(); };
   }, []);
   // A new address (the draft changed) loads again from the start.
-  useEffect(() => { setLoaded(false); setStalled(false); }, [src, html]);
+  useEffect(() => { setLoaded(false); setStalled(false); }, [src, html, waiting]);
   useEffect(() => {
-    if (!near || loaded || stalled) return;
+    if (!near || waiting || loaded || stalled) return;
     const timer = window.setTimeout(() => setStalled(true), FRAME_STALL_MS);
     return () => window.clearTimeout(timer);
-  }, [near, loaded, stalled, src, html, attempt]);
+  }, [near, waiting, loaded, stalled, src, html, attempt]);
   return (
     <div ref={box} dir="ltr" className="relative w-full overflow-hidden bg-muted" style={{ height: height * scale }} aria-busy={near && !loaded && !stalled}>
-      {near && !stalled && (
+      {near && !waiting && !stalled && (
         <iframe key={attempt} {...(html ? { srcDoc: html } : { src })} title={title} tabIndex={-1} data-testid="site-thumb" data-drawn={html ? "browser" : "worker"} frameBorder="0" onLoad={() => setLoaded(true)}
           className="pointer-events-none absolute start-0 top-0 block border-0 bg-background" style={{ width: PHONE_WIDTH, height, transform: `scale(${scale})`, transformOrigin: "top left" }} />
       )}

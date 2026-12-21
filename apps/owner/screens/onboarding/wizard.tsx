@@ -81,6 +81,8 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
   drawRef.current = browser.draw;
   const drawLatest = useCallback((options?: DrawOptions) => drawRef.current(options), []);
   const draw = browser.ready ? drawLatest : null;
+  // while the drawing loads the frames wait (no Worker load to be thrown away); after a failure or a slow load they load the Worker's preview
+  const waiting = browser.pending;
   const noSave = useCallback(() => Promise.resolve(), []);
   const keys = useMemo(() => previewKeys(model), [model]);
   const preview = usePreviewNonce(step === "page" || step in CHECKPOINTS, keys.page, browser.ready ? noSave : ob.flush);
@@ -151,14 +153,14 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
       <main className="flex flex-1 flex-col gap-3 overflow-y-auto px-4 pb-3 pt-3.5">
         {step === "welcome" && <WelcomeStep t={t} name={ob.personName} onName={ob.setPersonName} uploads={uploads} />}
         {step === "page" && <PageStep t={t} locale={locale} model={model} values={values} fields={ob.fields} aiFilled={ob.aiFilled} personName={ob.personName} foundByAi={ob.aiFilled.size > 0} hoursHint={ob.hoursHint}
-          templateId={ob.activeTemplate} target={target} nonce={preview.nonce} ready={preview.ready} cardNonce={cards.nonce} cardsReady={cards.ready} draw={draw} suggested={ob.suggested} closest={ob.suggestion?.templateChoice?.closest ?? null} picked={ob.picked} fixed={ob.chosenTemplate}
+          templateId={ob.activeTemplate} target={target} nonce={preview.nonce} ready={preview.ready} cardNonce={cards.nonce} cardsReady={cards.ready} draw={draw} waiting={waiting} suggested={ob.suggested} closest={ob.suggestion?.templateChoice?.closest ?? null} picked={ob.picked} fixed={ob.chosenTemplate}
           onEdit={ob.editField} onConfirm={ob.confirmField} onHours={ob.editHours} onModel={ob.update} onPick={ob.setPicked} onPreview={setPreviewId} />}
         {step === "quick" && <QuickStep t={t} values={values} fields={ob.fields} aiFilled={ob.aiFilled} extras={extras} wifi={ob.wifiEntitled ? readWifi(model) : null}
           onWifi={(form) => ob.update((current) => writeWifi(current, form))} onEdit={ob.editField} onConfirm={ob.confirmField}
           onExtras={(next) => { setExtras(next); ob.update((current) => writeExtras(current, next)); }} />}
         {step === "services" && <ServicesStep t={t} locale={locale} model={model} options={ob.suggestion?.serviceOptions ?? []} writing={services.writing} failed={services.failed}
           onTick={(option) => void services.tick(option)} onAdd={() => void services.addCustom()} onChange={services.change} onRemove={services.remove} />}
-        {checkpoint && <Checkpoint t={t} kind={checkpoint} target={target} nonce={preview.nonce} ready={preview.ready} draw={draw} hasItems={(ob.catalog?.products.length ?? 0) > 0} />}
+        {checkpoint && <Checkpoint t={t} kind={checkpoint} target={target} nonce={preview.nonce} ready={preview.ready} draw={draw} waiting={waiting} hasItems={(ob.catalog?.products.length ?? 0) > 0} />}
         {step === "menu" && <MenuStep t={t} ctx={ctx} aiAvailable={aiAvailable} waiting={intake.menuWaiting} language={language} onPending={setMenuPending} onSaved={() => { ob.setMenuReading(null); ob.refreshCatalog(); ob.next(); }}
           upload={ob.menuReading ? { reading: ob.menuReading, names: intake.menu.map((item) => item.name) } : null} />}
         {step === "media" && <MediaStep t={t} ctx={ctx} aiAvailable={aiAvailable} model={model} catalog={ob.catalog} onModel={(next) => ob.update(() => next)} onProductsChanged={ob.refreshCatalog} />}
@@ -175,7 +177,7 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
       <ConfirmSheet open={sheet === "template"} onClose={() => setSheet(null)} {...templateModel} error={ob.error} />
       <ConfirmSheet open={sheet === "publish"} onClose={() => setSheet(null)} {...publishModel} error={ob.draft.publishIssue?.message ?? ""} />
       {previewId && styles.includes(previewId) && (
-        <StylePreview t={t} locale={locale} target={target} nonce={preview.nonce} draw={draw} ids={styles} index={styles.indexOf(previewId)} picked={ob.picked}
+        <StylePreview t={t} locale={locale} target={target} nonce={preview.nonce} draw={draw} waiting={waiting} ids={styles} index={styles.indexOf(previewId)} picked={ob.picked}
           onIndex={(index) => setPreviewId(styles[index] ?? previewId)} onClose={() => setPreviewId(null)} onChoose={(id) => { ob.setPicked(id); setPreviewId(null); }} />
       )}
     </div>

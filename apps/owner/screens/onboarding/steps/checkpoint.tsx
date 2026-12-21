@@ -8,7 +8,7 @@ import { pageSrc, SiteFrame, type FrameTarget } from "../site-frame";
 import type { DrawOptions } from "../browser-preview";
 
 export type CheckpointKind = "home" | "catalog" | "final";
-type Props = { t: OnboardingCopy; kind: CheckpointKind; target: FrameTarget; nonce: number; ready: boolean; hasItems: boolean; /** Draws the page in the browser; null: the Worker's preview. */ draw?: ((options?: DrawOptions) => string | null) | null };
+type Props = { t: OnboardingCopy; kind: CheckpointKind; target: FrameTarget; nonce: number; ready: boolean; hasItems: boolean; /** Draws the page in the browser; null: the Worker's preview. */ draw?: ((options?: DrawOptions) => string | null) | null; /** The browser drawing is still loading (site-frame.tsx `waiting`). */ waiting?: boolean };
 
 const CARD = '[data-md-trigger][aria-controls="item-sheet"]';
 const CLOSE = "#sheet-close";
@@ -21,7 +21,7 @@ function openFirstItem(doc: Document, stop: { current: boolean }, tries = TRIES)
   if (tries > 0 && !stop.current) window.setTimeout(() => openFirstItem(doc, stop, tries - 1), 250);
 }
 
-export function Checkpoint({ t, kind, target, nonce, ready, hasItems, draw = null }: Props) {
+export function Checkpoint({ t, kind, target, nonce, ready, hasItems, draw = null, waiting = false }: Props) {
   const c = t.checkpoint;
   const [tab, setTab] = useState<"home" | "item">("home");
   const stop = useRef(false);
@@ -56,7 +56,7 @@ export function Checkpoint({ t, kind, target, nonce, ready, hasItems, draw = nul
       )}
       {itemTab && !hasItems && <p className="text-sm text-muted-foreground">{c.noItem}</p>}
       {ready ? (
-        <SiteFrame key={`${nonce}-${reload}-${lang ?? ""}`} src={pageSrc(target, { nonce, lang })} draw={draw ? () => draw({ lang }) : null} onLanguage={setLang} title={c.frame} loadingLabel={c.loading} className="h-[66svh] min-h-[420px] rounded-xl border"
+        <SiteFrame key={`${nonce}-${reload}-${lang ?? ""}`} src={pageSrc(target, { nonce, lang })} draw={draw ? () => draw({ lang }) : null} waiting={waiting} onLanguage={setLang} title={c.frame} loadingLabel={c.loading} className="h-[66svh] min-h-[420px] rounded-xl border"
           onLoaded={(loaded: Document) => { doc.current = loaded; if (itemTab && hasItems) { stop.current = false; openFirstItem(loaded, stop); } }} />
       ) : <p role="status" className="text-sm text-muted-foreground">{c.loading}</p>}
     </div>

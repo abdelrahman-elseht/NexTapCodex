@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { normalizeProfileModel } from "@/apps/owner/screens/live-editor/profile-normalize";
 import { LANGUAGE_HASH, needsNewContext } from "@/apps/owner/screens/onboarding/browser-preview";
-import { pageSrc, SiteFrame } from "@/apps/owner/screens/onboarding/site-frame";
+import { pageSrc, ScaledSiteFrame, SiteFrame } from "@/apps/owner/screens/onboarding/site-frame";
 import type { PreviewContext } from "@/workers/phase1-foundation/src/domain/preview-page";
 
 const target = { businessId: "b1", pageId: "p1" };
@@ -25,6 +25,14 @@ describe("setup preview drawn in the browser", () => {
       expect(html).toContain('data-drawn="worker"');
       expect(html).toContain("lang=ar");
     }
+  });
+
+  it("loads nothing while the drawing is still loading: no Worker page only to be swapped for the drawn one (browser round 3: 12 Worker loads, 526 aborted scripts)", () => {
+    const full = renderToStaticMarkup(<SiteFrame src={pageSrc(target, { nonce: 1 })} draw={null} waiting title="Preview" loadingLabel="Loading" />);
+    expect(full).not.toContain("<iframe");
+    expect(full).toContain("Loading");
+    const small = renderToStaticMarkup(<ScaledSiteFrame src={pageSrc(target, { nonce: 1 })} draw={null} waiting title="Preview" loadingLabel="Loading" />);
+    expect(small).not.toContain("<iframe");
   });
 
   it("reads the context again for a new photo, but never twice for the same one", () => {

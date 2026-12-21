@@ -41,10 +41,18 @@ export type DrawOptions = { template?: string | null; lang?: string | null };
 export type BrowserPreview = {
   /** True once the context and the drawing code are here: frames may draw from `draw`. False while loading, and for good after a failure (frames use the Worker). */
   ready: boolean;
+  /** A preview step is open and the first drawing is still loading: frames wait and load nothing (site-frame.tsx `waiting`). */
+  pending: boolean;
+  /** For good after a failure, or a first load slower than PREVIEW_WAIT_MS: the frames load the Worker's preview. */
   failed: boolean;
   /** The page's HTML for these options, or null when it cannot be drawn here (the frame then uses the Worker's preview). */
   draw: (options?: DrawOptions) => string | null;
 };
+
+/** How long the frames wait for the first drawing before they load the Worker's preview instead (a weak phone on a slow network). */
+export const PREVIEW_WAIT_MS = 15_000;
+/** A preview step opened again this soon after the last read reuses it (going back and forth between steps re-read it every time: 6 reads in browser round 3). */
+export const CONTEXT_FRESH_MS = 30_000;
 
 /** The in-browser preview while `active` (a preview step is on screen) for the draft `model`. */
 export function useBrowserPreview({ active, model, businessId, pageId }: { active: boolean; model: ProfileModel; businessId: string; pageId: string }): BrowserPreview {
@@ -57,15 +65,23 @@ export function useBrowserPreview({ active, model, businessId, pageId }: { activ
   const reading = useRef(false);
   // the photo ids the draft held when the context was last asked for
   const asked = useRef<Set<string>>(new Set());
-  // A preview step opening reads the context again; leaving it keeps the last one, unused.
-  useEffect(() => { if (active) setReads((value) => value + 1); }, [active]);
+  const readAt = useRef(0);
+  // A preview step opening reads the context again (the catalog may have changed), unless the last read is still fresh; leaving it keeps the last one, unused.
+  useEffect(() => { if (active && Date.now() - readAt.current > CONTEXT_FRESH_MS) setReads((value) => value + 1); }, [active]);
+  // The first drawing slower than PREVIEW_WAIT_MS: the frames load the Worker's preview from then on (a late drawing is not swapped in).
+  const drawable = Boolean(context && render);
+  useEffect(() => {
+    if (!active || drawable || failed) return;
+    const timer = window.setTimeout(() => setFailed(true), PREVIEW_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [active, drawable, failed]);
   useEffect(() => {
     if (!active || reads === 0 || failed) return;
     let live = true;
     reading.current = true;
     asked.current = mediaIdsOf(modelRef.current);
     Promise.all([ownerGet<PreviewContext>(businessId, pageId, "/preview/context?view=customer"), loadPreviewRenderer()])
-      .then(([loaded, module]) => { if (live) { setContext(loaded); setRender(() => module); } })
+      .then(([loaded, module]) => { if (live) { readAt.current = Date.now(); setContext(loaded); setRender(() => module); } })
       .catch(() => { if (live) setFailed(true); })
       .finally(() => { reading.current = false; });
     return () => { live = false; };
@@ -82,5 +98,5 @@ export function useBrowserPreview({ active, model, businessId, pageId }: { activ
       });
     } catch { return null; }
   }, [context, render, model]);
-  return { ready: Boolean(context && render) && !failed, failed, draw };
+  return { ready: drawable && !failed, pending: active && !drawable && !failed, failed, draw };
 }
