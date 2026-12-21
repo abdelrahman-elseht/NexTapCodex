@@ -44,3 +44,11 @@ SEED=b scripts/photo-eval/fresh.sh scripts/photo-eval/photos scripts/photo-eval/
 ```
 
 Two d1 calls a photo, about $0.01 a run. `FAKE=1` runs it with random answers and no model call, only to check that it runs. The bars are read on the same 59 photos in both runs, so a bar that only one run supports is not settled.
+
+### Three modes, merged menu (2026-12-21)
+
+`MODE=flat` (default) is the run above. `MODE=flatdesc` adds each item's visible traits after its name. `MODE=layered` is the owner's proposal: GLM groups the items by look and writes each group's traits, d1 picks the group (or "none of these", so wrong-section photos and decoys are still rejected), then the item inside it. The menu is merged by default (one item per dish, flavours under it; `MERGE=0` turns this off), and the flavour is asked last, only for a photo placed or suggested on a merged item, and scored apart. `TRAITS_STORE=<file>` keeps GLM's traits so both seeds and both trait modes use the same words. Flat and layered modes print the same bars; flat modes also print "look 1 alone", what the gate gives without the second look.
+
+```bash
+for MODE in flat flatdesc layered; do MODE=$MODE SEED=a TRAITS_STORE=scripts/photo-eval/out/traits.json scripts/photo-eval/fresh.sh scripts/photo-eval/photos scripts/photo-eval/keys/fair.json scripts/photo-eval/out/fresh-$MODE-a.json; done
+```

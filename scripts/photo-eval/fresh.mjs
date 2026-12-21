@@ -1,24 +1,32 @@
-// Fresh-design photo eval (design doc "NexTap photo matching: a fresh design", option C): two decision-model looks per photo and a gate in code.
-// It does not use the production matcher (no name-word groups, no GLM, no description, no elimination round). It changes nothing in the Worker.
-//   Look 1, one call: "is this from this section?", "which item?" over ALL the section's items (shuffled), "is it one of these items?".
-//   Look 2, one call: "which item?" over look 1's top 5 plus "none of these", in a different order.
-//   Gate (code): auto only when look 1 and look 2 pick the same item, the section and listed answers are yes, and look 2 clears the bar; else suggested
-//   (look 2's top 3) or none. Several bars are printed from the same answers, so one run shows the trade-off without new calls.
-// Usage: ./fresh.sh <photos-dir> <key.json> <out.json>   SEED=<text> sets the option order (run twice with two seeds). Never prints headers or keys.
-import { readFileSync, writeFileSync } from "node:fs";
-import { openRouterDecisionModel } from "SRC/bot/openrouter";
+// Fresh-design photo eval (design doc "NexTap photo matching: a fresh design"). It does not use the production matcher and changes nothing in the Worker.
+// MODE=flat (default, option C): look 1, one d1 call: "is this from this section?", "which item?" over ALL the section's items (shuffled), "is it one of
+//   these items?"; look 2, one d1 call: "which item?" over look 1's top 5 plus "none of these", in another order. Auto only when both looks pick the same item,
+//   the section and listed answers are yes, and look 2 clears the bar.
+// MODE=flatdesc: the same, with each item's visible traits after its name (written once per section by GLM, text only).
+// MODE=layered (the owner's proposal, 2026-12-21): GLM writes 2 to 4 look-alike groups per section, each with its visible traits, and each item's traits.
+//   Step 1, one d1 call: which group's traits does the photo show, or "none of these" (wrong section or decoy). Step 2, one d1 call: which item of that
+//   group (name and traits), or "none of these". Auto only when both steps clear the bar. A group of one item skips step 2.
+// Merged by default (MERGE=0 turns it off), in every mode: flavour families (flavour-families.ts) are merged into one item each first, and a photo placed or suggested on a merged item gets one
+//   more d1 call for its flavour. The flavour is scored apart and never changes the placement.
+// Several bars are printed from the same answers, so one run shows the trade-off without new calls.
+// Usage: ./fresh.sh <photos-dir> <key.json> <out.json>   SEED=<text> sets the option order. TRAITS_STORE=<file> keeps GLM's traits so runs share them.
+// FAKE=1 runs with random answers and no model call (only to check that it runs). Never prints headers or keys.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { openRouterDecisionModel, DEFAULT_TEXT_MODEL } from "SRC/bot/openrouter";
+import { chat } from "SRC/bot/openrouter-call";
+import { flavourFamilies } from "SRC/onboarding/flavour-families";
 
 const [photosDir, keyFile, outFile] = [process.env.PHOTOS, process.env.KEY, process.env.OUT];
 const seed = process.env.SEED ?? "a";
+const MODE = process.env.MODE || "flat";
+// The menu is merged by default, as in the product: one item per dish with its flavours under it (owner, 2026-12-21). MERGE=0 keeps every name separate.
+const MERGED = process.env.MERGE !== "0";
+if (!["flat", "flatdesc", "layered"].includes(MODE)) throw new Error(`MODE must be flat, flatdesc or layered, not ${MODE}`);
 const key = JSON.parse(readFileSync(keyFile, "utf8"));
 const costs = [];
 const errors = {};
 const meter = { record: (entry) => { costs.push(entry.costUsd ?? 0); if (entry.error) { const kind = String(entry.error).replace(/\d{4,}/g, "#").slice(0, 60); errors[kind] = (errors[kind] ?? 0) + 1; } } };
 const env = { OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY ?? "proxy-injected", AI_MODELS_ENABLED: "true" };
-// FAKE=1: no model call and no cost; seeded random answers, only to check the script runs end to end.
-// A model that answered 429 or failed is asked again up to 3 times, 2, 4 and 8 seconds apart (a busy provider, not an answer). Every try is on the meter.
-function withRetry(model) { return { classify: async (input) => { for (let attempt = 0; ; attempt += 1) { try { return await model.classify(input); } catch (error) { if (attempt >= 3) throw error; await new Promise((resolve) => setTimeout(resolve, 2000 * 2 ** attempt)); } } } }; }
-const d1 = process.env.FAKE ? { classify: async (input) => { meter.record({ costUsd: 0 }); return input.questions.map((q) => { const r = shuffled(q.options.map((o) => o.id), q.prompt + input.bytesSalt); const w = r.map((_, i) => 1 / (i + 1) ** 3); const sum = w.reduce((a, b) => a + b, 0); return { questionId: q.id, ranked: r.map((optionId, i) => ({ optionId, confidence: w[i] / sum })) }; }); } } : withRetry(openRouterDecisionModel(env, meter));
 
 // Seeded order, so a run can be repeated and two seeds give two different orders (decision models lean toward the first option).
 const hash = (text) => { let h = 2166136261; for (const ch of text) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
@@ -27,39 +35,119 @@ const shuffled = (list, salt) => { let s = hash(`${seed}|${salt}`); const rand =
 const top = (answers, id) => [...(answers.find((a) => a.questionId === id)?.ranked ?? [])].sort((a, b) => b.confidence - a.confidence);
 const prob = (ranked, optionId) => ranked.find((r) => r.optionId === optionId)?.confidence ?? 0;
 
-async function look(section, names, file, bytes) {
-  const image = { bytes, mimeType: "image/jpeg" }, bytesSalt = file;
-  const listText = names.join(", ");
-  const first = await d1.classify({ image, bytesSalt, purpose: "photo.fresh.look1", questions: [
+// A failed or 429 call is asked again up to 3 times, 2, 4 and 8 seconds apart (a busy provider, not an answer). Every try is on the meter.
+const withRetry = (call) => async (...args) => { for (let attempt = 0; ; attempt += 1) { try { return await call(...args); } catch (error) { if (attempt >= 3) throw error; await new Promise((resolve) => setTimeout(resolve, 2000 * 2 ** attempt)); } } };
+const fakeClassify = async (input) => { meter.record({ costUsd: 0 }); return input.questions.map((q) => { const r = shuffled(q.options.map((o) => o.id), q.prompt + input.bytesSalt); const w = r.map((_, i) => 1 / (i + 1) ** 3); const sum = w.reduce((a, b) => a + b, 0); return { questionId: q.id, ranked: r.map((optionId, i) => ({ optionId, confidence: w[i] / sum })) }; }); };
+const real = openRouterDecisionModel(env, meter);
+const classify = withRetry(process.env.FAKE ? fakeClassify : (input) => real.classify(input));
+
+// ---- the section's items, merged into flavour families unless MERGE=0. An entry is right when any of its members is accepted.
+function entriesOf(section, names) {
+  const slug = (name) => `${section}|${name}`;
+  if (!MERGED) return names.map((name) => ({ name, members: [name], flavours: null }));
+  const items = names.map((name) => ({ id: slug(name), title: { en: name }, priceMinor: 1000, sectionIds: ["s"], categoryIds: ["s"], options: [], visible: true, priceVisible: true }));
+  const taken = new Set(), out = [];
+  for (const family of flavourFamilies(items, "en")) {
+    const members = family.members.map((member) => names.find((name) => slug(name) === member.id));
+    members.forEach((name) => taken.add(name));
+    out.push({ name: family.base.en || members[0], members, flavours: family.members.map((member, index) => ({ flavour: member.flavour.en || members[index], name: members[index] })) });
+  }
+  for (const name of names) if (!taken.has(name)) out.push({ name, members: [name], flavours: null });
+  return out;
+}
+
+// ---- GLM writes each item's visible traits and the look-alike groups, once per section (kept in TRAITS_STORE, so every run and mode uses the same words).
+const storeFile = process.env.TRAITS_STORE;
+const store = storeFile && existsSync(storeFile) ? JSON.parse(readFileSync(storeFile, "utf8")) : {};
+const TRAITS_SYSTEM = "You know cafe and restaurant menus well. You describe what a photo of each menu item usually shows, so that a person could tell the items apart by looking. Answer in JSON only.";
+async function traitsOf(section, entries) {
+  const names = entries.map((entry) => entry.name);
+  const id = `${section}|${names.join("|")}`;
+  if (store[id]) return store[id];
+  if (process.env.FAKE) {
+    const groups = []; for (let i = 0; i < names.length; i += 5) groups.push({ traits: `fake traits ${i / 5}`, items: names.slice(i, i + 5) });
+    return (store[id] = { items: Object.fromEntries(names.map((name) => [name, `fake look of ${name}`])), groups });
+  }
+  const ask = `Menu section: "${section}". Items: ${JSON.stringify(names)}.
+1. For every item, write what a photo of it usually shows that a person can see: the cup or plate, colours, layers, topping, texture, size. At most 15 words. No prices, no taste.
+2. ${names.length <= 3 ? "Put every item in a group of its own." : "Put the items into 2 to 4 groups of items that look alike in a photo. Every item in exactly one group, at most 6 items in a group."} For every group write the visible traits that its items share and the other groups' items do not, in at most 15 words.
+Answer exactly: {"items": {"<item name>": "<traits>"}, "groups": [{"traits": "<traits>", "items": ["<item name>"]}]}. Use the item names exactly as given.`;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const answer = await withRetry(() => chat(env, DEFAULT_TEXT_MODEL, TRAITS_SYSTEM, [{ type: "text", text: ask }], meter, { maxTokens: 6000, reasoningEffort: "medium" }, "photo.fresh.traits", undefined, attempt > 0))();
+    const items = answer?.items, groups = answer?.groups;
+    const grouped = Array.isArray(groups) ? groups.flatMap((group) => Array.isArray(group?.items) ? group.items : []) : [];
+    const valid = items && names.every((name) => typeof items[name] === "string" && items[name].trim())
+      && Array.isArray(groups) && groups.length >= 1 && groups.every((group) => typeof group.traits === "string" && group.traits.trim() && group.items.length >= 1 && group.items.length <= 6)
+      && grouped.length === names.length && names.every((name) => grouped.includes(name));
+    if (valid) { store[id] = { items: Object.fromEntries(names.map((name) => [name, items[name].trim()])), groups: groups.map((group) => ({ traits: group.traits.trim(), items: group.items })) }; if (storeFile) writeFileSync(storeFile, JSON.stringify(store, null, 1)); return store[id]; }
+  }
+  throw new Error(`GLM gave no valid traits for ${section}`);
+}
+
+const NONE_LABEL = "None of these: the photo shows a different food or drink";
+const labelOf = (name, traits) => traits ? `${name}: ${traits.items[name]}` : name;
+
+async function lookFlat(section, entries, traits, file, image, bytesSalt) {
+  const names = entries.map((entry) => entry.name);
+  const first = await classify({ image, bytesSalt, purpose: "photo.fresh.look1", questions: [
     { id: "fit", prompt: `Is this photo of a food or drink of the kind a café sells in its "${section}" menu section?`, options: [
       { id: "yes", label: `The photo shows a food or drink of the kind sold in the "${section}" section` },
       { id: "no", label: "The photo shows something else: another kind of food or drink, a place, a menu page, a logo, or a person" }] },
-    { id: "item", prompt: `Which item from the café's "${section}" menu section is shown in this photo?`, options: shuffled(names, `${file}|1`).map((name) => ({ id: name, label: name })) },
-    { id: "listed", prompt: `Is the food or drink in this photo one of these menu items: ${listText}?`, options: [
+    { id: "item", prompt: `Which item from the café's "${section}" menu section is shown in this photo?`, options: shuffled(names, `${file}|1`).map((name) => ({ id: name, label: labelOf(name, traits) })) },
+    { id: "listed", prompt: `Is the food or drink in this photo one of these menu items: ${names.join(", ")}?`, options: [
       { id: "yes", label: "It is one of the listed menu items" },
       { id: "no", label: "It is a different food or drink that is not in the list, even if it looks similar to one" }] },
   ] });
   const ranked1 = top(first, "item");
   const shortlist = ranked1.slice(0, 5).map((r) => r.optionId);
-  // look 2: the shortlist in another order (reversed from a second shuffle), plus "none of these"
-  const order2 = shuffled(shortlist, `${file}|2`);
-  const second = shortlist.length ? await d1.classify({ image, bytesSalt, purpose: "photo.fresh.look2", questions: [
+  const second = shortlist.length ? await classify({ image, bytesSalt, purpose: "photo.fresh.look2", questions: [
     { id: "item", prompt: `Which of these "${section}" menu items is shown in this photo?`, options: [
-      ...order2.map((name) => ({ id: name, label: name })),
-      { id: "none", label: "None of these: the photo shows a different food or drink" }] },
+      ...shuffled(shortlist, `${file}|2`).map((name) => ({ id: name, label: labelOf(name, traits) })), { id: "none", label: NONE_LABEL }] },
   ] }) : [];
   return { fit: prob(top(first, "fit"), "yes"), listed: prob(top(first, "listed"), "yes"), look1: ranked1.slice(0, 7), look2: top(second, "item").slice(0, 6) };
 }
 
-// Gate in code. bar = look 2's top confidence; lead = its margin over the next option. A decoy is right when it ends as none.
-function decide(answer, bar, lead) {
-  const [a1] = answer.look1, [b1, b2] = answer.look2;
-  const candidates = answer.look2.filter((r) => r.optionId !== "none").slice(0, 3).map((r) => r.optionId);
-  if (answer.fit < 0.5 || answer.listed < 0.3 || !b1 || b1.optionId === "none" && b1.confidence >= 0.5) return { match: "none", candidates };
-  const agree = a1 && b1 && a1.optionId === b1.optionId && b1.optionId !== "none";
-  if (agree && answer.fit >= 0.8 && answer.listed >= 0.7 && b1.confidence >= bar && b1.confidence - (b2?.confidence ?? 0) >= lead) return { match: "auto", got: b1.optionId, candidates };
+async function lookLayered(section, entries, traits, file, image, bytesSalt) {
+  const groups = traits.groups.map((group, index) => ({ id: `group${index + 1}`, ...group }));
+  const first = await classify({ image, bytesSalt, purpose: "photo.fresh.group", questions: [
+    { id: "group", prompt: `This photo was uploaded to the café's "${section}" menu section. Which description fits what the photo shows?`, options: [
+      ...shuffled(groups, `${file}|g`).map((group) => ({ id: group.id, label: `${group.traits} (for example ${group.items.join(", ")})` })),
+      { id: "none", label: `None of these: the photo shows something that is not sold in "${section}", or a place, a menu page, a logo, or a person` }] },
+  ] });
+  const groupRanked = top(first, "group");
+  const picked = groups.find((group) => group.id === groupRanked[0]?.optionId);
+  if (!picked) return { groupRanked: groupRanked.slice(0, 5), groupItems: [], itemRanked: [] };
+  if (picked.items.length === 1) return { groupRanked: groupRanked.slice(0, 5), groupItems: picked.items, itemRanked: [{ optionId: picked.items[0], confidence: 1 }] };
+  const second = await classify({ image, bytesSalt, purpose: "photo.fresh.item", questions: [
+    { id: "item", prompt: `Which of these "${section}" menu items is shown in this photo?`, options: [
+      ...shuffled(picked.items, `${file}|i`).map((name) => ({ id: name, label: labelOf(name, traits) })), { id: "none", label: NONE_LABEL }] },
+  ] });
+  return { groupRanked: groupRanked.slice(0, 5), groupItems: picked.items, itemRanked: top(second, "item").slice(0, 7) };
+}
+
+// ---- the gate in code, per bar. Returns { match: auto | suggested | none, got, candidates }.
+function decide(row, bar, lead) {
+  if (row.mode === "layered") {
+    const [g1, g2] = row.groupRanked, [i1, i2] = row.itemRanked;
+    const candidates = row.itemRanked.filter((r) => r.optionId !== "none").slice(0, 3).map((r) => r.optionId);
+    if (!g1 || g1.optionId === "none" && g1.confidence >= 0.5 || i1?.optionId === "none" && i1.confidence >= 0.5 || !i1) return { match: "none", candidates };
+    const clears = (a, b) => a && a.optionId !== "none" && a.confidence >= bar && a.confidence - (b?.confidence ?? 0) >= lead;
+    if (clears(g1, g2) && clears(i1, i2)) return { match: "auto", got: i1.optionId, candidates };
+    return g1.confidence >= 0.5 && prob(row.itemRanked, candidates[0]) >= 0.5 ? { match: "suggested", got: candidates[0], candidates } : { match: "none", candidates };
+  }
+  const [a1] = row.look1, [b1, b2] = row.look2;
+  const candidates = row.look2.filter((r) => r.optionId !== "none").slice(0, 3).map((r) => r.optionId);
+  if (row.fit < 0.5 || row.listed < 0.3 || !b1 || b1.optionId === "none" && b1.confidence >= 0.5) return { match: "none", candidates };
+  const agree = a1 && a1.optionId === b1.optionId && b1.optionId !== "none";
+  if (agree && row.fit >= 0.8 && row.listed >= 0.7 && b1.confidence >= bar && b1.confidence - (b2?.confidence ?? 0) >= lead) return { match: "auto", got: b1.optionId, candidates };
   const best = candidates[0];
-  return best && prob(answer.look2, best) >= 0.5 ? { match: "suggested", got: best, candidates } : { match: "none", candidates };
+  return best && prob(row.look2, best) >= 0.5 ? { match: "suggested", got: best, candidates } : { match: "none", candidates };
+}
+// Look 1 alone (flat modes): what the gate gives without look 2, to show what look 2 adds.
+function decideLook1(row, bar, lead) {
+  const [a1, a2] = row.look1 ?? [];
+  if (!a1 || row.fit < 0.8 || row.listed < 0.7 || a1.confidence < bar || a1.confidence - (a2?.confidence ?? 0) < lead) return { match: "not auto" };
+  return { match: "auto", got: a1.optionId };
 }
 
 const BARS = [[0.7, 0.2], [0.8, 0.3], [0.85, 0.3], [0.9, 0.4], [0.95, 0.5]];
@@ -67,21 +155,39 @@ const rows = [];
 const started = Date.now();
 for (const [section, names] of Object.entries(key.sections)) {
   const files = Object.entries(key.photos).filter(([, entry]) => entry.section === section).map(([file]) => file).sort();
+  if (!files.length) continue;
+  const entries = entriesOf(section, names);
+  const traits = MODE === "flat" ? null : await traitsOf(section, entries);
   for (let start = 0; start < files.length; start += 5) {
     await Promise.all(files.slice(start, start + 5).map(async (file) => {
       const raw = readFileSync(`${photosDir}/${file}`);
-      const bytes = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+      const image = { bytes: raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), mimeType: "image/jpeg" };
       const expected = key.photos[file];
-      try { rows.push({ file, section, quality: expected.quality, item: expected.item, accept: expected.accept ?? [], ...(await look(section, names, file, bytes)) }); }
-      catch (error) { rows.push({ file, section, quality: expected.quality, item: expected.item, accept: expected.accept ?? [], error: String(error?.message ?? error).slice(0, 80) }); }
+      // an entry's name is right when any of its members is accepted
+      const accept = entries.filter((entry) => entry.members.some((member) => (expected.accept ?? []).includes(member))).map((entry) => entry.name);
+      const base = { file, section, mode: MODE, quality: expected.quality, item: expected.item, accept, acceptMembers: expected.accept ?? [] };
+      try {
+        const answer = MODE === "layered" ? await lookLayered(section, entries, traits, file, image, file) : await lookFlat(section, entries, traits, file, image, file);
+        const row = { ...base, ...answer };
+        // flavour, after the item: only for a merged item the photo is placed or suggested on at the default bar
+        const d = decide(row, 0.85, 0.3), family = d.got && entries.find((entry) => entry.name === d.got && entry.flavours);
+        if (family) {
+          const answers = await classify({ image, bytesSalt: file, purpose: "photo.fresh.flavour", questions: [{ id: "flavour", prompt: `Which flavour of ${family.name} is shown in this photo?`,
+            options: shuffled(family.flavours, `${file}|f`).map((entry) => ({ id: entry.name, label: entry.flavour })) }] });
+          const ranked = top(answers, "flavour");
+          row.flavour = { item: family.name, got: ranked[0]?.optionId ?? null, confidence: ranked[0]?.confidence ?? 0, right: (expected.accept ?? []).includes(ranked[0]?.optionId) };
+        }
+        rows.push(row);
+      } catch (error) { rows.push({ ...base, error: String(error?.message ?? error).slice(0, 80) }); }
     }));
   }
-  console.log(`${section}: ${files.length} photos`);
+  console.log(`${section}: ${files.length} photos${MERGED ? `, ${entries.length} items after merging` : ""}`);
 }
 const seconds = (Date.now() - started) / 1000;
-writeFileSync(outFile, JSON.stringify({ seed, bars: BARS, rows }, null, 1));
+writeFileSync(outFile, JSON.stringify({ seed, mode: MODE, merge: Boolean(MERGED), bars: BARS, traits: MODE === "flat" ? null : store, rows }, null, 1));
 
 // ---- report: per bar, exact / loose / decoy counts. WRONG auto must be 0.
+console.log(`\nmode ${MODE}${MERGED ? " + merge" : ""}, seed ${seed}`);
 for (const [bar, lead] of BARS) {
   const t = {};
   for (const row of rows) {
@@ -99,10 +205,20 @@ for (const [bar, lead] of BARS) {
   for (const [quality, q] of Object.entries(t)) console.log(quality === "decoy"
     ? `decoy  n=${q.n} | rejected ${q.rejected} | suggested ${q.sugInCands} | WRONG auto ${q.autoWrong}${q.error ? ` | errors ${q.error}` : ""}`
     : `${quality.padEnd(6)} n=${q.n} | auto ok ${q.autoOk} | WRONG auto ${q.autoWrong} | suggested right first ${q.sugRight} | right in candidates ${q.sugInCands + q.noneInCands} | right item missing ${q.miss}${q.error ? ` | errors ${q.error}` : ""}`);
+  if (MODE !== "layered") {
+    const exact = rows.filter((row) => !row.error && row.quality !== "decoy").map((row) => ({ row, d: decideLook1(row, bar, lead) }));
+    const decoys = rows.filter((row) => !row.error && row.quality === "decoy" && decideLook1(row, bar, lead).match === "auto").length;
+    console.log(`look 1 alone: auto ok ${exact.filter(({ row, d }) => d.match === "auto" && row.accept.includes(d.got)).length} | WRONG auto ${exact.filter(({ row, d }) => d.match === "auto" && !row.accept.includes(d.got)).length + decoys} (exact and loose, decoys included)`);
+  }
 }
-const asked = rows.filter((row) => !row.error);
-const firstLookRight = asked.filter((row) => row.quality !== "decoy" && row.accept.includes(row.look1[0]?.optionId)).length;
-const inTop5 = asked.filter((row) => row.quality !== "decoy" && row.look1.slice(0, 5).some((r) => row.accept.includes(r.optionId))).length;
-console.log(`\nlook 1 top answer right: ${firstLookRight} of ${asked.filter((row) => row.quality !== "decoy").length} non-decoy photos; right item in look 1's top 5: ${inTop5}`);
-console.log(`calls ${costs.length} (${(costs.length / rows.length).toFixed(2)} per photo), time/photo ${(seconds / rows.length).toFixed(2)}s (5 at a time), cost/photo $${(costs.reduce((a, b) => a + b, 0) / rows.length).toFixed(5)}, total $${costs.reduce((a, b) => a + b, 0).toFixed(4)}`);
+const asked = rows.filter((row) => !row.error && row.quality !== "decoy");
+if (MODE === "layered") {
+  const groupRight = asked.filter((row) => row.accept.some((name) => row.groupItems.includes(name))).length;
+  console.log(`\nstep 1 picked the group holding the right item: ${groupRight} of ${asked.length} non-decoy photos`);
+} else {
+  console.log(`\nlook 1 top answer right: ${asked.filter((row) => row.accept.includes(row.look1[0]?.optionId)).length} of ${asked.length} non-decoy photos; right item in look 1's top 5: ${asked.filter((row) => row.look1.slice(0, 5).some((r) => row.accept.includes(r.optionId))).length}`);
+}
+const flavoured = rows.filter((row) => row.flavour && row.accept.includes(row.flavour.item));
+if (MERGED) console.log(`flavour asked on ${rows.filter((row) => row.flavour).length} photos; on the right item: right ${flavoured.filter((row) => row.flavour.right).length}, wrong ${flavoured.filter((row) => !row.flavour.right).length}`);
+console.log(`calls ${costs.length} (${(costs.length / rows.length).toFixed(2)} per photo, GLM traits included), time/photo ${(seconds / rows.length).toFixed(2)}s (5 at a time), cost/photo $${(costs.reduce((a, b) => a + b, 0) / rows.length).toFixed(5)}, total $${costs.reduce((a, b) => a + b, 0).toFixed(4)}`);
 console.log(`model call errors: ${Object.keys(errors).length ? JSON.stringify(errors) : "none"}`);
