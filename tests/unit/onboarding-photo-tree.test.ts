@@ -91,6 +91,14 @@ describe("inside a group, \"none\" and \"can't tell which\" (held-out run 2026-1
     expect(outcome.kind === "suggest" && outcome.rivals).toEqual(["nutella-w", "kinder-w"]);
   });
 
+  it("asks the best other group even when \"none\" ranks between, and down to 0.12 (IMG_0032: none between the latte family and Cappuccino's group; IMG_0047 at 0.13)", async () => {
+    const asked: string[][] = [];
+    const question = levelQuestion(tree, "menu item");
+    const answer = { questionId: question.id, ranked: [{ optionId: "group:r1", confidence: 0.5 }, { optionId: "none", confidence: 0.3 }, { optionId: "group:m3", confidence: 0.13 }] };
+    await resolveTree(tree, question, answer, { photo: async (questions) => { asked.push(questions.map((entry) => entry.id)); return questions.map((entry) => ({ questionId: entry.id, ranked: [] })); } }, "menu item");
+    expect(asked[0]).toEqual(["pick:r1", "rival:m3"]);
+  });
+
   it("\"none\" leading inside a group walks on into the best sub-group to offer its items (HO_0032: none 0.73, fruit waffles 0.25)", async () => {
     const outcome = await walk([["group:m3", 0.64], ["none", 0.36]], { "pick:m3": [["none", 0.73], ["group:m2", 0.25]], "pick:m2": [["item:strawberry-w", 0.6], ["item:blueberry-w", 0.3]] });
     expect(outcome).toMatchObject({ kind: "suggest" });

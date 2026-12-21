@@ -30,7 +30,8 @@ export type TreeOutcome =
 /** Inside a picked group the siblings differ only in flavour, topping or filling, where live d1 was confidently wrong (a Spanish latte photo as "Cappuccino" at 0.89),
  * so those levels are gated tighter than the default 0.85 / 0.2: a stricter gate only turns an `auto` into a `suggested`. */
 /** A runner-up group is asked about only when it is at least this likely. */
-const RIVAL_MIN = 0.2;
+/** eval59 runs 18 and 19: Cappuccino's group at 0.17 (IMG_0009) and Cheese Cake's at 0.13 (IMG_0047) under 0.2 were never asked; the question rides in the same call. */
+const RIVAL_MIN = 0.12;
 /** Items taken from the runner-up group's answer (eval59 run 3: Cappuccino was the runner-up group's second item at 0.11 behind Flat White, and never offered). */
 const RIVAL_ITEMS = 3;
 /** An item d1 gave at least this much at the last level it was asked is a contender for the elimination round. */
@@ -164,7 +165,9 @@ export async function resolveTree(root: readonly PhotoNode[], question: ClosedQu
     // the item's own level decided for it (its gate, tighter inside a group), though a level above was not
     if (node.kind === "item") return stop(ranked, { id: node.id, confidence: path }, verdict.decided && verdict.optionId === top.optionId ? { id: node.id, confidence: top.confidence } : undefined);
     // The first level that is not sure: a close second group is asked about in the same call, so its likeliest item can be offered too.
-    const second = !rivalAsked && live[1]?.confidence !== undefined && live[1].confidence >= RIVAL_MIN ? byOption.get(live[1].optionId) : undefined;
+    // the best other group, whatever sits between (eval59 IMG_0032: "none" ranked between the latte family and m1 at 0.28, so m1 was never asked)
+    const closest = !rivalAsked ? live.slice(1).find((entry) => byOption.get(entry.optionId)?.kind === "group" && entry.confidence >= RIVAL_MIN) : undefined;
+    const second = closest ? byOption.get(closest.optionId) : undefined;
     rivalAsked = true;
     if (!(await descend(node, second?.kind === "group" ? second : undefined))) return stop([]);
   }
