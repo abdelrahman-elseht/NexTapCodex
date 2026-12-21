@@ -46,8 +46,19 @@ const share = (floor, overChance) => ({ ranked, n }) => {
 const rules = [["current 0.85/0.2, groups 0.9/0.3", current]];
 for (const floor of [0.4, 0.5, 0.6, 0.7, 0.8]) for (const times of [2, 3, 4, 6, 10]) rules.push([`floor ${floor}, top >= ${times}x runner-up`, (level) => ratio(floor, times)(level)]);
 for (const floor of [0.4, 0.5, 0.6, 0.7]) for (const over of [2, 3, 4]) rules.push([`floor ${floor}, share >= ${over}x chance, 2x runner-up`, (level) => share(floor, over)(level)]);
+// The product's rule and the owner's 2026-12-21 proposals, each with today's fixed gates as well (the product keeps them).
+const either = (...tests) => (level, sibling) => current(level, sibling) || tests.some((test) => test(level));
+const top = ({ ranked }) => ranked[0]?.p ?? 0;
+const runnerUp = ({ ranked }) => Math.max(ranked[1]?.p ?? 0, 0.01);
+const named = [
+  ["(a) product: fixed, or 0.7 AND 3x", either((level) => top(level) >= 0.7 && top(level) >= 3 * runnerUp(level))],
+  ["(b) owner: fixed, or 0.7, or 4x", either((level) => top(level) >= 0.7, (level) => top(level) >= 4 * runnerUp(level))],
+  ["(c) fixed, or 0.7 AND 2x, or 0.4 AND 4x", either((level) => top(level) >= 0.7 && top(level) >= 2 * runnerUp(level), (level) => top(level) >= 0.4 && top(level) >= 4 * runnerUp(level))],
+];
 // the same relative rules, keeping today's harder gate inside groups
 for (const [name, rule] of rules.slice(1)) rules.push([`${name}; groups as today`, (level, sibling) => sibling ? current(level, true) : rule(level, false)]);
+
+rules.splice(1, 0, ...named);
 
 /** One run under one rule: the photos the walk alone would place, and how many of them are wrong (decoys placed count as wrong). */
 function score(run, rule) {
@@ -91,6 +102,12 @@ console.log("\nToday's rule:\n" + show(results[0]));
 console.log("\nRules with 0 wrong on the fitted runs, most placed first:");
 for (const entry of safe.slice(0, 12)) console.log(show(entry));
 for (const entry of safe.slice(0, 3)) if (entry.heldWrong) console.log(`  ${entry.name}: wrong on held-out runs: ${entry.all.slice(fit.length).flatMap((run) => run.wrongFiles).join(", ")}`);
+console.log("\nThe product's rule and the owner's proposals (0 wrong in every run, held-out included, is the bar):");
+for (const entry of results.filter((result) => result.name.startsWith("("))) {
+  console.log(show(entry));
+  const wrong = [...new Set(entry.all.flatMap((run) => run.wrongFiles))];
+  if (wrong.length) console.log(`  WRONG: ${wrong.join(", ")}`);
+}
 const unsafe = results.filter((entry) => entry.fitWrong > 0).sort((a, b) => b.fitRight - a.fitRight).slice(0, 3);
 console.log("\nMost placed among rules with wrong answers (for reference):");
 for (const entry of unsafe) console.log(`${show(entry)}  wrong: ${entry.all.flatMap((run) => run.wrongFiles).slice(0, 6).join(", ")}`);
