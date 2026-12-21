@@ -2,7 +2,7 @@
 // MODE=flat (default, option C): look 1, one d1 call: "is this from this section?", "which item?" over ALL the section's items (shuffled), "is it one of
 //   these items?"; look 2, one d1 call: "which item?" over look 1's top 5 plus "none of these", in another order. Auto only when both looks pick the same item,
 //   the section and listed answers are yes, and look 2 clears the bar.
-// MODE=flatdesc: the same, with each item's visible traits after its name (written once per section by GLM, text only).
+// MODE=flatdesc: the same, with each item's visible traits after its name (written once per section by GLM, text only). DESC=1 does nothing with MODE=flat.
 // MODE=layered (the owner's proposal, 2026-12-21): GLM writes 2 to 4 look-alike groups per section, each with its visible traits, and each item's traits.
 //   Step 1, one d1 call: which group's traits does the photo show, or "none of these" (wrong section or decoy). Step 2, one d1 call: which item of that
 //   group (name and traits), or "none of these". Auto only when both steps clear the bar. A group of one item still gets step 2 (that item or none), since a 2026-12-21 run placed a Mocha on a one-item group's French Coffee.
@@ -114,13 +114,14 @@ async function lookFlat(section, entries, traits, file, image, bytesSalt) {
     { id: "fit", prompt: `Is this photo of a food or drink of the kind a café sells in its "${section}" menu section?`, options: [
       { id: "yes", label: `The photo shows a food or drink of the kind sold in the "${section}" section` },
       { id: "no", label: "The photo shows something else: another kind of food or drink, a place, a menu page, a logo, or a person" }] },
-    { id: "item", prompt: `Which item from the café's "${section}" menu section is shown in this photo?`, options: shuffled(names, `${file}|1`).map((name) => ({ id: name, label: labelOf(name, traits, names) })) },
+    // d1 refuses a choice with one option (HTTP 422), so a one-item section also gets "none of these" here
+    { id: "item", prompt: `Which item from the café's "${section}" menu section is shown in this photo?`, options: [...shuffled(names, `${file}|1`).map((name) => ({ id: name, label: labelOf(name, traits, names) })), ...(names.length < 2 ? [{ id: "none", label: NONE_LABEL }] : [])] },
     { id: "listed", prompt: `Is the food or drink in this photo one of these menu items: ${names.join(", ")}?`, options: [
       { id: "yes", label: "It is one of the listed menu items" },
       { id: "no", label: "It is a different food or drink that is not in the list, even if it looks similar to one" }] },
   ] });
   const ranked1 = top(first, "item");
-  const shortlist = ranked1.slice(0, 5).map((r) => r.optionId);
+  const shortlist = ranked1.filter((r) => r.optionId !== "none").slice(0, 5).map((r) => r.optionId);
   const second = shortlist.length ? await classify({ image, bytesSalt, purpose: "photo.fresh.look2", questions: [
     { id: "item", prompt: `Which of these "${section}" menu items is shown in this photo?`, options: [
       ...shuffled(shortlist, `${file}|2`).map((name) => ({ id: name, label: labelOf(name, traits, shortlist) })), { id: "none", label: NONE_LABEL }] },
@@ -210,7 +211,7 @@ function decide(row, bar, lead) {
 // Look 1 alone (flat modes): what the gate gives without look 2, to show what look 2 adds.
 function decideLook1(row, bar, lead) {
   const [a1, a2] = row.look1 ?? [];
-  if (!a1 || row.fit < 0.8 || row.listed < 0.7 || a1.confidence < bar || a1.confidence - (a2?.confidence ?? 0) < lead) return { match: "not auto" };
+  if (!a1 || a1.optionId === "none" || row.fit < 0.8 || row.listed < 0.7 || a1.confidence < bar || a1.confidence - (a2?.confidence ?? 0) < lead) return { match: "not auto" };
   return { match: "auto", got: a1.optionId };
 }
 
