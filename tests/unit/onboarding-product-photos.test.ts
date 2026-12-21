@@ -79,13 +79,13 @@ describe("product photos against the saved catalog", () => {
   });
 
   it("an item its own level decided under an unsure level above becomes auto when GLM names it at 0.8 or more; without that decided level 0.85 is not enough (eval59 run 3)", async () => {
-    const leafScript = (leafConfidence: number) => (input: DecisionInput) => ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["group:r1", 0.7], ["none", 0.3])] : [answer("pick:r1", ["item:b1", leafConfidence], ["item:b2", 0.02])];
+    const leafScript = (leafConfidence: number, runnerUp = 0.02) => (input: DecisionInput) => ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["group:r1", 0.7], ["none", 0.3])] : [answer("pick:r1", ["item:b1", leafConfidence], ["item:b2", runnerUp])];
     opinion = (_photo, options) => ({ id: options[0]!, confidence: 0.85 });
     const decided = await run(leafScript(0.97));
     expect(decided.result.photos[0]).toMatchObject({ match: "auto", itemId: "b1" });
     expect(opinions[0]!.options[0]).toBe("b1");
     opinions = [];
-    const unsure = await run(leafScript(0.88));
+    const unsure = await run(leafScript(0.88, 0.35));
     expect(unsure.result.photos[0]).toMatchObject({ match: "suggested", itemId: "b1" });
     opinion = (_photo, options) => ({ id: options[1]!, confidence: 0.95 });
     const disagrees = await run(leafScript(0.97));
@@ -121,9 +121,14 @@ describe("product photos against the saved catalog", () => {
     expect(result.photos[0]).toMatchObject({ match: "auto", itemId: "b4" });
   });
 
-  it("a level gated tighter inside a group: 0.88 on a sibling is a suggestion, never auto", async () => {
-    const { result } = await run((input) => ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["group:r1", 0.95])] : [answer("pick:r1", ["item:b1", 0.88], ["none", 0.05])]);
-    expect(result.photos[0]).toMatchObject({ match: "suggested", itemId: "b1" });
+  it("a level gated tighter inside a group: 0.88 on a sibling is a suggestion, unless it leads clearly (0.7 or more and three times the runner-up: owner idea, rescore of eval59 runs 3 to 11)", async () => {
+    const sibling = async (...ranked: Array<[string, number]>) => (await run((input) => ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["group:r1", 0.95])] : [answer("pick:r1", ...ranked)])).result.photos[0];
+    expect(await sibling(["item:b1", 0.88], ["item:b2", 0.35])).toMatchObject({ match: "suggested", itemId: "b1" });
+    expect(await sibling(["item:b1", 0.88], ["none", 0.05])).toMatchObject({ match: "auto", itemId: "b1" });
+    // a clear lead under the floor still decides nothing, and twice the runner-up is not enough (0.6 with twice put a Macchiato on Spanish Latte)
+    expect(await sibling(["item:b1", 0.65], ["item:b2", 0.05])).toMatchObject({ match: "suggested", itemId: "b1" });
+    expect(await sibling(["item:b1", 0.72], ["item:b2", 0.3])).toMatchObject({ match: "suggested", itemId: "b1" });
+    expect(await sibling(["item:b1", 0.72], ["item:b2", 0.24])).toMatchObject({ match: "auto", itemId: "b1" });
   });
 
   it("when the top level does not decide between two or three groups, describes the photo (once) and goes on with the group its words name; a pick that rests on the description is only suggested (the second opinion may confirm it)", async () => {
@@ -228,7 +233,7 @@ describe("product photos against the saved catalog", () => {
     // a kind d1 is unsure of even at the looser gate never matches
     expect(await photoOf(lowKind("drink", 0.45, ["item:b6", 0.93]))).toMatchObject({ status: "unsure", match: "none" });
     // the item keeps the default gate: not sure of the item is a suggestion for the owner to accept, never automatic
-    expect(await photoOf(lowKind("item", 0.6, ["item:b6", 0.7], ["none", 0.2]))).toMatchObject({ status: "ok", kind: "item", match: "suggested", itemId: "b6" });
+    expect(await photoOf(lowKind("item", 0.6, ["item:b6", 0.7], ["none", 0.25]))).toMatchObject({ status: "ok", kind: "item", match: "suggested", itemId: "b6" });
     // a kind that is not a product never reaches the item step
     expect(await photoOf(lowKind("place", 0.6, ["item:b6", 0.99]))).toMatchObject({ kind: "place", match: "none" });
   });
@@ -286,6 +291,15 @@ describe("one photo per item, extra photos and the runner-up group", () => {
     expect(result.photos[1]).toMatchObject({ match: "suggested", reason: "extra_photo" });
   });
 
+  it("a drink's more photo in the same batch needs a same-dish answer of 0.9: 0.85 leaves it a suggestion, while a dish's stays at 0.8", async () => {
+    const both = (kind: string) => run(() => [...shows(kind), answer("pick", ["item:b6", 0.95])], category, [photo("p1"), photo("p2")]);
+    sameAnswer = () => ({ same: true, confidence: 0.85 });
+    expect((await both("drink")).result.photos.map((entry) => entry.match)).toEqual(["auto", "suggested"]);
+    expect((await both("item")).result.photos.map((entry) => entry.match)).toEqual(["auto", "auto"]);
+    sameAnswer = () => ({ same: true, confidence: 0.9 });
+    expect((await both("drink")).result.photos.map((entry) => entry.match)).toEqual(["auto", "auto"]);
+  });
+
   it("an item the owner app placed in an earlier batch of the same call: a decided photo for it is a suggestion to check against that photo (confirm), never a new own photo and never auto unchecked", async () => {
     const loaded = { ...category, earlier: ["b6"] } as LoadedTarget;
     const { result } = await run(() => [...shows("item"), answer("pick", ["item:b6", 0.95])], loaded, [photo("p1"), photo("p2")]);
@@ -303,6 +317,9 @@ describe("one photo per item, extra photos and the runner-up group", () => {
     const ask = async (_main: { bytes: ArrayBuffer }, extra: { bytes: ArrayBuffer }) => { const id = Buffer.from(extra.bytes).toString(); if (id === "f") throw new Error("down"); return answers[id] ?? null; };
     expect(await samePairs(["a", "b", "c", "d", "e", "f"].map(pair), ask)).toEqual([true, false, false, false, false, false]);
     expect(await samePairs([pair("a")], undefined)).toEqual([false]);
+    // a drink needs 0.9: different coffees were called the same at 0.75 to 0.8 (pairs eval 2026-12-21)
+    answers.g = { same: true, confidence: 0.9 };
+    expect(await samePairs([{ ...pair("a"), drink: true }, { ...pair("g"), drink: true }], ask)).toEqual([false, true]);
   });
 
   it("an item that already holds a photo in the draft never gets a new own photo: a decided photo is added as its more photo", async () => {

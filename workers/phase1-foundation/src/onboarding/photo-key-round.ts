@@ -8,7 +8,7 @@ import { keyQuestions, survivors, type LookalikeSet } from "./photo-keys";
 import type { TreeOutcome } from "./photo-tree";
 
 /** A photo of the batch as the rounds after the walk see it. `asked`: the items of its elimination question. */
-export interface RoundEntry { claim: Claim; outcome: TreeOutcome; treeKey: string; image: OnboardingImage; asked?: string[];
+export interface RoundEntry { claim: Claim; outcome: TreeOutcome; treeKey: string; image: OnboardingImage; asked?: string[]; /** The photo shows a drink (the kind question). */ drink?: boolean;
   /** The one item of its look-alike set that every answer d1 decided fits; placed only when GLM names it too. */ keyPick?: string;
   /** The look-alike set's items left by those answers when more than one is: the second opinion's first choices. */ narrowed?: string[] }
 
@@ -66,6 +66,10 @@ export const narrowedPick = (entry: RoundEntry): string | undefined => entry.nar
  *  A suggested more photo whose own level was decided for that item (`leaf`, eval59 run 3: French Toast 0.99, Turkish coffee 0.92 and 0.98, Blueberry Waffle 0.97 left as suggestions) is
  *  checked the same way and becomes automatic on a sure "same". */
 export const SAME_DISH_CONFIDENCE = 0.8;
+/** For drinks: same-dish pairs of different coffees passed at 0.75 to 0.8 (pairs eval 2026-12-21: Latte and Cappuccino at 0.8, Latte, Cappuccino and Flat White,
+ *  Espresso and Americano at 0.75; no food pair of different items reached 0.75), so a drink's more photo needs 0.9, which no different pair reached. */
+export const SAME_DRINK_CONFIDENCE = 0.9;
+const sameBar = (drink: boolean | undefined) => drink ? SAME_DRINK_CONFIDENCE : SAME_DISH_CONFIDENCE;
 /** d1 named the item first with 0.8 or more at some level: its decided last level, the look-alike pick, or the last level's likeliest item. */
 const EXTRA_TOP_MIN = 0.8;
 const leafFor = (entry: RoundEntry | undefined, itemId: string | undefined) => Boolean(itemId) && (entry?.keyPick === itemId
@@ -86,7 +90,7 @@ export async function checkMorePhotos(pending: RoundEntry[], assigned: Claim[], 
     await Promise.all(checks.slice(start, start + 3).map(async ({ position, main, promote }) => {
       const answer = same ? await same(pending[main]!.image, pending[position]!.image).catch(() => null) : null;
       const claim = next[position]!;
-      if (answer?.same === true && answer.confidence >= SAME_DISH_CONFIDENCE) { if (promote) next[position] = { ...claim, match: "auto" }; return; }
+      if (answer?.same === true && answer.confidence >= sameBar(pending[position]!.drink || pending[main]!.drink)) { if (promote) next[position] = { ...claim, match: "auto" }; return; }
       if (!promote) next[position] = { ...claim, match: "suggested" };
     }));
   }
@@ -95,15 +99,15 @@ export async function checkMorePhotos(pending: RoundEntry[], assigned: Claim[], 
 
 
 /** The photo pair route (POST photos/same): each extra photo against its item's own photo, which the owner app placed in an earlier batch of the same call.
- *  True only for a sure "same", the bar a more photo of one batch meets; three at a time. */
+ *  True only for a sure "same", the bar a more photo of one batch meets (higher for a drink); three at a time. */
 export const SAME_PAIRS_MAX = 8;
-export async function samePairs(pairs: ReadonlyArray<{ main: OnboardingImage; extra: OnboardingImage }>, same: ((first: OnboardingImage, second: OnboardingImage) => Promise<{ same: boolean | null; confidence: number } | null>) | undefined): Promise<boolean[]> {
+export async function samePairs(pairs: ReadonlyArray<{ main: OnboardingImage; extra: OnboardingImage; drink?: boolean | undefined }>, same: ((first: OnboardingImage, second: OnboardingImage) => Promise<{ same: boolean | null; confidence: number } | null>) | undefined): Promise<boolean[]> {
   const result: boolean[] = pairs.map(() => false);
   if (!same) return result;
   for (let start = 0; start < pairs.length; start += 3) {
     await Promise.all(pairs.slice(start, start + 3).map(async (pair, offset) => {
       const answer = await same(pair.main, pair.extra).catch(() => null);
-      result[start + offset] = answer?.same === true && answer.confidence >= SAME_DISH_CONFIDENCE;
+      result[start + offset] = answer?.same === true && answer.confidence >= sameBar(pair.drink);
     }));
   }
   return result;

@@ -71,13 +71,13 @@ async function matchBatch(ctx: EditorContext, images: ReadingImageLike[], target
   }
 }
 
-type Confirm = { file: File; image: ReadingImageLike; itemId: string; main: ReadingImageLike; alternatives: Candidate[]; candidates: Candidate[] };
+type Confirm = { file: File; image: ReadingImageLike; itemId: string; main: ReadingImageLike; drink: boolean; alternatives: Candidate[]; candidates: Candidate[] };
 /** The more photos for items placed in an earlier batch of this call, each against that item's own photo (one call per SAME_PAIRS); a call that fails confirms none. */
 async function confirmMore(ctx: EditorContext, list: Confirm[]): Promise<boolean[]> {
   const answers: boolean[] = [];
   for (let start = 0; start < list.length; start += SAME_PAIRS) {
     const part = list.slice(start, start + SAME_PAIRS);
-    answers.push(...await samePhotos(ctx.businessId, ctx.pageId, part.map((entry) => ({ main: entry.main, extra: entry.image }))).catch(() => part.map(() => false)));
+    answers.push(...await samePhotos(ctx.businessId, ctx.pageId, part.map((entry) => ({ main: entry.main, extra: entry.image, drink: entry.drink }))).catch(() => part.map(() => false)));
   }
   return answers;
 }
@@ -107,7 +107,7 @@ export async function placeMatched(ctx: EditorContext, target: "catalog" | "serv
       if (!match) { outcomes.push({ file, state: "failed" }); continue; }
       if (match.status !== "ok") { outcomes.push({ file, state: match.status === "unsure" ? "failed" : "unusable" }); continue; }
       const main = match.confirm && match.itemId ? mains.get(match.itemId) : undefined;
-      if (main && match.itemId) { toConfirm.push({ file, image, itemId: match.itemId, main, alternatives: match.candidates.filter((candidate) => candidate.id !== match.itemId), candidates: choicesOf(match, options.titles) }); continue; }
+      if (main && match.itemId) { toConfirm.push({ file, image, itemId: match.itemId, main, drink: match.kind === "drink", alternatives: match.candidates.filter((candidate) => candidate.id !== match.itemId), candidates: choicesOf(match, options.titles) }); continue; }
       if (match.match !== "auto" || !match.itemId) { outcomes.push({ file, state: "pick", candidates: choicesOf(match, options.titles), ...(match.group ? { group: match.group } : {}), ...(match.reason === "extra_photo" && match.itemId ? { extraFor: match.itemId } : {}) }); continue; }
       const alternatives = match.candidates.filter((candidate) => candidate.id !== match.itemId);
       if (target === "catalog") { toUpload.push({ file, productId: match.itemId, alternatives }); if (!mains.has(match.itemId)) mains.set(match.itemId, image); continue; }

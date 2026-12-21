@@ -5,6 +5,7 @@
 // What it measures: the tree walk alone (levels "pick" and "pick:<group>"), the step every automatic placement needs first. The later rounds
 // (elimination, second opinion, same-dish) are not replayed, so its counts are a floor for what the live run would place.
 // Usage: node scripts/photo-eval/rescore.mjs <key.json> <run.json> [<run.json> ...]   (HOLDOUT=n: how many of the last runs to hold out)
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 const [keyFile, ...runFiles] = process.argv.slice(2);
@@ -72,6 +73,11 @@ function score(run, rule) {
 }
 
 const fit = runs.slice(0, Math.max(1, runs.length - holdout)), held = runs.slice(Math.max(1, runs.length - holdout));
+// Each run's trace, fingerprinted: equal fingerprints mean d1 gave the very same walk answers (the same groups and photos), so a held-out run is not new evidence.
+for (const run of runs) {
+  const levels = [...walks(run)].map(([file, map]) => [file, [...map].map(([q, level]) => [q, level.ranked.map((entry) => `${entry.id}=${entry.p}`)])]);
+  console.log(`${run.file.split("/").pop()}: ${run.data.trace.length} d1 calls, ${levels.length} photos walked, walk answers ${createHash("sha256").update(JSON.stringify(levels)).digest("hex").slice(0, 12)}`);
+}
 console.log(`${runs.length} traced runs: fitting on ${fit.length}, holding out ${held.length} (${held.map((run) => run.file.split("/").pop()).join(", ")})`);
 const results = rules.map(([name, rule]) => {
   const all = runs.map((run) => score(run, rule));

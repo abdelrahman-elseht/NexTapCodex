@@ -80,7 +80,7 @@ for (const [section, names] of Object.entries(key.sections)) {
       else if (photo.match === "auto" && photo.itemId && !mains.has(photo.itemId)) mains.set(photo.itemId, image);
     }
   }
-  const answers = await samePairs(toConfirm.map((entry) => ({ main: entry.main, extra: entry.image })), vision.sameDish && ((first, second) => vision.sameDish(first, second, { batch: false })));
+  const answers = await samePairs(toConfirm.map((entry) => ({ main: entry.main, extra: entry.image, drink: entry.photo.kind === "drink" })), vision.sameDish && ((first, second) => vision.sameDish(first, second, { batch: false })));
   toConfirm.forEach((entry, index) => { entry.photo.pairChecked = true; if (answers[index]) entry.photo.match = "auto"; });
   const title = (id) => id ? names.find((name) => slug(section, name) === id) ?? null : null;
   perCategory[section] = { photos: files.length, ms: Date.now() - started, cost: costs.slice(costBefore).reduce((a, b) => a + b, 0), d1: count.d1 - before.d1, glmPhoto: count.glmPhoto - before.glmPhoto, glmText: count.glmText - before.glmText, glmChoice: count.glmChoice - before.glmChoice };

@@ -36,8 +36,10 @@ describe("a level where none of these leads", () => {
   });
 
   it("at 0.6 or more is a plain rejection with no candidates", async () => {
-    const outcome = await walk([["none", 0.7], ["group:g1", 0.2]]);
+    const outcome = await walk([["none", 0.65], ["group:g1", 0.25]]);
     expect(outcome).toMatchObject({ kind: "suggest", ids: [] });
+    // "none of these" with a clear lead (0.7 or more, three times the runner-up) is decided: no match
+    expect(await walk([["none", 0.7], ["group:g1", 0.2]])).toEqual({ kind: "none" });
   });
 });
 

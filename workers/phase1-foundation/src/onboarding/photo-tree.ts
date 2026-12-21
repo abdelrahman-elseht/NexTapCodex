@@ -34,11 +34,16 @@ const RIVAL_ITEMS = 2;
 const CONTENDER_MIN = 0.1;
 /** A level where "none of these" leads but under this is not a rejection: the walk goes on into the best real option, only to offer its items as candidates (the confidences multiplied keep it from being suggested). */
 const NONE_SOFT = 0.6;
-export const SIBLING_GATE = { minConfidence: 0.9, minMargin: 0.3 } as const;
+/** Every level also decides on a clear lead (QuestionGate.relative): 0.7 or more and three times the runner-up. Re-scoring the traced eval59 runs 3 to 11
+ *  (scripts/photo-eval/rescore.mjs): 20 photos placed by the walk instead of 12, none wrong; 0.6 with twice the runner-up put a Macchiato on Spanish Latte, so the
+ *  floor and the ratio each sit one step past that. */
+export const RELATIVE_GATE = { floor: 0.7, times: 3 } as const;
+export const TOP_GATE = { minConfidence: 0.85, minMargin: 0.2, relative: RELATIVE_GATE } as const;
+export const SIBLING_GATE = { minConfidence: 0.9, minMargin: 0.3, relative: RELATIVE_GATE } as const;
 
 /** One level's question: the siblings' labels and "none of these". `parent` is the group already picked (its short name is in the prompt). */
 export function levelQuestion(nodes: readonly PhotoNode[], subject: string, parent?: PhotoNode): ClosedQuestion {
-  return { id: parent ? `pick:${parent.id}` : "pick", ...(parent ? { gate: SIBLING_GATE } : {}), options: [...nodes.map((node) => ({ id: optionId(node), label: node.label })), { id: NONE, label: "none of these" }],
+  return { id: parent ? `pick:${parent.id}` : "pick", gate: parent ? SIBLING_GATE : TOP_GATE, options: [...nodes.map((node) => ({ id: optionId(node), label: node.label })), { id: NONE, label: "none of these" }],
     prompt: parent ? `The photo shows ${parent.short}. Which one exactly does it show?` : `Which ${subject} does the photo show?` };
 }
 
@@ -141,9 +146,10 @@ export async function resolveTree(root: readonly PhotoNode[], question: ClosedQu
 }
 
 /** The elimination round's question for one undecided photo: the items of its group that no photo has taken yet (1 to 4), asked alone, or the one left against "none of these".
- * Gated like any level inside a group (SIBLING_GATE). `group` is the group the photo's walk ended in. */
+ * Gated like any level inside a group (SIBLING_GATE, without the clear-lead rule). `group` is the group the photo's walk ended in. */
 export function eliminationQuestion(group: Extract<PhotoNode, { kind: "group" }>, left: readonly string[], subject: string): ClosedQuestion {
   const nodes = group.children.flatMap(function items(node): PhotoNode[] { return node.kind === "item" ? (left.includes(node.id) ? [node] : []) : node.children.flatMap(items); });
   const base = levelQuestion(nodes, subject, group);
-  return { ...base, id: `left:${group.id}`, prompt: nodes.length === 1 ? `The photo shows ${group.short}. Does it show ${nodes[0]!.label}?` : `The photo shows ${group.short}. Which one exactly does it show? Only these are left.` };
+  // the clear-lead rule was measured on the walk's levels only: the elimination round keeps the fixed gate
+  return { ...base, id: `left:${group.id}`, gate: { minConfidence: SIBLING_GATE.minConfidence, minMargin: SIBLING_GATE.minMargin }, prompt: nodes.length === 1 ? `The photo shows ${group.short}. Does it show ${nodes[0]!.label}?` : `The photo shows ${group.short}. Which one exactly does it show? Only these are left.` };
 }

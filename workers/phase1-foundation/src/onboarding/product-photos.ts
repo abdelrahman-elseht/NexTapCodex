@@ -237,7 +237,7 @@ export async function matchProductPhotos(models: PhotoModels, input: { images: r
       const outcome = await resolveTree(tree!, question, answer, ask, plan.subject);
       const claim = claimOf(outcome, plan.titles);
       finish("ok", { kind: shows });
-      pending.push({ index, claim, outcome, treeKey, image });
+      pending.push({ index, claim, outcome, treeKey, image, drink: shows === "drink" });
     } catch (error) {
       console.error(JSON.stringify({ code: "photo_match_failed", reason: error instanceof Error ? error.name : "unknown" }));
       finish("unsure");
