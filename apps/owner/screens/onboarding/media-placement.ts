@@ -16,7 +16,7 @@ export type PendingPhoto = { file: File; candidates: Candidate[]; group?: string
 export type PlacedPhoto = { itemId: string; assetId?: string; image?: GalleryImage; alternatives: Candidate[] };
 /** What became of one photo. `placed`: attached. `pick`: the AI did not decide, the owner taps an item. `unusable`: the AI could not use it (blurry, not food, unsure). `failed`: a step broke for this photo alone
  *  (matching, compression or upload); sending it again is all it needs. Each photo has its own outcome, and one never changes another's. */
-export type PhotoOutcome = { file: File; state: "unusable" | "failed" } | ({ file: File; state: "placed" } & PlacedPhoto) | { file: File; state: "pick"; candidates: PendingPhoto["candidates"]; /** The dish group the suggestion points into (the confirm screen lists by it). */ group?: string; /** The item that already has a photo, when this photo is only a suggested extra one for it. */ extraFor?: string };
+export type PhotoOutcome = { file: File; state: "unusable" | "failed" } | ({ file: File; state: "placed" } & PlacedPhoto) | { file: File; state: "pick"; candidates: PendingPhoto["candidates"]; /** The dish group the suggestion points into (the confirm screen lists by it). */ group?: string; /** The item that already has a photo, when this photo is only a suggested extra one for it. */ extraFor?: string; /** The model's pick, pre-selected in the one-tap check (never saved without the owner's Confirm). */ suggested?: string; /** The pick's likeliest flavour, pre-selected the same way. */ flavourGuess?: number };
 export type Placement = { placed: number; unusable: number; failed: number; pending: PendingPhoto[]; outcomes: PhotoOutcome[]; model: ProfileModel };
 
 /** The model after attaching one uploaded photo to a services card. */
@@ -44,11 +44,11 @@ export async function saveSectionPhoto(ctx: EditorContext, categoryId: string, a
 }
 
 /** Uploads one file to the item or service it was matched with and returns the changed model (catalog items save themselves). */
-export async function attachMatched(ctx: EditorContext, target: "catalog" | "services", file: File, itemId: string, model: ProfileModel): Promise<ProfileModel> {
+export async function attachMatched(ctx: EditorContext, target: "catalog" | "services", file: File, itemId: string, model: ProfileModel, choice?: number): Promise<ProfileModel> {
   if (target === "catalog") {
     const asset = await uploadSlotPhoto(ctx.businessId, ctx.pageId, file, "catalog");
-    // the owner's own add: an item with a photo takes it as a more photo; a full item's last more photo is replaced
-    await attachToCatalog(ctx, [{ productId: itemId, assetId: asset.id }], true);
+    // the owner's own add: an item with a photo takes it as a more photo; a full item's last more photo is replaced; a flavour the owner confirmed gets the photo too
+    await attachToCatalog(ctx, [{ productId: itemId, assetId: asset.id, ...(choice !== undefined ? { choice } : {}) }], true);
     return model;
   }
   const asset = await uploadSlotPhoto(ctx.businessId, ctx.pageId, file, "service");
@@ -108,7 +108,7 @@ export async function placeMatched(ctx: EditorContext, target: "catalog" | "serv
       if (match.status !== "ok") { outcomes.push({ file, state: match.status === "unsure" ? "failed" : "unusable" }); continue; }
       const main = match.confirm && match.itemId ? mains.get(match.itemId) : undefined;
       if (main && match.itemId) { toConfirm.push({ file, image, itemId: match.itemId, main, drink: match.kind === "drink", choice: match.choice, alternatives: match.candidates.filter((candidate) => candidate.id !== match.itemId), candidates: choicesOf(match, options.titles) }); continue; }
-      if (match.match !== "auto" || !match.itemId) { outcomes.push({ file, state: "pick", candidates: choicesOf(match, options.titles), ...(match.group ? { group: match.group } : {}), ...(match.reason === "extra_photo" && match.itemId ? { extraFor: match.itemId } : {}) }); continue; }
+      if (match.match !== "auto" || !match.itemId) { outcomes.push({ file, state: "pick", candidates: choicesOf(match, options.titles), ...(match.match === "suggested" && match.itemId ? { suggested: match.itemId } : {}), ...(match.flavourGuess !== undefined ? { flavourGuess: match.flavourGuess } : {}), ...(match.group ? { group: match.group } : {}), ...(match.reason === "extra_photo" && match.itemId ? { extraFor: match.itemId } : {}) }); continue; }
       const alternatives = match.candidates.filter((candidate) => candidate.id !== match.itemId);
       if (target === "catalog") { toUpload.push({ file, productId: match.itemId, alternatives, choice: match.choice }); if (!mains.has(match.itemId)) mains.set(match.itemId, image); continue; }
       try {

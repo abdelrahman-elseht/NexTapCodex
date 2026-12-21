@@ -1,0 +1,46 @@
+// Covers the one-tap photo check (apps/owner/screens/onboarding/photo-check.tsx) as rendered markup in Arabic and English: one photo at a time with a
+// "1 of 3" line, the 2 or 3 close items as big buttons with the model's pick pre-selected and marked "Suggested", the flavour row for an item with flavours
+// (its likeliest flavour pre-selected), one Confirm, quiet "Other item" and "Not on the menu", no scores, and the done line after the last photo.
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { copyFor } from "@/apps/owner/screens/onboarding/copy";
+import { PhotoCheck, type CheckPhoto } from "@/apps/owner/screens/onboarding/photo-check";
+
+const file = new File(["x"], "IMG_1.jpg", { type: "image/jpeg" });
+const names: Record<string, string> = { w: "Waffle", c: "Cheese Cake", s: "San Sebastian", m: "Muffin" };
+const photo = (over: Partial<CheckPhoto> = {}): CheckPhoto => ({ id: 1, file, candidates: [{ id: "c", title: "Cheese Cake" }, { id: "s", title: "San Sebastian" }], suggested: "c", ...over });
+const render = (locale: "ar" | "en", photos: CheckPhoto[], checked = 0) => renderToStaticMarkup(
+  <PhotoCheck t={copyFor(locale)} photos={photos} checked={checked} busy={false} nameOf={(id) => names[id] ?? ""} itemsFor={() => Object.entries(names).map(([id, title]) => ({ id, title }))}
+    flavoursOf={(id) => id === "w" ? ["Nutella", "Strawberry"] : []} onConfirm={() => undefined} onSkip={() => undefined} />);
+
+describe("one-tap photo check", () => {
+  it.each(["en", "ar"] as const)("shows one photo, its close items with the pick pre-selected and marked, one Confirm and the two quiet ways out (%s)", (locale) => {
+    const c = copyFor(locale).media.check;
+    const html = render(locale, [photo(), photo({ id: 2 }), photo({ id: 3 })], 4);
+    expect(html).toContain(c.of(5, 7));
+    expect(html.match(/data-choice=/g)).toHaveLength(2);
+    expect(html).toMatch(/aria-checked="true" data-choice="c"/);
+    expect(html).toMatch(/aria-checked="false" data-choice="s"/);
+    expect(html.split(c.suggested)).toHaveLength(2);
+    for (const words of [c.item, c.confirm, c.other, c.notOnMenu]) expect(html).toContain(words);
+    expect(html.replace(/<[^>]+>/g, " ")).not.toMatch(/\d+\s*%|0\.\d/);
+  });
+
+  it("nothing is pre-selected when the model has no pick, so Confirm waits for a tap", () => {
+    const html = render("en", [photo({ suggested: undefined })]);
+    expect(html).not.toContain('aria-checked="true"');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Confirm<\/button>/);
+  });
+
+  it("an item with flavours shows them, the likeliest pre-selected and marked; another photo of an item asks about that item", () => {
+    const html = render("en", [photo({ candidates: [{ id: "w", title: "Waffle" }, { id: "m", title: "Muffin" }], suggested: "w", flavourGuess: 1 })]);
+    expect(html).toContain("Which flavour?");
+    expect(html).toMatch(/aria-checked="true"[^>]*>Strawberry<span[^>]*>Suggested/);
+    expect(render("en", [photo({ extraFor: "s", suggested: "s" })])).toContain("Another photo of San Sebastian?");
+  });
+
+  it("says all photos are checked after the last one, and shows nothing before any", () => {
+    expect(render("ar", [], 3)).toContain(copyFor("ar").media.check.done);
+    expect(render("en", [], 0)).toBe("");
+  });
+});

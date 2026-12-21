@@ -25,7 +25,7 @@ import { emptyStatuses, GROUPS, openingStep, STEPS, withoutSkipped, withSkipped,
 /** What the wizard needs of the saved catalog: its sections and each item's name, section and photo. */
 export type CatalogLite = {
   categories?: Array<{ id: string; title: { ar?: string; en?: string }; imageAssetId?: string | null; imageContentType?: "image/avif" | "image/webp" | null }>;
-  products: Array<{ id?: string; title?: { ar?: string; en?: string }; categoryIds?: string[]; imageAssetId?: string | null }>;
+  products: Array<{ id?: string; title?: { ar?: string; en?: string }; categoryIds?: string[]; imageAssetId?: string | null; /** Read for an item's flavour labels (the one-tap check). */ options?: Array<{ id: string; values: unknown[] }> }>;
 };
 
 /** The steps this owner passes through, in order: the catalog part only with a catalog, the cart only with ordering (and a catalog to order from). */

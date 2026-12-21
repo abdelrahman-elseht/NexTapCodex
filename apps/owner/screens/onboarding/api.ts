@@ -98,7 +98,8 @@ export async function readMenuPhotos(businessId: string, pageId: string, images:
 
 export type PhotoTarget = { kind: "catalog"; categoryId?: string } | { kind: "services" | "gallery" };
 export type PhotoMatch = { imageId: string; status: "ok" | "refused" | "unsure" | "not_clear" | "too_large"; match: "auto" | "suggested" | "none"; itemId?: string; candidates: Array<{ id: string; title: string }>; /** `extra_photo`: the suggested item already has a photo. */ reason?: "extra_photo"; /** The dish group a suggestion points into. */ group?: string; /** What the photo shows ("drink" puts a more photo to a higher bar). */ kind?: string; /** A more photo for an item placed in an earlier batch of the same call: check it with `samePhotos`. */ confirm?: true;
-  /** For an item with a flavour or colour choice: the choice the photo shows, when the Worker is sure. */ choice?: number };
+  /** For an item with a flavour or colour choice: the choice the photo shows, when the Worker is sure. */ choice?: number;
+  /** One-category uploads: the likeliest flavour of the photo's item, only pre-selected for the owner to confirm. */ flavourGuess?: number };
 
 /** `earlier`: catalog items this call placed in its earlier batches (saved only after the last one), so the Worker treats them as having a photo. */
 export async function matchPhotos(businessId: string, pageId: string, images: ReadingImage[], target: PhotoTarget, earlier: readonly string[] = []): Promise<PhotoMatch[]> {

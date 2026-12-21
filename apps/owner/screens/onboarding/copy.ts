@@ -165,6 +165,8 @@ const ar = {
     changeFailed: "ما قدرناش نغيّر الصورة. جرّب تاني.",
     photoState: { pick: "اختار الصنف بتاعها", unusable: "الصورة دي مش مفيدة. غيّرها أو شيلها.", failed: "الصورة دي ما اترفعتش. ابعتها تاني." },
     aiDown: "مقدرناش نوزّع الصور دلوقتي. ضيفها بإيدك.",
+    check: { of: (at: number, total: number) => `${at} من ${total}`, item: "دي أنهي صنف؟", more: (name: string) => `صورة تانية لـ ${name}؟`, flavour: "أنهي طعم؟", suggested: "مقترح",
+      confirm: "تأكيد", other: "صنف تاني", choose: "اختار الصنف", notOnMenu: "مش في المنيو", done: "خلصنا كل الصور", photo: "الصورة" },
   },
   options: {
     title: "تحب تزود أوبشن؟",
@@ -404,6 +406,8 @@ const en: Copy = {
     changeFailed: "We couldn't change the photo. Try again.",
     photoState: { pick: "Choose which item it is", unusable: "This photo can't be used. Replace or remove it.", failed: "This photo did not upload. Send it again." },
     aiDown: "We couldn't sort the photos right now. Add them by hand.",
+    check: { of: (at: number, total: number) => `${at} of ${total}`, item: "Which item is this?", more: (name: string) => `Another photo of ${name}?`, flavour: "Which flavour?", suggested: "Suggested",
+      confirm: "Confirm", other: "Other item", choose: "Choose the item", notOnMenu: "Not on the menu", done: "All photos checked", photo: "The photo" },
   },
   options: {
     title: "Want to add options?",

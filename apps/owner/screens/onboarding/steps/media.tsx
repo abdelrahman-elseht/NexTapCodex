@@ -12,9 +12,10 @@ import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-mode
 import type { CatalogLite } from "../use-onboarding";
 import { pathFor } from "@/apps/owner/ui";
 import { hasImage } from "../upload-photo";
-import { addGallery, attachMatched, groupByDish, movePlaced, placeMatched, saveSectionPhoto, type Candidate, type PlacedPhoto as PlacedInfo } from "../media-placement";
+import { addGallery, attachMatched, movePlaced, placeMatched, saveSectionPhoto, type Candidate, type PlacedPhoto as PlacedInfo } from "../media-placement";
 import { CategoryPhotoField } from "@/apps/owner/screens/live-editor/editors/category-photo-field";
-import { ExtraPhoto, PhotoThumb, PlacedPhoto, SuggestedPhoto } from "../photo-review";
+import { PhotoThumb, PlacedPhoto } from "../photo-review";
+import { PhotoCheck, type CheckPhoto } from "../photo-check";
 import type { OnboardingCopy } from "../copy";
 import type { Locale } from "../types";
 
@@ -42,7 +43,8 @@ type Props = { t: OnboardingCopy; ctx: EditorContext; aiAvailable: boolean; mode
   onModel: (model: ProfileModel) => void; onProductsChanged: () => void };
 
 /** A photo that needs the owner: its own status and its own actions (pick an item, send again, replace, remove). Photos that were placed are not listed and are never touched. */
-type Problem = { id: number; row: MediaRow; file: File; state: "pick" | "unusable" | "failed"; candidates: Array<{ id: string; title: string }>; /** The dish group a suggestion points into. */ group?: string; /** The item that already has a photo (this photo is a suggested extra one for it). */ extraFor?: string };
+type Problem = { id: number; row: MediaRow; file: File; state: "pick" | "unusable" | "failed"; candidates: Array<{ id: string; title: string }>; /** The dish group a suggestion points into. */ group?: string; /** The item that already has a photo (this photo is a suggested extra one for it). */ extraFor?: string;
+  /** The model's pick and its likeliest flavour, pre-selected in the one-tap check. */ suggested?: string; flavourGuess?: number };
 /** A photo the AI placed: where it went, until the owner has looked at it. `changing` is the row whose chips are open. */
 type Placed = PlacedInfo & { id: number; row: MediaRow; file: File };
 let problemCounter = 0;
@@ -88,22 +90,26 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
         // a newer photo on an item replaces the one listed for it
         if (fresh.length) setPlaced((current) => [...current.filter((entry) => !fresh.some((added) => added.row.part === entry.row.part && added.itemId === entry.itemId)), ...fresh]);
         setProblems((current) => [...current, ...result.outcomes.flatMap((outcome): Problem[] => outcome.state === "placed" ? [] :
-          [{ id: ++problemCounter, row, file: outcome.file, state: outcome.state, candidates: outcome.state === "pick" ? outcome.candidates : [], ...(outcome.state === "pick" && outcome.group ? { group: outcome.group } : {}), ...(outcome.state === "pick" && outcome.extraFor ? { extraFor: outcome.extraFor } : {}) }])]);
+          [{ id: ++problemCounter, row, file: outcome.file, state: outcome.state, candidates: outcome.state === "pick" ? outcome.candidates : [], ...(outcome.state === "pick" && outcome.group ? { group: outcome.group } : {}), ...(outcome.state === "pick" && outcome.extraFor ? { extraFor: outcome.extraFor } : {}),
+          ...(outcome.state === "pick" && outcome.suggested ? { suggested: outcome.suggested } : {}), ...(outcome.state === "pick" && outcome.flavourGuess !== undefined ? { flavourGuess: outcome.flavourGuess } : {}) }])]);
         say([t.media.placedOf(result.placed, files.length), result.pending.length ? t.media.needPick(result.pending.length) : "", result.unusable ? t.media.unusable(result.unusable) : "", result.failed ? t.media.failed(result.failed) : ""].filter(Boolean).join(" · "));
       }
     } catch { say(t.media.aiDown); } finally { setWorking(null); setProgress(null); }
   }
 
   const dismiss = (id: number) => setProblems((current) => current.filter((problem) => problem.id !== id));
+  // photos the owner has gone through in the one-tap check, for its "3 of 19" line
+  const [checked, setChecked] = useState(0);
+  const settle = (id: number) => { dismiss(id); setChecked((count) => count + 1); };
   /** Sends only this photo again (or a replacement for it); every other photo stays as it is. */
   async function resend(problem: Problem, file: File = problem.file) { dismiss(problem.id); await process(problem.row, [file], `photo:${problem.id}`); }
 
-  async function pickFor(problem: Problem, itemId: string) {
+  async function pickFor(problem: Problem, itemId: string, choice?: number) {
     setWorking(`photo:${problem.id}`);
     try {
-      onModel(await attachMatched(ctx, problem.row.part === "items" ? "catalog" : "services", problem.file, itemId, model));
+      onModel(await attachMatched(ctx, problem.row.part === "items" ? "catalog" : "services", problem.file, itemId, model, choice));
       if (problem.row.part === "items") onProductsChanged();
-      dismiss(problem.id);
+      settle(problem.id);
     } catch { setProblems((current) => current.map((entry) => (entry.id === problem.id ? { ...entry, state: "failed" as const } : entry))); } finally { setWorking(null); }
   }
 
@@ -127,9 +133,17 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
     } catch { setNotes((current) => ({ ...current, [entry.row.key]: t.media.changeFailed })); } finally { setWorking(null); }
   }
 
-  const picks = problems.filter((problem) => problem.state === "pick");
-  /** The suggestions under the dish group they point into (in the order each group first appears), one tap each. */
-  const dishGroups = groupByDish(picks);
+  const picks: Array<Problem & CheckPhoto> = problems.filter((problem) => problem.state === "pick");
+  /** Every item of a row, for the one-tap check's "Other item". */
+  const rowItemsOf = (row: MediaRow): Candidate[] => row.part === "items"
+    ? (catalog?.products ?? []).filter((product) => product.id && (row.categoryId ? product.categoryIds?.includes(row.categoryId) : true)).map((product) => ({ id: product.id!, title: titles.get(product.id!) ?? "" })).filter((entry) => entry.title)
+    : model.services.map((service) => ({ id: service.id, title: service.title ?? "" }));
+  /** An item's flavour labels in choice order (a merged family's "flavour" group), in the owner's language. */
+  const flavourLabels = (itemId: string): string[] => {
+    const group = catalog?.products.find((product) => product.id === itemId)?.options?.find((option) => option.id === "flavour");
+    const text = (label: unknown): string => typeof label === "string" ? label : label && typeof label === "object" ? String((label as Record<string, unknown>)[ctx.locale] ?? (label as Record<string, unknown>).en ?? (label as Record<string, unknown>).ar ?? "") : "";
+    return (group?.values ?? []).map((value) => text(value && typeof value === "object" && "label" in value ? (value as { label: unknown }).label : value));
+  };
   const route = (part: Part) => pathFor(ctx.businessId, ctx.pageId, part === "items" ? "catalog" : "pages");
   return (
     <div className="grid gap-3">
@@ -180,19 +194,12 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
           ))}
         </section>
       )}
-      {picks.length > 0 && <h2 className="text-[15px] font-semibold">{t.media.reviewTitle}</h2>}
-      {dishGroups.map(([group, list]) => (
-        <div key={`group:${group}`} data-photo-group={group} className="grid gap-2">
-          {group && <h3 className="text-sm font-medium text-muted-foreground">{group}</h3>}
-          {list.map((problem) => problem.extraFor ? (
-            <ExtraPhoto key={problem.id} t={t} file={problem.file} name={titles.get(problem.extraFor) ?? ""} choices={problem.candidates.filter((choice) => choice.id !== problem.extraFor).slice(0, 2)} busy={working !== null}
-              onAdd={() => void pickFor(problem, problem.extraFor!)} onSkip={() => dismiss(problem.id)} onPick={(id) => void pickFor(problem, id)} />
-          ) : (
-            <SuggestedPhoto key={problem.id} t={t} file={problem.file} choices={problem.candidates.slice(0, 3)} busy={working !== null} onPick={(id) => void pickFor(problem, id)} onNone={() => dismiss(problem.id)}
-              onReplace={() => { replacing.current = problem; replaceInput.current?.click(); }} />
-          ))}
-        </div>
-      ))}
+      {(picks.length > 0 || checked > 0) && (
+        <PhotoCheck t={t} photos={picks} checked={checked} busy={working !== null} nameOf={(id) => nameOf(picks[0] ?? { row: target.current }, id)}
+          itemsFor={(photo) => rowItemsOf(picks.find((entry) => entry.id === photo.id)?.row ?? target.current)} flavoursOf={flavourLabels}
+          onConfirm={(photo, itemId, choice) => { const problem = picks.find((entry) => entry.id === photo.id); if (problem) void pickFor(problem, itemId, choice); }}
+          onSkip={(photo) => settle(photo.id)} />
+      )}
       {problems.map((problem) => problem.state === "pick" ? null : (
         <div key={problem.id} data-photo-state={problem.state} className="grid gap-2 rounded-xl border p-3">
           <div className="flex items-center gap-3"><PhotoThumb file={problem.file} /><span className="min-w-0 flex-1 truncate text-sm">{problem.file.name}</span></div>
