@@ -553,7 +553,8 @@
     // delivery and pickup orders from phone.js once their order reaches staff phones. No id: nothing was saved, and the
     // cart stays as it was. sent-order.js drops orders not confirmed within an hour.
     // agreed: the server's total from its last prices_changed answer, which the guest has seen; the next send expects it
-    let codeBody = null, lost = {}, agreed;
+    // lastBill: the lines of the receipt on screen (no name, phone or address), kept with its order for the order pager (pager-show.js)
+    let codeBody = null, lost = {}, agreed, lastBill;
     // The table order as it will be sent, and its signature. Its id is chosen ahead (nextKey) so the waiter's order code can be
     // drawn while the guest is still in the cart (owner, Dec 13: no wait at all on Order code); the same order again after a
     // send whose answer never came keeps that send's id, and every send attempt takes a fresh id for the next one.
@@ -583,7 +584,9 @@
       // no pager: the waiter took it from this phone's code, so it went too
       if (id || !SitePagerRequest.endpoint(SITE_RAW)) keepLast();
       if (!id) return;
-      try { localStorage.setItem(SENT_KEY, JSON.stringify([...[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), body: { ...body, idempotencyKey: undefined } }])); } catch { /* storage is optional */ }
+      const keep = bill => localStorage.setItem(SENT_KEY, JSON.stringify([...[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), bill, body: { ...body, idempotencyKey: undefined } }]));
+      // a full phone keeps the order without its receipt's lines
+      try { try { keep(lastBill); } catch { keep(); } } catch { /* storage is optional */ }
       ITEMS.length = 0; saveCart(); paintOrder(); sentOrders(); window.SiteGroupCart?.done();
     };
     window.SiteCartSent = keepSentOrder;
@@ -653,6 +656,7 @@
     // paid: the server's total for a sent table order (its 202 answer), shown in place of this page's own sum
     const showConfirmReceipt = (pagerSent = false, paid) => {
       closeConfirmReceipt();
+      lastBill = undefined;
       const modeId = SEGMENTS[mode].id, viaWA = modeId !== 'dine_in', t = SiteCopy.t;
       const statusEl = summaryEl.querySelector('.cart-status');
       // nothing is shown when a line no longer matches the catalog, or when WhatsApp has no destination
@@ -673,7 +677,7 @@
       const waUrl = viaWA && SiteCartOrder.whatsappUrl(SITE_RAW.settings.whatsapp, SiteCartOrder.orderMessage({ language, modeId, details: detail, name, instructions, note, orderNo: 'NS-' + String(now.getTime()).slice(-5), items: validItems(), rows, totalMinor: computed.totalMinor, currency: CURRENCY, words: SITE_RAW.messages }));
       const text = viaWA ? CF.whatsapp : CF.onsite;
       askReceipt();
-      const opened = receipt = (window.SiteReceipt || plainSlip)({
+      const o = {
         app: document.querySelector('.app'), state: viaWA ? 'pending' : pagerSent ? 'sent' : 'notSent', stamps: CF.stamps, label: t('Order receipt'),
         shop: CF.shopName, area: CF.shopArea, when: cfWhen.format(now), logo: document.querySelector('img.site-hero-logo')?.currentSrc,
         // who, where and their notes first, then what was ordered, then the money
@@ -699,7 +703,9 @@
         leave: keepLast,
         // the same tab goes to WhatsApp (a new tab would be blank on iOS Safari), after at most 1.5 s for phone.js's send
         go: () => { keepLast(); Promise.race([window.SiteOrderSending, new Promise(done => setTimeout(done, 1500))]).finally(() => { location.href = waUrl; }); },
-      });
+      };
+      lastBill = { shop: o.shop, area: o.area, when: o.when, items: o.items, sums: o.sums, totalLabel: o.totalLabel, total: o.total };
+      const opened = receipt = (window.SiteReceipt || plainSlip)(o);
     };
     // The network's shared order limit: Confirm stays off and the line counts down once a second on this phone
     // (SitePagerRequest.countdown, no request), then the line goes and Confirm is back.

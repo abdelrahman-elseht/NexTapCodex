@@ -97,7 +97,7 @@ describe("the receipt's file", () => {
   });
 
   it("never holds an order back: a plain slip opens in its place, with the same button for WhatsApp and staff phones", () => {
-    expect(cart).toContain("(window.SiteReceipt || plainSlip)({");
+    expect(cart).toContain("(window.SiteReceipt || plainSlip)(o);");
     const slip = slice("    const plainSlip", "    let receipt = null;");
     for (const hook of ["cf-overlay", "cf-stamp", "cf-total", 'class="cf-done nx-code"', "data-cf-code"]) expect(slip).toContain(hook);
     expect(slip).not.toContain("setTimeout");

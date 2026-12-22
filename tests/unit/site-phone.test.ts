@@ -380,7 +380,7 @@ describe("the cart without phone.js", () => {
     expect(cart).toContain("keepSentOrder(saved, body);");
     expect(cart).toContain("if (!id) return;");
     // added to the list of waiting orders, so an earlier one stays until staff confirm it
-    expect(cart).toContain("[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), body: { ...body, idempotencyKey: undefined } }]");
+    expect(cart).toContain("[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), bill, body: { ...body, idempotencyKey: undefined } }]");
     expect(cart).toContain("Promise.race([window.SiteOrderSending, new Promise(done => setTimeout(done, 1500))]).finally(() => { location.href = waUrl; });");
   });
 
