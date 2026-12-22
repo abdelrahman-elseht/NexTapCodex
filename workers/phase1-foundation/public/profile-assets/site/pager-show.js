@@ -277,7 +277,7 @@
       if (r.hot !== 2) { settle(r); seen(r, () => open(r, brief)); }   // while it is still printing, it opens after that
     } else if (r.hot === 1 && !r.film) {
       // it waits a moment for the minutes (order-ready.js draws its card twice) and for the guest to be there; a stamp's film goes first
-      r.film = () => { if (r.hot !== 1 || r.got) return; r.hot = 2; const p = r.ring; p.from = o.made; p.set(...state(r, 1)); show(r); p.box.classList.remove('is-held'); p.free = performance.now() + p.print(() => { if (r.hot === 2) r.hot = 0; if (r.o.ready && !r.opened && !r.got) open(r); else tick(); }); window.SiteStage = p.free; };   // the stage is taken until the print is over
+      r.film = () => { if (r.hot !== 1 || r.got || !r.ring) return; r.hot = 2; const p = r.ring; p.from = o.made; p.set(...state(r, 1)); show(r); p.box.classList.remove('is-held'); p.free = performance.now() + p.print(() => { if (r.hot === 2) r.hot = 0; if (r.o.ready && !r.opened && !r.got) open(r); else tick(); }); window.SiteStage = p.free; };   // the stage is taken until the print is over
       setTimeout(() => seen(r, r.film), o.stamp ? 1200 : 60);
     }
     tick();

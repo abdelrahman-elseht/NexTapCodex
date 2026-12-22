@@ -228,3 +228,13 @@ globalThis.open = () => bin({}, element(), 0, 0, 1);`, Object.assign(context, { 
     }
   });
 });
+
+describe("a cancel before the print", () => {
+  it("leaves the print that was waiting for it: the card's paper is gone, and reading it threw", () => {
+    const film = read("pager-show.js").split("\n").find((line) => line.trim().startsWith("r.film = () => {"));
+    const window = {} as { SiteStage?: number }, r = { hot: 1, got: false, ring: null, film: (): void => undefined };
+    runInContext(film!, createContext({ r, window, o: { made: 0 } }));
+    expect(() => r.film()).not.toThrow();
+    expect([r.hot, window.SiteStage]).toEqual([1, undefined]);
+  });
+});
