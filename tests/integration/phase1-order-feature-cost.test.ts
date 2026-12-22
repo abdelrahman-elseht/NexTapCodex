@@ -209,6 +209,41 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     expect(groupStamped.written - stamped.written).toBeLessThanOrEqual(16);
   });
 
+  it("Confirm with the stamp writes no more than the Stamp tap did, and the guest hears the count with no read of the card (owner, Dec 22)", async () => {
+    const number = { phone: "01055555555", items: [{ name: "Latte", quantity: 1 }] };
+    // the first stamp makes the card; both measured ones are a guest who has one
+    await order({ tableNumber: "20", ...number });
+    await staff(`${counter}/orders/${await lastOrder()}/stamp`, { idempotencyKey: "cost-0100" });
+    await order({ tableNumber: "21", ...number });
+    const before = await measure(async () => staff(`${counter}/orders/${await lastOrder()}/stamp`, { idempotencyKey: "cost-0101" }));
+    await order({ tableNumber: "22", ...number });
+    const id = await lastOrder();
+    const waiting = await measure(() => guest("/api/pager/cost-branch/status", { orderId: id }));
+    const confirmed = await measure(() => staff(`${counter}/orders/${id}`, { action: "done", stamp: {} }));
+    const answer = await confirmed.value.json() as { stamp: { ok: boolean; eventId: string; card: { stamps: number } } };
+    expect(answer.stamp).toMatchObject({ ok: true, card: { stamps: 3 } });
+    const told = await measure(() => guest("/api/pager/cost-branch/status", { orderId: id }));
+    expect(await told.value.json()).toMatchObject({ state: "confirmed", card: { stamps: 3 } });
+    line("Stamp tap (before)", before);
+    line("Confirm with the stamp", confirmed);
+    line("guest status check, waiting", waiting);
+    line("guest status check, with the stamp", told);
+    // what the count cost before: the card read again by the guest's page, up to three times an order
+    const { cardToken } = await (await order({ tableNumber: "23", ...number })).json() as { cardToken: string };
+    line("guest card read (before, up to 3 an order)", await measure(() => guest("/api/loyalty/card/cost-branch", { token: cardToken })));
+    line("Undo stamp", await measure(() => staff(`${counter}/orders/${id}/undo-stamp`, { eventId: answer.stamp.eventId })));
+    await order({ tableNumber: "24", items: number.items });
+    const plain = await measure(async () => staff(`${counter}/orders/${await lastOrder()}`, { action: "done", stamp: {} }));
+    expect(await plain.value.json()).toEqual({ stamp: { ok: false, error: "no_number" } });
+    line("Confirm, no number to stamp", plain);
+    if (process.env.COST_REPORT) await writeFile(process.env.COST_REPORT, report.join("\n") + "\n");
+    expect(confirmed.written).toBeLessThanOrEqual(before.written);
+    expect(confirmed.book).toBeLessThanOrEqual(before.book);
+    expect(confirmed.calls).toBeLessThanOrEqual(before.calls);
+    expect([told.read, told.written, told.calls, told.book]).toEqual([waiting.read, 0, waiting.calls, 0]);
+    expect([plain.written, plain.book]).toEqual([0, 1]);
+  });
+
   it("prices an order from the published menu with one more row read, no more calls and no writes", async () => {
     // owner decision 2026-12-16 (about $0.36 a month): the published page's prices come in the order's own page read
     const catalog = { categories: [{ id: "c1" }], products: Array.from({ length: 60 }, (_, i) => ({ id: `p${i}`, title: { en: `Item ${i}`, ar: `صنف ${i}` }, priceMinor: 2500 + i, categoryIds: ["c1"],

@@ -7,7 +7,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
-import { PagerOrderCard, readPagerOrder, type MarkAlready } from "../pager-order";
+import { PagerOrderCard, readPagerOrder } from "../pager-order";
+import { readConfirm, type ConfirmReply } from "../order-stamp";
 import { setCounterPhone } from "../../counter-mode";
 import { tap } from "../../haptic";
 import { counterBase, counterCall, newKey, typedDigits, type Answer, type CardView, type CounterState, type Lock } from "./counter-api";
@@ -283,14 +284,20 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
 
   return (
     <div className="grid gap-4">
-      <PagerOrderCard locale={ar ? "ar" : "en"} pageUrl={base} onMark={async (orderId, action) => { const answer = await counterCall<{ already?: MarkAlready }>(`${base}/orders/${encodeURIComponent(orderId)}`, { action });
-        return answer.ok ? answer.data.already ?? true : false; }}
+      <PagerOrderCard locale={ar ? "ar" : "en"} pageUrl={base} onMark={async (orderId, action, stamp) => { const answer = await counterCall<ConfirmReply>(`${base}/orders/${encodeURIComponent(orderId)}`, { action, stamp });
+        return answer.ok && readConfirm(answer.data, ar, state.pageTitle); }}
         onStamp={!loyalty ? undefined : async (orderId, idempotencyKey, guest) => {
           const answer = await counterCall<OrderStampAnswer>(`${base}/orders/${encodeURIComponent(orderId)}/stamp`, { idempotencyKey, ...guest });
           if (answer.ok) return readOrderStamp(answer.data, ar, state.pageTitle);
           if (answer.status === 401 || answer.error === "counter_required") onSignedOut();
           const card = answer.body.card as CardView | undefined;
           return { ok: false, error: answer.error, nextStampAt: card?.nextStampAt ?? null };
+        }}
+        onStep={!loyalty ? undefined : async (orderId, step, body) => {
+          const answer = await counterCall<{ groupStamped?: number }>(`${base}/orders/${encodeURIComponent(orderId)}/${step}`, body);
+          if (answer.ok) return { ok: true, groupStamped: answer.data.groupStamped };
+          if (answer.status === 401 || answer.error === "counter_required") onSignedOut();
+          return { ok: false, error: answer.error };
         }} />
       <OrderCodeScan ar={ar} base={base} onSignedOut={onSignedOut} />
       {loyalty && !state.program.enabled && <p role="status" className="rounded-lg border p-3 text-sm">{tr("Loyalty stamps are off. The owner can turn them on.", "أختام الولاء متوقفة. يمكن للمالك تشغيلها.")}</p>}

@@ -14,6 +14,7 @@ import { addressKey, deviceKey, pageOfSlug, repeatKey } from "../domain/pager-or
 import { orderBook, type OrderClaim } from "../domain/order-book";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
 import { guestCard, isCardToken, groupMembersJson, MAX_GROUP_MEMBERS, orderCardToken, type GroupMemberClaim } from "../domain/loyalty-guest";
+import { guestStamp } from "../domain/loyalty-win";
 import { tierHasFeature } from "../domain/entitlements";
 type App = { Bindings: Env; Variables: AppVariables };
 
@@ -267,8 +268,11 @@ router.post("/api/pager/:slug/status", async (c) => {
   if (request === "invalid") return c.json({ error: "invalid_request" }, 400);
   if (request === "limited") return c.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });
   const pageId = await pageOfSlug(c.env.DB, request.slug);
-  const state = pageId ? await orderBook(c.env, pageId).state(request.orderId) : null;
-  return state ? c.json({ state }) : c.json({ error: "not_found" }, 404);
+  const phone = getCookie(c, deviceCookie) ?? "";
+  const view = pageId ? await orderBook(c.env, pageId).guestView(request.orderId, /^[0-9a-f-]{36}$/.test(phone) ? await deviceKey(pageId, phone, "") : null) : null;
+  // A stamped order's answer carries the guest's count, so the page needs no card request for it; `won` when this order
+  // completed the card, with the free item's one-time code on the phone that sent the order (domain/loyalty-win.ts).
+  return view ? c.json({ state: view.state, ...(view.soon ? { soon: true } : {}), ...(view.note ? guestStamp(view.note) : {}) }) : c.json({ error: "not_found" }, 404);
 });
 
 // The guest cancels a waiting order in its first 10 minutes (the Cancel button on its card): it closes as cancelled by the guest,

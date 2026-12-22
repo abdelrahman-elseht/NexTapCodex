@@ -8,7 +8,7 @@ describe("cashier mode's How stamps work note", () => {
     const html = renderToStaticMarkup(createElement(StampHelp, { ar: false, cooldownMinutes: 30, undoMinutes: 10 }));
     expect(html).toMatch(/^<details[^>]*>/);
     expect(html).not.toContain(" open");
-    for (const part of ["How stamps work", "matches the guest&#x27;s WhatsApp chat", "within 10 minutes", "every 30 minutes", "Clearing any phone loses nothing"]) expect(html).toContain(part);
+    for (const part of ["How stamps work", "Confirm order adds the stamp by itself", "matches the guest&#x27;s WhatsApp chat", "within 10 minutes", "every 30 minutes", "Clearing any phone loses nothing"]) expect(html).toContain(part);
     expect(renderToStaticMarkup(createElement(StampHelp, { ar: false, cooldownMinutes: 0, undoMinutes: 10 }))).not.toContain("every 0 minutes");
     const arabic = renderToStaticMarkup(createElement(StampHelp, { ar: true, cooldownMinutes: 30, undoMinutes: 10 }));
     for (const part of ["كيف تعمل الأختام", "خلال 10 دقائق", "كل 30 دقيقة"]) expect(arabic).toContain(part);

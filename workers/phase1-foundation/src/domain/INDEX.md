@@ -31,4 +31,6 @@ Navigation: Parent [source index](../INDEX.md).
 
 `order-hours.ts` reads the nightly order totals (`page_order_days.by_hour`) for the owner's "Busiest hours" card: hours added over the last N café days (up to 90), the three busiest (a tie goes to the earlier hour), and the newest counted day on its own; below tier 3 it answers `not_in_plan`. Counts only.
 
+`loyalty-confirm.ts` is staff's Confirm with the stamp (owner, Dec 22): `confirmWithStamp` confirms the order first and turns whatever stops the stamp into a reason, `undoOrderStamp` takes the stamp back (the group guests' too) and leaves the order confirmed. `loyalty-win.ts` is what that stamp tells the guest's page: the note on the order's row and the one-time code for the free item (`winCode`, `winCodeCard`), given only to the phone that sent the order.
+
 `loyalty-minimum.ts` is the loyalty minimum (owner, Dec 19; `loyalty_programs.min_order_minor`, 0 off): `requireMinimum` refuses `below_minimum` for a known order total under it (the server's priced total without delivery, kept in the order book's `stamp_total_minor`), and `minimum_confirm_required` when there is no known total (a stamp by number, an unpriced order) unless staff confirm (`meetsMinimum`). Used by `stampCard`, `loyalty-order-stamp.ts` and `loyalty-guest.ts` stampOrder (whole group order checked once).

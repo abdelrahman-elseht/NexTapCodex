@@ -4,11 +4,9 @@
    delivery or pickup is chosen, or on-site with loyalty on, so everyone else and people browsing never download it. Until it
    is in, or if it never loads, the order goes as before (WhatsApp only, or the on-site order without a number): nothing in the
    cart waits on this file.
-   The count is kept on this phone ('nextap:stamps:<slug>') and read from the server at most once a day, or when the phone
-   gets a new card token. A guest keeps one card token for every order (Dec 12), so a saved order marks the kept count as out
-   of date instead: the next cart visit reads it again, and so do up to two more, five minutes apart, while staff have not
-   added the stamp yet (they may stamp some minutes after the order). The kept count still shows meanwhile. Exposes
-   window.SitePhone (pure helpers, for tests). */
+   The count is the one kept on this phone ('nextap:stamps:<slug>'); stamps.js keeps and reads it. A guest keeps one card token
+   for every order (Dec 12), so a saved order marks the kept count as out of date (d: 3, the reads left to see its stamp) and
+   the kept count still shows meanwhile. Exposes window.SitePhone (helpers, and showCount for stamps.js). */
 (() => {
   const detailsEl = document.getElementById('cart-details');
   const rules = detailsEl?.rules;   // cart.js's REQUIRED, handed over on the tap that loaded this file
@@ -17,10 +15,9 @@
   const slug = data?.publicPageSlug;
   const esc = globalThis.SiteEscape?.html;
   const ar = document.documentElement.lang === 'ar';
-  const DAY = 864e5;
   const words = ar
-    ? { label: 'رقم واتساب', error: 'أدخل رقم واتساب', count: (n, of) => `معك ${n} من ${of} أختام`, ready: r => `هديتك جاهزة: ${r}`, add: 'ختم هذا الطلب يضيفه الكاشير' }
-    : { label: 'WhatsApp number', error: 'Enter your WhatsApp number', count: (n, of) => `You have ${n} of ${of} stamps`, ready: r => `Your ${r} is ready`, add: "Staff add this order's stamp" };
+    ? { label: 'رقم واتساب', error: 'أدخل رقم واتساب', count: (n, of) => `معك ${n} من ${of} أختام`, ready: r => `هديتك جاهزة: ${r}، قل رقمك للكاشير`, add: 'ختم هذا الطلب يضيفه الكاشير' }
+    : { label: 'WhatsApp number', error: 'Enter your WhatsApp number', count: (n, of) => `You have ${n} of ${of} stamps`, ready: r => `Your ${r} is ready, tell the cashier your number`, add: "Staff add this order's stamp" };
   // Arabic-Indic digits are taken as the same number; spaces, brackets and dashes are allowed as typed
   const digits = v => String(v).replace(/[٠-٩۰-۹]/g, d => String(d.charCodeAt(0) & 15)).trim();
   const valid = v => /^\+?[\d ()-]{7,20}$/.test(digits(v));
@@ -28,7 +25,6 @@
   const write = (key, value) => { try { localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value)); } catch { /* storage is optional */ } };
   const CARD_KEY = `nextap:card:${slug}`;
   const STAMPS_KEY = `nextap:stamps:${slug}`;
-  const token = () => { try { return localStorage.getItem(CARD_KEY); } catch { return null; } };
 
   // the count line at checkout: "You have 3 of 8 stamps", the reward when one is ready, and that staff add this order's
   // stamp (never automatic: without SMS anyone could type any number); nothing for a card with no stamp yet. No request:
@@ -36,10 +32,6 @@
   const countText = card => (card && card.state === 'card' && card.stampsNeeded > 0
     ? words.count(card.stamps, card.stampsNeeded) + (card.rewardsReady > 0 ? ` · ${words.ready(ar ? card.rewardAr : card.rewardEn)}` : '') + `. ${words.add}`
     : '');
-  // the kept count is read again once it is a day old, or when this phone got another card token since; after an order (d,
-  // the reads left until the new stamp shows) once it is five minutes old
-  const stale = (kept, current, now) => !kept || kept.t !== current.slice(-8) || !(now - kept.at < (kept.d > 0 ? 3e5 : DAY));
-
   // the notes under the number: with loyalty on, the owner's line (when there is one) and the privacy sentence; otherwise
   // that the number is for the order only
   const copy = key => globalThis.SiteCopy.t(key);   // the Arabic of these lines is in the page's copy map (site-copy.ts)
@@ -50,7 +42,9 @@
     write('nextap:guest', { ...read('nextap:guest'), phone: number.trim() });
     if (!reply.cardToken) return;
     write(CARD_KEY, reply.cardToken);
-    write(STAMPS_KEY, { ...read(STAMPS_KEY), d: 3 });   // with none kept yet, the token alone already asks
+    // read again five minutes from now at the earliest: staff's Confirm brings the count by itself (stamps.js)
+    const t = reply.cardToken.slice(-8), was = read(STAMPS_KEY);
+    write(STAMPS_KEY, { ...(was?.t === t ? was : {}), at: Date.now(), t, d: 3 });   // another number's count is not this guest's
   };
 
   // the same inset field as the cart's own (cart.js detailsHTML), with the loyalty notes under it; on-site it says optional
@@ -78,12 +72,11 @@
     };
   };
 
-  globalThis.SitePhone = Object.freeze({ valid, clean, countText, stale, noteLines, remember, fieldHTML, orderBody });
+  globalThis.SitePhone = ({ valid, clean, countText, noteLines, remember, fieldHTML, orderBody });
   if (!detailsEl || !rules || !slug || !esc || rules.delivery.some(rule => rule.key === 'phone')) return;
 
   const guest = read('nextap:guest') || {};
   let phone = typeof guest.phone === 'string' ? guest.phone.slice(0, 40) : '';
-  let kept = read(STAMPS_KEY);
   const input = () => document.getElementById('cart-phone');
   // the cart checks this rule with the rest; it reads the field itself, so a number filled in from last time counts
   const rule = { key: 'phone', input: 'cart-phone', ok: () => valid(input()?.value || ''), message: words.error };
@@ -97,7 +90,7 @@
     const onsite = Boolean(detailsEl.querySelector('#table-number'));
     if (!card || detailsEl.querySelector('#cart-phone') || (onsite && !loyalty)) return;
     const before = card.offsetHeight;
-    card.insertAdjacentHTML('beforeend', fieldHTML(phone, countText(kept?.card), onsite));
+    card.insertAdjacentHTML('beforeend', fieldHTML(phone, countText(read(STAMPS_KEY)?.card), onsite));
     // while the card's height animates (cart.js animateDetails), its end height grows by the field's own height (scrollHeight
     // of the height-held element is its current height, so a shrinking card would never move and its height would stick)
     if (detailsEl.style.height) detailsEl.style.height = `${parseFloat(detailsEl.style.height) + card.offsetHeight - before}px`;
@@ -114,24 +107,13 @@
     if (valid(phone) || !phone.trim()) { document.getElementById('cart-phone-error').hidden = true; e.target.removeAttribute('aria-invalid'); }
   });
 
+  // stamps.js reads the count (only while the cart is open) and calls this when it changed
   const showCount = () => {
     const line = detailsEl.querySelector('[data-stamps]');
-    const text = countText(kept?.card);
+    const text = countText(read(STAMPS_KEY)?.card);
     if (line) { line.textContent = text; line.hidden = !text; }
   };
-  const refresh = () => {
-    const current = token();
-    if (!current || !stale(kept, current, Date.now())) return;
-    fetch(`/api/loyalty/card/${encodeURIComponent(slug)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: current }) })
-      .then(response => {
-        if (response.status === 404) { try { localStorage.removeItem(CARD_KEY); localStorage.removeItem(STAMPS_KEY); } catch { /* storage is optional */ } kept = null; }
-        return response.ok ? response.json() : null;
-      })
-      // after an order, a count that has not moved yet leaves one read fewer; one that moved is up to date for the day
-      .then(card => { if (card) { const was = kept?.card; kept = { at: Date.now(), t: current.slice(-8), card, d: countText(was) === countText(card) ? kept.d - 1 : 0 }; write(STAMPS_KEY, kept); } showCount(); globalThis.SiteEmptyCart?.(); })
-      .catch(() => {});
-  };
-  refresh();
+  globalThis.SitePhone.showCount = showCount;
 
   // A WhatsApp receipt (delivery or pickup): the order goes to staff phones once, when the guest leaves for WhatsApp:
   // a tap on Open WhatsApp, or one second before the countdown opens it. Cancel (the receipt goes) sends nothing.

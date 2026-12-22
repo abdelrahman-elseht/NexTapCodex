@@ -27,7 +27,10 @@
     "windows.js": 3990,
     "sent-order.js": 2880,
     "group-cart.js": 8850,
-    "empty-cart.js": 1584,
+    "empty-cart.js": 1055,
+    "stamps.js": 2155,
+    "stamp-card.js": 8640,
+    "last-stamp.js": 7755,
     "menu-refresh.js": 1060
   },
   "imageCap": {

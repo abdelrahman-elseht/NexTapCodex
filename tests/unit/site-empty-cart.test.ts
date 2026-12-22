@@ -1,6 +1,6 @@
-// The empty cart of a returning guest (owner, Dec 22): Order again and the stamps left (empty-cart.js), and what cart.js keeps
-// and when it asks for that file. Runs the page's own catalog adapter and cart helpers with a small stand-in DOM; excludes the
-// drawn page (browser checks) and reading the count from the server (site-phone.test.ts).
+// The empty cart of a returning guest (owner, Dec 22): Order again (empty-cart.js), and what cart.js keeps and when it asks for
+// that file and for stamps.js. Runs the page's own catalog adapter and cart helpers with a small stand-in DOM; excludes the
+// drawn page (browser checks) and the stamps left (site-stamps.test.ts).
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { describe, expect, it } from "vitest";
@@ -20,19 +20,18 @@ const cake: Product = { id: "cake", title: { en: "Cheese Cake", ar: "تشيز ك
 const line = (productId: string, name: string, quantity: number, priceMinor: number, options: Array<{ name: string; value: string }> = []) => ({ productId, name, quantity, priceMinor, options });
 // the last order as cart.js keeps it: at old prices, months ago
 const LAST = { updatedAt: Date.now() - 90 * 864e5, lines: [line("latte", "Latte", 2, 5000, [{ name: "Size", value: "Large" }]), line("cake", "Cheese Cake", 1, 8000)] };
-const stampCard = (stamps: number, over: Record<string, unknown> = {}) => ({ at: 1, t: "x", card: { state: "card", stamps, stampsNeeded: 8, rewardsReady: 0, rewardEn: "A free coffee", rewardAr: "قهوة مجانية", ...over } });
 
-function page(input: { lang?: "en" | "ar"; products?: Product[]; offers?: unknown[]; last?: unknown; stamps?: unknown; sent?: unknown; loyalty?: boolean } = {}) {
+function page(input: { lang?: "en" | "ar"; products?: Product[]; offers?: unknown[]; last?: unknown; sent?: unknown } = {}) {
   const lang = input.lang ?? "en";
   const store = new Map<string, string>();
   const put = (key: string, value: unknown) => { if (value !== undefined) store.set(key, JSON.stringify(value)); };
-  put("nextap:last:page-1", input.last); put("nextap:stamps:cafe", input.stamps); put("nextap:sent:cafe", input.sent);
+  put("nextap:last:page-1", input.last); put("nextap:sent:cafe", input.sent);
   const requests: string[] = [];
   let observer: (() => void) | undefined;
   let empty = true, synced = 0, taps = 0;
   const host = { innerHTML: "", style: {} as Record<string, string>, parentNode: null as unknown, click: (() => undefined) as (e: unknown) => void,
     addEventListener(_type: string, fn: (e: unknown) => void) { host.click = fn; } };
-  const list = { parentNode: {}, querySelector: () => (empty ? {} : null), append: (node: typeof host) => { node.parentNode = list; } };
+  const list = { parentNode: {}, querySelector: () => (empty ? {} : null), insertBefore: (node: typeof host, before: unknown) => { expect(before).toBeNull(); node.parentNode = list; } };
   const context: Record<string, unknown> = {
     URL, console,
     document: { documentElement: { lang, dataset: {} }, addEventListener: () => undefined, createElement: () => host,
@@ -47,7 +46,7 @@ function page(input: { lang?: "en" | "ar"; products?: Product[]; offers?: unknow
   createContext(context);
   for (const file of ["site/catalog-data.js", "profile-cart-routing.js", "site/cart-order.js"]) runInContext(read(file), context);
   context.SiteCopy = { t: (key: string, values?: Record<string, string | number>) => siteCopy(lang)(key, values) };
-  const data = { language: lang, currency: "EGP", publicPageSlug: "cafe", ...(input.loyalty === false ? {} : { loyalty: { line: null } }), media: {},
+  const data = { language: lang, currency: "EGP", publicPageSlug: "cafe", loyalty: { line: null }, media: {},
     catalog: { pageId: "page-1", categories: [{ id: "c", title: "Menu", position: 0 }], offers: input.offers ?? [],
       products: (input.products ?? [latte, cake]).map((product, position) => ({ categoryIds: ["c"], position, ...product })) } };
   context.__nextapSiteData = data;
@@ -62,8 +61,7 @@ function page(input: { lang?: "en" | "ar"; products?: Product[]; offers?: unknow
     tap: () => host.click({ target: { closest: (s: string) => (s === ".cart-again" ? {} : null) } }), counts: () => ({ synced, taps }),
     // the saved cart as cart.js reads it back, each line checked against the menu the way the total and the order do
     cart: () => runInContext(`(() => { const lines = SiteCartOrder.fromStored(JSON.parse(localStorage.getItem('nextap:cart:page-1')), Date.now());
-      return JSON.stringify(lines.map((l) => SiteCartOrder.itemFromLine(l, PRODUCTS)).map((it) => ({ id: it.productId, qty: it.qty, priceMinor: it.priceMinor, options: it.options, valid: SiteCartOrder.isValidLine(it, PRODUCTS) }))); })()`, context) as string,
-    dots: () => ({ all: (host.innerHTML.match(/<i /g) ?? []).length, full: (host.innerHTML.match(/<i [^>]*background/g) ?? []).length }) };
+      return JSON.stringify(lines.map((l) => SiteCartOrder.itemFromLine(l, PRODUCTS)).map((it) => ({ id: it.productId, qty: it.qty, priceMinor: it.priceMinor, options: it.options, valid: SiteCartOrder.isValidLine(it, PRODUCTS) }))); })()`, context) as string };
 }
 
 describe("Order again", () => {
@@ -138,56 +136,6 @@ describe("Order again", () => {
   });
 });
 
-describe("stamps left to the free item", () => {
-  it("says how many are left to the reward by name, with one dot per stamp", () => {
-    const p = page({ stamps: stampCard(3) });
-    expect(p.text()).toBe("|5 more stamps for a free coffee|Stamps: 3 of 8|");
-    expect(p.dots()).toEqual({ all: 8, full: 3 });
-    expect(page({ stamps: stampCard(7) }).text()).toContain("|1 more stamp for a free coffee|");
-    expect(p.requests).toEqual([]);
-  });
-
-  it("counts in Arabic: one, two, three to ten, eleven and more", () => {
-    const left = (stamps: number, stampsNeeded = 8) => page({ lang: "ar", stamps: stampCard(stamps, { stampsNeeded }) }).text().split("|")[1];
-    expect(left(7)).toBe("باقي لك ختم واحد للحصول على قهوة مجانية");
-    expect(left(6)).toBe("باقي لك ختمان للحصول على قهوة مجانية");
-    expect(left(5)).toBe("باقي لك 3 أختام للحصول على قهوة مجانية");
-    expect(left(0, 10)).toBe("باقي لك 10 أختام للحصول على قهوة مجانية");
-    expect(left(0, 11)).toBe("باقي لك 11 ختمًا للحصول على قهوة مجانية");
-  });
-
-  it("says a ready reward instead, and keeps the count toward the next one when there is one", () => {
-    const ready = page({ stamps: stampCard(0, { rewardsReady: 1 }) });
-    expect(ready.text()).toBe("|Your free item is ready: A free coffee|");
-    expect(ready.dots().all).toBe(0);
-    expect(page({ stamps: stampCard(2, { rewardsReady: 1 }) }).text()).toBe("|Your free item is ready: A free coffee|Stamps: 2 of 8|");
-    expect(page({ lang: "ar", stamps: stampCard(0, { rewardsReady: 1 }) }).text()).toBe("|هديتك جاهزة: قهوة مجانية|");
-  });
-
-  it("uses the other language's reward name, or a plain word, when one is missing", () => {
-    expect(page({ stamps: stampCard(3, { rewardEn: "" }) }).text()).toContain("5 more stamps for قهوة مجانية");
-    expect(page({ stamps: stampCard(3, { rewardEn: "", rewardAr: "" }) }).text()).toContain("5 more stamps for your free item");
-    expect(page({ lang: "ar", stamps: stampCard(3, { rewardEn: "", rewardAr: "" }) }).text()).toContain("للحصول على هديتك");
-    expect(page({ stamps: stampCard(0, { rewardsReady: 1, rewardEn: "", rewardAr: "" }) }).text()).toBe("|Your free item is ready|");
-    expect(page({ stamps: stampCard(3, { rewardEn: "BLT sandwich" }) }).text()).toContain("for BLT sandwich");
-  });
-
-  it("shows nothing with loyalty off, no count yet, or a pending card", () => {
-    expect(page({ loyalty: false, stamps: stampCard(3) }).html()).toBe("");
-    for (const stamps of [undefined, { d: 3 }, { at: 1, t: "x", card: { state: "pending" } }]) expect(page({ stamps }).html()).toBe("");
-  });
-
-  it("comes after Order again, stays while an order waits, and repaints with a new count", () => {
-    const p = page({ last: LAST, stamps: stampCard(3) });
-    expect(p.text().indexOf("Order again")).toBeLessThan(p.text().indexOf("5 more stamps"));
-    p.store.set("nextap:stamps:cafe", JSON.stringify(stampCard(4)));
-    p.paint();
-    expect(p.text()).toContain("4 more stamps");
-    expect(page({ last: LAST, stamps: stampCard(3), sent: [{ id: "a", at: Date.now(), body: {} }] }).text()).toBe("|5 more stamps for a free coffee|Stamps: 3 of 8|");
-    expect(read("site/phone.js")).toContain("globalThis.SiteEmptyCart?.();");
-  });
-});
-
 describe("cart.js: the last order it keeps, and when it asks for the file", () => {
   // cart.js's own lines, run on their own: keepLast and keepSentOrder, then paintEmpty
   const slice = (from: string, to: string) => cart.slice(cart.indexOf(from), cart.indexOf(to));
@@ -229,16 +177,16 @@ describe("cart.js: the last order it keeps, and when it asks for the file", () =
     expect(slice("cancel.addEventListener('click'", "// Open WhatsApp is a tap")).not.toContain("keepLast");
   });
 
-  it("asks for empty-cart.js only on a phone that keeps a last order or a stamp count", () => {
+  it("asks for empty-cart.js only on a phone that keeps a last order, and for stamps.js only on one that keeps a count", () => {
     const r = run("/x", []);
     r.paintEmpty();
-    expect(r.asked()).toBe(0);
     r.store.set("nextap:stamps:cafe", "{}");
     r.paintEmpty();
-    r.store.clear();
+    expect(r.asked()).toBe(0);
     r.store.set("nextap:last:page-1", "{}");
     r.paintEmpty();
-    expect(r.asked()).toBe(2);
+    expect(r.asked()).toBe(1);
     expect(cart).toContain("if (!hasItems) paintEmpty();");
+    expect(cart).toContain("if (localStorage.getItem(`nextap:stamps:${SITE_RAW.publicPageSlug}`)) window.SiteStamps?.();");
   });
 });

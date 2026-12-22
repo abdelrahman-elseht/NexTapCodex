@@ -9,7 +9,8 @@ import { authorizeOwnerRoute, input } from "./owner-route-helpers";
 import { pagerBackground, pagerPublicKeyCacheBust, sendPager } from "../domain/pager-push";
 import { operatingPageCondition } from "../domain/operating-pages";
 import { orderBook } from "../domain/order-book";
-import { requireFeature, type PlanFeature } from "../domain/entitlements";
+import { requireFeature, tierHasFeature, type PlanFeature } from "../domain/entitlements";
+import { confirmAnswer, confirmStampInput } from "./owner-loyalty";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const owner = "/owner/businesses/:businessId/pages/:pageId";
@@ -131,14 +132,20 @@ router.patch(owner + "/pager/subscriptions/:subscriptionId", async (context) => 
 // ("ignore", which flags the phone's next orders). The first confirm wins: a later one answers 200 with who confirmed it
 // (this phone's label, from deviceId, its pager subscription on this page) or that the guest cancelled it.
 router.post(owner + "/pager/orders/:orderId", async (context) => {
-  const denied = await authorizeBranch(context, "cashierRing");
-  if (denied) return denied;
-  const body = await input(context, z.object({ action: z.enum(["done", "ignore"]), deviceId: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).optional() }).strict());
+  const access = await branchAccess(context, "cashierRing");
+  if ("denied" in access) return access.denied;
+  // stamp: Confirm also gives the guest's loyalty stamp when its conditions are met (routes/owner-loyalty.ts confirmAnswer);
+  // without it (an older owner app) the order is only confirmed.
+  const body = await input(context, z.object({ action: z.enum(["done", "ignore"]), deviceId: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).optional(), stamp: confirmStampInput.optional() }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
   const pageId = context.req.param("pageId") ?? "";
   const label = body.action === "done" && body.deviceId ? await context.env.DB.prepare("SELECT label FROM pager_push_subscriptions WHERE page_id=? AND id=?")
     .bind(pageId, body.deviceId).first<{ label: string | null }>() : null;
+  if (body.action === "done" && body.stamp) {
+    return confirmAnswer(context, orderId, label?.label ?? "", { businessId: context.req.param("businessId") ?? "", pageId, cashierId: null, cashierName: "Owner app" }, body.stamp,
+      tierHasFeature(access.planTier, "loyalty") ? null : "feature_not_entitled");
+  }
   const result = await orderBook(context.env, pageId).mark(orderId, body.action, label?.label ?? "");
   if (!result.ok) return context.notFound();
   return "already" in result ? context.json({ already: result.already }) : context.body(null, 204);

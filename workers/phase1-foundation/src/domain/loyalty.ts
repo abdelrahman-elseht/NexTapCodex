@@ -141,7 +141,8 @@ export async function setStampCount(db: D1Database, input: { businessId: string;
 /** `meetsMinimum`: staff confirmed the bill reached the program's minimum (a stamp by number has no order total).
  *  `minimumChecked`: the caller already checked the minimum on the order (loyalty-guest.ts stampOrder). */
 export async function stampCard(db: D1Database, actor: StampActor, input: { key: string; last3: string; firstName?: string | null; idempotencyKey: string;
-  meetsMinimum?: boolean; minimumChecked?: boolean }, now: Date): Promise<{ card: LoyaltyCardView; eventId: string; replayed: boolean; program: LoyaltyProgram }> {
+  meetsMinimum?: boolean; minimumChecked?: boolean }, now: Date): Promise<{ card: LoyaltyCardView; eventId: string; replayed: boolean; program: LoyaltyProgram;
+  /** For the order's note (loyalty-win.ts): the card's id and the free items ready before this stamp. */ cardId?: string; readyBefore?: number }> {
   const program = await getProgram(db, actor.businessId);
   requireEnabled(program);
   const findReplay = () => db.prepare(`SELECT e.id,e.card_id FROM loyalty_events e JOIN loyalty_cards c ON c.id=e.card_id
@@ -186,7 +187,8 @@ export async function stampCard(db: D1Database, actor: StampActor, input: { key:
     if (raced) return { card: await view(db, card, program, now), eventId: raced.id, replayed: true, program };
     throw new DomainError("too_soon", 409, undefined, { card: await view(db, card, program, now) });
   }
-  return { card: await view(db, card, program, now), eventId, replayed: false, program };
+  return { card: await view(db, card, program, now), eventId, replayed: false, program, cardId: card.id,
+    readyBefore: existing ? Math.floor(existing.stamps / cardTarget(existing, program.stampsNeeded)) : 0 };
 }
 
 /** Takes back the card's latest stamp within the program's undo minutes, unless a free item was given after it. */

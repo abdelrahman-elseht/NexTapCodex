@@ -10,7 +10,8 @@ import { addToDaily, flagIfFrequent, givenTodaySql, stampMark, stampMarksSet } f
 import { cardTarget, stampCountSet } from "./loyalty-target";
 import { cardToken } from "./loyalty-keys";
 import { requireMinimum } from "./loyalty-minimum";
-import type { OrderBookApi } from "./order-book";
+import { stampNote } from "./loyalty-win";
+import type { OrderBookApi, TakeClaimResult } from "./order-book";
 
 type CardRow = { id: string; phone_last3: string; first_name: string | null; stamps: number; rewards_redeemed: number; last_stamp_at: string | null; stamps_target: number | null };
 
@@ -35,21 +36,23 @@ async function viewOf(db: D1Database, businessId: string, key: string, card: Car
 
 /** Why an order could not be taken for a stamp (domain/order-book.ts takeClaim): stamped already, cancelled by the guest
  * (the cancel removed its claims), or unknown or too old. */
-export function stampRefusal(reason: "already_stamped" | "order_cancelled" | "order_not_found"): DomainError {
+export function stampRefusal(reason: "already_stamped" | "order_cancelled" | "order_not_found" | "no_number"): DomainError {
   return reason === "order_not_found" ? new DomainError(reason, 404) : new DomainError(reason, 409);
 }
 
-export type OrderStampResult = { card: LoyaltyCardView; last3: string; shareToken: string; rewardEn: string; rewardAr: string; groupStamped: number };
+/** eventId: the stamp, so staff can undo exactly that one (loyalty-confirm.ts undoOrderStamp). */
+export type OrderStampResult = { card: LoyaltyCardView; eventId: string; last3: string; shareToken: string; rewardEn: string; rewardAr: string; groupStamped: number };
 
 /**
- * Stamps one order's guest. `sinceMs` is the oldest order that can still be stamped that can still be stamped (ORDER_STAMP_HOURS). Errors are the
- * same as stampOrder's: order_not_found, already_stamped, loyalty_off, too_soon, cashier_daily_cap.
+ * Stamps one order's guest. `sinceMs` is the oldest order that can still be stamped (ORDER_STAMP_HOURS). Errors are the
+ * same as stampOrder's: order_not_found, already_stamped, loyalty_off, too_soon, cashier_daily_cap. `taken`: the claim, when
+ * Confirm took it already at `now` (loyalty-confirm.ts).
  */
 export async function stampSingleOrder(db: D1Database, orders: OrderBookApi, secret: string, actor: StampActor, orderId: string, idempotencyKey: string,
-  now: Date, sinceMs: number, meetsMinimum = false): Promise<OrderStampResult> {
+  now: Date, sinceMs: number, meetsMinimum = false, claimed?: TakeClaimResult): Promise<OrderStampResult> {
   const at = now.toISOString();
   // Take the order (one write in the page's order book, so a second tap at once finds it taken).
-  const taken = await orders.takeClaim(orderId, sinceMs, at);
+  const taken = claimed ?? await orders.takeClaim(orderId, sinceMs, at);
   if ("refused" in taken) throw stampRefusal(taken.refused);
   const claim = { phone_key: taken.claim.key, phone_last3: taken.claim.last3, first_name: taken.claim.firstName };
   // Round trip 1: what the rules need.
@@ -101,17 +104,23 @@ export async function stampSingleOrder(db: D1Database, orders: OrderBookApi, sec
   const card = (results[3]?.results?.[0] as CardRow | undefined) ?? null;
   if (card && results[4]?.results?.length) {
     const last = (results[5]?.results?.[0] as { id: string } | undefined)?.id ?? null;
-    // Stamped: the order is done and its group guests' claims go (no group was approved), in one write.
-    await orders.finishStamp(orderId, actor.cashierName, now.getTime());
-    return { card: cardView(card, program, last, now), last3: claim.phone_last3, shareToken: await cardToken(secret, actor.businessId, key),
+    // Stamped: the order is done, its group guests' claims go (no group was approved) and the guest's page can read the
+    // count, in one write.
+    const view = cardView(card, program, last, now);
+    const readyBefore = existing ? Math.floor(existing.stamps / cardTarget(existing, program.stampsNeeded)) : 0;
+    await orders.finishStamp(orderId, actor.cashierName, now.getTime(),
+      await stampNote(secret, actor.businessId, { card: view, cardId: card.id, eventId, readyBefore, program }));
+    return { card: view, eventId, last3: claim.phone_last3, shareToken: await cardToken(secret, actor.businessId, key),
       rewardEn: program.rewardEn, rewardAr: program.rewardAr, groupStamped: 0 };
   }
   // Not stamped. Find out why, with the same answers stampCard gives. A stamp already given with this key (a retry)
   // answers with that stamp, and the order stays taken; otherwise the claim goes back.
   const replay = await db.prepare(`SELECT e.id FROM loyalty_events e JOIN loyalty_cards c ON c.id=e.card_id
     WHERE e.business_id=? AND e.idempotency_key=? AND e.kind='stamp' AND c.phone_key=?`).bind(actor.businessId, idempotencyKey, key).first<{ id: string }>();
+  // (its note may be missing on the order's row, when the first try stopped before finishStamp: the guest's page then reads
+  // the count at its next cart visit)
   if (replay && card) {
-    return { card: await viewOf(db, actor.businessId, key, card, program, now), last3: claim.phone_last3, shareToken: await cardToken(secret, actor.businessId, key),
+    return { card: await viewOf(db, actor.businessId, key, card, program, now), eventId: replay.id, last3: claim.phone_last3, shareToken: await cardToken(secret, actor.businessId, key),
       rewardEn: program.rewardEn, rewardAr: program.rewardAr, groupStamped: 0 };
   }
   await handBack();

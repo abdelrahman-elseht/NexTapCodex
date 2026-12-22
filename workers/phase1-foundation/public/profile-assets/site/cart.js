@@ -390,9 +390,9 @@
       phoneWatch.observe(cartHost, { attributes: true, attributeFilter: ['inert'] });
       opened();
     }
-    // An empty cart on a phone that keeps a last order or a stamp count: empty-cart.js adds Order again and the stamps left
-    // under the empty state. Other guests never download it.
-    const paintEmpty = () => { try { if (localStorage.getItem(LAST_KEY) || localStorage.getItem(`nextap:stamps:${SITE_RAW.publicPageSlug}`)) window.SiteEmptyCart?.(); } catch { /* storage is optional */ } };
+    // An empty cart on a phone that keeps a last order: empty-cart.js adds Order again under the empty state; stamps.js (below)
+    // adds the stamps left. Other guests never download either.
+    const paintEmpty = () => { try { if (localStorage.getItem(LAST_KEY)) window.SiteEmptyCart?.(); } catch { /* storage is optional */ } };
     let builtFor = null;   // the item names the list was built for
     let orderShown = false;   // whether the order sections (receive, details, note, summary) are showing
     let placeSegPill = () => {};   // set once the segmented pill exists (below)
@@ -537,6 +537,8 @@
     // an order sent earlier and not yet confirmed shows again (sent-order.js)
     const SENT_KEY = `nextap:sent:${SITE_RAW.publicPageSlug}`;
     try { if (localStorage.getItem(SENT_KEY)) window.SiteSentOrder?.(); } catch { /* storage is optional */ }
+    // the stamp count this phone keeps, and a new stamp to show (stamps.js)
+    try { if (localStorage.getItem(`nextap:stamps:${SITE_RAW.publicPageSlug}`)) window.SiteStamps?.(); } catch { /* storage is optional */ }
     // An order the server saved (its id and the request body), added as { id, at, body } to this phone's list of orders
     // waiting for staff (an older page kept one object), and the cart empties for a next round. Table orders call it here;
     // delivery and pickup orders from phone.js once their order reaches staff phones. No id: nothing was saved, and the

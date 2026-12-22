@@ -78,9 +78,14 @@ const parts: PartPairs[] = [
         steps: [
           ["Open the order.", "افتح الطلب."],
           ["Check the WhatsApp number matches the guest's chat.", "تأكد أن رقم واتساب هو نفس رقم محادثة الضيف."],
-          ["Tap Stamp loyalty card. The screen shows how many stamps the guest has.", "اضغط ختم بطاقة الولاء. تظهر الشاشة عدد أختام الضيف."],
+          ["No number on a table order? Ask the guest and type it.", "طلب طاولة بدون رقم؟ اسأل الضيف واكتبه."],
+          ["Tap Confirm order. It adds the stamp too, and the screen shows how many stamps the guest has.", "اضغط تأكيد الطلب. يضيف الختم أيضًا، وتظهر الشاشة عدد أختام الضيف."],
         ],
-        careful: [["One order gets one stamp. There is a wait between two stamps on the same card.", "كل طلب له ختم واحد. يوجد وقت انتظار بين ختمين على نفس البطاقة."]],
+        careful: [
+          ["One order gets one stamp. There is a wait between two stamps on the same card.", "كل طلب له ختم واحد. يوجد وقت انتظار بين ختمين على نفس البطاقة."],
+          ["Wrong card? Tap Undo stamp. The order stays confirmed.", "بطاقة خاطئة؟ اضغط إلغاء الختم. الطلب يظل مؤكدًا."],
+          ["If no stamp can be given, the order is still confirmed and the screen says why.", "لو لم يكن الختم ممكنًا، يتم تأكيد الطلب وتوضح الشاشة السبب."],
+        ],
         tips: [["Only the last 3 digits of the guest's number are shown to you, to keep it private.", "يظهر لك آخر ٣ أرقام فقط من رقم الضيف للحفاظ على خصوصيته."]],
       },
       {

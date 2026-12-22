@@ -121,10 +121,10 @@ function fingerprintProfileReferences(html, fingerprinted) {
 
 // lazy-loader.js fetches its groups' files by plain name after first paint. The page gets a JSON list from each of those
 // names to its fingerprinted copy, so they load under long-cached names (and the cart's shared script, whose plain copy is
-// removed below, still loads). A file is on the list when the loader's own source names it.
+// removed below, still loads). A file is on the list when the loader's own source names it, or stamps.js (the films it loads).
 async function lazyAssetMap(html, fingerprinted, assetsRoot) {
   if (!html.includes('/profile-assets/site/lazy-loader.')) return html;
-  const loader = await readFile(join(assetsRoot, "site", "lazy-loader.js"), "utf8");
+  const loader = (await Promise.all(["lazy-loader.js", "stamps.js"].map((name) => readFile(join(assetsRoot, "site", name), "utf8")))).join("\n");
   const named = ({ source }) => {
     if (!source.startsWith("site/")) return loader.includes(`/profile-assets/${source}`);
     const file = source.slice("site/".length);

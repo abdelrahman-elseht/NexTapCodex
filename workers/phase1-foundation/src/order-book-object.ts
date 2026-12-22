@@ -77,6 +77,10 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
   async cancel(pageId: string, ...args: Parameters<OrderBookApi["cancel"]>) { return (await this.of(pageId)).cancel(...args); }
   async claimByPhone(pageId: string, ...args: Parameters<OrderBookApi["claimByPhone"]>) { return (await this.of(pageId)).claimByPhone(...args); }
   async takeClaim(pageId: string, ...args: Parameters<OrderBookApi["takeClaim"]>) { return (await this.of(pageId)).takeClaim(...args); }
+  async confirm(pageId: string, ...args: Parameters<OrderBookApi["confirm"]>) { return (await this.of(pageId)).confirm(...args); }
+  async guestView(pageId: string, ...args: Parameters<OrderBookApi["guestView"]>) { return (await this.of(pageId)).guestView(...args); }
+  async dropClaim(pageId: string, ...args: Parameters<OrderBookApi["dropClaim"]>) { return (await this.of(pageId)).dropClaim(...args); }
+  async closeGroup(pageId: string, ...args: Parameters<OrderBookApi["closeGroup"]>) { return (await this.of(pageId)).closeGroup(...args); }
   async handBack(pageId: string, ...args: Parameters<OrderBookApi["handBack"]>) { return (await this.of(pageId)).handBack(...args); }
   async keepStamped(pageId: string, ...args: Parameters<OrderBookApi["keepStamped"]>) { return (await this.of(pageId)).keepStamped(...args); }
   async finishStamp(pageId: string, ...args: Parameters<OrderBookApi["finishStamp"]>) { return (await this.of(pageId)).finishStamp(...args); }

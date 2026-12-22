@@ -21,8 +21,10 @@ import { orderBook } from "../domain/order-book";
 import { pagerBackground, pagerPublicKeyCacheBust, sendPager } from "../domain/pager-push";
 import { tableNumberWithin } from "../domain/pager-tables";
 import { orderClaim } from "./pager";
-import { claimOrderByPhone, MAX_GROUP_MEMBERS, stampOrder } from "../domain/loyalty-guest";
-import { cardLink, orderStampAnswer } from "./owner-loyalty";
+import { claimOrderByPhone, MAX_GROUP_MEMBERS, stampGroupLater, stampOrder } from "../domain/loyalty-guest";
+import { cardLink, confirmAnswer, confirmStampInput, orderStampAnswer, stampGroupInput, undoStampInput } from "./owner-loyalty";
+import { orderStampKey, undoOrderStamp } from "../domain/loyalty-confirm";
+import { usedMark, winCodeCard } from "../domain/loyalty-win";
 import { getLateMinutes } from "../domain/late-order-settings";
 import { orderCodeProblem } from "../domain/order-code-age";
 import { pricingSource, PRICING_PATHS } from "../domain/order-pricing";
@@ -86,18 +88,21 @@ async function cardKey(context: OwnerContext, rawPhone: string): Promise<{ key: 
   return { key: await phoneKey(loyaltyPhoneSecret(context.env), context.req.param("businessId") ?? "", phone), last3: phone.slice(-3) };
 }
 
-/** The card a scanned free-item code names: the guest's signed card token, checked against this phone's business. A token
- * signed for another business, with an older key, or only for viewing (the one an order answers with, for any typed
- * number) is refused like an unknown card. */
-async function tokenCardKey(context: OwnerContext, token: string): Promise<string> {
+/** The card a scanned free-item code names: the guest's signed card token, checked against this phone's business, or the
+ * one-time code of the order that completed the card (domain/loyalty-win.ts), whose `used` is the free items the card had
+ * used when it was made. A token signed for another business, with an older key, or only for viewing (the one an order
+ * answers with, for any typed number) is refused like an unknown card. */
+async function tokenCard(context: OwnerContext, token: string): Promise<{ key: string; used?: number }> {
   const businessId = context.get("counterLock")!.businessId;
+  const won = await winCodeCard(context.env.DB, loyaltyCardSecret(context.env), businessId, token);
+  if (won) return won;
   const key = cardTokenKey(token);
   if (!key || !await cardTokenValid(loyaltyCardSecret(context.env), businessId, token)) throw new DomainError("card_code_invalid", 404);
-  return key;
+  return { key };
 }
 
 const phone = z.string().min(1).max(40);
-const cardCode = z.string().regex(/^[A-Za-z0-9_-]{64}$/);
+const cardCode = z.string().regex(/^(?:[A-Za-z0-9_-]{44}|[A-Za-z0-9_-]{64})$/);
 const firstName = z.string().trim().min(1).max(40).regex(/^[^\p{Cc}]+$/u);
 const key = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
 const pin = z.string().min(4).max(12);
@@ -112,10 +117,15 @@ const actorOf = (context: OwnerContext) => {
 router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}", async (context) => {
   const denied = await requireCounter(context, "phone");
   if (denied) return denied;
-  const body = await input(context, z.object({ action: z.enum(["done", "ignore"]) }).strict());
+  const body = await input(context, z.object({ action: z.enum(["done", "ignore"]), stamp: confirmStampInput.optional() }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
   const lock = context.get("counterLock")!;
+  // Confirm with the guest's stamp (routes/owner-loyalty.ts confirmAnswer): the stamp needs a signed-in cashier and tier 4
+  if (body.action === "done" && body.stamp) {
+    return confirmAnswer(context, orderId, lock.cashierName ?? lock.label ?? "", actorOf(context), body.stamp,
+      !lock.cashierId ? "cashier_sign_in_required" : tierHasFeature(context.get("counterPlanTier"), "loyalty") ? null : "feature_not_entitled");
+  }
   const result = await orderBook(context.env, lock.pageId).mark(orderId, body.action, lock.cashierName ?? lock.label ?? "");
   if (!result.ok) return context.notFound();
   return "already" in result ? context.json({ already: result.already }) : context.body(null, 204);
@@ -224,6 +234,22 @@ router.post(counter + "/orders/:orderId/stamp", async (context) => {
   const actor = actorOf(context);
   return context.json(await orderStampAnswer(context, await stampOrder(context.env.DB, orderBook(context.env, actor.pageId), loyaltyCardSecret(context.env), actor, orderId,
     body.idempotencyKey, new Date(), body.group ?? 0, body.meetsMinimum === true)), 201);
+});
+
+// Undo of an order's stamp, and the group guests counted after Confirm, by the signed-in cashier (as in owner-loyalty.ts).
+router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}/undo-stamp", async (context) => {
+  const denied = await requireCounter(context, "loyalty");
+  if (denied) return denied;
+  const body = await input(context, undoStampInput);
+  const actor = actorOf(context);
+  return context.json(await undoOrderStamp(context.env.DB, orderBook(context.env, actor.pageId), actor, context.req.param("orderId") ?? "", body.eventId, new Date()));
+});
+router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}/stamp-group", async (context) => {
+  const denied = await requireCounter(context, "loyalty");
+  if (denied) return denied;
+  const body = await input(context, stampGroupInput);
+  const actor = actorOf(context), orderId = context.req.param("orderId") ?? "";
+  return context.json({ groupStamped: await stampGroupLater(context.env.DB, orderBook(context.env, actor.pageId), actor, orderId, orderStampKey(orderId), new Date(), body.group) }, 201);
 });
 
 // The guest's card token (signed, nothing stored), for a private link to their card.
@@ -347,9 +373,11 @@ router.post(counter + "/lookup-token", async (context) => {
   const denied = await requireCounter(context, "loyalty");
   if (denied) return denied;
   const body = await input(context, z.object({ token: cardCode }).strict());
-  const key = await tokenCardKey(context, body.token);
+  const { key, used } = await tokenCard(context, body.token);
   const result = await lookupCard(context.env.DB, context.req.param("businessId") ?? "", key, new Date());
   if (!result.card) throw new DomainError("card_not_found", 404);
+  // a one-time code whose free item was given (a screenshot, or the guest also told their number)
+  if (used !== undefined && used !== usedMark(result.card.rewardsRedeemed)) throw new DomainError("already_redeemed", 409);
   return context.json({ card: result.card, last3: result.card.last3 });
 });
 
@@ -359,7 +387,8 @@ router.post(counter + "/redeem-token", async (context) => {
   const denied = await requireCounter(context, "loyalty");
   if (denied) return denied;
   const body = await input(context, z.object({ token: cardCode, expectedRewardsRedeemed: z.number().int().min(0).max(1_000_000), idempotencyKey: key }).strict());
-  const cardKeyHex = await tokenCardKey(context, body.token);
+  const { key: cardKeyHex, used } = await tokenCard(context, body.token);
+  if (used !== undefined && used !== usedMark(body.expectedRewardsRedeemed)) throw new DomainError("already_redeemed", 409);
   return context.json({ card: await redeemReward(context.env.DB, actorOf(context), { key: cardKeyHex, expectedRewardsRedeemed: body.expectedRewardsRedeemed,
     idempotencyKey: body.idempotencyKey }, new Date()) });
 });

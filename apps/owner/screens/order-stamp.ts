@@ -1,0 +1,59 @@
+// Owns what the staff's order card (pager-order.tsx) and counter mode's list (counter-ring/counter-ring-host.tsx) know about an
+// order's loyalty stamp: the Worker's answer to Confirm (routes/owner-loyalty.ts confirmAnswer), why there was no stamp in a
+// few words, and the outcome line. Excludes the stamping rules (the Worker's domain/loyalty-confirm.ts) and the requests
+// (workspace.tsx for the owner app, counter/cashier-app.tsx for the cashier screen).
+import { readOrderStamp, stampsTowardNext, type OrderStampAnswer } from "./guest-card-share";
+
+export type OrderStampCard = { firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number };
+/** `eventId` names the stamp for Undo (missing from an older Worker). `link` is the guest's private card address, when one
+ *  could be made; `freeLink` the guest's free-item page, once a free item is ready. */
+export type Stamped = { ok: true; card: OrderStampCard; eventId?: string | undefined; link?: string | null | undefined; freeLink?: string | null | undefined; reward?: string | undefined; place?: string | undefined };
+export type StampOutcome = Stamped | { ok: false; error: string; nextStampAt?: string | null | undefined };
+
+/** Another phone closed the order first: who confirmed it, or the guest said a waiter took it by hand. */
+export type MarkAlready = { by: string; guestCancelled: boolean };
+/** Confirm's answer: `already` when the order was closed before this tap, `stamp` when a stamp was asked. */
+export type ConfirmOutcome = { already?: MarkAlready | undefined; stamp?: StampOutcome | undefined };
+export type ConfirmReply = { already?: MarkAlready; stamp?: ({ ok: true } & OrderStampAnswer) | { ok: false; error: string; nextStampAt?: string | null } };
+
+export const readConfirm = (reply: ConfirmReply | undefined, ar: boolean, place?: string): ConfirmOutcome => ({
+  ...(reply?.already ? { already: reply.already } : {}),
+  ...(reply?.stamp ? { stamp: reply.stamp.ok ? readOrderStamp(reply.stamp, ar, place) : reply.stamp } : {}),
+});
+
+/** The stamp key of an order's own stamp, as Confirm uses it on the server (domain/loyalty-confirm.ts orderStampKey): a tap on
+ *  Stamp after a Confirm whose answer was lost still gives one stamp. */
+export const orderStampKey = (orderId: string) => `order-${orderId}`;
+
+/** "Stamped: 4 of 5", and a free item that is ready. */
+export const stampedText = (card: OrderStampCard, ar: boolean) => (ar ? `تم الختم: ${stampsTowardNext(card)} من ${card.stampsNeeded}` : `Stamped: ${stampsTowardNext(card)} of ${card.stampsNeeded}`)
+  + (card.rewardsReady > 0 ? (ar ? " · الهدية جاهزة" : " · free item ready") : "");
+
+/** Why there is no stamp, in a few words. */
+export function stampProblem(error: string, ar: boolean, nextStampAt?: string | null): string {
+  const at = nextStampAt ? new Date(nextStampAt).toLocaleTimeString(ar ? "ar-EG" : "en-GB", { hour: "2-digit", minute: "2-digit" }) : "";
+  const messages: Record<string, [string, string]> = {
+    already_stamped: ["This order is already stamped.", "تم ختم هذا الطلب بالفعل."],
+    too_soon: [at ? `This guest got a stamp a short while ago. Next stamp from ${at}.` : "This guest got a stamp a short while ago.",
+      at ? `حصل هذا الضيف على ختم منذ قليل. الختم التالي من ${at}.` : "حصل هذا الضيف على ختم منذ قليل."],
+    cashier_daily_cap: ["You reached today's stamp limit.", "وصلت لحد الأختام اليوم."],
+    loyalty_off: ["Loyalty stamps are off. The owner can turn them on.", "أختام الولاء متوقفة. يمكن للمالك تشغيلها."],
+    feature_not_entitled: ["Stamps are not part of this plan.", "الأختام ليست ضمن هذه الباقة."],
+    cashier_sign_in_required: ["Sign in with your PIN to stamp.", "سجّل الدخول برقمك السري للختم."],
+    no_number: ["This order has no loyalty number.", "لا يوجد رقم ولاء على هذا الطلب."],
+    invalid_phone: ["Check the number. Type it as the guest uses it on WhatsApp.", "تأكد من الرقم. اكتبه كما يستخدمه الضيف على واتساب."],
+    order_cancelled: ["The guest cancelled this order, so it can't be stamped.", "ألغى الضيف هذا الطلب، لذلك لا يمكن ختمه."],
+    below_minimum: ["This order is under the minimum for a stamp, so no stamp is given.", "هذا الطلب أقل من الحد الأدنى للختم، فلا يُعطى ختم."],
+    minimum_confirm_required: ["This order has no total on file. Stamp it only if the bill reached your minimum for a stamp.",
+      "هذا الطلب ليس له إجمالي مسجل. اختمه فقط إذا وصلت الفاتورة للحد الأدنى للختم."],
+    order_not_found: ["This order can no longer be stamped. Orders can be stamped for 24 hours.", "لم يعد ممكنًا ختم هذا الطلب. يمكن ختم الطلبات خلال 24 ساعة."],
+    undo_unavailable: ["This stamp can't be undone any more: the undo time passed, or the guest got a newer stamp or their free item.",
+      "لم يعد ممكنًا إلغاء هذا الختم: انتهى وقت الإلغاء، أو حصل الضيف على ختم أحدث أو على هديته."],
+    offline: ["No connection. Try again.", "لا يوجد اتصال. حاول مرة أخرى."],
+  };
+  const pair = messages[error];
+  return pair ? pair[ar ? 1 : 0] : ar ? "لم يتم الختم. حاول مرة أخرى." : "Not stamped. Try again.";
+}
+
+/** A tap on Stamp can still give this order's stamp (a dropped request, a server fault, or a number to type again). */
+export const canStampAgain = (error: string) => !["already_stamped", "too_soon", "cashier_daily_cap", "loyalty_off", "feature_not_entitled", "cashier_sign_in_required", "below_minimum", "order_cancelled", "order_not_found"].includes(error);

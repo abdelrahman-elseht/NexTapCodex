@@ -85,22 +85,24 @@ describe("guest card sharing", () => {
 });
 
 describe("order card layout", () => {
-  it("shows a delivery order's number as a WhatsApp chat link, the address and the Stamp button with its check note", async () => {
+  it("shows a delivery order's number as a WhatsApp chat link, the address, and that Confirm adds the stamp", async () => {
     const { renderToStaticMarkup } = await import("react-dom/server");
     const { createElement } = await import("react");
     const { MemoryRouter } = await import("react-router-dom");
     const { PagerOrderCard } = await import("../../apps/owner/screens/pager-order");
     const hash = encode({ table: "", name: "Ali", items: [{ n: "Tea", q: 1 }], id, mode: "delivery", phone: "01012345678", details: "12 Nile St", stamp: true, receivedAt: 1 });
     const html = (onStamp?: () => Promise<never>) => renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [`/x${hash}`] },
-      createElement(PagerOrderCard, { locale: "en", onMark: async () => true, ...(onStamp ? { onStamp } : {}) })));
+      createElement(PagerOrderCard, { locale: "en", onMark: async () => ({}), ...(onStamp ? { onStamp } : {}) })));
     const shown = html(async () => { throw new Error("not called"); });
     expect(shown).toContain("Delivery · Ali");
     expect(shown).toContain('href="https://wa.me/201012345678"');
     expect(shown).toContain('Delivery address: </span><span dir="auto">12 Nile St</span>');
-    expect(shown).toContain("Stamp only if this number matches the guest&#x27;s WhatsApp chat.");
-    expect(shown).toContain("Stamp loyalty card");
-    // Without a stamp route (or with loyalty off when the order came) there is no Stamp button.
-    expect(html()).not.toContain("Stamp loyalty card");
+    expect(shown).toContain("Confirm also adds this number&#x27;s loyalty stamp.");
+    // one button for both (owner, Dec 22): the separate Stamp button shows only after a confirm that gave no stamp
+    expect(shown).toContain(">Confirm order<");
+    expect(shown).not.toContain("Stamp loyalty card");
+    // Without a stamp route (or with loyalty off when the order came) nothing speaks of a stamp.
+    expect(html()).not.toMatch(/stamp/i);
   });
   it("asks for the guest's WhatsApp number on a table order with loyalty on, in English and Arabic", async () => {
     const { renderToStaticMarkup } = await import("react-dom/server");
@@ -108,13 +110,13 @@ describe("order card layout", () => {
     const { MemoryRouter } = await import("react-router-dom");
     const { PagerOrderCard } = await import("../../apps/owner/screens/pager-order");
     const render = (order: Record<string, unknown>, locale: "en" | "ar" = "en", stamp = true) => renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [`/x${encode(order)}`] },
-      createElement(PagerOrderCard, { locale, onMark: async () => true, ...(stamp ? { onStamp: async () => ({ ok: false as const, error: "offline" }) } : {}) })));
+      createElement(PagerOrderCard, { locale, onMark: async () => ({}), ...(stamp ? { onStamp: async () => ({ ok: false as const, error: "offline" }) } : {}) })));
     const table = { table: "4", name: "Sara", items: [{ n: "Tea", q: 1 }], id, stampByPhone: true, receivedAt: 1 };
     const shown = render(table);
     expect(shown).toContain("Loyalty card: guest&#x27;s WhatsApp number");
     expect(shown).toMatch(/<input id="stamp-guest-phone" type="tel" inputMode="tel"[^>]*dir="ltr"/);
-    expect(shown).toContain("Stamp loyalty card");
-    // Done and Ignore stay for a table order that is not stamped.
+    expect(shown).toContain("Type it before you confirm, and Confirm adds the stamp.");
+    // Confirm and Ignore stay for a table order whose guest gives no number.
     expect(shown).toContain(">Confirm order<");
     expect(render(table, "ar")).toContain("بطاقة الولاء: رقم واتساب الضيف");
     // Loyalty off when the order came (no mark), or no stamp route: no number box.
@@ -143,8 +145,9 @@ describe("a guest-cancelled order on the staff card", () => {
   const source = readFileSync(new URL("../../apps/owner/screens/pager-order.tsx", import.meta.url), "utf8");
   it("offers no stamp once the order is known cancelled, and a cancelled answer shows the cancelled note", () => {
     expect(source).toContain("const cancelled = Boolean(already?.guestCancelled);");
-    expect(source).toContain("(order.stamp || order.stampByPhone) && onStamp && !cancelled && (stamped ?");
-    expect(source).toContain("onStamp && !stamped && !cancelled ? (");
+    expect(source).toContain("{canStamp && !cancelled && !stamped && typing && (");
+    expect(source).toContain("{canStamp && !cancelled && order.groupStamps && groupDone === null");
+    expect(source).toContain("{again && !stamped && !typing && !cancelled && (");
     expect(source).toContain('if (answer.error === "order_cancelled") { setAlready({ by: "", guestCancelled: true }); return; }');
   });
 });

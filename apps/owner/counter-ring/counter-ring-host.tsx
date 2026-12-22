@@ -12,6 +12,7 @@ import { Badge } from "@/apps/shared/components/ui/badge";
 import { Button } from "@/apps/shared/components/ui/button";
 import { isCounterPhone } from "../counter-mode";
 import { OrderKind, OrderLines } from "../screens/order-lines";
+import { readConfirm, stampedText, stampProblem, type ConfirmOutcome, type ConfirmReply, type StampOutcome } from "../screens/order-stamp";
 import { readPagerOrder, type PagerOrder } from "../screens/pager-order";
 import { ringCopy } from "./copy";
 import { isLate, useLateMinutes, useLateTick } from "./late";
@@ -33,24 +34,27 @@ const historyOf = (order: CounterOrder | undefined): string | null => {
 };
 
 /** Confirms or ignores an earlier order from the list, through the same route its order card uses (owner app or cashier
- * screen). True when the server took it (or another phone already had). */
-async function answerFromList(order: CounterOrder, action: "done" | "ignore"): Promise<boolean> {
-  const id = linesOf(order)?.id;
+ * screen); Confirm stamps the guest's card too, as there. False when the server did not take it (another phone's answer counts). */
+async function answerFromList(order: CounterOrder, action: "done" | "ignore"): Promise<false | ConfirmOutcome> {
+  const lines = linesOf(order);
+  const id = lines?.id;
+  const stamp = action === "done" && lines?.stamp ? {} : undefined;
   const page = order.url ? /^\/owner\/businesses\/[^/]+\/pages\/([^/#]+)\//.exec(order.url) : null;
   if (!id || !page) return false;
   const deviceId = localStorage.getItem(`nextap.pager.deviceId.${decodeURIComponent(page[1]!)}`) ?? undefined;
-  const ok = isCounterPhone()
-    ? (await counterCall(`${page[0]}counter/orders/${encodeURIComponent(id)}`, { action })).ok
-    : await ownerRequest(`${page[0]}pager/orders/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ action, deviceId }) }).then(() => true, () => false);
-  if (!ok) return false;
+  const reply = isCounterPhone()
+    ? await counterCall<ConfirmReply>(`${page[0]}counter/orders/${encodeURIComponent(id)}`, { action, stamp }).then((answer) => answer.ok && answer.data)
+    : await ownerRequest<ConfirmReply | undefined>(`${page[0]}pager/orders/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ action, deviceId, stamp }) }).then((answer) => answer ?? {}, () => false as const);
+  if (reply === false) return false;
   markOrderAnswered(id);
-  void import("../order-history/store").then((history) => history.markKeptOrder(id, action === "done" ? "done" : "ignored")).catch(() => undefined);
-  return true;
+  void import("../order-history/store").then((history) => history.markKeptOrder(id, action === "ignore" ? "ignored" : reply.stamp?.ok ? "stamped" : "done")).catch(() => undefined);
+  return readConfirm(reply, false);
 }
 
 /** One earlier order, compact: swipe toward the end to confirm, toward the start to ignore (owner, Dec 13), or use its
  * buttons. A confirmed or ignored order leaves the list (it stays in order history). */
-function EarlierRow({ order, locale, late, time, onOpen }: { order: CounterOrder; locale: "en" | "ar"; late: boolean; time: string; onOpen: () => void }) {
+function EarlierRow({ order, locale, late, time, onOpen, onStamp }: { order: CounterOrder; locale: "en" | "ar"; late: boolean; time: string; onOpen: () => void;
+  /** The row leaves the list once confirmed, so the list says what became of the stamp. */ onStamp: (stamp: StampOutcome) => void }) {
   const t = ringCopy[locale];
   const row = useRef<HTMLLIElement>(null);
   const drag = useRef<{ x: number; y: number; dx: number; on: boolean } | null>(null);
@@ -61,9 +65,10 @@ function EarlierRow({ order, locale, late, time, onOpen }: { order: CounterOrder
     if (busy) return;
     setBusy(true);
     setFailed(false);
-    const ok = await answerFromList(order, action);
+    const answer = await answerFromList(order, action);
     setBusy(false);
-    if (!ok) { setFailed(true); if (row.current) row.current.style.transform = ""; }
+    if (answer && answer.stamp) onStamp(answer.stamp);
+    if (!answer) { setFailed(true); if (row.current) row.current.style.transform = ""; }
   };
   const sign = locale === "ar" ? -1 : 1;   // toward the end of the line is right in English, left in Arabic
   const move = (event: ReactPointerEvent<HTMLLIElement>) => {
@@ -150,6 +155,15 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
   const [folded, setFolded] = useState(false);
   const [all, setAll] = useState(false);
   const [tall, setTall] = useState(false);
+  // What Confirm from the list did to the guest's card, for a few seconds; Open shows the order's card, with Undo.
+  const [told, setTold] = useState<{ text: string; url: string | undefined } | null>(null);
+  const toldTimer = useRef(0);
+  const tellStamp = (order: CounterOrder, stamp: StampOutcome) => {
+    const ar = locale === "ar";
+    setTold({ text: stamp.ok ? stampedText(stamp.card, ar) : `${ar ? "تم التأكيد بدون ختم." : "Confirmed, no stamp."} ${stampProblem(stamp.error, ar, stamp.nextStampAt)}`, url: order.url ?? undefined });
+    window.clearTimeout(toldTimer.current);
+    toldTimer.current = window.setTimeout(() => setTold(null), 8000);
+  };
   const t = ringCopy[locale];
   const dir = locale === "ar" ? "rtl" : "ltr";
   // Late: one shared timer for every listed order (late.ts); the rule is the Worker's domain/late-order.ts.
@@ -240,6 +254,14 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
     return <>{cardOpen ? pill(t.nextOrder(queue.length), () => open(queue[0]!), true) : pill(t.waiting(queue.length), () => setFolded(false), true)}</>;
   }
 
+  const toast = told && (
+    <div role="status" dir={dir} data-testid="counter-stamp-told" className="fixed inset-x-2 top-2 z-[95] flex items-center justify-between gap-2 rounded-lg border bg-card p-3 text-sm shadow-xl"
+      style={{ marginTop: "env(safe-area-inset-top)" }}>
+      <span className="min-w-0">{told.text}</span>
+      {told.url && <Button type="button" variant="outline" size="sm" onClick={() => { setTold(null); setView(null); navigate(told.url!); }}>{t.open}</Button>}
+    </div>
+  );
+
   const shown = view === "earlier" && earlier.length ? "earlier" : queue.length ? "new" : null;
   if (shown) {
     const list = shown === "new" ? queue : earlier;
@@ -273,7 +295,7 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
             {shown === "earlier" && <p className="text-xs text-muted-foreground">{t.swipeHelp}</p>}
             {shown === "earlier" ? list.map((order) => (
               <EarlierRow key={order.tag} order={order} locale={locale} late={lateOf(order)} time={time(order.at)}
-                onOpen={() => { setView(null); if (order.url) navigate(order.url); }} />
+                onStamp={(stamp) => tellStamp(order, stamp)} onOpen={() => { setView(null); if (order.url) navigate(order.url); }} />
             )) : list.map((order, index) => (
               <li key={order.tag} className="grid min-w-0 gap-2 rounded-lg bg-muted/60 p-3">
                 <div className="flex items-center justify-between gap-3">
@@ -304,9 +326,9 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
         ) : null}
       </div>
     );
-    return sheet;
+    return <>{toast}{sheet}</>;
   }
 
-  if (state.armed && earlier.length) return pill(t.earlier(earlier.length), () => setView("earlier"));
-  return null;
+  if (state.armed && earlier.length) return <>{toast}{pill(t.earlier(earlier.length), () => setView("earlier"))}</>;
+  return toast;
 }

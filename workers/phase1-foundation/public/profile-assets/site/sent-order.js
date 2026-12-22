@@ -4,7 +4,8 @@
    or on a later visit while one is kept. Every kept order shows as its own locked card on the cart page (owner, Dec 13: a
    second order must not hide a first one staff have not confirmed): "Sent, waiting for the restaurant". Each asks the
    server a few times (20 s, 1, 2, 4 and 6 minutes after sending), when the guest comes back to the page and on a tap of
-   Check, never on a loop: POST /api/pager/<slug>/status. Confirmed (any staff phone) shows "Confirmed" and clears that
+   Check, never on a loop: POST /api/pager/<slug>/status. A confirmed order's answer also carries the guest's stamp count when
+   staff's Confirm gave a stamp, handed to stamps.js (window.SiteStamps). Confirmed (any staff phone) shows "Confirmed" and clears that
    order; cancelled or unknown clears it too. Ignored (staff marked it not accepted) says so, with the restaurant's WhatsApp
    and call buttons in case it was a mistake, and leaves this phone (owner, 2026-12-14). A table order has an Order code button (the QR a waiter scans; it carries
    this order's id, so it never adds the order twice), drawn ahead in idle time by group-cart.js. With no confirm after
@@ -42,8 +43,8 @@
 
   // one card per kept order, each with its own checks
   const cards = [];
-  const card = id => {
-    const c = { id, last: 0 }, host = document.createElement('section');
+  const card = (id, at) => {
+    const c = { id, at, last: 0 }, host = document.createElement('section');
     // stuck: the server said it keeps this order, so only Remove from my screen is left
     let timer = 0, busy = false, armed = '', done = false, stuck = false;
     const order = () => list().find(o => o.id === c.id);
@@ -83,6 +84,9 @@
     const answer = (status, reply) => {
       if (status === 404) return close();
       if (reply.state === 'cancelled') { done = true; forget(); clearTimeout(timer); host.querySelector('.so-actions')?.remove(); host.querySelector('.cart-status').textContent = w.dropped; setTimeout(close, 3000); return; }
+      // confirmed, with the stamp still being written: ask once more in a moment for the count
+      if (reply.soon) { paint('ok'); return setTimeout(c.check, 4e3); }
+      if (reply.card) window.SiteStamps?.(reply, c.at);
       if (reply.state === 'confirmed') { paint('ok'); forget(); clearTimeout(timer); done = true; setTimeout(close, 4000); return; }
       // not accepted: the card says so until the page is left, and the order leaves this phone
       if (reply.state === 'ignored') { paint('ignored'); forget(); clearTimeout(timer); done = true; return; }
@@ -130,7 +134,7 @@
     if (!slug || !esc) return;
     const orders = list();
     save(orders);
-    for (const o of orders) if (!cards.some(c => c.id === o.id)) card(o.id);
+    for (const o of orders) if (!cards.some(c => c.id === o.id)) card(o.id, o.at);
   }
   // back on the page (another app, the lock screen): each order asks again, at most every 15 seconds
   const back = () => { if (document.visibilityState === 'visible') for (const c of cards) if (Date.now() - c.last > 15e3) c.check(); };
