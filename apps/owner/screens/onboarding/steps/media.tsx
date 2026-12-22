@@ -12,7 +12,7 @@ import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-mode
 import type { CatalogLite } from "../use-onboarding";
 import { pathFor } from "@/apps/owner/ui";
 import { hasImage, prepareAhead } from "../upload-photo";
-import { addGallery, attachMatched, movePlaced, placeMatched, saveSectionPhoto, tagFlavour, threeOf, type Candidate, type PlacedPhoto as PlacedInfo } from "../media-placement";
+import { addGallery, attachMatched, dropPlaced, movePlaced, placeMatched, saveSectionPhoto, tagFlavour, threeOf, type Candidate, type PlacedPhoto as PlacedInfo } from "../media-placement";
 import { CategoryPhotoField } from "@/apps/owner/screens/live-editor/editors/category-photo-field";
 import { PhotoThumb, PlacedPhoto } from "../photo-review";
 import { PhotoCheck, type CheckPhoto } from "../photo-check";
@@ -108,10 +108,11 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
   const [checked, setChecked] = useState(0);
   const [flavourCards, setFlavourCards] = useState<CheckPhoto[]>([]);
   const settle = (id: number) => { dismiss(id); setFlavourCards((current) => current.filter((card) => card.id !== id)); setChecked((count) => count + 1); };
-  async function confirmFlavour(card: CheckPhoto, choice: number | undefined, replace = false) {
+  async function confirmFlavour(card: CheckPhoto, choice: number | undefined, photoChoice: "replace" | "keep" | undefined) {
     if (!card.flavourOnly || choice === undefined) return;
     setWorking(`photo:${card.id}`);
-    try { await tagFlavour(ctx, card.flavourOnly.itemId, choice, card.flavourOnly.assetId, replace); onProductsChanged(); settle(card.id); }
+    // "keep" the flavour's own photo: the placed photo comes off the item too, so guests see no extra slide of it (owner decision 2026-12-22)
+    try { await (photoChoice === "keep" ? dropPlaced(ctx, card.flavourOnly.itemId, card.flavourOnly.assetId) : tagFlavour(ctx, card.flavourOnly.itemId, choice, card.flavourOnly.assetId, photoChoice === "replace")); onProductsChanged(); settle(card.id); }
     catch { setNotes((current) => ({ ...current, [target.current.key]: t.media.changeFailed })); } finally { setWorking(null); }
   }
   /** Sends only this photo again (or a replacement for it); every other photo stays as it is. */
@@ -165,7 +166,8 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
   useEffect(() => {
     if (!shownFile || !shownSlot) return;
     let live = true;
-    void prepareAhead(shownFile, shownSlot).then(() => { if (live && afterFile && afterSlot) void prepareAhead(afterFile, afterSlot); });
+    // the card on screen goes to the front of the preparation lane (the section's photos are already in it, media-placement.ts), then the next card
+    void prepareAhead(shownFile, shownSlot, true).then(() => { if (live && afterFile && afterSlot) void prepareAhead(afterFile, afterSlot, true); });
     return () => { live = false; };
   }, [shownFile, shownSlot, afterFile, afterSlot]);
   useEffect(() => {
@@ -195,7 +197,7 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
         <PhotoCheck t={t} photos={checkList} checked={checked} busy={working !== null} saving={checkList[0] ? working === `photo:${checkList[0].id}` : false} nameOf={(id) => nameOf(picks[0] ?? { row: target.current }, id)}
           itemsFor={(photo) => rowItemsOf(picks.find((entry) => entry.id === photo.id)?.row ?? target.current)} flavoursOf={flavourLabels}
           flavourPhotoOf={(itemId, choice) => { const own = checkList[0]?.flavourOnly; const url = flavourPhotoOf(itemId, choice); return own && url?.includes(encodeURIComponent(own.assetId)) ? undefined : url; }}
-          onConfirm={(photo, itemId, choice, replace) => { if (photo.flavourOnly) { void confirmFlavour(photo, choice, replace); return; } const problem = picks.find((entry) => entry.id === photo.id); if (problem) void pickFor(problem, itemId, choice, replace); }}
+          onConfirm={(photo, itemId, choice, photoChoice) => { if (photo.flavourOnly) { void confirmFlavour(photo, choice, photoChoice); return; } const problem = picks.find((entry) => entry.id === photo.id); if (!problem) return; if (photoChoice === "keep") settle(problem.id); else void pickFor(problem, itemId, choice, photoChoice === "replace"); }}
           onSkip={(photo) => settle(photo.id)} />
       )}
       <input ref={input} type="file" accept="image/*" multiple className="hidden" onChange={(event) => { void process(target.current, Array.from(event.target.files ?? [])); event.target.value = ""; }} />

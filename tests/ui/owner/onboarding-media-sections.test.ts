@@ -2,7 +2,7 @@
 // section (target.categoryId), in batches of 20, uploading a batch's automatic matches together and attaching them with one catalog save per call, leaving suggestions for the owner's pick.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const calls = vi.hoisted(() => ({ same: [] as Array<Array<[string, string]>>, match: [] as Array<{ count: number; target: unknown; names: string[]; earlier?: readonly string[] }>, saves: [] as Array<Array<{ id: string; imageAssetId?: string | null }>>, categorySaves: [] as Array<Array<{ id: string; imageAssetId?: string | null }>>, uploads: 0, uploadRequests: 0, badFails: true }));
+const calls = vi.hoisted(() => ({ same: [] as Array<Array<[string, string]>>, match: [] as Array<{ count: number; target: unknown; names: string[]; earlier?: readonly string[] }>, saves: [] as Array<Array<{ id: string; imageAssetId?: string | null }>>, categorySaves: [] as Array<Array<{ id: string; imageAssetId?: string | null }>>, uploads: 0, uploadRequests: 0, badFails: true, ahead: [] as string[], aheadAtMatch: [] as number[] }));
 // "auto-7.jpg" is matched to item p7 (one photo per item, as the Worker sends a batch); any other automatic match to p1
 const itemOf = vi.hoisted(() => (name: string) => { const number = /^auto-(\d+)\./.exec(name)?.[1]; return number ? `p${number}` : "p1"; });
 vi.mock("@/apps/owner/screens/onboarding/api", () => ({
@@ -10,6 +10,7 @@ vi.mock("@/apps/owner/screens/onboarding/api", () => ({
   SAME_PAIRS: 8,
   samePhotos: async (_b: string, _p: string, pairs: Array<{ main: { name: string }; extra: { name: string } }>) => { calls.same.push(pairs.map((pair) => [pair.main.name, pair.extra.name])); return pairs.map((pair) => pair.extra.name.includes("yes")); },
   matchPhotos: async (_b: string, _p: string, images: Array<{ id: string; name: string }>, target: unknown, earlier?: readonly string[]) => {
+    calls.aheadAtMatch.push(calls.ahead.length);
     calls.match.push({ count: images.length, target, names: images.map((image) => image.name), ...(earlier?.length ? { earlier } : {}) });
     if (images.some((image) => image.name.startsWith("confirm"))) return images.map((image) => image.name.startsWith("confirm") ? { imageId: image.id, status: "ok", match: "suggested", reason: "extra_photo", confirm: true, itemId: "p1", candidates: [{ id: "p1", title: "One" }] } : { imageId: image.id, status: "unsure", match: "none", candidates: [] });
     if (images.some((image) => image.name.startsWith("bad") && calls.badFails)) throw new Error("model error");
@@ -26,7 +27,7 @@ vi.mock("@/apps/owner/screens/onboarding/upload-photo", () => {
     uploadSlotPhoto: one,
     // several photos per request: each one's asset or its own Error
     uploadSlotPhotos: async (b: string, p: string, items: Array<{ file: File }>) => { calls.uploadRequests += items.length ? 1 : 0; return Promise.all(items.map((item) => one(b, p, item.file).catch((error: Error) => error))); },
-    profileImageOf: () => ({}), hasImage: () => false, prepareAhead: async () => undefined,
+    profileImageOf: () => ({}), hasImage: () => false, prepareAhead: async (file: File, slot: string) => { calls.ahead.push(`${file.name}:${slot}`); },
   };
 });
 vi.mock("@/apps/owner/screens/live-editor/editors/catalog-api", () => ({
@@ -34,7 +35,7 @@ vi.mock("@/apps/owner/screens/live-editor/editors/catalog-api", () => ({
   saveCatalog: async (_ctx: unknown, _catalog: unknown, next: { categories: Array<{ id: string; imageAssetId?: string | null }>; products: Array<{ id: string; imageAssetId?: string | null }> }) => { calls.saves.push(next.products); calls.categorySaves.push(next.categories); },
 }));
 
-const { groupByDish, movePlaced, placeMatched, saveSectionPhoto, threeOf } = await import("@/apps/owner/screens/onboarding/media-placement");
+const { dropPlaced, groupByDish, movePlaced, placeMatched, saveSectionPhoto, threeOf } = await import("@/apps/owner/screens/onboarding/media-placement");
 const { MediaStep, mediaProgress } = await import("@/apps/owner/screens/onboarding/steps/media");
 const { copyFor } = await import("@/apps/owner/screens/onboarding/copy");
 const { renderToStaticMarkup } = await import("react-dom/server");
@@ -47,7 +48,7 @@ const file = (name: string) => new File(["x"], name, { type: "image/jpeg" });
 const model = normalizeProfileModel({ businessName: "Cafe", language: "ar" }, "rtl");
 
 describe("media step per section", () => {
-  beforeEach(() => { calls.same.length = 0; calls.match.length = 0; calls.saves.length = 0; calls.categorySaves.length = 0; calls.uploads = 0; calls.uploadRequests = 0; calls.badFails = true; });
+  beforeEach(() => { calls.same.length = 0; calls.match.length = 0; calls.saves.length = 0; calls.categorySaves.length = 0; calls.uploads = 0; calls.uploadRequests = 0; calls.badFails = true; calls.ahead.length = 0; calls.aheadAtMatch.length = 0; });
 
   it("shows one row per menu section with its own count, then the items with no section, services and the gallery", () => {
     const rows = mediaProgress(model, {
@@ -66,6 +67,15 @@ describe("media step per section", () => {
     expect(result).toMatchObject({ placed: 1, failed: 24, pending: [] });
     expect(calls.saves).toHaveLength(1);
     expect(calls.saves[0]!.find((product) => product.id === "p1")?.imageAssetId).toBe("asset-1");
+  });
+
+  it("starts preparing every readable photo before the AI's answer comes back, so the first card's Confirm does not wait for its encoding (browser check 2026-12-22: 54 s)", async () => {
+    await placeMatched(ctx, "catalog", [file("maybe.jpg"), file("auto-2.jpg")], model, { categoryId: "c1" });
+    expect(calls.ahead).toEqual(["maybe.jpg:catalog", "auto-2.jpg:catalog"]);
+    expect(calls.aheadAtMatch).toEqual([2]);
+    calls.ahead.length = 0;
+    await placeMatched(ctx, "services", [file("maybe.jpg")], model);
+    expect(calls.ahead).toEqual(["maybe.jpg:service"]);
   });
 
   it("uploads a call's matched photos together and attaches them all with one catalog save, across batches of 20", async () => {
@@ -184,5 +194,14 @@ describe("the one-tap check's items", () => {
     expect(threeOf([{ id: "c", title: "C" }], row).map((entry) => entry.id)).toEqual(["c", "a", "b"]);
     expect(threeOf([{ id: "d", title: "D" }, { id: "c", title: "C" }, { id: "b", title: "B" }], row).map((entry) => entry.id)).toEqual(["d", "c", "b"]);
     expect(threeOf([], [{ id: "a", title: "A" }])).toHaveLength(1);
+  });
+});
+
+describe("keeping a flavour's own photo", () => {
+  it("takes the placed photo off its item and off a section it became the photo of, in one save (owner decision 2026-12-22: no extra slide)", async () => {
+    calls.saves.length = 0; calls.categorySaves.length = 0;
+    await dropPlaced(ctx, "p1", "own-cover");
+    expect(calls.saves).toHaveLength(1);
+    expect(calls.categorySaves[0]!.find((category) => category.id === "c2")?.imageAssetId).toBeNull();
   });
 });

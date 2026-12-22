@@ -4,7 +4,8 @@
 // photo off every item. A small "3 of 19" line shows where the owner is. No scores or technical words. Last come the photos the AI placed on an item with flavours
 // without being sure of the flavour (owner decision 2026-12-22): those are already saved on the item, and the card asks only "Which flavour of X?", the likeliest
 // pre-selected; Confirm puts the photo on that flavour too, Skip leaves it on the item for every flavour. When the chosen flavour already has a photo, the card
-// shows both and the owner picks which the flavour shows, its current photo by default (owner decision 2026-12-22); nothing changes before Confirm.
+// shows both and the owner picks which the flavour shows, its current photo by default (owner decision 2026-12-22); keeping it puts the new photo on nothing,
+// not even as one more photo of the item (owner decision 2026-12-22). Nothing changes before Confirm.
 // Presentation and the selection only: attaching the photo belongs to steps/media.tsx and media-placement.ts.
 import { useEffect, useRef, useState } from "react";
 import { Check, Loader2 } from "lucide-react";
@@ -21,8 +22,8 @@ type Props = {
   /** An item's flavour labels in choice order (empty: no flavours). */ flavoursOf: (itemId: string) => string[];
   nameOf: (itemId: string) => string;
   /** The address of the photo a flavour of an item already shows (undefined: none). */ flavourPhotoOf?: (itemId: string, flavour: number) => string | undefined;
-  /** `replace`: the owner chose this photo over the one the flavour already had. */
-  onConfirm: (photo: CheckPhoto, itemId: string, flavour: number | undefined, replace: boolean) => void; onSkip: (photo: CheckPhoto) => void;
+  /** `photoChoice` when the flavour already had a photo: "replace" puts this photo in its place; "keep" keeps it, and this photo goes on nothing. */
+  onConfirm: (photo: CheckPhoto, itemId: string, flavour: number | undefined, photoChoice: "replace" | "keep" | undefined) => void; onSkip: (photo: CheckPhoto) => void;
 };
 
 /** The photo itself, large; no picture where the browser cannot make one. */
@@ -34,7 +35,8 @@ function BigPhoto({ file, label }: { file: File; label: string }) {
     setUrl(made);
     return () => URL.revokeObjectURL(made);
   }, [file]);
-  return <div className="aspect-[16/10] w-full overflow-hidden rounded-xl bg-muted">{url && <img src={url} alt={label} decoding="async" className="size-full object-cover" />}</div>;
+  // 16:9 keeps a card with 3 items and its two quiet buttons above the wizard's footer on a 390 x 844 phone (browser check 2026-12-22: 3 px under it at 16:10)
+  return <div className="aspect-[16/9] w-full overflow-hidden rounded-xl bg-muted">{url && <img src={url} alt={label} decoding="async" className="size-full object-cover" />}</div>;
 }
 
 /** One of the two photos a flavour could show, as a big tap target with its label under it. */
@@ -51,7 +53,7 @@ function PhotoTile({ src, file, label, selected, disabled, onTap }: { src?: stri
   return (
     <button type="button" role="radio" aria-checked={selected} disabled={disabled} onClick={onTap}
       className={`grid min-h-12 gap-1.5 rounded-xl border p-1.5 text-[15px] disabled:opacity-50 ${selected ? "border-2 border-primary bg-primary/5 font-medium" : "bg-background"}`}>
-      <span className="aspect-square w-full overflow-hidden rounded-lg bg-muted">{url && <img src={url} alt="" decoding="async" onError={retry} className="size-full object-cover" />}</span>
+      <span className="aspect-[3/2] w-full overflow-hidden rounded-lg bg-muted">{url && <img src={url} alt="" decoding="async" onError={retry} className="size-full object-cover" />}</span>
       <span className="flex min-h-9 items-center justify-center gap-1.5">{selected && <Check aria-hidden="true" className="size-4 text-primary" />}{label}</span>
     </button>
   );
@@ -95,10 +97,20 @@ function OnePhoto({ t, photo, photos, checked, busy, saving = false, itemsFor, f
   const current = item && flavour !== undefined && flavours.length >= 2 ? flavourPhotoOf?.(item, flavour) : undefined;
   const pickItem = (id: string) => { setItem(id); setFlavour(guessFor(id)); setUseNew(false); };
   const pickFlavour = (index: number | undefined) => { setFlavour(index); setUseNew(false); };
+  // the two photos replace the big one (the new one is the second tile), and Confirm is brought above the wizard's footer when they appear (browser check
+  // 2026-12-22: Confirm and Skip sat under the footer on a 390 x 844 phone)
+  const confirm = useRef<HTMLButtonElement>(null);
+  const choosing = Boolean(current);
+  useEffect(() => {
+    if (!choosing || typeof window === "undefined") return;
+    const button = confirm.current?.getBoundingClientRect?.();
+    const footer = document.querySelector("footer")?.getBoundingClientRect?.().top ?? window.innerHeight;
+    if (button && button.bottom > footer - 8) window.scrollBy?.({ top: button.bottom - footer + 8 });
+  }, [choosing]);
   return (
     <section ref={card} aria-label={t.media.reviewTitle} data-photo-check={photo.id} className="grid scroll-mt-2 gap-3 pb-2">
       <p className="text-sm text-muted-foreground">{c.of(checked + 1, checked + photos.length)}</p>
-      <BigPhoto file={photo.file} label={c.photo} />
+      {!current && <BigPhoto file={photo.file} label={c.photo} />}
       <h2 className="text-[17px] font-semibold">{photo.flavourOnly ? c.flavourOf(nameOf(photo.flavourOnly.itemId)) : photo.extraFor ? c.more(nameOf(photo.extraFor)) : c.item}</h2>
       {!photo.flavourOnly && <div role="radiogroup" aria-label={c.item} className="grid gap-2">
         {choices.map((choice) => <Choice key={choice.id} id={choice.id} label={choice.title} selected={item === choice.id} suggested={choice.id === picked} suggestedLabel={c.suggested} disabled={busy} onTap={() => pickItem(choice.id)} />)}
@@ -133,7 +145,7 @@ function OnePhoto({ t, photo, photos, checked, busy, saving = false, itemsFor, f
           </div>
         </div>
       )}
-      <Button type="button" size="touch-lg" className="w-full" disabled={busy || !item || (photo.flavourOnly !== undefined && flavour === undefined)} aria-busy={saving} onClick={() => item && onConfirm(photo, item, flavours.length >= 2 ? flavour : undefined, Boolean(current) && useNew)}>
+      <Button ref={confirm} type="button" size="touch-lg" className="w-full" disabled={busy || !item || (photo.flavourOnly !== undefined && flavour === undefined)} aria-busy={saving} onClick={() => item && onConfirm(photo, item, flavours.length >= 2 ? flavour : undefined, current ? useNew ? "replace" : "keep" : undefined)}>
         {saving ? <><Loader2 aria-hidden="true" className="animate-spin" />{c.saving}</> : c.confirm}</Button>
       {photo.flavourOnly
         ? <Button type="button" variant="ghost" size="touch-lg" className="justify-self-center" disabled={busy} onClick={() => onSkip(photo)}>{c.skip}</Button>

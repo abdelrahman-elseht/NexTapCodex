@@ -1,6 +1,7 @@
 // Covers the one-tap photo check (apps/owner/screens/onboarding/photo-check.tsx) as rendered markup in Arabic and English: one photo at a time with a
 // "1 of 3" line, the 2 or 3 close items as big buttons with the model's pick pre-selected and marked "Suggested", the flavour row for an item with flavours
-// (its likeliest flavour pre-selected), one Confirm, quiet "Other item" and "Not on the menu", no scores, and the done line after the last photo.
+// (its likeliest flavour pre-selected), one Confirm, quiet "Other item" and "Not on the menu", no scores, and the done line after the last photo; a flavour
+// that already has a photo shows both, the current one kept by default (keeping it puts the new photo on nothing, steps/media.tsx).
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { copyFor } from "@/apps/owner/screens/onboarding/copy";
@@ -30,6 +31,7 @@ describe("one-tap photo check", () => {
     const html = render("en", [photo()]);
     expect(html.match(/<button[^>]*>/g)!.every((button) => /\b(h-12|min-h-12)\b/.test(button))).toBe(true);
     expect(render("en", [photo()], 0, true)).toContain(copyFor("en").media.check.saving);
+    expect(html).toContain("aspect-[16/9]");
     expect(render("ar", [photo()], 0, true)).toContain(copyFor("ar").media.check.saving);
   });
 
@@ -72,6 +74,8 @@ describe("one-tap photo check", () => {
       expect(html).toMatch(new RegExp(`aria-checked="true"[^>]*>.*?${c.current}`));
       expect(html).toMatch(new RegExp(`aria-checked="false"[^>]*>.*?${c.newPhoto}`));
       expect(html.match(/<button[^>]*>/g)!.every((button) => /\b(h-12|min-h-12)\b/.test(button))).toBe(true);
+      // the two tiles take the big photo's place, so Confirm and Skip fit above the footer (browser check 2026-12-22)
+      expect(html).not.toContain("aspect-[16/9]");
     }
     // a flavour with no photo of its own: no choice to make
     expect(render("en", [photo({ candidates: [], suggested: undefined, flavourGuess: 1, flavourOnly: { itemId: "w", assetId: "a1" } })])).not.toContain(copyFor("en").media.check.keepWhich);

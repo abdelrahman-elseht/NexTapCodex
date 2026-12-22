@@ -7,7 +7,7 @@ import { loadCatalog, saveCatalog } from "@/apps/owner/screens/live-editor/edito
 import type { EditorContext } from "@/apps/owner/screens/live-editor/editors/photo-picker";
 import type { GalleryImage, ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import { matchPhotos, readingImage, SAME_PAIRS, samePhotos, type PhotoMatch, type PhotoTarget } from "./api";
-import { profileImageOf, uploadSlotPhoto, uploadSlotPhotos } from "./upload-photo";
+import { prepareAhead, profileImageOf, uploadSlotPhoto, uploadSlotPhotos } from "./upload-photo";
 import { attachWithMore, detachPhoto, withChoicePhoto, type PhotoAttach } from "./more-photos";
 
 export type Candidate = { id: string; title: string };
@@ -101,6 +101,9 @@ export async function placeMatched(ctx: EditorContext, target: "catalog" | "serv
     const opened = await Promise.all(chunk.map((file, index) => readingImage(file, start + index).then((image) => ({ file, image }), () => ({ file, image: null }))));
     for (const entry of opened) if (!entry.image) outcomes.push({ file: entry.file, state: "unusable" });
     const readable = opened.flatMap((entry) => entry.image ? [{ file: entry.file, image: entry.image }] : []);
+    // every photo is saved through the browser's encoder whatever the AI answers (placed now, or picked in the check): it is prepared, one at a time, while
+    // the matching waits on the network, so neither the placement's upload nor the owner's first Confirm waits for it (browser check 2026-12-22: 54 s)
+    for (const entry of readable) void prepareAhead(entry.file, target === "catalog" ? "catalog" : "service");
     const matches = readable.length ? await matchBatch(ctx, readable.map((entry) => entry.image), photoTarget, target === "catalog" ? [...mains.keys()] : []) : [];
     const toUpload: Array<{ file: File; productId: string; alternatives: Candidate[]; choice?: number | undefined; guess?: number | undefined }> = [];
     for (const [index, { file, image }] of readable.entries()) {
@@ -156,6 +159,12 @@ export async function placeMatched(ctx: EditorContext, target: "catalog" | "serv
 export async function tagFlavour(ctx: EditorContext, productId: string, choice: number, assetId: string, replace = false): Promise<void> {
   const catalog = await loadCatalog(ctx);
   await saveCatalog(ctx, catalog, { categories: catalog.categories, products: catalog.products.map((product) => product.id === productId ? withChoicePhoto(product, choice, assetId, replace) : product) });
+}
+
+/** Takes a placed photo off its item (the owner kept the flavour's own photo instead, owner decision 2026-12-22); its next photo moves up when it was the item's own. */
+export async function dropPlaced(ctx: EditorContext, productId: string, assetId: string): Promise<void> {
+  const catalog = await loadCatalog(ctx);
+  await saveCatalog(ctx, catalog, { categories: catalog.categories.map((category) => category.imageAssetId === assetId ? { ...category, imageAssetId: null } : category), products: detachPhoto(catalog.products, productId, assetId) });
 }
 
 /** Moves a placed photo to another item ("change"): the new item takes the photo, the old one is left without it. A photo the new item already had is replaced. */
