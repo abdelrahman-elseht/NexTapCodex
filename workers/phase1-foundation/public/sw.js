@@ -1,5 +1,6 @@
-/* global importScripts, self, caches, profileSwRouting, Headers, Response, URL, AbortController, fetch, Request, setTimeout, clearTimeout, console */
-// Owns offline caching for published public profiles only; all private and application routes pass through.
+/* global importScripts, self, caches, profileSwRouting, Headers, Response, URL, AbortController, fetch, Request, setTimeout, clearTimeout, console, clients */
+// Owns offline caching for published public profiles only; all private and application routes pass through. Also shows the
+// notification of a guest who asked for one when their order is ready (site/order-ready.js), in the words the server sent.
 importScripts("/profile-assets/profile-sw-routing.js");
 
 const cacheName = "nextap-public-v1";
@@ -215,4 +216,24 @@ self.addEventListener("message", (event) => {
     await trimProfiles(cache);
     if (!waiter) await cacheOfflineExtras(cache, html, request.url);
   })().catch((error) => console.warn("Could not prepare this profile for offline use.", error)));
+});
+
+// domain/guest-pager.ts guestPushPayload: { g: kind, o: order id, t: title, b: body, d: direction, u: the page's path }.
+self.addEventListener("push", (event) => {
+  let data = null;
+  try { data = event.data?.json(); } catch { /* not ours */ }
+  if (typeof data?.t !== "string" || typeof data.u !== "string" || !data.u.startsWith("/")) return;
+  // the page itself rings when it is on screen (its live connection), and the browser still wants a notification for each push
+  event.waitUntil(self.registration.showNotification(data.t, { body: String(data.b ?? ""), dir: data.d === "rtl" ? "rtl" : "ltr", tag: `nextap-order-${data.o}`,
+    renotify: true, requireInteraction: data.g === "ready", vibrate: [300, 150, 300, 150, 600], data: { url: data.u } }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const path = event.notification.data?.url;
+  if (typeof path !== "string" || !path.startsWith("/")) return;
+  event.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then((open) => {
+    const page = open.find((client) => new URL(client.url).pathname === path);
+    return page ? page.focus() : clients.openWindow(path);
+  }));
 });

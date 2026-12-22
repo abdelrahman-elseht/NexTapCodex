@@ -255,6 +255,28 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     expect([plain.written, plain.book]).toEqual([0, 1]);
   });
 
+  it("Ready and staff cancel write nothing in D1 but the stamp's return, and Ready takes one call to the order book (owner, Dec 22)", async () => {
+    const { orderId } = await (await order({ tableNumber: "30", items: [{ name: "Tea", quantity: 1 }] })).json() as { orderId: string };
+    await staff(`${counter}/orders/${orderId}`, { action: "done" });
+    const ready = await measure(() => staff(`${counter}/orders/${orderId}`, { action: "ready" }));
+    expect(await ready.value.json()).toEqual({ ready: true, told: false, open: false });
+    line("Ready", ready);
+    // no more D1 than a plain confirm, whose checks of the phone and the plan are the same
+    const { orderId: other } = await (await order({ tableNumber: "31", items: [{ name: "Tea", quantity: 1 }] })).json() as { orderId: string };
+    const confirm = await measure(() => staff(`${counter}/orders/${other}`, { action: "done" }));
+    expect([ready.read, ready.written, ready.calls, ready.book]).toEqual([confirm.read, 0, confirm.calls, 1]);
+    line("staff cancel, no stamp", await measure(() => staff(`${counter}/orders/${other}/cancel`, {})));
+    await order({ tableNumber: "32", phone: "01066666666", items: [{ name: "Tea", quantity: 1 }] });
+    const stamped = await lastOrder();
+    await staff(`${counter}/orders/${stamped}`, { action: "done", stamp: {} });
+    const cancel = await measure(() => staff(`${counter}/orders/${stamped}/cancel`, {}));
+    expect(await cancel.value.json()).toEqual({ cancelled: true, stampsRemoved: 1, stampsKept: 0 });
+    line("staff cancel, with its stamp", cancel);
+    if (process.env.COST_REPORT) await writeFile(process.env.COST_REPORT, report.join("\n") + "\n");
+    expect(cancel.written).toBeLessThanOrEqual(9);
+    expect(cancel.book).toBeLessThanOrEqual(2);
+  });
+
   it("prices an order from the published menu with one more row read, no more calls and no writes", async () => {
     // owner decision 2026-12-16 (about $0.36 a month): the published page's prices come in the order's own page read
     const catalog = { categories: [{ id: "c1" }], products: Array.from({ length: 60 }, (_, i) => ({ id: `p${i}`, title: { en: `Item ${i}`, ar: `صنف ${i}` }, priceMinor: 2500 + i, categoryIds: ["c1"],

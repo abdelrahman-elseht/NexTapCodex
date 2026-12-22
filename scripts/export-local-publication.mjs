@@ -121,17 +121,19 @@ function fingerprintProfileReferences(html, fingerprinted) {
 
 // lazy-loader.js fetches its groups' files by plain name after first paint. The page gets a JSON list from each of those
 // names to its fingerprinted copy, so they load under long-cached names (and the cart's shared script, whose plain copy is
-// removed below, still loads). A file is on the list when the loader's own source names it, or stamps.js (the films it loads).
+// removed below, still loads). A file is on the list when the loader's own source names it, or stamps.js (the films it loads),
+// or when cart.js names its whole path (order-ready.js).
 async function lazyAssetMap(html, fingerprinted, assetsRoot) {
   if (!html.includes('/profile-assets/site/lazy-loader.')) return html;
   const loader = (await Promise.all(["lazy-loader.js", "stamps.js"].map((name) => readFile(join(assetsRoot, "site", name), "utf8")))).join("\n");
+  const cart = await readFile(join(assetsRoot, "site", "cart.js"), "utf8");
   const named = ({ source }) => {
     if (!source.startsWith("site/")) return loader.includes(`/profile-assets/${source}`);
     const file = source.slice("site/".length);
     if (file.includes("/")) return false;
     if (file.endsWith(".css")) return loader.includes(file);
     const stem = file.slice(0, -3);   // the minified loader quotes names with " and the source with '
-    return file.endsWith(".js") && (loader.includes(`'${stem}'`) || loader.includes(`"${stem}"`));
+    return file.endsWith(".js") && (loader.includes(`'${stem}'`) || loader.includes(`"${stem}"`) || cart.includes(`/profile-assets/${source}`));
   };
   const map = Object.fromEntries(fingerprinted.filter(named)
     .map(({ source, name }) => [`/profile-assets/${source}`, `/profile-assets/${name}`]));

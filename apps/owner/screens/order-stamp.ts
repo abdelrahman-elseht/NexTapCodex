@@ -10,8 +10,8 @@ export type OrderStampCard = { firstName: string | null; stamps: number; stampsN
 export type Stamped = { ok: true; card: OrderStampCard; eventId?: string | undefined; link?: string | null | undefined; freeLink?: string | null | undefined; reward?: string | undefined; place?: string | undefined };
 export type StampOutcome = Stamped | { ok: false; error: string; nextStampAt?: string | null | undefined };
 
-/** Another phone closed the order first: who confirmed it, or the guest said a waiter took it by hand. */
-export type MarkAlready = { by: string; guestCancelled: boolean };
+/** Another phone closed the order first: who confirmed it, the guest said a waiter took it by hand, or staff cancelled it. */
+export type MarkAlready = { by: string; guestCancelled: boolean; staffCancelled?: true };
 /** Confirm's answer: `already` when the order was closed before this tap, `stamp` when a stamp was asked. */
 export type ConfirmOutcome = { already?: MarkAlready | undefined; stamp?: StampOutcome | undefined };
 export type ConfirmReply = { already?: MarkAlready; stamp?: ({ ok: true } & OrderStampAnswer) | { ok: false; error: string; nextStampAt?: string | null } };

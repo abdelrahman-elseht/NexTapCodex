@@ -9,6 +9,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import type { LoyaltyCardView, LoyaltyProgram } from "./loyalty";
 import { signBytes } from "./loyalty-keys";
+import type { GuestOrderView } from "./order-book";
 
 /** The guest's card right after the order's stamp: stamps toward the next free item, stamps needed, free items ready, the
  * reward's names; w when this stamp completed the card, with c its one-time code. */
@@ -82,3 +83,6 @@ export async function stampNote(secret: string, businessId: string, input: { car
 /** What the public status route answers for a stamped order: the guest card's own shape (loyalty-guest.ts GuestCard). */
 export const guestStamp = (note: StampNote) => ({ card: { state: "card" as const, stamps: note.s, stampsNeeded: note.n, rewardsReady: note.r, rewardEn: note.en, rewardAr: note.ar },
   ...(note.w ? { won: true as const } : {}), ...(note.c ? { code: note.c } : {}) });
+
+/** What the guest's page reads about its order, from the status route and over its live connection (order-book-object.ts) alike. */
+export const guestStatus = ({ note, ...view }: GuestOrderView) => ({ ...view, ...(note ? guestStamp(note) : {}) });

@@ -9,6 +9,8 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { PagerOrderCard, readPagerOrder } from "../pager-order";
 import { readConfirm, type ConfirmReply } from "../order-stamp";
+import { madeCalls } from "../order-made";
+import MadeOrders from "../../order-history/made-orders";
 import { setCounterPhone } from "../../counter-mode";
 import { tap } from "../../haptic";
 import { counterBase, counterCall, newKey, typedDigits, type Answer, type CardView, type CounterState, type Lock } from "./counter-api";
@@ -281,6 +283,8 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
       {tr(`The bill is ${amountText(minimumMinor, false)} or more`, `الفاتورة ${amountText(minimumMinor, true)} أو أكثر`)}
     </label>) : null;
   const minPart = meetsMin ? { meetsMinimum: true } : {};
+  // Ready and Cancel on a confirmed order (order-made.tsx)
+  const orderCalls = madeCalls(`${base}/orders`, (path, body) => counterCall<unknown>(path, body).then((answer) => answer.ok ? { data: answer.data } : { error: answer.error }));
 
   return (
     <div className="grid gap-4">
@@ -298,7 +302,8 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
           if (answer.ok) return { ok: true, groupStamped: answer.data.groupStamped };
           if (answer.status === 401 || answer.error === "counter_required") onSignedOut();
           return { ok: false, error: answer.error };
-        }} />
+        }} made={orderCalls} />
+      <MadeOrders ar={ar} pageId={decodeURIComponent(/\/pages\/([^/]+)\/counter$/.exec(base)?.[1] ?? "")} calls={orderCalls} />
       <OrderCodeScan ar={ar} base={base} onSignedOut={onSignedOut} />
       {loyalty && !state.program.enabled && <p role="status" className="rounded-lg border p-3 text-sm">{tr("Loyalty stamps are off. The owner can turn them on.", "أختام الولاء متوقفة. يمكن للمالك تشغيلها.")}</p>}
       {!loyalty ? null : !found && scanning ? (

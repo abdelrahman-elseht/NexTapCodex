@@ -89,6 +89,20 @@ const parts: PartPairs[] = [
         tips: [["Only the last 3 digits of the guest's number are shown to you, to keep it private.", "يظهر لك آخر ٣ أرقام فقط من رقم الضيف للحفاظ على خصوصيته."]],
       },
       {
+        id: "ready",
+        needs: ["orders"],
+        title: ["Tell the guest the order is ready", "إبلاغ الضيف أن الطلب جاهز"],
+        steps: [
+          ["Find the order under Being made, or open it.", "ابحث عن الطلب في قيد التحضير، أو افتحه."],
+          ["Tap Ready, tell the guest. Their phone rings if the page is open.", "اضغط جاهز، نبّه الضيف. يرن هاتفه لو كانت الصفحة مفتوحة."],
+          ["If the page is closed, the screen says so. Tap Send on WhatsApp, or call their name.", "لو كانت الصفحة مغلقة، تخبرك الشاشة. أرسل على واتساب، أو نادِ اسمه."],
+        ],
+        careful: [
+          ["To cancel an order you confirmed, open it and tap Cancel order. Its stamp goes back too.", "لإلغاء طلب أكدته، افتحه واضغط إلغاء الطلب. يُسحب ختمه أيضًا."],
+        ],
+        tips: [["The guest sees the minutes left when your items have a Ready in time.", "يرى الضيف الدقائق الباقية لو كان لأصنافك وقت جاهز خلال."]],
+      },
+      {
         id: "pin",
         needs: ["loyalty"],
         title: ["Cashier mode and your PIN", "وضع الكاشير ورقمك السري"],

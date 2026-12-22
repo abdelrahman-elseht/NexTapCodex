@@ -5,3 +5,5 @@ Lazy-loaded route screens owned by the owner application. Each module contains o
 `order-stamp.ts` holds what the order card and counter mode's list say about the stamp Confirm gave (owner, Dec 22): the Worker's answer, "Stamped: 4 of 5", why there is none in both languages, and when Stamp can still help.
 
 `loyalty-minimum.ts` holds the loyalty minimum's amounts for the owner app (typed amount to and from minor units, how staff read it, and the two refusals' words): the Loyalty screen's "Minimum order for a stamp" box, the cashier screen's "The bill is X or more" tick for a stamp by number, and the order card's "The bill reached the minimum, stamp" button after `minimum_confirm_required`.
+
+`order-made.tsx` is what staff do after Confirm (owner, Dec 20 and 22): Ready with what really reached the guest and a WhatsApp button, and Cancel with a question first. Used by the order card (`pager-order.tsx`) and the list in `../order-history/made-orders.tsx`.

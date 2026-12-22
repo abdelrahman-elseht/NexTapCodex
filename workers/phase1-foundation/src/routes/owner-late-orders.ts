@@ -1,12 +1,12 @@
 // Owns the owner's late-order setting routes (minutes before an unanswered order shows "Late" on the cashier screen):
-// read and save for a branch's owner app. The cashier phone reads the same value from routes/owner-counter.ts. Rule and
+// read and save for a branch's owner app, with the minutes added to the guest's countdown (ready-buffer). The cashier phone reads the same value from routes/owner-counter.ts. Rule and
 // limits: domain/late-order.ts. Mounted in routes/domain.ts; it also mounts the owner's order limits
 // (routes/owner-order-limits.ts), which share the per-business table business_counter_settings.
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
-import { getLateMinutes, setLateMinutes } from "../domain/late-order-settings";
-import { LATE_MINUTES_MAX, LATE_MINUTES_MIN } from "../domain/late-order";
+import { getLateMinutes, getReadyBuffer, setLateMinutes, setReadyBuffer } from "../domain/late-order-settings";
+import { LATE_MINUTES_MAX, LATE_MINUTES_MIN, READY_BUFFER_MAX, READY_BUFFER_MIN } from "../domain/late-order";
 import { authorizeBranch } from "./owner-pager";
 import { tierHasFeature } from "../domain/entitlements";
 import { authorizeOwnerRoute, input } from "./owner-route-helpers";
@@ -35,6 +35,22 @@ router.put(lateOrders, async (context) => {
   if (denied) return denied;
   const body = await input(context, z.object({ minutes: z.number().int().min(LATE_MINUTES_MIN).max(LATE_MINUTES_MAX) }).strict());
   await setLateMinutes(context.env.DB, context.req.param("businessId") ?? "", body.minutes, new Date().toISOString());
+  return context.json({ minutes: body.minutes });
+});
+
+// The countdown is part of confirming orders, so any tier that rings can set it (not a staff extra like the Late badge).
+const readyBuffer = "/owner/businesses/:businessId/pages/:pageId/ready-buffer";
+router.get(readyBuffer, async (context) => {
+  const denied = await authorizeBranch(context, "cashierRing");
+  if (denied) return denied;
+  context.header("cache-control", "private, no-store");
+  return context.json({ minutes: await getReadyBuffer(context.env.DB, context.req.param("businessId") ?? "") });
+});
+router.put(readyBuffer, async (context) => {
+  const denied = await authorizeBranch(context, "cashierRing");
+  if (denied) return denied;
+  const body = await input(context, z.object({ minutes: z.number().int().min(READY_BUFFER_MIN).max(READY_BUFFER_MAX) }).strict());
+  await setReadyBuffer(context.env.DB, context.req.param("businessId") ?? "", body.minutes, new Date().toISOString());
   return context.json({ minutes: body.minutes });
 });
 

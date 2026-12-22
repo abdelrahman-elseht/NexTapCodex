@@ -4,7 +4,9 @@
    or on a later visit while one is kept. Every kept order shows as its own locked card on the cart page (owner, Dec 13: a
    second order must not hide a first one staff have not confirmed): "Sent, waiting for the restaurant". Each asks the
    server a few times (20 s, 1, 2, 4 and 6 minutes after sending), when the guest comes back to the page and on a tap of
-   Check, never on a loop: POST /api/pager/<slug>/status. A confirmed order's answer also carries the guest's stamp count when
+   Check, never on a loop: POST /api/pager/<slug>/status. order-ready.js, loaded just before this file, keeps a live connection in
+   place of those checks (watch) and takes a confirmed order over until it is ready (take); without it this file does all it says here.
+   A confirmed order's answer also carries the guest's stamp count when
    staff's Confirm gave a stamp, handed to stamps.js (window.SiteStamps). Confirmed (any staff phone) shows "Confirmed" and clears that
    order; cancelled or unknown clears it too. Ignored (staff marked it not accepted) says so, with the restaurant's WhatsApp
    and call buttons in case it was a mistake, and leaves this phone (owner, 2026-12-14). A table order has an Order code button (the QR a waiter scans; it carries
@@ -35,20 +37,20 @@
   // a kept order is usable when it has an id, a time within the hour and lines to show
   const usable = (order, now) => Boolean(order && /^[0-9a-f-]{36}$/.test(order.id) && now - order.at >= 0 && now - order.at < KEEP && Array.isArray(order.body?.items));
   // when the next automatic check is due, ms from now; null after the last one (6 minutes)
-  const nextCheck = (at, now) => { const due = [20e3, MIN, 2 * MIN, 4 * MIN, 6 * MIN].map(t => at + t).find(t => t > now); return due ? due - now : null; };
+  const nextCheck = (at, now) => { return [20e3, MIN, 2 * MIN, 4 * MIN, 6 * MIN].map(t => at + t - now).find(t => t > 0) ?? null; };
   globalThis.SiteSentOrder = Object.assign(() => mount(), { usable, nextCheck });
   // the order code a waiter scans: its id is this order's, so scanning an order that arrived sends nothing twice
   const codeOf = o => ({ ...o.body, idempotencyKey: o.id, at: o.at });   // at: when it was sent, for the waiter page's offer times
   const dineIn = o => !o.body.mode || o.body.mode === 'dine_in';
 
   // one card per kept order, each with its own checks
-  const cards = [];
+  let cards = [];
   const card = (id, at) => {
     const c = { id, at, last: 0 }, host = document.createElement('section');
     // stuck: the server said it keeps this order, so only Remove from my screen is left
     let timer = 0, busy = false, armed = '', done = false, stuck = false;
     const order = () => list().find(o => o.id === c.id);
-        const post = (path, body) => fetch(`/api/pager/${encodeURIComponent(slug)}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const post = (path, body) => fetch(`/api/pager/${encodeURIComponent(slug)}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const paint = (state, note = '') => {
       const o = order();
       if (!o) return;
@@ -80,9 +82,9 @@
     };
     // this card and its order go; the others stay
     const forget = () => save(list().filter(o => o.id !== c.id));
-    const close = () => { forget(); clearTimeout(timer); host.remove(); cards.splice(cards.indexOf(c), 1); };
+    const close = () => { forget(); clearTimeout(timer); host.remove(); cards = cards.filter(x => x !== c); };
     const answer = (status, reply) => {
-      if (status === 404) return close();
+      if (status === 404 || window.SiteOrderReady?.take(order(), reply)) return close();
       if (reply.state === 'cancelled') { done = true; forget(); clearTimeout(timer); host.querySelector('.so-actions')?.remove(); host.querySelector('.cart-status').textContent = w.dropped; setTimeout(close, 3000); return; }
       // confirmed, with the stamp still being written: ask once more in a moment for the count
       if (reply.soon) { paint('ok'); return setTimeout(c.check, 4e3); }
@@ -126,6 +128,7 @@
     document.getElementById('cart-items')?.before(host);
     cards.push(c);
     paint('wait');
+    window.SiteOrderReady?.watch(c, answer, schedule);
     c.check();
   };
 

@@ -22,13 +22,14 @@ export type PagerPrices = { subtotalMinor: number; serviceMinor: number; taxMino
 // repeat (`r`): the same items came from the same table (or number) in the last 10 minutes ("Possible repeat"; never blocked).
 // at: when the server sent the ring (ms), so the order screen shows the order's time, not when a late push reached the phone.
 // kind "cancel": the guest cancelled waiting order `o` of table `table` (or a delivery or pickup order, `m`).
+// readyInMinutes (`ri`): the guest's countdown after a confirm (the longest item time plus the owner's minutes), so staff see the same one.
 export type PagerMessage = { kind?: "pager" | "test" | "cancel"; businessId?: string; pageId?: string; orderId?: string; flagged?: boolean; tableNumber?: string; customerName?: string; note?: string; offers?: string[]; offerMinors?: number[]; prices?: PagerPrices; items?: PagerItem[];
-  mode?: "delivery" | "pickup"; phone?: string; details?: string; building?: string; instructions?: string; stamp?: boolean; stampByPhone?: boolean; counterQuiet?: boolean; repeat?: boolean; groupStamps?: number };
+  mode?: "delivery" | "pickup"; phone?: string; details?: string; building?: string; instructions?: string; stamp?: boolean; stampByPhone?: boolean; counterQuiet?: boolean; repeat?: boolean; groupStamps?: number; readyInMinutes?: number };
 const pageRef = (message: PagerMessage) => message.businessId && message.pageId ? { b: message.businessId, p: message.pageId } : {};
 const orderRef = (message: PagerMessage) => ({ ...(message.orderId ? { o: message.orderId } : {}), ...(message.flagged ? { f: 1 } : {}),
   ...(message.mode ? { m: message.mode } : {}), ...(message.phone ? { ph: message.phone } : {}), ...(message.details ? { ad: message.details } : {}),
   ...(message.building ? { bu: message.building } : {}), ...(message.instructions ? { di: message.instructions } : {}), ...(message.stamp ? { s: 1 } : {}), ...(message.stampByPhone ? { l: 1 } : {}), ...(message.counterQuiet ? { q: 1 } : {}),
-  ...(message.repeat ? { r: 1 } : {}), ...(message.groupStamps ? { g: message.groupStamps } : {}), ...(message.offers?.length ? { of: message.offers } : {}),
+  ...(message.repeat ? { r: 1 } : {}), ...(message.groupStamps ? { g: message.groupStamps } : {}), ...(message.readyInMinutes ? { ri: message.readyInMinutes } : {}), ...(message.offers?.length ? { of: message.offers } : {}),
   ...(message.offers?.length && message.offerMinors?.length === message.offers.length ? { om: message.offerMinors } : {}),
   ...(message.prices ? { pr: { s: message.prices.subtotalMinor, ...(message.prices.serviceMinor ? { sv: message.prices.serviceMinor } : {}),
     ...(message.prices.taxMinor ? { tx: message.prices.taxMinor } : {}), ...(message.prices.deliveryFeeMinor ? { df: message.prices.deliveryFeeMinor } : {}),

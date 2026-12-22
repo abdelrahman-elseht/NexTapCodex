@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { withProfileDraftDefaults } from "./profile-ui/profile-draft-defaults";
 import { ZodError } from "zod";
 import domainRoutes from "./routes/domain";
+import pagerReadyRoutes from "./routes/pager-ready";
 import ownerSignInRoutes from "./routes/owner-sign-in";
 import telegramWebhookRoutes from "./routes/telegram-webhook";
 import loyaltyFreeRoutes from "./routes/loyalty-free";
@@ -50,6 +51,8 @@ app.use("*", async (context, next) => {
   context.set("requestStartedAt", startedAt);
   context.set("requestFailed", false);
   await next();
+  // an opened WebSocket (routes/pager-ready.ts) has nothing to add headers to, and copying its response would drop the socket
+  if (context.res.status === 101) return;
   context.header("x-request-id", context.get("requestId"));
   // The staff and owner apps' answers are never framed by another site (security/request-guards.ts); the guest page is.
   if (!/^\/b\//.test(new URL(context.req.url).pathname) && !context.res.headers.has("x-frame-options")) context.header("x-frame-options", "SAMEORIGIN");
@@ -395,6 +398,7 @@ app.route("/", waiterPageRoutes);
 app.route("/", ownerSignInRoutes);
 app.route("/", telegramWebhookRoutes);
 app.route("/", domainRoutes);
+app.route("/", pagerReadyRoutes);
 
 // Several quick owner reads and saves in one Worker request (routes/owner-batch.ts); each part goes through the routes above as itself.
 app.post("/owner/batch", async (context) => {

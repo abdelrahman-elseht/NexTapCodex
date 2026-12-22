@@ -70,6 +70,8 @@ export function createLocalWorkerProxy(
         target: origin,
         changeOrigin: false,
         secure: false,
+        // the guest page's live connection (routes/pager-ready.ts)
+        ws: route === "/api",
         configure: (proxy) => {
           proxy.on("error", answerPageLoadsWhileWorkerRestarts);
           if (localHeaders) proxy.on("proxyReq", (request) => {

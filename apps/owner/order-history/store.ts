@@ -1,4 +1,4 @@
-// Owns this phone's order history in IndexedDB: listing, Done/Ignored/Stamped marks and clearing. Orders are written by
+// Owns this phone's order history in IndexedDB: listing, Done/Ignored/Stamped/Cancelled and ready marks, and clearing. Orders are written by
 // public/pager-sw.js when their push arrives (even with the app closed); the database, store and index names, the
 // 60 days and the 5,000 cap are written there too and must match. Nothing here talks to a server.
 import { cleanPagerOrder, type PagerOrder } from "../screens/pager-order";
@@ -6,8 +6,20 @@ import { cleanPagerOrder, type PagerOrder } from "../screens/pager-order";
 export const KEEP_DAYS = 60;
 export const KEEP_MAX = 5000;
 
-export type KeptState = "done" | "ignored" | "stamped";
-export type KeptOrder = PagerOrder & { key: string; pageId: string; state?: KeptState };
+const STATES = ["done", "ignored", "stamped", "cancelled"] as const;
+export type KeptState = (typeof STATES)[number];
+/** doneAt: when this phone confirmed it; readyAt: when this phone marked it ready. */
+export type KeptOrder = PagerOrder & { key: string; pageId: string; state?: KeptState; doneAt?: number; readyAt?: number };
+const stateOf = (value: unknown) => STATES.find((state) => state === value);
+/** Sent on `window` after a mark, so a list on screen reads again. */
+export const KEPT_CHANGED = "nextap-kept-orders";
+const changed = () => { globalThis.window?.dispatchEvent?.(new Event(KEPT_CHANGED)); };
+
+const keptOrder = (row: Record<string, unknown>, pageId: string): KeptOrder => {
+  const state = stateOf(row.state);
+  return { ...cleanPagerOrder(row), key: row.k as string, pageId, ...(state ? { state } : {}),
+    ...(typeof row.doneAt === "number" ? { doneAt: row.doneAt } : {}), ...(typeof row.readyAt === "number" ? { readyAt: row.readyAt } : {}) };
+};
 
 function openHistory(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -39,10 +51,17 @@ export function listKeptOrders(pageId: string): Promise<KeptOrder[]> {
   return withStore<KeptOrder[]>("readonly", (store, finish) => {
     store.index("at").getAll().onsuccess = (event) => {
       const rows = (event.target as IDBRequest<Array<Record<string, unknown>>>).result ?? [];
-      finish(rows.filter((row) => row && row.p === pageId && typeof row.k === "string").reverse().map((row) => ({
-        ...cleanPagerOrder(row), key: row.k as string, pageId,
-        ...(row.state === "done" || row.state === "ignored" || row.state === "stamped" ? { state: row.state } : {}),
-      })));
+      finish(rows.filter((row) => row && row.p === pageId && typeof row.k === "string").reverse().map((row) => keptOrder(row, pageId)));
+    };
+  });
+}
+
+/** This page's kept orders that arrived after `since` (ms), newest first. Reads only those rows. */
+export function listKeptSince(pageId: string, since: number): Promise<KeptOrder[]> {
+  return withStore<KeptOrder[]>("readonly", (store, finish) => {
+    store.index("at").getAll(IDBKeyRange.lowerBound(since)).onsuccess = (event) => {
+      const rows = (event.target as IDBRequest<Array<Record<string, unknown>>>).result ?? [];
+      finish(rows.filter((row) => row && row.p === pageId && typeof row.k === "string").reverse().map((row) => keptOrder(row, pageId)));
     };
   });
 }
@@ -61,25 +80,33 @@ export function countKeptSince(pageId: string, since: number): Promise<number> {
   });
 }
 
-/** Marks this phone's copy of an order (kept under its server id). A missing order is left alone. */
-export function markKeptOrder(orderId: string, state: KeptState): Promise<void> {
+function changeKept(orderId: string, change: (row: Record<string, unknown>) => Record<string, unknown> | null): Promise<void> {
   return withStore<void>("readwrite", (store) => {
     const read = store.get(orderId);
     read.onsuccess = () => {
-      const row = read.result as Record<string, unknown> | undefined;
-      // Stamped also means done, so a later Done never replaces it.
-      if (row && row.state !== "stamped") store.put({ ...row, state });
+      const row = read.result as Record<string, unknown> | undefined, next = row && change(row);
+      if (next) store.put({ ...row, ...next });
     };
-  });
+  }).then(changed);
 }
 
-/** The Done / Ignored / Stamped mark this phone kept for one order (undefined when unmarked or not kept). */
-export function keptOrderState(orderId: string): Promise<KeptState | undefined> {
-  return withStore<KeptState | undefined>("readonly", (store, finish) => {
-    finish(undefined);
+/** Marks this phone's copy of an order (kept under its server id). A missing order is left alone. */
+export function markKeptOrder(orderId: string, state: KeptState): Promise<void> {
+  // Stamped also means done, so a later Done never replaces it; a cancelled order stays cancelled.
+  return changeKept(orderId, (row) => row.state === "cancelled" || (row.state === "stamped" && state !== "cancelled") ? null
+    : { state, ...(state === "ignored" || row.doneAt ? {} : { doneAt: Date.now() }) });
+}
+
+/** This phone marked the order ready. */
+export const markKeptReady = (orderId: string): Promise<void> => changeKept(orderId, () => ({ readyAt: Date.now() }));
+
+/** The mark this phone kept for one order, and when it was marked ready (no state when unmarked or not kept). */
+export function keptOrderMarks(orderId: string): Promise<{ state?: KeptState; readyAt?: number }> {
+  return withStore<{ state?: KeptState; readyAt?: number }>("readonly", (store, finish) => {
+    finish({});
     store.get(orderId).onsuccess = (event) => {
-      const state = ((event.target as IDBRequest<Record<string, unknown> | undefined>).result ?? {}).state;
-      finish(state === "done" || state === "ignored" || state === "stamped" ? state : undefined);
+      const row = (event.target as IDBRequest<Record<string, unknown> | undefined>).result ?? {}, state = stateOf(row.state);
+      finish({ ...(state ? { state } : {}), ...(typeof row.readyAt === "number" ? { readyAt: row.readyAt } : {}) });
     };
   });
 }

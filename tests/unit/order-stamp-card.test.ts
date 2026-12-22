@@ -144,7 +144,7 @@ describe("a guest-cancelled order on the staff card", () => {
   // still press Stamp on a cancelled order and were told "No connection")
   const source = readFileSync(new URL("../../apps/owner/screens/pager-order.tsx", import.meta.url), "utf8");
   it("offers no stamp once the order is known cancelled, and a cancelled answer shows the cancelled note", () => {
-    expect(source).toContain("const cancelled = Boolean(already?.guestCancelled);");
+    expect(source).toContain("const cancelled = Boolean(already?.guestCancelled || already?.staffCancelled || staffCancelled);");
     expect(source).toContain("{canStamp && !cancelled && !stamped && typing && (");
     expect(source).toContain("{canStamp && !cancelled && order.groupStamps && groupDone === null");
     expect(source).toContain("{again && !stamped && !typing && !cancelled && (");

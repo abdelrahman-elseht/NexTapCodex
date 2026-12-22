@@ -13,5 +13,6 @@ This index includes open or recurring issues relevant to the clean Cloudflare re
 - [Stamp count on the guest's phone stayed old for up to a day after an order (fixed Dec 22)](known-issues/customer-site.md#stamp-count-on-the-guests-phone-stayed-old-for-up-to-a-day-after-an-order-dec-22)
 - [Order again and the stamps left under the empty cart: rules to keep (Dec 22)](known-issues/customer-site.md#order-again-and-the-stamps-left-under-the-empty-cart-rules-to-keep-dec-22)
 - [Confirm gives the stamp, and the guest sees it: rules to keep (Dec 22)](known-issues/customer-site.md#confirm-gives-the-stamp-and-the-guest-sees-it-rules-to-keep-dec-22)
+- [From the confirm to "Your order is ready": rules to keep (Dec 22)](known-issues/customer-site.md#from-the-confirm-to-your-order-is-ready-rules-to-keep-dec-22)
 - [Local tooling and agent sandbox issues](known-issues/local-tooling.md)
 - [Staff "invitation recorded, email delivery unconfirmed" message shows on local runs](known-issues/local-tooling.md#staff-invitation-recorded-email-delivery-unconfirmed-message-shows-on-local-runs)

@@ -1,0 +1,59 @@
+// Owns how the order book is stored: one SQL statement at a time over the page's Durable Object or D1, and the table's versions.
+// The rules over it are domain/order-book.ts and order-book-made.ts.
+import type { D1Database } from "@cloudflare/workers-types";
+
+/** One SQL statement at a time: the Durable Object's own SQLite, or D1. */
+export interface OrderSql {
+  all<T>(query: string, ...args: unknown[]): Promise<T[]>;
+  /** Runs a write; returns the rows it changed (more than 0 is all that callers read). */
+  run(query: string, ...args: unknown[]): Promise<number>;
+}
+
+/** D1 as an OrderSql: the tests and any Worker without the ORDER_BOOK binding. */
+export function d1OrderSql(db: D1Database): OrderSql {
+  const bind = (query: string, args: unknown[]) => db.prepare(query).bind(...args.map((value) => value === undefined ? null : value));
+  return {
+    all: async <T>(query: string, ...args: unknown[]) => (await bind(query, args).all<T>()).results ?? [],
+    run: async (query: string, ...args: unknown[]) => (await bind(query, args).run()).meta.changes ?? 0,
+  };
+}
+
+/**
+ * The schema, one list of statements per version. The object keeps its version in order_book_meta and applies what is
+ * missing when it starts (inside blockConcurrencyWhile, order-book-object.ts), so a new column ships as a new entry here
+ * and a Worker rolled back to an older release still reads the rows (entries only add).
+ * k: the time-ordered key (order time in ms * 1000 + a counter), the table's rowid, so rows sit in time order and only the
+ * order id needs a second index (an insert writes 2 rows, a state change 1).
+ */
+const MIGRATIONS: readonly (readonly string[])[] = [
+  [`CREATE TABLE IF NOT EXISTS order_book (k INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, page_id TEXT NOT NULL, table_key TEXT NOT NULL,
+    device_key TEXT NOT NULL, state TEXT NOT NULL, created_at INTEGER NOT NULL, repeat_key TEXT, ip_key TEXT, closed_by TEXT, closed_at INTEGER,
+    guest_cancelled INTEGER NOT NULL DEFAULT 0, group_members TEXT, claim_key TEXT, claim_last3 TEXT, claim_first_name TEXT, claim_stamped_at TEXT)`],
+  // 2: the server's priced total without the delivery fee, in minor units, for the loyalty minimum; NULL when it had none.
+  ["ALTER TABLE order_book ADD COLUMN stamp_total_minor INTEGER"],
+  // 3: what the order's stamp made of the guest's card (StampNote as JSON), so the guest's status check carries it.
+  ["ALTER TABLE order_book ADD COLUMN stamp_note TEXT"],
+  // 4: after the confirm (owner, Dec 20 and 22; domain/order-book-made.ts). ready_in_minutes: the guest's countdown from the confirm
+  // (NULL: none); ready_at: when staff marked it ready; guest_push: the guest's Web Push subscription as JSON, gone with the row;
+  // staff_cancelled_at, _by: staff cancelled the confirmed order. The row stays 'done', so it keeps its place in the nightly totals.
+  ["ALTER TABLE order_book ADD COLUMN ready_in_minutes INTEGER", "ALTER TABLE order_book ADD COLUMN ready_at INTEGER",
+    "ALTER TABLE order_book ADD COLUMN guest_push TEXT", "ALTER TABLE order_book ADD COLUMN staff_cancelled_at INTEGER",
+    "ALTER TABLE order_book ADD COLUMN staff_cancelled_by TEXT"],
+];
+export const ORDER_BOOK_SCHEMA_VERSION = MIGRATIONS.length;
+
+/** Brings the schema up to ORDER_BOOK_SCHEMA_VERSION. Safe to run again. Returns the version it found. */
+export async function migrateOrderBook(sql: OrderSql): Promise<number> {
+  await sql.run("CREATE TABLE IF NOT EXISTS order_book_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)");
+  const found = Number((await sql.all<{ value: string }>("SELECT value FROM order_book_meta WHERE name='schema_version'"))[0]?.value ?? 0);
+  for (let version = found; version < MIGRATIONS.length; version += 1) {
+    for (const statement of MIGRATIONS[version]!) {
+      // Two first calls at once on D1 (no object to queue them) both run a step: an added column already there is that step done.
+      try { await sql.run(statement); } catch (error) {
+        if (!(/^ALTER TABLE \w+ ADD COLUMN/i.test(statement) && /duplicate column/i.test(String((error as Error)?.message ?? error)))) throw error;
+      }
+    }
+    await sql.run("INSERT INTO order_book_meta (name,value) VALUES ('schema_version',?) ON CONFLICT(name) DO UPDATE SET value=excluded.value", String(version + 1));
+  }
+  return found;
+}

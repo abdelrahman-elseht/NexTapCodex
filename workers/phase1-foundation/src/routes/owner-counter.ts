@@ -21,14 +21,16 @@ import { orderBook } from "../domain/order-book";
 import { pagerBackground, pagerPublicKeyCacheBust, sendPager } from "../domain/pager-push";
 import { tableNumberWithin } from "../domain/pager-tables";
 import { orderClaim } from "./pager";
+import { cancelAnswer, readyAnswer } from "./order-made";
 import { claimOrderByPhone, MAX_GROUP_MEMBERS, stampGroupLater, stampOrder } from "../domain/loyalty-guest";
 import { cardLink, confirmAnswer, confirmStampInput, orderStampAnswer, stampGroupInput, undoStampInput } from "./owner-loyalty";
 import { orderStampKey, undoOrderStamp } from "../domain/loyalty-confirm";
 import { usedMark, winCodeCard } from "../domain/loyalty-win";
 import { getLateMinutes } from "../domain/late-order-settings";
 import { orderCodeProblem } from "../domain/order-code-age";
-import { pricingSource, PRICING_PATHS } from "../domain/order-pricing";
-import { priceOrderCode } from "../domain/order-code-pricing";
+import { orderPrepMinutes, pricingSource, PRICING_PATHS } from "../domain/order-pricing";
+import { codeItemIds, priceOrderCode } from "../domain/order-code-pricing";
+import { readyInMinutes } from "../domain/late-order";
 
 type App = { Bindings: Env; Variables: AppVariables };
 export const COUNTER_COOKIE = "nextap_counter";
@@ -117,10 +119,11 @@ const actorOf = (context: OwnerContext) => {
 router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}", async (context) => {
   const denied = await requireCounter(context, "phone");
   if (denied) return denied;
-  const body = await input(context, z.object({ action: z.enum(["done", "ignore"]), stamp: confirmStampInput.optional() }).strict());
+  const body = await input(context, z.object({ action: z.enum(["done", "ignore", "ready"]), stamp: confirmStampInput.optional() }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
   const lock = context.get("counterLock")!;
+  if (body.action === "ready") return readyAnswer(context, lock.pageId, orderId);
   // Confirm with the guest's stamp (routes/owner-loyalty.ts confirmAnswer): the stamp needs a signed-in cashier and tier 4
   if (body.action === "done" && body.stamp) {
     return confirmAnswer(context, orderId, lock.cashierName ?? lock.label ?? "", actorOf(context), body.stamp,
@@ -129,6 +132,15 @@ router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}", async (context) => {
   const result = await orderBook(context.env, lock.pageId).mark(orderId, body.action, lock.cashierName ?? lock.label ?? "");
   if (!result.ok) return context.notFound();
   return "already" in result ? context.json({ already: result.already }) : context.body(null, 204);
+});
+
+// Staff cancel an order of this page that was confirmed, and its stamps go back (as in owner-pager.ts).
+router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}/cancel", async (context) => {
+  const denied = await requireCounter(context, "phone");
+  if (denied) return denied;
+  await input(context, z.object({}).strict());
+  const lock = context.get("counterLock")!;
+  return cancelAnswer(context, lock, context.req.param("orderId") ?? "", lock.cashierName ?? lock.label ?? "");
 });
 
 // The waiter scanned a guest's order code (the QR on the guest's phone when its order could not be sent, or while it
@@ -173,16 +185,18 @@ router.post(counter + "/orders/scan", async (context) => {
   const lock = context.get("counterLock")!;
   const env = context.env;
   // the published page's prices come in the same read (PRICING_PATHS, as routes/pager.ts reads them)
-  const page = await env.DB.prepare(`SELECT ps.table_count AS tableCount,lp.enabled AS loyaltyOn,p.timezone AS timezone,p.language AS language,
+  const page = await env.DB.prepare(`SELECT ps.table_count AS tableCount,lp.enabled AS loyaltyOn,p.timezone AS timezone,p.language AS language,bcs.ready_buffer_minutes AS readyBuffer,
       (SELECT json_extract(pp.snapshot_json,${PRICING_PATHS.map((path) => `'${path}'`).join(",")}) FROM page_publications pp WHERE pp.id=p.published_publication_id) AS pricing
-    FROM business_pages p LEFT JOIN page_pager_settings ps ON ps.page_id=p.id LEFT JOIN loyalty_programs lp ON lp.business_id=p.business_id WHERE p.id=? AND p.business_id=?`)
-    .bind(lock.pageId, lock.businessId).first<{ tableCount: number | null; loyaltyOn: number | null; timezone: string | null; language: string | null; pricing: string | null }>();
+    FROM business_pages p LEFT JOIN page_pager_settings ps ON ps.page_id=p.id LEFT JOIN loyalty_programs lp ON lp.business_id=p.business_id
+      LEFT JOIN business_counter_settings bcs ON bcs.business_id=p.business_id WHERE p.id=? AND p.business_id=?`)
+    .bind(lock.pageId, lock.businessId).first<{ tableCount: number | null; loyaltyOn: number | null; timezone: string | null; language: string | null; readyBuffer: number | null; pricing: string | null }>();
   if (!page) return context.notFound();
   const table = tableNumberWithin(order.tableNumber, page.tableCount ?? null);
   if (page.tableCount != null && table === null) return context.json({ error: "table_out_of_range", tableCount: page.tableCount }, 422);
   // priced now, on the café's clock: what the staff charge is today's menu, sold-out items included
   const source = pricingSource(page.pricing);
-  const priced = source ? priceOrderCode(source, order.items, { mode: "dine_in", now: new Date(), timeZone: page.timezone ?? "Africa/Cairo", language: page.language === "ar" ? "ar" : "en" }) : null;
+  const when = { mode: "dine_in" as const, now: new Date(), timeZone: page.timezone ?? "Africa/Cairo", language: page.language === "ar" ? "ar" as const : "en" as const };
+  const priced = source ? priceOrderCode(source, order.items, when) : null;
   const totals = priced ? { subtotalMinor: priced.subtotalMinor, serviceMinor: priced.serviceMinor, taxMinor: priced.taxMinor,
     deliveryFeeMinor: priced.deliveryFeeMinor, totalMinor: priced.totalMinor, currency: priced.currency } : null;
   const view = priced && totals ? { lines: priced.lines, totals, offers: priced.offers.map(({ label, minor }) => ({ label, minor })) } : {};
@@ -194,12 +208,14 @@ router.post(counter + "/orders/scan", async (context) => {
   const orderId = order.orderId.toLowerCase();
   // With a number and loyalty on, the order's claim for the one-tap stamp goes on the order's own row.
   const stamp = phone && page.loyaltyOn === 1 ? await orderClaim(env, { businessId: lock.businessId, phone, name: order.customerName ?? "" }) : null;
+  // the guest's countdown after a confirm, as on an order the guest sent
+  const readyIn = source ? readyInMinutes(orderPrepMinutes(source, codeItemIds(source, order.items, when)), page.readyBuffer) : null;
   const orders = orderBook(env, lock.pageId);
-  const taken = await orders.takeScanned({ table: order.tableNumber, orderId, device: await deviceKey(lock.pageId, `staff:${lock.id}`, ""), claim: stamp, timeZone: page.timezone,
+  const taken = await orders.takeScanned({ readyInMinutes: readyIn, table: order.tableNumber, orderId, device: await deviceKey(lock.pageId, `staff:${lock.id}`, ""), claim: stamp, timeZone: page.timezone,
     stampTotalMinor: priced ? priced.totalMinor - priced.deliveryFeeMinor : null });
   // A code the guest cancelled stops working: nothing is written or rung, and the waiter is told why.
   if (taken !== "taken") return context.json(taken === "cancelled" ? { already: true, cancelled: true } : { already: true });
-  const result = await sendPager(env.DB, lock.pageId, { businessId: lock.businessId, pageId: lock.pageId, orderId, tableNumber: order.tableNumber,
+  const result = await sendPager(env.DB, lock.pageId, { businessId: lock.businessId, pageId: lock.pageId, orderId, tableNumber: order.tableNumber, ...(readyIn ? { readyInMinutes: readyIn } : {}),
     ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.note ? { note: order.note } : {}),
     ...(stamp ? { stamp: true } : !phone && page.loyaltyOn === 1 ? { stampByPhone: true } : {}),
     // the same push as a priced guest order (routes/pager.ts): line prices or flags, the offers with amounts, the totals

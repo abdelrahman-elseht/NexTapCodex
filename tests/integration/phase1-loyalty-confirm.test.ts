@@ -150,7 +150,7 @@ describe("Confirm gives the stamp", () => {
     const id = await order({ phone });
     expect((await confirm(id, cookie, null)).status).toBe(204);
     expect([await stateOf(id), await events()]).toEqual(["done", 0]);
-    expect(await status(id)).toEqual({ state: "confirmed" });
+    expect(await status(id)).toEqual({ state: "confirmed", made: expect.any(Number) });
     // the stamp can still be given from the open card
     expect((await call(`${counter}/orders/${id}/stamp`, { body: { idempotencyKey: `order-${id}` }, cookie })).status).toBe(201);
   });
@@ -283,7 +283,7 @@ describe("Confirm gives the stamp", () => {
       const lookup = async (number: string) => (await json(await call(counter + "/lookup", { body: { phone: number }, cookie }))).card;
       expect(await lookup(phone)).toMatchObject({ stamps: 2, rewardsReady: 0 });
       // the guest's phone hears no stamp any more, and the code it already had gives nothing
-      expect(await status(id)).toEqual({ state: "confirmed" });
+      expect(await status(id)).toEqual({ state: "confirmed", made: expect.any(Number) });
       expect((await call(counter + "/lookup-token", { body: { token: code }, cookie })).status).toBe(404);
       // safe to repeat after a lost answer
       expect((await undo(id, stamp.eventId, cookie)).status).toBe(200);
@@ -345,6 +345,106 @@ describe("Confirm gives the stamp", () => {
     });
   });
 
+  describe("staff cancel a confirmed order (owner, Dec 20)", () => {
+    const cancel = (orderId: string, cookie?: string) => cookie ? call(`${counter}/orders/${orderId}/cancel`, { body: {}, cookie }) : call(`${page}/pager/orders/${orderId}/cancel`, { body: {} });
+    const stamps = async (cookie: string, number = phone) => (await json(await call(counter + "/lookup", { body: { phone: number }, cookie }))).card?.stamps;
+    /** The order and its stamp came this many hours ago. */
+    const older = async (orderId: string, hours: number) => {
+      const at = Date.now() - hours * 3_600_000;
+      await DB.batch([DB.prepare("UPDATE order_book SET created_at=? WHERE id=?").bind(at, orderId),
+        DB.prepare("UPDATE loyalty_events SET created_at=? WHERE idempotency_key=?").bind(new Date(at).toISOString(), `order-${orderId}`)]);
+    };
+
+    it("takes its stamp back hours later, tells the guest's page, and lets nobody stamp it again", async () => {
+      const { cookie } = await signedIn();
+      const earlier = await order({ phone });
+      await confirm(earlier, cookie);
+      await older(earlier, 6);
+      const id = await order({ phone });
+      await confirm(id, cookie);
+      await older(id, 5);
+      expect(await stamps(cookie)).toBe(2);
+      expect(await json(await cancel(id))).toEqual({ cancelled: true, stampsRemoved: 1, stampsKept: 0 });
+      expect([await stamps(cookie), await events()]).toEqual([1, 1]);
+      expect(await status(id)).toEqual({ state: "cancelled", by: "staff" });
+      // again after a lost answer: the same end, and nothing more goes
+      expect(await json(await cancel(id, cookie))).toEqual({ cancelled: true, stampsRemoved: 0, stampsKept: 0 });
+      expect(await stamps(cookie)).toBe(1);
+      expect((await call(`${counter}/orders/${id}/stamp`, { body: { idempotencyKey: "after-cancel" }, cookie })).status).toBe(409);
+      expect(await json(await confirm(id, cookie))).toEqual({ already: { by: "Mona", guestCancelled: false, staffCancelled: true } });
+      expect(await events()).toBe(1);
+      // it still counts as an order, in the nightly totals' state
+      expect(await stateOf(id)).toBe("done");
+    });
+
+    it("takes back the free item its stamp completed, and the code for it stops working", async () => {
+      const { cookie } = await signedIn();
+      await twoStamps(cookie);
+      const id = await order({ phone });
+      await confirm(id, cookie);
+      const { code } = await status(id) as { code: string };
+      expect((await call(counter + "/lookup-token", { body: { token: code }, cookie })).status).toBe(200);
+      expect(await json(await cancel(id, cookie))).toMatchObject({ stampsRemoved: 1, stampsKept: 0 });
+      expect((await call(counter + "/lookup-token", { body: { token: code }, cookie })).status).toBe(404);
+      expect(await stamps(cookie)).toBe(2);
+    });
+
+    it("leaves a stamp that has a newer one or a given free item after it, and says so", async () => {
+      const { cookie } = await signedIn();
+      const first = await order({ phone });
+      await confirm(first, cookie);
+      await older(first, 2);
+      await confirm(await order({ phone }), cookie);
+      expect(await json(await cancel(first, cookie))).toEqual({ cancelled: true, stampsRemoved: 0, stampsKept: 1 });
+      expect(await stamps(cookie)).toBe(2);
+      // held: the guest's page keeps the count it has
+      expect(await status(first)).toEqual({ state: "cancelled", by: "staff", held: true });
+      const third = await order({ phone });
+      await confirm(third, cookie);
+      await call(counter + "/redeem", { body: { phone, expectedRewardsRedeemed: 0, idempotencyKey: "gave-the-item" }, cookie });
+      expect(await json(await cancel(third, cookie))).toMatchObject({ stampsRemoved: 0, stampsKept: 1 });
+    });
+
+    it("takes back a stamp given to a typed number after an Undo, and the whole group's", async () => {
+      const { cookie } = await signedIn({ groupStamps: "members" });
+      const id = await order({ phone, items: [{ name: "Latte", quantity: 3 }], members: [{ phone: "01022222222", name: "Omar" }, { phone: "01033333333", name: "Laila" }] });
+      await confirm(id, cookie, { group: 2 });
+      expect(await events()).toBe(3);
+      expect(await json(await cancel(id, cookie))).toEqual({ cancelled: true, stampsRemoved: 3, stampsKept: 0 });
+      expect(await events()).toBe(0);
+      const other = await order({ phone });
+      const { stamp } = await json(await confirm(other, cookie));
+      await call(`${counter}/orders/${other}/undo-stamp`, { body: { eventId: stamp.eventId }, cookie });
+      expect((await call(`${counter}/orders/${other}/stamp`, { body: { idempotencyKey: "typed-again", phone: "01044444444" }, cookie })).status).toBe(201);
+      expect(await stamps(cookie, "01044444444")).toBe(1);
+      expect(await json(await cancel(other, cookie))).toEqual({ cancelled: true, stampsRemoved: 1, stampsKept: 0 });
+      expect(await events()).toBe(0);
+    });
+
+    it("refuses an order that waits, one the guest cancelled, one from yesterday, and another page's", async () => {
+      const { cookie } = await signedIn();
+      const waiting = await order({ phone });
+      expect([(await cancel(waiting)).status, (await json(await cancel(waiting))).error]).toEqual([409, "order_not_confirmed"]);
+      const gone = await order({ phone });
+      await guest("/cancel", { orderId: gone }, phones.get(gone)!);
+      expect((await json(await cancel(gone))).error).toBe("order_cancelled");
+      const old = await order({ phone });
+      await confirm(old, cookie);
+      await older(old, 25);
+      expect((await cancel(old, cookie)).status).toBe(404);
+      expect((await call(`/owner/businesses/loyal-business/pages/loyal-main/pager/orders/${old}/cancel`, { body: {} })).status).toBe(404);
+      expect(await events()).toBe(1);
+    });
+
+    it("an order staff cancelled can no longer be marked ready", async () => {
+      const { cookie } = await signedIn();
+      const id = await order({ tableNumber: "9" });
+      await confirm(id, cookie, null);
+      await cancel(id, cookie);
+      expect((await call(`${counter}/orders/${id}`, { body: { action: "ready" }, cookie })).status).toBe(409);
+    });
+  });
+
   describe("the guest's status check", () => {
     it("carries the count after the stamp to any phone that asks, and the one-time code only to the phone that sent the order", async () => {
       const { cookie } = await signedIn();
@@ -352,11 +452,11 @@ describe("Confirm gives the stamp", () => {
       expect(await status(first)).toEqual({ state: "waiting" });
       await confirm(first, cookie);
       const card = { state: "card", stamps: 1, stampsNeeded: 3, rewardsReady: 0, rewardEn: "A free drink", rewardAr: "مشروب مجاني" };
-      expect(await status(first)).toEqual({ state: "confirmed", card });
+      expect(await status(first)).toEqual({ state: "confirmed", made: expect.any(Number), card });
       await confirm(await order({ phone }), cookie);
       const last = await order({ phone });
       await confirm(last, cookie);
-      const full = { state: "confirmed", card: { ...card, stamps: 0, rewardsReady: 1 }, won: true };
+      const full = { state: "confirmed", made: expect.any(Number), card: { ...card, stamps: 0, rewardsReady: 1 }, won: true };
       expect(await status(last)).toEqual({ ...full, code: expect.stringMatching(/^[A-Za-z0-9_-]{44}$/) });
       expect(await status(last, FRIEND)).toEqual(full);
       expect(await status(last, null)).toEqual(full);
@@ -368,7 +468,7 @@ describe("Confirm gives the stamp", () => {
       await confirm(await order({ phone }), cookie);
       const next = await order({ phone }, FRIEND);
       await confirm(next, cookie);
-      expect(await status(next, FRIEND)).toEqual({ state: "confirmed", card: expect.objectContaining({ stamps: 1, rewardsReady: 1 }) });
+      expect(await status(next, FRIEND)).toEqual({ state: "confirmed", made: expect.any(Number), card: expect.objectContaining({ stamps: 1, rewardsReady: 1 }) });
     });
 
     it("carries the count of a stamp given with the Stamp button too", async () => {
@@ -382,9 +482,10 @@ describe("Confirm gives the stamp", () => {
       await signedIn();
       const id = await order({ phone });
       await DB.prepare("UPDATE order_book SET state='done',closed_at=?,claim_stamped_at=? WHERE id=?").bind(Date.now(), new Date().toISOString(), id).run();
-      expect(await status(id)).toEqual({ state: "confirmed", soon: true });
+      expect(await status(id)).toEqual({ state: "confirmed", made: expect.any(Number), soon: true });
       await DB.prepare("UPDATE order_book SET closed_at=? WHERE id=?").bind(Date.now() - 11_000, id).run();
-      expect(await status(id)).toEqual({ state: "confirmed" });
+      // the stamp stands, with no count to show
+      expect(await status(id)).toEqual({ state: "confirmed", made: expect.any(Number), held: true });
     });
   });
 

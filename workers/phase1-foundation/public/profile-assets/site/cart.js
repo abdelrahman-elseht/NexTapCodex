@@ -534,9 +534,15 @@
     window.Cart = { add: addItem, edit: updateItem, sync: () => { restore(); paintOrder(); } };
     // a friend's code opened this page (#gc=), or this phone is collecting a group order: group-cart.js takes over from here
     try { if (location.hash.includes('gc=') || localStorage.getItem(`nextap:group:${SITE_RAW.catalog.pageId}`)) window.SiteGroup?.(); } catch { /* storage is optional */ }
-    // an order sent earlier and not yet confirmed shows again (sent-order.js)
+    // an order sent earlier and not yet confirmed (sent-order.js), or confirmed and not ready yet (order-ready.js), shows again
+    // order-ready.js comes just before sent-order.js, which works without it: on a dropped download it only says "confirmed"
+    const sentOrders = () => {
+      const path = '/profile-assets/site/order-ready.js';
+      if (!globalThis.SiteOrderReady) document.body.append(Object.assign(document.createElement('script'), { src: JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}')[path] || path, async: false }));
+      window.SiteSentOrder?.();
+    };
     const SENT_KEY = `nextap:sent:${SITE_RAW.publicPageSlug}`;
-    try { if (localStorage.getItem(SENT_KEY)) window.SiteSentOrder?.(); } catch { /* storage is optional */ }
+    try { if (localStorage.getItem(SENT_KEY) || localStorage.getItem(`nextap:made:${SITE_RAW.publicPageSlug}`)) sentOrders(); } catch { /* storage is optional */ }
     // the stamp count this phone keeps, and a new stamp to show (stamps.js)
     try { if (localStorage.getItem(`nextap:stamps:${SITE_RAW.publicPageSlug}`)) window.SiteStamps?.(); } catch { /* storage is optional */ }
     // An order the server saved (its id and the request body), added as { id, at, body } to this phone's list of orders
@@ -575,7 +581,7 @@
       if (id || !SitePagerRequest.endpoint(SITE_RAW)) keepLast();
       if (!id) return;
       try { localStorage.setItem(SENT_KEY, JSON.stringify([...[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), body: { ...body, idempotencyKey: undefined } }])); } catch { /* storage is optional */ }
-      ITEMS.length = 0; saveCart(); paintOrder(); window.SiteSentOrder?.(); window.SiteGroupCart?.done();
+      ITEMS.length = 0; saveCart(); paintOrder(); sentOrders(); window.SiteGroupCart?.done();
     };
     window.SiteCartSent = keepSentOrder;
 

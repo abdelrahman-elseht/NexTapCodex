@@ -1,6 +1,6 @@
 // Owns the rule for a "Late" order on the cashier screen and the limits of the owner's setting (minutes an incoming order
 // may wait for an answer). Pure: no storage, no clock of its own. Persistence is domain/late-order-settings.ts; the cashier
-// screen only renders what isLateOrder says (apps/owner/counter-ring/).
+// screen only renders what isLateOrder says (apps/owner/counter-ring/). Also the guest's countdown after a confirm (readyInMinutes).
 
 /** Used when the business never saved a value. */
 export const LATE_MINUTES_DEFAULT = 5;
@@ -23,3 +23,12 @@ export function isLateOrder(input: { arrivedAt: number; answeredAt: number | nul
   if (input.answeredAt !== null) return false;
   return input.now >= lateDueAt(input.arrivedAt, input.minutes);
 }
+
+/** The guest's countdown (owner, Dec 20): minutes the owner adds to the order's longest item time, 5 unless they saved another. */
+export const READY_BUFFER_DEFAULT = 5;
+export const READY_BUFFER_MIN = 0;
+export const READY_BUFFER_MAX = 60;
+export const readyBufferOrDefault = (value: unknown): number =>
+  typeof value === "number" && Number.isInteger(value) && value >= READY_BUFFER_MIN && value <= READY_BUFFER_MAX ? value : READY_BUFFER_DEFAULT;
+/** Minutes from the confirm to "should be ready"; null when no item has a "Ready in" time, so the guest gets no countdown. */
+export const readyInMinutes = (longestItem: number | null, buffer: unknown): number | null => longestItem ? longestItem + readyBufferOrDefault(buffer) : null;

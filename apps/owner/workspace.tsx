@@ -13,6 +13,7 @@ import { labels, pathFor, asError, LocalDemoOwnerNotice } from "./ui";
 import type { DiscoveryBusiness } from "./types";
 import { PagerOrderCard, usePagerOpenMessages } from "./screens/pager-order";
 import { readConfirm, type ConfirmReply } from "./screens/order-stamp";
+import { madeCalls } from "./screens/order-made";
 import { readOrderStamp, type OrderStampAnswer } from "./screens/guest-card-share";
 import { QuickActions, SCREEN_END_ROOM } from "./quick-actions";
 import { AppUpdateBanner } from "./app-update";
@@ -24,6 +25,7 @@ import { whenIdleAfterLoad } from "@/apps/shared/when-idle";
 // A phone in cashier mode loads only this screen (and never the rest of the owner app).
 // Shown in place of everything when the Worker says this phone is signed out.
 const OwnerSignIn = lazy(() => import("./screens/sign-in"));
+const MadeOrders = lazy(() => import("./order-history/made-orders"));
 const CashierApp = lazy(() => import("./screens/counter/cashier-app"));
 const StaffSetup = lazy(() => import("./screens/counter/staff-setup"));
 const LoyaltySettings = lazy(() => import("./screens/loyalty"));
@@ -234,6 +236,9 @@ function OwnerWorkspace({
   const runsPager = activePage?.operatesInStore ?? activePage?.pageKind === "branch";
   // Known only once the page list is read, so the note never flashes while it loads.
   const branchOnly = Boolean(activePage) && !runsPager;
+  // Ready and Cancel on a confirmed order (screens/order-made.tsx)
+  const orderCalls = useMemo(() => madeCalls(ownerPath(businessId, pageId, "/pager/orders"), (path, body) => ownerRequest<unknown>(path, { method: "POST", body: JSON.stringify(body) })
+    .then((data) => ({ data }), (error: unknown) => ({ error: ownerRequestErrorCode(error) }))), [businessId, pageId]);
   const navigation = useMemo(
     () => navGroups(businessId, pageId, locale, runsPager),
     [businessId, pageId, locale, runsPager],
@@ -307,7 +312,9 @@ function OwnerWorkspace({
           (error: unknown) => ({ ok: false as const, error: ownerRequestErrorCode(error) }))}
         onStep={(orderId, step, body) => ownerRequest<{ groupStamped?: number }>(ownerPath(businessId, pageId, `/loyalty/orders/${encodeURIComponent(orderId)}/${step}`),
           { method: "POST", body: JSON.stringify(body) }).then((answer) => ({ ok: true as const, groupStamped: answer.groupStamped }),
-          (error: unknown) => ({ ok: false as const, error: ownerRequestErrorCode(error) }))} />}
+          (error: unknown) => ({ ok: false as const, error: ownerRequestErrorCode(error) }))}
+        made={orderCalls} />}
+      {activePage && idle && runsPager && (screenKey === "overview" || screenKey === "order-history") && <Suspense fallback={null}><MadeOrders ar={locale === "ar"} pageId={pageId} calls={orderCalls} /></Suspense>}
       {showExportReminder && <Suspense fallback={null}><ExportReminder pageId={pageId} locale={locale} /></Suspense>}
       {/* Not on Wi-Fi setup: its pinned Cancel and Done footer (EditorFooter) sits where the floating button would cover it. */}
       {!liveEditorRoute && screenKey !== "wifi" && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} floating />}

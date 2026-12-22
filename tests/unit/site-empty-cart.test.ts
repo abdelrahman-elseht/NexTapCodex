@@ -143,7 +143,7 @@ describe("cart.js: the last order it keeps, and when it asks for the file", () =
     const store = new Map<string, string>();
     let asked = 0;
     const context: Record<string, unknown> = { ITEMS: items, LAST_KEY: "nextap:last:page-1", SENT_KEY: "nextap:sent:cafe", SITE_RAW: { publicPageSlug: "cafe" },
-      SitePagerRequest: { endpoint: () => endpoint }, saveCart: () => undefined, paintOrder: () => undefined, SiteEmptyCart: () => { asked += 1; },
+      SitePagerRequest: { endpoint: () => endpoint }, saveCart: () => undefined, paintOrder: () => undefined, sentOrders: () => undefined, SiteEmptyCart: () => { asked += 1; },
       localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) } };
     context.window = context;
     createContext(context);

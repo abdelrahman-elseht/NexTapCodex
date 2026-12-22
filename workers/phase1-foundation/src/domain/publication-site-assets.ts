@@ -27,7 +27,7 @@ export function siteAssetContentType(path: string): string {
 }
 
 /** Files lazy-loader.js loads by plain name after first paint (its GROUPS, the overlay sheet, and the files cart.js asks
- *  for only when needed: phone.js (window.SitePhone), sent-order.js (SiteSentOrder), empty-cart.js (SiteEmptyCart),
+ *  for only when needed: phone.js (window.SitePhone), sent-order.js with order-ready.js (SiteSentOrder), empty-cart.js (SiteEmptyCart),
  *  stamps.js (SiteStamps) and group-cart.js (SiteGroup, SiteWaiterCode); stamps.js asks for
  *  the films stamp-card.js and last-stamp.js), and menu-refresh.js, which catalog-data.js loads on the
  *  first tap of an item or the cart tab (it keeps the open page's menu current). The page lists their hashed names in #nextap-asset-map.
@@ -38,7 +38,7 @@ export const LAZY_SITE_ASSET_PATHS = [
   "/profile-assets/site/catalog.js", "/profile-assets/site/windows.js", "/profile-assets/profile-cart-routing.js",
   "/profile-assets/site/cart-order.js", "/profile-assets/site/pager-request.js", "/profile-assets/site/cart.js",
   "/profile-assets/site/phone.js", "/profile-assets/site/sent-order.js", "/profile-assets/site/group-cart.js",
-  "/profile-assets/site/empty-cart.js", "/profile-assets/site/stamps.js",
+  "/profile-assets/site/empty-cart.js", "/profile-assets/site/stamps.js", "/profile-assets/site/order-ready.js",
   "/profile-assets/site/stamp-card.js", "/profile-assets/site/last-stamp.js",
   "/profile-assets/site/menu-refresh.js",
 ] as const;

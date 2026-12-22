@@ -52,11 +52,11 @@ describe("How to use guide", () => {
     expect(none.map((part) => part.id)).toEqual(["owner"]);
     const ids = none[0]!.topics.map((topic) => topic.id);
     expect(ids).toEqual(expect.arrayContaining(["install", "edit", "share", "undo"]));
-    for (const id of ["pager", "cashiers", "history", "sold-out"]) expect(ids).not.toContain(id);
+    for (const id of ["pager", "cashiers", "history", "sold-out", "ready"]) expect(ids).not.toContain(id);
     const undo = none[0]!.topics.find((topic) => topic.id === "undo")!;
     expect(undo.steps.join(" ")).not.toMatch(/Pager devices|cashier mode/);
     const noLoyalty = helpParts("ar", (feature) => feature !== "loyalty");
-    expect(noLoyalty.find((part) => part.id === "cashier")!.topics.map((topic) => topic.id)).toEqual(["new-order", "ring"]);
+    expect(noLoyalty.find((part) => part.id === "cashier")!.topics.map((topic) => topic.id)).toEqual(["new-order", "ring", "ready"]);
     expect(helpParts("en", (feature) => feature !== "delivery")[0]!.topics[0]!.tips ?? []).toEqual([]);
   });
 });
