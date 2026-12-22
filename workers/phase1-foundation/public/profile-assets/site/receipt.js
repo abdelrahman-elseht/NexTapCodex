@@ -268,7 +268,7 @@
     play(q('.cf-window'), [{ transform: 'none' }, { transform: 'translateY(4px) scale(.992)', offset: 0.25 }, { transform: 'translateY(-1px) scale(1)', offset: 0.65 }, { transform: 'none' }], 340, hit, 'ease-out');
   };
 
-  const rows = (list, name) => list.length ? `<dl class="${SiteEscape.html(name)}">${list.map(([k, v]) => `<div><dt>${SiteEscape.html(k)}</dt><dd dir="auto">${SiteEscape.html(v)}</dd></div>`).join('')}</dl>` : '';
+  const rows = (list, name) => list.length ? `<dl class="${SiteEscape.html(name)}">${list.map(([k, v, ltr]) => `<div><dt>${SiteEscape.html(k)}${ltr ? ` <span dir="ltr">${SiteEscape.html(ltr)}</span>` : ''}</dt><dd dir="auto">${SiteEscape.html(v)}</dd></div>`).join('')}</dl>` : '';
   /** The paper itself, for the receipt and for the order pager (pager-show.js), which puts its ring in the middle (o.middle) in place of the guest's details. */
   const bill = (o, esc = SiteEscape.html) => `<article class="cf-paper"><div class="cf-content" tabindex="0"><canvas class="cf-grain"></canvas>
 <header class="cf-head">${o.logo ? `<img class="cf-logo" src="${esc(o.logo)}" alt="">` : `<span class="cf-logo" aria-hidden="true">${esc([...o.shop.trim()][0] || '')}</span>`}<div><p class="cf-merchant">${esc(o.shop)}</p><p class="cf-meta">${o.area ? `${esc(o.area)}<br>` : ''}${esc(o.when)}</p></div><div class="cf-where"><p class="cf-big">${esc(o.big)}</p><p class="cf-line">${esc(o.line)}</p></div></header>

@@ -672,7 +672,7 @@
         big: viaWA ? label : `${t('Table')} ${details.tableNumber.trim()}`, line: viaWA ? '' : label,
         guest: [[t('Name'), name], [t('Details'), detail], [t('Delivery instructions'), instructions], [t('Special instructions'), note]].filter(row => row[1]),
         items: ITEMS.map((it, i) => ({ qty: it.qty, name: it.name, amt: money(lines[i]), sub: [it.qty > 1 && `${it.qty} × ${money(unitPrice(it))}`, it.showOptions && it.options?.length && receiptOptions(it.options)].filter(Boolean).join(' · ') })),
-        sums: [[t('Subtotal'), money(r2(lines.reduce((s, v) => s + v, 0)))], rows.tax && [`${t('Taxes')} \u2066(${rows.tax.percent}%)\u2069`, minor(rows.tax.minor)], fee && [t(fee[0]), minor(fee[1].minor)],
+        sums: [[t('Subtotal'), money(r2(lines.reduce((s, v) => s + v, 0)))], rows.tax && [t('Taxes'), minor(rows.tax.minor), `(${rows.tax.percent}%)`], fee && [t(fee[0]), minor(fee[1].minor)],
           ...rows.deals.map(d => [dealText(d), '-' + minor(d.minor)])].filter(Boolean),
         totalLabel: t('Total'), total: minor(paid ?? computed.totalMinor), title: text.title, text: viaWA ? text.steps : pagerSent && text.text,
         note: pagerSent ? CF.onsite.thanks : CF.onsite.title, aside: !viaWA && !pagerSent && text.text,
