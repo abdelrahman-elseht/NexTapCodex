@@ -29,6 +29,7 @@
     "order-ready.js": 4400,
     "group-cart.js": 8850,
     "empty-cart.js": 1055,
+    "receipt.js": 8260,
     "stamps.js": 2155,
     "stamp-card.js": 8640,
     "last-stamp.js": 7755,

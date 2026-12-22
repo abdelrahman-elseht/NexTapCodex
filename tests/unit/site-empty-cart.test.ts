@@ -172,9 +172,11 @@ describe("cart.js: the last order it keeps, and when it asks for the file", () =
   });
 
   it("keeps a delivery or pickup order as the guest leaves for WhatsApp, not on Cancel", () => {
-    expect(slice("const openWhatsApp = () => {", "// Cancel closes the receipt")).toContain("keepLast();");
-    expect(slice("host.querySelector('.cf-done').addEventListener('click', (event)", "// countdown: starts only")).toContain("keepLast();");
-    expect(slice("cancel.addEventListener('click'", "// Open WhatsApp is a tap")).not.toContain("keepLast");
+    // leave: Open WhatsApp was tapped; go: the countdown is over (receipt.js, tests/unit/site-receipt.test.ts, calls neither on Cancel)
+    const receipt = slice("    const showConfirmReceipt = ", "    // The network's shared order limit");
+    expect(receipt).toContain("leave: keepLast,");
+    expect(receipt).toContain("go: () => { keepLast(); Promise.race([window.SiteOrderSending");
+    expect(receipt.match(/keepLast/g)).toHaveLength(2);
   });
 
   it("asks for empty-cart.js only on a phone that keeps a last order, and for stamps.js only on one that keeps a count", () => {

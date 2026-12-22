@@ -358,17 +358,17 @@ test.describe("customer view (repo page)", () => {
         const content = page.locator(".cf-content");
         const stamp = page.locator(".cf-paper .cf-stamp-row");
         await expect(stamp).toHaveText(language === "ar" ? "قيد الانتظار" : "Pending");
-        await stamp.locator(".cf-stamp").evaluate(async (element) => {
-          await Promise.all(element.getAnimations().map((animation) => animation.finished));
-        });
+        // the film (printer, paper, stamp) is over: the finished receipt keeps no layer of it
+        await expect(page.locator(".cf-overlay .cf-air, .cf-overlay .cf-case")).toHaveCount(0);
 
         const layout = await content.evaluate((body) => {
           const actions = document.querySelector(".cf-actions")!.getBoundingClientRect();
+          const total = body.parentElement!.querySelector(".cf-total")!;   // under the part that scrolls, so always in view
           const overlay = body.parentElement!.querySelector<HTMLElement>(".cf-stamp-row")!;
-          const before = { height: body.scrollHeight, total: body.querySelector(".cf-total")!.getBoundingClientRect().top };
+          const before = { height: body.scrollHeight, total: total.getBoundingClientRect().top };
           overlay.style.display = "none";
           const withoutStamp = body.scrollHeight === before.height &&
-            body.querySelector(".cf-total")!.getBoundingClientRect().top === before.total;
+            total.getBoundingClientRect().top === before.total;
           overlay.style.display = "";
           return {
             room: actions.top - body.getBoundingClientRect().bottom,
@@ -383,11 +383,10 @@ test.describe("customer view (repo page)", () => {
         if (long) {
           expect(layout.overflow).toBeGreaterThan(0);
           const scrolled = await content.evaluate((body) => {
-            const total = body.querySelector(".cf-total")!;
-            total.scrollIntoView({ block: "nearest" });
-            const bounds = body.getBoundingClientRect();
-            const totalBox = total.getBoundingClientRect();
-            return body.scrollTop > 0 && totalBox.top >= bounds.top - 1 && totalBox.bottom <= bounds.bottom + 1;
+            const last = body.querySelector(".cf-steps")!;
+            last.scrollIntoView({ block: "nearest" });
+            const bounds = body.getBoundingClientRect(), box = last.getBoundingClientRect(), total = document.querySelector(".cf-total")!.getBoundingClientRect();
+            return body.scrollTop > 0 && box.bottom <= bounds.bottom + 1 && total.top >= bounds.bottom - 1 && total.bottom <= innerHeight;
           });
           expect(scrolled).toBe(true);
         } else {

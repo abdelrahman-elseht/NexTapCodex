@@ -98,7 +98,6 @@ export function siteTemplateMarkup(id?: string | null, language: SiteTemplateLan
   const vars = Object.entries(template.tokens).filter(([key]) => key !== "--primary" && key !== "--accent").map(([key, value]) => `${key}:${value}`).join(";");
   const body = template.body ? siteTemplateBodyFonts[template.body] : null;
   let css = pageFixCss + typeScaleCss + roleCss(template, language);
-  css += ".cf-done{background:var(--accent);color:var(--primary)}";
   if (language === "en" && template.touches.caps) css += `html:not([dir=rtl]) :is(${capsSelectors}){text-transform:uppercase}`;
   css += iconRecolorCss;
   if (template.touches.strip) css += `.update{background:${stripCss[template.touches.strip]},var(--secondary)}`;

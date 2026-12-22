@@ -148,7 +148,7 @@ describe("the cart against the server's price (Job 8 items 1, 2 and 4)", () => {
   it("shows the server's total on the receipt of a sent order", () => {
     expect(send).toContain("paid = reply.totals?.totalMinor;");
     expect(send).toContain("showConfirmReceipt(sent, paid);");
-    expect(cart).toContain("const total = (paid ?? computed.totalMinor) / 100;");
+    expect(cart).toContain("total: minor(paid ?? computed.totalMinor)");
   });
 
   it("words the prices_changed line in English and Arabic", () => {

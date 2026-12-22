@@ -100,7 +100,7 @@ test("J5 delivery order shows the WhatsApp handoff with the right text and total
     await page.locator("#cart-building").fill("Floor 2, apartment 4");
     await page.locator("#cart-phone").fill("01155500123");
     await page.locator("#cart-summary .cart-confirm").click();
-    await page.locator("[data-cf-hint]").waitFor({ state: "visible", timeout: 15_000 });
+    await page.locator("[data-cf-count]").waitFor({ state: "visible", timeout: 15_000 });
     const link = page.locator("a.cf-done");
     const href = await link.getAttribute("href");
     expect(href).toMatch(/^https:\/\/(?:wa\.me|api\.whatsapp\.com)\//);
