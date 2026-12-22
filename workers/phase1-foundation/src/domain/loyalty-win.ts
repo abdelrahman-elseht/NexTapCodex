@@ -19,7 +19,8 @@ const bytesOf = (uuid: string) => Uint8Array.from(uuid.replace(/-/g, "").match(/
 const uuidOf = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("").replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
 const encode = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_");
 
-/** A code's shape: 33 bytes as 44 base64url characters (a card token has 64). Short, so its QR has larger squares: the card's
+/** A code's shape: 33 bytes as 44 base64url characters (a card token has 64). Short, so its QR has larger squares (the
+ * guest page's film draws no code over 44 characters, site/stamp-card.js qrMatrix): the card's
  * id (16), the start of the stamp's id (8), the free items the card had used (2) and 7 bytes of HMAC over the business and
  * those. 56 bits are enough here: a guess can only be tried from a signed-in cashier's phone, one request each. */
 export const WIN_CODE = /^[A-Za-z0-9_-]{44}$/;

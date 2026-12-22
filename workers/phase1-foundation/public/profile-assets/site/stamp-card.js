@@ -1,6 +1,6 @@
-/* The film a guest sees for every new stamp, and what it shares with the free item's chest (last-stamp.js). Loaded only when there is
-   a new stamp to show (stamps.js). Made in the "Last stamp treasure box" task (owner, Dec 22): the first half draws the card and the
-   short film on a canvas, the second half is the overlay, its words and its clock. Exposes window.StampCard.play(options). */
+/* The film a guest sees for every new stamp, and what it shares with the free item's chest (last-stamp.js), the QR code included. Loaded
+   only when there is a new stamp to show (stamps.js). Made in the "Last stamp treasure box" task (owner, Dec 22): the first half draws the
+   card, the code and the short film on a canvas, the second half is the overlay, its words and its clock. Exposes window.StampCard.play(options). */
 (() => {
 "use strict";
 // The short film, for every new stamp: the card arrives, the stamp lands, the places still to collect stay in view.
@@ -8,7 +8,8 @@
 // (chest.js, built to last-stamp.js) is a second file that only a finished card asks for.
 // Units are 1/360 of a narrow phone's width, with 0,0 at the middle of the screen.
 const { PI, sin, cos, min, max, abs, round, floor, exp } = Math, TAU = PI * 2;
-const N_MARK = "M313 4C316 3 320 2 322 2C323 2 328 2 334 2C340 2 346 3 351 4C354 5 361 7 365 9C369 11 374 14 376 15C378 17 382 20 385 23C388 25 393 30 396 34C398 38 402 45 405 49C407 53 409 60 413 74V245L411 254C409 258 407 265 406 268C404 271 402 275 400 278C399 280 395 285 392 288C390 292 384 297 381 300C377 302 372 307 368 309C364 311 358 314 352 316C346 318 339 320 333 320C326 322 320 322 312 321C306 321 298 320 294 319C290 319 284 317 280 316C276 314 270 311 266 310C263 308 257 304 254 302C250 299 221 271 186 236C138 188 124 173 122 170C121 167 121 165 121 162C122 160 123 158 124 156C125 155 127 154 129 153C132 152 134 151 136 152C138 152 140 153 141 153C142 154 171 182 205 215C247 257 269 278 272 280C275 282 280 285 284 287C286 288 292 290 297 291C301 292 307 293 311 294C314 294 320 294 324 293C328 293 334 292 337 291C340 290 346 288 351 285C357 282 362 279 366 275C369 272 374 267 376 263C378 260 381 254 385 243L385 159C385 77 385 75 383 70C382 67 380 62 378 58C376 54 372 50 367 45C362 40 358 37 354 35C351 34 347 32 344 31C341 30 335 30 331 30C327 30 322 30 319 30C317 31 311 33 307 35C302 38 298 40 293 46C289 49 284 53 283 54C282 54 280 54 278 54C276 54 274 54 273 53C271 53 269 51 268 49C267 48 265 46 265 44C265 42 265 39 266 37C266 34 268 32 274 26C277 22 284 17 287 15C291 12 297 9 301 7C304 6 310 4 313 4Z M72 2C76 1 81 0 83 0C86 0 91 0 96 0C101 0 108 1 112 2C116 2 121 4 124 5C128 6 133 8 136 10C140 11 146 15 150 17C156 21 168 33 217 82C258 123 277 142 278 145C279 147 280 149 280 151C280 152 280 155 279 157C278 158 276 161 274 162C272 163 270 164 267 164C265 164 262 163 260 163C259 162 231 135 198 102C159 63 138 42 134 40C131 38 126 35 124 34C121 33 116 31 113 30C107 29 104 28 93 28C83 28 78 29 74 30C71 31 65 33 61 35C56 38 51 41 47 44C44 47 39 52 37 56C35 59 33 63 32 65C31 67 30 71 29 75C28 80 28 90 28 160C28 238 28 240 30 247C30 250 33 256 34 259C36 262 39 266 40 269C42 271 46 274 48 277C51 279 56 282 59 284C62 285 68 287 71 288C76 289 80 289 85 289C89 288 94 288 98 286C101 285 107 282 110 280C114 278 118 274 120 272C122 270 125 267 126 266C128 266 131 265 132 265C134 265 136 266 138 267C140 267 142 269 143 271C144 273 145 275 145 278C145 280 144 283 144 285C143 286 139 290 135 295C130 299 124 304 121 306C117 308 112 310 109 312C106 313 100 314 97 315C93 316 86 316 81 316C76 316 70 316 65 315C61 314 54 312 51 311C47 309 42 306 38 304C34 301 29 297 26 294C22 290 18 285 16 282C14 279 10 273 8 268C6 264 3 257 0 245V74L2 67C3 63 5 57 6 54C8 51 11 45 13 42C15 38 20 32 24 28C27 24 33 20 36 17C40 15 45 12 48 10C51 9 56 7 59 5C62 4 68 3 72 2Z";
+// The N as two round strokes along its own centre lines, 28 wide on its 413 x 322 field (fitted to apps/shared/qr/n-logo.ts, within 2% of its area).
+const N_MARK = "M278.5 40.5C295 25 308.5 15 328 15C364 15 399 41 399 90V238C399 271 364.5 308 317 308C289.5 308 272 298 254 283.5L135 165.5M131.5 279C115 296.5 101.5 302.5 78 302.5C46 302.5 14 271 14 235.5V87.5C14 49 42.5 14 95.5 14C114 14 137 21.5 150 35L267 151";
 
 // ---- time ----------------------------------------------------------------------------------------------------------
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
@@ -37,6 +38,24 @@ function palette(primary, accent) {
 }
 
 
+// ---- QR: one size, for the one-time code of 44 characters (domain/loyalty-win.ts) ---------------------------------------
+// Version 5, level H as NexTap's own codes, so the N can sit in the middle: 37 squares, 44 bytes, 4 blocks of 22 check bytes.
+function qrMatrix(text) {
+  const data = [...new TextEncoder().encode(text)], n = 37, q = [data.length, ...data, 0]; if (!data[0] || data.length > 44) return null;
+  const bytes = q.map((v, i) => ((i ? q[i - 1] : 4) << 4 | v >> 4) & 255); for (let p = 236; bytes.length < 46; p ^= 253) bytes.push(p);
+  const mul = (x, y) => { let z = 0; for (let i = 8; i--;) z = z << 1 ^ (z >> 7) * 285 ^ (y >> i & 1) * x; return z; };
+  const gen = Array(22).fill(0); gen[21] = 1; for (let i = 0, r = 1; i < 22; i++, r = mul(r, 2)) for (let j = 0; j < 22; j++) gen[j] = mul(gen[j], r) ^ (gen[j + 1] || 0);
+  const parts = [0, 11, 22, 34].map((a, i) => bytes.slice(a, a + (i < 2 ? 11 : 12))), checks = parts.map((d) => { const r = Array(22).fill(0); for (const b of d) { const f = b ^ r.shift(); r.push(0); gen.forEach((c, j) => { r[j] ^= mul(c, f); }); } return r; }), code = [];
+  for (const list of [parts, checks]) for (let i = 0; i < 22; i++) for (const d of list) if (i < d.length) code.push(d[i]);
+  const m = Array.from({ length: n }, () => Array(n)), set = (x, y, d) => { if (m[y] && x >= 0 && x < n) m[y][x] = +d; };
+  const rings = (cx, cy, r) => { for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) { const d = max(abs(x), abs(y)); set(cx + x, cy + y, r > 2 ? d !== 2 && d !== 4 : d !== 1); } };
+  for (let i = 0; i < n; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+  rings(3, 3, 4); rings(n - 4, 3, 4); rings(3, n - 4, 4); rings(30, 30, 2);
+  for (let i = 0; i < 15; i++) { const d = 6608 >> i & 1; set(8, i < 6 ? i : i < 8 ? i + 1 : n - 15 + i, d); set(i < 8 ? n - 1 - i : i < 9 ? 7 : 14 - i, 8, d); } set(8, n - 8, 1);
+  for (let r = n - 1, k = 0; r > 0; r -= 2) { if (r === 6) r = 5; for (let j = 0; j < n; j++) for (const x of [r, r - 1]) { const y = r + 1 & 2 ? j : n - 1 - j; if (m[y][x] === undefined) { m[y][x] = code[k >> 3] >> 7 - (k & 7) & 1 ^ !((x + y) % 3); k++; } } }
+  return m;
+}
+
 // ---- what both films are painted with --------------------------------------------------------------------------------
 const CARD_Y = -36, SLAM = 1, LIFT = 1.75, REST = 2.7, EACH = 0.17;
 /** mk(w, h) makes a canvas. o: { W, H, S, cx, cy, px, dpr, goal, stamps, added, title, font, rtl, colors } */
@@ -49,7 +68,7 @@ function makeStage(mk, o) {
   const FOIL = [[0, c.gd], [0.17, c.gm], [0.34, c.gl], [0.49, c.g], [0.65, c.hi], [0.82, c.gm], [1, c.gl]];
   const foil = (x, x0, y0, x1, y1) => stops(x.createLinearGradient(x0, y0, x1, y1), FOIL);
   const disc = (x, cx, cy, r, f) => { x.beginPath(); x.arc(cx, cy, r, 0, TAU); x.fillStyle = f; x.fill(); };
-  const drawMark = (x, cx, cy, w, fill) => { x.save(); x.translate(cx - w / 2, cy - w * 0.39); x.scale(w / 413, w / 413); x.fillStyle = fill; x.fill(mark); x.restore(); };
+  const drawMark = (x, cx, cy, w, fill) => { x.save(); x.translate(cx - w / 2, cy - w * 0.39); x.scale(w / 413, w / 413); x.strokeStyle = fill; x.lineWidth = 28; x.lineCap = x.lineJoin = "round"; x.setLineDash([]); x.stroke(mark); x.restore(); };
   /** A scalloped gold rim round enamel in the café's colour; face(x, cx, cy, r) paints something else than the N. */
   const seal = (x, cx, cy, r, face) => {
     const teeth = 28; x.beginPath();
@@ -73,17 +92,11 @@ function makeStage(mk, o) {
     x.fillRect(-vw, -vh * 1.5, vw * 2, vh * 3);
   });
   const type = (x, size, weight = 600) => { x.font = `${weight} ${size}px ${o.font}`; x.textAlign = "center"; x.textBaseline = "alphabetic"; try { x.direction = o.rtl ? "rtl" : "ltr"; } catch { /* old canvas */ } };
-  /** The largest of the sizes that fits the text on two lines; the last one is cut with an ellipsis if it has to be. */
-  const lay = (x, text, w, sizes) => {
-    const words = text.trim().split(/\s+/);
-    for (const size of sizes) {
-      type(x, size); let lines = [""];
-      for (const word of words) { const last = lines[lines.length - 1], next = last ? `${last} ${word}` : word; if (last && x.measureText(next).width > w) lines.push(word); else lines[lines.length - 1] = next; }
-      const fits = lines.every((l) => x.measureText(l).width <= w) && lines.length < 3;
-      if (fits) return { size, lines };
-      if (size === sizes[sizes.length - 1]) return { size, lines: lines.slice(0, 2).map((l, i) => { const more = i === 1 && lines.length > 2; if (!more && x.measureText(l).width <= w) return l; while (l && x.measureText(l + "…").width > w) l = l.slice(0, -1); return l.trim() + "…"; }) };
-    }
-  };
+  const cells = o.qr ? qrMatrix(o.qr) : null;
+  /** The code alone, plain, in a gold frame: a full card ends with it when the chest (which draws it in NexTap's own style) did not come. */
+  const plate = () => { const s = S * o.dpr; return sprite(312, 312, s, (x) => {
+    x.fillStyle = foil(x, 0, 0, 312, 312); x.fillRect(0, 0, 312, 312); x.fillStyle = "#fff"; x.fillRect(12, 12, 288, 288); x.fillStyle = css(C.ink); x.setTransform(1, 0, 0, 1, 0, 0);
+    const y = 288 * s / 41, p = (i) => round(12 * s + (i + 2) * y); cells.forEach((row, b) => row.forEach((on, a) => on && x.fillRect(p(a), p(b), p(a + 1) - p(a), p(b + 1) - p(b)))); }); };
 
   // light and dust
   const at = (img, x, y, w, h = w, a = 1) => { if (a <= 0.004 || w <= 0) return; X.globalAlpha = min(1, a); X.drawImage(img, x - w / 2, y - h / 2, w, h); };
@@ -125,11 +138,11 @@ function makeStage(mk, o) {
     const box = (i, r) => { const a = 150 - i, b = cardH / 2 - i; x.beginPath(); x.moveTo(-a + r, -b); x.arcTo(a, -b, a, b, r); x.arcTo(a, b, -a, b, r); x.arcTo(-a, b, -a, -b, r); x.arcTo(-a, -b, a, -b, r); x.closePath(); };
     box(0, 20); x.fillStyle = stops(x.createLinearGradient(-150, -cardH / 2, 150, cardH / 2), [[0, "#fffdf6"], [1, css(blend(C.paper, C.g, 0.2))]]); x.fill(); x.shadowColor = "transparent";
     box(7, 14); x.strokeStyle = css(C.g, 0.75); x.lineWidth = 1; x.stroke();
-    const t = lay(x, o.title, 256, [17, 15, 13]); x.fillStyle = css(C.ink); x.fillText(t.lines.length > 1 ? t.lines[0] + "…" : t.lines[0], 0, -cardH / 2 + 40);
+    type(x, o.title.length > 26 ? 14 : 17); x.fillStyle = css(C.ink); x.fillText(o.title, 0, -cardH / 2 + 40, 256);
     for (let i = 0; i < n; i++) { const [a, b] = slot(i); disc(x, a, b, slotR, css(C.line, 0.1)); x.strokeStyle = c.line; x.lineWidth = 1.5; x.setLineDash([slotR * 0.24, slotR * 0.2]); x.stroke(); x.setLineDash([]); if (i === n - 1) chestMark(x, a, b, slotR); }
   });
   /** The card with its stamps at time t. go (0 to 1) takes the card away; hide leaves the stamps to someone else. */
-  const card = (t, go = 0, hide = false) => {
+  const card = (t, go = 0, hide = false, few = false) => {
     const rise = outBack(seg(t, 0.12, 0.62), 1.1), cy = CARD_Y + (1 - rise) * 130; let hit = 0;
     for (let i = first; i < k; i++) { const h = t - lands(i); if (h > 0) hit += exp(-h * 7) * sin(h * 26); }
     if (go < 1) { X.save(); X.translate(0, cy + hit * 5 + go * 60); X.rotate(hit * 0.012); X.scale(1 - go * 0.45, 1 - go * 0.6); X.globalAlpha = seg(t, 0.12, 0.4) * (1 - go); X.drawImage(cardS, -188, -cardH / 2 - 28, 376, cardH + 76); X.restore(); }
@@ -139,17 +152,20 @@ function makeStage(mk, o) {
       X.save(); X.translate(a, cy + hit * 5 + b); X.rotate((1 - land) * -0.7); X.globalAlpha = (fresh ? min(1, land * 2) : 1) * seg(t, 0.2, 0.45); X.drawImage(sealS, -r, -r, r * 2, r * 2); X.restore();
     }
     add(1);
-    for (let i = first; i < k; i++) { const h = t - lands(i), [a, b] = slot(i), y = CARD_Y + b, q = min(1, h / 0.55); if (h <= 0 || h > 1.4) continue; halo(a, y, slotR + outQ(q) * 90, (1 - q) * 0.9, 3); at(glowS, a, y, 190, 190, exp(-h * 6)); burst(h, a, y, k - first > 1 ? 14 : 26, 41 + i, 330, 0.8); }
+    for (let i = first; i < k; i++) { const h = t - lands(i), [a, b] = slot(i), y = CARD_Y + b, q = min(1, h / 0.55); if (h <= 0 || h > 1.4) continue; halo(a, y, slotR + outQ(q) * 90, (1 - q) * 0.9, 3); at(glowS, a, y, 190, 190, exp(-h * 6)); burst(h, a, y, k - first > 1 || few ? 14 : 26, 41 + i, 330, 0.8); }
     add(0);
     return { cy, hit };
   };
+  /** Shows every sprite to the graphics chip once, a pixel each, so its first real use costs nothing. */
+  const warm = (list) => { X.globalAlpha = 0.01; for (const i of list) X.drawImage(i, 0, 0, 1, 1); X.globalAlpha = 1; };
   const shake = (t) => { let s = 0; for (let i = first; i < k; i++) { const h = t - lands(i); if (h > 0 && h < 0.4) s += exp(-h * 11) * 5 * sin(h * 70); } return s; };
 
   /** One moment of the short film. It ends on a still: the new stamp shining, the empty places clear. */
-  const draw = (ctx, t, { few = false } = {}) => {
-    begin(ctx, shake(t)); const s = t - shift, warm = outQ(seg(s, SLAM, 2)), rest = seg(s, 2.1, REST);
-    add(1); at(glowS, 0, CARD_Y, 620, cardH * 2.6, warm * 0.42); dust(t, 0.3 + 0.35 * warm, few); add(0);
-    card(t);
+  const draw = (ctx, t, { few = false, wait = 0, bare = false } = {}) => {
+    begin(ctx, shake(t)); const s = t - shift, lit = outQ(seg(s, SLAM, 2)), rest = seg(s, 2.1, REST);
+    add(1); at(glowS, 0, CARD_Y, 620, cardH * 2.6, lit * 0.42); dust(t + wait, 0.3 + 0.35 * lit, few); if (wait) at(glowS, 0, CARD_Y, 700, cardH * 3, 0.25 - 0.25 * cos(wait * 3)); add(0);
+    if (bare) { add(1); at(glowS, 0, 50, 700, 700, 0.5); for (const [x, y, z] of [[-157, -92, 40], [160, 40, 34], [-160, 176, 24]]) glint(x, y, z, 1); add(0); return; } // the page shows the code here instead of the card
+    card(t, 0, false, few);
     if (s > SLAM + 0.3) {
       // a light runs over the places still to collect, one after another, and stays a little on the next one
       add(1); for (let i = k; i < n; i++) { const [a, b] = slot(i), w = seg(s, 1.35 + ((i - k) / max(1, n - k)) * 0.55, 1.95 + ((i - k) / max(1, n - k)) * 0.55), y = CARD_Y + b; halo(a, y, slotR * (1 + 0.16 * sin(w * PI)), sin(w * PI) * 0.9, 2.5); at(glowS, a, y, slotR * 4, slotR * 4, sin(w * PI) * 0.55); }
@@ -160,9 +176,8 @@ function makeStage(mk, o) {
     }
     add(0); X.globalAlpha = 1;
   };
-  return { C, c, o, vw, vh, res, sprite, stops, foil, disc, drawMark, seal, sealS, glowS, sparkS, type, lay, at, add, glint, burst, dust, halo, begin, slot, slotR, card, shake, shift, k, cardH, draw, end: REST + shift };
+  return { C, c, o, vw, vh, res, sprite, stops, foil, disc, drawMark, seal, sealS, glowS, sparkS, type, at, add, glint, burst, dust, halo, begin, slot, slotR, card, shake, shift, k, cardH, cells, plate, warm, sprites: [glowS, sparkS, sealS, cardS], draw, end: REST + shift };
 }
-
 // ---- the page side ---------------------------------------------------------------------------------------------------
 // One overlay in its own shadow root and a clock that runs only while the film does. The last picture then stays with no
 // work behind it. No fetches of its own, no libraries.
@@ -177,18 +192,18 @@ const WORDS = {
 // --t: where the card's top edge is; --e: where the words under the picture start.
 const SHEET = `:host{all:initial}*{box-sizing:border-box}
 .r{position:absolute;inset:0;overflow:hidden;opacity:0;transition:opacity .3s;font:500 calc(var(--s)*16px)/1.35 var(--f);color:var(--c);background:var(--b);text-align:center;outline:0;-webkit-user-select:none;user-select:none;touch-action:manipulation}
-.r.in{opacity:1}canvas{position:absolute;display:block}.film{inset:0;width:100%;height:100%}.stamp{visibility:hidden}[data-at=done] .stamp{visibility:visible}
+.r.in{opacity:1}canvas{position:absolute;display:block}.film{inset:0;width:100%;height:100%}.stamp{visibility:hidden;opacity:0;transition:opacity .3s}[data-at=done] .stamp{visibility:visible;opacity:1}
 h2,p{margin:0;text-wrap:balance}.last{position:absolute;inset-inline:16px;bottom:calc(100% - var(--t));font:600 calc(var(--s)*30px)/1.15 var(--f);color:var(--g);opacity:0;transform:translateY(14px);transition:opacity .3s,transform .5s cubic-bezier(.2,1.3,.4,1)}
-[data-at=card] .last,.short[data-at=done] .last{opacity:1;transform:none}
+[data-at=card] .last,.short[data-at=done] .last,.plate[data-at=done] .last{opacity:1;transform:none}
 .end{position:absolute;inset-inline:16px;top:var(--e);display:grid;justify-items:center;gap:calc(var(--s)*9px);visibility:hidden;opacity:0;transform:translateY(10px);transition:opacity .35s,transform .35s}
 .short .end{font-size:calc(var(--s)*19px);gap:calc(var(--s)*18px)}
 [data-at=done] .end{visibility:visible;opacity:1;transform:none}
 .wide:not(.short) .end{top:50%;inset-inline:auto 20px;width:calc(50% - var(--s)*156px - 36px);transform:translateY(-50%)}
 button{font:600 max(15px,calc(var(--s)*16px))/1 var(--f);min-height:44px;min-width:44px;padding:0 26px;border:0;border-radius:24px;cursor:pointer;background:var(--g);color:var(--b)}
-.skip{position:absolute;top:max(10px,env(safe-area-inset-top));inset-inline-end:10px;padding:0 16px;background:none;color:var(--c)}[data-at=done] .skip{visibility:hidden}
+.skip{position:absolute;top:max(10px,env(safe-area-inset-top));inset-inline-end:10px;padding:0 16px;background:none;color:var(--c)}[data-at=near] .skip,[data-at=done] .skip{visibility:hidden}
 button:focus-visible{outline:3px solid var(--c);outline-offset:3px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-@media(prefers-reduced-motion:reduce){.last,.end{transition:none}}`;
+@media(prefers-reduced-motion:reduce){.last,.end,.stamp{transition:none}}`;
 
 /**
  * play({ host, lang, stamps, goal, added, reward, qr, logo, name, colors: { primary, accent }, font, words, chest, still, onEnd, onClose })
@@ -209,13 +224,13 @@ function play(opts) {
   const el = (tag, cls, text, to) => { const e = document.createElement(tag); e.className = cls; if (text) e.textContent = text; to.append(e); return e; };
   const r = el("div", "r", "", root), film = el("canvas", "film", "", r), head = won ? w.last : w.fresh; film.setAttribute("aria-hidden", "true");
   Object.entries({ role: "dialog", "aria-modal": "true", "aria-label": head, lang, dir: rtl ? "rtl" : "ltr", tabindex: "-1" }).forEach(([k, v]) => r.setAttribute(k, v));
-  el("h2", "last", head, r).setAttribute("aria-hidden", "true");
+  const el2 = el("h2", "last", head, r); el2.setAttribute("aria-hidden", "true");
   const say = el("p", "sr", "", r); say.setAttribute("role", "status");
   const skipB = el("button", "skip", w.skip, r), end = el("div", "end", "", r), how = el("p", "", "", end), doneB = el("button", "", w.done, end); skipB.type = doneB.type = "button";
   (host || document.body).append(box);
 
   const calm = opts.still || matchMedia("(prefers-reduced-motion:reduce)").matches, mk = (a, b) => { const c = document.createElement("canvas"); c.width = a; c.height = b; return c; };
-  let stage, scene, ctx, t = 0, last = 0, raf = 0, few = false, times = [], slow = 0, state = "", closed = false, W, H, S, cy, picture, settled, felt = 0, logo = null, want = won && !!(opts.chest || kit.chest), held = 0;
+  let stage, scene, ctx, t = 0, last = 0, raf = 0, few = true, times = [], slow = 0, state = "", closed = false, W, H, S, cy, picture, settled, felt = 0, logo = null, want = won && !!(opts.chest || kit.chest), held = 0, steps = null, plate = false;
   const finished = new Promise((ok) => { settled = ok; });
   const at = (s) => { if (s !== state) r.dataset.at = state = s; };
 
@@ -225,36 +240,56 @@ function play(opts) {
   if (img) { if (img.complete) gotLogo(); else img.addEventListener("load", gotLogo, { once: true }); }
 
   const build = () => {
-    W = box.clientWidth; H = box.clientHeight; const wide = H < 520 && W > H, dpr = min(3, devicePixelRatio || 1), cx = W / 2, weak = (navigator.hardwareConcurrency || 8) < 5 || (navigator.deviceMemory || 8) < 3, px = min(weak ? 1.5 : 2, max(1, dpr));
-    S = min(1.6, wide ? H / (won ? 530 : 430) : min(W / 360, H / 640)); cy = H / 2 + (wide ? (won ? 50 : 36) * S : 0); few = few || weak;
+    W = box.clientWidth; H = box.clientHeight; const wide = H < 520 && W > H, dpr = min(3, devicePixelRatio || 1), cx = W / 2, weak = (navigator.deviceMemory || 8) < 3 || (navigator.deviceMemory && navigator.hardwareConcurrency < 5), px = min(weak ? 1.5 : 2, max(1, dpr)); // Safari tells neither truly, so it is not called weak
+    S = min(1.6, wide ? H / (won ? 530 : 430) : min(W / 360, H / 640)); cy = H / 2 + (wide ? (won ? 50 : 36) * S : 0);
     film.width = round(W * px); film.height = round(H * px); ctx = film.getContext("2d", { alpha: false });
-    stage = makeStage(mk, { W, H, S, cx, cy, px, dpr, stamps, goal, added, reward, line, title: name || w.title, name, initial: Array.from(name.trim())[0] || "", colors, qr, logo, font, rtl }); scene = null;
+    stage = makeStage(mk, { W, H, S, cx, cy, px, dpr, stamps, goal, added, reward, line, title: name || w.title, name, initial: Array.from(name.trim())[0] || "", colors, qr, logo, font, rtl }); scene = steps = null; plate = false;
     r.classList.toggle("wide", wide);
-    for (const [k, v] of Object.entries({ s: S, t: `${cy + (CARD_Y - stage.cardH / 2 - 26) * S}px`, f: font, c: css(stage.C.paper), b: css(stage.C.deep), g: css(stage.C.gl) })) r.style.setProperty(`--${k}`, v);
-    chestIn(); layout();
+    for (const [k, v] of Object.entries({ s: S, f: font, c: css(stage.C.paper), b: css(stage.C.deep), g: css(stage.C.gl) })) r.style.setProperty(`--${k}`, v);
+    warm = stage.sprites; if (state === "done" || calm) chestIn(true); layout();
   };
-  const layout = () => { r.classList.toggle("short", !scene); how.textContent = scene ? (qr ? w.how : w.noCode) : won ? w.ready(reward) : reward ? w.more(goal - stamps, reward) : line; r.style.setProperty("--e", `${cy + (scene ? scene.size.y + scene.size.h / 2 + 9 : CARD_Y + stage.cardH / 2 + 30) * S}px`); };
-  const chestIn = () => {
-    if (scene || !want || !kit.chest || !stage) return;
-    const { W: _w, cx, dpr } = stage.o; void _w; scene = kit.chest(stage); picture?.remove(); picture = scene.stamp; picture.className = "stamp"; picture.setAttribute("role", "img"); picture.setAttribute("aria-label", `${reward}. ${line}.${qr ? ` ${w.code}.` : ""}`);
-    const snap = (v) => round(v * dpr) / dpr; picture.style.cssText = `width:${picture.width / dpr}px;height:${picture.height / dpr}px;left:${snap(cx - (scene.size.w / 2) * S)}px;top:${snap(cy + (scene.size.y - scene.size.h / 2) * S)}px`;
-    film.after(picture);
+  let warm = [], cut = 0;
+  /** What the guest reads under the picture. A full card with a code always ends with the code, chest or not. */
+  const layout = () => {
+    r.classList.toggle("short", !scene && !plate); r.classList.toggle("plate", plate); r.style.setProperty("--t", `${cy + ((plate ? -106 : CARD_Y - stage.cardH / 2) - 26) * S}px`); how.textContent = scene || plate ? (stage.cells ? w.how : w.noCode) : won ? `${w.ready(reward)}. ${w.noCode}` : reward ? w.more(goal - stamps, reward) : line;
+    const low = scene ? scene.size.y + scene.size.h / 2 : plate ? 206 : CARD_Y + stage.cardH / 2 + 21; r.style.setProperty("--e", `${cy + (low + 9) * S}px`);
+  };
+  /** Puts a finished picture on the page, w units wide with its top at y, hidden until the end. */
+  const hang = (pic, wide, y) => {
+    const { cx, dpr } = stage.o, snap = (v) => round(v * dpr) / dpr; picture?.remove(); picture = pic; pic.className = "stamp"; pic.setAttribute("role", "img"); pic.setAttribute("aria-label", `${reward}. ${line}. ${stage.cells ? w.code : ""}`);
+    pic.style.cssText = `width:${pic.width / dpr}px;height:${pic.height / dpr}px;left:${snap(cx - (wide / 2) * S)}px;top:${snap(cy + y * S)}px`; film.after(pic);
+  };
+  /** Paints the chest's sprites, one step a call, or all of them at once. */
+  const chestIn = (all) => {
+    if (scene || plate || !want || !kit.chest || !stage) return;
+    steps ||= kit.chest(stage);
+    for (let s; ;) { s = steps.next(); if (s.done) { scene = s.value; hang(scene.stamp, scene.size.w, scene.size.y - scene.size.h / 2); return layout(); } if (s.value) warm.push(s.value); if (!all) return; }
   };
   const now = () => scene || stage;
-  const finish = () => { cancelAnimationFrame(raf); raf = 0; t = now().end; now().draw(ctx, t, { few, still: true }); layout(); const first = state !== "done"; at("done"); if (!first) return; say.textContent = `${scene ? reward : line}. ${how.textContent}`; doneB.focus({ preventScroll: true }); settled(); onEnd?.(); };
-  const paint = () => { now().draw(ctx, t, { few }); at(t > SLAM - 0.1 && (!scene || t < LIFT + 0.45 + stage.shift) ? "card" : "film"); };
-  const buzz = (n, p) => { if (felt < n) { felt = n; try { navigator.vibrate?.(p); } catch { /* not allowed here */ } } };
+  const finish = () => {
+    cancelAnimationFrame(raf); raf = 0; chestIn(true);
+    if (won && !scene && !plate && stage.cells) { plate = true; hang(stage.plate(), 312, -106); el2.textContent = w.ready(reward); } // no chest: the code all the same
+    t = now().end; now().draw(ctx, t, { few, bare: plate }); layout(); const first = state !== "done"; at("done"); if (!first) return; say.textContent = `${scene || plate ? reward : line}. ${how.textContent}`; doneB.focus({ preventScroll: true }); settled(); onEnd?.(); };
+  const paint = () => {
+    now().draw(ctx, t, { few, wait: held / 1000 }); if (warm.length) { stage.warm(warm); warm = []; }
+    const s = t - stage.shift, next = scene && s > 5.85 ? "near" : t > SLAM - 0.1 && (!scene || s < LIFT + 0.45) ? "card" : "film"; if (next === "near" && state !== next) r.focus({ preventScroll: true }); at(next); // Skip leaves before the stamp comes near
+  };
+  const buzz = (n, p) => { if (felt < n) { felt = n; if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(p); // before a first tap the browser refuses it, and says so in the console
+    } };
   const tick = (time) => {
     const gap = time - (last || time); last = time; if (gap) times.push(gap);
     t += min(gap, 60) / 1000; // a stall slows the film for a moment; it never jumps over a beat
-    if (want && !scene) { const hold = LIFT + stage.shift; if (t > hold) { t = hold; held += gap; if (held > 5000) want = false; } } // the chest is still on its way: the full card waits for it, then ends on its own
+    if (want && !scene) { const hold = LIFT + stage.shift; if (t > hold) { t = hold; held += gap; if (held > 4000 && !steps) want = false; } chestIn(); } // the chest is still on its way: the full card waits for it, then ends on its own
     if (t >= now().end) return finish();
     if (t > SLAM) buzz(1, 14); if (scene && t > 3.95 + stage.shift) buzz(2, [22, 50, 34]);
     paint(); raf = requestAnimationFrame(tick);
-    // Too slow for this phone: fewer pixels and sparks from here on, twice at most.
-    if (times.length % 16 === 0 && slow < 2) { const a = times.slice(-14); if (a.reduce((x, y) => x + y, 0) / a.length > 25) { slow++; few = true; film.width = round(film.width * 0.72); film.height = round(film.height * 0.72); paint(); } }
+    // Every phone starts with the lighter film. One that never stumbles over the card gets all the sparks for the chest;
+    // one that does gets fewer pixels, twice at most.
+    const a = times.slice(-16), late = a.filter((x) => x > 25).length;
+    if (few && !slow && scene && t > LIFT + stage.shift && t < 2 + stage.shift && times.slice(20).every((x) => x < 25)) few = false;
+    if (late > 4 && times.length - cut > 16 && slow < 2) { cut = times.length; slow++; few = true; film.width = round(film.width * 0.75); film.height = round(film.height * 0.75); paint(); }
   };
-  const start = () => { cancelAnimationFrame(raf); if (kit.chest) { want = won; chestIn(); layout(); } t = last = felt = held = 0; times = []; say.textContent = head; if (calm) { if (!want || scene) finish(); return; } at("film"); skipB.focus({ preventScroll: true }); raf = requestAnimationFrame(tick); };
+  const start = () => { cancelAnimationFrame(raf); if (kit.chest) want = won; if (plate) { plate = false; picture.remove(); picture = null; el2.textContent = head; } layout(); t = last = felt = held = cut = 0; times = []; warm = [...stage.sprites]; say.textContent = head; if (calm) { if (!want || kit.chest) finish(); return; } at("film"); skipB.focus({ preventScroll: true }); raf = requestAnimationFrame(tick); };
   const close = () => { if (closed) return; closed = true; cancelAnimationFrame(raf); watch.disconnect(); r.classList.remove("in"); setTimeout(() => { box.remove(); film.width = 0; }, 300); back?.focus?.({ preventScroll: true }); settled(); onClose?.(); };
   const watch = new ResizeObserver(() => { if (!stage || closed) return; const a = box.clientWidth, b = box.clientHeight; if (a === W && abs(b - H) < (raf ? 140 : 1)) return; build(); if (raf) paint(); else finish(); });
   skipB.onclick = () => finish(); doneB.onclick = close;
@@ -263,7 +298,11 @@ function play(opts) {
   requestAnimationFrame(() => r.classList.add("in"));
   const fonts = Promise.race([Promise.all([600, 500].map((x) => document.fonts.load(`${x} 20px ${font}`, reward + line))).catch(() => 0), new Promise((ok) => setTimeout(ok, 500))]);
   fonts.then(() => { if (closed) return; build(); start(); watch.observe(box); });
-  if (want && !kit.chest) Promise.resolve(opts.chest()).catch(() => {}).then(() => { if (!kit.chest) want = false; const over = state === "done"; if (closed || !stage) return; if (!over) chestIn(); if (calm && !over) finish(); });
+  // The chest: asked for at once, once more if it fails. A still opens on the code alone if it is not here in 1.5 s.
+  if (want && !kit.chest) {
+    const ask = () => Promise.resolve().then(opts.chest);
+    Promise.race([ask().catch(ask).catch(() => {}), new Promise((ok) => calm && setTimeout(ok, 1500))]).then(() => { if (!kit.chest) want = false; if (calm && !closed && stage && state !== "done") finish(); });
+  }
   return { skip: () => stage && finish(), replay: () => stage && start(), close, finished,
     /** For tests: stop the clock and show one moment. */ seek: (s) => { cancelAnimationFrame(raf); raf = 0; t = s; if (s >= now().end) finish(); else paint(); },
     /** For tests: frame gaps in ms, and whether it had to lighten itself. */ stats: () => ({ frames: times.length, gaps: times, lightened: slow, few, film: [film.width, film.height], stamp: scene && [picture.width, picture.height], running: !!raf, end: stage && now().end }) };

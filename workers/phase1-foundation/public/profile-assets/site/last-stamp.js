@@ -7,82 +7,29 @@
 // sought, skipped and stopped dead.
 const { PI, sin, cos, min, max, abs, round, floor, exp } = Math, TAU = PI * 2;
 const { clamp, seg, mix, inQ, outQ, inOut, outBack, rnd, blend, css, WHITE, BLACK, CARD_Y, SLAM, LIFT } = globalThis.StampCard.kit;
-const B = { gather: LIFT, box: 2.42, tremble: 3.0, open: 3.95, grow: 5.85, settle: 6.75, end: 7.8 };
-
-// ---- QR (byte mode, level H as NexTap's own codes, so the N can sit in the middle; versions 1 to 13, 177 bytes) ---------------------------------------------------------------------
-const ECC = [17, 28, 22, 16, 22, 28, 26, 26, 24, 28, 24, 28, 22], BLOCKS = [1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16];
-function qrMatrix(text) {
-  const data = [...new TextEncoder().encode(text)];
-  const raw = (v) => { let r = (16 * v + 128) * v + 64; if (v > 1) { const a = floor(v / 7) + 2; r -= (25 * a - 10) * a - 55; if (v > 6) r -= 36; } return r >> 3; };
-  let v = 1, cap;
-  for (; ; v++) { if (v > 13) return null; cap = raw(v) - ECC[v - 1] * BLOCKS[v - 1]; if (data.length * 8 + (v > 9 ? 20 : 12) <= cap * 8) break; }
-  const n = v * 4 + 17, bits = [], put = (x, l) => { while (l--) bits.push((x >> l) & 1); };
-  put(4, 4); put(data.length, v > 9 ? 16 : 8); data.forEach((b) => put(b, 8)); put(0, min(4, cap * 8 - bits.length));
-  while (bits.length & 7) bits.push(0);
-  for (let p = 0xec; bits.length < cap * 8; p ^= 0xfd) put(p, 8);
-  const bytes = []; for (let i = 0; i < bits.length; i += 8) bytes.push(parseInt(bits.slice(i, i + 8).join(""), 2));
-  // Reed-Solomon
-  const mul = (x, y) => { let z = 0; for (let i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >> 7) * 0x11d); z ^= ((y >> i) & 1) * x; } return z; };
-  const el = ECC[v - 1], nb = BLOCKS[v - 1], gen = Array(el).fill(0); gen[el - 1] = 1;
-  for (let i = 0, r = 1; i < el; i++, r = mul(r, 2)) for (let j = 0; j < el; j++) { gen[j] = mul(gen[j], r); if (j + 1 < el) gen[j] ^= gen[j + 1]; }
-  const total = raw(v), short = nb - (total % nb), sl = floor(total / nb) - el, dat = [], ecc = [];
-  for (let i = 0, k = 0; i < nb; i++) {
-    const d = bytes.slice(k, (k += sl + (i < short ? 0 : 1))), r = Array(el).fill(0);
-    for (const b of d) { const f = b ^ r.shift(); r.push(0); gen.forEach((c, j) => { r[j] ^= mul(c, f); }); }
-    dat.push(d); ecc.push(r);
-  }
-  const code = [];
-  for (let i = 0; i <= sl; i++) for (const d of dat) if (i < d.length) code.push(d[i]);
-  for (let i = 0; i < el; i++) for (const e of ecc) code.push(e[i]);
-  // modules
-  const m = Array.from({ length: n }, () => Array(n).fill(0)), fn = m.map((r) => r.slice());
-  const set = (x, y, d) => { if (x >= 0 && y >= 0 && x < n && y < n) { m[y][x] = +d; fn[y][x] = 1; } };
-  for (let i = 0; i < n; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
-  for (const [cx, cy] of [[3, 3], [n - 4, 3], [3, n - 4]]) for (let y = -4; y < 5; y++) for (let x = -4; x < 5; x++) { const d = max(abs(x), abs(y)); set(cx + x, cy + y, d !== 2 && d !== 4); }
-  if (v > 1) {
-    const c = floor(v / 7) + 2, step = Math.ceil((v * 4 + 4) / (c * 2 - 2)) * 2, pos = [6];
-    for (let i = 0; i < c - 1; i++) pos.splice(1, 0, n - 7 - i * step);
-    pos.forEach((a, i) => pos.forEach((b, j) => { if ((!i && !j) || (!i && j === c - 1) || (i === c - 1 && !j)) return;
-      for (let y = -2; y < 3; y++) for (let x = -2; x < 3; x++) set(a + x, b + y, max(abs(x), abs(y)) !== 1); }));
-  }
-  if (v > 6) { let r = v; for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >> 11) * 0x1f25); const b = (v << 12) | r;
-    for (let i = 0; i < 18; i++) { const x = n - 11 + (i % 3), y = floor(i / 3), d = (b >> i) & 1; set(x, y, d); set(y, x, d); } }
-  const format = (mask) => { const f = 16 | mask; let r = f; for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >> 9) * 0x537); const b = ((f << 10) | r) ^ 0x5412, g = (i) => (b >> i) & 1;
-    for (let i = 0; i < 6; i++) set(8, i, g(i)); set(8, 7, g(6)); set(8, 8, g(7)); set(7, 8, g(8)); for (let i = 9; i < 15; i++) set(14 - i, 8, g(i));
-    for (let i = 0; i < 8; i++) set(n - 1 - i, 8, g(i)); for (let i = 8; i < 15; i++) set(8, n - 15 + i, g(i)); set(8, n - 8, 1); };
-  format(0);
-  let k = 0;
-  for (let r = n - 1; r > 0; r -= 2) { if (r === 6) r = 5; for (let j = 0; j < n; j++) for (let c = 0; c < 2; c++) { const x = r - c, y = ((r + 1) & 2) === 0 ? n - 1 - j : j; if (!fn[y][x] && k < code.length * 8) { m[y][x] = (code[k >> 3] >> (7 - (k & 7))) & 1; k++; } } }
-  const masks = [(x, y) => (x + y) % 2, (x, y) => y % 2, (x) => x % 3, (x, y) => (x + y) % 3, (x, y) => (floor(x / 3) + floor(y / 2)) % 2, (x, y) => ((x * y) % 2) + ((x * y) % 3), (x, y) => (((x * y) % 2) + ((x * y) % 3)) % 2, (x, y) => (((x + y) % 2) + ((x * y) % 3)) % 2];
-  const flip = (i) => { for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (!fn[y][x] && !masks[i](x, y)) m[y][x] ^= 1; };
-  // The mask with the fewest long runs, solid 2 x 2 blocks and lopsided darkness.
-  const cost = () => { let s = 0, dark = 0; for (let y = 0; y < n; y++) { for (const at of [(i) => m[y][i], (i) => m[i][y]]) for (let i = 1, run = 1; i <= n; i++) { if (i < n && at(i) === at(i - 1)) run++; else { if (run > 4) s += run - 2; run = 1; } }
-    for (let x = 0; x < n; x++) { dark += m[y][x]; if (x && y && m[y][x] === m[y][x - 1] && m[y][x] === m[y - 1][x] && m[y][x] === m[y - 1][x - 1]) s += 3; } } return s + floor(abs(dark * 20 - n * n * 10) / (n * n)) * 10; };
-  let best = 0, low = 1e9;
-  for (let i = 0; i < 8; i++) { flip(i); format(i); const c = cost(); if (c < low) { low = c; best = i; } flip(i); }
-  flip(best); format(best);
-  return m;
-}
+const B = { gather: LIFT, box: 2.34, tremble: 3.0, open: 3.95, grow: 5.85, settle: 6.75, end: 7.8 };
 
 // ---- the stamp's size and place at the end --------------------------------------------------------------------------
 const STAMP = { w: 312, h: 512, y: -50 }, ART = 188;
-const QR = { x: 12, y: 212, w: 288 }, QUIET = 2; // the code's panel is square; QUIET is its white border, in modules
+const QR = { x: 12, y: 212, w: 288 }; // the code's square panel
 
-/** K: the stage (core.js). K.o also carries reward, line, qr, name and logo ({ img, w, h } once it has loaded, else null). */
-function scene(K) {
-  const { C, c, o, vw, vh, res, sprite, stops, foil, disc, drawMark, seal, sealS, glowS, type, lay, at, add, glint, burst, dust, halo, slot, slotR, k: n } = K, { S } = o;
+/** A generator: each step paints one sprite, so the film goes on meanwhile; it returns the scene. K: the stage (core.js). K.o also carries reward, line, qr, name and logo ({ img, w, h } once it has loaded, else null). */
+function* scene(K) {
+  const { C, c, o, vw, vh, res, sprite, stops, foil, disc, drawMark, seal, sealS, glowS, type, at, add, glint, burst, dust, slot, slotR, cells, k: n } = K, { S } = o;
   let X; // the context being painted
   const SEG = 14, turn = (img, x, y, w, r, a) => { if (a <= 0.004) return; X.save(); X.translate(x, y); X.rotate(r); X.globalAlpha = min(1, a); X.drawImage(img, -w / 2, -w / 2, w, w); X.restore(); };
 
   const coinS = sprite(2, 2, 40, (x) => { const d = (r, f) => disc(x, 1, 1, r, f);
     d(0.98, foil(x, 0, 0, 2, 2)); d(0.8, c.gm); d(0.76, foil(x, 2, 0, 0, 2)); drawMark(x, 1, 1.02, 0.95, c.gd); });
+  yield coinS;
   const shadeS = sprite(128, 128, 1, (x) => { x.fillStyle = stops(x.createRadialGradient(64, 64, 0, 64, 64, 64), [[0, "rgba(0,0,0,.6)"], [0.5, "rgba(0,0,0,.3)"], [1, "rgba(0,0,0,0)"]]); x.fillRect(0, 0, 128, 128); });
   const rays = (seed) => sprite(512, 512, 1, (x) => { // shafts of light that fade out before the edge
     x.translate(256, 256);
     for (let i = 0; i < 26; i++) { const a = ((i + rnd(i, seed) * 0.9) / 26) * TAU, w = 0.018 + rnd(i, seed + 1) * 0.075, r = 150 + rnd(i, seed + 2) * 105;
       x.fillStyle = stops(x.createRadialGradient(0, 0, 0, 0, 0, r), [[0, css(C.gl, 0.6)], [0.35, css(C.g, 0.28 + rnd(i, seed + 3) * 0.2)], [1, css(C.g, 0)]]);
       x.beginPath(); x.moveTo(0, 0); x.lineTo(cos(a - w) * r, sin(a - w) * r); x.lineTo(cos(a + w) * r, sin(a + w) * r); x.fill(); } });
-  const raysA = rays(3), raysB = rays(17);
+  yield shadeS;
+  const raysA = rays(3); yield raysA; const raysB = rays(17); yield raysB;
   const shaftS = sprite(256, 256, 1, (x) => { for (let i = -24; i < 24; i++) { const k = 1 - abs(i + 0.5) / 24; x.fillStyle = stops(x.createLinearGradient(0, 256, 0, 0), [[0, css(C.hi, k * k * 0.9 * C.shineBy)], [0.3, css(C.gl, k * k * 0.5 * C.shineBy)], [1, css(C.g, 0)]]);
     x.beginPath(); x.moveTo(128 + i * 2.6, 256); x.lineTo(128 + (i + 1) * 2.6, 256); x.lineTo(128 + (i + 1) * 5.3, 0); x.lineTo(128 + i * 5.3, 0); x.fill(); } });
   // -- the stamp: a perforated postage stamp, art above and the QR below ---------------------------------------------------
@@ -93,20 +40,34 @@ function scene(K) {
     for (let i = nx - 1; i >= 0; i--) x.arc((i + 0.5) * px, h, r, 0, PI, true); x.lineTo(0, h);
     for (let i = ny - 1; i >= 0; i--) x.arc(0, (i + 0.5) * py, r, PI / 2, -PI / 2, true); x.closePath();
   };
-  const cells = o.qr ? qrMatrix(o.qr) : null;
+  /** The largest of the sizes that fits the text on two lines; the last one is cut with an ellipsis if it has to be. */
+  const lay = (x, text, w, sizes) => {
+    const words = text.trim().split(/\s+/);
+    for (const size of sizes) {
+      type(x, size); let lines = [""];
+      for (const word of words) { const last = lines[lines.length - 1], next = last ? `${last} ${word}` : word; if (last && x.measureText(next).width > w) lines.push(word); else lines[lines.length - 1] = next; }
+      const fits = lines.every((l) => x.measureText(l).width <= w) && lines.length < 3;
+      if (fits) return { size, lines };
+      if (size === sizes[sizes.length - 1]) return { size, lines: lines.slice(0, 2).map((l, i) => { const more = i === 1 && lines.length > 2; if (!more && x.measureText(l).width <= w) return l; while (l && x.measureText(l + "…").width > w) l = l.slice(0, -1); return l.trim() + "…"; }) };
+    }
+  };
+
   /** NexTap's own code, as gold-qr-swarm.js leaves it once settled: rounded dots with a hair between them, square eyes, a
    * diagonal gradient and the N in the middle, on white. The same rule for its colours too: gold for the template's own
    * pair, the café's colours for any other. The gold is one step deeper: on white the shipped one fades out in a camera's glare (test/cam.py). */
   const own = !/^#49(0f|10)24$/i.test(o.colors.primary) || o.colors.accent.toLowerCase() !== "#d7ad58";
   const INK = own ? [css(C.qr), css(blend(C.qr, BLACK, 0.38)), css(C.qr)] : ["#6E4C14", "#A77A28", "#7F5D1C"];
-  const drawQr = (x, scale) => {
+  const CODE = 288, QUIET = 2; // its panel, and its white border in squares
+  /** The white panel with the code, its corner at px, py; scale is device pixels per unit. */
+  const drawQr = (x, px, py, scale) => {
+    x.fillStyle = "#fff"; x.fillRect(px, py, CODE, CODE); x.strokeStyle = c.gd; x.lineWidth = 1; x.strokeRect(px - 0.5, py - 0.5, CODE + 1, CODE + 1); if (!cells) return;
     // The code fills its panel exactly, so neighbouring squares may differ by one device pixel.
-    const m = cells.length, y = (QR.w * scale) / (m + QUIET * 2), side = m * y, gap = max(1, round(y * 0.12)), r = (y - gap) * 0.32;
+    const m = cells.length, y = (CODE * scale) / (m + QUIET * 2), side = m * y, gap = max(1, round(y * 0.12)), r = (y - gap) * 0.32;
     const box = (a, b, w, h, q) => (x.roundRect ? x.roundRect(a, b, w, h, q) : x.rect(a, b, w, h)), grad = (a, b, w, h) => stops(x.createLinearGradient(a, b, a + w, b + h), INK.map((v, i) => [i / 2, v]));
     const lw = (m + 4) * y * 0.22, lh = lw * 0.78, mid = side / 2, eye = (a, b) => (a < 7 && b < 7) || (a > m - 8 && b < 7) || (a < 7 && b > m - 8);
     const under = (a, b) => a * y < mid + lw / 2 && (a + 1) * y - gap > mid - lw / 2 && b * y < mid + lh / 2 && (b + 1) * y - gap > mid - lh / 2;
     const cell = (a, b, n, q) => { const u = round(a * y), v = round(b * y); box(u, v, round((a + n) * y) - gap - u, round((b + n) * y) - gap - v, q); };
-    x.save(); x.setTransform(1, 0, 0, 1, round(QR.x * scale + QUIET * y + gap / 2), round(QR.y * scale + QUIET * y + gap / 2)); x.fillStyle = grad(0, 0, side, side); x.beginPath();
+    x.save(); x.setTransform(1, 0, 0, 1, round(px * scale + QUIET * y + gap / 2), round(py * scale + QUIET * y + gap / 2)); x.fillStyle = grad(0, 0, side, side); x.beginPath();
     cells.forEach((row, b) => row.forEach((on, a) => { if (on && !eye(a, b) && !under(a, b)) cell(a, b, 1, r); }));
     x.fill();
     for (const [a, b] of [[0, 0], [m - 7, 0], [0, m - 7]]) { x.beginPath(); cell(a, b, 7, 0); const u = round((a + 1) * y), v = round((b + 1) * y); x.rect(u, v, round((a + 6) * y) - gap - u, round((b + 6) * y) - gap - v); x.fill("evenodd"); x.beginPath(); cell(a + 2, b + 2, 3, r); x.fill(); }
@@ -115,47 +76,61 @@ function scene(K) {
   /** The circle above the code: the café's own logo; its first letter until (or unless) the picture is there; the N without a name. */
   const logoFace = !o.logo && !o.name ? null : (x, cx, cy, r) => {
     if (!o.logo) { type(x, r * 1.15); x.fillStyle = foil(x, cx - r, cy - r, cx + r, cy + r); const m = x.measureText(o.initial); x.fillText(o.initial, cx, cy + ((m.actualBoundingBoxAscent || r * 0.8) - (m.actualBoundingBoxDescent || 0)) / 2); return; }
-    const { img, w, h } = o.logo, ratio = w / h; let ground = c.paper, clear = false;
-    try { // see-through or solid? light or dark? A white mark on clear needs the café's colour behind it.
+    const { img, w, h } = o.logo, { ground, clear } = groundOf(img);
+    x.save(); x.beginPath(); x.arc(cx, cy, r, 0, TAU); x.fillStyle = ground; x.fill(); x.clip(); x.imageSmoothingQuality = "high";
+    // near-square pictures fill the circle, as on the café's page; see-through ones are shown whole inside it
+    const ratio = w / h, square = ratio > 0.8 && ratio < 1.25, f = square && !clear ? (2 * r) / min(w, h) : (2 * r * (clear && square ? 1.12 : 0.94)) / Math.hypot(w, h);
+    x.drawImage(img, cx - (w * f) / 2, cy - (h * f) / 2, w * f, h * f); x.restore();
+  };
+  /** A wide logo: its name would be too small in a circle, so it gets a gold plate of its own shape. */
+  const plaque = (x, cx, cy) => {
+    const { img, w, h } = o.logo, f = min(216 / w, 92 / h), a = w * f, b = h * f, { ground } = groundOf(img), box = (p, q, fill) => { x.beginPath(); if (x.roundRect) x.roundRect(cx - a / 2 - p, cy - b / 2 - p, a + 2 * p, b + 2 * p, q); else x.rect(cx - a / 2 - p, cy - b / 2 - p, a + 2 * p, b + 2 * p); x.fillStyle = fill; x.fill(); };
+    x.drawImage(shadeS, cx - a * 0.72, cy - b * 0.9, a * 1.44, b * 2 + 16);
+    box(17, 17, c.gd); box(16, 16, foil(x, cx - a / 2, cy - b, cx + a / 2, cy + b)); box(10.5, 11, c.gd); box(9.5, 10, ground); x.imageSmoothingQuality = "high"; x.drawImage(img, cx - a / 2, cy - b / 2, a, b);
+  };
+  /** What goes behind a logo: is it see-through or solid, light or dark? A white mark on clear needs the café's colour. */
+  function groundOf(img) {
+    let ground = c.paper, clear = false;
+    try {
       const s = sprite(16, 16, 1, (q) => q.drawImage(img, 0, 0, 16, 16)), d = s.getContext("2d").getImageData(0, 0, 16, 16).data; let a = 0, l = 0;
       for (let i = 0; i < 1024; i += 4) { a += d[i + 3]; l += d[i + 3] * (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11); }
       clear = d[3] < 128 && d[63] < 128; if (clear && l / a > 185) ground = c.p; else if (!clear) ground = css([d[0], d[1], d[2]]);
     } catch { /* a picture from elsewhere can be drawn but not read: it gets the paper */ }
-    x.save(); x.beginPath(); x.arc(cx, cy, r, 0, TAU); x.fillStyle = ground; x.fill(); x.clip(); x.imageSmoothingQuality = "high";
-    // near-square pictures fill the circle, as on the café's page; see-through and wide ones are shown whole inside it
-    const square = ratio > 0.8 && ratio < 1.25, f = square && !clear ? (2 * r) / min(w, h) : (2 * r * (clear && square ? 1.12 : 0.94)) / Math.hypot(w, h);
-    x.drawImage(img, cx - (w * f) / 2, cy - (h * f) / 2, w * f, h * f); x.restore();
-  };
-  const paintStamp = (x, scale) => {
+    return { ground, clear };
+  }
+  function* paintStamp(x) { // in parts, so no single one holds a frame up
     const { w, h } = STAMP, aw = w - 24, cy = 74, base = 12 + ART;
     outline(x); x.fillStyle = foil(x, 0, 0, w, h); x.fill(); x.strokeStyle = c.gd; x.lineWidth = 0.8; x.stroke();
     // art panel: engraved rays and rings in the café's colour
     x.save(); x.beginPath(); x.rect(12, 12, aw, ART); x.clip();
     x.fillStyle = stops(x.createRadialGradient(w / 2, cy, 0, w / 2, cy, 185), [[0, css(blend(C.p, WHITE, 0.2))], [0.4, c.p], [1, c.deep]]); x.fillRect(12, 12, aw, ART);
     x.strokeStyle = css(C.g, 0.34); x.lineWidth = 0.7;
-    for (let i = 0; i < 72; i++) { const a = (i / 72) * TAU; x.beginPath(); x.moveTo(w / 2 + cos(a) * 70, cy + sin(a) * 70); x.lineTo(w / 2 + cos(a) * 260, cy + sin(a) * 260); x.stroke(); }
+    x.beginPath(); for (let i = 0; i < 72; i++) { const a = (i / 72) * TAU; x.moveTo(w / 2 + cos(a) * 70, cy + sin(a) * 70); x.lineTo(w / 2 + cos(a) * 200, cy + sin(a) * 200); } x.stroke(); yield stampS;
     x.strokeStyle = css(C.gl, 0.4);
     for (let k = 0; k < 2; k++) { x.beginPath(); for (let i = 0; i <= 240; i++) { const a = (i / 240) * TAU, r = 68 + 4 * sin(a * 24 + k * PI); x.lineTo(w / 2 + cos(a) * r, cy + sin(a) * r); } x.stroke(); }
     x.drawImage(glowS, w / 2 - 115, cy - 115, 230, 230);
     x.fillStyle = stops(x.createLinearGradient(0, base - 82, 0, base), [[0, css(C.deep, 0)], [0.42, css(C.deep, 0.9)], [1, c.deep]]); x.fillRect(12, base - 82, aw, 82);
-    x.restore();
+    x.restore(); yield stampS;
     x.strokeStyle = c.gd; x.lineWidth = 1; x.strokeRect(12, 12, aw, ART); x.strokeStyle = foil(x, 12, 12, w - 12, base); x.lineWidth = 0.7; x.strokeRect(17, 17, aw - 10, ART - 10);
-    x.drawImage(shadeS, w / 2 - 70, cy - 60, 140, 140); seal(x, w / 2, cy, 54, logoFace);
+    if (o.logo && o.logo.w / o.logo.h > 1.7) plaque(x, w / 2, cy); else { x.drawImage(shadeS, w / 2 - 70, cy - 60, 140, 140); seal(x, w / 2, cy, 54, logoFace); }
     const t = lay(x, o.reward, aw - 34, [25, 22, 19, 17, 15]), two = t.lines.length > 1;
     t.lines.forEach((l, i) => { x.fillStyle = c.gl; type(x, t.size); x.fillText(l, w / 2, (two ? 151 : 163) + i * t.size * 1.16); });
     x.fillStyle = css(C.paper, 0.86); type(x, 12.5, 500); if (!two) x.fillText(o.line, w / 2, 184);
-    x.fillStyle = "#fff"; x.fillRect(QR.x, QR.y, QR.w, QR.w); x.strokeStyle = c.gd; x.lineWidth = 1; x.strokeRect(QR.x - 0.5, QR.y - 0.5, QR.w + 1, QR.w + 1);
-    if (!cells) { x.fillStyle = foil(x, QR.x, QR.y, QR.w, QR.y + QR.w); x.globalAlpha = 0.28; x.fillRect(QR.x, QR.y, QR.w, QR.w); x.globalAlpha = 1; seal(x, w / 2, QR.y + QR.w / 2, 92); }
-    else drawQr(x, scale);
-  };
+  }
+  const panel = (x) => { if (cells) drawQr(x, QR.x, QR.y, stampScale); else { x.fillStyle = c.paper; x.fillRect(QR.x, QR.y, QR.w, QR.w); x.fillStyle = foil(x, QR.x, QR.y, QR.w, QR.y + QR.w); x.globalAlpha = 0.28; x.fillRect(QR.x, QR.y, QR.w, QR.w); x.globalAlpha = 1; seal(x, STAMP.w / 2, QR.y + QR.w / 2, 92); } };
   const stampScale = S * o.dpr;
-  const stampS = sprite(STAMP.w, STAMP.h, stampScale, () => {}), smallS = sprite(STAMP.w, STAMP.h, 0.6, () => {});
-  /** Paints the stamp; again, in place, when the logo arrives late. */
-  const ink = () => { const a = stampS.getContext("2d"), b = smallS.getContext("2d"); a.clearRect(0, 0, STAMP.w, STAMP.h); paintStamp(a, stampScale); b.clearRect(0, 0, STAMP.w, STAMP.h); b.imageSmoothingQuality = "high"; b.drawImage(stampS, 0, 0, STAMP.w, STAMP.h); };
-  ink();
+  const stampS = sprite(STAMP.w, STAMP.h, stampScale, () => {}), smallS = sprite(STAMP.w, STAMP.h, 0.6, () => {}), big = stampS.getContext("2d"), tiny = smallS.getContext("2d");
+  const shrink = () => { tiny.clearRect(0, 0, STAMP.w, STAMP.h); tiny.imageSmoothingQuality = "high"; tiny.drawImage(stampS, 0, 0, STAMP.w, STAMP.h); };
+  /** Paints the finished stamp again, in place, when the logo arrives late. */
+  const ink = () => { big.clearRect(0, 0, STAMP.w, STAMP.h); Array.from(paintStamp(big)); panel(big); shrink(); };
+  yield* paintStamp(big); yield stampS; panel(big); yield stampS; shrink(); yield smallS;
   const goldS = sprite(STAMP.w, STAMP.h, 0.6, (x) => { // its back, and the pure light it is born from
     outline(x); x.fillStyle = foil(x, 0, 0, STAMP.w, STAMP.h); x.fill(); x.strokeStyle = c.gd; x.lineWidth = 3; x.strokeRect(16, 16, STAMP.w - 32, STAMP.h - 32); drawMark(x, STAMP.w / 2, STAMP.h / 2, 170, c.gd); });
+  yield goldS;
   const lightS = sprite(STAMP.w, STAMP.h, 0.6, (x) => { outline(x); x.fillStyle = c.gl; x.fill(); });
+  yield shaftS;
+
+  yield lightS;
 
   // ---- the box in three dimensions ------------------------------------------------------------------------------------
   const bw = 96, bh = 90, bd = 66, skirt = 20, vault = 40, D = 860, pitchA = 0.36, ca = cos(pitchA), sa = sin(pitchA);
@@ -191,7 +166,7 @@ function scene(K) {
       const q = [lid(-g, bh, bd), lid(-g, bh, -bd), lid(g, bh, -bd), lid(g, bh, bd)]; if (!facing(q) || th < 0.5) return;
       X.save(); trace(q); X.fillStyle = c.gd; X.fill(); X.clip();
       for (let i = 0; i < SEG; i++) { const a = ARC[i], b = ARC[i + 1], r = 0.93; trace([lid(-g * r, a[0] - 3, a[1] * r), lid(g * r, a[0] - 3, a[1] * r), lid(g * r, b[0] - 3, b[1] * r), lid(-g * r, b[0] - 3, b[1] * r)]);
-        X.fillStyle = X.strokeStyle = css(blend(blend(C.gd, C.p, 0.25), C.g, clamp(0.1 + glow * (0.15 + 0.06 * i)))); X.fill(); X.stroke(); }
+        const q0 = lid(0, a[0] - 3, a[1] * r), q1 = lid(0, b[0] - 3, b[1] * r), tone = (v) => css(blend(blend(C.gd, C.p, 0.25), C.g, clamp(0.1 + glow * (0.15 + 0.06 * v)))); X.fillStyle = X.strokeStyle = between(q0, q1, [[0, tone(i)], [1, tone(i + 1)]]); X.fill(); X.stroke(); }
       X.restore(); trace(q); X.lineWidth = 5 * k3; X.strokeStyle = between(q[0], q[2], [[0, c.gm], [0.5, c.hi], [1, c.g]]); X.lineJoin = "round"; X.stroke();
     };
     for (const s of SIDES) wall(lid, s, bh, bh + skirt, 1);
@@ -224,8 +199,8 @@ function scene(K) {
 
   // ---- one moment -----------------------------------------------------------------------------------------------------
   const BOX_Y = 214, HOVER = -128;
-  /** Paints time t (seconds) into ctx. few: fewer sparks. still: leave the finished stamp out (the page shows it, sharp). */
-  function draw(ctx, t, { few = false, still = false } = {}) {
+  /** Paints time t (seconds) into ctx. few: fewer sparks. At the end the page fades the sharp stamp in over this one. */
+  function draw(ctx, t, { few = false } = {}) {
     t -= K.shift; const m = few ? 0.5 : 1, jolt = t > B.open && t < B.open + 0.4 ? exp(-(t - B.open) * 11) * 7 * sin((t - B.open) * 70) : 0;
     X = ctx; K.begin(ctx, K.shake(t + K.shift) + jolt);
     const grow = inOut(seg(t, B.grow, B.settle)), born = seg(t, B.open + 0.22, B.open + 1.15), opened = seg(t, B.open, B.open + 0.42);
@@ -253,7 +228,7 @@ function scene(K) {
 
     // the card and its last stamp
     if (t < B.box + 0.15) {
-      const go = inQ(seg(t, B.gather + 0.05, B.box)), gone = t > B.gather, { cy, hit } = K.card(t + K.shift, go, gone);
+      const go = inQ(seg(t, B.gather + 0.05, B.box)), gone = t > B.gather, { cy, hit } = K.card(t + K.shift, go, gone, few);
       for (let i = 0; i < n && gone; i++) { // they leave the card one after another and spiral into one
         const [a, b] = slot(i), d = (i / n) * 0.2, fly = seg(t, B.gather + d, B.box + 0.02 + d * 0.4), f = inOut(fly); if (fly >= 1) continue;
         const ang = f * 3.4, hx = a * (1 - f), hy = b * (1 - f), x = hx * cos(ang) - hy * sin(ang) * 0.8, y = cy + hit * 5 + hy * cos(ang) + hx * sin(ang) * 0.8 + mix(0, 78, f) - sin(f * PI) * 46, r = mix(slotR * 1.12, 18, f);
@@ -262,6 +237,7 @@ function scene(K) {
       }
     }
 
+    { const k = inOut(seg(t, 1.95, 2.4)) * (1 - inOut(seg(t, 2.5, 3))); if (k) { add(1); at(glowS, 0, CARD_Y + 78, 120 + 420 * k, 120 + 420 * k, k); at(glowS, 0, CARD_Y + 78, 90 + 90 * k, 90 + 90 * k, k); add(0); turn(raysA, 0, CARD_Y + 78, 520 * k, t * 0.5, k * 0.8); add(1); if (!few) for (let i = 0; i < 14; i++) { const a = i * 2.4 + t * 2, r = (1 - ((t * 1.6 + rnd(i, 91)) % 1)) * 150; glint(cos(a) * r, CARD_Y + 78 + sin(a) * r, 8 + rnd(i, 92) * 14, k); } add(0); X.globalAlpha = 1; } }
     if (showBox) {
       X.globalAlpha = 0.9 * boxIn * (1 - grow); X.drawImage(shadeS, ox - 165, oy - 30, 330, 74); X.globalAlpha = 1;
       add(1); at(glowS, ox, oy + 6, 420, 110, lit * 0.6); add(0); X.globalAlpha = 1;
@@ -291,8 +267,7 @@ function scene(K) {
       if (sweep > 0 && sweep < 1) { X.beginPath(); X.rect(-STAMP.w / 2 + 5, -STAMP.h / 2 + 5, STAMP.w - 10, STAMP.h - 10); X.clip(); X.globalAlpha = 0.75 * sin(sweep * PI); const x = mix(-330, 330, sweep); X.fillStyle = stops(X.createLinearGradient(x - 70, -40, x + 70, 40), [[0, "rgba(255,255,255,0)"], [0.5, "rgba(255,255,255,.95)"], [1, "rgba(255,255,255,0)"]]); X.fillRect(-160, -250, 320, 500); }
       X.restore(); X.globalAlpha = 1; sparks(true);
     };
-    if (still) { X.globalAlpha = 0.63; X.drawImage(shadeS, -STAMP.w * 0.72, STAMP.y - STAMP.h * 0.6 + 16, STAMP.w * 1.44, STAMP.h * 1.24); X.globalAlpha = 1; }
-    else if (shown && !grow) stamp();
+    if (shown && !grow) stamp();
 
     X.globalAlpha = 1;
     if (showBox) {
@@ -303,7 +278,7 @@ function scene(K) {
       const f = t - B.box; if (f < 0.5) { add(1); at(glowS, 0, oy - 60 * k3, 460, 460, exp(-f * 7)); burst(f, 0, CARD_Y + 78, 22 * m, 61, 380, 0.7); add(0); }
     }
     add(1); if (t > B.open) burst(t - B.open, 0, 86, 110 * m, 71, 760, 1.8, 1.5); add(0);
-    if (shown && grow && !still) stamp();
+    if (shown && grow) stamp();
     add(1); if (t > B.settle - 0.18) burst(t - B.settle + 0.18, 0, STAMP.y, 40 * m, 81, 620, 0.95); 
     const flash = t > B.open ? exp(-(t - B.open) * 9) * 0.9 : 0; if (flash > 0.01) { at(glowS, 0, 60, vh * 2.6, vh * 2.6, flash); at(glowS, 0, 60, vh * 1.2, vh * 1.2, flash); }
     // resting glints round the stamp's edge
