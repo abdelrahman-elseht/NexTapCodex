@@ -61,6 +61,22 @@ describe("one-tap photo check", () => {
     expect(render("en", [photo({ candidates: [], suggested: undefined, flavourOnly: { itemId: "w", assetId: "a1" } })])).toMatch(/<button[^>]*disabled=""[^>]*>Confirm<\/button>/);
   });
 
+  it("when the chosen flavour already has a photo, shows both and keeps the current one by default (owner decision 2026-12-22)", () => {
+    for (const locale of ["en", "ar"] as const) {
+      const c = copyFor(locale).media.check;
+      const card = photo({ candidates: [], suggested: undefined, flavourGuess: 0, flavourOnly: { itemId: "w", assetId: "a1" } });
+      const html = renderToStaticMarkup(<PhotoCheck t={copyFor(locale)} photos={[card]} checked={0} busy={false} nameOf={(id) => names[id] ?? ""} itemsFor={() => []}
+        flavoursOf={() => ["Nutella", "Strawberry"]} flavourPhotoOf={(itemId, flavour) => itemId === "w" && flavour === 0 ? "/owner/x/preview/media/old.avif" : undefined} onConfirm={() => undefined} onSkip={() => undefined} />);
+      expect(html).toContain(c.keepWhich);
+      expect(html).toContain('src="/owner/x/preview/media/old.avif"');
+      expect(html).toMatch(new RegExp(`aria-checked="true"[^>]*>.*?${c.current}`));
+      expect(html).toMatch(new RegExp(`aria-checked="false"[^>]*>.*?${c.newPhoto}`));
+      expect(html.match(/<button[^>]*>/g)!.every((button) => /\b(h-12|min-h-12)\b/.test(button))).toBe(true);
+    }
+    // a flavour with no photo of its own: no choice to make
+    expect(render("en", [photo({ candidates: [], suggested: undefined, flavourGuess: 1, flavourOnly: { itemId: "w", assetId: "a1" } })])).not.toContain(copyFor("en").media.check.keepWhich);
+  });
+
   it("says all photos are checked after the last one, and shows nothing before any", () => {
     expect(render("ar", [], 3)).toContain(copyFor("ar").media.check.done);
     expect(render("en", [], 0)).toBe("");

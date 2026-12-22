@@ -24,7 +24,7 @@ export function TopBar({ t, locale, step, stepper, reachable, showBack, onBack, 
       className={`ob-bar grid gap-2.5 px-4 pb-3 pt-3 ${brand ? "ob-flip" : "border-b bg-background"}`}>
       <div className="flex items-center gap-2.5">
         {showBack && (
-          <button type="button" aria-label={t.back} onClick={onBack} className="flex size-11 items-center justify-center rounded-[10px] border border-current/30 bg-transparent">
+          <button type="button" aria-label={t.back} onClick={onBack} className="flex size-12 items-center justify-center rounded-[10px] border border-current/30 bg-transparent">
             <ChevronRight aria-hidden="true" className="size-[18px] ltr:rotate-180" />
           </button>
         )}
@@ -41,7 +41,7 @@ export function TopBar({ t, locale, step, stepper, reachable, showBack, onBack, 
             <span className="rounded-full bg-green-50 px-2 py-1 text-[11px] text-green-800">{t.saved}</span>
           </>
         )}
-        <button type="button" lang={locale === "ar" ? "en" : "ar"} onClick={onToggleLocale} className="min-h-11 px-2 text-xs font-medium underline-offset-4 hover:underline">
+        <button type="button" lang={locale === "ar" ? "en" : "ar"} onClick={onToggleLocale} className="min-h-12 px-3 text-xs font-medium underline-offset-4 hover:underline">
           {locale === "ar" ? "English" : "العربية"}
         </button>
       </div>
@@ -54,7 +54,7 @@ export function TopBar({ t, locale, step, stepper, reachable, showBack, onBack, 
               return (
                 <li key={group.id} style={{ flex: group.steps.length }} data-group={group.id}>
                   <button type="button" disabled={!open} aria-current={groupIndex === currentGroup ? "step" : undefined} onClick={() => onStep(groupIndex === currentGroup ? step : first)}
-                    className="grid min-h-11 w-full content-center gap-1 text-start disabled:cursor-default">
+                    className="grid min-h-12 w-full content-center gap-1 text-start disabled:cursor-default">
                     <span className="flex gap-0.5">
                       {group.steps.map((item) => (
                         <span key={item} data-step-bar={item} className="h-1 flex-1 rounded" style={{ backgroundColor: colours?.accent ?? "currentColor", opacity: stepper.indexOf(item) <= currentIndex ? 1 : 0.25 }} />

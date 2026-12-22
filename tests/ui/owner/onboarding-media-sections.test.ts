@@ -26,7 +26,7 @@ vi.mock("@/apps/owner/screens/onboarding/upload-photo", () => {
     uploadSlotPhoto: one,
     // several photos per request: each one's asset or its own Error
     uploadSlotPhotos: async (b: string, p: string, items: Array<{ file: File }>) => { calls.uploadRequests += items.length ? 1 : 0; return Promise.all(items.map((item) => one(b, p, item.file).catch((error: Error) => error))); },
-    profileImageOf: () => ({}), hasImage: () => false,
+    profileImageOf: () => ({}), hasImage: () => false, prepareAhead: async () => undefined,
   };
 });
 vi.mock("@/apps/owner/screens/live-editor/editors/catalog-api", () => ({
@@ -34,7 +34,7 @@ vi.mock("@/apps/owner/screens/live-editor/editors/catalog-api", () => ({
   saveCatalog: async (_ctx: unknown, _catalog: unknown, next: { categories: Array<{ id: string; imageAssetId?: string | null }>; products: Array<{ id: string; imageAssetId?: string | null }> }) => { calls.saves.push(next.products); calls.categorySaves.push(next.categories); },
 }));
 
-const { groupByDish, movePlaced, placeMatched, saveSectionPhoto } = await import("@/apps/owner/screens/onboarding/media-placement");
+const { groupByDish, movePlaced, placeMatched, saveSectionPhoto, threeOf } = await import("@/apps/owner/screens/onboarding/media-placement");
 const { MediaStep, mediaProgress } = await import("@/apps/owner/screens/onboarding/steps/media");
 const { copyFor } = await import("@/apps/owner/screens/onboarding/copy");
 const { renderToStaticMarkup } = await import("react-dom/server");
@@ -174,5 +174,15 @@ describe("media step per section", () => {
     if (placed.state !== "placed") throw new Error("not placed");
     await movePlaced(ctx, "catalog", placed, "p2", model);
     expect(calls.saves[0]!.filter((product) => product.id === "p1" || product.id === "p2").map((product) => [product.id, product.imageAssetId])).toEqual([["p1", null], ["p2", "asset-1"]]);
+  });
+});
+
+describe("the one-tap check's items", () => {
+  it("always offers 3: the photo's own first, then the row's other items (browser check 2026-12-22: a photo not on the menu showed 0 or 1)", () => {
+    const row = [{ id: "a", title: "A" }, { id: "b", title: "B" }, { id: "c", title: "C" }, { id: "d", title: "D" }];
+    expect(threeOf([], row).map((entry) => entry.id)).toEqual(["a", "b", "c"]);
+    expect(threeOf([{ id: "c", title: "C" }], row).map((entry) => entry.id)).toEqual(["c", "a", "b"]);
+    expect(threeOf([{ id: "d", title: "D" }, { id: "c", title: "C" }, { id: "b", title: "B" }], row).map((entry) => entry.id)).toEqual(["d", "c", "b"]);
+    expect(threeOf([], [{ id: "a", title: "A" }])).toHaveLength(1);
   });
 });

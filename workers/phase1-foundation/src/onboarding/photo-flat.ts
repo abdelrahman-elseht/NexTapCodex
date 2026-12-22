@@ -81,6 +81,8 @@ export async function finishFlat(items: readonly FlatItem[], category: string, s
   const shortlist = ranked1.filter((entry) => entry.optionId !== NONE).slice(0, SHORTLIST).flatMap((entry) => items.filter((item) => item.id === entry.optionId));
   const look2 = shortlist.length ? await ask([lookTwoQuestion(shortlist, category, salt)]) : [];
   const decided = decideFlat(ranked1, look2 ? ranked(look2, "item2", ids) : []);
+  // always 3 to tap: a photo the model ranked few items for (or none, "not on the menu") gets the category's other items after the ranked ones (browser check 2026-12-22)
+  decided.candidates = [...decided.candidates, ...items.map((item) => item.id).filter((id) => !decided.candidates.includes(id))].slice(0, CLOSE_MAX);
   const flavours = new Map<string, { decided?: number; likeliest?: number }>();
   for (const question of questions.filter((entry) => entry.id.startsWith("flavour:"))) {
     const answer = look1.find((entry) => entry.questionId === question.id);

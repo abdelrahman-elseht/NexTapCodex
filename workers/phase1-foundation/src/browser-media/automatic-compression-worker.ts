@@ -17,8 +17,9 @@ let encoderPromise: Promise<typeof encodeAvif> | undefined;
 const worker = self as DedicatedWorkerGlobalScope;
 
 worker.onmessage = async (event: MessageEvent<Request | File | { type: "warm" }>) => {
-  // load the AVIF encoder ahead of the first photo, so the owner's first save does not wait for it (browser check 2026-12-21: about 70 s on slow 3G)
-  if (!(event.data instanceof File) && event.data.type === "warm") { await getEncoder().catch(() => undefined); worker.postMessage({ warm: true }); return; }
+  // load the AVIF encoder ahead of the first photo, so the owner's first save does not wait for it (browser check 2026-12-21: about 70 s on slow 3G):
+  // the module and its 3.5 MB WebAssembly too (import alone left the compile to the first encode, browser check 2026-12-22)
+  if (!(event.data instanceof File) && event.data.type === "warm") { await getEncoder().then(() => import("@jsquash/avif/encode.js")).then((module) => module.init()).catch(() => undefined); worker.postMessage({ warm: true }); return; }
   try {
     const request: Request = event.data instanceof File ? { type: "single", file: event.data, slot: "gallery", kind: "photo" } : event.data;
     const bitmap = await createImageBitmap(request.file, { imageOrientation: "from-image" });

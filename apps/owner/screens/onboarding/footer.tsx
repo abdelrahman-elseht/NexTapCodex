@@ -48,7 +48,7 @@ export function WizardFooter({ model, onPrimary, onSkip }: { model: FooterModel;
     <footer className="sticky bottom-0 grid gap-1.5 border-t bg-background px-4 pb-4 pt-2.5">
       {model.hint && <p role="status" className="text-center text-xs text-red-800">{model.hint}</p>}
       <Button type="button" size="touch" data-footer={model.kind} className="h-[52px] rounded-xl text-base font-semibold" disabled={model.disabled} onClick={onPrimary}>{model.label}</Button>
-      {model.showSkip && <button type="button" onClick={onSkip} className="min-h-11 text-sm text-muted-foreground underline-offset-4 hover:underline">{model.skipLabel}</button>}
+      {model.showSkip && <button type="button" onClick={onSkip} className="min-h-12 text-sm text-muted-foreground underline-offset-4 hover:underline">{model.skipLabel}</button>}
     </footer>
   );
 }

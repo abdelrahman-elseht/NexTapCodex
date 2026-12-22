@@ -8,16 +8,17 @@ import { MORE_PRODUCT_PHOTOS } from "@/workers/phase1-foundation/src/domain/cata
 export const MORE_PHOTOS = MORE_PRODUCT_PHOTOS;
 
 /** `choice`: for an item with a flavour or colour choice, the choice the photo shows (the Worker's decided flavour): the photo goes on that choice too, when it has none. */
-export type PhotoAttach = { productId: string; assetId: string; choice?: number | undefined };
+export type PhotoAttach = { productId: string; assetId: string; choice?: number | undefined; /** The owner chose this photo over the one the choice already had (the one-tap check). */ replace?: boolean | undefined };
 
-/** The product with the photo on its flavour choice `choice` (the group a merged family's flavours are in), unless that choice already has one. */
-export function withChoicePhoto(product: CatalogProduct, choice: number | undefined, assetId: string): CatalogProduct {
+/** The product with the photo on its flavour choice `choice` (the group a merged family's flavours are in), unless that choice already has one and the
+ *  owner did not choose this photo over it (`replace`); the old photo stays on the item either way. */
+export function withChoicePhoto(product: CatalogProduct, choice: number | undefined, assetId: string, replace = false): CatalogProduct {
   // a product read without its options (an older draft) has no flavour to tag
   if (choice === undefined || !Array.isArray(product.options)) return product;
   return { ...product, options: product.options.map((group) => {
     if (group.id !== "flavour" || !group.values[choice]) return group;
     const value = group.values[choice]!;
-    if (typeof value === "object" && "label" in value && value.imageAssetId) return group;
+    if (typeof value === "object" && "label" in value && value.imageAssetId && !replace) return group;
     const label = typeof value === "object" && "label" in value ? value : { label: value };
     return { ...group, values: group.values.map((entry, index) => index === choice ? { ...label, imageAssetId: assetId } : entry) };
   }) };
@@ -34,7 +35,7 @@ export function attachWithMore(products: readonly CatalogProduct[], uploads: rea
     const product = next.get(upload.productId);
     if (!product) { overflow.push(upload); continue; }
     if (has(product, upload.assetId)) continue;
-    const tagged = withChoicePhoto(product, upload.choice, upload.assetId);
+    const tagged = withChoicePhoto(product, upload.choice, upload.assetId, upload.replace);
     if (!tagged.imageAssetId) { next.set(product.id, { ...tagged, imageAssetId: upload.assetId }); continue; }
     const photos = photosOf(product);
     if (photos.length >= MORE_PHOTOS && !replaceLast) { overflow.push(upload); continue; }

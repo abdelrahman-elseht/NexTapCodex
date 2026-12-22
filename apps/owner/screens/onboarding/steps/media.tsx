@@ -7,12 +7,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
-import type { EditorContext } from "@/apps/owner/screens/live-editor/editors/photo-picker";
+import { imageUrl, type EditorContext } from "@/apps/owner/screens/live-editor/editors/photo-picker";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import type { CatalogLite } from "../use-onboarding";
 import { pathFor } from "@/apps/owner/ui";
-import { hasImage } from "../upload-photo";
-import { addGallery, attachMatched, movePlaced, placeMatched, saveSectionPhoto, tagFlavour, type Candidate, type PlacedPhoto as PlacedInfo } from "../media-placement";
+import { hasImage, prepareAhead } from "../upload-photo";
+import { addGallery, attachMatched, movePlaced, placeMatched, saveSectionPhoto, tagFlavour, threeOf, type Candidate, type PlacedPhoto as PlacedInfo } from "../media-placement";
 import { CategoryPhotoField } from "@/apps/owner/screens/live-editor/editors/category-photo-field";
 import { PhotoThumb, PlacedPhoto } from "../photo-review";
 import { PhotoCheck, type CheckPhoto } from "../photo-check";
@@ -108,19 +108,19 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
   const [checked, setChecked] = useState(0);
   const [flavourCards, setFlavourCards] = useState<CheckPhoto[]>([]);
   const settle = (id: number) => { dismiss(id); setFlavourCards((current) => current.filter((card) => card.id !== id)); setChecked((count) => count + 1); };
-  async function confirmFlavour(card: CheckPhoto, choice: number | undefined) {
+  async function confirmFlavour(card: CheckPhoto, choice: number | undefined, replace = false) {
     if (!card.flavourOnly || choice === undefined) return;
     setWorking(`photo:${card.id}`);
-    try { await tagFlavour(ctx, card.flavourOnly.itemId, choice, card.flavourOnly.assetId); onProductsChanged(); settle(card.id); }
+    try { await tagFlavour(ctx, card.flavourOnly.itemId, choice, card.flavourOnly.assetId, replace); onProductsChanged(); settle(card.id); }
     catch { setNotes((current) => ({ ...current, [target.current.key]: t.media.changeFailed })); } finally { setWorking(null); }
   }
   /** Sends only this photo again (or a replacement for it); every other photo stays as it is. */
   async function resend(problem: Problem, file: File = problem.file) { dismiss(problem.id); await process(problem.row, [file], `photo:${problem.id}`); }
 
-  async function pickFor(problem: Problem, itemId: string, choice?: number) {
+  async function pickFor(problem: Problem, itemId: string, choice?: number, replace = false) {
     setWorking(`photo:${problem.id}`);
     try {
-      onModel(await attachMatched(ctx, problem.row.part === "items" ? "catalog" : "services", problem.file, itemId, model, choice));
+      onModel(await attachMatched(ctx, problem.row.part === "items" ? "catalog" : "services", problem.file, itemId, model, choice, replace));
       if (problem.row.part === "items") onProductsChanged();
       settle(problem.id);
     } catch { setProblems((current) => current.map((entry) => (entry.id === problem.id ? { ...entry, state: "failed" as const } : entry))); } finally { setWorking(null); }
@@ -146,26 +146,45 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
     } catch { setNotes((current) => ({ ...current, [entry.row.key]: t.media.changeFailed })); } finally { setWorking(null); }
   }
 
-  const picks: Array<Problem & CheckPhoto> = problems.filter((problem) => problem.state === "pick");
+  /** Every item of a row, for the one-tap check's "Other item". */
+  const rowItemsOf = (row: MediaRow): Candidate[] => row.part === "items"
+    ? (catalog?.products ?? []).filter((product) => product.id && (row.categoryId ? product.categoryIds?.includes(row.categoryId) : true)).map((product) => ({ id: product.id!, title: titles.get(product.id!) ?? "" })).filter((entry) => entry.title)
+    : model.services.map((service) => ({ id: service.id, title: service.title ?? "" }));
+  // always 3 items to tap (owner decision 2026-12-21): a photo the AI thought is not on the menu, or one the model ranked few items for, came with 0 or 1
+  // (browser check 2026-12-22); the row's other items fill the rest, in menu order
+  const picks: Array<Problem & CheckPhoto> = problems.filter((problem) => problem.state === "pick").map((problem) => ({ ...problem, candidates: threeOf(problem.candidates, rowItemsOf(problem.row)) }));
   // the photos waiting for a tap live only in this page: the browser asks before a reload or close loses them
   // the item picks first, then the flavour cards of placed photos
   const checkList: CheckPhoto[] = [...picks, ...flavourCards];
   const waitingCount = picks.length;
+  // the photo on screen is prepared while the owner looks at it, then the next one, so Confirm only uploads it (browser check 2026-12-22: about 70 s at the
+  // first Confirm on a 4x slower CPU). Only catalog and services photos the check shows; one at a time, as the save would do.
+  const slotOf = (photo: CheckPhoto | undefined) => { const row = photo && !photo.flavourOnly ? picks.find((entry) => entry.id === photo.id)?.row : undefined; return row?.part === "items" ? "catalog" as const : row?.part === "services" ? "service" as const : undefined; };
+  const [shownFile, afterFile] = [checkList[0]?.file, checkList[1]?.file];
+  const [shownSlot, afterSlot] = [slotOf(checkList[0]), slotOf(checkList[1])];
+  useEffect(() => {
+    if (!shownFile || !shownSlot) return;
+    let live = true;
+    void prepareAhead(shownFile, shownSlot).then(() => { if (live && afterFile && afterSlot) void prepareAhead(afterFile, afterSlot); });
+    return () => { live = false; };
+  }, [shownFile, shownSlot, afterFile, afterSlot]);
   useEffect(() => {
     if (!waitingCount) return;
     const hold = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
     window.addEventListener("beforeunload", hold);
     return () => window.removeEventListener("beforeunload", hold);
   }, [waitingCount]);
-  /** Every item of a row, for the one-tap check's "Other item". */
-  const rowItemsOf = (row: MediaRow): Candidate[] => row.part === "items"
-    ? (catalog?.products ?? []).filter((product) => product.id && (row.categoryId ? product.categoryIds?.includes(row.categoryId) : true)).map((product) => ({ id: product.id!, title: titles.get(product.id!) ?? "" })).filter((entry) => entry.title)
-    : model.services.map((service) => ({ id: service.id, title: service.title ?? "" }));
   /** An item's flavour labels in choice order (a merged family's "flavour" group), in the owner's language. */
   const flavourLabels = (itemId: string): string[] => {
     const group = catalog?.products.find((product) => product.id === itemId)?.options?.find((option) => option.id === "flavour");
     const text = (label: unknown): string => typeof label === "string" ? label : label && typeof label === "object" ? String((label as Record<string, unknown>)[ctx.locale] ?? (label as Record<string, unknown>).en ?? (label as Record<string, unknown>).ar ?? "") : "";
     return (group?.values ?? []).map((value) => text(value && typeof value === "object" && "label" in value ? (value as { label: unknown }).label : value));
+  };
+  /** The photo a flavour of an item already shows, as its preview address (AVIF first; the card tries WebP when that fails). */
+  const flavourPhotoOf = (itemId: string, choice: number): string | undefined => {
+    const value: unknown = catalog?.products.find((product) => product.id === itemId)?.options?.find((option) => option.id === "flavour")?.values[choice];
+    const assetId = value && typeof value === "object" && "imageAssetId" in value ? (value as { imageAssetId?: unknown }).imageAssetId : undefined;
+    return typeof assetId === "string" && assetId ? imageUrl(ctx, { src: "", alt: "", mediaAssetId: assetId, mediaContentType: "image/avif" }) : undefined;
   };
   const route = (part: Part) => pathFor(ctx.businessId, ctx.pageId, part === "items" ? "catalog" : "pages");
   return (
@@ -175,7 +194,8 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
       {(checkList.length > 0 || checked > 0) && (
         <PhotoCheck t={t} photos={checkList} checked={checked} busy={working !== null} saving={checkList[0] ? working === `photo:${checkList[0].id}` : false} nameOf={(id) => nameOf(picks[0] ?? { row: target.current }, id)}
           itemsFor={(photo) => rowItemsOf(picks.find((entry) => entry.id === photo.id)?.row ?? target.current)} flavoursOf={flavourLabels}
-          onConfirm={(photo, itemId, choice) => { if (photo.flavourOnly) { void confirmFlavour(photo, choice); return; } const problem = picks.find((entry) => entry.id === photo.id); if (problem) void pickFor(problem, itemId, choice); }}
+          flavourPhotoOf={(itemId, choice) => { const own = checkList[0]?.flavourOnly; const url = flavourPhotoOf(itemId, choice); return own && url?.includes(encodeURIComponent(own.assetId)) ? undefined : url; }}
+          onConfirm={(photo, itemId, choice, replace) => { if (photo.flavourOnly) { void confirmFlavour(photo, choice, replace); return; } const problem = picks.find((entry) => entry.id === photo.id); if (problem) void pickFor(problem, itemId, choice, replace); }}
           onSkip={(photo) => settle(photo.id)} />
       )}
       <input ref={input} type="file" accept="image/*" multiple className="hidden" onChange={(event) => { void process(target.current, Array.from(event.target.files ?? [])); event.target.value = ""; }} />

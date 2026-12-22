@@ -42,7 +42,8 @@ describe("one-category photo matching: two looks over the names", () => {
     // look 2 sure of another item than look 1: not placed
     const disagree = (await run(look1, [answer("item2", ["c1", 0.95], ["c0", 0.03])])).result.photos[0]!;
     expect(disagree).toMatchObject({ match: "suggested", itemId: "c1" });
-    expect(disagree.candidates.map((candidate) => candidate.id)).toEqual(["c1", "c0"]);
+    // the two the looks ranked, then the category's next item, so there are always 3 to tap (browser check 2026-12-22: 0 or 1 showed)
+    expect(disagree.candidates.map((candidate) => candidate.id)).toEqual(["c1", "c0", "w"]);
     const torn = (await run(look1, [answer("item2", ["c0", 0.5], ["c1", 0.4], ["c2", 0.06], ["none", 0.04])])).result.photos[0]!;
     // always 3 buttons, with no cut relative to the top (owner decision 2026-12-21: the cut hid the right item on 5 photos)
     expect(torn.candidates.map((candidate) => candidate.id)).toEqual(["c0", "c1", "c2"]);
@@ -53,7 +54,10 @@ describe("one-category photo matching: two looks over the names", () => {
   it("rejects when look 2's \"none of these\" leads at 0.5 or more, keeping the close items to tap; a menu page or place is never matched", async () => {
     const none = (await run([answer("item", ["c0", 0.5], ["c1", 0.3])], [answer("item2", ["none", 0.7], ["c0", 0.2], ["c1", 0.1])])).result.photos[0]!;
     expect(none).toMatchObject({ match: "none" });
-    expect(none.candidates.map((candidate) => candidate.id)).toEqual(["c0", "c1"]);
+    expect(none.candidates.map((candidate) => candidate.id)).toEqual(["c0", "c1", "w"]);
+    // a photo the model ranked no item for still gets 3 of the category's items to tap
+    const blank = (await run([answer("item", ["none", 0.9])], [answer("item2", ["none", 0.9])])).result.photos[0]!;
+    expect(blank.candidates).toHaveLength(3);
     const place = await run([answer("item", ["c0", 0.9])], [answer("item2", ["c0", 0.95])], [photo("p")], "place");
     expect(place.calls).toHaveLength(1);
     expect(place.result.photos[0]).toMatchObject({ match: "none", kind: "place" });

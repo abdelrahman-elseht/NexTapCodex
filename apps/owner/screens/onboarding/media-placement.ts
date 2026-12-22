@@ -44,11 +44,12 @@ export async function saveSectionPhoto(ctx: EditorContext, categoryId: string, a
 }
 
 /** Uploads one file to the item or service it was matched with and returns the changed model (catalog items save themselves). */
-export async function attachMatched(ctx: EditorContext, target: "catalog" | "services", file: File, itemId: string, model: ProfileModel, choice?: number): Promise<ProfileModel> {
+export async function attachMatched(ctx: EditorContext, target: "catalog" | "services", file: File, itemId: string, model: ProfileModel, choice?: number, replace = false): Promise<ProfileModel> {
   if (target === "catalog") {
     const asset = await uploadSlotPhoto(ctx.businessId, ctx.pageId, file, "catalog");
     // the owner's own add: an item with a photo takes it as a more photo; a full item's last more photo is replaced; a flavour the owner confirmed gets the photo too
-    await attachToCatalog(ctx, [{ productId: itemId, assetId: asset.id, ...(choice !== undefined ? { choice } : {}) }], true);
+    // (over the flavour's own photo only when the owner chose it, `replace`)
+    await attachToCatalog(ctx, [{ productId: itemId, assetId: asset.id, ...(choice !== undefined ? { choice } : {}), ...(replace ? { replace } : {}) }], true);
     return model;
   }
   const asset = await uploadSlotPhoto(ctx.businessId, ctx.pageId, file, "service");
@@ -151,10 +152,10 @@ export async function placeMatched(ctx: EditorContext, target: "catalog" | "serv
   return { placed: count("placed"), unusable: count("unusable"), failed: count("failed"), pending: outcomes.flatMap((outcome) => outcome.state === "pick" ? [{ file: outcome.file, candidates: outcome.candidates, ...(outcome.group ? { group: outcome.group } : {}), ...(outcome.extraFor ? { extraFor: outcome.extraFor } : {}) }] : []), outcomes, model: next };
 }
 
-/** Puts a placed photo on one flavour of its item too (the owner's Confirm in the flavour card); a flavour that already has a photo keeps it. */
-export async function tagFlavour(ctx: EditorContext, productId: string, choice: number, assetId: string): Promise<void> {
+/** Puts a placed photo on one flavour of its item too (the owner's Confirm in the flavour card); a flavour that already has a photo keeps it unless the owner chose this one (`replace`). */
+export async function tagFlavour(ctx: EditorContext, productId: string, choice: number, assetId: string, replace = false): Promise<void> {
   const catalog = await loadCatalog(ctx);
-  await saveCatalog(ctx, catalog, { categories: catalog.categories, products: catalog.products.map((product) => product.id === productId ? withChoicePhoto(product, choice, assetId) : product) });
+  await saveCatalog(ctx, catalog, { categories: catalog.categories, products: catalog.products.map((product) => product.id === productId ? withChoicePhoto(product, choice, assetId, replace) : product) });
 }
 
 /** Moves a placed photo to another item ("change"): the new item takes the photo, the old one is left without it. A photo the new item already had is replaced. */
@@ -174,6 +175,11 @@ function choicesOf(match: { itemId?: string | undefined; candidates: PendingPhot
   const own = match.itemId && !match.candidates.some((candidate) => candidate.id === match.itemId) && titles?.has(match.itemId) ? [{ id: match.itemId, title: titles.get(match.itemId)! }] : [];
   // the owner's own language only (browser check 2026-12-21: the Worker's titles read "كابتشينو / Cappuccino" on the English screen)
   return [...own, ...match.candidates].map((candidate) => titles?.get(candidate.id) ? { id: candidate.id, title: titles.get(candidate.id)! } : candidate).sort((a, b) => Number(b.id === match.itemId) - Number(a.id === match.itemId));
+}
+
+/** Always 3 items to tap (owner decision 2026-12-21): the photo's own candidates first, then the row's other items in menu order. */
+export function threeOf(candidates: readonly Candidate[], rowItems: readonly Candidate[]): Candidate[] {
+  return candidates.length >= 3 ? [...candidates] : [...candidates, ...rowItems.filter((entry) => !candidates.some((known) => known.id === entry.id))].slice(0, 3);
 }
 
 /** The suggestions under the dish group each points into, in the order the groups first appear (a suggestion without a group is listed under ""). */
