@@ -358,8 +358,9 @@ test.describe("customer view (repo page)", () => {
         const content = page.locator(".cf-content");
         const stamp = page.locator(".cf-paper .cf-stamp-row");
         await expect(stamp).toHaveText(language === "ar" ? "قيد الانتظار" : "Pending");
-        // the film (printer, paper, stamp) is over: the finished receipt keeps no layer of it
-        await expect(page.locator(".cf-overlay .cf-air, .cf-overlay .cf-case")).toHaveCount(0);
+        // the film (printer, paper, stamp) is over: the finished receipt keeps no layer of it. The printer's layers are there
+        // from the first moment of the film, so this cannot pass before it has played
+        await expect(page.locator(".cf-overlay :is(.cf-shell, .cf-gap, .cf-face, .cf-deck, .cf-air)")).toHaveCount(0);
 
         const layout = await content.evaluate((body) => {
           const actions = document.querySelector(".cf-actions")!.getBoundingClientRect();
