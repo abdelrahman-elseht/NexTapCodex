@@ -18,7 +18,10 @@
    code refuse it at the waiter's scan. After 10 minutes, or when the server keeps the order, the card says it is too late
    to cancel here and offers Remove from my screen (a second tap), which only drops the card from this phone and sends
    nothing (owner, Dec 13). An unconfirmed order leaves this phone after 1 hour. Buttons are NexTap's own (.so-*,
-   site.css). Exposes window.SiteSentOrder (load hook). */
+   site.css). Exposes window.SiteSentOrder (load hook).
+   Tidier card (owner, Dec 22: too crowded, buttons too large): the state on top with the time and a round Check beside it, each item with
+   the photo the page already has, three of them and the rest one tap away when there are five or more, one main button with the round
+   WhatsApp and call beside it, and Cancel as a quiet line. Nothing it could do before is gone. */
 (() => {
   const data = globalThis.__nextapSiteData;
   const slug = data?.publicPageSlug;
@@ -29,8 +32,8 @@
   // An order not confirmed in an hour leaves this phone (owner, Dec 13); the server keeps its own record.
   const MIN = 6e4, LATE = 5 * MIN, DROP = 10 * MIN, KEEP = 36e5;
   const w = ar
-    ? { title: 'طلبك', sent: t => `أُرسل الساعة ${t}`, wait: 'تم الإرسال، في انتظار تأكيد المطعم', late: 'لم يتم التأكيد بعد. يمكنك مراسلة المطعم أو الاتصال به.', ok: 'تم تأكيد طلبك', check: 'تحقق من الحالة', code: 'كود الطلب', call: 'اتصل بالمطعم', wa: 'واتساب', ask: (t, x) => `مرحبًا، أرسلت هذا الطلب الساعة ${t} ولم يتم تأكيده بعد:\n${x}`, drop: 'إلغاء الطلب', dropSure: 'اضغط مرة أخرى للإلغاء', dropped: 'تم إلغاء الطلب', dropFail: 'لم يُلغَ. حاول مرة أخرى.', noDrop: 'لا يمكن الإلغاء الآن. من فضلك اسأل النادل.', tooLate: 'فات وقت الإلغاء من هنا. من فضلك اسأل النادل.', hide: 'إزالة من شاشتي', hideSure: 'اضغط مرة أخرى للإزالة. الطلب لن يُلغى.', ignored: 'لم يقبل المطعم الطلب. لو هذا خطأ، اتصل بالمطعم أو راسله.' }
-    : { title: 'Your order', sent: t => `Sent at ${t}`, wait: 'Sent, waiting for the restaurant to confirm', late: 'Not confirmed yet. You can message or call the restaurant.', ok: 'Your order is confirmed', check: 'Check status', code: 'Order code', call: 'Call the restaurant', wa: 'WhatsApp', ask: (t, x) => `Hi, I sent this order at ${t} and it is not confirmed yet:\n${x}`, drop: 'Cancel order', dropSure: 'Tap again to cancel', dropped: 'Order cancelled', dropFail: 'Not cancelled. Try again.', noDrop: "Can't cancel now. Please ask a waiter.", tooLate: 'Too late to cancel here. Please ask a waiter.', hide: 'Remove from my screen', hideSure: 'Tap again to remove. The order is not cancelled.', ignored: 'Not accepted by the restaurant. If this is a mistake, call or message them.' };
+    ? { table: 'طاولة', title: 'طلبك', more: n => `و${n > 10 ? `${n} صنفًا آخر` : n === 2 ? 'صنفان آخران' : `${n} أصناف أخرى`}`, less: 'عرض أقل', sent: t => `أُرسل الساعة ${t}`, wait: 'في انتظار تأكيد المطعم', late: 'لم يتم التأكيد بعد. يمكنك مراسلة المطعم أو الاتصال به.', ok: 'تم تأكيد طلبك', check: 'تحقق من الحالة', code: 'كود الطلب', call: 'اتصل بالمطعم', wa: 'واتساب', ask: (t, x) => `مرحبًا، أرسلت هذا الطلب الساعة ${t} ولم يتم تأكيده بعد:\n${x}`, drop: 'إلغاء الطلب', dropSure: 'اضغط مرة أخرى للإلغاء', dropped: 'تم إلغاء الطلب', dropFail: 'لم يُلغَ. حاول مرة أخرى.', noDrop: 'لا يمكن الإلغاء الآن. من فضلك اسأل النادل.', tooLate: 'فات وقت الإلغاء من هنا. من فضلك اسأل النادل.', hide: 'إزالة من شاشتي', hideSure: 'اضغط مرة أخرى للإزالة. الطلب لن يُلغى.', ignored: 'لم يقبل المطعم الطلب. لو هذا خطأ، اتصل بالمطعم أو راسله.' }
+    : { table: 'Table', title: 'Your order', more: n => `${n} more items`, less: 'Show less', sent: t => `Sent at ${t}`, wait: 'Waiting for the restaurant to confirm', late: 'Not confirmed yet. You can message or call the restaurant.', ok: 'Your order is confirmed', check: 'Check status', code: 'Order code', call: 'Call the restaurant', wa: 'WhatsApp', ask: (t, x) => `Hi, I sent this order at ${t} and it is not confirmed yet:\n${x}`, drop: 'Cancel order', dropSure: 'Tap again to cancel', dropped: 'Order cancelled', dropFail: 'Not cancelled. Try again.', noDrop: "Can't cancel now. Please ask a waiter.", tooLate: 'Too late to cancel here. Please ask a waiter.', hide: 'Remove from my screen', hideSure: 'Tap again to remove. The order is not cancelled.', ignored: 'Not accepted by the restaurant. If this is a mistake, call or message them.' };
   // every order kept, oldest first; an older page kept one order as a single object. Orders past 1 hour drop off.
   const list = () => { try { return [].concat(JSON.parse(localStorage.getItem(key) || '[]')).filter(o => usable(o, Date.now())); } catch { return []; } };
   const save = orders => { try { orders.length ? localStorage.setItem(key, JSON.stringify(orders)) : localStorage.removeItem(key); } catch { /* storage is optional */ } };
@@ -43,18 +46,30 @@
   const codeOf = o => ({ ...o.body, idempotencyKey: o.id, at: o.at });   // at: when it was sent, for the waiter page's offer times
   const dineIn = o => !o.body.mode || o.body.mode === 'dine_in';
 
+  const dress = () => { if (document.getElementById('so-look')) return; document.body.append(Object.assign(document.createElement('style'), { id: 'so-look', textContent: LOOK })); };
+  const LOOK = `.so-card{gap:var(--space-3)}.so-top{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);margin-bottom:calc(-1*var(--space-1))}.so-card .cart-card-title{font:600 var(--fs-title)/1.3 Poppins,Tajawal,sans-serif}
+.so-check{flex:none;width:44px;height:44px;margin:-6px;margin-inline-start:0;border:0;border-radius:var(--radius-pill);background:none;color:var(--primary);display:grid;place-items:center;cursor:pointer}
+.so-state{display:flex;align-items:center;gap:var(--space-2);font:600 var(--fs-body)/1.4 'Open Sans',Tajawal,sans-serif;color:var(--primary)}.so-state.is-wait::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.so-items{list-style:none;margin:0;padding:var(--space-3) 0 0;border-top:1px solid var(--secondary);display:grid;gap:var(--space-2)}.so-items li{display:flex;align-items:center;gap:var(--space-3)}
+.so-photo{flex:none;width:44px;height:44px;border-radius:var(--radius-inner);overflow:hidden;background:var(--secondary)}.so-photo img{display:block;width:100%;height:100%;object-fit:cover}
+.so-name{flex:1;min-width:0;font:400 var(--fs-body)/1.35 'Open Sans',Tajawal,sans-serif;color:var(--black);overflow-wrap:anywhere}.so-name small{display:block;font-size:var(--fs-small);color:var(--small-txt)}.so-items b{flex:none;min-width:24px;text-align:end;font:600 var(--fs-body)/1 Poppins,sans-serif;color:var(--primary)}
+.so-more,.so-quiet{border:0;background:none;color:var(--primary);font:600 var(--fs-body)/1.3 'Open Sans',Tajawal,sans-serif;cursor:pointer}.so-more{display:flex;align-items:center;gap:var(--space-3);min-height:44px;margin-top:calc(-1*var(--space-1));padding:0;text-align:start;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--accent)}
+.so-pile{display:flex}.so-pile .so-photo{width:34px;height:34px;box-shadow:0 0 0 2px var(--white)}.so-pile .so-photo+.so-photo{margin-inline-start:-16px}
+.so-row.so-actions{display:flex;margin-top:0}.so-row>:first-child{flex:1}.so-row .so-btn{height:44px}.so-row .so-round{flex:none;width:44px}
+.so-quiet{min-height:44px;margin:calc(-1*var(--space-2)) 0;font-weight:400}.so-quiet.is-sure{font-weight:600;text-decoration:underline;text-underline-offset:4px}
+.or-tip.cart-card{flex-direction:row;align-items:center;gap:var(--space-3);padding:10px var(--space-4);background:none;box-shadow:inset 0 0 0 1px var(--white)}.or-tip .pay-note{flex:1}.or-tip .so-btn{flex:none;height:40px;font-size:var(--fs-small);background:none;color:var(--primary);box-shadow:inset 0 0 0 1.5px var(--primary)}`;
   // one card per kept order, each with its own checks
   let cards = [];
   const card = (id, at) => {
     const c = { id, at, last: 0 }, host = document.createElement('section');
     // stuck: the server said it keeps this order, so only Remove from my screen is left
-    let timer = 0, busy = false, armed = '', done = false, stuck = false;
+    let timer = 0, busy = false, armed = '', done = false, stuck = false, was = '', all = false;
     const order = () => list().find(o => o.id === c.id);
     const post = (path, body) => fetch(`/api/pager/${encodeURIComponent(slug)}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const paint = (state, note = '') => {
       const o = order();
       if (!o) return;
-      const time = new Date(o.at).toLocaleTimeString(ar ? 'ar-EG' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
+      const time = new Date(o.at).toLocaleTimeString(ar ? 'ar-EG-u-nu-latn' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
       // ignored: staff did not accept it, so only the restaurant's WhatsApp and call are left
       const ignored = state === 'ignored';
       const late = state !== 'ok' && Date.now() - o.at >= LATE;
@@ -64,18 +79,20 @@
       // call button (owner, Dec 13: on every order card, not only late ones)
       const lines = o.body.items.map(i => `${i.quantity} × ${i.name}${i.options?.length ? ` (${i.options.join(', ')})` : ''}`);
       const wa = /^https:\/\/(?:wa\.me|api\.whatsapp\.com)\//.test(data.settings?.whatsapp || '') && (globalThis.profileCartRouting?.whatsappHandoffUrl(data.settings.whatsapp, w.ask(time, `${o.body.tableNumber ? `#${o.body.tableNumber}\n` : ''}${lines.join('\n')}`)) ?? data.settings.whatsapp);
-      const items = lines.map(l => `<p class="pay-note">${esc(l)}</p>`).join('');
-      host.innerHTML = `<p class="cart-card-title">${esc(w.title)}${o.body.tableNumber ? ` · ${esc(o.body.tableNumber)}` : ''}</p>
-        <p class="pay-note">${esc(w.sent(time))}</p>${items}
-        <p class="cart-status" role="status">${esc(state === 'ok' ? w.ok : ignored ? w.ignored : note || (late ? w.late : w.wait))}</p>
-        ${state === 'ok' ? '' : `${canDrop || ignored ? '' : `<p class="pay-note">${esc(stuck ? w.noDrop : w.tooLate)}</p>`}<div class="so-actions">
-          ${dineIn(o) && !ignored ? `<button class="so-btn" type="button" data-sent="code"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M3 3h8v8H3zm2 2v4h4V5zm8-2h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zm8-2h3v3h-3zm5 0h3v3h-3zm-5 5h3v3h-3zm5 0h3v3h-3z"/></svg><span>${esc(w.code)}</span></button>` : ''}
-          ${ignored ? '' : `<button class="so-btn so-alt" type="button" data-sent="check">${esc(w.check)}</button>`}
-          ${wa ? `<div class="so-reach"><a class="so-btn so-alt" href="${esc(wa)}" target="_blank" rel="noopener"><svg width="20" height="20" aria-hidden="true"><use href="#site-icon-whatsapp"/></svg><span>${esc(w.wa)}</span></a>${tel ? `<a class="so-btn so-alt so-round" href="${esc(tel)}" aria-label="${esc(w.call)}"><svg width="20" height="20" aria-hidden="true"><use href="#site-icon-call"/></svg></a>` : ''}</div>`
-            : tel ? `<a class="so-btn so-alt so-wide" href="${esc(tel)}">${esc(w.call)}</a>` : ''}
-          ${ignored ? '' : canDrop ? `<button class="so-btn so-alt so-drop" type="button" data-sent="drop">${esc(armed === 'drop' ? w.dropSure : w.drop)}</button>`
-            : `<button class="so-btn so-alt so-drop" type="button" data-sent="hide">${esc(armed === 'hide' ? w.hideSure : w.hide)}</button>`}
-        </div>`}`;
+      // five or more: three, and the others one tap away
+      const rows = o.body.items, few = rows.length < 5 || all, code = dineIn(o) && !ignored;
+      const photo = i => { const a = data.catalog?.products?.find(p => p.id === i.id)?.imageAssetId; return `<span class="so-photo">${a ? `<img src="${esc(data.media?.[a] ?? `/media/${encodeURIComponent(a)}.avif`)}" alt="" decoding="async">` : ''}</span>`; };
+      const icon = (name, words) => `<svg width="20" height="20" aria-hidden="true"><use href="#site-icon-${esc(name)}"/></svg>${words ? `<span>${esc(words)}</span>` : ''}`;
+      const reach = (href, name, words, wide, blank) => `<a class="so-btn${wide ? '' : ' so-alt so-round'}" href="${esc(href)}"${blank ? ' target="_blank" rel="noopener"' : ''}${wide ? '' : ` aria-label="${esc(words)}"`}>${icon(name, wide && words)}</a>`;
+      const html = `<div class="so-top"><div><p class="cart-card-title">${esc(w.title)}${o.body.tableNumber ? ` · ${esc(w.table)} ${esc(o.body.tableNumber)}` : ''}</p>
+          <p class="pay-note">${esc(w.sent(time))}</p></div>${state === 'ok' || ignored ? '' : `<button class="so-check" type="button" data-sent="check" aria-label="${esc(w.check)}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9m0-5v5h-5"/></svg></button>`}</div>
+        <p class="cart-status so-state${state === 'wait' && !note && !late ? ' is-wait' : ''}" role="status">${esc(state === 'ok' ? w.ok : ignored ? w.ignored : note || (late ? w.late : w.wait))}</p>
+        <ul class="so-items">${(few ? rows : rows.slice(0, 3)).map(i => `<li>${photo(i)}<span class="so-name">${esc(i.name)}${i.options?.length ? `<small>${esc(i.options.join(ar ? '، ' : ', '))}</small>` : ''}</span><b dir="ltr">${esc(i.quantity)}×</b></li>`).join('')}</ul>
+        ${rows.length < 5 ? '' : `<button class="so-more text-link" type="button" data-sent="more" aria-expanded="${esc(all)}">${all ? '' : `<span class="so-pile">${rows.slice(3, 6).map(photo).join('')}</span>`}<span>${esc(all ? w.less : w.more(rows.length - 3))}</span></button>`}
+        ${state === 'ok' ? '' : `${canDrop || ignored ? '' : `<p class="pay-note">${esc(stuck ? w.noDrop : w.tooLate)}</p>`}<div class="so-actions so-row">
+          ${code ? `<button class="so-btn" type="button" data-sent="code"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M3 3h8v8H3zm2 2v4h4V5zm8-2h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zm8-2h3v3h-3zm5 0h3v3h-3zm-5 5h3v3h-3zm5 0h3v3h-3z"/></svg><span>${esc(w.code)}</span></button>` : ''}${wa ? reach(wa, 'whatsapp', w.wa, !code, 1) : ''}${tel ? reach(tel, 'call', w.call, !code && !wa) : ''}
+        </div>${ignored ? '' : `<button class="so-quiet text-link${armed ? ' is-sure' : ''}" type="button" data-sent="${canDrop ? 'drop' : 'hide'}">${esc(canDrop ? armed === 'drop' ? w.dropSure : w.drop : armed === 'hide' ? w.hideSure : w.hide)}</button>`}`}`;
+      if (html !== was) { const focus = host.contains(document.activeElement) && document.activeElement.dataset.sent; host.innerHTML = was = html; if (focus) host.querySelector(`[data-sent="${focus}"]`)?.focus({ preventScroll: true }); }   // unchanged: no photo is drawn again
       // the order code is drawn ahead (in idle time, group-cart.js), so its first opening only plays the animation
       // (only through a page that knows 'ready': an older one would open the window, owner Dec 13)
       if (state !== 'ok' && !ignored && dineIn(o) && window.SiteWaiterCode?.ahead) window.SiteWaiterCode(codeOf(o), 'ready');
@@ -85,7 +102,7 @@
     const close = () => { forget(); clearTimeout(timer); host.remove(); cards = cards.filter(x => x !== c); };
     const answer = (status, reply) => {
       if (status === 404 || window.SiteOrderReady?.take(order(), reply)) return close();
-      if (reply.state === 'cancelled') { done = true; forget(); clearTimeout(timer); host.querySelector('.so-actions')?.remove(); host.querySelector('.cart-status').textContent = w.dropped; setTimeout(close, 3000); return; }
+      if (reply.state === 'cancelled') { done = true; forget(); clearTimeout(timer); host.querySelectorAll('.so-actions,.so-quiet,.so-check').forEach(e => e.remove()); host.querySelector('.cart-status').textContent = w.dropped; setTimeout(close, 3000); return; }
       // confirmed, with the stamp still being written: ask once more in a moment for the count
       if (reply.soon) { paint('ok'); return setTimeout(c.check, 4e3); }
       if (reply.card) window.SiteStamps?.(reply, c.at);
@@ -116,10 +133,12 @@
       post('/cancel', { orderId: c.id }).then(r => r.json().catch(() => ({})).then(reply => (reply.state === 'waiting' ? (stuck = true, armed = '', paint('wait')) : reply.state ? answer(r.status, reply) : r.status === 404 ? close() : paint('wait', w.dropFail))), () => paint('wait', w.dropFail))
         .finally(() => { busy = false; schedule(); });
     };
-    host.className = 'cart-card';
+    host.className = 'cart-card so-card';
+    dress();
     host.addEventListener('click', e => {
       const action = e.target.closest('[data-sent]')?.dataset.sent;
       if (action === 'check') c.check();
+      if (action === 'more') { const go = window.SiteSections?.(); all = !all; paint('wait'); go?.(); }
       // Cancel and Remove need a second tap, so a stray touch never cancels or hides an order. Remove only drops this
       // phone's card: nothing is sent, and the order still stands with the restaurant
       if (action === 'drop' || action === 'hide') { if (armed === action) { armed = ''; action === 'drop' ? drop() : close(); } else { armed = action; paint('wait'); } }

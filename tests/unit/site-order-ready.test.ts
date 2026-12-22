@@ -18,14 +18,16 @@ class Host {
   get isConnected(): boolean { return this.name === "body" || this.name === "cart" || Boolean(this.parentNode?.isConnected); }
   addEventListener(type: string, handler: Handler) { (this.handlers[type] ??= []).push(handler); }
   querySelector(selector: string) { return selector === ".cart-status" ? this.status : null; }
+  querySelectorAll() { return []; }
+  contains() { return false; }
   append(child: Host) { child.remove(); child.parentNode = this; this.children.push(child); }
   before(child: Host) { this.parentNode!.append(child); }
   remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter((one) => one !== this); this.parentNode = null; }
-  click(attribute: string) { for (const handler of this.handlers.click ?? []) handler({ target: { closest: (selector: string) => selector.includes(attribute) ? { dataset: {} } : null } }); }
+  click(attribute: string, got = "1") { const dataset = attribute === "data-got" ? { got } : {}; for (const handler of this.handlers.click ?? []) handler({ target: { dataset, closest: (selector: string) => selector.includes(attribute) ? { dataset } : null } }); }
 }
 
 /** `answer` is the server's order at a moment (ms since the start); `socket` false: no live connection can be had. */
-function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?: unknown; sent?: unknown; iphone?: boolean; push?: boolean; permission?: string; without?: boolean; stamps?: boolean } = {}) {
+function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?: unknown; sent?: unknown; iphone?: boolean; push?: boolean; permission?: string; without?: boolean; stamps?: boolean; pager?: boolean; live?: boolean } = {}) {
   let now = START, seq = 0;
   const timers = new Map<number, { at: number; every: number; fn: () => void }>();
   const store = new Map<string, string>();
@@ -89,7 +91,10 @@ function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?
     Object.assign((context as { __nextapSiteData: object }).__nextapSiteData, { loyalty: true });
     runInContext(files.stamps, context);
   }
-  if (!options.without) runInContext(files.ready, context);
+  // pager-show.js as order-ready.js sees it: told of each card, and playing its own tune
+  const shown: unknown[] = [];
+  if (options.pager) Object.assign(context, { SitePagerShow: (...args: unknown[]) => { shown.push(args); return !args.length; } });
+  if (!options.without) runInContext(options.live === false ? files.ready.replace("const LIVE = true;", "const LIVE = false;") : files.ready, context);
   runInContext(files.sent, context);
   (context as unknown as { SiteSentOrder: () => void }).SiteSentOrder();
   const settle = async () => { for (let i = 0; i < 12; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
@@ -113,7 +118,7 @@ function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?
   const show = async (visible: boolean) => { documentStub.visibilityState = visible ? "visible" : "hidden"; for (const handler of listeners.visibilitychange ?? []) handler({}); await settle(); };
   const texts = () => [...cart.children, ...body.children, ...(dialog?.children ?? [])].map((host) => host.innerHTML).filter(Boolean);
   const card = (text: string) => [...cart.children, ...body.children, ...(dialog?.children ?? [])].find((host) => host.innerHTML.includes(text));
-  return { pass, show, texts, card, seen, store, body, title: () => documentStub.title, checks: () => seen.posts.filter((path) => path === "status").length,
+  return { pass, show, texts, card, seen, store, body, shown, title: () => documentStub.title, checks: () => seen.posts.filter((path) => path === "status").length,
     /** The network drops the connection without a word. */ drop: () => { for (const socket of sockets) socket.dead = true; },
     /** No network at all, then back. */ offline: () => { options.socket = false; for (const socket of sockets) socket.close(); },
     online: async () => { options.socket = true; for (const handler of listeners.online ?? []) handler({}); await pass(200); },
@@ -131,7 +136,7 @@ describe("the guest's page from the confirm to ready", () => {
     const p = phone(usual);
     await p.tap();
     await p.pass(90_000);
-    expect(p.texts().join()).toContain("Sent, waiting");
+    expect(p.texts().join()).toContain("Waiting for the restaurant to confirm");
     await p.tell();
     expect(p.card("Confirmed, being prepared")!.innerHTML).toContain("Ready in about 15 min");
     expect(p.store.get(SENT)).toBeUndefined();
@@ -140,12 +145,17 @@ describe("the guest's page from the confirm to ready", () => {
     await p.tell();
     const ready = p.card("Your order is ready")!;
     // over the page, wherever the guest is
-    expect([ready.parentNode, ready.className]).toEqual([p.body, "cart-card or-top or-ready"]);
+    expect([ready.parentNode, ready.className]).toEqual([p.body, "cart-card or-top"]);
     expect(p.title()).toContain("Your order is ready");
     await p.pass(21_000);
     expect(Math.round(p.seen.tunes)).toBe(6);
     expect(p.seen.vibrations).toBe(6);
     ready.click("data-got");
+    // five seconds to take it back, and then the order is over
+    await p.pass(4900);
+    expect(ready.innerHTML).toContain("Enjoy!");
+    expect(ready.innerHTML).toContain("Undo");
+    expect(p.title()).toBe("Cafe");
     await p.pass(5 * MIN);
     expect(Math.round(p.seen.tunes)).toBe(6);
     expect(p.texts()).toEqual([]);
@@ -154,6 +164,44 @@ describe("the guest's page from the confirm to ready", () => {
     // the tap told nobody
     expect(p.seen.posts).toEqual([]);
     expect(p.seen.pings).toBeLessThanOrEqual(13);
+  });
+
+  it("keeps the switch for the live connection: off, the checks alone carry the order to ready", async () => {
+    expect(files.ready).toContain("const LIVE = true;");
+    const p = phone(usual, { live: false });
+    await p.pass(2 * MIN + 2000);
+    expect(p.card("Confirmed, being prepared")).toBeTruthy();
+    await p.pass(14.5 * MIN);
+    expect(p.card("Your order is ready")).toBeTruthy();
+    expect([p.seen.opens, p.checks() > 0]).toEqual([0, true]);
+  });
+
+  it("has I got it from the start, and an order taken before Ready does not ring unless it is taken back first", async () => {
+    for (const undo of [false, true]) {
+      const p = phone(usual);
+      await p.tap();
+      await p.pass(90_000); await p.tell();
+      const card = p.card("Confirmed, being prepared")!;
+      expect(card.innerHTML).toContain('data-got="1">I got it<');
+      await p.pass(MIN);
+      card.click("data-got");
+      expect(card.innerHTML).toContain('data-got="0">Undo<');
+      await p.pass(4000);
+      if (undo) card.click("data-got", "0");
+      await p.pass(13.5 * MIN); await p.tell();
+      expect([Boolean(p.card("Your order is ready")), p.seen.tunes > 0, p.store.has(MADE)], String(undo)).toEqual([undo, undo, undo]);
+      // only Undo asks the server, once: it says where the order stands now
+      expect([p.seen.posts, p.seen.opens]).toEqual([undo ? ["status"] : [], 1]);
+    }
+  });
+
+  it("leaves a ready order in its place on the cart page when the pager is there to show it", async () => {
+    const p = phone(usual, { pager: true });
+    await p.pass(90_000); await p.tell(); await p.pass(14.5 * MIN); await p.tell();
+    const ready = p.card("Your order is ready")!;
+    expect([ready.parentNode === p.body, ready.className]).toEqual([false, "cart-card"]);
+    // the pager plays the café's own tune: the plain one is silent
+    expect([p.shown.length > 0, p.seen.tunes]).toEqual([true, 0]);
   });
 
   it("stops by itself after two minutes, rings again when the guest comes back, and leaves twenty minutes after ready", async () => {
@@ -241,7 +289,7 @@ describe("the guest's page from the confirm to ready", () => {
     const p = phone((at) => at < 90_000 ? { state: "waiting" } : { state: "confirmed", made: at - 90_000 }, { socket: false });
     await p.pass(119 * MIN);
     expect(p.checks()).toBeLessThanOrEqual(52);
-    // with no countdown, I got it shows after ten minutes
+    // I got it is still there for staff who never tap Ready
     expect(p.card("Confirmed, being prepared")!.innerHTML).toContain("I got it");
     await p.pass(4 * MIN);
     expect(p.texts()).toEqual([]);

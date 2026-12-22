@@ -18,6 +18,12 @@ export const HELPER_OUTPUT = new Set([
   "button(o.code, ' data-cf-code')", "button(o.wa ? o.cancel : o.done)",
   // receipt.js: bill() is the paper itself and escapes every value it is given in its own template
   "bill(o)",
+  // order-ready.js: got() escapes its number and its words
+  "got(0, W.undo)", "got(1, o.off ? W.ok : W.got, bright)",
+  // sent-order.js: photo(), icon() and reach() escape the address, the icon's name and the words in their own templates, and the
+  // photo's fallback address is built from an encoded id and escaped whole
+  "photo(i)", "rows.slice(3, 6).map(photo).join('')", "icon(name, wide && words)", "encodeURIComponent(a)",
+  "reach(wa, 'whatsapp', w.wa, !code, 1)", "reach(tel, 'call', w.call, !code && !wa)",
 ]);
 
 export const STATIC_VALUES = new Set([
@@ -25,6 +31,8 @@ export const STATIC_VALUES = new Set([
   "rows.tax.percent", "orderNo", "(option.priceMinorDelta / 100).toFixed(2)",
   // field names and icon names passed as literals by cart.js field(key, icon)
   "icon", "key",
+  // sent-order.js reach(): a fixed attribute pair
+  "' target=\"_blank\" rel=\"noopener\"'",
   // receipt.js: drawings written in the file, and the attribute the slip's own code gives its button()
   "LETTER", "TEETH", "more",
 ]);
