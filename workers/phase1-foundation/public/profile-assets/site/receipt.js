@@ -11,7 +11,7 @@
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   const CSS = `
-.cf-overlay{--night:color-mix(in srgb,var(--primary) 38%,#000);--foil:color-mix(in srgb,color-mix(in srgb,var(--accent) 75%,#ffd678) 55%,#fff);--paper:#faf6ec;--line:color-mix(in srgb,var(--primary) 24%,transparent);position:absolute;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;padding:var(--space-3) 0;box-sizing:border-box;overflow:hidden auto;overscroll-behavior:contain;outline:0;color:var(--white);background:radial-gradient(80% 50% at 50% 40%,color-mix(in srgb,var(--primary) 88%,#fff),var(--primary) 45%,var(--night)) var(--night)}
+.cf-overlay,.cf-overlay-off{--night:color-mix(in srgb,var(--primary) 38%,#000);--foil:color-mix(in srgb,color-mix(in srgb,var(--accent) 75%,#ffd678) 55%,#fff);--paper:#faf6ec;--line:color-mix(in srgb,var(--primary) 24%,transparent);position:absolute;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;padding:var(--space-3) 0;box-sizing:border-box;overflow:hidden auto;overscroll-behavior:contain;outline:0;color:var(--white);background:radial-gradient(80% 50% at 50% 40%,color-mix(in srgb,var(--primary) 88%,#fff),var(--primary) 45%,var(--night)) var(--night)}
 :where(.cf-overlay) :is(p,dl,dd){margin:0}
 .cf-banner{margin:auto 0 0;max-width:342px;font:600 15px/1.35 Poppins,sans-serif;color:var(--foil);text-align:center;text-wrap:balance}
 .cf-count{display:inline-block;min-width:1em;font-size:22px;line-height:1;color:var(--white);vertical-align:-2px}
@@ -98,15 +98,18 @@
     for (let i = 0; i < 22; i++) {
       const big = i < 6 ? 1 : 0.4, cx = rnd() * W, cy = rnd() * H, a = rnd() * PI, nx = sin(a), ny = cos(a), len = 95 * big * (0.6 + rnd()), wide = 26 * big * (0.5 + rnd()), bend = (rnd() - 0.5) * 0.003;
       const deep = (3.6 + 3.6 * rnd()) * (0.5 + big / 2) * (rnd() < 0.5 ? -1 : 1);
-      for (let y = 0; y < H; y++) {
-        for (let x = 0; x < W; x++) {
+      // one row of it, only as far as it reaches
+      const row = y => {
+        const v = y - cy, p = cx + v * nx / ny, q = len / abs(ny), s = cx - v * ny / nx, t = (wide * 3 + abs(bend) * len * len) / abs(nx), end = min(W, p + q + 1, s + t + 1);
+        for (let x = max(0, p - q | 0, s - t | 0); x < end; x++) {
           const u = (x - cx) * ny - (y - cy) * nx;
           if (abs(u) > len) continue;
           const d = (x - cx) * nx + (y - cy) * ny + bend * u * u, m = abs(d);
           if (m < wide * 3) fold[y * W + x] += deep * (1 - (u / len) ** 2) * ((d > 0 ? 0.6 : -0.6) * exp(-m / wide) + (m < 3 ? exp(-1.4 * m * m) : 0));
         }
-        if (y % 40 === 39) yield;
-      }
+      };
+      for (let y = 0; y < H; y++) row(y);
+      yield;
     }
     const folds = yield* picture(W, H, (x, y, data, at) => { const v = fold[at / 4] + 1.6 * sin(x / 31 + y / 47) + 1.4 * sin(y / 38 - x / 60 + 2); if (v > 0) put(data, at, 255, 255, 255, min(200, v * 16)); else put(data, at, 52, 34, 22, min(38, -v * 3.6)); });
     const grain = yield* picture(128, 128, (x, y, data, at) => put(data, at, 70, 48, 28, 30 * rnd() ** 3));
@@ -130,7 +133,7 @@
   const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   /** Old ink: the café's own colour gone dull, thin enough that the print under it still reads. */
   const inkTone = (p, a) => p.map((v, i) => Math.round(v * 0.8 + a[i] * 0.2));
-  const paintInk = (el, state, word, host) => {
+  const paintInk = (el, state, word, host, gap = 20) => {   // gap: from the middle to the two rules (wider for the pager's minutes)
     const look = getComputedStyle(host), read = (name, or) => rgb((/^#[\da-f]{6}$/i.exec(look.getPropertyValue(name).trim()) || [or])[0]);
     const k = min(3, max(2, devicePixelRatio || 1)) / 1.34, x = el.getContext('2d');
     let seed = 9; const n = () => (seed = seed * 16807 % 2147483647) / 2147483647, dot = (at, y, r) => { x.beginPath(); x.arc(at, y, r, 0, 7); x.fill(); };
@@ -146,9 +149,9 @@
     ring(61, 3.4); x.setLineDash([]);
     // above and below the word: a thinner ring, a rule, and a star between two dots
     for (const turn of [0, PI]) {
-      x.save(); x.rotate(turn); ring(55.5, 1.2, PI * 1.13, PI * 1.87); x.beginPath(); x.moveTo(-48, -20); x.lineTo(48, -20); x.stroke();
-      for (const at of [-17, 17]) dot(at, -34, 1.6);
-      x.translate(0, -36); x.beginPath(); for (let i = 0; i < 10; i++) x.lineTo(sin(i * PI / 5) * (i % 2 ? 2.6 : 6.4), -cos(i * PI / 5) * (i % 2 ? 2.6 : 6.4)); x.fill(); x.restore();
+      x.save(); x.rotate(turn); ring(55.5, 1.2, PI * 1.13, PI * 1.87); x.beginPath(); x.moveTo(-48, -gap); x.lineTo(48, -gap); x.stroke();
+      for (const at of [-17, 17]) dot(at, -14 - gap, 1.6);
+      x.translate(0, -16 - gap); x.beginPath(); for (let i = 0; i < 10; i++) x.lineTo(sin(i * PI / 5) * (i % 2 ? 2.6 : 6.4), -cos(i * PI / 5) * (i % 2 ? 2.6 : 6.4)); x.fill(); x.restore();
     }
     // a pad gone half dry and years of use: worn patches made of many specks, nicks out of the rings, one side pressed less
     x.globalCompositeOperation = 'destination-out';
@@ -191,11 +194,12 @@
       put(data, at, (metal ? 232 : 150 * vein) * light + gloss, (metal ? 196 : 66 * vein) * light + gloss, (metal ? 120 : 38 * vein) * light + gloss, min(1, (1 - abs(u)) * r) * 255);
     });
     const S = 252, head = yield* picture(S, S, (i, j, data, at) => {
-      const x = i - S / 2 + 0.5, y = j - S / 2 + 0.5, r = sqrt(x * x + y * y), t = Math.atan2(y, x), k = r / (S / 2);
+      const x = i - S / 2 + 0.5, y = j - S / 2 + 0.5, r = sqrt(x * x + y * y), k = r / (S / 2), lit = v => (x * cos(v) + y * sin(v)) / r;
+      if (k >= 1) return;
       // turned on a lathe: light runs across it in two fans, over fine rings; a raised rim, a groove inside it, old marks here and there
-      const fan = abs(cos(t - 0.9)) ** 5 * 0.42 + abs(cos(t + 0.35)) ** 22 * 0.2, edge = cos(t + 2.3), old = 0.05 * sin(i / 17 + 2 * sin(j / 23)) * sin(j / 13 + 1);
+      const fan = abs(lit(0.9)) ** 5 * 0.42 + lit(-0.35) ** 22 * 0.2, edge = lit(-2.3), old = 0.05 * sin(i / 17 + 2 * sin(j / 23)) * sin(j / 13 + 1);
       const l = 0.62 + fan + old + 0.07 * (grain[r | 0] - 0.5) + (k > 0.95 ? 0.3 * edge : k > 0.89 ? 0.1 : k > 0.86 ? -0.36 * edge - 0.12 : k > 0.84 ? 0.24 * edge : 0) - 0.5 * exp(-(((k - 0.24) / 0.12) ** 2));
-      put(data, at, 222 * l + 14, 181 * l + 8, 104 * l, min(1, max(0, S / 2 - r)) * 255);
+      put(data, at, 222 * l + 14, 181 * l + 8, 104 * l, min(1, S / 2 - r) * 255);
     });
     // put together, looked at from 24 degrees off its axis: the head's edge, its top, the handle rising from the middle
     const c = document.createElement('canvas'), x = c.getContext('2d'), side = x.createLinearGradient(4, 0, 144, 0);
@@ -210,6 +214,7 @@
   const idle = self.requestIdleCallback ? f => requestIdleCallback(f) : f => setTimeout(f, 30);
   /** Starts on all of it, once. */
   const ahead = () => {
+    window.SitePaperSound?.();   // paper-sound.js: what is heard is worked out ahead too
     if (work) return;
     dress();
     work = (function* () { yield* paper(); yield* tool(); })();
@@ -223,12 +228,13 @@
     return { playing, play: (el, frames, duration, delay = 0, easing = 'linear', fill = 'both') => { const a = el.animate(frames, { duration: duration * PACE, delay: delay * PACE, easing, fill }); playing.push(a); return a; } };
   };
   const feed = (list, unit) => list.map(([offset, y]) => ({ offset, transform: `translateY(${y}${unit})`, easing: 'cubic-bezier(.4,0,.3,1)' }));
+  const PULLS = [[0, 1], [0.1, 0.87], [0.14, 0.87], [0.28, 0.66], [0.32, 0.66], [0.46, 0.43], [0.5, 0.43], [0.65, 0.2], [0.69, 0.2], [0.88, -0.012], [1, 0]];
   const print = (q, play) => {
     const from = PRINTED - 40, close = 'cubic-bezier(.45,0,.35,1)', shut = CLOSED - from;
     play(q('.cf-banner'), [{ opacity: 0 }, { opacity: 1 }], 340, 230);
     // line feeds: short pulls with a breath between them, the last one a little too far, then the cut. In the paper's own height and
     // a little more, so nothing is measured before the first picture is on the screen
-    play(q('.cf-paper'), feed([[0, 1], [0.1, 0.87], [0.14, 0.87], [0.28, 0.66], [0.32, 0.66], [0.46, 0.43], [0.5, 0.43], [0.65, 0.2], [0.69, 0.2], [0.88, -0.012], [1, 0]].map(([t, y]) => [t, (y * 103).toFixed(1)]), '%'), PRINTED - PRINT, PRINT);
+    play(q('.cf-paper'), feed(PULLS.map(([t, y]) => [t, (y * 103).toFixed(1)]), '%'), PRINTED - PRINT, PRINT);
     // up from below, then a hum while it prints
     for (const s of ['.cf-actions', '.cf-deck']) play(q(s), [{ transform: 'translateY(150px)', easing: 'cubic-bezier(.2,.9,.3,1)' }, { transform: 'none', offset: 0.2 }, ...Array.from({ length: 15 }, (_, i) => ({ transform: `translateY(${i % 2 ? 0 : 0.8}px)` })), { transform: 'none' }], from);
     // the body closes on one curve: back in, details off, hood and wall down onto the buttons' own shells, where the hood is exactly
@@ -262,6 +268,16 @@
     play(q('.cf-window'), [{ transform: 'none' }, { transform: 'translateY(4px) scale(.992)', offset: 0.25 }, { transform: 'translateY(-1px) scale(1)', offset: 0.65 }, { transform: 'none' }], 340, hit, 'ease-out');
   };
 
+  const rows = (list, name) => list.length ? `<dl class="${SiteEscape.html(name)}">${list.map(([k, v]) => `<div><dt>${SiteEscape.html(k)}</dt><dd dir="auto">${SiteEscape.html(v)}</dd></div>`).join('')}</dl>` : '';
+  /** The paper itself, for the receipt and for the order pager (pager-show.js), which puts its ring in the middle (o.middle) in place of the guest's details. */
+  const bill = (o, esc = SiteEscape.html) => `<article class="cf-paper"><div class="cf-content" tabindex="0"><canvas class="cf-grain"></canvas>
+<header class="cf-head">${o.logo ? `<img class="cf-logo" src="${esc(o.logo)}" alt="">` : `<span class="cf-logo" aria-hidden="true">${esc([...o.shop.trim()][0] || '')}</span>`}<div><p class="cf-merchant">${esc(o.shop)}</p><p class="cf-meta">${o.area ? `${esc(o.area)}<br>` : ''}${esc(o.when)}</p></div><div class="cf-where"><p class="cf-big">${esc(o.big)}</p><p class="cf-line">${esc(o.line)}</p></div></header>
+${o.middle || `<div class="cf-yours">${rows(o.guest, 'cf-guest')}${inkMark(o, o.state)}</div>`}
+${o.items.map(it => `<div class="cf-item"><span class="cf-qty">${it.qty}×</span><p class="cf-name">${esc(it.name)}</p><p class="cf-amt">${esc(it.amt)}</p>${it.sub ? `<p class="cf-sub">${esc(it.sub)}</p>` : ''}</div>`).join('')}
+${rows(o.sums, 'cf-sums')}
+${o.text ? `<p class="cf-steps"><b>${esc(o.title)}</b> <span class="cf-hint">${esc(o.text)}</span></p>` : ''}</div>
+<footer class="cf-foot"><canvas class="cf-grain"></canvas><p class="cf-total cf-sum"><span>${esc(o.totalLabel)}</span> <strong>${esc(o.total)}</strong></p>${o.onCode ? `<button class="nx-code" type="button" data-cf-code><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M3 3h8v8H3zm2 2v4h4V5zm8-2h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zm8-2h3v3h-3zm5 0h3v3h-3zm-5 5h3v3h-3zm5 0h3v3h-3z"/></svg><span>${esc(o.code)}</span></button>` : ''}</footer></article>`;
+
   /**
    * Opens a receipt in o.app and returns { host, set(state, note), skip(), close() }.
    * o: state ('sent' | 'notSent' | 'pending' | 'confirmed'), stamps (the word for each), label, shop, area, when, logo, big, line,
@@ -271,34 +287,31 @@
    * gone() (true: the pickup time has passed, nothing may be sent), leave() (Open was tapped), go() (the countdown is over).
    */
   window.SiteReceipt = Object.assign(o => {
-    const esc = SiteEscape.html, viaWA = !!o.wa, rows = (list, name) => list.length ? `<dl class="${esc(name)}">${list.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd dir="auto">${esc(v)}</dd></div>`).join('')}</dl>` : '';
+    const esc = SiteEscape.html, viaWA = !!o.wa;
     dress();
     const host = document.createElement('div'), q = s => host.querySelector(s), back = document.activeElement;
     const word = text => `<i class="cf-skin"></i><span class="cf-word">${esc(text)}</span>`;
     host.className = 'cf-overlay'; host.tabIndex = -1;
     for (const [k, v] of Object.entries({ role: 'dialog', 'aria-label': o.label })) host.setAttribute(k, v);
     host.innerHTML = `<p class="cf-banner" role="status" aria-live="polite">${viaWA ? `${esc(o.before)} <b class="cf-count" data-cf-count value="${esc(o.seconds)}">${esc(o.seconds)}</b> ${esc(o.after)}` : esc(o.note)}${o.aside ? ` <span class="cf-aside">${esc(o.aside)}</span>` : ''}</p>
-<div class="cf-window"><article class="cf-paper"><div class="cf-content" tabindex="0"><canvas class="cf-grain"></canvas>
-<header class="cf-head">${o.logo ? `<img class="cf-logo" src="${esc(o.logo)}" alt="">` : `<span class="cf-logo" aria-hidden="true">${esc([...o.shop.trim()][0] || '')}</span>`}<div><p class="cf-merchant">${esc(o.shop)}</p><p class="cf-meta">${o.area ? `${esc(o.area)}<br>` : ''}${esc(o.when)}</p></div><div class="cf-where"><p class="cf-big">${esc(o.big)}</p><p class="cf-line">${esc(o.line)}</p></div></header>
-<div class="cf-yours">${rows(o.guest, 'cf-guest')}${inkMark(o, o.state)}</div>
-${o.items.map(it => `<div class="cf-item"><span class="cf-qty">${it.qty}×</span><p class="cf-name">${esc(it.name)}</p><p class="cf-amt">${esc(it.amt)}</p>${it.sub ? `<p class="cf-sub">${esc(it.sub)}</p>` : ''}</div>`).join('')}
-${rows(o.sums, 'cf-sums')}
-${o.text ? `<p class="cf-steps"><b>${esc(o.title)}</b> <span class="cf-hint">${esc(o.text)}</span></p>` : ''}</div>
-<footer class="cf-foot"><canvas class="cf-grain"></canvas><p class="cf-total cf-sum"><span>${esc(o.totalLabel)}</span> <strong>${esc(o.total)}</strong></p>${o.onCode ? `<button class="nx-code" type="button" data-cf-code><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M3 3h8v8H3zm2 2v4h4V5zm8-2h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zm8-2h3v3h-3zm5 0h3v3h-3zm-5 5h3v3h-3zm5 0h3v3h-3z"/></svg><span>${esc(o.code)}</span></button>` : ''}</footer></article></div>
+<div class="cf-window">${bill(o)}</div>
 <div class="cf-dock"><div class="cf-actions">${viaWA ? `<button class="cf-ghost" type="button" data-cf-cancel>${word(o.cancel)}</button><a class="cf-done" href="${esc(o.wa)}" target="_blank" rel="noopener">${word(o.open)}</a>` : `<button class="cf-done" type="button">${word(o.done)}</button>`}</div></div>`;
     o.app.append(host);
 
-    let playing = [], landing = 0, start = 0, ticking = 0, next = 0, closed = false;
+    let playing = [], landing = 0, start = 0, ticking = 0, next = 0, rest = 0, leaving, hush, closed = false;
+    // how it goes when it is closed (receipt-away.js): the paper crumples and is thrown off the page. Without that file it is simply gone
+    const away = () => leaving ??= !calm.matches && window.SiteReceiptAway?.(host);
     const opened = performance.now(), now = () => (performance.now() - opened) / PACE;   // the film's own ms
     const landed = () => { landing && landing(); landing = 0; };
-    const over = () => { const list = playing; playing = []; clearTimeout(next); list.forEach(a => a.cancel()); host.querySelectorAll('.cf-shell,.cf-gap,.cf-face,.cf-deck,.cf-air').forEach(el => el.remove()); landed(); };   // the still keeps no spare layer
+    const over = () => { const list = playing; playing = []; clearTimeout(next); clearTimeout(rest); hush?.(); hush = null; list.forEach(a => a.cancel()); host.querySelectorAll('.cf-shell,.cf-gap,.cf-face,.cf-deck,.cf-air').forEach(el => el.remove()); landed(); if (!closed) rest = setTimeout(() => { try { if (!playing.length) (away() || 0).ready?.(); } catch { /* it closes without */ } }, 300); };   // the still keeps no spare layer
     const run = list => { playing = list; Promise.all(list.map(a => a.finished)).then(() => playing === list && over(), () => {}); };
     const stop = () => { clearTimeout(start); clearInterval(ticking); };
     const close = () => {
       if (closed) return;
       closed = true; stop(); over(); beside.disconnect(); document.removeEventListener('keydown', key);
-      host.querySelectorAll('canvas').forEach(c => { c.width = 0; });   // their pixels go now, not at some later clean-up
-      host.remove(); back?.focus?.({ preventScroll: true });
+      let thrown = false; try { thrown = away() && leaving.go(); } catch { /* gone, then */ }
+      if (!thrown) { host.querySelectorAll('canvas').forEach(c => { c.width = 0; }); host.remove(); }   // their pixels go now, not at some later clean-up
+      back?.focus?.({ preventScroll: true });
     };
     // "Your order is ready" (order-ready.js) can come over the receipt: its button is then part of the same round of Tab stops,
     // and a screen reader may leave the receipt for it. The order code's window and the stamp's film (stamp-card.js) take their own keys.
@@ -342,12 +355,12 @@ ${o.text ? `<p class="cf-steps"><b>${esc(o.title)}</b> <span class="cf-hint">${e
         q('.cf-actions').insertAdjacentHTML('beforeend', FACE);
         host.querySelectorAll('.cf-skin').forEach(el => el.insertAdjacentHTML('beforebegin', SHELL));
         mark.visibility = 'hidden'; landing = () => { mark.visibility = ''; };
-        print(q, play); playing = list;
+        print(q, play); playing = list; hush = window.SitePaperSound?.('print');   // it follows the pulls by itself
         // the stamp comes in when it has been made; if it still isn't when it should be on its way, only its ink appears
         const hand = () => {
           if (playing !== list) return;
           if (!seal && now() < HIT - 790) { next = setTimeout(hand, 40); return; }
-          if (seal) press(host, q, play, HIT - now(), landed);
+          if (seal) press(host, q, play, HIT - now(), () => { landed(); window.SitePaperSound?.('stamp'); });
           else play(q('.cf-stamp-row'), [{ opacity: 0 }, { opacity: 1 }], 120, HIT - now()).finished.then(landed, () => {});
           run(list);
         };
@@ -380,9 +393,9 @@ ${o.text ? `<p class="cf-steps"><b>${esc(o.title)}</b> <span class="cf-hint">${e
           landing = () => inkIn(state);
           q('.cf-content').scrollTop = 0;   // the ink's place is at the top
           if (!seal) return landed();
-          press(host, q, play, 800, landed); run(list);
+          press(host, q, play, 800, () => { landed(); window.SitePaperSound?.('stamp'); }); run(list);
         } catch { over(); }
       },
     };
-  }, { ahead });
+  }, { ahead, kit: { dress, bill, PULLS, feed, press, player, paintPaper, paintInk, FACE, PACE, get seal() { return seal; }, get sheet() { return sheet; } } });
 })();

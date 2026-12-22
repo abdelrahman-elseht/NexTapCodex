@@ -16,6 +16,8 @@ export const HELPER_OUTPUT = new Set([
   // receipt.js, and the plain slip in cart.js: rows(), inkMark(), word() and button() escape what they are given in their own templates
   "rows(o.guest, 'cf-guest')", "rows(o.sums, 'cf-sums')", "inkMark(o, o.state)", "word(o.cancel)", "word(o.open)", "word(o.done)",
   "button(o.code, ' data-cf-code')", "button(o.wa ? o.cancel : o.done)",
+  // receipt.js: bill() is the paper itself and escapes every value it is given in its own template
+  "bill(o)",
 ]);
 
 export const STATIC_VALUES = new Set([
