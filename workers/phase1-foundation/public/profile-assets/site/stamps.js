@@ -91,9 +91,10 @@
     const path = `/profile-assets/site/${name}.js`;
     document.body.append(Object.assign(document.createElement('script'), { src: JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}')[path] || path, onload: resolve, onerror: reject }));
   });
-  // The page is in view and its intro is over (lazy-loader.js: html[data-intro] is 'off' or missing), so nothing covers the film.
+  // The page is in view and its intro is over (lazy-loader.js: html[data-intro] is 'off' or missing), so nothing covers the film,
+  // and no other film has the stage (window.SiteStage: the order pager printing, or a receipt on its way to the bin).
   const inView = () => new Promise(resolve => {
-    const look = () => document.hidden || (dataset.intro || 'off') !== 'off' ? setTimeout(look, 400) : resolve();
+    const look = () => document.hidden || (dataset.intro || 'off') !== 'off' || performance.now() < globalThis.SiteStage ? setTimeout(look, 400) : resolve();
     look();
   });
   // the English page sets its fonts on its texts, not on the body, where the film would look
@@ -103,7 +104,8 @@
     if (film || !isCard(kept?.card) || !(still ? kept.code : kept.news)) return;
     film = true;
     // the news goes only once the file is in: a dropped download shows it on the next cart visit
-    Promise.all([globalThis.StampCard || load('stamp-card'), inView()]).then(() => {
+    // the file first, the look after it: a slow download must not start the film over another one
+    (globalThis.StampCard ? Promise.resolve() : load('stamp-card')).then(inView).then(() => {
       const now = read(), { card, news } = now, won = still || news.won, goal = card.stampsNeeded, stamps = won ? goal : card.stamps, qr = won && now.code || '';
       write({ ...now, news: undefined });
       return new Promise(onClose => {

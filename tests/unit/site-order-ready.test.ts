@@ -86,7 +86,7 @@ function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?
   (context as { window?: unknown }).window = context;
   // the count's own file in place of the stand-in, with the parts of the page it needs
   if (options.stamps) {
-    Object.assign(context, { SiteStamps: undefined, SiteCopy: { t: (text: string) => text }, performance: { timeOrigin: START }, removeEventListener: () => undefined,
+    Object.assign(context, { SiteStamps: undefined, SiteCopy: { t: (text: string) => text }, performance: { timeOrigin: START, now: () => now - START }, removeEventListener: () => undefined,
       StampCard: { play: (film: { qr: string; onClose: () => void }) => { seen.films.push(film.qr); return { close: () => { seen.films.push("closed"); film.onClose(); } }; } } });
     Object.assign((context as { __nextapSiteData: object }).__nextapSiteData, { loyalty: true });
     runInContext(files.stamps, context);

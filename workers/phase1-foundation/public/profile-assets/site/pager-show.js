@@ -147,7 +147,7 @@
   // something over the page: a window, the receipt, or the stamp's film (its overlay is all in a shadow root)
   const film = () => { const at = doc.elementFromPoint(innerWidth / 2, innerHeight / 2); return at?.tagName === 'DIV' && at.shadowRoot; }, hidden = () => doc.querySelector('dialog[open],.cf-overlay') || film();
   /** Runs film() as soon as the guest can see e: now, or once what covers it is gone (a window can leave by a swipe, Escape or by itself). */
-  const whenSeen = (e, film) => { if (!hidden()) return film(); setTimeout(() => e.isConnected && whenSeen(e, film), 400); };
+  const whenSeen = (e, film) => { if (!hidden() && !(performance.now() < window.SiteStage)) return film(); setTimeout(() => e.isConnected && whenSeen(e, film), 400); };
 
   /** Runs film() once the guest is on the cart page, its slide is over and nothing covers it. Until then it is kept, the newest one only. */
   const seen = (r, film) => { r.due = null; if (!inCart()) { r.due = film; return; } const go = () => whenSeen(r.host, () => (inCart() ? film() : seen(r, film))); window.afterSlide ? window.afterSlide(`pager-${r.o.id}`, go) : go(); };
@@ -277,7 +277,7 @@
       if (r.hot !== 2) { settle(r); seen(r, () => open(r, brief)); }   // while it is still printing, it opens after that
     } else if (r.hot === 1 && !r.film) {
       // it waits a moment for the minutes (order-ready.js draws its card twice) and for the guest to be there; a stamp's film goes first
-      r.film = () => { if (r.hot !== 1 || r.got) return; r.hot = 2; const p = r.ring; p.from = o.made; p.set(...state(r, 1)); show(r); p.box.classList.remove('is-held'); p.free = performance.now() + p.print(() => { if (r.hot === 2) r.hot = 0; if (r.o.ready && !r.opened && !r.got) open(r); else tick(); }); };
+      r.film = () => { if (r.hot !== 1 || r.got) return; r.hot = 2; const p = r.ring; p.from = o.made; p.set(...state(r, 1)); show(r); p.box.classList.remove('is-held'); p.free = performance.now() + p.print(() => { if (r.hot === 2) r.hot = 0; if (r.o.ready && !r.opened && !r.got) open(r); else tick(); }); window.SiteStage = p.free; };   // the stage is taken until the print is over
       setTimeout(() => seen(r, r.film), o.stamp ? 1200 : 60);
     }
     tick();

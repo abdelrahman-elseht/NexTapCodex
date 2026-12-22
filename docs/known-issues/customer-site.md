@@ -258,6 +258,15 @@ Parent: [known issues index](INDEX.md). Covers the customer page served from `wo
 - **Deploy order:** migration 0055, then the staff Worker (it owns the order book's object, which gains columns and calls), then the owner and public Workers.
 - Guard: `tests/unit/site-order-ready.test.ts`, `tests/unit/guest-pager.test.ts`, `tests/ui/owner/order-made.test.tsx`, `tests/integration/phase1-order-book-runtime.test.ts` (the connection and the rows, in the Workers runtime), and the cancel in `tests/integration/phase1-loyalty-confirm.test.ts`. Not checked in a browser or on a phone yet.
 
+## The order pager: rules to keep (Dec 22)
+
+- **What it is (owner, Dec 22):** a confirmed order's card drawn on the receipt's own paper: a printer prints it, a stamp puts the minutes on, a ring counts them, it tears at Ready and goes into the bin on "I got it". `site/pager-show.js` and `site/paper.js`; the paper's drawing, stamp and sounds are `receipt.js`'s, the bin `crumple.js`'s. No request of their own. Without any of them the plain cards of `order-ready.js` stay.
+- **Never two films at once:** `window.SiteStage` (a `performance.now()` time) says until when the stage is taken. The pager's print takes it, a receipt on its way to the bin takes it (`receipt-away.js`), and the pager and the stamp's film (`stamps.js`, after its file is in) wait for it. The pager also waits while a window, a receipt or the stamp's film covers the page, looking every 400 ms.
+- **Only the stamp film's own `div` counts as that film:** prices (`<flow-number>`) have a shadow root too.
+- **The stamp's sound is played by whoever brings the stamper down** (`receipt.js`, `paper.js`), never by the shared `press()`, or it is heard twice.
+- **Weight:** only a phone with a sent order downloads it (`paper.js` about 6 KB, `pager-show.js` about 9 KB), after `order-ready.js`, when the page is idle or 2.6 s on while a receipt is open. A card with a number also has the loyalty films fetched ahead.
+- Guard: `tests/unit/site-pager.test.ts`, `tests/unit/site-order-ready.test.ts`. How it looks and sounds is checked in a browser; not checked on a phone.
+
 ## The order receipt: rules to keep (Dec 22)
 
 - **What it is (owner, Dec 22):** `site/receipt.js` draws the receipt and plays its film; `cart.js` (`showConfirmReceipt`) works out what is on it, with the same checks, sums and WhatsApp text as before. The owner chose the order of information: the café and the table or order type, then the guest's own details, then the items, then the money, with the total always in view.

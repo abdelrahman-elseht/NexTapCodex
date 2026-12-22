@@ -39,7 +39,7 @@ function page(input: { lang?: "en" | "ar"; kept?: unknown; token?: string; open?
     getElementById: (id: string) => ({ "cart-items": list, "page-cart": cart, "nextap-asset-map": { textContent: '{"/profile-assets/site/stamp-card.js":"/profile-assets/site/stamp-card.0123456789abcdef.js"}' } })[id] ?? null };
   const closed: number[] = [];
   const film = { play: (options: Film) => { const at = films.push(options) - 1; return { close: () => { if (!closed.includes(at)) { closed.push(at); options.onClose(); } } }; } };
-  const context: Record<string, unknown> = { document, addEventListener: on, removeEventListener: off, performance: { timeOrigin: NOW - 5 * MIN },
+  const context: Record<string, unknown> = { document, addEventListener: on, removeEventListener: off, performance: { timeOrigin: NOW - 5 * MIN, now: () => clock - NOW },
     localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) },
     MutationObserver: class { constructor(private fn: () => void) {} observe(target: unknown) { observers.push({ fn: this.fn, target }); } },
     setTimeout: (fn: () => void, ms: number) => { timers.push({ fn, ms }); },
@@ -182,6 +182,30 @@ describe("a new stamp's film", () => {
     p.document.hidden = false;
     await p.after(400);
     expect(p.films).toHaveLength(1);
+  });
+
+  it("waits while another film has the stage, looked at only once its own file is in", async () => {
+    const p = page({ kept: keptCard(card(2)) });
+    p.context.SiteStage = 1000;
+    p.stamps({ card: card(3) }, NOW - MIN);
+    await settle();
+    await p.after(400);
+    expect(p.films).toEqual([]);
+    p.context.SiteStage = 0;
+    await p.after(400);
+    expect(p.films).toHaveLength(1);
+    // a slow file: the order pager began to print while it was on its way
+    const slow = page({ kept: keptCard(card(2)), film: false });
+    slow.stamps({ card: card(3) }, NOW - MIN);
+    await settle();
+    slow.context.SiteStage = 1000;
+    slow.context.StampCard = slow.film;
+    (slow.scripts[0] as unknown as { onload: () => void }).onload();
+    await settle();
+    expect(slow.films).toEqual([]);
+    slow.context.SiteStage = 0;
+    await slow.after(400);
+    expect(slow.films).toHaveLength(1);
   });
 
   it("downloads the film's file only for a new stamp, by its hashed name, and keeps the news when the download drops", async () => {

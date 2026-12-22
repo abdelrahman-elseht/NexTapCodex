@@ -120,9 +120,9 @@ describe("the pager's files", () => {
   });
 
   it("looks again every 400 ms while something covers the paper, however that thing leaves", () => {
-    let covered = true, plays = 0;
+    let covered = true, plays = 0, now = 0;
     const timers: Array<[() => void, number]> = [];
-    const context = run(`${slice(show, "  const whenSeen = ", "\n\n  /** Runs film() once")}; globalThis.whenSeen = whenSeen;`, { hidden: () => covered, setTimeout: (work: () => void, ms: number) => { timers.push([work, ms]); } });
+    const context = run(`${slice(show, "  const whenSeen = ", "\n\n  /** Runs film() once")}; globalThis.whenSeen = whenSeen;`, { hidden: () => covered, performance: { now: () => now }, setTimeout: (work: () => void, ms: number) => { timers.push([work, ms]); } });
     const card = { isConnected: true };
     (context.whenSeen as (e: object, film: () => void) => void)(card, () => { plays += 1; });
     timers.shift()![0]();   // still covered: it looks again
@@ -136,6 +136,18 @@ describe("the pager's files", () => {
     card.isConnected = false; covered = false;
     timers.shift()![0]();
     expect(timers).toHaveLength(0);
+    // nothing covers it, but another film has the stage: it waits that film out
+    card.isConnected = true; context.SiteStage = now + 1000;
+    (context.whenSeen as (e: object, film: () => void) => void)(card, () => { plays += 1; });
+    timers.shift()![0]();
+    expect([plays, timers.length]).toEqual([1, 1]);
+    now += 1000; timers.shift()![0]();
+    expect([plays, timers.length]).toEqual([2, 0]);
+  });
+
+  it("takes the stage for its print, and hears of another film without stopping its own sound for it", () => {
+    expect(show).toContain("window.SiteStage = p.free; };");
+    expect(slice(show, "  const film = ", "  /** Runs film() as soon")).not.toContain("SiteStage");
   });
 
   it("adds its styles to the body, after site.css, so they win as on the approved page", () => {
