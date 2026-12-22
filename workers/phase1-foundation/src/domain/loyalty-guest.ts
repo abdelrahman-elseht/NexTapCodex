@@ -12,7 +12,7 @@ import { stampGroupCards } from "./loyalty-group-stamps";
 import { cardToken, cardTokenKey, cardTokenValid } from "./loyalty-keys";
 import { cardTarget } from "./loyalty-target";
 import { stampRefusal, stampSingleOrder } from "./loyalty-order-stamp";
-import { stampNote } from "./loyalty-win";
+import { stampNote, usedMark, winCodeParts, winCodeSigned } from "./loyalty-win";
 import type { OrderBookApi, OrderClaim, TakeClaimResult } from "./order-book";
 import type { ProfileImage } from "../profile-ui/profile-view-model";
 import { tierHasFeature } from "./entitlements";
@@ -160,28 +160,33 @@ export async function createCardLink(db: D1Database, secret: string, businessId:
 export type GuestCard = { state: "card"; stamps: number; stampsNeeded: number; rewardsReady: number; rewardEn: string; rewardAr: string }
   | { state: "pending" } | { state: "off" } | { state: "none" };
 
-type CardRow = { business_id: string; plan_tier: string | null; stamps: number | null; stamps_target: number | null; enabled: number | null; stamps_needed: number | null; reward_en: string | null; reward_ar: string | null };
+type CardRow = { id: string | null; rewards_redeemed: number | null; undone: string | null; business_id: string; plan_tier: string | null; stamps: number | null; stamps_target: number | null; enabled: number | null; stamps_needed: number | null; reward_en: string | null; reward_ar: string | null };
 
 /**
  * The card a signed token opens on this public page (its slug), one D1 read. `none` when the token is malformed, was
- * signed for another business or with an older key: the guest's phone then forgets it.
+ * signed for another business or with an older key: the guest's phone then forgets it. `code` is the one-time code the phone keeps
+ * (loyalty-win.ts): the answer says whether it still gives a free item. A phone whose number staff typed has only the code, which
+ * then opens its card; not once staff undid that stamp, since the number may have been someone else's.
  */
-export async function guestCard(db: D1Database, secret: string, slug: string, token: string): Promise<GuestCard> {
-  const key = cardTokenKey(token);
-  if (!key) return { state: "none" };
-  const card = await db.prepare(`SELECT bp.business_id, b.plan_tier, c.stamps, c.stamps_target, p.enabled, p.stamps_needed, p.reward_en, p.reward_ar
+export async function guestCard(db: D1Database, secret: string, slug: string, token: string | undefined, code?: string): Promise<GuestCard & { code?: boolean }> {
+  const key = token ? cardTokenKey(token) : null, won = code ? winCodeParts(code) : null;
+  if (!key && !won) return { state: "none" };
+  const card = await db.prepare(`SELECT bp.business_id, b.plan_tier, c.id, c.stamps, c.stamps_target, c.rewards_redeemed, p.enabled, p.stamps_needed, p.reward_en, p.reward_ar
+    ${won ? ", (SELECT undone_at FROM loyalty_events WHERE id>=? AND id<?) AS undone" : ""}
     FROM slug_registry s JOIN business_pages bp ON bp.id=s.page_id JOIN businesses b ON b.id=bp.business_id
-    LEFT JOIN loyalty_cards c ON c.business_id=bp.business_id AND c.phone_key=?
+    LEFT JOIN loyalty_cards c ON c.business_id=bp.business_id AND c.${key ? "phone_key" : "id"}=?
     LEFT JOIN loyalty_programs p ON p.business_id=bp.business_id
-    WHERE s.slug=? LIMIT 1`).bind(key, slug).first<CardRow>();
-  if (!card || !await cardTokenValid(secret, card.business_id, token, ["card", "view"])) return { state: "none" };
+    WHERE s.slug=? LIMIT 1`).bind(...(won ? [won.eventFrom, won.eventTo] : []), key ?? won!.cardId, slug).first<CardRow>();
+  const signed = Boolean(card && won && await winCodeSigned(secret, card.business_id, code!));
+  if (!card || !(key ? await cardTokenValid(secret, card.business_id, token!, ["card", "view"]) : signed)) return { state: "none" };
+  const told = (view: GuestCard, works = false) => won ? { ...view, code: works } : view;
   // Loyalty is tier 4 (domain/entitlements.ts): below it the card reads as off.
-  if (card.enabled !== 1 || !card.stamps_needed || !tierHasFeature(card.plan_tier, "loyalty")) return { state: "off" };
-  if (card.stamps === null) return { state: "pending" };
+  if (card.enabled !== 1 || !card.stamps_needed || !tierHasFeature(card.plan_tier, "loyalty")) return told({ state: "off" });
+  if (card.stamps === null || (!key && card.undone)) return told({ state: "pending" });
   // The card's own number until its next stamp (loyalty-target.ts).
-  const needed = cardTarget(card, card.stamps_needed);
-  return { state: "card", stamps: card.stamps % needed, stampsNeeded: needed,
-    rewardsReady: Math.floor(card.stamps / needed), rewardEn: card.reward_en ?? "", rewardAr: card.reward_ar ?? "" };
+  const needed = cardTarget(card, card.stamps_needed), rewardsReady = Math.floor(card.stamps / needed);
+  return told({ state: "card", stamps: card.stamps % needed, stampsNeeded: needed, rewardsReady, rewardEn: card.reward_en ?? "", rewardAr: card.reward_ar ?? "" },
+    signed && !card.undone && card.id === won!.cardId && rewardsReady > 0 && won!.used === usedMark(card.rewards_redeemed ?? 0));
 }
 
 /** What the free-item page (`/b/<slug>/free`) shows before it reads the guest's token: business-level facts only. */

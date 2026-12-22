@@ -14,7 +14,7 @@ import { addressKey, deviceKey, pageOfSlug, repeatKey } from "../domain/pager-or
 import { orderBook, type OrderClaim } from "../domain/order-book";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
 import { guestCard, isCardToken, groupMembersJson, MAX_GROUP_MEMBERS, orderCardToken, type GroupMemberClaim } from "../domain/loyalty-guest";
-import { guestStamp } from "../domain/loyalty-win";
+import { guestStamp, isWinCode } from "../domain/loyalty-win";
 import { tierHasFeature } from "../domain/entitlements";
 type App = { Bindings: Env; Variables: AppVariables };
 
@@ -334,20 +334,22 @@ async function groupClaims(env: Env, input: { businessId: string; owner: string 
   return members;
 }
 
-// The guest's private stamp card on this page (domain/loyalty-guest.ts): one D1 read, no write. POST keeps the token out
-// of addresses and logs.
+// The guest's private stamp card on this page (domain/loyalty-guest.ts): one D1 read, no write. POST keeps the token, and
+// the one-time code whose worth it asks, out of addresses and logs.
 router.post("/api/loyalty/card/:slug", async (c) => {
   c.header("cache-control", "private, no-store");
   if (Number(c.req.header("Content-Length") ?? 0) > 512) return c.json({ error: "invalid_request" }, 400);
-  const body = await c.req.json().catch(() => null) as { token?: unknown } | null;
+  const body = await c.req.json().catch(() => null) as { token?: unknown; code?: unknown } | null;
   const slug = c.req.param("slug") ?? "";
-  if (!body || !isCardToken(body.token) || slug.length > 120) return c.json({ error: "invalid_request" }, 400);
+  // a phone whose number staff typed keeps a code and no token
+  const token = isCardToken(body?.token) ? body.token : undefined, code = isWinCode(body?.code) ? body.code : undefined;
+  if (!(token || code) || (body?.token && !token) || (body?.code && !code) || slug.length > 120) return c.json({ error: "invalid_request" }, 400);
   // A guest's page asks once a day; the per-address limit stops a script from trying tokens or reading cards in bulk.
   const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
   if (c.env.PAGER_IP_LIMITER && !(await c.env.PAGER_IP_LIMITER.limit({ key: `card:${ip}` })).success) return c.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });
   let secret: string;
   try { secret = loyaltyCardSecret(c.env); } catch { return c.json({ error: "loyalty_not_configured" }, 503); }
-  const card = await guestCard(c.env.DB, secret, slug, body.token);
+  const card = await guestCard(c.env.DB, secret, slug, token, code);
   return card.state === "none" ? c.json({ state: "none" }, 404) : c.json(card);
 });
 export default router;

@@ -45,7 +45,7 @@ class Node_ {
 /** `chest`: what the network does with each request for last-stamp.js, in order (the last one repeats). */
 function page(chest: Array<"ok" | "blocked" | "hangs">, kept: Record<string, unknown> | null = null) {
   let clock = NOW, focused: Node_ | null = null, host: Node_ | null = null, frames: Array<(time: number) => void> = [], timers: Array<{ at: number; fn: () => void }> = [];
-  const asked: string[] = [];
+  const asked: string[] = [], requests: string[] = [];
   const make = (tag: string) => { const node = new Node_(tag, (to) => { focused = to; }); if (tag === "div" && !host) host = node; return node; };
   const body = make("body"), list = make("ul"), cart = Object.assign(make("section"), { inert: false });
   const store = new Map<string, string>([["nextap:card:cafe", TOKEN]]);
@@ -55,9 +55,9 @@ function page(chest: Array<"ok" | "blocked" | "hangs">, kept: Record<string, unk
     CSSStyleSheet: class { replaceSync() { /* styles are browser checks */ } }, matchMedia: () => ({ matches: false }), getComputedStyle: () => ({ fontFamily: "Poppins", getPropertyValue: () => "" }),
     requestAnimationFrame: (fn: (time: number) => void) => frames.push(fn), cancelAnimationFrame: () => { frames = []; }, setTimeout: (fn: () => void, ms: number) => timers.push({ at: clock + ms, fn }),
     localStorage: { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => store.set(key, value), removeItem: (key: string) => store.delete(key) },
-    fetch: async () => { throw new Error("no request expected"); }, __nextapSiteData: { publicPageSlug: "cafe", loyalty: { line: null }, settings: { business: { name: "Cafe" } } }, SiteCopy: { t: (key: string) => key }, __now: () => clock };
+    fetch: async () => { requests.push("card"); throw new Error("offline"); }, __nextapSiteData: { publicPageSlug: "cafe", loyalty: { line: null }, settings: { business: { name: "Cafe" } } }, SiteCopy: { t: (key: string) => key }, __now: () => clock };
   context.window = context;
-  context.document = { documentElement: { lang: "en", dataset: {} }, body, visibilityState: "visible", activeElement: null, fonts: { load: async () => [] }, addEventListener: () => undefined, removeEventListener: () => undefined,
+  context.document = { documentElement: { lang: "en", dataset: {} }, body, hidden: false, activeElement: null, fonts: { load: async () => [] }, addEventListener: () => undefined, removeEventListener: () => undefined,
     createElement: make, querySelector: () => null, getElementById: (id: string) => ({ "cart-items": Object.assign(list, { querySelector: () => null }), "page-cart": cart } as Record<string, unknown>)[id] ?? null };
   createContext(context);
   runInContext("Date.now = () => __now();", context);
@@ -75,7 +75,7 @@ function page(chest: Array<"ok" | "blocked" | "hangs">, kept: Record<string, unk
   };
   runInContext(read("stamps.js"), context);
   const nodes = () => body.all();
-  return { asked, stamps: context.SiteStamps as (reply?: unknown, at?: number) => void,
+  return { asked, requests, stamps: context.SiteStamps as (reply?: unknown, at?: number) => void,
     kept: () => JSON.parse(store.get("nextap:stamps:cafe")!) as Record<string, unknown>,
     /** Runs the page's clock at 60 frames a second. */
     run: async (seconds: number) => { for (let frame = 0; frame < seconds * 60; frame += 1) { clock += 1000 / 60; const due = timers.filter((timer) => timer.at <= clock); timers = timers.filter((timer) => timer.at > clock); for (const timer of due) timer.fn();
@@ -134,10 +134,13 @@ describe("the free item's QR after the last stamp", () => {
       expect(p.film()).toBeUndefined();
       expect(p.kept()).toMatchObject({ code: CODE });
       expect(p.kept().news).toBeUndefined();
+      // the tap asks whether it still works; with no network the code shows all the same
+      expect(p.requests).toEqual([]);
       p.showCode();
       await settle();
       await p.run(2);
       expect(p.film()).toMatchObject({ at: "done", plate: "true" });
+      expect(p.requests).toEqual(["card"]);
       expect(readPlate(p.film()!.picture!)).toBe(CODE);
     });
   }

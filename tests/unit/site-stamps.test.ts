@@ -15,12 +15,12 @@ const card = (stamps: number, over: Card = {}): Card => ({ state: "card", stamps
 const won = card(0, { rewardsReady: 1 });
 type Film = { lang: string; stamps: number; goal: number; added: number; reward: string; qr: string; still?: boolean; name: string; logo: unknown; chest: () => Promise<unknown>; onClose: () => void };
 
-function page(input: { lang?: "en" | "ar"; kept?: unknown; token?: string; open?: boolean; answers?: Array<{ status: number; body?: unknown }>; now?: number; loyalty?: boolean; intro?: string; hidden?: boolean; film?: boolean } = {}) {
+function page(input: { lang?: "en" | "ar"; kept?: unknown; token?: string; open?: boolean; answers?: Array<{ status: number; body?: unknown }>; now?: number; loyalty?: boolean; intro?: string; hidden?: boolean; film?: boolean; hang?: boolean } = {}) {
   const lang = input.lang ?? "en";
   const store = new Map<string, string>();
   if (input.kept !== undefined) store.set("nextap:stamps:cafe", JSON.stringify(input.kept));
   if (input.token !== "") store.set("nextap:card:cafe", input.token ?? TOKEN);
-  const requests: string[] = [], films: Film[] = [], scripts: Array<{ src: string; onload: () => void; onerror: () => void }> = [];
+  const requests: string[] = [], sent: unknown[] = [], timers: Array<{ ms: number; fn: () => void }> = [], films: Film[] = [], scripts: Array<{ src: string; onload: () => void; onerror: () => void }> = [];
   const answers = [...(input.answers ?? [])];
   const observers: Array<{ fn: () => void; target: unknown }> = [];
   const windowOn = new Map<string, Set<() => void>>();
@@ -33,15 +33,17 @@ function page(input: { lang?: "en" | "ar"; kept?: unknown; token?: string; open?
   const cart = { inert: !input.open };
   const logo = { tag: "logo" };
   const root = { lang, dataset: (input.intro ? { intro: input.intro } : {}) as Record<string, string> };
-  const document = { documentElement: root, visibilityState: input.hidden ? "hidden" : "visible", addEventListener: on, removeEventListener: off,
+  const document = { documentElement: root, hidden: Boolean(input.hidden), addEventListener: on, removeEventListener: off,
     createElement: (tag: string) => (tag === "script" ? {} : host), querySelector: (s: string) => (s === "img.site-hero-logo" ? logo : null),
     body: { append: (script: never) => { scripts.push(script); } },
     getElementById: (id: string) => ({ "cart-items": list, "page-cart": cart, "nextap-asset-map": { textContent: '{"/profile-assets/site/stamp-card.js":"/profile-assets/site/stamp-card.0123456789abcdef.js"}' } })[id] ?? null };
-  const film = { play: (options: Film) => { films.push(options); } };
+  const closed: number[] = [];
+  const film = { play: (options: Film) => { const at = films.push(options) - 1; return { close: () => { if (!closed.includes(at)) { closed.push(at); options.onClose(); } } }; } };
   const context: Record<string, unknown> = { document, addEventListener: on, removeEventListener: off, performance: { timeOrigin: NOW - 5 * MIN },
     localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) },
     MutationObserver: class { constructor(private fn: () => void) {} observe(target: unknown) { observers.push({ fn: this.fn, target }); } },
-    fetch: async (url: string) => { requests.push(url); const answer = answers.shift(); if (!answer) throw new Error("offline"); return { ok: answer.status === 200, status: answer.status, json: async () => answer.body }; },
+    setTimeout: (fn: () => void, ms: number) => { timers.push({ fn, ms }); },
+    fetch: async (url: string, init: { method: string; body: string }) => { requests.push(url); sent.push(JSON.parse(init.body)); if (input.hang) return new Promise(() => undefined); const answer = answers.shift(); if (!answer) throw new Error("offline"); return { ok: answer.status === 200, status: answer.status, json: async () => answer.body }; },
     SitePhone: { showCount: () => { counts += 1; } },
     __nextapSiteData: { publicPageSlug: "cafe", settings: { business: { name: "Cafe Nile" } }, ...(input.loyalty === false ? {} : { loyalty: { line: null } }) } };
   if (input.film !== false) context.StampCard = film;
@@ -51,14 +53,18 @@ function page(input: { lang?: "en" | "ar"; kept?: unknown; token?: string; open?
   runInContext(escapeLine, context);
   runInContext(read("stamps.js"), context);
   const stamps = context.SiteStamps as ((reply?: unknown, at?: number) => void) & { due: (kept: unknown, token: string, now: number) => boolean };
-  return { stamps, store, requests, films, scripts, host, document, root, context, film, counts: () => counts,
+  return { stamps, store, requests, sent, closed, films, scripts, host, document, root, context, film, counts: () => counts,
     kept: () => JSON.parse(store.get("nextap:stamps:cafe") ?? "null") as Record<string, unknown> | null,
     text: () => host.innerHTML.replace(/<[^>]*>/g, "|").replace(/\s+/g, " ").replace(/\|+/g, "|"),
     dots: () => ({ all: (host.innerHTML.match(/<i /g) ?? []).length, full: (host.innerHTML.match(/<i [^>]*background/g) ?? []).length }),
-    fire: (type: string) => { for (const fn of [...(windowOn.get(type) ?? [])]) fn(); },
     openCart: async (at?: number) => { if (at) clock = at; cart.inert = true; cart.inert = false; for (const o of observers) if (o.target === cart) o.fn(); await settle(); },
     setEmpty: (value: boolean) => { empty = value; },
-    tap: () => host.click({ target: { closest: (s: string) => (s === ".cart-code" ? {} : null) } }) };
+    /** Leaves the page for another app and comes back at `at`. */
+    comeBack: async (at: number) => { document.hidden = true; for (const fn of windowOn.get("visibilitychange") ?? []) fn(); clock = at; document.hidden = false; for (const fn of windowOn.get("visibilitychange") ?? []) fn(); await settle(); },
+    /** Runs the page's timers of `ms` that are waiting. */
+    after: async (ms: number) => { for (const timer of timers.splice(0)) if (timer.ms === ms) timer.fn(); else timers.push(timer); await settle(); },
+    /** Taps Show my code; the button it hands back shows whether it is waiting. */
+    tap: () => { const button = { disabled: false }; host.click({ target: { closest: (s: string) => (s === ".cart-code" ? button : null) } }); return button; } };
 }
 const keptCard = (value: Card, over: Card = {}) => ({ at: NOW - MIN, t: TOKEN.slice(-8), card: value, d: 0, ...over });
 
@@ -171,12 +177,10 @@ describe("a new stamp's film", () => {
     p.stamps({ card: card(3) }, NOW - MIN);
     await settle();
     p.root.dataset.intro = "off";
-    p.fire("nextap:intro");
-    await settle();
+    await p.after(400);
     expect(p.films).toEqual([]);
-    p.document.visibilityState = "visible";
-    p.fire("visibilitychange");
-    await settle();
+    p.document.hidden = false;
+    await p.after(400);
     expect(p.films).toHaveLength(1);
   });
 
@@ -215,18 +219,131 @@ describe("the one-time code", () => {
     expect(p.text()).toBe("|Your free item is ready: A free coffee|Tell the cashier your number to get it|Show my code|");
     p.tap();
     await settle();
-    expect(p.films[0]).toMatchObject({ still: true, stamps: 5, qr: CODE });
-    expect(page({ kept: keptCard(won) }).text()).not.toContain("Show my code");
+    // the English page's own font: its body has none for the film to take (the Arabic one does)
+    expect(p.films[0]).toMatchObject({ still: true, stamps: 5, qr: CODE, font: "Poppins,sans-serif" });
+    const other = page({ kept: keptCard(won), lang: "ar" });
+    other.stamps();
+    expect(other.text()).toContain("هديتك جاهزة");
+    expect(other.text()).not.toContain("اعرض الكود");
+  });
+
+  it("asks the server first on a tap, and opens the code when it still works", async () => {
+    const p = page({ kept: keptCard(won, { code: CODE }), answers: [{ status: 200, body: { ...won, code: true } }] });
+    p.stamps();
+    const button = p.tap();
+    expect([button.disabled, p.films.length]).toEqual([true, 0]);
+    await settle();
+    expect(p.sent).toEqual([{ token: TOKEN, code: CODE }]);
+    expect([button.disabled, p.films.length]).toEqual([false, 1]);
+    expect(p.kept()).toEqual({ at: NOW, t: TOKEN.slice(-8), card: won, d: 0, code: CODE });
+  });
+
+  for (const [why, left, text] of [["staff undid the stamp", card(4), "|1 more stamp for a free coffee|Stamps: 4 of 5|"], ["it was used", card(0), "|5 more stamps for a free coffee|Stamps: 0 of 5|"],
+    ["it was used and another free item is ready", won, "|Your free item is ready: A free coffee|Tell the cashier your number to get it|"]] as const) {
+    it(`opens nothing when ${why}, and the page shows the count as it is now`, async () => {
+      const p = page({ kept: keptCard(won, { code: CODE }), answers: [{ status: 200, body: { ...left, code: false } }] });
+      p.stamps();
+      p.tap();
+      await settle();
+      expect(p.films).toEqual([]);
+      expect(p.text()).toBe(text);
+      expect(p.kept()!.code).toBeUndefined();
+    });
+  }
+
+  it("still opens when the read fails (offline) or has no answer after 4 s", async () => {
+    const offline = page({ kept: keptCard(won, { code: CODE }) });
+    offline.stamps();
+    offline.tap();
+    await settle();
+    expect(offline.films[0]).toMatchObject({ still: true, qr: CODE });
+    const slow = page({ kept: keptCard(won, { code: CODE }), hang: true });
+    slow.stamps();
+    const button = slow.tap();
+    await settle();
+    expect([slow.films.length, button.disabled]).toEqual([0, true]);
+    await slow.after(4000);
+    expect(slow.films[0]).toMatchObject({ still: true, qr: CODE });
+    expect(button.disabled).toBe(false);
+  });
+
+  it("goes from the page on the next visit once it was used or undone, and no film celebrates it", async () => {
+    // kept on an earlier visit, its film not shown yet
+    const p = page({ kept: keptCard(won, { at: NOW - 60 * MIN, code: CODE, news: { added: 1, won: true } }), answers: [{ status: 200, body: { ...card(4), code: false } }], open: true });
+    p.stamps();
+    await settle();
+    expect(p.requests).toHaveLength(1);
+    expect(p.films).toEqual([]);
+    expect(p.text()).toContain("1 more stamp");
+    expect(p.kept()).toEqual({ at: NOW, t: TOKEN.slice(-8), card: card(4), d: 0 });
+  });
+
+  it("is checked at once when a page hears that the stamp was taken back", async () => {
+    const p = page({ kept: keptCard(won, { code: CODE }), answers: [{ status: 200, body: { ...card(4), code: false } }] });
+    p.stamps({});
+    await settle();
+    expect(p.requests).toHaveLength(1);
+    expect(p.text()).toContain("1 more stamp");
+  });
+
+  it("leaves the screen when it stops working while the guest has it open: on coming back to the page, or when the page hears of it", async () => {
+    const answers = [{ status: 200, body: { ...won, code: true } }, { status: 200, body: { ...won, code: true } }, { status: 200, body: { ...card(0), code: false } }];
+    // the cart is not the page shown: the film of an order just confirmed can be over any of them
+    const p = page({ kept: keptCard(card(4)), answers });
+    p.stamps({ card: won, won: true, code: CODE }, NOW - MIN);
+    await settle();
+    expect(p.films).toHaveLength(1);
+    await p.comeBack(NOW + MIN);
+    await p.comeBack(NOW + 2 * MIN);
+    expect([p.requests.length, p.closed.length]).toEqual([2, 0]);
+    await p.comeBack(NOW + 3 * MIN);
+    expect(p.closed).toEqual([0]);
+    // with nothing on screen and the cart closed, coming back asks nothing
+    await p.comeBack(NOW + 4 * MIN);
+    expect(p.requests).toHaveLength(3);
+    // an order's page that hears of the Undo passes the count as it was before (order-ready.js)
+    const heard = page({ kept: keptCard(card(4)) });
+    heard.stamps({ card: won, won: true, code: CODE }, NOW - MIN);
+    await settle();
+    heard.stamps({ card: card(4) }, 0);
+    await settle();
+    expect([heard.closed.length, heard.films.length, heard.requests.length]).toEqual([1, 1, 0]);
+  });
+
+  it("is not needed by a film: one with no code stays on screen until the guest closes it", async () => {
+    for (const [before, after] of [[card(4), won], [card(1), card(2)]] as const) {
+      const p = page({ kept: keptCard(before) });
+      p.stamps({ card: after, won: after === won }, NOW - MIN);
+      await settle();
+      p.stamps();
+      await p.comeBack(NOW + MIN);
+      expect([p.films.length, p.closed.length]).toEqual([1, 0]);
+    }
+  });
+
+  it("is checked on a phone that keeps only the code (staff typed the number), and a newer code that came meanwhile stays", async () => {
+    const p = page({ token: "", kept: keptCard(won, { t: "", at: NOW - 60 * MIN, code: CODE }), answers: [{ status: 200, body: { state: "pending", code: false } }], open: true });
+    p.stamps();
+    await settle();
+    expect(p.sent).toEqual([{ token: "", code: CODE }]);
+    expect(p.text()).toBe("");
+    const newer = "N".repeat(44), two = page({ kept: keptCard(won, { code: CODE }), answers: [{ status: 200, body: { ...won, code: false } }] });
+    two.stamps({});
+    two.store.set("nextap:stamps:cafe", JSON.stringify(keptCard(won, { code: newer })));
+    await settle();
+    expect(two.kept()!.code).toBe(newer);
   });
 });
 
 describe("when the count is read from the server", () => {
   const { due } = page().stamps;
-  it("once a day; five minutes after an order's last read; once an hour while a free item is ready; at once for another card", () => {
+  it("once a day; five minutes after an order's last read; once a visit while a free item is ready; at once for another card", () => {
     const t = TOKEN.slice(-8), at = (minutes: number, over: Card = {}) => due({ at: NOW - minutes * MIN, t, card: card(1), d: 0, ...over }, TOKEN, NOW);
-    expect([at(1439), at(1440)]).toEqual([false, true]);
-    expect([at(4, { d: 3 }), at(5, { d: 3 })]).toEqual([false, true]);
-    expect([at(59, { card: won }), at(60, { card: won })]).toEqual([false, true]);
+    expect([at(1440), at(1441)]).toEqual([false, true]);
+    expect([at(5, { d: 3 }), at(6, { d: 3 })]).toEqual([false, true]);
+    // this visit began 5 minutes ago (timeOrigin)
+    expect([at(5, { card: won }), at(6, { card: won })]).toEqual([false, true]);
+    expect(due({ t, card: card(1) }, TOKEN, NOW)).toBe(true);
     expect(at(1, { t: "another1" })).toBe(true);
     expect(due(null, TOKEN, NOW)).toBe(true);
   });
@@ -249,6 +366,22 @@ describe("when the count is read from the server", () => {
     expect(p.requests).toEqual([]);
   });
 
+  it("once each time the guest comes back while a free item is ready, however often the cart opens; a guest without one asks nothing", async () => {
+    const body = { ...won, code: true }, p = page({ kept: keptCard(won, { code: CODE }), answers: [{ status: 200, body }, { status: 200, body }], open: true });
+    p.stamps();
+    for (let minute = 1; minute < 200; minute += 20) await p.openCart(NOW + minute * MIN);
+    expect(p.requests).toHaveLength(0);
+    await p.comeBack(NOW + 200 * MIN);
+    await p.openCart(NOW + 201 * MIN);
+    expect(p.requests).toHaveLength(1);
+    await p.comeBack(NOW + 210 * MIN);
+    expect(p.requests).toHaveLength(2);
+    const none = page({ kept: keptCard(card(3)), open: true });
+    none.stamps();
+    for (let minute = 1; minute < 200; minute += 20) await none.comeBack(NOW + minute * MIN);
+    expect(none.requests).toEqual([]);
+  });
+
   it("asks nothing without a card token, and forgets a card the shop no longer knows", async () => {
     const none = page({ token: "", kept: {}, open: true });
     none.stamps();
@@ -257,7 +390,9 @@ describe("when the count is read from the server", () => {
     const gone = page({ kept: keptCard(card(2), { at: 0 }), answers: [{ status: 404 }], open: true });
     gone.stamps();
     await settle();
-    expect(gone.store.size).toBe(0);
+    expect([...gone.store.values()]).toEqual(["", ""]);
+    await gone.openCart(NOW + 3 * 864e5);
+    expect(gone.requests).toHaveLength(1);
     expect(gone.text()).toBe("");
   });
 });

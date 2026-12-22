@@ -4,7 +4,11 @@
    The count comes from the order's own status answer, which carries it after every stamp (sent-order.js calls
    SiteStamps(reply, when the order was sent)), so it costs no request. It is read from the server (POST /api/loyalty/card/<slug>)
    only while the cart is open: once a day; after an order, 5 minutes after the last read and at most three times, for a stamp
-   the page did not hear of; and at most once an hour while a free item shows as ready, so "ready" goes once it was used.
+   the page did not hear of; and while a free item shows as ready, once each time the guest comes back to the page, so "ready"
+   goes once it was used or staff undid the stamp. The read says whether the one-time code still works. Show my code asks
+   first too, so nobody walks to the cashier with a dead code; offline, or after 4 s, it shows the code it has.
+   A code on screen closes when a read, or an order's answer, says it no longer works.
+   SiteStamps({}) (an answer with no card) reads it at once: for a page told that a stamp was taken back.
    Under the empty cart: how many stamps are left with dots like a paper card, or the ready reward and how to claim it.
    A new stamp plays its film once: at once for an order sent on this visit, otherwise when the guest next opens the cart (kept as
    `news` until then). show() is the one place that starts it: stamp-card.js (every new stamp) is downloaded only then, and
@@ -13,9 +17,8 @@
 (() => {
   if (globalThis.SiteStamps?.due) return;   // asked for twice while it loaded (cart.js and sent-order.js): one copy runs
   const data = globalThis.__nextapSiteData;
-  const slug = data.publicPageSlug, ar = document.documentElement.lang === 'ar', esc = SiteEscape.html;
+  const slug = data.publicPageSlug, { lang } = document.documentElement, ar = lang === 'ar', esc = SiteEscape.html;
   const KEY = `nextap:stamps:${slug}`, CARD_KEY = `nextap:card:${slug}`;
-  const MIN = 6e4;
   // Arabic counts: 1 ختم, 2 ختمان, 3 to 10 أختام, from 11 ختمًا (the owner's target is 2 to 20)
   const w = ar
     ? { gift: 'هدية', ready: 'هديتك جاهزة', stamps: 'الأختام: {n} من {of}', claim: 'قل رقمك للكاشير لتحصل عليها', code: 'اعرض الكود',
@@ -23,17 +26,23 @@
     : { gift: 'Your free item', ready: 'Your free item is ready', stamps: 'Stamps: {n} of {of}', claim: 'Tell the cashier your number to get it', code: 'Show my code',
       // "A free coffee" reads "for a free coffee"; a name such as "BLT" stays as written (domain/loyalty-page-line.ts lowerFirst)
       left: (n, r) => `${n} more ${n === 1 ? 'stamp' : 'stamps'} for ${r ? r.replace(/^[A-Z](?=[a-z]*(\s|$))/, c => c.toLowerCase()) : 'your free item'}` };
-  const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
-  const write = kept => { try { localStorage.setItem(KEY, JSON.stringify(kept)); } catch { /* storage is optional */ } };
-  const token = () => { try { return localStorage.getItem(CARD_KEY) || ''; } catch { return ''; } };
+  // storage is optional: a phone without it reads as one that keeps nothing. An emptied key counts as gone everywhere.
+  const quiet = run => { try { return run(); } catch { return null; } };
+  const read = () => quiet(() => JSON.parse(localStorage.getItem(KEY)));
+  const put = (key, value) => quiet(() => localStorage.setItem(key, value));
+  const write = kept => put(KEY, JSON.stringify(kept));
+  const token = () => quiet(() => localStorage.getItem(CARD_KEY)) || '';
   const rewardOf = card => (ar ? card.rewardAr || card.rewardEn : card.rewardEn || card.rewardAr) || '';
   const isCard = card => card?.state === 'card' && card.stampsNeeded > 0;
   // every stamp on the card, those in ready free items included: it goes up with a stamp and down with a free item given
   const total = card => card.rewardsReady * card.stampsNeeded + card.stamps;
 
-  // whether the count is read again on this cart visit
-  const due = (kept, current, now) => !kept || kept.t !== current.slice(-8)
-    || !(now - kept.at < (kept.d > 0 ? 5 * MIN : kept.card?.rewardsReady > 0 ? 60 * MIN : 1440 * MIN));
+  // when the guest last came to the page: opened it, or back from another app or the lock screen
+  let seen = performance.timeOrigin;
+  // whether the count is read again on this cart visit. A kept count without `at` is always read again.
+  const due = (kept, current, now) => {
+    return kept?.t !== current.slice(-8) || !(kept.at >= (kept.card?.rewardsReady > 0 ? seen : now - (kept.d > 0 ? 5 : 1440) * 6e4));
+  };
   // What a count says is new since the one kept (was): { added, won }, or nothing. A phone that kept no card yet has news only
   // when the card has its first stamp, or when the count came with the order's own confirm (`own`). `old`: news not shown yet.
   const newsOf = (was, card, old, own) => {
@@ -46,13 +55,13 @@
   const cardHTML = kept => {
     const card = kept?.card;
     if (!data.loyalty || !isCard(card)) return '';
-    const { stamps, stampsNeeded: of, rewardsReady } = card, left = Math.max(0, of - stamps), reward = rewardOf(card), ready = rewardsReady > 0;
+    const { stamps, stampsNeeded: of, rewardsReady } = card, left = of - stamps, reward = rewardOf(card), ready = rewardsReady;
     const dot = 'width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--primary)';
     // a ready reward with nothing toward the next one shows no row of empty dots
     return '<section class="cart-card cart-empty"><p class="cart-card-title">' + esc(ready ? w.ready + (reward && ': ' + reward) : w.left(left, reward)) + '</p>'
       + (ready ? '<p class="cart-desc">' + w.claim + '</p>' : '')
       + (ready && kept.code ? '<button class="cart-group cart-code" type="button">' + w.code + '</button>' : '')
-      + (stamps > 0 || !ready ? '<div aria-hidden="true" style="display:flex;flex-wrap:wrap;gap:var(--space-15)">'
+      + (stamps || !ready ? '<div aria-hidden="true" style="display:flex;flex-wrap:wrap;gap:var(--space-15)">'
         + `<i style="${esc(dot)};background:var(--primary)"></i>`.repeat(stamps) + `<i style="${esc(dot)}"></i>`.repeat(left) + '</div>'
         + '<p class="cart-desc">' + esc(SiteCopy.t(w.stamps, { n: stamps, of })) + '</p>' : '') + '</section>';
   };
@@ -60,11 +69,13 @@
   // list it rebuilds, and the list's change puts it back.
   const host = document.createElement('div');
   host.id = 'cart-stamps';
-  host.style.display = 'contents';
-  let shown = '';
+  host.style = 'display:contents';
+  // film: the one on screen or on its way; with close only when it shows the one-time code
+  let shown = '', film;
   const list = document.getElementById('cart-items');
   const paint = () => {
     globalThis.SitePhone?.showCount?.();
+    if (!read()?.code) film?.close?.();   // used or undone while the guest had it open
     if (!list?.querySelector('[data-browse]')) return;
     const html = cardHTML(read());
     if (html !== shown) host.innerHTML = shown = html;
@@ -78,66 +89,70 @@
   });
   // The page is in view and its intro is over (lazy-loader.js: html[data-intro] is 'off' or missing), so nothing covers the film.
   const inView = () => new Promise(resolve => {
-    const look = () => {
-      if (document.visibilityState === 'hidden' || (document.documentElement.dataset.intro || 'off') !== 'off') return;
-      document.removeEventListener('visibilitychange', look); removeEventListener('nextap:intro', look);
-      resolve();
-    };
-    document.addEventListener('visibilitychange', look); addEventListener('nextap:intro', look);
+    const look = () => document.hidden || (document.documentElement.dataset.intro || 'off') !== 'off' ? setTimeout(look, 400) : resolve();
     look();
   });
-  let showing = false;
+  // the English page sets its fonts on its texts, not on the body, where the film would look
+  const font = ar ? '' : 'Poppins,sans-serif';
   // still: open on the last picture, for a guest who asks to see the code again
   const show = still => {
     const kept = read();
-    if (showing || !isCard(kept?.card) || !(still || kept.news)) return;
-    showing = true;
+    if (film || !isCard(kept?.card) || !(still ? kept.code : kept.news)) return;
+    film = true;
     // the news goes only once the file is in: a dropped download shows it on the next cart visit
     Promise.all([globalThis.StampCard || load('stamp-card'), inView()]).then(() => {
-      const now = read(), { card, news } = now, won = still || news.won, goal = card.stampsNeeded, stamps = won ? goal : card.stamps;
+      const now = read(), { card, news } = now, won = still || news.won, goal = card.stampsNeeded, stamps = won ? goal : card.stamps, qr = won && now.code || '';
       write({ ...now, news: undefined });
-      return new Promise(onClose => StampCard.play({ lang: ar ? 'ar' : 'en', stamps, goal, added: Math.min(news?.added || 1, stamps), reward: rewardOf(card) || w.gift, qr: won && now.code || '', still,
-        name: data.settings?.business?.name || '', logo: document.querySelector('img.site-hero-logo'), chest: () => load('last-stamp'), onClose }));
-    }).catch(() => {}).finally(() => { showing = false; });
+      return new Promise(onClose => {
+        const playing = StampCard.play({ lang, stamps, goal, added: news?.added || 1, reward: rewardOf(card) || w.gift, qr, still,
+          name: data.settings?.business?.name || '', logo: document.querySelector('img.site-hero-logo'), chest: () => load('last-stamp'), font, onClose });
+        if (qr) film = playing;
+      });
+    }).catch(() => {}).then(() => { film = null; });
   };
 
   // shell.js lifts inert off the page it shows
   const cart = document.getElementById('page-cart');
-  const isOpen = () => Boolean(cart) && !cart.inert;
-  let reading = false;
-  const refresh = () => {
-    const current = token(), kept = read();
-    if (reading || !current || !due(kept, current, Date.now())) return;
-    reading = true;
-    fetch(`/api/loyalty/card/${encodeURIComponent(slug)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: current }) })
+  const isOpen = () => cart && !cart.inert;
+  // reads the count when it is due (or now), and what the phone's code is still worth; settles once it is painted, or failed
+  let reading;
+  const refresh = now => {
+    const current = token(), kept = read(), code = kept?.code;
+    return !(current || code) || !(now || due(kept, current, Date.now())) ? Promise.resolve() : reading ||= fetch(`/api/loyalty/card/${slug}`, { method: 'POST', body: JSON.stringify({ token: current, code }) })
       .then(response => {
-        if (response.status === 404) { try { localStorage.removeItem(CARD_KEY); localStorage.removeItem(KEY); } catch { /* storage is optional */ } }
-        return response.ok ? response.json() : null;
+        if (response.status === 404) { put(CARD_KEY, ''); put(KEY, ''); }
+        return response.ok && response.json();
       })
-      .then(card => {
-        if (card) {
-          // read again: an order's own answer may have come in meanwhile
-          const was = read(), moved = JSON.stringify(was?.card) !== JSON.stringify(card);
+      .then(reply => {
+        if (reply) {
+          // read again: an order's own answer, with a newer code, may have come in meanwhile
+          const { code: works, ...card } = reply, was = read(), same = JSON.stringify(was?.card) === JSON.stringify(card);
           // after an order, a count that has not moved yet leaves one read fewer; one that moved is up to date for the day
-          write({ at: Date.now(), t: current.slice(-8), card, d: moved || !(was?.d > 0) ? 0 : was.d - 1, news: newsOf(was?.card, card, was?.news),
-            code: card.rewardsReady > 0 ? was?.code : undefined });
+          write({ at: Date.now(), t: current.slice(-8), card, d: same && was.d > 0 ? was.d - 1 : 0, news: newsOf(was?.card, card, was?.news), code: works || was?.code !== code ? was?.code : undefined });
         }
-        paint(); show();
       })
-      .catch(() => {}).finally(() => { reading = false; });
+      .catch(() => {}).then(() => { reading = null; paint(); });
   };
-  const opened = () => { if (isOpen()) { show(); refresh(); } };
+  // the read comes first, so no film celebrates a free item that is gone
+  const opened = () => { if (isOpen() || film?.close) refresh().then(() => show()); };
   if (cart) new MutationObserver(opened).observe(cart, { attributes: true, attributeFilter: ['inert'] });
   if (list) new MutationObserver(paint).observe(list, { childList: true });
-  host.addEventListener('click', e => { if (e.target.closest('.cart-code')) show(true); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { seen = Date.now(); opened(); } });
+  host.addEventListener('click', e => {
+    const button = e.target.closest('.cart-code');
+    if (!button) return;
+    button.disabled = true;
+    Promise.race([refresh(true), new Promise(resolve => setTimeout(resolve, 4e3))]).then(() => { button.disabled = false; show(true); });
+  });
 
   // reply: a confirmed order's status answer, { card, won?, code? }, and sentAt when the guest sent it. The kept count takes it
   // over; the same count seen before (read from the server first, or another tab) is no news again.
   const take = (reply, sentAt) => {
     const kept = read(), { card } = reply;
+    if (!card) return refresh(true);
     write({ at: Date.now(), t: token().slice(-8), card, d: 0, news: newsOf(kept?.card, card, kept?.news, reply), code: reply.code || (card.rewardsReady > 0 ? kept?.code : undefined) });
     paint();
     if (isOpen() || sentAt >= performance.timeOrigin) show();
   };
-  globalThis.SiteStamps = Object.assign((reply, sentAt) => { if (reply) take(reply, sentAt); else { paint(); opened(); } }, { due, newsOf, cardHTML });
+  globalThis.SiteStamps = Object.assign((reply, sentAt) => reply ? take(reply, sentAt) : (paint(), opened()), { due });
 })();

@@ -24,6 +24,8 @@ const encode = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replac
  * id (16), the start of the stamp's id (8), the free items the card had used (2) and 7 bytes of HMAC over the business and
  * those. 56 bits are enough here: a guess can only be tried from a signed-in cashier's phone, one request each. */
 export const WIN_CODE = /^[A-Za-z0-9_-]{44}$/;
+/** Whether a value a page sent looks like a code; nothing of it is checked. */
+export const isWinCode = (value: unknown): value is string => typeof value === "string" && WIN_CODE.test(value);
 /** The count a code carries for a card's used free items. */
 export const usedMark = (rewardsRedeemed: number) => rewardsRedeemed & 65_535;
 export async function winCode(secret: string, businessId: string, cardId: string, eventId: string, used: number): Promise<string> {
@@ -35,24 +37,37 @@ export async function winCode(secret: string, businessId: string, cardId: string
   return encode(code);
 }
 
+/** What a code names, before its signature is checked: the card, the range of keys its stamp's id is in (only the id's first 8 bytes
+ * are in the code), and the free items the card had used (usedMark). Null when it is no code. */
+export function winCodeParts(code: string): { cardId: string; eventFrom: string; eventTo: string; used: number } | null {
+  if (!WIN_CODE.test(code)) return null;
+  const bytes = Uint8Array.from(atob(code.replace(/-/g, "+").replace(/_/g, "/")), (char) => char.charCodeAt(0));
+  const eventFrom = uuidOf(Uint8Array.from({ length: 16 }, (_, index) => index < 8 ? bytes[16 + index]! : 0));
+  return { cardId: uuidOf(bytes.slice(0, 16)), eventFrom, eventTo: `${eventFrom.slice(0, 18)}~`, used: bytes[24]! << 8 | bytes[25]! };
+}
+
+/** True when the code was signed here for this business (compared in constant time). */
+export async function winCodeSigned(secret: string, businessId: string, code: string): Promise<boolean> {
+  const parts = winCodeParts(code);
+  if (!parts) return false;
+  const expected = await winCode(secret, businessId, parts.cardId, parts.eventFrom, parts.used);
+  let difference = 0;
+  for (let index = 0; index < expected.length; index += 1) difference |= expected.charCodeAt(index) ^ code.charCodeAt(index);
+  return difference === 0;
+}
+
 /**
  * The card a scanned code opens in this business: its phone key and the free items it had used (usedMark) when the code was made. Null
  * when the code was not signed here (it may be a card token). Refused when staff undid the stamp. The stamp log goes after 14
  * days, long after a stamp can be undone, so a missing stamp is fine. One D1 read.
  */
 export async function winCodeCard(db: D1Database, secret: string, businessId: string, code: string): Promise<{ key: string; used: number } | null> {
-  if (!WIN_CODE.test(code)) return null;
-  const bytes = Uint8Array.from(atob(code.replace(/-/g, "+").replace(/_/g, "/")), (char) => char.charCodeAt(0));
-  // the stamp's id is known only from its first 8 bytes: the rest reads as zeros, and the search takes that range of the key
-  const cardId = uuidOf(bytes.slice(0, 16)), eventId = uuidOf(Uint8Array.from({ length: 16 }, (_, index) => index < 8 ? bytes[16 + index]! : 0)), used = bytes[24]! << 8 | bytes[25]!;
-  const expected = await winCode(secret, businessId, cardId, eventId, used);
-  let difference = 0;
-  for (let index = 0; index < expected.length; index += 1) difference |= expected.charCodeAt(index) ^ code.charCodeAt(index);
-  if (difference !== 0) return null;
+  const parts = winCodeParts(code);
+  if (!parts || !await winCodeSigned(secret, businessId, code)) return null;
   const card = await db.prepare(`SELECT phone_key AS key, (SELECT undone_at FROM loyalty_events WHERE id>=? AND id<?) AS undone FROM loyalty_cards WHERE id=? AND business_id=?`)
-    .bind(eventId, `${eventId.slice(0, 18)}~`, cardId, businessId).first<{ key: string; undone: string | null }>();
+    .bind(parts.eventFrom, parts.eventTo, parts.cardId, businessId).first<{ key: string; undone: string | null }>();
   if (!card || card.undone) throw new DomainError("card_code_invalid", 404);
-  return { key: card.key, used };
+  return { key: card.key, used: parts.used };
 }
 
 /** The note for the order's row. `cardId` and `eventId` are the stamp just written; `readyBefore` the free items ready before it. */

@@ -240,15 +240,19 @@ function play(opts) {
   if (img) { if (img.complete) gotLogo(); else img.addEventListener("load", gotLogo, { once: true }); }
 
   const build = () => {
-    W = box.clientWidth; H = box.clientHeight; const wide = H < 520 && W > H, dpr = min(3, devicePixelRatio || 1), cx = W / 2, weak = (navigator.deviceMemory || 8) < 3 || (navigator.deviceMemory && navigator.hardwareConcurrency < 5), px = min(weak ? 1.5 : 2, max(1, dpr)); // Safari tells neither truly, so it is not called weak
+    W = box.clientWidth; H = box.clientHeight; const wide = H < 520 && W > H, dpr = min(3, devicePixelRatio || 1), cx = W / 2, px = min(2, max(1, dpr)), tells = navigator.deviceMemory;
     S = min(1.6, wide ? H / (won ? 530 : 430) : min(W / 360, H / 640)); cy = H / 2 + (wide ? (won ? 50 : 36) * S : 0);
-    film.width = round(W * px); film.height = round(H * px); ctx = film.getContext("2d", { alpha: false });
+    // Neither the memory nor the number of cores says how fast a phone is: cheap ones have 8 slow cores. So every phone but
+    // Safari's starts at 1.5 pixels a unit, and its own frames decide the rest (see tick). The sprites are always sharp.
+    best = px; least = min(px, tells ? 1 : 1.5); go = min(px, go || (tells ? 1.5 : 2)); fit(go); ctx ||= film.getContext("2d", { alpha: false });
     stage = makeStage(mk, { W, H, S, cx, cy, px, dpr, stamps, goal, added, reward, line, title: name || w.title, name, initial: Array.from(name.trim())[0] || "", colors, qr, logo, font, rtl }); scene = steps = null; plate = false;
     r.classList.toggle("wide", wide);
     for (const [k, v] of Object.entries({ s: S, f: font, c: css(stage.C.paper), b: css(stage.C.deep), g: css(stage.C.gl) })) r.style.setProperty(`--${k}`, v);
     warm = stage.sprites; if (state === "done" || calm) chestIn(true); layout();
   };
-  let warm = [], cut = 0;
+  let warm = [], cut = 0, go = 0, best, least;
+  /** Gives the film p pixels a unit. That empties it, so a paint has to follow. */
+  const fit = (p) => { const a = round(W * p), b = round(H * p); if (film.width === a && film.height === b) return; film.width = a; film.height = b; return true; };
   /** What the guest reads under the picture. A full card with a code always ends with the code, chest or not. */
   const layout = () => {
     r.classList.toggle("short", !scene && !plate); r.classList.toggle("plate", plate); r.style.setProperty("--t", `${cy + ((plate ? -106 : CARD_Y - stage.cardH / 2) - 26) * S}px`); how.textContent = scene || plate ? (stage.cells ? w.how : w.noCode) : won ? `${w.ready(reward)}. ${w.noCode}` : reward ? w.more(goal - stamps, reward) : line;
@@ -269,7 +273,7 @@ function play(opts) {
   const finish = () => {
     cancelAnimationFrame(raf); raf = 0; chestIn(true);
     if (won && !scene && !plate && stage.cells) { plate = true; hang(stage.plate(), 312, -106); el2.textContent = w.ready(reward); } // no chest: the code all the same
-    t = now().end; now().draw(ctx, t, { few, bare: plate }); layout(); const first = state !== "done"; at("done"); if (!first) return; say.textContent = `${scene || plate ? reward : line}. ${how.textContent}`; doneB.focus({ preventScroll: true }); settled(); onEnd?.(); };
+    if (!scene) fit(best); /* the last still is the sharp one */ t = now().end; now().draw(ctx, t, { few, bare: plate }); layout(); const first = state !== "done"; at("done"); if (!first) return; say.textContent = `${scene || plate ? reward : line}. ${how.textContent}`; doneB.focus({ preventScroll: true }); settled(); onEnd?.(); };
   const paint = () => {
     now().draw(ctx, t, { few, wait: held / 1000 }); if (warm.length) { stage.warm(warm); warm = []; }
     const s = t - stage.shift, next = scene && s > 5.85 ? "near" : t > SLAM - 0.1 && (!scene || s < LIFT + 0.45) ? "card" : "film"; if (next === "near" && state !== next) r.focus({ preventScroll: true }); at(next); // Skip leaves before the stamp comes near
@@ -283,13 +287,13 @@ function play(opts) {
     if (t >= now().end) return finish();
     if (t > SLAM) buzz(1, 14); if (scene && t > 3.95 + stage.shift) buzz(2, [22, 50, 34]);
     paint(); raf = requestAnimationFrame(tick);
-    // Every phone starts with the lighter film. One that never stumbles over the card gets all the sparks for the chest;
-    // one that does gets fewer pixels, twice at most.
-    const a = times.slice(-16), late = a.filter((x) => x > 25).length;
-    if (few && !slow && scene && t > LIFT + stage.shift && t < 2 + stage.shift && times.slice(20).every((x) => x < 25)) few = false;
-    if (late > 4 && times.length - cut > 16 && slow < 2) { cut = times.length; slow++; few = true; film.width = round(film.width * 0.75); film.height = round(film.height * 0.75); paint(); }
+    // Every phone starts with the lighter film. One that never stumbles over the card gets all the sparks for the
+    // chest; one that does gets fewer pixels, a quarter less at a time.
+    const n = times.length, slowly = (x) => x > 25;
+    if (few && !slow && scene && t > LIFT + stage.shift && t < 2 + stage.shift && !times.slice(20).some(slowly)) few = false;
+    if (go > least && n - cut > 12 && times.slice(-12).filter(slowly).length > 3) { cut = n; slow++; few = true; fit(go = max(least, go * 0.75)); paint(); }
   };
-  const start = () => { cancelAnimationFrame(raf); if (kit.chest) want = won; if (plate) { plate = false; picture.remove(); picture = null; el2.textContent = head; } layout(); t = last = felt = held = cut = 0; times = []; warm = [...stage.sprites]; say.textContent = head; if (calm) { if (!want || kit.chest) finish(); return; } at("film"); skipB.focus({ preventScroll: true }); raf = requestAnimationFrame(tick); };
+  const start = () => { cancelAnimationFrame(raf); if (kit.chest) want = won; if (plate) { plate = false; picture.remove(); picture = null; el2.textContent = head; } layout(); t = last = felt = held = cut = 0; times = []; if (fit(go)) paint(); warm = [...stage.sprites]; say.textContent = head; if (calm) { if (!want || kit.chest) finish(); return; } at("film"); skipB.focus({ preventScroll: true }); raf = requestAnimationFrame(tick); };
   const close = () => { if (closed) return; closed = true; cancelAnimationFrame(raf); watch.disconnect(); r.classList.remove("in"); setTimeout(() => { box.remove(); film.width = 0; }, 300); back?.focus?.({ preventScroll: true }); settled(); onClose?.(); };
   const watch = new ResizeObserver(() => { if (!stage || closed) return; const a = box.clientWidth, b = box.clientHeight; if (a === W && abs(b - H) < (raf ? 140 : 1)) return; build(); if (raf) paint(); else finish(); });
   skipB.onclick = () => finish(); doneB.onclick = close;

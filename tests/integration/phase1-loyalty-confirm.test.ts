@@ -439,6 +439,70 @@ describe("Confirm gives the stamp", () => {
       expect((await lookup(code, cookie)).status).toBe(200);
     });
 
+    describe("asked by the guest's page before it shows the code (POST /api/loyalty/card/<slug>)", () => {
+      /** What the page sends (stamps.js): the card token it keeps, if any, and the code. No content-type header, as there. */
+      const ask = (body: Record<string, unknown>, slug = "loyal-branch") => app.request(`/api/loyalty/card/${slug}`, { method: "POST", headers: { "cf-connecting-ip": "192.0.2.10" }, body: JSON.stringify(body) }, env);
+      const tokenOf = async (cookie: string, number = phone) => (await json(await confirm(await order({ phone: number }), cookie))).stamp.link.token as string;
+      const ready = { state: "card", stamps: 0, stampsNeeded: 3, rewardsReady: 1, rewardEn: "A free drink", rewardAr: "مشروب مجاني" };
+
+      it("works until staff undo its stamp, with the card token or with the code alone", async () => {
+        const { cookie } = await signedIn();
+        const token = await tokenOf(cookie);
+        await confirm(await order({ phone }), cookie);
+        const id = await order({ phone });
+        const { stamp } = await json(await confirm(id, cookie));
+        const { code } = await status(id);
+        expect(await json(await ask({ token, code }))).toEqual({ ...ready, code: true });
+        expect(await json(await ask({ token: "", code }))).toEqual({ ...ready, code: true });
+        // a page that sends no code hears nothing of one
+        expect(await json(await ask({ token }))).toEqual(ready);
+        expect((await call(`${counter}/orders/${id}/undo-stamp`, { body: { eventId: stamp.eventId }, cookie })).status).toBe(200);
+        expect(await json(await ask({ token, code }))).toEqual({ ...ready, stamps: 2, rewardsReady: 0, code: false });
+        // the number staff typed may have been someone else's: a phone with nothing but the code sees no count after Undo
+        expect(await json(await ask({ code }))).toEqual({ state: "pending", code: false });
+        // the free item is won again with a new stamp: the old picture still gives nothing
+        await confirm(await order({ phone }), cookie);
+        expect(await json(await ask({ token, code }))).toEqual({ ...ready, code: false });
+      });
+
+      it("stops once the free item was given, by the code or by the number, also when another one is ready", async () => {
+        const { cookie } = await signedIn();
+        const first = await wonCode(cookie);
+        expect((await redeem(first, cookie, 0, "give-0001")).status).toBe(200);
+        expect(await json(await ask({ code: first }))).toEqual({ ...ready, rewardsReady: 0, code: false });
+        const second = await wonCode(cookie);
+        expect(await json(await ask({ code: second }))).toEqual({ ...ready, code: true });
+        expect(await json(await ask({ code: first }))).toEqual({ ...ready, code: false });
+        expect((await call(counter + "/redeem", { body: { phone, expectedRewardsRedeemed: 1, idempotencyKey: "number-01" }, cookie })).status).toBe(200);
+        expect(await json(await ask({ code: second }))).toEqual({ ...ready, rewardsReady: 0, code: false });
+      });
+
+      it("still works after the stamp log of 14 days is cleaned", async () => {
+        const { cookie } = await signedIn();
+        const code = await wonCode(cookie);
+        await DB.prepare("DELETE FROM loyalty_events").run();
+        expect(await json(await ask({ code }))).toEqual({ ...ready, code: true });
+      });
+
+      it("shows the phone's own card, with no working code, when the code is for another card", async () => {
+        const { cookie } = await signedIn();
+        const code = await wonCode(cookie), token = await tokenOf(cookie, "01077777777");
+        expect(await json(await ask({ token, code }))).toEqual({ ...ready, stamps: 1, rewardsReady: 0, code: false });
+      });
+
+      it("opens nothing for a changed code, an unknown page or a malformed value, and nothing of a card with loyalty off", async () => {
+        const { cookie } = await signedIn();
+        const code = await wonCode(cookie), changed = code.slice(0, 43) + (code[43] === "A" ? "B" : "A");
+        expect((await ask({ code: changed })).status).toBe(404);
+        expect((await ask({ code }, "unknown-page")).status).toBe(404);
+        const token = await tokenOf(cookie);
+        expect(await json(await ask({ token, code: changed }))).toMatchObject({ rewardsReady: 1, code: false });
+        for (const body of [{}, { code: "short" }, { token: "short", code }, { token, code: "short" }, { code: 7 }, { token: "", code: "" }]) expect((await ask(body)).status).toBe(400);
+        await DB.prepare("UPDATE loyalty_programs SET enabled=0").run();
+        expect(await json(await ask({ code }))).toEqual({ state: "off", code: false });
+      });
+    });
+
     it("shows a guest who typed someone else's number only the free item their own order completed", async () => {
       const { cookie } = await signedIn();
       // a card ready since yesterday; a stranger orders with its number

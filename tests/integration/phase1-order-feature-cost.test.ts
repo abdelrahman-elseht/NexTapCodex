@@ -9,6 +9,8 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { pruneLoyaltyEvents } from "../../workers/phase1-foundation/src/domain/loyalty";
+import { loyaltyCardSecret } from "../../workers/phase1-foundation/src/domain/loyalty-keys";
+import { winCode } from "../../workers/phase1-foundation/src/domain/loyalty-win";
 import { pagerPublicKeyCacheBust } from "../../workers/phase1-foundation/src/domain/pager-push";
 import { fakeOrderBook, type FakeOrderBook } from "../fixtures/order-book-object-fake";
 
@@ -230,7 +232,14 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     line("guest status check, with the stamp", told);
     // what the count cost before: the card read again by the guest's page, up to three times an order
     const { cardToken } = await (await order({ tableNumber: "23", ...number })).json() as { cardToken: string };
-    line("guest card read (before, up to 3 an order)", await measure(() => guest("/api/loyalty/card/cost-branch", { token: cardToken })));
+    const cardRead = await measure(() => guest("/api/loyalty/card/cost-branch", { token: cardToken }));
+    line("guest card read (before, up to 3 an order)", cardRead);
+    // the same read asked by a page that keeps a one-time code: once each time a guest with a free item ready comes back, and on Show my code
+    const { business_id: business, card_id: cardId } = (await env.DB.prepare("SELECT business_id,card_id FROM loyalty_events WHERE id=?").bind(answer.stamp.eventId).first<{ business_id: string; card_id: string }>())!;
+    const code = await winCode(loyaltyCardSecret(env), business, cardId, answer.stamp.eventId, 0);
+    const codeRead = await measure(() => guest("/api/loyalty/card/cost-branch", { token: cardToken, code }));
+    expect(await codeRead.value.json()).toHaveProperty("code");
+    line("guest card read with a one-time code", codeRead);
     line("Undo stamp", await measure(() => staff(`${counter}/orders/${id}/undo-stamp`, { eventId: answer.stamp.eventId })));
     await order({ tableNumber: "24", items: number.items });
     const plain = await measure(async () => staff(`${counter}/orders/${await lastOrder()}`, { action: "done", stamp: {} }));
@@ -241,6 +250,8 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     expect(confirmed.book).toBeLessThanOrEqual(before.book);
     expect(confirmed.calls).toBeLessThanOrEqual(before.calls);
     expect([told.read, told.written, told.calls, told.book]).toEqual([waiting.read, 0, waiting.calls, 0]);
+    expect([codeRead.calls, codeRead.written, codeRead.book]).toEqual([cardRead.calls, 0, 0]);
+    expect(codeRead.read - cardRead.read).toBeLessThanOrEqual(1);
     expect([plain.written, plain.book]).toEqual([0, 1]);
   });
 
