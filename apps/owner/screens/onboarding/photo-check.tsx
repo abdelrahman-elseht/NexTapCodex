@@ -17,7 +17,9 @@ import type { Candidate } from "./media-placement";
 export type CheckPhoto = { id: number; file: File; candidates: Candidate[]; suggested?: string | undefined; extraFor?: string | undefined; flavourGuess?: number | undefined;
   /** A photo already placed on an item with flavours whose flavour the AI was not sure of: only its flavour is asked (Skip keeps it on the item for every flavour). */ flavourOnly?: { itemId: string; assetId: string } | undefined };
 type Props = {
-  t: OnboardingCopy; photos: readonly CheckPhoto[]; checked: number; busy: boolean; /** This photo is being saved: Confirm says so. */ saving?: boolean;
+  t: OnboardingCopy; photos: readonly CheckPhoto[]; checked: number; busy: boolean;
+  /** Confirmed photos still being saved in the background (browser check 2026-12-22: the first save took about a minute on a slow phone, so Confirm no
+   *  longer waits for it): a quiet line says so, and the next photo is already on screen. */ saving?: number;
   /** Every item of the photo's category, for "Other item". */ itemsFor: (photo: CheckPhoto) => Candidate[];
   /** An item's flavour labels in choice order (empty: no flavours). */ flavoursOf: (itemId: string) => string[];
   nameOf: (itemId: string) => string;
@@ -59,6 +61,29 @@ function PhotoTile({ src, file, label, selected, disabled, onTap }: { src?: stri
   );
 }
 
+/** Scrolls the window so `card` starts 8 px below the screen's top, or, when that would leave `confirm` under the wizard's footer, so Confirm ends 8 px
+ *  above the footer. Again on a change of the page's size in the next 2 s (never on the owner's own scrolling). Returns the clean-up. */
+export function keepInView(card: HTMLElement | null, confirm: HTMLElement | null): () => void {
+  const place = () => {
+    if (!card?.isConnected) return;
+    const footer = document.querySelector("footer[data-footer-bar]")?.getBoundingClientRect().top ?? window.innerHeight;
+    let delta = card.getBoundingClientRect().top - 8;
+    const button = confirm?.getBoundingClientRect();
+    if (button && button.bottom - delta > footer - 8) delta = button.bottom - footer + 8;
+    if (Math.abs(delta) <= 2) return;
+    const before = card.getBoundingClientRect().top;
+    window.scrollBy({ top: delta });
+    // a page whose own box scrolls instead of the window
+    if (Math.abs(card.getBoundingClientRect().top - before) < 1) card.scrollIntoView({ block: "start" });
+  };
+  place();
+  if (typeof ResizeObserver === "undefined") return () => undefined;
+  const watch = new ResizeObserver(() => place());
+  watch.observe(document.body);
+  const stop = setTimeout(() => watch.disconnect(), 2000);
+  return () => { clearTimeout(stop); watch.disconnect(); };
+}
+
 function Choice({ label, selected, suggested, suggestedLabel, disabled, onTap, id }: { label: string; selected: boolean; suggested: boolean; suggestedLabel: string; disabled: boolean; onTap: () => void; id: string }) {
   return (
     <button type="button" role="radio" aria-checked={selected} data-choice={id} disabled={disabled} onClick={onTap}
@@ -70,23 +95,26 @@ function Choice({ label, selected, suggested, suggestedLabel, disabled, onTap, i
   );
 }
 
+/** "Saving the photo…" or "Saving 3 photos…" while confirmed photos are saved in the background. */
+function SavingLine({ t, count }: { t: OnboardingCopy; count: number }) {
+  return count > 0 ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 aria-hidden="true" className="size-4 animate-spin" />{count === 1 ? t.media.check.saving : t.media.check.savingMany(count)}</p> : null;
+}
+
 export function PhotoCheck(props: Props) {
   const photo = props.photos[0];
-  if (!photo) return props.checked > 0 ? <p role="status" className="rounded-xl border p-4 text-center text-[15px] font-medium">{props.t.media.check.done}</p> : null;
+  if (!photo) return props.checked > 0 || props.saving ? <div className="grid gap-2 rounded-xl border p-4">{props.checked > 0 && <p role="status" className="text-center text-[15px] font-medium">{props.t.media.check.done}</p>}<SavingLine t={props.t} count={props.saving ?? 0} /></div> : null;
   // a new photo starts from the model's pick (and its likeliest flavour), never from the last photo's choice
   return <OnePhoto key={photo.id} {...props} photo={photo} />;
 }
 
-function OnePhoto({ t, photo, photos, checked, busy, saving = false, itemsFor, flavoursOf, nameOf, flavourPhotoOf, onConfirm, onSkip }: Props & { photo: CheckPhoto }) {
+function OnePhoto({ t, photo, photos, checked, busy, saving = 0, itemsFor, flavoursOf, nameOf, flavourPhotoOf, onConfirm, onSkip }: Props & { photo: CheckPhoto }) {
   const c = t.media.check;
   const picked = photo.flavourOnly?.itemId ?? photo.extraFor ?? photo.suggested;
   const guessFor = (id: string | undefined) => id && id === picked && photo.flavourGuess !== undefined && flavoursOf(id).length > photo.flavourGuess ? photo.flavourGuess : undefined;
   const [item, setItem] = useState<string | undefined>(picked);
   const [flavour, setFlavour] = useState<number | undefined>(() => guessFor(picked));
   const [other, setOther] = useState(false);
-  // each photo comes into view from its top, so its buttons and Confirm sit above the wizard's footer (browser check 2026-12-21: the footer hid Confirm)
   const card = useRef<HTMLElement>(null);
-  useEffect(() => { card.current?.scrollIntoView?.({ block: "start" }); }, []);
   const choices = (() => {
     const list = photo.candidates.slice(0, 3);
     return item && !list.some((entry) => entry.id === item) ? [...list, { id: item, title: nameOf(item) }] : list;
@@ -97,19 +125,17 @@ function OnePhoto({ t, photo, photos, checked, busy, saving = false, itemsFor, f
   const current = item && flavour !== undefined && flavours.length >= 2 ? flavourPhotoOf?.(item, flavour) : undefined;
   const pickItem = (id: string) => { setItem(id); setFlavour(guessFor(id)); setUseNew(false); };
   const pickFlavour = (index: number | undefined) => { setFlavour(index); setUseNew(false); };
-  // the two photos replace the big one (the new one is the second tile), and Confirm is brought above the wizard's footer when they appear (browser check
-  // 2026-12-22: Confirm and Skip sat under the footer on a 390 x 844 phone)
+  // the two photos replace the big one (the new one is the second tile)
   const confirm = useRef<HTMLButtonElement>(null);
   const choosing = Boolean(current);
-  useEffect(() => {
-    if (!choosing || typeof window === "undefined") return;
-    const button = confirm.current?.getBoundingClientRect?.();
-    const footer = document.querySelector("footer")?.getBoundingClientRect?.().top ?? window.innerHeight;
-    if (button && button.bottom > footer - 8) window.scrollBy?.({ top: button.bottom - footer + 8 });
-  }, [choosing]);
+  // Each photo is placed on screen from its top, with Confirm above the wizard's footer (browser checks 2026-12-21 and 2026-12-22: the footer hid
+  // Confirm; Confirm and Skip under it on the two-photo card; cards 2, 5 and 9 above the screen). It is placed again when the page around it
+  // changes size in its first two seconds (the menu and photos reload after a save), and when the two photos appear.
+  useEffect(() => { if (typeof window !== "undefined") return keepInView(card.current, confirm.current); }, [choosing]);
   return (
     <section ref={card} aria-label={t.media.reviewTitle} data-photo-check={photo.id} className="grid scroll-mt-2 gap-3 pb-2">
       <p className="text-sm text-muted-foreground">{c.of(checked + 1, checked + photos.length)}</p>
+      <SavingLine t={t} count={saving} />
       {!current && <BigPhoto file={photo.file} label={c.photo} />}
       <h2 className="text-[17px] font-semibold">{photo.flavourOnly ? c.flavourOf(nameOf(photo.flavourOnly.itemId)) : photo.extraFor ? c.more(nameOf(photo.extraFor)) : c.item}</h2>
       {!photo.flavourOnly && <div role="radiogroup" aria-label={c.item} className="grid gap-2">
@@ -145,8 +171,8 @@ function OnePhoto({ t, photo, photos, checked, busy, saving = false, itemsFor, f
           </div>
         </div>
       )}
-      <Button ref={confirm} type="button" size="touch-lg" className="w-full" disabled={busy || !item || (photo.flavourOnly !== undefined && flavour === undefined)} aria-busy={saving} onClick={() => item && onConfirm(photo, item, flavours.length >= 2 ? flavour : undefined, current ? useNew ? "replace" : "keep" : undefined)}>
-        {saving ? <><Loader2 aria-hidden="true" className="animate-spin" />{c.saving}</> : c.confirm}</Button>
+      <Button ref={confirm} type="button" size="touch-lg" className="w-full" disabled={busy || !item || (photo.flavourOnly !== undefined && flavour === undefined)} onClick={() => item && onConfirm(photo, item, flavours.length >= 2 ? flavour : undefined, current ? useNew ? "replace" : "keep" : undefined)}>
+        {c.confirm}</Button>
       {photo.flavourOnly
         ? <Button type="button" variant="ghost" size="touch-lg" className="justify-self-center" disabled={busy} onClick={() => onSkip(photo)}>{c.skip}</Button>
         : <div className="flex items-center justify-between gap-2">

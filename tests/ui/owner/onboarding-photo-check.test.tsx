@@ -5,13 +5,13 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { copyFor } from "@/apps/owner/screens/onboarding/copy";
-import { PhotoCheck, type CheckPhoto } from "@/apps/owner/screens/onboarding/photo-check";
+import { keepInView, PhotoCheck, type CheckPhoto } from "@/apps/owner/screens/onboarding/photo-check";
 
 const file = new File(["x"], "IMG_1.jpg", { type: "image/jpeg" });
 const names: Record<string, string> = { w: "Waffle", c: "Cheese Cake", s: "San Sebastian", m: "Muffin" };
 const photo = (over: Partial<CheckPhoto> = {}): CheckPhoto => ({ id: 1, file, candidates: [{ id: "c", title: "Cheese Cake" }, { id: "s", title: "San Sebastian" }], suggested: "c", ...over });
-const render = (locale: "ar" | "en", photos: CheckPhoto[], checked = 0, saving = false) => renderToStaticMarkup(
-  <PhotoCheck t={copyFor(locale)} photos={photos} checked={checked} busy={saving} saving={saving} nameOf={(id) => names[id] ?? ""} itemsFor={() => Object.entries(names).map(([id, title]) => ({ id, title }))}
+const render = (locale: "ar" | "en", photos: CheckPhoto[], checked = 0, saving = 0) => renderToStaticMarkup(
+  <PhotoCheck t={copyFor(locale)} photos={photos} checked={checked} busy={false} saving={saving} nameOf={(id) => names[id] ?? ""} itemsFor={() => Object.entries(names).map(([id, title]) => ({ id, title }))}
     flavoursOf={(id) => id === "w" ? ["Nutella", "Strawberry"] : []} onConfirm={() => undefined} onSkip={() => undefined} />);
 
 describe("one-tap photo check", () => {
@@ -27,12 +27,22 @@ describe("one-tap photo check", () => {
     expect(html.replace(/<[^>]+>/g, " ")).not.toMatch(/\d+\s*%|0\.\d/);
   });
 
-  it("every control is at least 48 px tall, and a save in progress says so on Confirm (browser check 2026-12-21: 44 px buttons, a silent 70 s first save)", () => {
+  it("every control is at least 48 px tall; a confirmed photo saving in the background says so, and the next card does not wait for it (browser checks 2026-12-21, 2026-12-22)", () => {
     const html = render("en", [photo()]);
     expect(html.match(/<button[^>]*>/g)!.every((button) => /\b(h-12|min-h-12)\b/.test(button))).toBe(true);
-    expect(render("en", [photo()], 0, true)).toContain(copyFor("en").media.check.saving);
     expect(html).toContain("aspect-[16/9]");
-    expect(render("ar", [photo()], 0, true)).toContain(copyFor("ar").media.check.saving);
+    expect(html).not.toContain(copyFor("en").media.check.saving);
+    for (const locale of ["en", "ar"] as const) {
+      const c = copyFor(locale).media.check;
+      const one = render(locale, [photo()], 1, 1);
+      expect(one).toContain(c.saving);
+      expect(one).not.toMatch(/<button[^>]*disabled=""[^>]*>[^<]*<\/button>/);
+      expect(render(locale, [photo()], 2, 3)).toContain(c.savingMany(3));
+      // after the last card, the done line waits with the saving line
+      const done = render(locale, [], 3, 1);
+      expect(done).toContain(c.done);
+      expect(done).toContain(c.saving);
+    }
   });
 
   it("nothing is pre-selected when the model has no pick, so Confirm waits for a tap", () => {
@@ -84,5 +94,23 @@ describe("one-tap photo check", () => {
   it("says all photos are checked after the last one, and shows nothing before any", () => {
     expect(render("ar", [], 3)).toContain(copyFor("ar").media.check.done);
     expect(render("en", [], 0)).toBe("");
+  });
+
+  it("puts a new card on screen from its top, with Confirm above the footer, wherever the page was scrolled (browser check 2026-12-22: cards 2, 5 and 9 above the screen)", () => {
+    const g = globalThis as Record<string, unknown>;
+    const saved = { window: g.window, document: g.document, ResizeObserver: g.ResizeObserver };
+    const scrolled: number[] = [];
+    let shift = 0;
+    const box = (top: number, height: number) => ({ getBoundingClientRect: () => ({ top: top - shift, bottom: top - shift + height }) });
+    g.window = { innerHeight: 844, scrollBy: ({ top }: { top: number }) => { scrolled.push(Math.round(top)); shift += top; } };
+    g.document = { querySelector: (selector: string) => selector === "footer[data-footer-bar]" ? { getBoundingClientRect: () => ({ top: 711 }) } : null };
+    delete g.ResizeObserver;
+    try {
+      const at = (cardTop: number, confirmBottom: number) => { scrolled.length = 0; shift = 0; const card = { ...box(cardTop, 500), isConnected: true, scrollIntoView: () => undefined }; keepInView(card as unknown as HTMLElement, box(confirmBottom - 48, 48) as unknown as HTMLElement); return scrolled; };
+      expect(at(-400, -100)).toEqual([-408]);          // above the screen: brought down to its top
+      expect(at(900, 1300)).toEqual([892]);             // below the screen
+      expect(at(8, 760)).toEqual([57]);                 // its top on screen, Confirm under the footer: Confirm comes up
+      expect(at(9, 600)).toEqual([]);                   // already in place
+    } finally { Object.assign(g, saved); }
   });
 });

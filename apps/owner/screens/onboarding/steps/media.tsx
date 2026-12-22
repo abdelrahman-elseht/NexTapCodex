@@ -108,23 +108,36 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
   const [checked, setChecked] = useState(0);
   const [flavourCards, setFlavourCards] = useState<CheckPhoto[]>([]);
   const settle = (id: number) => { dismiss(id); setFlavourCards((current) => current.filter((card) => card.id !== id)); setChecked((count) => count + 1); };
-  async function confirmFlavour(card: CheckPhoto, choice: number | undefined, photoChoice: "replace" | "keep" | undefined) {
-    if (!card.flavourOnly || choice === undefined) return;
-    setWorking(`photo:${card.id}`);
+  // Confirm never waits for the save (browser check 2026-12-22: about a minute for the first photo on a 4x slower CPU, the photo's encoding): the card
+  // moves on at once, and the saves run one after another in the background (one catalog save at a time, so none conflicts), with a quiet "Saving…"
+  // line. A save that fails comes back as a failed photo with Retry; the browser asks before a reload or close loses one still saving.
+  const [saving, setSaving] = useState(0);
+  const saveLine = useRef<Promise<unknown>>(Promise.resolve());
+  const inBackground = (job: () => Promise<void>) => {
+    setSaving((count) => count + 1);
+    saveLine.current = saveLine.current.then(job).catch(() => undefined).finally(() => setSaving((count) => count - 1));
+  };
+  function confirmFlavour(card: CheckPhoto, choice: number | undefined, photoChoice: "replace" | "keep" | undefined) {
+    const placed = card.flavourOnly;
+    if (!placed || choice === undefined) return;
+    settle(card.id);
     // "keep" the flavour's own photo: the placed photo comes off the item too, so guests see no extra slide of it (owner decision 2026-12-22)
-    try { await (photoChoice === "keep" ? dropPlaced(ctx, card.flavourOnly.itemId, card.flavourOnly.assetId) : tagFlavour(ctx, card.flavourOnly.itemId, choice, card.flavourOnly.assetId, photoChoice === "replace")); onProductsChanged(); settle(card.id); }
-    catch { setNotes((current) => ({ ...current, [target.current.key]: t.media.changeFailed })); } finally { setWorking(null); }
+    inBackground(async () => {
+      try { await (photoChoice === "keep" ? dropPlaced(ctx, placed.itemId, placed.assetId) : tagFlavour(ctx, placed.itemId, choice, placed.assetId, photoChoice === "replace")); onProductsChanged(); }
+      catch { setNotes((current) => ({ ...current, [target.current.key]: t.media.changeFailed })); }
+    });
   }
   /** Sends only this photo again (or a replacement for it); every other photo stays as it is. */
   async function resend(problem: Problem, file: File = problem.file) { dismiss(problem.id); await process(problem.row, [file], `photo:${problem.id}`); }
 
-  async function pickFor(problem: Problem, itemId: string, choice?: number, replace = false) {
-    setWorking(`photo:${problem.id}`);
-    try {
-      onModel(await attachMatched(ctx, problem.row.part === "items" ? "catalog" : "services", problem.file, itemId, model, choice, replace));
-      if (problem.row.part === "items") onProductsChanged();
-      settle(problem.id);
-    } catch { setProblems((current) => current.map((entry) => (entry.id === problem.id ? { ...entry, state: "failed" as const } : entry))); } finally { setWorking(null); }
+  function pickFor(problem: Problem, itemId: string, choice?: number, replace = false) {
+    settle(problem.id);
+    inBackground(async () => {
+      try {
+        onModel(await attachMatched(ctx, problem.row.part === "items" ? "catalog" : "services", problem.file, itemId, latestModel.current, choice, replace));
+        if (problem.row.part === "items") onProductsChanged();
+      } catch { setProblems((current) => [...current, { ...problem, state: "failed" as const }]); }
+    });
   }
 
   const nameOf = (entry: { row: MediaRow }, id: string) => entry.row.part === "items" ? titles.get(id) ?? "" : model.services.find((service) => service.id === id)?.title ?? "";
@@ -157,7 +170,7 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
   // the photos waiting for a tap live only in this page: the browser asks before a reload or close loses them
   // the item picks first, then the flavour cards of placed photos
   const checkList: CheckPhoto[] = [...picks, ...flavourCards];
-  const waitingCount = picks.length;
+  const waitingCount = picks.length + saving;
   // the photo on screen is prepared while the owner looks at it, then the next one, so Confirm only uploads it (browser check 2026-12-22: about 70 s at the
   // first Confirm on a 4x slower CPU). Only catalog and services photos the check shows; one at a time, as the save would do.
   const slotOf = (photo: CheckPhoto | undefined) => { const row = photo && !photo.flavourOnly ? picks.find((entry) => entry.id === photo.id)?.row : undefined; return row?.part === "items" ? "catalog" as const : row?.part === "services" ? "service" as const : undefined; };
@@ -194,10 +207,10 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
       <h1 className="text-xl font-semibold">{t.media.title}</h1>
       {/* the photos waiting for the owner come first, one at a time, above the sections (browser check 2026-12-21) */}
       {(checkList.length > 0 || checked > 0) && (
-        <PhotoCheck t={t} photos={checkList} checked={checked} busy={working !== null} saving={checkList[0] ? working === `photo:${checkList[0].id}` : false} nameOf={(id) => nameOf(picks[0] ?? { row: target.current }, id)}
+        <PhotoCheck t={t} photos={checkList} checked={checked} busy={working !== null} saving={saving} nameOf={(id) => nameOf(picks[0] ?? { row: target.current }, id)}
           itemsFor={(photo) => rowItemsOf(picks.find((entry) => entry.id === photo.id)?.row ?? target.current)} flavoursOf={flavourLabels}
           flavourPhotoOf={(itemId, choice) => { const own = checkList[0]?.flavourOnly; const url = flavourPhotoOf(itemId, choice); return own && url?.includes(encodeURIComponent(own.assetId)) ? undefined : url; }}
-          onConfirm={(photo, itemId, choice, photoChoice) => { if (photo.flavourOnly) { void confirmFlavour(photo, choice, photoChoice); return; } const problem = picks.find((entry) => entry.id === photo.id); if (!problem) return; if (photoChoice === "keep") settle(problem.id); else void pickFor(problem, itemId, choice, photoChoice === "replace"); }}
+          onConfirm={(photo, itemId, choice, photoChoice) => { if (photo.flavourOnly) { confirmFlavour(photo, choice, photoChoice); return; } const problem = picks.find((entry) => entry.id === photo.id); if (!problem) return; if (photoChoice === "keep") settle(problem.id); else pickFor(problem, itemId, choice, photoChoice === "replace"); }}
           onSkip={(photo) => settle(photo.id)} />
       )}
       <input ref={input} type="file" accept="image/*" multiple className="hidden" onChange={(event) => { void process(target.current, Array.from(event.target.files ?? [])); event.target.value = ""; }} />
@@ -215,7 +228,7 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
             {total !== null && <div className="h-1 overflow-hidden rounded bg-muted"><div className="h-full bg-foreground" style={{ width: `${total ? Math.round((done / total) * 100) : 0}%` }} /></div>}
             {byHand
               ? <Button nativeButton={false} variant="outline" size="touch-lg" render={<Link to={route(part)} />}>{t.media.byHand}</Button>
-              : <Button type="button" variant="outline" size="touch-lg" disabled={working !== null} onClick={() => { target.current = row; input.current?.click(); }}>
+              : <Button type="button" variant="outline" size="touch-lg" disabled={working !== null || saving > 0} onClick={() => { target.current = row; input.current?.click(); }}>
                 {working === row.key ? <><Loader2 aria-hidden="true" className="animate-spin" />{progress ? t.media.progress(progress.done, progress.total) : t.media.working}</> : t.media.add}
               </Button>}
             {row.categoryId && (() => {
@@ -224,7 +237,7 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
               const open = sectionPhoto === row.categoryId;
               return (
                 <div className="grid gap-2">
-                  <Button type="button" variant="ghost" size="touch-lg" className="justify-self-start" aria-expanded={open} disabled={working !== null && !open} onClick={() => setSectionPhoto(open ? null : row.categoryId!)}>
+                  <Button type="button" variant="ghost" size="touch-lg" className="justify-self-start" aria-expanded={open} disabled={(working !== null || saving > 0) && !open} onClick={() => setSectionPhoto(open ? null : row.categoryId!)}>
                     {category.imageAssetId ? t.media.sectionCoverSet : t.media.sectionCoverAdd}
                   </Button>
                   {!category.imageAssetId && !open && <p className="text-sm text-muted-foreground">{t.media.sectionCoverHint}</p>}
@@ -241,7 +254,7 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
         <section aria-label={t.media.placedTitle} className="grid gap-2">
           <h2 className="text-[15px] font-semibold">{t.media.placedTitle}</h2>
           {placed.map((entry) => (
-            <PlacedPhoto key={entry.id} t={t} file={entry.file} name={nameOf(entry, entry.itemId)} open={changing === entry.id} choices={choicesFor(entry)} busy={working !== null}
+            <PlacedPhoto key={entry.id} t={t} file={entry.file} name={nameOf(entry, entry.itemId)} open={changing === entry.id} choices={choicesFor(entry)} busy={working !== null || saving > 0}
               onOpen={() => setChanging(entry.id)} onClose={() => setChanging(null)} onPick={(id) => void changeTo(entry, id)} />
           ))}
         </section>
@@ -251,8 +264,8 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
           <div className="flex items-center gap-3"><PhotoThumb file={problem.file} /><span className="min-w-0 flex-1 truncate text-sm">{problem.file.name}</span></div>
           <p className="text-sm text-red-700">{t.media.photoState[problem.state]}</p>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="touch-lg" variant="outline" disabled={working !== null} onClick={() => void resend(problem)}>{t.media.retry}</Button>
-            <Button type="button" size="touch-lg" variant="outline" disabled={working !== null} onClick={() => { replacing.current = problem; replaceInput.current?.click(); }}>{t.media.replace}</Button>
+            <Button type="button" size="touch-lg" variant="outline" disabled={working !== null || saving > 0} onClick={() => void resend(problem)}>{t.media.retry}</Button>
+            <Button type="button" size="touch-lg" variant="outline" disabled={working !== null || saving > 0} onClick={() => { replacing.current = problem; replaceInput.current?.click(); }}>{t.media.replace}</Button>
             <Button type="button" size="touch-lg" variant="ghost" disabled={working === `photo:${problem.id}`} onClick={() => dismiss(problem.id)}>{t.media.remove}</Button>
           </div>
         </div>
