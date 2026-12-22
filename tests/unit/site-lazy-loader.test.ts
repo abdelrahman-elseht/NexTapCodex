@@ -224,6 +224,24 @@ describe("customer lazy loader and the intro", () => {
     expect(h.observers.some((o) => o.targets.includes(catalogTab))).toBe(true);
   });
 
+  it("loads empty-cart.js only when cart.js asks (window.SiteEmptyCart), then runs it, and never downloads it ahead", async () => {
+    const { h } = boot();
+    await run(h);
+    h.windowListeners.dispatch("load");
+    h.timers.forEach((fn) => fn());
+    h.idle.forEach((fn) => fn());
+    await settle(h);
+    expect(h.appended.some((r) => (r.src ?? r.href)?.endsWith("empty-cart.js"))).toBe(false);
+    const asked = (h.context.SiteEmptyCart as () => Promise<void>)();
+    // the file puts its own function in the loader's place
+    let painted = 0;
+    h.context.SiteEmptyCart = () => { painted += 1; };
+    await settle(h);
+    await asked;
+    expect(scriptNames(h).filter((name) => name === "empty-cart.js")).toHaveLength(1);
+    expect(painted).toBe(1);
+  });
+
   it("loads phone.js only when cart.js asks (window.SitePhone), never with the groups, and tries again after a failed load", async () => {
     const { h } = boot();
     await run(h);

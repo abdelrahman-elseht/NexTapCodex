@@ -20,6 +20,7 @@
     const BOOKING = SITE_RAW.settings.booking === 1;
     const CHARGES = SITE_RAW.settings.charges;
     const STORAGE_KEY = `nextap:cart:${SITE_RAW.catalog.pageId}`;
+    const LAST_KEY = `nextap:last:${SITE_RAW.catalog.pageId}`;   // the last order that went, for Order again (empty-cart.js)
     const money = n => `${n.toFixed(2)} ${CURRENCY}`;
     const esc = SiteEscape.html;
     const MAX_QTY = 99;   // a line never holds more (owner, Dec 11; the order form takes up to 99); past it a line keeps 99 and shows a note
@@ -124,19 +125,6 @@
       const e = friends.get(lineKey(it));
       return e && `${SiteCopy.t('From')}: ${[...e.names, ...(it.qty > e.qty ? [SiteCopy.t('you')] : [])].join(SiteCopy.t(', '))}`;
     };
-    // The guest's last known stamp count under the empty cart: the copy phone.js keeps on this phone, never a request of its
-    // own; nothing with loyalty off, no card yet, or a card with no stamp yet. phone.js repaints it after a read it makes.
-    const stampsLine = () => {
-      let card;
-      try { card = SITE_RAW.loyalty && JSON.parse(localStorage.getItem(`nextap:stamps:${SITE_RAW.publicPageSlug}`))?.card; } catch { /* storage is optional */ }
-      return card?.state === 'card' && card.stampsNeeded > 0
-        ? SiteCopy.t('You have {n} of {of} stamps', { n: card.stamps, of: card.stampsNeeded }) + (card.rewardsReady > 0 ? ` · ${SiteCopy.t('Your {r} is ready', { r: language === 'ar' ? card.rewardAr : card.rewardEn })}` : '')
-        : '';
-    };
-    globalThis.SiteCartStamps = () => {
-      const line = document.querySelector('[data-stamps-left]');
-      if (line) { line.textContent = stampsLine(); line.hidden = !line.textContent; }
-    };
     const itemsHTML = (friends = friendLines()) => ITEMS.length ? ITEMS.map((it, i) => { const from = fromOf(it, friends); return `
       <article class="cart-item${from ? ' has-from' : ''}" data-index="${i}">
         <button class="cart-swipe-del" type="button" data-remove tabindex="-1" aria-hidden="true"><svg class="ico ico-delete" aria-hidden="true"><use href="#site-icon-delete"/></svg>${SiteCopy.t('Delete')}</button>
@@ -167,7 +155,6 @@
       <section class="cart-card cart-empty">
         <p class="cart-card-title">${SiteCopy.t('Your cart is empty')}</p>
         <p class="cart-desc">${SiteCopy.t('Add something from the menu and it will show up here.')}</p>
-        <p class="cart-desc" data-stamps-left${stampsLine() ? '' : ' hidden'}>${esc(stampsLine())}</p>
         ${SITE_RAW.page?.aboutText ? `<p class="cart-desc">${esc(SITE_RAW.page.aboutText)}</p>` : ''}
         <button class="cart-confirm cart-browse" type="button" data-browse>${SiteCopy.t('Browse the menu')}</button>
       </section>`;
@@ -403,6 +390,9 @@
       phoneWatch.observe(cartHost, { attributes: true, attributeFilter: ['inert'] });
       opened();
     }
+    // An empty cart on a phone that keeps a last order or a stamp count: empty-cart.js adds Order again and the stamps left
+    // under the empty state. Other guests never download it.
+    const paintEmpty = () => { try { if (localStorage.getItem(LAST_KEY) || localStorage.getItem(`nextap:stamps:${SITE_RAW.publicPageSlug}`)) window.SiteEmptyCart?.(); } catch { /* storage is optional */ } };
     let builtFor = null;   // the item names the list was built for
     let orderShown = false;   // whether the order sections (receive, details, note, summary) are showing
     let placeSegPill = () => {};   // set once the segmented pill exists (below)
@@ -437,6 +427,7 @@
       const count = ITEMS.reduce((s, it) => s + it.qty, 0);
       setFlow(badgeEl, count);
       badgeEl.hidden = count === 0;
+      if (!hasItems) paintEmpty();
       ITEMS.forEach((it, i) => {
         const row = itemsEl.querySelector(`.cart-item[data-index="${i}"]`);
         setFlow(row.querySelector('.cart-price'), lineOf(it));
@@ -575,7 +566,11 @@
       }, 600);
     };
     cartPage.addEventListener('input', codeAhead);
+    // the order that just went, for Order again: its lines without sold-out ones (not sent), over the one before it
+    const keepLast = () => { try { if (ITEMS.length) localStorage.setItem(LAST_KEY, JSON.stringify(SiteCartOrder.toStored(ITEMS.filter(it => !it.out), Date.now()))); } catch { /* storage is optional */ } };
     const keepSentOrder = (id, body) => {
+      // no pager: the waiter took it from this phone's code, so it went too
+      if (id || !SitePagerRequest.endpoint(SITE_RAW)) keepLast();
       if (!id) return;
       try { localStorage.setItem(SENT_KEY, JSON.stringify([...[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), body: { ...body, idempotencyKey: undefined } }])); } catch { /* storage is optional */ }
       ITEMS.length = 0; saveCart(); paintOrder(); window.SiteSentOrder?.(); window.SiteGroupCart?.done();
@@ -744,6 +739,7 @@
         // on this page before the tab goes to WhatsApp
         const openWhatsApp = () => {
           if (pickupGone()) return;
+          keepLast();
           Promise.race([window.SiteOrderSending, new Promise(done => setTimeout(done, 1500))]).finally(() => { location.href = waUrl; });
         };
         // Cancel closes the receipt and returns to the cart; nothing is sent and the cart is unchanged
@@ -754,6 +750,7 @@
         // Open WhatsApp is a tap on a real link (opens its own tab); it stops the countdown
         host.querySelector('.cf-done').addEventListener('click', (event) => {
           if (pickupGone()) { event.preventDefault(); return; }
+          keepLast();
           stopped = true; clearInterval(cfTimer); cfTimer = null;
         });
         // countdown: starts only once the receipt has finished printing (the stamp drop ends at about 2.1 s),

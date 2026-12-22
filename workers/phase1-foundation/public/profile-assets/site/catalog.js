@@ -1444,7 +1444,7 @@
   // (site.css .tap-hit).
   let tapAt = 0;
   window.siteTap = () => { if (Date.now() - tapAt > 120) { tapAt = Date.now(); navigator.vibrate?.(10); } };
-  const TAPS = '#add-cart, #vf-copy, .wifi-copy, .cart-confirm:not(.cart-browse), .sel-row, .step-btn, .cart-qty-btn, .cart-seg';
+  const TAPS = '#add-cart, #vf-copy, .wifi-copy, .cart-confirm:not(.cart-browse), .cart-again, .sel-row, .step-btn, .cart-qty-btn, .cart-seg';
   if (!navigator.vibrate) {
     let queued = 0;
     const label = () => {

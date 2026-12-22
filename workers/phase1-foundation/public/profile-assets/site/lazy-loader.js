@@ -73,6 +73,8 @@
   window.SitePhone = () => loadScript('phone').catch(() => {});
   // sent-order.js: a table order kept locked until staff confirm it; cart.js asks for it only when there is one.
   window.SiteSentOrder = () => loadScript('sent-order').then(() => globalThis.SiteSentOrder(), () => {});
+  // empty-cart.js: Order again and the stamps left under an empty cart; cart.js asks only when this phone keeps either.
+  window.SiteEmptyCart = () => loadScript('empty-cart').then(() => globalThis.SiteEmptyCart(), () => {});
   // group-cart.js: friends' carts sent to one phone by QR; cart.js asks for it on a tap, or when a friend's code opened the page.
   window.SiteGroup = (open) => loadScript('group-cart').then(() => globalThis.SiteGroup(open), () => {});
   // the same file shows the order code a waiter scans (an order not sent, or one still waiting); 'ready' draws it ahead and
@@ -100,7 +102,7 @@
     const group = GROUPS[name];
     pendingGroups[name] = (async () => {
       if (group.after) {
-        await ensure(group.after, "dependency");
+        await ensure(group.after);
         if (!loadedGroups.has(group.after)) throw new Error(`${group.after} is not loaded`);
       }
       // the group's files download together (async=false keeps them running in order); one after another, each waited

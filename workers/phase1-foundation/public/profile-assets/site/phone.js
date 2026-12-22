@@ -128,7 +128,7 @@
         return response.ok ? response.json() : null;
       })
       // after an order, a count that has not moved yet leaves one read fewer; one that moved is up to date for the day
-      .then(card => { if (card) { const was = kept?.card; kept = { at: Date.now(), t: current.slice(-8), card, d: countText(was) === countText(card) ? kept.d - 1 : 0 }; write(STAMPS_KEY, kept); } showCount(); globalThis.SiteCartStamps?.(); })
+      .then(card => { if (card) { const was = kept?.card; kept = { at: Date.now(), t: current.slice(-8), card, d: countText(was) === countText(card) ? kept.d - 1 : 0 }; write(STAMPS_KEY, kept); } showCount(); globalThis.SiteEmptyCart?.(); })
       .catch(() => {});
   };
   refresh();
