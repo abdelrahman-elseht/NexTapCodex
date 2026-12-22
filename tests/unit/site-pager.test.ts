@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 // or sounds anything: that is the browser checklist's.
 const site = new URL("../../workers/phase1-foundation/public/profile-assets/site/", import.meta.url);
 const read = (name: string) => readFileSync(new URL(name, site), "utf8");
-const cart = read("cart.js");
+const cart = read("cart.js"), show = read("pager-show.js"), paper = read("paper.js"), receipt = read("receipt.js");
 const slice = (source: string, from: string, to: string) => {
   const start = source.indexOf(from), end = source.indexOf(to, start);
   expect([start >= 0, end > start], from).toEqual([true, true]);
@@ -48,7 +48,7 @@ Object.assign(globalThis, { showConfirmReceipt, keepSentOrder, bill: () => lastB
     run.showConfirmReceipt(true, 10260);
     const body = { tableNumber: "7", customerName: "Mona Guest", note: "allergic to nuts", phone: "01000000000", idempotencyKey: "k", items: [{ name: "Latte", quantity: 2 }] };
     run.keepSentOrder("order-1", body);
-    return { run, store, tried, shown, kept: () => JSON.parse(store.get("nextap:sent:cafe") ?? "[]") as Array<Record<string, any>>, items: context.ITEMS as unknown[] };
+    return { run, store, tried, shown, kept: () => JSON.parse(store.get("nextap:sent:cafe") ?? "[]") as Array<{ id: string; bill?: unknown; body?: unknown }>, items: context.ITEMS as unknown[] };
   };
 
   it("holds the receipt's own lines, and no name, phone, note or address", () => {
@@ -80,5 +80,117 @@ Object.assign(globalThis, { showConfirmReceipt, keepSentOrder, bill: () => lastB
     p.items.push({ name: "Tea", qty: 1 });
     p.run.showConfirmReceipt(true);
     expect(p.run.bill()).toBeUndefined();
+  });
+});
+
+describe("the pager's files", () => {
+  /** A file run on a page that has only what `page` gives it. */
+  const run = (source: string, page: Record<string, unknown>) => { const context: Record<string, unknown> = { Math, JSON, Object, ...page }; context.window = context; createContext(context); runInContext(source, context); return context; };
+
+  it("comes after order-ready.js to a phone with a sent order: once the page is idle, or 2.6 s on while a receipt is open", () => {
+    for (const open of [false, true]) {
+      const added: Array<{ src: string; async: boolean }> = [], waits: number[] = [], idle: Array<() => void> = [];
+      let later: (() => void) | undefined;
+      const context = run(`${slice(cart, "    const late = {}", "    const SENT_KEY")}; sentOrders();`, {
+        document: { getElementById: () => null, querySelector: (query: string) => open && query === ".cf-overlay" ? {} : null, createElement: () => ({}), body: { appendChild: (script: (typeof added)[number]) => { added.push(script); return script; } } },
+        SiteSentOrder: () => undefined, requestIdleCallback: (work: () => void) => idle.push(work), setTimeout: (work: () => void, ms: number) => { later = work; waits.push(ms); },
+      });
+      const names = () => added.map((script) => script.src.replace("/profile-assets/site/", "").replace(".js", ""));
+      expect(names()).toEqual(["order-ready"]);
+      expect([waits, idle.length], String(open)).toEqual(open ? [[2600], 0] : [[], 1]);
+      (open ? later! : idle[0]!)();
+      expect(names()).toEqual(["order-ready", "receipt", "paper-sound", "crumple", "paper", "pager-show"]);
+      // they run in the order they were asked for: pager-show.js finds the receipt and the paper there
+      expect(added.every((script) => script.async === false)).toBe(true);
+      expect(context.SitePagerShow).toBeUndefined();
+    }
+  });
+
+  it("leaves the plain cards, with no error, when paper.js or receipt.js never arrived", () => {
+    for (const page of [{}, { PagerLook: () => ({}) }, { SiteReceipt: {} }]) expect(run(show, page).SitePagerShow).toBeUndefined();
+  });
+
+  it("takes only the stamp film's box for that film, never a price's own shadow", () => {
+    let at: { tagName: string; shadowRoot?: object } | null = null;
+    const film = () => (run(`${slice(show, "  const film = ", ", hidden = ")}; globalThis.found = film();`, { innerWidth: 360, innerHeight: 640, doc: { elementFromPoint: () => at } }) as { found: unknown }).found;
+    for (const [element, covered] of [[null, false], [{ tagName: "DIV" }, false], [{ tagName: "FLOW-NUMBER", shadowRoot: {} }, false], [{ tagName: "DIV", shadowRoot: {} }, true]] as const) {
+      at = element;
+      expect(Boolean(film()), element?.tagName ?? "nothing").toBe(covered);
+    }
+  });
+
+  it("looks again every 400 ms while something covers the paper, however that thing leaves", () => {
+    let covered = true, plays = 0;
+    const timers: Array<[() => void, number]> = [];
+    const context = run(`${slice(show, "  const whenSeen = ", "\n\n  /** Runs film() once")}; globalThis.whenSeen = whenSeen;`, { hidden: () => covered, setTimeout: (work: () => void, ms: number) => { timers.push([work, ms]); } });
+    const card = { isConnected: true };
+    (context.whenSeen as (e: object, film: () => void) => void)(card, () => { plays += 1; });
+    timers.shift()![0]();   // still covered: it looks again
+    expect([plays, timers.map(([, ms]) => ms)]).toEqual([0, [400]]);
+    covered = false;        // gone by a swipe, Escape or by itself: no tap is needed
+    timers.shift()![0]();
+    expect([plays, timers.length]).toEqual([1, 0]);
+    // an order that is over while it waits asks nothing more
+    covered = true;
+    (context.whenSeen as (e: object, film: () => void) => void)(card, () => undefined);
+    card.isConnected = false; covered = false;
+    timers.shift()![0]();
+    expect(timers).toHaveLength(0);
+  });
+
+  it("adds its styles to the body, after site.css, so they win as on the approved page", () => {
+    expect(show).toContain("el('style', '', doc.body, CSS + look.css)");
+    expect(read("sent-order.js")).toContain("document.body.append(Object.assign(document.createElement('style')");
+    expect(read("crumple.js")).toContain("document.body.appendChild(Object.assign(document.createElement('style')");
+  });
+
+  it("fetches the loyalty film ahead for an order that will get a stamp, and only then", () => {
+    const map = Object.fromEntries(["stamps", "stamp-card", "stamp-sound", "last-stamp"].map((n) => [`/profile-assets/site/${n}.js`, `/h/${n}.js`]));
+    const fetched = ({ phone = "010", loyalty = true, still = false, stamps = 1 }) => {
+      const links: string[] = [];
+      run(`${slice(show, "  const filmAhead = ", "  const scan = ")}; filmAhead({ body: { phone: ${JSON.stringify(phone)} } });`, {
+        data: { loyalty, publicPageSlug: "cafe" }, still: { matches: still }, localStorage: { getItem: () => JSON.stringify({ card: { stamps, stampsNeeded: 5 } }) },
+        doc: { getElementById: () => ({ textContent: JSON.stringify(map) }), createElement: () => ({}), head: { querySelector: () => null, append: (link: { href: string }) => links.push(link.href) } },
+      });
+      return links;
+    };
+    expect(fetched({})).toEqual(["/h/stamps.js", "/h/stamp-card.js", "/h/stamp-sound.js"]);
+    expect(fetched({ stamps: 4 })).toEqual(["/h/stamps.js", "/h/stamp-card.js", "/h/stamp-sound.js", "/h/last-stamp.js"]);
+    for (const none of [{ phone: "" }, { loyalty: false }, { still: true }]) expect(fetched(none)).toEqual([]);
+  });
+
+  it("puts the receipt's own lines on the paper, and an order kept without them its items and how many", () => {
+    let bill: Record<string, unknown> = {};
+    const element = (): Record<string, unknown> => ({ children: [{}, {}], classList: { add: () => undefined, toggle: () => undefined }, style: {}, removeAttribute: () => undefined, querySelector: () => element() });
+    const context = run(paper, { matchMedia: () => ({ matches: false }), SiteReceipt: { kit: { dress: () => undefined, bill: (o: Record<string, unknown>) => { bill = o; return ""; } } } });
+    const look = (context.PagerLook as (kit: object) => { make: () => { fill: (o: object) => void } })({
+      el: element, logo: () => undefined, photo: () => Promise.resolve(false), photos: () => [], photoOf: () => undefined, label: () => "Table 4", circle: () => ["", "", 0],
+      arc: () => ({}), T: { items: "Items" }, name: "Cafe", doc: { querySelector: () => null },
+    });
+    const body = { tableNumber: "4", items: [{ name: "Latte", quantity: 2 }, { name: "Tea", quantity: 1 }] };
+    const kept = { shop: "Cafe", area: "Zamalek", when: "22 Dec", items: [{ qty: 2, name: "Latte", amt: "90 EGP", sub: "" }], sums: [["Subtotal", "90 EGP"]], totalLabel: "Total", total: "90 EGP" };
+    look.make().fill({ body, bill: kept });
+    expect(bill).toMatchObject({ ...kept, big: "Table 4" });
+    expect(bill.guest).toBeUndefined();
+    look.make().fill({ body });
+    expect(bill).toMatchObject({ items: [{ qty: 2, name: "Latte", amt: "" }, { qty: 1, name: "Tea", amt: "" }], sums: [], totalLabel: "Items", total: 3 });
+  });
+
+  it("plays the stamp's sound once: the hand itself is silent, and whoever brings it down says so", () => {
+    const heard: string[] = [], done: Array<() => void> = [];
+    // the stamper itself is drawn on a canvas, which this page has not: a stand-in takes its place
+    expect(receipt).toContain("tool = seal, ");
+    const context = run(receipt.replace("tool = seal, ", "tool = { style: {} }, "), { self: {}, setTimeout: () => 0, matchMedia: () => ({ matches: false }), SitePaperSound: (name: string) => heard.push(name), SiteEscape: { html: String } });
+    const kit = (context.SiteReceipt as { kit: { press: (host: object, q: () => object, play: () => object, hit: number, landed: () => void) => void } }).kit;
+    const element = { offsetLeft: 0, offsetTop: 0, offsetWidth: 0, scrollHeight: 0, scrollTop: 0, style: {}, append: () => undefined, insertAdjacentHTML: () => undefined };
+    let landed = 0;
+    kit.press(element, () => element, () => ({ finished: { then: (ok: () => void) => done.push(ok) } }), 780, () => { landed += 1; });
+    done.forEach((ok) => ok());
+    expect([landed, heard]).toEqual([1, []]);
+    // receipt.js's two presses (the film, and a new word on an open receipt) and paper.js's one each play it themselves, once
+    expect(receipt.match(/landed\(\); window\.SitePaperSound\?\.\('stamp'\);/g)).toHaveLength(2);
+    expect(receipt.match(/SitePaperSound\?\.\('stamp'\)/g)).toHaveLength(2);
+    expect(paper.match(/SitePaperSound\?\.\('stamp'\)/g)).toHaveLength(1);
+    expect(paper).toContain("K.press(sky, s => ");
   });
 });

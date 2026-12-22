@@ -93,7 +93,8 @@ describe("content-hashed site files on a published page", () => {
     // cart.js itself adds order-ready.js, just before it asks for sent-order.js, and receipt.js on the first touch in the cart, with the receipt's
     // sounds, ball and bin (paper-sound.js, crumple.js, receipt-away.js) on the first touch of the order's details or summary.
     const own = [...readFileSync(new URL("profile-assets/site/cart.js", `${publicRoot.href}/`), "utf8").matchAll(/lateFile\('([^']+)'/g)].map((match) => match[1] ?? "");
-    expect(own).toEqual(["order-ready", "receipt", "paper-sound", "crumple", "receipt-away"].map((name) => `/profile-assets/site/${name}.js`));
+    // for a phone with a sent order it also adds the order pager, after the receipt, its sounds and the ball: paper.js and pager-show.js
+    expect(own).toEqual(["order-ready", "receipt", "paper-sound", "crumple", "paper", "pager-show", "receipt", "paper-sound", "crumple", "receipt-away"].map((name) => `/profile-assets/site/${name}.js`));
     expect([...LAZY_SITE_ASSET_PATHS].sort()).toEqual([...new Set([...own, "/profile-assets/site/site-overlay.css", "/profile-assets/profile-cart-routing.js", "/profile-assets/site/menu-refresh.js", ...named, ...byName, ...films])].sort());
     const { html } = await fingerprintSitePage(renderSitePage(northsideDemoProfileAr), fromPublicFolder);
     const map = JSON.parse(/<script type="application\/json" id="nextap-asset-map">([^<]*)<\/script><\/body>/.exec(html)?.[1] ?? "{}") as Record<string, string>;

@@ -37,7 +37,9 @@
     "stamp-card.js": 8640,
     "last-stamp.js": 7755,
     "stamp-sound.js": 3773,
-    "menu-refresh.js": 1060
+    "menu-refresh.js": 1060,
+    "paper.js": 6064,
+    "pager-show.js": 9054
   },
   "imageCap": {
     "bytes": 16384,

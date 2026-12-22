@@ -543,6 +543,13 @@
     const sentOrders = () => {
       lateFile('/profile-assets/site/order-ready.js');
       window.SiteSentOrder?.();
+      // then the order pager (pager-show.js and paper.js, on the receipt's drawing, sounds and ball), in this order: when the page is idle,
+      // or 2.6 s on while a receipt is open, so nothing is read in under its film
+      const pager = () => {
+        lateFile('/profile-assets/site/receipt.js'); lateFile('/profile-assets/site/paper-sound.js'); lateFile('/profile-assets/site/crumple.js');
+        lateFile('/profile-assets/site/paper.js'); lateFile('/profile-assets/site/pager-show.js');
+      };
+      if (document.querySelector('.cf-overlay')) setTimeout(pager, 2600); else (window.requestIdleCallback || setTimeout)(pager);
     };
     const SENT_KEY = `nextap:sent:${SITE_RAW.publicPageSlug}`;
     try { if (localStorage.getItem(SENT_KEY) || localStorage.getItem(`nextap:made:${SITE_RAW.publicPageSlug}`)) sentOrders(); } catch { /* storage is optional */ }
