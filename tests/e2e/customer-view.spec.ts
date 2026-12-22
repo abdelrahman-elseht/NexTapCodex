@@ -98,10 +98,21 @@ test.describe("customer view (repo page)", () => {
     return handle;
   }
 
-  // Item window, one option, added to the cart; Add keeps the sheet open until the customer closes it.
+  // Add stays off until every required group has a choice: pick the first open one in each group that has none.
+  async function pickRequired(page: Page) {
+    const required = page.locator(".sheet .option-group").filter({ has: page.locator(".og-req.is-required") });
+    for (const group of await required.all()) {
+      if (await group.locator('.sel-row[aria-checked="true"]').count()) continue;
+      await group.locator('.sel-row:not([aria-disabled="true"])').first().tap();
+    }
+    await expect(page.locator(".sheet .add-cart")).toBeEnabled();
+  }
+
+  // Item window, one option and the required ones, added to the cart; Add keeps the sheet open until the customer closes it.
   async function addOneToCart(page: Page) {
     await openItemWindow(page);
     await tapOption(page);
+    await pickRequired(page);
     await page.waitForTimeout(1_200);
     await page.locator('.sheet .add-cart').tap();
     // Add flies the photo and adds the line while keeping the item window open.
@@ -113,16 +124,30 @@ test.describe("customer view (repo page)", () => {
     await page.waitForTimeout(1_200);
   }
 
-  // Pickup order confirmed; the receipt overlay is open.
+  // The film's own layers (printer, its face, the falling stamp); the finished receipt keeps none of them.
+  const filmLayers = ".cf-overlay :is(.cf-shell, .cf-gap, .cf-face, .cf-deck, .cf-air)";
+
+  // Pickup order confirmed; the receipt overlay is open and its film is over.
   async function openReceipt(page: Page) {
     await addOneToCart(page);
     await confirmPickup(page);
     await page.waitForTimeout(2_500);
+    await expect(page.locator(filmLayers)).toHaveCount(0);
   }
 
   async function confirmPickup(page: Page) {
     await page.locator('.cart-seg[data-mode="2"]').tap();
     await page.waitForTimeout(700);
+    // pickup needs a time still ahead (tomorrow noon here) and a name before Confirm takes the order
+    const pickupAt = await page.evaluate(() => {
+      const day = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      const two = (value: number) => String(value).padStart(2, "0");
+      return `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}T12:00`;
+    });
+    await page.locator("#cart-pickup").fill(pickupAt);
+    await page.locator("#cart-name").tap();
+    await page.locator("#cart-name").fill("A Guest");
+    await expect(page.locator(".cart-confirm")).toHaveAttribute("aria-disabled", "false");
     await page.locator(".cart-confirm").scrollIntoViewIfNeeded();
     await page.locator(".cart-confirm").tap();
     await page.locator(".cf-overlay").waitFor({ timeout: 5_000 });
@@ -287,9 +312,9 @@ test.describe("customer view (repo page)", () => {
       const actions = document.querySelector<HTMLElement>(".cf-overlay .cf-actions");
       const rows = paper ? [...paper.querySelectorAll<HTMLElement>("*")].filter((element) => element.children.length === 0 && element.textContent?.trim()) : [];
       const last = rows.length ? Math.max(...rows.map((element) => element.getBoundingClientRect().bottom)) : 0;
-      return { lastRowBottom: Math.round(last), buttonsTop: actions ? Math.round(actions.getBoundingClientRect().top) : null };
+      return { rows: rows.length, lastRowBottom: Math.round(last), buttonsTop: actions ? Math.round(actions.getBoundingClientRect().top) : null };
     });
-    expect(receipt.buttonsTop !== null && receipt.lastRowBottom <= receipt.buttonsTop + 1, JSON.stringify(receipt)).toBe(true);
+    expect(receipt.rows > 0 && receipt.buttonsTop !== null && receipt.lastRowBottom <= receipt.buttonsTop + 1, JSON.stringify(receipt)).toBe(true);
   });
 
   test("cart options and controls fit inside the 101px card", async ({ page }) => {
@@ -360,7 +385,7 @@ test.describe("customer view (repo page)", () => {
         await expect(stamp).toHaveText(language === "ar" ? "قيد الانتظار" : "Pending");
         // the film (printer, paper, stamp) is over: the finished receipt keeps no layer of it. The printer's layers are there
         // from the first moment of the film, so this cannot pass before it has played
-        await expect(page.locator(".cf-overlay :is(.cf-shell, .cf-gap, .cf-face, .cf-deck, .cf-air)")).toHaveCount(0);
+        await expect(page.locator(filmLayers)).toHaveCount(0);
 
         const layout = await content.evaluate((body) => {
           const actions = document.querySelector(".cf-actions")!.getBoundingClientRect();
