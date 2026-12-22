@@ -7,6 +7,11 @@
 // sought, skipped and stopped dead.
 const { PI, sin, cos, min, max, abs, round, floor, exp } = Math, TAU = PI * 2;
 const { clamp, seg, mix, inQ, outQ, inOut, outBack, rnd, blend, css, WHITE, BLACK, CARD_Y, SLAM, LIFT } = globalThis.StampCard.kit;
+// The wave (owner, Dec 22): once the card is full, every stamp hops up and down, one right after the other, before they gather. STEP apart, closer
+// on a card of many, so that it never takes long. Everything after it comes that much later: B counts without the wave.
+const HOP = 0.34, stepOf = (n) => min(0.13, 0.95 / max(1, n - 1)), waveOf = (n) => stepOf(n) * (n - 1) + 0.26;
+// Something in the closed chest plays: the chest jumps with every one of these (stamp-sound.js plays a muffled note on each).
+const KNOCKS = [2.8, 3.04, 3.26, 3.45, 3.61, 3.74, 3.85];
 const B = { gather: LIFT, box: 2.34, tremble: 3.0, open: 3.95, grow: 5.85, settle: 6.75, end: 7.8 };
 
 // ---- the stamp's size and place at the end --------------------------------------------------------------------------
@@ -32,6 +37,7 @@ function* scene(K) {
   const raysA = rays(3); yield raysA; const raysB = rays(17); yield raysB;
   const shaftS = sprite(256, 256, 1, (x) => { for (let i = -24; i < 24; i++) { const k = 1 - abs(i + 0.5) / 24; x.fillStyle = stops(x.createLinearGradient(0, 256, 0, 0), [[0, css(C.hi, k * k * 0.9 * C.shineBy)], [0.3, css(C.gl, k * k * 0.5 * C.shineBy)], [1, css(C.g, 0)]]);
     x.beginPath(); x.moveTo(128 + i * 2.6, 256); x.lineTo(128 + (i + 1) * 2.6, 256); x.lineTo(128 + (i + 1) * 5.3, 0); x.lineTo(128 + i * 5.3, 0); x.fill(); } });
+  yield shaftS;
   // -- the stamp: a perforated postage stamp, art above and the QR below ---------------------------------------------------
   const outline = (x) => {
     const { w, h } = STAMP, r = 4.6, nx = 20, ny = 33, px = w / nx, py = h / ny; x.beginPath(); x.moveTo(0, 0);
@@ -100,7 +106,7 @@ function* scene(K) {
   }
   function* paintStamp(x) { // in parts, so no single one holds a frame up
     const { w, h } = STAMP, aw = w - 24, cy = 74, base = 12 + ART;
-    outline(x); x.fillStyle = foil(x, 0, 0, w, h); x.fill(); x.strokeStyle = c.gd; x.lineWidth = 0.8; x.stroke();
+    outline(x); x.fillStyle = foil(x, 0, 0, w, h); x.fill(); yield stampS; x.strokeStyle = c.gd; x.lineWidth = 0.8; x.stroke();
     // art panel: engraved rays and rings in the café's colour
     x.save(); x.beginPath(); x.rect(12, 12, aw, ART); x.clip();
     x.fillStyle = stops(x.createRadialGradient(w / 2, cy, 0, w / 2, cy, 185), [[0, css(blend(C.p, WHITE, 0.2))], [0.4, c.p], [1, c.deep]]); x.fillRect(12, 12, aw, ART);
@@ -128,8 +134,6 @@ function* scene(K) {
     outline(x); x.fillStyle = foil(x, 0, 0, STAMP.w, STAMP.h); x.fill(); x.strokeStyle = c.gd; x.lineWidth = 3; x.strokeRect(16, 16, STAMP.w - 32, STAMP.h - 32); drawMark(x, STAMP.w / 2, STAMP.h / 2, 170, c.gd); });
   yield goldS;
   const lightS = sprite(STAMP.w, STAMP.h, 0.6, (x) => { outline(x); x.fillStyle = c.gl; x.fill(); });
-  yield shaftS;
-
   yield lightS;
 
   // ---- the box in three dimensions ------------------------------------------------------------------------------------
@@ -198,21 +202,26 @@ function* scene(K) {
   const drawBody = () => { for (const s of SIDES) wall(P, s, 0, bh, 0); };
 
   // ---- one moment -----------------------------------------------------------------------------------------------------
-  const BOX_Y = 214, HOVER = -128;
+  const BOX_Y = 214, HOVER = -128, first = K.shift, step = stepOf(n), wave = waveOf(n);
+  K.shift = first + wave; // from here on the page counts the wave too (the words, Skip, the vibration, the sounds)
+  /** How hard the chest shakes: a jump with every knock from inside, each a little harder, dying away before the next. */
+  const shiver = (t) => { let f = 0; if (t < B.open + 0.2) for (let i = 0; i < KNOCKS.length; i++) { const s = t - KNOCKS[i]; if (s > 0) f = max(f, min(1, s * 40) * exp(-s * 8) * (0.45 + 0.09 * i)); } return f; };
   /** Paints time t (seconds) into ctx. few: fewer sparks. At the end the page fades the sharp stamp in over this one. */
   function draw(ctx, t, { few = false } = {}) {
-    t -= K.shift; const m = few ? 0.5 : 1, jolt = t > B.open && t < B.open + 0.4 ? exp(-(t - B.open) * 11) * 7 * sin((t - B.open) * 70) : 0;
-    X = ctx; K.begin(ctx, K.shake(t + K.shift) + jolt);
+    const now = t - first, m = few ? 0.5 : 1;
+    t = now > LIFT ? max(LIFT, now - wave) : now; // the wave holds the rest of the film back
+    const jolt = t > B.open && t < B.open + 0.4 ? exp(-(t - B.open) * 11) * 7 * sin((t - B.open) * 70) : 0;
+    X = ctx; K.begin(ctx, K.shake(now + first) + jolt);
     const grow = inOut(seg(t, B.grow, B.settle)), born = seg(t, B.open + 0.22, B.open + 1.15), opened = seg(t, B.open, B.open + 0.42);
     const settle = seg(t, B.settle - 0.1, B.end);
 
     // the box: gathers out of the stamps, turns to face the guest, shivers, opens, then sinks away
     const boxIn = seg(t, B.box, B.box + 0.62), showBox = t > B.box && grow < 1;
     if (showBox) {
-      const k = outBack(boxIn, 1.4), fear = inQ(seg(t, B.tremble, B.open)), yaw = mix(-3.6, -0.42, outQ(seg(t, B.box, B.box + 0.95))) + 0.16 * inOut(seg(t, B.tremble, B.grow)) + sin(t * 47) * 0.028 * fear;
+      const k = outBack(boxIn, 1.4), fear = shiver(t), yaw = mix(-3.6, -0.42, outQ(seg(t, B.box, B.box + 0.95))) + 0.16 * inOut(seg(t, B.tremble, B.grow)) + sin(t * 47) * 0.036 * fear;
       const breath = seg(t, B.open - 0.16, B.open), kick = t > B.open ? exp(-(t - B.open) * 6) * sin((t - B.open) * 22) : 0;
-      cb = cos(yaw); sb = sin(yaw); k3 = max(0.001, k) * (1.2 + grow * 0.4); ox = sin(t * 61) * 1.8 * fear; oy = mix(CARD_Y + 60, BOX_Y, outQ(boxIn)) + inQ(grow) * (vh / 2 + 90) + grow * 40 - abs(sin(t * 23)) * 5 * fear;
-      sy3 = 1 - 0.09 * breath * (t < B.open) + 0.1 * kick; th = opened ? 1.92 * outBack(opened, 1.1) : 0.035 * abs(sin(t * 29)) * fear + 0.02 * fear; ct = cos(th); st = sin(th);
+      cb = cos(yaw); sb = sin(yaw); k3 = max(0.001, k) * (1.2 + grow * 0.4); ox = sin(t * 61) * 2.2 * fear; oy = mix(CARD_Y + 60, BOX_Y, outQ(boxIn)) + inQ(grow) * (vh / 2 + 90) + grow * 40 - 7 * fear;
+      sy3 = 1 - 0.09 * breath * (t < B.open) + 0.1 * kick; th = opened ? 1.92 * outBack(opened, 1.1) : 0.07 * fear; ct = cos(th); st = sin(th);
     }
     const mouth = showBox ? P(0, bh, 0) : [0, vh / 2 + 60];
     const small = mix(0.035, 0.2, outQ(born)), scale = mix(small, 1, grow), sy = mix(mix(mouth[1] + 6, HOVER, outQ(born)) + sin((t - B.open) * 2.6) * 3 * (1 - grow) * born, STAMP.y, grow), shown = t > B.open + 0.2;
@@ -223,17 +232,20 @@ function* scene(K) {
     const src = shown ? [0, mix(mouth[1], sy, max(grow, born * 0.55))] : mouth, power = max(inQ(seg(t, B.tremble, B.open)) * 0.35, opened) * (1 - 0.45 * settle), spread = mix(560, max(vw, vh) * 1.5, grow);
     if (power) { add(0); turn(raysA, src[0], src[1], spread, t * 0.16, power * 0.62); if (!few) turn(raysB, src[0], src[1], spread * 0.86, -t * 0.23, power * (0.42 + 0.12 * sin(t * 5) * (1 - settle))); add(1); at(glowS, src[0], src[1], mix(300, 640, grow), mix(300, 760, grow), power * 0.6); }
     if (grow) at(glowS, 0, vh / 2 + 70, vw * 1.7, 420, grow * 0.8); // the box still shines from below
-    dust(t, 0.3 + 0.4 * opened, few);
+    dust(now, 0.3 + 0.4 * opened, few);
     add(0);
 
     // the card and its last stamp
     if (t < B.box + 0.15) {
-      const go = inQ(seg(t, B.gather + 0.05, B.box)), gone = t > B.gather, { cy, hit } = K.card(t + K.shift, go, gone, few);
+      const go = inQ(seg(t, B.gather + 0.05, B.box)), gone = now > LIFT, { cy, hit } = K.card(now + first, go, gone, few);
       for (let i = 0; i < n && gone; i++) { // they leave the card one after another and spiral into one
         const [a, b] = slot(i), d = (i / n) * 0.2, fly = seg(t, B.gather + d, B.box + 0.02 + d * 0.4), f = inOut(fly); if (fly >= 1) continue;
-        const ang = f * 3.4, hx = a * (1 - f), hy = b * (1 - f), x = hx * cos(ang) - hy * sin(ang) * 0.8, y = cy + hit * 5 + hy * cos(ang) + hx * sin(ang) * 0.8 + mix(0, 78, f) - sin(f * PI) * 46, r = mix(slotR * 1.12, 18, f);
+        const h = sin(seg(now, LIFT + i * step, LIFT + i * step + HOP) * PI); // its hop: up and back down, bright at the top
+        const ang = f * 3.4, hx = a * (1 - f), hy = b * (1 - f), x = hx * cos(ang) - hy * sin(ang) * 0.8, y = cy + hit * 5 + hy * cos(ang) + hx * sin(ang) * 0.8 + mix(0, 78, f) - sin(f * PI) * 46 - h * slotR * 1.15, r = mix(slotR * 1.12, 18, f) * (1 + 0.14 * h);
+        if (h) { X.globalAlpha = h * 0.55; X.drawImage(shadeS, a - r, cy + b + slotR * 0.72, r * 2, r * 0.7); add(1); at(glowS, x, y, r * 4.6, r * 4.6, h * 0.55); add(0); }
         if (fly) { add(1); at(glowS, x, y, r * 5, r * 5, sin(fly * PI) * 0.8); add(0); }
-        X.save(); X.translate(x, y); X.rotate(f * 5); X.globalAlpha = 1; X.drawImage(sealS, -r, -r, r * 2, r * 2); X.restore();
+        X.save(); X.translate(x, y); X.rotate(f * 5 + h * 0.16); X.globalAlpha = 1; X.drawImage(sealS, -r, -r, r * 2, r * 2); X.restore();
+        if (h) { add(1); glint(x + r * 0.62, y - r * 0.62, r * 1.5 * h, h); add(0); }
       }
     }
 
@@ -272,7 +284,7 @@ function* scene(K) {
     X.globalAlpha = 1;
     if (showBox) {
       drawBody(); if (th <= 1.3) drawLid(0);
-      const leak = inQ(seg(t, B.tremble, B.open)) * (1 - opened);
+      const leak = min(1, shiver(t) * 1.1) * (1 - opened);
       if (leak) { add(1); const a = P(-bw, bh, bd), b = P(bw, bh, bd), d = P(-bw, bh, -bd); for (const [p, q] of [[a, b], [a, d]]) for (let i = 0; i <= 8; i++) at(glowS, mix(p[0], q[0], i / 8), mix(p[1], q[1], i / 8) - 1, 46, 13, leak * (0.6 + 0.4 * sin(t * 40 + i * 2))); add(0); }
       if (lit) { add(1); at(glowS, mouth[0], P(0, bh, bd)[1] + 4, 260, 60, lit * 0.55); add(0); }
       const f = t - B.box; if (f < 0.5) { add(1); at(glowS, 0, oy - 60 * k3, 460, 460, exp(-f * 7)); burst(f, 0, CARD_Y + 78, 22 * m, 61, 380, 0.7); add(0); }
@@ -285,7 +297,7 @@ function* scene(K) {
     if (settle) for (const [x, y, s] of [[-157, -262, 40], [161, -196, 26], [158, 120, 38], [-161, 60, 24], [-158, 196, 22], [118, -310, 22]]) glint(x, y, s * outBack(settle), settle);
     add(0); X.globalAlpha = 1;
   }
-  return { draw, stamp: stampS, size: STAMP, ink, end: B.end + K.shift };
+  return { draw, stamp: stampS, size: STAMP, ink, end: B.end + K.shift, step, knocks: KNOCKS };
 }
 globalThis.StampCard.chest = scene;
 })();

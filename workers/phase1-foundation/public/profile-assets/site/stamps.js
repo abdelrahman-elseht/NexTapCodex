@@ -12,12 +12,15 @@
    Under the empty cart: how many stamps are left with dots like a paper card, or the ready reward and how to claim it.
    A new stamp plays its film once: at once for an order sent on this visit, otherwise when the guest next opens the cart (kept as
    `news` until then). show() is the one place that starts it: stamp-card.js (every new stamp) is downloaded only then, and
-   last-stamp.js (the chest, with the free item's one-time code) only when the stamp completed the card. Excludes the films
+   last-stamp.js (the chest, with the free item's one-time code) only when the stamp completed the card.
+   stamp-sound.js (their soft sounds) comes beside the film. Excludes the films
    themselves, the count line at checkout (phone.js) and Order again (empty-cart.js). Exposes window.SiteStamps (load hook, and parts for tests). */
 (() => {
   if (globalThis.SiteStamps?.due) return;   // asked for twice while it loaded (cart.js and sent-order.js): one copy runs
   const data = globalThis.__nextapSiteData;
-  const slug = data.publicPageSlug, { lang } = document.documentElement, ar = lang === 'ar', esc = SiteEscape.html;
+  const slug = data.publicPageSlug, { lang, dataset } = document.documentElement, ar = lang === 'ar', esc = SiteEscape.html;
+  // the English page sets its fonts on its texts, not on the body, where the film would look
+  const font = ar ? '' : 'Poppins,sans-serif';
   const KEY = `nextap:stamps:${slug}`, CARD_KEY = `nextap:card:${slug}`;
   // Arabic counts: 1 ختم, 2 ختمان, 3 to 10 أختام, from 11 ختمًا (the owner's target is 2 to 20)
   const w = ar
@@ -27,13 +30,13 @@
       // "A free coffee" reads "for a free coffee"; a name such as "BLT" stays as written (domain/loyalty-page-line.ts lowerFirst)
       left: (n, r) => `${n} more ${n === 1 ? 'stamp' : 'stamps'} for ${r ? r.replace(/^[A-Z](?=[a-z]*(\s|$))/, c => c.toLowerCase()) : 'your free item'}` };
   // storage is optional: a phone without it reads as one that keeps nothing. An emptied key counts as gone everywhere.
-  const quiet = run => { try { return run(); } catch { return null; } };
+  const quiet = run => { try { return run(); } catch { /* none */ } };
   const read = () => quiet(() => JSON.parse(localStorage.getItem(KEY)));
   const put = (key, value) => quiet(() => localStorage.setItem(key, value));
   const write = kept => put(KEY, JSON.stringify(kept));
   const token = () => quiet(() => localStorage.getItem(CARD_KEY)) || '';
-  const rewardOf = card => (ar ? card.rewardAr || card.rewardEn : card.rewardEn || card.rewardAr) || '';
-  const isCard = card => card?.state === 'card' && card.stampsNeeded > 0;
+  const rewardOf = card => ar && card.rewardAr || card.rewardEn || card.rewardAr || '';
+  const isCard = card => card?.state === 'card' && card.stampsNeeded;
   // every stamp on the card, those in ready free items included: it goes up with a stamp and down with a free item given
   const total = card => card.rewardsReady * card.stampsNeeded + card.stamps;
 
@@ -41,28 +44,29 @@
   let seen = performance.timeOrigin;
   // whether the count is read again on this cart visit. A kept count without `at` is always read again.
   const due = (kept, current, now) => {
-    return kept?.t !== current.slice(-8) || !(kept.at >= (kept.card?.rewardsReady > 0 ? seen : now - (kept.d > 0 ? 5 : 1440) * 6e4));
+    return kept?.t !== current.slice(-8) || !(kept.at >= (kept.card?.rewardsReady ? seen : now - (kept.d > 0 ? 5 : 1440) * 6e4));
   };
   // What a count says is new since the one kept (was): { added, won }, or nothing. A phone that kept no card yet has news only
   // when the card has its first stamp, or when the count came with the order's own confirm (`own`). `old`: news not shown yet.
-  const newsOf = (was, card, old, own) => {
+  const newsOf = (kept, card, own) => {
+    const was = kept?.card, old = kept?.news;
     if (!isCard(card)) return undefined;
     const added = isCard(was) ? total(card) - total(was) : own || total(card) === 1 ? 1 : 0;
     if (added <= 0) return added ? undefined : old;   // a free item was given: what waited is no longer true
-    return { added: added + (old?.added || 0), won: Boolean(own?.won || old?.won || (isCard(was) && card.rewardsReady > was.rewardsReady)) };
+    return { added: added + (old?.added || 0), won: !!(own?.won || old?.won || (isCard(was) && card.rewardsReady > was.rewardsReady)) };
   };
 
   const cardHTML = kept => {
     const card = kept?.card;
     if (!data.loyalty || !isCard(card)) return '';
-    const { stamps, stampsNeeded: of, rewardsReady } = card, left = of - stamps, reward = rewardOf(card), ready = rewardsReady;
-    const dot = 'width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--primary)';
+    const { stamps, stampsNeeded: of, rewardsReady: ready } = card, left = of - stamps, reward = rewardOf(card);
+    const dots = (n, fill) => `<i style="width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--primary)${esc(fill)}"></i>`.repeat(n);
     // a ready reward with nothing toward the next one shows no row of empty dots
     return '<section class="cart-card cart-empty"><p class="cart-card-title">' + esc(ready ? w.ready + (reward && ': ' + reward) : w.left(left, reward)) + '</p>'
       + (ready ? '<p class="cart-desc">' + w.claim + '</p>' : '')
       + (ready && kept.code ? '<button class="cart-group cart-code" type="button">' + w.code + '</button>' : '')
       + (stamps || !ready ? '<div aria-hidden="true" style="display:flex;flex-wrap:wrap;gap:var(--space-15)">'
-        + `<i style="${esc(dot)};background:var(--primary)"></i>`.repeat(stamps) + `<i style="${esc(dot)}"></i>`.repeat(left) + '</div>'
+        + dots(stamps, ';background:var(--primary)') + dots(left, '') + '</div>'
         + '<p class="cart-desc">' + esc(SiteCopy.t(w.stamps, { n: stamps, of })) + '</p>' : '') + '</section>';
   };
   // One host after the empty cart's own card and Order again (empty-cart.js puts itself before it); cart.js drops it with the
@@ -84,16 +88,15 @@
 
   // a file of this folder by its hashed name (the page's list), once; a dropped download is tried again on the next call
   const load = name => new Promise((resolve, reject) => {
-    const path = `/profile-assets/site/${name}.js`, map = JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}');
-    document.body.append(Object.assign(document.createElement('script'), { src: map[path] || path, onload: resolve, onerror: reject }));
+    const path = `/profile-assets/site/${name}.js`;
+    document.body.append(Object.assign(document.createElement('script'), { src: JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}')[path] || path, onload: resolve, onerror: reject }));
   });
   // The page is in view and its intro is over (lazy-loader.js: html[data-intro] is 'off' or missing), so nothing covers the film.
   const inView = () => new Promise(resolve => {
-    const look = () => document.hidden || (document.documentElement.dataset.intro || 'off') !== 'off' ? setTimeout(look, 400) : resolve();
+    const look = () => document.hidden || (dataset.intro || 'off') !== 'off' ? setTimeout(look, 400) : resolve();
     look();
   });
   // the English page sets its fonts on its texts, not on the body, where the film would look
-  const font = ar ? '' : 'Poppins,sans-serif';
   // still: open on the last picture, for a guest who asks to see the code again
   const show = still => {
     const kept = read();
@@ -104,11 +107,13 @@
       const now = read(), { card, news } = now, won = still || news.won, goal = card.stampsNeeded, stamps = won ? goal : card.stamps, qr = won && now.code || '';
       write({ ...now, news: undefined });
       return new Promise(onClose => {
-        const playing = StampCard.play({ lang, stamps, goal, added: news?.added || 1, reward: rewardOf(card) || w.gift, qr, still,
+        const playing = StampCard.play({ lang, stamps, goal, added: news?.added, reward: rewardOf(card) || w.gift, qr, still,
           name: data.settings?.business?.name || '', logo: document.querySelector('img.site-hero-logo'), chest: () => load('last-stamp'), font, onClose });
         if (qr) film = playing;
       });
-    }).catch(() => {}).then(() => { film = null; });
+    }).catch(() => {}).then(() => { film = 0; });
+    // the sounds are asked for after the film, and it never waits for them: it is the same without them
+    if (!(still || globalThis.SiteStampSound)) load('stamp-sound').catch(() => {});
   };
 
   // shell.js lifts inert off the page it shows
@@ -116,9 +121,9 @@
   const isOpen = () => cart && !cart.inert;
   // reads the count when it is due (or now), and what the phone's code is still worth; settles once it is painted, or failed
   let reading;
-  const refresh = now => {
+  const refresh = async now => {
     const current = token(), kept = read(), code = kept?.code;
-    return !(current || code) || !(now || due(kept, current, Date.now())) ? Promise.resolve() : reading ||= fetch(`/api/loyalty/card/${slug}`, { method: 'POST', body: JSON.stringify({ token: current, code }) })
+    if ((current || code) && (now || due(kept, current, Date.now()))) return reading ||= fetch(`/api/loyalty/card/${slug}`, { method: 'POST', body: JSON.stringify({ token: current, code }) })
       .then(response => {
         if (response.status === 404) { put(CARD_KEY, ''); put(KEY, ''); }
         return response.ok && response.json();
@@ -128,10 +133,10 @@
           // read again: an order's own answer, with a newer code, may have come in meanwhile
           const { code: works, ...card } = reply, was = read(), same = JSON.stringify(was?.card) === JSON.stringify(card);
           // after an order, a count that has not moved yet leaves one read fewer; one that moved is up to date for the day
-          write({ at: Date.now(), t: current.slice(-8), card, d: same && was.d > 0 ? was.d - 1 : 0, news: newsOf(was?.card, card, was?.news), code: works || was?.code !== code ? was?.code : undefined });
+          write({ at: Date.now(), t: current.slice(-8), card, d: same && was.d > 0 ? was.d - 1 : 0, news: newsOf(was, card), code: works || was?.code !== code ? was?.code : undefined });
         }
       })
-      .catch(() => {}).then(() => { reading = null; paint(); });
+      .catch(() => {}).then(() => { reading = 0; paint(); });
   };
   // the read comes first, so no film celebrates a free item that is gone
   const opened = () => { if (isOpen() || film?.close) refresh().then(() => show()); };
@@ -148,11 +153,12 @@
   // reply: a confirmed order's status answer, { card, won?, code? }, and sentAt when the guest sent it. The kept count takes it
   // over; the same count seen before (read from the server first, or another tab) is no news again.
   const take = (reply, sentAt) => {
+    if (!reply) return paint(), opened();
     const kept = read(), { card } = reply;
     if (!card) return refresh(true);
-    write({ at: Date.now(), t: token().slice(-8), card, d: 0, news: newsOf(kept?.card, card, kept?.news, reply), code: reply.code || (card.rewardsReady > 0 ? kept?.code : undefined) });
+    write({ at: Date.now(), t: token().slice(-8), card, d: 0, news: newsOf(kept, card, reply), code: reply.code || (card.rewardsReady ? kept?.code : undefined) });
     paint();
     if (isOpen() || sentAt >= performance.timeOrigin) show();
   };
-  globalThis.SiteStamps = Object.assign((reply, sentAt) => reply ? take(reply, sentAt) : (paint(), opened()), { due });
+  globalThis.SiteStamps = Object.assign(take, { due });
 })();

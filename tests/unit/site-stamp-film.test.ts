@@ -9,7 +9,7 @@ import { minifySiteFile } from "../../scripts/build-site-assets.mjs";
 
 const read = (name: string) => readFileSync(new URL(`../../workers/phase1-foundation/public/profile-assets/site/${name}`, import.meta.url), "utf8");
 const built = (name: string) => minifySiteFile(name, Buffer.from(read(name))).toString("utf8");
-const FILMS: Record<string, string> = { "stamp-card": built("stamp-card.js"), "last-stamp": built("last-stamp.js") };
+const FILMS: Record<string, string> = { "stamp-card": built("stamp-card.js"), "last-stamp": built("last-stamp.js"), "stamp-sound": built("stamp-sound.js") };
 const reader = read("assets/vendor/qr-reader-worker.js"), escapeLine = /globalThis\.SiteEscape = .*;/.exec(read("catalog-data.js"))?.[0] ?? "";
 const CODE = "Sample_code-0123456789abcdefABCDEF0123456789", TOKEN = "S".repeat(43), NOW = 40 * 864e5;
 const settle = async () => { for (let turn = 0; turn < 3; turn += 1) await new Promise((resolve) => setImmediate(resolve)); };
@@ -50,13 +50,13 @@ function page(chest: Array<"ok" | "blocked" | "hangs">, kept: Record<string, unk
   const body = make("body"), list = make("ul"), cart = Object.assign(make("section"), { inert: false });
   const store = new Map<string, string>([["nextap:card:cafe", TOKEN]]);
   if (kept) store.set("nextap:stamps:cafe", JSON.stringify(kept));
-  const context: Record<string, unknown> = { console, performance: { timeOrigin: NOW - 1e5 }, addEventListener: () => undefined, removeEventListener: () => undefined, TextEncoder, navigator: {}, devicePixelRatio: 2,
+  const context: Record<string, unknown> = { console, performance: { timeOrigin: NOW - 1e5, now: () => clock }, addEventListener: () => undefined, removeEventListener: () => undefined, TextEncoder, navigator: {}, devicePixelRatio: 2,
     Path2D: class { constructor() { return loose({}); } }, MutationObserver: class { observe() { /* the cart stays open */ } }, ResizeObserver: class { observe() { /* no resize */ } disconnect() { /* none */ } },
     CSSStyleSheet: class { replaceSync() { /* styles are browser checks */ } }, matchMedia: () => ({ matches: false }), getComputedStyle: () => ({ fontFamily: "Poppins", getPropertyValue: () => "" }),
     requestAnimationFrame: (fn: (time: number) => void) => frames.push(fn), cancelAnimationFrame: () => { frames = []; }, setTimeout: (fn: () => void, ms: number) => timers.push({ at: clock + ms, fn }),
     localStorage: { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => store.set(key, value), removeItem: (key: string) => store.delete(key) },
     fetch: async () => { requests.push("card"); throw new Error("offline"); }, __nextapSiteData: { publicPageSlug: "cafe", loyalty: { line: null }, settings: { business: { name: "Cafe" } } }, SiteCopy: { t: (key: string) => key }, __now: () => clock };
-  context.window = context;
+  context.window = context.self = context;
   context.document = { documentElement: { lang: "en", dataset: {} }, body, hidden: false, activeElement: null, fonts: { load: async () => [] }, addEventListener: () => undefined, removeEventListener: () => undefined,
     createElement: make, querySelector: () => null, getElementById: (id: string) => ({ "cart-items": Object.assign(list, { querySelector: () => null }), "page-cart": cart } as Record<string, unknown>)[id] ?? null };
   createContext(context);
@@ -104,7 +104,7 @@ describe("the free item's QR after the last stamp", () => {
     const p = page(["ok"], four);
     await win(p);
     await p.run(9);
-    expect(p.asked).toEqual(["stamp-card", "last-stamp"]);
+    expect(p.asked).toEqual(["stamp-card", "stamp-sound", "last-stamp"]);
     expect(p.film()).toMatchObject({ at: "done", plate: "false", focused: "Done" });
     expect(p.film()!.picture!.attrs["aria-label"]).toContain("QR code for the cashier");
     expect(p.film()!.words).toContain("Show this code to the cashier");
@@ -114,7 +114,7 @@ describe("the free item's QR after the last stamp", () => {
     const p = page(["blocked", "ok"], four);
     await win(p);
     await p.run(9);
-    expect(p.asked).toEqual(["stamp-card", "last-stamp", "last-stamp"]);
+    expect(p.asked).toEqual(["stamp-card", "stamp-sound", "last-stamp", "last-stamp"]);
     expect(p.film()).toMatchObject({ at: "done", plate: "false" });
     expect(p.film()!.words).toContain("Show this code to the cashier");
   });
@@ -169,7 +169,7 @@ describe("the free item's QR after the last stamp", () => {
     p.stamps({ card: card(3) }, NOW);
     await settle();
     await p.run(4);
-    expect(p.asked).toEqual(["stamp-card"]);
+    expect(p.asked).toEqual(["stamp-card", "stamp-sound"]);
     expect(p.film()!.at).toBe("done");
     expect(p.film()!.words).toContain("2 more stamps for a free coffee");
   });

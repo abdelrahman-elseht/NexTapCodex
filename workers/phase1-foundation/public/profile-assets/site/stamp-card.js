@@ -91,7 +91,7 @@ function makeStage(mk, o) {
     x.fillStyle = stops(x.createRadialGradient(0, -40, 0, 0, -40, max(vw * 0.75, vh * 0.62)), [[0, css(blend(C.p, C.lift, 0.55))], [0.42, c.p], [0.78, c.deep], [1, c.night]]);
     x.fillRect(-vw, -vh * 1.5, vw * 2, vh * 3);
   });
-  const type = (x, size, weight = 600) => { x.font = `${weight} ${size}px ${o.font}`; x.textAlign = "center"; x.textBaseline = "alphabetic"; try { x.direction = o.rtl ? "rtl" : "ltr"; } catch { /* old canvas */ } };
+  const type = (x, size, weight = 600) => { x.font = `${weight} ${size}px ${o.font}`; x.textAlign = "center"; x.direction = o.rtl ? "rtl" : "ltr"; };
   const cells = o.qr ? qrMatrix(o.qr) : null;
   /** The code alone, plain, in a gold frame: a full card ends with it when the chest (which draws it in NexTap's own style) did not come. */
   const plate = () => { const s = S * o.dpr; return sprite(312, 312, s, (x) => {
@@ -196,10 +196,9 @@ const SHEET = `:host{all:initial}*{box-sizing:border-box}
 h2,p{margin:0;text-wrap:balance}.last{position:absolute;inset-inline:16px;bottom:calc(100% - var(--t));font:600 calc(var(--s)*30px)/1.15 var(--f);color:var(--g);opacity:0;transform:translateY(14px);transition:opacity .3s,transform .5s cubic-bezier(.2,1.3,.4,1)}
 [data-at=card] .last,.short[data-at=done] .last,.plate[data-at=done] .last{opacity:1;transform:none}
 .end{position:absolute;inset-inline:16px;top:var(--e);display:grid;justify-items:center;gap:calc(var(--s)*9px);visibility:hidden;opacity:0;transform:translateY(10px);transition:opacity .35s,transform .35s}
-.short .end{font-size:calc(var(--s)*19px);gap:calc(var(--s)*18px)}
-[data-at=done] .end{visibility:visible;opacity:1;transform:none}
+.short .end{font-size:calc(var(--s)*19px);gap:calc(var(--s)*18px)}[data-at=done] .end{visibility:visible;opacity:1;transform:none}
 .wide:not(.short) .end{top:50%;inset-inline:auto 20px;width:calc(50% - var(--s)*156px - 36px);transform:translateY(-50%)}
-button{font:600 max(15px,calc(var(--s)*16px))/1 var(--f);min-height:44px;min-width:44px;padding:0 26px;border:0;border-radius:24px;cursor:pointer;background:var(--g);color:var(--b)}
+button{font:600 max(15px,calc(var(--s)*16px))/1 var(--f);min-height:44px;padding:0 26px;border:0;border-radius:24px;cursor:pointer;background:var(--g);color:var(--b)}
 .skip{position:absolute;top:max(10px,env(safe-area-inset-top));inset-inline-end:10px;padding:0 16px;background:none;color:var(--c)}[data-at=near] .skip,[data-at=done] .skip{visibility:hidden}
 button:focus-visible{outline:3px solid var(--c);outline-offset:3px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -208,7 +207,8 @@ button:focus-visible{outline:3px solid var(--c);outline-offset:3px}
 /**
  * play({ host, lang, stamps, goal, added, reward, qr, logo, name, colors: { primary, accent }, font, words, chest, still, onEnd, onClose })
  * stamps: on the card now, the new ones included. added: how many are new (1). chest: () => a promise that loads
- * last-stamp.js, asked for only when stamps reaches goal. logo: the page's own <img> (no new request) or an address.
+ * last-stamp.js, asked for only when stamps reaches goal. The sounds, when stamp-sound.js is on the page: window.SiteStampSound
+ * is called with every picture (seconds, stage, the chest once it is there). logo: the page's own <img> (no new request) or an address.
  * still: open on the last picture, with no film (the guest asks to see the code again).
  * colors and font: read from the page (--primary, --accent, the body's font) when left out.
  * Returns { skip, replay, close, seek(seconds), stats(), finished }.
@@ -223,7 +223,7 @@ function play(opts) {
   try { const s = new CSSStyleSheet(); s.replaceSync(SHEET); root.adoptedStyleSheets = [s]; } catch { const s = document.createElement("style"); s.textContent = SHEET; root.append(s); }
   const el = (tag, cls, text, to) => { const e = document.createElement(tag); e.className = cls; if (text) e.textContent = text; to.append(e); return e; };
   const r = el("div", "r", "", root), film = el("canvas", "film", "", r), head = won ? w.last : w.fresh; film.setAttribute("aria-hidden", "true");
-  Object.entries({ role: "dialog", "aria-modal": "true", "aria-label": head, lang, dir: rtl ? "rtl" : "ltr", tabindex: "-1" }).forEach(([k, v]) => r.setAttribute(k, v));
+  Object.entries({ role: "dialog", "aria-modal": "true", "aria-label": head, lang, dir: rtl ? "rtl" : "ltr", tabindex: "-1", style: "--b:" + css(palette(colors.primary, colors.accent).deep) }).forEach(([k, v]) => r.setAttribute(k, v));
   const el2 = el("h2", "last", head, r); el2.setAttribute("aria-hidden", "true");
   const say = el("p", "sr", "", r); say.setAttribute("role", "status");
   const skipB = el("button", "skip", w.skip, r), end = el("div", "end", "", r), how = el("p", "", "", end), doneB = el("button", "", w.done, end); skipB.type = doneB.type = "button";
@@ -247,7 +247,7 @@ function play(opts) {
     best = px; least = min(px, tells ? 1 : 1.5); go = min(px, go || (tells ? 1.5 : 2)); fit(go); ctx ||= film.getContext("2d", { alpha: false });
     stage = makeStage(mk, { W, H, S, cx, cy, px, dpr, stamps, goal, added, reward, line, title: name || w.title, name, initial: Array.from(name.trim())[0] || "", colors, qr, logo, font, rtl }); scene = steps = null; plate = false;
     r.classList.toggle("wide", wide);
-    for (const [k, v] of Object.entries({ s: S, f: font, c: css(stage.C.paper), b: css(stage.C.deep), g: css(stage.C.gl) })) r.style.setProperty(`--${k}`, v);
+    for (const [k, v] of Object.entries({ s: S, f: font, c: css(stage.C.paper), g: css(stage.C.gl) })) r.style.setProperty(`--${k}`, v);
     warm = stage.sprites; if (state === "done" || calm) chestIn(true); layout();
   };
   let warm = [], cut = 0, go = 0, best, least;
@@ -273,8 +273,9 @@ function play(opts) {
   const finish = () => {
     cancelAnimationFrame(raf); raf = 0; chestIn(true);
     if (won && !scene && !plate && stage.cells) { plate = true; hang(stage.plate(), 312, -106); el2.textContent = w.ready(reward); } // no chest: the code all the same
-    if (!scene) fit(best); /* the last still is the sharp one */ t = now().end; now().draw(ctx, t, { few, bare: plate }); layout(); const first = state !== "done"; at("done"); if (!first) return; say.textContent = `${scene || plate ? reward : line}. ${how.textContent}`; doneB.focus({ preventScroll: true }); settled(); onEnd?.(); };
+    if (!scene) fit(best); /* the last still is the sharp one */ t = now().end; globalThis.SiteStampSound?.(t, stage, scene); now().draw(ctx, t, { few, bare: plate }); layout(); const first = state !== "done"; at("done"); if (!first) return; say.textContent = `${scene || plate ? reward : line}. ${how.textContent}`; doneB.focus({ preventScroll: true }); settled(); onEnd?.(); };
   const paint = () => {
+    globalThis.SiteStampSound?.(t, stage, scene);
     now().draw(ctx, t, { few, wait: held / 1000 }); if (warm.length) { stage.warm(warm); warm = []; }
     const s = t - stage.shift, next = scene && s > 5.85 ? "near" : t > SLAM - 0.1 && (!scene || s < LIFT + 0.45) ? "card" : "film"; if (next === "near" && state !== next) r.focus({ preventScroll: true }); at(next); // Skip leaves before the stamp comes near
   };
@@ -293,7 +294,7 @@ function play(opts) {
     if (few && !slow && scene && t > LIFT + stage.shift && t < 2 + stage.shift && !times.slice(20).some(slowly)) few = false;
     if (go > least && n - cut > 12 && times.slice(-12).filter(slowly).length > 3) { cut = n; slow++; few = true; fit(go = max(least, go * 0.75)); paint(); }
   };
-  const start = () => { cancelAnimationFrame(raf); if (kit.chest) want = won; if (plate) { plate = false; picture.remove(); picture = null; el2.textContent = head; } layout(); t = last = felt = held = cut = 0; times = []; if (fit(go)) paint(); warm = [...stage.sprites]; say.textContent = head; if (calm) { if (!want || kit.chest) finish(); return; } at("film"); skipB.focus({ preventScroll: true }); raf = requestAnimationFrame(tick); };
+  const start = () => { cancelAnimationFrame(raf); if (kit.chest) want = won; if (plate) { plate = false; picture.remove(); picture = null; el2.textContent = head; } layout(); t = last = felt = held = cut = 0; times = []; if (fit(go)) paint(); warm = [...stage.sprites]; say.textContent = head; if (calm) return want && !kit.chest || finish(); at("film"); skipB.focus({ preventScroll: true }); raf = requestAnimationFrame(tick); };
   const close = () => { if (closed) return; closed = true; cancelAnimationFrame(raf); watch.disconnect(); r.classList.remove("in"); setTimeout(() => { box.remove(); film.width = 0; }, 300); back?.focus?.({ preventScroll: true }); settled(); onClose?.(); };
   const watch = new ResizeObserver(() => { if (!stage || closed) return; const a = box.clientWidth, b = box.clientHeight; if (a === W && abs(b - H) < (raf ? 140 : 1)) return; build(); if (raf) paint(); else finish(); });
   skipB.onclick = () => finish(); doneB.onclick = close;
@@ -312,5 +313,5 @@ function play(opts) {
     /** For tests: frame gaps in ms, and whether it had to lighten itself. */ stats: () => ({ frames: times.length, gaps: times, lightened: slow, few, film: [film.width, film.height], stamp: scene && [picture.width, picture.height], running: !!raf, end: stage && now().end }) };
 }
 const kit = { clamp, seg, mix, inQ, outQ, inOut, outBack, rnd, blend, css, WHITE, BLACK, CARD_Y, SLAM, LIFT, makeStage };
-globalThis.StampCard = { play, kit, set chest(f) { kit.chest = f; } };
+window.StampCard = { play, kit, set chest(f) { kit.chest = f; } };
 })();

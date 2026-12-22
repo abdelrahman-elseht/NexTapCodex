@@ -85,10 +85,10 @@ describe("a new stamp's film", () => {
     p.stamps({ card: won, won: true, code: CODE }, NOW - MIN);
     await settle();
     expect(p.films[0]).toMatchObject({ lang: "ar", stamps: 5, goal: 5, added: 1, reward: "قهوة مجانية", qr: CODE });
-    // the chest's file is asked for by the film, not before
-    expect(p.scripts).toEqual([]);
+    // the chest's file is asked for by the film, not before; the sounds come beside the film
+    expect(p.scripts.map((script) => script.src)).toEqual(["/profile-assets/site/stamp-sound.js"]);
     void p.films[0]!.chest();
-    expect(p.scripts[0]!.src).toBe("/profile-assets/site/last-stamp.js");
+    expect(p.scripts[1]!.src).toBe("/profile-assets/site/last-stamp.js");
   });
 
   it("waits for the guest's next cart visit when the order was sent on an earlier one, then plays once", async () => {
@@ -190,14 +190,14 @@ describe("a new stamp's film", () => {
     await p.openCart();
     expect(p.scripts).toEqual([]);
     p.stamps({ card: card(3) }, NOW - MIN);
-    expect(p.scripts.map((script) => script.src)).toEqual(["/profile-assets/site/stamp-card.0123456789abcdef.js"]);
+    expect(p.scripts.map((script) => script.src)).toEqual(["/profile-assets/site/stamp-card.0123456789abcdef.js", "/profile-assets/site/stamp-sound.js"]);
     p.scripts[0]!.onerror();
     await settle();
     expect(p.kept()!.news).toEqual({ added: 1, won: false });
     await p.openCart();
-    expect(p.scripts).toHaveLength(2);
+    expect(p.scripts).toHaveLength(4);
     p.context.StampCard = p.film;
-    p.scripts[1]!.onload();
+    p.scripts[2]!.onload();
     await settle();
     expect(p.films).toHaveLength(1);
     expect(p.kept()!.news).toBeUndefined();

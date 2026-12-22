@@ -275,3 +275,13 @@ Parent: [known issues index](INDEX.md). Covers the customer page served from `wo
 - **Film:** transform and opacity only, everything cancelled at the end, a tap skips it, none under reduced motion. The finished receipt is whole before the film starts, so a film that fails changes nothing.
 - **Weight:** a visitor who never opens the cart loads about 1.2 KB less than before it; a guest who touches the cart loads the 8.0 KB file.
 - Guard: `tests/unit/site-receipt.test.ts`, and the receipt steps in `tests/e2e/customer-view.spec.ts`. Not checked in a browser on this branch yet.
+
+## The stamp films' sounds: rules to keep (Dec 22)
+
+- **What it is (owner, Dec 22):** `site/stamp-sound.js` makes the films' soft sounds on the phone, with no sound file: one tap with a bell for a normal stamp, and a longer piece for the stamp that completes the card, in step with its new wave of hopping stamps and the chest's jumps. The owner set each level by ear on an iPhone.
+- **When it loads:** `stamps.js` asks for it beside the film, only when a film is about to play (not for Show my code). About 3.7 KB; a guest with no new stamp downloads none of it.
+- **The film never waits for it.** A file that is late, dropped or broken leaves the film silent and otherwise the same, and a sound that is not ready on its moment is left out. A dropped download is asked for again with the next film.
+- **It starts itself as a worker** to work the sounds out off the film; with no worker it works in small pieces on the page. A CSP on the guest page would need `worker-src 'self'`.
+- **Sound needs a tap.** The file listens for one itself, only from the moment it is on the page (`order-ready.js` keeps its own sound and does not open this one). So an iPhone with no tap since then plays the film silently; the silent switch keeps it silent too.
+- **`stepOf` and `KNOCKS` stand in both `last-stamp.js` and `stamp-sound.js`:** change both, or the sound leaves the picture.
+- Guard: the download order in `tests/unit/site-stamp-film.test.ts` and `tests/unit/site-stamps.test.ts`. No unit test covers the sounds themselves. Not checked in a browser yet.
