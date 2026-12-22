@@ -2,6 +2,12 @@
 // Arabic is the everyday Egyptian register the owner mockup uses; both languages carry only what the owner needs to act.
 import type { Locale } from "./types";
 
+/** Arabic counts photos four ways: one, two (the dual), 3 to 10 (the plural) and 11 or more (the singular again); `one`, `two` and `rest` are the words that follow and agree. */
+const arPhotos = (n: number, one = "", two = "", rest = "") => {
+  const [counted, after] = n === 1 ? ["صورة واحدة", one] : n === 2 ? ["صورتين", two] : [`${n} ${n >= 11 ? "صورة" : "صور"}`, rest];
+  return after ? `${counted} ${after}` : counted;
+};
+
 const ar = {
   appName: "NexTap",
   saved: "محفوظ تلقائياً",
@@ -141,19 +147,19 @@ const ar = {
     sectionCoverHint: "لو مختارتش صورة، هنختار واحدة من صور الأصناف اللي فيه.",
     rows: { services: "صور الخدمات", gallery: "صور المعرض", items: "صور الأصناف" },
     of: (done: number, total: number) => `${done} من ${total}`,
-    count: (n: number) => `${n} صور`,
+    count: (n: number) => arPhotos(n),
     add: "ضيف صور",
     byHand: "ضيفها بإيدك",
     working: "بنرفع الصور…",
-    placed: (n: number) => `${n} صورة اتحطت`,
+    placed: (n: number) => arPhotos(n, "اتحطت", "اتحطوا", "اتحطت"),
     placedOf: (placed: number, total: number) => `اتحطت ${placed} من ${total}`,
     progress: (done: number, total: number) => `بنرفع ${done} من ${total}…`,
-    needPick: (n: number) => `${n} صورة محتاجة تحدد لأي صنف`,
-    unusable: (n: number) => `${n} صورة مش مفيدة`,
+    needPick: (n: number) => arPhotos(n, "محتاجة تحدد لأي صنف", "محتاجين تحدد لأي صنف", "محتاجة تحدد لأي صنف"),
+    unusable: (n: number) => arPhotos(n, "مش مفيدة", "مش مفيدين", "مش مفيدة"),
     skipPhoto: "سيبها",
     extraPhoto: (name: string) => `صورة كمان لـ ${name}`,
     addExtra: "ضيفها",
-    failed: (n: number) => `${n} صورة محتاجة تتبعت تاني`,
+    failed: (n: number) => arPhotos(n, "محتاجة تتبعت تاني", "محتاجين يتبعتوا تاني", "محتاجة تتبعت تاني"),
     retry: "ابعتها تاني",
     replace: "غيّرها",
     remove: "شيلها",
@@ -166,7 +172,7 @@ const ar = {
     photoState: { pick: "اختار الصنف بتاعها", unusable: "الصورة دي مش مفيدة. غيّرها أو شيلها.", failed: "الصورة دي ما اترفعتش. ابعتها تاني." },
     aiDown: "مقدرناش نوزّع الصور دلوقتي. ضيفها بإيدك.",
     check: { of: (at: number, total: number) => `${at} من ${total}`, item: "دي أنهي صنف؟", more: (name: string) => `صورة تانية لـ ${name}؟`, flavour: "أنهي طعم؟", suggested: "مقترح",
-      confirm: "تأكيد", other: "صنف تاني", choose: "اختار الصنف", notOnMenu: "مش في المنيو", done: "خلصنا كل الصور", photo: "الصورة", saving: "بنحفظ الصورة…", savingMany: (count: number) => `بنحفظ ${count} صور…`, flavourOf: (name: string) => `أنهي طعم ${name}؟`, skip: "تخطي",
+      confirm: "تأكيد", other: "صنف تاني", choose: "اختار الصنف", notOnMenu: "مش في المنيو", done: "خلصنا كل الصور", photo: "الصورة", saving: "بنحفظ الصورة…", savingMany: (count: number) => `بنحفظ ${arPhotos(count)}…`, flavourOf: (name: string) => `أنهي طعم ${name}؟`, skip: "تخطي",
       keepWhich: "الطعم ده ليه صورة بالفعل. يعرض أنهي صورة؟", current: "الصورة الحالية", newPhoto: "الصورة دي" },
   },
   options: {
@@ -383,19 +389,19 @@ const en: Copy = {
     sectionCoverHint: "If you don't pick one, we use one of its item photos.",
     rows: { services: "Service photos", gallery: "Gallery photos", items: "Item photos" },
     of: (done: number, total: number) => `${done} of ${total}`,
-    count: (n: number) => `${n} photos`,
+    count: (n: number) => `${n} ${n === 1 ? "photo" : "photos"}`,
     add: "Add photos",
     byHand: "Add by hand",
     working: "Uploading photos…",
-    placed: (n: number) => `${n} photos placed`,
+    placed: (n: number) => `${n} ${n === 1 ? "photo" : "photos"} placed`,
     placedOf: (placed: number, total: number) => `${placed} of ${total} placed`,
     progress: (done: number, total: number) => `Uploading ${done} of ${total}…`,
-    needPick: (n: number) => `${n} photos need an item`,
-    unusable: (n: number) => `${n} photos not usable`,
+    needPick: (n: number) => (n === 1 ? "1 photo needs an item" : `${n} photos need an item`),
+    unusable: (n: number) => `${n} ${n === 1 ? "photo" : "photos"} not usable`,
     skipPhoto: "Leave it",
     extraPhoto: (name: string) => `Another photo for ${name}`,
     addExtra: "Add it",
-    failed: (n: number) => `${n} photos need sending again`,
+    failed: (n: number) => (n === 1 ? "1 photo needs sending again" : `${n} photos need sending again`),
     retry: "Send again",
     replace: "Replace",
     remove: "Remove",

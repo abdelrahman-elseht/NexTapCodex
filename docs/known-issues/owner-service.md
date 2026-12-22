@@ -285,3 +285,11 @@ Symptom: publishing a fresh profile showed an empty list of sections to complete
 - **Next step:** Either rename the affected families inside the font files (name table) and in `FONT-NOTICES.txt`, or confirm each font's RFN status against its upstream licence text and keep only the ones that declare none. Do this before the 37-template set is announced.
 - **Related, existing:** `workers/phase1-foundation/public/profile-assets/profile-sw-routing.js` treats only the flat `/profile-assets/fonts/` files as immutable, not `/profile-assets/fonts/templates/`, so the service worker does not keep the template fonts as immutable files. Unchanged by this work.
 - **Regression guard:** `tests/unit/site-template-fonts.test.ts` checks that each template page names only its own font files, each with a content hash and an immutable cache rule in `_headers`; it does not check licences.
+
+## The setup wizard's photo step said "1 photos need an item" (resolved)
+
+- **Status:** Resolved 2026-12-22.
+- **Symptom:** A section row on the photos step read "1 photos need an item"; the other photo counts on the step did the same for one photo, and Arabic used one form ("صورة" or "صور") for every number.
+- **Verified cause:** `media.count`, `placed`, `needPick`, `unusable`, `failed` and `check.savingMany` in `apps/owner/screens/onboarding/copy.ts` put the number before one fixed word.
+- **Solution:** English uses "photo" for one. Arabic has its four forms (`arPhotos`): one, two (the dual, with its agreeing words), 3 to 10 (the plural) and 11 or more (the singular).
+- **Regression guard:** `tests/ui/owner/onboarding-photo-counts.test.ts`.
