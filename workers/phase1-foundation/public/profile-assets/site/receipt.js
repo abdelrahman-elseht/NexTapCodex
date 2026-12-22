@@ -325,6 +325,8 @@ ${o.text ? `<p class="cf-steps"><b>${esc(o.title)}</b> <span class="cf-hint">${e
       e.preventDefault(); stops.at(e.shiftKey ? max(i, 0) - 1 : (i + 1) % stops.length).focus();
     };
     document.addEventListener('keydown', key);
+    // a short screen scrolls the whole receipt: whoever scrolls wants the lines now, and the ones still to print come only with the still
+    host.addEventListener('scroll', () => { if (playing.length && matchMedia('(max-height:480px)').matches) over(); }, { passive: true });
     // heard on the way down, before phone.js's own listener on the link: a pickup time that has passed must not send the order
     host.addEventListener('click', e => {
       const on = e.target, control = on.closest('a,button');
@@ -335,8 +337,6 @@ ${o.text ? `<p class="cf-steps"><b>${esc(o.title)}</b> <span class="cf-hint">${e
       else if (playing.length) over();             // a tap during the film goes to the still, and closes nothing
       else if (on === host) close();
     }, true);
-    // a short screen scrolls the whole receipt: whoever scrolls wants the lines now, and the ones still to print come only with the still
-    host.addEventListener('scroll', () => { if (playing.length && matchMedia('(max-height:480px)').matches) over(); }, { passive: true });
     const inkIn = state => paintInk(q('.cf-stamp-row canvas'), state, o.stamps[state], host);
     // Everything below may fail or be left out: the receipt above is already whole. The film starts with what needs no measuring; the
     // paper's folds, the ink and the stamp come one by one after the first picture is on the screen, while the printer rises.
