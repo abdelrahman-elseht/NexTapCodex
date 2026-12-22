@@ -335,6 +335,8 @@ ${o.text ? `<p class="cf-steps"><b>${esc(o.title)}</b> <span class="cf-hint">${e
       else if (playing.length) over();             // a tap during the film goes to the still, and closes nothing
       else if (on === host) close();
     }, true);
+    // a short screen scrolls the whole receipt: whoever scrolls wants the lines now, and the ones still to print come only with the still
+    host.addEventListener('scroll', () => { if (playing.length && matchMedia('(max-height:480px)').matches) over(); }, { passive: true });
     const inkIn = state => paintInk(q('.cf-stamp-row canvas'), state, o.stamps[state], host);
     // Everything below may fail or be left out: the receipt above is already whole. The film starts with what needs no measuring; the
     // paper's folds, the ink and the stamp come one by one after the first picture is on the screen, while the printer rises.
