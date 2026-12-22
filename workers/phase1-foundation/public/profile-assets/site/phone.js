@@ -5,7 +5,10 @@
    is in, or if it never loads, the order goes as before (WhatsApp only, or the on-site order without a number): nothing in the
    cart waits on this file.
    The count is kept on this phone ('nextap:stamps:<slug>') and read from the server at most once a day, or when the phone
-   gets a new card token (the answer to an order). Exposes window.SitePhone (pure helpers, for tests). */
+   gets a new card token. A guest keeps one card token for every order (Dec 12), so a saved order marks the kept count as out
+   of date instead: the next cart visit reads it again, and so do up to two more, five minutes apart, while staff have not
+   added the stamp yet (they may stamp some minutes after the order). The kept count still shows meanwhile. Exposes
+   window.SitePhone (pure helpers, for tests). */
 (() => {
   const detailsEl = document.getElementById('cart-details');
   const rules = detailsEl?.rules;   // cart.js's REQUIRED, handed over on the tap that loaded this file
@@ -33,17 +36,21 @@
   const countText = card => (card && card.state === 'card' && card.stampsNeeded > 0
     ? words.count(card.stamps, card.stampsNeeded) + (card.rewardsReady > 0 ? ` · ${words.ready(ar ? card.rewardAr : card.rewardEn)}` : '') + `. ${words.add}`
     : '');
-  // the kept count is read again once it is a day old, or when this phone got another card token since
-  const stale = (kept, current, now) => !kept || kept.t !== current.slice(-8) || !(now - kept.at < DAY);
+  // the kept count is read again once it is a day old, or when this phone got another card token since; after an order (d,
+  // the reads left until the new stamp shows) once it is five minutes old
+  const stale = (kept, current, now) => !kept || kept.t !== current.slice(-8) || !(now - kept.at < (kept.d > 0 ? 3e5 : DAY));
 
   // the notes under the number: with loyalty on, the owner's line (when there is one) and the privacy sentence; otherwise
   // that the number is for the order only
   const copy = key => globalThis.SiteCopy.t(key);   // the Arabic of these lines is in the page's copy map (site-copy.ts)
   const noteLines = program => (program ? [program.line?.[ar ? 'ar' : 'en'], copy('We only use your number for this order and your stamps.')] : [copy('For your order only')]).filter(Boolean);
-  // what a saved order leaves on this phone: the number (it fills the field next time) and the card token the server answers with
+  // what a saved order leaves on this phone: the number (it fills the field next time), the card token the server answers
+  // with, and the kept count marked out of date (three reads left to see this order's stamp)
   const remember = (number, reply) => {
     write('nextap:guest', { ...read('nextap:guest'), phone: number.trim() });
-    if (reply.cardToken) write(CARD_KEY, reply.cardToken);
+    if (!reply.cardToken) return;
+    write(CARD_KEY, reply.cardToken);
+    write(STAMPS_KEY, { ...read(STAMPS_KEY), d: 3 });   // with none kept yet, the token alone already asks
   };
 
   // the same inset field as the cart's own (cart.js detailsHTML), with the loyalty notes under it; on-site it says optional
@@ -120,7 +127,8 @@
         if (response.status === 404) { try { localStorage.removeItem(CARD_KEY); localStorage.removeItem(STAMPS_KEY); } catch { /* storage is optional */ } kept = null; }
         return response.ok ? response.json() : null;
       })
-      .then(card => { if (card) { kept = { at: Date.now(), t: current.slice(-8), card }; write(STAMPS_KEY, kept); } showCount(); })
+      // after an order, a count that has not moved yet leaves one read fewer; one that moved is up to date for the day
+      .then(card => { if (card) { const was = kept?.card; kept = { at: Date.now(), t: current.slice(-8), card, d: countText(was) === countText(card) ? kept.d - 1 : 0 }; write(STAMPS_KEY, kept); } showCount(); globalThis.SiteCartStamps?.(); })
       .catch(() => {});
   };
   refresh();
@@ -146,7 +154,7 @@
       // saved by the server: the order waits on this page until staff confirm it, as a table order does (cart.js SiteCartSent)
       globalThis.SiteOrderSending = fetch(endpoint, { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
         .then(response => response.json().then(reply => {
-          if (typeof reply.cardToken === 'string') write(CARD_KEY, reply.cardToken);
+          remember(number, reply);   // the card token, and the kept count marked out of date
           globalThis.SiteCartSent?.(reply.orderId, body);   // only a saved order (202) has an id
         }))
         .catch(() => {});

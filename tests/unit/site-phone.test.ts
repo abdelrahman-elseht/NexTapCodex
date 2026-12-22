@@ -351,6 +351,61 @@ describe("phone.js on checkout", () => {
     expect(JSON.parse(old.store.get("nextap:stamps:cafe")!)).toMatchObject({ at: now, card: { stamps: 4 } });
   });
 
+  // Dec 22: a guest keeps one signed card token for every order (4926261), so the token never changes after an order and the
+  // count stayed at the old number for a day. The order now marks the kept count out of date instead.
+  it("reads the count again after each order with the same card token, until the new stamp shows, at most 3 times", async () => {
+    const token = "S".repeat(43);
+    const start = 30 * 864e5;
+    const at = (stamps: number) => ({ state: "card", stamps, stampsNeeded: 8, rewardsReady: 0 });
+    let store: Record<string, string> = { "nextap:card:cafe": token, "nextap:stamps:cafe": JSON.stringify({ at: start, t: token.slice(-8), card: at(1) }) };
+    const visit = async (now: number, answer?: number) => {
+      const h = harness({ now, store, answers: answer === undefined ? [] : [{ status: 200, body: at(answer) }] });
+      await h.flush();
+      store = Object.fromEntries(h.store);
+      return h;
+    };
+    const order = (now: number) => {
+      const placed = harness({ now, store, mode: "dine_in", loyalty: { line: null } });
+      placed.helpers.remember("01012345678", { cardToken: token });
+      store = Object.fromEntries(placed.store);
+    };
+    // three orders, staff stamp each a few minutes after it: the count follows 2, 3, 4
+    for (let n = 1; n <= 3; n += 1) {
+      const base = start + n * 36e5;
+      order(base);
+      // a minute later staff have not stamped yet: one read, the count stays, two reads left
+      expect((await visit(base + 6e4, n)).requests).toHaveLength(1);
+      expect(JSON.parse(store["nextap:stamps:cafe"]!)).toMatchObject({ d: 2, card: { stamps: n } });
+      // under five minutes since that read: the kept count shows with no request
+      expect((await visit(base + 3 * 6e4)).requests).toEqual([]);
+      // the stamp is in: the next read shows it, and the count is good for the day again
+      const late = await visit(base + 7 * 6e4, n + 1);
+      expect(late.requests).toHaveLength(1);
+      expect(late.stamps()?.textContent).toBe(`You have ${n + 1} of 8 stamps. Staff add this order's stamp`);
+      expect(JSON.parse(store["nextap:stamps:cafe"]!)).toMatchObject({ d: 0, card: { stamps: n + 1 } });
+      expect((await visit(base + 30 * 6e4)).requests).toEqual([]);
+    }
+    // an order staff never stamp: three reads, five minutes apart at least, then once a day as before
+    const base = start + 10 * 36e5;
+    order(base);
+    let reads = 0;
+    for (let minute = 1; minute <= 60; minute += 3) reads += (await visit(base + minute * 6e4, 4)).requests.length;
+    expect(reads).toBe(3);
+  });
+
+  it("marks the kept count out of date when a delivery order is saved", async () => {
+    const token = "T".repeat(43);
+    const kept = { at: 1_000_000_000_000, t: token.slice(-8), card: { state: "card", stamps: 2, stampsNeeded: 8, rewardsReady: 0 } };
+    const h = harness({ store: { "nextap:card:cafe": token, "nextap:stamps:cafe": JSON.stringify(kept), "nextap:cart:p1": JSON.stringify({ lines: [{ name: "Latte", qty: 1, options: [] }] }) },
+      answers: [{ status: 202, body: { orderId: "o1", cardToken: token } }] });
+    h.inputs.get("cart-phone")!.value = "010 1234 5678";
+    h.receipt().tap();
+    await h.flush(); await h.flush();
+    expect(JSON.parse(h.store.get("nextap:stamps:cafe")!)).toMatchObject({ d: 3, card: { stamps: 2 } });
+    expect(h.helpers.stale(JSON.parse(h.store.get("nextap:stamps:cafe")!), token, kept.at + 4 * 6e4)).toBe(false);
+    expect(h.helpers.stale(JSON.parse(h.store.get("nextap:stamps:cafe")!), token, kept.at + 5 * 6e4)).toBe(true);
+  });
+
   it("asks nothing on a phone with no card, and forgets a card the shop no longer knows", async () => {
     const none = harness();
     await none.flush();
@@ -396,5 +451,49 @@ describe("the cart without phone.js", () => {
     // drawn ahead)
     expect(cart.match(/cart-phone/g)).toHaveLength(3);
     expect(cart).toContain("(detailsEl.querySelector('#cart-phone')?.value || '').trim()");
+  });
+});
+
+describe("the stamp count under an empty cart", () => {
+  const cart = read("cart.js");
+  const code = cart.slice(cart.indexOf("    const stampsLine = () => {"), cart.indexOf("    const itemsHTML ="));
+  const run = (options: { lang?: "en" | "ar"; loyalty?: boolean; kept?: unknown }) => {
+    const reads: string[] = [];
+    const line = { textContent: "", hidden: true };
+    const context: Record<string, unknown> = {
+      SITE_RAW: { publicPageSlug: "cafe", ...(options.loyalty === false ? {} : { loyalty: { line: null } }) },
+      language: options.lang ?? "en",
+      localStorage: { getItem: (k: string) => { reads.push(k); return k === "nextap:stamps:cafe" && options.kept ? JSON.stringify(options.kept) : null; } },
+      SiteCopy: { t: (key: string, values?: Record<string, string | number>) => siteCopy(options.lang ?? "en")(key, values) },
+      document: { querySelector: (s: string) => (s === "[data-stamps-left]" ? line : null) },
+      JSON,
+    };
+    context.globalThis = context;
+    createContext(context);
+    runInContext(`${code}; globalThis.stampsLine = stampsLine;`, context);
+    return { text: (context.stampsLine as () => string)(), repaint: context.SiteCartStamps as () => void, line, reads };
+  };
+  const card = (stamps: number, rewardsReady = 0) => ({ at: 1, t: "x", card: { state: "card", stamps, stampsNeeded: 8, rewardsReady, rewardEn: "free latte", rewardAr: "لاتيه مجاني" } });
+
+  it("shows the last known count and a ready reward in English and Arabic, without the staff line, from this phone only", () => {
+    expect(run({ kept: card(3) }).text).toBe("You have 3 of 8 stamps");
+    expect(run({ kept: card(0, 1) }).text).toBe("You have 0 of 8 stamps · Your free latte is ready");
+    expect(run({ lang: "ar", kept: card(3, 1) }).text).toBe("معك 3 من 8 أختام · هديتك جاهزة: لاتيه مجاني");
+    expect(run({ kept: card(3) }).reads).toEqual(["nextap:stamps:cafe"]);
+    expect(cart).toContain("<p class=\"cart-desc\" data-stamps-left${stampsLine() ? '' : ' hidden'}>${esc(stampsLine())}</p>");
+  });
+
+  it("shows nothing with no kept card, a pending card, or loyalty off", () => {
+    expect(run({}).text).toBe("");
+    expect(run({ kept: { at: 1, t: "x", card: { state: "pending" } } }).text).toBe("");
+    expect(run({ kept: { d: 3 } }).text).toBe("");
+    expect(run({ loyalty: false, kept: card(3) }).text).toBe("");
+  });
+
+  it("is repainted when phone.js reads a new count while the empty cart is open", () => {
+    const r = run({ kept: card(5) });
+    r.repaint();
+    expect(r.line).toEqual({ textContent: "You have 5 of 8 stamps", hidden: false });
+    expect(read("phone.js")).toContain("globalThis.SiteCartStamps?.();");
   });
 });

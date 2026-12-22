@@ -10,5 +10,6 @@ This index includes open or recurring issues relevant to the clean Cloudflare re
 - [Catalog cap raised from 100 to 300 products (resolved 2026-12-20)](known-issues/owner-service.md#catalog-cap-of-100-products-was-below-real-menus-of-about-215-items-resolved)
 - [Bot guard is near its threshold for ordinary item names](known-issues/owner-service.md#bot-guard-is-near-its-threshold-for-ordinary-item-names)
 - [Customer site (demo) issues, including the category-switch photo blink](known-issues/customer-site.md)
+- [Stamp count on the guest's phone stayed old for up to a day after an order (fixed Dec 22)](known-issues/customer-site.md#stamp-count-on-the-guests-phone-stayed-old-for-up-to-a-day-after-an-order-dec-22)
 - [Local tooling and agent sandbox issues](known-issues/local-tooling.md)
 - [Staff "invitation recorded, email delivery unconfirmed" message shows on local runs](known-issues/local-tooling.md#staff-invitation-recorded-email-delivery-unconfirmed-message-shows-on-local-runs)

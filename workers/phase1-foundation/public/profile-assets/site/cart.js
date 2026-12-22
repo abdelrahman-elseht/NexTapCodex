@@ -124,6 +124,19 @@
       const e = friends.get(lineKey(it));
       return e && `${SiteCopy.t('From')}: ${[...e.names, ...(it.qty > e.qty ? [SiteCopy.t('you')] : [])].join(SiteCopy.t(', '))}`;
     };
+    // The guest's last known stamp count under the empty cart: the copy phone.js keeps on this phone, never a request of its
+    // own; nothing with loyalty off, no card yet, or a card with no stamp yet. phone.js repaints it after a read it makes.
+    const stampsLine = () => {
+      let card;
+      try { card = SITE_RAW.loyalty && JSON.parse(localStorage.getItem(`nextap:stamps:${SITE_RAW.publicPageSlug}`))?.card; } catch { /* storage is optional */ }
+      return card?.state === 'card' && card.stampsNeeded > 0
+        ? SiteCopy.t('You have {n} of {of} stamps', { n: card.stamps, of: card.stampsNeeded }) + (card.rewardsReady > 0 ? ` · ${SiteCopy.t('Your {r} is ready', { r: language === 'ar' ? card.rewardAr : card.rewardEn })}` : '')
+        : '';
+    };
+    globalThis.SiteCartStamps = () => {
+      const line = document.querySelector('[data-stamps-left]');
+      if (line) { line.textContent = stampsLine(); line.hidden = !line.textContent; }
+    };
     const itemsHTML = (friends = friendLines()) => ITEMS.length ? ITEMS.map((it, i) => { const from = fromOf(it, friends); return `
       <article class="cart-item${from ? ' has-from' : ''}" data-index="${i}">
         <button class="cart-swipe-del" type="button" data-remove tabindex="-1" aria-hidden="true"><svg class="ico ico-delete" aria-hidden="true"><use href="#site-icon-delete"/></svg>${SiteCopy.t('Delete')}</button>
@@ -154,6 +167,7 @@
       <section class="cart-card cart-empty">
         <p class="cart-card-title">${SiteCopy.t('Your cart is empty')}</p>
         <p class="cart-desc">${SiteCopy.t('Add something from the menu and it will show up here.')}</p>
+        <p class="cart-desc" data-stamps-left${stampsLine() ? '' : ' hidden'}>${esc(stampsLine())}</p>
         ${SITE_RAW.page?.aboutText ? `<p class="cart-desc">${esc(SITE_RAW.page.aboutText)}</p>` : ''}
         <button class="cart-confirm cart-browse" type="button" data-browse>${SiteCopy.t('Browse the menu')}</button>
       </section>`;
