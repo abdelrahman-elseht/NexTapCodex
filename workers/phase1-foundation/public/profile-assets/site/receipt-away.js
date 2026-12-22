@@ -45,6 +45,8 @@
       ready,
       go: () => {
         if (!ball() || !host.isConnected) return false;
+        // the stage is taken until the bin has left: the order pager prints, and the stamp's film starts, only then
+        window.SiteStage = performance.now() + 7000;
         let x = paper.offsetWidth / 2, y = paper.offsetHeight / 2 - host.scrollTop; for (let n = paper; n && n !== host; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
         const over = document.createElement('div'); over.setAttribute('aria-hidden', 'true');
         over.style.cssText = 'position:absolute;inset:0;z-index:60;overflow:hidden;pointer-events:none;--g-base:0 0 0'; host.after(over);
@@ -55,7 +57,7 @@
         const out = (e, ms) => e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'ease-out', fill: 'forwards' });
         // the receipt itself is gone soon after the tap, the layer over the page once the bin has left (or after 7 s, whatever happens to the film)
         const clean = () => { host.querySelectorAll('canvas').forEach(c => { c.width = 0; }); host.remove(); };
-        const end = () => { clearTimeout(late); clean(); over.remove(); made.drop(); }, late = setTimeout(end, 7000);
+        const end = () => { clearTimeout(late); clean(); over.remove(); made.drop(); window.SiteStage = 0; }, late = setTimeout(end, 7000);
         // the dark goes while the paper is gathered up; the bin stands where the page's own bar at the bottom begins
         const play = () => { try { made.crumple(over, { x, y, floor: over.clientHeight - 66 }, () => setTimeout(clean, 100), end); out(host, 260); } catch { end(); } };
         if (there === word()) { play(); return true; }

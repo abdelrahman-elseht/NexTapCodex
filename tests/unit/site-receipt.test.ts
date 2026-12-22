@@ -191,7 +191,7 @@ describe("how the receipt leaves", () => {
       setAttribute: (name: string, value: string) => attributes.set(name, value), removeAttribute: (name: string) => attributes.delete(name), after: (next: ReturnType<typeof node>) => { layer = next; },
     });
     const context: Record<string, unknown> = {
-      Math, Object, getComputedStyle: () => ({}), document: { createElement: node }, setTimeout: (run: () => void, ms = 0) => timers.push({ run, ms }), clearTimeout: () => undefined,
+      Math, Object, performance: { now: () => 100 }, getComputedStyle: () => ({}), document: { createElement: node }, setTimeout: (run: () => void, ms = 0) => timers.push({ run, ms }), clearTimeout: () => undefined,
       ...(ball ? { SiteBall: () => ({ ahead: (_as: string, done: () => void) => done(), drop: () => heard.push("drop"), crumple: (_over: unknown, _at: unknown, _then: unknown, last: () => void) => { end = last; heard.push("thrown"); } }) } : {}),
       ...(sound ? { SitePaperSound: (name: string) => () => heard.push(name) } : {}),
     };
@@ -199,7 +199,7 @@ describe("how the receipt leaves", () => {
     createContext(context);
     runInContext(read("receipt-away.js"), context);
     const away = (context.SiteReceiptAway as (of: unknown) => { ready: () => void; go: () => boolean })(host);
-    return { away, host, attributes, count, canvas, actions: () => actions, layer: () => layer, heard, timers, end: () => end() };
+    return { away, host, stage: () => context.SiteStage, attributes, count, canvas, actions: () => actions, layer: () => layer, heard, timers, end: () => end() };
   };
 
   it("takes the dialog, the countdown and the WhatsApp link off the page at the tap, and the rest once the bin has left", () => {
@@ -213,8 +213,10 @@ describe("how the receipt leaves", () => {
     expect(t.count.size).toBe(0);
     expect(t.actions().map((action) => [action.tag, action.className])).toEqual([["div", "cf-done"], ["div", "cf-ghost"]]);
     expect(t.host.gone).toBe(false);
+    // the stage is taken until the bin has left, so no other film starts under it
+    expect(t.stage()).toBe(7100);
     t.end();
-    expect([t.host.gone, t.layer()?.gone, t.canvas.width]).toEqual([true, true, 0]);
+    expect([t.host.gone, t.layer()?.gone, t.canvas.width, t.stage()]).toEqual([true, true, 0, 0]);
   });
 
   it("clears the page after 7 s even if the film never ends", () => {
