@@ -90,9 +90,10 @@ describe("content-hashed site files on a published page", () => {
     expect(byName).toEqual(expect.arrayContaining(["/profile-assets/site/phone.js", "/profile-assets/site/sent-order.js", "/profile-assets/site/empty-cart.js", "/profile-assets/site/stamps.js", "/profile-assets/site/group-cart.js"]));
     const films = [...readFileSync(new URL("profile-assets/site/stamps.js", `${publicRoot.href}/`), "utf8").matchAll(/ load\('([a-z-]+)'\)/g)].map((match) => `/profile-assets/site/${match[1]}.js`);
     expect(films).toEqual(["/profile-assets/site/stamp-card.js", "/profile-assets/site/last-stamp.js", "/profile-assets/site/stamp-sound.js"]);
-    // cart.js itself adds order-ready.js, just before it asks for sent-order.js, and receipt.js on the first touch in the cart.
-    const own = [...readFileSync(new URL("profile-assets/site/cart.js", `${publicRoot.href}/`), "utf8").matchAll(/lateFile\('([^']+)'\)/g)].map((match) => match[1] ?? "");
-    expect(own).toEqual(["/profile-assets/site/order-ready.js", "/profile-assets/site/receipt.js"]);
+    // cart.js itself adds order-ready.js, just before it asks for sent-order.js, and receipt.js on the first touch in the cart, with the receipt's
+    // sounds, ball and bin (paper-sound.js, crumple.js, receipt-away.js) on the first touch of the order's details or summary.
+    const own = [...readFileSync(new URL("profile-assets/site/cart.js", `${publicRoot.href}/`), "utf8").matchAll(/lateFile\('([^']+)'/g)].map((match) => match[1] ?? "");
+    expect(own).toEqual(["order-ready", "receipt", "paper-sound", "crumple", "receipt-away"].map((name) => `/profile-assets/site/${name}.js`));
     expect([...LAZY_SITE_ASSET_PATHS].sort()).toEqual([...new Set([...own, "/profile-assets/site/site-overlay.css", "/profile-assets/profile-cart-routing.js", "/profile-assets/site/menu-refresh.js", ...named, ...byName, ...films])].sort());
     const { html } = await fingerprintSitePage(renderSitePage(northsideDemoProfileAr), fromPublicFolder);
     const map = JSON.parse(/<script type="application\/json" id="nextap-asset-map">([^<]*)<\/script><\/body>/.exec(html)?.[1] ?? "{}") as Record<string, string>;

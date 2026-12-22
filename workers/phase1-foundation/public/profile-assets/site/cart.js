@@ -535,8 +535,8 @@
     // a friend's code opened this page (#gc=), or this phone is collecting a group order: group-cart.js takes over from here
     try { if (location.hash.includes('gc=') || localStorage.getItem(`nextap:group:${SITE_RAW.catalog.pageId}`)) window.SiteGroup?.(); } catch { /* storage is optional */ }
     // a file this one adds by its whole path (order-ready.js, receipt.js), once; a dropped download is asked for again next time
-    const late = {}, lateFile = path => {
-      late[path] ||= document.body.appendChild(Object.assign(document.createElement('script'), { src: JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}')[path] || path, async: false, onerror: () => { late[path] = null; } }));
+    const late = {}, lateFile = (path, async = false) => {
+      late[path] ||= document.body.appendChild(Object.assign(document.createElement('script'), { src: JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}')[path] || path, async, onerror: () => { late[path] = null; } }));
     };
     // an order sent earlier and not yet confirmed (sent-order.js), or confirmed and not ready yet (order-ready.js), shows again
     // order-ready.js comes just before sent-order.js, which works without it: on a dropped download it only says "confirmed"
@@ -621,7 +621,15 @@
     cartPage.addEventListener('pointerdown', askReceipt, { once: true });
     // its paper and stamp are drawn on the phone, a few ms at a time, once the guest starts on the details or the summary: someone
     // who only looks at the cart costs nothing
-    for (const el of [detailsEl, summaryEl]) el.addEventListener('pointerdown', () => window.SiteReceipt?.ahead());
+    // With its paper come the ways it leaves: its sounds (paper-sound.js), the ball and bin (crumple.js) and their link to the receipt
+    // (receipt-away.js), after receipt.js. None waits for another, and nothing waits for them: without one the receipt closes plainly or silently.
+    const askPaper = () => {
+      askReceipt();
+      lateFile('/profile-assets/site/paper-sound.js', true);
+      lateFile('/profile-assets/site/crumple.js', true);
+      lateFile('/profile-assets/site/receipt-away.js', true);
+    };
+    for (const el of [detailsEl, summaryEl]) el.addEventListener('pointerdown', () => { askPaper(); window.SiteReceipt?.ahead(); });
     const plainSlip = o => {
       const host = document.createElement('div'), close = () => host.remove(), button = (word, more = '') => `<button class="nx-code" type="button"${more}>${esc(word)}</button>`;
       host.className = 'cf-overlay'; host.tabIndex = -1; host.setAttribute('role', 'dialog');
@@ -712,6 +720,7 @@
       if (e.target.closest('.cart-group')) { window.SiteGroup?.(true); return; }
       if (!e.target.closest('.cart-confirm')) return;
       const button = e.target.closest('.cart-confirm');
+      window.SitePaperSound?.();   // inside the tap, before anything is awaited: an iPhone lets the printing be heard only then
       if (button.disabled) return;
       // 40 lines at most in one order (the order route's limit): more is refused here with a line, never cut (job 7 item 7)
       const status40 = summaryEl.querySelector('.cart-status');
