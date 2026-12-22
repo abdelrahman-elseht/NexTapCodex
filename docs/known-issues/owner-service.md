@@ -301,3 +301,12 @@ Symptom: publishing a fresh profile showed an empty list of sections to complete
 - **Verified cause:** `photo-check.tsx` placed a card (`keepInView`) only when a card was first drawn and when the two flavour photos appeared. New photos queue behind the card on screen (`key={photo.id}` unchanged), so nothing placed it. A card that is new itself (the check was already done) was placed correctly.
 - **Solution:** The card is placed again when the number of photos in the check grows (checked plus waiting). Confirming or skipping keeps that number, so the owner's own scrolling is left alone.
 - **Regression guard:** `tests/ui/owner/onboarding-photo-check-place.test.tsx`. Browser check at 390 x 844, slow 3G, three runs each: card top at -544 px before, 8 px after.
+
+## The first photo's preparation takes long on a slow phone (partly cut; the download remains)
+
+- **Status:** Partly resolved 2026-12-22. About 30 s remain on slow 3G (400 kbps, 2 s round trip).
+- **Symptom:** On the setup wizard's photos step, preparing the first photo takes about a minute on a slow phone. The screen does not freeze.
+- **Verified cause:** The AVIF encoder's download, not the encoding. Before the fix, median of three: 33.5 s with files gzipped as the edge sends them, 81 s with a server that sends them uncompressed (the 3.5 MB WebAssembly is 1.13 MB gzipped, about 23 s at 50 KB/s, and about 70 s raw). Before the WebAssembly was asked for, the worker, `encode.js` and the codec script were fetched one after another (about 6 s). Encoding a second photo, with the encoder loaded, took 0.24 s. The browser's CPU throttle did not slow Web Workers in this check, so the encoding was measured at full speed.
+- **Solution:** `automatic-compression-worker.ts` carries `encode.js` and the codec script in its own file, so two fetches are gone. After: 29.8 s gzipped, 77.6 s raw. Same codec, settings and uploaded bytes. With eight photos and gzip, the first Confirm waits 0 s before and after (the matching takes longer than the preparation).
+- **Not done (each trades something):** start the download at the "Add photos" tap or when the step opens (saves the time the owner spends choosing, but downloads 1.13 MB for owners who then add no photo); serve the WebAssembly Brotli-compressed at the highest level (842 KB, about 5 s less; not how the app is served today); fewer quality trials or a faster encoder setting (changes quality or size).
+- **Regression guard:** `tests/unit/owner-photo-worker-bundle.test.ts` (the built worker needs no further script before the WebAssembly).

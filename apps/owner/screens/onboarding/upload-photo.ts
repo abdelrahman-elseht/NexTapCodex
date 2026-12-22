@@ -11,7 +11,7 @@ export type UploadedAsset = { id: string; contentType: string };
 
 // Photos are prepared (the two AVIF files of a catalog photo) one at a time in a lane, ahead of their upload: every photo of a section as soon as its
 // reading copies are made, while the AI matches them over the network (browser check 2026-12-22: the first Confirm waited 54 s to 70 s on a 4x slower
-// CPU, all of it the photo's encoding, which a hard photo takes about 20 encodes for; the CPU is idle while the matching waits). The files are the
+// CPU, all of it the preparation: on a slow line mostly the encoder's download, and a hard photo takes about 20 encodes; the CPU is idle while the matching waits). The files are the
 // same as at the tap (same slot, no crop), so quality and size do not change. An upload or the card on screen moves its photo to the front of the lane;
 // one photo is prepared at a time, as before, so a weak phone never runs more than the two encoder workers of one photo.
 type Entry = { slot: PhotoSlot; ready: Promise<PreparedPhoto>; begun: boolean; begin: () => void };
