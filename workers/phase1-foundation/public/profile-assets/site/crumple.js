@@ -194,7 +194,7 @@
     const drive = (all, way, lids, dusty) => {
       const now = at(front), tilt = at(lid) || 'none', steps = way.map(([t, far, lean = 0, easing, w = 1, h = 1]) => [t, `translateX(${far * -edge}px) rotate(${lean * -edge}deg) scale(${w},${h})`, easing]); if (now) steps[0][1] = now;
       const old = films; films = [...boxes.map(e => film(e, steps)), film(lid, [[0, tilt], ...lids]), ...wheels.map(e => film(e, way.map(([t, far, , easing, , , spin = 0]) => [t, `rotate(${Math.round((far * 7.2 + spin * 360) * -edge)}deg)`, easing])))];
-      if (dusty) films.push(film(puff, [[0, { opacity: 0, transform: 'scale(.3)' }], [dusty, { opacity: 0, transform: 'scale(.3)' }, 'ease-out'], [dusty + 110, { opacity: 0.9, transform: `translateX(${edge * -8}px) scale(.8)` }], [dusty + 380, { opacity: 0, transform: `translateX(${edge * -26}px) scale(1.5)` }], [all, { opacity: 0, transform: 'scale(1)' }]]));
+      if (dusty) films.push(film(puff, [[0, { opacity: 0, transform: 'scale(.3)' }], [dusty, { opacity: 0, transform: 'scale(.3)' }, 'ease-out'], [dusty + 110, { opacity: 0.9, transform: `translateX(${edge * -8}px) scale(.8)` }], [min(dusty + 380, all), { opacity: 0, transform: `translateX(${edge * -26}px) scale(1.5)` }], [all, { opacity: 0, transform: 'scale(1)' }]]));
       old.forEach(f => f.cancel()); films[0].onfinish = drop;
     };
     const drop = () => { if (gone) return; gone = 1; for (const e of boxes) { [...e.children].forEach(free); e.remove(); } me.then?.(); };

@@ -206,3 +206,25 @@ describe("the pager's files", () => {
     expect(paper).toContain("K.press(sky, s => ");
   });
 });
+
+describe("the bin's films", () => {
+  it("run in order of time on every way it moves: a browser refuses the whole animation otherwise, and Undo would leave the ball on the page", () => {
+    const crumple = read("crumple.js"), frames: number[][] = [];
+    const element = (): Record<string, unknown> => ({ style: {}, children: [], className: "", append: () => undefined, before: () => undefined, after: () => undefined, remove: () => undefined, cloneNode: element,
+      animate: (list: Array<{ offset: number }>) => { frames.push(list.map((frame) => frame.offset)); return { cancel: () => undefined }; } });
+    const context = createContext({ Math, Object, Array });
+    runInContext(`const CHASE = 900, PI = Math.PI, min = Math.min, px = String, free = () => {}, getComputedStyle = () => ({ transform: "none" }), element = ${element.toString()};
+const document = { createElement: element }, paint = () => [1, 2, 3, 4, 5], copy = () => element();
+${slice(crumple, "  const film = (e, list) => ", "\n")}
+${slice(crumple, "  const bin = (over, ", "  let straw;")}
+globalThis.open = () => bin({}, element(), 0, 0, 1);`, Object.assign(context, { frames }));
+    const bin = () => (context.open as () => Record<string, (at?: number) => void>)();
+    for (const [name, move] of [["take", (b: Record<string, (at?: number) => void>) => b.take!(0)], ["miss", (b: Record<string, (at?: number) => void>) => b.miss!(0)],
+      ["give", (b: Record<string, (at?: number) => void>) => b.give!()], ["off", (b: Record<string, (at?: number) => void>) => { b.take!(0); b.off!(); }]] as const) {
+      frames.length = 0;
+      move(bin());
+      expect(frames.length, name).toBeGreaterThan(0);
+      for (const offsets of frames) expect(offsets, name).toEqual([...offsets].sort((a, b) => a - b));
+    }
+  });
+});
