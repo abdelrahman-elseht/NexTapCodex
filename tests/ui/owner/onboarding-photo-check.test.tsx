@@ -46,6 +46,21 @@ describe("one-tap photo check", () => {
     expect(render("en", [photo({ extraFor: "s", suggested: "s" })])).toContain("Another photo of San Sebastian?");
   });
 
+  it("a placed photo whose flavour was unsure asks only its flavour, the likeliest pre-selected, with Skip and no item buttons (owner decision 2026-12-22)", () => {
+    for (const locale of ["en", "ar"] as const) {
+      const c = copyFor(locale).media.check;
+      const html = render(locale, [photo({ candidates: [], suggested: undefined, flavourGuess: 0, flavourOnly: { itemId: "w", assetId: "a1" } })]);
+      expect(html).toContain(c.flavourOf("Waffle"));
+      expect(html).not.toContain("data-choice=");
+      expect(html).toMatch(/aria-checked="true"[^>]*>Nutella<span/);
+      expect(html).toContain(c.skip);
+      expect(html).not.toContain(c.notOnMenu);
+      expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>[^<]*<\/button>/);
+    }
+    // nothing pre-selected (no guess): Confirm waits for a tap
+    expect(render("en", [photo({ candidates: [], suggested: undefined, flavourOnly: { itemId: "w", assetId: "a1" } })])).toMatch(/<button[^>]*disabled=""[^>]*>Confirm<\/button>/);
+  });
+
   it("says all photos are checked after the last one, and shows nothing before any", () => {
     expect(render("ar", [], 3)).toContain(copyFor("ar").media.check.done);
     expect(render("en", [], 0)).toBe("");

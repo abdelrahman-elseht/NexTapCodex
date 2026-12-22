@@ -12,7 +12,8 @@ export type PhotoAttach = { productId: string; assetId: string; choice?: number 
 
 /** The product with the photo on its flavour choice `choice` (the group a merged family's flavours are in), unless that choice already has one. */
 export function withChoicePhoto(product: CatalogProduct, choice: number | undefined, assetId: string): CatalogProduct {
-  if (choice === undefined) return product;
+  // a product read without its options (an older draft) has no flavour to tag
+  if (choice === undefined || !Array.isArray(product.options)) return product;
   return { ...product, options: product.options.map((group) => {
     if (group.id !== "flavour" || !group.values[choice]) return group;
     const value = group.values[choice]!;

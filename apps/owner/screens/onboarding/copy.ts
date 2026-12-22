@@ -166,7 +166,7 @@ const ar = {
     photoState: { pick: "اختار الصنف بتاعها", unusable: "الصورة دي مش مفيدة. غيّرها أو شيلها.", failed: "الصورة دي ما اترفعتش. ابعتها تاني." },
     aiDown: "مقدرناش نوزّع الصور دلوقتي. ضيفها بإيدك.",
     check: { of: (at: number, total: number) => `${at} من ${total}`, item: "دي أنهي صنف؟", more: (name: string) => `صورة تانية لـ ${name}؟`, flavour: "أنهي طعم؟", suggested: "مقترح",
-      confirm: "تأكيد", other: "صنف تاني", choose: "اختار الصنف", notOnMenu: "مش في المنيو", done: "خلصنا كل الصور", photo: "الصورة", saving: "بنحفظ الصورة…" },
+      confirm: "تأكيد", other: "صنف تاني", choose: "اختار الصنف", notOnMenu: "مش في المنيو", done: "خلصنا كل الصور", photo: "الصورة", saving: "بنحفظ الصورة…", flavourOf: (name: string) => `أنهي طعم ${name}؟`, skip: "تخطي" },
   },
   options: {
     title: "تحب تزود أوبشن؟",
@@ -407,7 +407,7 @@ const en: Copy = {
     photoState: { pick: "Choose which item it is", unusable: "This photo can't be used. Replace or remove it.", failed: "This photo did not upload. Send it again." },
     aiDown: "We couldn't sort the photos right now. Add them by hand.",
     check: { of: (at: number, total: number) => `${at} of ${total}`, item: "Which item is this?", more: (name: string) => `Another photo of ${name}?`, flavour: "Which flavour?", suggested: "Suggested",
-      confirm: "Confirm", other: "Other item", choose: "Choose the item", notOnMenu: "Not on the menu", done: "All photos checked", photo: "The photo", saving: "Saving the photo…" },
+      confirm: "Confirm", other: "Other item", choose: "Choose the item", notOnMenu: "Not on the menu", done: "All photos checked", photo: "The photo", saving: "Saving the photo…", flavourOf: (name: string) => `Which flavour of ${name} is this?`, skip: "Skip" },
   },
   options: {
     title: "Want to add options?",

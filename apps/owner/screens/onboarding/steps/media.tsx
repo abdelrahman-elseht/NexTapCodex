@@ -12,7 +12,7 @@ import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-mode
 import type { CatalogLite } from "../use-onboarding";
 import { pathFor } from "@/apps/owner/ui";
 import { hasImage } from "../upload-photo";
-import { addGallery, attachMatched, movePlaced, placeMatched, saveSectionPhoto, type Candidate, type PlacedPhoto as PlacedInfo } from "../media-placement";
+import { addGallery, attachMatched, movePlaced, placeMatched, saveSectionPhoto, tagFlavour, type Candidate, type PlacedPhoto as PlacedInfo } from "../media-placement";
 import { CategoryPhotoField } from "@/apps/owner/screens/live-editor/editors/category-photo-field";
 import { PhotoThumb, PlacedPhoto } from "../photo-review";
 import { PhotoCheck, type CheckPhoto } from "../photo-check";
@@ -89,8 +89,11 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
         const result = await placeMatched(ctx, part === "items" ? "catalog" : "services", files, latestModel.current, { categoryId: row.categoryId, titles, onProgress: (done, total) => setProgress({ done, total }) });
         onModel(result.model);
         if (part === "items") onProductsChanged();
-        const fresh = result.outcomes.flatMap((outcome): Placed[] => outcome.state === "placed" ? [{ id: ++problemCounter, row, file: outcome.file, itemId: outcome.itemId, alternatives: outcome.alternatives, ...(outcome.assetId ? { assetId: outcome.assetId } : {}), ...(outcome.image ? { image: outcome.image } : {}) }] : []);
+        const fresh = result.outcomes.flatMap((outcome): Placed[] => outcome.state === "placed" ? [{ id: ++problemCounter, row, file: outcome.file, itemId: outcome.itemId, alternatives: outcome.alternatives, ...(outcome.flavourGuess !== undefined ? { flavourGuess: outcome.flavourGuess } : {}), ...(outcome.assetId ? { assetId: outcome.assetId } : {}), ...(outcome.image ? { image: outcome.image } : {}) }] : []);
         // a newer photo on an item replaces the one listed for it
+        // a placed photo on an item with flavours whose flavour the AI was not sure of gets the flavour card at the end of the check (owner decision 2026-12-22)
+        const unsure = fresh.filter((entry) => entry.flavourGuess !== undefined && entry.assetId && flavourLabels(entry.itemId).length >= 2);
+        if (unsure.length) setFlavourCards((current) => [...current, ...unsure.map((entry): CheckPhoto => ({ id: ++problemCounter, file: entry.file, candidates: [], flavourGuess: entry.flavourGuess, flavourOnly: { itemId: entry.itemId, assetId: entry.assetId! } }))]);
         if (fresh.length) setPlaced((current) => [...current.filter((entry) => !fresh.some((added) => added.row.part === entry.row.part && added.itemId === entry.itemId)), ...fresh]);
         setProblems((current) => [...current, ...result.outcomes.flatMap((outcome): Problem[] => outcome.state === "placed" ? [] :
           [{ id: ++problemCounter, row, file: outcome.file, state: outcome.state, candidates: outcome.state === "pick" ? outcome.candidates : [], ...(outcome.state === "pick" && outcome.group ? { group: outcome.group } : {}), ...(outcome.state === "pick" && outcome.extraFor ? { extraFor: outcome.extraFor } : {}),
@@ -103,7 +106,14 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
   const dismiss = (id: number) => setProblems((current) => current.filter((problem) => problem.id !== id));
   // photos the owner has gone through in the one-tap check, for its "3 of 19" line
   const [checked, setChecked] = useState(0);
-  const settle = (id: number) => { dismiss(id); setChecked((count) => count + 1); };
+  const [flavourCards, setFlavourCards] = useState<CheckPhoto[]>([]);
+  const settle = (id: number) => { dismiss(id); setFlavourCards((current) => current.filter((card) => card.id !== id)); setChecked((count) => count + 1); };
+  async function confirmFlavour(card: CheckPhoto, choice: number | undefined) {
+    if (!card.flavourOnly || choice === undefined) return;
+    setWorking(`photo:${card.id}`);
+    try { await tagFlavour(ctx, card.flavourOnly.itemId, choice, card.flavourOnly.assetId); onProductsChanged(); settle(card.id); }
+    catch { setNotes((current) => ({ ...current, [target.current.key]: t.media.changeFailed })); } finally { setWorking(null); }
+  }
   /** Sends only this photo again (or a replacement for it); every other photo stays as it is. */
   async function resend(problem: Problem, file: File = problem.file) { dismiss(problem.id); await process(problem.row, [file], `photo:${problem.id}`); }
 
@@ -138,6 +148,8 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
 
   const picks: Array<Problem & CheckPhoto> = problems.filter((problem) => problem.state === "pick");
   // the photos waiting for a tap live only in this page: the browser asks before a reload or close loses them
+  // the item picks first, then the flavour cards of placed photos
+  const checkList: CheckPhoto[] = [...picks, ...flavourCards];
   const waitingCount = picks.length;
   useEffect(() => {
     if (!waitingCount) return;
@@ -160,10 +172,10 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
     <div className="grid gap-3">
       <h1 className="text-xl font-semibold">{t.media.title}</h1>
       {/* the photos waiting for the owner come first, one at a time, above the sections (browser check 2026-12-21) */}
-      {(picks.length > 0 || checked > 0) && (
-        <PhotoCheck t={t} photos={picks} checked={checked} busy={working !== null} saving={picks[0] ? working === `photo:${picks[0].id}` : false} nameOf={(id) => nameOf(picks[0] ?? { row: target.current }, id)}
+      {(checkList.length > 0 || checked > 0) && (
+        <PhotoCheck t={t} photos={checkList} checked={checked} busy={working !== null} saving={checkList[0] ? working === `photo:${checkList[0].id}` : false} nameOf={(id) => nameOf(picks[0] ?? { row: target.current }, id)}
           itemsFor={(photo) => rowItemsOf(picks.find((entry) => entry.id === photo.id)?.row ?? target.current)} flavoursOf={flavourLabels}
-          onConfirm={(photo, itemId, choice) => { const problem = picks.find((entry) => entry.id === photo.id); if (problem) void pickFor(problem, itemId, choice); }}
+          onConfirm={(photo, itemId, choice) => { if (photo.flavourOnly) { void confirmFlavour(photo, choice); return; } const problem = picks.find((entry) => entry.id === photo.id); if (problem) void pickFor(problem, itemId, choice); }}
           onSkip={(photo) => settle(photo.id)} />
       )}
       <input ref={input} type="file" accept="image/*" multiple className="hidden" onChange={(event) => { void process(target.current, Array.from(event.target.files ?? [])); event.target.value = ""; }} />

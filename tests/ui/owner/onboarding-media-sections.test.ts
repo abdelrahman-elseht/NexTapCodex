@@ -15,6 +15,7 @@ vi.mock("@/apps/owner/screens/onboarding/api", () => ({
     if (images.some((image) => image.name.startsWith("bad") && calls.badFails)) throw new Error("model error");
     return images.map((image) => image.name.startsWith("blurry") ? { imageId: image.id, status: "not_clear", match: "none", candidates: [] } : image.name.startsWith("auto") || image.name.startsWith("bad") ? { imageId: image.id, status: "ok", match: "auto", itemId: itemOf(image.name), candidates: [] }
       : image.name.startsWith("extra") ? { imageId: image.id, status: "ok", match: "suggested", reason: "extra_photo", group: "Latte", itemId: "p1", candidates: [{ id: "p1", title: "One" }, { id: "p2", title: "Two" }] }
+      : image.name.startsWith("flavour") ? { imageId: image.id, status: "ok", match: "auto", itemId: image.name.includes("tagged") ? "p4" : "p3", candidates: [{ id: "p3", title: "كيكة / Cake" }], ...(image.name.includes("tagged") ? { choice: 1 } : {}), flavourGuess: 1 }
       : image.name.startsWith("maybe") ? { imageId: image.id, status: "ok", match: "suggested", itemId: "p2", candidates: [{ id: "p1", title: "One" }, { id: "p2", title: "Two" }] }
       : { imageId: image.id, status: "unsure", match: "none", candidates: [] });
   },
@@ -91,6 +92,13 @@ describe("media step per section", () => {
     expect(result.placed).toBe(1);
     expect(result.pending).toHaveLength(1);
     expect(result.pending[0]!.candidates.map((candidate) => candidate.id)).toEqual(["p2", "p1"]);
+  });
+
+  it("a placed photo keeps its likeliest flavour only when the Worker was not sure of it, and the owner's picks read in the owner's language (owner decision 2026-12-22)", async () => {
+    const result = await placeMatched(ctx, "catalog", [file("flavour-a.jpg"), file("flavour-tagged.jpg"), file("maybe.jpg")], model, { categoryId: "c1", titles: new Map([["p1", "واحد"], ["p2", "اتنين"]]) });
+    const placed = result.outcomes.filter((outcome) => outcome.state === "placed");
+    expect(placed.map((outcome) => outcome.state === "placed" ? outcome.flavourGuess : null)).toEqual([1, undefined]);
+    expect(result.pending[0]!.candidates).toEqual([{ id: "p2", title: "اتنين" }, { id: "p1", title: "واحد" }]);
   });
 
   it("a photo for an item that already has one waits as an extra-photo pick (that item first, its group named); the suggested one keeps its group too", async () => {

@@ -8,12 +8,12 @@ import type { EditorContext } from "@/apps/owner/screens/live-editor/editors/pho
 import type { GalleryImage, ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import { matchPhotos, readingImage, SAME_PAIRS, samePhotos, type PhotoMatch, type PhotoTarget } from "./api";
 import { profileImageOf, uploadSlotPhoto, uploadSlotPhotos } from "./upload-photo";
-import { attachWithMore, detachPhoto, type PhotoAttach } from "./more-photos";
+import { attachWithMore, detachPhoto, withChoicePhoto, type PhotoAttach } from "./more-photos";
 
 export type Candidate = { id: string; title: string };
 export type PendingPhoto = { file: File; candidates: Candidate[]; group?: string; extraFor?: string };
 /** Where a placed photo went, so the owner can change it: the item, the stored asset (catalog) or image (services card), and the look-alike items to offer. */
-export type PlacedPhoto = { itemId: string; assetId?: string; image?: GalleryImage; alternatives: Candidate[] };
+export type PlacedPhoto = { itemId: string; assetId?: string; image?: GalleryImage; alternatives: Candidate[]; /** Placed on an item with flavours whose flavour the Worker was not sure of: its likeliest one, offered in the flavour card. */ flavourGuess?: number };
 /** What became of one photo. `placed`: attached. `pick`: the AI did not decide, the owner taps an item. `unusable`: the AI could not use it (blurry, not food, unsure). `failed`: a step broke for this photo alone
  *  (matching, compression or upload); sending it again is all it needs. Each photo has its own outcome, and one never changes another's. */
 export type PhotoOutcome = { file: File; state: "unusable" | "failed" } | ({ file: File; state: "placed" } & PlacedPhoto) | { file: File; state: "pick"; candidates: PendingPhoto["candidates"]; /** The dish group the suggestion points into (the confirm screen lists by it). */ group?: string; /** The item that already has a photo, when this photo is only a suggested extra one for it. */ extraFor?: string; /** The model's pick, pre-selected in the one-tap check (never saved without the owner's Confirm). */ suggested?: string; /** The pick's likeliest flavour, pre-selected the same way. */ flavourGuess?: number };
@@ -91,7 +91,7 @@ export async function placeMatched(ctx: EditorContext, target: "catalog" | "serv
   let next = model;
   const outcomes: PhotoOutcome[] = [];
   // every auto-matched catalog photo of this call, attached with one catalog save at the end
-  const uploads: Array<{ productId: string; assetId: string; file: File; alternatives: Candidate[]; choice?: number | undefined }> = [];
+  const uploads: Array<{ productId: string; assetId: string; file: File; alternatives: Candidate[]; choice?: number | undefined; guess?: number | undefined }> = [];
   // each item's own photo from an earlier batch of this call (reading copy), and the more photos the Worker asks to check against it
   const mains = new Map<string, ReadingImageLike>();
   const toConfirm: Confirm[] = [];
@@ -101,7 +101,7 @@ export async function placeMatched(ctx: EditorContext, target: "catalog" | "serv
     for (const entry of opened) if (!entry.image) outcomes.push({ file: entry.file, state: "unusable" });
     const readable = opened.flatMap((entry) => entry.image ? [{ file: entry.file, image: entry.image }] : []);
     const matches = readable.length ? await matchBatch(ctx, readable.map((entry) => entry.image), photoTarget, target === "catalog" ? [...mains.keys()] : []) : [];
-    const toUpload: Array<{ file: File; productId: string; alternatives: Candidate[]; choice?: number | undefined }> = [];
+    const toUpload: Array<{ file: File; productId: string; alternatives: Candidate[]; choice?: number | undefined; guess?: number | undefined }> = [];
     for (const [index, { file, image }] of readable.entries()) {
       const match = matches[index];
       if (!match) { outcomes.push({ file, state: "failed" }); continue; }
@@ -110,7 +110,7 @@ export async function placeMatched(ctx: EditorContext, target: "catalog" | "serv
       if (main && match.itemId) { toConfirm.push({ file, image, itemId: match.itemId, main, drink: match.kind === "drink", choice: match.choice, alternatives: match.candidates.filter((candidate) => candidate.id !== match.itemId), candidates: choicesOf(match, options.titles) }); continue; }
       if (match.match !== "auto" || !match.itemId) { outcomes.push({ file, state: "pick", candidates: choicesOf(match, options.titles), ...(match.match === "suggested" && match.itemId ? { suggested: match.itemId } : {}), ...(match.flavourGuess !== undefined ? { flavourGuess: match.flavourGuess } : {}), ...(match.group ? { group: match.group } : {}), ...(match.reason === "extra_photo" && match.itemId ? { extraFor: match.itemId } : {}) }); continue; }
       const alternatives = match.candidates.filter((candidate) => candidate.id !== match.itemId);
-      if (target === "catalog") { toUpload.push({ file, productId: match.itemId, alternatives, choice: match.choice }); if (!mains.has(match.itemId)) mains.set(match.itemId, image); continue; }
+      if (target === "catalog") { toUpload.push({ file, productId: match.itemId, alternatives, choice: match.choice, guess: match.choice === undefined ? match.flavourGuess : undefined }); if (!mains.has(match.itemId)) mains.set(match.itemId, image); continue; }
       try {
         next = await attachMatched(ctx, target, file, match.itemId, next);
         const image = next.services.find((service) => service.id === match.itemId)?.image;
@@ -121,7 +121,7 @@ export async function placeMatched(ctx: EditorContext, target: "catalog" | "serv
     const stored = await uploadSlotPhotos(ctx.businessId, ctx.pageId, toUpload.map((item) => ({ file: item.file, slot: "catalog" as const })));
     toUpload.forEach((item, index) => {
       const asset = stored[index];
-      if (asset && !(asset instanceof Error)) uploads.push({ productId: item.productId, assetId: asset.id, file: item.file, alternatives: item.alternatives, choice: item.choice });
+      if (asset && !(asset instanceof Error)) uploads.push({ productId: item.productId, assetId: asset.id, file: item.file, alternatives: item.alternatives, choice: item.choice, guess: item.guess });
       else outcomes.push({ file: item.file, state: "failed" });
     });
     options.onProgress?.(Math.min(start + chunk.length, files.length), files.length);
@@ -138,7 +138,7 @@ export async function placeMatched(ctx: EditorContext, target: "catalog" | "serv
       else outcomes.push({ file: entry.file, state: "failed" });
     });
   }
-  const placedOf = (upload: (typeof uploads)[number]): PhotoOutcome => ({ file: upload.file, state: "placed", itemId: upload.productId, assetId: upload.assetId, alternatives: upload.alternatives });
+  const placedOf = (upload: (typeof uploads)[number]): PhotoOutcome => ({ file: upload.file, state: "placed", itemId: upload.productId, assetId: upload.assetId, alternatives: upload.alternatives, ...(upload.guess !== undefined ? { flavourGuess: upload.guess } : {}) });
   // a photo for an item whose photos are full (its own and two more) is offered to the owner instead
   const fullOf = (upload: (typeof uploads)[number]): PhotoOutcome => ({ file: upload.file, state: "pick", candidates: choicesOf({ itemId: upload.productId, candidates: upload.alternatives }, options.titles), extraFor: upload.productId });
   const settle = (list: typeof uploads, overflow: readonly PhotoAttach[]) => list.map((upload) => overflow.some((entry) => entry.assetId === upload.assetId) ? fullOf(upload) : placedOf(upload));
@@ -149,6 +149,12 @@ export async function placeMatched(ctx: EditorContext, target: "catalog" | "serv
   }
   const count = (state: PhotoOutcome["state"]) => outcomes.filter((outcome) => outcome.state === state).length;
   return { placed: count("placed"), unusable: count("unusable"), failed: count("failed"), pending: outcomes.flatMap((outcome) => outcome.state === "pick" ? [{ file: outcome.file, candidates: outcome.candidates, ...(outcome.group ? { group: outcome.group } : {}), ...(outcome.extraFor ? { extraFor: outcome.extraFor } : {}) }] : []), outcomes, model: next };
+}
+
+/** Puts a placed photo on one flavour of its item too (the owner's Confirm in the flavour card); a flavour that already has a photo keeps it. */
+export async function tagFlavour(ctx: EditorContext, productId: string, choice: number, assetId: string): Promise<void> {
+  const catalog = await loadCatalog(ctx);
+  await saveCatalog(ctx, catalog, { categories: catalog.categories, products: catalog.products.map((product) => product.id === productId ? withChoicePhoto(product, choice, assetId) : product) });
 }
 
 /** Moves a placed photo to another item ("change"): the new item takes the photo, the old one is left without it. A photo the new item already had is replaced. */

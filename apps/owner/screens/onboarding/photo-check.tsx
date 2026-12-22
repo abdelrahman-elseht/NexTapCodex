@@ -1,7 +1,8 @@
 // Owns the one-tap check of the photos the AI did not place (owner decisions 2026-12-21): one photo at a time, large, with the 2 or 3 items the model is torn
 // between as big buttons under it, its pick pre-selected and marked "Suggested" (outlined, never filled, so it does not read as done); an item with flavours
 // then shows its flavours the same way. Nothing is saved until the owner taps Confirm; "Other item" opens the category's items, "Not on the menu" leaves the
-// photo off every item. A small "3 of 19" line shows where the owner is. No scores or technical words. Presentation and the selection only: attaching the
+// photo off every item. A small "3 of 19" line shows where the owner is. No scores or technical words. Last come the placed photos whose flavour the AI
+// was not sure of (owner decision 2026-12-22): only "Which flavour of X?", the likeliest pre-selected, with Skip, which keeps the photo on the item for every flavour. Presentation and the selection only: attaching the
 // photo belongs to steps/media.tsx and media-placement.ts.
 import { useEffect, useRef, useState } from "react";
 import { Check, Loader2 } from "lucide-react";
@@ -10,7 +11,8 @@ import type { OnboardingCopy } from "./copy";
 import type { Candidate } from "./media-placement";
 
 /** A photo waiting for the owner: `suggested` is the model's pick (pre-selected), `extraFor` the item that already has a photo when this is another photo of it. */
-export type CheckPhoto = { id: number; file: File; candidates: Candidate[]; suggested?: string | undefined; extraFor?: string | undefined; flavourGuess?: number | undefined };
+export type CheckPhoto = { id: number; file: File; candidates: Candidate[]; suggested?: string | undefined; extraFor?: string | undefined; flavourGuess?: number | undefined;
+  /** A photo already placed on an item with flavours whose flavour the AI was not sure of: only its flavour is asked (Skip keeps it on the item for every flavour). */ flavourOnly?: { itemId: string; assetId: string } | undefined };
 type Props = {
   t: OnboardingCopy; photos: readonly CheckPhoto[]; checked: number; busy: boolean; /** This photo is being saved: Confirm says so. */ saving?: boolean;
   /** Every item of the photo's category, for "Other item". */ itemsFor: (photo: CheckPhoto) => Candidate[];
@@ -51,7 +53,7 @@ export function PhotoCheck(props: Props) {
 
 function OnePhoto({ t, photo, photos, checked, busy, saving = false, itemsFor, flavoursOf, nameOf, onConfirm, onSkip }: Props & { photo: CheckPhoto }) {
   const c = t.media.check;
-  const picked = photo.extraFor ?? photo.suggested;
+  const picked = photo.flavourOnly?.itemId ?? photo.extraFor ?? photo.suggested;
   const guessFor = (id: string | undefined) => id && id === picked && photo.flavourGuess !== undefined && flavoursOf(id).length > photo.flavourGuess ? photo.flavourGuess : undefined;
   const [item, setItem] = useState<string | undefined>(picked);
   const [flavour, setFlavour] = useState<number | undefined>(() => guessFor(picked));
@@ -69,10 +71,10 @@ function OnePhoto({ t, photo, photos, checked, busy, saving = false, itemsFor, f
     <section ref={card} aria-label={t.media.reviewTitle} data-photo-check={photo.id} className="grid scroll-mt-2 gap-3 pb-2">
       <p className="text-sm text-muted-foreground">{c.of(checked + 1, checked + photos.length)}</p>
       <BigPhoto file={photo.file} label={c.photo} />
-      <h2 className="text-[17px] font-semibold">{photo.extraFor ? c.more(nameOf(photo.extraFor)) : c.item}</h2>
-      <div role="radiogroup" aria-label={c.item} className="grid gap-2">
+      <h2 className="text-[17px] font-semibold">{photo.flavourOnly ? c.flavourOf(nameOf(photo.flavourOnly.itemId)) : photo.extraFor ? c.more(nameOf(photo.extraFor)) : c.item}</h2>
+      {!photo.flavourOnly && <div role="radiogroup" aria-label={c.item} className="grid gap-2">
         {choices.map((choice) => <Choice key={choice.id} id={choice.id} label={choice.title} selected={item === choice.id} suggested={choice.id === picked} suggestedLabel={c.suggested} disabled={busy} onTap={() => pickItem(choice.id)} />)}
-      </div>
+      </div>}
       {other && (
         <label className="grid gap-1 text-sm">{c.choose}
           <select className="min-h-12 rounded-xl border bg-background px-3 text-[15px]" value={item ?? ""} disabled={busy} onChange={(event) => { if (event.target.value) { pickItem(event.target.value); setOther(false); } }}>
@@ -83,7 +85,7 @@ function OnePhoto({ t, photo, photos, checked, busy, saving = false, itemsFor, f
       )}
       {flavours.length >= 2 && (
         <div role="radiogroup" aria-label={c.flavour} className="grid gap-2">
-          <h3 className="text-[15px] font-semibold">{c.flavour}</h3>
+          {!photo.flavourOnly && <h3 className="text-[15px] font-semibold">{c.flavour}</h3>}
           <div className="flex flex-wrap gap-2">
             {flavours.map((label, index) => (
               <button key={index} type="button" role="radio" aria-checked={flavour === index} disabled={busy} onClick={() => setFlavour(flavour === index ? undefined : index)}
@@ -94,12 +96,14 @@ function OnePhoto({ t, photo, photos, checked, busy, saving = false, itemsFor, f
           </div>
         </div>
       )}
-      <Button type="button" size="touch-lg" className="w-full" disabled={busy || !item} aria-busy={saving} onClick={() => item && onConfirm(photo, item, flavours.length >= 2 ? flavour : undefined)}>
+      <Button type="button" size="touch-lg" className="w-full" disabled={busy || !item || (photo.flavourOnly !== undefined && flavour === undefined)} aria-busy={saving} onClick={() => item && onConfirm(photo, item, flavours.length >= 2 ? flavour : undefined)}>
         {saving ? <><Loader2 aria-hidden="true" className="animate-spin" />{c.saving}</> : c.confirm}</Button>
-      <div className="flex items-center justify-between gap-2">
-        <Button type="button" variant="ghost" size="touch-lg" disabled={busy} aria-expanded={other} onClick={() => setOther(!other)}>{c.other}</Button>
-        <Button type="button" variant="ghost" size="touch-lg" disabled={busy} onClick={() => onSkip(photo)}>{c.notOnMenu}</Button>
-      </div>
+      {photo.flavourOnly
+        ? <Button type="button" variant="ghost" size="touch-lg" className="justify-self-center" disabled={busy} onClick={() => onSkip(photo)}>{c.skip}</Button>
+        : <div className="flex items-center justify-between gap-2">
+          <Button type="button" variant="ghost" size="touch-lg" disabled={busy} aria-expanded={other} onClick={() => setOther(!other)}>{c.other}</Button>
+          <Button type="button" variant="ghost" size="touch-lg" disabled={busy} onClick={() => onSkip(photo)}>{c.notOnMenu}</Button>
+        </div>}
     </section>
   );
 }
