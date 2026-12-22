@@ -130,11 +130,13 @@ function OnePhoto({ t, photo, photos, checked, busy, saving = 0, itemsFor, flavo
   const choosing = Boolean(current);
   // Each photo is placed on screen from its top, with Confirm above the wizard's footer (browser checks 2026-12-21 and 2026-12-22: the footer hid
   // Confirm; Confirm and Skip under it on the two-photo card; cards 2, 5 and 9 above the screen). It is placed again when the page around it
-  // changes size in its first two seconds (the menu and photos reload after a save), and when the two photos appear.
-  useEffect(() => { if (typeof window !== "undefined") return keepInView(card.current, confirm.current); }, [choosing]);
+  // changes size in its first two seconds (the menu and photos reload after a save), when the two photos appear, and when more photos join the ones
+  // waiting: added from a section row further down, they queue behind this card, which would stay above the screen (browser check 2026-12-22).
+  const total = checked + photos.length;
+  useEffect(() => { if (typeof window !== "undefined") return keepInView(card.current, confirm.current); }, [choosing, total]);
   return (
     <section ref={card} aria-label={t.media.reviewTitle} data-photo-check={photo.id} className="grid scroll-mt-2 gap-3 pb-2">
-      <p className="text-sm text-muted-foreground">{c.of(checked + 1, checked + photos.length)}</p>
+      <p className="text-sm text-muted-foreground">{c.of(checked + 1, total)}</p>
       <SavingLine t={t} count={saving} />
       {!current && <BigPhoto file={photo.file} label={c.photo} />}
       <h2 className="text-[17px] font-semibold">{photo.flavourOnly ? c.flavourOf(nameOf(photo.flavourOnly.itemId)) : photo.extraFor ? c.more(nameOf(photo.extraFor)) : c.item}</h2>

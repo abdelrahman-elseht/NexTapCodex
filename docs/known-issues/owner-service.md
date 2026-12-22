@@ -293,3 +293,11 @@ Symptom: publishing a fresh profile showed an empty list of sections to complete
 - **Verified cause:** `media.count`, `placed`, `needPick`, `unusable`, `failed` and `check.savingMany` in `apps/owner/screens/onboarding/copy.ts` put the number before one fixed word.
 - **Solution:** English uses "photo" for one. Arabic has its four forms (`arPhotos`): one, two (the dual, with its agreeing words), 3 to 10 (the plural) and 11 or more (the singular).
 - **Regression guard:** `tests/ui/owner/onboarding-photo-counts.test.ts`.
+
+## The one-tap photo check stayed above the screen after photos were added from a lower row (resolved)
+
+- **Status:** Resolved 2026-12-22.
+- **Symptom:** With photos still waiting in the check, the owner scrolls down to another menu section and adds photos. The row says they need an item, but the check card stays above the screen and the page never scrolls to it.
+- **Verified cause:** `photo-check.tsx` placed a card (`keepInView`) only when a card was first drawn and when the two flavour photos appeared. New photos queue behind the card on screen (`key={photo.id}` unchanged), so nothing placed it. A card that is new itself (the check was already done) was placed correctly.
+- **Solution:** The card is placed again when the number of photos in the check grows (checked plus waiting). Confirming or skipping keeps that number, so the owner's own scrolling is left alone.
+- **Regression guard:** `tests/ui/owner/onboarding-photo-check-place.test.tsx`. Browser check at 390 x 844, slow 3G, three runs each: card top at -544 px before, 8 px after.
