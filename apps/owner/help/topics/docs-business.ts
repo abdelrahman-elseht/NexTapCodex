@@ -58,7 +58,8 @@ export const businessDocs: HelpDoc[] = [
         careful: [{ en: "Download the order CSV before you remove the app. Removing it can delete the order history kept on that phone.", ar: "نزّل ملف CSV للطلبات قبل ما تمسح التطبيق. مسحه ممكن يضيّع سجل الطلبات اللي على الموبايل.", need: ORDERS }],
         tips: [
           { en: "The app also asks the browser to keep the order history when the phone runs low on space. To undo it, clear this site's data in the browser's settings, which also deletes the order history on that phone.", ar: "التطبيق كمان بيطلب من المتصفح يحتفظ بسجل الطلبات لما مساحة الموبايل تقل. عشان ترجع فيها، امسح بيانات الموقع من إعدادات المتصفح، وده بيمسح سجل الطلبات كمان.", need: ORDERS },
-          { en: "The camera is asked for only when you scan a code on a cashier or waiter phone. Photos you add are picked by you each time and are not a lasting permission.", ar: "الكاميرا بتتطلب بس لما تمسح كود على موبايل الكاشير أو الويتر. الصور اللي بتضيفها انت اللي بتختارها كل مرة ومش إذن دايم." },
+          { en: "The camera is asked for only when you scan a code on a staff phone.", ar: "الكاميرا بتتطلب بس لما تمسح كود على موبايل موظف.", need: { feature: "waiterScan" } },
+          { en: "Photos you add are picked by you each time and are not a lasting permission.", ar: "الصور اللي بتضيفها انت اللي بتختارها كل مرة ومش إذن دايم." },
         ],
       },
     ],

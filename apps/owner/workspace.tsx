@@ -444,7 +444,8 @@ function OwnerWorkspace({
           element={<Suspense fallback={<LoadingState />}><Help businessId={businessId} pageId={pageId} locale={locale} ready={Boolean(activePage) || discoveryError !== null}
             store={activePage ? runsPager : null} role={activeBusiness?.membershipKind ?? null} /></Suspense>}
         />
-        <Route path="*" element={<Navigate to="overview" replace />} />
+        {/* A full address: "overview" alone is resolved under the unknown address and loops. */}
+        <Route path="*" element={<Navigate to={pathFor(businessId, pageId, "overview")} replace />} />
       </Routes>
       </div>
       {/* Room under the last card so the floating Quick actions button never covers it on a phone. */}

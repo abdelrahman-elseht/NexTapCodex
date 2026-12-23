@@ -50,6 +50,30 @@ describe("placing the bubble", () => {
   });
 });
 
+describe("a lit list taller than the screen", () => {
+  const short = { width: 280, height: 44 };
+
+  it.each([["scrolled far up", -300], ["with its first rows at the top bar", 40]] as const)("moves the bubble onto the dimmed top bar when it is %s", (_name, top) => {
+    const target = box(top, 2000);
+    const at = place(target, short, area);
+    expect(at).toMatchObject({ arrow: null, offScreen: false });
+    expect(at.top).toBeGreaterThanOrEqual(0);
+    expect(at.top + short.height).toBeLessThanOrEqual(area.top);
+    // The top bar stays dimmed: the hole starts under it.
+    expect(holeFor(target, area).top).toBe(area.top);
+  });
+
+  it("keeps the old place when the bubble is taller than the top bar, or there is no top bar", () => {
+    expect(place(box(40, 2000), bubble, area).top).toBe(area.top);
+    expect(place(box(-600, 2000), bubble, area).top).toBe(area.bottom - bubble.height - 12);
+    expect(place(box(20, 2000), short, { ...area, top: 0 }).top).toBe(0);
+  });
+
+  it("leaves a control inside the top bar lit", () => {
+    expect(holeFor(box(8), area).top).toBe(2);
+  });
+});
+
 describe("blocked taps", () => {
   const covered = (rects: Box[], x: number, y: number) => rects.some((r) => x >= r.left && x < r.left + r.width && y >= r.top && y < r.top + r.height);
 
@@ -167,6 +191,22 @@ describe("what the owner reads", () => {
     const html = renderToStaticMarkup(<Bubble locale="en" place={null} onGoTo={nothing} text={{ say: "Delete Tea?", risk: { lose: "You lose its price.", keep: "To keep it, tap the X below." }, note: "Guests see it until you publish" }} />);
     for (const part of ["Delete Tea?", "You lose its price.", "Guests see it until you publish", "To keep it, tap the X below."]) expect(html).toContain(part);
   });
+
+  it.each([["en", "Not yet, I have more changes"], ["ar", "لسه، عندي تعديلات تانية"]] as const)("puts Not yet inside the publish bubble in %s", (locale, label) => {
+    const html = renderToStaticMarkup(<Bubble locale={locale} place={null} onGoTo={nothing} onLater={nothing} text={{ say: "Publish now?" }} />);
+    expect(html).toContain(`>${label}</button>`);
+    expect(renderToStaticMarkup(<Bubble locale={locale} place={null} onGoTo={nothing} text={{ say: "Publish now?" }} />)).not.toContain(label);
+  });
+
+  it.each([["en", "Saved. Only you see it", "When you’re ready, tap Publish products."], ["ar", "اتحفظ. انت بس اللي شايفه", "لما تخلص، دوس «نشر المنتجات»."]] as const)(
+    "ends a lesson left unpublished with the publish step unticked, in %s", (locale, title, line) => {
+      const publish = changePrice.steps[4]!;
+      expect(endingTitle(changePrice, "later", "5", locale)).toBe(title);
+      const html = renderToStaticMarkup(<Sheet title={title} steps={changePrice.steps} current={4} unticked line={publish.later![locale]} locale={locale} />);
+      expect(html).toContain(line);
+      expect(html.match(/data-state="past"/g)).toHaveLength(4);
+      expect(html).not.toContain('data-state="now"');
+    });
 
   it("shows a typed price as the product list does", () => {
     expect(shownValue("5")).toBe("5.00");

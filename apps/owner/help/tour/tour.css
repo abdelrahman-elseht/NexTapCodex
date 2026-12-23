@@ -6,7 +6,11 @@
 .nx-help-block { position: fixed; z-index: var(--nx-help-z); touch-action: pan-x pan-y; }
 .nx-help-ring { position: fixed; z-index: var(--nx-help-z); pointer-events: none; border-radius: calc(var(--radius) + 4px); box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.55); }
 .nx-help-ring[data-light] { box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.25); }
-.nx-help-bubble { position: fixed; z-index: calc(var(--nx-help-z) + 1); width: min(17.5rem, calc(100vw - 1.5rem)); max-height: 60vh; padding: 0.75rem 0.875rem; border-radius: calc(var(--radius) + 2px); background: var(--popover); color: var(--popover-foreground); box-shadow: 0 6px 24px rgb(0 0 0 / 0.22); }
+.nx-help-bubble { position: fixed; z-index: calc(var(--nx-help-z) + 1); width: min(17.5rem, calc(100vw - 1.5rem)); display: flex; flex-direction: column; max-height: 40dvh; padding: 0.75rem 0.875rem; border-radius: calc(var(--radius) + 2px); background: var(--popover); color: var(--popover-foreground); box-shadow: 0 6px 24px rgb(0 0 0 / 0.22); }
+/* With large text the words scroll, so the buttons under them stay in the bubble and the bubble leaves room for the control. */
+.nx-help-bubble > * { flex: none; }
+.nx-help-bubble > .nx-help-words { flex: 0 1 auto; overflow-y: auto; }
+.nx-help-bubble > .nx-help-goto:focus-visible { align-self: flex-start; }
 .nx-help-bubble:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .nx-help-arrow { position: absolute; width: 0.75rem; height: 0.75rem; margin-left: -0.375rem; background: var(--popover); rotate: 45deg; }
 .nx-help-bubble[data-arrow="up"] .nx-help-arrow { top: -0.3rem; }
@@ -23,9 +27,15 @@
 .nx-help-row { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.625rem; }
 .nx-help-grow { flex: 1; }
 .nx-help-wide { width: 100%; margin-top: 0.5rem; }
+/* A long answer on the bubble's own button wraps instead of running out of it. */
+.nx-help-later { height: auto; padding-block: 0.25rem; line-height: 1.25; white-space: normal; }
 .nx-help-bar, .nx-help-sheet { position: fixed; z-index: calc(var(--nx-help-z) + 2); left: 0; right: 0; bottom: 0; margin-inline: auto; max-width: 30rem; background: var(--popover); color: var(--popover-foreground); border-top: 1px solid var(--border); box-shadow: 0 -4px 18px rgb(0 0 0 / 0.1); }
 .nx-help-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; padding: 0.5rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom)) 0.75rem; }
-.nx-help-sheet { max-height: 75dvh; overflow-y: auto; padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom)); border-radius: 1rem 1rem 0 0; }
+/* The words and steps give way first, so the buttons under them stay on screen with large text. */
+.nx-help-sheet { display: flex; flex-direction: column; max-height: 75dvh; overflow-y: auto; padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom)); border-radius: 1rem 1rem 0 0; }
+.nx-help-sheet > * { flex: none; }
+.nx-help-sheet > .nx-help-scroll, .nx-help-sheet > .nx-help-steps { flex: 0 1 auto; overflow-y: auto; }
+.nx-help-sheet > .nx-help-scroll:has(.nx-help-steps), .nx-help-sheet > .nx-help-steps { min-height: 3rem; }
 .nx-help-sheet h2 { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-size: 1.125rem; font-weight: 600; }
 .nx-help-sheet h2 svg { width: 1.25rem; height: 1.25rem; flex: none; }
 .nx-help-head { display: flex; align-items: center; }

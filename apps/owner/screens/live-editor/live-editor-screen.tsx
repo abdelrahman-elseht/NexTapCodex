@@ -55,6 +55,9 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
   const [samples, setSamples] = useState<ReadonlySet<string>>(new Set());
   const [editLoaded, setEditLoaded] = useState(false);
   const [customerLoaded, setCustomerLoaded] = useState(false);
+  // "Show me the Publish button" (offers): the ring comes on once the window has closed.
+  const [ringPublish, setRingPublish] = useState(false);
+  const ringAfterClose = useRef(false);
   const draft = useProfileDraft({ businessId, pageId, locale, onDraftChanged: () => reloadPreviews() });
   const { model, commit } = draft;
   // Edit shows the page with Edit pills and example content; Customer view is the same draft rendered exactly as the
@@ -182,6 +185,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
         onToggleLocale={onToggleLocale}
         onModeChange={setMode}
         onPublish={() => void draft.publish()}
+        ringPublish={ringPublish}
+        onRingDone={() => setRingPublish(false)}
       />
       <div className="relative flex min-h-0 flex-1 justify-center md:pb-4">
         {draft.publishIssue && (
@@ -290,7 +295,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
           onRequestClose={closeDialog}
           onClosed={() => {
             setDialog(null);
-            editFrame()?.focus();
+            if (ringAfterClose.current) { ringAfterClose.current = false; setRingPublish(true); }
+            else editFrame()?.focus();
           }}
         >
           {isExternalSection(active.section) ? (
@@ -301,6 +307,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
               context={active.context}
               onDraftRevision={draft.adoptDraftRevision}
               onSaved={() => { closeDialog(); reloadPreviews(); }}
+              onChanged={reloadPreviews}
+              onShowPublish={() => { ringAfterClose.current = true; closeDialog(); }}
               onCancel={closeDialog}
             />
           ) : (

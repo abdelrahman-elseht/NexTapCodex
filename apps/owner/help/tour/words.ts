@@ -7,12 +7,14 @@ const en = {
   close: "Close the lesson", closeTour: "Close the tour", showAll: "Show all steps", hideAll: "Hide the steps",
   back: "Back", next: "Next", goTo: "Go to it", stepOf: "Step {n} of {total}",
   offline: "Publish your page first, then guests see it",
+  later: "Not yet, I have more changes", savedOnly: "Saved. Only you see it",
 };
 const ar: typeof en = {
   start: "ابدأ", notNow: "مش دلوقتي", done: "تمام", resume: "كمّل", stop: "وقّف", resumeTitle: "نكمّل: {title}؟",
   close: "اقفل الدرس", closeTour: "اقفل الجولة", showAll: "كل الخطوات", hideAll: "اخفي الخطوات",
   back: "رجوع", next: "التالي", goTo: "روح للزرار", stepOf: "خطوة {n} من {total}",
   offline: "انشر صفحتك الأول، وبعدين الزباين يشوفوه",
+  later: "لسه، عندي تعديلات تانية", savedOnly: "اتحفظ. انت بس اللي شايفه",
 };
 export const hostWords: Record<Locale, typeof en> = { en, ar };
 
@@ -23,9 +25,11 @@ export const fill = (sentence: string, values: Record<string, string | number>) 
 /** A typed price as the product list shows it. */
 export const shownValue = (typed: string) => /^\d+(\.\d+)?$/.test(typed.trim()) ? Number(typed).toFixed(2) : typed.trim();
 
-/** The Done sheet's title. `offline` is the host's own words, whatever the lesson: no topic may claim guests see it. */
+/** The Done sheet's title. `offline` and `later` are the host's own words, whatever the lesson: no topic may claim
+ *  guests see it. */
 export function endingTitle(topic: Topic, outcome: State["outcome"], value: string | null, locale: Locale) {
   if (outcome === "offline") return hostWords[locale].offline;
+  if (outcome === "later") return hostWords[locale].savedOnly;
   const ending = outcome && topic.done?.[outcome];
   if (!ending) return topic.title[locale];
   return fill((value === null ? ending.plain : ending.title)[locale], { value: value === null ? "" : shownValue(value) });

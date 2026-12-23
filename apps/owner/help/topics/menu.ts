@@ -34,7 +34,7 @@ export const changePrice: Topic = {
     {
       kind: "done", anchor: "catalog.publish", screen: "catalog",
       title: { en: "Publish: guests see it", ar: "انشر: الزباين يشوفوه" }, short: { en: "Publish", ar: "انشر" },
-      say: { en: "Tap Publish products so guests see it.", ar: "دوس «نشر المنتجات» عشان الزباين يشوفوه." },
+      say: { en: "Publish now? Tap Publish products.", ar: "تنشر دلوقتي؟ دوس «نشر المنتجات»." },
       note: { en: "Only you see {value} so far", ar: "لسه انت بس شايف {value}" },
       noteNoValue: { en: "Only you see it so far", ar: "لسه انت بس اللي شايفه" },
       fine: { en: "This sends all your saved product changes.", ar: "ده هينشر كل تعديلات المنتجات المحفوظة." },
@@ -42,6 +42,7 @@ export const changePrice: Topic = {
       careful: { en: "This sends all your saved product changes, not only this price.", ar: "ده بينشر كل تعديلات المنتجات المحفوظة، مش السعر ده بس." },
       busy: { say: { en: "Wait a moment.", ar: "استنى لحظة." }, note: { en: "Guests do not see it yet", ar: "الزباين لسه مش شايفينه" }, short: { en: "Publishing…", ar: "بيتنشر…" } },
       failed: { en: "Not published. Read why, then try again.", ar: "متنشرش. اقرا السبب وحاول تاني." },
+      later: { en: "When you’re ready, tap Publish products.", ar: "لما تخلص، دوس «نشر المنتجات»." },
     },
   ],
   done: {

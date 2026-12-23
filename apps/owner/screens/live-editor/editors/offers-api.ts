@@ -52,6 +52,15 @@ export async function listOffers(ctx: EditorContext): Promise<OfferSchedule[]> {
       endsAtUtc: item.endsAtUtc, state: item.state, draft: item.draft as OfferDraft }));
 }
 
+/** What the offers list says about a later offer: whether the page was ever published, and the clock it runs on. */
+export type OfferPage = { neverPublished: boolean; timezone: string };
+
+export async function readOfferPage(ctx: EditorContext): Promise<OfferPage> {
+  const page = await ownerGet<{ publishedRevision?: number | null; timezone?: string }>(ctx.businessId, ctx.pageId, "/draft")
+    .catch(() => null);
+  return { neverPublished: page?.publishedRevision === null, timezone: page?.timezone || "Africa/Cairo" };
+}
+
 /** The start and end to save. A chosen window wins; otherwise a future start is kept (so an edit does not start a scheduled offer early) and the end is kept or set 7 days out. */
 export function offerWindowFor(existing: OfferSchedule | null, chosen: Partial<OfferWindow> | undefined, now: Date): OfferWindow {
   const keptStart = existing?.startsAtUtc && Date.parse(existing.startsAtUtc) > now.getTime() ? existing.startsAtUtc : now.toISOString();

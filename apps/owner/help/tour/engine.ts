@@ -32,8 +32,8 @@ export interface State {
   value: string | null;
   /** The last seen `data-help-state` of a `done` step's control; only a change to a success state counts. */
   seen: string | null;
-  /** `offline`: published, but the page itself never was, so guests see nothing yet. */
-  outcome: "saved" | "published" | "sent" | "offline" | null;
+  /** `offline`: published, but the page itself never was, so guests see nothing yet. `later`: the owner said "Not yet". */
+  outcome: "saved" | "published" | "sent" | "offline" | "later" | null;
   /** Lessons to return to after one offered for a missing thing. */
   stack: readonly string[];
   world: World;
@@ -46,7 +46,7 @@ export type Event =
   | { type: "world"; world: World }
   | { type: "tap"; anchor: string }
   | { type: "fill"; anchor: string; value: string }
-  | { type: "next" } | { type: "back" }
+  | { type: "next" } | { type: "back" } | { type: "later" }
   | { type: "continue" } | { type: "stop" }
   | { type: "accept" } | { type: "finish" };
 
@@ -60,6 +60,12 @@ export const initialState: State = {
 
 const has = (world: World, anchor: Anchor | undefined) => anchor !== undefined && world.present.includes(anchor);
 const stateOf = (world: World, step: Step | undefined) => (step?.kind === "done" ? world.states[step.anchor] ?? "idle" : null);
+
+/** A publish step can wait: only after this lesson saved something, and not while it publishes or shows why it failed. */
+function canWait(state: State, step: Step | undefined) {
+  const now = stateOf(state.world, step);
+  return Boolean(step?.later) && state.checkpoint > 0 && now !== null && !BUSY.has(now) && now !== "failed";
+}
 
 /** Moves to a step, remembering what its control said on arrival. */
 function at(state: State, topic: Topic, step: number): State {
@@ -136,6 +142,9 @@ export function reduce(state: State, event: Event, topics: Topics): State {
       return settle({ ...state, value: event.value, filled: { step: state.step, item: state.world.item, value: event.value } }, topics);
     case "next":
       return running && topic && step?.kind === "read" ? advance(state, topic) : state;
+    case "later":
+      // The step stays where it is, unticked.
+      return running && canWait(state, step) ? { ...state, status: "done", outcome: "later", filled: null, jump: null } : state;
     case "back":
       return running && topic?.tour && state.step > 0 ? at(state, topic, state.step - 1) : state;
     case "accept": {
@@ -176,5 +185,6 @@ export function view(state: State, topics: Topics) {
     short: busy ? busy.short : step.short,
     busy: Boolean(busy),
     failed: Boolean(failed),
+    later: canWait(state, step),
   };
 }

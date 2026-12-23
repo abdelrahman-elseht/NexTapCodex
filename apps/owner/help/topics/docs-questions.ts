@@ -4,7 +4,7 @@ import { ORDERS, STAMPS } from "./needs";
 
 export const questionDocs: HelpDoc[] = [
   {
-    id: "old-price", screen: "catalog", steps: [],
+    id: "old-price", screen: "catalog", need: { feature: "catalog" }, steps: [],
     title: { en: "Why do guests still see the old price?", ar: "ليه الزباين لسه شايفين السعر القديم؟" },
     words: { en: "old price not changed publish update", ar: "سعر قديم متغيرش نشر تحديث" },
     answer: [
@@ -14,10 +14,22 @@ export const questionDocs: HelpDoc[] = [
     ],
   },
   {
+    id: "old-page", screen: "pages", steps: [],
+    title: { en: "Why do guests still see the old page?", ar: "ليه الزباين لسه شايفين الصفحة القديمة؟" },
+    words: { en: "old page not changed publish update", ar: "صفحة قديمة متغيرتش نشر تحديث" },
+    answer: [
+      { en: "A saved change is for you only until you publish it.", ar: "التعديل المحفوظ ليك انت بس لحد ما تنشره." },
+      { en: "For your page, tap Publish in Pages.", ar: "لصفحتك، دوس «نشر» في «الصفحات»." },
+    ],
+  },
+  {
     id: "cashier-prices", screen: "orders", need: ORDERS, steps: [],
     title: { en: "Can a cashier change prices?", ar: "الكاشير يقدر يغيّر الأسعار؟" },
     words: { en: "cashier price permission menu offers", ar: "كاشير سعر صلاحية المنيو العروض" },
-    answer: [{ en: "No. In cashier mode only orders and stamps show. The menu, offers and publishing stay hidden until a manager's PIN is entered.", ar: "لأ. في وضع الكاشير بيظهر الطلبات والأختام بس. المنيو والعروض والنشر مخفيين لحد ما يتكتب رقم المدير." }],
+    answer: [
+      { en: "No. In cashier mode the menu, offers and publishing stay hidden until a manager's PIN is entered.", ar: "لأ. في وضع الكاشير المنيو والعروض والنشر مخفيين لحد ما يتكتب رقم المدير." },
+      { en: "Only orders and stamps show there.", ar: "هناك بيظهر الطلبات والأختام بس.", need: STAMPS },
+    ],
   },
   {
     id: "no-ring", screen: "orders", need: ORDERS, steps: [],

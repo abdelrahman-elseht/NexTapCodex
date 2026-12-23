@@ -43,6 +43,8 @@ export interface Step {
   busy?: { say: Words; note: Words; short: Words };
   /** `done`: after a failure, instead of `say`; the app shows its own error. */
   failed?: Words;
+  /** `done`, a publish step: the owner may answer "Not yet" once something is saved; the Done sheet then shows this line. */
+  later?: Words;
   /** The step cannot be undone: the bubble names `{item}` and what is lost, and the owner decides. */
   risky?: { title: Words; lose: Words; keep: Words };
 }

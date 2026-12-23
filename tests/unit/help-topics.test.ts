@@ -57,6 +57,12 @@ describe("help topics", () => {
     }
   });
 
+  it("lets every publish step be left for later, with the line that says how to publish then", () => {
+    const publishing = Object.values(topics).flatMap((topic) => topic.steps.filter((step) => step.anchor.endsWith(".publish") && step.kind === "done"));
+    expect(publishing.length).toBeGreaterThan(0);
+    for (const step of publishing) expect(step.later?.en, step.say.en).toBeTruthy();
+  });
+
   it("quotes the app's own button names", () => {
     const [, , , save, publish] = topics["change-price"]!.steps;
     for (const [step, en, ar] of [[save!, "Save changes", "حفظ التغييرات"], [publish!, "Publish products", "نشر المنتجات"]] as const) {

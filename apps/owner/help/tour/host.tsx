@@ -46,6 +46,14 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
     onWorld: (world) => dispatch({ type: "world", world }),
   });
 
+  // Where the lesson was when the owner said "Not yet", so Done can put the focus back there.
+  const leftAt = useRef<HTMLElement | null>(null);
+  const later = () => { leftAt.current = element.current; dispatch({ type: "later" }); };
+  const finish = () => {
+    dispatch({ type: "finish" });
+    leftAt.current?.focus({ preventScroll: true });
+    leftAt.current = null;
+  };
   const stop = () => {
     const back = element.current;
     dispatch({ type: "stop" });
@@ -58,7 +66,7 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
     onEscape: () => {
       if (state.status === "paused" || topDialog(document, window.innerWidth)) return;
       if (expanded) setExpanded(false);
-      else if (state.status === "done") dispatch({ type: "finish" });
+      else if (state.status === "done") finish();
       else stop();
     },
   });
@@ -155,6 +163,7 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
           onPointerDown={(event) => event.preventDefault()} onClick={finishField} />)}
         {!expanded && <Bubble key={`${state.step}-${now.anchor}`} text={text} place={spot} bubbleRef={bubble} locale={locale}
           onGoTo={() => { bringIntoView(); element.current?.focus({ preventScroll: true }); }}
+          onLater={now.later ? later : undefined}
           tour={topic.tour ? { first: state.step === 0, last: state.step === total - 1, onBack: () => dispatch({ type: "back" }), onNext: () => dispatch({ type: "next" }) } : undefined} />}
       </>}
       {running && (expanded
@@ -162,8 +171,9 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
         : <Bar topic={topic} current={state.step} short={now.short[locale]} locale={locale} thin={measure.keyboard} lift={lift} barRef={bar} onExpand={() => setExpanded(true)} onClose={stop} />)}
       {state.status === "ready" && <Sheet title={topic.title[locale]} steps={topic.steps} current={-1} locale={locale}
         primary={{ label: words.start, onClick: () => dispatch({ type: "start" }) }} secondary={{ label: words.notNow, onClick: stop }} />}
-      {state.status === "done" && <Sheet icon title={endingTitle(topic, state.outcome, state.value, locale)}
-        steps={topic.steps} current={total} locale={locale} primary={{ label: words.done, onClick: () => dispatch({ type: "finish" }) }} />}
+      {state.status === "done" && <Sheet icon={state.outcome === "later" ? "unseen" : "seen"} title={endingTitle(topic, state.outcome, state.value, locale)}
+        steps={topic.steps} {...(state.outcome === "later" ? { current: state.step, unticked: true, line: now.step.later?.[locale] } : { current: total })}
+        locale={locale} primary={{ label: words.done, onClick: finish }} />}
       {state.status === "missing" && topic.missing && !measure.aside && <Sheet title={topic.missing.title[locale]} body={topic.missing.body[locale]} locale={locale}
         primary={offered ? { label: topic.missing.action[locale], onClick: () => dispatch({ type: "accept" }) } : { label: words.done, onClick: stop }}
         secondary={offered ? { label: words.notNow, onClick: stop } : undefined} />}

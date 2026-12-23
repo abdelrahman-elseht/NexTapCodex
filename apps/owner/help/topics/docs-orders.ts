@@ -52,7 +52,10 @@ export const orderDocs: HelpDoc[] = [
       {
         title: { en: "Tap Ready, tell the guest", ar: "دوس «جاهز، نبّه الضيف»" },
         line: { en: "Their phone rings if the page is open.", ar: "موبايل الزبون بيرن لو صفحته مفتوحة." },
-        careful: [{ en: "To cancel an order you confirmed, open it and tap Cancel order. Its stamp is taken back too. Orders can be cancelled for 24 hours.", ar: "عشان تلغي طلب أكدته، افتحه ودوس «إلغاء الطلب». الختم بتاعه بيتسحب كمان. الإلغاء متاح لمدة ٢٤ ساعة." }],
+        careful: [
+          { en: "To cancel an order you confirmed, open it and tap Cancel order. Orders can be cancelled for 24 hours.", ar: "عشان تلغي طلب أكدته، افتحه ودوس «إلغاء الطلب». الإلغاء متاح لمدة ٢٤ ساعة." },
+          { en: "Cancelling also takes back the order's stamp.", ar: "الإلغاء بيسحب ختم الطلب كمان.", need: STAMPS },
+        ],
         tips: [{ en: "The guest sees the minutes left when your items have a Ready in time.", ar: "الزبون بيشوف الدقايق الباقية لو أصنافك ليها «جاهز خلال»." }],
       },
       {
@@ -136,11 +139,15 @@ export const orderDocs: HelpDoc[] = [
       {
         title: { en: "Type your 4 to 6 digit PIN", ar: "اكتب رقمك السري من ٤ لـ ٦ أرقام" },
         careful: [
-          { en: "Never tell anyone your PIN. Stamps are counted under your name.", ar: "متقولش رقمك السري لحد. الأختام بتتحسب باسمك." },
+          { en: "Never tell anyone your PIN.", ar: "متقولش رقمك السري لحد." },
+          { en: "Stamps are counted under your name.", ar: "الأختام بتتحسب باسمك.", need: STAMPS },
           { en: "After many wrong PINs the name locks for a while. Ask the owner for a new PIN.", ar: "بعد محاولات غلط كتير الاسم بيتقفل شوية. اطلب من المالك رقم جديد." },
         ],
       },
-      { title: { en: "Only orders and stamps show", ar: "بيظهر الطلبات والأختام بس" }, line: { en: "The menu and offers are hidden.", ar: "المنيو والعروض مخفيين." } },
+      {
+        title: { en: "The menu and offers are hidden", ar: "المنيو والعروض مخفيين" },
+        tips: [{ en: "Only orders and stamps show.", ar: "بيظهر الطلبات والأختام بس.", need: STAMPS }],
+      },
     ],
   },
   {

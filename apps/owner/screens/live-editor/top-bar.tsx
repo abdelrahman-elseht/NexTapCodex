@@ -1,5 +1,7 @@
 // Owns the live editor top bar: page title, saved or view state, language toggle, the Edit / Customer view switch, and whole-page publish.
+// The offers window can ring Publish: the rest of the screen dims, as in a lesson, until the next tap or key.
 // One row on every width; the switch is icon-only on mobile. Excludes draft state and publishing logic; the screen passes state and handlers.
+import { useEffect, useRef } from "react";
 import { Eye, Pencil } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
@@ -9,7 +11,7 @@ import type { SaveStatus } from "./use-profile-draft";
 /** Edit: the page with Edit pills and example content. Customer: the page exactly as customers will see it, with the unpublished changes. */
 export type PreviewMode = "edit" | "customer";
 
-export function TopBar({ locale, title, status, mode, publishing, disabled, onToggleLocale, onModeChange, onPublish }: {
+export function TopBar({ locale, title, status, mode, publishing, disabled, onToggleLocale, onModeChange, onPublish, ringPublish, onRingDone }: {
   locale: Locale;
   title: string;
   status: SaveStatus;
@@ -19,7 +21,17 @@ export function TopBar({ locale, title, status, mode, publishing, disabled, onTo
   onToggleLocale: () => void;
   onModeChange: (mode: PreviewMode) => void;
   onPublish: () => void;
+  ringPublish?: boolean;
+  onRingDone?: () => void;
 }) {
+  const publish = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!ringPublish) return;
+    publish.current?.focus();
+    const done = () => onRingDone?.();
+    document.addEventListener("keydown", done);
+    return () => document.removeEventListener("keydown", done);
+  }, [ringPublish]);
   const savedText = status === "saving"
     ? pick(locale, "Saving…", "جارٍ الحفظ…")
     : status === "error"
@@ -61,7 +73,11 @@ export function TopBar({ locale, title, status, mode, publishing, disabled, onTo
           </Button>
         ))}
       </div>
-      <Button type="button" data-help="pages.publish" className="min-h-11 shrink-0" aria-label={pick(locale, "Publish whole page", "نشر الصفحة كاملة")} onClick={onPublish} disabled={disabled || publishing}>
+      {/* Takes the next tap, over the preview frame too (its own taps never reach this document). */}
+      {ringPublish && <div aria-hidden="true" data-testid="publish-ring-catcher" className="fixed inset-0 z-[59]" onClick={onRingDone} />}
+      <Button ref={publish} type="button" data-help="pages.publish" data-ring={ringPublish || undefined}
+        className={cn("min-h-11 shrink-0 motion-reduce:transition-none", ringPublish && "relative z-[60] shadow-[0_0_0_6px_var(--background),0_0_0_200vmax_rgb(0_0_0/0.55)]")}
+        aria-label={pick(locale, "Publish whole page", "نشر الصفحة كاملة")} onClick={() => { onRingDone?.(); onPublish(); }} disabled={disabled || publishing}>
         <span className="sm:hidden">{pick(locale, "Publish", "نشر")}</span>
         <span className="hidden sm:inline">{pick(locale, "Publish whole page", "نشر الصفحة كاملة")}</span>
       </Button>

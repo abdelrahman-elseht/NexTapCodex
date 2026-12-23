@@ -9,9 +9,10 @@ export const GAP = 12;
 const EDGE = 12;
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), Math.max(min, max));
 
-/** The control plus a little air, cut at the lesson bar. */
+/** The control plus a little air, cut at the lesson bar. A list taller than the screen is also cut at the page's top bar,
+ *  which then stays dimmed; a control inside that bar is left whole. */
 export function holeFor(target: Box, area: Area): Box {
-  const top = Math.max(target.top - HOLE_PAD, 0);
+  const top = Math.max(target.top - HOLE_PAD, target.height > area.bottom - area.top ? area.top : 0);
   const left = Math.max(target.left - HOLE_PAD, 0);
   return {
     top, left,
@@ -52,7 +53,9 @@ export function place(target: Box, bubble: Size, area: Area, above = false): Pla
   const over: Placement | null = target.top - GAP - bubble.height >= 0 ? { top: target.top - GAP - bubble.height, left, arrow: "down", arrowLeft, offScreen: false } : null;
   const fits = above ? over ?? under : under ?? over;
   if (fits) return fits;
-  // A target that fills the screen: take the side with more room.
+  // A target that fills the screen: over the dimmed top bar when the bubble fits there, so no row is covered;
+  // otherwise the side with more room.
+  if (bubble.height <= area.top) return fixed(Math.max(area.top - bubble.height - 4, 0), false);
   return fixed(target.top - area.top > area.bottom - bottom ? area.top : Math.max(lowest, 0), false);
 }
 

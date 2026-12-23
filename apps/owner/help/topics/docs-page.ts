@@ -11,7 +11,7 @@ const publish = {
 
 export const pageDocs: HelpDoc[] = [
   {
-    id: "edit", screen: "pages", related: "old-price",
+    id: "edit", screen: "pages", related: "old-page",
     title: { en: "Change something on your page", ar: "تغيير حاجة في صفحتك" },
     job: { en: "change something on my page", ar: "أغيّر حاجة في صفحتي" },
     words: { en: "edit page text photo cover logo opening hours offer discount menu publish design", ar: "تعديل الصفحة صورة غلاف لوجو مواعيد ساعات العمل عرض خصم المنيو نشر" },

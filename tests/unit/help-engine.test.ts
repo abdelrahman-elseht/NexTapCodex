@@ -152,3 +152,40 @@ describe("tap, risky and read steps", () => {
     expect(run(second, { type: "next" }).status).toBe("idle");
   });
 });
+
+describe("publish now, or not yet", () => {
+  const later: Event = { type: "later" };
+  const offered = (state: State) => view(state, topics)?.later;
+
+  it("asks at the publish step, only after a save and only while nothing is going on", () => {
+    expect(offered(atSave())).toBe(false);
+    expect(offered(atPublish())).toBe(true);
+    expect(view(atPublish(), topics)!.say.en).toBe("Publish now? Tap Publish products.");
+    for (const state of ["publishing", "failed"]) {
+      const busy = run(atPublish(), open({ "catalog.publish": "publishing" }), ...(state === "failed" ? [open({ "catalog.publish": "failed" })] : []));
+      expect(offered(busy), state).toBe(false);
+      expect(run(busy, later), state).toBe(busy);
+    }
+  });
+
+  it("ends the lesson without publishing, on the publish step, with nothing left to continue", () => {
+    const done = run(atPublish(), later);
+    expect(done).toMatchObject({ status: "done", outcome: "later", step: 4 });
+    expect(run(done, list, open({ "catalog.publish": "published" }))).toMatchObject({ status: "done", outcome: "later", step: 4 });
+    expect(run(done, { type: "continue" })).toBe(done);
+    expect(run(done, { type: "finish" })).toMatchObject({ status: "idle", topicId: null });
+  });
+
+  it("is still offered after a reload, because the save came before it", () => {
+    const back = run(initialState, open(), { type: "restore", topicId: "change-price", step: 4, checkpoint: 4 }, { type: "continue" });
+    expect(run(back, later)).toMatchObject({ status: "done", outcome: "later" });
+  });
+
+  it("is never offered when the lesson has saved nothing, and works for any topic with a publish step", () => {
+    const publishOnly: Topic = { id: "only", title: words("Only"), steps: [step({ kind: "done", anchor: "catalog.publish", later: words("later") })] };
+    const reduceOnly = (state: State, event: Event) => reduce(state, event, { only: publishOnly });
+    const fresh = [list, { type: "open", topicId: "only" } as Event, { type: "start" } as Event].reduce(reduceOnly, initialState);
+    expect(view(fresh, { only: publishOnly })!.later).toBe(false);
+    expect(reduceOnly(fresh, later)).toBe(fresh);
+  });
+});

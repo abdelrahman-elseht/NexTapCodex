@@ -4,7 +4,7 @@ import { JOB_ORDER, SCREEN_NAMES, SCREEN_ORDER } from "@/apps/owner/help/content
 import { search, words } from "@/apps/owner/help/search";
 import { topics } from "@/apps/owner/help/topics";
 import { helpDocs } from "@/apps/owner/help/topics/docs";
-import type { Need } from "@/apps/owner/help/types";
+import type { HelpDoc, Need } from "@/apps/owner/help/types";
 import { certain, visibleDocs, type HelpContext } from "@/apps/owner/help/visible";
 import { CONTACT_WHATSAPP, contactUrl } from "@/apps/owner/contact";
 import { defaultFeatureTiers, type PlanFeature, type PlanFeatureState } from "@/apps/owner/plan-features";
@@ -19,11 +19,11 @@ const at = (tier: number, more: Partial<HelpContext> = {}): HelpContext => ({ pl
 const ids = (context: HelpContext) => visibleDocs(helpDocs, context).map((doc) => doc.id);
 const byId = (context: HelpContext, id: string) => visibleDocs(helpDocs, context).find((doc) => doc.id === id);
 
-const TIER_1 = ["edit", "install", "undo", "share", "wifi", "planned-changes", "people", "page-link", "missing-button"];
-const TIER_2 = ["change-price", "sold-out", "order-types", "order-charges", "whatsapp-messages", "missing-item"];
+const TIER_1 = ["edit", "install", "undo", "share", "wifi", "planned-changes", "people", "page-link", "missing-button", "old-page"];
+const TIER_2 = ["change-price", "sold-out", "order-types", "order-charges", "whatsapp-messages", "missing-item", "old-price"];
 const TIER_3 = ["new-order", "ring", "ready", "pager", "history", "cashiers", "pin", "cashier-prices", "no-ring", "old-orders"];
 const TIER_4 = ["stamp", "loyalty-setup", "no-stamp"];
-const same = (a: readonly string[], b: readonly string[]) => expect([...a].sort()).toEqual([...b, "old-price"].sort());
+const same = (a: readonly string[], b: readonly string[]) => expect([...a].sort()).toEqual([...b].sort());
 
 /** Every `{ en, ar }` sentence pair in a value. A step's picture holds file addresses, not words (help-pictures.test.ts). */
 function pairs(value: unknown): Array<{ en: string; ar: string }> {
@@ -94,6 +94,36 @@ describe("who sees what", () => {
   it("uses no feature above the tier in anything it shows", () => {
     for (const tier of [1, 2, 3, 4]) {
       for (const need of needs(visibleDocs(helpDocs, at(tier)))) if (need.feature) expect(tier).toBeGreaterThanOrEqual(defaultFeatureTiers[need.feature]);
+    }
+  });
+
+  it("never names a feature the tier does not have, in any line it shows", () => {
+    const named: Array<[PlanFeature, RegExp]> = [
+      ["catalog", /\bproducts?\b|\bprices?\b|منتج|المنيو|سعر|أسعار/i],
+      ["cart", /\bcart\b|\bcheckout\b|السلة/i],
+      ["offers", /\boffers?\b|العرض(?!\p{L})|عروض/iu],
+      ["groupOrders", /group orders?|الطلبات الجماعية/i],
+      ["waiterScan", /\bwaiters?\b|ويتر/i],
+      ["cashierRing", /\bcashiers?\b|pager devices|order history|counter mode|كاشير|الكاونتر|أجهزة الاستدعاء|سجل الطلبات/i],
+      ["analyticsPack", /tap counts?|عدّ الضغطات/i],
+      ["loyalty", /\bstamps?\b|\bloyalty\b|ختم|أختام|الأختام|الولاء/i],
+      ["staffExtras", /waiter sections?|late orders|order limits?|أقسام الويتر/i],
+      ["aiOnboarding", /setup assistant|مساعد التجهيز/i],
+    ];
+    // Below tier 4 the cashier phone is set up on the screen the menu calls Loyalty stamps, so that name is true there.
+    const screenName = ["Open Loyalty stamps", "افتح «أختام الولاء»", "If your plan has no stamps, this screen shows only the cashier phone.", "لو باقتك من غير أختام، الشاشة دي بتعرض «هاتف الكاشير» بس.",
+      "The owner can also tap Turn off next to the phone, in Loyalty stamps.", "والمالك يقدر كمان يدوس «إيقاف» جنب الموبايل من «أختام الولاء»."];
+    const shown = (doc: HelpDoc) => pairs([doc.title, doc.job, doc.answer, doc.steps.map((one) => [one.title, one.line, one.careful, one.tips, one.platforms])]);
+    const wrong = [1, 2, 3, 4].flatMap((tier) => visibleDocs(helpDocs, at(tier)).flatMap((doc) => shown(doc).flatMap(({ en, ar }) =>
+      [en, ar].flatMap((text) => named.filter(([feature, word]) => tier < defaultFeatureTiers[feature] && !screenName.includes(text) && word.test(text))
+        .map(([feature]) => `tier ${tier}, ${doc.id}, ${feature}: ${text}`)))));
+    expect(wrong).toEqual([]);
+  });
+
+  it("links a topic only to a question this tier can open", () => {
+    for (const tier of [1, 2, 3, 4]) {
+      const seen = visibleDocs(helpDocs, at(tier));
+      for (const doc of seen) if (doc.related) expect(seen.map((one) => one.id), `tier ${tier}, ${doc.id}`).toContain(doc.related);
     }
   });
 

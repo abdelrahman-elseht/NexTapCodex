@@ -1,5 +1,6 @@
 // Covers the offers list asking before an offer ends (words per offer state, Keep and Escape, focus, one card at a
-// time, one request, the real error) and how it joins product names. Excludes layout and the native window's Escape,
+// time, one request, the real error), what it says after a save (guests see it at the next publish; a later offer's
+// start date) and how it joins product names. Excludes layout and the native window's Escape,
 // which need a browser. There is no DOM in these tests: the components run over a small stand-in for React's state,
 // with the owner API faked.
 import type { ReactElement, ReactNode } from "react";
@@ -24,7 +25,7 @@ vi.mock("react", async (original) => ({
   useEffect: (run: () => void, deps: unknown[]) => { react.effects.push({ key: `${react.path}#${react.index++}`, run, deps }); },
 }));
 
-const api = vi.hoisted(() => ({ ownerGet: vi.fn(), ownerPost: vi.fn() }));
+const api = vi.hoisted(() => ({ ownerGet: vi.fn(), ownerPost: vi.fn(), ownerPut: vi.fn() }));
 vi.mock("@/apps/owner/api", async (original) => ({ ...await original<typeof import("@/apps/owner/api")>(), ...api }));
 
 import { OffersEditor } from "@/apps/owner/screens/live-editor/editors/offers-editor";
@@ -39,6 +40,10 @@ let effectDeps: Map<string, unknown[]>;
 /** The words of the button that last took the focus. */
 let focused: string;
 const onSaved = vi.fn();
+const onChanged = vi.fn();
+const onShowPublish = vi.fn();
+/** What `/draft` says about the page: published or not, and its time zone. */
+let page: { publishedRevision: number | null; timezone: string };
 
 const words = (node: unknown): string => typeof node === "string" ? node
   : Array.isArray(node) ? node.map(words).join("")
@@ -59,7 +64,7 @@ function draw(): Element[] {
     found.push(element);
     Object.entries(element.props).forEach(([name, value]) => { if (name !== "ref") walk(value, `${path}.${name}`); });
   };
-  walk(<OffersEditor ctx={{ businessId: "b1", pageId: "p1", locale }} onSaved={onSaved} onCancel={() => undefined} />, "");
+  walk(<OffersEditor ctx={{ businessId: "b1", pageId: "p1", locale }} onSaved={onSaved} onChanged={onChanged} onShowPublish={onShowPublish} onCancel={() => undefined} />, "");
   // As React does: refs are attached before the effects run.
   for (const element of found) {
     const ref = element.props.ref as { current: unknown } | undefined;
@@ -81,6 +86,7 @@ const offer = (id: string, patch: Record<string, unknown> = {}) => ({
 async function open(schedules: ReturnType<typeof offer>[], language: Locale = "en") {
   locale = language;
   api.ownerGet.mockImplementation((_business: string, _page: string, path: string) => Promise.resolve(path === "/schedules" ? { schedules }
+    : path === "/draft" ? page
     : { revision: 1, categories: [], products: [{ id: "tea", title: { en: "Tea", ar: "شاي" } }, { id: "cake", title: { en: "Cake", ar: "كيك" } }] }));
   draw();
   await vi.advanceTimersByTimeAsync(0);
@@ -106,8 +112,10 @@ async function confirm(title: string) {
 beforeEach(() => {
   vi.useFakeTimers();
   react.slots.clear(); effectDeps = new Map(); focused = "";
-  onSaved.mockReset(); api.ownerGet.mockReset(); api.ownerPost.mockReset();
+  onSaved.mockReset(); onChanged.mockReset(); onShowPublish.mockReset(); api.ownerGet.mockReset(); api.ownerPost.mockReset(); api.ownerPut.mockReset();
   api.ownerPost.mockResolvedValue({});
+  api.ownerPut.mockResolvedValue({ revision: 3, generation: 3 });
+  page = { publishedRevision: 4, timezone: "Africa/Cairo" };
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -190,6 +198,65 @@ describe("ending an offer", () => {
     expect(onSaved).not.toHaveBeenCalled();
     press("Morning", "End offer");
     await wait(0);
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("after saving an offer", () => {
+  const LINE = { en: "Guests don’t see it yet. Publish when you’re ready.", ar: "الضيوف لسه مش شايفينه. انشر لما تبقى جاهز." };
+  const LINK = { en: "Show me the Publish button", ar: "وريني زرار النشر" };
+  // 22:30 UTC on 29 December is already 30 December in Cairo.
+  const LATER = "2999-12-29T22:30:00.000Z";
+
+  const all = () => words(draw().filter((element) => element.type === "p").map((element) => element.props.children));
+  /** Edit, then the form's Done. */
+  async function save(title: string, language: Locale = "en") {
+    press(title, language === "en" ? "Edit" : "تعديل");
+    (draw().find((element) => typeof element.props.onDone === "function")!.props.onDone as () => void)();
+    await wait(0);
+  }
+  const link = (language: Locale) => draw().find((element) => element.props.onClick && words(element) === LINK[language]);
+
+  it.each(["en", "ar"] as const)("keeps the window open and says guests do not see a running one yet (%s)", async (language) => {
+    await open([offer("Morning")], language);
+    expect(all()).not.toContain(LINE[language]);
+    await save("Morning", language);
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(all()).toContain(LINE[language]);
+    (link(language)!.props.onClick as () => void)();
+    expect(onShowPublish).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops the line when the next change starts", async () => {
+    await open([offer("Morning")]);
+    await save("Morning");
+    press("Morning", "Edit");
+    (draw().find((element) => typeof element.props.onCancel === "function" && typeof element.props.onDone === "function")!.props.onCancel as () => void)();
+    expect(all()).not.toContain(LINE.en);
+  });
+
+  it.each([["en", "Starts by itself on 30 Dec"], ["ar", "هيبدأ لوحده يوم 30 ديسمبر"]] as const)(
+    "dates a later offer on its card in the page's time zone, without the line (%s)", async (language, starts) => {
+      await open([offer("Box", { state: "scheduled", startsAtUtc: LATER }), offer("Morning")], language);
+      expect(paragraphs("Box")).toEqual([starts]);
+      expect(paragraphs("Morning")).toEqual([]);
+      await save("Box", language);
+      expect(all()).not.toContain(LINE[language]);
+      expect(link(language)).toBeUndefined();
+    });
+
+  it.each([["en", "Starts on 30 Dec. Guests see it once your page is published."], ["ar", "هيبدأ يوم 30 ديسمبر. الضيوف هيشوفوه لما صفحتك تتنشر."]] as const)(
+    "does not promise a later offer by itself on a page never published (%s)", async (language, starts) => {
+      page = { publishedRevision: null, timezone: "Africa/Cairo" };
+      await open([offer("Box", { state: "scheduled", startsAtUtc: LATER })], language);
+      expect(paragraphs("Box")).toEqual([starts]);
+    });
+
+  it("closes as before when the saved list cannot be read again", async () => {
+    await open([offer("Morning")]);
+    api.ownerGet.mockRejectedValue(new Error("Couldn't reach NexTap."));
+    await save("Morning");
     expect(onSaved).toHaveBeenCalledTimes(1);
   });
 });
