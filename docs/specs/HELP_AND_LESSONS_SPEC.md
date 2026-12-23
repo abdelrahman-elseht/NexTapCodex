@@ -82,7 +82,7 @@ Tier is the lowest plan. R = risky (warning step). D = document only, no live le
 
 **Cashier phone:** sign in with a PIN; a new order arrives; confirm; ignore a fake order R; ready, tell the guest; cancel a confirmed order R; stamp by number; scan a free-item code; undo a stamp; new guest; change a guest's name; keep the ring on; sign out; leave cashier mode. A signed-in cashier or waiter opens them from "Help" on the cashier screen (`/owner/help`); it lists only these topics, and no contact or owner link. Live lessons: stamp by number, change a name, keep the ring on; the rest are documents (order jobs always, so a lesson never covers an order). While an order waits or is open, a lesson is not drawn and continues afterwards. A waiter sees what a cashier sees; only a manager sees "leave cashier mode".
 
-**Waiter page, tier 2:** scan an order code; read the order; hand it to the cashier; mark it done; camera blocked D.
+**Waiter page, tier 2:** scan an order code; read the order; hand it to the cashier; mark it done; camera blocked D. Their words live in the waiter page's own file (`profile-assets/waiter-help.js`), not in the owner app's topics, so the guard tests for owner topics do not read them (`tests/unit/site-waiter-help.test.ts` does). They show there as documents; Help never opens over the scan, code or cashier-number window.
 
 **Common questions:** why guests still see the old price; why the phone did not ring; why I got no notification; why the guest got no stamp; why an item is missing from the menu; why a button is not there (plan or permission); where old orders went; whether a cashier can change prices; how to bring something back; what only NexTap can do.
 
@@ -127,7 +127,7 @@ Each is done only when its checks pass, the orchestrator has read the diff, and 
 | 6 | Page, photos, planned changes, sharing, Wi-Fi | Same |
 | 7 | Orders, cashiers and waiters settings, loyalty, team, stats, plan | Same |
 | 8 | Cashier phone | Works while the phone is locked to cashier mode; an order always wins over a lesson |
-| 9 | Waiter page | Loads only when asked for; no guest or waiter size limit raised |
+| 9 | Waiter page | Loads only when asked for; no guest or waiter size limit raised. Built 2026-12-23: a Help button in the page header fetches `profile-assets/waiter-help.js` (five topics, the camera one by phone); documents only, no live lesson |
 | 10 | Page tours for every screen, offer once | Guard test: every navigation screen has one |
 | 11 | Full check | `check:all`, build, bundle budget, end-to-end run, accessibility, 3G opening of Help, INDEX files, this status line |
 

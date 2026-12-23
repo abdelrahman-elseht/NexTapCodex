@@ -48,6 +48,7 @@ describe("public service-worker routing", () => {
     // the waiter page and its script (job 7 call 9), and nothing else under a café's path
     expect(routing.classify("GET", "/b/cafe/waiter")).toBe("profile");
     expect(routing.classify("GET", "/profile-assets/waiter.js")).toBe("stable");
+    expect(routing.classify("GET", "/profile-assets/waiter-help.js")).toBe("stable");
     expect(routing.classify("GET", "/b/cafe/waiter/x")).toBe("pass");
     expect(routing.classify("GET", "/b/cafe/waiters")).toBe("pass");
     for (const path of ["/owner", "/staff", "/admin", "/api/profile", "/local/preview/other", "/profile-assets/site/../x.js"]) {

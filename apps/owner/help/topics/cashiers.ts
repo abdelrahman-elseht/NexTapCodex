@@ -1,7 +1,7 @@
 // Cashiers, waiters, PINs and cashier phones (screens/loyalty.tsx; rules in the Worker's domain/counter.ts). All of it
 // works as soon as it is saved: nothing here waits for a publish.
 import type { Topic } from "../types";
-import { go, saving, step, w, worksNow } from "./steps";
+import { go, onePhoneRings, saving, step, w, worksNow } from "./steps";
 
 // Said word for word as the pictures and the tier test expect the screen's name (below tier 4 it has no stamps).
 const toLoyalty = (appears: Parameters<typeof go>[1]) => go("loyalty", appears, w("Open the cashier screen", "افتح شاشة الكاشير"),
@@ -104,6 +104,7 @@ export const cashierMode: Topic = {
         lose: w("This phone hides the menu, offers, publishing and settings.", "الموبايل ده هيخفي المنيو والعروض والنشر والإعدادات."),
         keep: w("A manager's PIN brings them back.", "رقم المدير السري بيرجّعهم."),
       },
+      fine: onePhoneRings,
       line: w("The cashier screen opens right away. Or open /owner/staff once on a staff phone.", "شاشة الكاشير بتفتح على طول. أو افتح ‎/owner/staff‎ مرة على موبايل الموظف."),
       careful: w("Only a manager's PIN can take a phone out of cashier mode.", "رقم المدير السري بس هو اللي يطلّع الموبايل من وضع الكاشير."),
     }),

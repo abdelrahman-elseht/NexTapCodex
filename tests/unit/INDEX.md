@@ -22,6 +22,8 @@ Important files: `profile-labels-cta.test.ts` (owner's renamed titles and button
 
 `help-content.test.ts` covers Help's documents (both languages, real needs and lessons), who sees what by tier, role, store and settings (and when nothing could be read), no line naming a feature the tier lacks, search with Arabic spelling and typos, old addresses and the contact link. `help-engine.test.ts` covers the lesson and page-tour state machine (every step kind, skipping what is done, pausing, failure, a missing item, resume, "Not yet" on a publish step). `help-topics.test.ts` guards the lessons: every marker they name is on the owner app, both languages with the same placeholders, button names as the app shows them. `help-pictures.test.ts`: every promised picture is on disk in both languages at its recorded size, nothing else is, and a step without one shows no box.
 
+`site-waiter-help.test.ts` runs the waiter page's `waiter.js` and `waiter-help.js`: Help is fetched only on its tap, has the same topics in both languages with the page's own button names, and never opens over the scan window.
+
 Navigation: Parent [tests index](../INDEX.md).
 
 `order-deals.test.ts` covers the checkout offer rules (validation, dates, days, hours, order types), the server's offer lines for staff and the cart math for every reward; `demo-order-deals.test.ts` covers the demo café's 15 sample offers (valid, seeded unchanged into the public demo, read back by the owner's builder, each applied by the cart in an order that fits it and not in one that does not) and the builder's shortcuts, error text and plain sentence.

@@ -4,7 +4,7 @@ import { addCashier, cashierMode, cashierOff, changePin, counterPhoneOff, waiter
 import { fromLesson } from "./from-lesson";
 import { ORDERS } from "./needs";
 import { connectPhone, counterMode, tableCount } from "./pager";
-import { w } from "./steps";
+import { onePhoneRings, w } from "./steps";
 
 const OWNER: Need = { ...ORDERS, owner: true };
 /** Waiter tables and the table count are the top plan's (screens/loyalty.tsx, pager-devices.tsx). */
@@ -28,7 +28,7 @@ export const cashierDocs: HelpDoc[] = [
     title: cashierMode.title,
     job: w("turn a phone into a cashier phone", "أخلي الموبايل ده للكاشير"),
     words: w("cashier mode lock phone counter staff phone hide menu", "وضع الكاشير قفل الموبايل كاونتر موبايل الموظف اخفاء"),
-    steps: fromLesson(cashierMode),
+    steps: fromLesson(cashierMode, { 2: { careful: [onePhoneRings] } }),
   },
   {
     id: "change-pin", screen: "loyalty", need: OWNER, lesson: changePin.id,

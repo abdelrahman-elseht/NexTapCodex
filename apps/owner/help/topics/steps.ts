@@ -106,6 +106,13 @@ export const publishProducts = (more: Partial<Step> = {}): Step => done("catalog
     ...more,
   });
 
+// A line two files share: the cashier mode lesson and its document.
+
+/** One phone rings below the top plan (domain/pager-push.ts phonesForTier). Worded to be true on every plan: a topic's
+ *  `need` cannot say "without the feature". */
+export const onePhoneRings = w("Below the top plan only one phone rings for orders. With alerts on, the cashier phone takes it over from yours.",
+  "تحت أعلى باقة، موبايل واحد بس بيرن للطلبات. موبايل الكاشير لو إشعاراته شغالة، بياخد الرنة من موبايلك.");
+
 // Planned changes: save the draft, then publish the schedule.
 
 export const saveSchedule = done("schedules.form", "schedules", w("Save the draft", "احفظ المسودة"), w("Tap Save draft, at the bottom.", "دوس «حفظ المسودة» تحت."), {
