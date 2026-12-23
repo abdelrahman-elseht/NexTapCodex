@@ -77,10 +77,11 @@
 
   // ---- what is drawn on the phone ---------------------------------------------------------------------------------------------------
   // The paper, the stamp's wood and its brass are worked out once, pixel by pixel, a few ms at a time while the page is idle, from
-  // the moment a guest starts on the order's details (cart.js calls ahead()). Whatever is not ready when a receipt opens is left
-  // out of that one: plain paper, or ink with no stamp in the hand. Nothing waits for it.
+  // the moment a guest starts on the order's details (cart.js calls ahead(); this file does, if that start came before it arrived).
+  // Nothing waits for it: a receipt that opens first gets its folds when the sheet is done (late), and only ink, with no stamp
+  // in the hand, if the stamp isn't made by then.
   const W = 171, H = 320, SLICE = 6;   // ms of work in one go
-  let sheet, seal, work;
+  let sheet, seal, work, late;
   /** Draws w by h pixels, some rows at a time; ink(x, y, data, at) writes one pixel's four numbers. */
   function* picture(w, h, ink) {
     const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = w; c.height = h;
@@ -114,6 +115,8 @@
     const folds = yield* picture(W, H, (x, y, data, at) => { const v = fold[at / 4] + 1.6 * sin(x / 31 + y / 47) + 1.4 * sin(y / 38 - x / 60 + 2); if (v > 0) put(data, at, 255, 255, 255, min(200, v * 16)); else put(data, at, 52, 34, 22, min(38, -v * 3.6)); });
     const grain = yield* picture(128, 128, (x, y, data, at) => put(data, at, 70, 48, 28, 30 * rnd() ** 3));
     sheet = { folds, grain };
+    if (late) setTimeout(late);   // in its own task
+    late = 0;
   }
   /** Draws the paper behind one part of the bill, w by h, once the sheet is there. The sheet goes on past its end turned over, so it has no seam. */
   const paintPaper = (el, w, h, from = 0) => {
@@ -344,7 +347,10 @@ ${o.text ? `<p class="cf-steps"><b>${esc(o.title)}</b> <span class="cf-hint">${e
     const texture = () => {
       const foot = q('.cf-foot').offsetHeight, { offsetWidth: w, scrollHeight: all } = q('.cf-content'), [body, end] = host.querySelectorAll('.cf-grain');
       q('.cf-window').style.minHeight = `${foot + min(all, 200) + 12}px`;   // a very short screen scrolls the whole receipt instead
-      paintPaper(body, w, all); paintPaper(end, w, foot, 130);
+      const coat = () => { paintPaper(body, w, all); paintPaper(end, w, foot, 130); };
+      coat();
+      // no sheet yet: it comes in softly on the sizes already set, unless the receipt has been closed by then
+      if (!sheet) late = () => { try { if (closed) return; coat(); if (!calm.matches) for (const c of [body, end]) c.animate([{ opacity: 0 }, { opacity: 1 }], 300); } catch { /* plain paper */ } };
     };
     const mark = q('.cf-stamp-row').style;
     try {
@@ -402,4 +408,7 @@ ${o.text ? `<p class="cf-steps"><b>${esc(o.title)}</b> <span class="cf-hint">${e
       },
     };
   }, { ahead, kit: { dress, bill, PULLS, feed, press, player, paintPaper, paintInk, FACE, PACE, get seal() { return seal; }, get sheet() { return sheet; } } });
+  // A touch on the details or summary came before this file did (cart.js asked for receipt-away.js with it): the drawing starts
+  // now. Not under an open plain slip, which the receipt's style would change.
+  if (!document.querySelector('.cf-overlay') && document.querySelector('script[src*=receipt-away]')) ahead();
 })();

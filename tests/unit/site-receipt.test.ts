@@ -104,6 +104,83 @@ describe("the receipt's file", () => {
   });
 });
 
+describe("a receipt that opens before its paper is drawn", () => {
+  // the whole of receipt.js on a stood-in page: timers and idle moments run only when the test says so
+  const page = (asked: string[] = []) => {
+    const timers: Array<() => void> = [], idle: Array<() => void> = [];
+    const drain = (queue: Array<() => void>) => { let n = 0; while (queue.length && n++ < 500) queue.shift()!(); };
+    const brush: object = new Proxy({} as Record<string, unknown>, {
+      get: (kept, name: string) => kept[name] ?? (name === "createImageData" ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) })
+        : name === "measureText" ? () => ({ width: 1 }) : () => brush),
+    });
+    const element = () => {
+      const found = new Map<string, ReturnType<typeof element>>(), grains: Array<ReturnType<typeof element>> = [];
+      const el: Record<string, unknown> & { width: number; style: Record<string, string> } = {
+        width: 300, height: 150, style: {}, offsetWidth: 342, offsetHeight: 40, scrollHeight: 300, getContext: () => brush,
+        setAttribute: () => undefined, removeAttribute: () => undefined, addEventListener: () => undefined, append: () => undefined,
+        insertAdjacentHTML: () => undefined, focus: () => undefined, remove: () => undefined, animate: () => undefined,
+        querySelector: (query: string) => found.get(query) ?? found.set(query, element()).get(query),
+        querySelectorAll: (query: string) => {
+          if (query === ".cf-grain" && !grains.length) grains.push(element(), element());
+          return query === ".cf-grain" ? grains : query === "canvas" ? grains : [];
+        },
+      };
+      return el;
+    };
+    const context: Record<string, unknown> = {
+      Math, Object, Array, Float32Array, performance: { now: () => 0 }, matchMedia: () => ({ matches: true }), devicePixelRatio: 2,
+      getComputedStyle: () => ({ direction: "ltr", getPropertyValue: () => "" }), MutationObserver: class { observe() {} disconnect() {} },
+      setTimeout: (run: () => void) => timers.push(run), clearTimeout: () => undefined, clearInterval: () => undefined,
+      requestAnimationFrame: (run: () => void) => timers.push(run), requestIdleCallback: (run: () => void) => idle.push(run),
+      SiteEscape: { html: String },
+      document: {
+        createElement: element, head: element(), body: element(), documentElement: {}, addEventListener: () => undefined, removeEventListener: () => undefined,
+        querySelector: (query: string) => asked.find((found) => query === found) ?? null, querySelectorAll: () => [],
+      },
+    };
+    context.window = context;
+    context.self = context;
+    createContext(context);
+    runInContext(receipt, context);
+    const open = () => {
+      const app = element();
+      let host: ReturnType<typeof element> | undefined;
+      app.append = (el: ReturnType<typeof element>) => { host = el; };
+      const made = (context.SiteReceipt as (o: unknown) => { close: () => void })({ app, state: "sent", stamps: { sent: "Sent" }, label: "Receipt", shop: "Cafe", items: [], guest: [], sums: [] });
+      const grains = (host!.querySelectorAll as (query: string) => Array<ReturnType<typeof element>>)(".cf-grain");
+      return { ...made, widths: () => grains.map((grain) => grain.width), heights: () => grains.map((grain) => grain.style.height) };
+    };
+    return { open, idle, later: () => drain(timers), draw: () => drain(idle) };
+  };
+
+  it("gets its folds as soon as the sheet is done, on the sizes it already has", () => {
+    const p = page(), shown = p.open();
+    p.later();
+    expect(shown.widths()).toEqual([300, 300]);   // plain paper so far
+    const heights = shown.heights();
+    p.draw();
+    p.later();
+    expect(shown.widths()).toEqual([513, 513]);
+    expect(shown.heights()).toEqual(heights);
+  });
+
+  it("is left alone when it has been closed by then", () => {
+    const p = page(), shown = p.open();
+    p.later();
+    shown.close();
+    p.draw();
+    p.later();
+    expect(shown.widths()).toEqual([0, 0]);
+  });
+
+  it("is drawn for as the file arrives when the details or summary were touched first, and not otherwise", () => {
+    const touched = "script[src*=receipt-away]";
+    expect(page().idle).toHaveLength(0);
+    expect(page([touched]).idle).toHaveLength(1);
+    expect(page([touched, ".cf-overlay"]).idle).toHaveLength(0);   // a plain slip is open: its look stays
+  });
+});
+
 describe("what the receipt must keep", () => {
   it("keeps the names phone.js and the page tests look for", () => {
     for (const hook of ['class="cf-done"', "data-cf-count", "data-cf-cancel", "data-cf-code", "cf-stamp-row", "'cf-overlay'"]) expect(receipt).toContain(hook);
