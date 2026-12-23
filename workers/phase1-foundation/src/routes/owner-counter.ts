@@ -28,7 +28,7 @@ import { orderStampKey, undoOrderStamp } from "../domain/loyalty-confirm";
 import { usedMark, winCodeCard } from "../domain/loyalty-win";
 import { getLateMinutes } from "../domain/late-order-settings";
 import { orderCodeProblem } from "../domain/order-code-age";
-import { orderPrepMinutes, pricingSource, PRICING_PATHS } from "../domain/order-pricing";
+import { orderPrepMinutes, pricingSource, PRICING_PATHS, stampTotalMinor } from "../domain/order-pricing";
 import { codeItemIds, priceOrderCode } from "../domain/order-code-pricing";
 import { readyInMinutes } from "../domain/late-order";
 
@@ -212,7 +212,7 @@ router.post(counter + "/orders/scan", async (context) => {
   const readyIn = source ? readyInMinutes(orderPrepMinutes(source, codeItemIds(source, order.items, when)), page.readyBuffer) : null;
   const orders = orderBook(env, lock.pageId);
   const taken = await orders.takeScanned({ readyInMinutes: readyIn, table: order.tableNumber, orderId, device: await deviceKey(lock.pageId, `staff:${lock.id}`, ""), claim: stamp, timeZone: page.timezone,
-    stampTotalMinor: priced ? priced.totalMinor - priced.deliveryFeeMinor : null });
+    stampTotalMinor: priced ? stampTotalMinor(priced) : null });
   // A code the guest cancelled stops working: nothing is written or rung, and the waiter is told why.
   if (taken !== "taken") return context.json(taken === "cancelled" ? { already: true, cancelled: true } : { already: true });
   const result = await sendPager(env.DB, lock.pageId, { businessId: lock.businessId, pageId: lock.pageId, orderId, tableNumber: order.tableNumber, ...(readyIn ? { readyInMinutes: readyIn } : {}),

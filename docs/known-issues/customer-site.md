@@ -329,3 +329,10 @@ Parent: [known issues index](INDEX.md). Covers the customer page served from `wo
 - Cause: the template's Arabic heading face is a very heavy display face, and every template used its heading face for names and prices too.
 - Fix: `"arabicPlain": true` on the template (`site-templates-data-2.ts`); `site-template.ts` then sets those roles, `.cf-big` and `.cf-total strong` in the Arabic body face. Headings, buttons, badges and the receipt's shop name keep the display face.
 - Guard: `tests/unit/site-template-fonts.test.ts`. Only the Arabic `candy` page renders differently.
+
+## Loyalty: a free-delivery order lost its delivery fee twice from the stamp total (Dec 23)
+
+- Symptom: a priced delivery order with free delivery, at or just over the owner's loyalty minimum, was refused a stamp as `below_minimum`, one delivery fee short.
+- Cause: `routes/pager.ts` took `totalMinor - deliveryFeeMinor` as the stamp total. With free delivery `totalMinor` already has no fee, while `deliveryFeeMinor` still carries it for staff. `routes/owner-counter.ts` had the same line (table orders only, so no fee).
+- Fix: `stampTotalMinor` in `domain/order-pricing.ts` (subtotal less the offers, plus service and tax) is the one place both routes use. What staff and guests are sent is unchanged. Orders already stored keep their old total.
+- Guard: `tests/integration/phase1-loyalty-orders.test.ts` (free delivery at the minimum, a paid fee, a table order).
