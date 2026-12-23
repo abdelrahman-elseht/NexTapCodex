@@ -6,18 +6,19 @@
    (domain/public-static-version.ts) and the data mapping (catalog-data.js). */
 (() => {
   const path = location.pathname.replace(/\/$/, '');
-  let known = globalThis.__nextapSiteData.v, last = 0, busy = false;
-  const sig = (p) => JSON.stringify([p.price, p.was, p.badge, p.stickerLabel, p.soldOut, p.options.map((group) => group.choices.map((choice) => [choice.soldOut, choice.price]))]);
+  let known = globalThis.__nextapSiteData.v, last = 0, busy;
+  const sig = (p) => JSON.stringify([p.price, p.soldOut, p.was, p.badge, p.stickerLabel, p.options.map((group) => group.choices.map((choice) => [choice.soldOut, choice.price]))]);
 
-  // Patches each product from the fresh mapping; a product (or bundle offer) the page no longer lists reads as sold out.
+  // Patches each product from the fresh mapping; a product (or bundle offer) the page no longer lists reads as sold out, and so
+  // does a bundle offer whose place now holds another title (its id is that place): the cart must not take the other's price.
   const patch = ({ PRODUCTS: fresh, OFFERS }) => {
     const byId = new Map(fresh.map((p) => [p.id, p]));
-    OFFERS.forEach((o) => byId.set(o.cartProductId, { price: o.priceMinor / 100, was: o.was, soldOut: o.soldOut, options: o.options }));
+    OFFERS.forEach((o) => byId.set(o.cartProductId + o.title, { price: o.priceMinor / 100, was: o.was, soldOut: o.soldOut, options: o.options }));
     return PRODUCTS.filter((p) => {
-      const before = sig(p), now = byId.get(p.id);
+      const before = sig(p), now = byId.get(p.id) || byId.get(p.id + p.name);
       if (!now) p.soldOut = true;
       else {
-        ['price', 'was', 'badge', 'stickerLabel', 'soldOut'].forEach((key) => { if (now[key] === undefined) delete p[key]; else p[key] = now[key]; });
+        'price was badge stickerLabel soldOut'.split(' ').forEach((key) => { if (now[key] === undefined) delete p[key]; else p[key] = now[key]; });
         p.options.forEach((group, i) => group.choices.forEach((choice, j) => {
           const next = now.options?.[i]?.choices[j];
           if (next?.id === choice.id) Object.assign(choice, { soldOut: next.soldOut, price: next.price });
@@ -35,7 +36,7 @@
     if (name.textContent !== text) name.textContent = text;
   });
 
-  const check = async () => {
+  async function check() {
     if (busy || Date.now() - last < 6e4) return;
     busy = true;
     last = Date.now();
@@ -56,7 +57,7 @@
         old.setAttribute('aria-label', card.getAttribute('aria-label'));
         old.classList.toggle('is-sold-out', !!p.soldOut);
       });
-      if (itemSheet.open && current) {
+      if (current && itemSheet.open) {
         sheetPrice.firstElementChild.firstChild.data = `${current.price.toFixed(2)} `;
         syncOptionGroups();
         updatePrice();
@@ -68,7 +69,7 @@
       document.getElementById(itemSheet.open ? 'add-cart' : 'cart-items')?.before(note);
       setTimeout(() => note.remove(), 6e3);
     } catch { /* offline or a missing file: the page stays as it is until the next check */ } finally { busy = false; }
-  };
+  }
 
   document.addEventListener('click', (event) => { if (event.target.closest?.('[data-md-trigger], .tab[data-index="2"]')) check(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
