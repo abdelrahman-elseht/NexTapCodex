@@ -89,3 +89,10 @@ STATE, 2026-12-23 EVENING (new session; read this first)
 - Scanned-order pager: local branch `wip-pager` (afd42ea), reviewed. Browser test passed for online, reload, page shown again, blocked send, never scanned, edited cart, two orders, staff cancel, no timer. Open: "Ring me", stamp, Arabic, flicker, group order. Old and left: an open receipt covers "Your order is ready".
 - Waiting for the owner: the two heading lines also touch in Arabic on 19 other templates (records, riot, night, sky, neon, cobalt, crimson, garden, grape, softserve, fiesta, paprika, chocorange, satori, cookieblue, sprout, freshprep, streetyellow, tangerine).
 - To check: after a simulated price rise with the item in the cart, the cart line kept its old amount and the total fell to the delivery fee (seen before and after this work, in a simulation).
+
+### Receipt and cart, 2026-12-23 late
+
+- Pull request #47 (`claude/happy-albattani-myxtis` to `release/staging`) is open. The owner merges it, never an agent. Tell the owner when it is ready.
+- In it, asked for or approved by the owner today: the receipt's folds reach the first receipt; the paper comes out of the printer's slot at any order length; the cart shows dimmed behind it (no blur, 86%). A longer paper on tall screens was tried and turned down.
+- Not in it: branch `try-cart-price` (local worktree). `1ff0cc12` makes a cart line take today's price after a reprice, reviewed and good. The rest, delivery and pickup from a page that still shows old prices, is being built: a menu version check at the Confirm tap. Merge after staging.
+- Next: that, the scanned-order pager (group order test left), cheaper "Ring me", lean stamps, the loyalty gift trial.
