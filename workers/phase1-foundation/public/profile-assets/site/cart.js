@@ -549,7 +549,9 @@
         lateFile('/profile-assets/site/receipt.js'); lateFile('/profile-assets/site/paper-sound.js'); lateFile('/profile-assets/site/crumple.js');
         lateFile('/profile-assets/site/paper.js'); lateFile('/profile-assets/site/pager-show.js');
       };
-      if (document.querySelector('.cf-overlay')) setTimeout(pager, 2600); else (window.requestIdleCallback || setTimeout)(pager);
+      // while the page still loads they would hold its intro back (2 s on slow 3G): they are asked for after its load
+      const idle = () => (window.requestIdleCallback || setTimeout)(pager);
+      if (document.querySelector('.cf-overlay')) setTimeout(pager, 2600); else if (document.readyState === 'complete') idle(); else addEventListener('load', idle, { once: true });
     };
     const SENT_KEY = `nextap:sent:${SITE_RAW.publicPageSlug}`;
     try { if (localStorage.getItem(SENT_KEY) || localStorage.getItem(`nextap:made:${SITE_RAW.publicPageSlug}`)) sentOrders(); } catch { /* storage is optional */ }

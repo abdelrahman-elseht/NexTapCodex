@@ -87,17 +87,21 @@ describe("the pager's files", () => {
   /** A file run on a page that has only what `page` gives it. */
   const run = (source: string, page: Record<string, unknown>) => { const context: Record<string, unknown> = { Math, JSON, Object, ...page }; context.window = context; createContext(context); runInContext(source, context); return context; };
 
-  it("comes after order-ready.js to a phone with a sent order: once the page is idle, or 2.6 s on while a receipt is open", () => {
-    for (const open of [false, true]) {
-      const added: Array<{ src: string; async: boolean }> = [], waits: number[] = [], idle: Array<() => void> = [];
+  it("comes after order-ready.js to a phone with a sent order: once the page is loaded and idle, or 2.6 s on while a receipt is open", () => {
+    for (const [open, readyState] of [[false, "complete"], [false, "interactive"], [true, "complete"], [true, "interactive"]] as const) {
+      const added: Array<{ src: string; async: boolean }> = [], waits: number[] = [], idle: Array<() => void> = [], loads: Array<() => void> = [];
       let later: (() => void) | undefined;
       const context = run(`${slice(cart, "    const late = {}", "    const SENT_KEY")}; sentOrders();`, {
-        document: { getElementById: () => null, querySelector: (query: string) => open && query === ".cf-overlay" ? {} : null, createElement: () => ({}), body: { appendChild: (script: (typeof added)[number]) => { added.push(script); return script; } } },
+        addEventListener: (type: string, work: () => void) => { if (type === "load") loads.push(work); },
+        document: { readyState, getElementById: () => null, querySelector: (query: string) => open && query === ".cf-overlay" ? {} : null, createElement: () => ({}), body: { appendChild: (script: (typeof added)[number]) => { added.push(script); return script; } } },
         SiteSentOrder: () => undefined, requestIdleCallback: (work: () => void) => idle.push(work), setTimeout: (work: () => void, ms: number) => { later = work; waits.push(ms); },
       });
       const names = () => added.map((script) => script.src.replace("/profile-assets/site/", "").replace(".js", ""));
       expect(names()).toEqual(["order-ready"]);
-      expect([waits, idle.length], String(open)).toEqual(open ? [[2600], 0] : [[], 1]);
+      // a page that still loads is left alone: a returning guest's intro does not wait for the pager
+      const loading = !open && readyState !== "complete";
+      expect([waits, idle.length, loads.length], `${open} ${readyState}`).toEqual(open ? [[2600], 0, 0] : [[], loading ? 0 : 1, loading ? 1 : 0]);
+      if (loading) loads[0]!();
       (open ? later! : idle[0]!)();
       expect(names()).toEqual(["order-ready", "receipt", "paper-sound", "crumple", "paper", "pager-show"]);
       // they run in the order they were asked for: pager-show.js finds the receipt and the paper there
