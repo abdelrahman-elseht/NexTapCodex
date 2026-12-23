@@ -18,6 +18,8 @@ Important files: `profile-labels-cta.test.ts` (owner's renamed titles and button
 
 `app-css-coverage.test.ts` checks the built staff and owner apps (`npm run build:apps` first, skipped without a build): every class in a source string that reached the app's built JavaScript has a rule in the CSS that app loads.
 
+`help-engine.test.ts` covers the lesson and page-tour state machine (every step kind, skipping what is done, pausing, failure, a missing item, resume). `help-topics.test.ts` guards the lessons: every marker they name is on the owner app, both languages with the same placeholders, button names as the app shows them.
+
 Navigation: Parent [tests index](../INDEX.md).
 
 `order-deals.test.ts` covers the checkout offer rules (validation, dates, days, hours, order types), the server's offer lines for staff and the cart math for every reward; `demo-order-deals.test.ts` covers the demo café's 15 sample offers (valid, seeded unchanged into the public demo, read back by the owner's builder, each applied by the cart in an order that fits it and not in one that does not) and the builder's shortcuts, error text and plain sentence.

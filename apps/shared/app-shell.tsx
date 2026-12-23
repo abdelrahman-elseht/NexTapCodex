@@ -50,7 +50,7 @@ export function AppShell({ applicationName, navigation, identity, actions = [], 
                     const Icon = item.icon ?? LayoutDashboard;
                     return (
                       <SidebarMenuItem key={item.id}>
-                        <SidebarMenuButton render={<Link to={item.href} aria-current={active ? "page" : undefined} />} isActive={active} tooltip={item.label} size="lg">
+                        <SidebarMenuButton render={<Link to={item.href} data-help={`nav.${item.id}`} aria-current={active ? "page" : undefined} />} isActive={active} tooltip={item.label} size="lg">
                           <Icon aria-hidden="true" />
                           <span>{item.label}</span>
                         </SidebarMenuButton>
@@ -70,7 +70,7 @@ export function AppShell({ applicationName, navigation, identity, actions = [], 
       </Sidebar>
       <SidebarInset className="min-h-svh min-w-0">
         <header className="sticky top-0 z-10 flex min-h-14 items-center justify-between gap-3 border-b bg-background/95 px-3 backdrop-blur supports-backdrop-filter:bg-background/80 sm:px-6">
-          <SidebarTrigger aria-label={ar ? "إظهار أو إخفاء القائمة" : "Toggle navigation"} />
+          <SidebarTrigger data-help="nav.menu" aria-label={ar ? "إظهار أو إخفاء القائمة" : "Toggle navigation"} />
           <div className="flex min-w-0 items-center gap-2">
             {headerEnd}
             <ActionPalette actions={actions} {...(ar ? { label: "فتح قائمة الإجراءات", triggerText: "الإجراءات" } : {})} />

@@ -1,0 +1,59 @@
+/* Help's own styles, loaded with the host so none of it reaches the app's first download. The app's colour and radius
+   tokens (components/styles.css). Above the app's dialogs (z 50) and under the counter ring (z 90+). */
+.nx-help { --nx-help-z: 60; }
+/* The page opened its own dialog that the step is not in: Help steps under it. */
+.nx-help[data-aside] { --nx-help-z: 40; }
+.nx-help-block { position: fixed; z-index: var(--nx-help-z); touch-action: pan-x pan-y; }
+.nx-help-ring { position: fixed; z-index: var(--nx-help-z); pointer-events: none; border-radius: calc(var(--radius) + 4px); box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.55); }
+.nx-help-ring[data-light] { box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.25); }
+.nx-help-bubble { position: fixed; z-index: calc(var(--nx-help-z) + 1); width: min(17.5rem, calc(100vw - 1.5rem)); max-height: 60vh; padding: 0.75rem 0.875rem; border-radius: calc(var(--radius) + 2px); background: var(--popover); color: var(--popover-foreground); box-shadow: 0 6px 24px rgb(0 0 0 / 0.22); }
+.nx-help-bubble:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.nx-help-arrow { position: absolute; width: 0.75rem; height: 0.75rem; margin-left: -0.375rem; background: var(--popover); rotate: 45deg; }
+.nx-help-bubble[data-arrow="up"] .nx-help-arrow { top: -0.3rem; }
+.nx-help-bubble[data-arrow="down"] .nx-help-arrow { bottom: -0.3rem; }
+.nx-help-say { margin: 0; font-size: 0.875rem; font-weight: 600; line-height: 1.4; }
+.nx-help-say[data-failed] { color: var(--destructive); }
+.nx-help-note, .nx-help-fine, .nx-help-keep { display: flex; align-items: flex-start; gap: 0.375rem; margin: 0.375rem 0 0; font-size: 0.8125rem; line-height: 1.4; }
+.nx-help-note svg { flex: none; width: 1rem; height: 1rem; margin-top: 0.1rem; }
+.nx-help-fine { font-size: 0.75rem; color: var(--muted-foreground); }
+.nx-help-keep { font-weight: 600; }
+/* Keyboard and screen reader users jump from the bubble to the control; it shows only when focused. */
+.nx-help-goto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.nx-help-goto:focus-visible { position: static; width: auto; height: 2.75rem; overflow: visible; clip-path: none; padding: 0 0.75rem; margin-top: 0.5rem; border: 1px solid var(--border); border-radius: var(--radius); font-size: 0.8125rem; }
+.nx-help-row { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.625rem; }
+.nx-help-grow { flex: 1; }
+.nx-help-wide { width: 100%; margin-top: 0.5rem; }
+.nx-help-bar, .nx-help-sheet { position: fixed; z-index: calc(var(--nx-help-z) + 2); left: 0; right: 0; bottom: 0; margin-inline: auto; max-width: 30rem; background: var(--popover); color: var(--popover-foreground); border-top: 1px solid var(--border); box-shadow: 0 -4px 18px rgb(0 0 0 / 0.1); }
+.nx-help-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; padding: 0.5rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom)) 0.75rem; }
+.nx-help-sheet { max-height: 75dvh; overflow-y: auto; padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom)); border-radius: 1rem 1rem 0 0; }
+.nx-help-sheet h2 { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-size: 1.125rem; font-weight: 600; }
+.nx-help-sheet h2 svg { width: 1.25rem; height: 1.25rem; flex: none; }
+.nx-help-head { display: flex; align-items: center; }
+.nx-help-head h2 { flex: 1; }
+/* With large text the two buttons drop to their own line instead of squeezing the name. */
+.nx-help-short { flex: 1 1 5.5rem; min-width: 0; font-size: 0.8125rem; font-weight: 600; line-height: 1.25; overflow-wrap: break-word; }
+.nx-help-ticks { display: flex; align-items: center; flex: none; margin: 0; padding: 0; list-style: none; }
+.nx-help-ticks li, .nx-help-steps li > span { display: grid; place-items: center; flex: none; width: 1.25rem; height: 1.25rem; border-radius: 50%; border: 1.5px solid var(--border); color: var(--muted-foreground); font-size: 0.6875rem; line-height: 1; }
+.nx-help-ticks li + li { margin-inline-start: 0.375rem; position: relative; }
+.nx-help-ticks li + li::before { content: ""; position: absolute; inset-inline-end: 100%; width: 0.375rem; height: 1.5px; margin-inline-end: 1.5px; background: var(--border); }
+.nx-help-steps li[data-state="past"] > span, .nx-help-ticks li[data-state="past"] { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
+.nx-help-steps li[data-state="now"] > span, .nx-help-ticks li[data-state="now"] { border-color: var(--primary); color: var(--foreground); }
+.nx-help-ticks svg, .nx-help-steps svg { width: 0.75rem; height: 0.75rem; }
+.nx-help-steps { display: grid; gap: 0.625rem; margin: 0.75rem 0; padding: 0; list-style: none; font-size: 0.875rem; }
+.nx-help-steps li { display: flex; align-items: center; gap: 0.625rem; }
+.nx-help-steps li[data-state="now"] { font-weight: 600; }
+/* With the keyboard open the bar is one thin line; its two buttons stay thumb-sized. */
+.nx-help-bar[data-thin] { padding-block: 0; }
+.nx-help-bar[data-thin] .nx-help-ticks li { width: 1rem; height: 1rem; font-size: 0.625rem; }
+.nx-help-bar[data-thin] .nx-help-short { font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nx-help-live { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 359.98px) {
+  .nx-help-bar { gap: 0.25rem; padding-inline-start: 0.5rem; }
+  .nx-help-bar .nx-help-ticks li { width: 1.125rem; height: 1.125rem; }
+  .nx-help-bar .nx-help-ticks li + li { margin-inline-start: 0.25rem; }
+  .nx-help-bar .nx-help-ticks li + li::before { width: 0.25rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nx-help-sheet, .nx-help-bubble { animation: nx-help-in 0.18s cubic-bezier(0.2, 0, 0, 1); }
+}
+@keyframes nx-help-in { from { opacity: 0; transform: translateY(6px); } }

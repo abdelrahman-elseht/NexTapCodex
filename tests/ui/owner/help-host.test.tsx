@@ -1,0 +1,170 @@
+// Covers the on-screen side of Help without a browser: where the bubble and the blocked areas go, which marked control
+// is chosen, when a typed field counts, what is remembered on the phone, and what the pieces say in both languages.
+// Focus moves and real taps need a browser; they are checked by hand (HELP_AND_LESSONS_SPEC.md, section 9).
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { changePrice } from "@/apps/owner/help/topics/menu";
+import { findAnchor, topDialog } from "@/apps/owner/help/tour/dom";
+import { fieldFinished } from "@/apps/owner/help/tour/listen";
+import { Bar, Bubble, ContinueCard, Sheet } from "@/apps/owner/help/tour/pieces";
+import { blockers, holeFor, place, scrollDelta, type Box } from "@/apps/owner/help/tour/place";
+import { markTourOffered, readResume, saveResume, tourOffered } from "@/apps/owner/help/tour/storage";
+import { shownValue } from "@/apps/owner/help/tour/words";
+
+const area = { top: 56, bottom: 780, width: 390 };
+const bubble = { width: 280, height: 90 };
+const box = (top: number, height = 44): Box => ({ top, left: 40, width: 200, height });
+const overlaps = (top: number, target: Box) => top < target.top + target.height && top + bubble.height > target.top;
+
+describe("placing the bubble", () => {
+  it.each([["a control near the top", box(120), "up"], ["a control just above the bar", box(700), "down"]] as const)("never covers %s", (_name, target, arrow) => {
+    const at = place(target, bubble, area);
+    expect(at.arrow).toBe(arrow);
+    expect(overlaps(at.top, target)).toBe(false);
+    expect(at.top + bubble.height).toBeLessThanOrEqual(area.bottom);
+  });
+
+  it("goes above on request, keeping the app's error under the control readable", () => {
+    expect(place(box(400), bubble, area).arrow).toBe("up");
+    expect(place(box(400), bubble, area, true).arrow).toBe("down");
+    expect(scrollDelta(box(60), bubble.height, area, true)).toBeLessThan(0);
+  });
+
+  it("stays inside a narrow screen", () => {
+    const at = place({ top: 120, left: 260, width: 30, height: 30 }, bubble, { ...area, width: 320 });
+    expect(at.left + bubble.width).toBeLessThanOrEqual(320 - 12);
+    expect(at.left + at.arrowLeft).toBe(260 + 15);
+  });
+
+  it("waits at the edge without an arrow while the control is scrolled away", () => {
+    expect(place(box(-200), bubble, area)).toMatchObject({ offScreen: true, arrow: null, top: area.top + 12 });
+    expect(place(box(900), bubble, area)).toMatchObject({ offScreen: true, arrow: null });
+  });
+
+  it("scrolls only when the control or the room for the bubble is missing, and puts a long list under it", () => {
+    expect(scrollDelta(box(200), bubble.height, area)).toBe(0);
+    expect(scrollDelta(box(900), bubble.height, area)).toBeGreaterThan(0);
+    const listTop = 600 - scrollDelta(box(600, 2000), bubble.height, area);
+    expect(listTop).toBeGreaterThanOrEqual(bubble.height + 12);
+    expect(place(box(listTop, 2000), bubble, area).arrow).toBe("down");
+  });
+});
+
+describe("blocked taps", () => {
+  const covered = (rects: Box[], x: number, y: number) => rects.some((r) => x >= r.left && x < r.left + r.width && y >= r.top && y < r.top + r.height);
+
+  it("leaves only the lit control open to the owner's own tap", () => {
+    const rects = blockers(390, 844, holeFor(box(300), area));
+    expect(covered(rects, 140, 322)).toBe(false);
+    for (const [x, y] of [[140, 100], [140, 800], [10, 322], [380, 322]] as const) expect(covered(rects, x, y)).toBe(true);
+  });
+
+  it("blocks the control too on a page tour", () => {
+    expect(covered(blockers(390, 844, null), 140, 322)).toBe(true);
+  });
+});
+
+type Fake = { name: string; item: string | null; box: { left: number; right: number; width: number; height: number }; inHelp?: boolean };
+const fake = ({ item, box: rect, inHelp }: Fake) => ({
+  getBoundingClientRect: () => rect,
+  closest: (selector: string) => selector === "[data-help-item]" ? (item ? { getAttribute: () => item } : null) : inHelp ? {} : null,
+}) as unknown as HTMLElement;
+const rootOf = (elements: HTMLElement[]) => ({ querySelectorAll: () => elements }) as unknown as ParentNode;
+const shown = { left: 10, right: 110, width: 100, height: 40 };
+
+describe("finding the control", () => {
+  const first = fake({ name: "p1", item: "p1", box: shown });
+  const second = fake({ name: "p2", item: "p2", box: shown });
+  const hidden = fake({ name: "closed", item: "p2", box: { left: 0, right: 0, width: 0, height: 0 } });
+  const parked = fake({ name: "collapsed menu", item: null, box: { left: -250, right: -10, width: 240, height: 40 } });
+
+  it("takes the one in the product opened last, and only one that is on screen", () => {
+    expect(findAnchor(rootOf([hidden, first, second]), "catalog.product.price", "p2", 390)).toBe(second);
+    expect(findAnchor(rootOf([hidden, first]), "catalog.product.price", "p2", 390)).toBe(first);
+    expect(findAnchor(rootOf([hidden, parked]), "nav.catalog", null, 390)).toBeNull();
+  });
+
+  it("does not mistake Help's own sheet for a dialog of the page", () => {
+    const own = fake({ name: "help", item: null, box: shown, inHelp: true });
+    const theirs = fake({ name: "confirm", item: null, box: shown });
+    expect(topDialog(rootOf([own]), 390)).toBeNull();
+    expect(topDialog(rootOf([theirs, own]), 390)).toBe(theirs);
+  });
+});
+
+describe("a finished field", () => {
+  const field = (value: string, invalid = false) => ({ value, getAttribute: () => invalid ? "true" : null,
+    closest: () => ({ getAttribute: () => "catalog.product.price" }) }) as unknown as HTMLInputElement;
+
+  it("counts a changed value the app accepts, and nothing else", () => {
+    expect(fieldFinished({ element: field("5.00"), before: "4.75" })).toEqual({ type: "fill", anchor: "catalog.product.price", value: "5.00" });
+    expect(fieldFinished({ element: field("4.75"), before: "4.75" })).toBeNull();
+    expect(fieldFinished({ element: field("5.555", true), before: "4.75" })).toBeNull();
+  });
+});
+
+describe("remembered on the phone", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const phone = (saved = new Map<string, string>()) => {
+    vi.stubGlobal("window", { localStorage: { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => { saved.set(key, value); }, removeItem: (key: string) => { saved.delete(key); } } });
+    return saved;
+  };
+
+  it("keeps the place per business and page, and the tours offered, with nothing else", () => {
+    const saved = phone();
+    saveResume("b1", "p1", { topicId: "change-price", step: 2, checkpoint: 0 });
+    markTourOffered("b1", "p1", "catalog");
+    expect(readResume("b1", "p1")).toEqual({ topicId: "change-price", step: 2, checkpoint: 0 });
+    expect(readResume("b1", "p2")).toBeNull();
+    expect(tourOffered("b1", "p1", "catalog")).toBe(true);
+    saveResume("b1", "p1", null);
+    expect(readResume("b1", "p1")).toBeNull();
+    expect([...saved.values()]).toEqual(['{"v":1,"toursOffered":["catalog"]}']);
+  });
+
+  it("forgets what another version or a broken write left", () => {
+    phone(new Map([["nextap.help.v1.b1.p1", '{"v":2,"resume":{"topicId":"change-price","step":1,"checkpoint":0}}'], ["nextap.help.v1.b1.p2", "{"]]));
+    expect(readResume("b1", "p1")).toBeNull();
+    expect(readResume("b1", "p2")).toBeNull();
+  });
+
+  it("carries on without an error when storage is blocked", () => {
+    const blocked = () => { throw new Error("SecurityError"); };
+    vi.stubGlobal("window", { localStorage: { getItem: blocked, setItem: blocked, removeItem: blocked } });
+    expect(() => saveResume("b1", "p1", { topicId: "change-price", step: 1, checkpoint: 0 })).not.toThrow();
+    expect(readResume("b1", "p1")).toBeNull();
+  });
+});
+
+describe("what the owner reads", () => {
+  const nothing = () => undefined;
+
+  it("lists the steps before starting", () => {
+    const html = renderToStaticMarkup(<Sheet title="Change a price" steps={changePrice.steps} current={-1} locale="en" primary={{ label: "Start", onClick: nothing }} />);
+    for (const step of changePrice.steps) expect(html).toContain(step.title.en);
+    expect(html).not.toContain('data-state="past"');
+  });
+
+  it.each([["en", "Step 3 of 5", "Close the lesson", "Show all steps"], ["ar", "خطوة 3 من 5", "اقفل الدرس", "كل الخطوات"]] as const)("names the bar's ticks and buttons in %s", (locale, step, close, all) => {
+    const html = renderToStaticMarkup(<Bar topic={changePrice} current={2} short="x" locale={locale} thin={false} onExpand={nothing} onClose={nothing} />);
+    for (const label of [step, close, all]) expect(html).toContain(`aria-label="${label}"`);
+    expect(html.match(/data-state="past"/g)).toHaveLength(2);
+  });
+
+  it("offers Continue or Stop after leaving midway", () => {
+    const html = renderToStaticMarkup(<ContinueCard topic={changePrice} current={2} locale="en" onContinue={nothing} onStop={nothing} />);
+    expect(html).toContain("Continue: Change a price?");
+    expect(html).toContain(">Stop</button>");
+  });
+
+  it("warns about a risky step with what is lost and how to keep it", () => {
+    const html = renderToStaticMarkup(<Bubble locale="en" place={null} onGoTo={nothing} text={{ say: "Delete Tea?", risk: { lose: "You lose its price.", keep: "To keep it, tap the X below." }, note: "Guests see it until you publish" }} />);
+    for (const part of ["Delete Tea?", "You lose its price.", "Guests see it until you publish", "To keep it, tap the X below."]) expect(html).toContain(part);
+  });
+
+  it("shows a typed price as the product list does", () => {
+    expect(shownValue("5")).toBe("5.00");
+    expect(shownValue("5.5")).toBe("5.50");
+    expect(shownValue("abc")).toBe("abc");
+  });
+});

@@ -21,6 +21,7 @@ import { BusinessSwitcher, businessSwitcherTrigger } from "./business-switcher";
 import { isCounterPhone } from "./counter-mode";
 import { useCounterRingWanted } from "./counter-ring/flag";
 import { onOwnerSignedOut } from "./session";
+import { HelpLauncher } from "./help/launcher";
 import { whenIdleAfterLoad } from "@/apps/shared/when-idle";
 // A phone in cashier mode loads only this screen (and never the rest of the owner app).
 // Shown in place of everything when the Worker says this phone is signed out.
@@ -315,6 +316,8 @@ function OwnerWorkspace({
           (error: unknown) => ({ ok: false as const, error: ownerRequestErrorCode(error) }))}
         made={orderCalls} />}
       {activePage && idle && runsPager && (screenKey === "overview" || screenKey === "order-history") && <Suspense fallback={null}><MadeOrders ar={locale === "ar"} pageId={pageId} base={ownerPath(businessId, pageId, "")} calls={orderCalls} /></Suspense>}
+      {/* Lessons and page tours (help/); the host loads only when one is asked for or was left midway. */}
+      <HelpLauncher businessId={businessId} pageId={pageId} screen={screenKey} locale={locale} />
       {showExportReminder && <Suspense fallback={null}><ExportReminder pageId={pageId} locale={locale} /></Suspense>}
       {/* Not on Wi-Fi setup: its pinned Cancel and Done footer (EditorFooter) sits where the floating button would cover it. */}
       {!liveEditorRoute && screenKey !== "wifi" && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} floating />}

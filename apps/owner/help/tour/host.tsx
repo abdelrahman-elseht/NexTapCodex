@@ -1,0 +1,176 @@
+// The on-screen side of lessons and page tours, in its own lazy chunk: runs the engine, draws the dimmed page, the
+// bubble and the bar, moves focus and remembers a lesson left midway. It never presses, types or saves anything.
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import type { Locale } from "../types";
+import { topics } from "../topics";
+import { findAnchor, HELP_ROOT, topDialog } from "./dom";
+import { initialState, reduce, view, type Event as EngineEvent, type State } from "./engine";
+import { useOwnerActions } from "./listen";
+import { blockers, holeFor, place, scrollDelta, type Area } from "./place";
+import { Bar, Bubble, ContinueCard, FullList, Sheet } from "./pieces";
+import { readResume, saveResume } from "./storage";
+import { usePageWatch } from "./watch";
+import { fill, hostWords, shownValue } from "./words";
+import "./tour.css";
+
+export interface HelpRequest { id: string; tour?: boolean }
+export interface HostProps {
+  businessId: string;
+  pageId: string;
+  /** Route segment of the screen on view. */
+  screen: string;
+  locale: Locale;
+  request: HelpRequest | null;
+  onHandled: () => void;
+}
+
+const step = (state: State, event: EngineEvent) => reduce(state, event, topics);
+
+export default function HelpHost({ businessId, pageId, screen, locale, request, onHandled }: HostProps) {
+  const [state, dispatch] = useReducer(step, null, () => {
+    const resume = readResume(businessId, pageId);
+    return resume ? step(initialState, { type: "restore", ...resume }) : initialState;
+  });
+  const words = hostWords[locale];
+  const now = view(state, topics);
+  const topic = now?.topic;
+  const running = state.status === "running";
+  const item = useRef<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [size, setSize] = useState({ bubble: 0, bar: 0, width: 0 });
+  const bubble = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const { measure, element, remeasure } = usePageWatch({
+    active: state.status !== "idle", screen, anchor: running ? now?.anchor ?? null : null, item,
+    onWorld: (world) => dispatch({ type: "world", world }),
+  });
+
+  const stop = () => {
+    const back = element.current;
+    dispatch({ type: "stop" });
+    setExpanded(false);
+    back?.focus({ preventScroll: true });
+  };
+  const finishField = useOwnerActions({
+    active: state.status !== "idle", item, dispatch, remeasure,
+    // Escape belongs to the page's own dialog or menu while one is open.
+    onEscape: () => {
+      if (state.status === "paused" || topDialog(document, window.innerWidth)) return;
+      if (expanded) setExpanded(false);
+      else if (state.status === "done") dispatch({ type: "finish" });
+      else stop();
+    },
+  });
+
+  useEffect(() => {
+    if (!request) return;
+    dispatch({ type: "open", topicId: request.id });
+    if (request.tour) dispatch({ type: "start" });
+    onHandled();
+  }, [request]);
+
+  useEffect(() => {
+    if (state.status === "ready" || topic?.tour) return;
+    saveResume(businessId, pageId, state.status === "idle" || state.status === "done" || !state.topicId
+      ? null : { topicId: state.topicId, step: state.step, checkpoint: state.checkpoint });
+  }, [state.status, state.topicId, state.step, state.checkpoint]);
+
+  // The phone's keyboard can close without leaving the field (Android's back key).
+  const hadKeyboard = useRef(false);
+  useEffect(() => {
+    if (hadKeyboard.current && !measure.keyboard) finishField();
+    hadKeyboard.current = measure.keyboard;
+  }, [measure.keyboard]);
+
+  useLayoutEffect(() => {
+    const next = { bubble: bubble.current?.offsetHeight ?? 0, bar: bar.current?.offsetHeight ?? 0, width: bubble.current?.offsetWidth ?? 0 };
+    if (next.bubble !== size.bubble || next.bar !== size.bar || next.width !== size.width) setSize(next);
+  });
+
+  const target = running && !measure.aside ? measure.target : null;
+  const failed = Boolean(now?.failed);
+  const lift = Math.max(measure.height - measure.viewBottom, 0);
+  const headerHeight = measure.within === "page" ? document.querySelector("header")?.getBoundingClientRect().bottom ?? 0 : 0;
+  const area: Area = { top: measure.viewTop + headerHeight, bottom: measure.viewBottom - size.bar, width: measure.width };
+  const spot = target && size.bubble ? place(target, { width: size.width, height: size.bubble }, area, failed) : null;
+
+  const bringIntoView = () => {
+    const control = element.current;
+    if (!control) return;
+    control.scrollIntoView({ block: "nearest" });
+    const box = control.getBoundingClientRect();
+    const by = scrollDelta(box, size.bubble, area, failed);
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (by) window.scrollBy({ top: by, behavior: still ? "auto" : "smooth" });
+  };
+  // Once for each new control (and after a failure, or when the keyboard opens or closes), so the owner's own scrolling
+  // is left alone.
+  const broughtFor = useRef<{ control: Element | null; keyboard: boolean; failed: boolean }>({ control: null, keyboard: false, failed: false });
+  useEffect(() => {
+    if (!target || !size.bubble || !size.bar || expanded) return;
+    const seen = broughtFor.current;
+    if (seen.control === element.current && seen.keyboard === measure.keyboard && seen.failed === failed) return;
+    broughtFor.current = { control: element.current, keyboard: measure.keyboard, failed };
+    bringIntoView();
+  }, [target, size.bubble, size.bar, measure.keyboard, failed]);
+
+  const itemName = () => findAnchor(document, "catalog.product.open", item.current, window.innerWidth)?.firstElementChild?.textContent ?? "";
+  const value = state.value === null ? "" : shownValue(state.value);
+  const risk = now?.step.risky;
+  const text = now && {
+    say: fill(risk ? risk.title[locale] : now.say[locale], { value, item: risk ? itemName() : "" }),
+    note: now.note ? fill(now.note[locale], { value }) : undefined,
+    fine: now.fine?.[locale],
+    failed,
+    risk: risk ? { lose: risk.lose[locale], keep: risk.keep[locale] } : undefined,
+  };
+
+  // Focus goes to the new instruction, unless the owner is typing; the live region says it. Again once the bubble is
+  // placed (a hidden one cannot take focus) and after the page's menu closed and took focus back.
+  const spoken = running && target && !expanded && text ? [text.say, text.note].filter(Boolean).join(" ") : "";
+  useEffect(() => {
+    if (!spoken || !bubble.current) return;
+    const held = document.activeElement?.tagName;
+    if (held !== "INPUT" && held !== "TEXTAREA") bubble.current.focus({ preventScroll: true });
+  }, [spoken, Boolean(spot), measure.dialog]);
+  useEffect(() => {
+    if (state.status === "ready" || state.status === "done" || state.status === "missing") {
+      document.querySelector<HTMLElement>(`[${HELP_ROOT}] [data-help-primary]`)?.focus({ preventScroll: true });
+    }
+  }, [state.status]);
+
+  if (state.status === "idle" || !topic || !now || !text) return null;
+  const hole = target ? holeFor(target, area) : null;
+  const total = topic.steps.length;
+  const offered = topic.missing && topics[topic.missing.offer];
+  const ending = state.outcome && topic.done?.[state.outcome];
+
+  return createPortal(
+    // aria-live="off": the page's modal sheets hide everything else from screen readers, except live regions.
+    <div className="nx-help" data-help-root aria-live="off" data-aside={measure.aside || undefined}>
+      <p className="nx-help-live" aria-live="polite">{spoken}</p>
+      {target && hole && <>
+        <div className="nx-help-ring" style={hole} data-light={failed || undefined} aria-hidden="true" />
+        {blockers(measure.width, measure.height, topic.tour ? null : hole).map((box, index) => <div key={index} className="nx-help-block" style={box} aria-hidden="true"
+          onPointerDown={(event) => event.preventDefault()} onClick={finishField} />)}
+        {!expanded && <Bubble key={`${state.step}-${now.anchor}`} text={text} place={spot} bubbleRef={bubble} locale={locale}
+          onGoTo={() => { bringIntoView(); element.current?.focus({ preventScroll: true }); }}
+          tour={topic.tour ? { first: state.step === 0, last: state.step === total - 1, onBack: () => dispatch({ type: "back" }), onNext: () => dispatch({ type: "next" }) } : undefined} />}
+      </>}
+      {running && (expanded
+        ? <FullList topic={topic} current={state.step} locale={locale} barRef={bar} onCollapse={() => setExpanded(false)} onClose={stop} />
+        : <Bar topic={topic} current={state.step} short={now.short[locale]} locale={locale} thin={measure.keyboard} lift={lift} barRef={bar} onExpand={() => setExpanded(true)} onClose={stop} />)}
+      {state.status === "ready" && <Sheet title={topic.title[locale]} steps={topic.steps} current={-1} locale={locale}
+        primary={{ label: words.start, onClick: () => dispatch({ type: "start" }) }} secondary={{ label: words.notNow, onClick: stop }} />}
+      {state.status === "done" && <Sheet icon title={ending ? fill((state.value === null ? ending.plain : ending.title)[locale], { value }) : topic.title[locale]}
+        steps={topic.steps} current={total} locale={locale} primary={{ label: words.done, onClick: () => dispatch({ type: "finish" }) }} />}
+      {state.status === "missing" && topic.missing && !measure.aside && <Sheet title={topic.missing.title[locale]} body={topic.missing.body[locale]} locale={locale}
+        primary={offered ? { label: topic.missing.action[locale], onClick: () => dispatch({ type: "accept" }) } : { label: words.done, onClick: stop }}
+        secondary={offered ? { label: words.notNow, onClick: stop } : undefined} />}
+      {state.status === "paused" && !measure.aside && <ContinueCard topic={topic} current={state.step} locale={locale}
+        onContinue={() => dispatch({ type: "continue" })} onStop={stop} />}
+    </div>,
+    document.body,
+  );
+}

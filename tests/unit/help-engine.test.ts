@@ -1,0 +1,149 @@
+// The lesson and tour state machine (apps/owner/help/tour/engine.ts): every step kind, skipping what is already done,
+// going back, pausing, failure, a missing item with its offered lesson, stop and resume. Events in, state out.
+import { describe, expect, it } from "vitest";
+import { changePrice } from "@/apps/owner/help/topics/menu";
+import { initialState, reduce, view, type Event, type State, type Topics, type World } from "@/apps/owner/help/tour/engine";
+import type { Step, Topic } from "@/apps/owner/help/types";
+
+const words = (en: string) => ({ en, ar: en });
+const step = (patch: Partial<Step> & Pick<Step, "kind" | "anchor">): Step => ({ title: words("t"), short: words("s"), say: words("say"), ...patch });
+const addProduct: Topic = { id: "add-product", title: words("Add"), steps: [step({ kind: "tap", anchor: "catalog.list", on: "catalog.product.open" })] };
+const risky: Topic = { id: "delete", title: words("Delete"), steps: [step({ kind: "tap", anchor: "catalog.product.save", risky: { title: words("Delete {item}?"), lose: words("lost"), keep: words("keep") } })] };
+const tour: Topic = { id: "tour-catalog", tour: true, title: words("Tour"), steps: [step({ kind: "read", anchor: "catalog.publish" }), step({ kind: "read", anchor: "catalog.list" })] };
+const topics: Topics = { [changePrice.id]: changePrice, "add-product": addProduct, delete: risky, "tour-catalog": tour };
+
+const run = (state: State, ...events: Event[]) => events.reduce((current, event) => reduce(current, event, topics), state);
+const world = (screen: string, present: string[] = [], states: Record<string, string> = {}, item: string | null = null): Event =>
+  ({ type: "world", world: { screen, present, states, item } satisfies World });
+const home = world("overview", ["nav.menu"]);
+const list = world("catalog", ["catalog.list", "catalog.publish"]);
+const open = (states: Record<string, string> = {}, item = "p1") =>
+  world("catalog", ["catalog.list", "catalog.publish", "catalog.product.price", "catalog.product.save"], states, item);
+const fill: Event = { type: "fill", anchor: "catalog.product.price", value: "5" };
+const started = (first: Event = home) => run(initialState, first, { type: "open", topicId: "change-price" }, { type: "start" });
+const atSave = () => run(started(), list, open(), fill);
+const atPublish = () => run(atSave(), open({ "catalog.product.save": "saving" }), open({ "catalog.product.save": "saved" }));
+
+describe("change a price", () => {
+  it("lights the menu button while the menu is closed, then Products, and moves on when the list appears", () => {
+    let state = started();
+    expect(view(state, topics)).toMatchObject({ anchor: "nav.menu", say: { en: "Tap the menu button." } });
+    state = run(state, world("overview", ["nav.menu", "nav.catalog"]));
+    expect(view(state, topics)).toMatchObject({ anchor: "nav.catalog", say: { en: "Tap Products." } });
+    state = run(state, world("catalog", []));
+    expect(view(state, topics)).toMatchObject({ anchor: null });
+    expect(run(state, list).step).toBe(1);
+  });
+
+  it("skips the menu steps when the owner is already on Products", () => {
+    expect(started(list)).toMatchObject({ status: "running", step: 1 });
+    expect(started(open())).toMatchObject({ status: "running", step: 2 });
+  });
+
+  it("keeps the typed value for the later words, and returns to Open a product when it is closed", () => {
+    const save = atSave();
+    expect(save).toMatchObject({ step: 3, value: "5" });
+    expect(run(save, list).step).toBe(1);
+    // the same product again: the typed price is still in it
+    expect(run(save, list, open()).step).toBe(3);
+    // another product: its price has not been typed
+    expect(run(save, list, open({}, "p2")).step).toBe(2);
+  });
+
+  it("counts a save only when the button changes to saved, and shows the wait meanwhile", () => {
+    const stale = run(started(open({ "catalog.product.save": "saved" })), fill);
+    expect(stale.step).toBe(3);
+    const busy = run(stale, open({ "catalog.product.save": "saving" }));
+    expect(view(busy, topics)).toMatchObject({ busy: true, say: { en: "Wait a moment." } });
+    expect(run(busy, open({ "catalog.product.save": "saved" }))).toMatchObject({ step: 4, checkpoint: 4, outcome: "saved" });
+  });
+
+  it("keeps the step on failure and says it instead of the instruction", () => {
+    const failed = run(atSave(), open({ "catalog.product.save": "saving" }), open({ "catalog.product.save": "failed" }));
+    expect(failed).toMatchObject({ status: "running", step: 3, checkpoint: 0 });
+    expect(view(failed, topics)).toMatchObject({ failed: true, say: { en: "Not saved. Read why, then try again." } });
+  });
+
+  it.each(["published", "sent"] as const)("finishes as %s when publishing answers that", (answer) => {
+    const done = run(atPublish(), open({ "catalog.publish": "publishing" }), open({ "catalog.publish": answer }));
+    expect(done).toMatchObject({ status: "done", outcome: answer });
+    expect(run(done, { type: "finish" }).status).toBe("idle");
+  });
+
+  it("stops at once and forgets", () => {
+    expect(run(atSave(), { type: "stop" })).toMatchObject({ status: "idle", topicId: null, value: null });
+  });
+});
+
+describe("left midway", () => {
+  it("pauses when the owner leaves the screen, and the unsaved price is typed again", () => {
+    const paused = run(atSave(), home);
+    expect(paused).toMatchObject({ status: "paused", step: 3, filled: null });
+    const back = run(paused, { type: "continue" });
+    expect(back).toMatchObject({ status: "running", step: 0 });
+    expect(run(back, list, open()).step).toBe(2);
+  });
+
+  it("returns to publishing after a reload when the price was already saved", () => {
+    const restored = run(initialState, { type: "restore", topicId: "change-price", step: 4, checkpoint: 4 }, home);
+    expect(restored).toMatchObject({ status: "paused", step: 4 });
+    const back = run(restored, { type: "continue" });
+    expect(back.step).toBe(0);
+    expect(run(back, list).step).toBe(4);
+    expect(view(run(back, list), topics)?.note).toEqual(changePrice.steps[4]!.noteNoValue);
+  });
+
+  it("ignores a saved place that no longer exists", () => {
+    expect(run(initialState, { type: "restore", topicId: "gone", step: 1, checkpoint: 0 }).status).toBe("idle");
+    expect(run(initialState, { type: "restore", topicId: "change-price", step: 9, checkpoint: 0 }).status).toBe("idle");
+  });
+});
+
+describe("nothing to work on", () => {
+  const empty = world("catalog", ["catalog.empty"]);
+
+  it("offers the lesson that adds it, then returns", () => {
+    let state = started(empty);
+    expect(state.status).toBe("missing");
+    state = run(state, list, { type: "accept" });
+    expect(state).toMatchObject({ status: "running", topicId: "add-product", stack: ["change-price"] });
+    state = run(state, { type: "tap", anchor: "catalog.product.open" });
+    expect(state.status).toBe("done");
+    expect(run(state, { type: "finish" })).toMatchObject({ status: "running", topicId: "change-price", step: 1, stack: [] });
+  });
+
+  it("offers nothing when that lesson does not exist yet", () => {
+    const only: Topics = { "change-price": changePrice };
+    const state = [empty, { type: "open", topicId: "change-price" } as Event, { type: "start" } as Event, { type: "accept" } as Event]
+      .reduce((current, event) => reduce(current, event, only), initialState);
+    expect(state).toMatchObject({ status: "missing", topicId: "change-price" });
+  });
+});
+
+describe("tap, risky and read steps", () => {
+  const begin = (topicId: string) => run(initialState, list, { type: "open", topicId }, { type: "start" });
+
+  it("advances a tap only for the control that counts", () => {
+    const state = begin("add-product");
+    expect(run(state, { type: "tap", anchor: "catalog.list" }).status).toBe("running");
+    expect(run(state, { type: "tap", anchor: "catalog.product.open" }).status).toBe("done");
+  });
+
+  it("leaves a risky step to the owner: nothing moves until they tap, and stopping keeps the item", () => {
+    const state = run(begin("delete"), open());
+    expect(view(state, topics)?.step.risky).toBeDefined();
+    expect(state.status).toBe("running");
+    expect(run(state, { type: "stop" }).status).toBe("idle");
+  });
+
+  it("walks a page tour with Next and Back and closes after the last part", () => {
+    const first = begin("tour-catalog");
+    expect(run(first, { type: "back" }).step).toBe(0);
+    const second = run(first, { type: "next" });
+    expect(second.step).toBe(1);
+    expect(run(second, { type: "back" }).step).toBe(0);
+    // looking only: a tap or leaving the screen changes nothing
+    expect(run(second, { type: "tap", anchor: "catalog.list" }, home)).toMatchObject({ status: "running", step: 1 });
+    expect(run(second, { type: "next" }).status).toBe("idle");
+  });
+});
