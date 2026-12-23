@@ -7,6 +7,6 @@ This directory contains approved product and architecture designs that are await
 ## Documents
 
 * [Owner-selected analytics and branch catalog publication](OWNER_SELECTED_ANALYTICS_AND_BRANCH_CATALOG_PUBLICATION.md) — selective static catalog publication (current). Its GA4 tracking sections are history: NexTap's own tap counter replaced GA4 on 2026-12-13 (`workers/phase1-foundation/src/domain/taps.ts`).
-* [Onboarding: the first screens](onboarding-first-screens/INDEX.md) — the split of the wizard's page step into name, hours and style (chosen 2026-12-23, not built yet).
+* [Onboarding: the first screens](onboarding-first-screens/INDEX.md) — the split of the wizard's page step into name, hours and style (chosen 2026-12-23, built).
 
 This folder excludes implementation source, dated research evidence, and generated design exports; those remain in their documented sibling folders.

@@ -28,7 +28,9 @@ import { PublishStep, pendingSteps } from "./steps/publish";
 import { QuickStep } from "./steps/quick";
 import { ServicesStep } from "./steps/services";
 import { WelcomeStep, type Uploads } from "./steps/welcome";
-import { styleOrder } from "./template-cards";
+import { SCREEN_FIELDS } from "./page-screens";
+import type { StyleList } from "./steps/style";
+import { forYouStyles } from "./style-colours";
 import { readWifi, writeWifi } from "./wifi";
 import { StylePreview } from "./template-preview";
 import { TopBar } from "./top-bar";
@@ -51,7 +53,7 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
   const t = copyFor(locale);
   const { step } = ob;
   const [sheet, setSheet] = useState<Sheet>(null);
-  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [full, setFull] = useState<(StyleList & { index: number }) | null>(null);
   const [extrasState, setExtras] = useState<QuickExtras | null>(null);
   const [cartState, setCart] = useState<CartForm | null>(null);
   /** Rows the menu step has read and not imported yet. */
@@ -59,7 +61,8 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
   const aiAvailable = ob.progress?.aiAvailable ?? false;
   const language = model.language === "en" ? "en" : "ar";
   const ctx: EditorContext = useMemo(() => ({ businessId, pageId, locale }), [businessId, pageId, locale]);
-  const target = useMemo(() => ({ businessId, pageId }), [businessId, pageId]);
+  // the previews open in the wizard's language (and draw again when it changes, since their address names it)
+  const target = useMemo(() => ({ businessId, pageId, viewer: locale }), [businessId, pageId, locale]);
   const exit = () => navigate(pathFor(businessId, pageId, "overview"));
 
   const intake = usePhotoIntake({
@@ -79,14 +82,16 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
   const browser = useBrowserPreview({ active: step === "page" || step in CHECKPOINTS, model, businessId, pageId });
   const drawRef = useRef(browser.draw);
   drawRef.current = browser.draw;
-  const drawLatest = useCallback((options?: DrawOptions) => drawRef.current(options), []);
+  const viewerRef = useRef(locale);
+  viewerRef.current = locale;
+  const drawLatest = useCallback((options?: DrawOptions) => drawRef.current({ viewer: viewerRef.current, ...options }), []);
   const draw = browser.ready ? drawLatest : null;
   // while the drawing loads the frames wait (no Worker load to be thrown away); after a failure or a slow load they load the Worker's preview
   const waiting = browser.pending;
   const noSave = useCallback(() => Promise.resolve(), []);
   const keys = useMemo(() => previewKeys(model), [model]);
-  const preview = usePreviewNonce(step === "page" || step in CHECKPOINTS, keys.page, browser.ready ? noSave : ob.flush);
-  const cards = usePreviewNonce(step === "page", keys.cards, browser.ready ? noSave : ob.flush);
+  const preview = usePreviewNonce((step === "page" && ob.screen === "name") || step in CHECKPOINTS, keys.page, browser.ready ? noSave : ob.flush);
+  const cards = usePreviewNonce(step === "page" && ob.screen === "style", keys.cards, browser.ready ? noSave : ob.flush);
   const services = useServicesStep({ businessId, pageId, model, suggestion: ob.suggestion, update: ob.update });
   const options = useOptionsStep({ ctx, active: step === "options", language, ahead: step === "media" || step === "catalog_check" });
   const offers = useOffersStep({ ctx, active: step === "offers" });
@@ -99,14 +104,17 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
   const brand = ob.templateChosen && ob.chosenTemplate && step !== "welcome"
     ? { templateId: ob.chosenTemplate, name: displayName, logoUrl: imageUrl(ctx, model.logo.mediaAssetId ? model.logo : null) } : null;
   const busy = ob.busy || options.saving || offers.saving;
+  // The style looked at: the chosen one, else the one picked, else the first suggested. "Use this style" takes the one on screen.
+  const closest = ob.suggestion?.templateChoice?.closest ?? null;
+  const looked = ob.chosenTemplate ?? ob.picked ?? forYouStyles(ob.suggested, closest)[0]!;
+  const screenReds = ob.pageReds.filter((key) => (SCREEN_FIELDS[ob.screen] as readonly TextFieldKey[]).includes(key)).length;
   const footer = footerModel({
-    t, step, steps: ob.steps, name: ob.personName, reading: intake.reading, pageReds: ob.pageReds.length, quickReds: ob.quickReds.length,
-    templateReady: Boolean(ob.templateChosen || ob.picked), templateChosen: ob.templateChosen, cartBad: cartProblem(cart, ob.orderModes) !== null, basicsMet: contactMinimumMet(model), busy, menuPending,
+    t, step, screen: ob.screen, steps: ob.steps, name: ob.personName, reading: intake.reading, pageReds: screenReds, quickReds: ob.quickReds.length,
+    templateReady: Boolean(looked), templateChosen: ob.templateChosen, cartBad: cartProblem(cart, ob.orderModes) !== null, basicsMet: contactMinimumMet(model), busy, menuPending,
   });
   const pageUrl = ob.draft.liveUrl ?? ob.pageUrl;
   const shownUrl = pageUrl ? pageUrl.replace(/^https?:\/\//, "") : "";
   const pending = pendingSteps(ob.skipped, stepper, ob.catalog ? ob.catalog.products.length : null);
-  const styles = styleOrder(ob.suggested);
 
   const uploads: Uploads = {
     ai: aiAvailable, reading: intake.reading, phase: intake.phase, menuPhase: intake.menuPhase, social: intake.social, menu: intake.menu, logo: intake.logo, cover: intake.cover,
@@ -132,9 +140,9 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
     if (step === "publish") { await ob.finish(); exit(); } else ob.skip();
   }
 
-  const templateName = ob.picked ? siteTemplate(ob.picked).nameEn : "";
+  const templateName = siteTemplate(looked).nameEn;
   const templateModel = templateSheet(t, templateName, ob.busy, {
-    confirm: () => void ob.confirmTemplate().then((ok) => { if (ok) { setSheet(null); ob.next(); } }), cancel: () => setSheet(null),
+    confirm: () => void ob.confirmTemplate(looked).then((ok) => { if (ok) { setSheet(null); ob.next(); } }), cancel: () => setSheet(null),
   });
   // What the page would lack without its red values: then "publish without them" is not offered, only Review (on the step that holds the value).
   const blocked = missingWithoutReds(model, ob.fields);
@@ -148,13 +156,14 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
 
   return (
     <div dir={locale === "ar" ? "rtl" : "ltr"} lang={locale} className="mx-auto flex min-h-svh w-full max-w-xl flex-col bg-background" data-page="owner-onboarding" data-step={step}>
-      <TopBar t={t} locale={locale} step={step} stepper={stepper} reachable={ob.steps} showBack={step !== ob.steps[0] && step !== "done"} onBack={ob.back} onStep={ob.go}
+      <TopBar t={t} locale={locale} step={step} screen={ob.screen} stepper={stepper} reachable={ob.steps} showBack={step !== ob.steps[0] && step !== "done"} onBack={ob.back} onStep={ob.go}
         onToggleLocale={() => setLocale(locale === "ar" ? "en" : "ar")} brand={brand} />
       <main className="flex flex-1 flex-col gap-3 overflow-y-auto px-4 pb-3 pt-3.5">
         {step === "welcome" && <WelcomeStep t={t} name={ob.personName} onName={ob.setPersonName} uploads={uploads} />}
-        {step === "page" && <PageStep t={t} locale={locale} model={model} values={values} fields={ob.fields} aiFilled={ob.aiFilled} personName={ob.personName} foundByAi={ob.aiFilled.size > 0} hoursHint={ob.hoursHint}
-          templateId={ob.activeTemplate} target={target} nonce={preview.nonce} ready={preview.ready} cardNonce={cards.nonce} cardsReady={cards.ready} draw={draw} waiting={waiting} suggested={ob.suggested} closest={ob.suggestion?.templateChoice?.closest ?? null} picked={ob.picked} fixed={ob.chosenTemplate}
-          onEdit={ob.editField} onConfirm={ob.confirmField} onHours={ob.editHours} onModel={ob.update} onPick={ob.setPicked} onPreview={setPreviewId} />}
+        {step === "page" && <PageStep screen={ob.screen}
+          name={{ t, model, values, fields: ob.fields, aiFilled: ob.aiFilled, personName: ob.personName, foundByAi: ob.aiFilled.size > 0, templateId: ob.activeTemplate, target, nonce: preview.nonce, ready: preview.ready, draw, waiting, onEdit: ob.editField, onConfirm: ob.confirmField }}
+          hours={{ t, locale, model, values, hoursStatus: statusOf(ob.fields, "hours"), hoursHint: ob.hoursHint, onConfirm: ob.confirmField, onHours: ob.editHours, onModel: ob.update }}
+          style={{ frames: { t, target, nonce: cards.nonce, ready: cards.ready, draw, waiting }, locale, suggested: ob.suggested, closest, current: looked, fixed: ob.chosenTemplate, onPick: ob.setPicked, onFull: (list) => setFull({ ...list, index: Math.max(0, list.ids.indexOf(looked)) }) }} />}
         {step === "quick" && <QuickStep t={t} values={values} fields={ob.fields} aiFilled={ob.aiFilled} extras={extras} wifi={ob.wifiEntitled ? readWifi(model) : null}
           onWifi={(form) => ob.update((current) => writeWifi(current, form))} onEdit={ob.editField} onConfirm={ob.confirmField}
           onExtras={(next) => { setExtras(next); ob.update((current) => writeExtras(current, next)); }} />}
@@ -176,9 +185,11 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
       <WizardFooter model={footer} onPrimary={() => void onPrimary()} onSkip={() => void onSkip()} />
       <ConfirmSheet open={sheet === "template"} onClose={() => setSheet(null)} {...templateModel} error={ob.error} />
       <ConfirmSheet open={sheet === "publish"} onClose={() => setSheet(null)} {...publishModel} error={ob.draft.publishIssue?.message ?? ""} />
-      {previewId && styles.includes(previewId) && (
-        <StylePreview t={t} locale={locale} target={target} nonce={preview.nonce} draw={draw} waiting={waiting} ids={styles} index={styles.indexOf(previewId)} picked={ob.picked}
-          onIndex={(index) => setPreviewId(styles[index] ?? previewId)} onClose={() => setPreviewId(null)} onChoose={(id) => { ob.setPicked(id); setPreviewId(null); }} />
+      {full && step === "page" && (
+        <StylePreview t={t} locale={locale} target={target} nonce={cards.nonce} draw={draw} waiting={waiting} ids={full.ids} index={full.index} listLabel={full.label}
+          demo={browser.context ? { model, context: browser.context, language: locale, name: displayName, area: values.area, fallbackName: t.styles.demoName } : null}
+          onIndex={(index) => setFull({ ...full, index })} onClose={() => setFull(null)}
+          {...(ob.templateChosen ? {} : { onChoose: (id: string) => { ob.setPicked(id); setFull(null); setSheet("template"); } })} />
       )}
     </div>
   );

@@ -30,7 +30,9 @@ export function Checkpoint({ t, kind, target, nonce, ready, hasItems, draw = nul
   const doc = useRef<Document | null>(null);
   const [reload, setReload] = useState(0);
   // the guests' other language, when the drawn page's language switch is tapped (the Worker's preview follows its own link instead)
-  const [lang, setLang] = useState<string | null>(null);
+  // (switching the wizard's language drops that choice: the page opens in the new one)
+  const [chosen, setChosen] = useState<{ viewer: string | undefined; lang: string } | null>(null);
+  const lang = chosen && chosen.viewer === target.viewer ? chosen.lang : null;
   const choose = (id: "home" | "item") => {
     stop.current = false;
     setTab(id);
@@ -56,7 +58,7 @@ export function Checkpoint({ t, kind, target, nonce, ready, hasItems, draw = nul
       )}
       {itemTab && !hasItems && <p className="text-sm text-muted-foreground">{c.noItem}</p>}
       {ready ? (
-        <SiteFrame key={`${nonce}-${reload}-${lang ?? ""}`} src={pageSrc(target, { nonce, lang })} draw={draw ? () => draw({ lang }) : null} waiting={waiting} onLanguage={setLang} title={c.frame} loadingLabel={c.loading} className="h-[66svh] min-h-[420px] rounded-xl border"
+        <SiteFrame key={`${nonce}-${reload}-${lang ?? ""}`} src={pageSrc(target, { nonce, lang })} draw={draw ? () => draw({ lang }) : null} waiting={waiting} onLanguage={(next) => setChosen({ viewer: target.viewer, lang: next })} title={c.frame} loadingLabel={c.loading} className="h-[66svh] min-h-[420px] rounded-xl border"
           onLoaded={(loaded: Document) => { doc.current = loaded; if (itemTab && hasItems) { stop.current = false; openFirstItem(loaded, stop); } }} />
       ) : <p role="status" className="text-sm text-muted-foreground">{c.loading}</p>}
     </div>

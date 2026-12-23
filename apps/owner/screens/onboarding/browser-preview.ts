@@ -20,6 +20,9 @@ export function loadPreviewRenderer(): Promise<Renderer> {
 /** The language switch's link inside a drawn page: a hash the frame catches (site-frame.tsx), never a navigation away from the drawn page. */
 export const LANGUAGE_HASH = "#nextap-lang-";
 
+/** The switch leads to the other language, and back again from it (no language: the one the page opened in). */
+export const languageSwitchHash = (target: "en" | "ar", showingSecond: boolean) => `${LANGUAGE_HASH}${showingSecond ? "" : target}`;
+
 /** Every photo id the draft refers to. */
 function mediaIdsOf(value: unknown, into: Set<string> = new Set()): Set<string> {
   if (Array.isArray(value)) { for (const item of value) mediaIdsOf(item, into); return into; }
@@ -37,7 +40,7 @@ export function needsNewContext(model: ProfileModel, context: PreviewContext, as
   return false;
 }
 
-export type DrawOptions = { template?: string | null; lang?: string | null };
+export type DrawOptions = { template?: string | null; lang?: string | null; /** The wizard's language: the page opens in it. */ viewer?: "en" | "ar" | null };
 export type BrowserPreview = {
   /** True once the context and the drawing code are here: frames may draw from `draw`. False while loading, and for good after a failure (frames use the Worker). */
   ready: boolean;
@@ -45,6 +48,8 @@ export type BrowserPreview = {
   pending: boolean;
   /** For good after a failure, or a first load slower than PREVIEW_WAIT_MS: the frames load the Worker's preview. */
   failed: boolean;
+  /** What the Worker knows beside the draft, once read (the full-page demo draws with it). */
+  context?: PreviewContext | null;
   /** The page's HTML for these options, or null when it cannot be drawn here (the frame then uses the Worker's preview). */
   draw: (options?: DrawOptions) => string | null;
 };
@@ -94,9 +99,9 @@ export function useBrowserPreview({ active, model, businessId, pageId }: { activ
     if (!context || !render) return null;
     try {
       return render.previewPageHtml(model as unknown as Parameters<Renderer["previewPageHtml"]>[0], context, {
-        customer: true, lang: options.lang ?? null, template: options.template ?? null, languageSwitchHref: (target) => `${LANGUAGE_HASH}${target}`,
+        customer: true, lang: options.lang ?? null, template: options.template ?? null, viewer: options.viewer ?? null, languageSwitchHref: languageSwitchHash,
       });
     } catch { return null; }
   }, [context, render, model]);
-  return { ready: drawable && !failed, pending: active && !drawable && !failed, failed, draw };
+  return { ready: drawable && !failed, pending: active && !drawable && !failed, failed, context: failed ? null : context, draw };
 }

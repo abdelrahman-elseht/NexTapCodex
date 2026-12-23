@@ -31,7 +31,7 @@ import { WelcomeStep, type Uploads } from "@/apps/owner/screens/onboarding/steps
 import { TopBar } from "@/apps/owner/screens/onboarding/top-bar";
 import { stepperSteps, visibleSteps } from "@/apps/owner/screens/onboarding/use-onboarding";
 import { settleSocialPhotos, type PhotoItem } from "@/apps/owner/screens/onboarding/use-photo-intake";
-import { emptyStatuses, isCheckpoint, normalizeProgress, STEPS, withoutSkipped, withSkipped, type FieldStatuses, type Locale, type ServiceOption, type Step, type TextFieldKey } from "@/apps/owner/screens/onboarding/types";
+import { emptyStatuses, isCheckpoint, normalizeProgress, STEPS, withoutSkipped, withSkipped, type FieldStatuses, type Locale, type PageScreen, type ServiceOption, type Step, type TextFieldKey } from "@/apps/owner/screens/onboarding/types";
 import { normalizeProfileModel } from "@/apps/owner/screens/live-editor/profile-normalize";
 
 const noop = () => undefined;
@@ -49,10 +49,18 @@ const uploads = (change: Partial<Uploads> = {}): Uploads => ({
   ai: true, reading: false, phase: "idle", menuPhase: "idle", social: [], menu: [], logo: null, cover: null,
   onSocial: noop, onMenu: noop, onRemoveSocial: noop, onRemoveMenu: noop, onLogo: noop, onCover: noop, onClear: noop, onRetry: noop, ...change,
 });
-const pageProps = (locale: Locale): React.ComponentProps<typeof PageStep> => ({
-  t: copyFor(locale), locale, model: model(), values, fields: fields(), aiFilled: new Set<TextFieldKey>(), personName: "Mona", foundByAi: false, hoursHint: "", templateId: "olive", target, nonce: 1, ready: true, cardNonce: 1, cardsReady: true,
-  suggested: [], closest: null, picked: null, fixed: null, onEdit: noop, onConfirm: noop, onHours: noop, onModel: noop, onPick: noop, onPreview: noop,
-});
+type PageChange = Partial<{ screen: PageScreen; model: ReturnType<typeof model>; fields: FieldStatuses; aiFilled: ReadonlySet<TextFieldKey>; foundByAi: boolean; suggested: string[]; closest: string | null; current: string; fixed: string | null }>;
+/** The page step on one of its three screens. */
+const pageProps = (locale: Locale, change: PageChange = {}): React.ComponentProps<typeof PageStep> => {
+  const t = copyFor(locale);
+  const shown = { screen: "name" as PageScreen, model: model(), fields: fields(), aiFilled: new Set<TextFieldKey>(), foundByAi: false, suggested: [], closest: null, current: "classic", fixed: null, ...change };
+  return {
+    screen: shown.screen,
+    name: { t, model: shown.model, values, fields: shown.fields, aiFilled: shown.aiFilled, personName: "Mona", foundByAi: shown.foundByAi, templateId: "olive", target, nonce: 1, ready: true, onEdit: noop, onConfirm: noop },
+    hours: { t, locale, model: shown.model, values, hoursStatus: shown.fields.hours, hoursHint: "", onConfirm: noop, onHours: noop, onModel: noop },
+    style: { frames: { t, target, nonce: 1, ready: true, draw: null, waiting: false }, locale, suggested: shown.suggested, closest: shown.closest, current: shown.current, fixed: shown.fixed, onPick: noop, onFull: noop },
+  };
+};
 const FORBIDDEN = [/set by the NexTap team/i, /written by the team/i, /locked/i, /الفريق/, /مقفول/, /team when your account/i];
 
 describe("wizard steps render in Arabic and English", () => {
@@ -64,8 +72,7 @@ describe("wizard steps render in Arabic and English", () => {
     const withService = normalizeProfileModel({ businessName: "Cafe", language: "ar", services: [cardFor(serviceOptions[0]!, "ar")] }, "rtl");
     const html = [
       render(<WelcomeStep t={t} name="Mona" onName={noop} uploads={uploads()} />),
-      render(<PageStep t={t} locale={locale} model={model()} values={values} fields={fields()} aiFilled={new Set<TextFieldKey>(["nameAr"])} personName="Mona" foundByAi hoursHint="" templateId="olive"
-        target={target} nonce={1} ready cardNonce={1} cardsReady suggested={["olive", "ember", "freshprep"]} closest="olive" picked={null} fixed={null} onEdit={noop} onConfirm={noop} onHours={noop} onModel={noop} onPick={noop} onPreview={noop} />),
+      render(<PageStep {...pageProps(locale, { aiFilled: new Set<TextFieldKey>(["nameAr"]), foundByAi: true })} />),
       render(<QuickStep t={t} values={values} fields={fields()} aiFilled={new Set()} extras={{ instapay: [], vodafone: "", links: [] }} wifi={{ ssid: "", password: "" }} onWifi={noop} onExtras={noop} onEdit={noop} onConfirm={noop} />),
       render(<ServicesStep t={t} locale={locale} model={withService} options={serviceOptions} writing={new Set()} failed={new Set()} onTick={noop} onAdd={noop} onChange={noop} onRemove={noop} />),
       render(<Checkpoint t={t} kind="home" target={target} nonce={1} ready hasItems />),
@@ -79,14 +86,17 @@ describe("wizard steps render in Arabic and English", () => {
       render(<Checkpoint t={t} kind="final" target={target} nonce={1} ready hasItems />),
       render(<PublishStep t={t} skipped={["menu", "media"]} basicsMissing={false} issue="" onGo={noop} />),
       render(<DoneStep t={t} businessId="b1" pageId="p1" url="https://nextap.me/b/griffin" personName="Mona" title="Griffin" />),
+      render(<PageStep {...pageProps(locale, { screen: "hours" })} />),
+      render(<PageStep {...pageProps(locale, { screen: "style", suggested: ["olive", "ember", "freshprep"], closest: "olive", current: "olive" })} />),
     ];
     expect(html[0]).toContain(t.welcome.title);
     expect(html[0]).toContain(t.uploads.tiles.logo);
     expect(html[0]).toContain(t.uploads.tiles.cover);
     expect(html[0]).toContain(t.uploads.tiles.social);
     expect(html[0]).toContain(t.uploads.tiles.menu);
-    expect(html[1]).toContain(t.page.found("Mona"));
-    expect(html[1]).toContain(t.page.chooseStyle);
+    expect(html[1]).toContain(t.page.found);
+    expect(html[14]).toContain(t.page.hours.title);
+    expect(html[15]).toContain(t.page.chooseStyle);
     expect(html[2]).toContain(t.quick.fields.whatsapp);
     expect(html[2]).toContain(t.quick.fields.address);
     expect(html[3]).toContain(t.services.pick);
@@ -258,50 +268,67 @@ describe("field statuses", () => {
     expect(html).toContain("املاها انت");
     expect(html).not.toContain(">تمام<");
   });
-  it("the page step shows each field by its status", () => {
-    const html = render(<PageStep {...pageProps("ar")} fields={fields({ area: "unsure" })} />);
-    // name in Arabic and English are ok, the area is red, the opening hours are empty
-    expect(html.match(/data-field-status="unsure"/g)).toHaveLength(1);
-    expect(html.match(/data-field-status="empty"/g)).toHaveLength(1);
-    expect(html.match(/data-field-status="ok"/g)).toHaveLength(2);
+  it("the page step shows each row by its status, and a red field is flagged while its row is closed", () => {
+    const t = copyFor("ar");
+    const html = render(<PageStep {...pageProps("ar", { fields: fields({ area: "unsure" }) })} />);
+    // the name in both languages is ok, the area is red and closed
+    expect(html).toContain('data-row="area" data-field-status="unsure"');
+    expect(html).toContain('data-row="name" data-field-status="ok"');
+    expect(html).toContain(t.page.tags.unsure);
+    expect(html).not.toContain('id="ob-area"');
+    expect(html).toMatch(/aria-expanded="false"/);
+    // the empty hours are on the next screen
+    expect(render(<PageStep {...pageProps("ar", { screen: "hours" })} />)).toContain('data-field-status="empty"');
+  });
+  it("says where a name came from, and starts the name row open when there is no name yet", () => {
+    const t = copyFor("en");
+    expect(render(<PageStep {...pageProps("en", { aiFilled: new Set<TextFieldKey>(["nameAr"]) })} />)).toContain(t.page.tags.ok);
+    const unnamed = render(<PageStep {...pageProps("en", { model: normalizeProfileModel({ businessName: "", language: "ar" }, "rtl"), fields: fields({ nameAr: "empty", nameEn: "empty" }) })} />);
+    expect(unnamed).toContain('id="ob-nameAr"');
+    expect(unnamed).toContain('id="ob-nameEn"');
+    expect(unnamed).not.toContain('id="ob-area"');
   });
   it("the page step has no tagline, shows the top of the real page, the hours editor and the About section", () => {
     for (const locale of locales) {
       const t = copyFor(locale);
-      const html = render(<PageStep {...pageProps(locale)} />);
       expect(JSON.stringify(t.page.fields)).not.toMatch(/tagline|جملة تعريفية/i);
-      expect(html).toContain('data-testid="hero-preview"');
+      const first = render(<PageStep {...pageProps(locale)} />);
+      expect(first).toContain('data-testid="hero-preview"');
       // the hero's box shows the loading label until its page has loaded
-      expect(html).toContain(t.styles.loading);
+      expect(first).toContain(t.styles.loading);
+      expect(first).not.toContain('data-field="hours"');
+      const html = render(<PageStep {...pageProps(locale, { screen: "hours" })} />);
       expect(html).toContain('data-field="hours"');
       expect(html.match(/data-day=/g)).toHaveLength(7);
-      expect(html).toContain(t.page.hours.sameEveryDay);
+      expect(html).toContain(t.page.hours.everyDay);
       expect(html).toContain('data-field="about"');
-      expect(html).toContain(t.page.about.heading);
+      expect(html).toContain(t.page.about.title);
+      expect(html).toContain(t.page.about.optional);
+      expect(html).not.toContain('id="ob-nameAr"');
       expect(html).not.toContain("header-preview");
     }
   });
-  it("an empty About reads as empty and the owner's text shows as written", () => {
+  it("an empty About is closed with its invitation, and the owner's text shows in the closed line", () => {
     const t = copyFor("ar");
-    expect(render(<PageStep {...pageProps("ar")} />)).toContain(t.page.tags.empty);
+    expect(render(<PageStep {...pageProps("ar", { screen: "hours" })} />)).toContain(t.page.about.summary);
     const written = normalizeProfileModel({ businessName: "Cafe", language: "ar", about: { heading: "قصتنا", body: "بدأنا سنة ٢٠٢٠." } }, "rtl");
-    const html = render(<PageStep {...pageProps("ar")} model={written} fields={fields({ area: "ok" })} />);
-    expect(html).toContain("قصتنا");
+    const html = render(<PageStep {...pageProps("ar", { screen: "hours", model: written })} />);
     expect(html).toContain("بدأنا سنة ٢٠٢٠.");
-    expect(html).not.toContain("border-2 border-dashed border-yellow-600 bg-yellow-50\" id=\"ob-about-body");
+    expect(html).not.toContain(t.page.about.summary);
   });
   it("shows the hours by their status, the AI's read text as a red hint, and a confirm button for a week read from photos", () => {
     const t = copyFor("en");
     const week = withWeek(model(), everyDay({ start: "10:00", end: "00:00" }));
     const hours = (props: Partial<React.ComponentProps<typeof HoursField>>) => render(<HoursField t={t} locale="en" model={model()} status="empty" hint="" onEdit={noop} onConfirm={noop} {...props} />);
-    expect(hours({})).toContain("border-2 border-dashed border-yellow-600 bg-yellow-50");
     expect(hours({})).toContain(t.page.hours.pickDays);
+    expect(hours({})).not.toContain('aria-pressed="true"');
     expect(hours({ hint: "open late on match days" })).toContain("open late on match days");
     const red = hours({ model: week, status: "unsure", hint: "ignored once there is a week" });
     expect(red).toContain("border-2 border-red-600 bg-red-50");
     expect(red).toContain(">Confirm<".replace("Confirm", t.confirmField));
     expect(red).not.toContain("ignored once there is a week");
-    expect(red.match(/aria-pressed="true"/g)).toHaveLength(7);
+    // the seven days and "Every day"
+    expect(red.match(/aria-pressed="true"/g)).toHaveLength(8);
     expect(red).toContain('value="10:00"');
     expect(red).toContain("Closes after midnight");
     const ok = hours({ model: week, status: "ok" });
@@ -324,22 +351,29 @@ describe("field statuses", () => {
       expect(render(<QuickStep {...props} wifi={null} />)).not.toContain("ob-wifi-name");
     }
   });
-  it("shows the chosen style fixed, every style when there are no suggestions, and the suggestions first otherwise", () => {
+  it("shows the chosen style locked, and otherwise the suggestions first without ever mounting every style", () => {
     const t = copyFor("en");
-    const common = { ...pageProps("en"), personName: "", foundByAi: false, templateId: "olive", nonce: 0, picked: null };
-    const fixed = render(<PageStep {...common} suggested={[]} closest={null} fixed="olive" />);
+    const fixed = render(<PageStep {...pageProps("en", { screen: "style", fixed: "olive", current: "olive" })} />);
     expect(fixed).toContain(t.page.fixedStyle);
     expect(fixed.match(/data-template=/g)).toHaveLength(1);
-    expect(fixed).not.toContain(t.styles.preview);
-    const all = render(<PageStep {...common} suggested={[]} closest={null} fixed={null} />);
-    expect(all.match(/data-template=/g)).toHaveLength(siteTemplates.length);
-    expect(all.match(/data-group=/g)).toHaveLength(4);
-    const three = render(<PageStep {...common} suggested={["olive", "ember", "freshprep"]} closest="olive" fixed={null} />);
-    expect(three).toContain(t.styles.suggested);
-    expect(three).toContain(t.styles.seeAll);
-    expect(three.match(/data-template=/g)).toHaveLength(3);
+    expect(fixed).toContain(t.styles.full);
+    expect(fixed).not.toContain(t.styles.search);
+    expect(fixed).not.toContain("data-colour=");
+    const none = render(<PageStep {...pageProps("en", { screen: "style" })} />);
+    expect(none.match(/data-colour=/g)).toHaveLength(6);
+    expect(none.match(/data-style=/g)).toHaveLength(5);
+    // the carousel's previous, current and next, and the strip's: never one frame per style
+    expect(none.match(/site-thumb/g)!.length).toBeLessThan(10);
+    expect(siteTemplates.length).toBeGreaterThan(30);
+    const three = render(<PageStep {...pageProps("en", { screen: "style", suggested: ["olive", "ember", "freshprep"], closest: "olive", current: "olive" })} />);
+    expect([...three.matchAll(/data-style="([a-z]+)"/g)].slice(0, 3).map((match) => match[1])).toEqual(["olive", "ember", "freshprep"]);
     expect(three).toContain(t.styles.closest);
-    expect(three).not.toContain('data-group=');
+    expect(three).toContain(t.styles.forYou);
+    expect(three).not.toContain("data-mood=");
+    // a style picked outside the suggestions opens its own colour, with that colour's moods
+    const picked = render(<PageStep {...pageProps("en", { screen: "style", suggested: ["olive"], closest: "olive", current: "espresso" })} />);
+    expect(picked).toContain('data-mood="all"');
+    expect(picked).not.toContain(t.styles.closest);
   });
 });
 
@@ -347,22 +381,25 @@ describe("footer, skipping and publish", () => {
   const model = (step: Step, extra: Partial<FooterInput> = {}) => footerModel({ ...base, t: copyFor("ar"), step, ...extra });
   const footer = (step: Step, extra: Partial<FooterInput> = {}) => renderToStaticMarkup(<WizardFooter model={model(step, extra)} onPrimary={noop} onSkip={noop} />);
 
-  it("disables Continue on the page step while a field is red, with the red hint, and until a style is picked", () => {
+  it("disables Continue on a page screen while its field is red, with the red hint, and asks for a style on the last", () => {
     const t = copyFor("ar");
-    const red = model("page", { pageReds: 1 });
+    const red = model("page", { screen: "name", pageReds: 1 });
     expect(red.disabled).toBe(true);
     expect(red.hint).toBe(t.page.reviewRed);
-    expect(footer("page", { pageReds: 1 })).toMatch(/text-red-800[^>]*>راجع اللي متعلّم بالأحمر الأول/);
-    expect(model("page", { templateReady: false })).toMatchObject({ disabled: true, hint: t.page.needStyle });
-    expect(model("page")).toMatchObject({ disabled: false, hint: "", kind: "template" });
-    expect(model("page", { templateChosen: true }).kind).toBe("next");
+    expect(footer("page", { screen: "hours", pageReds: 1 })).toMatch(/text-red-800[^>]*>راجع اللي متعلّم بالأحمر الأول/);
+    expect(model("page", { screen: "name" })).toMatchObject({ kind: "next", label: "كمّل: المواعيد", disabled: false });
+    expect(model("page", { screen: "hours" })).toMatchObject({ kind: "next", label: "كمّل: الشكل", disabled: false });
+    expect(model("page", { screen: "style", templateReady: false })).toMatchObject({ disabled: true, hint: t.page.needStyle });
+    expect(model("page", { screen: "style" })).toMatchObject({ disabled: false, hint: "", kind: "template", label: t.styles.use, note: t.styles.once });
+    expect(footer("page", { screen: "style" })).toContain(t.styles.once);
+    expect(model("page", { screen: "style", templateChosen: true })).toMatchObject({ kind: "next", label: "كمّل: التواصل السريع" });
     expect(model("quick", { quickReds: 2 })).toMatchObject({ disabled: true, hint: t.quick.reviewRed });
     expect(model("cart", { cartBad: true })).toMatchObject({ disabled: true, hint: t.cart.bad });
   });
 
   it("waits for the photos on the welcome step, and needs the owner's name", () => {
     const t = copyFor("ar");
-    expect(model("welcome")).toMatchObject({ kind: "welcome", disabled: false, label: t.welcome.start });
+    expect(model("welcome")).toMatchObject({ kind: "welcome", disabled: false, label: "كمّل: صفحتك" });
     expect(model("welcome", { name: " " }).disabled).toBe(true);
     expect(model("welcome", { reading: true })).toMatchObject({ disabled: true, hint: t.welcome.reading });
   });
@@ -410,7 +447,8 @@ describe("confirm sheets", () => {
   it("template sheet asks to lock in the chosen style with Confirm and Cancel", () => {
     const html = body(templateSheet(copyFor("ar"), "Olive", false, on));
     expect(html).toContain("تثبّت شكل Olive؟");
-    expect(html).toContain("هتكمّل بالشكل ده. لو حبيت تغيّره بعدين، ارجع للخطوة دي.");
+    // the choice is one-time for the owner; NexTap can change it
+    expect(html).toContain("هتكمّل بالشكل ده. بتختاره مرة واحدة، وبعد كده NexTap بس يقدر يغيّره.");
     expect(html).toContain(">تأكيد<");
     expect(html).toContain(">إلغاء<");
   });
@@ -466,8 +504,9 @@ describe("steps, tiers and top bar", () => {
     const page = bar("quick");
     expect(page).toContain('aria-current="step"');
     for (const label of Object.values(t.groups)) expect(page).toContain(label);
-    expect(page.match(/data-step-bar=/g)).toHaveLength(10);
-    expect(page).toContain(`${t.steps.quick} · ${t.stepCount(2, 10)}`);
+    // the page step counts as its three screens
+    expect(page.match(/data-step-bar=/g)).toHaveLength(12);
+    expect(page).toContain(`${t.steps.quick} · ${t.stepCount(4, 12)}`);
     expect(page).toContain(t.saved);
     expect(page).toContain(`aria-label="${t.back}"`);
     for (const step of ["welcome", "final_check", "publish", "done"] as const) expect(bar(step)).not.toContain("<nav");
@@ -537,7 +576,9 @@ describe("progress and Home", () => {
 
 describe("copy", () => {
   it.each(locales)("has no filler lines in %s", (locale) => {
-    const text = JSON.stringify(copyFor(locale), (_key, value) => (typeof value === "function" ? value("x", 2) : value));
+    const t = copyFor(locale);
+    // "مقفول" is the plain word for a closed day on the hours screen (design: onboarding-first-screens), not a locked-feature line
+    const text = JSON.stringify({ ...t, page: { ...t.page, hours: { ...t.page.hours, closed: "" } } }, (_key, value) => (typeof value === "function" ? value("x", 2) : value));
     for (const pattern of FORBIDDEN) expect(text).not.toMatch(pattern);
   });
 });

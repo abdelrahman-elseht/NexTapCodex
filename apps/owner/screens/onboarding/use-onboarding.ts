@@ -1,7 +1,7 @@
 // Owns the wizard's state: progress (step, field statuses, skipped steps) and the profile-view draft (through the live editor's useProfileDraft) saved as the owner goes, the page's template,
 // the AI's suggestions, the catalog, whether the plan has a cart and the page address. Saving is low-cost: only what changed, on a step change, a hidden tab or a closing page (never on a timer;
 // the browser keeps a local copy in between, local-copy.ts), and the saves and the opening reads that leave together share one Worker request (apps/owner/api-batch.ts).
-// What a reload must bring back is saved with the progress (`resume.ts`: the style being looked at, the fields found in photos, the hours hint, the photos' names and statuses) and the owner's typed name with its own save.
+// What a reload must bring back is saved with the progress (`resume.ts`: the style being looked at, the page step's open and skipped screens, the fields found in photos, the hours hint, the photos' names and statuses) and the owner's typed name with its own save.
 // Excludes the screens (steps/*.tsx), the AI reading of photos (use-photo-intake.ts) and publishing rules (live-editor/publish.ts).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { chooseOwnerTemplate, ownerBusinessRequest, ownerGet, type OwnerBusinessBrand, type OwnerProfilePalettes } from "@/apps/owner/api";
@@ -12,6 +12,7 @@ import { asError } from "@/apps/owner/ui";
 import { getProgress, loadCartAccess, loadOrderModes, loadPersonName, loadWifiEntitled, savePersonName, type MenuReading, type OrderMode } from "./api";
 import { pickAboutOption, withAboutOption } from "./about";
 import { hasHours } from "./hours-week";
+import { completeScreen, nextScreen, previousScreen, screenToOpen, skipScreen } from "./page-screens";
 import { createProgressSaver, snapshotOf } from "./progress-save";
 import { createLocalCopyWriter, readLocalCopy, usableLocalCopy } from "./local-copy";
 import { buildResume } from "./resume";
@@ -20,7 +21,7 @@ import {
   applyReading,
 } from "./fields";
 import type { IntakeResult } from "./use-photo-intake";
-import { emptyStatuses, GROUPS, openingStep, STEPS, withoutSkipped, withSkipped, type BrandSuggestion, type FieldStatuses, type GroupId, type Locale, type Progress, type ResumePhotos, type Step, type StepperStep, type TextFieldKey } from "./types";
+import { emptyStatuses, GROUPS, openingStep, STEPS, withoutSkipped, withSkipped, type BrandSuggestion, type FieldStatuses, type GroupId, type Locale, type PageScreen, type Progress, type ResumePhotos, type Step, type StepperStep, type TextFieldKey } from "./types";
 
 /** What the wizard needs of the saved catalog: its sections and each item's name, section and photo. */
 export type CatalogLite = {
@@ -47,6 +48,9 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
   const [rawStep, setStepState] = useState<Step>("welcome");
   const [fields, setFields] = useState<FieldStatuses>(emptyStatuses);
   const [skipped, setSkipped] = useState<string[]>([]);
+  // The open screen of the `page` step and the ones skipped on it (page-screens.ts).
+  const [screen, setScreen] = useState<PageScreen>("name");
+  const [unfinished, setUnfinished] = useState<PageScreen[]>([]);
   const [aiFilled, setAiFilled] = useState<ReadonlySet<TextFieldKey>>(new Set());
   const [personName, setPersonNameState] = useState("");
   const [photos, setPhotos] = useState<ResumePhotos>({});
@@ -111,6 +115,7 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
       setProgress(saved); setStepState(openingStep(saved)); setFields(saved.fields); setSkipped(saved.skipped);
       // the view the owner left: the style they were looking at, the fields found in photos, the hours hint and the photos' statuses
       setPicked(saved.resume.template ?? null); setAiFilled(new Set(saved.resume.found ?? [])); setHoursHint(saved.resume.hoursHint ?? ""); setPhotos(saved.resume.photos ?? {});
+      setScreen(saved.resume.screen ?? "name"); setUnfinished(saved.resume.unfinished ?? []);
       setPersonNameState(name); setBrand(palette); setCatalog(products); setCatalogChecked(true); setPageUrl(url); setCartAccess(cart); setOrderModes(modes); setWifiEntitled(wifi);
     }).catch((failure) => { if (current) setLoadError(asError(failure)); });
     return () => { current = false; };
@@ -130,6 +135,7 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
     void commit(copy.model);
     setStepState(copy.progress.step); setFields(copy.progress.fields); setSkipped(copy.progress.skipped);
     setPicked(copy.progress.resume.template ?? null); setAiFilled(new Set(copy.progress.resume.found ?? [])); setHoursHint(copy.progress.resume.hoursHint ?? ""); setPhotos(copy.progress.resume.photos ?? {});
+    setScreen(copy.progress.resume.screen ?? "name"); setUnfinished(copy.progress.resume.unfinished ?? []);
     if (copy.name) { setPersonNameState(copy.name); nameSaver.change(copy.name); }
   }, [draft, progress, personName, store, businessId, pageId, commit, nameSaver]);
 
@@ -150,8 +156,9 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
   applyProgressRef.current = (latest) => {
     progressSaver.reset(snapshotOf(latest));
     setProgress(latest); setStepState(openingStep(latest)); setFields(latest.fields); setSkipped(latest.skipped);
+    setScreen(latest.resume.screen ?? "name"); setUnfinished(latest.resume.unfinished ?? []);
   };
-  const resume = useMemo(() => buildResume({ picked, found: aiFilled, hoursHint, photos }), [picked, aiFilled, hoursHint, photos]);
+  const resume = useMemo(() => buildResume({ picked, found: aiFilled, hoursHint, photos, screen: step === "page" ? screen : "name", unfinished }), [picked, aiFilled, hoursHint, photos, step, screen, unfinished]);
   useEffect(() => { progressSaver.change({ step, fields, skipped, resume }); }, [progressSaver, step, fields, skipped, resume]);
   // The local copy follows every change (written once the owner pauses), from the revision and progress the server holds now.
   const draftModel = draft.model;
@@ -182,16 +189,43 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
   const chosenTemplate = templateChosen ? brand?.siteTemplateId ?? null : null;
   const activeTemplate = chosenTemplate ?? picked ?? suggested[0] ?? null;
 
-  const go = useCallback((target: Step) => { setError(""); setStepState(target); }, []);
+  /** A jump to a step. A jump to the page step from elsewhere opens the screen that needs work. */
+  const go = useCallback((target: Step) => {
+    setError("");
+    if (target === "page" && step !== "page" && draft.model) setScreen(screenToOpen({ model: draft.model, fields, unfinished, templateChosen }));
+    setStepState(target);
+  }, [step, draft.model, fields, unfinished, templateChosen]);
+  /** One screen forward, from Continue or Skip: inside the page step its next screen, else the next step. */
+  const forward = useCallback(() => {
+    const following = step === "page" ? nextScreen(screen) : null;
+    setError("");
+    if (following) { setScreen(following); return; }
+    const target = steps[Math.min(steps.indexOf(step) + 1, steps.length - 1)] ?? "done";
+    if (target === "page") setScreen("name");
+    setStepState(target);
+  }, [step, screen, steps]);
   const next = useCallback(() => {
-    setSkipped((current) => withoutSkipped(current, step));
-    go(steps[Math.min(steps.indexOf(step) + 1, steps.length - 1)] ?? "done");
-  }, [step, steps, go]);
+    if (step === "page") {
+      const done = completeScreen(unfinished, screen);
+      setUnfinished(done.unfinished);
+      if (done.pageDone) setSkipped((current) => withoutSkipped(current, step));
+    } else setSkipped((current) => withoutSkipped(current, step));
+    forward();
+  }, [step, screen, unfinished, forward]);
   const skip = useCallback(() => {
+    if (step === "page") setUnfinished((current) => skipScreen(current, screen));
     setSkipped((current) => withSkipped(current, step));
-    go(steps[Math.min(steps.indexOf(step) + 1, steps.length - 1)] ?? "done");
-  }, [step, steps, go]);
-  const back = useCallback(() => { const index = steps.indexOf(step); if (index > 0) go(steps[index - 1]!); }, [step, steps, go]);
+    forward();
+  }, [step, screen, forward]);
+  const back = useCallback(() => {
+    setError("");
+    const earlier = step === "page" ? previousScreen(screen) : null;
+    if (earlier) { setScreen(earlier); return; }
+    const index = steps.indexOf(step);
+    if (index <= 0) return;
+    if (steps[index - 1] === "page") setScreen("style");
+    setStepState(steps[index - 1]!);
+  }, [step, screen, steps]);
 
   const editField = useCallback((key: TextFieldKey, value: string) => {
     update((model) => writeField(model, key, value));
@@ -237,19 +271,20 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
   }, [update]);
 
   /** The one-time template choice; resolves to true when the server took it. */
-  const confirmTemplate = useCallback(async (): Promise<boolean> => {
-    if (!picked || !brand) return false;
+  const confirmTemplate = useCallback(async (id: string): Promise<boolean> => {
+    if (!brand) return false;
+    setPicked(id);
     setBusy(true); setError("");
     try {
-      const saved = await chooseOwnerTemplate(businessId, picked, brand.revision);
-      setBrand({ ...brand, ...saved, siteTemplateId: saved.siteTemplateId ?? picked, ownerTemplateChosenAt: saved.ownerTemplateChosenAt ?? new Date().toISOString() });
+      const saved = await chooseOwnerTemplate(businessId, id, brand.revision);
+      setBrand({ ...brand, ...saved, siteTemplateId: saved.siteTemplateId ?? id, ownerTemplateChosenAt: saved.ownerTemplateChosenAt ?? new Date().toISOString() });
       setProgress((current) => (current ? { ...current, templateChosen: true } : current));
       return true;
     } catch (failure) {
       setError(asError(failure).message);
       return false;
     } finally { setBusy(false); }
-  }, [picked, brand, businessId]);
+  }, [brand, businessId]);
 
   /** Publishes from the last step. `withoutRed` first empties every field still marked unsure. */
   const publish = useCallback(async (withoutRed: boolean): Promise<boolean> => {
@@ -277,7 +312,7 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
   const model = draft.model;
   return {
     loading: (!progress && !loadError) || draft.loading, loadError: loadError ?? draft.loadError, retry: () => { setAttempt((value) => value + 1); void draft.reload(); },
-    progress, step, steps, fields, skipped, aiFilled, personName, setPersonName, model, draft, brand, suggestion, suggested, picked, setPicked, templateChosen, chosenTemplate, activeTemplate,
+    progress, step, screen, steps, fields, skipped, aiFilled, personName, setPersonName, model, draft, brand, suggestion, suggested, picked, setPicked, templateChosen, chosenTemplate, activeTemplate,
     catalog, refreshCatalog, cartAccess, orderModes, menuReading, setMenuReading, pageUrl, readingFailed, busy, error, reds: allRedKeys(fields), pageReds: redKeys(fields, PAGE_FIELDS), quickReds: redKeys(fields, QUICK_FIELDS),
     wifiEntitled, hoursHint, setPhotos, photos, flush: draft.flush, go, next, skip, back, update, editField, editHours, confirmField, saveName, applyIntake, confirmTemplate, publish, finish,
   };

@@ -23,6 +23,8 @@ const PHOTO_STATES = ["used", "unusable", "ready", "failed"] as const;
 const PHOTO_REASONS = ["unreadable", "unrelated", "nothing", "logoPicked", "coverPicked"] as const;
 const FOUND_FIELDS = ["nameAr", "nameEn", "area", "hours", "phone", "whatsapp", "address"] as const;
 const plainText = (value: string) => ![...value].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127);
+/** The screens inside the wizard's `page` step, which the step list cannot name (its CHECK list is fixed, migration 0053). */
+const PAGE_SCREENS = ["name", "hours", "style"] as const;
 const resumePhoto = z.object({
   name: z.string().max(60).refine(plainText, "control_characters"),
   state: z.enum(PHOTO_STATES), reason: z.enum(PHOTO_REASONS).optional(), rows: z.number().int().min(0).max(1000).optional(),
@@ -31,6 +33,9 @@ const RESUME_MAX_BYTES = 8000;
 export const resumeSchema = z.object({
   /** The style (template id) the owner is looking at, before the one-time choice. */
   template: z.string().max(40).refine((id) => siteTemplates.some((template) => template.id === id), "unknown_template").optional(),
+  /** The open screen of the `page` step, and the screens of it the owner skipped. */
+  screen: z.enum(PAGE_SCREENS).optional(),
+  unfinished: z.array(z.enum(PAGE_SCREENS)).max(PAGE_SCREENS.length).optional(),
   /** The fields the AI found in photos (the "from photos" marks). */
   found: z.array(z.enum(FOUND_FIELDS)).max(FOUND_FIELDS.length).optional(),
   /** The opening-hours text the AI read that is not a week the app can build. */

@@ -2,7 +2,7 @@
 
 Parent: [design documents](../INDEX.md).
 
-Status: **design chosen by the owner on 2026-12-23, not built yet.** The code is still the source of truth for current behaviour.
+Status: **design chosen by the owner on 2026-12-23, built.** The code (`apps/owner/screens/onboarding/`, its INDEX.md) is the source of truth for current behaviour.
 
 Scope: the welcome step's look and the split of the `page` step (`apps/owner/screens/onboarding/`). The steps after it (quick actions onward) are unchanged here.
 
@@ -45,6 +45,9 @@ On a phone the `page` step was about 10,600 px tall (about 12 screens). With no 
 - "For you" shows the suggested styles, closest to the logo first. The brand assistant suggests up to three; the row is filled to five with the nearest colours.
 - Search matches the style name, colour and mood in both languages.
 - Style names stay English in both languages (existing owner decision).
+- Every page preview in the wizard opens in the wizard's language; the page's own language switch inside it still works. Text with no translation stays as the owner wrote it.
+- The classic style's demo uses the owner's classic palette when there is one.
+- The top bar is slim (about 100 px): one row, the segments, one line. The three parts' names are read by screen readers and not shown.
 - The full page has close, previous, next and "Use this style". A line says the name, logo and cover are the owner's and the rest is an example. Its links, calls, orders and forms do nothing.
 - The choice stays one-time on the server and keeps its confirm sheet. Today's Arabic and English sheet says the owner can come back to change it, while the server refuses a second choice (`template_already_chosen`); the words are corrected.
 
@@ -80,3 +83,19 @@ No logo; no cover; long names in both languages; nothing read; a field not sure;
 ## Baseline before the build
 
 On the untouched branch `npm run check:all` stops at `check:customer-view`: `receipt.js` is 8,378 B against a budget of 8,260 B. It predates this work, and raising a budget needs the owner's OK.
+
+`npm test` on the untouched branch: 2,888 passed. Three more need the project's pinned browser version.
+
+## Verification of the build (2026-12-23)
+
+- `npm test`: 2,911 passed, 2 skipped, none failed. The three browser tests ran on the installed browser instead of the pinned version.
+- Types, lint, architecture, docs, file budget and encoding pass. `check:customer-view` still stops only at the older `receipt.js` budget; the customer page's files are unchanged.
+- The demo was tried in the minified production build: order, Wi-Fi form, contacts, call, WhatsApp, social links and share sent nothing and left the page nowhere.
+- Not checked: a real phone, iOS Safari, a screen reader, and e2e (no spec walks the wizard).
+
+## Release note and open points
+
+- The owner app and the Worker ship together: an older Worker refuses the two new resume fields (`screen`, `unfinished`).
+- The demo's receipt and about text still carry the example business's own street address.
+- After a demo order, the "Opening WhatsApp" countdown stops on a number, because the link is blocked; Cancel closes it.
+- With the mood row open on a 390 x 844 phone, the second line of the style names is under the footer until the page is scrolled.

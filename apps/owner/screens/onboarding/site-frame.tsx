@@ -7,17 +7,20 @@ import { ownerPath } from "@/apps/owner/api";
 import { LoadingState } from "@/apps/shared/data-state";
 import { LANGUAGE_HASH } from "./browser-preview";
 
-export type FrameTarget = { businessId: string; pageId: string };
+/** The page a frame draws; `viewer` is the wizard's own language, which the drawn page opens in (its language switch still works). */
+export type FrameTarget = { businessId: string; pageId: string; viewer?: "en" | "ar" };
 /** The draft page as guests would see it. `template` shows it in another page style (nothing is saved); `nonce` forces a fresh load after the draft changed. */
-export function pageSrc({ businessId, pageId }: FrameTarget, options: { template?: string | null; nonce?: string | number; lang?: string | null } = {}): string {
+export function pageSrc({ businessId, pageId, viewer }: FrameTarget, options: { template?: string | null; nonce?: string | number; lang?: string | null } = {}): string {
   const query = new URLSearchParams({ view: "customer" });
   if (options.template) query.set("template", options.template);
+  if (viewer) query.set("viewer", viewer);
   if (options.lang) query.set("lang", options.lang);
   if (options.nonce !== undefined) query.set("v", String(options.nonce));
   return ownerPath(businessId, pageId, `/preview?${query.toString()}`);
 }
 
 type FrameProps = { src: string; /** Draws the page in the browser; its HTML is shown instead of loading `src` (null: load `src`). Called again only when `src` changes. */ draw?: (() => string | null) | null;
+  /** The frame's sandbox (the full-page preview, which must do nothing real). */ sandbox?: string;
   /** The browser drawing is still loading: show the loading state and load nothing, so the frame never loads the Worker's page only to swap it for the drawn one (browser round 3: 12 Worker loads, 526 aborted script requests). */ waiting?: boolean; title: string; loadingLabel: string; onLoaded?: (doc: Document) => void; /** A tap on the drawn page's language switch. */ onLanguage?: (language: string) => void; className?: string };
 
 /** Catches a tap on a drawn page's language switch (its link is a LANGUAGE_HASH hash, never a navigation). */
@@ -36,7 +39,7 @@ function catchLanguage(doc: Document, onLanguage: ((language: string) => void) |
 export const frameContent = (shown: boolean, html: string | null, src: string): string | null => (shown ? html ?? src : null);
 
 /** The page at full size; the loading state shows until the document has loaded. */
-export function SiteFrame({ src, draw, waiting = false, title, loadingLabel, onLoaded, onLanguage, className = "" }: FrameProps) {
+export function SiteFrame({ src, draw, waiting = false, title, loadingLabel, onLoaded, onLanguage, className = "", sandbox }: FrameProps) {
   const [loaded, setLoaded] = useState(false);
   const drawRef = useRef(draw);
   drawRef.current = draw;
@@ -48,7 +51,7 @@ export function SiteFrame({ src, draw, waiting = false, title, loadingLabel, onL
   useEffect(() => setLoaded(false), [content]);
   return (
     <div className={`relative overflow-hidden bg-background ${className}`} aria-busy={!loaded}>
-      {!waiting && <iframe {...(html ? { srcDoc: html } : { src })} title={title} data-testid="site-frame" data-drawn={html ? "browser" : "worker"} frameBorder="0" className="absolute inset-0 block size-full border-0 bg-background"
+      {!waiting && <iframe {...(sandbox ? { sandbox } : {})} {...(html ? { srcDoc: html } : { src })} title={title} data-testid="site-frame" data-drawn={html ? "browser" : "worker"} frameBorder="0" className="absolute inset-0 block size-full border-0 bg-background"
         onLoad={(event) => { setLoaded(true); const doc = event.currentTarget.contentDocument; if (doc) { catchLanguage(doc, onLanguage); onLoaded?.(doc); } }} />}
       {!loaded && <div className="pointer-events-none absolute inset-0 grid content-center bg-background p-4"><LoadingState label={loadingLabel} /></div>}
     </div>
@@ -58,7 +61,7 @@ export function SiteFrame({ src, draw, waiting = false, title, loadingLabel, onL
 const PHONE_WIDTH = 390;
 const PHONE_HEIGHT = 720;
 
-type ScaledProps = Omit<FrameProps, "onLoaded" | "className" | "onLanguage"> & { height?: number; retryLabel?: string };
+type ScaledProps = Omit<FrameProps, "onLoaded" | "className" | "onLanguage" | "sandbox"> & { height?: number; retryLabel?: string; /** Drop the frame again once it is far from the screen (the style strip, which can list many). */ release?: boolean };
 
 /** How long a small copy may take to load before the box offers a retry instead of "preparing" for good. */
 const FRAME_STALL_MS = 20_000;
@@ -67,7 +70,7 @@ const FRAME_STALL_MS = 20_000;
  *  screen (a card further down stays an empty box until the owner scrolls near it; a full-page screenshot is what catches one mid-start).
  *  A load that has not finished after FRAME_STALL_MS offers a retry. `height` cuts the copy to the top of the page (the page step shows just
  *  the hero); the style cards show the first 720 px. */
-export function ScaledSiteFrame({ src, draw, waiting = false, title, loadingLabel, retryLabel = loadingLabel, height = PHONE_HEIGHT }: ScaledProps) {
+export function ScaledSiteFrame({ src, draw, waiting = false, title, loadingLabel, retryLabel = loadingLabel, height = PHONE_HEIGHT, release = false }: ScaledProps) {
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.44);
   const [near, setNear] = useState(typeof IntersectionObserver === "undefined");
@@ -84,10 +87,13 @@ export function ScaledSiteFrame({ src, draw, waiting = false, title, loadingLabe
     setScale(element.clientWidth / PHONE_WIDTH || 0.44);
     const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => setScale(element.clientWidth / PHONE_WIDTH || 0.44));
     resize?.observe(element);
-    const watch = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) setNear(true); }, { rootMargin: "200px" });
+    const watch = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((entries) => {
+      if (release) setNear(entries.at(-1)?.isIntersecting === true);
+      else if (entries.some((entry) => entry.isIntersecting)) setNear(true);
+    }, { rootMargin: "200px" });
     watch?.observe(element);
     return () => { resize?.disconnect(); watch?.disconnect(); };
-  }, []);
+  }, [release]);
   // A new address (the draft changed) loads again from the start.
   const content = frameContent(near && !waiting, html, src); // as in SiteFrame: same document, same load
   useEffect(() => { setLoaded(false); setStalled(false); }, [content]);

@@ -14,7 +14,7 @@ import { LANGUAGE_KEY, rememberWizardLanguage, wizardLanguage } from "@/apps/own
 import { publishSheet } from "@/apps/owner/screens/onboarding/sheets";
 import { HoursField } from "@/apps/owner/screens/onboarding/steps/hours-field";
 import { MenuStep, menuOpensIn, type MenuUpload } from "@/apps/owner/screens/onboarding/steps/menu";
-import { StyleCard } from "@/apps/owner/screens/onboarding/template-cards";
+import { StyleScreen } from "@/apps/owner/screens/onboarding/steps/style";
 import { emptyStatuses, type FieldStatuses } from "@/apps/owner/screens/onboarding/types";
 import { photosWaiting } from "@/apps/owner/screens/onboarding/use-photo-intake";
 
@@ -126,33 +126,33 @@ describe("wizard language", () => {
   });
 });
 
-describe("page step: style cards and hours chips", () => {
+describe("page step: style preview and hours chips", () => {
   const target = { businessId: "b1", pageId: "p1" };
+  const style = (locale: "ar" | "en", ready: boolean) => render(<StyleScreen frames={{ t: copyFor(locale), target, nonce: 1, ready, draw: null, waiting: false }} locale={locale}
+    suggested={["espresso"]} closest="espresso" current="espresso" fixed={null} onPick={noop} onFull={noop} />);
 
-  it("puts the closest-colours chip on its own line under the preview and lets the name wrap", () => {
+  it("puts the closest-colours line under the style's name and lets the name wrap", () => {
     const t = copyFor("en");
-    const html = render(<StyleCard id="espresso" t={t} target={target} nonce={1} picked={false} closest />);
+    const html = style("en", true);
     const chip = html.indexOf(t.styles.closest);
-    const name = html.indexOf(">Espresso<");
-    expect(chip).toBeGreaterThan(-1);
-    expect(chip).toBeLessThan(name);
-    const nameTag = html.slice(html.lastIndexOf("<bdi", name), name);
+    const nameAt = html.indexOf('aria-live="polite">Espresso<');
+    expect(nameAt).toBeGreaterThan(-1);
+    expect(chip).toBeGreaterThan(nameAt);
+    const nameTag = html.slice(html.lastIndexOf("<bdi", nameAt), nameAt);
     expect(nameTag).not.toContain("truncate");
     expect(nameTag).toContain("break-words");
-    const chipTag = html.slice(html.lastIndexOf("<span", chip), chip);
-    expect(chipTag).toContain("justify-self-start");
   });
 
-  it("waits for the draft to be saved before a card loads its page", () => {
+  it("waits for the draft to be saved before a preview loads its page", () => {
     const t = copyFor("ar");
-    const html = render(<StyleCard id="olive" t={t} target={target} nonce={0} ready={false} picked={false} />);
+    const html = style("ar", false);
     expect(html).toContain(t.styles.loading);
     expect(html).not.toContain("site-thumb");
   });
 
-  it("names the day chips in short English and the existing Arabic day names", () => {
+  it("names the day chips in short English and everyday Egyptian, with the full day name for the screen reader", () => {
     expect(DAY_CHIP_NAMES.en).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
-    expect(DAY_CHIP_NAMES.ar).toEqual(DAY_NAMES.ar);
+    expect(DAY_CHIP_NAMES.ar).toEqual(["اتنين", "تلات", "أربع", "خميس", "جمعة", "سبت", "حد"]);
     expect(DAY_CHIP_NAMES.en.every((name) => name.length <= 3)).toBe(true);
     const model = withWeek(normalizeProfileModel({ businessName: "Cafe", language: "en" }, "ltr"), everyDay({ start: "09:00", end: "17:00" }));
     const html = render(<HoursField t={copyFor("en")} locale="en" model={model} status="ok" hint="" onEdit={noop} onConfirm={noop} />);
@@ -160,6 +160,7 @@ describe("page step: style cards and hours chips", () => {
     expect(html).not.toContain(">Wednesday</button>");
     expect(html).toContain('aria-label="Wednesday"');
     const arabic = render(<HoursField t={copyFor("ar")} locale="ar" model={model} status="ok" hint="" onEdit={noop} onConfirm={noop} />);
-    expect(arabic).toContain(">الأربعاء</button>");
+    expect(arabic).toContain(">أربع</button>");
+    expect(arabic).toContain(`aria-label="${DAY_NAMES.ar[2]}"`);
   });
 });

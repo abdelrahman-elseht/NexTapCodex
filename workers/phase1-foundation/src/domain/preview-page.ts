@@ -44,6 +44,9 @@ export type PreviewOptions = {
   customer: boolean;
   /** Show the guests' other language (customer view, language switch on). */
   lang?: string | null;
+  /** Open the customer view in this language instead of the guests' first one (the setup wizard shows the page in the owner's language).
+   *  Nothing is saved or published; text with no translation keeps the owner's own. */
+  viewer?: string | null;
   /** Draw the draft in another page style (the setup wizard's style cards); nothing is saved. */
   template?: string | null;
   /** The language switch's link, for the language it leads to; the Worker's own preview default is its query string. */
@@ -74,7 +77,8 @@ export function previewPageHtml(content: Partial<BusinessProfileViewModel> & { o
   }
   // Customer view shows the page in the language guests see first (the owner's choice); with the switch on it shows the switch, and the
   // other language on request, exactly as publishing does (domain/publication-pages.ts guestFirstProfile).
-  const guest = options.customer ? rebasedProfile(model, guestLanguageOf(model)) : model;
+  const first = options.viewer === "en" || options.viewer === "ar" ? options.viewer : guestLanguageOf(model);
+  const guest = options.customer ? rebasedProfile(model, first) : model;
   const second = options.customer && languageSwitchOn(guest) ? otherLanguage(guest.language) : null;
   const showSecond = second !== null && options.lang === second;
   const shown = showSecond ? translatedProfile(guest, second) : options.customer ? withoutBlankServices(withoutTranslations(guest)) : withoutTranslations(guest);

@@ -232,7 +232,7 @@ router.get(owner + "/preview", async (context) => {
   if (!getProfileTemplate(source.context.templateId)) return context.json({ error: "unknown_template" }, 422);
   try {
     // ?template=<id>: the same draft in another page style, for the setup wizard's style cards and full-screen preview; nothing is saved.
-    const html = previewPageHtml(source.content, source.context, { customer, lang: context.req.query("lang") ?? null, template: context.req.query("template") ?? null });
+    const html = previewPageHtml(source.content, source.context, { customer, lang: context.req.query("lang") ?? null, template: context.req.query("template") ?? null, viewer: context.req.query("viewer") ?? null });
     if (html === null) return context.json({ error: "unknown_template" }, 422);
     return context.html(html, 200, { "cache-control": "private, no-store" });
   } catch {

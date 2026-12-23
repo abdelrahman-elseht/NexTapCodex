@@ -1,17 +1,17 @@
-// Owns the page step's opening hours: the same hours every day, which days are open, and a day's own hours, written as the week the page works
-// "Open now" out from (hours-week.ts; the live editor's own mapping). It has the status looks of every field: red for a week the AI read until
-// Confirm, dashed yellow while empty. Text the AI read that is not a week is shown as a red hint. Excludes where the week is stored
-// (hours-week.ts), the reading of text (hours-text.ts) and saving (use-onboarding.ts).
-import { useState } from "react";
+// Owns the opening hours editor as day groups (hours-groups.ts): a finished group is one line that opens again; the open editor picks days
+// ("Every day" or one by one) and one opening and closing time; closed days are listed. Times are written only once both are set, so no
+// hours the owner did not set are ever saved, and only the picked days change. A week the AI read is red until Confirm; text it read that
+// is not a week is a red hint. Excludes where the week is stored (hours-week.ts), the reading of text (hours-text.ts) and saving (use-onboarding.ts).
+import { useId, useState } from "react";
+import { ChevronDown, Plus } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
+import { Input } from "@/apps/shared/components/ui/input";
 import { DAY_NAMES } from "@/apps/owner/screens/live-editor/editors/hours-model";
-import { TimePair } from "@/apps/owner/screens/live-editor/editors/hours-editor";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import type { OnboardingCopy } from "../copy";
 import { LOOK } from "../field-row";
-import {
-  DAY_CHIP_NAMES, DEFAULT_TIMES, emptyWeek, everyDay, hasOwnHours, mainTimes, weekOf, withDayOpen, withDayTimes, withMainTimes, withWeek, type DayRow, type DayTimes,
-} from "../hours-week";
+import { closedDays, closeDays, completeTimes, dayRangeLabel, groupRows, openDays, timeRangeLabel, WEEK_ORDER } from "../hours-groups";
+import { DAY_CHIP_NAMES, emptyWeek, weekOf, withWeek, type DayRow, type DayTimes } from "../hours-week";
 import type { FieldStatus, Locale } from "../types";
 
 type Props = {
@@ -19,59 +19,91 @@ type Props = {
   onEdit: (change: (model: ProfileModel) => ProfileModel) => void; onConfirm: () => void;
 };
 
-/** Saturday first in Arabic (the week the page's guests start on), Monday first in English; the rows themselves are Monday first. */
-const DISPLAY_ORDER: Record<Locale, number[]> = { ar: [5, 6, 0, 1, 2, 3, 4], en: [0, 1, 2, 3, 4, 5, 6] };
+/** The days being edited and the times typed for them, kept apart from the saved week until both times are set. */
+type Editor = DayTimes & { days: number[] };
+const NEW_GROUP: Editor = { days: [], start: "", end: "" };
+const CHIP = "min-h-11 rounded-[10px] px-1 text-sm";
+const chipLook = (on: boolean) => (on ? "bg-foreground font-semibold text-background" : "bg-muted text-foreground");
 
 export function HoursField({ t, locale, model, status, hint, onEdit, onConfirm }: Props) {
   const h = t.page.hours;
-  // No day is open yet: the time boxes stay empty (an unknown field never shows made-up hours); the first day switched on takes the times typed, else the usual 09:00 to 17:00.
-  const [idle, setIdle] = useState<DayTimes>({ start: "", end: "" });
-  const ready = (times: DayTimes): DayTimes => ({ start: times.start || DEFAULT_TIMES.start, end: times.end || DEFAULT_TIMES.end });
-  const [ownOpen, setOwnOpen] = useState(false);
-  const rows = weekOf(model) ?? emptyWeek(ready(idle));
-  const anyOpen = rows.some((row) => row.open);
-  const main = anyOpen ? mainTimes(rows) : idle;
+  const ids = useId();
+  const order = WEEK_ORDER[locale];
+  const rows = weekOf(model) ?? emptyWeek();
+  const all = groupRows(rows, order);
+  // Until the owner opens or adds one: an empty editor for a week with no hours, the one group open when there is one, else lines only.
+  const [chosen, setChosen] = useState<Editor | null | undefined>(undefined);
+  const editor = chosen !== undefined ? chosen : all.length === 0 ? NEW_GROUP : all.length === 1 ? all[0]! : null;
+  const groups = groupRows(rows, order, editor?.days);
+  const closed = all.length ? closedDays(rows, order, editor?.days) : [];
   const names = DAY_NAMES[locale];
-  const chipNames = DAY_CHIP_NAMES[locale];
-  const look = LOOK[status];
-  const tag = status === "ok" ? "" : t.page.tags[status];
-  const showOwn = ownOpen || hasOwnHours(rows);
-  const change = (edit: (current: DayRow[], times: DayTimes) => DayRow[]) =>
-    onEdit((current) => { const week = weekOf(current) ?? emptyWeek(ready(idle)); return withWeek(current, edit(week, week.some((row) => row.open) ? mainTimes(week) : ready(idle))); });
+  const write = (edit: (week: DayRow[]) => DayRow[]) => onEdit((current) => withWeek(current, edit(weekOf(current) ?? emptyWeek())));
+  const apply = (next: Editor) => { setChosen(next); if (completeTimes(next) && next.days.length) write((week) => openDays(week, next.days, next)); };
+  const toggle = (day: number) => {
+    if (!editor) return;
+    if (!editor.days.includes(day)) return apply({ ...editor, days: [...editor.days, day] });
+    setChosen({ ...editor, days: editor.days.filter((item) => item !== day) });
+    if (completeTimes(editor)) write((week) => closeDays(week, [day]));
+  };
+  const retime = (patch: Partial<DayTimes>) => {
+    if (!editor) return;
+    const next = { ...editor, ...patch };
+    // times typed first, on a week with no hours at all, stand for every day
+    apply(completeTimes(next) && !next.days.length && !all.length ? { ...next, days: [...order] } : next);
+  };
+  const note = editor && completeTimes(editor) ? (editor.start === editor.end ? h.allDay : editor.end < editor.start ? h.afterMidnight : "") : "";
+  const waitingTimes = Boolean(editor?.days.length) && !completeTimes(editor!);
   return (
-    <div className="grid gap-2" data-field-status={status} data-field="hours">
-      <div className="flex min-h-6 items-center justify-between gap-2">
-        <span className="text-sm font-semibold">{t.page.fields.hours}</span>
-        {tag && <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${look.tag}`}>{tag}</span>}
-      </div>
-      <div className={`grid gap-3 rounded-[10px] p-3 ${look.input}`}>
-        {hint && !anyOpen && <p role="status" className="text-sm text-red-800">{h.read(hint)}</p>}
-        <TimePair locale={locale} label={t.page.fields.hours} start={main.start} end={main.end}
-          onChange={(patch) => (anyOpen ? change((week, times) => withMainTimes(week, times, { ...times, ...patch })) : setIdle({ ...idle, ...patch }))} />
-        <div role="group" aria-label={anyOpen ? t.page.fields.hours : h.pickDays} className="grid grid-cols-4 gap-1.5">
-          {DISPLAY_ORDER[locale].map((index) => (
-            <button key={index} type="button" aria-pressed={rows[index]!.open} aria-label={names[index]} data-day={index}
-              onClick={() => change((week, times) => withDayOpen(week, index, !week[index]!.open, times))}
-              className={`min-h-11 rounded-[10px] border px-1 text-sm ${rows[index]!.open ? "border-foreground bg-foreground font-semibold text-background" : "border-border bg-background"}`}>{chipNames[index]}</button>
+    <div className={`grid gap-3 ${status === "unsure" ? `rounded-[10px] p-3 ${LOOK.unsure.input}` : ""}`} data-field-status={status} data-field="hours">
+      {status === "unsure" && <p className="text-sm font-semibold text-red-800">{t.page.tags.unsure}</p>}
+      {hint && !all.length && <p role="status" className="text-sm text-red-800">{h.read(hint)}</p>}
+      {groups.length > 0 && (
+        <ul className="grid">
+          {groups.map((group) => (
+            <li key={group.days.join()} className="border-b">
+              <button type="button" aria-expanded={false} onClick={() => setChosen(group)} className="flex min-h-[60px] w-full items-center gap-3 py-2 text-start" data-group-days={group.days.join()}>
+                <span className="grid min-w-0 flex-1">
+                  <span className="font-semibold">{dayRangeLabel(group.days, locale)}</span>
+                  <span className="text-sm text-muted-foreground">{timeRangeLabel(group, locale)}</span>
+                </span>
+                <ChevronDown aria-hidden="true" className="size-[18px] shrink-0 text-muted-foreground" />
+              </button>
+            </li>
           ))}
-          <button type="button" onClick={() => change((_, times) => everyDay(times))} className="min-h-11 rounded-[10px] border border-dashed border-border bg-background px-1 text-sm">{h.sameEveryDay}</button>
-        </div>
-        {!anyOpen && <p className="text-xs text-muted-foreground">{h.pickDays}</p>}
-        {anyOpen && (
-          <button type="button" aria-expanded={showOwn} onClick={() => setOwnOpen(!showOwn)} className="min-h-11 justify-self-start text-sm font-semibold underline-offset-4 hover:underline">{h.ownHours}</button>
-        )}
-        {anyOpen && showOwn && (
-          <ul className="grid gap-3 border-t pt-3">
-            {DISPLAY_ORDER[locale].filter((index) => rows[index]!.open).map((index) => (
-              <li key={index} className="grid gap-1">
-                <span className="text-sm font-medium">{names[index]}</span>
-                <TimePair locale={locale} label={names[index]!} start={rows[index]!.start} end={rows[index]!.end} onChange={(patch) => change((week) => withDayTimes(week, index, patch))} />
-              </li>
+        </ul>
+      )}
+      {editor && (
+        <div className="grid gap-3" data-hours-editor>
+          <div role="group" aria-label={h.days} className="grid grid-cols-4 gap-1.5">
+            <button type="button" aria-pressed={editor.days.length === 7} onClick={() => apply({ ...editor, days: [...order] })} className={`${CHIP} ${chipLook(editor.days.length === 7)}`}>{h.everyDay}</button>
+            {order.map((day) => (
+              <button key={day} type="button" aria-pressed={editor.days.includes(day)} aria-label={names[day]} data-day={day} onClick={() => toggle(day)}
+                className={`${CHIP} ${chipLook(editor.days.includes(day))}`}>{DAY_CHIP_NAMES[locale][day]}</button>
             ))}
-          </ul>
-        )}
-        {status === "unsure" && <Button type="button" size="touch" className="h-12 justify-self-start px-4 text-sm font-semibold" onClick={onConfirm}>{t.confirmField}</Button>}
-      </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            {(["start", "end"] as const).map((key) => (
+              <label key={key} htmlFor={`${ids}-${key}`} className="grid gap-1.5 text-sm font-semibold">
+                {key === "start" ? h.open : h.close}
+                <Input id={`${ids}-${key}`} type="time" step={900} dir="ltr" value={editor[key]} className="h-12 rounded-[10px] px-3 text-base font-normal" onChange={(event) => retime({ [key]: event.target.value })} />
+              </label>
+            ))}
+          </div>
+          {note && <p className="text-[13px] text-muted-foreground">{note}</p>}
+          {!editor.days.length && <p className="text-[13px] text-muted-foreground">{h.pickDays}</p>}
+          {waitingTimes && <p role="status" className="text-[13px] text-muted-foreground">{h.needTimes}</p>}
+        </div>
+      )}
+      {closed.length > 0 && (
+        <div className="grid min-h-[60px] content-center border-b py-2" data-closed-days={closed.join()}>
+          <span className="font-semibold">{dayRangeLabel(closed, locale)}</span>
+          <span className="text-sm text-muted-foreground">{h.closed}</span>
+        </div>
+      )}
+      {all.length > 0 && !(editor && !editor.days.length) && (
+        <Button type="button" variant="secondary" size="touch" className="h-[46px] rounded-[10px] text-[15px] font-semibold" onClick={() => setChosen(NEW_GROUP)}><Plus aria-hidden="true" />{h.addGroup}</Button>
+      )}
+      {status === "unsure" && <Button type="button" size="touch" className="h-12 justify-self-start px-4 text-sm font-semibold" onClick={onConfirm}>{t.confirmField}</Button>}
     </div>
   );
 }
