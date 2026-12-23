@@ -29,3 +29,5 @@ Navigation: Parent [tests index](../INDEX.md).
 `onboarding-menu-agree.test.ts` covers comparing the two reads of a menu page (`onboarding/menu-agree.ts`: only rows whose prices differ are marked, same names matched by section) and `openrouter-tolerant.test.ts` the tolerant answer reader (`bot/openrouter-tolerant.ts`) with the saved answer that lost four rows live.
 
 `onboarding-menu-clean.test.ts` covers the offline clean-up of the menu reader's rows (`onboarding/menu-clean.ts` and its rules): app chrome and the NEW badge, price bands and odd decimals, repeats across screenshots, S/D and M/L size groups, an Extras section as add-on groups (also in the trial catalog), the wiring in `readMenu`, and a trimmed real café read against its truth (`tests/fixtures/griffin-*.json`).
+
+`site-unsent-code.test.ts` covers an order shown as a waiter's code because its send failed (`site/group-cart.js`, with the real `pager-request.js` and `cart-order.js`): when it is kept and asked about, the yes and no answers, an edited cart, two codes, age, the group list and the cap. It reads `cart.js`'s four touch points as text; the browser run covers them.

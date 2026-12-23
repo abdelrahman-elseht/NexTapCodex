@@ -532,8 +532,9 @@
     };
     restore();
     window.Cart = { add: addItem, edit: updateItem, sync: () => { restore(); paintOrder(); } };
-    // a friend's code opened this page (#gc=), or this phone is collecting a group order: group-cart.js takes over from here
-    try { if (location.hash.includes('gc=') || localStorage.getItem(`nextap:group:${SITE_RAW.catalog.pageId}`)) window.SiteGroup?.(); } catch { /* storage is optional */ }
+    // a friend's code opened this page (#gc=), this phone is collecting a group order, or an order it could not send was
+    // shown as a waiter's code: group-cart.js takes over from here
+    try { if (location.hash.includes('gc=') || localStorage.getItem(`nextap:group:${SITE_RAW.catalog.pageId}`) || localStorage.getItem(`nextap:code:${SITE_RAW.publicPageSlug}`)) window.SiteGroup?.(); } catch { /* storage is optional */ }
     // a file this one adds by its whole path (order-ready.js, receipt.js), once; a dropped download is asked for again next time
     const late = {}, lateFile = (path, async = false) => {
       late[path] ||= document.body.appendChild(Object.assign(document.createElement('script'), { src: JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}')[path] || path, async, onerror: () => { late[path] = null; } }));
@@ -571,7 +572,7 @@
     const orderBody = (tableNumber, phoneText) => {
       const body = SitePagerRequest.body({ tableNumber, customerName: details.name, note: details.note, items: ITEMS });
       const sig = JSON.stringify([tableNumber, body.items]);
-      body.idempotencyKey = lost.sig === sig ? lost.key : nextKey;
+      body.idempotencyKey = lost.sig === sig ? lost.key : window.SiteWaiterCode?.id?.(sig) || nextKey;
       return { sig, body: { ...body, ...(phoneText ? { phone: SitePhone.clean(phoneText) } : {}) } };
     };
     // the order code drawn ahead in idle time, 0.6 s after the cart or a field last changed; only a changed order draws anew
@@ -589,14 +590,15 @@
     cartPage.addEventListener('input', codeAhead);
     // the order that just went, for Order again: its lines without sold-out ones (not sent), over the one before it
     const keepLast = () => { try { if (ITEMS.length) localStorage.setItem(LAST_KEY, JSON.stringify(SiteCartOrder.toStored(ITEMS.filter(it => !it.out), Date.now()))); } catch { /* storage is optional */ } };
-    const keepSentOrder = (id, body) => {
+    const keepSentOrder = (id, body, bill) => {
       // no pager: the waiter took it from this phone's code, so it went too
       if (id || !SitePagerRequest.endpoint(SITE_RAW)) keepLast();
       if (!id) return;
+      lost = {};   // it went (also by a waiter's scan of its code): the same items again are a new order
       const keep = bill => localStorage.setItem(SENT_KEY, JSON.stringify([...[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), bill, body: { ...body, idempotencyKey: undefined } }]));
       // a full phone keeps the order without its receipt's lines
-      try { try { keep(lastBill); } catch { keep(); } } catch { /* storage is optional */ }
-      ITEMS.length = 0; saveCart(); paintOrder(); sentOrders(); window.SiteGroupCart?.done();
+      try { try { keep(bill || lastBill); } catch { keep(); } } catch { /* storage is optional */ }
+      ITEMS.length = 0; saveCart(); paintOrder(); sentOrders(); window.SiteGroupCart?.done(id);
     };
     window.SiteCartSent = keepSentOrder;
 
@@ -697,7 +699,7 @@
           rows.tax && [t('Taxes'), minor(rows.tax.minor), `(${rows.tax.percent}%)`], ...feeRows('Delivery Fees', rows.deliveryFee), ...dealRows(rows, true)].filter(Boolean),
         totalLabel: t('Total'), total: minor(paid ?? computed.totalMinor), title: text.title, text: viaWA ? text.steps : pagerSent && text.text,
         note: pagerSent ? CF.onsite.thanks : CF.onsite.title, aside: !viaWA && !pagerSent && text.text,
-        done: CF.doneLabel, code: t('Order code'), onCode: !viaWA && codeBody && (() => window.SiteWaiterCode?.(codeBody)),
+        done: CF.doneLabel, code: t('Order code'), onCode: !viaWA && codeBody && (() => { codeBody.unsent = !pagerSent && lastBill; window.SiteWaiterCode?.(codeBody); }),
         wa: waUrl, before: text.countdownBefore, after: text.countdownAfter, cancel: text.cancelLabel, open: text.openLabel, seconds: CF.redirectSeconds,
         // A pickup time can pass while the receipt counts down: then nothing is sent, and the cart asks for a later time.
         gone: () => {
@@ -784,6 +786,10 @@
         button.disabled = true;
         let sent = false, saved, body, paid;   // saved: the id of an order the server took; paid: its total by the server
         try {
+          // an unsent code is kept: ask first. The café has it: its card is up and the cart changed, so this tap sends nothing
+          // (nothing kept: nothing is awaited, and the order leaves inside this tap as before)
+          const asked = window.SiteWaiterCode?.ask?.();
+          if (asked && await asked) return;
           const endpoint = SitePagerRequest.endpoint(SITE_RAW);
           // the same order again after a send whose answer never came (it may have arrived): the same id, so the
           // server answers "already received" instead of taking it twice. With no pager the order is only the waiter's code.
