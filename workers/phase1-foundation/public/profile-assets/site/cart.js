@@ -555,8 +555,8 @@
     };
     const SENT_KEY = `nextap:sent:${SITE_RAW.publicPageSlug}`;
     try { if (localStorage.getItem(SENT_KEY) || localStorage.getItem(`nextap:made:${SITE_RAW.publicPageSlug}`)) sentOrders(); } catch { /* storage is optional */ }
-    // the stamp count this phone keeps, and a new stamp to show (stamps.js)
-    try { if (localStorage.getItem(`nextap:stamps:${SITE_RAW.publicPageSlug}`)) window.SiteStamps?.(); } catch { /* storage is optional */ }
+    // the stamp count this phone keeps, or its card token alone, and a new stamp to show (stamps.js)
+    try { if (['stamps', 'card'].some(kept => localStorage.getItem(`nextap:${kept}:${SITE_RAW.publicPageSlug}`))) window.SiteStamps?.(); } catch { /* storage is optional */ }
     // An order the server saved (its id and the request body), added as { id, at, body } to this phone's list of orders
     // waiting for staff (an older page kept one object), and the cart empties for a next round. Table orders call it here;
     // delivery and pickup orders from phone.js once their order reaches staff phones. No id: nothing was saved, and the

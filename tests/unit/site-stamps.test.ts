@@ -68,6 +68,19 @@ function page(input: { lang?: "en" | "ar"; kept?: unknown; token?: string; open?
 }
 const keptCard = (value: Card, over: Card = {}) => ({ at: NOW - MIN, t: TOKEN.slice(-8), card: value, d: 0, ...over });
 
+describe("who downloads this file", () => {
+  it("is a phone that keeps a count or a card token, asked once by cart.js, and nobody else", () => {
+    const line = read("cart.js").split("\n").find((text) => text.includes("window.SiteStamps?.()"))!;
+    for (const [keys, asked] of [[[], 0], [["nextap:stamps:cafe"], 1], [["nextap:card:cafe"], 1], [["nextap:stamps:cafe", "nextap:card:cafe"], 1], [["nextap:card:other"], 0]] as const) {
+      let loads = 0;
+      const context: Record<string, unknown> = { SITE_RAW: { publicPageSlug: "cafe" }, localStorage: { getItem: (key: string) => (keys as readonly string[]).includes(key) ? "kept" : null }, SiteStamps: () => { loads += 1; } };
+      context.window = context;
+      runInContext(line, createContext(context));
+      expect(loads, keys.join()).toBe(asked);
+    }
+  });
+});
+
 describe("a new stamp's film", () => {
   it("plays at once for an order sent on this visit, showing the empty places left, with no request", async () => {
     const p = page({ kept: keptCard(card(2), { d: 3 }) });
