@@ -11,7 +11,7 @@ import { blockers, holeFor, place, scrollDelta, type Area } from "./place";
 import { Bar, Bubble, ContinueCard, FullList, Sheet } from "./pieces";
 import { readResume, saveResume } from "./storage";
 import { usePageWatch } from "./watch";
-import { fill, hostWords, shownValue } from "./words";
+import { endingTitle, fill, hostWords, shownValue } from "./words";
 import "./tour.css";
 
 export interface HelpRequest { id: string; tour?: boolean }
@@ -144,7 +144,6 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
   const hole = target ? holeFor(target, area) : null;
   const total = topic.steps.length;
   const offered = topic.missing && topics[topic.missing.offer];
-  const ending = state.outcome && topic.done?.[state.outcome];
 
   return createPortal(
     // aria-live="off": the page's modal sheets hide everything else from screen readers, except live regions.
@@ -163,7 +162,7 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
         : <Bar topic={topic} current={state.step} short={now.short[locale]} locale={locale} thin={measure.keyboard} lift={lift} barRef={bar} onExpand={() => setExpanded(true)} onClose={stop} />)}
       {state.status === "ready" && <Sheet title={topic.title[locale]} steps={topic.steps} current={-1} locale={locale}
         primary={{ label: words.start, onClick: () => dispatch({ type: "start" }) }} secondary={{ label: words.notNow, onClick: stop }} />}
-      {state.status === "done" && <Sheet icon title={ending ? fill((state.value === null ? ending.plain : ending.title)[locale], { value }) : topic.title[locale]}
+      {state.status === "done" && <Sheet icon title={endingTitle(topic, state.outcome, state.value, locale)}
         steps={topic.steps} current={total} locale={locale} primary={{ label: words.done, onClick: () => dispatch({ type: "finish" }) }} />}
       {state.status === "missing" && topic.missing && !measure.aside && <Sheet title={topic.missing.title[locale]} body={topic.missing.body[locale]} locale={locale}
         primary={offered ? { label: topic.missing.action[locale], onClick: () => dispatch({ type: "accept" }) } : { label: words.done, onClick: stop }}

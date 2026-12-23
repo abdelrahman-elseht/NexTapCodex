@@ -10,24 +10,26 @@ const isField = (node: unknown): node is Field => {
   return name === "INPUT" || name === "TEXTAREA";
 };
 
-/** The event for a field the owner has left: only for a new value the app accepts (its own error keeps the step). */
-export function fieldFinished({ element, before }: { element: Field; before: string }): EngineEvent | null {
+/** The event for a field the owner has left: a value the app accepts (its own error keeps the step), either new or, when
+ *  the owner went into the field (`visited`), left as it was because it is already right. */
+export function fieldFinished({ element, before, visited }: { element: Field; before: string; visited?: boolean }): EngineEvent | null {
   const anchor = element.closest("[data-help]")?.getAttribute("data-help");
-  if (!anchor || element.value === before || element.getAttribute("aria-invalid") === "true") return null;
+  const nothingEntered = element.value === before && !(visited && element.value.trim());
+  if (!anchor || nothingEntered || element.getAttribute("aria-invalid") === "true") return null;
   return { type: "fill", anchor, value: element.value };
 }
 
 export function useOwnerActions({ active, item, dispatch, onEscape, remeasure }: {
   active: boolean; item: { current: string | null }; dispatch: (event: EngineEvent) => void; onEscape: () => void; remeasure: () => void;
 }) {
-  const field = useRef<{ element: Field; before: string } | null>(null);
+  const field = useRef<{ element: Field; before: string; visited: true } | null>(null);
   const latest = useRef({ dispatch, onEscape, remeasure });
   latest.current = { dispatch, onEscape, remeasure };
 
   useEffect(() => {
     if (!active) return;
     const remember = (node: unknown) => {
-      if (isField(node) && !node.closest(`[${HELP_ROOT}]`)) field.current = { element: node, before: node.value };
+      if (isField(node) && !node.closest(`[${HELP_ROOT}]`)) field.current = { element: node, before: node.value, visited: true };
     };
     remember(document.activeElement);
     const click = (event: MouseEvent) => {

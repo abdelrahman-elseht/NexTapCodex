@@ -1,9 +1,11 @@
-// Owns a product's Save changes button, which changes in place (idle, saving, saved, failed), and each product's save state.
+// Owns a product's Save changes button, which changes in place (idle, saving, saved, failed), each product's save state,
+// and how a whole-draft save ends: a revision refusal (sendDraft) and typing done while it ran (keepTypedSince).
 import { useRef, useState } from "react";
 import { Check, EyeOff, Loader2, RotateCw } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
-import type { Locale } from "./catalog-model";
+import { OwnerConflictError } from "../../api";
+import { toCatalogPayload, type CatalogDraft, type Locale } from "./catalog-model";
 
 /** The shortest time the spinner shows, so a quick save is still seen (owner, 2026-12-23). */
 export const MIN_SAVING_MS = 400;
@@ -12,6 +14,51 @@ export const MIN_SAVING_MS = 400;
 export type SaveState = { status: "saving" } | { status: "saved"; published?: boolean } | { status: "failed"; reason: string };
 /** Resolves true when saved; otherwise it has told `refused` why. */
 type Save = (refused: (reason: string) => void) => Promise<boolean>;
+
+type Stored = CatalogDraft & { revision: number };
+
+const blank = (value: unknown) => value === undefined || value === null || value === "" || (typeof value === "object" && !Object.keys(value).length);
+const tidy = (value: unknown): unknown => Array.isArray(value) ? value.map(tidy)
+  : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, tidy(item)] as const)
+    .filter(([, item]) => !blank(item)).sort(([a], [b]) => a.localeCompare(b)))
+  : value;
+/** What a save of this draft would store, so that the Worker's filled-in defaults and key order do not count. */
+const content = (draft: CatalogDraft) => JSON.stringify(tidy(toCatalogPayload(draft)));
+
+/**
+ * Sends the whole draft. A revision refusal can be the owner's own doing (a save that arrived but whose answer was lost),
+ * so the stored draft is read: the same as sent is saved; the same as an earlier unanswered save is sent over again on
+ * its revision; anything else is someone else's change and is left alone. `unanswered` lives as long as the loaded draft.
+ */
+export async function sendDraft<T extends Stored>({ draft, revision, unanswered, changedElsewhere, put, read }: {
+  draft: CatalogDraft; revision: number; unanswered: Set<string>; changedElsewhere: string;
+  put: (revision: number) => Promise<T>; read: () => Promise<T>;
+}): Promise<T> {
+  const sent = content(draft);
+  for (let from = revision; ;) {
+    try {
+      const saved = await put(from);
+      unanswered.clear();
+      return saved;
+    } catch (error) {
+      if (!(error instanceof OwnerConflictError && error.code === "revision_conflict")) { unanswered.add(sent); throw error; }
+      const stored = await read();
+      const held = content(stored);
+      if (held === sent) { unanswered.clear(); return stored; }
+      if (stored.revision === from) throw error;
+      if (!unanswered.has(held)) throw new Error(changedElsewhere);
+      from = stored.revision;
+    }
+  }
+}
+
+/** The stored draft, keeping what the owner changed on screen while the request ran: that was not sent. */
+export function keepTypedSince<T extends Stored>(saved: T, sentFrom: T, now: T | null): T {
+  if (!now || now === sentFrom) return saved;
+  const typed = new Map(now.products.filter((product) => !sentFrom.products.includes(product)).map((product) => [product.id, product]));
+  return { ...saved, categories: now.categories === sentFrom.categories ? saved.categories : now.categories,
+    products: saved.products.map((product) => typed.get(product.id) ?? product) };
+}
 
 export function useProductSaves() {
   const [states, setStates] = useState<Record<string, SaveState>>({});

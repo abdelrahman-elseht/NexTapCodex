@@ -9,7 +9,7 @@ import { fieldFinished } from "@/apps/owner/help/tour/listen";
 import { Bar, Bubble, ContinueCard, Sheet } from "@/apps/owner/help/tour/pieces";
 import { blockers, holeFor, place, scrollDelta, type Box } from "@/apps/owner/help/tour/place";
 import { markTourOffered, readResume, saveResume, tourOffered } from "@/apps/owner/help/tour/storage";
-import { shownValue } from "@/apps/owner/help/tour/words";
+import { endingTitle, shownValue } from "@/apps/owner/help/tour/words";
 
 const area = { top: 56, bottom: 780, width: 390 };
 const bubble = { width: 280, height: 90 };
@@ -101,6 +101,12 @@ describe("a finished field", () => {
     expect(fieldFinished({ element: field("4.75"), before: "4.75" })).toBeNull();
     expect(fieldFinished({ element: field("5.555", true), before: "4.75" })).toBeNull();
   });
+
+  it.each([["an accepted value left as it was", "4.75", false, "4.75"], ["an empty field", "", false, null], ["a refused value", "4.755", true, null]] as const)(
+    "after the owner went into it, judges %s", (_name, value, invalid, counted) => {
+      const finished = fieldFinished({ element: field(value, invalid), before: value, visited: true });
+      expect(finished).toEqual(counted === null ? null : { type: "fill", anchor: "catalog.product.price", value: counted });
+    });
 });
 
 describe("remembered on the phone", () => {
@@ -167,4 +173,12 @@ describe("what the owner reads", () => {
     expect(shownValue("5.5")).toBe("5.50");
     expect(shownValue("abc")).toBe("abc");
   });
+});
+
+it.each([
+  ["offline", "5", "Publish your page first, then guests see it"],
+  ["published", "5", "Guests see 5.00 now"],
+  ["published", null, "Guests see it now"],
+] as const)("titles the Done sheet for a %s ending", (outcome, value, title) => {
+  expect(endingTitle(changePrice, outcome, value, "en")).toBe(title);
 });

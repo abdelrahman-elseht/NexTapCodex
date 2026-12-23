@@ -70,6 +70,11 @@ describe("change a price", () => {
     expect(run(done, { type: "finish" }).status).toBe("idle");
   });
 
+  it("completes the publish step without claiming guests see it when the page was never published", () => {
+    const done = run(atPublish(), open({ "catalog.publish": "publishing" }), open({ "catalog.publish": "offline" }));
+    expect(done).toMatchObject({ status: "done", outcome: "offline" });
+  });
+
   it("stops at once and forgets", () => {
     expect(run(atSave(), { type: "stop" })).toMatchObject({ status: "idle", topicId: null, value: null });
   });

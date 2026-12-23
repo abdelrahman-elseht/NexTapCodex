@@ -32,7 +32,8 @@ export interface State {
   value: string | null;
   /** The last seen `data-help-state` of a `done` step's control; only a change to a success state counts. */
   seen: string | null;
-  outcome: "saved" | "published" | "sent" | null;
+  /** `offline`: published, but the page itself never was, so guests see nothing yet. */
+  outcome: "saved" | "published" | "sent" | "offline" | null;
   /** Lessons to return to after one offered for a missing thing. */
   stack: readonly string[];
   world: World;
@@ -49,7 +50,7 @@ export type Event =
   | { type: "continue" } | { type: "stop" }
   | { type: "accept" } | { type: "finish" };
 
-const SUCCESS = new Set(["saved", "published", "sent"]);
+const SUCCESS = new Set(["saved", "published", "sent", "offline"]);
 const BUSY = new Set(["saving", "publishing"]);
 
 export const initialState: State = {

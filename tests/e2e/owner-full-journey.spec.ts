@@ -84,14 +84,14 @@ test("owner discovers an assigned page, edits and publishes its catalog, and rel
     );
     await product.getByRole("button", { name: "Save changes" }).click();
     expect((await saveResponse).ok()).toBeTruthy();
-    await expect(page.getByRole("status")).toContainText("Catalog draft saved");
+    await expect(product.locator('[data-help="catalog.product.save"]')).toHaveAttribute("data-help-state", "saved");
 
     const publishResponse = page.waitForResponse((response) =>
       new URL(response.url()).pathname.endsWith("/catalog/publish") && response.request().method() === "POST",
     );
     await page.getByRole("button", { name: "Publish products" }).click();
     expect((await publishResponse).ok()).toBeTruthy();
-    await expect(page.getByRole("status")).toContainText("Catalog publication submitted");
+    await expect(page.getByRole("status").filter({ hasText: "Products sent for publishing." })).toBeVisible();
 
     const publicCatalog = await page.request.get(publicCatalogUrl);
     expect(publicCatalog.ok()).toBeTruthy();

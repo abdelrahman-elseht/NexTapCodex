@@ -11,14 +11,16 @@ import type { ContextProps } from "../../types";
 import { CategoriesPanel } from "./categories-panel";
 import { addSuggestedFieldRequest, duplicateProduct, parseCatalogPriceMinor, reorder, saveCatalogDraftRequest, pageLanguageOfDraft, validateCatalogDraft, validateOwnerCatalog, type CatalogDraft, type CatalogProduct, type CustomField, type Locale, type OptionGroup } from "./catalog-model";
 import { ProductCard } from "./product-card";
-import { useProductSaves } from "./save-changes";
+import { keepTypedSince, sendDraft, useProductSaves } from "./save-changes";
 import { SuggestedFields, type FieldSuggestion } from "./suggested-fields";
 import { decimalText } from "@/apps/owner/number-text";
 
 type CatalogResponse = CatalogDraft & { revision: number };
 type Definitions = { customFields: CustomField[]; optionGroups: OptionGroup[] };
-/** "published" only once the Worker confirms the new menu is live; "sent" while it is still pending. */
-type PublishState = "idle" | "publishing" | "published" | "sent" | "failed";
+/** "published" only once the Worker confirms the new menu is live; "sent" while it is still pending; "offline" when the
+ *  page itself was never published, so guests see nothing yet. */
+type PublishState = "idle" | "publishing" | "published" | "sent" | "offline" | "failed";
+type PageDraft = { publishedRevision?: number | null };
 const emptyDefinitions: Definitions = { customFields: [], optionGroups: [] };
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
 
@@ -45,19 +47,22 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const saves = useProductSaves();
   // The answer belongs to the catalog it was pressed on: any change after it reads as idle again.
   const [publication, setPublication] = useState<{ state: PublishState; of: CatalogResponse | null }>({ state: "idle", of: null });
-  const publishRuns = useRef<{ open: number; outcome: PublishState }>({ open: 0, outcome: "idle" });
+  const publishing = useRef(false);
+  const unpublishedPage = useRef(false);
+  const unanswered = useRef(new Set<string>());
   const publishState = publication.state === "publishing" || publication.of === catalog ? publication.state : "idle";
 
   async function load() {
-    setLoading(true); setError(null); saves.reset();
+    setLoading(true); setError(null); saves.reset(); unanswered.current.clear();
     try {
       const [value, defs, page, presetList] = await Promise.all([
         ownerGet<CatalogResponse>(businessId, pageId, "/catalog"),
         ownerGet<Definitions>(businessId, pageId, "/catalog/definitions"),
-        ownerGet<{ businessTypePresetId?: string; sections?: Array<{ kind?: string; content?: { language?: unknown } }> }>(businessId, pageId, "/draft"),
+        ownerGet<PageDraft & { businessTypePresetId?: string; sections?: Array<{ kind?: string; content?: { language?: unknown } }> }>(businessId, pageId, "/draft"),
         ownerBusinessRequest<{ presets: Array<{ id: string; fieldSuggestions: FieldSuggestion[] }> }>(businessId, "/business-type-presets"),
       ]);
       setCatalog(value); setDefinitions(defs); setPageLanguage(pageLanguageOfDraft(page));
+      unpublishedPage.current = page.publishedRevision === null;
       setSuggestions(presetList.presets.find((preset) => preset.id === page.businessTypePresetId)?.fieldSuggestions ?? []);
     } catch (reason) { setError(asError(reason)); }
     finally { setLoading(false); }
@@ -65,18 +70,20 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   useEffect(() => { void load(); }, [businessId, pageId]);
 
   async function publish() {
-    if (!catalog) return;
-    // A second press still sends a second request; its refusal must not replace the answer of one that went through.
-    const run = publishRuns.current;
-    if (!run.open) run.outcome = "failed";
-    run.open += 1; setPublication({ state: "publishing", of: catalog });
+    if (!catalog || publishing.current) return;
+    publishing.current = true; setPublication({ state: "publishing", of: catalog });
+    let outcome: PublishState = "failed";
     try {
       const result = await ownerPost<{ referenceStatus?: "active" | "pending" }>(businessId, pageId, "/catalog/publish", { expectedRevision: catalog.revision });
-      run.outcome = result?.referenceStatus === "active" ? "published" : "sent";
-      saves.draftPublished();
-      setNotice(text(locale, "Products sent for publishing.", "تم إرسال المنتجات للنشر."));
+      // Asked again only for a page that was never published, which may have been published since this screen opened.
+      if (unpublishedPage.current) unpublishedPage.current = await ownerGet<PageDraft>(businessId, pageId, "/draft").then((page) => page.publishedRevision === null, () => true);
+      const offline = unpublishedPage.current;
+      outcome = offline ? "offline" : result?.referenceStatus === "active" ? "published" : "sent";
+      if (!offline) saves.draftPublished();
+      setNotice(offline ? text(locale, "Products sent for publishing. Publish your page first, then guests see it.", "تم إرسال المنتجات للنشر. انشر صفحتك أولًا ثم يراها العملاء.")
+        : text(locale, "Products sent for publishing.", "تم إرسال المنتجات للنشر."));
     } catch (reason) { setNotice(asError(reason).message); }
-    finally { run.open -= 1; if (!run.open) setPublication({ state: run.outcome, of: catalog }); }
+    finally { publishing.current = false; setPublication({ state: outcome, of: catalog }); }
   }
 
   /** `refused`: a product's own Save button, which says the outcome itself, so the page's notice stays empty. */
@@ -94,9 +101,15 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
     const invalidCustomField = validateOwnerCatalog(next, definitions, locale);
     if (invalidCustomField) { if (refused) setNotice(""); say(invalidCustomField); return false; }
     setSaving(true); setNotice("");
+    const sentFrom = catalog!;
     try {
-      const result = await saveCatalogDraftRequest<CatalogResponse>((path, body) => ownerPut(businessId, pageId, path, body), catalog?.revision ?? 0, next);
-      setCatalog(result); saves.draftSaved();
+      const result = await sendDraft<CatalogResponse>({
+        draft: next, revision: sentFrom.revision, unanswered: unanswered.current,
+        changedElsewhere: text(locale, "Products changed elsewhere. Note your changes, reload, and make them again.", "المنتجات اتغيرت من مكان تاني. اكتب تعديلاتك عندك، وحدّث الصفحة، وعدّلها تاني."),
+        put: (revision) => saveCatalogDraftRequest<CatalogResponse>((path, body) => ownerPut(businessId, pageId, path, body), revision, next),
+        read: () => ownerGet<CatalogResponse>(businessId, pageId, "/catalog"),
+      });
+      setCatalog((now) => keepTypedSince(result, sentFrom, now)); saves.draftSaved();
       if (refused) setValidationErrors({}); else setNotice(text(locale, "Catalog draft saved.", "تم حفظ مسودة الكتالوج."));
       return true;
     } catch (reason) { say(asError(reason).message); }

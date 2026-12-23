@@ -27,15 +27,16 @@ vi.mock("react", async (original) => ({
 const api = vi.hoisted(() => ({ ownerGet: vi.fn(), ownerPut: vi.fn(), ownerPost: vi.fn(), ownerBusinessRequest: vi.fn() }));
 vi.mock("@/apps/owner/api", async (original) => ({ ...await original<typeof import("@/apps/owner/api")>(), ...api }));
 
+import { OwnerConflictError } from "@/apps/owner/api";
 import Catalog from "@/apps/owner/screens/catalog/index";
-import type { CatalogProduct, Locale } from "@/apps/owner/screens/catalog/catalog-model";
+import type { CatalogCategory, CatalogProduct, Locale } from "@/apps/owner/screens/catalog/catalog-model";
 
 type Element = ReactElement<Record<string, unknown>>;
 const OWN = new Set(["CatalogEditor", "ProductCard", "SaveChanges"]);
 
 const product = (id: string, patch: Partial<CatalogProduct> = {}): CatalogProduct =>
   ({ id, productCode: id, title: { en: id, ar: "شاي" }, options: [], priceMinor: 500, visible: true, priceVisible: true, categoryIds: [], ...patch });
-let stored: { revision: number; categories: []; products: CatalogProduct[] };
+let stored: { revision: number; categories: CatalogCategory[]; products: CatalogProduct[] };
 let effectDeps: Map<string, unknown[]>;
 let locale: Locale;
 
@@ -257,4 +258,102 @@ it("marks the products list, each product's opening row and, with no products, t
   react.slots.clear(); effectDeps = new Map();
   await open([]);
   expect(marks()).toEqual(["catalog.publish", "catalog.empty"]);
+});
+
+type Draft = { expectedRevision: number; categories: CatalogCategory[]; products: CatalogProduct[] };
+/** The Worker's side of a draft save: the revision fence, and the stored shape it answers with (defaults filled in). */
+function fenced(_business: string, _page: string, _path: string, body: Draft) {
+  if (body.expectedRevision !== stored.revision) return Promise.reject(new OwnerConflictError("revision_conflict"));
+  stored = { revision: stored.revision + 1,
+    categories: body.categories.map((category, position) => ({ ...structuredClone(category), position })),
+    products: body.products.map((item, position) => ({ statusLabels: {}, imageAssetId: null, categoryIds: [], customFields: {}, ...structuredClone(item), position })) };
+  return Promise.resolve(structuredClone(stored));
+}
+/** The save reaches the server; its answer does not reach the owner. */
+const answerLost = (...args: Parameters<typeof fenced>) => fenced(...args).then(() => { throw new Error("Couldn't reach NexTap."); });
+const save = async (id: string) => { press(view(id).button); await wait(400); };
+
+describe("a save the server refuses as out of date", () => {
+  it.each([["unchanged", "7.25", 725], ["edited again", "8", 800]] as const)(
+    "is saved on the next press when the earlier answer was lost and the price is %s", async (_name, second, minor) => {
+      await open([product("tea")]);
+      api.ownerPut.mockImplementation(fenced).mockImplementationOnce(answerLost);
+      type(view("tea").price, "7.25");
+      await save("tea");
+      expect(view("tea").state).toBe("failed");
+      type(view("tea").price, second);
+      await save("tea");
+      expect(view("tea").state).toBe("saved");
+      expect(stored.products[0]!.priceMinor).toBe(minor);
+      // It holds the new revision: the next save goes straight through.
+      type(view("tea").price, "9");
+      await save("tea");
+      expect(view("tea").state).toBe("saved");
+      expect(stored.products[0]!.priceMinor).toBe(900);
+    });
+
+  it("never writes over someone else's change, keeps what was typed and says what to do", async () => {
+    await open([product("tea")]);
+    api.ownerPut.mockImplementation(fenced);
+    stored = { ...stored, revision: 2, products: [product("tea", { priceMinor: 600 })] };
+    type(view("tea").price, "7.25");
+    for (let presses = 0; presses < 2; presses += 1) {
+      await save("tea");
+      expect(view("tea")).toMatchObject({ state: "failed", line: "Not saved. Products changed elsewhere. Note your changes, reload, and make them again." });
+    }
+    expect(view("tea").price.props.value).toBe("7.25");
+    expect(stored).toMatchObject({ revision: 2, products: [{ priceMinor: 600 }] });
+  });
+});
+
+it("keeps what was typed while a save ran, on any product or category, and saves it on the next press", async () => {
+  await open([product("tea"), product("cake")]);
+  let answer!: () => void;
+  api.ownerPut.mockImplementation(fenced).mockImplementationOnce((...args: Parameters<typeof fenced>) =>
+    new Promise((resolve) => { answer = () => resolve(fenced(...args)); }));
+  const titled = (value: string) => draw().find((element) => element.props.value === value && element.props.maxLength === 200)!;
+  const categories = () => draw().find((element) => typeof element.type === "function" && element.type.name === "CategoriesPanel")!.props as
+    unknown as { categories: CatalogCategory[]; onChange: (next: CatalogCategory[]) => void };
+  press(view("tea").button);
+  type(titled("tea"), "Green tea");
+  type(titled("cake"), "Big cake");
+  categories().onChange([{ id: "hot", title: { en: "Hot", ar: "" } }]);
+  answer();
+  await wait(400);
+  expect(titled("Green tea")).toBeDefined();
+  expect(titled("Big cake")).toBeDefined();
+  expect(categories().categories).toMatchObject([{ id: "hot" }]);
+  expect(view("tea")).toMatchObject({ state: "idle", label: "Save changes" });
+  await save("tea");
+  expect(view("tea").state).toBe("saved");
+  expect(stored).toMatchObject({ categories: [{ id: "hot" }], products: [{ title: { en: "Green tea" } }, { title: { en: "Big cake" } }] });
+});
+
+it("sends one publish request for a double press", async () => {
+  await open([product("tea")]);
+  api.ownerPost.mockResolvedValue({ referenceStatus: "active" });
+  const button = publishButton();
+  press(button); press(button);
+  await wait(0);
+  expect(api.ownerPost).toHaveBeenCalledTimes(1);
+  expect(publishButton().props["data-help-state"]).toBe("published");
+});
+
+it.each([
+  ["has never been published", null, "offline", "Products sent for publishing. Publish your page first, then guests see it.", "Saved. Only you see it until you publish"],
+  ["was published since the screen opened", 1, "published", "Products sent for publishing.", "Saved. "],
+] as const)("tells the truth about guests when the page %s", async (_name, atPublish, state, notice, line) => {
+  let publishedRevision: number | null = null;
+  const usual = api.ownerGet.getMockImplementation()!;
+  api.ownerGet.mockImplementation((business: string, page: string, path: string) =>
+    path === "/draft" ? Promise.resolve({ publishedRevision }) : usual(business, page, path));
+  await open([product("tea")]);
+  await save("tea");
+  publishedRevision = atPublish;
+  api.ownerPost.mockResolvedValue({ referenceStatus: "active" });
+  press(publishButton());
+  await wait(0);
+  expect(publishButton().props["data-help-state"]).toBe(state);
+  expect(pageNotice()).toBe(notice);
+  expect(view("tea").line).toBe(line);
 });
