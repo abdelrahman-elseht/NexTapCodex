@@ -112,12 +112,40 @@ describe("cart order helpers", () => {
     expect(helpers.chargeRows(charges, "pickup", computed)).toEqual({ tax: { percent: 14, minor: computed.taxMinor }, service: null, deliveryFee: null, deals: [] });
   });
 
-  it("treats a line as valid only while the catalog offers the same product, price and options", () => {
+  it("treats a line as valid only while the catalog offers the same product and options, whatever its price", () => {
     expect(helpers.isValidLine(honeyLine, products)).toBe(true);
     expect(helpers.isValidLine({ ...honeyLine, productId: "gone" }, products)).toBe(false);
-    expect(helpers.isValidLine({ ...honeyLine, priceMinor: 600 }, products)).toBe(false);
+    // a reprice never leaves a line out of the total: it takes today's price (below)
+    expect(helpers.isValidLine({ ...honeyLine, priceMinor: 600 }, products)).toBe(true);
     expect(helpers.isValidLine({ ...honeyLine, options: [{ name: "Milk", value: "Almond" }] }, products)).toBe(false);
     expect(helpers.isValidLine({ ...honeyLine, options: [{ name: "Size", value: "Oat milk" }] }, products)).toBe(false);
+  });
+
+  it("gives a repriced line today's price, stored whole and painted exact, so its row and the total agree", () => {
+    const stale = { ...honeyLine, priceMinor: 500 };
+    expect(helpers.itemFromLine(stale, products)).toMatchObject({ price: 5.8, priceMinor: 580 });
+    // a percentage offer's unit keeps its fraction on the page and is stored as whole minor units
+    expect(helpers.itemFromLine(stale, [{ ...honeyOat, price: 10.0250000001 }])).toMatchObject({ price: 10.0250000001, priceMinor: 1003 });
+  });
+
+  it("leaves a line as it was saved while its item is sold out, gone or without its option", () => {
+    const stale = { ...honeyLine, priceMinor: 500 };
+    for (const catalog of [[{ ...honeyOat, soldOut: true }], [], [{ ...honeyOat, options: [] }]]) {
+      expect(helpers.itemFromLine(stale, catalog)).toMatchObject({ price: 5, priceMinor: 500 });
+    }
+  });
+
+  it("never gives a bundle line the price of another offer standing in its place", () => {
+    const bundle: Product = { id: "__bundle_offer_0", name: "A little extra", price: 20, photo: "/offer.png", options: [] };
+    const saved: Line = { productId: bundle.id, name: bundle.name, qty: 1, options: [], priceMinor: 1800 };
+    // the same offer, repriced
+    expect(helpers.itemFromLine(saved, [bundle])).toMatchObject({ price: 20, priceMinor: 2000 });
+    // saved on the other language's page at the same price: the same offer, named in this language
+    expect(helpers.itemFromLine({ ...saved, priceMinor: 2000 }, [{ ...bundle, name: "إضافة" }])).toMatchObject({ name: "إضافة", priceMinor: 2000 });
+    // another name at another price: kept as saved, and not orderable
+    const other = [{ ...bundle, name: "Breakfast box", price: 90 }], kept = helpers.itemFromLine(saved, other);
+    expect(kept).toMatchObject({ name: "A little extra", price: 18, priceMinor: 1800 });
+    expect(helpers.isValidLine(kept as unknown as Line, other)).toBe(false);
   });
 
   it("treats a line as invalid while its item is sold out, so the order waits for the guest to review the cart", () => {

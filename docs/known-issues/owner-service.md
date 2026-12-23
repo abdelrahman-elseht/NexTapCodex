@@ -310,3 +310,20 @@ Symptom: publishing a fresh profile showed an empty list of sections to complete
 - **Solution:** `automatic-compression-worker.ts` carries `encode.js` and the codec script in its own file, so two fetches are gone. After: 29.8 s gzipped, 77.6 s raw. Same codec, settings and uploaded bytes. With eight photos and gzip, the first Confirm waits 0 s before and after (the matching takes longer than the preparation).
 - **Not done (each trades something):** start the download at the "Add photos" tap or when the step opens (saves the time the owner spends choosing, but downloads 1.13 MB for owners who then add no photo); serve the WebAssembly Brotli-compressed at the highest level (842 KB, about 5 s less; not how the app is served today); fewer quality trials or a faster encoder setting (changes quality or size).
 - **Regression guard:** `tests/unit/owner-photo-worker-bundle.test.ts` (the built worker needs no further script before the WebAssembly).
+
+## The cashier's two Scan buttons were hidden on iPhone (Dec 23)
+
+- **Symptom:** on iPhone (and Firefox) the cashier screen had no "Scan free-item code" and no "Scan a guest's order" button, so a free-item code could not be taken there at all.
+- **Verified cause:** `apps/owner/screens/counter/free-code-scan.tsx` showed them only where `BarcodeDetector` exists. The waiter page and the group cart already fell back to the reader worker; the owner app did not.
+- **Fix:** `apps/owner/screens/counter/qr-reader.ts`, one reader for both scans: `BarcodeDetector`, else the same worker file as the guest page, fetched on tapping Scan. No header changed: the owner app sends no CSP and no Permissions-Policy.
+- **A second fault found on the way (order codes rarely read by the worker):** the guest's codes are dots, and `gold-qr-swarm.js` draws the three corner eyes one dot gap under their seven modules. The worker read a three-line order's code in about 1 of 20 modelled camera frames. The owner app now asks for a 1920 x 1080 camera, sends the middle square of the video (the part on screen) at 720, 1080 or 480 px in turn, and thickens the dark parts of most frames (about 1 frame in 3 reads).
+- **Also:** after 8 s with nothing read the screen says how to hold the code and how to go on by hand; opening one scan closes the other (two cameras could be open); closing while the picture was starting left a worker running.
+- **Measured** (Chromium without `BarcodeDetector`, a modelled hand-held camera, the code 40 to 80% of the picture, 30 scans each; median / 90th percentile / not read in 10 s; CPU as is, then 4x slower):
+  - one line, 202 letters: 0.2 s / 1.5 s / 0, then 0.8 s / 2.3 s / 0
+  - three lines, 313 letters: 0.4 s / 1.9 s / 0, then 1.3 s / 3.8 s / 1
+  - eight lines, 536 letters: 1.2 s / over 10 s / 5, then 3.5 s / over 10 s / 8
+  - 28 lines, 895 letters (the most the guest page draws): 22 of 30 not read, then 28 of 30
+- **Order codes redrawn for the camera (Dec 23, `gold-qr-swarm.js`, values starting `NXO` only):** error level M instead of H, a half-pixel dot gap where a module is under 4 px, the logo and its cleared box at 90%. Same measurement after it (four CPUs shared with other work): three lines 0.2 s / 1.7 s / 0, then 0.9 s / 2.5 s / 0; eight lines 0.7 s / 2.1 s / 0, then 2.5 s / 5.7 s / 0; 28 lines 1.2 s / over 10 s / 4, then 3.0 s / over 10 s / 7. Other codes (share, Wi-Fi, free item, friends' cart) draw pixel for pixel as before. Corner eyes at their true size were tried and rejected: the worker read far fewer modelled frames with them.
+- **Open:** the densest order code (28 lines) still fails some scans, mostly with the code small in the picture; the staff take it from the guest's screen. The waiter page still sends the worker 640 px frames as drawn: thickening every other frame would read short codes about three times as often per frame (not done).
+- **Regression guard:** `tests/unit/owner-qr-reader.test.ts` (runs the worker file itself, on a code drawn as the guest's dots).
+- **Not checked yet:** a real iPhone.

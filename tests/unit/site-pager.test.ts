@@ -243,7 +243,7 @@ describe("the pager's files", () => {
     const heard: string[] = [], done: Array<() => void> = [];
     // the stamper itself is drawn on a canvas, which this page has not: a stand-in takes its place
     expect(receipt).toContain("tool = seal, ");
-    const context = run(receipt.replace("tool = seal, ", "tool = { style: {} }, "), { self: {}, setTimeout: () => 0, matchMedia: () => ({ matches: false }), SitePaperSound: (name: string) => heard.push(name), SiteEscape: { html: String } });
+    const context = run(receipt.replace("tool = seal, ", "tool = { style: {} }, "), { self: {}, document: { querySelector: () => null }, setTimeout: () => 0, matchMedia: () => ({ matches: false }), SitePaperSound: (name: string) => heard.push(name), SiteEscape: { html: String } });
     const kit = (context.SiteReceipt as { kit: { press: (host: object, q: () => object, play: () => object, hit: number, landed: () => void) => void } }).kit;
     const element = { offsetLeft: 0, offsetTop: 0, offsetWidth: 0, scrollHeight: 0, scrollTop: 0, style: {}, append: () => undefined, insertAdjacentHTML: () => undefined };
     let landed = 0;

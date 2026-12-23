@@ -22,7 +22,7 @@ function harness(options: { mode?: "delivery" | "pickup" | "dine_in"; rules?: bo
   answers?: Array<{ status: number; body?: unknown }>; now?: number } = {}) {
   const mode = options.mode ?? "delivery";
   const store = new Map(Object.entries(options.store ?? {}));
-  const observers: Array<{ callback: (changes: unknown[]) => void; target: unknown }> = [];
+  const observers: Array<{ callback: (changes: unknown[]) => void; target: unknown; init?: unknown }> = [];
   const requests: Array<{ url: string; body: Record<string, unknown>; keepalive?: boolean | undefined }> = [];
   const answers = [...(options.answers ?? [])];
   const inputs = new Map<string, { id: string; value: string }>();
@@ -57,6 +57,14 @@ function harness(options: { mode?: "delivery" | "pickup" | "dine_in"; rules?: bo
     },
   };
   const app = {};
+  // the cart's summary card and its line under Confirm (cart.js paintOrder shows it when a price changed)
+  let line = { hidden: true };
+  const summary = { querySelector: (selector: string) => (selector === ".cart-status" ? line : null) };
+  const sayChanged = (rebuilt = false) => {
+    if (rebuilt) line = { hidden: true };   // a repaint of the lines makes the summary's rows anew
+    line.hidden = false;
+    observers.filter((o) => o.target === summary).forEach((o) => o.callback([]));
+  };
   let cartChecks = 0;   // the cart's own input handler, registered before phone.js runs
   (detailListeners.input ??= []).push(() => { cartChecks += 1; });
   if (mode === "delivery") {
@@ -67,11 +75,11 @@ function harness(options: { mode?: "delivery" | "pickup" | "dine_in"; rules?: bo
   const context: Record<string, unknown> = {
     document: {
       documentElement: { lang: options.lang ?? "en" },
-      getElementById: (id: string) => (id === "cart-details" ? detailsEl : inputs.get(id) ?? null),
+      getElementById: (id: string) => (id === "cart-details" ? detailsEl : id === "cart-summary" ? summary : inputs.get(id) ?? null),
       querySelector: (selector: string) => (selector === ".app" ? app : null),
     },
     localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) },
-    MutationObserver: class { constructor(public callback: (changes: unknown[]) => void) {} observe(target: unknown) { observers.push({ callback: this.callback, target }); } },
+    MutationObserver: class { constructor(public callback: (changes: unknown[]) => void) {} observe(target: unknown, init?: unknown) { observers.push({ callback: this.callback, target, init }); } },
     Event: class { constructor(public type: string) {} },
     fetch: (url: string, init: { body: string; keepalive?: boolean | undefined }) => {
       requests.push({ url, body: JSON.parse(init.body) as Record<string, unknown>, keepalive: init.keepalive });
@@ -96,15 +104,19 @@ function harness(options: { mode?: "delivery" | "pickup" | "dine_in"; rules?: bo
     const linkListeners: Listener[] = [];
     const countObservers = () => observers.filter((o) => o.target === count);
     const count = { value: "5", getAttribute: () => count.value };
-    const host = { isConnected: true, querySelector: (s: string) => (s === "a.cf-done" ? { addEventListener: (_t: string, fn: Listener) => linkListeners.push(fn) } : s === "[data-cf-count]" ? count : null) };
+    let closes = 0;
+    // Cancel is the receipt's first button: it takes the receipt away
+    const cancel = { click: () => { closes += 1; host.isConnected = false; } };
+    const host = { isConnected: true, querySelector: (s: string): unknown => (s === "a.cf-done" ? { addEventListener: (_t: string, fn: Listener) => linkListeners.push(fn) } : s === "[data-cf-count]" ? count : s === "button" ? cancel : null) };
     observers.filter((o) => o.target === app).forEach((o) => o.callback([{ addedNodes: [host] }]));
     return {
       host,
+      closes: () => closes,
       tap: (defaultPrevented = false) => linkListeners.forEach((fn) => fn({ target: null, defaultPrevented })),
       tick: (value: string) => { count.value = value; countObservers().forEach((o) => o.callback([])); },
     };
   };
-  return { context, store, rules, cartChecks: () => cartChecks, detailsEl, inputs, requests, observers, flush, receipt, html: () => phoneHTML, stamps: () => stampsLine,
+  return { context, sayChanged, summary, store, rules, cartChecks: () => cartChecks, detailsEl, inputs, requests, observers, flush, receipt, html: () => phoneHTML, stamps: () => stampsLine,
     helpers: context.SitePhone as { valid: (v: string) => boolean; countText: (c: unknown) => string; showCount: () => void;
       fieldHTML: (value: string, count: string, optional?: boolean) => string; orderBody: (o: Record<string, unknown>) => Record<string, unknown>;
       clean: (v: string) => string; noteLines: (program: { line: { en: string; ar: string } | null } | null) => string[];
@@ -298,6 +310,66 @@ describe("phone.js on checkout", () => {
     refused.receipt().tap();
     await refused.context.SiteOrderSending;
     expect(none).toEqual([]);
+  });
+
+  // the page's menu check (menu-refresh.js), counted; a changed price then shows the cart's line (sayChanged)
+  const checkedGuest = (options: Parameters<typeof harness>[0] = {}) => {
+    const h = harness(options);
+    const asked: unknown[] = [];
+    h.context.SiteMenuCheck = () => asked.push(1);
+    h.inputs.set("cart-phone", { id: "cart-phone", value: "01012345678" });
+    return { ...h, asked };
+  };
+
+  it("checks the menu as a WhatsApp receipt opens, and closes it unsent when a price changed, on a rebuilt summary too", async () => {
+    for (const rebuilt of [false, true]) {
+      const h = checkedGuest();
+      const receipt = h.receipt();
+      expect(h.asked).toHaveLength(1);
+      expect(h.observers.find((o) => o.target === h.summary)?.init).toEqual({ subtree: true, attributeFilter: ["hidden"] });
+      h.sayChanged(rebuilt);
+      expect(receipt.closes(), `rebuilt ${rebuilt}`).toBe(1);
+      receipt.tick("1");   // closed before the countdown reached 1: nothing is sent
+      await h.flush();
+      expect(h.requests).toEqual([]);
+    }
+  });
+
+  it("leaves the receipt alone once the order is on its way (a tap, or the countdown at 1), with or without staff phones", async () => {
+    for (const withStaffPhones of [true, false]) {
+      for (const leave of ["tap", "count"]) {
+        const h = checkedGuest();
+        if (!withStaffPhones) h.context.SitePagerRequest = { endpoint: () => null };
+        const receipt = h.receipt();
+        if (leave === "tap") receipt.tap(); else receipt.tick("1");
+        h.sayChanged();
+        await h.flush();
+        expect(receipt.closes(), `${leave}, staff phones ${withStaffPhones}`).toBe(0);
+        expect(h.requests).toHaveLength(withStaffPhones ? 1 : 0);
+      }
+    }
+  });
+
+  it("closes it too after a tap that was stopped, and on a page without staff phones, but not while no price has changed", () => {
+    const stopped = checkedGuest();
+    const first = stopped.receipt();
+    first.tap(true);
+    stopped.observers.filter((o) => o.target === stopped.summary).forEach((o) => o.callback([]));   // another row hid or showed
+    expect(first.closes()).toBe(0);
+    stopped.sayChanged();
+    expect(first.closes()).toBe(1);
+
+    const whatsappOnly = checkedGuest({ mode: "pickup" });
+    whatsappOnly.context.SitePagerRequest = { endpoint: () => null };
+    const second = whatsappOnly.receipt();
+    whatsappOnly.sayChanged();
+    expect(second.closes()).toBe(1);
+  });
+
+  it("asks for no menu check at a table", () => {
+    const h = checkedGuest({ mode: "dine_in" });
+    h.receipt();
+    expect(h.asked).toEqual([]);
   });
 
   it("sends at once on a tap on Open WhatsApp, and never after Cancel or a stopped tap", async () => {

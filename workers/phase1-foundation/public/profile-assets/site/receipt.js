@@ -11,12 +11,12 @@
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   const CSS = `
-.cf-overlay,.cf-overlay-off{--night:color-mix(in srgb,var(--primary) 38%,#000);--foil:color-mix(in srgb,color-mix(in srgb,var(--accent) 75%,#ffd678) 55%,#fff);--paper:#faf6ec;--line:color-mix(in srgb,var(--primary) 24%,transparent);position:absolute;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;padding:var(--space-3) 0;box-sizing:border-box;overflow:hidden auto;overscroll-behavior:contain;outline:0;color:var(--white);background:radial-gradient(80% 50% at 50% 40%,color-mix(in srgb,var(--primary) 88%,#fff),var(--primary) 45%,var(--night)) var(--night)}
+.cf-overlay,.cf-overlay-off{--night:color-mix(in srgb,var(--primary) 38%,#000);--tone:color-mix(in srgb,var(--primary) 52%,#000);--foil:color-mix(in srgb,color-mix(in srgb,var(--accent) 75%,#ffd678) 55%,#fff);--paper:#faf6ec;--line:color-mix(in srgb,var(--primary) 24%,transparent);position:absolute;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;padding:var(--space-3) 0;box-sizing:border-box;overflow:hidden auto;overscroll-behavior:contain;outline:0;color:var(--white);background:radial-gradient(220px 80px at 50% calc(100% - 37px),var(--night) 60%,#0000),color-mix(in srgb,var(--tone) 86%,#0000)}
 :where(.cf-overlay) :is(p,dl,dd){margin:0}
-.cf-banner{margin:auto 0 0;max-width:342px;font:600 15px/1.35 Poppins,sans-serif;color:var(--foil);text-align:center;text-wrap:balance}
+.cf-banner{margin:auto 0 0;max-width:342px;font:600 15px/1.35 Poppins,sans-serif;color:var(--foil);text-align:center;text-wrap:balance;border-radius:40px;background:var(--tone);box-shadow:0 0 40px 32px var(--tone)}
 .cf-count{display:inline-block;min-width:1em;font-size:22px;line-height:1;color:var(--white);vertical-align:-2px}
 .cf-aside{display:block;font:400 var(--fs-small)/1.35 'Open Sans',sans-serif;color:var(--white)}
-.cf-window{position:relative;z-index:1;flex:0 1 auto;display:flex;flex-direction:column;box-sizing:border-box;width:374px;padding:var(--space-3) 16px 0;margin-bottom:auto;overflow:hidden}
+.cf-window{position:relative;z-index:1;flex:0 1 auto;display:flex;flex-direction:column;box-sizing:border-box;width:374px;padding:var(--space-3) 16px 0;overflow:hidden}
 .cf-paper{position:relative;display:flex;flex-direction:column;flex:0 1 auto;min-height:0;color:var(--primary);background:var(--paper);box-shadow:0 2px 14px #0007;font:400 13px/1.4 'Open Sans',sans-serif}
 .cf-paper::before{content:"";position:absolute;inset:-4px 0 auto;height:4px;background:conic-gradient(from 135deg at 50% 0,var(--paper) 90deg,transparent 0) 0 0/7px 4px}
 .cf-grain{position:absolute;top:0;left:0;z-index:-2;width:100%;pointer-events:none}
@@ -77,10 +77,11 @@
 
   // ---- what is drawn on the phone ---------------------------------------------------------------------------------------------------
   // The paper, the stamp's wood and its brass are worked out once, pixel by pixel, a few ms at a time while the page is idle, from
-  // the moment a guest starts on the order's details (cart.js calls ahead()). Whatever is not ready when a receipt opens is left
-  // out of that one: plain paper, or ink with no stamp in the hand. Nothing waits for it.
+  // the moment a guest starts on the order's details (cart.js calls ahead(); this file does, if that start came before it arrived).
+  // Nothing waits for it: a receipt that opens first gets its folds when the sheet is done (late), and only ink, with no stamp
+  // in the hand, if the stamp isn't made by then.
   const W = 171, H = 320, SLICE = 6;   // ms of work in one go
-  let sheet, seal, work;
+  let sheet, seal, work, late;
   /** Draws w by h pixels, some rows at a time; ink(x, y, data, at) writes one pixel's four numbers. */
   function* picture(w, h, ink) {
     const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = w; c.height = h;
@@ -114,6 +115,8 @@
     const folds = yield* picture(W, H, (x, y, data, at) => { const v = fold[at / 4] + 1.6 * sin(x / 31 + y / 47) + 1.4 * sin(y / 38 - x / 60 + 2); if (v > 0) put(data, at, 255, 255, 255, min(200, v * 16)); else put(data, at, 52, 34, 22, min(38, -v * 3.6)); });
     const grain = yield* picture(128, 128, (x, y, data, at) => put(data, at, 70, 48, 28, 30 * rnd() ** 3));
     sheet = { folds, grain };
+    if (late) setTimeout(late);   // in its own task
+    late = 0;
   }
   /** Draws the paper behind one part of the bill, w by h, once the sheet is there. The sheet goes on past its end turned over, so it has no seam. */
   const paintPaper = (el, w, h, from = 0) => {
@@ -344,7 +347,10 @@ ${o.text ? `<p class="cf-steps"><b>${esc(o.title)}</b> <span class="cf-hint">${e
     const texture = () => {
       const foot = q('.cf-foot').offsetHeight, { offsetWidth: w, scrollHeight: all } = q('.cf-content'), [body, end] = host.querySelectorAll('.cf-grain');
       q('.cf-window').style.minHeight = `${foot + min(all, 200) + 12}px`;   // a very short screen scrolls the whole receipt instead
-      paintPaper(body, w, all); paintPaper(end, w, foot, 130);
+      const coat = () => { paintPaper(body, w, all); paintPaper(end, w, foot, 130); };
+      coat();
+      // no sheet yet: it comes in softly on the sizes already set, unless the receipt has been closed by then
+      if (!sheet) late = () => { try { if (closed) return; coat(); if (!calm.matches) for (const c of [body, end]) c.animate([{ opacity: 0 }, { opacity: 1 }], 300); } catch { /* plain paper */ } };
     };
     const mark = q('.cf-stamp-row').style;
     try {
@@ -402,4 +408,7 @@ ${o.text ? `<p class="cf-steps"><b>${esc(o.title)}</b> <span class="cf-hint">${e
       },
     };
   }, { ahead, kit: { dress, bill, PULLS, feed, press, player, paintPaper, paintInk, FACE, PACE, get seal() { return seal; }, get sheet() { return sheet; } } });
+  // A touch on the details or summary came before this file did (cart.js asked for receipt-away.js with it): the drawing starts
+  // now. Not under an open plain slip, which the receipt's style would change.
+  if (!document.querySelector('.cf-overlay') && document.querySelector('script[src*=receipt-away]')) ahead();
 })();

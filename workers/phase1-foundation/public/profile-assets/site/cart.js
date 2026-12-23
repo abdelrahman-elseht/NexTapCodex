@@ -101,6 +101,12 @@
     // fee, the tax, the delivery fee, then free delivery. Both give [name, amount] rows.
     const dealRows = (rows, free) => rows.deals.filter(d => d.kind === 'free_delivery' === free).map(d => [dealText(d), '-' + money(d.minor / 100)]);
     const feeRows = (label, fee) => fee ? [[SiteCopy.t(label), money(fee.minor / 100)]] : [];
+    // the line under Confirm after a reprice or the server's prices_changed (409): the new total, then Confirm again
+    const sayChanged = minor => {
+      const said = summaryEl.querySelector('.cart-status');
+      said.textContent = SiteCopy.t('Prices or items changed. New total {t}. Check your order and tap Confirm again.', { t: money(minor / 100) });
+      said.hidden = false;
+    };
     const saveCart = () => {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(SiteCartOrder.toStored(ITEMS, Date.now()))); } catch { /* storage is optional */ }
     };
@@ -472,6 +478,7 @@
       group.hidden = SEGMENTS[mode].id !== 'dine_in' || !AT_TABLE;
       // this phone's group code is built in idle time after each change, so the window opens at once (group-cart.js)
       if (!group.hidden && ITEMS.length) (window.requestIdleCallback || setTimeout)(() => { window.SiteGroup?.('ready'); codeAhead(); });
+      if (repriced) sayChanged(computed.totalMinor);
       syncConfirm();
     };
     // The cart line for an item window's choice set (the same shape for a new line and an edited one)
@@ -509,14 +516,16 @@
     // the saved cart is restored before the first paint; an expired or malformed one is cleared. Cart.sync reads it again
     // after group-cart.js merged a friend's items into it (here or in another tab of this browser).
     const readSaved = () => { try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch { return null; } };
+    // repriced: a line's price is not the one the guest was shown (painted here before, else saved). The new one is saved, and
+    // paintOrder says so under Confirm, with the total it shows, until the next Confirm.
+    let repriced = false;
     const restore = () => {
-      const restored = SiteCartOrder.fromStored(readSaved(), Date.now());
+      const restored = SiteCartOrder.fromStored(readSaved(), Date.now()), shown = [...ITEMS];
+      let changed;
       ITEMS.length = 0;
       if (restored) ITEMS.push(...restored.map(line => {
         const item = SiteCartOrder.itemFromLine(line, PRODUCTS);
         const product = PRODUCTS.find(candidate => candidate.id === item.productId);
-        // a stored line keeps a whole priceMinor: a percentage offer's unit takes its fraction back from the catalog
-        if (SiteCartOrder.isValidLine(item, PRODUCTS)) item.price = product.price;
         item.showOptions = product?.enhanced;   // truthy when the item window has rich options
         // out: the line's item is sold out (catalog-data.js, or menu-refresh.js on an open page, then Cart.sync); never stored,
         // cleared by the next restore once the item is back. The line stays out of the total (validItems) and out of the
@@ -526,9 +535,13 @@
           const choice = product?.options.find(group => group.label === option.name)?.choices.find(candidate => candidate.label === option.value);
           return { ...option, priceMinorDelta: Math.round((choice?.price || 0) * 100) };
         });
+        // a saved line has no option prices, so a paid option's new price is told only to a page that stayed open
+        const was = shown.find(it => it.key === item.key) || line;
+        if (item.priceMinor !== was.priceMinor || item.options.some((option, i) => (was.options[i].priceMinorDelta ?? option.priceMinorDelta) !== option.priceMinorDelta)) changed = 1;
         return item;
       }));
       else { try { localStorage.removeItem(STORAGE_KEY); } catch { /* storage is optional */ } }
+      if (changed) saveCart(repriced = true);
     };
     restore();
     window.Cart = { add: addItem, edit: updateItem, sync: () => { restore(); paintOrder(); } };
@@ -751,6 +764,7 @@
         if (first && first.type !== 'datetime-local') first.focus({ preventScroll: true });
         return;
       }
+      repriced = false;
       // name and address are remembered in this browser only, so the next order (or the Wi-Fi form) fills them in
       try {
         const latest = JSON.parse(localStorage.getItem(GUEST_KEY) || '{}') || {};
@@ -832,17 +846,15 @@
             if (response.status === 409) {
               lost = {};
               agreed = reply.totals?.totalMinor;
-              // (only the price shown and summed changes: the line keeps the catalog price it was added at, so it stays valid)
+              // (the page's own menu is as it was; after a reload or a menu update the lines take its price, cart-order.js)
               // the reply's lines are the lines sent, in order: a sold-out line (out) was not sent
               ITEMS.filter(it => !it.out).forEach((it, i) => {
                 const line = reply.lines?.[i];
                 if (line?.problem) ITEMS.splice(ITEMS.indexOf(it), 1);
-                else if (line) it.price = line.lineMinor / line.quantity / 100 - optionDelta(it.options);
+                else if (line) it.priceMinor = Math.round(100 * (it.price = line.lineMinor / line.quantity / 100 - optionDelta(it.options)));
               });
               saveCart(); paintOrder();
-              const changed = summaryEl.querySelector('.cart-status');   // the summary may have been rebuilt
-              changed.textContent = SiteCopy.t('Prices or items changed. New total {t}. Check your order and tap Confirm again.', { t: money(agreed / 100) });
-              changed.hidden = false;
+              sayChanged(agreed);
               return;
             }
             // Saved by the server: the order waits locked on this page until staff confirm it (sent-order.js), and the

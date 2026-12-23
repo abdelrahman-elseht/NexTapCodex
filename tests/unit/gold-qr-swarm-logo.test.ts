@@ -4,15 +4,18 @@ import { describe, expect, it } from "vitest";
 
 /**
  * The N mark in the swarm QR (vendor gold-qr-swarm.js) keeps its gold unless a caller passes inkLogo, which paints it in
- * the code's own gradient (owner, Dec 15: a café's own palette, readable on the paper like the code itself).
+ * the code's own gradient (owner, Dec 15: a café's own palette, readable on the paper like the code itself). Order codes
+ * (NXO…) are drawn to be read by a camera: fewer, wider modules than the same length of any other text.
  */
 const SOURCE = readFileSync(new URL("../../workers/phase1-foundation/public/profile-assets/site/assets/vendor/gold-qr-swarm.js", import.meta.url), "utf8");
 const LOGO_GOLD = "#76551D";
 
 function load() {
   const gradients: Array<{ at: number[]; stops: Array<[number, string]> }> = [];
+  const dots: Array<{ x: number; width: number }> = [];
   const context = () => new Proxy({}, {
-    get: (_target, key) => key === "createLinearGradient"
+    get: (_target, key) => key === "roundRect" ? (x: number, _y: number, width: number) => dots.push({ x, width })
+      : key === "createLinearGradient"
       ? (...at: number[]) => { const gradient = { at, stops: [] as Array<[number, string]>, addColorStop: (o: number, c: string) => gradient.stops.push([o, c]) }; gradients.push(gradient); return gradient; }
       : key === "getImageData" ? () => ({ data: new Uint8ClampedArray(4) }) : () => undefined,
     set: () => true,
@@ -25,7 +28,7 @@ function load() {
   sandbox.globalThis = sandbox;
   runInNewContext(SOURCE, sandbox);
   const swarm = sandbox.GoldQrSwarm as { mountGoldQrSwarm: (canvas: unknown, options: object) => { update: (o: object) => void } };
-  return { gradients, mount: (options: object, qr?: string) => swarm.mountGoldQrSwarm(canvas(qr), { value: "https://nextap.services/b/cafe", size: 240, shown: true, ...options }) };
+  return { dots, gradients, mount: (options: object, qr?: string) => swarm.mountGoldQrSwarm(canvas(qr), { value: "https://nextap.services/b/cafe", size: 240, shown: true, ...options }) };
 }
 
 /** The logo's own gradients are drawn in its 413 x 322 box (x1 113.9 or -7). */
@@ -65,5 +68,21 @@ describe("swarm QR logo colours", () => {
     const other = load();
     other.mount({ gradient: ink }, "#f2b33d,#f8f4ec,#f2b33d");
     for (const stops of logoStops(other.gradients)) expect(stops[0]).toEqual([0, LOGO_GOLD]);
+  });
+});
+
+describe("swarm QR order codes", () => {
+  // the drawn dots' size and the code's width across, for a value as long as the longest order code
+  const drawn = (value: string) => {
+    const { dots, mount } = load();
+    mount({ value, size: 306 });
+    return { dot: dots[0]!.width, across: Math.max(...dots.map((d) => d.x + d.width)) - Math.min(...dots.map((d) => d.x)) };
+  };
+
+  it("draws an order code with fewer modules and wider dots; any other text as before", () => {
+    // level H: 125 modules of 2 px with 1 px dots
+    expect(drawn(`HTTPS:${"A".repeat(894)}`)).toEqual({ dot: 1, across: 125 * 2 - 1 });
+    // level M: 93 modules of 3 px with 2.5 px dots
+    expect(drawn(`NXO2:${"A".repeat(895)}`)).toEqual({ dot: 2.5, across: 93 * 3 - 0.5 });
   });
 });
