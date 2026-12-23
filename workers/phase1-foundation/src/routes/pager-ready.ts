@@ -45,7 +45,7 @@ router.post("/api/pager/:slug/notify", async (c) => {
   return saved ? c.json({ saved: true }) : c.json({ error: "not_found" }, 404);
 });
 
-// "I got it" (trial), from a page with no open connection to say it over (order-book-object.ts takes "got <order id>"); limited
+// "I got it", from a page with no open connection to say it over (order-book-object.ts takes "got <order id>"); limited
 // like the status checks. A phone with no order cookie can only have a scanned order (it never sent one), so none is asked for.
 // 200 with the ReceivedAnswer (domain/order-book-made.ts) says whether the phone may forget the tap; any other status keeps it.
 router.post("/api/pager/:slug/got", async (c) => {

@@ -27,7 +27,7 @@ export async function ready(sql: OrderSql, pageId: string, orderId: string, now:
  * State 'cancelled': the cancel won, said in the status answer's words, so the page says so. */
 export type ReceivedAnswer = { got: string; later?: true; state?: "cancelled"; by?: "staff"; held?: true };
 
-/** The guest's "I got it" (trial), on a confirmed order whether staff marked it ready or not. The first one wins: a second send
+/** The guest's "I got it", on a confirmed order whether staff marked it ready or not. The first one wins: a second send
  * writes nothing. Taken from the phone that sent the order (its device key); an order a waiter scanned in (`scanned`, its key the
  * staff phone's) from whoever holds its id, a random one only the guest's page and the café have. Before Ready it also closes the
  * order: a later Ready answers `already`. A cancelled order is never marked. */

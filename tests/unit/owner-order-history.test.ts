@@ -255,7 +255,7 @@ describe("order history in the owner app", () => {
   });
 });
 
-describe("what the Worker says of the orders this phone confirmed (trial: received)", () => {
+describe("what the Worker says of the orders this phone confirmed (received)", () => {
   const phone = async () => {
     const idb = fakeIndexedDb(), sw = loadWorker(idb);
     await sw.push(tableOrder);

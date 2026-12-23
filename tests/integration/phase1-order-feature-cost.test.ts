@@ -277,7 +277,7 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     expect(cancel.book).toBeLessThanOrEqual(2);
   });
 
-  it("I got it costs one D1 read and one order book row by request, and the staff list's marks no more D1 than the late read it rides on (trial)", async () => {
+  it("I got it costs one D1 read and one order book row by request, and the staff list's marks no more D1 than the late read it rides on", async () => {
     const phone = crypto.randomUUID(), orderId = crypto.randomUUID();
     const from = { "content-type": "application/json", "cf-connecting-ip": "192.0.2.250", cookie: `nx_pager=${phone}` };
     const at = (path: string, body: unknown) => app.request(path, { method: "POST", body: JSON.stringify(body), headers: from }, env);
@@ -298,7 +298,7 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     expect([ownerAsked.read, ownerAsked.written, ownerAsked.calls, ownerAsked.book]).toEqual([ownerLate.read, 0, ownerLate.calls, 0]);
   });
 
-  it("records I got it for an order a waiter scanned in, from a phone that never sent one, and writes it once (trial)", async () => {
+  it("records I got it for an order a waiter scanned in, from a phone that never sent one, and writes it once", async () => {
     const orderId = crypto.randomUUID();
     const scanned = await staff(counter + "/orders/scan", { orderId, tableNumber: "34", customerName: "Sara", items: [{ name: "Tea", quantity: 1 }] });
     expect(scanned.status, await scanned.clone().text()).toBe(201);
