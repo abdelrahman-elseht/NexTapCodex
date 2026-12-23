@@ -1,7 +1,7 @@
 // Customer-view browser checks for the bound prototype page (/local/preview/site), ported from the prototype guard smoke.mjs.
 // Taps like a customer at 390x844 on the 4x slower CPU used by smoke.mjs. One test per check. A check that fails on the
 // repo page today is test.fixme with the port slice that fixes it. Static rules live in scripts/check-customer-view.mjs.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const siteUrl = "http://127.0.0.1:8787/local/preview/site";
 // site.css is written into the page; ?sheet=file loads it as a file again, for the slow-stylesheet checks
@@ -48,7 +48,16 @@ test.describe("customer view (repo page)", () => {
   // The active tab shows a raised bubble with its icon; the other tabs show their icon.
   async function tabBarState(page: Page) {
     return page.evaluate(() => {
-      // The repo markup draws bubbles and icons as <img> (src set, no CSS background), so a loaded image counts as drawn.
+      // The bubbles are inline SVG since 99cc9c34: drawn means a filled disc of a real size with the tab's stroked icon on it.
+      const bubbleDrawn = (bubble: HTMLElement) => {
+        const disc = bubble.querySelector("circle");
+        const lines = [...bubble.querySelectorAll("g path")];
+        if (!disc || !lines.length) return false;
+        const box = disc.getBoundingClientRect(), fill = getComputedStyle(disc);
+        return box.width > 40 && box.height > 40 && fill.fill !== "none" && fill.display !== "none" &&
+          lines.every((line) => getComputedStyle(line).stroke !== "none" && getComputedStyle(line).display !== "none");
+      };
+      // The icons may be <img> (src set, no CSS background), so a loaded image counts as drawn.
       const painted = (element: HTMLElement, allowChild: boolean) => {
         if (element instanceof HTMLImageElement) return element.complete && element.naturalWidth > 0;
         return /url\(/.test(getComputedStyle(element).backgroundImage) || (allowChild && Boolean(element.querySelector("svg,use,path,img")));
@@ -63,7 +72,7 @@ test.describe("customer view (repo page)", () => {
           if (!bubble) return { label: tab.getAttribute("aria-label"), active: true, ok: false };
           const bubbleBox = bubble.getBoundingClientRect();
           const style = getComputedStyle(bubble);
-          const ok = +style.opacity > 0.9 && painted(bubble, false) && Math.abs(bubbleBox.left + bubbleBox.width / 2 - centre) < 8 && bubbleBox.bottom > 0 && bubbleBox.top < innerHeight;
+          const ok = +style.opacity > 0.9 && bubbleDrawn(bubble) && Math.abs(bubbleBox.left + bubbleBox.width / 2 - centre) < 8 && bubbleBox.bottom > 0 && bubbleBox.top < innerHeight;
           return { label: tab.getAttribute("aria-label"), active: true, ok };
         }
         const icon = tab.querySelector<HTMLElement>(".tab-icon");
@@ -197,17 +206,20 @@ test.describe("customer view (repo page)", () => {
     await expectTabBarDrawn(page);
   });
 
-  test("item window: about 85% of full height, centred, above the tab bar, X in the top-end corner", async ({ page }) => {
+  test("item window: about 85% of full height, raised above centre, above the tab bar, X in the top-end corner", async ({ page }) => {
     await prepare(page, { cpu: 4 });
     await loadHome(page);
     await openItemWindow(page);
     const win = await page.evaluate(() => {
-      const sheet = document.querySelector(".sheet-dialog .sheet")!.getBoundingClientRect();
+      // the gallery has a .sheet-dialog of its own since 302576e4: measure the window that is open
+      const dialog = document.querySelector("dialog.sheet-dialog[open]")!;
+      const sheet = dialog.querySelector(".sheet")!.getBoundingClientRect();
       const tabbar = document.querySelector(".tabbar")!.getBoundingClientRect();
-      const close = document.querySelector(".sheet > .sheet-close")!.getBoundingClientRect();
+      const close = dialog.querySelector(".sheet > .sheet-close")!.getBoundingClientRect();
       return { innerHeightPx: innerHeight, top: Math.round(sheet.top), bottom: Math.round(sheet.bottom), tabTop: Math.round(tabbar.top), xTop: Math.round(close.top - sheet.top), xRight: Math.round(sheet.right - close.right) };
     });
-    expect(win.bottom <= win.tabTop && win.bottom - win.top >= 500 && Math.abs(win.top - (win.innerHeightPx - win.bottom)) <= 4 && win.xTop >= 4 && win.xTop <= 20 && win.xRight >= 4 && win.xRight <= 20, JSON.stringify(win)).toBe(true);
+    // the window sits raised (owner; 5435a42c, sizes of 769aeeee): at this size 62px more room below it than above
+    expect(win.bottom <= win.tabTop && win.bottom - win.top >= 500 && Math.abs(win.innerHeightPx - win.bottom - win.top - 62) <= 4 && win.xTop >= 4 && win.xTop <= 20 && win.xRight >= 4 && win.xRight <= 20, JSON.stringify(win)).toBe(true);
   });
 
   test("option tap: row checked in place and scribble drawn", async ({ page }) => {
@@ -247,6 +259,7 @@ test.describe("customer view (repo page)", () => {
     await loadHome(page);
     await openItemWindow(page);
     await tapOption(page);
+    await pickRequired(page);
     await page.waitForTimeout(1_200);
     await page.locator('.sheet .add-cart').tap();
     const flight = await page.evaluate(() => {
@@ -455,18 +468,39 @@ test.describe("customer view (repo page)", () => {
     expect({ errors: watch.errors.slice(0, 3), failed: watch.failed.slice(0, 3) }).toEqual({ errors: [], failed: [] });
   });
 
-  // Cart edit. A line is added from the first product: with its default choices, or with the first unpicked choice changed.
+  // A guest holds + to count to 99 (1899e833): a finger stays on the button until the count reads 99. 98 single taps on the
+  // wobbling button do not fit a test on the 4x slower CPU.
+  async function holdTo99(page: Page, button: Locator, count: Locator) {
+    await button.scrollIntoViewIfNeeded();
+    const box = (await button.boundingBox())!;
+    const session = await page.context().newCDPSession(page);
+    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] });
+    await expect(count).toHaveAttribute("value", "99", { timeout: 30_000 });
+    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await session.detach();
+  }
+
+  // Cart edit. A line is added from the first product: with its default choices (the first in each required group), or with
+  // the first unpicked choice changed. thenChanged adds a second kind from the same open window, as the window offers.
   // Returns the checked choice names of the window before any change.
-  async function addLine(page: Page, options: { change: boolean; extraQuantity?: number }): Promise<string[]> {
+  async function addLine(page: Page, options: { change: boolean; extraQuantity?: number; thenChanged?: boolean }): Promise<string[]> {
     await openItemWindow(page);
+    await pickRequired(page);
     const before = await checkedChoices(page);
-    for (let i = 0; i < (options.extraQuantity ?? 0); i++) await page.locator("#qty-plus").tap();
+    if (options.extraQuantity === 98) await holdTo99(page, page.locator("#qty-plus"), page.locator("#qty"));
+    else for (let i = 0; i < (options.extraQuantity ?? 0); i++) await page.locator("#qty-plus").tap();
     if (options.change) await tapOption(page);
     await page.waitForTimeout(1_200);
     await page.locator(".sheet .add-cart").tap();
     // Add keeps the item window open; the customer closes it with the X.
     await expect(page.locator("dialog.sheet-dialog[open]")).toHaveCount(1, { timeout: 5_000 });
     await page.waitForTimeout(800);
+    if (options.thenChanged) {
+      await expect(page.locator(".sheet .add-cart")).toHaveText("Add another");
+      await tapOption(page);
+      await page.locator(".sheet .add-cart").tap();
+      await page.waitForTimeout(800);
+    }
     await page.locator("#sheet-close").tap();
     await expect(page.locator("dialog.sheet-dialog[open]")).toHaveCount(0, { timeout: 5_000 });
     await page.waitForTimeout(800);
@@ -541,8 +575,7 @@ test.describe("customer view (repo page)", () => {
   test("cart edit: a line edited to equal another line merges with summed quantity", async ({ page }) => {
     await prepare(page, { cpu: 4 });
     await loadHome(page);
-    const defaults = await addLine(page, { change: false });
-    await addLine(page, { change: true });
+    const defaults = await addLine(page, { change: false, thenChanged: true });
     expect((await cartState(page)).lines, "two lines before edit").toBe(2);
     await openEdit(page, 1);
     await selectChoices(page, defaults);
@@ -552,7 +585,7 @@ test.describe("customer view (repo page)", () => {
   });
 
   test("cart edit: a merge past 99 keeps 99 and shows Max 99 per item", async ({ page }) => {
-    test.slow(); // 99 adds on a 4x-throttled CPU, like the stepper test
+    test.slow(); // a count of 99 on a 4x-throttled CPU, like the stepper test
     await prepare(page, { cpu: 4 });
     await loadHome(page);
     const defaults = await addLine(page, { change: false, extraQuantity: 98 });
@@ -574,7 +607,7 @@ test.describe("customer view (repo page)", () => {
     await openEdit(page, 0);
     await tapOption(page);
     await page.waitForTimeout(800);
-    await page.locator(".sheet > .sheet-close").tap();
+    await page.locator("dialog.sheet-dialog[open] .sheet > .sheet-close").tap();   // the gallery (302576e4) has one too
     await expect(page.locator("dialog.sheet-dialog[open]")).toHaveCount(0, { timeout: 5_000 });
     await page.waitForTimeout(800);
     expect({ line: await cartLine(page, 0), state: await cartState(page) }, "after Cancel").toEqual({ line: before, state: { lines: 1, badge: before.qty } });
@@ -597,14 +630,14 @@ test.describe("customer view (repo page)", () => {
   });
 
   test("cart stepper stops at 99", async ({ page }) => {
-    test.slow();   // 98 taps and two window round trips on the 4x CPU throttle
+    test.slow();   // a long hold and two window round trips on the 4x CPU throttle
     await prepare(page, { cpu: 4 });
     await loadHome(page);
     await addLine(page, { change: false });
     const unit = (await cartLine(page, 0)).price;
     const plus = page.locator(".cart-item [data-step=\"1\"]").first();
     const minus = page.locator(".cart-item [data-step=\"-1\"]").first();
-    for (let i = 0; i < 98; i++) await plus.tap();
+    await holdTo99(page, plus, page.locator(".cart-item .cart-qty-num flow-number").first());
     expect((await cartLine(page, 0)).qty, "quantity at 99").toBe(99);
     await expect(plus, "+ at the cap").toHaveAttribute("aria-disabled", "true");
     // force: Playwright's tap treats aria-disabled as disabled; the + must still take the tap and show the note
