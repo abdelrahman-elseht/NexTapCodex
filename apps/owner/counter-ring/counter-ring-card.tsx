@@ -39,7 +39,7 @@ export function CounterRingCard({ locale, connected }: { locale: "en" | "ar"; co
       {state.armed && (state.wake === "unsupported" || state.wake === "failed") && <p>{t.awakeNo}</p>}
       <div className="flex flex-wrap gap-2">
         {!state.wanted && (
-          <Button type="button" className="relative" onClick={() => void start()}>
+          <Button type="button" data-help="pager.counter" className="relative" onClick={() => void start()}>
             {t.turnOn}
             <TapHit />
           </Button>

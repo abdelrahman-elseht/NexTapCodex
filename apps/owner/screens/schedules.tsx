@@ -192,7 +192,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
             : "خطّط لتغييرات صفحتك مسبقاً لتظهر وحدها في وقتها."
         }
         actions={
-          <Button type="button" size="touch" data-quick-action="new-schedule" onClick={() => edit()}>
+          <Button type="button" size="touch" data-quick-action="new-schedule" data-help="schedules.new" onClick={() => edit()}>
             <Plus aria-hidden="true" />
             {locale === "en" ? "New schedule" : "جدول جديد"}
           </Button>

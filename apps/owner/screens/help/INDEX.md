@@ -8,4 +8,4 @@ Parent: [screens](../INDEX.md). Routes `help` and `help/<topic id>`, one lazy ch
 - `context.ts`: plan, stamps and delivery reads. `address.ts`: `#<topic id>`, `#cashier`, `#owner` and `?for=<topic id>` (a page header's "How to do this").
 - `parts.tsx` (picture slot, rows, back, contact, own device first), `words.ts`.
 
-The picture slot draws a light placeholder of the screenshot's size until the pictures exist (spec slice 4).
+A picture ([`help/pictures/`](../../help/pictures/INDEX.md)) keeps its place while it loads; a step without one, or one that fails to load, shows no box. The app's round + button is not drawn on these pages (`workspace.tsx`).

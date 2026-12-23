@@ -18,7 +18,7 @@ Important files: `profile-labels-cta.test.ts` (owner's renamed titles and button
 
 `app-css-coverage.test.ts` checks the built staff and owner apps (`npm run build:apps` first, skipped without a build): every class in a source string that reached the app's built JavaScript has a rule in the CSS that app loads.
 
-`help-content.test.ts` covers Help's documents (both languages, real needs and lessons), who sees what by tier, role, store and settings (and when nothing could be read), search with Arabic spelling and typos, old addresses and the contact link. `help-engine.test.ts` covers the lesson and page-tour state machine (every step kind, skipping what is done, pausing, failure, a missing item, resume). `help-topics.test.ts` guards the lessons: every marker they name is on the owner app, both languages with the same placeholders, button names as the app shows them.
+`help-content.test.ts` covers Help's documents (both languages, real needs and lessons), who sees what by tier, role, store and settings (and when nothing could be read), search with Arabic spelling and typos, old addresses and the contact link. `help-engine.test.ts` covers the lesson and page-tour state machine (every step kind, skipping what is done, pausing, failure, a missing item, resume). `help-topics.test.ts` guards the lessons: every marker they name is on the owner app, both languages with the same placeholders, button names as the app shows them. `help-pictures.test.ts`: every promised picture is on disk in both languages at its recorded size, nothing else is, and a step without one shows no box.
 
 Navigation: Parent [tests index](../INDEX.md).
 

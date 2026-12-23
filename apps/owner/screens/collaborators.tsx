@@ -188,7 +188,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
                 ? "They get no access until they accept the invite and you choose what they can do on this page."
                 : "لا يحصل المدعو على أي صلاحية حتى يقبل الدعوة وتختار ما يمكنه فعله في هذه الصفحة."}
             </p>
-            <Button type="submit" disabled={busy || !email.trim()}>
+            <Button type="submit" data-help="collaborators.invite" disabled={busy || !email.trim()}>
               {locale === "en" ? "Send invitation" : "إرسال الدعوة"}
             </Button>
             {notice && (

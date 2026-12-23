@@ -2,8 +2,9 @@
 import type { HelpDoc } from "../types";
 import { CART } from "./needs";
 
-const openPages = { title: { en: "Open Pages", ar: "افتح «الصفحات»" } };
+const openPages = { shot: { screen: "overview", ring: "nav.pages" } as const, title: { en: "Open Pages", ar: "افتح «الصفحات»" } };
 const publish = {
+  shot: { screen: "pages", ring: "pages.publish" } as const,
   title: { en: "Tap Done, then Publish", ar: "دوس «تم»، وبعدين «نشر»" },
   line: { en: "Guests see the change after publishing.", ar: "الزباين بيشوفوا التغيير بعد النشر." },
 };
@@ -20,7 +21,7 @@ export const pageDocs: HelpDoc[] = [
         title: { en: "Tap the thing you want to change", ar: "دوس على الحاجة اللي عايز تغيرها" },
         tips: [{ en: "An offer can have a start and an end date, so it switches on and off by itself.", ar: "العرض ممكن يبقى له تاريخ بداية ونهاية، فيبدأ ويخلص لوحده.", need: { feature: "offers" } }],
       },
-      { title: { en: "Tap Publish", ar: "دوس «نشر»" }, line: { en: "Guests see the change after publishing.", ar: "الزباين بيشوفوا التغيير بعد النشر." } },
+      { shot: { screen: "pages", ring: "pages.publish" }, title: { en: "Tap Publish", ar: "دوس «نشر»" }, line: { en: "Guests see the change after publishing.", ar: "الزباين بيشوفوا التغيير بعد النشر." } },
     ],
   },
   {
@@ -72,7 +73,7 @@ export const pageDocs: HelpDoc[] = [
     words: { en: "whatsapp message text order button book now booking reserve call link", ar: "واتساب رسالة الطلب زر احجز حجز اتصال لينك كلام" },
     steps: [
       openPages,
-      { title: { en: "Tap Customer view and add any item to the cart", ar: "دوس «عرض العميل» وضيف أي صنف للسلة" } },
+      { shot: { screen: "pages", ring: "pages.view" }, title: { en: "Tap Customer view and add any item to the cart", ar: "دوس «عرض العميل» وضيف أي صنف للسلة" } },
       { title: { en: "Tap Edit, tap the cart icon, then the button that sends the order", ar: "دوس «تعديل»، وبعدين السلة، وبعدين الزرار اللي بيبعت الطلب" } },
       {
         title: { en: "In Button messages, type your own words", ar: "في «رسائل الأزرار»، اكتب كلامك" },

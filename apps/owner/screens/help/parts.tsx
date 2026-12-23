@@ -1,5 +1,5 @@
 // Small pieces shared by Help home and the topic page.
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -7,21 +7,19 @@ import { contactUrl } from "../../contact";
 import type { Device, Locale, Picture } from "../../help/types";
 import { helpWords } from "./words";
 
-/** A screenshot, or until slice 4 a light drawing of one, in the same box either way. */
-export function Shot({ picture, locale, width = 340, height = 200 }: { picture?: Picture | undefined; locale: Locale; width?: number; height?: number }) {
-  const size = picture ?? { width, height };
-  return (
-    <span aria-hidden="true" className="block w-full overflow-hidden rounded-lg border bg-card" style={{ aspectRatio: `${size.width} / ${size.height}` }} data-help-shot>
-      {picture?.src
-        ? <img src={picture.src[locale]} width={size.width} height={size.height} alt="" loading="lazy" className="size-full object-cover" />
-        : <span className="flex size-full flex-col gap-[8%] p-[7%]">
-          <span className="block h-[10%] w-2/5 rounded bg-muted-foreground/25" />
-          <span className="block h-[16%] w-1/3 rounded-md bg-muted-foreground/35" />
-          <span className="block h-[20%] rounded-md border bg-muted/50" />
-          <span className="block h-[20%] rounded-md border bg-muted/50" />
-        </span>}
+/** A Help picture, lazy, in a box of its own size from the start so nothing moves when it arrives. A step without one, or
+ *  whose file did not load (offline, replaced by a newer version), shows nothing: never an empty box. `frame` styles the
+ *  area around it. */
+export function Shot({ picture, locale, frame }: { picture?: Picture | undefined; locale: Locale; frame?: string }) {
+  const [failed, setFailed] = useState("");
+  const src = picture?.src[locale];
+  if (!picture || !src || failed === src) return null;
+  const box = (
+    <span aria-hidden="true" className="block w-full overflow-hidden rounded-lg border bg-card" style={{ aspectRatio: `${picture.width} / ${picture.height}` }} data-help-shot>
+      <img key={src} src={src} width={picture.width} height={picture.height} alt="" loading="lazy" decoding="async" className="size-full object-cover" onError={() => setFailed(src)} />
     </span>
   );
+  return frame ? <div className={frame}>{box}</div> : box;
 }
 
 export function Row({ to, children }: { to: string; children: ReactNode }) {

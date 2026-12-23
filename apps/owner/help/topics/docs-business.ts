@@ -69,8 +69,9 @@ export const businessDocs: HelpDoc[] = [
     job: { en: "print my QR code", ar: "أطبع كود QR" },
     words: { en: "share link qr code print table send copy download branch", ar: "مشاركة لينك رابط كيو ار كود باركود طباعة اطبع طاولة ابعت نسخ فرع" },
     steps: [
-      { title: { en: "Open Share & QR code", ar: "افتح «المشاركة ورمز QR»" } },
+      { shot: { screen: "overview", ring: "nav.share" }, title: { en: "Open Share & QR code", ar: "افتح «المشاركة ورمز QR»" } },
       {
+        shot: { screen: "share", ring: "share.actions" },
         title: { en: "Tap Share to send it, or Print QR for the tables", ar: "دوس «مشاركة» تبعتها، أو «طباعة QR» للطاولات" },
         tips: [{ en: "Each branch has its own link and QR code. Print the right one for each branch.", ar: "كل فرع ليه لينك وكود. اطبع الكود الصح لكل فرع." }],
       },
@@ -82,14 +83,15 @@ export const businessDocs: HelpDoc[] = [
     job: { en: "set up guest Wi-Fi", ar: "أظبط واي فاي الضيوف" },
     words: { en: "wifi wi-fi internet network password visitor form details", ar: "واي فاي انترنت نت شبكة باسورد كلمة السر بيانات الزوار" },
     steps: [
-      { title: { en: "Open Wi-Fi setup", ar: "افتح «إعداد Wi-Fi»" } },
-      { title: { en: "Type the network name and password, or turn on Open network (no password)", ar: "اكتب اسم الشبكة وكلمة المرور، أو شغّل «شبكة مفتوحة (بلا كلمة مرور)»" } },
+      { shot: { screen: "overview", ring: "nav.wifi" }, title: { en: "Open Wi-Fi setup", ar: "افتح «إعداد Wi-Fi»" } },
+      { shot: { screen: "wifi", ring: "wifi.network" }, title: { en: "Type the network name and password, or turn on Open network (no password)", ar: "اكتب اسم الشبكة وكلمة المرور، أو شغّل «شبكة مفتوحة (بلا كلمة مرور)»" } },
       {
+        shot: { screen: "wifi", ring: "wifi.ask" },
         title: { en: "To ask visitors for details, turn on Ask visitors for details and tap Add field", ar: "عشان تطلب بيانات الزوار، شغّل «طلب بيانات الزوار» ودوس «إضافة حقل»" },
         careful: [{ en: "Visitor details are deleted after the days you choose in Keep visitor data, from 1 to 7.", ar: "بيانات الزوار بتتمسح بعد الأيام اللي تختارها في «الاحتفاظ ببيانات الزوار»، من ١ لـ ٧." }],
         tips: [{ en: "People who fill in the form appear in Wi-Fi sign-ups.", ar: "اللي بيملا الفورم بيظهر في «تسجيلات الواي فاي»." }],
       },
-      { title: { en: "Tap Done, then publish the page", ar: "دوس «تم»، وبعدين انشر الصفحة" }, line: { en: "Guests see the change after publishing.", ar: "الزباين بيشوفوا التغيير بعد النشر." } },
+      { shot: { screen: "wifi", ring: "editor.done" }, title: { en: "Tap Done, then publish the page", ar: "دوس «تم»، وبعدين انشر الصفحة" }, line: { en: "Guests see the change after publishing.", ar: "الزباين بيشوفوا التغيير بعد النشر." } },
     ],
   },
   {
@@ -98,8 +100,8 @@ export const businessDocs: HelpDoc[] = [
     job: { en: "plan a change ahead of time", ar: "أجهّز تغيير قبل ميعاده" },
     words: { en: "schedule plan later date time holiday closed announcement ramadan hours", ar: "جدولة ميعاد بعدين تاريخ وقت اجازة مقفول اعلان رمضان مواعيد" },
     steps: [
-      { title: { en: "Open Planned changes", ar: "افتح «تغييرات مجدولة»" } },
-      { title: { en: "Tap New schedule and choose what changes", ar: "دوس «جدول جديد» واختار إيه اللي هيتغير" } },
+      { shot: { screen: "overview", ring: "nav.schedules" }, title: { en: "Open Planned changes", ar: "افتح «تغييرات مجدولة»" } },
+      { shot: { screen: "schedules", ring: "schedules.new" }, title: { en: "Tap New schedule and choose what changes", ar: "دوس «جدول جديد» واختار إيه اللي هيتغير" } },
       { title: { en: "Pick when it starts and when it ends", ar: "اختار يبدأ إمتى ويخلص إمتى" } },
       {
         title: { en: "Tap Publish schedule", ar: "دوس «نشر الجدول»" },
@@ -114,8 +116,9 @@ export const businessDocs: HelpDoc[] = [
     job: { en: "invite someone to help", ar: "أدعي حد يساعدني" },
     words: { en: "invite team member employee access permission email collaborator", ar: "دعوة فريق موظف صلاحيات ايميل بريد مساعد شريك" },
     steps: [
-      { title: { en: "Open People & access", ar: "افتح «الأشخاص والصلاحيات»" } },
+      { shot: { screen: "overview", ring: "nav.collaborators" }, title: { en: "Open People & access", ar: "افتح «الأشخاص والصلاحيات»" } },
       {
+        shot: { screen: "collaborators", ring: "collaborators.invite" },
         title: { en: "Type their email address and tap Send invitation", ar: "اكتب الإيميل ودوس «إرسال الدعوة»" },
         tips: [{ en: "If the email did not arrive, tap Resend. Tap Revoke to cancel an invitation.", ar: "لو الإيميل موصلش، دوس «إعادة الإرسال». و«إلغاء» بيلغي الدعوة." }],
       },
@@ -132,8 +135,9 @@ export const businessDocs: HelpDoc[] = [
     job: { en: "change my page link", ar: "أغيّر لينك صفحتي" },
     words: { en: "link url address name slug new request qr", ar: "لينك رابط عنوان اسم جديد طلب تغيير" },
     steps: [
-      { title: { en: "Open Change page link", ar: "افتح «تغيير رابط الصفحة»" } },
+      { shot: { screen: "overview", ring: "nav.requests" }, title: { en: "Open Change page link", ar: "افتح «تغيير رابط الصفحة»" } },
       {
+        shot: { screen: "requests", ring: "requests.send" },
         title: { en: "Type the new link name and the reason, then tap Send request", ar: "اكتب اسم الرابط الجديد والسبب، ودوس «إرسال الطلب»" },
         careful: [{ en: "Your current link keeps working until NexTap approves the new one. Print new QR codes after it changes.", ar: "اللينك الحالي بيفضل شغال لحد ما NexTap توافق على الجديد. اطبع أكواد QR جديدة بعد ما يتغير." }],
       },

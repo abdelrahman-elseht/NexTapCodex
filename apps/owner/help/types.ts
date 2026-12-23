@@ -13,6 +13,9 @@ export interface Step {
   kind: StepKind;
   /** The control that is lit. */
   anchor: Anchor;
+  /** Help pictures only (scripts/help-shots.mjs): the control to ring when it is not `anchor` (one row of a lit list),
+   *  and what is typed into a `fill` step before its picture. */
+  shot?: { ring?: Anchor; value?: string };
   /** `tap`: the control that counts, when it differs from the lit one (any item of a lit list). */
   on?: Anchor;
   /** `see`: the marker whose arrival completes the step. A step whose marker is already there is skipped. */
@@ -71,8 +74,18 @@ export type Line = Words & { need?: Need };
 
 export type Device = "iphone" | "android" | "samsung" | "computer" | "mac";
 
-/** A screenshot with its real size, so nothing moves when it arrives. Slice 4 adds `src` per language. */
-export interface Picture { width: number; height: number; src?: Words }
+/** A screenshot with its real size, so nothing moves when it arrives (help/pictures, made by scripts/help-shots.mjs). */
+export interface Picture { width: number; height: number; src: Words }
+
+/** Where a document step's picture is taken. A step without one has no picture (a phone's own settings, a page guests see). */
+export interface ShotSpec {
+  /** The screen (route segment). */
+  screen: string;
+  /** The control that gets the ring and the arrow. A `nav.*` marker opens the side menu first. */
+  ring: Anchor;
+  /** Tapped first, in order, to bring the control on screen. */
+  open?: readonly Anchor[];
+}
 
 export interface DocStep {
   title: Words;
@@ -84,6 +97,8 @@ export interface DocStep {
   tips?: readonly Line[];
   /** How to do this step on each phone or computer. */
   platforms?: ReadonlyArray<{ device: Device; how: Words }>;
+  /** The picture this step promises; help/topics/docs.ts attaches it as `picture`. */
+  shot?: ShotSpec;
   picture?: Picture;
 }
 

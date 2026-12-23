@@ -133,9 +133,11 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
         <section className="grid gap-3" aria-labelledby="wifi-network-heading">
           <h3 id="wifi-network-heading" className="text-sm font-semibold">{pick(locale, "Network", "الشبكة")}</h3>
           {!network.entitled && <p className="text-sm text-muted-foreground">{pick(locale, "Visitor Wi-Fi is not included in your plan, so these details cannot be saved.", "الواي فاي للزوار غير مشمول في خطتك، لذلك لا يمكن حفظ هذه التفاصيل.")}</p>}
-          <Field id="wifi-ssid" label={pick(locale, "Network name", "اسم الشبكة")}>
-            <Input id="wifi-ssid" value={network.ssid} maxLength={32} onChange={(event) => setNetwork({ ...network, ssid: event.target.value })} className="min-h-11" />
-          </Field>
+          <div data-help="wifi.network">
+            <Field id="wifi-ssid" label={pick(locale, "Network name", "اسم الشبكة")}>
+              <Input id="wifi-ssid" value={network.ssid} maxLength={32} onChange={(event) => setNetwork({ ...network, ssid: event.target.value })} className="min-h-11" />
+            </Field>
+          </div>
           <SwitchRow checked={open} onCheckedChange={(next) => setOpen(next)} label={pick(locale, "Open network (no password)", "شبكة مفتوحة (بلا كلمة مرور)")} />
           {!open && (
             <Field id="wifi-password" label={pick(locale, "Password", "كلمة المرور")} hint={pick(locale, "8 to 63 characters.", "من 8 إلى 63 حرفًا.")}>
@@ -152,7 +154,9 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
 
         <section className="grid gap-4" aria-labelledby="wifi-visitor-heading">
           <h3 id="wifi-visitor-heading" className="text-sm font-semibold">{pick(locale, "Visitor form", "نموذج الزائر")}</h3>
-          <SwitchRow checked={form.enabled} onCheckedChange={(enabled) => setField({ enabled })} label={pick(locale, "Ask visitors for details", "طلب بيانات الزوار")} />
+          <div data-help="wifi.ask">
+            <SwitchRow checked={form.enabled} onCheckedChange={(enabled) => setField({ enabled })} label={pick(locale, "Ask visitors for details", "طلب بيانات الزوار")} />
+          </div>
           <Field id="wifi-retention" label={pick(locale, "Keep visitor data", "الاحتفاظ ببيانات الزوار")}
             hint={pick(locale, "Visitor details are deleted automatically after this many days.", "تُحذف بيانات الزوار تلقائيًا بعد هذا العدد من الأيام.")}>
             <div className="flex items-center gap-2">

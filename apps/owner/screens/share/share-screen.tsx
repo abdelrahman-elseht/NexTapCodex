@@ -138,7 +138,7 @@ export default function ShareScreen({ businessId, pageId, locale, pages }: { bus
       ) : (
         <Frame title={title}>
           <div className="grid gap-5 sm:grid-cols-[auto_1fr] sm:items-start">
-            <div className="mx-auto rounded-xl border bg-white p-2" style={{ width: QR_SIZE + 18 }}>
+            <div data-help="share.qr" className="mx-auto rounded-xl border bg-white p-2" style={{ width: QR_SIZE + 18 }}>
               {address && svg ? <QrPicture svg={svg} address={address} style={details.style} label={en ? "QR code for " + title : "رمز QR لـ " + title} />
                 : <div style={{ width: QR_SIZE, height: QR_SIZE }} className="grid place-items-center text-center text-xs text-muted-foreground">
                   {address ? (en ? "Drawing…" : "جارٍ الرسم…") : (en ? "No public address yet" : "لا يوجد عنوان عام بعد")}
@@ -150,7 +150,7 @@ export default function ShareScreen({ businessId, pageId, locale, pages }: { bus
               {address && !details.page.live && (
                 <p className="text-sm text-amber-700 dark:text-amber-400">{en ? "This page isn't live yet. The link and code will open it once it's published." : "هذه الصفحة غير منشورة بعد. سيفتحها الرابط والرمز بعد نشرها."}</p>
               )}
-              <div className="flex flex-wrap gap-2">
+              <div data-help="share.actions" className="flex flex-wrap gap-2">
                 <Button type="button" size="touch" disabled={!address} onClick={() => void share()}><Share2 aria-hidden="true" />{en ? "Share" : "مشاركة"}</Button>
                 <Button type="button" size="touch" variant="outline" disabled={!address} onClick={() => void copy()}><Copy aria-hidden="true" />{en ? "Copy link" : "نسخ الرابط"}</Button>
                 <Button type="button" size="touch" variant="outline" disabled={!svg || !address} onClick={() => svg && address && printQrSheet(svg, title, address, en ? "ltr" : "rtl")}><Printer aria-hidden="true" />{en ? "Print QR" : "طباعة QR"}</Button>

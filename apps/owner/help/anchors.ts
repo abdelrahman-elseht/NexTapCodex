@@ -20,6 +20,18 @@ export const ANCHORS = [
   /** `data-help-state` = idle | publishing | published | sent | failed. */
   "catalog.publish",
   "catalog.empty",
+  "catalog.product.sold-out",
+  // Markers below are used by the Help pictures (scripts/help-shots.mjs).
+  "share.qr", "share.actions",
+  "pages.view", "pages.publish",
+  "editor.done",
+  "wifi.network", "wifi.ask",
+  "schedules.new",
+  "collaborators.invite",
+  "requests.send",
+  "loyalty.program", "loyalty.on", "loyalty.stamps", "loyalty.reward", "loyalty.minimum", "loyalty.save",
+  "loyalty.cashiers", "loyalty.add-cashier", "loyalty.counter-mode",
+  "pager.connect", "pager.counter", "pager.test",
 ] as const;
 
 export type Anchor = (typeof ANCHORS)[number];

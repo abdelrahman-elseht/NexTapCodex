@@ -1,5 +1,6 @@
 // What Help home puts forward, in order; the first ones this business certainly has are shown (spec section 3). A later
 // slice adds a topic in help/topics and lists it here.
+import type { Anchor } from "./anchors";
 import type { HelpScreen } from "./types";
 
 /** A business with a menu, and one without (home page only). */
@@ -23,6 +24,22 @@ export const SCREEN_NAMES: Record<HelpScreen, { en: string; ar: string; short?: 
   schedules: { en: "Planned changes", ar: "تغييرات مجدولة" },
   collaborators: { en: "People & access", ar: "الأشخاص والصلاحيات", short: { en: "People", ar: "الأشخاص" } },
   requests: { en: "Change page link", ar: "تغيير رابط الصفحة", short: { en: "Page link", ar: "رابط الصفحة" } },
+};
+
+/** Where each screen's picture is taken (scripts/help-shots.mjs): the route, and the marker it starts at when the top
+ *  of the screen says too little. `cashier-phone` is the Loyalty screen as tier 3 has it. */
+export const SCREEN_PICTURES: Record<HelpScreen | "cashier-phone", { route: string; from?: Anchor }> = {
+  catalog: { route: "catalog", from: "catalog.publish" },
+  overview: { route: "overview" },
+  share: { route: "share", from: "share.qr" },
+  loyalty: { route: "loyalty", from: "loyalty.program" },
+  "cashier-phone": { route: "loyalty", from: "loyalty.cashiers" },
+  pages: { route: "pages", from: "pages.view" },
+  wifi: { route: "wifi" },
+  orders: { route: "pager-devices" },
+  schedules: { route: "schedules" },
+  collaborators: { route: "collaborators" },
+  requests: { route: "requests" },
 };
 
 /** Tier 3 has the cashier phone on the Loyalty screen, without stamps (screens/loyalty.tsx). */

@@ -46,9 +46,7 @@ export function HelpTopicPage({ doc, related, locale, base, onBack, headingRef }
           <h2 ref={title} tabIndex={-1} className="break-words text-xl font-semibold focus:outline-none">{step.title[locale].replace(/\.$/, "")}</h2>
           {step.line && <p className="text-base">{step.line[locale]}</p>}
         </div>
-        <div className="rounded-xl bg-muted p-2.5">
-          <Shot picture={step.picture} locale={locale} width={360} height={220} />
-        </div>
+        <Shot picture={step.picture} locale={locale} frame="rounded-xl bg-muted p-2.5" />
         {doc.steps.length > 1 && (
           <div className="flex justify-between gap-3">
             {at > 0 ? <Button type="button" size="touch" variant="secondary" onClick={() => go(at - 1)}>{words.previous}</Button> : <span />}

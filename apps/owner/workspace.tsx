@@ -298,7 +298,7 @@ function OwnerWorkspace({
             onRetry={() => void loadContextOptions()}
             placeholder={businessSwitcherTrigger(activeBusiness?.name, locale)}
           />
-          <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} />
+          {screenKey !== "help" && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} />}
         </div>
       </div>
       )}
@@ -319,8 +319,9 @@ function OwnerWorkspace({
       {/* Lessons and page tours (help/); the host loads only when one is asked for or was left midway. */}
       <HelpLauncher businessId={businessId} pageId={pageId} screen={screenKey} locale={locale} />
       {showExportReminder && <Suspense fallback={null}><ExportReminder pageId={pageId} locale={locale} /></Suspense>}
-      {/* Not on Wi-Fi setup: its pinned Cancel and Done footer (EditorFooter) sits where the floating button would cover it. */}
-      {!liveEditorRoute && screenKey !== "wifi" && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} floating />}
+      {/* Not on Wi-Fi setup: its pinned Cancel and Done footer (EditorFooter) sits where the floating button would cover it.
+          Not on Help either: it would cover "Show me in the app". */}
+      {!liveEditorRoute && screenKey !== "wifi" && screenKey !== "help" && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} floating />}
       {/* Keyed by screen so each screen rises in once when it opens (apps/owner/phone.css); the live editor keeps one key.
           On a phone the screen ends with room for the floating quick actions button, so it covers no last line (Dec 15). */}
       <div key={screenKey} className={liveEditorRoute ? undefined : `nx-screen ${SCREEN_END_ROOM}`}>

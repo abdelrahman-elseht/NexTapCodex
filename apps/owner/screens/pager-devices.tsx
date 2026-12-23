@@ -381,6 +381,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
               variant={thisConnected ? "outline" : "default"}
               className="relative"
               data-quick-action="connect-device"
+              data-help="pager.connect"
               onClick={() => { tap(); void connect(); }}
               disabled={support !== "ok" || busy !== null}
             >
@@ -415,6 +416,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
               variant="outline"
               disabled={busy !== null || devices === null}
               data-quick-action="test-ring"
+              data-help="pager.test"
               onClick={() => void sendTestRing()}
             >
               {busy === "test" ? t.testing : t.testRing}

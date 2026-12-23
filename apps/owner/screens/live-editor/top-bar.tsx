@@ -43,7 +43,7 @@ export function TopBar({ locale, title, status, mode, publishing, disabled, onTo
       <Button type="button" variant="outline" className="min-h-11 shrink-0 px-3" onClick={onToggleLocale} lang={locale === "en" ? "ar" : "en"}>
         {locale === "en" ? "العربية" : "English"}
       </Button>
-      <div role="group" aria-label={pick(locale, "Page view", "عرض الصفحة")} className="flex shrink-0 rounded-lg border p-0.5">
+      <div role="group" data-help="pages.view" aria-label={pick(locale, "Page view", "عرض الصفحة")} className="flex shrink-0 rounded-lg border p-0.5">
         {modes.map(({ id, Icon, label, title: hint }) => (
           <Button
             key={id}
@@ -61,7 +61,7 @@ export function TopBar({ locale, title, status, mode, publishing, disabled, onTo
           </Button>
         ))}
       </div>
-      <Button type="button" className="min-h-11 shrink-0" aria-label={pick(locale, "Publish whole page", "نشر الصفحة كاملة")} onClick={onPublish} disabled={disabled || publishing}>
+      <Button type="button" data-help="pages.publish" className="min-h-11 shrink-0" aria-label={pick(locale, "Publish whole page", "نشر الصفحة كاملة")} onClick={onPublish} disabled={disabled || publishing}>
         <span className="sm:hidden">{pick(locale, "Publish", "نشر")}</span>
         <span className="hidden sm:inline">{pick(locale, "Publish whole page", "نشر الصفحة كاملة")}</span>
       </Button>

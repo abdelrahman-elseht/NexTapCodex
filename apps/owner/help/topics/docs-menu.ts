@@ -22,8 +22,9 @@ export const menuDocs: HelpDoc[] = [
     job: { en: "mark an item sold out", ar: "أقول إن صنف خلص" },
     words: { en: "sold out finished not available stock gone today hide item", ar: "خلص نفد خلصان مش موجود مفيش مخزون النهارده صنف" },
     steps: [
-      { title: { en: "Open Products, or the item on your page", ar: "افتح «المنتجات»، أو الصنف في صفحتك" } },
+      { shot: { screen: "overview", ring: "nav.catalog" }, title: { en: "Open Products, or the item on your page", ar: "افتح «المنتجات»، أو الصنف في صفحتك" } },
       {
+        shot: { screen: "catalog", open: ["catalog.product.open"], ring: "catalog.product.sold-out" },
         title: { en: "Turn on Sold out today", ar: "شغّل «نفد اليوم»" },
         line: { en: "Guests see it right away.", ar: "الزباين بيشوفوه على طول." },
         tips: [{ en: "It turns itself off at 4 in the morning the next day, so you don't have to remember.", ar: "بيرجع لوحده الساعة ٤ الفجر تاني يوم، فمش لازم تفتكر." }],

@@ -10,6 +10,7 @@ Parent: [owner app](../INDEX.md). Spec: [HELP_AND_LESSONS_SPEC.md](../../../docs
 - [`tour/`](tour/INDEX.md): the engine and the on-screen host.
 - `visible.ts`: who sees which topic (plan features from `plan-features.tsx`, orders in the store, owner or team member, stamps and delivery settings). Unknown (a failed read) stays reachable but is not put forward on Help home.
 - `search.ts`: search on the phone in both languages, Arabic spelling folded, small typos allowed.
-- `content.ts`: the order of screens and jobs on Help home and the screen names.
+- `content.ts`: the order of screens and jobs on Help home, the screen names and where each screen's picture is taken.
+- [`pictures/`](pictures/INDEX.md): the screenshots, made by script. After a redesign: move the `data-help` markers, run `node scripts/help-shots.mjs`, look at the pictures.
 
-Markers on screens: `data-help="<anchor>"`, plus `data-help-item` on each product and `data-help-state` on Save changes (idle, saving, saved, failed) and Publish products (idle, publishing, published, sent, failed). The side menu's markers come from `apps/shared/app-shell.tsx` (`nav.menu`, `nav.<screen>`). `tests/unit/help-topics.test.ts` fails when a lesson names a missing marker.
+Markers on screens: `data-help="<anchor>"`, plus `data-help-item` on each product and `data-help-state` on Save changes (idle, saving, saved, failed) and Publish products (idle, publishing, published, sent, failed). The side menu's markers come from `apps/shared/app-shell.tsx` (`nav.menu`, `nav.<screen>`). `tests/unit/help-topics.test.ts` fails when a lesson or a picture names a missing marker.

@@ -109,6 +109,7 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
             </p>
             <Button
               type="submit"
+              data-help="requests.send"
               disabled={submitting || !slug.trim() || !reason.trim()}
             >
               {locale === "en" ? "Send request" : "إرسال الطلب"}

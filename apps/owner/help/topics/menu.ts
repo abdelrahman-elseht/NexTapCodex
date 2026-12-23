@@ -12,12 +12,12 @@ export const changePrice: Topic = {
       say: { en: "Tap Products.", ar: "دوس «المنتجات»." },
     },
     {
-      kind: "see", anchor: "catalog.list", appears: "catalog.product.price", screen: "catalog",
+      kind: "see", anchor: "catalog.list", appears: "catalog.product.price", screen: "catalog", shot: { ring: "catalog.product.open" },
       title: { en: "Open a product", ar: "افتح منتج" }, short: { en: "Open a product", ar: "افتح منتج" },
       say: { en: "Tap the product you are repricing.", ar: "دوس على المنتج اللي هتغير سعره." },
     },
     {
-      kind: "fill", anchor: "catalog.product.price", screen: "catalog",
+      kind: "fill", anchor: "catalog.product.price", screen: "catalog", shot: { value: "5.00" },
       title: { en: "Type the new price", ar: "اكتب السعر الجديد" }, short: { en: "New price", ar: "السعر الجديد" },
       say: { en: "Type the new price, then tap Done.", ar: "اكتب السعر الجديد، وبعدين دوس «تم» في الكيبورد." },
       careful: { en: "If you leave the price empty, guests see no price.", ar: "لو سبت السعر فاضي، مفيش سعر هيظهر." },

@@ -25,11 +25,11 @@ const TIER_3 = ["new-order", "ring", "ready", "pager", "history", "cashiers", "p
 const TIER_4 = ["stamp", "loyalty-setup", "no-stamp"];
 const same = (a: readonly string[], b: readonly string[]) => expect([...a].sort()).toEqual([...b, "old-price"].sort());
 
-/** Every `{ en, ar }` pair in a value. */
+/** Every `{ en, ar }` sentence pair in a value. A step's picture holds file addresses, not words (help-pictures.test.ts). */
 function pairs(value: unknown): Array<{ en: string; ar: string }> {
   if (!value || typeof value !== "object") return [];
   if ("en" in value || "ar" in value) return [value as { en: string; ar: string }];
-  return Object.values(value).flatMap(pairs);
+  return Object.entries(value).flatMap(([key, one]) => (key === "picture" ? [] : pairs(one)));
 }
 function needs(value: unknown): Need[] {
   if (!value || typeof value !== "object") return [];

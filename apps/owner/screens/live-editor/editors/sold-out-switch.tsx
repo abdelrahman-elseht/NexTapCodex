@@ -61,7 +61,7 @@ export function SoldOutSwitch({ businessId, pageId, productId, until, locale, on
   }
 
   return (
-    <div className="grid gap-1" aria-busy={busy}>
+    <div className="grid gap-1" aria-busy={busy} data-help="catalog.product.sold-out">
       <SwitchRow checked={soldOut} onCheckedChange={(next) => void toggle(next)} label={pick(locale, "Sold out today", "نفد اليوم")} />
       <p role={failed ? "alert" : "status"} className={failed ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>
         {note || pick(locale, "Guests see it as sold out and can't order it. It comes back by itself at 4 AM.", "يراه العملاء نافدًا ولا يمكنهم طلبه. يعود تلقائيًا الساعة 4 صباحًا.")}

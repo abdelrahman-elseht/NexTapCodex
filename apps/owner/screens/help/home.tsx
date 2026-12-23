@@ -8,6 +8,7 @@ import { Input } from "@/apps/shared/components/ui/input";
 import { lockedTier } from "../../plan-features";
 import { CASHIER_PHONE, JOB_ORDER, SCREEN_NAMES, SCREEN_ORDER } from "../../help/content";
 import { startLesson } from "../../help/launcher";
+import { screenPicture } from "../../help/pictures";
 import { search } from "../../help/search";
 import type { HelpDoc, HelpScreen, Locale } from "../../help/types";
 import { certain, type HelpContext } from "../../help/visible";
@@ -29,6 +30,10 @@ export function screenName(screen: HelpScreen, context: HelpContext, locale: Loc
   const name = SCREEN_NAMES[screen];
   return ((short && name.short) || name)[locale];
 }
+
+/** The screen's picture; a plan without stamps gets the Loyalty screen as it sees it. */
+const pictureOf = (screen: HelpScreen, context: HelpContext) =>
+  screenPicture(screen === "loyalty" && context.plan && lockedTier(context.plan, "loyalty") !== null ? "cashier-phone" : screen);
 
 export function HelpHome({ docs, context, locale, base, onBack, headingRef }: HomeProps) {
   const words = helpWords[locale];
@@ -76,9 +81,9 @@ export function HelpHome({ docs, context, locale, base, onBack, headingRef }: Ho
     <ul className="grid grid-cols-2 gap-3">
       {list.map((screen) => (
         <li key={screen} className="min-w-0">
-          <button type="button" className="grid w-full gap-1.5 rounded-lg text-start text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          <button type="button" className="grid min-h-11 w-full content-start gap-1.5 rounded-lg text-start text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => open("screen", screen)}>
-            <Shot locale={locale} />
+            <Shot picture={pictureOf(screen, context)} locale={locale} />
             <span className="break-words">{screenName(screen, context, locale)}</span>
           </button>
         </li>
@@ -115,7 +120,7 @@ export function HelpHome({ docs, context, locale, base, onBack, headingRef }: Ho
                     onClick={() => open("screen", screen, true)}>{screenName(screen, context, locale, true)}</Button>
                 ))}
               </div>
-              <Shot locale={locale} />
+              <Shot picture={pictureOf(picked, context)} locale={locale} />
               {want(topics.filter((doc) => doc.screen === picked), false)}
               {asked(questions.filter((doc) => doc.screen === picked), words.questions)}
             </> : <>
@@ -152,7 +157,7 @@ function Results({ docs, query, locale, base }: { docs: readonly HelpDoc[]; quer
           </h2>
           {open && <>
             <p className="text-base">{first.steps.map((step) => `${step.title[locale].replace(/[.。]$/, "")}.`).join(" ")}</p>
-            <Shot picture={first.steps[0]?.picture} locale={locale} height={110} />
+            <Shot picture={first.steps[0]?.picture} locale={locale} />
             {first.lesson && <Button type="button" size="touch" className="min-h-13 w-full" onClick={() => startLesson(first.lesson!)}>{words.show}</Button>}
             <Link to={`${base}/${first.id}`} className="flex min-h-11 items-center justify-center text-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{words.pictures}</Link>
           </>}

@@ -1,10 +1,12 @@
-// Guards the Help topics against drift: every marker a lesson names is still on the owner app, and every sentence is in
+// Guards the Help topics against drift: every marker a lesson or a picture names is still on the owner app, and every sentence is in
 // both languages with the same placeholders (docs/specs/HELP_AND_LESSONS_SPEC.md, section 4).
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ANCHORS, SCREEN_ANCHORS } from "@/apps/owner/help/anchors";
+import { SCREEN_PICTURES } from "@/apps/owner/help/content";
 import { topics } from "@/apps/owner/help/topics";
+import { helpDocs } from "@/apps/owner/help/topics/docs";
 import { navGroups } from "@/apps/owner/workspace";
 
 function sources(dir: string): string {
@@ -34,10 +36,14 @@ describe("help topics", () => {
   });
 
   it("names only markers that are on the owner app", () => {
-    const used = Object.values(topics).flatMap((topic) => [
-      ...topic.steps.flatMap((step) => [step.anchor, step.on, step.appears, step.via?.anchor]),
-      topic.missing?.when,
-    ]).filter((anchor) => anchor !== undefined);
+    const used = [
+      ...Object.values(topics).flatMap((topic) => [
+        ...topic.steps.flatMap((step) => [step.anchor, step.on, step.appears, step.via?.anchor, step.shot?.ring]),
+        topic.missing?.when,
+      ]),
+      ...helpDocs.flatMap((doc) => doc.steps.flatMap((step) => [step.shot?.ring, ...(step.shot?.open ?? [])])),
+      ...Object.values(SCREEN_PICTURES).map((screen) => screen.from),
+    ].filter((anchor) => anchor !== undefined);
     expect(used.length).toBeGreaterThan(0);
     expect(used.filter((anchor) => !(ANCHORS as readonly string[]).includes(anchor) || !marked(anchor))).toEqual([]);
   });

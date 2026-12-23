@@ -27,7 +27,7 @@ export const orderDocs: HelpDoc[] = [
     title: { en: "Keep the ring on", ar: "الجرس يفضل شغال" },
     words: { en: "ring sound bell loud notification counter mode volume silent", ar: "جرس رنة صوت اشعار عالي وضع الكاونتر مش بيرن ساكت" },
     steps: [
-      { title: { en: "The owner turns on counter mode once, in Pager devices", ar: "المالك يشغّل «وضع الكاونتر» مرة واحدة من «أجهزة الاستدعاء»" } },
+      { shot: { screen: "pager-devices", ring: "pager.counter" }, title: { en: "The owner turns on counter mode once, in Pager devices", ar: "المالك يشغّل «وضع الكاونتر» مرة واحدة من «أجهزة الاستدعاء»" } },
       {
         title: { en: "Keep the app open on the screen at the counter", ar: "سيب التطبيق مفتوح على الشاشة عند الكاشير" },
         careful: [{ en: "If the app is closed or the phone is locked, you get a normal notification that sounds once.", ar: "لو التطبيق مقفول أو الموبايل مقفول، بيوصلك إشعار عادي بيرن مرة واحدة." }],
@@ -66,8 +66,9 @@ export const orderDocs: HelpDoc[] = [
     title: { en: "Connect a phone for orders", ar: "وصّل موبايل يستقبل الطلبات" },
     words: { en: "connect phone device pager notification allow block test ring waiter", ar: "ربط موبايل تليفون جهاز استدعاء اشعارات سماح حظر جرس تجريبي ويتر" },
     steps: [
-      { title: { en: "Open the menu, then Pager devices", ar: "افتح القايمة، وبعدين «أجهزة الاستدعاء»" } },
+      { shot: { screen: "overview", ring: "nav.pager-devices" }, title: { en: "Open the menu, then Pager devices", ar: "افتح القايمة، وبعدين «أجهزة الاستدعاء»" } },
       {
+        shot: { screen: "pager-devices", ring: "pager.connect" },
         title: { en: "Tap Connect this device", ar: "دوس «ربط هذا الجهاز»" },
         platforms: [
           { device: "iphone", how: { en: "Works only in the app opened from the Home Screen icon, on iOS 16.4 or newer.", ar: "بيشتغل بس في التطبيق المفتوح من أيقونة الشاشة الرئيسية، على iOS 16.4 أو أحدث." } },
@@ -84,7 +85,7 @@ export const orderDocs: HelpDoc[] = [
         title: { en: "When the phone asks about notifications, tap Allow", ar: "لما الموبايل يسأل عن الإشعارات، دوس سماح" },
         careful: [{ en: "If you tapped Block by mistake, the button cannot ask again. Turn notifications back on in the phone's settings, as in Turn things off or undo them, but choose Allow.", ar: "لو دوست حظر بالغلط، الزرار مش هيقدر يسأل تاني. شغّل الإشعارات من إعدادات الموبايل، زي «إيقاف الحاجات أو الرجوع فيها»، بس اختار سماح." }],
       },
-      { title: { en: "Tap Send test ring to check it works", ar: "دوس «إرسال جرس تجريبي» تتأكد إنه شغال" } },
+      { shot: { screen: "pager-devices", ring: "pager.test" }, title: { en: "Tap Send test ring to check it works", ar: "دوس «إرسال جرس تجريبي» تتأكد إنه شغال" } },
     ],
   },
   {
@@ -93,6 +94,7 @@ export const orderDocs: HelpDoc[] = [
     words: { en: "history old orders csv excel sheet download report sales", ar: "سجل الطلبات القديمة اكسل شيت تنزيل تحميل تقرير مبيعات" },
     steps: [
       {
+        shot: { screen: "overview", ring: "nav.order-history" },
         title: { en: "Open Order history", ar: "افتح «سجل الطلبات»" },
         careful: [{ en: "Orders are kept only on this phone, for 60 days. NexTap does not keep a copy.", ar: "الطلبات محفوظة على الموبايل ده بس لمدة ٦٠ يوم. NexTap مش بيحتفظ بنسخة." }],
       },
@@ -110,13 +112,15 @@ export const orderDocs: HelpDoc[] = [
     job: { en: "add a cashier", ar: "أضيف كاشير" },
     words: { en: "cashier manager waiter staff employee worker pin password add mode counter phone", ar: "كاشير مدير ويتر جرسون موظف عامل رقم سري باسورد اضافة وضع موبايل الكاونتر" },
     steps: [
-      { title: { en: "Open Loyalty stamps", ar: "افتح «أختام الولاء»" }, line: { en: "If your plan has no stamps, this screen shows only the cashier phone.", ar: "لو باقتك من غير أختام، الشاشة دي بتعرض «هاتف الكاشير» بس." } },
+      { shot: { screen: "overview", ring: "nav.loyalty" }, title: { en: "Open Loyalty stamps", ar: "افتح «أختام الولاء»" }, line: { en: "If your plan has no stamps, this screen shows only the cashier phone.", ar: "لو باقتك من غير أختام، الشاشة دي بتعرض «هاتف الكاشير» بس." } },
       {
+        shot: { screen: "loyalty", ring: "loyalty.add-cashier" },
         title: { en: "Add each cashier with a name and a PIN", ar: "ضيف كل كاشير باسم ورقم سري" },
         line: { en: "Add at least one manager.", ar: "لازم مدير واحد على الأقل." },
         careful: [{ en: "Below the top plan there is one cashier, one manager and one cashier phone.", ar: "تحت أعلى باقة، فيه كاشير واحد ومدير واحد وهاتف كاشير واحد." }],
       },
       {
+        shot: { screen: "loyalty", ring: "loyalty.counter-mode" },
         title: { en: "On the counter phone, tap Turn on cashier mode on this phone", ar: "على موبايل الكاشير، دوس «شغّل وضع الكاشير على هذا الهاتف»" },
         line: { en: "Or open /owner/staff once on a staff phone.", ar: "أو افتح ‎/owner/staff‎ مرة واحدة على موبايل الموظف." },
         careful: [{ en: "Only a manager's PIN can take a phone out of cashier mode.", ar: "رقم المدير السري بس هو اللي يطلّع الموبايل من وضع الكاشير." }],
@@ -166,14 +170,16 @@ export const orderDocs: HelpDoc[] = [
     title: { en: "Set up loyalty stamps", ar: "إعداد أختام الولاء" },
     words: { en: "loyalty stamps program free item reward setup minimum order turn on off", ar: "ولاء اختام برنامج هدية مجانية اعداد حد ادني تشغيل ايقاف" },
     steps: [
-      { title: { en: "Open Loyalty stamps", ar: "افتح «أختام الولاء»" } },
+      { shot: { screen: "overview", ring: "nav.loyalty" }, title: { en: "Open Loyalty stamps", ar: "افتح «أختام الولاء»" } },
       {
+        shot: { screen: "loyalty", ring: "loyalty.on" },
         title: { en: "Tick Stamps are on", ar: "علّم على «الأختام مفعّلة»" },
         careful: [{ en: "When stamps are on, your page asks guests for their WhatsApp number at checkout. Turning stamps off hides that box.", ar: "لما الأختام تشتغل، صفحتك بتطلب رقم واتساب الزبون وقت الطلب. وقفها بيخفي المربع." }],
       },
-      { title: { en: "Type how many stamps give one free item, from 2 to 20", ar: "اكتب كام ختم يدّي هدية، من ٢ لـ ٢٠" } },
-      { title: { en: "Write the free item in English and in Arabic", ar: "اكتب الهدية بالإنجليزي وبالعربي" } },
+      { shot: { screen: "loyalty", ring: "loyalty.stamps" }, title: { en: "Type how many stamps give one free item, from 2 to 20", ar: "اكتب كام ختم يدّي هدية، من ٢ لـ ٢٠" } },
+      { shot: { screen: "loyalty", ring: "loyalty.reward" }, title: { en: "Write the free item in English and in Arabic", ar: "اكتب الهدية بالإنجليزي وبالعربي" } },
       {
+        shot: { screen: "loyalty", ring: "loyalty.minimum" },
         title: { en: "To stamp only bigger orders, type a Minimum order for a stamp", ar: "عشان تختم الطلبات الكبيرة بس، اكتب «الحد الأدنى للطلب لإعطاء ختم»" },
         line: { en: "Leave it empty or 0 for every order.", ar: "سيبه فاضي أو ٠ لكل الطلبات." },
         careful: [
@@ -182,8 +188,9 @@ export const orderDocs: HelpDoc[] = [
         ],
         tips: [{ en: "Most stamps one cashier can give a day limits mistakes and misuse.", ar: "«أقصى أختام لكاشير في اليوم» بيقلل الغلط وسوء الاستخدام." }],
       },
-      { title: { en: "Tap Save program", ar: "دوس «حفظ البرنامج»" }, line: { en: "Stamps start only after you save.", ar: "الأختام مش بتبدأ غير بعد الحفظ." } },
+      { shot: { screen: "loyalty", ring: "loyalty.save" }, title: { en: "Tap Save program", ar: "دوس «حفظ البرنامج»" }, line: { en: "Stamps start only after you save.", ar: "الأختام مش بتبدأ غير بعد الحفظ." } },
       {
+        shot: { screen: "loyalty", ring: "loyalty.add-cashier" },
         title: { en: "Then add your cashiers", ar: "وبعدين ضيف الكاشير" },
         need: { owner: true },
         tips: [
