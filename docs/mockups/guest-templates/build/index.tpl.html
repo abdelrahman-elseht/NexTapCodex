@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guest page templates</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f2ee;--card:#fff;--ink:#1d1b19;--mut:#5f5a54;--line:#e0dbd3;--acc:#490f24;--ok:#1f7a3d;--bad:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#161514;--card:#201f1d;--ink:#f1eee9;--mut:#b2aca4;--line:#34312d;--acc:#e2b765;--ok:#6fcf8f;--bad:#ff8a80}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:18px 20px 6px;max-width:1180px;margin:auto}h1{font-size:20px;margin:0 0 4px}header p{margin:0;color:var(--mut)}
+.picker{display:flex;gap:8px;overflow-x:auto;padding:12px 20px;max-width:1180px;margin:auto;scrollbar-width:thin}
+.chip{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:7px 12px 7px 8px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);cursor:pointer;font:inherit}
+.chip[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset}
+.dots{display:flex}.dots i{width:14px;height:14px;border-radius:50%;margin-left:-4px;border:1px solid rgba(0,0,0,.15)}.dots i:first-child{margin-left:0}
+main{display:grid;grid-template-columns:auto 1fr;gap:24px;max-width:1180px;margin:auto;padding:8px 20px 24px;align-items:start}
+@media (max-width:820px){main{grid-template-columns:1fr}}
+.stage{display:flex;flex-direction:column;align-items:center;gap:10px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--card)}
+.seg button{border:0;background:none;color:var(--ink);padding:6px 14px;font:inherit;cursor:pointer}.seg button[aria-pressed=true]{background:var(--acc);color:var(--bg)}
+.phone{width:390px;height:844px;border-radius:34px;overflow:hidden;border:8px solid #111;background:#111;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.phone iframe{width:390px;height:844px;border:0;display:block;background:#fff}
+@media (max-width:440px){.phonewrap{zoom:.86}main{padding:8px 10px 24px}}
+.info{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px}
+.info h2{margin:0 0 2px;font-size:18px}.mood{color:var(--mut);margin:0 0 12px}
+.info h3{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:16px 0 6px}
+ul{margin:0;padding-left:18px}li{margin:2px 0}
+table{border-collapse:collapse;width:100%}td{padding:4px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.ok{color:var(--ok)}.bad{color:var(--bad);font-weight:600}
+.sw{display:flex;gap:8px;flex-wrap:wrap}.sw span{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mut)}.sw b{width:22px;height:22px;border-radius:6px;border:1px solid rgba(0,0,0,.15)}
+.types{display:flex;gap:8px;flex-wrap:wrap;padding:4px 20px 0;max-width:1180px;margin:auto}.types .chip{padding:7px 14px}.types .chip small{color:var(--mut)}
+.bt{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 18px;margin-bottom:14px}.bt h2{margin:0 0 6px;font-size:18px}.bt td:first-child{color:var(--mut);padding-right:12px}.bt td:last-child{text-align:start}
+.note{font-size:12px;color:var(--mut);margin-top:6px}
+section.json{max-width:1180px;margin:auto;padding:0 20px 40px}
+pre{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;max-height:420px;overflow:auto;font-size:12px}
+.copy{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 12px;cursor:pointer;font:inherit}
+</style>
+</head>
+<body>
+<header>
+<h1>Guest page templates</h1>
+<p>Our real demo guest page, rendered from the repo code. Pick a business type to see its own order types, tabs, buttons and titles, then a template to see its colours. Templates only change design tokens: colours, the heading font and a few named finishing touches.</p>
+<p>Built from the latest demo code, commit /*COMMIT*/, with group order on. <a href="apps.html">Owner and staff app screens</a></p>
+<details style="margin-top:6px"><summary style="cursor:pointer;color:var(--mut)">Fixed in this mockup, still open in the real page</summary><ul style="color:var(--mut)">
+<li>Arabic page waits for its Arabic stylesheet before showing anything. Fix: put site-rtl.css inside the page like site.css.</li>
+<li>Arabic "about" highlight filled from the wrong side. Fix: one line in site-rtl.css.</li>
+<li>Arabic ج.م sat lower than the number. Fix: raise it in Arabic only.</li>
+<li>"You save 2.75 EGP" could split across lines. Fix: keep the amount, currency and "You save" together.</li>
+<li>About highlight tint was fixed burgundy. Fix: take it from the main colour.</li></ul></details>
+</header>
+<nav class="types" id="types" aria-label="Business type"></nav>
+<nav class="picker" id="picker" aria-label="Templates"></nav>
+<main>
+<div class="stage">
+<div class="seg" role="group" aria-label="Language"><button id="en" aria-pressed="true">English</button><button id="ar" aria-pressed="false">العربية</button></div>
+<div class="phonewrap"><div class="phone"><iframe id="frame" title="Guest page preview" loading="eager"></iframe></div></div>
+<button class="copy" id="replay">Replay the opening</button>
+</div>
+<div><div class="bt" id="bt"></div><div class="info" id="info"></div></div>
+</main>
+<section class="json"><h3 style="font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)">Tokens for the palette creator</h3>
+<p><button class="copy" id="copy">Copy JSON for all 16</button> <span class="note" id="copied"></span></p><pre id="json"></pre></section>
+<script>
+const D=/*DATA*/,B=/*TYPES*/;
+let cur=D[0].id,lang='en',bt=B[0].id;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+$('picker').innerHTML=D.map(t=>`<button class="chip" data-id="${t.id}" aria-pressed="false"><span class="dots">${t.sw.map(c=>`<i style="background:${c}"></i>`).join('')}</span>${esc(t.name)}</button>`).join('');
+$('types').innerHTML=B.map(b=>`<button class="chip" data-bt="${b.id}" aria-pressed="false">${esc(b.label.en)} <small>${esc(b.label.ar)}</small></button>`).join('');
+$('types').onclick=e=>{const b=e.target.closest('.chip');if(b){bt=b.dataset.bt;show()}};
+$('picker').onclick=e=>{const b=e.target.closest('.chip');if(b){cur=b.dataset.id;show()}};
+$('en').onclick=()=>{lang='en';show()};$('ar').onclick=()=>{lang='ar';show()};
+$('replay').onclick=()=>load();
+function load(){$('frame').src=`guest-${bt==='cafe'?'':bt+'-'}${lang}.html?t=${cur}`}
+const MODE={onsite:'Dine-in',pickup:'Pickup',delivery:'Delivery'};
+function showType(){const b=B.find(x=>x.id===bt);
+ document.querySelectorAll('#types .chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.bt===bt));
+ const modes=b.booking&&b.cart?'Booking request only: the visitor sends a preferred time and their details on WhatsApp, and the business replies with its free times (no booking system)':b.cart?(b.modes.length?b.modes.map(m=>MODE[m]).join(', ')+(b.modes.length===1?' only':''):'None'):'No cart';
+ const words=b.labels.length?b.labels.map(l=>`<li>${esc(l.en)} · ${esc(l.ar)}</li>`).join('')+(b.search?`<li>Search hint: ${esc(b.search.en)} · ${esc(b.search.ar)}</li>`:''):'<li>Same as today</li>';
+ $('bt').innerHTML=`<h2>${esc(b.label.en)} · ${esc(b.business.en)}</h2><table><tr><td>Order types</td><td>${modes}</td></tr><tr><td>Tabs</td><td>${b.catalog?'Home, catalog and cart':'Home only: no catalog, no cart and no bottom bar'}</td></tr>${b.sizeCharts?`<tr><td>Size charts</td><td>${b.sizeCharts} items show one (open an item, then Size chart). The owner builds it from a ready template.</td></tr>`:''}<tr><td>Pager and staff</td><td>${!b.cart?'No orders, so no pager':b.modes.includes('onsite')?'Pager, waiter page, waiter tables and group order':'Pager answered by the cashier. No waiter page, waiter tables or group order'}</td></tr><tr><td>Footer word</td><td>${esc(b.footerWord)} by default. The owner can type their own in Page words.</td></tr><tr><td>Suggested tier</td><td>Tier ${b.tier.slice(1)}</td></tr></table><h3 style="font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:12px 0 6px">Its own words</h3><ul>${words}</ul>${b.id==='cafe'?'':'<p class="note">Sample business, items and prices. The photos are simple placeholders.</p>'}`}
+function show(){
+ document.querySelectorAll('.chip').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===cur));
+ $('en').setAttribute('aria-pressed',lang==='en');$('ar').setAttribute('aria-pressed',lang==='ar');
+ load();showType();const t=D.find(x=>x.id===cur);
+ const names=['Main','Text on main','Page','Accent'];
+ const c=Object.entries(t.contrast).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="${v>=4.5?'ok':'bad'}">${v.toFixed(2)}:1</td></tr>`).join('');
+ const sp=t.speed?`<table><tr><td>First paint</td><td>${(t.speed.fcp/1000).toFixed(1)} s</td></tr><tr><td>Largest paint</td><td>${(t.speed.lcp/1000).toFixed(1)} s</td></tr><tr><td>Fonts ready</td><td>${(t.speed.fonts/1000).toFixed(1)} s</td></tr><tr><td>Font bytes downloaded</td><td>${t.speed.fontKb} KB</td></tr></table><p class="note">Slow 3G and 4x slower CPU, 390x844, cold cache, plain local server without compression. Compare with NexTap classic, not with the real site.</p>`:'<p class="note">Not measured.</p>';
+ $('info').innerHTML=`<h2>${esc(t.name)}</h2><p class="mood">${esc(t.mood)}${t.ref?` · reference ${t.ref}`:''}</p>
+ <div class="sw">${t.sw.map((s,i)=>`<span><b style="background:${s}"></b>${names[i]} ${s}</span>`).join('')}</div>
+ <h3>What changes</h3><ul>${t.changes.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
+ <h3>Heading font</h3><p style="margin:0">${t.id==='classic'?'Poppins (Arabic: Tajawal), already shipped':`${esc(t.font)} ${t.kb} KB · Arabic ${esc(t.ar)} ${t.arKb} KB`}</p>
+ ${t.id==='classic'?'':'<p class="note">Self-hosted woff2, subset to the characters the page uses, font-display swap. Size and line metrics matched to Poppins so nothing moves.</p>'}
+ <h3>Contrast (needs 4.5:1)</h3><table>${c}</table>
+ <h3>Speed on a slow phone</h3>${sp}`;
+ $('json').textContent=JSON.stringify(t.json,null,2);
+}
+$('copy').onclick=async()=>{const all=JSON.stringify(D.map(t=>t.json),null,2);try{await navigator.clipboard.writeText(all);$('copied').textContent='All 16 templates copied.'}catch(e){$('copied').textContent='Copy blocked here. Select the text above instead.'}};
+show();
+</script>
+</body>
+</html>

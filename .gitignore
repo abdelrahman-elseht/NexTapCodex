@@ -1,21 +1,11 @@
 node_modules
-.next
-.next-e2e
-.next-optimization
-.vercel/
-out
-.env*
-!.env.example
-coverage
-*.zip
-!src/app/**/manufacturing.zip/
-*.tsbuildinfo
-install.log
-.playwright-mcp/
-.e2e/
-%SystemDrive%/
-artifacts/
-supabase/.temp/
+dist/
+.wrangler/
+.local-backups/
+.dev.vars
+.env.cloudflare.local
 
-# Sentry build authentication is local/CI-only.
-.env.sentry-build-plugin
+workers/phase1-foundation/public/browser-media/
+
+# Local verification logs and review screenshots
+.tmp-verify/

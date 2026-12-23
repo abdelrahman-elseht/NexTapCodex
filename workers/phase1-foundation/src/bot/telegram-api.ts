@@ -1,0 +1,47 @@
+// Owns the calls the bot makes to the Telegram Bot API (send a message, answer a button, read a file's details).
+// Excludes what to say and when: that is the bot's conversation code. The token never leaves this module or the logs.
+import type { Env } from "../env";
+
+export interface TelegramButton { text: string; callbackData: string }
+
+export interface TelegramClient {
+  sendMessage(chatId: string, text: string, buttons?: TelegramButton[][]): Promise<void>;
+  answerCallback(callbackQueryId: string, text?: string): Promise<void>;
+  /** A voice note's bytes (ogg/opus); null when Telegram has no file for that id. */
+  downloadFile(fileId: string): Promise<ArrayBuffer | null>;
+}
+
+/** Telegram's limit on callback_data is 64 bytes; ours stay short ASCII. */
+export const CALLBACK_DATA_MAX = 64;
+
+/** The real client: env.TELEGRAM_API (a fetcher, used by tests and by a service binding if one is ever set) or the
+ *  public API. Without a token there is nothing to call, so sends are dropped. */
+export function telegramClient(env: Pick<Env, "TELEGRAM_BOT_TOKEN" | "TELEGRAM_API">): TelegramClient {
+  const token = env.TELEGRAM_BOT_TOKEN;
+  const send = (input: string, init?: RequestInit) =>
+    env.TELEGRAM_API ? env.TELEGRAM_API.fetch(input, init as never) as unknown as Promise<Response> : fetch(input, init);
+  const call = async (method: string, body: Record<string, unknown>): Promise<unknown> => {
+    if (!token) return null;
+    const response = await send(`https://api.telegram.org/bot${token}/${method}`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (!response.ok) throw new Error(`telegram_${method}_failed_${response.status}`);
+    return response.json();
+  };
+  return {
+    async sendMessage(chatId, text, buttons) {
+      await call("sendMessage", { chat_id: chatId, text: text.slice(0, 4096),
+        ...(buttons?.length ? { reply_markup: { inline_keyboard: buttons.map((row) => row.map((button) => ({
+          text: button.text.slice(0, 64), callback_data: button.callbackData.slice(0, CALLBACK_DATA_MAX) }))) } } : {}) });
+    },
+    async answerCallback(callbackQueryId, text) {
+      await call("answerCallbackQuery", { callback_query_id: callbackQueryId, ...(text ? { text: text.slice(0, 200) } : {}) });
+    },
+    async downloadFile(fileId) {
+      const result = await call("getFile", { file_id: fileId }) as { ok?: boolean; result?: { file_path?: string } } | null;
+      const path = result?.result?.file_path;
+      if (!token || !path || !/^[A-Za-z0-9._/-]{1,200}$/.test(path)) return null;
+      const file = await send(`https://api.telegram.org/file/bot${token}/${path}`);
+      return file.ok ? file.arrayBuffer() : null;
+    },
+  };
+}

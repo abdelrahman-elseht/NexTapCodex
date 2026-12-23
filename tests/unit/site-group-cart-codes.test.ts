@@ -1,0 +1,189 @@
+import { readFileSync } from "node:fs";
+import { createContext, runInContext } from "node:vm";
+import { describe, expect, it } from "vitest";
+import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
+import { renderSitePage } from "../../workers/phase1-foundation/src/profile-ui/site/render-site-page";
+
+// Friend codes against the demo page's real menu, with the scripts as the page loads them (catalog-data.js,
+// cart-order.js, group-cart.js). Dec 13: a code made from a cart with a bundle offer carried no items at all, because
+// group-cart's menu left out the offers that catalog.js adds to the cart's menu; the scanning phone then said the items
+// were not on the menu. The codes below were read from the live demo's own QR.
+const site = (file: string) => readFileSync(new URL(`../../workers/phase1-foundation/public/profile-assets/site/${file}`, import.meta.url), "utf8");
+
+type Line = { productId: string; name?: string; qty?: number; quantity?: number; priceMinor?: number; options: { name?: string; value?: string }[] };
+type Group = {
+  toCode: (line: Line) => [number, number, number, number[][]] | undefined;
+  fromCode: (code: [number, number, number, number[][]]) => Line | null | false;
+  encode: (code: { f: string; t: number; n: string; p: string; l: unknown[] }) => string;
+  decode: (text: string) => { n: string; p: string; l: [number, number, number, number[][]][] } | null;
+  inkOnly: (px: Uint8ClampedArray) => Uint8ClampedArray;
+  merge: (packed: string) => Promise<string>;
+};
+
+const page = () => {
+  const html = renderSitePage(northsideDemoProfile, {});
+  const json = /id="nextap-site-data">([\s\S]*?)<\/script>/.exec(html)![1]!;
+  const store: Record<string, string> = {};
+  const ctx = createContext({
+    store,
+    document: { documentElement: { lang: "en", dataset: {}, style: { getPropertyValue: () => "" } }, addEventListener: () => undefined, getElementById: (id: string) => (id === "nextap-site-data" ? { textContent: json } : null), querySelector: () => null },
+    location: { origin: "https://demo.example", pathname: "/local/preview/site", search: "", hash: "" },
+    localStorage: { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: () => undefined },
+    addEventListener: () => undefined, TextEncoder, TextDecoder, btoa, atob, crypto, Date, JSON, Math, Uint32Array, Uint8ClampedArray,
+  }) as Record<string, unknown> & { SiteGroup: Group; SiteCatalogData: { embedded: () => { PRODUCTS: { id: string }[]; OFFERS: { cartProductId?: string; title: string; options?: { label: string; choices: { label: string }[] }[] }[] } } };
+  ctx.window = ctx;
+  ctx.globalThis = ctx;
+  for (const file of ["catalog-data.js", "cart-order.js", "group-cart.js"]) runInContext(site(file), ctx);
+  return ctx;
+};
+
+describe("friend codes on the demo menu", () => {
+  it("reads the live demo's latte code into the latte with its choices", () => {
+    const { SiteGroup } = page();
+    const code = SiteGroup.decode("bAhBL-OprHyLZCUxvYWQgdGVzdAsBCZAAAB8BAAGsAQMAAAEAAgA")!;
+    expect(code.n).toBe("Load test");
+    expect(code.l.map(c => SiteGroup.fromCode(c))).toMatchObject([
+      { productId: "honey-oat-latte", quantity: 1, options: [{ name: "Size", value: "Small" }, { name: "Milk", value: "Full cream" }, { name: "Temperature", value: "Hot" }] },
+    ]);
+  });
+
+  it("the code from the Dec 13 report holds no items at all", () => {
+    const { SiteGroup } = page();
+    expect(SiteGroup.decode("bAjxz2_xrHyGYAAAA")).toMatchObject({ n: "", p: "", l: [] });
+  });
+
+  it("carries a bundle offer from one phone to another", () => {
+    const sender = page(), receiver = page();
+    const offer = sender.SiteCatalogData.embedded().OFFERS.find(o => o.cartProductId)!;
+    const options = (offer.options || []).map(group => ({ name: group.label, value: group.choices[0]!.label }));
+    const packed = sender.SiteGroup.toCode({ productId: offer.cartProductId!, qty: 2, options });
+    expect(packed).toBeTruthy();
+    // after every product, as catalog.js adds the offers to the cart's menu
+    expect(packed![0]).toBeGreaterThanOrEqual(sender.SiteCatalogData.embedded().PRODUCTS.length);
+    const text = sender.SiteGroup.encode({ f: "0a1b2c3d", t: 1797000000, n: "Me", p: "01004060919", l: [packed] });
+    const code = receiver.SiteGroup.decode(text)!;
+    expect(code.l.map(c => receiver.SiteGroup.fromCode(c))).toMatchObject([{ productId: offer.cartProductId, name: offer.title, quantity: 2, options }]);
+  });
+
+  it("makes no code entry for an item the menu does not have", () => {
+    const { SiteGroup } = page();
+    expect(SiteGroup.toCode({ productId: "not-on-this-menu", qty: 1, options: [] })).toBeFalsy();
+  });
+});
+
+describe("scanning the same friend's code again", () => {
+  it("puts back items taken out of the cart, and is only a repeat while they are all still there", async () => {
+    const sender = page(), collector = page();
+    const latte = { productId: "honey-oat-latte", qty: 1, options: [{ name: "Size", value: "Small" }, { name: "Milk", value: "Full cream" }, { name: "Temperature", value: "Hot" }] };
+    const packed = sender.SiteGroup.encode({ f: "0a1b2c3d", t: Math.floor(Date.now() / 1000), n: "Mona", p: "", l: [sender.SiteGroup.toCode(latte)] });
+    const store = collector.store as Record<string, string>;
+    const cartKey = () => Object.keys(store).find(k => k.startsWith("nextap:cart:"))!;
+    const items = () => JSON.parse(store[cartKey()]!).lines.map((l: { productId: string; qty?: number; quantity?: number }) => [l.productId, l.qty ?? l.quantity]);
+    expect(await collector.SiteGroup.merge(packed)).toBe("Added 1 item from Mona");
+    expect(items()).toEqual([["honey-oat-latte", 1]]);
+    expect(await collector.SiteGroup.merge(packed)).toBe("This code was already added");
+    store[cartKey()] = JSON.stringify({ ...JSON.parse(store[cartKey()]!), lines: [] });
+    expect(await collector.SiteGroup.merge(packed)).toBe("Put 1 item from Mona back in the cart");
+    expect(items()).toEqual([["honey-oat-latte", 1]]);
+    expect(await collector.SiteGroup.merge(packed)).toBe("This code was already added");
+  });
+});
+
+describe("the Scan window", () => {
+  it("opens without an earlier friends line, sweeps a line while it looks and turns green when a code is added", () => {
+    const source = site("group-cart.js");
+    const scan = source.slice(source.indexOf("const scanView"), source.indexOf("const open ="));
+    expect(scan).toContain('<div class="gc-cam"><video playsinline muted></video></div><p class="pay-note" data-gc-members></p>');
+    expect(scan).toContain("cam.classList.add('gc-ok')");
+    expect(source).toMatch(/\.gc-cam::after\{[^}]*animation:gc-scan/);
+    expect(source).toMatch(/prefers-reduced-motion:reduce\)\{\.gc-cam::after\{animation:none/);
+  });
+
+  it("takes a café's own palette for the scan line, the code's panel and its modules, and keeps the template's gold and burgundy otherwise", () => {
+    const source = site("group-cart.js");
+    // the custom properties on the html tag exist only for a café on its own palette (site-palette.ts)
+    expect(source).toContain("const own = document.documentElement.style.getPropertyValue('--ink-dark').trim();");
+    expect(source).toContain("+ (own ? `.gc-cam::after{background:var(--accent);box-shadow:0 0 12px 2px var(--accent)}.gc-qr{background:${own}}` : '')");
+    expect(source).toContain(".gc-qr{margin:12px auto 0;padding:14px;border-radius:18px;background:#3d0a1c;");
+    expect(source).toContain("const gradient = dark ? { angle: INK.angle, stops: [[0, dark], [0.5, css.getPropertyValue('--ink').trim()], [1, dark]] } : INK;");
+    // and the N mark in the code's ink on a café's own palette only (gold-qr-swarm.js inkLogo)
+    expect(source).toContain("gradient, inkLogo: !!dark, labels");
+  });
+});
+
+describe("an added code's flight and buzz", () => {
+  it("flies each added item's photo to the cart tab like Add to cart and buzzes on Android", () => {
+    const source = site("group-cart.js");
+    const landed = source.slice(source.indexOf("const landed"), source.indexOf("const status ="));
+    expect(landed).toContain("navigator.vibrate?.([18, 60, 28])");
+    expect(landed).toContain("ghost.className = 'cart-fly'");
+    expect(landed).toContain("document.querySelector('.tab[data-index=\"2\"]')");
+    expect(landed).toContain("prefers-reduced-motion: reduce");
+    expect(landed).toContain("flew.slice(0, 4)");
+    expect(source).toContain("landed(cam);");
+    expect(source).toContain("if (good) landed(dialog.querySelector('[role=\"status\"]'));");
+    expect(source.match(/flew = (lines|back)\.map\(l => l\.productId\)/g)).toHaveLength(2);
+    expect(site("site.css")).toMatch(/\.cart-fly \{[^}]*animation: cart-fly/);
+  });
+});
+
+describe("the window's place, open and close, and the light QR", () => {
+  it("sits above the centre, morphs from its button and plays the QR at 1x before a sharp still", () => {
+    const source = site("group-cart.js");
+    expect(source).toContain(".gc{border:0;border-radius:20px;padding:20px 16px;margin:auto;inset:0 0 16vh;");
+    expect(source).toContain("dialog.addEventListener('cancel', e => { e.preventDefault(); hide(); });");
+    expect(source).toContain("if (act === 'close') hide();");
+    expect(source).toContain("const open = () => { menu(); show(document.querySelector('.cart-group')); };");
+    expect(source).toContain("await show(null);");
+    expect(source).toContain("ms('--md-open')");
+    expect(source).toContain("ms('--md-close')");
+    expect(source).toContain("!dialog.animate || matchMedia('(prefers-reduced-motion: reduce)').matches");
+    expect(source.match(/dialog\.showModal\(\)/g)).toHaveLength(1);
+    expect(source).toContain("const qr = swarmAt(canvas, 1, { value, shown: false, onSettled: () => requestAnimationFrame(sharp) }, size);");
+    expect(source).toContain("swarmAt(still, Math.min(2, window.devicePixelRatio || 1), { value, shown: true }, size).paintAt(1e9);");
+  });
+});
+
+describe("the Scan reader's black-and-white frame", () => {
+  it("turns the cream card white and the dots black", () => {
+    const { SiteGroup } = page();
+    const px = new Uint8ClampedArray([255, 250, 240, 255, 90, 40, 30, 255, 250, 243, 228, 255, 61, 10, 28, 255]);
+    expect([...SiteGroup.inkOnly(px)]).toEqual([255, 255, 255, 255, 0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255]);
+  });
+});
+
+describe("the Order together button under Confirm", () => {
+  it("is a full-width outlined button with a people icon, not a small link (owner pick, Dec 14)", () => {
+    const cart = site("cart.js");
+    expect(cart).toContain('<button class="cart-group" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true">');
+    expect(cart).toContain("${SiteCopy.t('Ordering with friends?')} ${SiteCopy.t('Order together')}</button>");
+    const css = site("site.css");
+    expect(css).toContain(".cart-group { display: flex; align-items: center; justify-content: center; gap: var(--space-2); width: 100%; height: var(--control-lg);");
+    expect(css).toContain("box-shadow: inset 0 0 0 1.5px var(--primary)");
+    expect(css).not.toContain("text-decoration: underline; }\n\n  /* icons are the Figma");
+  });
+});
+
+describe("cart lines: swipe to delete and whose a line is", () => {
+  it("swipes a line toward its end to show Delete, and deletes past half the line (owner, Dec 14)", () => {
+    const cart = site("cart.js");
+    expect(cart).toContain('<button class="cart-swipe-del" type="button" data-remove tabindex="-1" aria-hidden="true">');
+    expect(cart).toContain("if (d > row.offsetWidth / 2) { shift(row, row.offsetWidth, true);");
+    // only the delete direction is taken, so a pull the other way still moves the pages
+    expect(cart).toContain("if (dx < 0 && !swipe.from) { swipe = null; return; }");
+    expect(cart).toContain("e.stopPropagation();   // the pages stay put");
+    const css = site("site.css");
+    expect(css).toContain(".cart-item { position: relative; touch-action: pan-y; }");
+    expect(css).toContain("inset-inline-end: 0; width: max(84px, var(--swipe-d, 0px));");
+  });
+
+  it("names the friend a line came from, read from the group record group-cart.js keeps", () => {
+    const cart = site("cart.js");
+    expect(cart).toContain("localStorage.getItem(`nextap:group:${SITE_RAW.catalog.pageId}`)");
+    expect(cart).toContain("${SiteCopy.t('From')}: ${[...e.names, ...(it.qty > e.qty ? [SiteCopy.t('you')] : [])]");
+    // the same line key as group-cart.js, so a friend's line is found in this cart
+    expect(cart).toContain("const lineKey = it => JSON.stringify([it.productId, (it.options || []).map(o => [o.name, o.value])]);");
+    expect(site("group-cart.js")).toContain("const lineKey = l => JSON.stringify([l.productId, l.options.map(o => [o.name, o.value])]);");
+    expect(site("site.css")).toContain(".cart-item.has-from { height: 117px; }");
+  });
+});

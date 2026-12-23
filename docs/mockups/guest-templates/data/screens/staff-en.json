@@ -1,0 +1,193 @@
+[
+ {
+  "app": "staff",
+  "lang": "en",
+  "route": "/",
+  "url": "http://127.0.0.1:5173/",
+  "title": "Business directory",
+  "file": "staff-en-.jpg",
+  "h": 1468,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "staff",
+  "lang": "en",
+  "route": "/business/biz-test-001",
+  "url": "http://127.0.0.1:5173/business/biz-test-001",
+  "title": "Business overview",
+  "file": "staff-en-business_biz-test-001.jpg",
+  "h": 3976,
+  "errs": [
+   "console: Base UI: A component that acts as a button expected a native <button> because the `nativeButton` prop is true. Rendering"
+  ],
+  "overflow": []
+ },
+ {
+  "app": "staff",
+  "lang": "en",
+  "route": "/business/biz-test-001/branches",
+  "url": "http://127.0.0.1:5173/business/biz-test-001/branches",
+  "title": "Branches & pages",
+  "file": "staff-en-business_biz-test-001_branches.jpg",
+  "h": 958,
+  "errs": [
+   "console: Base UI: A component that acts as a button expected a native <button> because the `nativeButton` prop is true. Rendering"
+  ],
+  "overflow": []
+ },
+ {
+  "app": "staff",
+  "lang": "en",
+  "route": "/business/biz-test-001/profile",
+  "url": "http://127.0.0.1:5173/business/biz-test-001/profile",
+  "title": "Profile factory",
+  "file": "staff-en-business_biz-test-001_profile.jpg",
+  "h": 844,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "staff",
+  "lang": "en",
+  "route": "/business/biz-test-001/grants",
+  "url": "http://127.0.0.1:5173/business/biz-test-001/grants",
+  "title": "Owner grants",
+  "file": "staff-en-business_biz-test-001_grants.jpg",
+  "h": 844,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "staff",
+  "lang": "en",
+  "route": "/business/biz-test-001/media",
+  "url": "http://127.0.0.1:5173/business/biz-test-001/media",
+  "title": "Media library",
+  "file": "staff-en-business_biz-test-001_media.jpg",
+  "h": 848,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "staff",
+  "lang": "en",
+  "route": "/business/biz-test-001/schedules",
+  "url": "http://127.0.0.1:5173/business/biz-test-001/schedules",
+  "title": "Schedules",
+  "file": "staff-en-business_biz-test-001_schedules.jpg",
+  "h": 844,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "staff",
+  "lang": "en",
+  "route": "/business/biz-test-001/analytics",
+  "url": "http://127.0.0.1:5173/business/biz-test-001/analytics",
+  "title": "Analytics",
+  "file": "staff-en-business_biz-test-001_analytics.jpg",
+  "h": 844,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "staff",
+  "lang": "en",
+  "route": "/business/biz-test-001/leads",
+  "url": "http://127.0.0.1:5173/business/biz-test-001/leads",
+  "title": "Leads",
+  "file": "staff-en-business_biz-test-001_leads.jpg",
+  "h": 844,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "staff",
+  "lang": "en",
+  "route": "/business/biz-test-001/cards",
+  "url": "http://127.0.0.1:5173/business/biz-test-001/cards",
+  "title": "Card inventory",
+  "file": "staff-en-business_biz-test-001_cards.jpg",
+  "h": 844,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "staff",
+  "lang": "en",
+  "route": "/business/biz-test-001/manufacturing",
+  "url": "http://127.0.0.1:5173/business/biz-test-001/manufacturing",
+  "title": "Manufacturing",
+  "file": "staff-en-business_biz-test-001_manufacturing.jpg",
+  "h": 864,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "staff",
+  "lang": "en",
+  "route": "/business/biz-test-001/slug-review",
+  "url": "http://127.0.0.1:5173/business/biz-test-001/slug-review",
+  "title": "URL review",
+  "file": "staff-en-business_biz-test-001_slug-review.jpg",
+  "h": 844,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "staff",
+  "lang": "en",
+  "route": "/business/biz-test-001/audit",
+  "url": "http://127.0.0.1:5173/business/biz-test-001/audit",
+  "title": "Audit log",
+  "file": "staff-en-business_biz-test-001_audit.jpg",
+  "h": 844,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "staff",
+  "lang": "en",
+  "route": "/business/biz-test-001/recovery",
+  "url": "http://127.0.0.1:5173/business/biz-test-001/recovery",
+  "title": "Support & recovery",
+  "file": "staff-en-business_biz-test-001_recovery.jpg",
+  "h": 844,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "staff",
+  "lang": "en",
+  "route": "/palettes",
+  "url": "http://127.0.0.1:5173/palettes",
+  "title": "Color palettes",
+  "file": "staff-en-palettes.jpg",
+  "h": 1256,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "staff",
+  "lang": "en",
+  "route": "/staff-access",
+  "url": "http://127.0.0.1:5173/staff-access",
+  "title": "Staff access",
+  "file": "staff-en-staff-access.jpg",
+  "h": 844,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "staff",
+  "lang": "en",
+  "route": "/business/biz-test-001/settings",
+  "url": "http://127.0.0.1:5173/business/biz-test-001/settings",
+  "title": "Business settings",
+  "file": "staff-en-business_biz-test-001_settings.jpg",
+  "h": 3219,
+  "errs": [],
+  "overflow": []
+ }
+]

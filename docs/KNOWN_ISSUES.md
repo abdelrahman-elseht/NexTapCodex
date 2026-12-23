@@ -1,15 +1,18 @@
-# Known Issues and Regression Guards
+# Known Cloudflare target issues
 
-## Managed image uploads
+This index includes open or recurring issues relevant to the clean Cloudflare rebuild. Historical issues that concern only removed legacy tooling are intentionally not carried into this worktree.
 
-- **Symptom:** The admin image picker rejected AVIF files before upload, and large AVIF files could be rejected by the browser or server even though Sharp can decode them.
-- **Root cause:** The picker `accept` attribute, browser header inspection, and server optimizer each maintained separate JPEG/PNG/WebP allowlists. Updating only one layer made the user-visible contract inconsistent.
-- **Guard:** AVIF is now listed in the picker and help text, recognized by the bounded ISO-BMFF `ispe` dimension inspection, accepted by Sharp, and covered by real-byte unit tests. The server still verifies bytes, dimensions, animation state, and the 5 MiB limit.
-- **When changing formats:** Update all four layers together and add a generated real-image test. Do not trust filename extensions or MIME declarations.
-
-## Wallet USSD actions
-
-- **Symptom:** The Vodafone Cash dialog showed only the amount field and the disabled message; `Open Dialer` and `Copy Full Code` were missing on a deployment where the staging behavior was expected.
-- **Root cause:** The controls were behind a build-time `NEXT_PUBLIC_WALLET_USSD_ENABLED === "true"` check. E2E and preview launchers injected an empty value when unset, so the empty value behaved as disabled.
-- **Guard:** The shared build resolver treats empty/unset values as enabled in every environment so the released UI cannot silently lose the controls. An explicit `NEXT_PUBLIC_WALLET_USSD_ENABLED=false` remains the kill switch. The enabled E2E test asserts the code, dialer URI, and copy control for Vodafone, Etisalat, and Orange; the wallet unit tests cover normalization and code shape.
-- **Safety boundary:** These are sandbox-derived, carrier-unverified formats. The modal must never request a PIN/OTP or claim payment confirmation. Set the explicit flag to `false` if provider validation requires disabling the experimental controls.
+- [Cloudflare setup, provisioning, bindings, and environment failures](known-issues/cloudflare-setup.md)
+- [Delayed catalog repair can replace a newer publication pointer](known-issues/cloudflare-setup.md#delayed-catalog-repair-can-replace-a-newer-publication-pointer)
+- [Owner-service authorization, schedules, and recovery issues](known-issues/owner-service.md)
+- [Brand copy is effectively never generated](known-issues/owner-service.md#brand-copy-is-effectively-never-generated)
+- [d1 image-cost estimate overcounts, so imageIgnored is a false positive](known-issues/owner-service.md#d1-image-cost-estimate-overcounts-so-imageignored-is-a-false-positive)
+- [Catalog cap raised from 100 to 300 products (resolved 2026-12-20)](known-issues/owner-service.md#catalog-cap-of-100-products-was-below-real-menus-of-about-215-items-resolved)
+- [Bot guard is near its threshold for ordinary item names](known-issues/owner-service.md#bot-guard-is-near-its-threshold-for-ordinary-item-names)
+- [Customer site (demo) issues, including the category-switch photo blink](known-issues/customer-site.md)
+- [Stamp count on the guest's phone stayed old for up to a day after an order (fixed Dec 22)](known-issues/customer-site.md#stamp-count-on-the-guests-phone-stayed-old-for-up-to-a-day-after-an-order-dec-22)
+- [Order again and the stamps left under the empty cart: rules to keep (Dec 22)](known-issues/customer-site.md#order-again-and-the-stamps-left-under-the-empty-cart-rules-to-keep-dec-22)
+- [Confirm gives the stamp, and the guest sees it: rules to keep (Dec 22)](known-issues/customer-site.md#confirm-gives-the-stamp-and-the-guest-sees-it-rules-to-keep-dec-22)
+- [From the confirm to "Your order is ready": rules to keep (Dec 22)](known-issues/customer-site.md#from-the-confirm-to-your-order-is-ready-rules-to-keep-dec-22)
+- [Local tooling and agent sandbox issues](known-issues/local-tooling.md)
+- [Staff "invitation recorded, email delivery unconfirmed" message shows on local runs](known-issues/local-tooling.md#staff-invitation-recorded-email-delivery-unconfirmed-message-shows-on-local-runs)

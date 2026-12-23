@@ -1,0 +1,319 @@
+# Staging: a push to release/staging (a merge you approve, infra/cloudflare/RELEASE.md) runs the test gate first and
+# deploys only when it passes: D1 migrations, then the staff Worker, then the owner Worker, then their secrets, on
+# staging's own D1, R2 and KV. Staff sign in through Cloudflare Access, owners with an emailed code. Agent branches never deploy here: the GitHub environment
+# "staging" only admits release/staging and the demo branch. It never names a production or demo resource
+# (scripts/build-staging-hosted.mjs stops if it would). Guide: infra/cloudflare/STAGING.md.
+# Run by hand on release/staging, it can also list the staging Workers' versions or roll both back (RELEASE.md, "Roll back"),
+# and work on staging's D1 (docs/runbooks/RESTORE_ONE_CAFE.md): backup-bucket makes the private backup bucket once;
+# backup reads D1 and stores the export in that bucket; nightly-totals only reads; restore-plan reads and rehearses on a
+# copy; restore-apply WRITES one café's rows back to a backup, and only when confirm repeats the slug. The repository is
+# public, so exports never go to artifacts or logs: they stay in the private bucket, and export links are never printed.
+name: Staging
+# The run's title names its action, so the daily backup check (backup-check.yml) can find last night's backup run.
+run-name: Staging ${{ github.event_name == 'workflow_dispatch' && inputs.action || 'deploy' }}
+
+on:
+  push:
+    branches: [release/staging]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "deploy: test and deploy release/staging. versions: list the staging Workers' versions. rollback: put both staging Workers on the versions below. backup-bucket, backup, nightly-totals, restore-plan, restore-apply: staging's D1 and its private backups (docs/runbooks/RESTORE_ONE_CAFE.md)."
+        type: choice
+        options: [deploy, versions, rollback, backup-bucket, backup, nightly-totals, restore-plan, restore-apply]
+        default: deploy
+      staff_version:
+        description: "rollback only: the staff Worker version ID to run (empty: the version before the current one)"
+        type: string
+        required: false
+      owner_version:
+        description: "rollback only: the owner Worker version ID to run (empty: the version before the current one)"
+        type: string
+        required: false
+      slug:
+        description: "nightly-totals and restore: the café's page slug"
+        type: string
+        default: test-cafe
+      backup_run:
+        description: "restore only: the run ID of the backup run whose export to restore from"
+        type: string
+        required: false
+      confirm:
+        description: "restore-apply only: type the slug again to write"
+        type: string
+        required: false
+
+concurrency:
+  group: staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    if: github.event_name == 'push' || inputs.action == 'deploy'
+    uses: ./.github/workflows/tests.yml
+    with:
+      since: ${{ github.event.before }}
+
+  deploy:
+    needs: tests
+    if: github.ref == 'refs/heads/release/staging' && (github.event_name == 'push' || inputs.action == 'deploy')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: staging
+    env:
+      # A token of staging's own, once added to this environment, replaces the shared one (owner, 2026-12-13).
+      CLOUDFLARE_API_TOKEN: ${{ secrets.STAGING_CLOUDFLARE_API_TOKEN || secrets.DEMO_CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.STAGING_CLOUDFLARE_ACCOUNT_ID || secrets.DEMO_CLOUDFLARE_ACCOUNT_ID }}
+      # Optional: the Access settings are looked up on the account when these are empty.
+      STAGING_ACCESS_ISSUER: ${{ vars.STAGING_ACCESS_ISSUER }}
+      STAGING_STAFF_ACCESS_AUD: ${{ vars.STAGING_STAFF_ACCESS_AUD }}
+      STAGING_RESEND_FROM: ${{ vars.STAGING_RESEND_FROM }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - name: Check the Cloudflare token is there
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::No Cloudflare token in the GitHub environment \"staging\"; nothing deployed (infra/cloudflare/RELEASE.md)."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Build the owner and staff apps
+        run: npm run build:apps
+      - name: Find staging's database, cache, storage and sign-in settings
+        run: |
+          node scripts/build-staging-hosted.mjs --resources >> "$GITHUB_ENV"
+          node scripts/release/staging-access.mjs >> "$GITHUB_ENV"
+      - name: Build the two staging Workers (stops if any sign-in setting is missing)
+        run: node scripts/build-staging-hosted.mjs --require-access
+      - name: 1. Database migrations
+        run: node scripts/build-staging-hosted.mjs --migrate --remote
+      - name: 2. Staff Worker
+        run: npx wrangler deploy --config .wrangler/staging-hosted/staff/wrangler.json
+      - name: 3. Owner Worker
+        run: npx wrangler deploy --config .wrangler/staging-hosted/owner/wrangler.json
+      # Owners now sign in with an emailed code, so their old Access app goes. If the token may not edit Access, the
+      # deploy still stands: owners then pass the old Access screen before the code screen until the app is removed.
+      - name: Remove the old owner Access app
+        run: node scripts/release/remove-owner-access.mjs || echo "::warning::Could not remove the \"NexTap staging owners\" Access app; remove it in Cloudflare Zero Trust (infra/cloudflare/STAGING.md)."
+      # Pager push keys, the invitation key and the loyalty key: made once, kept after (scripts/staging-secrets.mjs).
+      # Optional STAGING_* secrets replace them; STAGING_RESEND_API_KEY turns on invitation emails. No value is printed.
+      - name: 4. Secrets
+        env:
+          STAGING_VAPID_PUBLIC_KEY: ${{ secrets.STAGING_VAPID_PUBLIC_KEY }}
+          STAGING_VAPID_PRIVATE_KEY: ${{ secrets.STAGING_VAPID_PRIVATE_KEY }}
+          STAGING_VAPID_SUBJECT: ${{ secrets.STAGING_VAPID_SUBJECT }}
+          STAGING_INVITATION_TOKEN_ENCRYPTION_KEY: ${{ secrets.STAGING_INVITATION_TOKEN_ENCRYPTION_KEY }}
+          STAGING_LOYALTY_PHONE_KEY: ${{ secrets.STAGING_LOYALTY_PHONE_KEY }}
+          STAGING_RESEND_API_KEY: ${{ secrets.STAGING_RESEND_API_KEY }}
+          STAGING_CACHE_PURGE_API_TOKEN: ${{ secrets.STAGING_CACHE_PURGE_API_TOKEN }}
+        run: node scripts/staging-secrets.mjs
+      - name: Check staging answers
+        run: |
+          base="https://nextap-staging-staff.${STAGING_WORKERS_SUBDOMAIN}.workers.dev"
+          health=$(curl -fsS --retry 5 --retry-delay 3 "$base/health")
+          echo "$health" | grep -q '"environment":"staging"' || { echo "::error::staff /health did not answer as staging"; exit 1; }
+          # Plan task 6: /health names the public origin, zone and purge token; they are set once staging.nextap.services
+          # exists (.github/workflows/staging-hostname.yml, then this deploy reads it from the bucket's custom domain).
+          echo "$health" | grep -q '"publicDelivery":{"publicOrigin":"ok","cacheZone":"ok","purgeToken":"ok"}' || echo "::warning::staging /health reports missing public delivery settings (public origin, zone or purge token), so publishes do not purge the cache (infra/cloudflare/STAGING.md, Staging hostname)."
+          if [ -n "$STAGING_PUBLIC_HOST" ]; then
+            sw=$(curl -s -o /dev/null -w '%{http_code}' "https://$STAGING_PUBLIC_HOST/sw.js")
+            [ "$sw" = 200 ] || echo "::warning::https://$STAGING_PUBLIC_HOST/sw.js answered $sw"
+          fi
+          # Asks as a browser would: the owner Worker serves the app page only to an HTML request (demo-host.ts isOwnerAppPage).
+          owner=$(curl -s -o /dev/null -w '%{http_code}' -H 'accept: text/html' "https://nextap-staging-owner.${STAGING_WORKERS_SUBDOMAIN}.workers.dev/owner/")
+          case "$owner" in 2*|3*|401|403) ;; *) echo "::error::owner app answered $owner"; exit 1 ;; esac
+          [ -n "$STAGING_RESEND_FROM" ] || echo "::warning::STAGING_RESEND_FROM is not set, so invitations and owner sign-in codes are not emailed (STAGING.md step 7)."
+          echo "Staging runs ${GITHUB_SHA::12}: staff /health ok, owner app answers $owner (sign-in)." >> "$GITHUB_STEP_SUMMARY"
+
+  # Rollback across a Durable Object class change is refused by Cloudflare, so a release that adds a class ships one
+  # release before the code that uses it (docs/REBUILD_EXECUTION_PLAN.md). A rollback never undoes database changes.
+  # It names only the two staging Workers, so it cannot reach the demo or production.
+  versions:
+    if: github.ref == 'refs/heads/release/staging' && github.event_name == 'workflow_dispatch' && (inputs.action == 'versions' || inputs.action == 'rollback')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: staging
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.STAGING_CLOUDFLARE_API_TOKEN || secrets.DEMO_CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.STAGING_CLOUDFLARE_ACCOUNT_ID || secrets.DEMO_CLOUDFLARE_ACCOUNT_ID }}
+      ACTION: ${{ inputs.action }}
+      STAFF_VERSION: ${{ inputs.staff_version }}
+      OWNER_VERSION: ${{ inputs.owner_version }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - name: Check the Cloudflare token and the version IDs
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::No Cloudflare token in the GitHub environment \"staging\" (infra/cloudflare/RELEASE.md)."
+            exit 1
+          fi
+          for id in "$STAFF_VERSION" "$OWNER_VERSION"; do
+            [ -z "$id" ] || echo "$id" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo "::error::\"$id\" is not a Worker version ID"; exit 1; }
+          done
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Find staging's workers.dev subdomain
+        run: node scripts/build-staging-hosted.mjs --resources >> "$GITHUB_ENV"
+      # Runs outside the checkout so Wrangler reads no config file: only --name picks the Worker.
+      - name: Versions before
+        working-directory: ${{ runner.temp }}
+        run: |
+          for app in staff owner; do
+            echo "== nextap-staging-$app"
+            "$GITHUB_WORKSPACE/node_modules/.bin/wrangler" deployments list --name "nextap-staging-$app" | tail -n 40
+          done
+      - name: Roll back the staff Worker, then the owner Worker
+        if: env.ACTION == 'rollback'
+        working-directory: ${{ runner.temp }}
+        run: |
+          wrangler="$GITHUB_WORKSPACE/node_modules/.bin/wrangler"
+          note="Staging rollback by ${GITHUB_ACTOR}, run ${GITHUB_RUN_ID}"
+          "$wrangler" rollback $STAFF_VERSION --name nextap-staging-staff --message "$note" --yes
+          "$wrangler" rollback $OWNER_VERSION --name nextap-staging-owner --message "$note" --yes
+      - name: Check staging answers
+        run: |
+          base="https://nextap-staging-staff.${STAGING_WORKERS_SUBDOMAIN}.workers.dev"
+          health=$(curl -fsS --retry 5 --retry-delay 3 "$base/health")
+          echo "$health" | grep -q '"environment":"staging"' || { echo "::error::staff /health did not answer as staging"; exit 1; }
+          owner=$(curl -s -o /dev/null -w '%{http_code}' -H 'accept: text/html' "https://nextap-staging-owner.${STAGING_WORKERS_SUBDOMAIN}.workers.dev/owner/")
+          case "$owner" in 2*|3*|401|403) ;; *) echo "::error::owner app answered $owner"; exit 1 ;; esac
+      - name: Versions now
+        working-directory: ${{ runner.temp }}
+        run: |
+          for app in staff owner; do
+            echo "== nextap-staging-$app"
+            "$GITHUB_WORKSPACE/node_modules/.bin/wrangler" deployments status --name "nextap-staging-$app"
+          done | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Staging's D1 (docs/runbooks/RESTORE_ONE_CAFE.md). Wrangler runs outside the checkout, so it reads no config file and
+  # only the database and bucket names pick them. Exports hold staging test data only. They live in the private bucket
+  # nextap-staging-backups (no public access, every file deleted after 30 days), never in artifacts or this public log:
+  # hide() blanks any link Wrangler prints, because an export's download link opens the whole database.
+  data:
+    if: github.ref == 'refs/heads/release/staging' && github.event_name == 'workflow_dispatch' && contains(fromJSON('["backup-bucket","backup","nightly-totals","restore-plan","restore-apply"]'), inputs.action)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: staging
+    permissions:
+      contents: read
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.STAGING_CLOUDFLARE_API_TOKEN || secrets.DEMO_CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.STAGING_CLOUDFLARE_ACCOUNT_ID || secrets.DEMO_CLOUDFLARE_ACCOUNT_ID }}
+      ACTION: ${{ inputs.action }}
+      SLUG: ${{ inputs.slug }}
+      BACKUP_RUN: ${{ inputs.backup_run }}
+      CONFIRM: ${{ inputs.confirm }}
+      DB: nextap-staging-app
+      BUCKET: nextap-staging-backups
+      WRANGLER_SEND_METRICS: "false"
+    defaults:
+      run:
+        shell: bash --noprofile --norc -eo pipefail {0}
+    steps:
+      - name: Check the Cloudflare token and the inputs
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::No Cloudflare token in the GitHub environment \"staging\" (infra/cloudflare/RELEASE.md)."
+            exit 1
+          fi
+          echo "$SLUG" | grep -Eq '^[a-z0-9][a-z0-9-]{0,62}$' || { echo "::error::\"$SLUG\" is not a page slug"; exit 1; }
+          case "$ACTION" in restore-*)
+            echo "$BACKUP_RUN" | grep -Eq '^[0-9]+$' || { echo "::error::backup_run must be the run ID of a backup run"; exit 1; } ;;
+          esac
+          if [ "$ACTION" = restore-apply ] && [ "$CONFIRM" != "$SLUG" ]; then
+            echo "::error::restore-apply writes to staging; type the slug again in confirm"
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Make the private backup bucket (WRITES once; changes nothing else)
+        if: env.ACTION == 'backup-bucket'
+        working-directory: ${{ runner.temp }}
+        run: |
+          w="$GITHUB_WORKSPACE/node_modules/.bin/wrangler"
+          if "$w" r2 bucket info "$BUCKET" > /dev/null 2>&1; then echo "$BUCKET already exists."; else "$w" r2 bucket create "$BUCKET"; fi
+          if ! "$w" r2 bucket lifecycle list "$BUCKET" | grep -q delete-after-30-days; then
+            "$w" r2 bucket lifecycle add "$BUCKET" delete-after-30-days --expire-days 30 --abort-multipart-days 1 -y
+          fi
+          "$w" r2 bucket lifecycle list "$BUCKET" | tee -a "$GITHUB_STEP_SUMMARY"
+          "$w" r2 bucket dev-url get "$BUCKET" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Time Travel point now (read-only)
+        if: env.ACTION != 'backup-bucket'
+        working-directory: ${{ runner.temp }}
+        run: |
+          "$GITHUB_WORKSPACE/node_modules/.bin/wrangler" d1 time-travel info "$DB" | tee timetravel-before.txt
+          { echo "### Time Travel point before this run"; echo '```'; cat timetravel-before.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Nightly totals, stamps and pager phones (read-only)
+        if: env.ACTION == 'nightly-totals'
+        working-directory: ${{ runner.temp }}
+        run: |
+          w="$GITHUB_WORKSPACE/node_modules/.bin/wrangler"
+          q() { echo '```json' >> "$GITHUB_STEP_SUMMARY"; "$w" d1 execute "$DB" --remote --json --command "$1" | tee -a "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"; }
+          echo '### Nightly totals, last 7 days' >> "$GITHUB_STEP_SUMMARY"
+          q "SELECT d.day, d.orders, d.confirmed, d.cancelled, d.ignored, d.blocked, d.dine_in, d.delivery, d.pickup, d.stamped, d.updated_at FROM page_order_days d JOIN business_pages p ON p.id = d.page_id WHERE p.slug = '$SLUG' ORDER BY d.day DESC LIMIT 7"
+          echo '### Stamps and phones' >> "$GITHUB_STEP_SUMMARY"
+          q "SELECT (SELECT count(*) FROM loyalty_cards c JOIN business_pages p ON p.business_id = c.business_id WHERE p.slug = '$SLUG') AS cards, (SELECT coalesce(sum(c.stamps), 0) FROM loyalty_cards c JOIN business_pages p ON p.business_id = c.business_id WHERE p.slug = '$SLUG') AS stamps, (SELECT count(*) FROM loyalty_events e JOIN business_pages p ON p.business_id = e.business_id WHERE p.slug = '$SLUG') AS stamp_events, (SELECT count(*) FROM pager_push_subscriptions s JOIN business_pages p ON p.id = s.page_id WHERE p.slug = '$SLUG') AS pager_phones"
+      - name: Export staging's D1 (read-only)
+        if: env.ACTION == 'backup' || startsWith(env.ACTION, 'restore-')
+        working-directory: ${{ runner.temp }}
+        run: |
+          hide() { sed -E 's#https?://[^[:space:]]+#[link hidden]#g'; }
+          mkdir -p d1
+          name=$([ "$ACTION" = backup ] && echo backup || echo before)
+          "$GITHUB_WORKSPACE/node_modules/.bin/wrangler" d1 export "$DB" --remote --output "d1/$name.sql" 2>&1 | hide
+          ls -l d1
+      - name: Keep the backup in the private bucket
+        if: env.ACTION == 'backup'
+        working-directory: ${{ runner.temp }}
+        run: |
+          gzip -9 d1/backup.sql
+          "$GITHUB_WORKSPACE/node_modules/.bin/wrangler" r2 object put "$BUCKET/d1/$GITHUB_RUN_ID.sql.gz" --file d1/backup.sql.gz --content-type application/gzip --remote 2>&1 | sed -E 's#https?://[^[:space:]]+#[link hidden]#g'
+          echo "Backup kept privately as d1/$GITHUB_RUN_ID.sql.gz in $BUCKET for 30 days. Restore with backup_run = $GITHUB_RUN_ID." | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Fetch the backup from the private bucket
+        if: startsWith(env.ACTION, 'restore-')
+        working-directory: ${{ runner.temp }}
+        run: |
+          "$GITHUB_WORKSPACE/node_modules/.bin/wrangler" r2 object get "$BUCKET/d1/$BACKUP_RUN.sql.gz" --file d1/backup.sql.gz --remote 2>&1 | sed -E 's#https?://[^[:space:]]+#[link hidden]#g'
+          gunzip d1/backup.sql.gz
+      - name: Plan the restore and rehearse it on a copy (read-only)
+        if: startsWith(env.ACTION, 'restore-')
+        run: |
+          node scripts/release/restore-one-cafe.mjs plan --backup "$RUNNER_TEMP/d1/backup.sql" --current "$RUNNER_TEMP/d1/before.sql" --slug "$SLUG" --out "$RUNNER_TEMP/d1/restore.sql" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Apply the restore (WRITES staging's D1)
+        if: env.ACTION == 'restore-apply'
+        working-directory: ${{ runner.temp }}
+        run: |
+          hide() { sed -E 's#https?://[^[:space:]]+#[link hidden]#g'; }
+          w="$GITHUB_WORKSPACE/node_modules/.bin/wrangler"
+          "$w" d1 execute "$DB" --remote --file d1/restore.sql -y 2>&1 | hide
+          "$w" d1 export "$DB" --remote --output d1/after.sql 2>&1 | hide
+      - name: Check the restore
+        if: env.ACTION == 'restore-apply'
+        run: |
+          node scripts/release/restore-one-cafe.mjs verify --backup "$RUNNER_TEMP/d1/backup.sql" --before "$RUNNER_TEMP/d1/before.sql" --after "$RUNNER_TEMP/d1/after.sql" --slug "$SLUG" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Keep the restore files in the private bucket
+        if: always() && startsWith(env.ACTION, 'restore-')
+        working-directory: ${{ runner.temp }}
+        run: |
+          rm -f d1/backup.sql
+          tar -czf restore-files.tar.gz -C d1 .
+          "$GITHUB_WORKSPACE/node_modules/.bin/wrangler" r2 object put "$BUCKET/restore/$GITHUB_RUN_ID-$ACTION.tar.gz" --file restore-files.tar.gz --content-type application/gzip --remote 2>&1 | sed -E 's#https?://[^[:space:]]+#[link hidden]#g'

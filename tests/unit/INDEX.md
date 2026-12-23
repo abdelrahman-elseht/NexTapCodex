@@ -1,0 +1,31 @@
+# Unit tests
+
+Purpose: Verifies focused domain, analytics, media, scheduling, operations, identity, and security behavior.
+
+Boundary: Unit suites should not own worker wiring or end-to-end persistence setup; those concerns belong in integration tests.
+
+Important files: `profile-labels-cta.test.ts` (owner's renamed titles and buttons on the page and in its scripts, escaping, Book now targets and links, placeholders, language-bound text), `site-profile-body.test.ts` (bound site profile: empty sections omitted, escaping, review note, About heading, top-pick line break, content validation), `profile-section-validation.test.ts` (movable draft section IDs), `owner-publish-steps.test.ts` (one-Publish request order and EN/AR failure messages), `schedule-offer-bundles.test.ts` (fixed-price offer bundles and per-product offer copy), `phase1-language-and-publish-rules.test.ts` (page-language titles, publish completeness, rating format, SVG rejection, order-type rules), `phase1-catalog.test.ts`, `phase1-media.test.ts`, `phase1-schedules.test.ts`, `phase1-analytics.test.ts`, `public-cache-policy.test.ts`, `public-service-worker-routing.test.ts`, `site-catalog-data.test.ts` (prototype page catalog adapter: demo fixture equals prototype constants, option groups, offers, alternate catalog), `owner-media-upload.test.ts`, `loyalty-keys.test.ts` (phone normalization incl. Arabic digits and +20/0020, per-business phone hash, PIN hashing), `phase2-schema/staff-brand.test.ts`, and `security.test.ts`.
+
+`owner-order-history.test.ts` covers pager orders kept on the staff phone: the service worker saves each order in IndexedDB (no test rings, a repeated push keeps the first copy, 60 days and 5,000 limits, the notification still shows when storage fails), the owner app lists, marks and clears one page's orders, and the CSV (BOM, local time, Arabic headers, formula-safe cells), counting orders since the last download, asking the browser to keep storage, telling iPhone, Android and computer (installed or tab, which browser) apart, and the once-a-day download reminder. `owner-late-read.test.ts` covers what the late-minutes read asks and keeps for the made-orders list (trial "I got it").
+
+`category-chip-photo.test.ts` covers the guest menu chip photo choice in `catalog-data.js`: the category's own photo, then a photo of any product in the category, then the lettered fallback.
+
+`site-wifi-qr.test.ts` covers the customer page's Wi-Fi join payload (escaping, open networks).
+
+`wifi-lead-values.test.ts` covers the Wi-Fi form rules checked again on the server (Egyptian mobile numbers, emails, Instagram links).
+
+`order-book.test.ts` covers the page order book: the schema version kept in the object, the key counter seeded from the stored maximum, nightly totals per local day (written once, a missed night caught up), the nightly wake time around a clock change, and the object's alarm (totals, cleanup, sleep when empty). `order-limits.test.ts` covers the owner's order limits (defaults 3 and 2, the 1 to 20 and 0 to 30 bounds, fallback for invalid values) and the form's English and Arabic words. `late-order.test.ts` covers the late-order rule (before, at and after the minutes, answered, missing setting means 5, the 1 to 60 limits) and counter mode marking an order answered.
+
+`app-css-coverage.test.ts` checks the built staff and owner apps (`npm run build:apps` first, skipped without a build): every class in a source string that reached the app's built JavaScript has a rule in the CSS that app loads.
+
+Navigation: Parent [tests index](../INDEX.md).
+
+`order-deals.test.ts` covers the checkout offer rules (validation, dates, days, hours, order types), the server's offer lines for staff and the cart math for every reward; `demo-order-deals.test.ts` covers the demo café's 15 sample offers (valid, seeded unchanged into the public demo, read back by the owner's builder, each applied by the cart in an order that fits it and not in one that does not) and the builder's shortcuts, error text and plain sentence.
+
+`order-text-cut.test.ts` covers cutting staff order text at a word with "…" (`clipWords` and its copy in the owner service worker give the same result) and the lock screen lines for a long item name, a long option list and a scanned line not on the menu (English and Arabic).
+
+`owner-catalog-import.test.ts` covers the owner importer (`live-editor/editors/catalog-import.ts`): CSV parsing, row validation (a name in Arabic or English is enough, the missing language a warning, the page language given the one name, products valid for either page language), the menu reading's structured size groups, unsure marks and add-on groups (`previewRead`), batching and photo matching; `onboarding-menu.test.ts` also covers that a row keeps its printed section whatever d1 answers (sub-sections are not flattened).
+
+`onboarding-menu-agree.test.ts` covers comparing the two reads of a menu page (`onboarding/menu-agree.ts`: only rows whose prices differ are marked, same names matched by section) and `openrouter-tolerant.test.ts` the tolerant answer reader (`bot/openrouter-tolerant.ts`) with the saved answer that lost four rows live.
+
+`onboarding-menu-clean.test.ts` covers the offline clean-up of the menu reader's rows (`onboarding/menu-clean.ts` and its rules): app chrome and the NEW badge, price bands and odd decimals, repeats across screenshots, S/D and M/L size groups, an Extras section as add-on groups (also in the trial catalog), the wiring in `readMenu`, and a trimmed real café read against its truth (`tests/fixtures/griffin-*.json`).

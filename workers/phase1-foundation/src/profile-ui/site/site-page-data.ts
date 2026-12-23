@@ -1,0 +1,35 @@
+// Page values the site scripts read from the embedded site data block: business name, the Vodafone Cash number, the Wi-Fi access settings and the path of the stored QR file, and the About text for the empty cart.
+// Book now needs none: its link is built at publish (site-cta.ts).
+// Owns the mapping from BusinessProfileViewModel only. Excludes catalog data (site-data-fixture.ts), markup (site-profile-*.ts) and the browser code that reads it.
+import type { BusinessProfileViewModel, WifiVisitorViewModel } from "../profile-view-model";
+
+export interface SitePageData {
+  businessName: string;
+  /** Vodafone Cash wallet number; null hides the Vodafone window. */
+  vodafoneCash: string | null;
+  /** Wi-Fi lead form and network details; null hides the Wi-Fi window. */
+  wifi: WifiVisitorViewModel | null;
+  /** The About text as one line, shown under the empty cart; empty when the page has none. */
+  aboutText: string;
+}
+
+function siteWifiData(wifi: WifiVisitorViewModel | undefined): WifiVisitorViewModel | null {
+  if (!wifi) return null;
+  const { slug, formId, skipEnabled, ssid, password, fields, formEnabled, qrSvgPath } = wifi;
+  return {
+    slug, skipEnabled, ssid, fields,
+    ...(formId === undefined ? {} : { formId }),
+    ...(password === undefined ? {} : { password }),
+    ...(formEnabled === undefined ? {} : { formEnabled }),
+    ...(qrSvgPath === undefined ? {} : { qrSvgPath }),
+  };
+}
+
+export function sitePageData(model: BusinessProfileViewModel): SitePageData {
+  return {
+    businessName: model.businessName,
+    vodafoneCash: model.vodafoneCash?.number ?? null,
+    wifi: siteWifiData(model.wifi),
+    aboutText: model.about.body.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean).join(" "),
+  };
+}

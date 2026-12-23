@@ -1,0 +1,79 @@
+{
+  "_comment": "Budgets, known violations and protected hashes for scripts/check-customer-view.mjs. Raise a budget only with the owner's OK; knownViolations may shrink, never grow.",
+  "brotliBudget": {
+    "cart-order.js": 2926,
+    "carousel.js": 2309,
+    "cart.js": 11778,
+    "catalog-data.js": 2399,
+    "catalog.js": 13271,
+    "decode.js": 417,
+    "open-status.js": 1413,
+    "lazy-loader.js": 1953,
+    "editor-cart-sample.js": 275,
+    "editor-marks.js": 727,
+    "faq.js": 2078,
+    "flow-number.js": 1700,
+    "morph-dialog.js": 3841,
+    "pager-request.js": 445,
+    "phone.js": 2402,
+    "scroll-thumb.js": 296,
+    "select-pill.js": 824,
+    "services.js": 791,
+    "shell.js": 4470,
+    "site-overlay.css": 69,
+    "site-rtl.css": 819,
+    "site.css": 15385,
+    "sw-register.js": 181,
+    "windows.js": 3990,
+    "sent-order.js": 4361,
+    "order-ready.js": 5100,
+    "group-cart.js": 8850,
+    "empty-cart.js": 1055,
+    "receipt.js": 8535,
+    "receipt-away.js": 1804,
+    "crumple.js": 9445,
+    "paper-sound.js": 2671,
+    "stamps.js": 2213,
+    "stamp-card.js": 8640,
+    "last-stamp.js": 7755,
+    "stamp-sound.js": 3773,
+    "menu-refresh.js": 1060,
+    "paper.js": 6064,
+    "pager-show.js": 9054
+  },
+  "imageCap": {
+    "bytes": 16384,
+    "hardBytes": 25600,
+    "maxBetween": 9,
+    "shareBytes": 153600
+  },
+  "fontFamilies": [
+    "Poppins",
+    "Open Sans",
+    "Tajawal",
+    "SFMono-Regular",
+    "Menlo",
+    "Consolas",
+    "NexTapHeadAr"
+  ],
+  "knownViolations": {
+    "images": [
+      "assets/croissant-offer.avif",
+      "assets/croissant-window.avif",
+      "assets/focaccia-card.avif",
+      "assets/focaccia-gallery.avif",
+      "assets/focaccia-window.avif",
+      "assets/logo-photo-view.avif",
+      "assets/morning-bun-cover.avif",
+      "assets/morning-bun-offer.avif",
+      "assets/morning-bun-window.avif"
+    ],
+    "fontFamilies": [
+      "Instrument Sans"
+    ]
+  },
+  "prototype": {
+    "path": "F:/projects/Components/receipt-printer/confirm-bottom-up/index.html",
+    "sha256": "95afe07923c3d4e0b5ae478e2a1c23bf444b33b4e33b33bfec0c52ae64c6f25c"
+  }
+}

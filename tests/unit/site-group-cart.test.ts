@@ -1,0 +1,165 @@
+import { readFileSync } from "node:fs";
+import { createContext, runInContext } from "node:vm";
+import { describe, expect, it } from "vitest";
+
+type Product = { id: string; name: string; price: number; options: { label: string; alt: string; choices: { label: string; alt: string }[] }[] };
+let menu: Product[] = [];
+// Exercises how a friend's group-cart code is applied to the collecting phone's cart, without a DOM.
+const script = new URL("../../workers/phase1-foundation/public/profile-assets/site/group-cart.js", import.meta.url);
+const context = createContext({
+  document: { documentElement: { lang: "en" } },
+  addEventListener: () => undefined,
+  __nextapSiteData: { catalog: { pageId: "page-1" } },
+  SiteEscape: { html: (value: string) => value },
+  SiteCartOrder: {},
+  SiteCatalogData: { embedded: () => ({ PRODUCTS: menu }) },
+  TextEncoder, TextDecoder, btoa, atob,
+});
+(context as { window?: unknown }).window = context;
+runInContext(readFileSync(script, "utf8"), context);
+
+type Line = { productId: string; name: string; qty: number; options: { name: string; value: string }[] };
+type Applied = { mine: Line[]; gone: Line[]; added: Line[] };
+type Code = { f: string; t: number; n: string; p: string; l: [number, number, number, [number, number][]][] };
+const group = (context as unknown as { SiteGroup: {
+  apply(mine: Line[], before: [string, number][] | undefined, lines: Line[]): Applied;
+  encode(code: Code): string;
+  decode(text: string): (Omit<Code, "t"> & { t: number; i: string }) | null;
+  toCode(line: Line): [number, number, number, [number, number][]] | undefined;
+  fromCode(entry: [number, number, number, [number, number][]]): { productId: string; options: { name: string; value: string }[] } | null | false;
+} }).SiteGroup;
+const apply = group.apply;
+
+const line = (productId: string, name: string, qty: number): Line => ({ productId, name, qty, options: [] });
+const key = (l: Line) => JSON.stringify([l.productId, []]);
+const sent = (lines: Line[]): [string, number][] => lines.map(l => [key(l), l.qty]);
+
+describe("group cart: applying a friend's code", () => {
+  it("adds a first code to what the collector already has, never replacing it", () => {
+    const result = apply([line("tea", "Tea", 1)], undefined, [line("latte", "Latte", 1), line("tea", "Tea", 1)]);
+    expect(result.mine.map(l => [l.name, l.qty])).toEqual([["Tea", 2], ["Latte", 1]]);
+    expect(result.gone).toEqual([]);
+  });
+
+  it("replaces only that friend's earlier items when they send again: 1 then 2 leaves 2, not 3", () => {
+    const first = [line("latte", "Latte", 1)];
+    const cart = apply([line("tea", "Tea", 1)], undefined, first).mine;
+    const result = apply(cart, sent(first), [line("latte", "Latte", 2)]);
+    expect(result.mine.map(l => [l.name, l.qty])).toEqual([["Tea", 1], ["Latte", 2]]);
+    expect(result.gone).toEqual([]);
+    expect(result.added.map(l => [l.name, l.qty])).toEqual([["Latte", 1]]);
+  });
+
+  it("reports what the friend dropped, so the collector can keep the cappuccino when they only added a Pepsi", () => {
+    const first = [line("cap", "Cappuccino", 1)];
+    const cart = apply([], undefined, first).mine;
+    const result = apply(cart, sent(first), [line("pepsi", "Pepsi", 1)]);
+    expect(result.mine.map(l => [l.name, l.qty])).toEqual([["Pepsi", 1]]);
+    expect(result.gone.map(l => [l.name, l.qty])).toEqual([["Cappuccino", 1]]);
+    expect(result.added.map(l => [l.name, l.qty])).toEqual([["Pepsi", 1]]);
+  });
+
+  it("never offers back more than the cart held, and offers nothing the collector already removed", () => {
+    const first = [line("cap", "Cappuccino", 2), line("cake", "Cake", 1)];
+    const cart = apply([], undefined, first).mine.filter(l => l.productId !== "cake");
+    cart[0]!.qty = 1;
+    const result = apply(cart, sent(first), [line("pepsi", "Pepsi", 1)]);
+    expect(result.gone.map(l => [l.name, l.qty])).toEqual([["Cappuccino", 1]]);
+    expect(result.mine.map(l => l.name)).toEqual(["Pepsi"]);
+  });
+});
+
+describe("group cart: the friend's code", () => {
+  const code: Code = { f: "0a1b2c3d", t: 1_797_000_000, n: "أحمد Ahmed", p: "+201012345678", l: [[3, 200, 2, [[0, 1], [2, 0]]], [300, 7, 1, []]] };
+
+  it("round-trips the friend id, time, name, number and lines", () => {
+    const text = group.encode(code);
+    expect(text.startsWith("b")).toBe(true);
+    expect(group.decode(text)).toEqual({ ...code, t: code.t * 1000, i: `0a1b2c3d${code.t * 1000}` });
+  });
+
+  it("stays short: one item with its choices, a name and a number fit in under 60 characters (the old JSON code took about 140)", () => {
+    expect(group.encode({ ...code, l: [code.l[0]!] }).length).toBeLessThan(60);
+  });
+
+  it("cuts a long name at 24 bytes without breaking a letter", () => {
+    const decoded = group.decode(group.encode({ ...code, n: "عبدالرحمن عبدالرحمن عبدالرحمن" }));
+    expect(new TextEncoder().encode(decoded?.n).length).toBeLessThanOrEqual(24);
+    expect(decoded?.n.includes("\uFFFD")).toBe(false);
+  });
+
+  it("refuses anything that is not a whole code", () => {
+    const text = group.encode(code);
+    expect(group.decode(text.slice(0, -3))).toBeNull();
+    expect(group.decode(`${text}AA`)).toBeNull();
+    expect(group.decode("zAbCd")).toBeNull();
+    expect(group.decode("b")).toBeNull();
+  });
+});
+
+describe("group cart: items in a friend's code (Dec 13: a scan said 'another place' and added nothing)", () => {
+  const latte: Product = { id: "honey-oat-latte", name: "Honey oat latte", price: 95, options: [
+    { label: "Size", alt: "الحجم", choices: [{ label: "Small", alt: "صغير" }, { label: "Large", alt: "كبير" }] },
+    { label: "Milk", alt: "الحليب", choices: [{ label: "Oat", alt: "شوفان" }, { label: "Whole", alt: "كامل" }] },
+  ] };
+  const tea: Product = { id: "mint-tea", name: "Mint tea", price: 40, options: [] };
+  const cartLine = (options: { name: string; value: string }[]): Line => ({ productId: latte.id, name: latte.name, qty: 1, options });
+
+  it("matches a choice saved on the other language's page, so the item reaches the friend's cart", () => {
+    menu = [tea, latte];
+    const entry = group.toCode(cartLine([{ name: "الحجم", value: "كبير" }, { name: "Milk", value: "Oat" }]))!;
+    expect(entry[3]).toEqual([[0, 1], [1, 0]]);
+    expect(group.fromCode(entry)).toMatchObject({ productId: latte.id, options: [{ name: "Size", value: "Large" }, { name: "Milk", value: "Oat" }] });
+  });
+
+  it("leaves out an option with no choice instead of sending one no menu has", () => {
+    menu = [tea, latte];
+    expect(group.toCode(cartLine([{ name: "Size", value: "Small" }, { name: "Milk", value: "" }]))![3]).toEqual([[0, 0]]);
+  });
+
+  it("finds the item when the menu order changed since the code was made", () => {
+    menu = [tea, latte];
+    const entry = group.toCode(cartLine([]))!;
+    menu = [latte, tea];
+    expect(group.fromCode(entry)).toMatchObject({ productId: latte.id });
+  });
+
+  it("adds nothing for an item that is not on this menu", () => {
+    menu = [tea, latte];
+    const entry = group.toCode(cartLine([]))!;
+    menu = [tea];
+    expect(group.fromCode(entry)).toBeNull();
+  });
+});
+
+describe("group cart: the code's address", () => {
+  const source = readFileSync(script, "utf8");
+  it("keeps the page's query (?lang=ar), and the in-site scan compares the page path only", () => {
+    expect(source).toContain("value = `${here()}${location.search}#gc=");
+    expect(source).toContain("where.split('?')[0] === here()");
+  });
+  it("tells the guest the items are missing instead of 'another place' when a code reads but nothing matches", () => {
+    expect(source).toMatch(/if \(!lines\.length\) return w\.none;/);
+  });
+});
+
+describe("group cart: the friends' numbers on the order", () => {
+  const load = (loyalty: unknown) => {
+    const stored = new Map([["nextap:group:page-1", JSON.stringify({ at: Date.now(), ids: [], members: [{ id: "a1b2c3d4", name: "Ali", phone: "01012345678" }, { id: "b1", name: "", phone: "" }] })]]);
+    const ctx = createContext({
+      document: { documentElement: { lang: "en" } }, addEventListener: () => undefined,
+      __nextapSiteData: { catalog: { pageId: "page-1" }, ...(loyalty ? { loyalty } : {}) },
+      SiteEscape: { html: (value: string) => value }, SiteCartOrder: {}, SiteCatalogData: { embedded: () => ({ PRODUCTS: [] }) },
+      localStorage: { getItem: (k: string) => stored.get(k) ?? null, setItem: () => undefined, removeItem: () => undefined },
+      TextEncoder, TextDecoder, btoa, atob,
+    });
+    (ctx as { window?: unknown }).window = ctx;
+    runInContext(readFileSync(script, "utf8"), ctx);
+    return (ctx as unknown as { SiteGroupCart: { body(): Record<string, unknown> } }).SiteGroupCart.body();
+  };
+  it("sends the numbers only when the owner chose to stamp the group's guests", () => {
+    expect(load({ line: null, group: true })).toEqual({ members: [{ phone: "01012345678", name: "Ali" }] });
+    expect(load({ line: null })).toEqual({});
+    expect(load(null)).toEqual({});
+  });
+});

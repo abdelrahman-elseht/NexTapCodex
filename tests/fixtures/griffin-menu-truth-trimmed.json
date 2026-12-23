@@ -1,0 +1,384 @@
+{
+ "items": [
+  {
+   "file": "b92c5a4b-image.png",
+   "section": "Speciality Coffee",
+   "nameEn": "V60",
+   "nameAr": null,
+   "price": 119.99,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "b92c5a4b-image.png",
+   "section": "Speciality Coffee",
+   "nameEn": "COLD BREW",
+   "nameAr": null,
+   "price": 74.99,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "b92c5a4b-image.png",
+   "section": "Speciality Coffee / Cortado Coffee",
+   "nameEn": "CLASSIC CORTO",
+   "nameAr": null,
+   "price": 79.99,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "b92c5a4b-image.png",
+   "section": "Speciality Coffee / Cortado Coffee",
+   "nameEn": "CARAMEL CORTO",
+   "nameAr": null,
+   "price": 84.99,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "b92c5a4b-image.png",
+   "section": "Speciality Coffee / Cortado Coffee",
+   "nameEn": "MOCHA CORTO",
+   "nameAr": null,
+   "price": 84.99,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "b92c5a4b-image.png",
+   "section": "Hot Chocolate",
+   "nameEn": "HOT CHOCOLATE",
+   "nameAr": null,
+   "price": 99.99,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "b92c5a4b-image.png",
+   "section": "Hot Chocolate",
+   "nameEn": "ORANGE HOT CHOCOLATE",
+   "nameAr": null,
+   "price": 119.99,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "5ed0d58c-image.png",
+   "section": "Coffee Drinks",
+   "nameEn": "TURKISH COFFEE",
+   "nameAr": null,
+   "price": null,
+   "sizes": [
+    {
+     "label": "S",
+     "price": 49.99
+    },
+    {
+     "label": "D",
+     "price": 64.99
+    }
+   ],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "5ed0d58c-image.png",
+   "section": "Coffee Drinks",
+   "nameEn": "FRENCH COFFEE",
+   "nameAr": null,
+   "price": null,
+   "sizes": [
+    {
+     "label": "S",
+     "price": 69.99
+    },
+    {
+     "label": "D",
+     "price": 79.99
+    }
+   ],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "5ed0d58c-image.png",
+   "section": "Coffee Drinks",
+   "nameEn": "ESPRESSO",
+   "nameAr": null,
+   "price": null,
+   "sizes": [
+    {
+     "label": "S",
+     "price": 49.99
+    },
+    {
+     "label": "D",
+     "price": 64.99
+    }
+   ],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "5ed0d58c-image.png",
+   "section": "Coffee Drinks",
+   "nameEn": "CONPANA",
+   "nameAr": null,
+   "price": 74.99,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "5ed0d58c-image.png",
+   "section": "Coffee Drinks",
+   "nameEn": "AFFOGATO",
+   "nameAr": null,
+   "price": 69.99,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "5ed0d58c-image.png",
+   "section": "Coffee Drinks",
+   "nameEn": "CAPPUCCINO",
+   "nameAr": null,
+   "price": 94.99,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "5ed0d58c-image.png",
+   "section": "Extras",
+   "nameEn": "EXTRA MOZZARELLA",
+   "nameAr": null,
+   "price": 24.99,
+   "sizes": [],
+   "isExtra": true,
+   "isSide": false
+  },
+  {
+   "file": "5ed0d58c-image.png",
+   "section": "Extras",
+   "nameEn": "GREEN SALAD",
+   "nameAr": null,
+   "price": 74.99,
+   "sizes": [],
+   "isExtra": true,
+   "isSide": true
+  },
+  {
+   "file": "5ed0d58c-image.png",
+   "section": "Extras",
+   "nameEn": "CHEESE SAUCE",
+   "nameAr": null,
+   "price": 29.99,
+   "sizes": [],
+   "isExtra": true,
+   "isSide": false
+  },
+  {
+   "file": "5ed0d58c-image.png",
+   "section": "Extras",
+   "nameEn": "EXTRA PASTRAMI",
+   "nameAr": null,
+   "price": 29.99,
+   "sizes": [],
+   "isExtra": true,
+   "isSide": false
+  },
+  {
+   "file": "5ed0d58c-image.png",
+   "section": "Extras",
+   "nameEn": "EXTRA TOAST",
+   "nameAr": null,
+   "price": 14.99,
+   "sizes": [],
+   "isExtra": true,
+   "isSide": false
+  },
+  {
+   "file": "5ed0d58c-image.png",
+   "section": "Extras",
+   "nameEn": "WEDGES POTATOES",
+   "nameAr": null,
+   "price": 49.99,
+   "sizes": [],
+   "isExtra": true,
+   "isSide": true
+  },
+  {
+   "file": "5ed0d58c-image.png",
+   "section": "Extras",
+   "nameEn": "FRENCH FRIES",
+   "nameAr": null,
+   "price": 49.99,
+   "sizes": [],
+   "isExtra": true,
+   "isSide": true
+  },
+  {
+   "file": "b73767fc-image.png",
+   "section": "Sourdough",
+   "nameEn": "PASTRAMI SCRAMBLE SOURDOUGH",
+   "nameAr": null,
+   "price": 180,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "b73767fc-image.png",
+   "section": "Sourdough",
+   "nameEn": "OLIVE CHEESE SOURDOUGH",
+   "nameAr": null,
+   "price": 200,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "b73767fc-image.png",
+   "section": "Breakfast",
+   "nameEn": "CLASSIC OMELETTE",
+   "nameAr": null,
+   "price": 149.99,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "b73767fc-image.png",
+   "section": "Breakfast",
+   "nameEn": "JAPANESE BREAKFAST",
+   "nameAr": null,
+   "price": 179.99,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "420321f8-image.png",
+   "section": "Breakfast",
+   "nameEn": "CHEESY OMELETTE",
+   "nameAr": null,
+   "price": 189.99,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "420321f8-image.png",
+   "section": "Breakfast",
+   "nameEn": "CHEESE PLATTER",
+   "nameAr": null,
+   "price": 189.99,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "420321f8-image.png",
+   "section": "Club Sandwiches",
+   "nameEn": "CROQUE MADAME",
+   "nameAr": null,
+   "price": 139.99,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "420321f8-image.png",
+   "section": "Club Sandwiches",
+   "nameEn": "SMOKED ROCKET CLUB",
+   "nameAr": null,
+   "price": 144.99,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "d1e5ea11-image.png",
+   "section": "Matcha & Soft Drinks",
+   "nameEn": "UBE MATCHA",
+   "nameAr": null,
+   "price": 124.99,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "d1e5ea11-image.png",
+   "section": "Crepe",
+   "nameEn": "FETTUCCINE PISTACHIO",
+   "nameAr": null,
+   "price": 184.44,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "d1e5ea11-image.png",
+   "section": "Crepe",
+   "nameEn": "KONAFA PISTACHIO CREPE",
+   "nameAr": null,
+   "price": 184.99,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "d1e5ea11-image.png",
+   "section": "Crepe",
+   "nameEn": "OREO SUCHI CREPE",
+   "nameAr": null,
+   "price": null,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "c171d9c7-image.png",
+   "section": "Cold Drinks / Mojito",
+   "nameEn": "MINT MOJITO",
+   "nameAr": null,
+   "price": 99.99,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "c171d9c7-image.png",
+   "section": "Cold Drinks / Mojito",
+   "nameEn": "COCONUT STRAWBERRY MOJITO",
+   "nameAr": null,
+   "price": 119.99,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  },
+  {
+   "file": "c171d9c7-image.png",
+   "section": "Cold Drinks / Mojito",
+   "nameEn": "APPLE CEDAR MOJITO",
+   "nameAr": null,
+   "price": 119.99,
+   "sizes": [],
+   "isExtra": false,
+   "isSide": false
+  }
+ ],
+ "notes": [
+  "Trimmed from the real Griffin screenshots truth (35 of 215 items): the same fields, values and spellings."
+ ]
+}

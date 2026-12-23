@@ -1,0 +1,149 @@
+# E2E specs on GitHub's machines for the j10 finish-plan branches (docs/runbooks/FINISH_PLAN.md). The owner chose this
+# on 2026-12-17 because the cloud orchestrator's machine has no browser. It runs only on a push to a j10-* branch whose
+# commit message holds [e2e] (every spec) or [e2e:<pattern>] (spec files whose path matches the pattern), runs one spec
+# file at a time; [vitest:<pattern>] runs the Vitest files whose path matches (for the tests that need a browser). Both uses no secret, deploys nothing and touches no staging or Cloudflare resource. Results: a check run
+# named "E2E results" or "Vitest browser results" on the commit (readable through the GitHub API) and an artifact.
+name: E2E (j10)
+
+on:
+  push:
+    branches: ["j10-*"]
+
+permissions:
+  contents: read
+  checks: write
+
+concurrency:
+  group: e2e-j10-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    name: E2E specs
+    if: contains(github.event.head_commit.message, '[e2e')
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Browser
+        run: npx playwright install --with-deps chromium
+      - name: Pick spec files
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          pattern="$(printf '%s' "$MESSAGE" | grep -o '\[e2e:[^]]*\]' | head -1 | sed 's/^\[e2e://; s/\]$//')"
+          ls tests/e2e/*.spec.ts | grep -E -- "${pattern:-.}" > specs.txt || true
+          echo "Spec files: $(wc -l < specs.txt)"; cat specs.txt
+      - name: Run one spec file at a time
+        run: |
+          mkdir -p e2e-out
+          failed=0
+          while read -r spec; do
+            name="$(basename "$spec" .spec.ts)"
+            echo "::group::$name"
+            PLAYWRIGHT_JSON_OUTPUT_FILE="e2e-out/$name.json" \
+              npx playwright test -c tests/e2e/playwright.config.ts "$spec" --workers=1 --reporter=list,json > "e2e-out/$name.log" 2>&1 || failed=1
+            tail -n 40 "e2e-out/$name.log"
+            if [ -d .playwright-mcp/phase2-results ]; then mv .playwright-mcp/phase2-results "e2e-out/$name-results"; fi
+            echo "::endgroup::"
+          done < specs.txt
+          echo "$failed" > e2e-out/failed.txt
+      - name: Summary
+        if: always()
+        run: |
+          node tests/e2e/ci-summary.mjs e2e-out
+          cat e2e-out/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Post the summary as a check run
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const text = fs.existsSync("e2e-out/summary.md") ? fs.readFileSync("e2e-out/summary.md", "utf8") : "No summary was written.";
+            const failed = fs.existsSync("e2e-out/failed.txt") && fs.readFileSync("e2e-out/failed.txt", "utf8").trim() === "1";
+            fetch(`https://api.github.com/repos/${process.env.REPO}/check-runs`, {
+              method: "POST",
+              headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN}`, accept: "application/vnd.github+json" },
+              body: JSON.stringify({ name: "E2E results", head_sha: process.env.SHA, status: "completed",
+                conclusion: failed ? "failure" : "success",
+                output: { title: failed ? "Some E2E tests failed" : "All E2E tests passed", summary: text.slice(0, 65000) } }),
+            }).then(async (response) => { if (!response.ok) { console.error(response.status, await response.text()); process.exit(1); } });
+          '
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-results
+          path: e2e-out
+          retention-days: 14
+      - name: Fail when a spec failed
+        run: test "$(cat e2e-out/failed.txt)" = "0"
+
+  vitest-browser:
+    name: Vitest files that need a browser
+    if: contains(github.event.head_commit.message, '[vitest:')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Browser
+        run: npx playwright install --with-deps chromium
+      - name: Run the matching Vitest files
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          mkdir -p vitest-out/evidence
+          pattern="$(printf '%s' "$MESSAGE" | grep -o '\[vitest:[^]]*\]' | head -1 | sed 's/^\[vitest://; s/\]$//')"
+          git ls-files 'tests/**/*.test.ts' | grep -E -- "$pattern" > vitest-out/files.txt || true
+          echo "Files: $(wc -l < vitest-out/files.txt)"; cat vitest-out/files.txt
+          NEXTAP_EVIDENCE_DIR="$PWD/vitest-out/evidence" npx vitest run $(cat vitest-out/files.txt) > vitest-out/vitest.log 2>&1; echo $? > vitest-out/failed.txt
+          tail -n 60 vitest-out/vitest.log
+      - name: Post the summary as a check run
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const clean = (text) => text.replace(new RegExp(String.fromCharCode(27) + "\\[[0-9;]*m", "g"), "");
+            const log = fs.existsSync("vitest-out/vitest.log") ? clean(fs.readFileSync("vitest-out/vitest.log", "utf8")) : "no log";
+            const parts = ["## Vitest log (last 150 lines)", "```", log.split("\n").slice(-150).join("\n"), "```"];
+            const walk = (dir) => fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]) : [];
+            for (const file of walk("vitest-out/evidence").filter((f) => /\.(tsv|txt|json|md)$/.test(f)).sort()) {
+              parts.push(`## ${file}`, "```", fs.readFileSync(file, "utf8").slice(0, 12000), "```");
+            }
+            const text = parts.join("\n").slice(0, 65000);
+            const failed = (fs.existsSync("vitest-out/failed.txt") ? fs.readFileSync("vitest-out/failed.txt", "utf8").trim() : "1") !== "0";
+            fetch(`https://api.github.com/repos/${process.env.REPO}/check-runs`, {
+              method: "POST",
+              headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN}`, accept: "application/vnd.github+json" },
+              body: JSON.stringify({ name: "Vitest browser results", head_sha: process.env.SHA, status: "completed",
+                conclusion: failed ? "failure" : "success",
+                output: { title: failed ? "Vitest failures" : "Vitest passed", summary: text } }),
+            }).then(async (response) => { if (!response.ok) { console.error(response.status, await response.text()); process.exit(1); } });
+          '
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vitest-browser-results
+          path: vitest-out
+          retention-days: 14
+      - name: Fail when a test failed
+        run: test "$(cat vitest-out/failed.txt)" = "0"

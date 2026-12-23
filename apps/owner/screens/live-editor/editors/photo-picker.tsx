@@ -1,0 +1,270 @@
+// Owns choosing a private media photo for one profile image field: pick from the page library or upload a new file.
+// Excludes card layout and the media screen (screens/media.tsx); uses the owner media endpoints and upload preparation.
+import { useEffect, useRef, useState } from "react";
+import { ImagePlus } from "lucide-react";
+import { ownerGet, ownerPath, ownerRequest, ownerRequestErrorCode } from "@/apps/owner/api";
+import { COMPANION_SLOTS, OwnerMediaUploadError, PHOTO_SLOT_PIXELS, prepareOwnerPhoto, type PhotoSlot } from "@/apps/owner/media-upload";
+import { Button } from "@/apps/shared/components/ui/button";
+import { Input } from "@/apps/shared/components/ui/input";
+import { cn } from "@/apps/shared/utils";
+import { PhotoCropScreen, type CropRect } from "./photo-crop-screen";
+import { pick, type Locale } from "../copy";
+import type { ProfileImage } from "../profile-model";
+import type { PageCurrency } from "@/workers/phase1-foundation/src/domain/profile-visitor-settings";
+import { markFreshUpload, removeFreshUploads, startUpload } from "../fresh-uploads";
+
+/** `currency` is the page currency for price labels (editors/currency.ts); absent means EGP. */
+export type EditorContext = { businessId: string; pageId: string; locale: Locale; currency?: PageCurrency;
+  /** The page's business type, for the type's default wording in placeholders (domain/business-type-wording.ts). */
+  presetId?: string | null;
+  /** The draft's checkout offers, so deleting a product can say which offers name it. */
+  orderDeals?: ReadonlyArray<{ productIds?: string[]; freeIds?: string[] }> };
+
+/** A library photo. Each upload is made for one spot, so the library shows only photos of the spot's exact size. */
+type LibraryAsset = { id: string; contentType: string; companionAssetId?: string | null; width?: number | null; height?: number | null };
+
+function fitsSlot(asset: LibraryAsset, slot: PhotoSlot): boolean {
+  const size = PHOTO_SLOT_PIXELS[slot];
+  if (typeof asset.width !== "number" || typeof asset.height !== "number") return false;
+  // A product photo needs its item-window file and a logo its larger file, so a library photo without one is left out.
+  return asset.width === size.width && asset.height === size.height && (!(slot in COMPANION_SLOTS) || Boolean(asset.companionAssetId));
+}
+
+/** One upload in progress: the card crop first, then for a product the item-window crop of the same file. */
+type CropStep = { file: File; card?: CropRect };
+
+const ALLOWED_TYPES = ["image/avif", "image/webp"] as const;
+/** Raster formats the browser can decode and compress; SVG and others are refused before processing. */
+const UPLOAD_TYPES = ["image/png", "image/jpeg", "image/webp", "image/avif", "image/gif"] as const;
+
+/** A small picture of the owner's crop, drawn at once so the photo shows while the slot files are still being made. */
+async function cropPreview(file: File, crop: CropRect): Promise<string> {
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  try {
+    const width = crop.w * bitmap.width; const height = crop.h * bitmap.height;
+    const scale = Math.min(1, 240 / Math.max(width, height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale)); canvas.height = Math.max(1, Math.round(height * scale));
+    canvas.getContext("2d")?.drawImage(bitmap, crop.x * bitmap.width, crop.y * bitmap.height, width, height, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.8));
+    if (!blob) throw new Error("No preview.");
+    return URL.createObjectURL(blob);
+  } finally { bitmap.close(); }
+}
+
+/** Why a photo didn't upload, in words the owner can act on (job 7: every refusal said "Try a smaller photo", and over the
+ * plan's photo limit the editor then showed only "Choose a photo for the gallery."). */
+export function uploadFailureText(error: unknown, locale: Locale): string {
+  if (error instanceof OwnerMediaUploadError) {
+    return error.reason === "unsupported" ? pick(locale, "This browser cannot prepare the photo. Try another photo.", "لا يستطيع هذا المتصفح تجهيز الصورة. جرّب صورة أخرى.")
+      : error.reason === "too_large" ? pick(locale, "This photo is too large to prepare. Try a smaller photo.", "هذه الصورة أكبر من أن تُجهّز. جرّب صورة أصغر.")
+      : pick(locale, "This photo couldn't be prepared. Try another photo.", "تعذّر تجهيز هذه الصورة. جرّب صورة أخرى.");
+  }
+  const code = ownerRequestErrorCode(error);
+  if (code === "image_count_limit_exceeded") return pick(locale, "You've reached the photo limit for your plan, so this photo wasn't added. Remove a photo first, or ask NexTap about a bigger plan.",
+    "وصلت إلى حد الصور في باقتك، لذلك لم تُضف هذه الصورة. احذف صورة أولًا أو اسأل NexTap عن باقة أكبر.");
+  if (code === "offline") return pick(locale, "The photo did not upload because the connection dropped. Try again.", "لم تُرفع الصورة لأن الاتصال انقطع. حاول مرة أخرى.");
+  if (code === "unsupported_or_mismatched_media_type") return pick(locale, "This file type isn't supported. Use a JPEG, PNG or WebP photo.", "نوع الملف غير مدعوم. استخدم صورة JPEG أو PNG أو WebP.");
+  if (code === "feature_not_entitled" || code === "forbidden") return pick(locale, "You can't add photos here. Ask the business owner.", "لا يمكنك إضافة صور هنا. اسأل مالك النشاط.");
+  return pick(locale, "The photo did not upload. Try again, or try a smaller photo.", "لم تُرفع الصورة. حاول مرة أخرى أو جرّب صورة أصغر.");
+}
+
+function isAllowedType(value: string): value is "image/avif" | "image/webp" {
+  return (ALLOWED_TYPES as readonly string[]).includes(value);
+}
+
+/** Preview URL for an image: private media goes through the owner preview route, bundled assets through /profile-assets. */
+export function imageUrl(ctx: EditorContext, image: ProfileImage | null): string {
+  if (!image) return "";
+  if (image.mediaAssetId && image.mediaContentType) {
+    const extension = image.mediaContentType === "image/webp" ? "webp" : "avif";
+    return ownerPath(ctx.businessId, ctx.pageId, `/preview/media/${encodeURIComponent(image.mediaAssetId)}.${extension}`);
+  }
+  if (!image.src) return "";
+  if (/^https:\/\//.test(image.src)) return image.src;
+  return `/profile-assets/${image.src.replace(/^\/+/, "").replace(/^profile-assets\//, "")}`;
+}
+
+/** libraryLabel: a heading over the library photos (absent: none). windowCrop false: a catalog-slot photo skips the second,
+ * item-window crop (its window file is centred on the card crop), for a photo no item window shows, such as a category's. */
+export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLabel, windowCrop = true }: {
+  ctx: EditorContext;
+  label: string;
+  image: ProfileImage | null;
+  alt: string;
+  slot: PhotoSlot;
+  onChange: (next: ProfileImage) => void;
+  libraryLabel?: string;
+  windowCrop?: boolean;
+}) {
+  const { locale } = ctx;
+  const [open, setOpen] = useState(false);
+  const [assets, setAssets] = useState<LibraryAsset[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [cropStep, setCropStep] = useState<CropStep | null>(null);
+  // The owner's crop, shown in the thumbnail while the photo is prepared and uploaded in the background.
+  const [pendingUrl, setPendingUrl] = useState("");
+  const uploadRun = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => () => { if (pendingUrl) URL.revokeObjectURL(pendingUrl); }, [pendingUrl]);
+  const cropFile = cropStep?.file ?? null;
+  const chooseButton = useRef<HTMLButtonElement>(null);
+  const wasCropping = useRef(false);
+  // A saved photo id carries no content type, which sets the preview extension; the library supplies it.
+  const needsType = Boolean(image?.mediaAssetId && !image.mediaContentType);
+  const knownType = needsType ? assets?.find((asset) => asset.id === image?.mediaAssetId)?.contentType : undefined;
+  const url = imageUrl(ctx, image && knownType && isAllowedType(knownType) ? { ...image, mediaContentType: knownType } : image);
+
+  useEffect(() => {
+    if ((!open && !needsType) || assets) return;
+    let cancelled = false;
+    ownerGet<{ assets: LibraryAsset[] }>(ctx.businessId, ctx.pageId, "/media")
+      .then((result) => { if (!cancelled) setAssets(result.assets); })
+      .catch(() => { if (!cancelled) setAssets([]); if (!cancelled) setMessage(pick(locale, "Your photo library could not load. Try again or upload a photo.", "تعذر تحميل مكتبة الصور. حاول مرة أخرى أو ارفع صورة.")); });
+    return () => { cancelled = true; };
+  }, [open, needsType, assets, ctx.businessId, ctx.pageId, locale]);
+
+  useEffect(() => {
+    if (cropFile) wasCropping.current = true;
+    else if (wasCropping.current) {
+      wasCropping.current = false;
+      chooseButton.current?.focus();
+    }
+  }, [cropFile]);
+
+  function choose(asset: LibraryAsset) {
+    if (!isAllowedType(asset.contentType)) {
+      setMessage(pick(locale, "This photo format cannot be shown. Choose another photo.", "لا يمكن عرض صيغة هذه الصورة. اختر صورة أخرى."));
+      return;
+    }
+    onChange({ src: "", alt, mediaAssetId: asset.id, mediaContentType: asset.contentType });
+    setMessage("");
+    setOpen(false);
+  }
+
+  async function upload(file: File, crop: CropRect, windowCrop?: CropRect) {
+    if (!(UPLOAD_TYPES as readonly string[]).includes(file.type)) {
+      setMessage(pick(locale, "Use a PNG, JPG or WebP photo.", "استخدم صورة بصيغة PNG أو JPG أو WebP."));
+      return;
+    }
+    setBusy(true);
+    setMessage(pick(locale, "Preparing photo…", "جارٍ تجهيز الصورة…"));
+    // Show the new photo at once and close the panel; preparing and uploading go on in the background.
+    const run = ++uploadRun.current;
+    void cropPreview(file, crop).then((preview) => {
+      if (uploadRun.current !== run) { URL.revokeObjectURL(preview); return; }
+      setPendingUrl(preview); setOpen(false);
+    }).catch(() => undefined);
+    const uploaded = startUpload();
+    try {
+      const prepared = await prepareOwnerPhoto(file, slot, crop, windowCrop);
+      setMessage(pick(locale, "Uploading photo…", "جارٍ رفع الصورة…"));
+      const payload = new FormData();
+      payload.set("slot", prepared.slot);
+      payload.set("photo", prepared.photo.blob, prepared.photo.fileName);
+      if (prepared.photo.preview) payload.set("preview", prepared.photo.preview);
+      if (prepared.companion) payload.set("companion", prepared.companion.blob, prepared.companion.fileName);
+      // The cover's or logo's JPEG copy for link previews (WhatsApp shows no AVIF or WebP); absent when the browser made none.
+      if (prepared.share) payload.set("share", prepared.share.blob, prepared.share.fileName);
+      const created = await ownerRequest<LibraryAsset>(ownerPath(ctx.businessId, ctx.pageId, "/media"), {
+        method: "POST",
+        body: payload,
+      });
+      markFreshUpload(created.id);
+      // The editor was closed while this uploaded: nothing will use the photo, so don't keep it.
+      if (!mounted.current) { void removeFreshUploads(ctx.businessId, ctx.pageId, [created.id]); return; }
+      setAssets(null);
+      choose(created);
+    } catch (error) {
+      setMessage(uploadFailureText(error, locale));
+    } finally {
+      uploaded();
+      if (uploadRun.current === run) uploadRun.current += 1;
+      setBusy(false);
+      setPendingUrl("");
+    }
+  }
+
+  return (
+    <div className="grid gap-2">
+      <span className="text-sm font-medium">{label}</span>
+      <div className="flex items-center gap-3">
+        <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-muted">
+          {pendingUrl ? <img src={pendingUrl} alt="" aria-busy="true" className="size-full animate-pulse object-cover" />
+            : url ? <img src={url} alt="" className="size-full object-cover" /> : <ImagePlus aria-hidden="true" className="size-6 text-muted-foreground" />}
+        </div>
+        <Button ref={chooseButton} type="button" variant="outline" className="min-h-11" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+          {url ? pick(locale, "Change photo", "تغيير الصورة") : pick(locale, "Choose photo", "اختيار صورة")}
+        </Button>
+      </div>
+      {open && (
+        <div className="grid gap-3 rounded-xl border p-3">
+          <label className="grid gap-1.5 text-sm">
+            {pick(locale, "Upload a new photo", "رفع صورة جديدة")}
+            <Input type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif" disabled={busy} onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (file) setCropStep({ file });
+            }} />
+          </label>
+          {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
+          {libraryLabel && <span className="text-sm">{libraryLabel}</span>}
+          {(() => {
+            const fitting = assets?.filter((asset) => fitsSlot(asset, slot)) ?? null;
+            return fitting === null ? (
+            <p className="text-sm text-muted-foreground">{pick(locale, "Loading your photos…", "جارٍ تحميل صورك…")}</p>
+          ) : fitting.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{pick(locale, "No photos yet. Upload one above.", "لا توجد صور بعد. ارفع صورة من الأعلى.")}</p>
+          ) : (
+            <ul className="grid grid-cols-3 gap-2">
+              {fitting.map((asset) => {
+                const selected = image?.mediaAssetId === asset.id;
+                return (
+                  <li key={asset.id}>
+                    <button
+                      type="button"
+                      aria-label={pick(locale, "Use this photo", "استخدام هذه الصورة")}
+                      aria-pressed={selected}
+                      onClick={() => choose(asset)}
+                      className={cn("block aspect-square w-full overflow-hidden rounded-lg border-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50", selected ? "border-primary" : "border-transparent")}
+                    >
+                      <img
+                        src={imageUrl(ctx, { src: "", alt, mediaAssetId: asset.id, mediaContentType: isAllowedType(asset.contentType) ? asset.contentType : undefined })}
+                        alt=""
+                        className="size-full object-cover"
+                      />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          );
+          })()}
+        </div>
+      )}
+      {!open && message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
+      {cropStep && !cropStep.card && <PhotoCropScreen key="card" file={cropStep.file} slot={slot} locale={locale} onCancel={() => setCropStep(null)} onConfirm={(crop) => {
+        if (slot === "catalog" && windowCrop) { setCropStep({ file: cropStep.file, card: crop }); return; }
+        setCropStep(null);
+        void upload(cropStep.file, crop);
+      }} />}
+      {cropStep?.card && <PhotoCropScreen
+        key="window"
+        file={cropStep.file}
+        slot={COMPANION_SLOTS.catalog}
+        locale={locale}
+        title={pick(locale, "Crop for the item window", "اقتصاص نافذة المنتج")}
+        hint={pick(locale, "This wide crop shows when a customer opens the product.", "يظهر هذا الاقتصاص العريض عندما يفتح العميل المنتج.")}
+        initialCenter={{ x: cropStep.card.x + cropStep.card.w / 2, y: cropStep.card.y + cropStep.card.h / 2 }}
+        onCancel={() => setCropStep(null)}
+        onConfirm={(windowCrop) => {
+          const { file, card } = cropStep;
+          setCropStep(null);
+          void upload(file, card!, windowCrop);
+        }}
+      />}
+    </div>
+  );
+}

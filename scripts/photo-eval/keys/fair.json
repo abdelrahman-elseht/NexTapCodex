@@ -1,0 +1,540 @@
+{
+ "sections": {
+  "Cakes": [
+   "English Cake",
+   "Chocolate Brookies",
+   "Chocolate Travell",
+   "Cheese Cake",
+   "Honey Cake",
+   "French Toast",
+   "Molten Chocolate",
+   "Tiramisu",
+   "Blubberry San Sebastian",
+   "Kinder San Sebastian",
+   "Lotus San Sebastian",
+   "Nuttella San Sebastian",
+   "Pistachio San Sebastian",
+   "Dounts Boston Cream",
+   "Muffin Chocolate",
+   "Muffin Blueberry",
+   "Muffin Vanilla",
+   "Salted Caramel Cake"
+  ],
+  "Croissant": [
+   "Plain Croissant",
+   "Chesse Croissant",
+   "Smoked Beef Croissant",
+   "Smoked Turkey Croissant",
+   "Mix Cheese Croissant",
+   "Mix Smoked Croissant",
+   "Croissant Roll Pistachio",
+   "Croissant Roll Nutella",
+   "Croissant Rollplain"
+  ],
+  "Waffle": [
+   "Blueberry Waffle",
+   "Kinder Waffle",
+   "Nutella Waffle",
+   "Lotus Waffle",
+   "Caramel Waffle",
+   "Chocolate Waffle",
+   "Four Season Waffle",
+   "Pistachio Waffle",
+   "Strawberry Waffle"
+  ],
+  "Coffee Drinks": [
+   "Turkish Coffee",
+   "French Coffee",
+   "Espresso",
+   "Macchiato",
+   "Conpana",
+   "Spanish Espresso",
+   "Affogato",
+   "Cappuccino",
+   "Latte",
+   "Cinamon Latte",
+   "Spanish Latte",
+   "Flat White",
+   "Americano",
+   "Mocha",
+   "Lotus Latte"
+  ]
+ },
+ "photos": {
+  "IMG_0001.jpg": {
+   "section": "Waffle",
+   "item": "Strawberry Waffle",
+   "quality": "exact",
+   "accept": [
+    "Strawberry Waffle"
+   ]
+  },
+  "IMG_0002.jpg": {
+   "section": "Cakes",
+   "item": "Blubberry San Sebastian",
+   "quality": "exact",
+   "accept": [
+    "Blubberry San Sebastian",
+    "Kinder San Sebastian",
+    "Lotus San Sebastian",
+    "Nuttella San Sebastian",
+    "Pistachio San Sebastian"
+   ]
+  },
+  "IMG_0003.jpg": {
+   "section": "Croissant",
+   "item": "Plain Croissant",
+   "quality": "exact",
+   "accept": [
+    "Plain Croissant"
+   ]
+  },
+  "IMG_0004.jpg": {
+   "section": "Coffee Drinks",
+   "item": "Latte",
+   "quality": "exact",
+   "accept": [
+    "Latte"
+   ]
+  },
+  "IMG_0005.jpg": {
+   "section": "Coffee Drinks",
+   "item": "Macchiato",
+   "quality": "loose",
+   "accept": [
+    "Macchiato"
+   ]
+  },
+  "IMG_0006.jpg": {
+   "section": "Cakes",
+   "item": "Pistachio San Sebastian",
+   "quality": "exact",
+   "accept": [
+    "Pistachio San Sebastian"
+   ]
+  },
+  "IMG_0007.jpg": {
+   "section": "Coffee Drinks",
+   "item": "Latte",
+   "quality": "exact",
+   "accept": [
+    "Latte"
+   ]
+  },
+  "IMG_0008.jpg": {
+   "section": "Waffle",
+   "item": "Nutella Waffle",
+   "quality": "loose",
+   "accept": [
+    "Nutella Waffle"
+   ]
+  },
+  "IMG_0009.jpg": {
+   "section": "Coffee Drinks",
+   "item": "Cappuccino",
+   "quality": "exact",
+   "accept": [
+    "Cappuccino"
+   ]
+  },
+  "IMG_0010.jpg": {
+   "section": "Coffee Drinks",
+   "item": "Espresso",
+   "quality": "exact",
+   "accept": [
+    "Espresso"
+   ]
+  },
+  "IMG_0011.jpg": {
+   "section": "Coffee Drinks",
+   "item": "Flat White",
+   "quality": "exact",
+   "accept": [
+    "Flat White"
+   ]
+  },
+  "IMG_0012.jpg": {
+   "section": "Coffee Drinks",
+   "item": "Mocha",
+   "quality": "exact",
+   "accept": [
+    "Mocha"
+   ]
+  },
+  "IMG_0013.jpg": {
+   "section": "Cakes",
+   "item": null,
+   "quality": "decoy",
+   "accept": []
+  },
+  "IMG_0014.jpg": {
+   "section": "Waffle",
+   "item": "Strawberry Waffle",
+   "quality": "exact",
+   "accept": [
+    "Strawberry Waffle"
+   ]
+  },
+  "IMG_0015.jpg": {
+   "section": "Cakes",
+   "item": "Lotus San Sebastian",
+   "quality": "exact",
+   "accept": [
+    "Lotus San Sebastian"
+   ]
+  },
+  "IMG_0016.jpg": {
+   "section": "Croissant",
+   "item": "Plain Croissant",
+   "quality": "exact",
+   "accept": [
+    "Plain Croissant"
+   ]
+  },
+  "IMG_0017.jpg": {
+   "section": "Croissant",
+   "item": null,
+   "quality": "decoy",
+   "accept": []
+  },
+  "IMG_0018.jpg": {
+   "section": "Coffee Drinks",
+   "item": "Mocha",
+   "quality": "exact",
+   "accept": [
+    "Mocha"
+   ]
+  },
+  "IMG_0019.jpg": {
+   "section": "Waffle",
+   "item": null,
+   "quality": "decoy",
+   "accept": []
+  },
+  "IMG_0020.jpg": {
+   "section": "Cakes",
+   "item": "Honey Cake",
+   "quality": "exact",
+   "accept": [
+    "Honey Cake"
+   ]
+  },
+  "IMG_0021.jpg": {
+   "section": "Coffee Drinks",
+   "item": "Turkish Coffee",
+   "quality": "exact",
+   "accept": [
+    "Turkish Coffee"
+   ]
+  },
+  "IMG_0022.jpg": {
+   "section": "Cakes",
+   "item": "Molten Chocolate",
+   "quality": "exact",
+   "accept": [
+    "Molten Chocolate"
+   ]
+  },
+  "IMG_0023.jpg": {
+   "section": "Coffee Drinks",
+   "item": "Latte",
+   "quality": "exact",
+   "accept": [
+    "Latte"
+   ]
+  },
+  "IMG_0024.jpg": {
+   "section": "Coffee Drinks",
+   "item": "Americano",
+   "quality": "exact",
+   "accept": [
+    "Americano"
+   ]
+  },
+  "IMG_0025.jpg": {
+   "section": "Waffle",
+   "item": "Blueberry Waffle",
+   "quality": "exact",
+   "accept": [
+    "Blueberry Waffle"
+   ]
+  },
+  "IMG_0026.jpg": {
+   "section": "Waffle",
+   "item": "Nutella Waffle",
+   "quality": "loose",
+   "accept": [
+    "Nutella Waffle"
+   ]
+  },
+  "IMG_0027.jpg": {
+   "section": "Waffle",
+   "item": "Strawberry Waffle",
+   "quality": "exact",
+   "accept": [
+    "Strawberry Waffle"
+   ]
+  },
+  "IMG_0028.jpg": {
+   "section": "Cakes",
+   "item": "Molten Chocolate",
+   "quality": "exact",
+   "accept": [
+    "Molten Chocolate"
+   ]
+  },
+  "IMG_0029.jpg": {
+   "section": "Cakes",
+   "item": "French Toast",
+   "quality": "exact",
+   "accept": [
+    "French Toast"
+   ]
+  },
+  "IMG_0030.jpg": {
+   "section": "Croissant",
+   "item": "Croissant Roll Nutella",
+   "quality": "exact",
+   "accept": [
+    "Croissant Roll Nutella",
+    "Croissant Rollplain"
+   ]
+  },
+  "IMG_0031.jpg": {
+   "section": "Cakes",
+   "item": "Honey Cake",
+   "quality": "exact",
+   "accept": [
+    "Honey Cake"
+   ]
+  },
+  "IMG_0032.jpg": {
+   "section": "Coffee Drinks",
+   "item": "Cappuccino",
+   "quality": "exact",
+   "accept": [
+    "Cappuccino"
+   ]
+  },
+  "IMG_0033.jpg": {
+   "section": "Cakes",
+   "item": "Tiramisu",
+   "quality": "exact",
+   "accept": [
+    "Tiramisu"
+   ]
+  },
+  "IMG_0034.jpg": {
+   "section": "Waffle",
+   "item": "Blueberry Waffle",
+   "quality": "exact",
+   "accept": [
+    "Blueberry Waffle"
+   ]
+  },
+  "IMG_0035.jpg": {
+   "section": "Coffee Drinks",
+   "item": "Flat White",
+   "quality": "exact",
+   "accept": [
+    "Flat White"
+   ]
+  },
+  "IMG_0036.jpg": {
+   "section": "Coffee Drinks",
+   "item": "Mocha",
+   "quality": "loose",
+   "accept": [
+    "Mocha"
+   ]
+  },
+  "IMG_0037.jpg": {
+   "section": "Cakes",
+   "item": "Muffin Blueberry",
+   "quality": "loose",
+   "accept": [
+    "Muffin Blueberry"
+   ]
+  },
+  "IMG_0038.jpg": {
+   "section": "Coffee Drinks",
+   "item": "Latte",
+   "quality": "exact",
+   "accept": [
+    "Latte"
+   ]
+  },
+  "IMG_0039.jpg": {
+   "section": "Waffle",
+   "item": "Blueberry Waffle",
+   "quality": "exact",
+   "accept": [
+    "Blueberry Waffle"
+   ]
+  },
+  "IMG_0040.jpg": {
+   "section": "Cakes",
+   "item": "Blubberry San Sebastian",
+   "quality": "exact",
+   "accept": [
+    "Blubberry San Sebastian",
+    "Kinder San Sebastian",
+    "Lotus San Sebastian",
+    "Nuttella San Sebastian",
+    "Pistachio San Sebastian"
+   ]
+  },
+  "IMG_0041.jpg": {
+   "section": "Cakes",
+   "item": "Muffin Blueberry",
+   "quality": "exact",
+   "accept": [
+    "Muffin Blueberry"
+   ]
+  },
+  "IMG_0042.jpg": {
+   "section": "Cakes",
+   "item": "French Toast",
+   "quality": "exact",
+   "accept": [
+    "French Toast"
+   ]
+  },
+  "IMG_0043.jpg": {
+   "section": "Cakes",
+   "item": "Cheese Cake",
+   "quality": "exact",
+   "accept": [
+    "Cheese Cake"
+   ]
+  },
+  "IMG_0044.jpg": {
+   "section": "Coffee Drinks",
+   "item": null,
+   "quality": "decoy",
+   "accept": []
+  },
+  "IMG_0045.jpg": {
+   "section": "Cakes",
+   "item": "Blubberry San Sebastian",
+   "quality": "exact",
+   "accept": [
+    "Blubberry San Sebastian",
+    "Kinder San Sebastian",
+    "Lotus San Sebastian",
+    "Nuttella San Sebastian",
+    "Pistachio San Sebastian"
+   ]
+  },
+  "IMG_0046.jpg": {
+   "section": "Coffee Drinks",
+   "item": "Americano",
+   "quality": "loose",
+   "accept": [
+    "Americano"
+   ]
+  },
+  "IMG_0047.jpg": {
+   "section": "Cakes",
+   "item": "Cheese Cake",
+   "quality": "exact",
+   "accept": [
+    "Cheese Cake"
+   ]
+  },
+  "IMG_0048.jpg": {
+   "section": "Cakes",
+   "item": null,
+   "quality": "decoy",
+   "accept": []
+  },
+  "IMG_0049.jpg": {
+   "section": "Croissant",
+   "item": "Chesse Croissant",
+   "quality": "exact",
+   "accept": [
+    "Chesse Croissant",
+    "Mix Cheese Croissant"
+   ]
+  },
+  "IMG_0050.jpg": {
+   "section": "Coffee Drinks",
+   "item": "Espresso",
+   "quality": "exact",
+   "accept": [
+    "Espresso"
+   ]
+  },
+  "IMG_0051.jpg": {
+   "section": "Cakes",
+   "item": "Muffin Chocolate",
+   "quality": "exact",
+   "accept": [
+    "Muffin Chocolate"
+   ]
+  },
+  "IMG_0052.jpg": {
+   "section": "Croissant",
+   "item": null,
+   "quality": "decoy",
+   "accept": []
+  },
+  "IMG_0053.jpg": {
+   "section": "Coffee Drinks",
+   "item": "Turkish Coffee",
+   "quality": "loose",
+   "accept": [
+    "Turkish Coffee"
+   ]
+  },
+  "IMG_0054.jpg": {
+   "section": "Croissant",
+   "item": "Croissant Roll Nutella",
+   "quality": "loose",
+   "accept": [
+    "Croissant Roll Nutella",
+    "Croissant Rollplain"
+   ]
+  },
+  "IMG_0055.jpg": {
+   "section": "Cakes",
+   "item": "French Toast",
+   "quality": "exact",
+   "accept": [
+    "French Toast"
+   ]
+  },
+  "IMG_0056.jpg": {
+   "section": "Cakes",
+   "item": "Molten Chocolate",
+   "quality": "exact",
+   "accept": [
+    "Molten Chocolate"
+   ]
+  },
+  "IMG_0057.jpg": {
+   "section": "Coffee Drinks",
+   "item": "Turkish Coffee",
+   "quality": "exact",
+   "accept": [
+    "Turkish Coffee"
+   ]
+  },
+  "IMG_0058.jpg": {
+   "section": "Cakes",
+   "item": "Tiramisu",
+   "quality": "exact",
+   "accept": [
+    "Tiramisu"
+   ]
+  },
+  "IMG_0059.jpg": {
+   "section": "Coffee Drinks",
+   "item": "Macchiato",
+   "quality": "loose",
+   "accept": [
+    "Macchiato"
+   ]
+  }
+ }
+}

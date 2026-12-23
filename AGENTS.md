@@ -1,22 +1,29 @@
-# Repository Guidelines
+# Repository guidance
 
-## Navigation
+when dealing with a task  Read only needed and not all  the repository's current documentation and established code patterns to guide each task. Identify the source that owns the question, then consult only sources relevant to the assigned outcome. Use [README.md](README.md) and [FOLDERS_INDEX.md](FOLDERS_INDEX.md) when project orientation is missing or the task spans the repository; do not reread them when a current handoff already supplies the relevant context. Read a folder's `INDEX.md` when its ownership/navigation is not already clear, when adding files there, or when local boundaries affect the task. Architecture, Codebook, product requirements, stories, data model, phase specifications, traceability, and operational records are authoritative references for the contracts and boundaries they own; use relevant indexes and comments to discover locations when needed, and consult other sources only to resolve a concrete conflict or gap. Prefer concise summaries and exact source pointers in the task context or handoff; reopen the smallest relevant section, with surrounding context as needed, only when a missing detail could change the implementation. Do not read every file or every `INDEX.md`, or repeat broad or full-file reads when a current handoff already supplies the relevant context. When navigation or relevance is unclear, use a relevant folder `INDEX.md` and top-of-file ownership/boundary comments as aids to discover whether and where task-relevant files exist; then read only the relevant files. These aids are useful for discovery, not mandatory when they are irrelevant or navigation is already clear. Open more only to answer a concrete unresolved question that could change the result.
 
-* For architecture, database, or cross-module changes, consult `docs/ARCHITECTURE.md` and only read the related file in it before implementation.
-* Use `docs/README.md` to locate relevant specifications and handoffs only when needed.
-* Inspect existing patterns before introducing new modules.
+## Work mode: single owner or coordinated work
 
-## Structure
+- **Single-agent task:** The assigned agent owns the change end to end. It uses the task context first, reads only the relevant instructions and source paths, and checks repository state before editing or committing. Do not add a coordinator/scout layer when the task is already clear and bounded unless the user asks for that .
+- **Coordinated or parallel task:** The coordinator/delegator owns scope, dependencies, and integration; each contributor owns a bounded deliverable. The delegator or initial investigator shares a concise candidate/status summary, the relevant architecture/Codebook/Data Model requirements and decisions, exact starting paths and file ownership. Pass the important rules as short notes with precise source pointers, not as an instruction to reread every linked document. Contributors start from that handoff and consult only what their assigned outcome needs; they are not required to reread the whole README, folder indexes, architecture docs, Codebook or scout report before beginning. Follow mandatory instructions and open a referenced source only when a specific missing fact could change implementation. Communicate directly about shared interfaces and coordinate before overlapping edits. The owner of a milestone verifies its changes and checks Git state before committing.
 
-* `@/*` maps to `src/*`.
-* Keep route-specific UI in route `_components/`.
-* Keep shared logic in the documented domain folders.
-* Place Next.js middleware and instrumentation directly under `src/`.
+Both modes follow the same project requirements, preserve unrelated work, and inspect additional material only when it can affect the assigned outcome. If the mode is unclear, use the simplest arrangement that gives clear ownership and avoids redundant work.
 
-## Changes & Verification
+## Before implementation
 
-* Preserve existing functionality and avoid unrelated refactoring.
-* For file moves, update imports, aliases, tests, CI paths, and documentation references.
-* Run relevant tests based on the changes. For structural or configuration changes, run typecheck, lint, unit tests, and a fresh production build.
-* Run browser/E2E tests when modifying user-facing workflows or routes.
-* Use UTF-8-safe operations and literal paths for Next.js directories such as `[id]` and `[slug]`.
+- **Candidate and scope:** The agent checks  the relevant files. Preserve unrelated user files.
+- **Known issues:** Before implementing a reproducible bug or investigating a recurring suspected false alarm, consult `docs/known-issues/INDEX.md` if it exists. This top-level index maps the category folders and briefly describes their records. Read the relevant category folder's `INDEX.md`, then open only matching records. Each category folder under `docs/known-issues/` has its own `INDEX.md` mapping its records. Store verified non-issues, such as recurring false alarms or intentionally unsupported behavior, in an appropriate subfolder such as `docs/known-issues/non-issues/`.
+- **Collaborative work:** Share the candidate identity, known dirty state, file ownership and relevant paths so contributors avoid duplicate orientation scans and coordinate overlapping edits.
+- **Commits:** Whoever commits verifies the current branch, staged/unstaged diff and active writers immediately before committing.
+- **Architecture and reuse:** Follow [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and nearby code conventions. Keep each rule authoritative in one domain module; reuse shared types, schemas, validators, helpers and design tokens when an established source or genuine reuse calls for it.
+
+Place files with the feature or responsibility they serve. Give each new lasting folder an `INDEX.md` that explains its scope and key files. Keep UI focused on presentation and interaction, domain rules in domain/application code, and persistence/query code focused on storage and data operations. Validate untrusted input at boundaries, enforce authorization where authority is checked, and keep secrets out of source, logs, and reports. Keep files cohesive and split them when their responsibilities materially hinder navigation or review.
+
+For long or frequently inspected project files, consider a brief top-of-file map of section headings or symbols to help the next agent judge relevance. Prefer stable headings or symbol names over line numbers; include line ranges only when materially useful, and keep them current. Keep any ownership/boundary comment concise and accurate.
+
+For meaningful behavior changes, derive observable acceptance checks from the applicable requirements and test affected boundaries and user journeys at appropriate levels. Review changes for correctness, duplication, unnecessary abstractions, security, and maintainability. Run the narrowest relevant checks plus required project gates; report what passed and any material check not run.
+
+When an agreed consequential change is implemented, update its authoritative documentation in the same change whenever behavior, schema, invariants, interfaces, or phase acceptance changes. For D1 schema or migration changes, reconcile `docs/DATA_MODEL.md`, `infra/cloudflare/d1/SCHEMA_DECISIONS.md`, affected `CODEBOOK.md` terms, relevant module or folder `INDEX.md` files, tests, and traceability as applicable. Update architecture, plans, or specifications only when boundaries or accepted workflow change. Preserve migrations as append-only history. Keep unapproved proposals labeled as proposed and not current. Search affected references and correct stale claims; do not make unrelated ritual edits.
+
+Keep changes within the authorization given by the task. Do not stage, commit, push, deploy, change remote resources or DNS, or access/migrate customer data unless explicitly authorized. Do not rewrite history or overwrite unrelated changes.
+

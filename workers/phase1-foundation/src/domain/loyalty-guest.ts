@@ -1,0 +1,231 @@
+// Owns loyalty for guest orders and the guest's private stamp card: the order claim made when a delivery, pickup or
+// table order sent through NexTap carries a phone number (so staff stamp it with one tap, which also marks the order
+// done), and the card a guest's signed card token shows (domain/loyalty-keys.ts cardToken; nothing is stored for a
+// token). There is no lookup by phone number from the public page. Also the business-level facts the free-item page
+// shows (freeItemPage: name, logo, colours; never guest data). Stamping rules (gap between stamps, caps,
+// loyalty off) stay in loyalty.ts.
+import type { D1Database } from "@cloudflare/workers-types";
+import { DomainError } from "./errors";
+import { getProgram, stampCard, type LoyaltyCardView, type StampActor } from "./loyalty";
+import { requireMinimum } from "./loyalty-minimum";
+import { stampGroupCards } from "./loyalty-group-stamps";
+import { cardToken, cardTokenKey, cardTokenValid } from "./loyalty-keys";
+import { cardTarget } from "./loyalty-target";
+import { stampRefusal, stampSingleOrder } from "./loyalty-order-stamp";
+import { stampNote, usedMark, winCodeParts, winCodeSigned } from "./loyalty-win";
+import type { OrderBookApi, OrderClaim, TakeClaimResult } from "./order-book";
+import type { ProfileImage } from "../profile-ui/profile-view-model";
+import { tierHasFeature } from "./entitlements";
+
+/** Staff can stamp an order this long after it arrived. */
+export const ORDER_STAMP_HOURS = 24;
+
+/** A token as the guest's phone sends it back: base64url, the length of a signed card token or an older random one. */
+export const isCardToken = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9_-]{40,64}$/.test(value);
+
+/** The view-only card token for an order's phone: anyone can type any number, so it shows the count and never redeems the
+ * free item; the redeeming token reaches the guest only through staff's WhatsApp message. The order route gives it only
+ * when the business has loyalty on, and the order's claim rides on the order's own row (domain/order-book.ts guard). */
+export const orderCardToken = (secret: string, businessId: string, key: string) => cardToken(secret, businessId, key, "view");
+
+/**
+ * A table order carries no number: staff type the guest's WhatsApp number on its card to stamp it. The claim is made
+ * only with loyalty on (one D1 read), and only for an order that reached this page's staff in the last ORDER_STAMP_HOURS
+ * (not one a limit stopped or staff marked fake, and not one the guest cancelled) and has none yet, so one order still
+ * gives one stamp (domain/order-book.ts claimByPhone). Then stampOrder stamps it as for a delivery order.
+ */
+export async function claimOrderByPhone(db: D1Database, orders: OrderBookApi, input: { orderId: string; businessId: string } & OrderClaim, now: Date): Promise<void> {
+  const on = await db.prepare("SELECT 1 AS ok FROM loyalty_programs WHERE business_id=? AND enabled=1").bind(input.businessId).first();
+  if (!on) return;
+  await orders.claimByPhone(input.orderId, { key: input.key, last3: input.last3, firstName: input.firstName }, now.getTime() - ORDER_STAMP_HOURS * 3_600_000);
+}
+
+export type GroupMemberClaim = { key: string; last3: string; firstName: string | null };
+/** One group guest's claim as the order's row keeps it: [seq, keyed phone hash, last 3 digits, first name or null]. */
+type StoredMember = [number, string, string, string | null];
+
+/**
+ * A group order (guests at one table sent their items by QR to one phone): the other guests who added a number get a
+ * claim each, so the order's one stamp tap stamps their cards too. The route calls this only when the business has
+ * loyalty on and the owner chose "members" for group orders. The claims ride on the order's own row
+ * (group_members, written by the order's insert, domain/order-book.ts guard), so they cost no written row of their
+ * own and go with the order's cleanup and with a cancel. At most MAX_GROUP_MEMBERS (NexTap's ceiling, no business cap).
+ * null when there is none. The caller passes distinct numbers that are not the order owner's, at most one per item
+ * ordered beyond the owner's.
+ */
+export function groupMembersJson(members: GroupMemberClaim[]): string | null {
+  const stored: StoredMember[] = members.slice(0, MAX_GROUP_MEMBERS).map((member, index) => [index + 1, member.key, member.last3, member.firstName]);
+  return stored.length ? JSON.stringify(stored) : null;
+}
+
+function storedMembers(json: string | null | undefined): StoredMember[] {
+  try {
+    const value: unknown = json ? JSON.parse(json) : [];
+    return Array.isArray(value) ? value.filter((member): member is StoredMember => Array.isArray(member) && typeof member[0] === "number"
+      && typeof member[1] === "string" && member[1].length === 64 && typeof member[2] === "string" && member[2].length === 3
+      && (member[3] === null || typeof member[3] === "string")) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * No business cap on a group (owner, Dec 13: a group of 20 is fine): the limits are one stamp per item ordered and the
+ * count staff approve at the table. This is only NexTap's own ceiling on the claim rows and stamp writes one order can cause.
+ */
+export const MAX_GROUP_MEMBERS = 30;
+
+/**
+ * One stamp for one order, with the order's phone number. Refused when the order is unknown, older than
+ * ORDER_STAMP_HOURS or already stamped; otherwise stampCard's rules apply. The stamp also marks a waiting order done
+ * (domain/order-book.ts finishStamp), so staff need no second tap. `shareToken` is the guest's card token, for the
+ * WhatsApp message with the count. `claimed`: the claim, when Confirm took it already (loyalty-confirm.ts).
+ */
+export async function stampOrder(db: D1Database, orders: OrderBookApi, secret: string, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, group = 0,
+  meetsMinimum = false, claimed?: TakeClaimResult):
+  Promise<{ card: LoyaltyCardView; eventId: string; last3: string; shareToken: string; rewardEn: string; rewardAr: string; groupStamped: number }> {
+  const sinceMs = now.getTime() - ORDER_STAMP_HOURS * 3_600_000;
+  // no group guests approved: the order's claim, then the stamp in two D1 round trips (loyalty-order-stamp.ts)
+  if (!group) return stampSingleOrder(db, orders, secret, actor, orderId, idempotencyKey, now, sinceMs, meetsMinimum, claimed);
+  const at = now.toISOString();
+  // The order is taken first, in one write, so two taps at once (owner app and counter, or a double tap with no gap
+  // between stamps) give one stamp; a stamp that is then refused hands the order back.
+  const taken = claimed ?? await orders.takeClaim(orderId, sinceMs, at);
+  if ("refused" in taken) throw stampRefusal(taken.refused);
+  const claim = taken.claim;
+  let result: Awaited<ReturnType<typeof stampCard>>;
+  let groupStamped = 0;
+  try {
+    // the owner's minimum on the whole group order, before any card is stamped (loyalty-minimum.ts)
+    requireMinimum(await getProgram(db, actor.businessId), taken.totalMinor, meetsMinimum);
+    // the group guests' cards staff approved (`group`, counted at the table) first, taken off the order's row as they
+    // are stamped, so a second tap never stamps one twice
+    groupStamped = await stampGroupClaims(db, orders, actor, orderId, idempotencyKey, now, group);
+    result = await stampCard(db, actor, { key: claim.key, last3: claim.last3, idempotencyKey, minimumChecked: true, ...(claim.firstName ? { firstName: claim.firstName } : {}) }, now);
+  } catch (error) {
+    await orders.handBack(orderId, at);
+    throw error;
+  }
+  // The group guests staff did not approve can never be stamped now: the order's own claim is stamped, and every later
+  // tap stops there. The same write that marks the order done drops them.
+  await orders.finishStamp(orderId, actor.cashierName, now.getTime(), result.cardId ? await stampNote(secret, actor.businessId,
+    { card: result.card, cardId: result.cardId, eventId: result.eventId, readyBefore: result.readyBefore ?? 0, program: result.program }) : null);
+  return { card: result.card, eventId: result.eventId, last3: claim.last3, shareToken: await cardToken(secret, actor.businessId, claim.key),
+    rewardEn: result.program.rewardEn, rewardAr: result.program.rewardAr, groupStamped };
+}
+
+/**
+ * The group guests' cards for an order (groupMembersJson, on the order's row), stamped before the order owner's with the
+ * same rules (loyalty-group-stamps.ts stampGroupCards: a card still inside the gap between stamps, or a cashier at
+ * today's cap, is skipped without stopping the others). Only the first `group` claims (the number staff counted at the
+ * table, at most MAX_GROUP_MEMBERS) leave the row, and go back to it when their stamps could not be written. The caller
+ * holds the order's own claim, so no other tap runs this at the same time. Returns the cards stamped.
+ */
+async function stampGroupClaims(db: D1Database, orders: OrderBookApi, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, group: number): Promise<number> {
+  const limit = Math.min(Math.max(0, Math.trunc(group)), MAX_GROUP_MEMBERS);
+  if (limit === 0) return 0;
+  return stampTakenGroup(db, orders, actor, orderId, idempotencyKey, now, await orders.takeGroup(orderId, limit));
+}
+
+async function stampTakenGroup(db: D1Database, orders: OrderBookApi, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, taken: unknown[]): Promise<number> {
+  const claims = storedMembers(JSON.stringify(taken));
+  if (!claims.length) return 0;
+  try {
+    return await stampGroupCards(db, actor, claims.map(([seq, key, last3, firstName]) => ({ key, last3, firstName,
+      idempotencyKey: `${idempotencyKey.slice(0, 60)}:g${seq}` })), now);
+  } catch (error) {
+    await orders.putBackGroup(orderId, taken);
+    throw error;
+  }
+}
+
+/**
+ * The group guests staff counted after Confirm stamped the order's own card (Confirm stamps no one staff did not count).
+ * Once per order: the guests not counted then can never be stamped. already_stamped when they were stamped before.
+ */
+export async function stampGroupLater(db: D1Database, orders: OrderBookApi, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, group: number): Promise<number> {
+  const taken = await orders.closeGroup(orderId, Math.min(Math.max(0, Math.trunc(group)), MAX_GROUP_MEMBERS));
+  if (!taken.length) throw new DomainError("already_stamped", 409);
+  return stampTakenGroup(db, orders, actor, orderId, idempotencyKey, now, taken);
+}
+
+/** The card token of an existing card, for the WhatsApp message with the count. Reads one row, writes nothing. */
+export async function createCardLink(db: D1Database, secret: string, businessId: string, key: string): Promise<string> {
+  const row = await db.prepare("SELECT 1 AS ok FROM loyalty_cards WHERE business_id=? AND phone_key=?").bind(businessId, key).first();
+  if (!row) throw new DomainError("card_not_found", 404);
+  return cardToken(secret, businessId, key);
+}
+
+/** What the guest's page shows. `pending`: no stamp yet on this card (the order's stamp may still come), keep the token. */
+export type GuestCard = { state: "card"; stamps: number; stampsNeeded: number; rewardsReady: number; rewardEn: string; rewardAr: string }
+  | { state: "pending" } | { state: "off" } | { state: "none" };
+
+type CardRow = { id: string | null; rewards_redeemed: number | null; undone: string | null; business_id: string; plan_tier: string | null; stamps: number | null; stamps_target: number | null; enabled: number | null; stamps_needed: number | null; reward_en: string | null; reward_ar: string | null };
+
+/**
+ * The card a signed token opens on this public page (its slug), one D1 read. `none` when the token is malformed, was
+ * signed for another business or with an older key: the guest's phone then forgets it. `code` is the one-time code the phone keeps
+ * (loyalty-win.ts): the answer says whether it still gives a free item. A phone whose number staff typed has only the code, which
+ * then opens its card; not once staff undid that stamp, since the number may have been someone else's.
+ */
+export async function guestCard(db: D1Database, secret: string, slug: string, token: string | undefined, code?: string): Promise<GuestCard & { code?: boolean }> {
+  const key = token ? cardTokenKey(token) : null, won = code ? winCodeParts(code) : null;
+  if (!key && !won) return { state: "none" };
+  const card = await db.prepare(`SELECT bp.business_id, b.plan_tier, c.id, c.stamps, c.stamps_target, c.rewards_redeemed, p.enabled, p.stamps_needed, p.reward_en, p.reward_ar
+    ${won ? ", (SELECT undone_at FROM loyalty_events WHERE id>=? AND id<?) AS undone" : ""}
+    FROM slug_registry s JOIN business_pages bp ON bp.id=s.page_id JOIN businesses b ON b.id=bp.business_id
+    LEFT JOIN loyalty_cards c ON c.business_id=bp.business_id AND c.${key ? "phone_key" : "id"}=?
+    LEFT JOIN loyalty_programs p ON p.business_id=bp.business_id
+    WHERE s.slug=? LIMIT 1`).bind(...(won ? [won.eventFrom, won.eventTo] : []), key ?? won!.cardId, slug).first<CardRow>();
+  const signed = Boolean(card && won && await winCodeSigned(secret, card.business_id, code!));
+  if (!card || !(key ? await cardTokenValid(secret, card.business_id, token!, ["card", "view"]) : signed)) return { state: "none" };
+  const told = (view: GuestCard, works = false) => won ? { ...view, code: works } : view;
+  // Loyalty is tier 4 (domain/entitlements.ts): below it the card reads as off.
+  if (card.enabled !== 1 || !card.stamps_needed || !tierHasFeature(card.plan_tier, "loyalty")) return told({ state: "off" });
+  if (card.stamps === null || (!key && card.undone)) return told({ state: "pending" });
+  // The card's own number until its next stamp (loyalty-target.ts).
+  const needed = cardTarget(card, card.stamps_needed), rewardsReady = Math.floor(card.stamps / needed);
+  return told({ state: "card", stamps: card.stamps % needed, stampsNeeded: needed, rewardsReady, rewardEn: card.reward_en ?? "", rewardAr: card.reward_ar ?? "" },
+    signed && !card.undone && card.id === won!.cardId && rewardsReady > 0 && won!.used === usedMark(card.rewards_redeemed ?? 0));
+}
+
+/** What the free-item page (`/b/<slug>/free`) shows before it reads the guest's token: business-level facts only. */
+export type FreeItemPage = { businessName: string; language: "en" | "ar"; logo: ProfileImage | null; cover: ProfileImage | null;
+  mediaBasePath: string | undefined; primary: string | null; secondary: string | null };
+
+type FreePageRow = { name: string | null; business: string; language: string | null; page_language: string; logo: string | null; cover: string | null;
+  media: string | null; primary_color: string | null; secondary_color: string | null };
+
+const imageOf = (json: string | null): ProfileImage | null => {
+  if (!json) return null;
+  try {
+    const value = JSON.parse(json) as Partial<ProfileImage> | null;
+    return value && typeof value === "object" && typeof value.src === "string" ? { ...value, src: value.src, alt: typeof value.alt === "string" ? value.alt : "" } : null;
+  } catch {
+    return null;
+  }
+};
+const hexColor = (value: string | null) => (value && /^#[0-9a-f]{6}$/i.test(value) ? value : null);
+
+/**
+ * The live page's name, logo, cover and colours from its published snapshot (as the public page shows them). The reward's
+ * wording is not here: the page reads it from the card call, so the page only changes when the publication does. One D1
+ * read; the snapshot's fields are picked in SQL so the catalog is not parsed.
+ * Null when the slug names no live page (unpublishedToo: the local demo page, which is shown unpublished).
+ */
+export async function freeItemPage(db: D1Database, slug: string, unpublishedToo = false): Promise<FreeItemPage | null> {
+  const row = await db.prepare(`SELECT json_extract(pub.snapshot_json,'$.profile.businessName') AS name, b.name AS business,
+      json_extract(pub.snapshot_json,'$.profile.language') AS language, bp.language AS page_language,
+      json_extract(pub.snapshot_json,'$.profile.logo') AS logo, json_extract(pub.snapshot_json,'$.profile.cover') AS cover,
+      json_extract(pub.snapshot_json,'$.profile.mediaBasePath') AS media,
+      json_extract(pub.snapshot_json,'$.presentation.palette.primary') AS primary_color,
+      json_extract(pub.snapshot_json,'$.presentation.palette.secondary') AS secondary_color
+    FROM slug_registry s JOIN business_pages bp ON bp.id=s.page_id JOIN businesses b ON b.id=bp.business_id
+    LEFT JOIN page_publications pub ON pub.id=bp.published_publication_id
+    WHERE s.slug=? AND b.status='active' AND bp.availability_state='available' AND bp.deleted_at IS NULL AND (pub.id IS NOT NULL OR ?=1) LIMIT 1`).bind(slug, unpublishedToo ? 1 : 0).first<FreePageRow>();
+  if (!row) return null;
+  const language = row.language === "ar" || row.language === "en" ? row.language : row.page_language === "ar" ? "ar" : "en";
+  return { businessName: (typeof row.name === "string" && row.name.trim()) || row.business, language, logo: imageOf(row.logo), cover: imageOf(row.cover),
+    mediaBasePath: typeof row.media === "string" && /^\/[A-Za-z0-9/_-]*$/.test(row.media) ? row.media : undefined,
+    primary: hexColor(row.primary_color), secondary: hexColor(row.secondary_color) };
+}

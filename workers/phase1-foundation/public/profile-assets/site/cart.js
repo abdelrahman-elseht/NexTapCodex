@@ -1,0 +1,1080 @@
+
+  /* =========================================================
+     CART — one page. Choosing how to receive the order changes
+     only the details section, plus the summary lines that depend on it.
+     Figma: 838:994 (on-site), 844:1144 (delivery), 835:498 (pickup)
+     ========================================================= */
+  (() => {
+
+    // Order types, charges and the WhatsApp destination come from the page's settings (site-cart-settings.ts).
+    // Items come only from the item window's Add to cart; the saved cart (the old public cart's key and format) is restored at start.
+    // the raw embedded site data (catalog.js's SITE_DATA is the mapped engine data, without settings)
+    const SITE_RAW = globalThis.__nextapSiteData ??= JSON.parse(document.getElementById('nextap-site-data').textContent);   // parsed once per page
+    // table orders: to staff phones (a page with the pager), or shown to the waiter as a code (tier 2 and up: waiter scan page)
+    const AT_TABLE = SITE_RAW.publicPageSlug || SITE_RAW.waiter;
+    const ITEMS = [];
+    const language = document.documentElement.lang === 'ar' ? 'ar' : 'en';
+    const SEGMENTS = SiteCartOrder.segments(SITE_RAW.settings.orderModes, language);
+    // A booking type (salon, clinic; site-cart-settings.ts): pickup is a booking request. The time is only a preferred one
+    // and may be left empty, since the business replies on WhatsApp with the times it has free (owner, Dec 17).
+    const BOOKING = SITE_RAW.settings.booking === 1;
+    const CHARGES = SITE_RAW.settings.charges;
+    const STORAGE_KEY = `nextap:cart:${SITE_RAW.catalog.pageId}`;
+    const LAST_KEY = `nextap:last:${SITE_RAW.catalog.pageId}`;   // the last order that went, for Order again (empty-cart.js)
+    const GAP = CURRENCY === 'ج.م' ? '\u00a0' : ' ';   // an Arabic amount never wraps apart from its currency
+    const money = n => `${n.toFixed(2)}${GAP}${CURRENCY}`;
+    const esc = SiteEscape.html;
+    const MAX_QTY = 99;   // a line never holds more (owner, Dec 11; the order form takes up to 99); past it a line keeps 99 and shows a note
+    let capNoteKey = null;   // key of the line whose row shows the "Max 99 per item" note (set by the last add, merge or edit)
+    // The customer's own entries for the details card (not kept after a reload). Labels and placeholders in EN and AR.
+    // Name and address are remembered in this browser only ('nextap:guest', shared with the Wi-Fi form), never on the
+    // server, so what the guest typed once is filled in next time; the phone's own autofill covers the first time.
+    const GUEST_KEY = 'nextap:guest';
+    let guest = {};
+    try { guest = JSON.parse(localStorage.getItem(GUEST_KEY) || '{}') || {}; } catch { /* storage is optional */ }
+    const kept = key => (typeof guest[key] === 'string' ? guest[key].slice(0, 200) : '');
+    const details = { address: kept('address'), building: kept('building'), instructions: '', pickup: '', pickupAt: '', name: kept('name').slice(0, 40), tableNumber: '', note: '' };
+    // Pickup date and time: a native picker (the phone's date and time wheels). pickupAt is the picker's value
+    // (YYYY-MM-DDTHH:MM, local time); pickup is the same moment as the customer reads it, used on the receipt and in WhatsApp.
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const localValue = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    const pickupMin = () => localValue(new Date(Math.ceil((Date.now() + 15 * 60000) / 900000) * 900000));
+    // A pickup time that has already gone is never sent (iOS Safari lets the picker pass its min): checked against the
+    // clock at Confirm, on the receipt and again as WhatsApp opens.
+    const pickupPassed = (value) => !(new Date(value).getTime() > Date.now());
+    const pickupLabel = (value) => {
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return '';
+      const locale = document.documentElement.lang || 'en';
+      const day = date.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
+      return `${day} \u00B7 ${date.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })}`;
+    };
+    const DETAIL_TEXT = {
+      en: {
+        deliveryTitle: 'Delivery details', pickupTitle: 'Pickup details',
+        address: ['Delivery address', '12 main st, cairo'], building: ['Building / Floor / Apartment', 'Apt 12'],
+        instructions: ['Delivery instructions (optional)', 'e.x leave at home'],
+        pickup: ['Pick-up date & time', 'Choose a day and time'], name: ['Your name', 'Your name'],
+      },
+      ar: {
+        deliveryTitle: 'تفاصيل التوصيل', pickupTitle: 'تفاصيل الاستلام',
+        address: ['عنوان التوصيل', 'الشارع والمنطقة'], building: ['المبنى / الطابق / الشقة', 'المبنى والطابق والشقة'],
+        instructions: ['تعليمات التوصيل (اختياري)', 'رمز البوابة، معلم، ملاحظات'],
+        pickup: ['موعد الاستلام', 'اختر اليوم والوقت'], name: ['اسمك', 'الاسم على الطلب'],
+      },
+    };
+    const BOOKING_TEXT = {
+      en: { pickupTitle: 'Booking details', receive: 'Your booking request', pickup: ['Preferred day & time (optional)', 'We reply with the free times'] },
+      ar: { pickupTitle: 'بيانات الحجز', receive: 'طلب الحجز', pickup: ['اليوم والوقت المفضل (اختياري)', 'هنرد عليك بالمواعيد المتاحة'] },
+    };
+    const T = BOOKING ? { ...DETAIL_TEXT[language], ...BOOKING_TEXT[language] } : DETAIL_TEXT[language];
+    // the item window's total is "<amount> <currency>": its unit text is set here, since its markup is currency-free
+    const sheetUnit = document.querySelector('.sheet-total-value');
+    if (sheetUnit) sheetUnit.lastChild.textContent = ` ${CURRENCY}`;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    // NumberFlow figures: the list and the summary are built once, then only their numbers change
+    const NF_MONEY = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+    const r2 = n => Math.round(n * 100) / 100;
+    const optionDelta = options => (options || []).reduce((sum, option) => sum + (option.priceMinorDelta || 0), 0) / 100;
+    const unitPrice = it => r2(it.price + optionDelta(it.options));
+    // the receipt's choices: under their option names, each with its extra price
+    const receiptOptions = options => SiteCartOrder.optionSummary(options, {
+      valueSeparator: SiteCopy.t(', '),
+      valueText: option => option.value + (option.priceMinorDelta ? ' (+' + money(option.priceMinorDelta / 100) + ')' : ''),
+    });
+    // A line is rounded once, not per unit: a percentage offer's unit keeps its fraction (catalog-data.js), so 20 x 10.025 is
+    // 200.50, not 20 x 10.03. domain/order-pricing.ts lineMinor repeats these exact float steps, so both agree to the minor unit.
+    const lineOf = it => r2((it.price + optionDelta(it.options)) * it.qty);
+    // charges and the total count the lines the catalog still offers (the old cart's rule)
+    const validItems = () => ITEMS.filter(it => SiteCartOrder.isValidLine(it, PRODUCTS)).map(it => ({
+      ...it,
+      priceMinor: lineOf(it) * 100 / it.qty,   // may be a fraction: SiteCartOrder.amounts rounds each line's total back
+      options: it.options.map(option => ({ ...option, value: option.priceMinorDelta ? `${option.value} (+${money(option.priceMinorDelta / 100)})` : option.value })),
+    }));
+    // Offers run on the café's clock (CHARGES.tz), not the phone's: a Date whose own hours and day read the café's time.
+    const cafeNow = () => { try { const d = new Date(new Date().toLocaleString('sv', { timeZone: CHARGES.tz, hourCycle: 'h23' }).replace(' ', 'T')); if (+d) return d; } catch {} return new Date(); };
+    const orderAmounts = m => SiteCartOrder.amounts(validItems(), CHARGES, SEGMENTS[m].id, cafeNow());
+    // an applied owner offer's name, as the WhatsApp text writes it
+    const dealText = d => SiteCartOrder.dealLabel(d, SiteCartOrder.words(language));
+    // The sums are listed in the order they are worked out, so they add up from the top: the item and order offers, the service
+    // fee, the tax, the delivery fee, then free delivery. Both give [name, amount] rows.
+    const dealRows = (rows, free) => rows.deals.filter(d => d.kind === 'free_delivery' === free).map(d => [dealText(d), '-' + money(d.minor / 100)]);
+    const feeRows = (label, fee) => fee ? [[SiteCopy.t(label), money(fee.minor / 100)]] : [];
+    const saveCart = () => {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(SiteCartOrder.toStored(ITEMS, Date.now()))); } catch { /* storage is optional */ }
+    };
+    const flowMoney = v => `<flow-number data-money value="${r2(v)}"></flow-number> ${esc(CURRENCY)}`;
+    const mountFlows = root => root.querySelectorAll('flow-number[data-money]').forEach(f => { f.format = NF_MONEY; });
+    const setFlow = (root, v) => { const f = root && root.querySelector('flow-number'); if (f) f.setAttribute('value', String(v)); };
+
+    // a photo address inside CSS url(''): quotes, brackets, backslashes and spaces are percent-encoded, as the HTML
+    // escape is undone before the CSS is read
+    const cssUrl = v => String(v ?? '').replace(/['"()\\\s]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'));
+    // Lines a friend added by QR say whose they are, "From: Mona" (owner, Dec 14). group-cart.js keeps each friend's
+    // last code for 6 hours as [[line key, qty]] under 'nextap:group:<pageId>'; read here, as that file loads later.
+    // A line holding more than the friends sent also has this phone's own ("From: Mona, you").
+    const lineKey = it => JSON.stringify([it.productId, (it.options || []).map(o => [o.name, o.value])]);
+    const friendLines = () => {
+      const map = new Map();
+      let g = null;
+      try { g = JSON.parse(localStorage.getItem(`nextap:group:${SITE_RAW.catalog.pageId}`) || 'null'); } catch { /* storage is optional */ }
+      if (!g || !(Date.now() - g.at < 6 * 3600e3) || !g.from) return map;
+      for (const [id, f] of Object.entries(g.from)) {
+        const name = (Array.isArray(g.members) && g.members.find(m => m.id === id)?.name) || SiteCopy.t('A friend');
+        for (const [k, qty] of f.lines || []) { const e = map.get(k) || { names: [], qty: 0 }; e.names.push(name); e.qty += qty; map.set(k, e); }
+      }
+      return map;
+    };
+    const fromOf = (it, friends) => {
+      const e = friends.get(lineKey(it));
+      return e && `${SiteCopy.t('From')}: ${[...e.names, ...(it.qty > e.qty ? [SiteCopy.t('you')] : [])].join(SiteCopy.t(', '))}`;
+    };
+    const itemsHTML = (friends = friendLines()) => ITEMS.length ? ITEMS.map((it, i) => { const from = fromOf(it, friends); return `
+      <article class="cart-item${from ? ' has-from' : ''}" data-index="${i}">
+        <button class="cart-swipe-del" type="button" data-remove tabindex="-1" aria-hidden="true"><svg class="ico ico-delete" aria-hidden="true"><use href="#site-icon-delete"/></svg>${SiteCopy.t('Delete')}</button>
+        <div class="cart-photo" data-open-item data-md-trigger aria-controls="item-sheet" tabindex="-1" ${it.photo ? `style="background-image: url('${esc(cssUrl(it.photo))}')"><img class="product-photo" data-part="image" src="${esc(it.photo)}" alt="" decoding="async">` : '><div class="product-photo" data-part="image"></div>'}</div>
+        <div class="cart-item-info">
+          <div class="cart-item-top">
+            <div class="cart-line">
+              <p class="cart-name">${esc(it.name)}</p>
+              <p class="cart-price">${flowMoney(lineOf(it))}</p>
+            </div>
+            <p class="cart-desc is-one-line">${it.options?.length ? esc(SiteCartOrder.optionSummary(it.options, { valueSeparator: SiteCopy.t(', ') })) : esc(it.desc)}</p>
+            ${from ? `<p class="cart-from is-one-line">${esc(from)}</p>` : ''}
+          </div>
+          ${capNoteKey === it.key ? `<p class="cart-desc cart-cap-note" role="status">${SiteCopy.t('Max 99 per item')}</p>` : ''}
+          <div class="cart-item-bottom">
+            <div class="cart-qty">
+              <button class="cart-qty-btn" type="button" data-step="-1" aria-label="${SiteCopy.t('Decrease quantity')}"${it.qty <= 1 ? ' disabled' : ''}><span class="step-mark minus" aria-hidden="true"></span></button>
+              <span class="cart-qty-num" data-qty-edit><flow-number value="${it.qty}"></flow-number></span>
+              <button class="cart-qty-btn" type="button" data-step="1" aria-label="${SiteCopy.t('Increase quantity')}"><span class="step-mark plus" aria-hidden="true"></span></button>
+            </div>
+            <div class="cart-actions">
+              <button class="cart-act" type="button" data-edit aria-haspopup="dialog"><svg class="ico ico-edit" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>${SiteCopy.t('Edit')}</button>
+              <button class="cart-act" type="button" data-remove><svg class="ico ico-delete" aria-hidden="true"><use href="#site-icon-delete"/></svg>${SiteCopy.t('Remove')}</button>
+            </div>
+          </div>
+        </div>
+      </article>`; }).join('') : `
+      <section class="cart-card cart-empty">
+        <p class="cart-card-title">${SiteCopy.t('Your cart is empty')}</p>
+        <p class="cart-desc">${SiteCopy.t('Add something from the menu and it will show up here.')}</p>
+        ${SITE_RAW.page?.aboutText ? `<p class="cart-desc">${esc(SITE_RAW.page.aboutText)}</p>` : ''}
+        <button class="cart-confirm cart-browse" type="button" data-browse>${SiteCopy.t('Browse the menu')}</button>
+      </section>`;
+
+    // inner content of the receive-order card
+    const receiveHTML = mode => `
+        <p class="cart-card-title">${BOOKING ? esc(T.receive) : SiteCopy.t('How would you like to receive your order?')}</p>
+        <div class="cart-seg-row">
+          ${SEGMENTS.map((s, i) => `<button class="cart-seg${i === mode ? ' active' : ''}" type="button" data-mode="${i}" aria-pressed="${i === mode}"><span class="slot"><svg class="ico ico-${s.icon}" aria-hidden="true"><use href="#site-icon-${s.icon}"/></svg></span>${esc(s.label)}</button>`).join('')}
+        </div>`;
+
+    // Required details per order type. Confirm stays dimmed until they are filled in; a tap on it then shows what is
+    // missing under each field and moves to the first one, instead of sending an order the shop cannot act on.
+    const REQUIRED = {
+      dine_in: [
+        { key: 'tableNumber', input: 'table-number', error: 'table-number-error', ok: v => /^\d{1,4}$/.test(v.trim()), message: 'Enter your table number' },
+        { key: 'name', input: 'cart-name', ok: v => v.trim().length > 0, message: 'Enter your name' },
+      ],
+      delivery: [
+        { key: 'address', input: 'cart-address', ok: v => v.trim().length >= 3, message: 'Enter your delivery address' },
+        { key: 'building', input: 'cart-building', ok: v => v.trim().length > 0, message: 'Enter your building, floor and apartment' },
+      ],
+      pickup: [
+        { key: 'pickupAt', input: 'cart-pickup', ok: v => (BOOKING && !v) || (v.length > 0 && !pickupPassed(v)), message: 'Choose a pickup time',
+          messageOf: v => (v.length > 0 ? 'That pickup time has passed. Choose a later time' : 'Choose a pickup time') },
+        { key: 'name', input: 'cart-name', ok: v => v.trim().length > 0, message: 'Enter your name' },
+      ],
+    };
+    const rulesFor = m => REQUIRED[SEGMENTS[m].id] || [];
+    const errorIdOf = rule => rule.error || `${rule.input}-error`;
+    const errorLine = key => {
+      const rule = Object.values(REQUIRED).flat().find(r => r.key === key);
+      return rule ? `<p class="wifi-error pay-note" id="${esc(errorIdOf(rule))}" role="alert" hidden>${esc(SiteCopy.t(rule.message))}</p>` : '';
+    };
+    const missingDetails = () => rulesFor(mode).filter(rule => !rule.ok(details[rule.key] || ''));
+    const showFieldError = (rule, show) => {
+      const error = document.getElementById(errorIdOf(rule));
+      const input = document.getElementById(rule.input);
+      if (error && show && rule.messageOf) error.textContent = SiteCopy.t(rule.messageOf(details[rule.key] || ''));
+      if (error) error.hidden = !show;
+      if (input) { if (show) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid'); }
+    };
+    const syncConfirm = () => {
+      const button = summaryEl.querySelector('.cart-confirm');
+      const hint = summaryEl.querySelector('.cart-confirm-hint');
+      if (!button) return;
+      const incomplete = missingDetails().length > 0;
+      button.setAttribute('aria-disabled', String(incomplete));
+      if (hint) hint.hidden = !incomplete;
+    };
+
+    // what the phone may offer to fill in for each field (its saved name and address), with fitting keyboard hints
+    const AUTOFILL = { name: 'name', address: 'address-line1', building: 'address-line2' };
+    // free text (delivery instructions) keeps the keyboard's corrections; names and addresses do not
+    const plain = key => key !== 'instructions';
+    // the details section: table number for on-site, a card for delivery and for pickup.
+    // Every row is an inset field (the soft box) with its icon inside; only the card's title row sits outside (owner, Dec 11).
+    const box = (icon, inner, extra = '') => `
+        <div class="cart-box cart-box-soft">
+          <div class="cart-box-left">
+            <svg class="ico ico-${icon}" aria-hidden="true"><use href="#site-icon-${icon === 'location' ? 'cart-location' : icon}"/></svg>
+            <div class="cart-detail-text">${inner}</div>
+          </div>${extra}
+        </div>`;
+    const detailsHTML = mode => {
+      const id = SEGMENTS[mode].id;
+      // each value is an input the customer fills in; the labels and placeholders come from DETAIL_TEXT
+      const field = (key, icon) => box(icon, `<label class="cart-label" for="cart-${key}">${esc(T[key][0])}</label><input class="cart-value cart-input" id="cart-${key}" data-field="${key}" type="text" name="${esc(AUTOFILL[key] || key)}" autocomplete="${esc(AUTOFILL[key] || 'off')}" autocapitalize="${esc(plain(key) ? 'words' : 'sentences')}" autocorrect="${esc(plain(key) ? 'off' : 'on')}" spellcheck="${esc(String(!plain(key)))}" maxlength="${esc(key === 'name' ? 40 : 200)}" enterkeyhint="${esc(plain(key) ? 'next' : 'done')}" value="${esc(details[key])}" placeholder="${esc(T[key][1])}">${errorLine(key)}`);
+      if (id === 'dine_in') return `
+      <section class="cart-card">
+        <div class="cart-head"><span class="slot"><svg class="ico ico-knife" aria-hidden="true"><use href="#site-icon-knife"/></svg></span><p class="cart-card-title">${SiteCopy.t('Table')}</p></div>
+        ${box('location', `<label class="cart-label" for="table-number">${SiteCopy.t('Table number')}</label><input class="cart-value table-number-input" id="table-number" name="table" type="text" enterkeyhint="next" value="${esc(details.tableNumber)}" placeholder="${SiteCopy.t('e.g. 1')}" inputmode="numeric" pattern="[0-9]{1,4}" maxlength="4" autocomplete="off" aria-label="${SiteCopy.t('Table number')}"><p class="wifi-error pay-note" id="table-number-error" role="alert" hidden>${SiteCopy.t('Enter your table number')}</p>`)}
+        ${field('name', 'user')}
+      </section>`;
+      if (id === 'delivery') return `
+      <section class="cart-card">
+        <div class="cart-head"><span class="slot"><svg class="ico ico-moped" aria-hidden="true"><use href="#site-icon-moped"/></svg></span><p class="cart-card-title">${esc(T.deliveryTitle)}</p></div>
+        ${field('address', 'location')}
+        ${field('building', 'building')}
+        ${field('name', 'user').replace('</label>', ` <span class="cart-small">${SiteCopy.t('(optional)')}</span></label>`)}
+        ${field('instructions', 'note')}
+      </section>`;
+      return `
+      <section class="cart-card">
+        <div class="cart-head"><span class="slot"><svg class="ico ico-${BOOKING ? 'calendar' : 'bag'}" aria-hidden="true"><use href="#site-icon-${BOOKING ? 'calendar' : 'bag'}"/></svg></span><p class="cart-card-title">${esc(T.pickupTitle)}</p></div>
+        ${box('calendar', `<label class="cart-label" for="cart-pickup">${esc(T.pickup[0])}</label><span class="cart-value pickup-text${details.pickup ? '' : ' is-empty'}" aria-hidden="true">${esc(details.pickup || T.pickup[1])}</span>${errorLine('pickupAt')}`, `
+          <svg class="ico ico-chevron pick-chev" aria-hidden="true"><use href="#site-icon-chevron"/></svg>
+          <input class="pickup-input" id="cart-pickup" type="datetime-local" step="900" min="${esc(pickupMin())}" value="${esc(details.pickupAt)}">`)}
+        ${field('name', 'user')}
+      </section>`;
+    };
+
+    // Special instructions: a free text box; what the customer writes goes in the WhatsApp order text.
+    const noteHTML = `
+        <div class="cart-head"><span class="slot"><svg class="ico ico-chat" aria-hidden="true"><use href="#site-icon-chat"/></svg></span><p class="cart-card-title">${SiteCopy.t('Special instructions')} <span class="cart-small">${SiteCopy.t('(optional)')}</span></p></div>
+        <textarea class="cart-note" id="cart-note-text" rows="1" maxlength="100" autocomplete="off" autocapitalize="sentences" aria-label="${SiteCopy.t('Special instructions')}" placeholder="${SiteCopy.t('Add a note for your order...')}"></textarea>`;
+
+    // the summary's rows; the offers, the fees and the button text are set by paintOrder
+    const summaryHTML = () => `
+        <p class="cart-card-title">${SiteCopy.t('Order Summary')}</p>
+        <div class="cart-sum-lines">
+          <div class="cart-sum-group">
+            ${ITEMS.map((it, i) => `<div class="cart-sum-row" data-sum="${i}"><span>${esc(it.name)} <small>×<flow-number value="${it.qty}"></flow-number></small></span><span class="cart-sum-price">${flowMoney(lineOf(it))}</span></div>`).join('')}
+          </div>
+          <div class="cart-sum-deals" data-deals></div>
+          <div class="cart-sum-row" data-tax><span>${SiteCopy.t('Taxes')} <small></small></span><span class="cart-sum-price" data-tax-amount>${flowMoney(0)}</span></div>
+          <div class="cart-sum-deals" data-after></div>
+          <div class="cart-sum-total"><span>${SiteCopy.t('Total')}</span><span>${flowMoney(0)}</span></div>
+        </div>
+        <button class="cart-confirm" type="button" aria-describedby="cart-confirm-hint"></button>
+        <p class="cart-desc cart-confirm-hint" id="cart-confirm-hint" hidden>${SiteCopy.t('Complete the details above to confirm')}</p>
+        <p class="cart-desc cart-status" role="status" hidden></p>
+        <button class="cart-group" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c0-3 2.5-5.2 5.5-5.2s5.5 2.2 5.5 5.2M16 13.9c2.6.2 4.5 2.2 4.5 4.8"/><circle cx="17" cy="9" r="2.5"/></svg>${SiteCopy.t('Ordering with friends?')} ${SiteCopy.t('Order together')}</button>`;
+
+    const receiveEl = document.getElementById('cart-receive');
+    const detailsEl = document.getElementById('cart-details');
+    // The details are a form, so the phone's autofill sees them together; it never submits. The keyboard's Next moves to
+    // the next field and, on the last one, closes the keyboard.
+    detailsEl.addEventListener('submit', e => e.preventDefault());
+    detailsEl.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || e.isComposing || e.target.tagName !== 'INPUT') return;
+      e.preventDefault();
+      const fields = [...detailsEl.querySelectorAll('input.cart-input, #table-number')];
+      const next = fields[fields.indexOf(e.target) + 1];
+      if (next) next.focus(); else e.target.blur();
+    });
+    const summaryEl = document.getElementById('cart-summary');
+    // the customer's entries are kept in `details` as they type, so a change of order type keeps them
+    const touched = new Set();   // fields the customer has typed in: only these show a hint when left
+    detailsEl.addEventListener('input', e => {
+      touched.add(e.target.id);
+      if (e.target.id === 'table-number') {
+        // Arabic-Indic digits are taken as the same table number
+        if (/[\u0660-\u0669\u06f0-\u06f9]/.test(e.target.value)) e.target.value = e.target.value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, d => String(d.charCodeAt(0) & 15));
+        details.tableNumber = e.target.value;
+      }
+      else if (e.target.id === 'cart-pickup') {
+        details.pickupAt = e.target.value;
+        details.pickup = pickupLabel(e.target.value);
+        const text = detailsEl.querySelector('.pickup-text');
+        text.textContent = details.pickup || T.pickup[1];
+        text.classList.toggle('is-empty', !details.pickup);
+      } else {
+        const key = e.target.dataset.field; if (key) details[key] = e.target.value;
+      }
+      // a field's message goes as soon as it is filled in; Confirm brightens once nothing is missing.
+      // A pickup time that has already passed says so at once.
+      rulesFor(mode).forEach(rule => {
+        if (rule.input !== e.target.id) return;
+        if (rule.ok(details[rule.key] || '')) showFieldError(rule, false);
+        else if (rule.key === 'pickupAt' && details.pickupAt) showFieldError(rule, true);
+      });
+      syncConfirm();
+    });
+    // Typing never shows a hint (above, it only takes one away). Leaving a field the customer typed in shows its hint
+    // if it still needs something, so they know before they reach Confirm.
+    detailsEl.addEventListener('focusout', e => {
+      if (!touched.has(e.target.id)) return;
+      const rule = rulesFor(mode).find(r => r.input === e.target.id);
+      if (rule && !rule.ok(details[rule.key] || '')) showFieldError(rule, true);
+    });
+    // While the pickup card is open the earliest time moves on with the clock, and a chosen time that passes dims Confirm.
+    // The same timer re-prices an open cart when a happy hour starts or ends (its offers follow the café's clock).
+    const refreshPickup = () => {
+      if (document.hidden) return;
+      if (ITEMS.length && JSON.stringify(orderAmounts(mode)) !== priced) paintOrder();
+      const input = document.getElementById('cart-pickup');
+      if (!input) return;
+      const min = pickupMin();
+      if (input.min !== min) input.min = min;
+      syncConfirm();
+    };
+    setInterval(refreshPickup, 30000);
+    document.addEventListener('visibilitychange', refreshPickup);
+    // the whole pickup row opens the picker (the input covers the row; showPicker covers browsers where it does not open on tap)
+    detailsEl.addEventListener('click', e => {
+      const input = e.target.closest('.cart-box')?.querySelector('.pickup-input');
+      if (!input) return;
+      input.min = pickupMin();
+      // a pickup row half under the navbar moves up into view as its picker opens
+      const row = input.parentElement;
+      window.SiteGlide?.reveal(detailsEl.closest('.page'), () => { const r = row.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
+      if (e.target === input) return;
+      input.focus({ preventScroll: true });   // so closing the picker blurs it and the chevron flips back
+      try { input.showPicker(); } catch { /* the focus opens it */ }
+    });
+    // the pickup chevron nudges down and flips up as the picker opens, and nudges up and flips down as it closes
+    const flipChevron = (e, open) => {
+      const chev = e.target.classList?.contains('pickup-input') && e.target.parentElement.querySelector('.pick-chev');
+      if (!chev || chev.classList.contains('is-open') === open) return;
+      chev.classList.toggle('is-open', open);
+      if (reduceMotion.matches) return;
+      chev.classList.remove('is-play');
+      void chev.offsetWidth;
+      chev.classList.add('is-play');
+    };
+    detailsEl.addEventListener('focusin', e => flipChevron(e, true));
+    detailsEl.addEventListener('focusout', e => flipChevron(e, false));
+    detailsEl.addEventListener('animationend', e => { if (e.target.classList.contains('pick-chev')) e.target.classList.remove('is-play'); });
+    let mode = 0;
+
+    document.getElementById('cart-note').innerHTML = noteHTML;
+    document.getElementById('cart-note-text').addEventListener('input', e => { details.note = e.target.value; });
+    // a tap anywhere on an inset field puts the cursor in its input (the pickup row opens its picker, above)
+    detailsEl.addEventListener('click', e => {
+      const fieldBox = e.target.closest('.cart-box');
+      if (!fieldBox || fieldBox.querySelector('.pickup-input') || e.target.closest('input')) return;
+      fieldBox.querySelector('input')?.focus();
+    });
+    receiveEl.innerHTML = receiveHTML(mode);
+    detailsEl.innerHTML = detailsHTML(mode);
+
+    // The one place that paints the order. The list and the summary are rebuilt only when items are added or removed;
+    // otherwise their NumberFlow numbers are updated in place, so the numbers roll instead of being redrawn.
+    const itemsEl = document.getElementById('cart-items');
+    const noteEl = document.getElementById('cart-note');
+    const badgeEl = document.getElementById('cart-badge');
+    const cartPage = document.querySelector('.cart-page');
+    // The first tap in the cart while delivery or pickup is chosen, or on-site with loyalty on, loads phone.js (the WhatsApp
+    // number field, the order to staff phones, the stamp count) and hands it the details' rules; a later tap retries a failed
+    // load (once it is in, window.SitePhone is its helpers, no longer the loader function). Until it is in, the order goes by
+    // WhatsApp only, or on-site without a number.
+    const loadPhone = () => typeof window.SitePhone === 'function' && (SITE_RAW.loyalty || !detailsEl.querySelector('#table-number')) && SitePhone(detailsEl.rules = REQUIRED);
+    // a listener, not onclick: an onclick that returns false cancels every link's tap on the cart page (the late order's
+    // WhatsApp and call buttons did nothing, Dec 13)
+    cartPage.addEventListener('click', loadPhone);
+    // The same load starts as the guest opens the Cart tab (shell.js lifts inert off the page it shows), so the field is
+    // there by their first tap on On-site, not 2 s later on a slow connection. Not during the first page load or intro.
+    const cartHost = cartPage.closest('#page-cart');
+    if (cartHost) {
+      const opened = () => { if (!cartHost.inert) { phoneWatch.disconnect(); loadPhone(); } };
+      const phoneWatch = new MutationObserver(opened);
+      phoneWatch.observe(cartHost, { attributes: true, attributeFilter: ['inert'] });
+      opened();
+    }
+    // An empty cart on a phone that keeps a last order: empty-cart.js adds Order again under the empty state; stamps.js (below)
+    // adds the stamps left. Other guests never download either.
+    const paintEmpty = () => { try { if (localStorage.getItem(LAST_KEY)) window.SiteEmptyCart?.(); } catch { /* storage is optional */ } };
+    let builtFor = null;   // the item names the list was built for
+    let orderShown = false;   // whether the order sections (receive, details, note, summary) are showing
+    let placeSegPill = () => {};   // set once the segmented pill exists (below)
+    let priced = '';
+    const paintOrder = () => {
+      // a change of the note, or of whose a line is ("From: …"), rebuilds the list too
+      const friends = friendLines();
+      const names = `${ITEMS.map(it => it.key + (fromOf(it, friends) || '')).join('|')}#${capNoteKey}`;
+      if (names !== builtFor) {
+        // Rebuilt lines keep the photo boxes already on screen (matched by picture), so removing one line does not make
+        // the other lines' photos blank and load again (owner, Dec 14).
+        const kept = new Map();
+        itemsEl.querySelectorAll('.cart-item:not(.is-vanishing) .cart-photo').forEach(ph => {
+          const src = ph.querySelector('img')?.getAttribute('src') || '';
+          kept.set(src, [...(kept.get(src) || []), ph]);
+        });
+        itemsEl.innerHTML = itemsHTML(friends);
+        itemsEl.querySelectorAll('.cart-photo').forEach(ph => {
+          const old = kept.get(ph.querySelector('img')?.getAttribute('src') || '')?.shift();
+          if (old) ph.replaceWith(old);
+        });
+        mountFlows(itemsEl);
+        summaryEl.innerHTML = summaryHTML();
+        mountFlows(summaryEl);
+        builtFor = names;
+      }
+      // an empty cart shows only its empty state: the order sections belong to items that exist
+      const hasItems = ITEMS.length > 0;
+      [receiveEl, detailsEl, noteEl, summaryEl].forEach(el => { el.hidden = !hasItems; });
+      cartPage.classList.toggle('cart-is-empty', !hasItems);
+      if (hasItems !== orderShown) { orderShown = hasItems; placeSegPill(); }   // the pill was measured while hidden
+      const count = ITEMS.reduce((s, it) => s + it.qty, 0);
+      setFlow(badgeEl, count);
+      badgeEl.hidden = count === 0;
+      if (!hasItems) paintEmpty();
+      ITEMS.forEach((it, i) => {
+        const row = itemsEl.querySelector(`.cart-item[data-index="${i}"]`);
+        setFlow(row.querySelector('.cart-price'), lineOf(it));
+        setFlow(row.querySelector('.cart-qty-num'), it.qty);
+        row.querySelector('[data-step="-1"]').disabled = it.qty <= 1;
+        // at the cap the + stays focusable but reports aria-disabled (its tap shows the cap note instead of adding)
+        const up = row.querySelector('[data-step="1"]');
+        if (it.qty >= MAX_QTY) up.setAttribute('aria-disabled', 'true');
+        else up.removeAttribute('aria-disabled');
+        // a line whose product left the catalog cannot be edited (a disabled button does not open the item window)
+        const valid = SiteCartOrder.isValidLine(it, PRODUCTS);
+        row.querySelector('[data-edit]').disabled = !valid;
+        row.querySelector('[data-open-item]').toggleAttribute('data-md-trigger', valid);
+        const srow = summaryEl.querySelector(`[data-sum="${i}"]`);
+        srow.hidden = !valid;   // the summary lists only the lines the total counts (a sold-out or changed line is left out)
+        setFlow(srow.querySelector('small'), it.qty);
+        setFlow(srow.querySelector('.cart-sum-price'), lineOf(it));
+      });
+      // the tax row and the fees show only when the page's charges set them
+      const computed = orderAmounts(mode), rows = SiteCartOrder.chargeRows(CHARGES, SEGMENTS[mode].id, computed);
+      priced = JSON.stringify(computed);
+      // each offer that applies is a minus row (dealRows); what is left to add for free delivery comes where free delivery would
+      const sumHTML = list => list.map(([label, value]) => `<div class="cart-sum-row"><span>${esc(label)}</span><span class="cart-sum-price">${esc(value)}</span></div>`).join('');
+      summaryEl.querySelector('[data-deals]').innerHTML = sumHTML([...dealRows(rows, false), ...feeRows('Service fees', rows.service)]);
+      summaryEl.querySelector('[data-after]').innerHTML = sumHTML([...feeRows('Delivery Fees', rows.deliveryFee), ...dealRows(rows, true)])
+        + (computed.hint > 0 ? `<p class="cart-desc">${esc(SiteCopy.t('Add {m} more for free delivery', { m: money(computed.hint / 100) }))}</p>` : '');
+      const taxRow = summaryEl.querySelector('[data-tax]');
+      taxRow.hidden = !rows.tax;
+      if (rows.tax) {
+        taxRow.querySelector('small').textContent = `(${rows.tax.percent}%)`;
+        setFlow(taxRow.querySelector('[data-tax-amount]'), rows.tax.minor / 100);
+      }
+      setFlow(summaryEl.querySelector('.cart-sum-total'), computed.totalMinor / 100);
+      summaryEl.querySelector('.cart-confirm').textContent = SiteCopy.t(SEGMENTS[mode].id === 'dine_in' ? 'Confirm' : 'Confirm on whatsapp');
+      // a group at one table: friends send their items to one phone by QR (group-cart.js), for table orders to staff phones
+      const group = summaryEl.querySelector('.cart-group');
+      group.hidden = SEGMENTS[mode].id !== 'dine_in' || !AT_TABLE;
+      // this phone's group code is built in idle time after each change, so the window opens at once (group-cart.js)
+      if (!group.hidden && ITEMS.length) (window.requestIdleCallback || setTimeout)(() => { window.SiteGroup?.('ready'); codeAhead(); });
+      syncConfirm();
+    };
+    // The cart line for an item window's choice set (the same shape for a new line and an edited one)
+    const lineFrom = ({ key, name, desc, price, photo, options: selected = [], showOptions = false }) => {
+      const { productId, options: keyedOptions } = SiteCartOrder.optionsFromKey(key, PRODUCTS);
+      const options = selected.length ? selected.map(option => ({ name: option.group || option.name, value: option.label || option.value, priceMinorDelta: Math.round((option.price || 0) * 100) })) : keyedOptions.filter(option => option.value);   // no choice picked: no empty "Size:" (e2e Dec 15)
+      return { key, productId, name, desc, price, photo, options, showOptions, priceMinor: Math.round(price * 100) };
+    };
+    // Add to cart (item window): the same product with the same options adds to its quantity
+    const addItem = (line, n) => {
+      const found = ITEMS.find(it => it.key === line.key);
+      capNoteKey = found && found.qty + n > MAX_QTY ? line.key : null;
+      if (found) found.qty = Math.min(MAX_QTY, found.qty + n);
+      else ITEMS.push({ ...lineFrom(line), qty: n });
+      saveCart();
+      paintOrder();
+    };
+    // Edit (item window, saved back to the same line): the line takes the new choices and quantity. If another line already
+    // has those choices, the two lines merge into that one. Returns nothing; the list repaints.
+    const updateItem = (item, line, qty) => {
+      const next = lineFrom(line);
+      const sameLine = ITEMS.find(it => it !== item && it.key === next.key);
+      capNoteKey = (sameLine ? sameLine.qty + qty : qty) > MAX_QTY ? next.key : null;
+      if (sameLine) {
+        sameLine.qty = Math.min(MAX_QTY, sameLine.qty + qty);
+        ITEMS.splice(ITEMS.indexOf(item), 1);
+      } else Object.assign(item, next, { qty: Math.min(MAX_QTY, qty) });
+      saveCart();
+      paintOrder();
+      // Save repainted the list: the window closes back into the kept line's new photo, not a detached one (a snap close)
+      const photo = itemsEl.querySelector(`.cart-item[data-index="${ITEMS.indexOf(sameLine || item)}"] [data-open-item]`);
+      const sheet = document.getElementById('item-sheet');
+      if (photo && sheet) sheet._trigger = photo;
+    };
+    // the saved cart is restored before the first paint; an expired or malformed one is cleared. Cart.sync reads it again
+    // after group-cart.js merged a friend's items into it (here or in another tab of this browser).
+    const readSaved = () => { try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch { return null; } };
+    const restore = () => {
+      const restored = SiteCartOrder.fromStored(readSaved(), Date.now());
+      ITEMS.length = 0;
+      if (restored) ITEMS.push(...restored.map(line => {
+        const item = SiteCartOrder.itemFromLine(line, PRODUCTS);
+        const product = PRODUCTS.find(candidate => candidate.id === item.productId);
+        // a stored line keeps a whole priceMinor: a percentage offer's unit takes its fraction back from the catalog
+        if (SiteCartOrder.isValidLine(item, PRODUCTS)) item.price = product.price;
+        item.showOptions = product?.enhanced;   // truthy when the item window has rich options
+        // out: the line's item is sold out (catalog-data.js, or menu-refresh.js on an open page, then Cart.sync); never stored,
+        // cleared by the next restore once the item is back. The line stays out of the total (validItems) and out of the
+        // order sent and the waiter code (pager-request.js body); menu-refresh.js writes "Sold out" after its name.
+        item.out = product?.soldOut;
+        item.options = item.options.map(option => {
+          const choice = product?.options.find(group => group.label === option.name)?.choices.find(candidate => candidate.label === option.value);
+          return { ...option, priceMinorDelta: Math.round((choice?.price || 0) * 100) };
+        });
+        return item;
+      }));
+      else { try { localStorage.removeItem(STORAGE_KEY); } catch { /* storage is optional */ } }
+    };
+    restore();
+    window.Cart = { add: addItem, edit: updateItem, sync: () => { restore(); paintOrder(); } };
+    // a friend's code opened this page (#gc=), or this phone is collecting a group order: group-cart.js takes over from here
+    try { if (location.hash.includes('gc=') || localStorage.getItem(`nextap:group:${SITE_RAW.catalog.pageId}`)) window.SiteGroup?.(); } catch { /* storage is optional */ }
+    // a file this one adds by its whole path (order-ready.js, receipt.js), once; a dropped download is asked for again next time
+    const late = {}, lateFile = (path, async = false) => {
+      late[path] ||= document.body.appendChild(Object.assign(document.createElement('script'), { src: JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}')[path] || path, async, onerror: () => { late[path] = null; } }));
+    };
+    // an order sent earlier and not yet confirmed (sent-order.js), or confirmed and not ready yet (order-ready.js), shows again
+    // order-ready.js comes just before sent-order.js, which works without it: on a dropped download it only says "confirmed"
+    const sentOrders = () => {
+      lateFile('/profile-assets/site/order-ready.js');
+      window.SiteSentOrder?.();
+      // then the order pager (pager-show.js and paper.js, on the receipt's drawing, sounds and ball), in this order: when the page is idle,
+      // or 2.6 s on while a receipt is open, so nothing is read in under its film
+      const pager = () => {
+        lateFile('/profile-assets/site/receipt.js'); lateFile('/profile-assets/site/paper-sound.js'); lateFile('/profile-assets/site/crumple.js');
+        lateFile('/profile-assets/site/paper.js'); lateFile('/profile-assets/site/pager-show.js');
+      };
+      // while the page still loads they would hold its intro back (2 s on slow 3G): they are asked for after its load
+      const idle = () => (window.requestIdleCallback || setTimeout)(pager);
+      if (document.querySelector('.cf-overlay')) setTimeout(pager, 2600); else if (document.readyState === 'complete') idle(); else addEventListener('load', idle, { once: true });
+    };
+    const SENT_KEY = `nextap:sent:${SITE_RAW.publicPageSlug}`;
+    try { if (localStorage.getItem(SENT_KEY) || localStorage.getItem(`nextap:made:${SITE_RAW.publicPageSlug}`)) sentOrders(); } catch { /* storage is optional */ }
+    // the stamp count this phone keeps, or its card token alone, and a new stamp to show (stamps.js)
+    try { if (['stamps', 'card'].some(kept => localStorage.getItem(`nextap:${kept}:${SITE_RAW.publicPageSlug}`))) window.SiteStamps?.(); } catch { /* storage is optional */ }
+    // An order the server saved (its id and the request body), added as { id, at, body } to this phone's list of orders
+    // waiting for staff (an older page kept one object), and the cart empties for a next round. Table orders call it here;
+    // delivery and pickup orders from phone.js once their order reaches staff phones. No id: nothing was saved, and the
+    // cart stays as it was. sent-order.js drops orders not confirmed within an hour.
+    // agreed: the server's total from its last prices_changed answer, which the guest has seen; the next send expects it
+    // lastBill: the lines of the receipt on screen (no name, phone or address), kept with its order for the order pager (pager-show.js)
+    let codeBody = null, lost = {}, agreed, lastBill;
+    // The table order as it will be sent, and its signature. Its id is chosen ahead (nextKey) so the waiter's order code can be
+    // drawn while the guest is still in the cart (owner, Dec 13: no wait at all on Order code); the same order again after a
+    // send whose answer never came keeps that send's id, and every send attempt takes a fresh id for the next one.
+    let nextKey = crypto.randomUUID();
+    const orderBody = (tableNumber, phoneText) => {
+      const body = SitePagerRequest.body({ tableNumber, customerName: details.name, note: details.note, items: ITEMS });
+      const sig = JSON.stringify([tableNumber, body.items]);
+      body.idempotencyKey = lost.sig === sig ? lost.key : nextKey;
+      return { sig, body: { ...body, ...(phoneText ? { phone: SitePhone.clean(phoneText) } : {}) } };
+    };
+    // the order code drawn ahead in idle time, 0.6 s after the cart or a field last changed; only a changed order draws anew
+    let aheadTimer = 0;
+    const codeAhead = () => {
+      clearTimeout(aheadTimer);
+      aheadTimer = setTimeout(() => {
+        const table = detailsEl.querySelector('#table-number')?.value.trim() || '';
+        const phoneText = (detailsEl.querySelector('#cart-phone')?.value || '').trim();
+        if (SEGMENTS[mode].id !== 'dine_in' || !ITEMS.length || !/^\d{1,4}$/.test(table) || !window.SiteWaiterCode?.ahead || !AT_TABLE) return;
+        if (phoneText && !(typeof SitePhone?.valid === 'function' && SitePhone.valid(phoneText))) return;
+        window.SiteWaiterCode(orderBody(table, phoneText).body, 'ready');
+      }, 600);
+    };
+    cartPage.addEventListener('input', codeAhead);
+    // the order that just went, for Order again: its lines without sold-out ones (not sent), over the one before it
+    const keepLast = () => { try { if (ITEMS.length) localStorage.setItem(LAST_KEY, JSON.stringify(SiteCartOrder.toStored(ITEMS.filter(it => !it.out), Date.now()))); } catch { /* storage is optional */ } };
+    const keepSentOrder = (id, body) => {
+      // no pager: the waiter took it from this phone's code, so it went too
+      if (id || !SitePagerRequest.endpoint(SITE_RAW)) keepLast();
+      if (!id) return;
+      const keep = bill => localStorage.setItem(SENT_KEY, JSON.stringify([...[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), bill, body: { ...body, idempotencyKey: undefined } }]));
+      // a full phone keeps the order without its receipt's lines
+      try { try { keep(lastBill); } catch { keep(); } } catch { /* storage is optional */ }
+      ITEMS.length = 0; saveCart(); paintOrder(); sentOrders(); window.SiteGroupCart?.done();
+    };
+    window.SiteCartSent = keepSentOrder;
+
+    paintOrder();
+
+    // Confirm sends on-site pager requests; delivery and pickup retain their WhatsApp handoff.
+    const CF = {
+      shopName: SITE_RAW.settings.business.name,
+      shopArea: SITE_RAW.settings.business.area,
+      redirectSeconds: 5,                 // delivery and pickup: the countdown shown on the receipt (starts after the print), then WhatsApp opens
+      stamps: { pending: SiteCopy.t('Pending'), confirmed: SiteCopy.t('Confirmed'), sent: SiteCopy.t('Sent'), notSent: SiteCopy.t('Not sent') },
+      doneLabel: SiteCopy.t('Done'),
+      onsite: {
+        title: SiteCopy.t('Show this to your waiter'),
+        text: SiteCopy.t('This receipt lists everything you ordered. Show it to the waiter or any staff member so they know what to bring.'),
+        thanks: SiteCopy.t('Request sent. Staff will be with you soon.'),
+      },
+      whatsapp: {
+        title: SiteCopy.t('What happens next'),
+        steps: SiteCopy.t('Press Send in WhatsApp; the shop confirms your order there.'),
+        countdownBefore: SiteCopy.t('Opening WhatsApp in'),
+        countdownAfter: SiteCopy.t('seconds. Press Cancel if you are still not sure.'),
+        cancelLabel: SiteCopy.t('Cancel'),
+        openLabel: SiteCopy.t('Open WhatsApp'),
+        invalid: SiteCopy.t('Review changed items or contact the business directly.'),
+        noDestination: SiteCopy.t('This business has no WhatsApp number yet.'),
+      },
+    };
+    // The order's receipt: this part works out what is on it, receipt.js draws and plays it.
+    // receipt.js is asked for on the first touch in the cart, long before Confirm. If it still is not here when
+    // the receipt must open, the guest gets this plain slip at once: what happened, the total and the same buttons. Nothing waits
+    // for the file, nothing changes under a finger later, and the next receipt is the full one. WhatsApp opens on a tap only.
+    const askReceipt = () => { if (!window.SiteReceipt) lateFile('/profile-assets/site/receipt.js'); };
+    cartPage.addEventListener('pointerdown', askReceipt, { once: true });
+    // its paper and stamp are drawn on the phone, a few ms at a time, once the guest starts on the details or the summary: someone
+    // who only looks at the cart costs nothing
+    // With its paper come the ways it leaves: its sounds (paper-sound.js), the ball and bin (crumple.js) and their link to the receipt
+    // (receipt-away.js), after receipt.js. None waits for another, and nothing waits for them: without one the receipt closes plainly or silently.
+    const askPaper = () => {
+      askReceipt();
+      lateFile('/profile-assets/site/paper-sound.js', true);
+      lateFile('/profile-assets/site/crumple.js', true);
+      lateFile('/profile-assets/site/receipt-away.js', true);
+    };
+    for (const el of [detailsEl, summaryEl]) el.addEventListener('pointerdown', () => { askPaper(); window.SiteReceipt?.ahead(); });
+    const plainSlip = o => {
+      const host = document.createElement('div'), close = () => host.remove(), button = (word, more = '') => `<button class="nx-code" type="button"${more}>${esc(word)}</button>`;
+      host.className = 'cf-overlay'; host.tabIndex = -1; host.setAttribute('role', 'dialog');
+      host.style.cssText = 'position:absolute;inset:0;z-index:60;display:grid;place-items:center;background:var(--scrim)';
+      host.innerHTML = `<div class="cart-card" style="display:grid;gap:12px;margin:32px;padding:20px;text-align:center"><b class="cf-stamp">${esc(o.stamps[o.state])}</b>${esc(o.wa ? o.text : o.note)}<b class="cf-total">${esc(o.big)} · ${esc(o.total)}</b>${o.onCode ? button(o.code, ' data-cf-code') : ''}${o.wa ? `<a class="cf-done nx-code" href="${esc(o.wa)}" target="_blank" rel="noopener">${esc(o.open)}</a>` : ''}${button(o.wa ? o.cancel : o.done)}</div>`;
+      host.addEventListener('click', e => {   // on the way down, before phone.js hears the link
+        const on = e.target.closest('a,button');
+        if (on?.href) { if (o.gone()) e.preventDefault(); else o.leave(); }
+        else if (on?.dataset.cfCode === '') o.onCode();
+        else if (on || e.target === host) close();
+      }, true);
+      host.onkeydown = e => { if (e.key === 'Escape') close(); };
+      o.app.append(host); host.focus();
+      return { host, close };
+    };
+    let receipt = null;
+    const cfWhen = new Intl.DateTimeFormat(language === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const closeConfirmReceipt = () => receipt?.close();
+    // the delivery address as the details card shows it: its first two values (address, building / floor / apartment)
+    const addressText = () => [details.address, details.building].map(v => v.trim()).filter(Boolean).join(SiteCopy.t(', '));
+    // paid: the server's total for a sent table order (its 202 answer), shown in place of this page's own sum
+    const showConfirmReceipt = (pagerSent = false, paid) => {
+      closeConfirmReceipt();
+      lastBill = undefined;
+      const modeId = SEGMENTS[mode].id, viaWA = modeId !== 'dine_in', t = SiteCopy.t;
+      const statusEl = summaryEl.querySelector('.cart-status');
+      // nothing is shown when a line no longer matches the catalog, or when WhatsApp has no destination
+      const problem = ITEMS.some(it => !SiteCartOrder.isValidLine(it, PRODUCTS)) ? CF.whatsapp.invalid
+        : viaWA && !SiteCartOrder.isHandoffDestination(SITE_RAW.settings.whatsapp) ? CF.whatsapp.noDestination : '';
+      statusEl.textContent = problem;
+      statusEl.hidden = !problem;
+      if (problem) return;
+      if (viaWA || pagerSent) window.siteTap?.();   // one light tap for a confirmed order (catalog.js); none for the waiter fallback
+      const now = new Date(), note = details.note.trim();
+      const name = details.name.trim();
+      const instructions = modeId === 'delivery' ? details.instructions.trim() : '';
+      const detail = SiteCartOrder.detailsText(modeId, language, addressText(), details.pickup.trim(), SITE_RAW.messages);
+      const lines = ITEMS.map(lineOf), computed = orderAmounts(mode), rows = SiteCartOrder.chargeRows(CHARGES, modeId, computed);
+      const minor = n => money(n / 100);
+      const label = SEGMENTS[mode].label;
+      // only delivery and pickup hand off to WhatsApp; an on-site order may have no WhatsApp number at all
+      const waUrl = viaWA && SiteCartOrder.whatsappUrl(SITE_RAW.settings.whatsapp, SiteCartOrder.orderMessage({ language, modeId, details: detail, name, instructions, note, orderNo: 'NS-' + String(now.getTime()).slice(-5), items: validItems(), rows, totalMinor: computed.totalMinor, currency: CURRENCY, words: SITE_RAW.messages }));
+      const text = viaWA ? CF.whatsapp : CF.onsite;
+      askReceipt();
+      const o = {
+        app: document.querySelector('.app'), state: viaWA ? 'pending' : pagerSent ? 'sent' : 'notSent', stamps: CF.stamps, label: t('Order receipt'),
+        shop: CF.shopName, area: CF.shopArea, when: cfWhen.format(now), logo: document.querySelector('img.site-hero-logo')?.currentSrc,
+        // who, where and their notes first, then what was ordered, then the money
+        big: viaWA ? label : `${t('Table')} ${details.tableNumber.trim()}`, line: viaWA ? '' : label,
+        guest: [[t('Name'), name], [t('Details'), detail], [t('Delivery instructions'), instructions], [t('Special instructions'), note]].filter(row => row[1]),
+        items: ITEMS.map((it, i) => ({ qty: it.qty, name: it.name, amt: money(lines[i]), sub: [it.qty > 1 && `${it.qty} × ${money(unitPrice(it))}`, it.showOptions && it.options?.length && receiptOptions(it.options)].filter(Boolean).join(' · ') })),
+        sums: [[t('Subtotal'), money(r2(lines.reduce((s, v) => s + v, 0)))], ...dealRows(rows, false), ...feeRows('Service fees', rows.service),
+          rows.tax && [t('Taxes'), minor(rows.tax.minor), `(${rows.tax.percent}%)`], ...feeRows('Delivery Fees', rows.deliveryFee), ...dealRows(rows, true)].filter(Boolean),
+        totalLabel: t('Total'), total: minor(paid ?? computed.totalMinor), title: text.title, text: viaWA ? text.steps : pagerSent && text.text,
+        note: pagerSent ? CF.onsite.thanks : CF.onsite.title, aside: !viaWA && !pagerSent && text.text,
+        done: CF.doneLabel, code: t('Order code'), onCode: !viaWA && codeBody && (() => window.SiteWaiterCode?.(codeBody)),
+        wa: waUrl, before: text.countdownBefore, after: text.countdownAfter, cancel: text.cancelLabel, open: text.openLabel, seconds: CF.redirectSeconds,
+        // A pickup time can pass while the receipt counts down: then nothing is sent, and the cart asks for a later time.
+        gone: () => {
+          if (modeId !== 'pickup' || (BOOKING && !details.pickupAt) || !pickupPassed(details.pickupAt)) return false;
+          opened.close();
+          const rule = rulesFor(mode).find(r => r.key === 'pickupAt');
+          showFieldError(rule, true);
+          syncConfirm();
+          document.getElementById(rule.input)?.closest('.cart-card')?.scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth', block: 'center' });
+          return true;
+        },
+        leave: keepLast,
+        // the same tab goes to WhatsApp (a new tab would be blank on iOS Safari), after at most 1.5 s for phone.js's send
+        go: () => { keepLast(); Promise.race([window.SiteOrderSending, new Promise(done => setTimeout(done, 1500))]).finally(() => { location.href = waUrl; }); },
+      };
+      lastBill = { shop: o.shop, area: o.area, when: o.when, items: o.items, sums: o.sums, totalLabel: o.totalLabel, total: o.total };
+      const opened = receipt = (window.SiteReceipt || plainSlip)(o);
+    };
+    // The network's shared order limit: Confirm stays off and the line counts down once a second on this phone
+    // (SitePagerRequest.countdown, no request), then the line goes and Confirm is back.
+    let waiting = false, stopWait = () => {};
+    const startNetworkWait = seconds => {
+      stopWait();
+      waiting = true;
+      const show = (text, off) => {   // looked up each time: the summary may be rebuilt meanwhile
+        const status = summaryEl.querySelector('.cart-status'), confirm = summaryEl.querySelector('.cart-confirm');
+        status.textContent = text;
+        status.hidden = !text;
+        confirm.disabled = off;
+        if (off) confirm.setAttribute('aria-disabled', 'true'); else syncConfirm();
+      };
+      stopWait = SitePagerRequest.countdown(seconds, left => show(SiteCopy.t('Too many orders from this network. Try again in {s} s', { s: left }), true), () => { waiting = false; show('', false); });
+    };
+    summaryEl.addEventListener('click', async e => {
+      if (e.target.closest('.cart-group')) { window.SiteGroup?.(true); return; }
+      if (!e.target.closest('.cart-confirm')) return;
+      const button = e.target.closest('.cart-confirm');
+      window.SitePaperSound?.();   // inside the tap, before anything is awaited: an iPhone lets the printing be heard only then
+      if (button.disabled) return;
+      // 40 lines at most in one order (the order route's limit): more is refused here with a line, never cut (job 7 item 7)
+      const status40 = summaryEl.querySelector('.cart-status');
+      if (ITEMS.length > 40) { status40.textContent = SiteCopy.t('An order can have up to 40 different items. Remove some and send them as a second order.'); status40.hidden = false; return; }
+      const missing = missingDetails();
+      if (missing.length) {
+        rulesFor(mode).forEach(rule => showFieldError(rule, missing.includes(rule)));
+        const first = document.getElementById(missing[0].input);
+        first?.closest('.cart-card')?.scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth', block: 'center' });
+        // typing fields take the focus; the pickup picker is left closed until the customer taps it
+        if (first && first.type !== 'datetime-local') first.focus({ preventScroll: true });
+        return;
+      }
+      // name and address are remembered in this browser only, so the next order (or the Wi-Fi form) fills them in
+      try {
+        const latest = JSON.parse(localStorage.getItem(GUEST_KEY) || '{}') || {};
+        ['name', 'address', 'building'].forEach(key => { if (details[key].trim()) latest[key] = details[key].trim(); });
+        localStorage.setItem(GUEST_KEY, JSON.stringify(latest));
+      } catch { /* storage is optional */ }
+      const isOnsite = SEGMENTS[mode].id === 'dine_in';
+      if (isOnsite) {
+        const status = summaryEl.querySelector('.cart-status');
+        status.hidden = true;
+        status.textContent = '';
+        const input = detailsEl.querySelector('#table-number');
+        const error = detailsEl.querySelector('#table-number-error');
+        details.tableNumber = input.value.trim();   // trimmed like the Confirm check above, so "12 " is accepted
+        if (!/^\d{1,4}$/.test(details.tableNumber)) {
+          error.textContent = SiteCopy.t('Enter your table number');
+          error.hidden = false;
+          input.setAttribute('aria-invalid', 'true');
+          input.focus();
+          return;
+        }
+        error.hidden = true;
+        input.removeAttribute('aria-invalid');
+        // the optional WhatsApp number (phone.js, loyalty on): empty is fine; one that is filled in must look like a number
+        const phoneInput = detailsEl.querySelector('#cart-phone');
+        const phoneText = (phoneInput?.value || '').trim();
+        if (phoneText && !SitePhone.valid(phoneText)) {
+          detailsEl.querySelector('#cart-phone-error').hidden = false;
+          phoneInput.setAttribute('aria-invalid', 'true');
+          phoneInput.focus();
+          return;
+        }
+        button.disabled = true;
+        let sent = false, saved, body, paid;   // saved: the id of an order the server took; paid: its total by the server
+        try {
+          const endpoint = SitePagerRequest.endpoint(SITE_RAW);
+          // the same order again after a send whose answer never came (it may have arrived): the same id, so the
+          // server answers "already received" instead of taking it twice. With no pager the order is only the waiter's code.
+          const order = orderBody(details.tableNumber, phoneText), sig = order.sig;
+          body = AT_TABLE && { ...order.body, ...window.SiteGroupCart?.body() };
+          if (endpoint) {
+            // the ids of the offers the cart applied; the server keeps the published, live ones and names them for staff
+            const computed = orderAmounts(mode), offers = computed.deals.map(d => d.id);
+            if (offers.length) body.offers = offers;
+            // the total this cart shows: the server sends nothing on and rings no one when its own price differs (409 below)
+            body.expectTotalMinor = agreed ?? computed.totalMinor;
+            agreed = undefined;
+            lost = { sig, key: body.idempotencyKey };   // kept until the server saves it (cleared below)
+            const response = await fetch(endpoint, {
+              // same-origin (the default) so the order route's own nx_pager cookie can mark this phone for the order limits
+              method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+            }), reply = await response.json().catch(() => ({}));   // an answer cut short reads as {}
+            if (response.status === 429) {
+              // order_limit: the server names the English line (Arabic comes from SiteCopy) and its minutes as n.
+              // rate_limited (the network's shared limit): count the server's wait down here, no more requests
+              if (reply.error === 'rate_limited') { startNetworkWait(Math.ceil(Number(reply.retryAfterSeconds)) || 60); return; }
+              status.textContent = SiteCopy.t(reply.message || 'Please wait a moment and try again', reply);
+              status.hidden = false;
+              return;
+            }
+            // The restaurant set how many tables it has: say the range under the table field and let the guest fix it.
+            if (response.status === 422) {
+              if (reply.error === 'table_out_of_range' && Number(reply.tableCount) > 0) {
+                error.textContent = SiteCopy.t('Table numbers here go from 1 to {max}', { max: Number(reply.tableCount) });
+                error.hidden = false;
+                input.setAttribute('aria-invalid', 'true');
+                input.focus();
+                return;
+              }
+            }
+            // prices_changed: the owner repriced an item or marked one sold out since this page loaded (Job 8 items 1, 2).
+            // Nothing was saved and no code was shown for this id, so the next Confirm takes a fresh one (the server's
+            // one-send-a-minute limit on an id would refuse the same id again). Each line takes the server's price and a line it can
+            // no longer take leaves the cart; the line under Confirm gives the server's new total and asks to confirm again.
+            if (response.status === 409) {
+              lost = {};
+              agreed = reply.totals?.totalMinor;
+              // (only the price shown and summed changes: the line keeps the catalog price it was added at, so it stays valid)
+              // the reply's lines are the lines sent, in order: a sold-out line (out) was not sent
+              ITEMS.filter(it => !it.out).forEach((it, i) => {
+                const line = reply.lines?.[i];
+                if (line?.problem) ITEMS.splice(ITEMS.indexOf(it), 1);
+                else if (line) it.price = line.lineMinor / line.quantity / 100 - optionDelta(it.options);
+              });
+              saveCart(); paintOrder();
+              const changed = summaryEl.querySelector('.cart-status');   // the summary may have been rebuilt
+              changed.textContent = SiteCopy.t('Prices or items changed. New total {t}. Check your order and tap Confirm again.', { t: money(agreed / 100) });
+              changed.hidden = false;
+              return;
+            }
+            // Saved by the server: the order waits locked on this page until staff confirm it (sent-order.js), and the
+            // cart empties for a next round. Not saved: the cart stays as it was, and Confirm sends it again.
+            sent = response.status === 202;
+            if (sent) {
+              lost = {};   // not saved: the same order keeps its id, so a waiter's scan of its code and a later tap stay one order
+              saved = reply.orderId || body.idempotencyKey;   // an answer cut short still names this order: one id, one card (job 7 item 9)
+              paid = reply.totals?.totalMinor;
+              if (phoneText) SitePhone.remember(phoneText, reply);   // the number for next time, and the private card token
+            }
+          }
+        } catch { /* a failed request still shows the waiter fallback receipt */ }
+        // every attempt, sent or not and also with no pager, takes a fresh id for the next order (the waiter page tells orders apart by it)
+        finally { button.disabled = waiting; nextKey = crypto.randomUUID(); }
+        // the receipt's Order code button beside "Show this to your waiter", sent or not: the code carries this order's id,
+        // so a waiter's scan of an order that did arrive adds nothing twice, and one that did not (weak internet) reaches staff
+        codeBody = body;
+        if (window.SiteWaiterCode?.ahead) window.SiteWaiterCode(body, 'ready');   // drawn ahead in idle time, never opened
+        showConfirmReceipt(sent, paid);
+        keepSentOrder(saved, body);
+        return;
+      }
+      codeBody = null;
+      showConfirmReceipt();
+    });
+
+    // Vaporize on remove: the row fades, blurs and collapses while plum dust drifts off it; then it is taken out.
+    // Particles sit on the body, so they keep going after the row is rebuilt. Reduced motion removes at once.
+    const vaporizeRow = (row, done) => {
+      if (reduceMotion.matches) { done(); return; }
+      let finished = false;
+      const finish = () => { if (!finished) { finished = true; done(); } };
+      row.classList.add('is-vanishing');
+      const box = row.getBoundingClientRect();
+      for (let p = 0; p < 10; p++) {
+        const dust = document.createElement('span');
+        dust.className = 'cart-dust';
+        dust.setAttribute('aria-hidden', 'true');
+        const fx = ((p * 37) % 97) / 97, fy = ((p * 71) % 53) / 53;
+        dust.style.left = (box.left + fx * box.width) + 'px';
+        dust.style.top = (box.top + fy * box.height) + 'px';
+        dust.style.animationDelay = (p * 24) + 'ms';
+        dust.style.setProperty('--dx', ((fx - 0.5) * 24) + 'px');
+        dust.style.setProperty('--dy', (-(16 + (p % 21))) + 'px');
+        dust.addEventListener('animationend', () => dust.remove());
+        document.body.appendChild(dust);
+      }
+      row.addEventListener('transitionend', function onEnd(ev) {
+        if (ev.target !== row || ev.propertyName !== 'height') return;
+        row.removeEventListener('transitionend', onEnd);
+        finish();
+      });
+      setTimeout(finish, 800);   // fallback if the transition never fires
+    };
+
+    // Last item gone: the order sections (receive, details, note, summary) dissolve the same way, then the empty state fades in.
+    const vaporizeSections = () => {
+      const els = [receiveEl, detailsEl, noteEl, summaryEl].filter(el => !el.hidden);
+      if (reduceMotion.matches || els.length === 0) return;
+      els.forEach((el, s) => {
+        el.classList.add('is-vanishing-block');
+        const box = el.getBoundingClientRect();
+        for (let p = 0; p < 8; p++) {
+          const dust = document.createElement('span');
+          dust.className = 'cart-dust';
+          dust.setAttribute('aria-hidden', 'true');
+          const fx = ((p * 37 + s * 11) % 97) / 97, fy = ((p * 71 + s * 13) % 53) / 53;
+          dust.style.left = (box.left + fx * box.width) + 'px';
+          dust.style.top = (box.top + fy * box.height) + 'px';
+          dust.style.animationDelay = (s * 90 + p * 28) + 'ms';
+          dust.style.setProperty('--dx', ((fx - 0.5) * 28) + 'px');
+          dust.style.setProperty('--dy', (-(20 + (p % 23))) + 'px');
+          dust.addEventListener('animationend', () => dust.remove());
+          document.body.appendChild(dust);
+        }
+      });
+      // paintOrder (run with the last row) hides them; the class is cleared after, so a restored cart shows them normally
+      setTimeout(() => els.forEach(el => el.classList.remove('is-vanishing-block')), 600);
+    };
+
+    itemsEl.addEventListener('click', e => {
+      if (e.target.closest('[data-browse]')) { document.querySelector('.tab[data-index="1"]').click(); return; }
+      const row = e.target.closest('.cart-item');
+      if (!row) return;
+      const item = ITEMS[Number(row.dataset.index)];
+      const step = e.target.closest('[data-step]');
+      // The line's photo and its Edit button open the item window from the photo (data-md-trigger on the photo), so the
+      // window grows out of the photo and shrinks back into it like a catalog card (owner, Dec 11). Edit taps the photo.
+      if (e.target.closest('[data-edit]')) { row.querySelector('[data-open-item]').click(); return; }
+      if (e.target.closest('[data-open-item]')) {
+        if (row.querySelector('[data-open-item]').hasAttribute('data-md-trigger')) window.editCartItem(item, window.Cart.edit);
+        return;
+      }
+      // tap the count to type one (catalog.js editQty)
+      const typed = e.target.closest('[data-qty-edit]');
+      if (typed && window.editQty) {
+        window.editQty(typed, item.qty, (qty) => { capNoteKey = null; item.qty = Math.min(MAX_QTY, qty); saveCart(); paintOrder(); });
+        return;
+      }
+      if (step && !step.disabled) {
+        if (Number(step.dataset.step) > 0 && item.qty >= MAX_QTY) capNoteKey = item.key;   // + at the cap keeps 99 and shows the note
+        else {
+          capNoteKey = null;
+          item.qty = Math.max(1, item.qty + Number(step.dataset.step));
+          saveCart();
+        }
+        paintOrder();
+      } else if (e.target.closest('[data-remove]')) removeRow(row);
+    });
+    const removeRow = row => {
+      const item = ITEMS[Number(row.dataset.index)];
+      if (!item || row.classList.contains('is-vanishing')) return;   // already going
+      if (row === openRow) openRow = null;
+      const lastOne = ITEMS.length === 1;
+      if (lastOne) vaporizeSections();   // the order sections dissolve together with the last row
+      vaporizeRow(row, () => {
+        capNoteKey = null;
+        ITEMS.splice(ITEMS.indexOf(item), 1);
+        saveCart();
+        paintOrder();
+      });
+    };
+
+    // Swipe a line toward its end (left, or right in Arabic) and Delete shows under it; let go past half the line, a
+    // hard pull, and it is deleted (owner, Dec 14). Only that way is taken here, so a pull the other way still moves the
+    // pages (shell.js), unless the line is open. Android buzzes once at the point where letting go deletes.
+    const SWIPE_OPEN = 84;
+    let swipe = null, openRow = null, swallow = false;
+    const endSign = () => (document.documentElement.dir === 'rtl' ? 1 : -1);
+    const shift = (row, d, ease) => {
+      row.classList.toggle('is-easing', !!ease && !reduceMotion.matches);
+      row.classList.toggle('is-swiped', d > 0);
+      row.style.setProperty('--swipe', endSign() * d + 'px');
+      row.style.setProperty('--swipe-d', d + 'px');
+    };
+    const closeOpen = () => { if (openRow?.isConnected) shift(openRow, 0, true); openRow = null; };
+    // a press anywhere else closes an open line; on another line that press does nothing more
+    document.addEventListener('pointerdown', e => {
+      swallow = false;
+      if (openRow && !openRow.contains(e.target)) { swallow = itemsEl.contains(e.target); closeOpen(); }
+    }, true);
+    itemsEl.addEventListener('pointerdown', e => {
+      const row = e.target.closest('.cart-item');
+      if (!row || e.button !== 0 || row.classList.contains('is-vanishing')) return;
+      swipe = { row, id: e.pointerId, x: e.clientX, y: e.clientY, from: row === openRow ? SWIPE_OPEN : 0, on: false, d: 0 };
+    });
+    itemsEl.addEventListener('pointermove', e => {
+      if (!swipe || e.pointerId !== swipe.id) return;
+      const dx = (e.clientX - swipe.x) * endSign(), dy = e.clientY - swipe.y;
+      if (!swipe.on) {
+        if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 8) { swipe = null; return; }   // a scroll
+        if (Math.abs(dx) < 8) return;
+        if (dx < 0 && !swipe.from) { swipe = null; return; }   // toward the other page
+        swipe.on = true;
+        swipe.row.setPointerCapture(e.pointerId);
+      }
+      e.stopPropagation();   // the pages stay put
+      const row = swipe.row, width = row.offsetWidth, d = Math.max(0, Math.min(width, swipe.from + dx));
+      const past = d > width / 2;
+      if (past !== row.classList.contains('is-past')) { row.classList.toggle('is-past', past); if (past) navigator.vibrate?.(12); }
+      swipe.d = d;
+      shift(row, d, false);
+    });
+    const endSwipe = e => {
+      if (!swipe || e.pointerId !== swipe.id) return;
+      const { row, on, d } = swipe;
+      swipe = null;
+      if (!on) return;
+      e.stopPropagation();
+      swallow = true;   // the click that ends a swipe opens nothing
+      row.classList.remove('is-past');
+      if (d > row.offsetWidth / 2) { shift(row, row.offsetWidth, true); setTimeout(() => removeRow(row), reduceMotion.matches ? 0 : 180); }
+      else if (d > 40) { shift(row, SWIPE_OPEN, true); openRow = row; }
+      else { shift(row, 0, true); if (openRow === row) openRow = null; }
+    };
+    itemsEl.addEventListener('pointerup', endSwipe);
+    itemsEl.addEventListener('pointercancel', endSwipe);
+    // a tap on an open line closes it; its Delete deletes it
+    itemsEl.addEventListener('click', e => {
+      const open = !swallow && openRow && openRow.contains(e.target) && !e.target.closest('.cart-swipe-del');
+      if (swallow || open) { e.stopPropagation(); e.preventDefault(); swallow = false; if (open) closeOpen(); }
+    }, true);
+
+    // the sliding pill behind the active segment (shared SelectPill component, see <head>)
+    const segRow = receiveEl.querySelector('.cart-seg-row');
+    const segs = [...segRow.querySelectorAll('.cart-seg')];
+    const segPill = SelectPill.create(segRow, segs, { inkClass: 'cart-seg-ink', radius: 8, active: mode });
+    placeSegPill = segPill.place;
+    window.addEventListener('load', segPill.place);
+    if (document.fonts) document.fonts.ready.then(segPill.place);
+
+    // Only the details section animates: it grows or shrinks from its current height to the new one,
+    // with the same ease as the navbar pages. Everything else on the page stays put.
+    let detailsTurn = 0;   // which order-type change owns the card's inline height now
+    const animateDetails = nextHTML => {
+      const from = detailsEl.offsetHeight;
+      detailsEl.innerHTML = nextHTML;
+      if (reduceMotion.matches) return;
+      const to = detailsEl.scrollHeight;
+      if (to === from) return;
+      detailsEl.style.transition = 'none';
+      detailsEl.style.height = `${from}px`;
+      void detailsEl.offsetHeight;   // commit the starting height before the change
+      detailsEl.style.transition = 'height 900ms cubic-bezier(0.65, 0, 0.35, 1)';
+      detailsEl.style.height = `${to}px`;
+      // The height is cleared when the card's own transition ends, or a beat after it should have if none ran (phone.js can
+      // grow the target to exactly the starting height, and then no transition and no transitionend happen).
+      const turn = ++detailsTurn;
+      const finish = () => {
+        detailsEl.removeEventListener('transitionend', onEnd);
+        if (turn !== detailsTurn) return;
+        detailsEl.style.transition = '';
+        detailsEl.style.height = '';
+      };
+      const onEnd = ev => { if (ev.target === detailsEl) finish(); };   // a child's transition bubbling up is not the card's end
+      detailsEl.addEventListener('transitionend', onEnd);
+      setTimeout(finish, 1000);
+    };
+
+    const setMode = next => {
+      if (next === mode) return;
+      mode = next;
+      segs.forEach((seg, i) => seg.setAttribute('aria-pressed', i === next));
+      segPill.move(next);
+      animateDetails(detailsHTML(mode));
+      paintOrder();
+    };
+
+    receiveEl.addEventListener('click', e => {
+      const btn = e.target.closest('[data-mode]');
+      if (!btn) return;
+      setMode(Number(btn.dataset.mode));
+      // the page moves down until the whole details card, down to its last field, sits above the navbar (a card taller
+      // than the space shows from its title down); also when the order type was already chosen (owner, Dec 11)
+      window.SiteGlide?.reveal(detailsEl.closest('.page'), () => {
+        const card = detailsEl.querySelector('.cart-card')?.getBoundingClientRect();   // laid out at full size inside the opening box
+        return card && { top: card.top, bottom: card.bottom };
+      });
+    });
+  })();

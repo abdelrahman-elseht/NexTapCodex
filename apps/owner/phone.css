@@ -1,0 +1,19 @@
+/* Owner app on phones: thumb-sized controls and light motion (Dec 12 phone-ease plan, batch 1).
+   Plain CSS on top of the shared theme; staff does not load it. Motion is opacity/transform only, under 0.25 s,
+   and off when the phone asks for reduced motion, so weak phones on 3G stay smooth. */
+@media (pointer: coarse), (max-width: 767.98px) {
+  /* 44 px is the smallest target a thumb hits reliably; xs and icon-xs stay compact for chips. */
+  [data-slot="button"]:not([data-size="xs"]):not([data-size="icon-xs"]) { min-height: 2.75rem; }
+  [data-slot="button"][data-size^="icon"]:not([data-size="icon-xs"]) { min-width: 2.75rem; }
+  [data-slot="input"], [data-slot="select-trigger"], [data-slot="input-group"], select, input:not([type]), input[type="text"], input[type="tel"], input[type="number"], input[type="search"], input[type="email"], input[type="url"], input[type="password"] { min-height: 2.75rem; }
+  /* 16 px text in fields stops iPhone Safari zooming the page when a field is tapped. */
+  input, select, textarea { font-size: max(16px, 1em); }
+  input[type="checkbox"], input[type="radio"], [data-slot="checkbox"] { width: 1.375rem; height: 1.375rem; accent-color: var(--primary); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="button"] { transition: transform 0.12s cubic-bezier(0.2, 0, 0, 1), background-color 0.15s, color 0.15s, border-color 0.15s, opacity 0.15s; }
+  [data-slot="button"]:active:not(:disabled) { transform: scale(0.97); }
+  /* Each screen rises in once when it appears (the same easing as the customer page); "backwards" leaves no transform behind. */
+  .nx-screen > * { animation: nx-screen-in 0.22s cubic-bezier(0.2, 0, 0, 1) backwards; }
+}
+@keyframes nx-screen-in { from { opacity: 0; transform: translateY(6px); } }

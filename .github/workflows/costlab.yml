@@ -1,0 +1,28 @@
+# Cost lab (Dec 13): runs scripts/costlab/run.mjs from the cost-plan branch. It makes its own Worker, database, storage and
+# Durable Object named nextap-costlab*, replays test orders, reads Cloudflare's usage meters and deletes everything it made.
+# It never deploys or changes the demo. Runs only on a push whose message has [costlab], or by hand.
+name: Cost lab
+on:
+  push:
+    branches: [claude/project-thread-yl8kz5]
+  workflow_dispatch: {}
+concurrency: { group: costlab, cancel-in-progress: false }
+jobs:
+  measure:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[costlab]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: staging
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.DEMO_CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.DEMO_CLOUDFLARE_ACCOUNT_ID }}
+      # Staging mail (Phase 3 task 2): optional; empty until the owner adds them to the staging environment.
+      STAGING_RESEND_API_KEY: ${{ secrets.STAGING_RESEND_API_KEY }}
+      STAGING_RESEND_FROM: ${{ vars.STAGING_RESEND_FROM }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: claude/project-thread-gdm0an }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/costlab/run.mjs

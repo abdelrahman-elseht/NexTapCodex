@@ -1,0 +1,61 @@
+# Timers (plan "Nightly backup timer" and task 7). GitHub runs timed workflows only from the default branch (main), so
+# this one file is meant for main. It holds no app code and deploys nothing: it only starts the real jobs on a release
+# branch through workflow_dispatch, where they run with that branch's code and the release environment:
+#   03:00 Cairo  backup        Staging workflow, action backup (writes one export to the private backup bucket)
+#   06:15 Cairo  cost check    cost-check.yml (read-only)
+#   07:45 Cairo  backup check  backup-check.yml (read-only; fails, so GitHub emails, when last night's backup is missing)
+# Cairo is UTC+2 in winter and UTC+3 in summer time, so in summer each starts an hour later by the Cairo clock.
+# TIMER_REF is the release branch the jobs run on: release/staging now; release/production once production exists
+# (Phase 3 task 10), when the backup moves to the production workflow.
+# On the demo branch a push whose message has [timers-test] starts all three on release/staging once, to test the chain.
+# GitHub may start a timer late or drop one when busy, and turns timers off after 60 days with no repository activity;
+# the backup check catches a missing backup the same morning (re-enable the timer in the Actions tab if it was turned off).
+name: Timers
+on:
+  schedule:
+    - cron: "0 1 * * *"
+    - cron: "15 4 * * *"
+    - cron: "45 5 * * *"
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "Which job to start on the release branch now"
+        type: choice
+        options: [backup, cost-check, backup-check]
+  push:
+    branches: [claude/project-thread-yl8kz5]
+permissions:
+  actions: write
+  contents: read
+concurrency: { group: timers, cancel-in-progress: false }
+jobs:
+  start:
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[timers-test]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TIMER_REF: release/staging
+      SCHEDULE: ${{ github.event.schedule }}
+      PICKED: ${{ inputs.job }}
+      EVENT: ${{ github.event_name }}
+    steps:
+      - name: Start the job on the release branch
+        shell: bash --noprofile --norc -eo pipefail {0}
+        run: |
+          case "$EVENT:$SCHEDULE:$PICKED" in
+            schedule:"0 1 * * *":*) jobs="backup" ;;
+            schedule:"15 4 * * *":*) jobs="cost-check" ;;
+            schedule:"45 5 * * *":*) jobs="backup-check" ;;
+            workflow_dispatch:*) jobs="$PICKED" ;;
+            push:*) jobs="backup cost-check" ;;
+            *) echo "::error::unknown timer"; exit 1 ;;
+          esac
+          for job in $jobs; do
+            case "$job" in
+              backup) gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/staging.yml/dispatches" -f ref="$TIMER_REF" -f "inputs[action]=backup" ;;
+              cost-check) gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/cost-check.yml/dispatches" -f ref="$TIMER_REF" ;;
+              backup-check) gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/backup-check.yml/dispatches" -f ref="$TIMER_REF" ;;
+            esac
+            echo "Started $job on $TIMER_REF." | tee -a "$GITHUB_STEP_SUMMARY"
+          done

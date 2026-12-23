@@ -1,0 +1,294 @@
+/* The owner app's one service worker: pager notifications, plus keeping the app's hashed files on the phone. */
+/* global self, URL, TextEncoder, btoa, caches, fetch, Request, Response, MessageChannel, setTimeout, clearTimeout, IDBKeyRange */
+/* Map: PRECACHE (filled at build) · install/activate/message (app files, update) · fetch (cache-first for listed files; offline misses return an old cached file or 504;
+   an owner page opened with no connection gets this version's saved app page) · push (asks an open app in counter mode to ring first; keeps the order in this phone's history) · notificationclick. Pushes reach the registration, not a worker version, so an update keeps the pager. */
+
+// The build (apps/owner/precache-plugin.ts) replaces this line with the app's hashed JS/CSS files. In `vite dev` it stays
+// empty, so nothing is cached and every request goes to the network as before.
+const PRECACHE = { version: "dev", files: [] };
+const CACHE_PREFIX = "nextap-owner-app-";
+const CACHE_NAME = `${CACHE_PREFIX}${PRECACHE.version}`;
+const LISTED = new Set(PRECACHE.files);
+// The app's page (index.html). Saved at install with this version's files, and used only when a page can't be loaded
+// because the phone has no connection: online, every open still asks the server which files are current.
+const SHELL = "/owner/";
+
+// The app's own page: a 200 HTML answer that was not redirected (a sign-in redirect or an error page is not the app).
+// The page preview (/preview) is the Worker's page of the guest site, not the app.
+const isAppPage = (path, response) => Boolean(response) && response.status === 200 && !response.redirected
+  && (response.type === "basic" || response.type === "default") && !path.endsWith("/preview")
+  && String(response.headers.get("content-type") || "").includes("text/html");
+
+// Shown only offline before the app page was ever saved on this phone.
+const offlinePage = () => new Response('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+  + '<title>NexTap</title></head><body style="margin:0;min-height:100vh;display:grid;place-items:center;font:16px system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box">'
+  + '<div><p><b>No connection</b><br>Open the app again once the phone is online.</p><p dir="rtl"><b>لا يوجد اتصال</b><br>افتح التطبيق مرة أخرى عند عودة الإنترنت.</p>'
+  + '<button onclick="location.reload()" style="font:inherit;padding:12px 20px;border-radius:12px;border:1px solid #999;background:#fff">Try again · حاول مرة أخرى</button></div></body></html>',
+{ status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+
+self.addEventListener("install", (event) => {
+  if (!PRECACHE.files.length) return;
+  // Each file is saved on its own and a failed one is skipped (fetched from the network when needed), so a dropped 3G
+  // connection never fails the install: a failed install would leave no worker, and "Connect this device" needs one.
+  // "default" lets a file the page has just loaded come from the browser's HTTP cache instead of a second download.
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => Promise.all([...PRECACHE.files.map((path) =>
+    cache.match(path).then((hit) => hit || fetch(new Request(path, { cache: "default", credentials: "same-origin" }))
+      .then((response) => (response.ok ? cache.put(path, response) : undefined)))
+      .catch(() => undefined)),
+  // Asked for as a page (Accept: text/html), the way the browser asks: a plain fetch reaches the API side instead and gets
+  // no page, which left nothing to open offline. A sign-in redirect or an error is not the app's page, so it is not kept.
+  fetch(new Request(SHELL, { cache: "no-cache", credentials: "same-origin", headers: { accept: "text/html" } }))
+    .then((response) => (isAppPage(SHELL, response) ? cache.put(SHELL, response) : undefined))
+    .catch(() => undefined)])));
+  // No skipWaiting here: an open app keeps its own version (and its files) until the owner taps "Update" or closes it.
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(caches.keys().then((names) => Promise.all(names
+    .filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME)
+    .map((name) => caches.delete(name)))));
+});
+
+self.addEventListener("message", (event) => {
+  // Sent by the app's "Update" button; only then does a waiting new version take over (the app reloads itself).
+  if (event.data && event.data.type === "nextap-owner-app-update") self.skipWaiting();
+});
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  // Only the listed hashed files: index.html, API calls, sign-in redirects, photos and the image encoders go to the network
+  // untouched, so the app always gets fresh data and the current file list.
+  if (request.method !== "GET" || !LISTED.size) return;
+  const url = new URL(request.url);
+  if (request.mode === "navigate") {
+    if (url.origin !== self.location.origin || !url.pathname.startsWith(SHELL)) return;
+    // Network as before; every app page that loads also refreshes the saved copy, so the phone has one even when the
+    // install could not fetch it. Only a failed load (no connection) uses the saved page, so the app opens offline and
+    // shows what it can (order history is on the phone). It never fails: with no saved page yet it shows a small
+    // "no connection" page instead of Safari's "can't open the page" error.
+    event.respondWith(fetch(request).then((response) => {
+      if (isAppPage(url.pathname, response)) {
+        const copy = response.clone();
+        event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(SHELL, copy)).catch(() => undefined));
+      }
+      return response;
+    }).catch(() => caches.open(CACHE_NAME).then((cache) => cache.match(SHELL)).catch(() => undefined)
+      .then((hit) => hit || offlinePage())));
+    return;
+  }
+  if (url.origin !== self.location.origin || !LISTED.has(url.pathname)) return;
+  const offlineFile = () => caches.match(url.pathname).then((hit) => hit || new Response("", { status: 504, headers: { "cache-control": "no-store" } }))
+    .catch(() => new Response("", { status: 504, headers: { "cache-control": "no-store" } }));
+  event.respondWith(caches.open(CACHE_NAME).then((cache) => cache.match(url.pathname).then((hit) => hit
+    || fetch(request).then((response) => {
+      if (response.ok) cache.put(url.pathname, response.clone()).catch(() => undefined);
+      return response;
+    }).catch(offlineFile))).catch(() => fetch(request).catch(offlineFile)));
+});
+
+// Same as apps/owner/clip-words.ts (a worker cannot import it): text over `max` letters is cut at a word and ends with "…".
+function clipWords(value, max) {
+  const letters = Array.from(value);
+  if (letters.length <= max) return value;
+  const room = letters.slice(0, Math.max(1, max - 1));
+  let space = /\s/.test(letters[room.length]) ? room.length : room.length - 1;
+  while (space > 0 && !/\s/.test(letters[space])) space--;
+  return `${(space > 0 ? room.slice(0, space) : room).join("").replace(/[\s,;:،]+$/u, "")}…`;
+}
+
+self.addEventListener("push", (event) => {
+  let payload = {};
+  try { payload = event.data ? event.data.json() : {}; } catch { payload = {}; }
+  const isTest = payload.kind === "test";
+  const table = String(payload.table ?? "");
+  const name = typeof payload.name === "string" ? payload.name : "";
+  const items = Array.isArray(payload.items) ? payload.items : [];
+  // Words follow the phone's language: Arabic phones get Arabic, every other phone English.
+  const ar = String(self.navigator?.language ?? "").toLowerCase().startsWith("ar");
+  const words = ar ? { test: "اختبار الرنين", table: "طاولة", order: "طلب جديد", flag: "تحقق: قد يكون طلبًا مزعجًا", repeat: "قد يكون طلبًا مكررًا", delivery: "توصيل", pickup: "استلام", note: "ملاحظة",
+    total: "الإجمالي", gone: "لم يعد في القائمة", not_on_menu: "ليس في القائمة", sold_out: "نفد", option: "اختيار ليس في القائمة" }
+    : { test: "Test ring", table: "Table", order: "New order", flag: "Check: possible spam", repeat: "Possible repeat", delivery: "Delivery", pickup: "Pickup", note: "Note",
+      total: "Total", gone: "No longer on the menu", not_on_menu: "Not on the menu", sold_out: "Sold out", option: "Choice not on the menu" };
+  // One item per line, so the notification reads as a list on the lock screen. A priced order's line the page no longer
+  // offers (`x`) says why; it is left out of the total.
+  // Names (up to the server's 80 letters) show whole; an option list, address or building too long for a lock screen is cut at a word with "…".
+  const summary = items.map((item) => `${item.q ?? 1} × ${item.n ?? ""}${Array.isArray(item.o) && item.o.length ? ` (${clipWords(item.o.join(", "), 120)})` : ""}${["gone", "sold_out", "option", "not_on_menu"].includes(item.x) ? ` ⚠ ${words[item.x]}` : ""}`).join("\n");
+  // The guest cancelled a waiting order (routes/pager.ts /cancel): close that order's notification and say so.
+  // The tag does not start with "pager-", so counter mode neither rings for it nor lists it.
+  if (payload.kind === "cancel") {
+    const id = typeof payload.o === "string" && /^[0-9a-f-]{36}$/.test(payload.o) ? payload.o : "";
+    const where = payload.m === "delivery" || payload.m === "pickup" ? words[payload.m] : `${words.table} ${String(payload.table ?? "")}`;
+    event.waitUntil(self.registration.getNotifications().then((shown) => {
+      for (const shownOne of shown) if (id && shownOne.data?.order?.id === id) shownOne.close();
+      return self.registration.showNotification(ar ? `${where}: ألغى الضيف الطلب` : `${where}: guest cancelled`, {
+        body: ar ? "ألغى الضيف هذا الطلب قبل تأكيده. لا تحضّره." : "The guest cancelled this order before it was confirmed. Don't make it.",
+        tag: `nextap-cancel-${id || Date.now()}`, data: { url: "/owner/" } });
+    }));
+    return;
+  }
+  // Delivery and pickup orders (`m`) carry the guest's WhatsApp number (`ph`), the address or pickup time (`ad`), and `s` when
+  // staff can stamp the order with one tap. The number stays in the notification and the order card only.
+  const mode = payload.m === "delivery" || payload.m === "pickup" ? payload.m : "";
+  const phone = typeof payload.ph === "string" && /^\d{7,15}$/.test(payload.ph) ? payload.ph : "";
+  // `f`: this guest phone had an order ignored by staff, or kept hitting the order limits, in the last day.
+  const flagged = !isTest && payload.f === 1;
+  const repeat = !isTest && payload.r === 1;
+  const note = typeof payload.note === "string" ? payload.note : "";
+  // `of`: the checkout offers on the order, one line each; on a priced order `om` holds their amounts in the same order and
+  // `pr` the server's totals (routes/pager.ts, domain/order-pricing.ts), so staff charge the server's total
+  const offerList = Array.isArray(payload.of) ? payload.of.slice(0, 5) : [];
+  const offers = offerList.filter((line) => typeof line === "string" && line);
+  const minor = (value) => Number.isSafeInteger(value) && value >= 0 && value < 1e9;
+  const offerMinors = offers.length === offerList.length && Array.isArray(payload.om) && payload.om.slice(0, 5).length === offerList.length && payload.om.slice(0, 5).every(minor) ? payload.om.slice(0, 5) : null;
+  const pr = payload.pr && typeof payload.pr === "object" ? payload.pr : null;
+  const prices = pr && minor(pr.s) && minor(pr.t) && ["sv", "tx", "df"].every((key) => pr[key] === undefined || minor(pr[key])) && typeof pr.c === "string" && /^[A-Z]{3}$/.test(pr.c)
+    ? { subtotal: pr.s, service: pr.sv || 0, tax: pr.tx || 0, delivery: pr.df || 0, total: pr.t, currency: pr.c } : null;
+  // A delivery's address (street and area, then building / floor / apartment) or a pickup's time, so the lock screen shows where it goes.
+  const place = mode ? [payload.ad, mode === "delivery" ? payload.bu : ""].filter((part) => typeof part === "string" && part).join(" · ") : "";
+  const total = prices ? `${words.total}: ${(prices.total / 100).toFixed(2)} ${prices.currency}` : "";
+  const body = isTest ? words.test : [flagged ? words.flag : "", repeat ? words.repeat : "", clipWords(place, 300), total, summary, ...offers, note ? `${words.note}: ${note}` : ""].filter(Boolean).join("\n");
+  // `q`: the owner set counter mode to ring for table orders only, and this is a delivery or pickup order. It still comes
+  // as a normal notification and is kept in order history; an open app in counter mode does not ring or list it.
+  const quiet = !isTest && payload.q === 1;
+  // A tap opens this order on the page that sent it. Ids are checked so the address stays inside the owner app.
+  const safeId = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(value);
+  const pagePath = safeId(payload.b) && safeId(payload.p)
+    ? `/owner/businesses/${payload.b}/pages/${payload.p}/pager-devices` : "/owner/";
+  const orderId = typeof payload.o === "string" && /^[0-9a-f-]{36}$/.test(payload.o) ? payload.o : "";
+  const order = isTest ? null : { table, name, items: items.slice(0, 40), note, truncated: Number(payload.truncated) || 0, receivedAt: Math.min(Date.now(), Number(payload.at) || Date.now()),
+    ...(orderId ? { id: orderId } : {}), ...(flagged ? { flagged: true } : {}), ...(repeat ? { repeat: true } : {}), ...(offers.length ? { offers } : {}),
+    ...(offerMinors ? { offerMinors } : {}), ...(prices ? { prices } : {}),
+    ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(typeof payload.ad === "string" && payload.ad ? { details: payload.ad } : {}),
+    ...(mode === "delivery" && typeof payload.bu === "string" && payload.bu ? { building: clipWords(payload.bu, 100) } : {}),
+    ...(mode === "delivery" && typeof payload.di === "string" && payload.di ? { instructions: payload.di } : {}), ...(payload.s === 1 ? { stamp: true } : {}), ...(!mode && payload.l === 1 ? { stampByPhone: true } : {}),
+    // `g`: a group order; its stamp also stamps this many other guests' cards (their names never come to staff)
+    ...(!mode && Number.isInteger(payload.g) && payload.g > 0 && payload.g < 10 ? { groupStamps: payload.g } : {}),
+    // `ri`: the minutes of the guest's countdown after a confirm
+    ...(Number.isInteger(payload.ri) && payload.ri > 0 && payload.ri <= 240 ? { readyInMinutes: payload.ri } : {}) };
+  const where = mode ? words[mode] : `${words.table} ${table}`;
+  const title = isTest ? words.test : `${flagged ? "⚠ " : ""}${where}${name ? ` · ${name}` : ""}`;
+  // One notification per order: two orders from the same table, or ten that arrive in the same millisecond, must not
+  // replace each other (the counter list and catch-up also tell orders apart by this tag).
+  const tag = `pager-${mode || table || "test"}-${Date.now()}-${orderId || Math.random().toString(36).slice(2, 10)}`;
+  const data = { url: pagePath, order };
+  // For counter mode: an app that was hidden when this arrived rings for it once it is back on screen (it reads the
+  // notification list), so it needs the order's address and when it came.
+  try { data.open = orderUrl(data); } catch { data.open = ""; }
+  data.at = Date.now();
+  data.test = isTest;
+  if (quiet) data.quiet = true;
+  // Order history (apps/owner/order-history/): this phone keeps the order for itself; nothing goes to a server.
+  const kept = order ? keepOrder({ ...order, k: orderId || `${order.receivedAt}-${Math.random().toString(36).slice(2)}`,
+    b: safeId(payload.b) ? payload.b : "", p: safeId(payload.p) ? payload.p : "" }) : null;
+  event.waitUntil((async () => {
+    // An owner app open on screen with counter mode on rings on a loop itself; then this notification is silent so the
+    // phone never plays two sounds. It is still shown: iPhone needs a notification for every push.
+    let ringing = false;
+    try { ringing = quiet ? false : await askOpenAppToRing({ type: "nextap-pager-order", tag, title, body: body || words.order, url: data.open, test: isTest }); }
+    catch { ringing = false; }
+    await self.registration.showNotification(title, {
+      body: body || words.order,
+      dir: ar ? "rtl" : "auto",
+      lang: ar ? "ar" : "en",
+      icon: "/icon-192.png",
+      tag,
+      renotify: true,
+      // Chrome refuses a vibration pattern on a silent notification.
+      ...(ringing ? { silent: true } : { vibrate: [250, 100, 250, 100, 500] }),
+      requireInteraction: true,
+      data,
+    });
+    await kept;
+  })());
+});
+
+// Kept in IndexedDB on this phone only, for ORDER_DAYS days and at most ORDER_MAX orders (oldest go first). Never rejects,
+// so a full or blocked store can't stop the notification. The app reads it in order-history/store.ts (same names).
+const ORDER_DAYS = 60;
+const ORDER_MAX = 5000;
+function keepOrder(record) {
+  return new Promise((done) => {
+    const open = self.indexedDB?.open("nextap-orders", 1);
+    if (!open) { done(); return; }
+    open.onupgradeneeded = () => open.result.createObjectStore("orders", { keyPath: "k" }).createIndex("at", "receivedAt");
+    open.onerror = () => done();
+    open.onsuccess = () => {
+      try {
+        const tx = open.result.transaction("orders", "readwrite");
+        const store = tx.objectStore("orders");
+        tx.oncomplete = tx.onerror = tx.onabort = () => { open.result.close(); done(); };
+        // A repeated push of the same order keeps the first copy and its Done/Stamped mark.
+        store.add(record).onerror = (event) => { event.preventDefault(); event.stopPropagation(); };
+        const old = store.index("at");
+        old.openKeyCursor(IDBKeyRange.upperBound(Date.now() - ORDER_DAYS * 864e5)).onsuccess = (event) => {
+          const cursor = event.target.result;
+          if (cursor) { store.delete(cursor.primaryKey); cursor.continue(); }
+        };
+        store.count().onsuccess = (event) => {
+          let extra = event.target.result - ORDER_MAX;
+          if (extra > 0) old.openKeyCursor().onsuccess = (next) => {
+            const cursor = next.target.result;
+            if (cursor && extra-- > 0) { store.delete(cursor.primaryKey); cursor.continue(); }
+          };
+        };
+      } catch { done(); }
+    };
+  });
+}
+
+// Counter mode (apps/owner/counter-ring/): asks each visible owner window whether it will ring for this order. A window
+// answers "ringing" only once its sound has started; no answer within RING_ANSWER_MS counts as no.
+const RING_ANSWER_MS = 500;
+async function askOpenAppToRing(message) {
+  if (typeof MessageChannel !== "function") return false;
+  const root = new URL("/owner/", self.location.origin).href;
+  const windows = (await self.clients.matchAll({ type: "window", includeUncontrolled: true }))
+    .filter((client) => client.visibilityState === "visible" && typeof client.url === "string" && client.url.startsWith(root));
+  if (!windows.length) return false;
+  return new Promise((resolve) => {
+    let waiting = windows.length;
+    const timer = setTimeout(() => resolve(false), RING_ANSWER_MS);
+    const settle = (ringing) => {
+      if (ringing) { clearTimeout(timer); resolve(true); return; }
+      waiting -= 1;
+      if (waiting === 0) { clearTimeout(timer); resolve(false); }
+    };
+    for (const client of windows) {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = (answer) => settle(answer.data === "ringing");
+      try { client.postMessage(message, [channel.port2]); } catch { settle(false); }
+    }
+  });
+}
+
+// The order travels only inside the notification: it is put in the address after `#`, which never reaches a server,
+// and the owner app shows it only once the owner's own sign-in and access to that page are confirmed.
+function orderUrl(data) {
+  const base = new URL(data?.url || "/owner/", self.location.origin);
+  // only this app's own owner pages: a link to another site is never opened from a notification
+  if (base.origin !== self.location.origin || !base.pathname.startsWith("/owner/")) return new URL("/owner/", self.location.origin).href;
+  if (data?.order) {
+    const bytes = new TextEncoder().encode(JSON.stringify(data.order));
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    base.hash = `order=${btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
+  }
+  return base.href;
+}
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const target = orderUrl(event.notification.data);
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const client of windows) {
+      if (client.url.startsWith(new URL("/owner/", self.location.origin).href) && "focus" in client) {
+        // An open owner app moves to the order itself; it stays signed in, so no new sign-in is asked.
+        client.postMessage({ type: "nextap-pager-open", url: target });
+        await client.focus();
+        return;
+      }
+    }
+    await self.clients.openWindow(target);
+  })());
+});

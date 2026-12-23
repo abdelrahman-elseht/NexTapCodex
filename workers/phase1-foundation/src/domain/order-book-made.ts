@@ -1,0 +1,87 @@
+// Owns what happens to one order after staff confirm it (owner, Dec 20 and 22): marked ready by staff, received by the guest (their "I got
+// it", a state of its own after ready), the guest's Web Push subscription, and a staff cancel that also closes its stamp. Statements over the page's order book for domain/order-book.ts, which has the class and
+// every rule up to the confirm; the push itself is domain/guest-pager.ts and the stamps on the cards order-staff-cancel.ts.
+import type { OrderSql } from "./order-book-schema";
+
+/** The longest countdown an order keeps: 4 hours of preparation and buffer together. */
+const MAX_READY_MINUTES = 240;
+export const readyMinutesOrNull = (value: number | null | undefined): number | null =>
+  Number.isInteger(value) && value! > 0 && value! <= MAX_READY_MINUTES ? value! : null;
+
+/** Ready: `push` is the guest's subscription to notify, `table` the order's table key; `already` when it was ready before, or
+ * `received`, the guest has it (nothing is written, nobody is told again). Not ok: not confirmed, cancelled or unknown. `open` is the object's word on the guest's
+ * page (order-book-object.ts): it answered in the last minute; absent on D1, which has no live connections. */
+export type ReadyResult = { ok: true; push: string | null; table: string; already?: true; received?: true; open?: boolean } | { ok: false };
+
+export async function ready(sql: OrderSql, pageId: string, orderId: string, now: number): Promise<ReadyResult> {
+  const row = (await sql.all<{ push: string | null; table_key: string }>(`UPDATE order_book SET ready_at=? WHERE id=? AND page_id=? AND state='done'
+    AND guest_cancelled=0 AND staff_cancelled_at IS NULL AND ready_at IS NULL AND guest_got_at IS NULL RETURNING guest_push AS push,table_key`, now, orderId, pageId))[0];
+  if (row) return { ok: true, push: row.push, table: row.table_key };
+  const before = (await sql.all<{ table_key: string; got: number | null }>(`SELECT table_key,guest_got_at AS got FROM order_book WHERE id=? AND page_id=?
+    AND state='done' AND staff_cancelled_at IS NULL AND (ready_at IS NOT NULL OR guest_got_at IS NOT NULL)`, orderId, pageId))[0];
+  return before ? { ok: true, push: null, table: before.table_key, already: true, ...(before.got ? { received: true as const } : {}) } : { ok: false };
+}
+
+/** The answer to "I got it". `got` names the order; alone, the phone is done with it: recorded now or before, or there is no such
+ * order in this book. `later`: refused for a reason that may pass (another cookie, not confirmed), so the phone keeps the tap.
+ * State 'cancelled': the cancel won, said in the status answer's words, so the page says so. */
+export type ReceivedAnswer = { got: string; later?: true; state?: "cancelled"; by?: "staff"; held?: true };
+
+/** The guest's "I got it" (trial), on a confirmed order whether staff marked it ready or not. The first one wins: a second send
+ * writes nothing. Taken from the phone that sent the order (its device key); an order a waiter scanned in (`scanned`, its key the
+ * staff phone's) from whoever holds its id, a random one only the guest's page and the café have. Before Ready it also closes the
+ * order: a later Ready answers `already`. A cancelled order is never marked. */
+export async function received(sql: OrderSql, pageId: string, orderId: string, device: string, now: number): Promise<ReceivedAnswer> {
+  if (await sql.run(`UPDATE order_book SET guest_got_at=? WHERE id=? AND page_id=? AND (device_key=? OR scanned=1) AND state='done'
+    AND guest_cancelled=0 AND staff_cancelled_at IS NULL AND guest_got_at IS NULL`, now, orderId, pageId, device) > 0) return { got: orderId };
+  const row = (await sql.all<{ mine: number | null; got: number | null; off: number; staff: number | null; stamped: string | null }>(
+    `SELECT (device_key=? OR scanned=1) AS mine,guest_got_at AS got,guest_cancelled AS off,staff_cancelled_at AS staff,claim_stamped_at AS stamped
+    FROM order_book WHERE id=? AND page_id=? AND state<>'blocked'`, device, orderId, pageId))[0];
+  if (!row) return { got: orderId };
+  if (Number(row.mine) !== 1) return { got: orderId, later: true };
+  if (row.staff) return { got: orderId, state: "cancelled", by: "staff", ...(row.stamped ? { held: true as const } : {}) };
+  if (Number(row.off) === 1) return { got: orderId, state: "cancelled" };
+  return row.got ? { got: orderId } : { got: orderId, later: true };
+}
+
+export type OrderMarks = { ready: string[]; received: string[] };
+
+/** For a staff phone that opens the screen its list is on: one call for the whole list, inside the late-minutes read. Reads the rows since `sinceMs` by their
+ * time-ordered key, so its cost is the number of orders in that window. */
+export async function marks(sql: OrderSql, pageId: string, sinceMs: number): Promise<OrderMarks> {
+  const rows = await sql.all<{ id: string; got: number | null }>(`SELECT id,guest_got_at AS got FROM order_book WHERE k>=? AND page_id=?
+    AND (ready_at IS NOT NULL OR guest_got_at IS NOT NULL) AND staff_cancelled_at IS NULL`, sinceMs * 1000, pageId);
+  return { ready: rows.filter((row) => !row.got).map((row) => row.id), received: rows.filter((row) => row.got).map((row) => row.id) };
+}
+
+/** Keeps the guest's subscription on its order until it is ready. Only from the phone that sent the order (its device key). */
+export async function savePush(sql: OrderSql, pageId: string, orderId: string, device: string, push: string): Promise<boolean> {
+  return (await sql.run(`UPDATE order_book SET guest_push=? WHERE id=? AND page_id=? AND device_key=? AND state IN ('waiting','done')
+    AND guest_cancelled=0 AND staff_cancelled_at IS NULL AND ready_at IS NULL`, push, orderId, pageId, device)) > 0;
+}
+
+/** The stamp a cancelled order still holds: its card's key and when it was given. */
+export type HeldStamp = { cardKey: string; at: string };
+/** `push`: the guest's subscription, only while the order was still being made. */
+export type StaffCancelResult = { ok: true; stamp: HeldStamp | null; push: string | null } | { ok: false; reason: "not_confirmed" | "order_cancelled" | "order_not_found" };
+
+/** Staff cancel a confirmed order that came since `sinceMs`. In the same write its claims not stamped yet go (its own and its group
+ * guests'), so nothing can stamp it afterwards. A second cancel answers the stamp still held, so taking it back can be tried again. */
+export async function staffCancel(sql: OrderSql, pageId: string, orderId: string, by: string, sinceMs: number, now: number): Promise<StaffCancelResult> {
+  const row = (await sql.all<{ key: string | null; at: string | null; push: string | null; first: number; ready: number | null }>(`UPDATE order_book SET
+      staff_cancelled_by=COALESCE(staff_cancelled_by,?),staff_cancelled_at=COALESCE(staff_cancelled_at,?),group_members=NULL,stamp_note=NULL,
+      claim_key=CASE WHEN claim_stamped_at IS NULL THEN NULL ELSE claim_key END
+    WHERE id=? AND page_id=? AND state='done' AND guest_cancelled=0 AND created_at>=?
+    RETURNING claim_key AS key,claim_stamped_at AS at,guest_push AS push,staff_cancelled_at=? AS first,ready_at AS ready`,
+  by.slice(0, 40), now, orderId, pageId, sinceMs, now))[0];
+  if (row) return { ok: true, stamp: row.key && row.at ? { cardKey: row.key, at: row.at } : null, push: row.first && row.ready === null ? row.push : null };
+  const found = (await sql.all<{ state: string; cancelled: number; created_at: number }>(
+    "SELECT state,guest_cancelled AS cancelled,created_at FROM order_book WHERE id=? AND page_id=?", orderId, pageId))[0];
+  if (!found || found.state === "blocked" || Number(found.created_at) < sinceMs) return { ok: false, reason: "order_not_found" };
+  return { ok: false, reason: Number(found.cancelled) === 1 ? "order_cancelled" : "not_confirmed" };
+}
+
+/** The cancelled order's stamp went back: it no longer counts as stamped in the nightly totals. */
+export async function stampRemoved(sql: OrderSql, pageId: string, orderId: string): Promise<void> {
+  await sql.run("UPDATE order_book SET claim_key=NULL,claim_stamped_at=NULL WHERE id=? AND page_id=? AND staff_cancelled_at IS NOT NULL", orderId, pageId);
+}

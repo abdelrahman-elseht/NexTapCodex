@@ -1,0 +1,96 @@
+# Public demo (owner decision 2026-12-12): every push to the branch deploys two open Workers on the demo's own D1, R2
+# and KV, with demo data only: nextap-public-demo-staff (staff app and customer page) and nextap-public-demo-owner
+# (owner app). It never names a production resource (scripts/build-demo-hosted.mjs stops if it would). Until the two
+# repository secrets below are added, each run stops at its first step and deploys nothing.
+# Guide: infra/cloudflare/PUBLIC_DEMO.md. The Run workflow button only shows for workflows on the default branch, which
+# this branch never touches, so the demo runs on push and by re-running a run; DEMO_RESET or [demo reset] resets it.
+name: Public demo
+
+on:
+  push:
+    branches: [claude/project-thread-yl8kz5]
+  workflow_dispatch:
+    inputs:
+      reset:
+        description: Empty the demo database and load the demo data again
+        type: boolean
+        default: false
+
+concurrency:
+  group: public-demo
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # The two demo secrets live in the repository's "staging" environment (owner, Dec 12).
+    environment: staging
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.DEMO_CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.DEMO_CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - name: Check the demo is set up
+        id: ready
+        env:
+          # Only whether each is set, never a value: tells a secret saved as a variable (or under another name) apart.
+          TOKEN_AS_VARIABLE: ${{ vars.DEMO_CLOUDFLARE_API_TOKEN != '' }}
+          ACCOUNT_AS_VARIABLE: ${{ vars.DEMO_CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || echo "::warning::Repository secret DEMO_CLOUDFLARE_API_TOKEN is not set for this run (variable with that name: $TOKEN_AS_VARIABLE)."
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || echo "::warning::Repository secret DEMO_CLOUDFLARE_ACCOUNT_ID is not set for this run (variable with that name: $ACCOUNT_AS_VARIABLE)."
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::Demo secrets not added yet; nothing deployed (see infra/cloudflare/PUBLIC_DEMO.md)."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.go == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.ready.outputs.go == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        if: steps.ready.outputs.go == 'true'
+        run: npm ci
+      - name: Build the owner and staff apps
+        if: steps.ready.outputs.go == 'true'
+        run: npm run build:apps
+      - name: Find or create the demo's own database, cache and storage
+        if: steps.ready.outputs.go == 'true'
+        run: node scripts/build-demo-hosted.mjs --resources >> "$GITHUB_ENV"
+      - name: Build the two demo Workers
+        if: steps.ready.outputs.go == 'true'
+        run: node scripts/build-demo-hosted.mjs
+      - name: Update the demo database
+        if: steps.ready.outputs.go == 'true'
+        run: node scripts/build-demo-hosted.mjs --data ${{ (inputs.reset || vars.DEMO_RESET == 'yes' || contains(github.event.head_commit.message, '[demo reset]')) && 'reset' || 'migrate' }} --remote
+      # One-off write (owner, Dec 15: "remove phone"): takes back the test staff phone that /owner/staff tied to Northside
+      # Coffee during the e2e run, the same way the owner's Remove button does. Only that one row; runs only when the
+      # pushed commit says so, and does nothing once the phone is removed.
+      - name: Remove the e2e test staff phone from Northside Coffee
+        if: steps.ready.outputs.go == 'true' && contains(github.event.head_commit.message, '[demo remove northside test phone]')
+        run: >-
+          npx wrangler d1 execute nextap-public-demo --config .wrangler/demo-hosted/staff/wrangler.json --remote --yes --command
+          "UPDATE counter_locks SET revoked_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='a6868f04-93a6-404b-8a97-f60f452f071c' AND business_id='biz-test-001' AND page_id='page-test-001' AND revoked_at IS NULL"
+      - name: Deploy the staff demo
+        if: steps.ready.outputs.go == 'true'
+        run: npx wrangler deploy --config .wrangler/demo-hosted/staff/wrangler.json
+      - name: Deploy the owner demo
+        if: steps.ready.outputs.go == 'true'
+        run: npx wrangler deploy --config .wrangler/demo-hosted/owner/wrangler.json
+      # The pager's Web Push keys (owner, Dec 12: no manual step). The first deploy makes one pair for the demo and stores it
+      # as Worker secrets on both demo Workers; later deploys keep it, so connected phones keep ringing. Optional
+      # DEMO_VAPID_* secrets replace it. No key is printed (scripts/demo-pager-keys.mjs).
+      - name: Give the demo its pager keys
+        if: steps.ready.outputs.go == 'true'
+        env:
+          DEMO_VAPID_PUBLIC_KEY: ${{ secrets.DEMO_VAPID_PUBLIC_KEY }}
+          DEMO_VAPID_PRIVATE_KEY: ${{ secrets.DEMO_VAPID_PRIVATE_KEY }}
+          DEMO_VAPID_SUBJECT: ${{ secrets.DEMO_VAPID_SUBJECT }}
+        run: node scripts/demo-pager-keys.mjs

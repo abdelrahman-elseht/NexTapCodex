@@ -1,0 +1,203 @@
+// Owns the order-check Durable Object (Phase 3 cost plan): one object per page, named by the page id, holding that page's
+// orders in its own SQLite (domain/order-book.ts has the rules). The staff Worker owns the class; the owner Worker binds
+// it by the staff Worker's script name, so both reach the same objects. The schema is migrated inside
+// blockConcurrencyWhile before any call, from the version kept in the object. Once orders exist the object wakes itself
+// each night after the page's local midnight: it writes yesterday's totals to D1 (page_order_days), then removes rows past
+// retention, and stops waking when no row is left. Only the Worker entries (index.ts, demo-host.ts, app-host.ts) import
+// this file, because "cloudflare:workers" exists only in the Workers runtime. The class ships one release before the
+// routes use it, because Cloudflare cannot roll a Worker back across a class change: the release that switches orders to
+// it can then be rolled back to the one before.
+// The guest's live connection (owner, Dec 20 and 22): a guest page that sent an order may keep one WebSocket open here
+// (routes/pager-ready.ts), accepted with the Hibernation API, so a waiting connection costs nothing while the object sleeps. The object
+// sends what the status route would answer, on connecting and after each change staff make; the one thing it reads from the page is
+// "got <order id>" (the guest has their order). The page's "ping" is answered by the runtime without waking the object, and its time says whether the page is really there: a locked
+// iPhone's connection stays open for a while with nobody looking at it.
+import { DurableObject } from "cloudflare:workers";
+import type { D1Database } from "@cloudflare/workers-types";
+import { migrateOrderBook, nextNightlyRun, OrderBook, type OrderBookApi, type OrderSql } from "./domain/order-book";
+import { guestStatus } from "./domain/loyalty-win";
+import { guardRetentionMs } from "./domain/pager-order-guard";
+
+type ObjectEnv = { DB: D1Database };
+/** Live connections one order keeps: a second tab or a reconnect is fine; an older one closes for a newer one. */
+const LIVE_MAX = 3;
+/** A page pings every 75 seconds while it is on screen (site/order-ready.js), so one silent for longer is not being looked at. */
+const PAGE_OPEN_MS = 95_000;
+/** "got" messages one connection may send: a page has at most a few orders. */
+const SAID_MAX = 5;
+type LiveGuest = { pageId: string; orderId: string; device: string | null; at: number; said?: number };
+
+/** SQLite takes no undefined; an absent value is stored as NULL, as d1OrderSql does. */
+const bindable = (value: unknown) => value === undefined ? null : value;
+
+/** The object's SQLite as an OrderSql (each call runs at once; no other event runs between two of them). */
+function storageSql(sql: SqlStorage): OrderSql {
+  return {
+    all: async <T>(query: string, ...args: unknown[]) => sql.exec(query, ...args.map(bindable)).toArray() as unknown as T[],
+    run: async (query: string, ...args: unknown[]) => {
+      const cursor = sql.exec(query, ...args.map(bindable));
+      cursor.toArray();
+      return cursor.rowsWritten;
+    },
+  };
+}
+
+export class OrderBookObject extends DurableObject<ObjectEnv> {
+  private readonly sql: OrderSql;
+  private book: OrderBook | null = null;
+  private alarmSet = false;
+
+  constructor(ctx: DurableObjectState, env: ObjectEnv) {
+    super(ctx, env);
+    this.sql = storageSql(ctx.storage.sql);
+    void ctx.blockConcurrencyWhile(async () => { await migrateOrderBook(this.sql); });
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
+  /** Opens an order's live connection. routes/pager-ready.ts checked and limited the request, and names the page, the order (as the
+   * WebSocket protocol, which must be answered) and the phone. */
+  override async fetch(request: Request): Promise<Response> {
+    const query = new URL(request.url).searchParams;
+    const pageId = query.get("page") ?? "", orderId = request.headers.get("Sec-WebSocket-Protocol") ?? "", device = query.get("device");
+    if (request.headers.get("Upgrade") !== "websocket" || !pageId || !orderId) return new Response(null, { status: 400 });
+    const view = await (await this.of(pageId)).guestView(orderId, device);
+    if (!view) return new Response(null, { status: 404 });
+    const open = this.ctx.getWebSockets(orderId);
+    for (const old of open.slice(0, Math.max(0, open.length - LIVE_MAX + 1))) this.close(old, 4000);
+    const pair = new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1], [orderId]);
+    pair[1].serializeAttachment({ pageId, orderId, device, at: Date.now() } satisfies LiveGuest);
+    pair[1].send(JSON.stringify(guestStatus(view)));
+    return new Response(null, { status: 101, webSocket: pair[0], headers: { "Sec-WebSocket-Protocol": orderId } });
+  }
+
+  /** Sends the order's status to its live connections: one row read each, and nothing at all when no page is connected. */
+  private async tell(book: OrderBook, orderId: string): Promise<void> {
+    for (const socket of this.ctx.getWebSockets(orderId)) {
+      const view = await book.guestView(orderId, (socket.deserializeAttachment() as LiveGuest).device);
+      try { if (view) socket.send(JSON.stringify(guestStatus(view))); } catch { /* it just closed: the page connects again or checks */ }
+    }
+  }
+
+  /** Whether a page of this order was on a guest's screen in the last minute and a half. */
+  private seen(orderId: string, now = Date.now()): boolean {
+    return this.ctx.getWebSockets(orderId).some((socket) => now - Math.max((socket.deserializeAttachment() as LiveGuest).at,
+      this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? 0) < PAGE_OPEN_MS);
+  }
+
+  private close(socket: WebSocket, code: number): void { try { socket.close(code); } catch { /* already closed */ } }
+  /** "got <order id>", the one thing a page says (site/order-ready.js), answered as the POST route answers. The phone is the one the
+   * connection was opened from (none: only a scanned order can be taken, order-book-made.ts received), so a page may say it over
+   * any of its connections.
+   * Anyone else is told nothing: staff read it when they open their list, and the phone's other tabs hear it on the phone. */
+  override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const guest = socket.deserializeAttachment() as LiveGuest, said = (guest.said ?? 0) + 1;
+    const orderId = typeof message === "string" ? /^got ([0-9a-f-]{36})$/.exec(message)?.[1] : undefined;
+    if (!orderId || said > SAID_MAX) return this.close(socket, 1008);
+    socket.serializeAttachment({ ...guest, said } satisfies LiveGuest);
+    const answer = await (await this.of(guest.pageId)).received(orderId, guest.device ?? "");
+    try { socket.send(JSON.stringify(answer)); } catch { /* it just closed: the page says it again by request */ }
+  }
+  override async webSocketClose(socket: WebSocket): Promise<void> { this.close(socket, 1000); }
+  override async webSocketError(socket: WebSocket): Promise<void> { this.close(socket, 1011); }
+
+  /** The page's book; the page id is kept so the nightly run knows which page it writes for. */
+  private async of(pageId: string): Promise<OrderBook> {
+    if (this.book?.pageId === pageId) return this.book;
+    if (this.book) throw new Error("order_book_wrong_page");
+    const kept = (await this.sql.all<{ value: string }>("SELECT value FROM order_book_meta WHERE name='page'"))[0]?.value;
+    if (kept && kept !== pageId) throw new Error("order_book_wrong_page");
+    if (!kept) await this.sql.run("INSERT INTO order_book_meta (name,value) VALUES ('page',?)", pageId);
+    this.book = new OrderBook(this.sql, pageId);
+    return this.book;
+  }
+
+  /** After a new row: makes sure the nightly run is set (one storage read per object start). */
+  private async wake(book: OrderBook): Promise<void> {
+    if (this.alarmSet) return;
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(nextNightlyRun(Date.now(), await book.timeZone()));
+    this.alarmSet = true;
+  }
+
+  async guard(pageId: string, ...args: Parameters<OrderBookApi["guard"]>) {
+    const book = await this.of(pageId);
+    const result = await book.guard(...args);
+    await this.wake(book);
+    return result;
+  }
+  async takeScanned(pageId: string, ...args: Parameters<OrderBookApi["takeScanned"]>) {
+    const book = await this.of(pageId);
+    const result = await book.takeScanned(...args);
+    if (result === "taken") await this.wake(book);
+    return result;
+  }
+  async release(pageId: string, ...args: Parameters<OrderBookApi["release"]>) { return (await this.of(pageId)).release(...args); }
+  async sentBy(pageId: string, ...args: Parameters<OrderBookApi["sentBy"]>) { return (await this.of(pageId)).sentBy(...args); }
+  async mark(pageId: string, ...args: Parameters<OrderBookApi["mark"]>) {
+    const book = await this.of(pageId);
+    const result = await book.mark(...args);
+    if (result.ok && !("already" in result)) await this.tell(book, args[0]);
+    return result;
+  }
+  async state(pageId: string, ...args: Parameters<OrderBookApi["state"]>) { return (await this.of(pageId)).state(...args); }
+  async cancel(pageId: string, ...args: Parameters<OrderBookApi["cancel"]>) { return (await this.of(pageId)).cancel(...args); }
+  async claimByPhone(pageId: string, ...args: Parameters<OrderBookApi["claimByPhone"]>) { return (await this.of(pageId)).claimByPhone(...args); }
+  async takeClaim(pageId: string, ...args: Parameters<OrderBookApi["takeClaim"]>) { return (await this.of(pageId)).takeClaim(...args); }
+  async confirm(pageId: string, ...args: Parameters<OrderBookApi["confirm"]>) {
+    const book = await this.of(pageId);
+    const result = await book.confirm(...args);
+    if (result.mark.ok && !("already" in result.mark)) await this.tell(book, args[0]);
+    return result;
+  }
+  async ready(pageId: string, ...args: Parameters<OrderBookApi["ready"]>) {
+    const book = await this.of(pageId);
+    const result = await book.ready(...args);
+    if (!result.ok) return result;
+    const open = this.seen(args[0]);
+    if (!result.already) await this.tell(book, args[0]);
+    return { ...result, open };
+  }
+  async received(pageId: string, ...args: Parameters<OrderBookApi["received"]>) { return (await this.of(pageId)).received(...args); }
+  async marks(pageId: string, ...args: Parameters<OrderBookApi["marks"]>) { return (await this.of(pageId)).marks(...args); }
+  async savePush(pageId: string, ...args: Parameters<OrderBookApi["savePush"]>) { return (await this.of(pageId)).savePush(...args); }
+  async staffCancel(pageId: string, ...args: Parameters<OrderBookApi["staffCancel"]>) {
+    const book = await this.of(pageId);
+    const result = await book.staffCancel(...args);
+    if (result.ok) await this.tell(book, args[0]);
+    return result;
+  }
+  async stampRemoved(pageId: string, ...args: Parameters<OrderBookApi["stampRemoved"]>) {
+    const book = await this.of(pageId);
+    await book.stampRemoved(...args);
+    await this.tell(book, args[0]);
+  }
+  async guestView(pageId: string, ...args: Parameters<OrderBookApi["guestView"]>) { return (await this.of(pageId)).guestView(...args); }
+  async dropClaim(pageId: string, ...args: Parameters<OrderBookApi["dropClaim"]>) {
+    const book = await this.of(pageId);
+    await book.dropClaim(...args);
+    await this.tell(book, args[0]);
+  }
+  async closeGroup(pageId: string, ...args: Parameters<OrderBookApi["closeGroup"]>) { return (await this.of(pageId)).closeGroup(...args); }
+  async handBack(pageId: string, ...args: Parameters<OrderBookApi["handBack"]>) { return (await this.of(pageId)).handBack(...args); }
+  async keepStamped(pageId: string, ...args: Parameters<OrderBookApi["keepStamped"]>) { return (await this.of(pageId)).keepStamped(...args); }
+  async finishStamp(pageId: string, ...args: Parameters<OrderBookApi["finishStamp"]>) {
+    const book = await this.of(pageId);
+    await book.finishStamp(...args);
+    await this.tell(book, args[0]);
+  }
+  async takeGroup(pageId: string, ...args: Parameters<OrderBookApi["takeGroup"]>) { return (await this.of(pageId)).takeGroup(...args); }
+  async putBackGroup(pageId: string, ...args: Parameters<OrderBookApi["putBackGroup"]>) { return (await this.of(pageId)).putBackGroup(...args); }
+
+  /** The nightly run: yesterday's totals to D1, then the rows past retention go. A failed D1 write throws before the
+   * prune, so the runtime retries the alarm and no row is removed before its day is counted. */
+  async alarm(): Promise<void> {
+    const pageId = (await this.sql.all<{ value: string }>("SELECT value FROM order_book_meta WHERE name='page'"))[0]?.value;
+    if (!pageId) return;
+    const book = await this.of(pageId);
+    const now = Date.now();
+    await book.nightly(this.env.DB, now);
+    await book.prune(now - guardRetentionMs);
+    this.alarmSet = false;
+    if (await book.hasRows()) { await this.ctx.storage.setAlarm(nextNightlyRun(now, await book.timeZone())); this.alarmSet = true; }
+  }
+}

@@ -1,0 +1,76 @@
+// Covers the owner and staff fixes from the Dec 15 tier test pass: the staff phone setup lock, the pager screen while the
+// plan loads, room under the quick-actions button, the phone Edit button below tier 3, and the staff plan card's message.
+// Excludes the server side of the phone rename, which tests/integration/phase1-pager-subscriptions.test.ts covers.
+import { readFileSync } from "node:fs";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { OwnerAccessError } from "@/apps/owner/api";
+import { staffSetupFailure } from "@/apps/owner/screens/counter/staff-setup";
+import { SCREEN_END_ROOM } from "@/apps/owner/quick-actions";
+import { DeviceSection } from "@/apps/owner/screens/pager-sections";
+import type { PlanFeatureState } from "@/apps/owner/plan-features";
+
+const plan = vi.hoisted(() => ({ value: undefined as unknown }));
+vi.mock("@/apps/owner/plan-features", async (original) => ({
+  ...(await original<typeof import("@/apps/owner/plan-features")>()),
+  usePlanFeatures: () => plan.value,
+}));
+
+const tier2: PlanFeatureState = {
+  tier: 2,
+  features: { catalog: true, cart: true, offers: true, groupOrders: true, waiterScan: true, cashierRing: false, analyticsPack: false, loyalty: false, staffExtras: false },
+  featureTiers: { catalog: 2, cart: 2, offers: 2, groupOrders: 2, waiterScan: 2, cashierRing: 3, analyticsPack: 3, loyalty: 4, staffExtras: 4 },
+};
+
+afterEach(() => { plan.value = undefined; });
+
+describe("staff phone setup", () => {
+  it("shows the tier 4 lock when the plan has no staff phones, and the sign-in step otherwise", () => {
+    expect(staffSetupFailure(new OwnerAccessError(403, "Not in plan", "feature_not_entitled"))).toBe("locked");
+    expect(staffSetupFailure(new OwnerAccessError(401, "Sign in"))).toBe("signIn");
+    expect(staffSetupFailure(new OwnerAccessError(403, "No", "forbidden"))).toBe("signIn");
+    expect(staffSetupFailure(new Error("no page"))).toBe("signIn");
+  });
+});
+
+describe("pager screen and the plan", () => {
+  async function render() {
+    const { default: PagerDevices } = await import("@/apps/owner/screens/pager-devices");
+    return renderToStaticMarkup(<MemoryRouter><PagerDevices businessId="biz" pageId="page" locale="en" /></MemoryRouter>);
+  }
+
+  it("shows no plan-locked control and no lock until the plan is read", async () => {
+    plan.value = undefined;
+    const html = await render();
+    expect(html).not.toContain("Connect this device");
+    expect(html).not.toContain("Send test ring");
+    expect(html).not.toContain("data-feature=");
+  });
+
+  it("shows the tier 3 lock in place of the ring controls on tier 2", async () => {
+    plan.value = tier2;
+    const html = await render();
+    expect(html).toContain('data-feature="cashierRing"');
+    expect(html).not.toContain("Connect this device");
+    expect(html).not.toContain("Send test ring");
+  });
+});
+
+describe("phone rename on a locked tier", () => {
+  const device = { id: "d1", label: "Front", tables: "1-3", createdAt: "2026-12-15T00:00:00Z", thisDevice: false } as Parameters<typeof DeviceSection>[0]["device"];
+  const props = { locale: "en" as const, device, index: 0, tableCount: 10, busy: false, onSave: async () => true };
+
+  it("hides Edit when the plan has no cashier ring, and keeps it otherwise", () => {
+    expect(renderToStaticMarkup(<DeviceSection {...props} />)).toContain(">Edit<");
+    expect(renderToStaticMarkup(<DeviceSection {...props} canEdit={false} />)).not.toContain(">Edit<");
+  });
+});
+
+describe("room under the quick-actions button", () => {
+  it("leaves room at the end of every phone screen and none on wide screens", () => {
+    expect(SCREEN_END_ROOM).toContain("pb-[calc(5rem+env(safe-area-inset-bottom))]");
+    expect(SCREEN_END_ROOM).toContain("md:pb-0");
+    expect(readFileSync("apps/owner/workspace.tsx", "utf8")).toContain("`nx-screen ${SCREEN_END_ROOM}`");
+  });
+});

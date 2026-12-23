@@ -1,0 +1,195 @@
+// Owns loading, queued saving, and revision fencing of the profile-view draft for the live editor and the setup wizard.
+// The live editor saves every edit at once. With `autosaveMs` (the wizard) edits are saved that long after the last change, only when the draft differs from what was last saved,
+// and at once on `flush` (a step change, a hidden tab or a closing page, the last two with keepalive); a 409 then reloads the draft from the server instead of overwriting it.
+// Excludes rendering, preview frame control, and editor state; saves go through the owner API only.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { OwnerConflictError, ownerGet, ownerPut } from "@/apps/owner/api";
+import { createAutosaver, keepaliveFits, type Autosaver } from "@/apps/owner/autosave";
+import { asError } from "@/apps/owner/ui";
+import type { Draft } from "@/apps/owner/types";
+import { pick, type Locale } from "./copy";
+import type { ProfileModel } from "./profile-model";
+import { removeFreshUploads, unusedFreshUploads } from "./fresh-uploads";
+import { normalizeProfileModel } from "./profile-normalize";
+import { publishEverything, publishIssueFrom, type PublishIssue } from "./publish";
+
+export type SaveStatus = "idle" | "saving" | "saved" | "error";
+
+type Options = { businessId: string; pageId: string; locale: Locale; onDraftChanged?: () => void; /** Auto-save mode: the delay after the last change, or null to save only on flush. */ autosaveMs?: number | null };
+
+export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, autosaveMs }: Options) {
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [model, setModel] = useState<ProfileModel | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<Error | null>(null);
+  const [status, setStatus] = useState<SaveStatus>("idle");
+  const [notice, setNotice] = useState("");
+  // Where the page opens for customers after the last successful publish; null before that or when unknown.
+  const [liveUrl, setLiveUrl] = useState<string | null>(null);
+  const [publishing, setPublishing] = useState(false);
+  const [publishIssue, setPublishIssue] = useState<PublishIssue | null>(null);
+  // The page was saved elsewhere (another phone or tab) after this one loaded it. The owner's own edit stays on screen until
+  // they choose: keep theirs, or take the other version (job 7: the latest version used to replace their typing at once).
+  const [conflict, setConflict] = useState<{ mine: ProfileModel; latest: Draft } | null>(null);
+
+  const revisionRef = useRef(0);
+  const sequenceRef = useRef(0);
+  const queueRef = useRef<Promise<void>>(Promise.resolve());
+  // Auto-save mode only: the debounced saver; `persistRef` is the latest `persist`, which the saver calls.
+  const autosaverRef = useRef<Autosaver<ProfileModel> | null>(null);
+  const persistRef = useRef<(sequence: number | null, content: ProfileModel, keepalive: boolean) => Promise<boolean>>(() => Promise.resolve(false));
+  if (autosaveMs !== undefined && !autosaverRef.current) {
+    autosaverRef.current = createAutosaver<ProfileModel>({ delayMs: autosaveMs, save: (content, _saved, { keepalive }) => persistRef.current(null, content, keepalive) });
+  }
+  const onDraftChangedRef = useRef(onDraftChanged);
+  onDraftChangedRef.current = onDraftChanged;
+  // The language only words a message, so changing it must not reload the draft (that dropped the setup wizard's state and any unsaved edit).
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
+
+  const applyDraft = useCallback((next: Draft) => {
+    const section = next.sections.find((item) => item.kind === "profile-view");
+    if (!section || !section.content || typeof section.content !== "object") {
+      throw new Error(pick(localeRef.current, "This page has no editable profile content.", "لا يحتوي هذا الملف على محتوى قابل للتحرير."));
+    }
+    revisionRef.current = next.draftRevision;
+    const loaded = normalizeProfileModel(section.content, next.direction);
+    setDraft(next);
+    setModel(loaded);
+    autosaverRef.current?.reset(loaded);
+  }, []);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      applyDraft(await ownerGet<Draft>(businessId, pageId, "/draft"));
+    } catch (error) {
+      setLoadError(asError(error));
+    } finally {
+      setLoading(false);
+    }
+  }, [businessId, pageId, applyDraft]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  /** Saves `content`; true when the server took it. `sequence` is null in auto-save mode (the saver already sends only the latest). `keepalive` is for a page leave (skipped for a body over the keepalive limit). */
+  const persist = useCallback(async (sequence: number | null, content: ProfileModel, keepalive = false): Promise<boolean> => {
+    // A newer edit is already queued and carries everything this one changed, so skip the stale write.
+    if (sequence !== null && sequence !== sequenceRef.current) return false;
+    // Saving checks only the section being edited (the dialog does that). Completeness is checked at publish.
+    setStatus("saving");
+    try {
+      const body = { expectedRevision: revisionRef.current, content };
+      const result = await ownerPut<{ revision: number }>(businessId, pageId, "/sections/profile-view", body, { keepalive: keepalive && keepaliveFits(JSON.stringify(body)) });
+      revisionRef.current = result.revision;
+      setStatus("saved");
+      setNotice("");
+      onDraftChangedRef.current?.();
+      return true;
+    } catch (error) {
+      if (error instanceof OwnerConflictError) {
+        // Over the plan's photo limit is also a 409, but nothing changed elsewhere: say so (e2e Dec 15).
+        const overLimit = error.code === "image_count_limit_exceeded";
+        try {
+          const latest = await ownerGet<Draft>(businessId, pageId, "/draft");
+          if (!overLimit && autosaverRef.current) {
+            // Auto-save never overwrites another phone's save: this section is reloaded from the server, which also drops the unsaved edit.
+            applyDraft(latest);
+            onDraftChangedRef.current?.();
+            setStatus("idle");
+            setNotice(pick(localeRef.current, "This page was changed on another phone or tab, so the latest version was loaded.",
+              "تغيّرت هذه الصفحة على هاتف أو تبويب آخر، فتم تحميل أحدث نسخة."));
+            return false;
+          }
+          if (!overLimit) {
+            setStatus("error");
+            setConflict({ mine: content, latest });
+            setNotice(pick(locale, "This page was changed on another phone or tab. Your last change isn't saved yet.",
+              "تغيّرت هذه الصفحة على هاتف أو تبويب آخر. آخر تعديل لك لم يُحفظ بعد."));
+            return false;
+          }
+          applyDraft(latest);
+          onDraftChangedRef.current?.();
+          setStatus("idle");
+          setNotice(pick(locale, "You've reached the photo limit for your plan, so this photo wasn't added. Remove a photo first, or ask NexTap about a bigger plan.",
+            "وصلت إلى حد الصور في باقتك، لذلك لم تُضف هذه الصورة. احذف صورة أولًا أو اسأل NexTap عن باقة أكبر."));
+          // The refused photo was uploaded for this edit only; don't leave it stored and unused.
+          void removeFreshUploads(businessId, pageId, unusedFreshUploads(JSON.stringify(content), JSON.stringify(latest)));
+        } catch (reloadError) {
+          setStatus("error");
+          setNotice(asError(reloadError).message);
+        }
+        return false;
+      }
+      setStatus("error");
+      setNotice(asError(error).message);
+      return false;
+    }
+  }, [businessId, pageId, locale, applyDraft]);
+  persistRef.current = persist;
+
+  /** Shows the edit at once and saves it privately after earlier saves finish. */
+  const commit = useCallback((next: ProfileModel): Promise<void> => {
+    setConflict(null);
+    setModel(next);
+    const autosaver = autosaverRef.current;
+    if (autosaver) { autosaver.change(next); return autosaver.settled(); }
+    sequenceRef.current += 1;
+    const sequence = sequenceRef.current;
+    queueRef.current = queueRef.current.then(() => void persist(sequence, next));
+    return queueRef.current;
+  }, [persist]);
+
+  /** Saves what is waiting now and resolves when saving is done. In auto-save mode `keepalive` is for a hidden tab or a closing page. */
+  const flush = useCallback((options?: { keepalive?: boolean }): Promise<void> => (autosaverRef.current ? autosaverRef.current.flush(options?.keepalive === true) : queueRef.current), []);
+
+  /** Resolves to true when the page went live (the onboarding wizard moves on only then). */
+  const publish = useCallback(async (): Promise<boolean> => {
+    setPublishing(true);
+    setNotice("");
+    setLiveUrl(null);
+    setPublishIssue(null);
+    try {
+      await flush();
+      setLiveUrl(await publishEverything(businessId, pageId, revisionRef.current));
+      setNotice(pick(locale, "Your page is published.", "تم نشر صفحتك."));
+      return true;
+    } catch (error) {
+      setPublishIssue(publishIssueFrom(error, locale));
+      return false;
+    } finally {
+      setPublishing(false);
+    }
+  }, [businessId, pageId, locale, flush]);
+
+  /** Other endpoints that write the profile draft (order types, Wi-Fi network) return the new draft revision; adopt it so the next save is not fenced out. */
+  const adoptDraftRevision = useCallback((revision: number) => {
+    revisionRef.current = revision;
+  }, []);
+
+  const dismissNotice = useCallback(() => { setNotice(""); setLiveUrl(null); }, []);
+
+  /** After a conflict: save the owner's own version over the other one. */
+  const keepMine = useCallback(() => {
+    if (!conflict) return Promise.resolve();
+    revisionRef.current = conflict.latest.draftRevision;
+    return commit(conflict.mine);
+  }, [conflict, commit]);
+  /** After a conflict: show the version saved elsewhere and drop the owner's unsaved edit. */
+  const takeLatest = useCallback(() => {
+    if (!conflict) return;
+    applyDraft(conflict.latest);
+    setConflict(null);
+    setStatus("idle");
+    setNotice("");
+    onDraftChangedRef.current?.();
+  }, [conflict, applyDraft]);
+
+  /** The draft revision the server holds as far as this screen knows (after the load and each save). */
+  const savedRevision = useCallback(() => revisionRef.current, []);
+
+  return { draft, model, loading, loadError, status, notice, liveUrl, dismissNotice, conflict: conflict !== null, keepMine, takeLatest, publishing, publishIssue, reload: load, commit, publish, adoptDraftRevision, flush, savedRevision };
+}

@@ -1,0 +1,107 @@
+// Shows one pager order so a cashier reads it at a glance on a phone: where it goes (table, delivery or pickup) and the
+// guest's name, then one item per line with its quantity, each option on its own line under the item, and the address,
+// delivery instructions and note set apart. Used by the order card (pager-order.tsx), counter mode (../counter-ring/)
+// and order history. Item and option lines each take their own text direction (English left to right on an Arabic screen).
+// A priced order (the server priced it from the published menu) also shows each line's price, the lines the page no
+// longer offers (left out of the total), the offers with their amounts and the totals staff charge.
+// Colours are inherited, so the same lines read on the red ringing screen and on a white card; only the sold-out line is
+// amber, and `onRed` (the red ringing screen) turns it into bold inherited white text.
+import type { PagerOrder } from "./pager-order";
+
+const words = {
+  en: { table: (t: string) => `Table ${t}`, delivery: "Delivery", pickup: "Pickup", address: "Delivery address", building: "Building / floor / apartment", pickupTime: "Pickup", instructions: "Delivery instructions",
+    note: "Note", offers: "Offers", none: "No items in this order.", more: (n: number) => `${n} more items did not fit in the notification.`,
+    gone: "No longer on the menu, not in the total", not_on_menu: "Not on the menu, not in the total", sold_out: "Sold out, not in the total", option: "A choice is not on the menu, not in the total",
+    subtotal: "Subtotal", service: "Service", tax: "Tax", deliveryFee: "Delivery fee", total: "Total" },
+  ar: { table: (t: string) => `طاولة ${t}`, delivery: "توصيل", pickup: "استلام", address: "عنوان التوصيل", building: "المبنى / الطابق / الشقة", pickupTime: "الاستلام", instructions: "تعليمات التوصيل",
+    note: "ملاحظة", offers: "العروض", none: "لا توجد أصناف في هذا الطلب.", more: (n: number) => `و${n} أصناف أخرى لم تسعها الرسالة.`,
+    gone: "لم يعد في القائمة، ليس في الإجمالي", not_on_menu: "ليس في القائمة، ليس في الإجمالي", sold_out: "نفد، ليس في الإجمالي", option: "اختيار ليس في القائمة، ليس في الإجمالي",
+    subtotal: "المجموع الفرعي", service: "الخدمة", tax: "الضريبة", deliveryFee: "رسوم التوصيل", total: "الإجمالي" },
+};
+
+/** An amount in minor units in the order's currency, in the screen's language ("EGP 45.00", "‏45.00 ج.م.‏"). */
+export function orderMoney(minor: number, currency: string, locale: "en" | "ar"): string {
+  try { return new Intl.NumberFormat(locale === "ar" ? "ar-EG" : "en-US", { style: "currency", currency }).format(minor / 100); }
+  catch { return `${(minor / 100).toFixed(2)} ${currency}`; }
+}
+
+/** The order's offers on one line, each with its amount on a priced order ("Discount 10% −EGP 12.00 · Free delivery −EGP 25.00"). */
+export function offerText(order: Pick<PagerOrder, "offers" | "offerMinors" | "prices">, locale: "en" | "ar"): string {
+  return (order.offers ?? []).map((line, at) => order.offerMinors && order.prices ? `${line} −${orderMoney(order.offerMinors[at]!, order.prices.currency, locale)}` : line).join(" · ");
+}
+
+/** "Table 2 · Mona", "Delivery · Ali" or "Pickup". */
+export function orderHeading(order: Pick<PagerOrder, "mode" | "table" | "name">, locale: "en" | "ar"): string {
+  const t = words[locale];
+  const where = order.mode ? t[order.mode] : t.table(order.table);
+  return order.name ? `${where} · ${order.name}` : where;
+}
+
+/** Where the order goes, as a coloured tag a cashier tells apart at a glance: green table, blue delivery, purple pickup. */
+export function OrderKind({ order, locale }: { order: Pick<PagerOrder, "mode" | "table">; locale: "en" | "ar" }) {
+  const t = words[locale];
+  const tone = order.mode === "delivery" ? "bg-sky-100 text-sky-950" : order.mode === "pickup" ? "bg-violet-100 text-violet-950" : "bg-emerald-100 text-emerald-950";
+  return <span className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-sm font-bold ${tone}`}>{order.mode ? t[order.mode] : t.table(order.table)}</span>;
+}
+
+/** "Choose your drink: Latte" shows the choice in bold after a lighter label. */
+function Option({ text }: { text: string }) {
+  const cut = text.lastIndexOf(": ");
+  if (cut <= 0) return <span className="font-medium">{text}</span>;
+  return <><span className="opacity-75">{text.slice(0, cut)}: </span><span className="font-medium">{text.slice(cut + 2)}</span></>;
+}
+
+function Fact({ label, value, dir }: { label: string; value: string; dir?: "ltr" }) {
+  return <p className="break-words"><span className="font-semibold">{label}: </span><span dir={dir ?? "auto"}>{value}</span></p>;
+}
+
+/** The order's lines. `large` is for the full-screen ringing view; `max` shows only the first items (a list row); `onRed` is for lines drawn on the red ringing screen. */
+export function OrderLines({ order, locale, large = false, max, onRed = false }: { order: PagerOrder; locale: "en" | "ar"; large?: boolean; max?: number; onRed?: boolean }) {
+  const t = words[locale];
+  const items = max ? order.items.slice(0, max) : order.items;
+  const hidden = order.items.length - items.length + order.truncated;
+  const extras = order.details || order.building || order.instructions || order.note || order.offers?.length;
+  const prices = order.prices;
+  const money = (minor: number) => orderMoney(minor, prices?.currency ?? "EGP", locale);
+  return (
+    <div className={`grid min-w-0 gap-2 text-start ${large ? "text-xl" : "text-sm"}`}>
+      {items.length ? (
+        <ul className={`grid ${large ? "gap-3" : "gap-1.5"}`}>
+          {items.map((item, index) => (
+            // Each item takes the direction of its own name: on an Arabic screen an English item reads left to right from the left
+            // edge, with its quantity first and its options indented under it; an Arabic item stays right to left.
+            <li key={index} dir="auto" className="min-w-0 break-words text-start">
+              <p className="flex items-baseline gap-2 font-semibold"><span className="min-w-0 flex-1"><span className="tabular-nums" dir="ltr">{item.q}×</span> {item.n}</span>
+                {item.p !== undefined && prices ? <span className="shrink-0 tabular-nums">{money(item.p)}</span> : null}</p>
+              {item.x ? <p className={`${onRed ? "font-bold" : "font-semibold text-amber-700"} ${large ? "text-base" : "text-xs"}`}>⚠ {t[item.x]}</p> : null}
+              {item.o?.length ? (
+                <ul className={`grid ps-5 ${large ? "text-base" : "text-xs"}`}>
+                  {item.o.map((option, at) => <li key={at} dir="auto" className="text-start"><Option text={option} /></li>)}
+                </ul>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : <p className="opacity-75">{t.none}</p>}
+      {hidden > 0 && <p className={`opacity-75 ${large ? "text-base" : "text-xs"}`}>{t.more(hidden)}</p>}
+      {extras && (
+        <div className={`grid gap-1 rounded-md border border-current/25 p-2 ${large ? "text-base" : "text-xs"}`}>
+          {order.details && <Fact label={order.mode === "pickup" ? t.pickupTime : t.address} value={order.details} />}
+          {order.building && <Fact label={t.building} value={order.building} />}
+          {order.instructions && <Fact label={t.instructions} value={order.instructions} />}
+          {order.offers?.length ? <Fact label={t.offers} value={offerText(order, locale)} /> : null}
+          {order.note && <Fact label={t.note} value={order.note} />}
+        </div>
+      )}
+      {prices && (
+        <dl className={`grid grid-cols-[1fr_auto] gap-x-3 tabular-nums ${large ? "text-base" : "text-xs"}`}>
+          <dt>{t.subtotal}</dt><dd>{money(prices.subtotal)}</dd>
+          {prices.service ? <><dt>{t.service}</dt><dd>{money(prices.service)}</dd></> : null}
+          {prices.tax ? <><dt>{t.tax}</dt><dd>{money(prices.tax)}</dd></> : null}
+          {prices.delivery ? <><dt>{t.deliveryFee}</dt><dd>{money(prices.delivery)}</dd></> : null}
+          <dt className={`font-bold ${large ? "text-xl" : "text-sm"}`}>{t.total}</dt><dd className={`font-bold ${large ? "text-xl" : "text-sm"}`}>{money(prices.total)}</dd>
+        </dl>
+      )}
+    </div>
+  );
+}

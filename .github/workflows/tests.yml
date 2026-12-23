@@ -1,0 +1,45 @@
+# The release test gate (docs/REBUILD_EXECUTION_PLAN.md, "Release, promotion and rollback"). Staging and production
+# call it before they deploy and deploy nothing when it fails. It also runs on every pull request into release/staging
+# or release/production, as the "Tests" check the branch rules require. It uses no secret and deploys nothing.
+name: Tests
+
+on:
+  workflow_call:
+    inputs:
+      since:
+        description: Commit the branch was at before this push; migrations that ran there must not change
+        type: string
+        default: ""
+  pull_request:
+    branches: [release/staging, release/production]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Migration numbers and migrations that already ran
+        env:
+          SINCE: ${{ inputs.since || github.event.pull_request.base.sha }}
+        run: node scripts/release/check-migrations.mjs ${SINCE:+--since "$SINCE"}
+      - name: Types
+        run: npm run check:types
+      - name: Browser for the screen tests
+        run: npx playwright install --with-deps chromium
+      - name: Unit, integration and screen tests
+        run: npm test
+      - name: Production build
+        run: npm run build
