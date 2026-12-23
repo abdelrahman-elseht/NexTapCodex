@@ -8,7 +8,7 @@
    iPhone allows a page few of them. A sound that cannot start at once is left out: late, it would be out of step.
    Exposes window.SitePaperSound(name, later) for 'print' (called as the printing film starts; the paper moves 0.24 s later), 'stamp', 'ring', 'tear',
    'crumple', 'bin' (the ball lands), 'skid' (the bin drives off), 'drop' (it lands on the ground) or 'sweep', later: in so many seconds, which returns stop(), or nothing for a ring that isn't ready yet; with no name it
-   gets them all ready while the page is idle, and called so inside a tap it also opens the page's sound for later. .clock(since) keeps the tick
+   gets them all ready (on a second thread; without one, while the page is idle), and called so inside a tap it also opens the page's sound for later. .clock(since) keeps the tick
    going, on the whole seconds after since (ms); .clock() stops it; .aside(s) silences it for s seconds, for a sound not from here. */
 (() => {
   const RATE = 24000, { exp, sin, floor, min, max, PI } = Math, made = {};
@@ -77,13 +77,26 @@
     return made[name] ||= mine;
   };
   const now = name => { if (!made[name]) for (const g = draw(name); !g.next().done;); return made[name]; };
+  // This same file is its own helper (as stamp-sound.js): on a second thread there is no page, and it makes every sound and hands each one over.
+  if (!self.document) { for (const name in SOUND) postMessage({ [name]: now(name) }); return; }
+  const file = document.currentScript?.src;
+  // without a helper: a piece at a time while the page has nothing else to do
+  const pieces = () => { const next = self.requestIdleCallback || (f => setTimeout(f, 20)); let g; const go = () => { if (!g || g.next().done) { const left = Object.keys(SOUND).find(n => !made[n]); if (!left) return; g = draw(left); } next(go); }; next(go); };
+  // Getting the sounds ready starts the helper. Silent for 3 s (all handed over, or stuck), failed, or not to be had: it is closed, and from
+  // then on the page makes whatever is still missing itself.
+  let helper, quiet, ready = () => {
+    ready = () => {};   // nothing more to do while the helper is at it
+    try { helper = new Worker(file); helper.onerror = own; helper.onmessage = heard; heard(); } catch { own(); }
+  };
+  const own = () => { clearTimeout(quiet); helper?.terminate(); (ready = pieces)(); };
+  const heard = e => { Object.assign(made, e?.data); clearTimeout(quiet); quiet = setTimeout(own, 3000); };
   const sound = () => window.SiteAudio ||= new (window.AudioContext || window.webkitAudioContext)();
   const source = (audio, name) => { const wave = now(name), box = audio.createBuffer(1, wave.length, RATE), from = audio.createBufferSource(); box.getChannelData(0).set(wave); from.buffer = box; return from; };
   // the clock: one 4 s sound repeated by the phone, its loudness turned down while another plays
   let clock, busy = 0;
   const aside = s => { busy = max(busy, performance.now() + s * 1e3); if (clock) { const { audio, gain } = clock, t = audio.currentTime; gain.cancelScheduledValues(t); gain.setTargetAtTime(0, t, 0.02); gain.setTargetAtTime(1, t + (busy - performance.now()) / 1e3 + 0.2, 0.15); } };
   window.SitePaperSound = (name, later = 0) => {
-    if (!name) { try { if (navigator.userActivation?.isActive !== false) sound().resume().catch(() => {}); } catch { /* no sound here */ } const next = self.requestIdleCallback ? f => requestIdleCallback(f) : f => setTimeout(f, 20); let g; const go = () => { if (!g || g.next().done) { const left = Object.keys(SOUND).find(n => !made[n]); if (!left) return; g = draw(left); } next(go); }; next(go); return () => {}; }
+    if (!name) { try { if (navigator.userActivation?.isActive !== false) sound().resume().catch(() => {}); } catch { /* no sound here */ } ready(); return () => {}; }
     if (!made[name]) { if (name === 'ring') return; if (/print|stamp|skid|sweep/.test(name)) return () => {}; }   // not worked out yet: a light sound isn't worth a late film, and the ring has its own plain tune
     let from, off;
     try {
