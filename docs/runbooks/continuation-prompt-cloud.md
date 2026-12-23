@@ -49,4 +49,24 @@ STATE, GUEST ANIMATIONS (2026-12-23): work collects on `claude/happy-albattani-m
 - The owner raised four size limits (2026-12-23): receipt.js 8535 B, sent-order.js 4361, stamps.js 2213, paper-sound.js 2671. All `check:*` gates pass, and the owner said yes to pushing the finished animations to `claude/quirky-rubin-tz2em6`. Not on main, nothing changed on Cloudflare.
 - Owner to check: a real iPhone and a cheap Android (sounds were never heard, no WebKit here), a real camera on the order code and the free item code, and the Arabic wording. In the Arabic candy template the heavy display font makes item names and the total hard to read.
 - Known and small: with no pager files the plain card does not move the keyboard focus (order-ready.js has no room left); a pickup time that passes in the last second of the countdown still reaches staff.
-- Four earlier pieces ("I got it", screen fit, speed, help) are not approved: report each with numbers, merge none without the owner's yes.
+- Of the four earlier pieces, "I got it" is now approved (next section). Screen fit, speed and help are not: report each with numbers, merge none without the owner's yes.
+
+STATE, STOPPED AT THE USAGE LIMIT (2026-12-23, read this first)
+Branches: everything below is on `claude/happy-albattani-myxtis` (backup, pushed). `claude/quirky-rubin-tz2em6` (the work branch) is at 3904a343: the three guest animations only. main, staging and Cloudflare untouched.
+- Merged on the backup branch since 3904a343, each read by the orchestrator, related tests pass, the FULL `npm test` NOT yet run on the sum: endless Arabic tape; whole Arabic price digits; Candy names and prices in the plain face; sums listed as subtotal, offers, service, tax, delivery fee, free delivery, total; free delivery no longer taken twice off the stamp total; Received ("I got it" is a state after Ready: kept on the phone until answered, no staff polling, card stays up to 120 min after Ready; order-ready.js limit 4400 -> 5100, owner's yes); the menu-refresh cart test no longer depends on today's date.
+- Unfinished, in `docs/runbooks/handoff-2026-12-23/` (its INDEX.md): `arabic-currency.patch`, `staff-scanner.patch`. Both were stopped midway: apply, finish, test, review, then merge.
+- What those two must meet. Arabic: every button, badge and the cafe name in Candy, and item names, prices, total, cafe name, buttons in Chefgreen and Sweetshop, in the plain Arabic face (section headings keep theirs; Bunday stays); "ج.م" close to the digits' height and its ink centred on theirs (number lowered, currency bigger where small), one rule everywhere, English pixel-identical, no limit raised. Scanner: both staff Scan buttons work without BarcodeDetector through the guest page's reader worker, the worker loads only on Scan; test with a fake camera (gift code, order code, wrong code, second scan, camera refused), and check the group cart and waiter page still read. The owner wants pictures of both: Candy menu and Sweetshop receipt before and after, and each staff screen from Scan to "given".
+
+OWNER'S DECISIONS (2026-12-23)
+- Staging: yes, the whole work branch, with its three additive D1 migrations (0053 to 0055), once the Arabic and scanner work and one full test run pass. release/staging is an ancestor of the work branch (0268f0ab); a push to it deploys.
+- Pager for an order a waiter scanned: yes (`scanned-pager.md`). It does not hold staging up.
+- Loyalty gift built by the owner: yes to option B as a separate trial, merge only on a later yes. Maximum discount optional. One use, held while an order waits, cart and QR exclude each other. "Use it now" button with "Or show this code to staff. It's saved for your next order." An order with a gift earns a stamp on what is paid; a free item includes paid extras; no check before WhatsApp opens.
+- Stamp cost: cut the writes to about one row a stamp before the gift is coded (`lean-stamps.md`). Every real stamp is recorded, so no buffering in memory. Told to the owner: today about $25 a month over the allowance if every order is stamped (500 cafes x 600 orders a day), $0 after.
+- Agents: three at once at most; no repeated tests. Plan: Opus, high. Code: Sonnet, high. Tests and browser: Haiku, high. The orchestrator writes no code.
+
+NEXT, IN ORDER
+1. Finish and merge the two patches; send the owner the pictures.
+2. All `check:*` gates and one full `npm test`; push to `claude/quirky-rubin-tz2em6`; then staging; report what was and was not tested.
+3. Scanned-order pager. 4. Lean stamps: plan, code, measure. 5. Loyalty gift trial (order book schema 5 is taken by Received: use 6).
+6. Still to report to the owner: screen fit, speed, help. Known and left: the staff order card shows an offer above a subtotal before discounts, so its rows do not add up (total is right).
+7. Owner to check on real phones: sounds, camera scans, Arabic wording.

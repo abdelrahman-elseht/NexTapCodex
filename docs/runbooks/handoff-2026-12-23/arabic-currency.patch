@@ -1,0 +1,395 @@
+diff --git a/docs/known-issues/customer-site.md b/docs/known-issues/customer-site.md
+index a040473d..903f57ed 100644
+--- a/docs/known-issues/customer-site.md
++++ b/docs/known-issues/customer-site.md
+@@ -176,7 +176,7 @@ Parent: [known issues index](INDEX.md). Covers the customer page served from `wo
+ - Found by the template mockup review (owner asked "fix them"); built on the demo branch.
+ - **Arabic first paint:** `site-rtl.css` was a separate render-blocking file in the head, after about 20 preloads; published pages wrote only `site.css` into the page. Now `inlineSiteStylesheet` (`domain/publication-site-assets.ts`) writes `site-rtl.css` into the head in its `<link>`'s place too, also on `/local/preview/site?lang=ar`. The mockup thread measured Arabic first paint 7.8 s, and 2.9 s with the sheet inline (English 2.8 s; 2 s delay, 500 kbps, 4x slower CPU). Left: Arabic is about 0.4 s behind, from Tajawal (two files, about 25.9 KB, against about 17.5 KB of English fonts) and an Arabic page about 19 KB bigger. Guard: `tests/unit/publication-site-assets.test.ts`.
+ - **Arabic About highlight** filled from the last line up: `site-rtl.css` anchors the ribbon at the right (`background-position: 100% 0`).
+-- **Arabic ج.م:** the 0.32em raise from Dec 15 is gone since 2026-12-23. The digits themselves were off; see the entry on Arabic prices cut off and not level with "ج.م". English EGP is unchanged.
++- **Arabic ج.م:** the 0.32em raise from Dec 15 is gone since 2026-12-23; see the two entries on Arabic prices and on "ج.م" beside a number. English EGP is unchanged.
+ - **"You save 2.75 ج.م"** could split over two lines: `.deal-save` no longer wraps.
+ - **Fixed burgundy in site.css:** the photo and hero tints, the offer panel, the limited badge, the tab bar shadow, the About tint, the resting dots and the confirmed-order steps now use `--primary` (through `color-mix`) or the new tokens `--tint-deep`, `--tint-panel` and `--tint-hero`, which the café palette sets (`site-palette.ts`). The default palette looks the same: each token holds the old value. Left as they were: the two near-neutral photo tints (31 15 20). Guard: `tests/unit/site-profile-body.test.ts`.
+ - **Tajawal re-cut:** the two faces kept code points for Arabic presentation forms (U+FB50-FDFF, U+FE70-FEFF) that typed text never uses; browsers shape Arabic from the basic letters through the font's init/medi/fina/rlig rules. Re-subset with fontTools `pyftsubset` options: same features, outlines and hinting, every U+0600-06FF and Latin code point kept, ornate parentheses U+FD3E-FD3F kept, name IDs 0-6, no glyph names. 400-500: 12,868 -> 12,168 B; 600-700: 13,012 -> 12,312 B (25,880 -> 24,480, -1.4 KB, -5%). Checked with fontTools: no outline or width changed, every Arabic letter keeps its joining forms; 18 glyphs reachable only from presentation-form code points dropped. `unicode-range` now lists only what the font holds (U+0600-06FF, U+FD3E-FD3F, U+200C-200F, U+0020-007E); text pasted in presentation forms falls back to the system Arabic font. Not done: dropping `kern` would save about 1.6 KB more but changes letter spacing.
+@@ -320,12 +320,22 @@ Parent: [known issues index](INDEX.md). Covers the customer page served from `wo
+ - Symptom: rolling numbers were cut at the top with the next digit peeking in below; "ج.م" sat 2 to 5 px below a rolling amount and about 4 px above a plain one.
+ - Causes: Arabic faces (Tajawal and the template body faces) set their digits high in the 1em line a rolling window is. `flow-number`'s layout containment puts its baseline at the box's bottom, not at its digits' baseline. A rule raised every `.cur` by .32em (owner, Dec 15), while the other prices had "ج.م" on the baseline.
+ - Fix (`site-rtl.css` and two rules in `flow-number.js` that do nothing without it): no layout containment on Arabic pages, a joiner before the digits gives the number their baseline, the digits are lowered .2em in the window and the number raised by the same `translate`, and the `.cur` raise is gone. A sentence with a price keeps the amount and currency together with a non-breaking space (`cart.js`, offer details in `catalog.js`).
+-- Keep: do not raise or lower "ج.م" on its own. A new Arabic face needs no setting; check that its digits stay whole.
++- Keep: check that a new Arabic face's digits stay whole. Where "ج.م" sits beside them: the next entry.
+ - Guard: `tests/unit/site-rtl-mirror.test.ts`. Chromium, all 37 templates (baselines within 0.66 px as computed, 0.2 px on the drawn dots of five faces); not on a phone, no WebKit.
+ 
++## Arabic: the number looked higher than "ج.م", and "ج.م" small (Dec 23)
++
++- Symptom: with the number and "ج.م" on one baseline the number looked high and, on cards, the currency small (owner).
++- Cause: the letters of "ج.م" hang below the baseline, digits do not, so a shared baseline is not level. `.cur` was .8em (12 px at least).
++- Fix: `site-price-level.ts` sizes "ج.م" 1.13 times the digits' height and puts its ink on the digits' centre, from numbers measured per face (digits of the body or heading face, "ج.م" of the body face). The two move apart by halves: the price's element drops, `.cur` rises, `line-height:0` keeps row heights. `catalog.js` gives every "ج.م" written inside a text its own `x-c.cur` (in an `x-m.amt` wrapper), rolling and re-rendered text too. Arabic pages in EGP only.
++- Keep: change where "ج.م" sits only in `site-price-level.ts`, never with a per-place rule. A new Arabic face file needs its numbers there (a test fails without them). A new element that holds a price on its own goes in its `prices` list; a new script that draws a price on a canvas does not get this.
++- Known limits: honey and cherrypink card prices use figures of uneven height (their heading face), so a single price can be up to 0.7 px off at 16 px. The flat picture of the receipt that is crumpled and thrown (`paper.js`, `receipt-away.js`) still draws "ج.م" on the baseline.
++- Guard: `tests/unit/site-price-level.test.ts`. Ink measured in Chromium on all 37 templates; not on a phone, no WebKit.
++
+ ## Arabic "Candy pop": names and prices could not be read (Dec 23)
+ 
+ - Symptom: on the Arabic page of the `candy` template, item names, prices, the table label and totals were blocks of ink.
+ - Cause: the template's Arabic heading face is a very heavy display face, and every template used its heading face for names and prices too.
+-- Fix: `"arabicPlain": true` on the template (`site-templates-data-2.ts`); `site-template.ts` then sets those roles, `.cf-big` and `.cf-total strong` in the Arabic body face. Headings, buttons, badges and the receipt's shop name keep the display face.
+-- Guard: `tests/unit/site-template-fonts.test.ts`. Only the Arabic `candy` page renders differently.
++- Fix: `"arabicPlain": true` on the template (`site-templates-data-*.ts`); `site-template.ts` then sets names, prices, the table label, totals, buttons, badges, photo chips and the café name in the Arabic body face. Section headings keep the display face. The owner then asked for the buttons too, and `chefgreen` and `sweetshop` (their squeezed Arabic face) got the same flag.
++- Keep: the flag changes Arabic pages only. `bunday` and the other templates keep their display face.
++- Guard: `tests/unit/site-template-fonts.test.ts`.
+diff --git a/tests/unit/site-price-level.test.ts b/tests/unit/site-price-level.test.ts
+new file mode 100644
+index 00000000..9b4490e2
+--- /dev/null
++++ b/tests/unit/site-price-level.test.ts
+@@ -0,0 +1,118 @@
++// "ج.م" beside a number on Arabic pages (profile-ui/site/site-price-level.ts): as tall as the digits and on their centre, on the
++// default page and every template, and catalog.js gives every written currency its own element for that one rule.
++import { readFileSync } from "node:fs";
++import { createContext, runInContext } from "node:vm";
++import { describe, expect, it } from "vitest";
++import { siteTemplates } from "../../workers/phase1-foundation/src/domain/site-templates";
++import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
++import { northsideDemoProfileAr } from "../../workers/phase1-foundation/src/profile-ui/site/site-demo-ar";
++import { renderSitePage } from "../../workers/phase1-foundation/src/profile-ui/site/render-site-page";
++import { bodyInk, headingInk, priceLevel, sitePriceStyle } from "../../workers/phase1-foundation/src/profile-ui/site/site-price-level";
++
++const marker = "html[dir=rtl] .cur{font-size:var(--cur-size);line-height:0;position:relative;top:var(--cur-top)}";
++const headingName = (file: string) => file.split("-arabic")[0]!;
++
++describe("Arabic price level", () => {
++  it("is on the Arabic page of the default look and of every template, and on no English or other-currency page", () => {
++    for (const id of [undefined, ...siteTemplates.map((template) => template.id)]) {
++      const options = id ? { siteTemplateId: id } : {};
++      expect(renderSitePage(northsideDemoProfileAr, options), `${id} ar`).toContain(marker);
++      expect(renderSitePage(northsideDemoProfile, options), `${id} en`).not.toContain("--cur-size");
++      expect(renderSitePage({ ...northsideDemoProfileAr, currency: "SAR" }, options), `${id} sar`).not.toContain("--cur-size");
++    }
++  });
++
++  it("has the ink numbers of every heading face that draws card prices", () => {
++    for (const template of siteTemplates) {
++      if (!template.arabic || template.arabicPlain) continue;
++      expect(headingInk[headingName(template.arabic.file)], template.id).toBeDefined();
++    }
++  });
++
++  it("puts the currency's ink on the digits' centre, as tall as the digits and at most 1.15 times that, at 16 px", () => {
++    for (const template of siteTemplates) {
++      const style = sitePriceStyle(template.id, "ج.م");
++      const body = bodyInk[template.body ?? "classic"];
++      // the currency is the body face's; the digits are too, or the heading face's where it draws the card prices
++      const heading = template.arabic && !template.arabicPlain ? headingInk[headingName(template.arabic.file)] : undefined;
++      for (const digits of heading ? [body, heading] : [body]) {
++        const { size, rise, drop } = priceLevel(digits, body);
++        expect(style, template.id).toContain(`--cur-size:${Number(size.toFixed(3))}em;--cur-top:${Number((-rise).toFixed(3))}em;--price-drop:${Number(drop.toFixed(3))}em`);
++        const [up, down] = digits[0];
++        for (const [, , ascent, descent] of body) {
++          const ratio = (size * (ascent + descent)) / (up + down);
++          expect(ratio, `${template.id} height`).toBeGreaterThanOrEqual(1);
++          expect(ratio, `${template.id} height`).toBeLessThanOrEqual(1.15);
++          // the currency rises rise × size (in the digits' em) against the number
++          const apart = (up - down) / 2000 - (size * (ascent - descent)) / 2000 - rise * size;
++          expect(Math.abs(apart * 16), `${template.id} centre`).toBeLessThanOrEqual(0.5);
++        }
++      }
++    }
++  });
++});
++
++// The wrapping rule of catalog.js, run over a small stand-in page.
++class Node_ {
++  parentElement: Element_ | null = null;
++  constructor(public nodeType: number) {}
++  get parentNode() { return this.parentElement; }
++  replaceWith(other: Node_) { const list = this.parentElement!.childNodes; list.splice(list.indexOf(this), 1, other); other.parentElement = this.parentElement; }
++}
++class Text_ extends Node_ { constructor(public data: string) { super(3); } get textContent() { return this.data; } }
++class Element_ extends Node_ {
++  childNodes: Node_[] = [];
++  constructor(public tag: string, public className = "") { super(1); }
++  append(...nodes: Array<Node_ | string>) { for (const item of nodes) { const node = typeof item === "string" ? new Text_(item) : item; node.parentElement = this; this.childNodes.push(node); } }
++  closest(selector: string): Element_ | null {
++    const parts = selector.split(",");
++    return parts.includes(`.${this.className}`) || parts.includes(this.tag) ? this : this.parentElement?.closest(selector) ?? null;
++  }
++  get textContent(): string { return this.childNodes.map((node) => (node as Element_ | Text_).textContent).join(""); }
++}
++const texts = (root: Element_): Text_[] => root.childNodes.flatMap((node) => node instanceof Text_ ? [node] : texts(node as Element_));
++const shape = (node: Node_): string => node instanceof Text_ ? node.data : `<${(node as Element_).tag}.${(node as Element_).className}>${(node as Element_).childNodes.map(shape).join("")}</>`;
++
++function mark(currency: string, body: Element_) {
++  const source = readFileSync("workers/phase1-foundation/public/profile-assets/site/catalog.js", "utf8");
++  const from = source.indexOf("function markCurrency("), to = source.indexOf("\n  }\n", source.indexOf("if (CURRENCY === 'ج.م')", from)) + 4;
++  expect(from, "catalog.js marks the currency").toBeGreaterThan(0);
++  const walker = (root: Element_) => {
++    const list = texts(root);
++    let at = -1;
++    const next = () => list[(at += 1)] ?? null;
++    const walk = { currentNode: null as Text_ | null, nextNode: () => (walk.currentNode = next()) };
++    return walk;
++  };
++  runInContext(source.slice(from, to), createContext({
++    CURRENCY: currency,
++    el: (tag: string, className: string, text: string) => { const node = new Element_(tag, className); node.append(text); return node; },
++    MutationObserver: class { observe() {} },
++    document: { body, createTreeWalker: walker },
++  }));
++}
++
++function page() {
++  const body = new Element_("body"), line = new Element_("p", "cf-sub"), card = new Element_("p", "product-price"), cur = new Element_("span", "cur"), data = new Element_("script");
++  line.append("2 × 5.80 ج.م · +10 ج.م"); cur.append("ج.م"); card.append("4.75 ", cur); data.append('{"currency":"ج.م"}');
++  body.append(line, card, data);
++  return { body, line, card, data };
++}
++
++describe("catalog.js currency marking", () => {
++  it("gives each currency written in a text its own .cur, keeping the words and one node for the receipt's pictures", () => {
++    const { body, line, card, data } = page();
++    mark("ج.م", body);
++    expect(line.textContent).toBe("2 × 5.80 ج.م · +10 ج.م");
++    expect(line.childNodes.map(shape)).toEqual(["<x-m.amt>2 × 5.80 <x-c.cur>ج.م</> · +10 <x-c.cur>ج.م</></>"]);
++    // already marked, or not words of the page: untouched
++    expect(card.childNodes.map(shape)).toEqual(["4.75 ", "<span.cur>ج.م</>"]);
++    expect(data.childNodes.map(shape)).toEqual(['{"currency":"ج.م"}']);
++  });
++
++  it("leaves a page in another currency alone", () => {
++    const { body, line } = page();
++    mark("EGP", body);
++    expect(line.childNodes.map(shape)).toEqual(["2 × 5.80 ج.م · +10 ج.م"]);
++  });
++});
+diff --git a/tests/unit/site-template-fonts.test.ts b/tests/unit/site-template-fonts.test.ts
+index c56019a0..519e9e25 100644
+--- a/tests/unit/site-template-fonts.test.ts
++++ b/tests/unit/site-template-fonts.test.ts
+@@ -107,12 +107,22 @@ describe("guest site template fonts", () => {
+     }
+   });
+ 
++  /** The face an Arabic template page gives a selector: the last rule that names it wins (the role rules share one specificity). */
++  const family = (id: string, selector: string) => {
++    const rules = [...siteTemplateMarkup(id, "ar").style.matchAll(/html\[dir=rtl\] :is\(([^)]*)\)\{font-family:([^}]*)\}/g)];
++    return rules.filter((rule) => rule[1]!.split(",").includes(selector)).at(-1)?.[2]!.split(",")[0];
++  };
++
++  it("sets Arabic buttons, badges and the café name in the body face on the three templates whose display face is unreadable there", () => {
++    const small = [".offer-cta", ".add-cart", ".cart-confirm", ".cart-group", ".pay-btn", ".cf-done", ".contacts-btn span", ".deal-badge", ".b-family", ".b-limited", ".cf-merchant"];
++    for (const id of ["candy", "chefgreen", "sweetshop"]) {
++      for (const selector of [...small, ".product-name", ".product-price", ".cf-big", ".cf-total strong"]) expect(family(id, selector), `${id} ${selector}`).toBe("'Tajawal'");
++      for (const selector of [".section-title", ".cart-heading", ".hero-title"]) expect(family(id, selector), `${id} ${selector}`).toBe("'NexTapHeadAr'");
++    }
++    for (const id of ["grape", "bunday", "honey"]) for (const selector of small) expect(family(id, selector), `${id} ${selector}`).toBe("'NexTapHeadAr'");
++  });
++
+   it("sets candy's Arabic names, prices, table label and totals in the body face and its headings in the display face", () => {
+-    const family = (id: string, selector: string) => {
+-      // the last rule that names the selector wins: the rules share one specificity
+-      const rules = [...siteTemplateMarkup(id, "ar").style.matchAll(/html\[dir=rtl\] :is\(([^)]*)\)\{font-family:([^}]*)\}/g)];
+-      return rules.filter((rule) => rule[1]!.split(",").includes(selector)).at(-1)?.[2]!.split(",")[0];
+-    };
+     for (const selector of [".product-name", ".sheet-name", ".cart-price", ".flip-price", ".cart-sum-total", ".sheet-total-value", ".cf-name", ".cf-big", ".cf-total strong"]) {
+       expect(family("candy", selector), selector).toBe("'Tajawal'");
+       expect(family("grape", selector), `grape ${selector}`).toBe("'NexTapHeadAr'");
+diff --git a/workers/phase1-foundation/public/profile-assets/site/catalog.js b/workers/phase1-foundation/public/profile-assets/site/catalog.js
+index 1c99f103..a5f8e1d2 100644
+--- a/workers/phase1-foundation/public/profile-assets/site/catalog.js
++++ b/workers/phase1-foundation/public/profile-assets/site/catalog.js
+@@ -31,6 +31,24 @@
+     return node;
+   };
+ 
++  // "ج.م" written inside a text gets its own .cur, so the one rule of site-price-level.ts sizes and levels it wherever a price is
++  // written. The words do not change; the tags are unknown ones, so no span style and no receipt picture takes them for its own.
++  function markCurrency(node) {
++    if (node.nodeType !== 3) {
++      const walk = document.createTreeWalker(node, 4), texts = [];
++      while (walk.nextNode()) texts.push(walk.currentNode);
++      return texts.forEach(markCurrency);
++    }
++    if (!node.data.includes(CURRENCY) || node.parentElement?.closest('.cur,script,style,option')) return;
++    const [first, ...rest] = node.data.split(CURRENCY), box = el('x-m', 'amt', first);
++    for (const words of rest) box.append(el('x-c', 'cur', CURRENCY), words);
++    node.replaceWith(box);
++  }
++  if (CURRENCY === 'ج.م') {
++    new MutationObserver((changes) => changes.forEach((change) => change.addedNodes.forEach(markCurrency))).observe(document.body, { childList: true, subtree: true });
++    markCurrency(document.body);
++  }
++
+   // A card photo with a blurred preview (SiteData.previews, by media id, keyed here by the photo's address as catalog-data.js
+   // builds it) shows it as its background until the file paints over it (.pv in site.css). previewFrame is the gallery's
+   // soft look (photo-preview-svg.ts previewBackground) split around the preview, so the page carries one copy of it.
+diff --git a/workers/phase1-foundation/src/domain/site-templates-data-2.ts b/workers/phase1-foundation/src/domain/site-templates-data-2.ts
+index 9e8d724f..3993494f 100644
+--- a/workers/phase1-foundation/src/domain/site-templates-data-2.ts
++++ b/workers/phase1-foundation/src/domain/site-templates-data-2.ts
+@@ -215,7 +215,7 @@ export const siteTemplatesPart2: SiteTemplate[] = [
+     },
+     "touches": {"strip": "stripes", "radiusCard": 20, "radiusButton": 999},
+     "latin": {"file": "sweetshop-latin.53c3cbb21d9248a0.woff2", "sizeAdjust": 0.861, "ascent": 116.2, "descent": 46.4, "capRatio": 0.86},
+-    "arabic": {"file": "sweetshop-arabic.fd885f4161c34603.woff2", "sizeAdjust": 0.75},
++    "arabic": {"file": "sweetshop-arabic.fd885f4161c34603.woff2", "sizeAdjust": 0.75}, "arabicPlain": true,
+     "intro": {"scale": 1, "digits": [-0.012, 0.083, 0.095]},
+     "contrast": {
+       "Text on main colour": 7.38, "Icons/labels on tiles": 7.38, "Headings on page": 6.6,
+diff --git a/workers/phase1-foundation/src/domain/site-templates-data-3.ts b/workers/phase1-foundation/src/domain/site-templates-data-3.ts
+index 9798a75f..7108316d 100644
+--- a/workers/phase1-foundation/src/domain/site-templates-data-3.ts
++++ b/workers/phase1-foundation/src/domain/site-templates-data-3.ts
+@@ -16,7 +16,7 @@ export const siteTemplatesPart3: SiteTemplate[] = [
+     },
+     "touches": {"strip": "ticket", "radiusCard": 18},
+     "latin": {"file": "chefgreen-latin.8cca60ca0e3fad07.woff2", "sizeAdjust": 0.996, "ascent": 105.4, "descent": 35.1, "capRatio": 1.0},
+-    "arabic": {"file": "chefgreen-arabic.fa18340cda46b9ed.woff2", "sizeAdjust": 0.75},
++    "arabic": {"file": "chefgreen-arabic.fa18340cda46b9ed.woff2", "sizeAdjust": 0.75}, "arabicPlain": true,
+     "intro": {"scale": 1, "digits": [-0.062, 0.119, 0.182]},
+     "contrast": {
+       "Text on main colour": 13.56, "Icons/labels on tiles": 13.56, "Headings on page": 11.87,
+diff --git a/workers/phase1-foundation/src/domain/site-templates.ts b/workers/phase1-foundation/src/domain/site-templates.ts
+index 58fff259..6dd13249 100644
+--- a/workers/phase1-foundation/src/domain/site-templates.ts
++++ b/workers/phase1-foundation/src/domain/site-templates.ts
+@@ -28,7 +28,8 @@ export interface SiteTemplate {
+   // The same Latin file again for buttons and labels, at its own size-adjust (10 templates); `uiPlain` keeps those labels in the page's plain face instead.
+   ui?: { sizeAdjust: number; ascent: number; descent: number };
+   uiPlain?: boolean;
+-  // Arabic pages: item names, prices, the table label and totals use the page's plain body face, because the Arabic heading face cannot be read at their size.
++  // Arabic pages: item names, prices, the table label, totals, buttons, badges and the café name use the page's plain body face, because the Arabic heading
++  // face cannot be read at their size. Section headings keep it.
+   arabicPlain?: boolean;
+   // Welcome intro: `scale` shrinks the intro word (1 = unchanged) so it stays within 4.4 em; `digits` are the em offsets of the hundreds, tens and ones counting columns (null for classic).
+   intro: { scale: number; digits: [number, number, number] | null };
+diff --git a/workers/phase1-foundation/src/profile-ui/site/INDEX.md b/workers/phase1-foundation/src/profile-ui/site/INDEX.md
+index f1eba9ef..72f39ffc 100644
+--- a/workers/phase1-foundation/src/profile-ui/site/INDEX.md
++++ b/workers/phase1-foundation/src/profile-ui/site/INDEX.md
+@@ -4,7 +4,7 @@ Purpose: Renders the owner prototype public page as one HTML document, copied fr
+ 
+ Boundary: Shell and script order live in `render-site-page.ts`. Bound profile markup: `site-body-profile.ts` (frame, preloader, page open, and `appFitScript`: the fit of the 390px app before first paint; phones get full width by layout width or a touch screen under 700px on its short side), `site-profile-top.ts` (brand bar, hero, Add to contacts, update, quick actions), `site-profile-bands.ts` (services through payment options; empty data omits the band, FAQ and payment bands stay hidden for `faq.js`), `site-profile-frame.ts` (footer and brand-bar templates, footer host), `site-profile-helpers.ts` (name split, paragraphs, icon paths, open status). Shared with the raw page: `site-body-preloader.ts` (with the intro's inline CSS in `site-preloader-style.ts`), `site-body-overlays.ts` (catalog, sheets, cart, navigation; excludes the footer host). Raw copy: `site-body-profile-raw.ts` (verbatim, absolute layout). Text is escaped with `escapeHtml`; links use `safeHref`. Shared view-model contracts and HTML helpers live in `../profile-view-model.ts`; draft section validation lives in `../profile-sections.ts`. CSS, scripts, and assets are static files in `workers/phase1-foundation/public/profile-assets/site/`.
+ 
+-Important files: `site-template.ts` (a guest template's page parts for one page language: tokens, its own font faces and preloads, label and body roles, caps, trim line and the intro fit; a template page links no default font sheet, only its heading and body-family files; classic returns nothing) and `site-template-css.ts` (the CSS all templates share: type scale, layout fixes, the ten trim lines, icon recolouring), `render-site-page.ts` (document head, script tags in prototype order, body assembly, owner-preview editor branch), `site-palette.ts` (the café's palette on the guest page: custom properties on the html tag, from the readable version of the stored pair (`domain/palette-colors.ts`), and one icon-recolour rule; nothing extra on the default palette; the waiter and free-item pages use `readablePair` the same way), `site-tap-beacon.ts` (the tap counter's inline beacon, only on published tier 3 and 4 pages (analytics pack); counts taps on `data-analytics-action` buttons and `data-i` menu items and sends one summary to `/api/taps` when the guest leaves, or early after 20 different keys), `site-profile-bands.ts` (per-item prototype markup, review tones; the Top picks band only when the page has a catalog, filled by `catalog.js` with the same offer cards as the catalog), `site-profile-top.ts` (hero, the logo button and its tap-to-enlarge morph window `#logo-view`; the brand bar's Arabic/English switch from `site-language-switch.ts` when the page has a second language, never in Edit). `site-language-switch.ts`: the switch itself, a link to the same page in the other language with its own inline CSS (only on pages that show it): a pill in the café's colours whose thumb sits under the page's own language, nudges toward the other on press and slides into place on the new page (`#lang` target), none with reduced motion. `opening-schedule.ts` builds the hero's `data-hours` (the week from `openingWeek`, else plain hours rows, in the saved time zone or Cairo; coming special dates from `openingExceptions`), which `open-status.js` turns into Open now or Closed now on the guest's phone; it gives none while `openOverride` (a live open or closed schedule) is set. `site-page-color.ts` is the template's page colour (`site.css`'s `--primary`, held equal by a unit test): `render-site-page.ts` puts it on the `<html>` tag, in the first-paint style and in `theme-color`, and the intro's panels use `var(--primary)`, so a refresh shows that colour from the first byte, never white. The local dev proxy paints its restart page with it too.
++Important files: `site-template.ts` (a guest template's page parts for one page language: tokens, its own font faces and preloads, label and body roles, caps, trim line and the intro fit; a template page links no default font sheet, only its heading and body-family files; classic returns nothing) and `site-template-css.ts` (the CSS all templates share: type scale, layout fixes, the ten trim lines, icon recolouring), `render-site-page.ts` (document head, script tags in prototype order, body assembly, owner-preview editor branch), `site-price-level.ts` (Arabic pages in EGP: how "ج.م" sits beside a number, its size and shift worked out from the measured ink of each Arabic face; `catalog.js` marks the currency written inside a text), `site-palette.ts` (the café's palette on the guest page: custom properties on the html tag, from the readable version of the stored pair (`domain/palette-colors.ts`), and one icon-recolour rule; nothing extra on the default palette; the waiter and free-item pages use `readablePair` the same way), `site-tap-beacon.ts` (the tap counter's inline beacon, only on published tier 3 and 4 pages (analytics pack); counts taps on `data-analytics-action` buttons and `data-i` menu items and sends one summary to `/api/taps` when the guest leaves, or early after 20 different keys), `site-profile-bands.ts` (per-item prototype markup, review tones; the Top picks band only when the page has a catalog, filled by `catalog.js` with the same offer cards as the catalog), `site-profile-top.ts` (hero, the logo button and its tap-to-enlarge morph window `#logo-view`; the brand bar's Arabic/English switch from `site-language-switch.ts` when the page has a second language, never in Edit). `site-language-switch.ts`: the switch itself, a link to the same page in the other language with its own inline CSS (only on pages that show it): a pill in the café's colours whose thumb sits under the page's own language, nudges toward the other on press and slides into place on the new page (`#lang` target), none with reduced motion. `opening-schedule.ts` builds the hero's `data-hours` (the week from `openingWeek`, else plain hours rows, in the saved time zone or Cairo; coming special dates from `openingExceptions`), which `open-status.js` turns into Open now or Closed now on the guest's phone; it gives none while `openOverride` (a live open or closed schedule) is set. `site-page-color.ts` is the template's page colour (`site.css`'s `--primary`, held equal by a unit test): `render-site-page.ts` puts it on the `<html>` tag, in the first-paint style and in `theme-color`, and the intro's panels use `var(--primary)`, so a refresh shows that colour from the first byte, never white. The local dev proxy paints its restart page with it too.
+ 
+ Owner preview (editor): `site-editor-marks.ts` owns the `data-edit-*` attributes and "+ Add" cards (empty on the public page); `site-editor-samples.ts` fills empty sections from the demo profile and flags them as samples. The catalog markers are added in the browser by `public/profile-assets/site/editor-marks.js`, the cart seed by `editor-cart-sample.js`, and the bridge by `public/profile-assets/editor/`. The public markup must not change when editor marks are off (checked by `tests/unit/site-editor-markup.test.ts`).
+ 
+diff --git a/workers/phase1-foundation/src/profile-ui/site/render-site-page.ts b/workers/phase1-foundation/src/profile-ui/site/render-site-page.ts
+index d1ad0578..0d490501 100644
+--- a/workers/phase1-foundation/src/profile-ui/site/render-site-page.ts
++++ b/workers/phase1-foundation/src/profile-ui/site/render-site-page.ts
+@@ -8,7 +8,7 @@ import { siteBodyProfileRawMarkup } from "./site-body-profile-raw";
+ import { sitePreloaderMarkup } from "./site-body-preloader";
+ import { sitePageColor } from "./site-page-color";
+ import { sitePalette, type SitePalette } from "./site-palette";
+-import { siteTemplateMarkup } from "./site-template";
++import { sitePriceStyle, siteTemplateMarkup } from "./site-template";
+ import { appFitScript, renderSiteProfileBody } from "./site-body-profile";
+ import { tapBeaconScript } from "./site-tap-beacon";
+ import type { BusinessProfileViewModel } from "../profile-view-model";
+@@ -282,7 +282,7 @@ export function renderSitePage(input: BusinessProfileViewModel, options: { edito
+     htmlAttrs: sampleCatalog ? ' data-edit-sample-catalog="true"' : "",
+     palette,
+     templateVars: template.vars,
+-    templateStyle: template.style, templateFonts: template.fontStyle,
++    templateStyle: template.style + sitePriceStyle(options.siteTemplateId, siteData.currency), templateFonts: template.fontStyle,
+   });
+ }
+ 
+diff --git a/workers/phase1-foundation/src/profile-ui/site/site-price-level.ts b/workers/phase1-foundation/src/profile-ui/site/site-price-level.ts
+new file mode 100644
+index 00000000..10c99276
+--- /dev/null
++++ b/workers/phase1-foundation/src/profile-ui/site/site-price-level.ts
+@@ -0,0 +1,65 @@
++// Owns how "ج.م" sits beside a number on Arabic pages (owner, Dec 23): as tall as the digits and on their centre, on the default page
++// and every template. The letters hang below the baseline and each face draws both differently, so the size and the shift come from the
++// measured ink of the faces that draw the pair. catalog.js gives every written currency its .cur; this CSS does the rest.
++// A new Arabic face file needs its numbers here (tests/unit/site-price-level.test.ts fails until it has them).
++import { siteTemplate } from "../../domain/site-templates";
++
++// Per face, in thousandths of the font size, at weight 400 then 600: [digit ascent, digit descent, "ج.م" ascent, "ج.م" descent]. Digits are the
++// mean of 0 to 9, each measured alone (honey's figures are uneven). Canvas metrics in Chromium with the template's own size-adjust.
++type Ink = readonly [regular: readonly [number, number, number, number], bold: readonly [number, number, number, number]];
++const one = (digits: number, below: number, ascent: number, descent: number): Ink => [[digits, below, ascent, descent], [digits, below, ascent, descent]];
++
++/** The body faces (site-template-body-fonts.ts); classic is the page's own Tajawal. */
++export const bodyInk: Record<"classic" | "rubik" | "plex" | "alexandria" | "readex", Ink> = {
++  classic: [[650, 9, 453, 375], [650, 9, 469, 375]],
++  rubik: [[702, 10, 473, 219], [702, 10, 540, 236]],
++  plex: [[735, 9, 443, 348], [735, 9, 474, 348]],
++  alexandria: [[651, 9, 486, 343], [651, 9, 515, 357]],
++  readex: [[661, 6, 392, 436], [668, 6, 421, 436]],
++};
++/** The Arabic heading faces, by file name before its hash: the digits of the card prices and the receipt total. */
++export const headingInk: Record<string, Ink> = {
++  bakesale: one(669, 9, 484, 371), bunday: [[785, 11, 413, 431], [807, 31, 431, 449]],
++  cobalt: one(669, 9, 493, 329), ember: one(669, 9, 457, 363), espresso: one(669, 9, 538, 285),
++  freshprep: one(627, 9, 493, 339), garden: [[665, 13, 521, 413], [683, 31, 539, 431]], grape: one(732, 25, 446, 430), honey: one(545, 69, 457, 363),
++  menublue: one(627, 18, 431, 431), neon: one(669, 9, 446, 430), records: one(669, 9, 493, 339), satori: one(837, 11, 485, 377), sky: one(669, 9, 503, 336),
++  softserve: one(642, 24, 484, 371), sprout: one(649, 10, 493, 329), tangerine: one(676, 6, 426, 441), velvet: one(688, 19, 538, 285),
++};
++/** "ج.م" is drawn this much taller than the digits at its tallest weight; the lighter weight comes out a little over the digits' own height. */
++const tall = 1.13;
++
++/** The currency's size and rise (in its own em) and the price's drop (in the digits' em), for one face of digits beside one of "ج.م".
++ * Relative to the number, the currency goes down by the gap between the two ink centres: half of it moves the number down, half the
++ * currency up, so the pair stays in line with the words at the other end of its row. */
++export function priceLevel(digits: Ink, currency: Ink): { size: number; rise: number; drop: number } {
++  const height = digits[0][0] + digits[0][1], centre = (digits[0][0] - digits[0][1]) / 2;
++  const size = (tall * height) / (currency[1][2] + currency[1][3]);
++  const own = (currency[0][2] - currency[0][3] + currency[1][2] - currency[1][3]) / 4;
++  const gap = (centre - size * own) / 1000;
++  return { size, rise: gap / size, drop: gap / 2 };
++}
++
++const em = (value: number) => `${Number(value.toFixed(3))}em`;
++const vars = (digits: Ink, currency: Ink) => {
++  const level = priceLevel(digits, currency);
++  return `--cur-size:${em(level.size)};--cur-top:${em(-level.rise)};--price-drop:${em(level.drop)}`;
++};
++// The prices whose own text the heading face draws (site-template-css.ts); every other number is the body face's, rolling ones too.
++const headingPrices = ".product-price,.deal-prices,.offer-price,.deal-price,.flip-price,.cf-total strong";
++// Every element that holds a price on its own: it drops by --price-drop. A price inside a sentence only has its currency raised.
++const prices = ".product-price:not(.deal-now),.deal-prices,.offer-price,.deal-price,.flip-price,.sheet-price,.sheet-total-value,"
++  + ".cart-price,.cart-sum-price,.cart-sum-total>span:last-child,.sel-price,.cf-amt,.cf-sums dd,.cf-sum strong";
++
++/** The `<style>` of an Arabic page whose prices show "ج.م", placed after site.css; empty for any other page. */
++export function sitePriceStyle(templateId: string | null | undefined, currency: string): string {
++  if (currency !== "ج.م") return "";
++  const template = siteTemplate(templateId);
++  const body = bodyInk[template.body ?? "classic"];
++  const heading = template.arabic && !template.arabicPlain ? headingInk[template.arabic.file.split("-arabic")[0]!] : undefined;
++  return `<style>html[dir=rtl]{${vars(body, body)}}`
++    + (heading ? `html[dir=rtl] :is(${headingPrices}){${vars(heading, body)}}` : "")
++    + "html[dir=rtl] .cur{font-size:var(--cur-size);line-height:0;position:relative;top:var(--cur-top)}"
++    + `html[dir=rtl] :is(${prices}){translate:0 var(--price-drop)}`
++    // catalog.js's wrapper keeps the face of the words around it; the discounts in the summary take the body face, as the amounts above them.
++    + "html[dir=rtl] .amt{font-family:inherit!important}html[dir=rtl] .cart-sum-deals .amt{font-family:var(--font-arabic)!important}</style>";
++}
+diff --git a/workers/phase1-foundation/src/profile-ui/site/site-template.ts b/workers/phase1-foundation/src/profile-ui/site/site-template.ts
+index 7e698416..61a5ed96 100644
+--- a/workers/phase1-foundation/src/profile-ui/site/site-template.ts
++++ b/workers/phase1-foundation/src/profile-ui/site/site-template.ts
+@@ -10,6 +10,8 @@ import {
+   smallLabelSelectors, stripCss, typeScaleCss,
+ } from "./site-template-css";
+ 
++export { sitePriceStyle } from "./site-price-level";
++
+ export type SiteTemplateLanguage = "en" | "ar";
+ export interface SiteTemplateMarkup {
+   id: string;
+@@ -64,8 +66,9 @@ function roleCss(template: SiteTemplate, language: SiteTemplateLanguage): string
+   const latin = Boolean(template.latin);
+   if (language === "ar") {
+     let css = `html[dir=rtl] :is(${smallLabelSelectors}){font-family:${arabicSans}}`;
+-    // Names and prices come last, so they win over the heading rule; a plain template adds the receipt's table label and total.
+-    const names = template.arabicPlain ? `${nameAndPriceSelectors},.cf-big,.cf-total strong` : nameAndPriceSelectors;
++    // Names and prices come last, so they win over the heading rule. A plain template adds everything else small enough to be unreadable
++    // in its heading face: buttons, badges, the photo chips, the café name and the receipt's table label and total.
++    const names = template.arabicPlain ? `${nameAndPriceSelectors},${buttonSelectors},.deal-badge,.b-family,.b-limited,span.chip-photo,.cf-merchant,.cf-big,.cf-total strong` : nameAndPriceSelectors;
+     if (template.arabic) css += `html[dir=rtl] :is(${headingSelectors}){font-family:${arabicHeading}}html[dir=rtl] :is(.footer-word text,${buttonSelectors}){font-family:${arabicHeading}}`
+       + `html[dir=rtl] :is(${names}){font-family:${template.arabicPlain ? arabicSans : arabicHeading}}`;
+     return css;
