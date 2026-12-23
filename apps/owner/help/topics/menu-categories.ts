@@ -1,6 +1,6 @@
 // Category lessons (add, rename, move, delete) and publishing the product changes.
 import type { Step, Topic } from "../types";
-import { change, changed, done, goProducts, noCategory, ONLY_YOU, publishProducts, published, w } from "./steps";
+import { change, changed, done, goProducts, noCategory, onlyYou, publishProducts, published, w } from "./steps";
 
 const hidden = w("Published. A category shows once it has an item", "اتنشر. الفئة بتظهر لما يبقى فيها صنف");
 const categoryDone: NonNullable<Topic["done"]> = {
@@ -11,7 +11,7 @@ const categoryDone: NonNullable<Topic["done"]> = {
 
 const save: Step = done("catalog.categories.save", "catalog", w("Save categories", "احفظ الفئات"),
   w("Tap Save categories.", "دوس «حفظ الفئات»."), {
-    note: ONLY_YOU,
+    ...onlyYou,
     line: w("Nothing is kept until you save.", "مفيش حاجة بتتحفظ غير لما تحفظ."),
   });
 

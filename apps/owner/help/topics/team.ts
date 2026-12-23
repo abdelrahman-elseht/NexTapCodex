@@ -1,11 +1,11 @@
 // People & access (screens/collaborators.tsx): inviting, choosing what a member can do, and pending invitations.
 import type { Topic } from "../types";
-import { go, saving, step, w, worksNow } from "./steps";
+import { busy, go, saving, step, w, worksNow } from "./steps";
 
 const onScreen = { screen: "collaborators" } as const;
 const toPeople = go("collaborators", "collaborators.invite", w("Open People & access", "افتح «الأشخاص والصلاحيات»"),
   w("Tap People & access.", "دوس «الأشخاص والصلاحيات»."));
-const sending = { say: w("Wait a moment.", "استنى لحظة."), note: w("Sending now", "بيتبعت دلوقتي"), short: w("Sending…", "بيتبعت…") };
+const sending = busy(w("Sending now", "بيتبعت دلوقتي"), w("Sending…", "بيتبعت…"));
 
 export const inviteMember: Topic = {
   id: "invite-member",
@@ -15,7 +15,7 @@ export const inviteMember: Topic = {
     step("fill", "collaborators.email", w("Type their email", "اكتب إيميله"), w("Type their email address.", "اكتب الإيميل بتاعه."),
       { ...onScreen, shot: { value: "sara@example.com" } }),
     step("done", "collaborators.invite", w("Send it", "ابعتها"), w("Tap Send invitation.", "دوس «إرسال الدعوة»."), { ...onScreen,
-      note: w("They see nothing until you give them access", "مش هيشوف حاجة غير لما تديله صلاحية"),
+      note: w("They see nothing until you give them access", "مش هيشوف حاجة غير لما تديله صلاحية"), unseen: true,
       busy: sending,
       failed: w("Not sent. Read why. Under Invitations you can tap Resend.", "متبعتتش. اقرا السبب. من «الدعوات» تقدر تدوس «إعادة الإرسال».") }),
   ],

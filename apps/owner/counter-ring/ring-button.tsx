@@ -8,11 +8,11 @@ import { turnCounterRingOn, useCounterRing } from "./store";
 export function CounterRingButton({ locale }: { locale: "en" | "ar" }) {
   const state = useCounterRing();
   const ar = locale === "ar";
-  if (state.wanted && state.armed) return <span className="text-xs font-medium text-muted-foreground">{ar ? "الرنين يعمل" : "Ring on"}</span>;
+  if (state.wanted && state.armed) return <span data-help="counter.ring-on" className="text-xs font-medium text-muted-foreground">{ar ? "الرنين يعمل" : "Ring on"}</span>;
   // After the app reopens, the ring's own bar at the top asks for the tap.
   if (state.wanted) return null;
   return (
-    <Button type="button" variant="outline" size="sm" className="relative" onClick={() => { tap(); void turnCounterRingOn(); }}>
+    <Button type="button" data-help="counter.ring" variant="outline" size="sm" className="relative" onClick={() => { tap(); void turnCounterRingOn(); }}>
       {ar ? "تشغيل الرنين" : "Turn on ring"}
       <TapHit />
     </Button>

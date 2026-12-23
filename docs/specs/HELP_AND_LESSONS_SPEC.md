@@ -80,7 +80,7 @@ Tier is the lowest plan. R = risky (warning step). D = document only, no live le
 
 **Team, stats and plan:** invite a team member; choose what they can do; resend or withdraw an invitation; read the stats (tier 3); plan and usage; ask to change the plan; switch business or page; change the language; sign out; update the app; put the app on the Home Screen D.
 
-**Cashier phone:** sign in with a PIN; a new order arrives; confirm; ignore a fake order R; ready, tell the guest; cancel a confirmed order R; stamp by number; scan a free-item code; undo a stamp; new guest; change a guest's name; keep the ring on; sign out; leave cashier mode.
+**Cashier phone:** sign in with a PIN; a new order arrives; confirm; ignore a fake order R; ready, tell the guest; cancel a confirmed order R; stamp by number; scan a free-item code; undo a stamp; new guest; change a guest's name; keep the ring on; sign out; leave cashier mode. A signed-in cashier or waiter opens them from "Help" on the cashier screen (`/owner/help`); it lists only these topics, and no contact or owner link. Live lessons: stamp by number, change a name, keep the ring on; the rest are documents (order jobs always, so a lesson never covers an order). While an order waits or is open, a lesson is not drawn and continues afterwards. A waiter sees what a cashier sees; only a manager sees "leave cashier mode".
 
 **Waiter page, tier 2:** scan an order code; read the order; hand it to the cashier; mark it done; camera blocked D.
 

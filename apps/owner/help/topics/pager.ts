@@ -17,6 +17,7 @@ export const connectPhone: Topic = {
       next: w("Did the phone ring? Then tap Next.", "الموبايل رن؟ دوس «التالي»."),
       careful: w("Turn the volume up.", "علّي الصوت.") }),
   ],
+  done: worksNow(w("This phone rings for new orders", "الموبايل ده بيرن للطلبات الجديدة")),
 };
 
 export const counterMode: Topic = {
@@ -28,6 +29,7 @@ export const counterMode: Topic = {
       appears: "pager.counter-on", note: w("For this phone only", "للموبايل ده بس"),
       careful: w("Keep the app open. If it is closed, you get one normal notification.", "سيب التطبيق مفتوح. لو اتقفل، بيوصلك إشعار عادي مرة واحدة.") }),
   ],
+  done: worksNow(w("Counter mode is on. Keep this app open", "وضع الكاونتر شغال. سيب التطبيق مفتوح")),
 };
 
 export const tableCount: Topic = {

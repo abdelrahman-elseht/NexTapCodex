@@ -81,6 +81,14 @@ describe("help topics", () => {
     for (const step of publishing) expect(step.later?.en, step.say.en).toBeTruthy();
   });
 
+  it("crosses out the eye on every note that says someone does not see it yet, and on no other", () => {
+    const notYet = /only you|do not see|see nothing|does not show|still (asks|shows)/i;
+    const notes = Object.values(topics).flatMap((topic) => topic.steps).flatMap((step) =>
+      [[step.note, step.unseen], [step.noteNoValue, step.unseen], [step.busy?.note, step.busy?.unseen]] as const);
+    for (const [note, unseen] of notes) if (note) expect(Boolean(unseen), note.en).toBe(notYet.test(note.en));
+    expect(notes.some(([, unseen]) => unseen)).toBe(true);
+  });
+
   it("quotes the app's own button names", () => {
     const [, , , save, publish] = topics["change-price"]!.steps;
     for (const [step, en, ar] of [[save!, "Save changes", "حفظ التغييرات"], [publish!, "Publish products", "نشر المنتجات"]] as const) {

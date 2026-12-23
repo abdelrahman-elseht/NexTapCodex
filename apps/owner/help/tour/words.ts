@@ -36,7 +36,8 @@ export const shownValue = (typed: string) => /^\d+(\.\d+)?$/.test(typed.trim()) 
 export function endingTitle(topic: Topic, outcome: State["outcome"], value: string | null, locale: Locale) {
   if (outcome === "offline") return hostWords[locale].offline;
   if (outcome === "later") return topic.done?.later?.plain[locale] ?? hostWords[locale].savedOnly;
-  const ending = outcome && topic.done?.[outcome];
+  // A lesson that saves nothing (connecting a phone) still ends with what is true now: its `saved` ending.
+  const ending = topic.done?.[outcome ?? "saved"];
   if (!ending) return topic.title[locale];
   return fill((value === null ? ending.plain : ending.title)[locale], { value: value === null ? "" : shownValue(value) });
 }

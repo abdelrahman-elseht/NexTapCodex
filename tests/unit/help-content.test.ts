@@ -30,8 +30,9 @@ const TIER_2 = ["change-price", "sold-out", "order-types", "order-charges", "wha
   "add-product", "product-words", "product-photo", "hide-product", "delete-product", "move-product", "copy-product", "order-products",
   "product-choices", "sold-out-choice", "product-details", "add-category", "rename-category", "move-category", "delete-category",
   "publish-products", "make-offer", "change-offer", "plan-offer", "end-offer"];
-const TIER_3 = ["stats", "new-order", "ring", "ready", "pager", "history", "cashiers", "cashier-mode", "change-pin", "cashier-off", "counter-phone-off", "pin", "cashier-prices", "no-ring", "old-orders"];
-const TIER_4 = ["stamp", "loyalty-setup", "free-item", "minimum-order", "stamp-limits", "group-stamps", "fix-stamps", "remove-guest", "stamps-off",
+const TIER_3 = ["stats", "new-order", "ring", "ready", "pager", "history", "cashiers", "cashier-mode", "change-pin", "cashier-off", "counter-phone-off", "pin", "cashier-prices", "no-ring", "old-orders",
+  "fake-order", "cancel-order", "counter-ring", "counter-sign-out", "counter-leave"];
+const TIER_4 = ["stamp", "counter-stamp", "free-code", "undo-stamp", "new-guest", "counter-name", "loyalty-setup", "free-item", "minimum-order", "stamp-limits", "group-stamps", "fix-stamps", "remove-guest", "stamps-off",
   "waiter-tables", "table-count", "no-stamp"];
 const same = (a: readonly string[], b: readonly string[]) => expect([...a].sort()).toEqual([...b].sort());
 

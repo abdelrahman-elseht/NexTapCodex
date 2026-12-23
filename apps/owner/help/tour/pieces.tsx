@@ -1,6 +1,6 @@
 // What Help draws: the bubble, the lesson bar with its ticks, the full step list, the bottom sheets and the Continue card.
 import { useLayoutEffect, useRef, useState, type Ref } from "react";
-import { Check, ChevronDown, ChevronUp, Eye, EyeOff, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Eye, EyeOff, Info, X } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import type { Locale, Step, Topic } from "../types";
 import type { Placement } from "./place";
@@ -59,7 +59,7 @@ export function StepList({ steps, current, unticked, locale }: { steps: readonly
   </ol>;
 }
 
-export interface BubbleText { say: string; note?: string | undefined; fine?: string | undefined; failed?: boolean; risk?: { lose: string; keep: string } | undefined }
+export interface BubbleText { say: string; note?: string | undefined; fine?: string | undefined; unseen?: boolean; failed?: boolean; risk?: { lose: string; keep: string } | undefined }
 
 export function Bubble({ text, place, bubbleRef, locale, onGoTo, onNext, onLater, tour }: {
   text: BubbleText; place: Placement | null; bubbleRef?: Ref<HTMLDivElement>; locale: Locale; onGoTo: () => void;
@@ -78,7 +78,7 @@ export function Bubble({ text, place, bubbleRef, locale, onGoTo, onNext, onLater
     <div className="nx-help-words">
       <p className="nx-help-say" data-failed={text.failed || undefined}>{text.say}</p>
       {text.risk && <p className="nx-help-note">{text.risk.lose}</p>}
-      {text.note && <p className="nx-help-note">{text.risk ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}{text.note}</p>}
+      {text.note && <p className="nx-help-note">{text.risk ? <Eye aria-hidden="true" /> : text.unseen ? <EyeOff aria-hidden="true" /> : <Info aria-hidden="true" />}{text.note}</p>}
       {text.risk && <p className="nx-help-keep">{text.risk.keep}</p>}
       {text.fine && <p className="nx-help-fine">{text.fine}</p>}
     </div>

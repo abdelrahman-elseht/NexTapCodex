@@ -7,6 +7,6 @@ export const docShotName = (shot: ShotSpec) => [shot.screen, ...(shot.open ?? []
 export const screenShotName = (screen: string) => `screen-${screen}`;
 
 /** The picture each step of a document promises; `undefined` for a step that has none. A lesson's document shows the
- *  lesson's steps, so it shows the lesson's pictures. */
+ *  lesson's steps, so it shows the lesson's pictures. A cashier-phone lesson has none yet. */
 export const promisedShots = (doc: HelpDoc) => doc.steps.map((step, index) =>
-  doc.lesson ? lessonShotName(doc.lesson, index) : step.shot ? docShotName(step.shot) : undefined);
+  doc.lesson ? (doc.counter ? undefined : lessonShotName(doc.lesson, index)) : step.shot ? docShotName(step.shot) : undefined);

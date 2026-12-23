@@ -61,14 +61,15 @@ export const busy = (note: Words, short: Words) => ({ say: WAIT, note, short });
 /** For a job that works as soon as it is saved. */
 export const saving = { busy: { say: WAIT, note: w("Saving now", "بيتحفظ دلوقتي"), short: SAVING }, failed: NOT_SAVED };
 /** For a change only the owner sees until Publish. */
-export const savingDraft = { busy: { say: WAIT, note: UNSEEN, short: SAVING }, failed: NOT_SAVED };
+export const savingDraft = { busy: { say: WAIT, note: UNSEEN, short: SAVING, unseen: true as const }, failed: NOT_SAVED };
 export const publishing = {
-  busy: { say: WAIT, note: UNSEEN, short: w("Publishing…", "بيتنشر…") },
+  busy: { say: WAIT, note: UNSEEN, short: w("Publishing…", "بيتنشر…"), unseen: true as const },
   failed: w("Not published. Read why, then try again.", "متنشرش. اقرا السبب وحاول تاني."),
 };
 
-export const ONLY_YOU = w("Only you will see it", "انت بس اللي هتشوفه");
-const NOT_SENT = w("Only you see it so far", "لسه انت بس اللي شايفه");
+// A note saying someone does not see it yet goes with `unseen`, which crosses out its eye.
+export const onlyYou = { note: w("Only you will see it", "انت بس اللي هتشوفه"), unseen: true as const };
+const notSent = { note: w("Only you see it so far", "لسه انت بس اللي شايفه"), unseen: true as const };
 const KEPT = w("It is saved for you only. Guests do not see it yet.", "بيتحفظ ليك انت بس. العملاء لسه مش شايفينه.");
 
 /** A `done` step that saves something only the owner sees until Publish. */
@@ -76,16 +77,16 @@ export const done = (anchor: Anchor, screen: string, name: Words, say: Words, mo
   step("done", anchor, name, say, { screen, ...savingDraft, ...more });
 
 export const saveProduct = done("catalog.product.save", "catalog", w("Save it", "احفظ"),
-  w("Tap Save changes.", "دوس «حفظ التغييرات»."), { note: ONLY_YOU, line: KEPT });
+  w("Tap Save changes.", "دوس «حفظ التغييرات»."), { ...onlyYou, line: KEPT });
 
 /** The Done button of a window on Pages. */
-export const saveWindow = done("editor.done", "pages", w("Save it", "احفظ"), w("Tap Done.", "دوس «تم»."), { note: ONLY_YOU, line: KEPT });
+export const saveWindow = done("editor.done", "pages", w("Save it", "احفظ"), w("Tap Done.", "دوس «تم»."), { ...onlyYou, line: KEPT });
 
 /** The step that reaches guests from Pages; the owner may answer "Not yet". */
 export const publishPage = (more: Partial<Step> = {}): Step => done("pages.publish", "pages", w("Publish", "انشر"),
   w("Publish now? Tap Publish.", "تنشر دلوقتي؟ دوس «نشر»."), {
     ...publishing,
-    note: NOT_SENT,
+    ...notSent,
     fine: w("This sends all your saved changes.", "ده هينشر كل تعديلاتك المحفوظة."),
     line: w("Now guests see your changes.", "دلوقتي العملاء بيشوفوا تعديلاتك."),
     careful: w("This sends all your saved page changes, not only this one.", "ده بينشر كل تعديلات الصفحة المحفوظة، مش التعديل ده بس."),
@@ -97,7 +98,7 @@ export const publishPage = (more: Partial<Step> = {}): Step => done("pages.publi
 export const publishProducts = (more: Partial<Step> = {}): Step => done("catalog.publish", "catalog", w("Publish", "انشر"),
   w("Publish now? Tap Publish products.", "تنشر دلوقتي؟ دوس «نشر المنتجات»."), {
     ...publishing,
-    note: NOT_SENT,
+    ...notSent,
     fine: w("This sends all your saved product changes.", "ده هينشر كل تعديلات المنتجات المحفوظة."),
     line: w("Now guests see it.", "دلوقتي العملاء بيشوفوه."),
     careful: w("This sends all your saved product changes, not only this one.", "ده بينشر كل تعديلات المنتجات المحفوظة، مش التعديل ده بس."),
@@ -109,7 +110,7 @@ export const publishProducts = (more: Partial<Step> = {}): Step => done("catalog
 
 export const saveSchedule = done("schedules.form", "schedules", w("Save the draft", "احفظ المسودة"), w("Tap Save draft, at the bottom.", "دوس «حفظ المسودة» تحت."), {
   shot: { ring: "schedules.save" },
-  note: ONLY_YOU,
+  ...onlyYou,
   line: w("A draft changes nothing for guests.", "المسودة مش بتغير حاجة عند العملاء."),
   fine: w("Greyed out? Something above is missing.", "لو الزرار باهت، يبقى فيه حاجة ناقصة فوق."),
 });
@@ -117,7 +118,7 @@ export const saveSchedule = done("schedules.form", "schedules", w("Save the draf
 export const publishSchedule = (more: Partial<Step>): Step => done("schedules.publish", "schedules",
   w("Publish the schedule", "انشر الجدول"), w("Publish now? Tap Publish schedule.", "تنشر دلوقتي؟ دوس «نشر الجدول»."), {
     ...publishing,
-    note: NOT_SENT,
+    ...notSent,
     careful: w("If it starts now, guests see it only after you publish your page in Pages.", "لو بيبدأ دلوقتي، العملاء مش هيشوفوه غير لما تنشر صفحتك من «الصفحات»."),
     later: w("To publish it later, tap Edit on it, then Publish schedule.", "عشان تنشره بعدين، دوس «تحرير» عليه، وبعدين «نشر الجدول»."),
     ...more,

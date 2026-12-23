@@ -55,3 +55,5 @@ A part on another tab, or behind Customer view, needs no extra step: the bubble 
 
 - Services, gallery, reviews and locations keep their + Add card at the end of a swiped row, where a mouse drag opens a card. Tap the section, then Add in its window: `{ kind: "see", anchor: "page.services", appears: "editor.add" }`, then `{ kind: "see", anchor: "editor.add", gone: true }`. That list window has a Done of its own, so do not wait for `editor.done` there.
 - Editor windows: `field.<id>` (the `Field` id), `photo.<slot>`, `editor.done`, `editor.close`.
+
+On the cashier phone (`counter`) the host has only that phone's lessons. While `aside` (an order waiting or open, or the Help pages on screen) it draws nothing, blocks no tap, and the lesson waits where it is.

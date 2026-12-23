@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Locale } from "../types";
-import { topics } from "../topics";
+import { topics as all } from "../topics";
 import { findAnchor, focusControl, HELP_ROOT, reveal, topDialog } from "./dom";
 import { initialState, reduce, view, type Event as EngineEvent, type State } from "./engine";
 import { useOwnerActions } from "./listen";
@@ -24,11 +24,18 @@ export interface HostProps {
   locale: Locale;
   request: HelpRequest | null;
   onHandled: () => void;
+  /** The cashier phone: its own lessons, and none of the owner's. */
+  counter?: boolean;
+  /** Something more urgent has the screen (an order): nothing of Help is drawn, and the lesson waits where it is. */
+  aside?: boolean;
 }
 
-const step = (state: State, event: EngineEvent) => reduce(state, event, topics);
+const lessonsFor = (counter: boolean) => Object.fromEntries(Object.entries(all).filter(([, topic]) => Boolean(topic.counter) === counter));
+const registries = { owner: lessonsFor(false), counter: lessonsFor(true) };
 
-export default function HelpHost({ businessId, pageId, screen, locale, request, onHandled }: HostProps) {
+export default function HelpHost({ businessId, pageId, screen, locale, request, onHandled, counter = false, aside = false }: HostProps) {
+  const topics = counter ? registries.counter : registries.owner;
+  const step = (state: State, event: EngineEvent) => reduce(state, event, topics);
   const [state, dispatch] = useReducer(step, null, () => {
     const resume = readResume(businessId, pageId);
     return resume ? step(initialState, { type: "restore", ...resume }) : initialState;
@@ -75,7 +82,7 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
   };
   // Escape belongs to the page's own dialog or menu while one is open.
   const escape = () => {
-    if (state.status === "paused" || topDialog(document, window.innerWidth)) return;
+    if (aside || state.status === "paused" || topDialog(document, window.innerWidth)) return;
     if (expanded) setExpanded(false);
     else if (state.status === "done") finish();
     else stop();
@@ -108,7 +115,7 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
   const inside = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     const dialog = modal.current;
-    const home = dialog?.isConnected && ((running && !measure.aside) || state.status === "done" || state.status === "missing") ? dialog : null;
+    const home = dialog?.isConnected && !aside && ((running && !measure.aside) || state.status === "done" || state.status === "missing") ? dialog : null;
     if (inside.current && inside.current !== home) {
       inside.current.removeAttribute("data-help-inside");
       inside.current.style.removeProperty("--nx-help-bar");
@@ -127,7 +134,7 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
   // The Pages screen fills the whole screen, so while the lesson bar is up it has to end above it (tour.css).
   useLayoutEffect(() => {
     const page = document.documentElement;
-    if (running && size.bar) {
+    if (running && size.bar && !aside) {
       page.setAttribute("data-help-bar", "");
       page.style.setProperty("--nx-help-bar", `${size.bar}px`);
     } else page.removeAttribute("data-help-bar");
@@ -139,7 +146,7 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
     if (next.bubble !== size.bubble || next.bar !== size.bar || next.width !== size.width) setSize(next);
   });
 
-  const target = running && !measure.aside ? measure.target : null;
+  const target = running && !aside && !measure.aside ? measure.target : null;
   const failed = Boolean(now?.failed);
   const lift = Math.max(measure.height - measure.viewBottom, 0);
   const headerHeight = measure.within === "page" ? document.querySelector("header")?.getBoundingClientRect().bottom ?? 0 : 0;
@@ -171,6 +178,7 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
   const text = now && {
     say: fill(risk ? risk.title[locale] : now.say[locale], { value, item: risk ? itemName() : "" }),
     note: now.note ? fill(now.note[locale], { value }) : undefined,
+    unseen: now.unseen,
     fine: now.fine?.[locale],
     failed,
     risk: risk ? { lose: risk.lose[locale], keep: risk.keep[locale] } : undefined,
@@ -178,7 +186,7 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
 
   // Focus goes to the new instruction, unless the owner is typing; the live region says it. Again once the bubble is
   // placed (a hidden one cannot take focus) and after the page's menu closed and took focus back.
-  const spoken = running && target && !expanded && text ? [text.say, text.note].filter(Boolean).join(" ") : "";
+  const spoken = running && target && !expanded && !aside && text ? [text.say, text.note].filter(Boolean).join(" ") : "";
   useEffect(() => {
     if (!spoken || !bubble.current) return;
     const held = document.activeElement?.tagName;
@@ -188,9 +196,9 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
     if (state.status === "ready" || state.status === "done" || state.status === "missing") {
       document.querySelector<HTMLElement>(`[${HELP_ROOT}] [data-help-primary]`)?.focus({ preventScroll: true });
     }
-  }, [state.status]);
+  }, [state.status, aside]);
 
-  if (state.status === "idle" || !topic || !now || !text) return null;
+  if (aside || state.status === "idle" || !topic || !now || !text) return null;
   const hole = target ? holeFor(target, area) : null;
   const bubbleOf = (at: typeof spot) => <Bubble key={`${state.step}-${now.anchor}`} text={text} place={at} bubbleRef={bubble} locale={locale}
     onGoTo={() => { bringIntoView(); if (element.current) focusControl(element.current, frameOf.current); }}
@@ -198,7 +206,7 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
     onLater={now.later ? later : undefined}
     tour={topic.tour ? { first: state.step === 0, last: state.step === total - 1, onBack: () => dispatch({ type: "back" }), onNext: () => dispatch({ type: "next" }) } : undefined} />;
   const total = topic.steps.length;
-  const offered = topic.missing && topics[topic.missing.offer];
+  const offered = topic.missing?.offer ? topics[topic.missing.offer] : undefined;
 
   return createPortal(
     // aria-live="off": the page's modal sheets hide everything else from screen readers, except live regions.
@@ -221,7 +229,7 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
         steps={topic.steps} {...(state.outcome === "later" ? { current: state.step, unticked: true, line: now.step.later?.[locale] } : { current: total })}
         locale={locale} primary={{ label: words.done, onClick: finish }} />}
       {state.status === "missing" && topic.missing && (!measure.aside || measure.modal) && <Sheet title={topic.missing.title[locale]} body={topic.missing.body[locale]} locale={locale}
-        primary={offered ? { label: topic.missing.action[locale], onClick: () => dispatch({ type: "accept" }) } : { label: words.done, onClick: stop }}
+        primary={offered ? { label: topic.missing.action![locale], onClick: () => dispatch({ type: "accept" }) } : { label: words.done, onClick: stop }}
         secondary={offered ? { label: words.notNow, onClick: stop } : undefined} />}
       {state.status === "paused" && !measure.aside && <ContinueCard topic={topic} current={state.step} locale={locale}
         onContinue={() => dispatch({ type: "continue" })} onStop={stop} />}

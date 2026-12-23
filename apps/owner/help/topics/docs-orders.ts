@@ -2,16 +2,37 @@
 // screens/counter/, loyalty.tsx, counter-ring/copy.ts and order-history/.
 import type { HelpDoc } from "../types";
 import { cashierDocs, cashiersDoc, pagerDoc, ringDoc, tableDoc } from "./docs-cashiers";
+import { cancelOrderDoc, counterPhoneDocs, counterStampDocs, fakeOrderDoc } from "./docs-counter";
 import { loyaltyDocs, loyaltySetupDoc } from "./docs-loyalty";
 import { ORDERS, STAMPS } from "./needs";
 
 export const orderDocs: HelpDoc[] = [
   {
-    id: "new-order", screen: "orders", need: ORDERS,
+    id: "pin", screen: "orders", need: ORDERS, counter: {},
+    title: { en: "Cashier mode and your PIN", ar: "وضع الكاشير ورقمك السري" },
+    words: { en: "pin password sign in login locked wrong cashier mode forgot", ar: "رقم سري باسورد دخول مقفول غلط وضع الكاشير نسيت" },
+    steps: [
+      { title: { en: "On the counter phone, tap your name", ar: "على موبايل الكاشير، دوس على اسمك" } },
+      {
+        title: { en: "Type your 4 to 6 digit PIN", ar: "اكتب رقمك السري من ٤ لـ ٦ أرقام" },
+        careful: [
+          { en: "Never tell anyone your PIN.", ar: "متقولش رقمك السري لحد." },
+          { en: "Stamps are counted under your name.", ar: "الأختام بتتحسب باسمك.", need: STAMPS },
+          { en: "After many wrong PINs the name locks for a while. Ask the owner for a new PIN.", ar: "بعد محاولات غلط كتير الاسم بيتقفل شوية. اطلب من المالك رقم جديد." },
+        ],
+      },
+      {
+        title: { en: "The menu and offers are hidden", ar: "المنيو والعروض مخفيين" },
+        tips: [{ en: "Only orders and stamps show.", ar: "بيظهر الطلبات والأختام بس.", need: STAMPS }],
+      },
+    ],
+  },
+  {
+    id: "new-order", screen: "orders", need: ORDERS, counter: {},
     title: { en: "A new order arrives", ar: "طلب جديد وصل" },
     words: { en: "order new confirm ignore fake cashier guest table delivery", ar: "طلب اوردر جديد تأكيد تجاهل وهمي كاشير عميل زبون ضيف طاولة ترابيزة توصيل" },
     steps: [
-      { title: { en: "The phone rings or shows a notification", ar: "الموبايل بيرن أو بيظهر إشعار" } },
+      { title: { en: "The phone rings or shows a notification", ar: "الموبايل بيرن أو بيظهر إشعار" }, line: { en: "A waiter's alerts follow their tables.", ar: "تنبيهات الويتر على حسب طاولاته." } },
       {
         title: { en: "Tap it", ar: "دوس عليه" },
         line: { en: "The order opens with each item on its own line.", ar: "الطلب بيتفتح وكل صنف في سطر." },
@@ -24,9 +45,10 @@ export const orderDocs: HelpDoc[] = [
       { title: { en: "Prepare the order", ar: "جهّز الطلب" } },
     ],
   },
+  fakeOrderDoc,
   ringDoc,
   {
-    id: "ready", screen: "orders", need: ORDERS,
+    id: "ready", screen: "orders", need: ORDERS, counter: {},
     title: { en: "Tell the guest the order is ready", ar: "قول للعميل إن طلبه جاهز" },
     words: { en: "ready done notify guest cancel order whatsapp collect", ar: "جاهز خلص نبلغ العميل الزبون الضيف الغاء الطلب كانسل واتساب استلام" },
     steps: [
@@ -46,6 +68,31 @@ export const orderDocs: HelpDoc[] = [
       },
     ],
   },
+  cancelOrderDoc,
+  {
+    id: "stamp", screen: "loyalty", need: STAMPS, related: "no-stamp", counter: { stamps: true },
+    title: { en: "Give a loyalty stamp", ar: "إدّي ختم ولاء" },
+    words: { en: "stamp loyalty card free reward points guest number undo", ar: "ختم اختام ولاء بطاقة كارت هدية مجاني نقط رقم العميل الزبون الضيف الغاء" },
+    steps: [
+      { title: { en: "Open the order", ar: "افتح الطلب" } },
+      {
+        title: { en: "Check the WhatsApp number matches the guest's chat", ar: "اتأكد إن رقم واتساب هو نفس رقم شات العميل" },
+        line: { en: "No number on a table order? Ask the guest and type it.", ar: "طلب طاولة من غير رقم؟ اسأل العميل واكتبه." },
+        tips: [{ en: "On the stamp card only the last 3 digits of the number are shown, to keep it private.", ar: "على كارت الأختام بيظهر آخر ٣ أرقام بس، حفاظًا على خصوصيته." }],
+      },
+      {
+        title: { en: "Tap Confirm order", ar: "دوس «تأكيد الطلب»" },
+        line: { en: "It adds the stamp too, and the screen shows how many stamps the guest has.", ar: "بيضيف الختم كمان، والشاشة بتعرض العميل معاه كام ختم." },
+        careful: [
+          { en: "One order gets one stamp. There is a wait between two stamps on the same card.", ar: "كل طلب ليه ختم واحد. وفيه وقت انتظار بين ختمين على نفس الكارت." },
+          { en: "Wrong card? Tap Undo stamp. The order stays confirmed.", ar: "كارت غلط؟ دوس «إلغاء الختم». الطلب بيفضل متأكد." },
+          { en: "If no stamp can be given, the order is still confirmed and the screen says why.", ar: "لو الختم مينفعش، الطلب بيتأكد برضه والشاشة بتقولك ليه." },
+        ],
+      },
+    ],
+  },
+  ...counterStampDocs,
+  ...counterPhoneDocs,
   pagerDoc,
   tableDoc,
   {
@@ -68,48 +115,6 @@ export const orderDocs: HelpDoc[] = [
   },
   cashiersDoc,
   ...cashierDocs,
-  {
-    id: "pin", screen: "orders", need: ORDERS,
-    title: { en: "Cashier mode and your PIN", ar: "وضع الكاشير ورقمك السري" },
-    words: { en: "pin password sign in login locked wrong cashier mode forgot", ar: "رقم سري باسورد دخول مقفول غلط وضع الكاشير نسيت" },
-    steps: [
-      { title: { en: "On the counter phone, tap your name", ar: "على موبايل الكاشير، دوس على اسمك" } },
-      {
-        title: { en: "Type your 4 to 6 digit PIN", ar: "اكتب رقمك السري من ٤ لـ ٦ أرقام" },
-        careful: [
-          { en: "Never tell anyone your PIN.", ar: "متقولش رقمك السري لحد." },
-          { en: "Stamps are counted under your name.", ar: "الأختام بتتحسب باسمك.", need: STAMPS },
-          { en: "After many wrong PINs the name locks for a while. Ask the owner for a new PIN.", ar: "بعد محاولات غلط كتير الاسم بيتقفل شوية. اطلب من المالك رقم جديد." },
-        ],
-      },
-      {
-        title: { en: "The menu and offers are hidden", ar: "المنيو والعروض مخفيين" },
-        tips: [{ en: "Only orders and stamps show.", ar: "بيظهر الطلبات والأختام بس.", need: STAMPS }],
-      },
-    ],
-  },
-  {
-    id: "stamp", screen: "loyalty", need: STAMPS, related: "no-stamp",
-    title: { en: "Give a loyalty stamp", ar: "إدّي ختم ولاء" },
-    words: { en: "stamp loyalty card free reward points guest number undo", ar: "ختم اختام ولاء بطاقة كارت هدية مجاني نقط رقم العميل الزبون الضيف الغاء" },
-    steps: [
-      { title: { en: "Open the order", ar: "افتح الطلب" } },
-      {
-        title: { en: "Check the WhatsApp number matches the guest's chat", ar: "اتأكد إن رقم واتساب هو نفس رقم شات العميل" },
-        line: { en: "No number on a table order? Ask the guest and type it.", ar: "طلب طاولة من غير رقم؟ اسأل العميل واكتبه." },
-        tips: [{ en: "On the stamp card only the last 3 digits of the number are shown, to keep it private.", ar: "على كارت الأختام بيظهر آخر ٣ أرقام بس، حفاظًا على خصوصيته." }],
-      },
-      {
-        title: { en: "Tap Confirm order", ar: "دوس «تأكيد الطلب»" },
-        line: { en: "It adds the stamp too, and the screen shows how many stamps the guest has.", ar: "بيضيف الختم كمان، والشاشة بتعرض العميل معاه كام ختم." },
-        careful: [
-          { en: "One order gets one stamp. There is a wait between two stamps on the same card.", ar: "كل طلب ليه ختم واحد. وفيه وقت انتظار بين ختمين على نفس الكارت." },
-          { en: "Wrong card? Tap Undo stamp. The order stays confirmed.", ar: "كارت غلط؟ دوس «إلغاء الختم». الطلب بيفضل متأكد." },
-          { en: "If no stamp can be given, the order is still confirmed and the screen says why.", ar: "لو الختم مينفعش، الطلب بيتأكد برضه والشاشة بتقولك ليه." },
-        ],
-      },
-    ],
-  },
   loyaltySetupDoc,
   ...loyaltyDocs,
 ];

@@ -1,6 +1,6 @@
 // Products lessons for one item: add, change, hide, sold out, delete, move, copy and order.
 import type { Topic } from "../types";
-import { change, changed, done, goProducts, noCategory, noProducts, ONLY_YOU, openProduct, publishProducts, published, saveProduct, w } from "./steps";
+import { change, changed, done, goProducts, noCategory, noProducts, onlyYou, openProduct, publishProducts, published, saveProduct, w } from "./steps";
 
 const lesson = (id: string, title: Topic["title"], steps: Topic["steps"], more: Partial<Topic> = {}): Topic =>
   ({ id, title, steps, done: changed, missing: noProducts, ...more });
@@ -31,7 +31,7 @@ export const addProduct = lesson("add-product", w("Add a product", "إضافة �
     say: w("Type the name in Arabic, then tap Done.", "اكتب الاسم بالعربي، وبعدين دوس «تم» في الكيبورد."),
   },
   done("catalog.add-product.save", "catalog", w("Add it", "ضيفه"), w("Tap Add product.", "دوس «إضافة منتج»."), {
-    note: ONLY_YOU,
+    ...onlyYou,
     fine: w("It goes into the category shown. Change it above if you need.", "هيتحط في الفئة اللي ظاهرة. غيّرها من فوق لو حبيت."),
     line: w("It is saved for you only. Guests do not see it yet.", "بيتحفظ ليك انت بس. العملاء لسه مش شايفينه."),
     failed: w("Not added. Read why above, fix it, then tap Add product.", "متضافش. اقرا السبب فوق، صلّحه، ودوس «إضافة منتج»."),
@@ -119,7 +119,7 @@ export const moveProduct = lesson("move-product", w("Move an item to another cat
 export const copyProduct = lesson("copy-product", w("Copy an item", "تكرار صنف"), [
   goProducts(), openProduct,
   done("catalog.product.duplicate", "catalog", w("Copy it", "كرّره"), w("Tap Duplicate.", "دوس «تكرار»."), {
-    note: ONLY_YOU,
+    ...onlyYou,
     line: w("The copy is saved for you at once, with (copy) after its name.", "النسخة بتتحفظ ليك على طول، واسمها آخره (نسخة)."),
   }),
   publishProducts({
@@ -131,7 +131,7 @@ export const copyProduct = lesson("copy-product", w("Copy an item", "تكرار 
 export const orderProducts = lesson("order-products", w("Change the order of items", "ترتيب الأصناف"), [
   goProducts(), openProduct,
   done("catalog.product.actions", "catalog", w("Move it", "حرّكه"), w("Tap Up or Down.", "دوس «لأعلى» أو «لأسفل»."), {
-    note: ONLY_YOU,
+    ...onlyYou,
     line: w("Each tap moves it one place and saves it for you.", "كل دوسة بتحركه مكان واحد وبتحفظه ليك."),
   }),
   publishProducts({ fine: w("To move it further, tap Not yet, then tap again.", "عايز تحركه كمان؟ دوس «لسه»، وبعدين دوس تاني.") }),

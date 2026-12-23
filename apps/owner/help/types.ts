@@ -48,8 +48,10 @@ export interface Step {
   short: Words;
   /** The only instruction, at most about 12 words. `{value}` is what was typed in a `fill` step. */
   say: Words;
-  /** Who sees it, after an eye-off icon. Used with `{value}`; `noteNoValue` when nothing was typed (resumed). */
+  /** Who sees it or when it works. Used with `{value}`; `noteNoValue` when nothing was typed (resumed). */
   note?: Words;
+  /** The note says it is not seen yet: it gets the crossed-out eye instead of the plain icon. */
+  unseen?: true;
   noteNoValue?: Words;
   /** A small extra line. */
   fine?: Words;
@@ -57,7 +59,7 @@ export interface Step {
   line?: Words;
   careful?: Words;
   /** `done`: while the app is saving or publishing. */
-  busy?: { say: Words; note: Words; short: Words };
+  busy?: { say: Words; note: Words; short: Words; unseen?: true };
   /** `done`: after a failure, instead of `say`; the app shows its own error. */
   failed?: Words;
   /** `done`, a publish step: the owner may answer "Not yet" once something is saved; the Done sheet then shows this line. */
@@ -74,6 +76,8 @@ export interface Ending { title: Words; plain: Words }
 export interface Topic {
   id: string;
   title: Words;
+  /** Runs on the cashier phone only (help/counter.ts); every other lesson runs in the owner app only. */
+  counter?: true;
   /** A page tour: look only, Back and Next; nothing on the page can be tapped. */
   tour?: boolean;
   steps: readonly Step[];
@@ -82,7 +86,7 @@ export interface Topic {
     /** After "Not yet", when the host's "Only you see it" is not true: part of what was saved already works. */
     later?: Ending };
   /** Nothing to work on: when `when` is on screen, say so and offer the lesson that adds it, then return here. */
-  missing?: { when: Anchor; title: Words; body: Words; offer: string; action: Words };
+  missing?: { when: Anchor; title: Words; body: Words; offer?: string; action?: Words };
 }
 
 // Below: a topic as a document (Help home, topic page, search). A topic with a live lesson takes its steps from it.
@@ -134,6 +138,9 @@ export interface HelpDoc {
   /** Everyday words people type, both languages (help/search.ts). */
   words: Words;
   need?: Need;
+  /** Shown in Help on the cashier phone too, to whoever can do it there; its `lesson`, if any, runs only there.
+   *  `stamps`: stamps are on. `manager`: the signed-in person is a manager. `camera`: the phone can scan codes. */
+  counter?: { stamps?: true; manager?: true; camera?: true };
   steps: readonly DocStep[];
   /** A common question: its answer, shown instead of steps. */
   answer?: readonly Line[];

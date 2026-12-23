@@ -1,7 +1,7 @@
 // Guest page lessons about the whole page: move or hide a part, the one time style, the guest's view, publishing, and
 // deleting a photo nothing uses.
 import type { Topic } from "../types";
-import { closeWindow, goMedia, goPages, ONLY_YOU, published, publishPage, savingDraft, w } from "./steps";
+import { closeWindow, goMedia, goPages, onlyYou, published, publishPage, savingDraft, w } from "./steps";
 
 export const pageMoveSection: Topic = {
   id: "page-move-section",
@@ -19,7 +19,7 @@ export const pageMoveSection: Topic = {
       kind: "done", anchor: "page.toolbar", answer: "editor.done", screen: "pages",
       title: { en: "Move it or hide it", ar: "حركه أو اخفيه" }, short: { en: "Move or hide", ar: "حرك أو اخفي" },
       say: { en: "Tap an arrow to move it, or Hide.", ar: "دوس على سهم عشان تحركه، أو «إخفاء»." },
-      note: ONLY_YOU,
+      ...onlyYou,
       line: { en: "A hidden part keeps its words. Show brings it back.", ar: "الجزء المخفي بيفضل كلامه زي ما هو. «إظهار» بيرجعه." },
       ...savingDraft,
     },

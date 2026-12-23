@@ -15,9 +15,11 @@ export interface TopicProps {
   base: string;
   onBack: () => void;
   headingRef: (node: HTMLHeadingElement | null) => void;
+  /** Help on the cashier phone: it starts the lesson itself, and offers no way to the owner's things. */
+  onShow?: (lessonId: string) => void;
 }
 
-export function HelpTopicPage({ doc, related, locale, base, onBack, headingRef }: TopicProps) {
+export function HelpTopicPage({ doc, related, locale, base, onBack, headingRef, onShow }: TopicProps) {
   const words = helpWords[locale];
   const [at, setAt] = useState(0);
   const step = doc.steps[Math.min(at, doc.steps.length - 1)];
@@ -57,8 +59,9 @@ export function HelpTopicPage({ doc, related, locale, base, onBack, headingRef }
       </>}
       {related && <ul className="grid border-t"><Row to={`${base}/${related.id}`}>{related.title[locale]}</Row></ul>}
       <div className="mt-4 grid gap-1">
-        {doc.lesson && <Button type="button" size="touch" className="min-h-14 w-full text-base" onClick={() => startLesson(doc.lesson!)}>{words.show}</Button>}
-        <Contact locale={locale} quiet />
+        {doc.lesson && (onShow || !doc.counter) && <Button type="button" size="touch" className="min-h-14 w-full text-base" onClick={() => (onShow ?? startLesson)(doc.lesson!)}>{words.show}</Button>}
+        {doc.lesson && !onShow && doc.counter && <p className="text-sm text-muted-foreground">{words.onCounter}</p>}
+        {!onShow && <Contact locale={locale} quiet />}
       </div>
     </article>
   );

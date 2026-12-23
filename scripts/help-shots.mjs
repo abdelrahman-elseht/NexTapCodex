@@ -59,7 +59,7 @@ function plan({ docs, lessons, names, screens }, only) {
     });
   }
   // Lessons last: they save on the demo business.
-  for (const doc of wanted.filter((one) => one.lesson)) {
+  for (const doc of wanted.filter((one) => one.lesson && !one.counter)) {
     const lesson = lessons[doc.lesson];
     if (!lesson) throw new Error(`help-shots: topic ${doc.id} names a lesson that does not exist: ${doc.lesson}`);
     jobs.push({ writes: true, names: lesson.steps.map((_, index) => names.lessonShotName(lesson.id, index)),

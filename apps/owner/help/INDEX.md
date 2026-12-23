@@ -9,6 +9,7 @@ Parent: [owner app](../INDEX.md). Spec: [HELP_AND_LESSONS_SPEC.md](../../../docs
 - [`topics/`](topics/INDEX.md): the lessons and documents, English and Arabic side by side. The pages that show them: [`screens/help/`](../screens/help/INDEX.md).
 - [`tour/`](tour/INDEX.md): the engine and the on-screen host.
 - `visible.ts`: who sees which topic (plan features from `plan-features.tsx`, orders in the store, owner or team member, stamps and delivery settings). Unknown (a failed read) stays reachable but is not put forward on Help home.
+- `counter.ts`: what Help on the cashier phone lists: documents marked `counter`, cut to what the signed-in person can do there (stamps on, manager, a camera that scans).
 - `search.ts`: search on the phone in both languages, Arabic spelling folded, small typos allowed.
 - `content.ts`: the order of screens and jobs on Help home, the screen names and where each screen's picture is taken.
 - [`pictures/`](pictures/INDEX.md): the screenshots, made by script. After a redesign: move the `data-help` markers, run `node scripts/help-shots.mjs`, look at the pictures.

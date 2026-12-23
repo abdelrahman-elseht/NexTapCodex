@@ -1,9 +1,11 @@
 // Covers the on-screen side of Help without a browser: where the bubble and the blocked areas go, which marked control
 // is chosen, when a typed field counts, what is remembered on the phone, and what the pieces say in both languages.
 // Focus moves and real taps need a browser; they are checked by hand (HELP_AND_LESSONS_SPEC.md, section 9).
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { changePrice } from "@/apps/owner/help/topics/menu";
+import { connectPhone, counterMode } from "@/apps/owner/help/topics/pager";
 import { findAnchor, topDialog } from "@/apps/owner/help/tour/dom";
 import { fieldFinished } from "@/apps/owner/help/tour/listen";
 import { Bar, Bubble, ContinueCard, Sheet } from "@/apps/owner/help/tour/pieces";
@@ -221,4 +223,26 @@ it.each([
   ["published", null, "Guests see it now"],
 ] as const)("titles the Done sheet for a %s ending", (outcome, value, title) => {
   expect(endingTitle(changePrice, outcome, value, "en")).toBe(title);
+});
+
+describe("the bubble's note", () => {
+  const icon = (unseen: boolean) => renderToStaticMarkup(createElement(Bubble, {
+    text: { say: "Tap Save.", note: "A note", unseen, failed: false }, place: { top: 0, left: 0, arrow: null, arrowLeft: 0, offScreen: false },
+    bubbleRef: { current: null }, locale: "en", onGoTo: () => {},
+  }));
+
+  it("crosses the eye out only when the step says guests do not see it yet", () => {
+    expect(icon(true)).toContain("eye-off");
+    expect(icon(false)).not.toContain("eye");
+  });
+});
+
+describe("a lesson with nothing to save", () => {
+  it.each([
+    [connectPhone, "This phone rings for new orders", "الموبايل ده بيرن للطلبات الجديدة"],
+    [counterMode, "Counter mode is on. Keep this app open", "وضع الكاونتر شغال. سيب التطبيق مفتوح"],
+  ])("ends with what is true now, not with its own name", (lesson, en, ar) => {
+    expect(endingTitle(lesson, null, null, "en")).toBe(en);
+    expect(endingTitle(lesson, null, null, "ar")).toBe(ar);
+  });
 });

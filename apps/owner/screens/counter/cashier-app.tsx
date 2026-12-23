@@ -1,10 +1,11 @@
 // Owns the cashier screen a phone in cashier mode shows instead of the owner app: cashier sign-in by PIN, the pager order
 // opened from a notification, finding a guest's card by phone number or by scanning the guest's free-item code
 // (free-code-scan.tsx), stamp, undo, free item (with a confirm step), the guest's first name, and leaving cashier mode
-// with a manager's PIN. Rules live in the Worker (domain/loyalty.ts,
+// with a manager's PIN. A signed-in person also gets Help for this phone (screens/help/counter.tsx, at /owner/help, and
+// its lessons), which steps aside for an order. Rules live in the Worker (domain/loyalty.ts,
 // domain/counter.ts); requests in counter-api.ts. Loaded only on a phone in cashier mode.
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { PagerOrderCard, readPagerOrder } from "../pager-order";
@@ -22,7 +23,11 @@ import { freeItemAddress, readOrderStamp, stampsTowardNext, type OrderStampAnswe
 import { FreeCodeScanner, canScanFreeCodes } from "./free-code-scan";
 import { OrderCodeScan } from "./order-code-scan";
 import { CounterRingButton } from "../../counter-ring/ring-button";
+import { useCounterRing } from "../../counter-ring/store";
+import { HelpLauncher, startLesson } from "../../help/launcher";
 import { subscribeThisPhone } from "../../pager-devices";
+
+const CashierHelp = lazy(() => import("../help/counter"));
 
 type Locale = "en" | "ar";
 type Props = { locale: Locale; setLocale: (value: Locale) => void; onLeave: () => void };
@@ -65,6 +70,13 @@ export default function CashierApp({ locale, setLocale, onLeave }: Props) {
   const [state, setState] = useState<CounterState | null>(null);
   const [loadError, setLoadError] = useState<Answer<unknown> | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const location = useLocation();
+  const navigate = useNavigate();
+  // The Help address: /owner/help, or /owner/help/<topic>. An order's notification goes elsewhere, so it closes Help.
+  const help = /\/help(?:\/([\w-]*))?\/?$/.exec(location.pathname);
+  // An order comes first: a new one waiting, one open on screen, or the ring asking for its tap.
+  const ring = useCounterRing();
+  const orderWaiting = ring.orders.length > 0 || location.hash.startsWith("#order=") || (ring.wanted && !ring.armed);
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -116,7 +128,16 @@ export default function CashierApp({ locale, setLocale, onLeave }: Props) {
   );
 
   let body: React.ReactNode;
-  if (loadError) {
+  // Help comes before a failed reload: its pages are on the phone already, so they stay readable offline.
+  if (help && !leaving && state?.signedIn && lock?.locked && !lock.otherAccount) {
+    body = (
+      <Suspense fallback={<p className="text-sm text-muted-foreground">{tr("Loading…", "جارٍ التحميل…")}</p>}>
+        <CashierHelp locale={locale} topicId={help[1] ?? ""}
+          can={{ stamps: state.loyalty !== false && state.program.enabled, manager: state.cashiers.some((one) => one.id === signedInId && one.role === "manager"), camera: canScanFreeCodes() }}
+          onShow={(lesson) => { navigate("/owner/"); startLesson(lesson); }} />
+      </Suspense>
+    );
+  } else if (loadError) {
     body = <div className="grid gap-3"><p role="alert" className="text-sm">{problem(loadError, ar, "")}</p><Button type="button" onClick={() => void load()}>{tr("Try again", "حاول مرة أخرى")}</Button></div>;
   } else if (lock?.locked && lock.otherAccount) {
     body = <p className="text-sm">{tr("This phone is in cashier mode for another account. Sign in with that account, or turn cashier mode off from the owner's phone.",
@@ -129,8 +150,9 @@ export default function CashierApp({ locale, setLocale, onLeave }: Props) {
   } else if (!state.signedIn) {
     body = <SignInPanel ar={ar} base={counterBase(lock)} state={state} onSignedIn={() => void load()} onLeave={() => setLeaving(true)} />;
   } else {
-    body = <StampPanel ar={ar} base={counterBase(lock)} state={state} onSignedOut={() => void load()} onLeave={() => setLeaving(true)} />;
+    body = <StampPanel ar={ar} base={counterBase(lock)} state={state} onSignedOut={() => void load()} onLeave={() => setLeaving(true)} onHelp={() => navigate("/owner/help")} />;
   }
+  const pageId = lock?.locked && !lock.otherAccount ? lock.pageId : "";
   return (
     <div className="min-h-dvh bg-background text-foreground" data-testid="cashier-app">
       {header}
@@ -140,11 +162,12 @@ export default function CashierApp({ locale, setLocale, onLeave }: Props) {
             <span>{alerts === "failed" ? tr("Order alerts are off on this phone.", "تنبيهات الطلبات متوقفة على هذا الهاتف.")
               : tables ? tr(`Get alerts for tables ${tables} on this phone.`, `استلم تنبيهات الطاولات ${tables} على هذا الهاتف.`)
                 : tr("Get order alerts on this phone.", "استلم تنبيهات الطلبات على هذا الهاتف.")}</span>
-            <Button type="button" size="sm" onClick={() => void turnOnAlerts()}>{tr("Turn on", "تشغيل")}</Button>
+            <Button type="button" size="sm" data-help="counter.alerts" onClick={() => void turnOnAlerts()}>{tr("Turn on", "تشغيل")}</Button>
           </div>
         ) : null}
         {body}
       </main>
+      {signedInId && pageId ? <HelpLauncher businessId="counter" pageId={pageId} screen="counter" locale={locale} counter aside={orderWaiting || Boolean(help) || leaving} /> : null}
     </div>
   );
 }
@@ -205,7 +228,7 @@ function LeavePanel({ ar, base, managers, onCancel, onLeft }: { ar: boolean; bas
   );
 }
 
-function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; base: string; state: CounterState; onSignedOut: () => void; onLeave: () => void }) {
+function StampPanel({ ar, base, state, onSignedOut, onLeave, onHelp }: { ar: boolean; base: string; state: CounterState; onSignedOut: () => void; onLeave: () => void; onHelp: () => void }) {
   const tr = (en: string, arabic: string) => (ar ? arabic : en);
   const reward = ar ? state.program.rewardAr : state.program.rewardEn;
   const location = useLocation();
@@ -287,7 +310,8 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
   const orderCalls = madeCalls(`${base}/orders`, (path, body) => counterCall<unknown>(path, body).then((answer) => answer.ok ? { data: answer.data } : { error: answer.error }));
 
   return (
-    <div className="grid gap-4">
+    // What the Help lesson for a stamp by number follows: only "Stamp added." counts as done.
+    <div className="grid gap-4" data-help-report="counter.stamp" data-help-state={busy ? "saving" : done === tr("Stamp added.", "تمت إضافة الختم.") ? "saved" : message ? "failed" : "idle"}>
       <PagerOrderCard locale={ar ? "ar" : "en"} pageUrl={base} onMark={async (orderId, action, stamp) => { const answer = await counterCall<ConfirmReply>(`${base}/orders/${encodeURIComponent(orderId)}`, { action, stamp });
         return answer.ok && readConfirm(answer.data, ar, state.pageTitle); }}
         onStamp={!loyalty ? undefined : async (orderId, idempotencyKey, guest) => {
@@ -322,11 +346,11 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
             setDone(tr("Stamp added.", "تمت إضافة الختم."));
           }, stampKey); }}>
           <label htmlFor="guest-phone" className="text-sm font-medium">{tr("Guest's phone number", "رقم هاتف العميل")}</label>
-          <Input id="guest-phone" type="tel" inputMode="tel" autoComplete="off" dir="ltr" className="h-12 text-lg" value={phone}
+          <Input id="guest-phone" data-help="counter.phone" type="tel" inputMode="tel" autoComplete="off" dir="ltr" className="h-12 text-lg" value={phone}
             onChange={(event) => setPhone(typedDigits(event.target.value))} placeholder="01x xxxx xxxx" />
           {minBox}
-          <Button type="submit" className="h-12 text-base" disabled={busy || needsMin || phone.replace(/\D/g, "").length < 7}>{tr("Add stamp", "أضف ختمًا")}</Button>
-          <Button type="button" variant="outline" className="h-12 text-base" disabled={busy || phone.replace(/\D/g, "").length < 7}
+          <Button type="submit" data-help="counter.stamp" className="h-12 text-base" disabled={busy || needsMin || phone.replace(/\D/g, "").length < 7}>{tr("Add stamp", "أضف ختمًا")}</Button>
+          <Button type="button" data-help="counter.find" variant="outline" className="h-12 text-base" disabled={busy || phone.replace(/\D/g, "").length < 7}
             onClick={() => void run<{ card: CardView | null; last3: string }>("/lookup", { phone }, (data) => {
               setFound({ phone, last3: data.last3, card: data.card }); setFirstName(data.card?.firstName ?? orderName);
             })}>{tr("Find card", "ابحث عن البطاقة")}</Button>
@@ -337,7 +361,7 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
           )}
         </form>
       ) : (
-        <section className="grid gap-3 rounded-xl border bg-card p-4" aria-live="polite">
+        <section className="grid gap-3 rounded-xl border bg-card p-4" aria-live="polite" data-help="counter.card">
           <div className="flex items-baseline justify-between gap-2">
             <h1 className="truncate text-lg font-semibold">{card?.firstName ?? tr("New guest", "عميل جديد")}</h1>
             <span className="shrink-0 text-sm text-muted-foreground" dir="ltr">•••{found.last3}</span>
@@ -349,7 +373,7 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
                 {card.rewardsReady > 0 && <strong> · {tr(`${card.rewardsReady} ${reward} ready`, `${reward} جاهز (${card.rewardsReady})`)}</strong>}</p>
             </>
           ) : (
-            <label className="grid gap-1 text-sm">
+            <label className="grid gap-1 text-sm" data-help="counter.new-guest">
               {tr("First name (optional)", "الاسم الأول (اختياري)")}
               <Input value={firstName} maxLength={40} onChange={(event) => setFirstName(event.target.value)} autoComplete="off" />
             </label>
@@ -398,11 +422,11 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
             <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); const name = firstName.trim() || null;
               void run<{ firstName: string | null }>("/name", { phone: found.phone, firstName: name }, (data) => {
                 setFound({ ...found, card: { ...card, firstName: data.firstName } }); setEditingName(false); }); }}>
-              <Input value={firstName} maxLength={40} onChange={(event) => setFirstName(event.target.value)} aria-label={tr("First name", "الاسم الأول")} autoComplete="off" />
-              <Button type="submit" variant="outline" disabled={busy}>{tr("Save", "حفظ")}</Button>
+              <Input data-help="counter.name-field" value={firstName} maxLength={40} onChange={(event) => setFirstName(event.target.value)} aria-label={tr("First name", "الاسم الأول")} autoComplete="off" />
+              <Button type="submit" data-help="counter.name-save" variant="outline" disabled={busy}>{tr("Save", "حفظ")}</Button>
             </form>
           ) : (
-            <Button type="button" variant="link" size="sm" className="justify-self-start px-0" onClick={() => { setFirstName(card.firstName ?? orderName); setEditingName(true); }}>
+            <Button type="button" data-help="counter.name" variant="link" size="sm" className="justify-self-start px-0" onClick={() => { setFirstName(card.firstName ?? orderName); setEditingName(true); }}>
               {card.firstName ? tr("Change name", "تغيير الاسم") : tr("Add name", "إضافة اسم")}
             </Button>
           ))}
@@ -415,6 +439,7 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
       {loyalty && <StampHelp ar={ar} cooldownMinutes={state.program.cooldownMinutes} undoMinutes={state.program.undoMinutes} />}
       <div className="mt-6 flex justify-between gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={() => void counterCall(base + "/sign-out", {}).then(onSignedOut)}>{tr("Sign out", "تسجيل الخروج")}</Button>
+        <Button type="button" variant="ghost" size="sm" onClick={onHelp}>{tr("Help", "مساعدة")}</Button>
         <Button type="button" variant="ghost" size="sm" onClick={onLeave}>{tr("Leave cashier mode", "الخروج من وضع الكاشير")}</Button>
       </div>
     </div>
