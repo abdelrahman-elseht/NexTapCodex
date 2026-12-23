@@ -298,6 +298,21 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     expect([ownerAsked.read, ownerAsked.written, ownerAsked.calls, ownerAsked.book]).toEqual([ownerLate.read, 0, ownerLate.calls, 0]);
   });
 
+  it("records I got it for an order a waiter scanned in, from a phone that never sent one, and writes it once (trial)", async () => {
+    const orderId = crypto.randomUUID();
+    const scanned = await staff(counter + "/orders/scan", { orderId, tableNumber: "34", customerName: "Sara", items: [{ name: "Tea", quantity: 1 }] });
+    expect(scanned.status, await scanned.clone().text()).toBe(201);
+    const bare = () => app.request("/api/pager/cost-branch/got", { method: "POST", body: JSON.stringify({ orderId }),
+      headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.251" } }, env);
+    // not confirmed yet: kept by the phone, nothing written
+    expect(await (await bare()).json()).toEqual({ got: orderId, later: true });
+    await staff(`${counter}/orders/${orderId}`, { action: "done" });
+    await staff(`${counter}/orders/${orderId}`, { action: "ready" });
+    const tap = await measure(bare), again = await measure(bare);
+    expect([await tap.value.json(), tap.written, tap.book, again.book]).toEqual([{ got: orderId }, 0, 1, 0]);
+    expect(book.query("cost-branch", "SELECT scanned,guest_got_at IS NOT NULL AS got FROM order_book WHERE id=?", orderId)).toEqual([{ scanned: 1, got: 1 }]);
+  });
+
   it("prices an order from the published menu with one more row read, no more calls and no writes", async () => {
     // owner decision 2026-12-16 (about $0.36 a month): the published page's prices come in the order's own page read
     const catalog = { categories: [{ id: "c1" }], products: Array.from({ length: 60 }, (_, i) => ({ id: `p${i}`, title: { en: `Item ${i}`, ar: `صنف ${i}` }, priceMinor: 2500 + i, categoryIds: ["c1"],

@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { CancelStep, madeCalls, minutesLeft, readyMessage, ReadyStep, readyText } from "@/apps/owner/screens/order-made";
 import { PagerOrderCard, readPagerOrder, type PagerOrder } from "@/apps/owner/screens/pager-order";
-import { afterMade, beingMade } from "@/apps/owner/order-history/made-orders";
+import { afterMade, beingMade, listTitle } from "@/apps/owner/order-history/made-orders";
 import type { KeptOrder } from "@/apps/owner/order-history/store";
 
 const id = "00000000-0000-4000-8000-000000000001";
@@ -83,6 +83,11 @@ describe("the orders being made", () => {
       kept({ key: "closed", readyAt: now, closedAt: now }), kept({ key: "uncollected too long", readyAt: now - 3 * 3_600_000 }), kept({ key: "cancelled", state: "cancelled", gotAt: now }), kept({ key: "making" })];
     expect(afterMade(rows, now).map((row) => row.key)).toEqual(["ready", "got"]);
     expect(beingMade(rows, now).map((row) => row.key)).toEqual(["making"]);
+  });
+  it("is headed by what is under it: never \"Being made (0)\" over ready or received rows (trial)", () => {
+    const making = [kept({})], ready = kept({ readyAt: now }), got = kept({ gotAt: now });
+    expect([listTitle(making, [ready], false), listTitle([], [ready, got], false), listTitle([], [got], false)]).toEqual(["Being made (1)", "Ready, not collected (1)", "Received (1)"]);
+    expect([listTitle(making, [], true), listTitle([], [ready], true), listTitle([], [got], true)]).toEqual(["قيد التحضير (1)", "جاهز، لم يُستلم (1)", "تم الاستلام (1)"]);
   });
   it("counts the guest's minutes from the confirm", () => {
     expect(minutesLeft({ readyInMinutes: 20, doneAt: now - 5 * 60_000 }, now)).toBe(15);

@@ -169,15 +169,16 @@ describe("the guest's live connection in the Workers runtime", () => {
     page.socket.send(`got ${first.id}`);
     expect(JSON.parse((await page.next(3))!)).toEqual({ got: first.id });
     expect((await marks()).orders!.received).toContain(first.id);
-    // another phone's order, said over this connection: answered, and not marked
+    // another phone's order, said over this connection: answered "later", and not marked
     page.socket.send(`got ${second.id}`);
-    await page.next(4);
+    expect(JSON.parse((await page.next(4))!)).toEqual({ got: second.id, later: true });
     expect((await marks()).orders!.received).not.toContain(second.id);
-    expect(await (await got(second.id, first.cookie)).json()).toEqual({ got: second.id });
+    expect(await (await got(second.id, first.cookie)).json()).toEqual({ got: second.id, later: true });
     expect((await marks()).orders!.received).not.toContain(second.id);
     expect(await (await got(second.id, second.cookie)).json()).toEqual({ got: second.id });
     expect((await marks()).orders!.received).toContain(second.id);
-    expect((await got(second.id, "")).status).toBe(400);
+    const unknown = crypto.randomUUID();
+    expect(await (await got(unknown, "")).json()).toEqual({ got: unknown });
     expect(await (await post(`${orders}/${second.id}`, { action: "ready" }, owner)).json()).toEqual({ ready: true, told: false, open: false, already: true, received: true });
     expect(pushes).toEqual([]);
     // no order book call, and no ids, without the age of an order the phone waits on
@@ -231,6 +232,10 @@ describe("rows each order writes, as Cloudflare counts them", () => {
     const received = await rows("received", [guard(1, at), ["mark", id(1), "done", "Mona", at + 60_000], ["ready", id(1), at + 900_000],
       ["received", id(1), "d1", at + 950_000], ["received", id(1), "d1", at + 960_000], ["received", id(1), "another", at + 970_000]]);
     expect(received.out.slice(2)).toEqual([1, 1, 0, 0]);
+    // a waiter's scan marks its row in the same insert: as many rows as a guest's send, and one more for received, once
+    const scanned = await rows("scanned", [["takeScanned", { table: "1", device: "staff", orderId: id(1), now: at }], ["mark", id(1), "done", "Mona", at + 60_000],
+      ["received", id(1), "", at + 90_000], ["received", id(1), "", at + 95_000]]);
+    expect(scanned.out).toEqual([2, 1, 1, 0]);
     const unready = await rows("unready", [guard(1, at), ["mark", id(1), "done", "Mona", at + 60_000], ["received", id(1), "d1", at + 90_000], ["ready", id(1), at + 900_000]]);
     expect(unready.out.slice(2)).toEqual([1, 0]);
     const taken = await rows("taken", [guard(1, at), ["mark", id(1), "done", "Mona", at + 60_000], ["ready", id(1), at + 900_000], ["staffCancel", id(1), "Mona", 0, at + 950_000],

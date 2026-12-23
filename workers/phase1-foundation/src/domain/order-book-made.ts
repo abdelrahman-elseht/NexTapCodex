@@ -22,22 +22,28 @@ export async function ready(sql: OrderSql, pageId: string, orderId: string, now:
   return before ? { ok: true, push: null, table: before.table_key, already: true, ...(before.got ? { received: true as const } : {}) } : { ok: false };
 }
 
-/** The answer to "I got it": `got` names the order, so the phone stops asking; with state 'cancelled' when staff cancelled it first, in
- * the status answer's words, so its page says so. */
-export type ReceivedAnswer = { got: string; state?: "cancelled"; by?: "staff"; held?: true };
+/** The answer to "I got it". `got` names the order; alone, the phone is done with it: recorded now or before, or there is no such
+ * order in this book. `later`: refused for a reason that may pass (another cookie, not confirmed), so the phone keeps the tap.
+ * State 'cancelled': the cancel won, said in the status answer's words, so the page says so. */
+export type ReceivedAnswer = { got: string; later?: true; state?: "cancelled"; by?: "staff"; held?: true };
 
-/** The guest's "I got it" (trial), on a confirmed order whether staff marked it ready or not. Only from the phone that sent the order
- * (its device key), and the first one wins: a second send writes nothing. Before Ready it also closes the order: a later Ready answers
- * `already`. A cancelled order is never marked. */
+/** The guest's "I got it" (trial), on a confirmed order whether staff marked it ready or not. The first one wins: a second send
+ * writes nothing. Taken from the phone that sent the order (its device key); an order a waiter scanned in (`scanned`, its key the
+ * staff phone's) from whoever holds its id, a random one only the guest's page and the café have. Before Ready it also closes the
+ * order: a later Ready answers `already`. A cancelled order is never marked. */
 export async function received(sql: OrderSql, pageId: string, orderId: string, device: string, now: number): Promise<ReceivedAnswer> {
-  if (await sql.run(`UPDATE order_book SET guest_got_at=? WHERE id=? AND page_id=? AND device_key=? AND state='done'
+  if (await sql.run(`UPDATE order_book SET guest_got_at=? WHERE id=? AND page_id=? AND (device_key=? OR scanned=1) AND state='done'
     AND guest_cancelled=0 AND staff_cancelled_at IS NULL AND guest_got_at IS NULL`, now, orderId, pageId, device) > 0) return { got: orderId };
-  const off = (await sql.all<{ stamped: string | null }>(`SELECT claim_stamped_at AS stamped FROM order_book WHERE id=? AND page_id=?
-    AND device_key=? AND staff_cancelled_at IS NOT NULL`, orderId, pageId, device))[0];
-  return off ? { got: orderId, state: "cancelled", by: "staff", ...(off.stamped ? { held: true as const } : {}) } : { got: orderId };
+  const row = (await sql.all<{ mine: number | null; got: number | null; off: number; staff: number | null; stamped: string | null }>(
+    `SELECT (device_key=? OR scanned=1) AS mine,guest_got_at AS got,guest_cancelled AS off,staff_cancelled_at AS staff,claim_stamped_at AS stamped
+    FROM order_book WHERE id=? AND page_id=? AND state<>'blocked'`, device, orderId, pageId))[0];
+  if (!row) return { got: orderId };
+  if (Number(row.mine) !== 1) return { got: orderId, later: true };
+  if (row.staff) return { got: orderId, state: "cancelled", by: "staff", ...(row.stamped ? { held: true as const } : {}) };
+  if (Number(row.off) === 1) return { got: orderId, state: "cancelled" };
+  return row.got ? { got: orderId } : { got: orderId, later: true };
 }
 
-/** Ids of the page's orders that staff marked ready and that guests received, among those that came since `sinceMs`. */
 export type OrderMarks = { ready: string[]; received: string[] };
 
 /** For a staff phone that opens the screen its list is on: one call for the whole list, inside the late-minutes read. Reads the rows since `sinceMs` by their

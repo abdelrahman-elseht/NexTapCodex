@@ -45,17 +45,17 @@ router.post("/api/pager/:slug/notify", async (c) => {
   return saved ? c.json({ saved: true }) : c.json({ error: "not_found" }, 404);
 });
 
-// "I got it" (trial), from a page with no open connection to say it over (order-book-object.ts takes "got <order id>"). Only from the
-// phone that sent the order; limited like the status checks. 200 whether or not it wrote (domain/order-book-made.ts ReceivedAnswer),
-// so the phone stops asking; 429 and server errors make it ask again later.
+// "I got it" (trial), from a page with no open connection to say it over (order-book-object.ts takes "got <order id>"); limited
+// like the status checks. A phone with no order cookie can only have a scanned order (it never sent one), so none is asked for.
+// 200 with the ReceivedAnswer (domain/order-book-made.ts) says whether the phone may forget the tap; any other status keeps it.
 router.post("/api/pager/:slug/got", async (c) => {
   c.header("cache-control", "private, no-store");
   const request = await guestOrderRequest(c), phone = guestPhone(c);
   if (request === "limited") return limited(c);
-  if (request === "invalid" || !phone) return c.json({ error: "invalid_request" }, 400);
+  if (request === "invalid") return c.json({ error: "invalid_request" }, 400);
   const pageId = await pageOfSlug(c.env.DB, request.slug);
   if (!pageId) return c.json({ error: "not_found" }, 404);
-  return c.json(await orderBook(c.env, pageId).received(request.orderId, await deviceKey(pageId, phone, "")));
+  return c.json(await orderBook(c.env, pageId).received(request.orderId, phone ? await deviceKey(pageId, phone, "") : ""));
 });
 
 // The server's public Web Push key as its 65 bytes, which the browser takes as they are. Asked for only when a guest wants the notification.

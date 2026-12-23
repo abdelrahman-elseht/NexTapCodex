@@ -118,10 +118,8 @@
   const sending = new Map();
   const request = id => {
     sending.set(id, 0);
-    post('/got', { orderId: id }).then(async r => {
-      // refused for good (no cookie, no such café): asking again changes nothing
-      if (r.ok) heard(await r.json()); else if (r.status === 400 || r.status === 404) heard({ got: id });
-    }).catch(() => {}).finally(() => sending.delete(id));
+    // only an answer that says so ends a tap: no refusal status (no café, too many asks, a server that fails) does
+    post('/got', { orderId: id }).then(async r => { if (r.ok) heard(await r.json()); }).catch(() => {}).finally(() => sending.delete(id));
   };
   const send = (id, leaving) => {
     const wait = sending.get(id);   // 0: a request is out; a number: a connection's answer is awaited, which a leaving page cannot do
@@ -146,7 +144,7 @@
   const heard = reply => {
     const tap = taps().find(o => o.id === reply.got);
     clearTimeout(sending.get(reply.got)); sending.delete(reply.got);
-    if (!tap || tap.ok) return;
+    if (!tap || tap.ok || reply.later) return;
     if (reply.state) return cancelled(tap, reply);
     put(tap.id, { ...tap, ok: 1 }); save();
   };
@@ -344,8 +342,9 @@
     // "I got it", there from the start as staff may forget Ready: at once, with UNDO to take it back
     host.addEventListener('click', event => {
       const n = event.target.dataset.got;
-      if (!n) return;
-      if (get().off) return end();
+      const o = get();
+      if (!n || !o) return;   // the card ended as the button was pressed
+      if (o.off) return end();
       clearTimeout(bye); set({ got: +n && Date.now() }); put(id, +n ? get() : null); paint();
       if (+n) { calm(); bye = setTimeout(over, UNDO); } else check();
     });

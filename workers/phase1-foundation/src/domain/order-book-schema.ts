@@ -40,7 +40,8 @@ const MIGRATIONS: readonly (readonly string[])[] = [
     "ALTER TABLE order_book ADD COLUMN guest_push TEXT", "ALTER TABLE order_book ADD COLUMN staff_cancelled_at INTEGER",
     "ALTER TABLE order_book ADD COLUMN staff_cancelled_by TEXT"],
   // 5 (trial): guest_got_at: the guest tapped "I got it", whether or not staff marked the order ready (ready_at is staff's alone).
-  ["ALTER TABLE order_book ADD COLUMN guest_got_at INTEGER"],
+  // scanned: 1 on an order a waiter's scan brought in, whose device_key is the staff phone's, not the guest's.
+  ["ALTER TABLE order_book ADD COLUMN guest_got_at INTEGER", "ALTER TABLE order_book ADD COLUMN scanned INTEGER"],
 ];
 export const ORDER_BOOK_SCHEMA_VERSION = MIGRATIONS.length;
 

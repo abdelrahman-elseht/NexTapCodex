@@ -87,14 +87,15 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
 
   private close(socket: WebSocket, code: number): void { try { socket.close(code); } catch { /* already closed */ } }
   /** "got <order id>", the one thing a page says (site/order-ready.js), answered as the POST route answers. The phone is the one the
-   * connection was opened from, and received() takes only that phone's order, so a page may say it over any of its connections.
+   * connection was opened from (none: only a scanned order can be taken, order-book-made.ts received), so a page may say it over
+   * any of its connections.
    * Anyone else is told nothing: staff read it when they open their list, and the phone's other tabs hear it on the phone. */
   override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const guest = socket.deserializeAttachment() as LiveGuest, said = (guest.said ?? 0) + 1;
     const orderId = typeof message === "string" ? /^got ([0-9a-f-]{36})$/.exec(message)?.[1] : undefined;
-    if (!orderId || !guest.device || said > SAID_MAX) return this.close(socket, 1008);
+    if (!orderId || said > SAID_MAX) return this.close(socket, 1008);
     socket.serializeAttachment({ ...guest, said } satisfies LiveGuest);
-    const answer = await (await this.of(guest.pageId)).received(orderId, guest.device);
+    const answer = await (await this.of(guest.pageId)).received(orderId, guest.device ?? "");
     try { socket.send(JSON.stringify(answer)); } catch { /* it just closed: the page says it again by request */ }
   }
   override async webSocketClose(socket: WebSocket): Promise<void> { this.close(socket, 1000); }

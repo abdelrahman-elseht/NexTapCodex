@@ -230,13 +230,34 @@ describe("received: the guest's I got it (trial)", () => {
     await confirmed(1); await send(2); await confirmed(3); await send(4);
     await orders.staffCancel(id(3), "Mona", 0, NOON + 2000);
     await orders.cancel(id(4), NOON + 2000);
-    expect(await orders.received(id(1), "another phone")).toEqual({ got: id(1) });
-    expect(await orders.received(id(2), "d2")).toEqual({ got: id(2) });
-    // staff cancelled first: the sending phone is told, another phone is told nothing
+    // refusals that may pass say `later`, so the phone keeps the tap: another phone, no cookie, not confirmed yet
+    expect(await orders.received(id(1), "another phone")).toEqual({ got: id(1), later: true });
+    expect(await orders.received(id(1), "")).toEqual({ got: id(1), later: true });
+    expect(await orders.received(id(2), "d2")).toEqual({ got: id(2), later: true });
+    // cancel won: the sending phone is told, another phone is told nothing
     expect(await orders.received(id(3), "d3")).toEqual({ got: id(3), state: "cancelled", by: "staff" });
-    expect(await orders.received(id(3), "another phone")).toEqual({ got: id(3) });
-    expect(await orders.received(id(4), "d4")).toEqual({ got: id(4) });
+    expect(await orders.received(id(3), "another phone")).toEqual({ got: id(3), later: true });
+    expect(await orders.received(id(4), "d4")).toEqual({ got: id(4), state: "cancelled" });
     for (const n of [1, 2, 3, 4]) expect(row(n).got, String(n)).toBeNull();
+  });
+
+  it("records a scanned order once for whoever holds its id, and nothing for an id it does not know", async () => {
+    const { sql, orders, confirmed, row } = await book();
+    expect(await orders.takeScanned({ table: "5", device: "staff phone", orderId: id(5), now: NOON })).toBe("taken");
+    await confirmed(1);
+    await orders.mark(id(5), "done", "Mona", NOON + 1000);
+    // the guest never sent it, so its phone has no order cookie
+    expect(await orders.received(id(5), "", NOON + 5000)).toEqual({ got: id(5) });
+    expect(await orders.received(id(5), "any phone", NOON + 9000)).toEqual({ got: id(5) });
+    expect(row(5).got).toBe(NOON + 5000);
+    expect(await orders.received(id(9), "d1", NOON + 9000)).toEqual({ got: id(9) });
+    expect(await orders.received(id(1), "", NOON + 9000)).toEqual({ got: id(1), later: true });
+    expect(sql.file.prepare("SELECT COUNT(*) AS n, COUNT(guest_got_at) AS got FROM order_book").get()).toEqual({ n: 2, got: 1 });
+    // a later order on that row is not a scanned one
+    await orders.nightly(daysTable().db, NOON + 3 * 86_400_000);
+    await confirmed(2, NOON + 3 * 86_400_000);
+    await confirmed(3, NOON + 3 * 86_400_000);
+    expect(sql.file.prepare("SELECT COUNT(scanned) AS n FROM order_book").get()).toEqual({ n: 0 });
   });
 
   it("closes an order staff never marked ready: a later Ready writes and pushes nothing, in either order", async () => {

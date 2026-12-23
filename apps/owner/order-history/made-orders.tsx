@@ -23,6 +23,14 @@ export const beingMade = (orders: KeptOrder[], now: number) => orders.filter((or
 export const afterMade = (orders: KeptOrder[], now: number) => orders.filter((order) => !order.closedAt
   && (order.gotAt ? now - order.gotAt < RECEIVED_MS && order.state !== "cancelled" : Boolean(order.readyAt) && awaitsGuest(order, now))).reverse();
 
+/** The list's heading: what is being made while anything is, else what the rows under it are. */
+export function listTitle(making: KeptOrder[], after: KeptOrder[], ar: boolean): string {
+  if (making.length) return ar ? `قيد التحضير (${making.length})` : `Being made (${making.length})`;
+  const waiting = after.filter((order) => !order.gotAt).length;
+  if (waiting) return ar ? `جاهز، لم يُستلم (${waiting})` : `Ready, not collected (${waiting})`;
+  return ar ? `تم الاستلام (${after.length})` : `Received (${after.length})`;
+}
+
 export default function MadeOrders({ ar, pageId, base, calls }: { ar: boolean; pageId: string; /** The screen's address for this branch, for the late-minutes read. */ base: string; calls: MadeCalls }) {
   const navigate = useNavigate();
   useEffect(() => { void askWhenWaiting(base); }, [base]);
@@ -37,7 +45,7 @@ export default function MadeOrders({ ar, pageId, base, calls }: { ar: boolean; p
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => { current = false; window.removeEventListener(KEPT_CHANGED, read); clearInterval(timer); };
   }, [pageId]);
-  const making = beingMade(orders, now), shown = [...making, ...afterMade(orders, now)];
+  const making = beingMade(orders, now), after = afterMade(orders, now), shown = [...making, ...after];
   if (!shown.length) return null;
   return (
     <details className="mb-5 rounded-lg border bg-card p-4" open={open} onToggle={(event) => {
@@ -45,18 +53,18 @@ export default function MadeOrders({ ar, pageId, base, calls }: { ar: boolean; p
       setOpen(next);
       if (next) localStorage.removeItem(FOLDED); else localStorage.setItem(FOLDED, "1");
     }}>
-      <summary className="cursor-pointer text-base font-semibold">{ar ? `قيد التحضير (${making.length})` : `Being made (${making.length})`}</summary>
+      <summary className="cursor-pointer text-base font-semibold">{listTitle(making, after, ar)}</summary>
       <ul className="mt-3 grid gap-3">
         {shown.map((order) => {
-          const left = minutesLeft(order, now), after = Boolean(order.readyAt || order.gotAt);
+          const left = minutesLeft(order, now), done = Boolean(order.readyAt || order.gotAt);
           return (
             <li key={order.key} className="grid gap-2 border-t pt-3">
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="font-medium">{orderHeading(order, ar ? "ar" : "en")}</span>
-                {left !== null && !after && <span className="text-muted-foreground tabular-nums">{left > 0 ? (ar ? `باقي ${left} د` : `${left} min left`) : ar ? "حان الوقت" : "Due now"}</span>}
+                {left !== null && !done && <span className="text-muted-foreground tabular-nums">{left > 0 ? (ar ? `باقي ${left} د` : `${left} min left`) : ar ? "حان الوقت" : "Due now"}</span>}
                 <Button type="button" size="sm" variant="ghost" className="ms-auto" onClick={() => {
-                  if (after) void markKeptClosed(order.id!); else navigate({ hash: pagerOrderHash(order) });
-                }}>{after ? (ar ? "إغلاق" : "Close") : ar ? "فتح" : "Open"}</Button>
+                  if (done) void markKeptClosed(order.id!); else navigate({ hash: pagerOrderHash(order) });
+                }}>{done ? (ar ? "إغلاق" : "Close") : ar ? "فتح" : "Open"}</Button>
               </div>
               <ReadyStep ar={ar} order={order} ready={calls.ready} readyAt={order.readyAt} gotAt={order.gotAt} />
             </li>

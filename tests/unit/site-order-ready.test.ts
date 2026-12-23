@@ -507,14 +507,21 @@ describe("I got it: every tap reaches the café once", () => {
     }
   });
 
-  it("asks again after a refusal for load, and stops after one that will not change", async () => {
+  it("forgets no tap on a refusal: a status of any kind, or an answer that says later", async () => {
     // once as the five seconds end, once from the visit's own look at what waits, then once per hide and per return
-    for (const [post, again] of [[429, true], [503, true], [400, false], [404, false]] as const) {
-      const p = await onPage(confirmed, { socket: false, post });
+    for (const [post, refusal] of [[429, undefined], [503, undefined], [400, undefined], [404, undefined], [200, { later: true }]] as const) {
+      const p = await onPage(confirmed, { socket: false, post, ...(refusal ? { refusal } : {}) });
       p.card("I got it")!.click("data-got");
       await p.pass(MIN); await p.show(false); await p.show(true); await p.pass(10_000);
-      expect([p.seen.posts.filter((path) => path === "got").length, p.store.has(MADE)], String(post)).toEqual([again ? 4 : 1, again]);
+      expect([p.seen.posts.filter((path) => path === "got").length, p.store.has(MADE), p.store.get(GOT)!.includes('"ok"')], String(post)).toEqual([4, true, false]);
     }
+    // the same said over a connection: the card stays gone and the answer itself starts nothing; the visit's own look asks once more
+    const p = await onPage(confirmed, { refusal: { later: true } });
+    p.card("I got it")!.click("data-got");
+    await p.pass(6000);
+    expect(p.seen.said).toEqual(["socket"]);
+    await p.pass(MIN);
+    expect([p.texts(), p.seen.said, p.store.has(MADE), p.store.get(GOT)!.includes('"ok"')]).toEqual([[], ["socket", "request"], true, false]);
   });
 
   it("gives up on a connection that does not answer and says it by request, once", async () => {
@@ -608,6 +615,18 @@ describe("I got it: every tap reaches the café once", () => {
     const back = phone(confirmed, { browser: one });
     await back.pass(MIN);
     expect([back.got, back.seen.said]).toEqual([[ID], ["another order's socket"]]);
+  });
+});
+
+describe("Undo pressed just as the card ends", () => {
+  it("does nothing: the tap stands and the page has no error", async () => {
+    const p = await onPage();
+    const card = p.card("I got it")!;
+    card.click("data-got");
+    await p.pass(6000);
+    expect(() => card.click("data-got", "0")).not.toThrow();
+    await p.pass(MIN);
+    expect([p.got, p.texts()]).toEqual([[ID], []]);
   });
 });
 
