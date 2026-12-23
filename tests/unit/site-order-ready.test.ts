@@ -118,7 +118,7 @@ function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?
   const show = async (visible: boolean) => { documentStub.visibilityState = visible ? "visible" : "hidden"; for (const handler of listeners.visibilitychange ?? []) handler({}); await settle(); };
   const texts = () => [...cart.children, ...body.children, ...(dialog?.children ?? [])].map((host) => host.innerHTML).filter(Boolean);
   const card = (text: string) => [...cart.children, ...body.children, ...(dialog?.children ?? [])].find((host) => host.innerHTML.includes(text));
-  return { pass, show, texts, card, seen, store, body, shown, title: () => documentStub.title, checks: () => seen.posts.filter((path) => path === "status").length,
+  return { pass, show, texts, card, seen, store, head, body, shown, title: () => documentStub.title, checks: () => seen.posts.filter((path) => path === "status").length,
     /** The network drops the connection without a word. */ drop: () => { for (const socket of sockets) socket.dead = true; },
     /** No network at all, then back. */ offline: () => { options.socket = false; for (const socket of sockets) socket.close(); },
     online: async () => { options.socket = true; for (const handler of listeners.online ?? []) handler({}); await pass(200); },
@@ -304,6 +304,9 @@ describe("the guest's page from the confirm to ready", () => {
     await p.pass(4 * MIN); await p.tell();
     const off = p.card("The restaurant cancelled this order")!;
     expect(off.innerHTML).toContain("https://wa.me/201000000000");
+    // in English its words take the page's own font, as the texts around it do; the Arabic page's body already gives one
+    expect(off.innerHTML).toContain('<p class="cart-status or-say" role="alert">');
+    expect(p.head.children.map((style) => style.textContent).join()).toContain(".or-say:lang(en){font-family:Open Sans,sans-serif}");
     // the stand-in SiteStamps heard the stamp, then the count without it; no request was made for it
     expect(p.seen.stamps).toEqual([[card, START], [{ ...card, stamps: 2 }, 0]]);
     expect(p.checks()).toBe(0);

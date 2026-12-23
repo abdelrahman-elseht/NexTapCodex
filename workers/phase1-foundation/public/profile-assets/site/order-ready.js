@@ -197,7 +197,7 @@
   };
   document.addEventListener('close', () => setTimeout(front), true);
   const style = document.createElement('style');
-  style.textContent = '.or-top{position:fixed;inset:16px 16px auto;z-index:80;box-shadow:0 0 40px}';
+  style.textContent = '.or-top{position:fixed;inset:16px 16px auto;z-index:80;box-shadow:0 0 40px}.or-say:lang(en){font-family:Open Sans,sans-serif}';
   document.head.append(style);
 
   const got = (n, words, main) => `<button class="so-btn${main ? '' : ' so-alt'}" type="button" data-got="${esc(n)}">${esc(words)}</button>`;
@@ -222,7 +222,7 @@
       const tel = document.querySelector('a[href^="tel:"]')?.getAttribute('href'), wa = data.settings?.whatsapp;
       host.className = `cart-card${over ? ' or-top' : ''}`;
       const html = `<p class="cart-card-title">${esc(W.title)}${table ? ` · ${esc(table)}` : ''}</p>
-        <p class="cart-status" role="${bright ? 'alert' : 'status'}">${esc(o.ready && !o.got ? W.ready : o.off ? W.off : o.got ? W.bye : W.making)}</p>
+        <p class="cart-status or-say" role="${bright ? 'alert' : 'status'}">${esc(o.ready && !o.got ? W.ready : o.off ? W.off : o.got ? W.bye : W.making)}</p>
         ${o.ready ? '' : `${o.in && !o.off ? `<p class="cart-card-title">${esc(left > 0 ? W.about(Math.ceil(left / MIN)) : W.soon)}</p>` : ''}
             <p class="pay-note">${o.body.items.map(i => `<bdi>${esc(i.quantity)} × ${esc(i.name)}</bdi>`).join(ar ? '، ' : ', ')}</p>`}
         <div class="so-actions">${o.off && tel ? `<a class="so-btn so-alt" href="${esc(tel)}">${esc(W.call)}</a>` : ''}${o.off && /^https:\/\/(?:wa\.me|api\.whatsapp\.com)\//.test(wa || '') ? `<a class="so-btn so-alt" href="${esc(wa)}" target="_blank" rel="noopener">${esc(W.wa)}</a>` : ''}
