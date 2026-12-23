@@ -4,7 +4,7 @@ import globals from "globals";
 
 export default tseslint.config(
   // public/profile-assets/site/** is the owner prototype copied verbatim (see its INDEX.md): its script globals (CURRENCY, SelectPill, qrcode) and UMD vendor code are not lint-clean, and the code must not be edited.
-  { ignores: ["node_modules/**", "workers/phase1-foundation/public/profile-assets/site/**", ".wrangler/**", "dist/**", "workers/phase1-foundation/public/browser-media/**", "worker-configuration.d.ts", ".tmp-*/**", ".tmp-verify/**", ".claude/**", ".agents/**", ".cursor/**", ".gemini/**", ".opencode/**", ".lavish/**", ".unlazy/**", ".impeccable/**", ".playwright-cli/**", ".playwright-mcp/**", "tests/e2e/.playwright-mcp/**"] },
+  { ignores: ["node_modules/**", "workers/phase1-foundation/public/profile-assets/site/**", ".wrangler/**", "dist/**", "workers/phase1-foundation/public/browser-media/**", "worker-configuration.d.ts", ".tmp-*/**", ".tmp-verify/**", ".claude/**", ".agents/**", ".cursor/**", ".gemini/**", ".opencode/**", ".lavish/**", ".unlazy/**", ".impeccable/**", ".playwright-cli/**", ".playwright-mcp/**", "tests/e2e/.playwright-mcp/**", "scripts/photo-eval/run/**", "scripts/photo-eval/out/**", "scripts/menu-eval/run/**", "scripts/menu-eval/out/**"] },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
   {

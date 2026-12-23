@@ -12,7 +12,8 @@ import { stampGroupCards } from "./loyalty-group-stamps";
 import { cardToken, cardTokenKey, cardTokenValid } from "./loyalty-keys";
 import { cardTarget } from "./loyalty-target";
 import { stampRefusal, stampSingleOrder } from "./loyalty-order-stamp";
-import type { OrderBookApi, OrderClaim } from "./order-book";
+import { stampNote, usedMark, winCodeParts, winCodeSigned } from "./loyalty-win";
+import type { OrderBookApi, OrderClaim, TakeClaimResult } from "./order-book";
 import type { ProfileImage } from "../profile-ui/profile-view-model";
 import { tierHasFeature } from "./entitlements";
 
@@ -78,18 +79,18 @@ export const MAX_GROUP_MEMBERS = 30;
  * One stamp for one order, with the order's phone number. Refused when the order is unknown, older than
  * ORDER_STAMP_HOURS or already stamped; otherwise stampCard's rules apply. The stamp also marks a waiting order done
  * (domain/order-book.ts finishStamp), so staff need no second tap. `shareToken` is the guest's card token, for the
- * WhatsApp message with the count.
+ * WhatsApp message with the count. `claimed`: the claim, when Confirm took it already (loyalty-confirm.ts).
  */
 export async function stampOrder(db: D1Database, orders: OrderBookApi, secret: string, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, group = 0,
-  meetsMinimum = false):
-  Promise<{ card: LoyaltyCardView; last3: string; shareToken: string; rewardEn: string; rewardAr: string; groupStamped: number }> {
+  meetsMinimum = false, claimed?: TakeClaimResult):
+  Promise<{ card: LoyaltyCardView; eventId: string; last3: string; shareToken: string; rewardEn: string; rewardAr: string; groupStamped: number }> {
   const sinceMs = now.getTime() - ORDER_STAMP_HOURS * 3_600_000;
   // no group guests approved: the order's claim, then the stamp in two D1 round trips (loyalty-order-stamp.ts)
-  if (!group) return stampSingleOrder(db, orders, secret, actor, orderId, idempotencyKey, now, sinceMs, meetsMinimum);
+  if (!group) return stampSingleOrder(db, orders, secret, actor, orderId, idempotencyKey, now, sinceMs, meetsMinimum, claimed);
   const at = now.toISOString();
   // The order is taken first, in one write, so two taps at once (owner app and counter, or a double tap with no gap
   // between stamps) give one stamp; a stamp that is then refused hands the order back.
-  const taken = await orders.takeClaim(orderId, sinceMs, at);
+  const taken = claimed ?? await orders.takeClaim(orderId, sinceMs, at);
   if ("refused" in taken) throw stampRefusal(taken.refused);
   const claim = taken.claim;
   let result: Awaited<ReturnType<typeof stampCard>>;
@@ -107,8 +108,9 @@ export async function stampOrder(db: D1Database, orders: OrderBookApi, secret: s
   }
   // The group guests staff did not approve can never be stamped now: the order's own claim is stamped, and every later
   // tap stops there. The same write that marks the order done drops them.
-  await orders.finishStamp(orderId, actor.cashierName, now.getTime());
-  return { card: result.card, last3: claim.last3, shareToken: await cardToken(secret, actor.businessId, claim.key),
+  await orders.finishStamp(orderId, actor.cashierName, now.getTime(), result.cardId ? await stampNote(secret, actor.businessId,
+    { card: result.card, cardId: result.cardId, eventId: result.eventId, readyBefore: result.readyBefore ?? 0, program: result.program }) : null);
+  return { card: result.card, eventId: result.eventId, last3: claim.last3, shareToken: await cardToken(secret, actor.businessId, claim.key),
     rewardEn: result.program.rewardEn, rewardAr: result.program.rewardAr, groupStamped };
 }
 
@@ -122,7 +124,10 @@ export async function stampOrder(db: D1Database, orders: OrderBookApi, secret: s
 async function stampGroupClaims(db: D1Database, orders: OrderBookApi, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, group: number): Promise<number> {
   const limit = Math.min(Math.max(0, Math.trunc(group)), MAX_GROUP_MEMBERS);
   if (limit === 0) return 0;
-  const taken = await orders.takeGroup(orderId, limit);
+  return stampTakenGroup(db, orders, actor, orderId, idempotencyKey, now, await orders.takeGroup(orderId, limit));
+}
+
+async function stampTakenGroup(db: D1Database, orders: OrderBookApi, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, taken: unknown[]): Promise<number> {
   const claims = storedMembers(JSON.stringify(taken));
   if (!claims.length) return 0;
   try {
@@ -132,6 +137,16 @@ async function stampGroupClaims(db: D1Database, orders: OrderBookApi, actor: Sta
     await orders.putBackGroup(orderId, taken);
     throw error;
   }
+}
+
+/**
+ * The group guests staff counted after Confirm stamped the order's own card (Confirm stamps no one staff did not count).
+ * Once per order: the guests not counted then can never be stamped. already_stamped when they were stamped before.
+ */
+export async function stampGroupLater(db: D1Database, orders: OrderBookApi, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, group: number): Promise<number> {
+  const taken = await orders.closeGroup(orderId, Math.min(Math.max(0, Math.trunc(group)), MAX_GROUP_MEMBERS));
+  if (!taken.length) throw new DomainError("already_stamped", 409);
+  return stampTakenGroup(db, orders, actor, orderId, idempotencyKey, now, taken);
 }
 
 /** The card token of an existing card, for the WhatsApp message with the count. Reads one row, writes nothing. */
@@ -145,28 +160,33 @@ export async function createCardLink(db: D1Database, secret: string, businessId:
 export type GuestCard = { state: "card"; stamps: number; stampsNeeded: number; rewardsReady: number; rewardEn: string; rewardAr: string }
   | { state: "pending" } | { state: "off" } | { state: "none" };
 
-type CardRow = { business_id: string; plan_tier: string | null; stamps: number | null; stamps_target: number | null; enabled: number | null; stamps_needed: number | null; reward_en: string | null; reward_ar: string | null };
+type CardRow = { id: string | null; rewards_redeemed: number | null; undone: string | null; business_id: string; plan_tier: string | null; stamps: number | null; stamps_target: number | null; enabled: number | null; stamps_needed: number | null; reward_en: string | null; reward_ar: string | null };
 
 /**
  * The card a signed token opens on this public page (its slug), one D1 read. `none` when the token is malformed, was
- * signed for another business or with an older key: the guest's phone then forgets it.
+ * signed for another business or with an older key: the guest's phone then forgets it. `code` is the one-time code the phone keeps
+ * (loyalty-win.ts): the answer says whether it still gives a free item. A phone whose number staff typed has only the code, which
+ * then opens its card; not once staff undid that stamp, since the number may have been someone else's.
  */
-export async function guestCard(db: D1Database, secret: string, slug: string, token: string): Promise<GuestCard> {
-  const key = cardTokenKey(token);
-  if (!key) return { state: "none" };
-  const card = await db.prepare(`SELECT bp.business_id, b.plan_tier, c.stamps, c.stamps_target, p.enabled, p.stamps_needed, p.reward_en, p.reward_ar
+export async function guestCard(db: D1Database, secret: string, slug: string, token: string | undefined, code?: string): Promise<GuestCard & { code?: boolean }> {
+  const key = token ? cardTokenKey(token) : null, won = code ? winCodeParts(code) : null;
+  if (!key && !won) return { state: "none" };
+  const card = await db.prepare(`SELECT bp.business_id, b.plan_tier, c.id, c.stamps, c.stamps_target, c.rewards_redeemed, p.enabled, p.stamps_needed, p.reward_en, p.reward_ar
+    ${won ? ", (SELECT undone_at FROM loyalty_events WHERE id>=? AND id<?) AS undone" : ""}
     FROM slug_registry s JOIN business_pages bp ON bp.id=s.page_id JOIN businesses b ON b.id=bp.business_id
-    LEFT JOIN loyalty_cards c ON c.business_id=bp.business_id AND c.phone_key=?
+    LEFT JOIN loyalty_cards c ON c.business_id=bp.business_id AND c.${key ? "phone_key" : "id"}=?
     LEFT JOIN loyalty_programs p ON p.business_id=bp.business_id
-    WHERE s.slug=? LIMIT 1`).bind(key, slug).first<CardRow>();
-  if (!card || !await cardTokenValid(secret, card.business_id, token, ["card", "view"])) return { state: "none" };
+    WHERE s.slug=? LIMIT 1`).bind(...(won ? [won.eventFrom, won.eventTo] : []), key ?? won!.cardId, slug).first<CardRow>();
+  const signed = Boolean(card && won && await winCodeSigned(secret, card.business_id, code!));
+  if (!card || !(key ? await cardTokenValid(secret, card.business_id, token!, ["card", "view"]) : signed)) return { state: "none" };
+  const told = (view: GuestCard, works = false) => won ? { ...view, code: works } : view;
   // Loyalty is tier 4 (domain/entitlements.ts): below it the card reads as off.
-  if (card.enabled !== 1 || !card.stamps_needed || !tierHasFeature(card.plan_tier, "loyalty")) return { state: "off" };
-  if (card.stamps === null) return { state: "pending" };
+  if (card.enabled !== 1 || !card.stamps_needed || !tierHasFeature(card.plan_tier, "loyalty")) return told({ state: "off" });
+  if (card.stamps === null || (!key && card.undone)) return told({ state: "pending" });
   // The card's own number until its next stamp (loyalty-target.ts).
-  const needed = cardTarget(card, card.stamps_needed);
-  return { state: "card", stamps: card.stamps % needed, stampsNeeded: needed,
-    rewardsReady: Math.floor(card.stamps / needed), rewardEn: card.reward_en ?? "", rewardAr: card.reward_ar ?? "" };
+  const needed = cardTarget(card, card.stamps_needed), rewardsReady = Math.floor(card.stamps / needed);
+  return told({ state: "card", stamps: card.stamps % needed, stampsNeeded: needed, rewardsReady, rewardEn: card.reward_en ?? "", rewardAr: card.reward_ar ?? "" },
+    signed && !card.undone && card.id === won!.cardId && rewardsReady > 0 && won!.used === usedMark(card.rewards_redeemed ?? 0));
 }
 
 /** What the free-item page (`/b/<slug>/free`) shows before it reads the guest's token: business-level facts only. */

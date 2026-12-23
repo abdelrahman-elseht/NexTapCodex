@@ -12,6 +12,7 @@ export function waitText(minutes: number, ar: boolean): string {
 
 export function StampHelp({ ar, cooldownMinutes, undoMinutes }: { ar: boolean; cooldownMinutes: number; undoMinutes: number }) {
   const lines = ar ? [
+    "تأكيد الطلب يضيف الختم بنفسه عندما يكون للطلب رقم. وإلغاء الختم بجانبه، والطلب يظل مؤكدًا.",
     "اختم فقط إذا كان الرقم هو نفسه رقم محادثة الضيف على واتساب، أو أراك الضيف رقمه.",
     `ختم خاطئ؟ اضغط "إلغاء آخر ختم" خلال ${waitText(undoMinutes, true)}. بعد ذلك لا يمكن إلغاؤه هنا، فأخبر المالك.`,
     cooldownMinutes > 0 ? `ختم واحد لكل ضيف كل ${waitText(cooldownMinutes, true)}، والضغط مرتين يعطي ختمًا واحدًا.` : "الضغط مرتين يعطي ختمًا واحدًا.",
@@ -19,6 +20,7 @@ export function StampHelp({ ar, cooldownMinutes, undoMinutes }: { ar: boolean; c
     "الأختام محفوظة على خادم NexTap، وليست على هذا الهاتف ولا هاتف الضيف. مسح أي هاتف لا يضيع شيئًا.",
     "الهدية: اضغط \"سلّم\" عندما يطلبها الضيف، وستطلب منك التأكيد أولًا.",
   ] : [
+    "Confirm order adds the stamp by itself when the order has a number. Undo stamp is beside it, and the order stays confirmed.",
     "Stamp only when the number matches the guest's WhatsApp chat, or the guest shows you their number.",
     `Wrong stamp? Tap "Undo last stamp" within ${waitText(undoMinutes, false)}. After that it can't be undone here, so tell the owner.`,
     cooldownMinutes > 0 ? `One stamp per guest every ${waitText(cooldownMinutes, false)}, and a double tap gives one stamp.` : "A double tap gives one stamp.",

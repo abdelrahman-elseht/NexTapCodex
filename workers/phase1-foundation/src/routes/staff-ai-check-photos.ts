@@ -3,7 +3,8 @@
 // them like the menu photo) and see, for each, the guard and kind answers and the match against that page's SAVED catalog (onboarding/product-photos.ts,
 // the same functions as the owner route, with the real decision model). Every text is escaped. Saves nothing.
 import type { Env } from "../env";
-import { openRouterDecisionModel, type UsageEntry } from "../bot/openrouter";
+import { openRouterDecisionModel, openRouterTextModel, type UsageEntry } from "../bot/openrouter";
+import { uncached } from "../bot/openrouter-cache";
 import { ModelUnavailableError } from "../bot/models";
 import { AI_IMAGE_TYPES } from "../domain/ai-image-limits";
 import { getCatalog } from "../domain/catalog";
@@ -79,7 +80,7 @@ export async function runPhotoCheck(env: Env, form: Record<string, unknown>): Pr
     if ("error" in target) return target;
     const loaded = await loadPhotoTarget(env.DB, scope, target);
     titles = new Map(loaded.kind === "catalog" ? loaded.menu.items.map((item): [string, string] => [item.id, item.title.ar ?? item.title.en ?? item.id]) : loaded.kind === "gallery" ? [] : loaded.cards.map((card): [string, string] => [card.id, card.title]));
-    result = await matchProductPhotos({ decision: openRouterDecisionModel(env, meter) }, { target, loaded,
+    result = await matchProductPhotos({ decision: openRouterDecisionModel(uncached(env), meter), vision: openRouterTextModel(uncached(env), meter) }, { target, loaded,
       images: await Promise.all(files.map(async (file, index) => ({ id: `p${index}`, name: file.name || `photo${index}`, mimeType: (file.type || "image/jpeg").toLowerCase(), bytes: await file.arrayBuffer() }))) });
   } catch (error) {
     if (error instanceof ModelUnavailableError) return { error: "model_unavailable", status: 502 };

@@ -2,6 +2,7 @@
 // (apps/owner/screens/guest-card-share.ts freeItemAddress, freeCodeToken, countMessage, readOrderStamp); the page and
 // the cashier routes are covered in tests/integration/phase1-loyalty-free-item.test.ts.
 import { describe, expect, it } from "vitest";
+import { renderFreeItemPage } from "../../workers/phase1-foundation/src/profile-ui/site/free-item-page";
 import { countMessage, freeCodeToken, freeItemAddress, readOrderStamp } from "../../apps/owner/screens/guest-card-share";
 
 const token = "Ab-_".repeat(16);
@@ -32,12 +33,22 @@ describe("free-item link", () => {
     expect(readOrderStamp({ ...answer, card: { ...answer.card, stamps: 7, rewardsReady: 0 } }, false).freeLink).toBeNull();
   });
 
-  it("reads a scanned code: the raw token, or a free-item address with #t=, nothing else", () => {
+  it("reads a scanned code: the raw token, an order's one-time code, or a free-item address with #t=, nothing else", () => {
     expect(freeCodeToken(token)).toBe(token);
+    expect(freeCodeToken("Q-_9".repeat(11))).toBe("Q-_9".repeat(11));
+    expect(freeCodeToken("Q".repeat(45))).toBeNull();
     expect(freeCodeToken(` https://cafe.example/b/nile-cafe/free#t=${token} `)).toBe(token);
     expect(freeCodeToken(`https://cafe.example/b/nile-cafe/free?t=${token}`)).toBeNull();
     expect(freeCodeToken("https://cafe.example/b/nile-cafe")).toBeNull();
     expect(freeCodeToken("WIFI:T:WPA;S:Cafe;P:secret;;")).toBeNull();
     expect(freeCodeToken(token + "x")).toBeNull();
+  });
+
+  it("draws the page's code in a deeper gold for NexTap's own colours, and in the café's colours otherwise (owner, Dec 22)", async () => {
+    const page = { language: "en" as const, businessName: "Nile Cafe" };
+    const html = async (colours: { primary?: string; secondary?: string }) => (await renderFreeItemPage({ ...page, ...colours } as never, { slug: "nile", pageUrl: null })).html;
+    expect(await html({ primary: "#491024", secondary: "#D7AD58" })).toContain('data-qr="#6e4c14,#a77a28,#7f5d1c"');
+    expect(await html({})).toContain('data-qr="#6e4c14,#a77a28,#7f5d1c"');
+    expect(await html({ primary: "#123456", secondary: "#ABCDEF" })).toContain('data-qr="#123456,#0b2035,#123456"');
   });
 });

@@ -143,7 +143,7 @@ describe("Book now and labels: the other language", () => {
   const profile = page({
     labels: { servicesTitle: "Our menu", call: "Ring", i18n: { ar: { call: "اتصل بنا" } } },
     bookNow: { to: "email", address: "a@b.co", subject: "Booking", i18n: { ar: { subject: "حجز" } } },
-    services: [service({ actionLabel: "Reserve", cta: { message: "Table for {service}" } })],
+    services: [service({ actionLabel: "Reserve", cta: { message: "Table for {service}" }, i18n: { ar: { title: "لاتيه" } } } as Partial<ReturnType<typeof service>>)],
   } as Partial<BusinessProfileViewModel>);
 
   it("shows the owner's translation or that language's built-in words, never the other language's text", () => {

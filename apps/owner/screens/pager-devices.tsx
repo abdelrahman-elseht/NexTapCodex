@@ -35,6 +35,7 @@ import type { ContextProps } from "../types";
 import { CounterRingCard } from "../counter-ring/counter-ring-card";
 import { CounterOrdersChoice } from "../counter-ring/counter-orders-choice";
 import { LateMinutesChoice } from "../counter-ring/late-minutes-choice";
+import { ReadyBufferChoice } from "../counter-ring/ready-buffer-choice";
 import { OrderLimitsChoice } from "../counter-ring/order-limits-choice";
 import { FeatureLock, lockedTier, usePlanFeatures } from "../plan-features";
 import { ringCopy } from "../counter-ring/copy";
@@ -395,6 +396,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
             <CounterOrdersChoice locale={locale} ringRemote={ringRemote} onSave={async (value) => {
               try { await saveCounterRingRemote(businessId, pageId, value); setRingRemote(value); return true; } catch { return false; }
             }} />
+            <ReadyBufferChoice locale={locale} businessId={businessId} pageId={pageId} />
             {staffLock !== null ? <FeatureLock feature="staffExtras" tier={staffLock} locale={locale} /> : <>
               <LateMinutesChoice locale={locale} businessId={businessId} pageId={pageId} />
               <OrderLimitsChoice locale={locale} businessId={businessId} pageId={pageId} />

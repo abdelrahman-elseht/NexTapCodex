@@ -5,8 +5,7 @@
 export const HELPER_OUTPUT = new Set([
   // helpers whose own templates escape their page values (cart.js)
   "flowMoney(lineOf(it))", "flowMoney(0)", "field('address', 'location')", "field('building', 'building')",
-  "field('instructions', 'note')", "taxHTML", "feeHTML", "items",
-  "yours",
+  "field('instructions', 'note')", "items",
   "field('name', 'user')",
   // box(icon, inner, extra): the cart's inset field; cart.js builds inner and extra from templates that escape their values
   "inner", "extra",
@@ -14,13 +13,28 @@ export const HELPER_OUTPUT = new Set([
   "errorLine(key)", "errorLine('pickupAt')", "errorLine('name')",
   // group-cart.js: members() escapes the friends' names in its own template; paint(html) is only given templates that escape theirs
   "members()", "html",
+  // receipt.js, and the plain slip in cart.js: rows(), inkMark(), word() and button() escape what they are given in their own templates
+  "rows(o.guest, 'cf-guest')", "rows(o.sums, 'cf-sums')", "inkMark(o, o.state)", "word(o.cancel)", "word(o.open)", "word(o.done)",
+  "button(o.code, ' data-cf-code')", "button(o.wa ? o.cancel : o.done)",
+  // receipt.js: bill() is the paper itself and escapes every value it is given in its own template
+  "bill(o)",
+  // order-ready.js: got() escapes its number and its words
+  "got(0, W.undo)", "got(1, o.off ? W.ok : W.got, bright)",
+  // sent-order.js: photo(), icon() and reach() escape the address, the icon's name and the words in their own templates, and the
+  // photo's fallback address is built from an encoded id and escaped whole
+  "photo(i)", "rows.slice(3, 6).map(photo).join('')", "icon(name, wide && words)", "encodeURIComponent(a)",
+  "reach(wa, 'whatsapp', w.wa, !code, 1)", "reach(tel, 'call', w.call, !code && !wa)",
 ]);
 
 export const STATIC_VALUES = new Set([
-  "i", "i === mode", "it.qty", "c.size", "s.icon", "r2(v)", "unitPrice(it).toFixed(2)", "lines[i].toFixed(2)",
-  "rows.tax.percent", "CF.redirectSeconds", "when", "orderNo", "(option.priceMinorDelta / 100).toFixed(2)",
+  "i", "i === mode", "it.qty", "c.size", "s.icon", "r2(v)",
+  "rows.tax.percent", "orderNo", "(option.priceMinorDelta / 100).toFixed(2)",
   // field names and icon names passed as literals by cart.js field(key, icon)
   "icon", "key",
+  // sent-order.js reach(): a fixed attribute pair
+  "' target=\"_blank\" rel=\"noopener\"'",
+  // receipt.js: drawings written in the file, and the attribute the slip's own code gives its button()
+  "LETTER", "TEETH", "more",
 ]);
 
 const ESCAPE_CALL = /^(?:esc|SiteEscape\.html)\(/;

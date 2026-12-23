@@ -6,60 +6,17 @@
 // Stores no order content: no item, name or number, only keys (domain/pager-order-guard.ts) and the claim's keyed phone
 // hash. Rules and their windows stay in domain/pager-order-guard.ts; the stamp itself in loyalty-order-stamp.ts.
 import type { D1Database, DurableObjectNamespace } from "@cloudflare/workers-types";
+import { d1OrderSql, migrateOrderBook, type OrderSql } from "./order-book-schema";
 import { orderLimitsOrDefault } from "./order-limits";
+import type { StampNote } from "./loyalty-win";
+import * as made from "./order-book-made";
+import { writeRow } from "./order-book-row";
 import {
   addressFlagWindowMs, flagAfterBlocked, flagAfterCancelled, flagAfterIgnored, flagWindowMs, guestCancelWindowMs, repeatWindowMs,
   tableKey, waitingWindowMs, type GuardResult, type MarkResult,
 } from "./pager-order-guard";
 
-/** One SQL statement at a time: the Durable Object's own SQLite, or D1. */
-export interface OrderSql {
-  all<T>(query: string, ...args: unknown[]): Promise<T[]>;
-  /** Runs a write; returns the rows it changed (more than 0 is all that callers read). */
-  run(query: string, ...args: unknown[]): Promise<number>;
-}
-
-/** D1 as an OrderSql: the tests and any Worker without the ORDER_BOOK binding. */
-export function d1OrderSql(db: D1Database): OrderSql {
-  const bind = (query: string, args: unknown[]) => db.prepare(query).bind(...args.map((value) => value === undefined ? null : value));
-  return {
-    all: async <T>(query: string, ...args: unknown[]) => (await bind(query, args).all<T>()).results ?? [],
-    run: async (query: string, ...args: unknown[]) => (await bind(query, args).run()).meta.changes ?? 0,
-  };
-}
-
-/**
- * The schema, one list of statements per version. The object keeps its version in order_book_meta and applies what is
- * missing when it starts (inside blockConcurrencyWhile, order-book-object.ts), so a new column ships as a new entry here
- * and a Worker rolled back to an older release still reads the rows (entries only add).
- * k: the time-ordered key (order time in ms * 1000 + a counter), the table's rowid, so rows sit in time order and only the
- * order id needs a second index (an insert writes 2 rows, a state change 1).
- */
-const MIGRATIONS: readonly (readonly string[])[] = [
-  [`CREATE TABLE IF NOT EXISTS order_book (k INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, page_id TEXT NOT NULL, table_key TEXT NOT NULL,
-    device_key TEXT NOT NULL, state TEXT NOT NULL, created_at INTEGER NOT NULL, repeat_key TEXT, ip_key TEXT, closed_by TEXT, closed_at INTEGER,
-    guest_cancelled INTEGER NOT NULL DEFAULT 0, group_members TEXT, claim_key TEXT, claim_last3 TEXT, claim_first_name TEXT, claim_stamped_at TEXT)`],
-  // 2: the order's total for the loyalty minimum (owner, Dec 19): the server's priced total without the delivery fee, in
-  // minor units; NULL when the order had no server price (an older guest page, items sent by name only).
-  ["ALTER TABLE order_book ADD COLUMN stamp_total_minor INTEGER"],
-];
-export const ORDER_BOOK_SCHEMA_VERSION = MIGRATIONS.length;
-
-/** Brings the schema up to ORDER_BOOK_SCHEMA_VERSION. Safe to run again. Returns the version it found. */
-export async function migrateOrderBook(sql: OrderSql): Promise<number> {
-  await sql.run("CREATE TABLE IF NOT EXISTS order_book_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)");
-  const found = Number((await sql.all<{ value: string }>("SELECT value FROM order_book_meta WHERE name='schema_version'"))[0]?.value ?? 0);
-  for (let version = found; version < MIGRATIONS.length; version += 1) {
-    for (const statement of MIGRATIONS[version]!) {
-      // Two first calls at once on D1 (no object to queue them) both run a step: an added column already there is that step done.
-      try { await sql.run(statement); } catch (error) {
-        if (!(/^ALTER TABLE \w+ ADD COLUMN/i.test(statement) && /duplicate column/i.test(String((error as Error)?.message ?? error)))) throw error;
-      }
-    }
-    await sql.run("INSERT INTO order_book_meta (name,value) VALUES ('schema_version',?) ON CONFLICT(name) DO UPDATE SET value=excluded.value", String(version + 1));
-  }
-  return found;
-}
+export { d1OrderSql, migrateOrderBook, ORDER_BOOK_SCHEMA_VERSION, type OrderSql } from "./order-book-schema";
 
 /** The order's phone, for the one-tap stamp: the keyed phone hash (domain/loyalty-keys.ts), its last 3 digits, first name. */
 export type OrderClaim = { key: string; last3: string; firstName: string | null };
@@ -77,19 +34,29 @@ export type GuardInput = {
   timeZone?: string | null;
   /** The server's priced total without the delivery fee (minor units), for the loyalty minimum; null when not priced. */
   stampTotalMinor?: number | null;
+  /** The guest's countdown from the confirm, in minutes (domain/late-order.ts readyInMinutes); null when no item has a time. */
+  readyInMinutes?: number | null;
 };
 /** What the guest's page is told: an order staff ignored reads 'ignored' (owner, 2026-12-14: the guest sees it and may call). */
 export type GuestOrderState = "waiting" | "confirmed" | "cancelled" | "ignored";
 export type CancelResult = { cancelled: { table: string } } | { state: GuestOrderState | null };
 /** totalMinor: the order's stampTotalMinor (null when the order had no server price, or was stored before Dec 19). */
 export type TakeClaimResult = { claim: OrderClaim; totalMinor: number | null } | { refused: "already_stamped" | "order_cancelled" | "order_not_found" };
+/** Staff's Confirm that also stamps: how the order closed, and its claim taken for the stamp (or why there is none). */
+export type ConfirmResult = { mark: MarkResult; taken: TakeClaimResult | { refused: "no_number" } | null };
+/** The guest page's status answer: `soon` while the stamp of a just confirmed order is still being written. A confirmed order adds how
+ * long ago it was confirmed (`made`, ms, so the phone's clock does not matter), its countdown (`in`, minutes) and, once staff marked
+ * it, how long ago it was ready (`ready`, ms). `by: "staff"`: staff cancelled it after confirming. `held`: its stamp still stands though
+ * there is no count to show; an order that had one and has neither lost it (Undo, a staff cancel). */
+export type GuestOrderView = { state: GuestOrderState; soon?: true; note?: StampNote; made?: number; in?: number; ready?: number; by?: "staff"; held?: true };
 export type DayTotals = { day: string; orders: number; confirmed: number; cancelled: number; ignored: number; blocked: number; dineIn: number;
   delivery: number; pickup: number; stamped: number; byHour: number[]; medianConfirmSeconds: number | null };
 
 /** What every caller of one page's orders uses: the object's RPC stub and the class below have the same methods. */
 export interface OrderBookApi {
   guard(input: GuardInput): Promise<GuardResult>;
-  takeScanned(input: { table: string; device: string; orderId: string; now?: number; claim?: OrderClaim | null; timeZone?: string | null; stampTotalMinor?: number | null }): Promise<"taken" | "already" | "cancelled">;
+  takeScanned(input: { table: string; device: string; orderId: string; now?: number; claim?: OrderClaim | null; timeZone?: string | null; stampTotalMinor?: number | null;
+    readyInMinutes?: number | null }): Promise<"taken" | "already" | "cancelled">;
   release(orderId: string): Promise<void>;
   sentBy(orderId: string, by: { device: string } | { address: string }): Promise<boolean>;
   mark(orderId: string, action: "done" | "ignore", by?: string, now?: number): Promise<MarkResult>;
@@ -97,15 +64,27 @@ export interface OrderBookApi {
   cancel(orderId: string, now?: number): Promise<CancelResult>;
   claimByPhone(orderId: string, claim: OrderClaim, sinceMs: number): Promise<boolean>;
   takeClaim(orderId: string, sinceMs: number, at: string): Promise<TakeClaimResult>;
+  confirm(orderId: string, by: string, sinceMs: number, at: string, now?: number): Promise<ConfirmResult>;
+  guestView(orderId: string, device: string | null, now?: number): Promise<GuestOrderView | null>;
   handBack(orderId: string, at: string): Promise<void>;
   keepStamped(orderId: string, at: string): Promise<void>;
-  finishStamp(orderId: string, by: string, now?: number): Promise<void>;
+  finishStamp(orderId: string, by: string, now?: number, note?: StampNote | null): Promise<void>;
+  dropClaim(orderId: string, key: string): Promise<void>;
   takeGroup(orderId: string, limit: number): Promise<unknown[]>;
+  closeGroup(orderId: string, limit: number): Promise<unknown[]>;
   putBackGroup(orderId: string, members: unknown[]): Promise<void>;
+  ready(orderId: string, now?: number): Promise<made.ReadyResult>;
+  received(orderId: string, device: string, now?: number): Promise<made.ReceivedAnswer>;
+  marks(sinceMs: number): Promise<made.OrderMarks>;
+  savePush(orderId: string, device: string, push: string): Promise<boolean>;
+  staffCancel(orderId: string, by: string, sinceMs: number, now?: number): Promise<made.StaffCancelResult>;
+  stampRemoved(orderId: string): Promise<void>;
 }
 
 type Row = { table_key: string; device_key: string; state: string; created_at: number; repeat_key: string | null; ip_key: string | null; guest_cancelled: number };
 const blockedLogGapMs = 60_000;
+/** A confirmed order whose claim is taken but has no note yet is being stamped for at most this long. */
+const stampingMs = 10_000;
 const ZONE = "Africa/Cairo";
 
 /**
@@ -136,12 +115,13 @@ export class OrderBook implements OrderBookApi {
   }
 
   private async insert(now: number, values: { id: string; table: string; device: string; state: "waiting" | "blocked"; repeatKey?: string | null;
-    address?: string | null; groupMembers?: string | null; claim?: OrderClaim | null; stampTotalMinor?: number | null }): Promise<void> {
+    address?: string | null; groupMembers?: string | null; claim?: OrderClaim | null; stampTotalMinor?: number | null; readyInMinutes?: number | null; scanned?: 1 }): Promise<void> {
     const claim = values.claim ?? null;
     const total = Number.isSafeInteger(values.stampTotalMinor) && values.stampTotalMinor! >= 0 ? values.stampTotalMinor! : null;
-    await this.sql.run(`INSERT INTO order_book (k,id,page_id,table_key,device_key,state,created_at,repeat_key,ip_key,group_members,claim_key,claim_last3,claim_first_name,stamp_total_minor)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, await this.nextKey(now), values.id, this.pageId, values.table, values.device, values.state, now,
-    values.repeatKey ?? null, values.address ?? null, values.groupMembers ?? null, claim?.key ?? null, claim?.last3 ?? null, claim?.firstName ?? null, total);
+    await writeRow(this.sql, { k: await this.nextKey(now), id: values.id, page_id: this.pageId, table_key: values.table, device_key: values.device, state: values.state, created_at: now,
+      repeat_key: values.repeatKey ?? null, ip_key: values.address ?? null, group_members: values.groupMembers ?? null, claim_key: claim?.key ?? null, claim_last3: claim?.last3 ?? null,
+      claim_first_name: claim?.firstName ?? null, stamp_total_minor: total, ready_in_minutes: made.readyMinutesOrNull(values.readyInMinutes), scanned: values.scanned ?? null },
+    async (createdAt) => dayIn(createdAt, await this.timeZone()) <= await this.checkpoint());
   }
 
   /** The order limits and flags (domain/pager-order-guard.ts): one read of the page's last day, then the order or, at most
@@ -178,7 +158,8 @@ export class OrderBook implements OrderBookApi {
     }
     if (lastDevice === null && tableWaiting < tableWaitingMax) {
       await this.insert(now, { id: orderId, table, device: input.device, state: "waiting", repeatKey: input.repeatKey ?? null, address,
-        groupMembers: input.groupMembers ?? null, claim: input.claim ?? null, stampTotalMinor: input.stampTotalMinor ?? null });
+        groupMembers: input.groupMembers ?? null, claim: input.claim ?? null, stampTotalMinor: input.stampTotalMinor ?? null,
+        readyInMinutes: input.readyInMinutes ?? null });
       await this.keepZone(input.timeZone);
       const flagged = ignored >= flagAfterIgnored || blocked >= flagAfterBlocked || addressIgnored >= flagAfterIgnored || addressBlocked >= flagAfterBlocked
         || cancelled >= flagAfterCancelled || addressCancelled >= flagAfterCancelled;
@@ -192,11 +173,12 @@ export class OrderBook implements OrderBookApi {
 
   /** A guest's order brought in by a waiter's scan: no limits, the first copy of an id wins ('already', or 'cancelled'
    * when the guest cancelled it). The claim, when the order carries a number, goes on the same row. */
-  async takeScanned(input: { table: string; device: string; orderId: string; now?: number; claim?: OrderClaim | null; timeZone?: string | null; stampTotalMinor?: number | null }): Promise<"taken" | "already" | "cancelled"> {
+  async takeScanned(input: { table: string; device: string; orderId: string; now?: number; claim?: OrderClaim | null; timeZone?: string | null; stampTotalMinor?: number | null;
+    readyInMinutes?: number | null }): Promise<"taken" | "already" | "cancelled"> {
     const found = await this.sql.all<{ cancelled: number }>("SELECT guest_cancelled AS cancelled FROM order_book WHERE id=?", input.orderId);
     if (found.length) return Number(found[0]!.cancelled) === 1 ? "cancelled" : "already";
     await this.insert(input.now ?? Date.now(), { id: input.orderId, table: tableKey(input.table), device: input.device, state: "waiting", claim: input.claim ?? null,
-      stampTotalMinor: input.stampTotalMinor ?? null });
+      stampTotalMinor: input.stampTotalMinor ?? null, readyInMinutes: input.readyInMinutes ?? null, scanned: 1 });
     await this.keepZone(input.timeZone);
     return "taken";
   }
@@ -216,27 +198,43 @@ export class OrderBook implements OrderBookApi {
   /** Confirm ('done', the first wins) or mark fake ('ignore'), as domain/pager-order-guard.ts describes. */
   async mark(orderId: string, action: "done" | "ignore", by = "", now = Date.now()): Promise<MarkResult> {
     if (action === "ignore") {
-      const changed = await this.sql.run("UPDATE order_book SET state='ignored' WHERE id=? AND page_id=? AND state IN ('waiting','done','ignored') AND guest_cancelled=0",
+      const changed = await this.sql.run("UPDATE order_book SET state='ignored' WHERE id=? AND page_id=? AND state IN ('waiting','done','ignored') AND guest_cancelled=0 AND staff_cancelled_at IS NULL",
         orderId, this.pageId);
       return changed > 0 ? { ok: true } : { ok: false };
     }
     const changed = await this.sql.run("UPDATE order_book SET state='done',closed_by=?,closed_at=? WHERE id=? AND page_id=? AND state IN ('waiting','ignored')",
       by.slice(0, 40), now, orderId, this.pageId);
     if (changed > 0) return { ok: true };
-    const row = (await this.sql.all<{ state: string; closed_by: string | null; guest_cancelled: number }>(
-      "SELECT state,closed_by,guest_cancelled FROM order_book WHERE id=? AND page_id=?", orderId, this.pageId))[0];
+    const row = (await this.sql.all<{ state: string; closed_by: string | null; guest_cancelled: number; staff: number | null }>(
+      "SELECT state,closed_by,guest_cancelled,staff_cancelled_at AS staff FROM order_book WHERE id=? AND page_id=?", orderId, this.pageId))[0];
     if (row?.state !== "done") return { ok: false };
-    return { ok: true, already: { by: row.closed_by ?? "", guestCancelled: Number(row.guest_cancelled) === 1 } };
+    return { ok: true, already: { by: row.closed_by ?? "", guestCancelled: Number(row.guest_cancelled) === 1, ...(row.staff ? { staffCancelled: true } : {}) } };
   }
 
   /** The guest page's view. An order staff ignored reads 'ignored', so the guest's page clears it and says they can call
    * if it was a mistake (owner, 2026-12-14; it read 'waiting' before). Staff can still confirm it, which then reads 'confirmed'. */
   async state(orderId: string): Promise<GuestOrderState | null> {
-    const row = (await this.sql.all<{ state: string; guest_cancelled: number }>("SELECT state,guest_cancelled FROM order_book WHERE id=? AND page_id=?", orderId, this.pageId))[0];
+    return (await this.guestView(orderId, null))?.state ?? null;
+  }
+
+  /** state() with what the order's stamp made of the card. The free item's code goes only to the phone that sent the order
+   * (its device key; owner, Dec 22). */
+  async guestView(orderId: string, device: string | null, now = Date.now()): Promise<GuestOrderView | null> {
+    const row = (await this.sql.all<{ state: string; guest_cancelled: number; device_key: string; closed_at: number | null; stamped: string | null; note: string | null;
+      staff: number | null; ready: number | null; minutes: number | null }>(`SELECT state,guest_cancelled,device_key,closed_at,claim_stamped_at AS stamped,stamp_note AS note,
+      staff_cancelled_at AS staff,ready_at AS ready,ready_in_minutes AS minutes FROM order_book WHERE id=? AND page_id=?`, orderId, this.pageId))[0];
     if (!row || row.state === "blocked") return null;
-    if (row.state === "ignored") return "ignored";
-    if (row.state !== "done") return "waiting";
-    return Number(row.guest_cancelled) === 1 ? "cancelled" : "confirmed";
+    if (row.state === "ignored") return { state: "ignored" };
+    if (row.state !== "done") return { state: "waiting" };
+    if (Number(row.guest_cancelled) === 1) return { state: "cancelled" };
+    if (row.staff) return { state: "cancelled", by: "staff", ...(row.stamped ? { held: true as const } : {}) };
+    const closedAt = Number(row.closed_at ?? now);
+    const view: GuestOrderView = { state: "confirmed", made: Math.max(0, now - closedAt), ...(row.minutes ? { in: Number(row.minutes) } : {}),
+      ...(row.ready ? { ready: Math.max(0, now - Number(row.ready)) } : {}) };
+    if (!row.stamped) return view;
+    if (!row.note) return { ...view, ...(now - closedAt < stampingMs ? { soon: true as const } : { held: true as const }) };
+    const { c, ...note } = JSON.parse(row.note) as StampNote;
+    return { ...view, note: { ...note, ...(c && device === row.device_key ? { c } : {}) } };
   }
 
   /** The guest cancelled a waiting order within guestCancelWindowMs: it closes as cancelled, and in the same write its
@@ -252,20 +250,38 @@ export class OrderBook implements OrderBookApi {
    * (not refused, not marked fake, not cancelled) and has no claim yet, so one order still gives one stamp. */
   async claimByPhone(orderId: string, claim: OrderClaim, sinceMs: number): Promise<boolean> {
     return (await this.sql.run(`UPDATE order_book SET claim_key=?,claim_last3=?,claim_first_name=? WHERE id=? AND page_id=? AND state IN ('waiting','done')
-      AND guest_cancelled=0 AND created_at>=? AND claim_key IS NULL`, claim.key, claim.last3, claim.firstName, orderId, this.pageId, sinceMs)) > 0;
+      AND guest_cancelled=0 AND staff_cancelled_at IS NULL AND created_at>=? AND claim_key IS NULL`, claim.key, claim.last3, claim.firstName, orderId, this.pageId, sinceMs)) > 0;
   }
 
   /** Takes the order's claim for a stamp (one write, so two taps at once give one stamp), or says why not. */
   async takeClaim(orderId: string, sinceMs: number, at: string): Promise<TakeClaimResult> {
     const taken = await this.sql.all<{ claim_key: string; claim_last3: string; claim_first_name: string | null; total: number | null }>(`UPDATE order_book SET claim_stamped_at=?
-      WHERE id=? AND page_id=? AND claim_key IS NOT NULL AND claim_stamped_at IS NULL AND created_at>=? RETURNING claim_key,claim_last3,claim_first_name,stamp_total_minor AS total`,
+      WHERE id=? AND page_id=? AND claim_key IS NOT NULL AND claim_stamped_at IS NULL AND staff_cancelled_at IS NULL AND created_at>=? RETURNING claim_key,claim_last3,claim_first_name,stamp_total_minor AS total`,
     at, orderId, this.pageId, sinceMs);
     if (taken[0]) return { claim: { key: taken[0].claim_key, last3: taken[0].claim_last3, firstName: taken[0].claim_first_name },
       totalMinor: taken[0].total === null || taken[0].total === undefined ? null : Number(taken[0].total) };
     const row = (await this.sql.all<{ stamped: string | null; cancelled: number; created_at: number }>(
-      "SELECT claim_stamped_at AS stamped,guest_cancelled AS cancelled,created_at FROM order_book WHERE id=? AND page_id=?", orderId, this.pageId))[0];
+      "SELECT claim_stamped_at AS stamped,(guest_cancelled=1 OR staff_cancelled_at IS NOT NULL) AS cancelled,created_at FROM order_book WHERE id=? AND page_id=?", orderId, this.pageId))[0];
     if (row?.stamped && Number(row.created_at) >= sinceMs) return { refused: "already_stamped" };
     return { refused: Number(row?.cancelled) === 1 ? "order_cancelled" : "order_not_found" };
+  }
+
+  /** Confirm with the stamp asked: mark("done") and takeClaim in one write. An order already confirmed (another phone, or a
+   * retry whose answer was lost) can still take its claim: one order, one stamp, whoever's tap arrives. */
+  async confirm(orderId: string, by: string, sinceMs: number, at: string, now = Date.now()): Promise<ConfirmResult> {
+    const row = (await this.sql.all<{ claim_key: string | null; claim_last3: string; claim_first_name: string | null; total: number | null; stamped: string | null }>(
+      `UPDATE order_book SET state='done',closed_by=?,closed_at=?,
+        claim_stamped_at=CASE WHEN claim_key IS NOT NULL AND claim_stamped_at IS NULL AND created_at>=? THEN ? ELSE claim_stamped_at END
+      WHERE id=? AND page_id=? AND state IN ('waiting','ignored') RETURNING claim_key,claim_last3,claim_first_name,stamp_total_minor AS total,claim_stamped_at AS stamped`,
+      by.slice(0, 40), now, sinceMs, at, orderId, this.pageId))[0];
+    if (row) {
+      return { mark: { ok: true }, taken: !row.claim_key ? { refused: "no_number" } : row.stamped !== at ? { refused: row.stamped ? "already_stamped" : "order_not_found" }
+        : { claim: { key: row.claim_key, last3: row.claim_last3, firstName: row.claim_first_name }, totalMinor: row.total === null || row.total === undefined ? null : Number(row.total) } };
+    }
+    const mark = await this.mark(orderId, "done", by, now);
+    if (!mark.ok || !("already" in mark) || mark.already.guestCancelled || mark.already.staffCancelled) return { mark, taken: null };
+    const claimed = await this.sql.all("SELECT 1 AS x FROM order_book WHERE id=? AND page_id=? AND claim_key IS NOT NULL", orderId, this.pageId);
+    return { mark, taken: claimed.length ? await this.takeClaim(orderId, sinceMs, at) : { refused: "no_number" } };
   }
 
   /** The stamp was refused: the claim can be taken again. */
@@ -278,15 +294,22 @@ export class OrderBook implements OrderBookApi {
     await this.sql.run("UPDATE order_book SET claim_stamped_at=? WHERE id=? AND page_id=? AND claim_stamped_at IS NULL", at, orderId, this.pageId);
   }
 
-  /** The stamp was written: a waiting order is done (staff need no second tap), and its group guests not approved can
-   * never be stamped now, so they go with the same write. */
-  async finishStamp(orderId: string, by: string, now = Date.now()): Promise<void> {
-    await this.sql.run("UPDATE order_book SET state='done',closed_by=?,closed_at=?,group_members=NULL WHERE id=? AND page_id=? AND state='waiting'",
-      by.slice(0, 40), now, orderId, this.pageId);
+  /** The stamp was written: its note is kept, and a waiting order is done (staff need no second tap) with its group guests
+   * not approved gone, in the same write. An order Confirm closed keeps them for closeGroup. */
+  async finishStamp(orderId: string, by: string, now = Date.now(), note: StampNote | null = null): Promise<void> {
+    await this.sql.run(`UPDATE order_book SET state='done',closed_by=CASE WHEN state='waiting' THEN ? ELSE closed_by END,
+      closed_at=CASE WHEN state='waiting' THEN ? ELSE closed_at END,group_members=CASE WHEN state='waiting' THEN NULL ELSE group_members END,stamp_note=?
+      WHERE id=? AND page_id=? AND state IN ('waiting','done') AND staff_cancelled_at IS NULL`, by.slice(0, 40), now, note ? JSON.stringify(note) : null, orderId, this.pageId);
   }
 
-  /** Takes the first `limit` group guests' claims off the order's row (the caller holds the order's own claim, so no other
-   * tap takes them at the same time); putBackGroup returns them when their stamps were not written. */
+  /** The order's stamp was undone: its number and note go, so no tap stamps that card again and staff can type another number
+   * (claimByPhone). The order stays confirmed. */
+  async dropClaim(orderId: string, key: string): Promise<void> {
+    await this.sql.run(`UPDATE order_book SET claim_key=NULL,claim_last3=NULL,claim_first_name=NULL,claim_stamped_at=NULL,stamp_note=NULL
+      WHERE id=? AND page_id=? AND claim_key=?`, orderId, this.pageId, key);
+  }
+
+  /** The first `limit` group guests' claims leave the row (the caller holds the order's own claim); putBackGroup returns them. */
   async takeGroup(orderId: string, limit: number): Promise<unknown[]> {
     const row = (await this.sql.all<{ members: string | null }>("SELECT group_members AS members FROM order_book WHERE id=? AND page_id=?", orderId, this.pageId))[0];
     const stored = parseList(row?.members);
@@ -296,6 +319,14 @@ export class OrderBook implements OrderBookApi {
     return stored.slice(0, limit);
   }
 
+  /** The group guests counted after Confirm stamped the order: the first `limit`; the rest go for good, so a retry takes no one else. */
+  async closeGroup(orderId: string, limit: number): Promise<unknown[]> {
+    const stamped = await this.sql.all("SELECT 1 AS x FROM order_book WHERE id=? AND page_id=? AND state='done' AND claim_stamped_at IS NOT NULL", orderId, this.pageId);
+    const taken = stamped.length ? await this.takeGroup(orderId, limit) : [];
+    if (taken.length) await this.sql.run("UPDATE order_book SET group_members=NULL WHERE id=? AND page_id=? AND group_members IS NOT NULL", orderId, this.pageId);
+    return taken;
+  }
+
   async putBackGroup(orderId: string, members: unknown[]): Promise<void> {
     if (!members.length) return;
     const row = (await this.sql.all<{ members: string | null }>("SELECT group_members AS members FROM order_book WHERE id=? AND page_id=?", orderId, this.pageId))[0];
@@ -303,10 +334,23 @@ export class OrderBook implements OrderBookApi {
     await this.sql.run("UPDATE order_book SET group_members=? WHERE id=? AND page_id=?", JSON.stringify([...members, ...parseList(row.members)]), orderId, this.pageId);
   }
 
+  // after the confirm: domain/order-book-made.ts
+  ready(orderId: string, now = Date.now()) { return made.ready(this.sql, this.pageId, orderId, now); }
+  received(orderId: string, device: string, now = Date.now()) { return made.received(this.sql, this.pageId, orderId, device, now); }
+  marks(sinceMs: number) { return made.marks(this.sql, this.pageId, sinceMs); }
+  savePush(orderId: string, device: string, push: string) { return made.savePush(this.sql, this.pageId, orderId, device, push); }
+  staffCancel(orderId: string, by: string, sinceMs: number, now = Date.now()) { return made.staffCancel(this.sql, this.pageId, orderId, by, sinceMs, now); }
+  stampRemoved(orderId: string) { return made.stampRemoved(this.sql, this.pageId, orderId); }
+
   /** The page's time zone as orders last gave it. */
   async timeZone(): Promise<string> {
     if (this.zone === null) this.zone = (await this.sql.all<{ value: string }>("SELECT value FROM order_book_meta WHERE name=?", `zone:${this.pageId}`))[0]?.value ?? "";
     return this.zone || ZONE;
+  }
+
+  /** The last local day in the nightly totals; empty before the first run. */
+  private async checkpoint(): Promise<string> {
+    return (await this.sql.all<{ value: string }>("SELECT value FROM order_book_meta WHERE name=?", `rolled_up:${this.pageId}`))[0]?.value ?? "";
   }
 
   /**
@@ -318,8 +362,7 @@ export class OrderBook implements OrderBookApi {
   async nightly(db: D1Database, now = Date.now()): Promise<DayTotals[]> {
     const zone = await this.timeZone();
     const today = dayIn(now, zone);
-    const checkpointName = `rolled_up:${this.pageId}`;
-    const checkpoint = (await this.sql.all<{ value: string }>("SELECT value FROM order_book_meta WHERE name=?", checkpointName))[0]?.value ?? "";
+    const checkpoint = await this.checkpoint();
     const rows = await this.sql.all<{ state: string; table_key: string; created_at: number; closed_at: number | null; guest_cancelled: number; stamped: string | null }>(
       "SELECT state,table_key,created_at,closed_at,guest_cancelled,claim_stamped_at AS stamped FROM order_book WHERE page_id=?", this.pageId);
     const days = new Map<string, DayTotals & { waits: number[] }>();
@@ -359,7 +402,7 @@ export class OrderBook implements OrderBookApi {
     // The checkpoint is yesterday once every day before today is written, so a later run starts after it.
     const yesterday = dayIn(now - 86_400_000, zone) < today ? dayIn(now - 86_400_000, zone) : "";
     if (yesterday && yesterday > checkpoint) {
-      await this.sql.run("INSERT INTO order_book_meta (name,value) VALUES (?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value", checkpointName, yesterday);
+      await this.sql.run("INSERT INTO order_book_meta (name,value) VALUES (?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value", `rolled_up:${this.pageId}`, yesterday);
     }
     return written;
   }

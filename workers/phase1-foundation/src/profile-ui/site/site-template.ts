@@ -1,6 +1,6 @@
 // Owns the guest site template's page parts: its tokens, its font faces and preloads (heading, label and body), the type scale,
 // trim line and the intro fit. site-templates.ts owns the catalog; site-template-css.ts the CSS every template shares.
-// A template page loads only its own fonts: the heading face (Latin; Arabic on an Arabic page) and its body family. It leaves
+// A template page loads only its own fonts: the heading face (Latin; Arabic on an Arabic page, when it has one) and its body family. It leaves
 // out the page's default font sheet (Open Sans, Poppins, Tajawal), whose family names the template's own faces take over.
 // Classic returns nothing, so its page stays as it was. Map: siteTemplateMarkup, then the face, role and intro builders.
 import { siteTemplate, type SiteTemplate } from "../../domain/site-templates";
@@ -9,6 +9,8 @@ import {
   arabicRange, basicRange, buttonSelectors, capsSelectors, headingSelectors, iconRecolorCss, nameAndPriceSelectors, pageFixCss,
   smallLabelSelectors, stripCss, typeScaleCss,
 } from "./site-template-css";
+
+export { sitePriceStyle } from "./site-price-level";
 
 export type SiteTemplateLanguage = "en" | "ar";
 export interface SiteTemplateMarkup {
@@ -64,8 +66,12 @@ function roleCss(template: SiteTemplate, language: SiteTemplateLanguage): string
   const latin = Boolean(template.latin);
   if (language === "ar") {
     let css = `html[dir=rtl] :is(${smallLabelSelectors}){font-family:${arabicSans}}`;
+    // Names and prices come last, so they win over the heading rule.
     if (template.arabic) css += `html[dir=rtl] :is(${headingSelectors}){font-family:${arabicHeading}}html[dir=rtl] :is(.footer-word text,${buttonSelectors}){font-family:${arabicHeading}}`
       + `html[dir=rtl] :is(${nameAndPriceSelectors}){font-family:${arabicHeading}}`;
+    // Without one, the body face draws the two-line menu headings, where the dots under line 1 reach the alef below: the category
+    // name gets 4px more (inline-block, so a Latin name stays at the right; the section's fixed height has room for it).
+    else css += "html[dir=rtl] .section-name{display:inline-block;margin-top:4px}";
     return css;
   }
   let css = `html:not([dir=rtl]) :is(${smallLabelSelectors}){font-family:${sans}}`;
@@ -98,7 +104,6 @@ export function siteTemplateMarkup(id?: string | null, language: SiteTemplateLan
   const vars = Object.entries(template.tokens).filter(([key]) => key !== "--primary" && key !== "--accent").map(([key, value]) => `${key}:${value}`).join(";");
   const body = template.body ? siteTemplateBodyFonts[template.body] : null;
   let css = pageFixCss + typeScaleCss + roleCss(template, language);
-  css += ".cf-done{background:var(--accent);color:var(--primary)}";
   if (language === "en" && template.touches.caps) css += `html:not([dir=rtl]) :is(${capsSelectors}){text-transform:uppercase}`;
   css += iconRecolorCss;
   if (template.touches.strip) css += `.update{background:${stripCss[template.touches.strip]},var(--secondary)}`;

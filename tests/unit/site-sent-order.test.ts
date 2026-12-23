@@ -8,13 +8,15 @@ const KEY = "nextap:sent:cafe";
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const order = (n: number, at: number) => ({ id: id(n), at, body: { tableNumber: "4", items: [{ name: `Item ${n}`, quantity: 1 }] } });
 
-function page(stored: unknown, states: Record<string, string>, ahead = true, reach = false) {
+function page(stored: unknown, states: Record<string, string>, ahead = true, reach = false, answers: Record<string, unknown> = {}) {
   const store = new Map<string, string>([[KEY, JSON.stringify(stored)]]);
   type Card = { innerHTML: string; removed: boolean; status: { textContent: string }; tap: (action: string) => void };
   const cards: Card[] = [];
   const ready: string[] = [];
   const opened: string[] = [];
   const posts: string[] = [];
+  const stamps: unknown[] = [];
+  const timers: Array<[() => void, number]> = [];
   const context = createContext({
     document: {
       documentElement: { lang: "en" },
@@ -24,7 +26,7 @@ function page(stored: unknown, states: Record<string, string>, ahead = true, rea
       createElement: () => {
         const card = { innerHTML: "", removed: false, className: "", status: { textContent: "" }, tap: ((): void => undefined) as (action: string) => void,
           addEventListener: (_type: string, handler: (e: unknown) => void) => { card.tap = (action) => handler({ target: { closest: () => ({ dataset: { sent: action } }) } }); },
-          querySelector: (selector: string) => (selector === ".cart-status" ? card.status : null), remove() { card.removed = true; } };
+          querySelector: (selector: string) => (selector === ".cart-status" ? card.status : null), querySelectorAll: () => [], contains: () => false, remove() { card.removed = true; } };
         cards.push(card);
         return card;
       },
@@ -45,20 +47,50 @@ function page(stored: unknown, states: Record<string, string>, ahead = true, rea
       // the server cancels only a waiting order; a confirmed one answers 409 with its state, and one it keeps
       // (too old, or marked fake: "kept" here) answers 409 waiting
       if (url.endsWith("/cancel")) return state === "waiting" ? { status: 200, json: async () => ({ state: "cancelled" }) } : { status: 409, json: async () => ({ state: state === "kept" ? "waiting" : state }) };
-      return { status: 200, json: async () => ({ state: state === "kept" ? "waiting" : state }) };
+      return { status: 200, json: async () => ({ state: state === "kept" ? "waiting" : state, ...answers }) };
     },
-    setTimeout: () => 0, clearTimeout: () => undefined,
+    SiteStamps: (reply: unknown, at: number) => { stamps.push([reply, at]); },
+    setTimeout: (fn: () => void, ms: number) => { timers.push([fn, ms]); return 0; }, clearTimeout: () => undefined,
     Date, JSON, Promise, crypto,
   });
   (context as { window?: unknown; globalThis?: unknown }).window = context;
   runInContext(script, context);
   const mount = (context as unknown as { SiteSentOrder: () => void }).SiteSentOrder;
   const kept = () => JSON.parse(store.get(KEY) ?? "[]") as { id: string }[];
-  return { mount, cards, kept, ready, opened, posts, store };
+  return { mount, cards, kept, ready, opened, posts, store, stamps, timers, answers };
 }
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 describe("sent orders: every unconfirmed order stays on the page", () => {
+  it("hands the stamp a confirmed order's answer carries to stamps.js, once, with no request of its own", async () => {
+    const at = Date.now() - 60e3, card = { state: "card", stamps: 0, stampsNeeded: 5, rewardsReady: 1 };
+    const view = page([order(1, at)], { [id(1)]: "confirmed" }, true, false, { card, won: true, code: "c" });
+    view.mount();
+    await settle();
+    expect(view.stamps).toEqual([[{ state: "confirmed", card, won: true, code: "c" }, at]]);
+    expect(view.posts).toHaveLength(1);
+    const plain = page([order(1, at)], { [id(1)]: "confirmed" });
+    plain.mount();
+    await settle();
+    expect(plain.stamps).toEqual([]);
+  });
+
+  it("asks once more, 4 seconds later, when the order is confirmed while its stamp is still being written", async () => {
+    const view = page([order(1, Date.now() - 60e3)], { [id(1)]: "confirmed" }, true, false, { soon: true });
+    view.mount();
+    await settle();
+    expect(view.cards[0]!.innerHTML).toContain("Your order is confirmed");
+    expect(view.kept()).toHaveLength(1);
+    const again = view.timers.filter(([, ms]) => ms === 4000);
+    expect(again).toHaveLength(1);
+    delete view.answers.soon;
+    view.answers.card = { state: "card" };
+    again[0]![0]();
+    await settle();
+    expect(view.stamps).toHaveLength(1);
+    expect(view.kept()).toHaveLength(0);
+  });
+
   it("shows one card per waiting order, and a confirmed one goes without taking the others", async () => {
     const now = Date.now();
     const view = page([order(1, now - 60e3), order(2, now - 30e3)], { [id(1)]: "confirmed" });
@@ -83,7 +115,7 @@ describe("sent orders: every unconfirmed order stays on the page", () => {
     expect(card.innerHTML).toContain("tel:+201000000000");
     for (const gone of ['data-sent="check"', 'data-sent="drop"', 'data-sent="hide"', 'data-sent="code"']) expect(card.innerHTML).not.toContain(gone);
     expect(view.kept().map(o => o.id)).toEqual([id(2)]);
-    expect(view.cards[1]!.innerHTML).toContain("Sent, waiting for the restaurant to confirm");
+    expect(view.cards[1]!.innerHTML).toContain("Waiting for the restaurant to confirm");
   });
 
   it("reads an order an older page kept as one object, and drops orders not confirmed in an hour", () => {
@@ -197,7 +229,7 @@ describe("sent orders: every unconfirmed order stays on the page", () => {
     // nothing reaches the server: no cancel, and no new order
     expect(view.posts.filter(p => !p.startsWith("status"))).toEqual([]);
   });
-  it("shows WhatsApp and call on every card, new or late, with Cancel or Remove as the same outlined pill", async () => {
+  it("shows WhatsApp and call on every card, new or late, with Cancel or Remove as the same quiet line", async () => {
     const now = Date.now();
     const view = page([order(1, now - 11 * 60e3), order(2, now - 60e3)], {}, true, true);
     view.mount();
@@ -206,7 +238,7 @@ describe("sent orders: every unconfirmed order stays on the page", () => {
       expect(card.innerHTML).toContain('href="https://wa.me/201000000000');
       expect(card.innerHTML).toContain('href="tel:+201000000000"');
     }
-    expect(view.cards[0]!.innerHTML).toContain('<button class="so-btn so-alt so-drop" type="button" data-sent="hide">');
-    expect(view.cards[1]!.innerHTML).toContain('<button class="so-btn so-alt so-drop" type="button" data-sent="drop">');
+    expect(view.cards[0]!.innerHTML).toContain('<button class="so-quiet text-link" type="button" data-sent="hide">');
+    expect(view.cards[1]!.innerHTML).toContain('<button class="so-quiet text-link" type="button" data-sent="drop">');
   });
 });

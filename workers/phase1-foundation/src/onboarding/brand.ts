@@ -62,6 +62,8 @@ export interface BrandInput {
   businessName: string;
   /** The page's own language now: the About and buttons are written in it when no language could be decided. */
   pageLanguage: PageLanguage;
+  /** The owner wizard's page is Arabic first and shows both languages (apps/owner/screens/onboarding/fields.ts `withBilingualPage`): the About and buttons are written in Arabic with English as the second language, whatever language the owner's screenshots are in. */
+  arabicFirst?: boolean;
   images: ReadonlyArray<{ bytes: ArrayBuffer; mimeType: string }>;
   texts: readonly string[];
   links: readonly string[];
@@ -195,7 +197,7 @@ export async function suggestBrand(models: { decision: DecisionModel; vision: Vi
   let colours = cleanLogoColours(input.logoColors);
   if (!colours.length && input.logo) {
     try {
-      const answers = await models.decision.classify({ image: input.logo, questions: [guardQuestion, logoColourQuestion] });
+      const answers = await models.decision.classify({ image: input.logo, questions: [guardQuestion, logoColourQuestion], purpose: "brand.logo" });
       if (guardVerdict(guardQuestion, answers.find((answer) => answer.questionId === "guard"), "clean").verdict === "refused") return emptySuggestions(input.links, true, skipped, input.pageLanguage, [], known, []);
       colours = logoColoursFromAnswer(answers.find((answer) => answer.questionId === logoColourQuestion.id));
     } catch (error) {
@@ -210,7 +212,7 @@ export async function suggestBrand(models: { decision: DecisionModel; vision: Vi
   for (const item of inputs) {
     const asked = "image" in item ? [guardQuestion, kindQuestion, ...forKind("social")] : [guardQuestion, ...forKind("text")];
     let answers: ClosedAnswer[];
-    try { answers = await models.decision.classify({ ...item, questions: asked }); } catch (error) {
+    try { answers = await models.decision.classify({ ...item, questions: asked, purpose: "brand.inputs" }); } catch (error) {
       if (error instanceof ImageTooLargeError) { skipped.push("unreadable_photo"); continue; } // a photo d1 cannot read is left out; the other inputs still count
       throw error;
     }
@@ -245,8 +247,8 @@ export async function suggestBrand(models: { decision: DecisionModel; vision: Vi
   });
   const sure = detected.filter((service) => service.sure);
   const style = language.value;
-  const primary: PageLanguage = style === "english" ? "en" : style ? "ar" : input.pageLanguage;
-  const second: PageLanguage | null = style === "both" ? "en" : null;
+  const primary: PageLanguage = input.arabicFirst ? "ar" : style === "english" ? "en" : style ? "ar" : input.pageLanguage;
+  const second: PageLanguage | null = input.arabicFirst || style === "both" ? "en" : null;
   const toneValue = tone.value ?? tone.top[0] ?? "friendly";
   const tones = offeredTones(tone.value, tone.top);
   let copy: BrandCopy | null = null, wrote = false;

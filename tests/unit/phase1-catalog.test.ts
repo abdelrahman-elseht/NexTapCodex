@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
+import { CATALOG_PRODUCT_LIMIT } from "../../workers/phase1-foundation/src/domain/catalog-limits";
 import { validateCatalogInputForLanguage } from "../../workers/phase1-foundation/src/domain/catalog-validation";
 import type { CatalogProductInput } from "../../workers/phase1-foundation/src/domain/catalog";
 import { toCatalogPayload, type CatalogDraft } from "../../apps/owner/screens/catalog/catalog-model";
@@ -23,9 +24,11 @@ describe("catalog domain", () => {
       .toThrow(expect.objectContaining({ code: "invalid_catalog_product", status: 400 }));
   });
 
-  it("enforces the 100 product limit", async () => {
-    const products = Array.from({ length: 101 }, (_, index) => product({ id: `p${index}`, productCode: `c${index}` }));
-    expect(() => validateCatalogInputForLanguage({ products }, "en"))
+  it("accepts 300 products and refuses a 301st with catalog_product_limit", async () => {
+    expect(CATALOG_PRODUCT_LIMIT).toBe(300);
+    const products = (count: number) => Array.from({ length: count }, (_, index) => product({ id: `p${index}`, productCode: `c${index}` }));
+    expect(() => validateCatalogInputForLanguage({ products: products(300) }, "en")).not.toThrow();
+    expect(() => validateCatalogInputForLanguage({ products: products(301) }, "en"))
       .toThrow(expect.objectContaining({ code: "catalog_product_limit", status: 400 }));
   });
 

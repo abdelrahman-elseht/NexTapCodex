@@ -10,6 +10,8 @@ Add a dine-in request pager: the guest types the number printed on the table sta
 
 Do not integrate with POS, persist orders, validate submitted items against the server catalog, add Durable Objects, WebSockets, a polling queue, a database, or per-table QR codes. Pager payloads are ephemeral push requests. Existing Wi-Fi lead collection remains persisted, permission-checked, idempotent, and retained for no more than seven days. Static Wi-Fi details cause zero Worker requests.
 
+Changed since (this page is the 2026-12-10 spec): each page has an order book Durable Object since Phase 3, and from 2026-12-22 the guest's page keeps one hibernating WebSocket to it while an order is on the way (`docs/ARCHITECTURE.md`).
+
 ## 2. Decisions
 
 | Decision | Rationale |

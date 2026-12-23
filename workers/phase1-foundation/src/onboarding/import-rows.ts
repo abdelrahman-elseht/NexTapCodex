@@ -8,9 +8,9 @@ import type { RawMenuRow } from "./models";
 export const IMPORT_COLUMNS = ["section", "name EN", "name AR", "description EN", "description AR", "price", "original price", "tags", "option groups", "sold out"] as const;
 export type ImportColumn = typeof IMPORT_COLUMNS[number];
 
-export interface ReviewedRow { values: Record<ImportColumn, string>; unsure: ImportColumn[]; source: "pdf_text" | "photo"; options: CatalogOptionGroup[]; details?: CatalogProductDetails; notes: RowNote[] }
+export interface ReviewedRow { values: Record<ImportColumn, string>; unsure: ImportColumn[]; /** Cells the other-language writer wrote (menu-translate.ts): "translated by AI", not a doubt about the read, so never in `unsure`. */ aiWritten?: ImportColumn[]; source: "pdf_text" | "photo"; options: CatalogOptionGroup[]; details?: CatalogProductDetails; notes: RowNote[] }
 
-const digits = (text: string) => text.replace(/[٠-٩]/g, (char) => String(char.charCodeAt(0) - 0x0660)).replace(/٫/g, ".");
+export const digits = (text: string) => text.replace(/[٠-٩]/g, (char) => String(char.charCodeAt(0) - 0x0660)).replace(/٫/g, ".");
 const pounds = (minor: number) => (Number.isInteger(minor / 100) ? String(minor / 100) : (minor / 100).toFixed(2));
 
 /**

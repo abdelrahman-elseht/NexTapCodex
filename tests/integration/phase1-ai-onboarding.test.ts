@@ -1,6 +1,6 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
@@ -11,7 +11,7 @@ import type { Env } from "../../workers/phase1-foundation/src/env";
 import { onboardingModelsFactory } from "../../workers/phase1-foundation/src/onboarding/models";
 import { ModelUnavailableError, type ClosedAnswer, type DecisionInput } from "../../workers/phase1-foundation/src/bot/models";
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
-import type { BrandCopy, BrandCopyInput } from "../../workers/phase1-foundation/src/onboarding/models";
+import type { BrandCopy, BrandCopyInput, RawMenuRow } from "../../workers/phase1-foundation/src/onboarding/models";
 import { BRAND_TEXT_LIMITS, CTA_IDS, CTA_WORDING, suggestOrderModes } from "../../workers/phase1-foundation/src/onboarding/brand-patch";
 import { validateProfileCtas } from "../../workers/phase1-foundation/src/domain/profile-cta";
 import { validateProfileLabels } from "../../workers/phase1-foundation/src/domain/profile-labels";
@@ -19,6 +19,8 @@ import { validateProfileTranslations } from "../../workers/phase1-foundation/src
 import { siteTemplates } from "../../workers/phase1-foundation/src/domain/site-templates";
 import { rankTemplatesByColour } from "../../workers/phase1-foundation/src/onboarding/template-rank";
 import { TEXT_LIMITS } from "../../apps/owner/screens/live-editor/text-limits";
+// The writer's add-on suggestions are under test here: the add-on rules by section kind (add-on-rules.ts, its own test) are switched off.
+vi.mock("../../workers/phase1-foundation/src/onboarding/add-on-rules", () => ({ ruleAddOns: () => null }));
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
 const staff = { "content-type": "application/json", "x-local-test-staff": "test-admin" };
@@ -72,10 +74,14 @@ describe("AI onboarding routes", () => {
   let miniflare: Miniflare;
   let env: Env;
   let visionCalls: string[];
+  /** Rows the stand-in vision model reads from a menu page when a test sets them (default: Latte and Mocha). */
+  let menuRows: RawMenuRow[] | null;
   let copyCalls: number;
   let decisionCalls: number;
   let copyInputs: BrandCopyInput[];
   let lastQuestions: DecisionInput["questions"];
+  /** The shop brief each route handed the model factory (undefined when none). */
+  let briefs: Array<string | undefined>;
   let copyReply: (input: BrandCopyInput) => BrandCopy;
   const original = onboardingModelsFactory.make;
 
@@ -105,10 +111,10 @@ describe("AI onboarding routes", () => {
       DB.prepare(`INSERT INTO owner_memberships(id,identity_id,business_id,membership_kind,grant_revision,created_at,updated_at)
         VALUES ('om','oi','nb','owner',3,'now','now')`),
     ]);
-    visionCalls = []; copyCalls = 0; copyInputs = [];
+    visionCalls = []; menuRows = null; copyCalls = 0; copyInputs = [];
     copyReply = (input) => copyFor(input);
-    decisionCalls = 0;
-    onboardingModelsFactory.make = () => ({
+    decisionCalls = 0; briefs = [];
+    onboardingModelsFactory.make = (_env, _meter, brief) => { briefs.push(brief); return ({
       decision: { classify: async (input) => {
         const content = contentOf(input);
         lastQuestions = input.questions; decisionCalls += 1;
@@ -116,30 +122,33 @@ describe("AI onboarding routes", () => {
         const ids = input.questions.map((question) => question.id);
         if (ids[0]?.startsWith("r0:")) return input.questions.map((question) => question.id === "r1:price" ? answer(question.id, ["unclear", 0.7], ["yes", 0.3])
           : question.id.endsWith(":price") ? answer(question.id, ["yes", 0.95]) : answer(question.id, [question.options[0]!.id, 0.9]));
-        if (ids[0] === "item") return [answer("item", [input.questions[0]!.options.find((option) => option.label.includes("Latte"))?.id ?? "none", 0.93])];
+        if (ids[0] === "item" || ids[0] === "pick" || ids[0] === "item2") return [answer(ids[0], [input.questions[0]!.options.find((option) => option.label.includes("Latte"))?.id ?? "none", 0.93])];
         const brand = brandAnswers(content);
         if (brand) return brand;
         if (content.includes("menu")) return [answer("guard", ["clean", 0.98]), answer("kind", ["menu_page", 0.95]), answer("readable", ["yes", 0.92]), answer("prices", ["yes", 0.94])];
         if (content.includes("shaky")) return [answer("guard", ["clean", 0.98]), answer("kind", ["drink", 0.95]), answer("quality", ["blurry", 0.9])];
         if (content.includes("ignore")) return [answer("guard", ["instructions", 0.9])];
         if (content.includes("latte")) {
-          // the photo step rides the item question in the same call: the photo shows the Latte
-          const item = input.questions.find((question) => question.id === "item");
+          // the photo step rides the top question (a section, or the tree's first level) in the same call: the photo shows the Latte
+          const top = input.questions.find((question) => question.id === "pick" || question.id === "section" || question.id === "item");
           return [answer("guard", ["clean", 0.98]), answer("kind", ["drink", 0.96]), answer("quality", ["clear", 0.95]),
-            ...(item ? [answer("item", [item.options.find((option) => option.label.includes("Latte"))?.id ?? "none", 0.93])] : [])];
+            ...(top ? [answer(top.id, [top.options.find((option) => option.label.includes("Latte"))?.id ?? "none", 0.93])] : [])];
         }
         if (content.includes("pretend")) return [answer("guard", ["instructions", 0.95])];
         if (content.includes("murky")) return [answer("guard", ["clean", 0.6], ["unrelated", 0.3])];
         return [answer("guard", ["clean", 0.98])];
       } },
       vision: {
-        extractMenuRows: async (image) => { visionCalls.push(Buffer.from(image.bytes).toString());
-          return [{ section: "Hot", nameEn: "Latte", nameAr: "لاتيه", priceMinor: 7500 }, { section: "Hot", nameEn: "Mocha", priceMinor: 8000 }]; },
+        readProfileFields: async () => ({}), suggestArabicName: async () => null, writeOtherLanguage: async () => [],
+        extractMenuRows: async (image, options) => { visionCalls.push(Buffer.from(image.bytes).toString());
+          const read = menuRows ?? [{ section: "Hot", nameEn: "Latte", nameAr: "لاتيه", priceMinor: 7500 }, { section: "Hot", nameEn: "Mocha", priceMinor: 8000 }];
+          // the second read of the page (menu-agree.ts) misreads Mocha's price, so only that row is marked
+          return options.verify ? read.map((row) => row.nameEn === "Mocha" ? { ...row, priceMinor: (row.priceMinor ?? 0) + 100 } : row) : read; },
         writeBrandCopy: async (input) => { copyCalls += 1; copyInputs.push(input); return copyReply(input); },
         suggestAddOns: async (categories) => categories.map((category) => ({ key: category.key, groups: [{ titleAr: "إضافات", titleEn: "Extras", names: [{ ar: "كول سلو", en: "Coleslaw" }, { ar: "بطاطس", en: "Fries" }] }] })),
         suggestDescriptions: async (items) => items.map((item) => ({ key: item.key, en: `${item.name} as served` })),
       },
-    });
+    }); };
   });
 
   afterEach(async () => { onboardingModelsFactory.make = original; await miniflare?.dispose(); });
@@ -158,13 +167,56 @@ describe("AI onboarding routes", () => {
       pdfText: "Desserts\nKunafa 55" });
     expect(response.status).toBe(200);
     const result = await response.json() as { rows: Array<{ values: Record<string, string>; unsure: string[]; source: string }>; csv: string; images: Array<{ imageId: string; status: string; note?: string }>; reviewed: boolean };
-    expect(visionCalls).toEqual(["bytes-of-menu1"]);
+    expect(visionCalls).toEqual(["bytes-of-menu1", "bytes-of-menu1"]); // each page is read twice
     expect(result.images.map((entry) => [entry.imageId, entry.status])).toEqual([["menu1", "menu_read"], ["shaky", "not_clear"], ["ignore", "refused"], ["latte", "item_photo"]]);
     expect(result.rows.map((row) => [row.values["name EN"], row.values.price, row.source, row.unsure])).toEqual([
-      // PDF rows and the photo's rows are reviewed in separate calls now, so "r1:price" (unclear) is the photo's second row.
+      // the page's second read prints another price for Mocha: that row is the only one marked (d1 is not asked the price)
+      // a row printed under "Hot" keeps it and d1 is not asked its section (only a row with no heading is)
       ["Kunafa", "55", "pdf_text", []], ["Latte", "75", "photo", []], ["Mocha", "80", "photo", ["price"]]]);
+    expect(result.rows.filter((row) => row.source === "photo").map((row) => row.values.section)).toEqual(["Hot", "Hot"]);
     expect(result.images.find((entry) => entry.imageId === "latte")).toEqual({ imageId: "latte", status: "item_photo", rows: 0, note: "product_photos_in_photo_step" });
     expect(result.csv.split("\n")[0]).toBe("section,name EN,name AR,description EN,description AR,price,original price,tags,option groups,sold out");
+  });
+
+  it("hands the shop brief of the draft to the writing and reading routes: the page's name, its type, the confirmed tone and style, amenities and the saved sections, never a phone or a link", async () => {
+    expect((await post("menu", { pdfText: "Latte 75", tone: "premium", languageStyle: "both", amenities: ["wifi", "parking", "bogus"] })).status).toBe(200);
+    const brief = briefs.at(-1)!;
+    expect(brief).toContain("Shop brief");
+    expect(brief).toContain("tone: premium; language style: Arabic and English");
+    expect(brief).toContain("amenities: wifi, parking");
+    expect(brief).toMatch(/place: /);
+    expect(brief).not.toMatch(/https?:|@|\d{6}/);
+    expect(brief).not.toContain("bogus");
+    expect((await post("brand", { texts: ["A cosy place"] })).status).toBe(200);
+    expect(briefs.at(-1)).toContain("Shop brief");
+    expect((await post("photos", { images: [imageOf("latte", "latte.jpg")], target: { kind: "gallery" } })).status).toBe(200);
+    expect(briefs.at(-1)).toContain("Shop brief");
+  });
+
+  it("hands the wizard everything it imports with: size groups on the rows, the Extras as add-on groups with their sections, an English-only menu's rows with one name", async () => {
+    menuRows = [
+      { section: "Hot Drinks", nameEn: "Latte", priceMinor: 6000, sizes: [{ label: "Small", priceMinor: 6000 }, { label: "Large", priceMinor: 8000 }] },
+      { section: "Hot Drinks", nameEn: "Mocha", priceMinor: 8000 },
+      { section: "Sandwiches", nameEn: "Cheese toast", priceMinor: 5000 },
+      { section: "Extras", nameEn: "Extra cheese", priceMinor: 1500 },
+      { section: "Extras", nameEn: "Extra shot", priceMinor: 1000 },
+    ];
+    const response = await post("menu", { images: [imageOf("menu1", "page1.jpg")] });
+    expect(response.status).toBe(200);
+    const result = await response.json() as { rows: Array<{ values: Record<string, string>; unsure: string[]; options: Array<{ id: string; values: unknown[] }> }>;
+      addOns: Array<{ group: { id: string; values: unknown[] }; sections: string[] }>; csv: string };
+    const latte = result.rows.find((row) => row.values["name EN"] === "Latte")!;
+    // "Latte" is on the common café names list (menu-dictionary.ts), so it gets its Arabic even with this fake writer; "Cheese toast" is not and keeps one name
+    expect(latte.values["name AR"]).toBe("لاتيه");
+    expect(result.rows.find((row) => row.values["name EN"] === "Cheese toast")!.values["name AR"]).toBe("");
+    expect(latte.options.map((group) => group.id)).toEqual(["read-size"]);
+    expect(latte.options[0]!.values).toHaveLength(2);
+    // listed headings get their Arabic too, and the add-ons follow the renamed section
+    expect(result.rows.map((row) => row.values.section)).toEqual(["مشروبات ساخنة Hot Drinks", "مشروبات ساخنة Hot Drinks", "سندوتشات Sandwiches"]);
+    expect(result.addOns).toHaveLength(1);
+    expect(result.addOns[0]!.group.values).toHaveLength(2);
+    expect(result.addOns[0]!.sections).toEqual(["سندوتشات Sandwiches"]);
+    expect(result.csv).not.toContain("Extra cheese");
   });
 
   describe("menu suggestions, the owner's picks and the photo step", () => {
@@ -210,7 +262,8 @@ describe("AI onboarding routes", () => {
       expect(await response.json()).toMatchObject({ target: { kind: "catalog" }, reviewed: true, photos: [{ imageId: "latte", status: "ok", kind: "drink", match: "auto", itemId: "latte" }] });
       const inCategory = await post("photos", { images: [imageOf("latte", "latte.jpg")], target: { kind: "catalog", categoryId: "hot" } });
       expect(await inCategory.json()).toMatchObject({ photos: [{ match: "auto", itemId: "latte" }] });
-      expect(lastQuestions.map((question) => question.id)).toEqual(["guard", "kind", "quality", "item"]);
+      // one category: the two looks over its items' names (photo-flat.ts), the second over look 1's top items plus none
+      expect(lastQuestions.map((question) => question.id)).toEqual(["item2"]);
       expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM catalog_products WHERE image_asset_id IS NOT NULL").first()).toEqual(before);
       expect((await post("photos", { images: [imageOf("latte", "latte.jpg")], target: { kind: "catalog", categoryId: "nope" } })).status).toBe(404);
     });
@@ -246,6 +299,46 @@ describe("AI onboarding routes", () => {
     expect(await pdf.json()).toMatchObject({ reviewed: false, rows: [{ values: { "name EN": "Latte", price: "75" } }, { values: { "name EN": "Mocha", price: "80" } }] });
     expect((await post("menu", { images: [imageOf("p1", "page.jpg")] })).status).toBe(503);
     expect((await post("brand", { texts: ["brand"] })).status).toBe(503);
+  });
+
+  describe("usage log", () => {
+    const logged = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.map((call) => String(call[0])).filter((line) => line.startsWith("{")).map((line) => JSON.parse(line) as Record<string, unknown>);
+
+    it("meters each model call with the business id and logs why a route answered 503, never the key or the headers", async () => {
+      const spy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+      try {
+        onboardingModelsFactory.make = original;
+        const keyed = { ...env, OPENROUTER_API_KEY: "sk-secret-key-123", AI_MODELS_ENABLED: "true",
+          OPENROUTER_API: { fetch: async () => new Response(JSON.stringify({ error: { message: "No auth credentials found" } }), { status: 401 }) } as unknown as Env["OPENROUTER_API"] };
+        const response = await app.request(`${base}/onboarding/profile`, { method: "POST", headers: owner, body: JSON.stringify({ texts: ["Cafe, Zamalek"] }) }, keyed);
+        expect(response.status).toBe(503);
+        const lines = logged(spy);
+        expect(lines).toContainEqual(expect.objectContaining({ event: "ai.usage", businessId: "nb", error: "http 401" }));
+        expect(lines).toContainEqual({ event: "ai.onboarding_unavailable", route: "/profile", businessId: "nb", pageId: "np", reason: "model_call_failed", model: "decision" });
+        const text = spy.mock.calls.map((call) => String(call[0])).join("\n");
+        expect(text).not.toContain("sk-secret-key-123");
+        expect(text).not.toMatch(/authorization|bearer/i);
+        expect(text).not.toContain("No auth credentials");
+      } finally { spy.mockRestore(); }
+    });
+
+    it("says the models are not enabled when there is no key, and logs it too", async () => {
+      const spy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+      try {
+        onboardingModelsFactory.make = original;
+        expect((await post("brand", { texts: ["brand"] })).status).toBe(503);
+        expect(logged(spy)).toContainEqual({ event: "ai.onboarding_unavailable", route: "/brand", businessId: "nb", pageId: "np", reason: "models_not_enabled", model: "decision" });
+      } finally { spy.mockRestore(); }
+    });
+
+    it("answers a brand request that carries nothing for a model (logo colours only) with 200 even while the models are off: that is why one 200 can sit between 503s", async () => {
+      onboardingModelsFactory.make = original;
+      const colours = await post("brand", { logoColors: ["#1f3d2b"] });
+      expect(colours.status).toBe(200);
+      expect(await colours.json()).toMatchObject({ refused: false, aboutOptions: [] });
+      expect((await post("brand", { texts: ["brand"] })).status).toBe(503);
+      expect((await post("brand", { logoColors: ["#1f3d2b"] })).status).toBe(200);
+    });
   });
 
   it("refuses photo types the decision model cannot read with a 400, before any model call", async () => {
@@ -437,6 +530,14 @@ describe("AI onboarding routes", () => {
     const screenshot = await brand({ images: [imageOf("brandsocial1", "post.jpg")] });
     expect(screenshot).toMatchObject({ tone: null, languageStyle: null });
     expect(screenshot.unsure).toEqual(["tone", "language", "template", "cta"]);
+  });
+
+  it("writes the About Arabic first with English second for the wizard's Arabic-first page (arabicFirst), whatever language the screenshots are in", async () => {
+    const result = await brand({ images: [imageOf("brand1", "insta.png")], texts: ["brand bio"], arabicFirst: true });
+    expect(result.languageChoice).toEqual({ primary: "ar", second: "en", set: false });
+    expect(copyInputs.at(-1)).toMatchObject({ languages: ["ar", "en"], about: true });
+    expect((await brand({ images: [imageOf("brand1", "insta.png")], texts: ["brand bio"] })).languageChoice).toEqual({ primary: "en", second: null, set: false });
+    expect((await post("brand", { texts: ["brand bio"], arabicFirst: "yes" })).status).toBe(400);
   });
 
   it("treats Franco as Arabic and says so", async () => {

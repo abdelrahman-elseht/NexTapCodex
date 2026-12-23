@@ -8,7 +8,7 @@ export const typeScaleCss = [
   "html{--t-section:22px;--t-title:20px;--t-name:16px;--t-price:16px;--t-button-lg:18px;--t-button:14px;--t-label-sm:12px;--t-body:14px;--t-meta:12px}",
   ":root body :is(h2.pop-sb,h2.pop-md,h2.h2,.section-title,.section-head h2,.offers-head h2,.hero-title){font-size:var(--t-section);font-weight:600;line-height:1.15;letter-spacing:0}",
   ":root body :is(.sheet-name,.cart-heading,.pay-title,.sheet-price,.sheet-total-value){font-size:var(--t-title);font-weight:600;line-height:1.2;letter-spacing:0}",
-  ":root body :is(.product-name,.offer-title,.cart-name,.cf-name,.ptxt .text-1,.flip-ptxt .text-1,.flip-head .flip-item){font-size:var(--t-name);font-weight:600;line-height:1.25;letter-spacing:0}",
+  ":root body :is(.product-name,.offer-title,.cart-name,.ptxt .text-1,.flip-ptxt .text-1,.flip-head .flip-item){font-size:var(--t-name);font-weight:600;line-height:1.25;letter-spacing:0}",
   ":root body :is(.product-price,.offer-price,.deal-price b,.cart-price,.cart-sum-price,.flip-price,.product-price.deal-now){font-size:var(--t-price);font-weight:600;line-height:1.2;letter-spacing:0}",
   ":root body :is(.deal-was,.deal-price s,.sheet-was,.sheet-total-was){font-size:var(--t-meta);font-weight:400;letter-spacing:0}",
   ":root body :is(.contacts-btn span,.add-cart,.cart-confirm,.pay-btn){font-size:var(--t-button-lg);font-weight:600;letter-spacing:0}",
@@ -16,7 +16,7 @@ export const typeScaleCss = [
   ":root body :is(.hours-row){font-size:var(--t-label-sm);font-weight:600;letter-spacing:0}",
   ":root body :is(.faq-a,.sheet-desc,.review p.body,.sel-row,.option-group .og-help){font-size:var(--t-body);font-weight:400;line-height:1.45;letter-spacing:0}",
   ":root body :is(.option-group .group-label,.faq-q,.cart-card-title){font-size:var(--t-body);font-weight:600;line-height:1.3;letter-spacing:0}",
-  ":root body :is(.product-desc,.offer-detail,.cart-desc,.cart-label,.review .smalltxt,.review .caption,.sheet-tags,.sheet-includes,.cart-from,.cf-opt){font-size:var(--t-meta);font-weight:400;line-height:1.35;letter-spacing:0}",
+  ":root body :is(.product-desc,.offer-detail,.cart-desc,.cart-label,.review .smalltxt,.review .caption,.sheet-tags,.sheet-includes,.cart-from){font-size:var(--t-meta);font-weight:400;line-height:1.35;letter-spacing:0}",
   ":root body .social{height:68px}",
   ":root body .social .s-icon{top:7px}",
   ":root body .social .s-label{top:27px;font-size:12px;font-weight:600;letter-spacing:0.02em}",
@@ -74,7 +74,7 @@ export const iconRecolorCss = '[fill="#D4AF6A" i]{fill:var(--accent)}[fill="#F8F
 
 // Font roles. Display: section headings, item and offer names, prices (the template's heading face, `Poppins`). Label:
 // buttons (the same face at its own size, `NexTapUi`, or the page's plain body face). Body: everything else.
-export const headingSelectors = ".site-hero-name,.site-hero-line,.pop-sb,.pop-md,.flip-price,.hero-title,.offers-head h2,.section-title,span.chip-photo,.section-head h2,.deal-badge,.b-family,.b-limited,.product-price.deal-now,.deal-price b,.sheet-name,.pay-title,.sheet-price,.sheet-total-value,.cart-heading,.cf-merchant,.cf-total strong,.cf-steps-title";
+export const headingSelectors = ".site-hero-name,.site-hero-line,.pop-sb,.pop-md,.flip-price,.hero-title,.offers-head h2,.section-title,span.chip-photo,.section-head h2,.deal-badge,.b-family,.b-limited,.product-price.deal-now,.deal-price b,.sheet-name,.pay-title,.sheet-price,.sheet-total-value,.cart-heading,.cf-merchant,.cf-big,.cf-total strong";
 export const capsSelectors = "h2.pop-sb,.site-hero-name,.section-title,.offers-head h2,.sheet-name,.cart-heading,.pay-title";
 export const buttonSelectors = ".offer-cta,.flip-cta,.pay-btn,.contacts-btn span,.add-cart,.cart-confirm,.cart-group,.cf-done";
 export const smallLabelSelectors = ".footer-action,.sheet-more,.see-more,.chip-text,.ftag,.cart-seg,.cart-seg-ink,.pay span,.social .s-label,.social .s-handle,.hours-row,.qa .qa-label,.b-new,.b-combo,.offer-label,.og-req,.faq-q,.faq-a,.cart-card-title";

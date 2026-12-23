@@ -1,0 +1,1356 @@
+{
+ "note": "Read by eye from the 10 Griffin screenshots. Sections named as printed (Coffee Drinks printed 'COFFE Drinks'). Items keep printed misspellings. S/D = single/double price columns (Coffee Drinks first 4 rows). extraKind in Extras: per the owner rule, add-on vs a real standalone side.",
+ "sections": [
+  "Sourdough",
+  "Breakfast",
+  "Club Sandwiches",
+  "Extras",
+  "Coffee Drinks",
+  "Speciality Coffee",
+  "Cortado Coffee",
+  "Hot Chocolate",
+  "Hot Drinks",
+  "Signature",
+  "Frappe with coffee",
+  "Frappe without coffee",
+  "Fresh Juice",
+  "Ice Drinks",
+  "Milk Shake",
+  "Smoothies",
+  "Mojito",
+  "Cocktails",
+  "Bubbles",
+  "Boba",
+  "Matcha & Soft Drinks",
+  "Crepe",
+  "Waffle",
+  "Pancakes",
+  "Cakes",
+  "Croissant"
+ ],
+ "count": 215,
+ "items": [
+  {
+   "image": 1,
+   "section": "Sourdough",
+   "name": "Pastrami Scramble Sourdough",
+   "price": 180
+  },
+  {
+   "image": 1,
+   "section": "Sourdough",
+   "name": "Smoked Turkey Sourdough",
+   "price": 180
+  },
+  {
+   "image": 1,
+   "section": "Sourdough",
+   "name": "Olive Cheese Sourdough",
+   "price": 200
+  },
+  {
+   "image": 1,
+   "section": "Sourdough",
+   "name": "Olive Kiri Sourdough",
+   "price": 200
+  },
+  {
+   "image": 1,
+   "section": "Breakfast",
+   "name": "Classic Omelette",
+   "price": 149.99
+  },
+  {
+   "image": 1,
+   "section": "Breakfast",
+   "name": "Bikini Scramble",
+   "price": 179.99
+  },
+  {
+   "image": 1,
+   "section": "Breakfast",
+   "name": "Griffin Breakfast",
+   "price": 199.99
+  },
+  {
+   "image": 1,
+   "section": "Breakfast",
+   "name": "Japanese Breakfast",
+   "price": 179.99
+  },
+  {
+   "image": 2,
+   "section": "Breakfast",
+   "name": "Cheesy Omelette",
+   "price": 189.99
+  },
+  {
+   "image": 2,
+   "section": "Breakfast",
+   "name": "Cheese & Beef Platter",
+   "price": 189.99
+  },
+  {
+   "image": 2,
+   "section": "Breakfast",
+   "name": "Cheese Platter",
+   "price": 189.99
+  },
+  {
+   "image": 2,
+   "section": "Breakfast",
+   "name": "Smoked Turkey Omelette",
+   "price": 199.99
+  },
+  {
+   "image": 2,
+   "section": "Club Sandwiches",
+   "name": "Croque Madame",
+   "price": 139.99
+  },
+  {
+   "image": 2,
+   "section": "Club Sandwiches",
+   "name": "Mix Cheese Club",
+   "price": 149.99
+  },
+  {
+   "image": 2,
+   "section": "Club Sandwiches",
+   "name": "Croque Pastrami",
+   "price": 129.99
+  },
+  {
+   "image": 2,
+   "section": "Club Sandwiches",
+   "name": "Smoked Omelette Club",
+   "price": 139.99
+  },
+  {
+   "image": 2,
+   "section": "Club Sandwiches",
+   "name": "Smoked Rocket Club",
+   "price": 144.99
+  },
+  {
+   "image": 3,
+   "section": "Extras",
+   "name": "Extra Mozzarella",
+   "price": 24.99,
+   "extraKind": "addon"
+  },
+  {
+   "image": 3,
+   "section": "Extras",
+   "name": "Green Salad",
+   "price": 74.99,
+   "extraKind": "standalone"
+  },
+  {
+   "image": 3,
+   "section": "Extras",
+   "name": "Cheese Sauce",
+   "price": 29.99,
+   "extraKind": "addon"
+  },
+  {
+   "image": 3,
+   "section": "Extras",
+   "name": "Extra Pastrami",
+   "price": 29.99,
+   "extraKind": "addon"
+  },
+  {
+   "image": 3,
+   "section": "Extras",
+   "name": "Extra Mushrooms",
+   "price": 29.99,
+   "extraKind": "addon"
+  },
+  {
+   "image": 3,
+   "section": "Extras",
+   "name": "Extra Toast",
+   "price": 14.99,
+   "extraKind": "addon"
+  },
+  {
+   "image": 3,
+   "section": "Extras",
+   "name": "Extra Smoked Beef",
+   "price": 29.99,
+   "extraKind": "addon"
+  },
+  {
+   "image": 3,
+   "section": "Extras",
+   "name": "Extra Smoked Turkey",
+   "price": 29.99,
+   "extraKind": "addon"
+  },
+  {
+   "image": 3,
+   "section": "Extras",
+   "name": "Wedges Potatoes",
+   "price": 49.99,
+   "extraKind": "standalone"
+  },
+  {
+   "image": 3,
+   "section": "Extras",
+   "name": "Hash Browns Potatoes",
+   "price": 54.99,
+   "extraKind": "standalone"
+  },
+  {
+   "image": 3,
+   "section": "Extras",
+   "name": "French Fries",
+   "price": 49.99,
+   "extraKind": "standalone"
+  },
+  {
+   "image": 3,
+   "section": "Coffee Drinks",
+   "name": "Turkish Coffee",
+   "sizes": {
+    "S": 49.99,
+    "D": 64.99
+   },
+   "price": 49.99
+  },
+  {
+   "image": 3,
+   "section": "Coffee Drinks",
+   "name": "French Coffee",
+   "sizes": {
+    "S": 69.99,
+    "D": 79.99
+   },
+   "price": 69.99
+  },
+  {
+   "image": 3,
+   "section": "Coffee Drinks",
+   "name": "Espresso",
+   "sizes": {
+    "S": 49.99,
+    "D": 64.99
+   },
+   "price": 49.99
+  },
+  {
+   "image": 3,
+   "section": "Coffee Drinks",
+   "name": "Macchiato",
+   "sizes": {
+    "S": 59.99,
+    "D": 69.99
+   },
+   "price": 59.99
+  },
+  {
+   "image": 3,
+   "section": "Coffee Drinks",
+   "name": "Conpana",
+   "price": 74.99
+  },
+  {
+   "image": 3,
+   "section": "Coffee Drinks",
+   "name": "Spanish Espresso",
+   "price": 79.99
+  },
+  {
+   "image": 3,
+   "section": "Coffee Drinks",
+   "name": "Affogato",
+   "price": 69.99
+  },
+  {
+   "image": 3,
+   "section": "Coffee Drinks",
+   "name": "Cappuccino",
+   "price": 94.99
+  },
+  {
+   "image": 3,
+   "section": "Coffee Drinks",
+   "name": "Latte",
+   "price": 94.99
+  },
+  {
+   "image": 3,
+   "section": "Coffee Drinks",
+   "name": "Cinamon Latte",
+   "price": 114.99
+  },
+  {
+   "image": 3,
+   "section": "Coffee Drinks",
+   "name": "Spanish Latte",
+   "price": 114.99
+  },
+  {
+   "image": 3,
+   "section": "Coffee Drinks",
+   "name": "Flat White",
+   "price": 94.99
+  },
+  {
+   "image": 3,
+   "section": "Coffee Drinks",
+   "name": "Americano",
+   "price": 74.99
+  },
+  {
+   "image": 3,
+   "section": "Coffee Drinks",
+   "name": "Mocha",
+   "price": 115.99
+  },
+  {
+   "image": 3,
+   "section": "Coffee Drinks",
+   "name": "Lotus Latte",
+   "price": 129.99
+  },
+  {
+   "image": 4,
+   "section": "Speciality Coffee",
+   "name": "V60",
+   "price": 119.99
+  },
+  {
+   "image": 4,
+   "section": "Speciality Coffee",
+   "name": "Chemex",
+   "price": 129.99
+  },
+  {
+   "image": 4,
+   "section": "Speciality Coffee",
+   "name": "Syphon",
+   "price": 119.99
+  },
+  {
+   "image": 4,
+   "section": "Speciality Coffee",
+   "name": "Cold Brew",
+   "price": 74.99
+  },
+  {
+   "image": 4,
+   "section": "Speciality Coffee",
+   "name": "Aeropress",
+   "price": 119.99
+  },
+  {
+   "image": 4,
+   "section": "Speciality Coffee",
+   "name": "French Press",
+   "price": 124.99
+  },
+  {
+   "image": 4,
+   "section": "Speciality Coffee",
+   "name": "Calita",
+   "price": 119.99
+  },
+  {
+   "image": 4,
+   "section": "Cortado Coffee",
+   "name": "Classic Corto",
+   "price": 79.99
+  },
+  {
+   "image": 4,
+   "section": "Cortado Coffee",
+   "name": "Caramel Corto",
+   "price": 84.99
+  },
+  {
+   "image": 4,
+   "section": "Cortado Coffee",
+   "name": "Vanilla Corto",
+   "price": 84.99
+  },
+  {
+   "image": 4,
+   "section": "Cortado Coffee",
+   "name": "Mocha Corto",
+   "price": 84.99
+  },
+  {
+   "image": 4,
+   "section": "Cortado Coffee",
+   "name": "Irish Corto",
+   "price": 84.99
+  },
+  {
+   "image": 4,
+   "section": "Cortado Coffee",
+   "name": "Hazelnut Corto",
+   "price": 84.99
+  },
+  {
+   "image": 4,
+   "section": "Hot Chocolate",
+   "name": "Hot Chocolate",
+   "price": 99.99
+  },
+  {
+   "image": 4,
+   "section": "Hot Chocolate",
+   "name": "Orange Hot Chocolate",
+   "price": 119.99
+  },
+  {
+   "image": 4,
+   "section": "Hot Chocolate",
+   "name": "Cinnamon Hot Chocolate",
+   "price": 119.99
+  },
+  {
+   "image": 4,
+   "section": "Hot Chocolate",
+   "name": "Strabwerry Hot Chocolate",
+   "price": 119.99
+  },
+  {
+   "image": 4,
+   "section": "Hot Chocolate",
+   "name": "Irish Hot Chocolate",
+   "price": 119.99
+  },
+  {
+   "image": 4,
+   "section": "Hot Chocolate",
+   "name": "Lemon Hot Chocolate",
+   "price": 119.99
+  },
+  {
+   "image": 4,
+   "section": "Hot Chocolate",
+   "name": "Salted Caramel Hot Chocolate",
+   "price": 119.99
+  },
+  {
+   "image": 4,
+   "section": "Hot Chocolate",
+   "name": "Cookies Hot Chocolate",
+   "price": 129.99
+  },
+  {
+   "image": 4,
+   "section": "Hot Drinks",
+   "name": "Cedar Apple",
+   "price": 74.99
+  },
+  {
+   "image": 4,
+   "section": "Hot Drinks",
+   "name": "Tea (Regular)",
+   "price": 39.99
+  },
+  {
+   "image": 4,
+   "section": "Hot Drinks",
+   "name": "Tea (Flavors)",
+   "price": 49.99
+  },
+  {
+   "image": 4,
+   "section": "Hot Drinks",
+   "name": "Anise",
+   "price": 49.99
+  },
+  {
+   "image": 4,
+   "section": "Hot Drinks",
+   "name": "Mint",
+   "price": 49.99
+  },
+  {
+   "image": 5,
+   "section": "Signature",
+   "name": "Matcha Rose",
+   "price": 134.99
+  },
+  {
+   "image": 5,
+   "section": "Signature",
+   "name": "Shaken Whitenut",
+   "price": 124.99
+  },
+  {
+   "image": 5,
+   "section": "Signature",
+   "name": "Matcha Spanish Latte",
+   "price": 129.99
+  },
+  {
+   "image": 5,
+   "section": "Signature",
+   "name": "Pistachio Latte",
+   "price": 139.99
+  },
+  {
+   "image": 5,
+   "section": "Signature",
+   "name": "Coconut Mocha",
+   "price": 134.99
+  },
+  {
+   "image": 5,
+   "section": "Signature",
+   "name": "Mixed Popping",
+   "price": 159.99
+  },
+  {
+   "image": 5,
+   "section": "Frappe with coffee",
+   "name": "Coffee",
+   "price": 109.99
+  },
+  {
+   "image": 5,
+   "section": "Frappe with coffee",
+   "name": "Mocha -White Mocha",
+   "price": 114.99
+  },
+  {
+   "image": 5,
+   "section": "Frappe with coffee",
+   "name": "Coffee Caramel",
+   "price": 114.99
+  },
+  {
+   "image": 5,
+   "section": "Frappe with coffee",
+   "name": "Oreo Cookies",
+   "price": 134.99
+  },
+  {
+   "image": 5,
+   "section": "Frappe without coffee",
+   "name": "Caramel",
+   "price": 109.99
+  },
+  {
+   "image": 5,
+   "section": "Frappe without coffee",
+   "name": "Chocolate",
+   "price": 109.99
+  },
+  {
+   "image": 5,
+   "section": "Frappe without coffee",
+   "name": "Nutella",
+   "price": 139.99
+  },
+  {
+   "image": 5,
+   "section": "Frappe without coffee",
+   "name": "Lotus",
+   "price": 139.99
+  },
+  {
+   "image": 5,
+   "section": "Frappe without coffee",
+   "name": "Strawberry",
+   "price": 109.99
+  },
+  {
+   "image": 5,
+   "section": "Frappe without coffee",
+   "name": "Vanille",
+   "price": 104.99
+  },
+  {
+   "image": 5,
+   "section": "Frappe without coffee",
+   "name": "Pistachio",
+   "price": 144.99
+  },
+  {
+   "image": 5,
+   "section": "Frappe without coffee",
+   "name": "Salted Caramel Frappe",
+   "price": 119.99
+  },
+  {
+   "image": 5,
+   "section": "Frappe without coffee",
+   "name": "Bubbles Gum",
+   "price": 129.99
+  },
+  {
+   "image": 6,
+   "section": "Fresh Juice",
+   "name": "Lemon",
+   "price": 79.99
+  },
+  {
+   "image": 6,
+   "section": "Fresh Juice",
+   "name": "Lemon Mint",
+   "price": 84.99
+  },
+  {
+   "image": 6,
+   "section": "Fresh Juice",
+   "name": "Orange",
+   "price": 79.99
+  },
+  {
+   "image": 6,
+   "section": "Fresh Juice",
+   "name": "Strawberry",
+   "price": 89.99
+  },
+  {
+   "image": 6,
+   "section": "Fresh Juice",
+   "name": "Mango",
+   "price": 94.99
+  },
+  {
+   "image": 6,
+   "section": "Fresh Juice",
+   "name": "Water Melon",
+   "price": 89.99
+  },
+  {
+   "image": 6,
+   "section": "Fresh Juice",
+   "name": "Banana",
+   "price": 84.99
+  },
+  {
+   "image": 6,
+   "section": "Ice Drinks",
+   "name": "Latte",
+   "price": 94.99
+  },
+  {
+   "image": 6,
+   "section": "Ice Drinks",
+   "name": "Ice Americano",
+   "price": 74.99
+  },
+  {
+   "image": 6,
+   "section": "Ice Drinks",
+   "name": "Ice Mocha",
+   "price": 124.99
+  },
+  {
+   "image": 6,
+   "section": "Ice Drinks",
+   "name": "Ice White Mocha",
+   "price": 124.99
+  },
+  {
+   "image": 6,
+   "section": "Ice Drinks",
+   "name": "Ice Chocolate",
+   "price": 119.99
+  },
+  {
+   "image": 6,
+   "section": "Ice Drinks",
+   "name": "Ice Spanish Latte",
+   "price": 109.99
+  },
+  {
+   "image": 6,
+   "section": "Ice Drinks",
+   "name": "Creamy Ice Mocha",
+   "price": 124.99
+  },
+  {
+   "image": 6,
+   "section": "Ice Drinks",
+   "name": "Caramel Macchiato",
+   "price": 109.99
+  },
+  {
+   "image": 6,
+   "section": "Ice Drinks",
+   "name": "Raffaello Latte",
+   "price": 119.99
+  },
+  {
+   "image": 6,
+   "section": "Milk Shake",
+   "name": "Chocolate",
+   "price": 99.99
+  },
+  {
+   "image": 6,
+   "section": "Milk Shake",
+   "name": "Caramel",
+   "price": 99.99
+  },
+  {
+   "image": 6,
+   "section": "Milk Shake",
+   "name": "Lotus",
+   "price": 129.99
+  },
+  {
+   "image": 6,
+   "section": "Milk Shake",
+   "name": "Vanilla",
+   "price": 99.99
+  },
+  {
+   "image": 6,
+   "section": "Milk Shake",
+   "name": "Pistachio",
+   "price": 144.99
+  },
+  {
+   "image": 6,
+   "section": "Milk Shake",
+   "name": "Nuttela",
+   "price": 129.99
+  },
+  {
+   "image": 6,
+   "section": "Milk Shake",
+   "name": "Strawberry",
+   "price": 99.99
+  },
+  {
+   "image": 6,
+   "section": "Milk Shake",
+   "name": "Mango",
+   "price": 99.99
+  },
+  {
+   "image": 6,
+   "section": "Milk Shake",
+   "name": "Blueberry",
+   "price": 99.99
+  },
+  {
+   "image": 6,
+   "section": "Milk Shake",
+   "name": "Oreo",
+   "price": 99.99
+  },
+  {
+   "image": 6,
+   "section": "Milk Shake",
+   "name": "Kinder",
+   "price": 129.99
+  },
+  {
+   "image": 6,
+   "section": "Smoothies",
+   "name": "Mango",
+   "price": 99.99
+  },
+  {
+   "image": 6,
+   "section": "Smoothies",
+   "name": "Strawberry",
+   "price": 99.99
+  },
+  {
+   "image": 6,
+   "section": "Smoothies",
+   "name": "Blueberry",
+   "price": 99.99
+  },
+  {
+   "image": 6,
+   "section": "Smoothies",
+   "name": "Passion Fruit",
+   "price": 99.99
+  },
+  {
+   "image": 6,
+   "section": "Smoothies",
+   "name": "Peach",
+   "price": 99.99
+  },
+  {
+   "image": 6,
+   "section": "Smoothies",
+   "name": "Lemon & Mint",
+   "price": 99.99
+  },
+  {
+   "image": 6,
+   "section": "Mojito",
+   "name": "Blue Lemon",
+   "price": 99.99
+  },
+  {
+   "image": 6,
+   "section": "Mojito",
+   "name": "Pomegranate Mojito",
+   "price": 99.99
+  },
+  {
+   "image": 6,
+   "section": "Mojito",
+   "name": "Mint Mojito",
+   "price": 99.99
+  },
+  {
+   "image": 6,
+   "section": "Mojito",
+   "name": "Strawberry Mojito",
+   "price": 99.99
+  },
+  {
+   "image": 6,
+   "section": "Mojito",
+   "name": "Cherry Cola",
+   "price": 99.99
+  },
+  {
+   "image": 6,
+   "section": "Mojito",
+   "name": "Red Bull Mojito",
+   "price": 129.99
+  },
+  {
+   "image": 6,
+   "section": "Mojito",
+   "name": "Blueberry Mojito",
+   "price": 99.99
+  },
+  {
+   "image": 6,
+   "section": "Mojito",
+   "name": "Blue Hawai",
+   "price": 99.99
+  },
+  {
+   "image": 6,
+   "section": "Mojito",
+   "name": "Coconut Strawberry Mojito",
+   "price": 119.99,
+   "badge": "NEW"
+  },
+  {
+   "image": 6,
+   "section": "Mojito",
+   "name": "Coconut Pineapple Mojito",
+   "price": 119.99,
+   "badge": "NEW"
+  },
+  {
+   "image": 6,
+   "section": "Mojito",
+   "name": "Apple Cedar Mojito",
+   "price": 119.99,
+   "badge": "NEW"
+  },
+  {
+   "image": 6,
+   "section": "Cocktails",
+   "name": "Kiwi Mango",
+   "price": 119.99
+  },
+  {
+   "image": 6,
+   "section": "Cocktails",
+   "name": "Miami",
+   "price": 99.99
+  },
+  {
+   "image": 6,
+   "section": "Cocktails",
+   "name": "Mango Passion",
+   "price": 94.99
+  },
+  {
+   "image": 6,
+   "section": "Cocktails",
+   "name": "Mango Tropical",
+   "price": 94.99
+  },
+  {
+   "image": 7,
+   "section": "Bubbles",
+   "name": "Mixedberry Bubbles",
+   "price": 119.99
+  },
+  {
+   "image": 7,
+   "section": "Bubbles",
+   "name": "Miami Bubbles",
+   "price": 119.99
+  },
+  {
+   "image": 7,
+   "section": "Bubbles",
+   "name": "Passion Bubbles",
+   "price": 109.99
+  },
+  {
+   "image": 7,
+   "section": "Bubbles",
+   "name": "Energized Bubbles",
+   "price": 139.99
+  },
+  {
+   "image": 7,
+   "section": "Bubbles",
+   "name": "Mango Passion Bubbles",
+   "price": 119.99
+  },
+  {
+   "image": 7,
+   "section": "Bubbles",
+   "name": "Watermelon Freez Bubbles",
+   "price": 114.99
+  },
+  {
+   "image": 7,
+   "section": "Boba",
+   "name": "Boba Spanish Latte",
+   "price": 129.99
+  },
+  {
+   "image": 7,
+   "section": "Boba",
+   "name": "Boba Tea",
+   "price": 84.99
+  },
+  {
+   "image": 7,
+   "section": "Boba",
+   "name": "Boba Strawberry",
+   "price": 109.99
+  },
+  {
+   "image": 7,
+   "section": "Boba",
+   "name": "Boba Raspberry",
+   "price": 109.99
+  },
+  {
+   "image": 7,
+   "section": "Boba",
+   "name": "Boba Golden Bloody",
+   "price": 104.99
+  },
+  {
+   "image": 7,
+   "section": "Boba",
+   "name": "Boba Salted Caramel",
+   "price": 109.99
+  },
+  {
+   "image": 7,
+   "section": "Boba",
+   "name": "Boba Mango Tropical",
+   "price": 109.99
+  },
+  {
+   "image": 7,
+   "section": "Boba",
+   "name": "Boba Matcha",
+   "price": 129.99
+  },
+  {
+   "image": 7,
+   "section": "Boba",
+   "name": "Ube Boba",
+   "price": 129.99,
+   "badge": "NEW"
+  },
+  {
+   "image": 8,
+   "section": "Matcha & Soft Drinks",
+   "name": "Cocount Matcha",
+   "price": 124.99
+  },
+  {
+   "image": 8,
+   "section": "Matcha & Soft Drinks",
+   "name": "Mango Matcha",
+   "price": 124.99
+  },
+  {
+   "image": 8,
+   "section": "Matcha & Soft Drinks",
+   "name": "Strawberry Matcha",
+   "price": 124.99
+  },
+  {
+   "image": 8,
+   "section": "Matcha & Soft Drinks",
+   "name": "Passion Matcha",
+   "price": 124.99
+  },
+  {
+   "image": 8,
+   "section": "Matcha & Soft Drinks",
+   "name": "Matcha Latte",
+   "price": 109.99
+  },
+  {
+   "image": 8,
+   "section": "Matcha & Soft Drinks",
+   "name": "Ube Matcha",
+   "price": 124.99,
+   "badge": "NEW"
+  },
+  {
+   "image": 8,
+   "section": "Matcha & Soft Drinks",
+   "name": "Mineral Water",
+   "price": 19.99
+  },
+  {
+   "image": 8,
+   "section": "Matcha & Soft Drinks",
+   "name": "Pepsi - Seven Up",
+   "price": 34.99
+  },
+  {
+   "image": 8,
+   "section": "Matcha & Soft Drinks",
+   "name": "Redbull Original",
+   "price": 79.99
+  },
+  {
+   "image": 8,
+   "section": "Crepe",
+   "name": "Fettuccine Kinder",
+   "price": 149.99
+  },
+  {
+   "image": 8,
+   "section": "Crepe",
+   "name": "Fettuccine Lotus",
+   "price": 154.99
+  },
+  {
+   "image": 8,
+   "section": "Crepe",
+   "name": "Fettuccine Pistachio",
+   "price": 184.44
+  },
+  {
+   "image": 8,
+   "section": "Crepe",
+   "name": "Fettuccine Nutella",
+   "price": 144.99
+  },
+  {
+   "image": 8,
+   "section": "Crepe",
+   "name": "Ice Crepe",
+   "price": 174.99
+  },
+  {
+   "image": 8,
+   "section": "Crepe",
+   "name": "Ice Crepe Pistachio",
+   "price": 189.99
+  },
+  {
+   "image": 8,
+   "section": "Crepe",
+   "name": "Konafa Pistachio Crepe",
+   "price": 184.99
+  },
+  {
+   "image": 8,
+   "section": "Crepe",
+   "name": "Lotus Suchi Crepe",
+   "price": 154.99
+  },
+  {
+   "image": 8,
+   "section": "Crepe",
+   "name": "Nutella Suchi Crepe",
+   "price": 144.99
+  },
+  {
+   "image": 8,
+   "section": "Crepe",
+   "name": "Oreo Suchi Crepe",
+   "price": 144.99
+  },
+  {
+   "image": 9,
+   "section": "Waffle",
+   "name": "Blueberry Waffle",
+   "price": 119.99
+  },
+  {
+   "image": 9,
+   "section": "Waffle",
+   "name": "Kinder Waffle",
+   "price": 139.99
+  },
+  {
+   "image": 9,
+   "section": "Waffle",
+   "name": "Nutella Waffle",
+   "price": 145.99
+  },
+  {
+   "image": 9,
+   "section": "Waffle",
+   "name": "Lotus Waffle",
+   "price": 149.99
+  },
+  {
+   "image": 9,
+   "section": "Waffle",
+   "name": "Caramel Waffle",
+   "price": 119.99
+  },
+  {
+   "image": 9,
+   "section": "Waffle",
+   "name": "Chocolate Waffle",
+   "price": 119.99
+  },
+  {
+   "image": 9,
+   "section": "Waffle",
+   "name": "Four Season Waffle",
+   "price": 159.99
+  },
+  {
+   "image": 9,
+   "section": "Waffle",
+   "name": "Pistachio Waffle",
+   "price": 169.99
+  },
+  {
+   "image": 9,
+   "section": "Waffle",
+   "name": "Strawberry Waffle",
+   "price": 119.99
+  },
+  {
+   "image": 9,
+   "section": "Pancakes",
+   "name": "Classic Mini Pancake",
+   "price": 94.99
+  },
+  {
+   "image": 9,
+   "section": "Pancakes",
+   "name": "Pistachio Mini Pancake",
+   "price": 134.99
+  },
+  {
+   "image": 9,
+   "section": "Pancakes",
+   "name": "Kinder Mini Pancake",
+   "price": 124.99
+  },
+  {
+   "image": 9,
+   "section": "Pancakes",
+   "name": "Lotus Mini Pancake",
+   "price": 119.99
+  },
+  {
+   "image": 9,
+   "section": "Pancakes",
+   "name": "Nutella Mini Pancake",
+   "price": 109.99
+  },
+  {
+   "image": 9,
+   "section": "Pancakes",
+   "name": "Caramel Mega Pancake",
+   "price": 94.99
+  },
+  {
+   "image": 9,
+   "section": "Pancakes",
+   "name": "Lotus Mega Pancake",
+   "price": 109.99
+  },
+  {
+   "image": 9,
+   "section": "Pancakes",
+   "name": "Kinder Mega Pancake",
+   "price": 109.99
+  },
+  {
+   "image": 9,
+   "section": "Pancakes",
+   "name": "Nutella Mega Pancake",
+   "price": 104.99
+  },
+  {
+   "image": 10,
+   "section": "Cakes",
+   "name": "English Cake",
+   "price": 64.99
+  },
+  {
+   "image": 10,
+   "section": "Cakes",
+   "name": "Chocolate Brookies",
+   "price": 99.99
+  },
+  {
+   "image": 10,
+   "section": "Cakes",
+   "name": "Chocolate Travell",
+   "price": 129.99
+  },
+  {
+   "image": 10,
+   "section": "Cakes",
+   "name": "Cheese Cake",
+   "price": 129.99
+  },
+  {
+   "image": 10,
+   "section": "Cakes",
+   "name": "Honey Cake",
+   "price": 109.99
+  },
+  {
+   "image": 10,
+   "section": "Cakes",
+   "name": "French Toast",
+   "price": 139.99
+  },
+  {
+   "image": 10,
+   "section": "Cakes",
+   "name": "Molten Chocolate",
+   "price": 119.99
+  },
+  {
+   "image": 10,
+   "section": "Cakes",
+   "name": "Tiramisu",
+   "price": 139.99
+  },
+  {
+   "image": 10,
+   "section": "Cakes",
+   "name": "Blubberry San Sebastian",
+   "price": 129.99
+  },
+  {
+   "image": 10,
+   "section": "Cakes",
+   "name": "Kinder San Sebastian",
+   "price": 129.99
+  },
+  {
+   "image": 10,
+   "section": "Cakes",
+   "name": "Lotus San Sebastian",
+   "price": 129.99
+  },
+  {
+   "image": 10,
+   "section": "Cakes",
+   "name": "Nuttella San Sebastian",
+   "price": 129.99
+  },
+  {
+   "image": 10,
+   "section": "Cakes",
+   "name": "Pistachio San Sebastian",
+   "price": 129.99
+  },
+  {
+   "image": 10,
+   "section": "Cakes",
+   "name": "Dounts Boston Cream",
+   "price": 79.99
+  },
+  {
+   "image": 10,
+   "section": "Cakes",
+   "name": "Muffin Chocolate",
+   "price": 59.99
+  },
+  {
+   "image": 10,
+   "section": "Cakes",
+   "name": "Muffin Blueberry",
+   "price": 64.99
+  },
+  {
+   "image": 10,
+   "section": "Cakes",
+   "name": "Muffin Vanilla",
+   "price": 59.99
+  },
+  {
+   "image": 10,
+   "section": "Cakes",
+   "name": "Salted Caramel Cake",
+   "price": 129.99
+  },
+  {
+   "image": 10,
+   "section": "Croissant",
+   "name": "Plain Croissant",
+   "price": 64.99
+  },
+  {
+   "image": 10,
+   "section": "Croissant",
+   "name": "Chesse Croissant",
+   "price": 84.99
+  },
+  {
+   "image": 10,
+   "section": "Croissant",
+   "name": "Smoked Beef Croissant",
+   "price": 129.99
+  },
+  {
+   "image": 10,
+   "section": "Croissant",
+   "name": "Smoked Turkey Croissant",
+   "price": 119.99
+  },
+  {
+   "image": 10,
+   "section": "Croissant",
+   "name": "Mix Cheese Croissant",
+   "price": 139.99
+  },
+  {
+   "image": 10,
+   "section": "Croissant",
+   "name": "Mix Smoked Croissant",
+   "price": 119.99
+  },
+  {
+   "image": 10,
+   "section": "Croissant",
+   "name": "Croissant Roll Pistachio",
+   "price": 124.99
+  },
+  {
+   "image": 10,
+   "section": "Croissant",
+   "name": "Croissant Roll Nutella",
+   "price": 119.99
+  },
+  {
+   "image": 10,
+   "section": "Croissant",
+   "name": "Croissant Rollplain",
+   "price": 74.99
+  }
+ ]
+}

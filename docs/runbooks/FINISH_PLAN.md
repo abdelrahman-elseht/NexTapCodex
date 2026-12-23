@@ -1,5 +1,5 @@
 <!-- Agreed plan to finish the rebuild and reach production (2026-12-17). Owns the ordered slices and their done lines;
-     current branch state is in continuation-prompt-cloud.md, lanes and rules in CLAUDE_ORCHESTRATOR_HANDOFF.md section 3. -->
+     current state, roles and rules are in CLAUDE_ORCHESTRATOR_HANDOFF.md; branch notes here are as of 2026-12-19. -->
 
 # Finish plan: from j10 branches to production
 

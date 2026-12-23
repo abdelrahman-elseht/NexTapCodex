@@ -7,9 +7,10 @@ import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { createCashier, createLock, listCashiers, listLocks, revokeLock, updateCashier } from "../domain/counter";
 import { keepWithinPlan, staffOverPlan } from "../domain/staff-plan-keep";
-import { getProgram, lookupCard, loyaltySummary, removeCard, saveProgram, setStampCount } from "../domain/loyalty";
+import { getProgram, lookupCard, loyaltySummary, removeCard, saveProgram, setStampCount, type StampActor } from "../domain/loyalty";
 import { cardRound } from "../domain/loyalty-history";
-import { claimOrderByPhone, createCardLink, MAX_GROUP_MEMBERS, stampOrder } from "../domain/loyalty-guest";
+import { claimOrderByPhone, createCardLink, MAX_GROUP_MEMBERS, stampGroupLater, stampOrder } from "../domain/loyalty-guest";
+import { confirmWithStamp, orderStampKey, undoOrderStamp } from "../domain/loyalty-confirm";
 import { orderBook } from "../domain/order-book";
 import { publicPageUrl } from "../domain/public-page-url";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey } from "../domain/loyalty-keys";
@@ -217,16 +218,26 @@ router.post(owner + "/orders/:orderId/stamp", async (context) => {
     meetsMinimum: z.boolean().optional() }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
-  if (body.phone) {
-    const phone = normalizePhone(body.phone);
-    if (!phone) throw new DomainError("invalid_phone", 422);
-    await claimOrderByPhone(context.env.DB, orderBook(context.env, context.req.param("pageId") ?? ""), { orderId, businessId: businessOf(context),
-      key: await phoneKey(loyaltyPhoneSecret(context.env), businessOf(context), phone), last3: phone.slice(-3),
-      firstName: body.firstName?.split(/\s+/)[0]?.slice(0, 40) ?? null }, new Date());
-  }
-  const result = await stampOrder(context.env.DB, orderBook(context.env, context.req.param("pageId") ?? ""), loyaltyCardSecret(context.env), { businessId: businessOf(context), pageId: context.req.param("pageId") ?? "", cashierId: null, cashierName: "Owner app" },
+  if (body.phone) await claimTypedNumber(context, ownerApp(context), orderId, body.phone, body.firstName);
+  const result = await stampOrder(context.env.DB, orderBook(context.env, context.req.param("pageId") ?? ""), loyaltyCardSecret(context.env), ownerApp(context),
     orderId, body.idempotencyKey, new Date(), body.group ?? 0, body.meetsMinimum === true);
   return context.json(await orderStampAnswer(context, result), 201);
+});
+
+// Undo of an order's stamp, and the group guests staff counted after Confirm (domain/loyalty-confirm.ts, loyalty-guest.ts).
+router.post(owner + "/orders/:orderId{[0-9a-f-]{36}}/undo-stamp", async (context) => {
+  const denied = await authorizeBranch(context, "loyalty");
+  if (denied) return denied;
+  const body = await input(context, undoStampInput);
+  const at = ownerApp(context);
+  return context.json(await undoOrderStamp(context.env.DB, orderBook(context.env, at.pageId), at, context.req.param("orderId") ?? "", body.eventId, new Date()));
+});
+router.post(owner + "/orders/:orderId{[0-9a-f-]{36}}/stamp-group", async (context) => {
+  const denied = await authorizeBranch(context, "loyalty");
+  if (denied) return denied;
+  const body = await input(context, stampGroupInput);
+  const actor = ownerApp(context), orderId = context.req.param("orderId") ?? "";
+  return context.json({ groupStamped: await stampGroupLater(context.env.DB, orderBook(context.env, actor.pageId), actor, orderId, orderStampKey(orderId), new Date(), body.group) }, 201);
 });
 
 // A private link to a guest's card, for the WhatsApp message with their count (owner app order card).
@@ -244,6 +255,39 @@ export async function cardLink(context: OwnerContext, rawPhone: string): Promise
   const businessId = businessOf(context);
   const token = await createCardLink(context.env.DB, loyaltyCardSecret(context.env), businessId, await phoneKey(loyaltyPhoneSecret(context.env), businessId, phone));
   return { token, url: await publicPageUrl(context.env, businessId, context.req.param("pageId") ?? "") };
+}
+
+/** A stamp from the owner app: no cashier signed in, so no daily cap. */
+const ownerApp = (context: OwnerContext) => ({ businessId: businessOf(context), pageId: context.req.param("pageId") ?? "", cashierId: null, cashierName: "Owner app" });
+export const undoStampInput = z.object({ eventId: z.string().uuid() }).strict();
+export const stampGroupInput = z.object({ group: z.number().int().min(1).max(MAX_GROUP_MEMBERS) }).strict();
+
+/** What Confirm sends to stamp the order's card in the same request: a typed number for a table order without one, the group
+ * guests staff counted, and staff's word that the bill reached the owner's minimum. */
+export const confirmStampInput = z.object({ phone: z.string().min(1).max(40).optional(), firstName: z.string().trim().min(1).max(40).regex(/^[^\p{Cc}]+$/u).optional(),
+  group: z.number().int().min(0).max(MAX_GROUP_MEMBERS).optional(), meetsMinimum: z.boolean().optional() }).strict();
+
+/** Puts the number staff typed on a table order without one. Throws invalid_phone, or when the loyalty secret is missing. */
+export async function claimTypedNumber(context: OwnerContext, at: { businessId: string; pageId: string }, orderId: string, rawPhone: string, firstName: string | undefined): Promise<void> {
+  const phone = normalizePhone(rawPhone);
+  if (!phone) throw new DomainError("invalid_phone", 422);
+  await claimOrderByPhone(context.env.DB, orderBook(context.env, at.pageId), { orderId, businessId: at.businessId, key: await phoneKey(loyaltyPhoneSecret(context.env), at.businessId, phone),
+    last3: phone.slice(-3), firstName: firstName?.split(/\s+/)[0]?.slice(0, 40) ?? null }, new Date());
+}
+
+/** Confirm with a stamp, as both staff routes answer it: 200 { already?, stamp }, 404 for an unknown order. `refused`: why this
+ * phone may not stamp (its plan, or no cashier signed in); the order still confirms. */
+export async function confirmAnswer(context: OwnerContext, orderId: string, by: string, actor: StampActor, stamp: z.infer<typeof confirmStampInput>, refused: string | null = null): Promise<Response> {
+  const orders = orderBook(context.env, actor.pageId);
+  if (refused) {
+    const mark = await orders.mark(orderId, "done", by);
+    return mark.ok ? context.json({ ...("already" in mark ? { already: mark.already } : {}), stamp: { ok: false, error: refused } }) : context.notFound();
+  }
+  const answer = await confirmWithStamp(context.env.DB, orders, orderId, by, { actor, secret: () => loyaltyCardSecret(context.env), group: stamp.group ?? 0, meetsMinimum: stamp.meetsMinimum === true,
+    claim: stamp.phone ? () => claimTypedNumber(context, actor, orderId, stamp.phone!, stamp.firstName) : undefined }, new Date());
+  if (!answer.mark.ok) return context.notFound();
+  return context.json({ ...("already" in answer.mark ? { already: answer.mark.already } : {}),
+    ...(answer.stamp ? { stamp: answer.stamp.ok ? { ok: true, ...await orderStampAnswer(context, answer.stamp.result) } : answer.stamp } : {}) });
 }
 
 export default router;

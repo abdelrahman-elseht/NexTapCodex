@@ -7,7 +7,9 @@ import { DomainError } from "../domain/errors";
 import type { Env } from "../env";
 import type { PhotoCard, PhotoTarget } from "./product-photos";
 
-export type LoadedTarget = { kind: "catalog"; menu: MenuMap; categoryId?: string } | { kind: "services" | "branches"; cards: PhotoCard[] } | { kind: "gallery" };
+/** What a catalog target knows about its items beyond their titles: whether the item already holds a photo in the draft (`taken`). */
+export type ItemNotes = ReadonlyMap<string, { taken?: boolean }>;
+export type LoadedTarget = { kind: "catalog"; menu: MenuMap; categoryId?: string; /** The section's name, when one section is loaded. */ sectionTitle?: string; notes?: ItemNotes; /** Items the owner app placed in earlier batches of the same call (not saved yet). */ earlier?: readonly string[] } | { kind: "services" | "branches"; cards: PhotoCard[] } | { kind: "gallery" };
 
 const record = (value: unknown): Record<string, unknown> | undefined => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 const text = (value: unknown, max: number) => typeof value === "string" && value.trim() ? value.trim().slice(0, max) : undefined;
@@ -20,8 +22,10 @@ export async function loadPhotoTarget(db: Env["DB"], scope: { businessId: string
     if (!catalog) throw new DomainError("catalog_not_found", 404);
     if (target.categoryId && !catalog.categories.some((category) => category.id === target.categoryId)) throw new DomainError("category_not_found", 404);
     const items = catalog.products.filter((product) => !target.categoryId || product.categoryIds.includes(target.categoryId))
-      .map((product) => ({ id: product.id, title: product.title as Record<string, string>, priceMinor: product.priceMinor, sectionIds: product.categoryIds }));
-    return { kind: "catalog", menu: { items, sections: target.categoryId ? [] : catalog.categories.map((category) => ({ id: category.id, title: category.title as Record<string, string> })) },
+      .map((product) => ({ id: product.id, title: product.title as Record<string, string>, priceMinor: product.priceMinor, sectionIds: product.categoryIds, options: product.options,
+        ...(product.description && Object.keys(product.description).length ? { description: product.description as Record<string, string> } : {}) }));
+    const notes: ItemNotes = new Map(catalog.products.filter((product) => !target.categoryId || product.categoryIds.includes(target.categoryId)).map((product) => [product.id, product.imageAssetId ? { taken: true } : {}] as const));
+    return { kind: "catalog", notes, menu: { items, sections: target.categoryId ? [] : catalog.categories.map((category) => ({ id: category.id, title: category.title as Record<string, string> })) },
       ...(target.categoryId ? { categoryId: target.categoryId } : {}) };
   }
   if (target.kind === "services") {

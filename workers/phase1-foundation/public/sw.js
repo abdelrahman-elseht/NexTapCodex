@@ -1,5 +1,6 @@
-/* global importScripts, self, caches, profileSwRouting, Headers, Response, URL, AbortController, fetch, Request, setTimeout, clearTimeout, console */
-// Owns offline caching for published public profiles only; all private and application routes pass through.
+/* global importScripts, self, caches, profileSwRouting, Headers, Response, URL, AbortController, fetch, Request, setTimeout, clearTimeout, console, clients */
+// Owns offline caching for published public profiles only; all private and application routes pass through. Also shows the
+// notification of a guest who asked for one when their order is ready (site/order-ready.js), in the words the server sent.
 importScripts("/profile-assets/profile-sw-routing.js");
 
 const cacheName = "nextap-public-v1";
@@ -97,9 +98,11 @@ async function cacheIfMissing(cache, url) {
   if (response.ok) await cache.put(request, response);
 }
 
-// lazy-loader.js GROUPS plus the files cart.js asks for (phone.js, sent-order.js, group-cart.js), by their plain names
+// lazy-loader.js GROUPS plus the files cart.js asks for (phone.js, sent-order.js, group-cart.js, the receipt, its bin and sounds, the order
+// pager) and the stamp films' sounds, by their plain names
 const DEMO_LAZY_FILES = ["site-overlay.css", "catalog-data.js", "select-pill.js", "morph-dialog.js", "catalog.js", "windows.js",
-  "cart-order.js", "pager-request.js", "cart.js", "phone.js", "sent-order.js", "group-cart.js", "fonts/fonts.css"].map((name) => `/profile-assets/site/${name}`)
+  "cart-order.js", "pager-request.js", "cart.js", "phone.js", "sent-order.js", "group-cart.js", "receipt.js", "receipt-away.js", "crumple.js", "paper-sound.js",
+  "paper.js", "pager-show.js", "stamp-sound.js", "fonts/fonts.css"].map((name) => `/profile-assets/site/${name}`)
   .concat("/profile-assets/profile-cart-routing.js");
 const PHOTO_DELAY_MS = 8000;   // after the intro and first-view loading, so the saved photos never slow the first screen
 const PHOTO_LIMIT = 200;       // a very large menu stops here; photos the visitor opens are still saved as they load
@@ -215,4 +218,24 @@ self.addEventListener("message", (event) => {
     await trimProfiles(cache);
     if (!waiter) await cacheOfflineExtras(cache, html, request.url);
   })().catch((error) => console.warn("Could not prepare this profile for offline use.", error)));
+});
+
+// domain/guest-pager.ts guestPushPayload: { g: kind, o: order id, t: title, b: body, d: direction, u: the page's path }.
+self.addEventListener("push", (event) => {
+  let data = null;
+  try { data = event.data?.json(); } catch { /* not ours */ }
+  if (typeof data?.t !== "string" || typeof data.u !== "string" || !data.u.startsWith("/")) return;
+  // the page itself rings when it is on screen (its live connection), and the browser still wants a notification for each push
+  event.waitUntil(self.registration.showNotification(data.t, { body: String(data.b ?? ""), dir: data.d === "rtl" ? "rtl" : "ltr", tag: `nextap-order-${data.o}`,
+    renotify: true, requireInteraction: data.g === "ready", vibrate: [300, 150, 300, 150, 600], data: { url: data.u } }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const path = event.notification.data?.url;
+  if (typeof path !== "string" || !path.startsWith("/")) return;
+  event.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then((open) => {
+    const page = open.find((client) => new URL(client.url).pathname === path);
+    return page ? page.focus() : clients.openWindow(path);
+  }));
 });

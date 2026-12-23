@@ -69,6 +69,23 @@ function returnWorker(worker: Worker) {
   idleTimer = setTimeout(() => { for (const entry of idleWorkers.splice(0)) entry.worker.terminate(); }, IDLE_WORKER_MS);
 }
 
+let warmed = false;
+/** Loads and compiles the AVIF encoder in the two workers a catalog photo uses (its card file and its item-window file are made side by side), once per
+ *  session, ahead of the first photo that needs it (the matching step calls it as photos are sent), so the first save is not held up by the encoder's
+ *  download or its compile. Costs nothing more than the first photo would: the same files, fetched and compiled once per worker. */
+export function warmPhotoEncoder(): void {
+  if (warmed || typeof Worker === "undefined") return;
+  warmed = true;
+  try {
+    const workers = [takeWorker(), takeWorker()];
+    for (const worker of workers) {
+      worker.onmessage = () => returnWorker(worker);
+      worker.onerror = () => worker.terminate();
+      worker.postMessage({ type: "warm" });
+    }
+  } catch { warmed = false; }
+}
+
 async function slotRendition(file: File, slot: PhotoSlot, crop?: Crop, focus?: { x: number; y: number }): Promise<PhotoRendition> {
   const size = PHOTO_SLOT_PIXELS[slot];
   const worker = takeWorker();

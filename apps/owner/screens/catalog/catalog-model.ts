@@ -1,5 +1,6 @@
 // Owns pure catalog draft types, normalization, ordering, duplication, and validation.
 import { validateSizeChart, type SizeChart } from "@/workers/phase1-foundation/src/domain/size-chart";
+import { MORE_PRODUCT_PHOTOS } from "@/workers/phase1-foundation/src/domain/catalog-limits";
 
 /** The server's own size chart check (domain/size-chart.ts), as a yes or no. */
 const sizeChartOk = (chart: unknown): boolean => { try { validateSizeChart(chart); return true; } catch { return false; } };
@@ -20,7 +21,8 @@ export function isPricedChoice(choice: OptionChoice): choice is Extract<OptionCh
 // Legacy string and localized choices stay valid alongside priced choices.
 export type CatalogOption = { id: string; title: Partial<Localized>; values: OptionChoice[]; defaultValue?: string | undefined; selection?: "single" | "multi"; max?: number | undefined; required?: boolean };
 /** sizeChart: a clothing product's size table (workers/.../domain/size-chart.ts), kept as the owner built it. */
-export type CatalogDetails = { tags?: Partial<Localized>[]; facts?: Array<{ label: Partial<Localized>; value: Partial<Localized> }> | undefined; includes?: Partial<Localized>[]; sizeChart?: SizeChart };
+/** `photos`: the item's more photos after its own one (the Worker's ProductMorePhoto), shown in the item window's carousel; kept as they are on every save. */
+export type CatalogDetails = { tags?: Partial<Localized>[]; facts?: Array<{ label: Partial<Localized>; value: Partial<Localized> }> | undefined; includes?: Partial<Localized>[]; sizeChart?: SizeChart; photos?: Array<{ imageAssetId: string }> };
 export type CatalogProduct = {
   id: string;
   productCode: string;
@@ -83,13 +85,28 @@ export function duplicateProduct(product: CatalogProduct, ids = new Set<string>(
   };
 }
 
-export function validateCatalogDraft(draft: CatalogDraft, locale: Locale): Record<string, string> {
+/** The page's own language from its draft (the profile-view section's `language`), or undefined when the draft does not say. */
+export function pageLanguageOfDraft(draft: { sections?: Array<{ kind?: string; content?: { language?: unknown } }> } | null | undefined): Locale | undefined {
+  const language = draft?.sections?.find((section) => section.kind === "profile-view")?.content?.language;
+  return language === "ar" || language === "en" ? language : undefined;
+}
+
+/**
+ * The server's rule (domain/catalog-validation.ts): the page's language title is required, the other language is optional. `pageLanguage` is the page's language;
+ * when the screen does not know it, at least one title is required (an item with none is refused whichever language the page has).
+ */
+export function validateCatalogDraft(draft: CatalogDraft, locale: Locale, pageLanguage?: Locale): Record<string, string> {
   const errors: Record<string, string> = {};
   draft.products.forEach((product) => {
     // Items made in the page editor may have no title in the other language (filledText drops a blank one): read it as
-    // empty so the box asks for it, instead of throwing (e2e Dec 15: .trim() of a missing Arabic title blanked the Products screen).
-    if (!product.title.en?.trim()) errors[`${product.id}:title.en`] = locale === "en" ? "English title is required." : "العنوان بالإنجليزية مطلوب.";
-    if (!product.title.ar?.trim()) errors[`${product.id}:title.ar`] = locale === "en" ? "Arabic title is required." : "العنوان بالعربية مطلوب.";
+    // empty so a missing one is not an error unless the page needs it (e2e Dec 15: .trim() of a missing Arabic title blanked the Products screen).
+    const filled = { en: Boolean(product.title.en?.trim()), ar: Boolean(product.title.ar?.trim()) };
+    if (pageLanguage) {
+      if (!filled[pageLanguage]) errors[`${product.id}:title.${pageLanguage}`] = pageLanguage === "en" ? (locale === "en" ? "English title is required." : "العنوان بالإنجليزية مطلوب.") : (locale === "en" ? "Arabic title is required." : "العنوان بالعربية مطلوب.");
+    } else if (!filled.en && !filled.ar) {
+      const message = locale === "en" ? "Enter a title in English or Arabic." : "أدخل عنوانًا بالإنجليزية أو بالعربية.";
+      errors[`${product.id}:title.en`] = message; errors[`${product.id}:title.ar`] = message;
+    }
     if (product.priceMinor !== null && (!Number.isInteger(product.priceMinor) || product.priceMinor < 0)) {
       errors[`${product.id}:priceMinor`] = locale === "en" ? "Price must be at least 0." : "يجب ألا يقل السعر عن 0.";
     }
@@ -112,7 +129,7 @@ export function toCatalogPayload(draft: CatalogDraft) {
     categories: draft.categories.map(({ id, title, imageAssetId }) => ({ id, title: filledText(title), ...(imageAssetId ? { imageAssetId } : {}) })),
     products: draft.products.map(({ id, productCode, title, description, options, details, priceMinor, visible, priceVisible, statusLabels, imageAssetId, categoryIds, customFields }) => ({
       id, productCode, title: filledText(title), ...(description ? { description: filledText(description) } : {}), options: options.map(storedOption), priceMinor, visible, priceVisible,
-      ...(details ? { details: { ...(details.tags ? { tags: details.tags.map(filledText) } : {}), ...(details.facts ? { facts: details.facts.map((fact) => ({ label: filledText(fact.label), value: filledText(fact.value) })) } : {}), ...(details.includes ? { includes: details.includes.map(filledText) } : {}), ...(details.sizeChart ? { sizeChart: details.sizeChart } : {}) } } : {}),
+      ...(details ? { details: { ...(details.tags ? { tags: details.tags.map(filledText) } : {}), ...(details.facts ? { facts: details.facts.map((fact) => ({ label: filledText(fact.label), value: filledText(fact.value) })) } : {}), ...(details.includes ? { includes: details.includes.map(filledText) } : {}), ...(details.sizeChart ? { sizeChart: details.sizeChart } : {}), ...(details.photos?.length ? { photos: details.photos.map(({ imageAssetId }) => ({ imageAssetId })) } : {}) } } : {}),
       ...(statusLabels ? { statusLabels } : {}),
       ...(imageAssetId !== undefined ? { imageAssetId } : {}),
       ...(categoryIds ? { categoryIds } : {}),
@@ -190,7 +207,8 @@ function validDetails(value: unknown, locale: Locale): boolean {
   if (value === undefined) return true;
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const details = value as Record<string, unknown>;
-  return Object.keys(details).every((key) => ["tags", "facts", "includes", "sizeChart"].includes(key)) &&
+  return Object.keys(details).every((key) => ["tags", "facts", "includes", "sizeChart", "photos"].includes(key)) &&
+    (details.photos === undefined || Array.isArray(details.photos) && details.photos.length <= MORE_PRODUCT_PHOTOS && details.photos.every((photo) => Boolean(photo && typeof photo === "object" && typeof (photo as { imageAssetId?: unknown }).imageAssetId === "string"))) &&
     (details.sizeChart === undefined || sizeChartOk(details.sizeChart)) &&
     (details.tags === undefined || Array.isArray(details.tags) && details.tags.length <= 6 && details.tags.every((tag) => validLocalized(tag, locale, 40))) &&
     (details.facts === undefined || Array.isArray(details.facts) && details.facts.length <= 6 && details.facts.every((fact) => Boolean(fact && typeof fact === "object" && !Array.isArray(fact) && Object.keys(fact).every((key) => key === "label" || key === "value") && validLocalized((fact as {label?: unknown}).label, locale, 40) && validLocalized((fact as {value?: unknown}).value, locale, 40)))) &&

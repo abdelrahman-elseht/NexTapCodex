@@ -86,13 +86,24 @@ describe("authenticated preview media", () => {
     const media = await app.request(mediaPath, { headers }, env);
     expect(media.status).toBe(200);
     expect(media.headers.get("content-type")).toBe("image/avif");
-    expect(media.headers.get("cache-control")).toBe("private, no-store");
+    expect(media.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
+    expect(media.headers.get("etag")).toBe(`"${source.sha256}"`);
     expect(new Uint8Array(await media.arrayBuffer())).toEqual(sourceBytes);
+    // a repeat view sends the ETag back and gets a 304 with no body, before R2 is read
+    const privateMedia = env.PRIVATE_MEDIA as unknown as { get: (key: string) => Promise<unknown> };
+    const realGet = privateMedia.get.bind(privateMedia);
+    let r2Reads = 0;
+    privateMedia.get = async (key: string) => { r2Reads += 1; return realGet(key); };
+    const again = await app.request(mediaPath, { headers: { ...headers, "if-none-match": `"${source.sha256}"` } }, env);
+    expect(again.status).toBe(304);
+    expect(again.headers.get("etag")).toBe(`"${source.sha256}"`);
+    expect(r2Reads).toBe(0);
+    privateMedia.get = realGet;
     const webpPath = `/local/preview/preview-page-1/media/${webpSource.id}.webp`;
     const webpMedia = await app.request(webpPath, { headers }, env);
     expect(webpMedia.status).toBe(200);
     expect(webpMedia.headers.get("content-type")).toBe("image/webp");
-    expect(webpMedia.headers.get("cache-control")).toBe("private, no-store");
+    expect(webpMedia.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
     expect(new Uint8Array(await webpMedia.arrayBuffer())).toEqual(stillWebp);
 
     const unknown = await app.request(`/local/preview/preview-page-1/media/original_${"0".repeat(64)}.avif`, { headers }, env);

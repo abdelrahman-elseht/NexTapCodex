@@ -11,7 +11,9 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { ownerPath, ownerRequest, ownerRequestErrorCode } from "./api";
 import { labels, pathFor, asError, LocalDemoOwnerNotice } from "./ui";
 import type { DiscoveryBusiness } from "./types";
-import { PagerOrderCard, usePagerOpenMessages, type MarkAlready } from "./screens/pager-order";
+import { PagerOrderCard, usePagerOpenMessages } from "./screens/pager-order";
+import { readConfirm, type ConfirmReply } from "./screens/order-stamp";
+import { madeCalls } from "./screens/order-made";
 import { readOrderStamp, type OrderStampAnswer } from "./screens/guest-card-share";
 import { QuickActions, SCREEN_END_ROOM } from "./quick-actions";
 import { AppUpdateBanner } from "./app-update";
@@ -23,12 +25,14 @@ import { whenIdleAfterLoad } from "@/apps/shared/when-idle";
 // A phone in cashier mode loads only this screen (and never the rest of the owner app).
 // Shown in place of everything when the Worker says this phone is signed out.
 const OwnerSignIn = lazy(() => import("./screens/sign-in"));
+const MadeOrders = lazy(() => import("./order-history/made-orders"));
 const CashierApp = lazy(() => import("./screens/counter/cashier-app"));
 const StaffSetup = lazy(() => import("./screens/counter/staff-setup"));
 const LoyaltySettings = lazy(() => import("./screens/loyalty"));
 const AccessLanding = lazy(() => import("./screens/access").then((m) => ({ default: m.AccessLanding })));
 const InvitationBlocked = lazy(() => import("./screens/access").then((m) => ({ default: m.InvitationBlocked })));
 const Overview = lazy(() => import("./screens/overview"));
+const Onboarding = lazy(() => import("./screens/onboarding/onboarding-screen"));
 const ShareScreen = lazy(() => import("./screens/share/share-screen"));
 const LiveEditor = lazy(() => import("./screens/live-editor/live-editor-screen"));
 const Catalog = lazy(() => import("./screens/catalog"));
@@ -128,8 +132,13 @@ export function paletteFromNavigation(groups: NavigationGroup[], go: (href: stri
   }));
 }
 
+/** The owner's chosen language, kept on this device so a reload keeps it (browser re-check 2026-12-21: the app went back to English after a reload). */
+const LOCALE_KEY = "nextap.owner.locale";
+const savedLocale = (): "en" | "ar" => { try { return window.localStorage.getItem(LOCALE_KEY) === "ar" ? "ar" : "en"; } catch { return "en"; } };
+
 export function OwnerApplication() {
-  const [locale, setLocale] = useState<"en" | "ar">("en");
+  const [locale, setLocaleState] = useState<"en" | "ar">(savedLocale);
+  const setLocale = useCallback((next: "en" | "ar") => { setLocaleState(next); try { window.localStorage.setItem(LOCALE_KEY, next); } catch { /* private mode: this visit only */ } }, []);
   const [counterPhone, setCounterPhoneOn] = useState(isCounterPhone);
   const navigate = useNavigate();
   const leaveCounter = useCallback(() => { setCounterPhoneOn(false); navigate("/owner/", { replace: true }); }, [navigate]);
@@ -156,6 +165,8 @@ export function OwnerApplication() {
         </Suspense>
       ) : (
       <Routes>
+        {/* The setup wizard is a full-screen flow of its own, outside the workspace shell. */}
+        <Route path="/owner/businesses/:businessId/pages/:pageId/setup" element={<Suspense fallback={<LoadingState />}><Onboarding locale={locale} setLocale={setLocale} /></Suspense>} />
         <Route
           path="/owner/businesses/:businessId/pages/:pageId/*"
           element={<OwnerWorkspace locale={locale} setLocale={setLocale} />}
@@ -225,6 +236,9 @@ function OwnerWorkspace({
   const runsPager = activePage?.operatesInStore ?? activePage?.pageKind === "branch";
   // Known only once the page list is read, so the note never flashes while it loads.
   const branchOnly = Boolean(activePage) && !runsPager;
+  // Ready and Cancel on a confirmed order (screens/order-made.tsx)
+  const orderCalls = useMemo(() => madeCalls(ownerPath(businessId, pageId, "/pager/orders"), (path, body) => ownerRequest<unknown>(path, { method: "POST", body: JSON.stringify(body) })
+    .then((data) => ({ data }), (error: unknown) => ({ error: ownerRequestErrorCode(error) }))), [businessId, pageId]);
   const navigation = useMemo(
     () => navGroups(businessId, pageId, locale, runsPager),
     [businessId, pageId, locale, runsPager],
@@ -288,14 +302,19 @@ function OwnerWorkspace({
       </div>
       )}
       {/* A pager order opened from its notification; shown only once sign-in and access to this page are confirmed. */}
-      {activePage && <PagerOrderCard locale={locale} onMark={(orderId, action) => ownerRequest<{ already?: MarkAlready } | undefined>(ownerPath(businessId, pageId, `/pager/orders/${encodeURIComponent(orderId)}`),
+      {activePage && <PagerOrderCard locale={locale} onMark={(orderId, action, stamp) => ownerRequest<ConfirmReply | undefined>(ownerPath(businessId, pageId, `/pager/orders/${encodeURIComponent(orderId)}`),
         // This phone's pager id lets other phones see who confirmed it (pager-devices.ts keeps it under this key).
-        { method: "POST", body: JSON.stringify({ action, deviceId: localStorage.getItem(`nextap.pager.deviceId.${pageId}`) ?? undefined }) })
-        .then((answer) => answer?.already ?? true, () => false)}
+        { method: "POST", body: JSON.stringify({ action, deviceId: localStorage.getItem(`nextap.pager.deviceId.${pageId}`) ?? undefined, stamp }) })
+        .then((reply) => readConfirm(reply, locale === "ar", activePage.title), () => false as const)}
         onStamp={(orderId, idempotencyKey, guest) => ownerRequest<OrderStampAnswer>(ownerPath(businessId, pageId, `/loyalty/orders/${encodeURIComponent(orderId)}/stamp`),
           { method: "POST", body: JSON.stringify({ idempotencyKey, ...guest }) }).then((answer) => readOrderStamp(answer, locale === "ar", activePage.title),
           // a refusal keeps its code (order_cancelled, already_stamped); only a failed request is offline (Dec 13)
-          (error: unknown) => ({ ok: false as const, error: ownerRequestErrorCode(error) }))} />}
+          (error: unknown) => ({ ok: false as const, error: ownerRequestErrorCode(error) }))}
+        onStep={(orderId, step, body) => ownerRequest<{ groupStamped?: number }>(ownerPath(businessId, pageId, `/loyalty/orders/${encodeURIComponent(orderId)}/${step}`),
+          { method: "POST", body: JSON.stringify(body) }).then((answer) => ({ ok: true as const, groupStamped: answer.groupStamped }),
+          (error: unknown) => ({ ok: false as const, error: ownerRequestErrorCode(error) }))}
+        made={orderCalls} />}
+      {activePage && idle && runsPager && (screenKey === "overview" || screenKey === "order-history") && <Suspense fallback={null}><MadeOrders ar={locale === "ar"} pageId={pageId} base={ownerPath(businessId, pageId, "")} calls={orderCalls} /></Suspense>}
       {showExportReminder && <Suspense fallback={null}><ExportReminder pageId={pageId} locale={locale} /></Suspense>}
       {/* Not on Wi-Fi setup: its pinned Cancel and Done footer (EditorFooter) sits where the floating button would cover it. */}
       {!liveEditorRoute && screenKey !== "wifi" && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} floating />}

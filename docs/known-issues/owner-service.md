@@ -269,13 +269,13 @@ Symptom: publishing a fresh profile showed an empty list of sections to complete
 - **Decision:** No palette is made from the logo. The brand step instead ranks the guest templates by colour distance from the logo's dominant colours. Source: [the brand step decisions](../implementation/ai-onboarding-and-telegram-bot-workflows.md) (`suggestBrand`).
 - **Regression guard:** None (nothing built).
 
-## Catalog cap of 100 products is below real menus of about 200 items (product decision pending)
+## Catalog cap of 100 products was below real menus of about 215 items (resolved)
 
-- **Status:** Open; product decision pending. The cap is unchanged (verified 2026-12-20).
-- **Symptom:** A menu of about 200 items cannot be saved in full. The staff trial (`onboarding/trial-catalog.ts`) saves the first 100 named rows in reading order and lists the rest as "over the catalog limit, not saved". The owner editor refuses a 101st product with `catalog_product_limit`. The menu reader and suggestions accept up to 300 items.
-- **Verified cause:** The cap is global, not per plan tier. `assertCatalogProductCount` in `workers/phase1-foundation/src/domain/catalog-validation.ts` refuses a count above 100 with `catalog_product_limit`. It is also enforced at `routes/owner-catalog.ts` and `routes/domain.ts`. [docs/DATA_MODEL.md](../DATA_MODEL.md) says the limit is service-enforced because D1 has no cross-row count constraint. No rationale for the number 100 is documented.
-- **Next step:** Product decision on the limit. Do not change the cap without it.
-- **Regression guard:** `tests/integration/phase2-contracts/owner/owner-catalog.test.ts` (101st product refused, 100 kept), `tests/integration/phase1-entitlements.test.ts`, `tests/integration/phase1-staff-ai-check.test.ts` (first 100 saved, rest reported).
+- **Status:** Resolved 2026-12-20. Owner decision: raise the cap from 100 to 300 products.
+- **Symptom (before):** A menu of about 215 items (Griffin: 26 sections) could not be saved in full. The staff trial saved the first 100 named rows and listed the rest as "over the catalog limit, not saved"; the owner editor refused a 101st product with `catalog_product_limit`.
+- **Solution:** One constant, `CATALOG_PRODUCT_LIMIT` (300) in `workers/phase1-foundation/src/domain/catalog-limits.ts`, is read by `assertCatalogProductCount` (`domain/catalog-validation.ts`), the two catalog PUT schemas (`routes/owner-catalog.ts`, `routes/domain.ts`), `TRIAL_PRODUCT_LIMIT` (`onboarding/trial-catalog.ts`), the menu-suggest request cap (`onboarding/menu-suggest.ts`, `apps/owner/screens/onboarding/options.ts`) and the owner and staff `catalog_product_limit` messages. The error shape is unchanged (`{ "error": "catalog_product_limit" }`, HTTP 400). D1 has no cross-row count constraint, so no migration.
+- **Size limit to watch:** The published catalog snapshot is capped at 262,144 bytes (`CATALOG_SNAPSHOT_MAX_BYTES`; the `catalog_publications.snapshot_json` CHECK and the public artifact, error `catalog_snapshot_too_large`). 300 items with long bilingual descriptions on every item and add-on groups on a third measured 241,345 bytes (about 258,000 with a photo on each item); 300 items with short descriptions and add-ons on a fifth measured 139,956 bytes. The guest page embeds the same data, so its HTML grows by the same amount. Raising the snapshot cap needs a forward-only migration; not done.
+- **Regression guard:** `tests/unit/phase1-catalog.test.ts` (300 accepted, 301 refused), `tests/integration/phase2-contracts/owner/owner-catalog.test.ts` (300 saved, 301 refused with 300 kept; snapshot sizes of a typical and a heavy 300-item menu), `tests/integration/phase1-entitlements.test.ts` (staff route), `tests/integration/phase1-staff-ai-check.test.ts` (first 300 saved, rest reported).
 
 ## Guest template fonts may be Modified Versions of fonts with Reserved Font Names (renaming pending)
 
@@ -285,3 +285,45 @@ Symptom: publishing a fresh profile showed an empty list of sections to complete
 - **Next step:** Either rename the affected families inside the font files (name table) and in `FONT-NOTICES.txt`, or confirm each font's RFN status against its upstream licence text and keep only the ones that declare none. Do this before the 37-template set is announced.
 - **Related, existing:** `workers/phase1-foundation/public/profile-assets/profile-sw-routing.js` treats only the flat `/profile-assets/fonts/` files as immutable, not `/profile-assets/fonts/templates/`, so the service worker does not keep the template fonts as immutable files. Unchanged by this work.
 - **Regression guard:** `tests/unit/site-template-fonts.test.ts` checks that each template page names only its own font files, each with a content hash and an immutable cache rule in `_headers`; it does not check licences.
+
+## The setup wizard's photo step said "1 photos need an item" (resolved)
+
+- **Status:** Resolved 2026-12-22.
+- **Symptom:** A section row on the photos step read "1 photos need an item"; the other photo counts on the step did the same for one photo, and Arabic used one form ("صورة" or "صور") for every number.
+- **Verified cause:** `media.count`, `placed`, `needPick`, `unusable`, `failed` and `check.savingMany` in `apps/owner/screens/onboarding/copy.ts` put the number before one fixed word.
+- **Solution:** English uses "photo" for one. Arabic has its four forms (`arPhotos`): one, two (the dual, with its agreeing words), 3 to 10 (the plural) and 11 or more (the singular).
+- **Regression guard:** `tests/ui/owner/onboarding-photo-counts.test.ts`.
+
+## The one-tap photo check stayed above the screen after photos were added from a lower row (resolved)
+
+- **Status:** Resolved 2026-12-22.
+- **Symptom:** With photos still waiting in the check, the owner scrolls down to another menu section and adds photos. The row says they need an item, but the check card stays above the screen and the page never scrolls to it.
+- **Verified cause:** `photo-check.tsx` placed a card (`keepInView`) only when a card was first drawn and when the two flavour photos appeared. New photos queue behind the card on screen (`key={photo.id}` unchanged), so nothing placed it. A card that is new itself (the check was already done) was placed correctly.
+- **Solution:** The card is placed again when the number of photos in the check grows (checked plus waiting). Confirming or skipping keeps that number, so the owner's own scrolling is left alone.
+- **Regression guard:** `tests/ui/owner/onboarding-photo-check-place.test.tsx`. Browser check at 390 x 844, slow 3G, three runs each: card top at -544 px before, 8 px after.
+
+## The first photo's preparation takes long on a slow phone (partly cut; the download remains)
+
+- **Status:** Partly resolved 2026-12-22. About 30 s remain on slow 3G (400 kbps, 2 s round trip).
+- **Symptom:** On the setup wizard's photos step, preparing the first photo takes about a minute on a slow phone. The screen does not freeze.
+- **Verified cause:** The AVIF encoder's download, not the encoding. Before the fix, median of three: 33.5 s with files gzipped as the edge sends them, 81 s with a server that sends them uncompressed (the 3.5 MB WebAssembly is 1.13 MB gzipped, about 23 s at 50 KB/s, and about 70 s raw). Before the WebAssembly was asked for, the worker, `encode.js` and the codec script were fetched one after another (about 6 s). Encoding a second photo, with the encoder loaded, took 0.24 s. The browser's CPU throttle did not slow Web Workers in this check, so the encoding was measured at full speed.
+- **Solution:** `automatic-compression-worker.ts` carries `encode.js` and the codec script in its own file, so two fetches are gone. After: 29.8 s gzipped, 77.6 s raw. Same codec, settings and uploaded bytes. With eight photos and gzip, the first Confirm waits 0 s before and after (the matching takes longer than the preparation).
+- **Not done (each trades something):** start the download at the "Add photos" tap or when the step opens (saves the time the owner spends choosing, but downloads 1.13 MB for owners who then add no photo); serve the WebAssembly Brotli-compressed at the highest level (842 KB, about 5 s less; not how the app is served today); fewer quality trials or a faster encoder setting (changes quality or size).
+- **Regression guard:** `tests/unit/owner-photo-worker-bundle.test.ts` (the built worker needs no further script before the WebAssembly).
+
+## The cashier's two Scan buttons were hidden on iPhone (Dec 23)
+
+- **Symptom:** on iPhone (and Firefox) the cashier screen had no "Scan free-item code" and no "Scan a guest's order" button, so a free-item code could not be taken there at all.
+- **Verified cause:** `apps/owner/screens/counter/free-code-scan.tsx` showed them only where `BarcodeDetector` exists. The waiter page and the group cart already fell back to the reader worker; the owner app did not.
+- **Fix:** `apps/owner/screens/counter/qr-reader.ts`, one reader for both scans: `BarcodeDetector`, else the same worker file as the guest page, fetched on tapping Scan. No header changed: the owner app sends no CSP and no Permissions-Policy.
+- **A second fault found on the way (order codes rarely read by the worker):** the guest's codes are dots, and `gold-qr-swarm.js` draws the three corner eyes one dot gap under their seven modules. The worker read a three-line order's code in about 1 of 20 modelled camera frames. The owner app now asks for a 1920 x 1080 camera, sends the middle square of the video (the part on screen) at 720, 1080 or 480 px in turn, and thickens the dark parts of most frames (about 1 frame in 3 reads).
+- **Also:** after 8 s with nothing read the screen says how to hold the code and how to go on by hand; opening one scan closes the other (two cameras could be open); closing while the picture was starting left a worker running.
+- **Measured** (Chromium without `BarcodeDetector`, a modelled hand-held camera, the code 40 to 80% of the picture, 30 scans each; median / 90th percentile / not read in 10 s; CPU as is, then 4x slower):
+  - one line, 202 letters: 0.2 s / 1.5 s / 0, then 0.8 s / 2.3 s / 0
+  - three lines, 313 letters: 0.4 s / 1.9 s / 0, then 1.3 s / 3.8 s / 1
+  - eight lines, 536 letters: 1.2 s / over 10 s / 5, then 3.5 s / over 10 s / 8
+  - 28 lines, 895 letters (the most the guest page draws): 22 of 30 not read, then 28 of 30
+- **Order codes redrawn for the camera (Dec 23, `gold-qr-swarm.js`, values starting `NXO` only):** error level M instead of H, a half-pixel dot gap where a module is under 4 px, the logo and its cleared box at 90%. Same measurement after it (four CPUs shared with other work): three lines 0.2 s / 1.7 s / 0, then 0.9 s / 2.5 s / 0; eight lines 0.7 s / 2.1 s / 0, then 2.5 s / 5.7 s / 0; 28 lines 1.2 s / over 10 s / 4, then 3.0 s / over 10 s / 7. Other codes (share, Wi-Fi, free item, friends' cart) draw pixel for pixel as before. Corner eyes at their true size were tried and rejected: the worker read far fewer modelled frames with them.
+- **Open:** the densest order code (28 lines) still fails some scans, mostly with the code small in the picture; the staff take it from the guest's screen. The waiter page still sends the worker 640 px frames as drawn: thickening every other frame would read short codes about three times as often per frame (not done).
+- **Regression guard:** `tests/unit/owner-qr-reader.test.ts` (runs the worker file itself, on a code drawn as the guest's dots).
+- **Not checked yet:** a real iPhone.

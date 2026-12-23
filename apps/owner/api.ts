@@ -3,6 +3,7 @@ import { ApiRequestError, createApiClient } from "@/apps/shared/api-client";
 import { noteCounterLocked } from "./counter-mode";
 import { noteOwnerAnswer } from "./session";
 import { hasOwnerErrorText, ownerErrorText } from "./error-text";
+import { batchingFetch, requestTally } from "./api-batch";
 
 export class OwnerAccessError extends Error {
   /** `code` carries the Worker error code, such as `catalog_not_entitled`, when screens need to tell denials apart. */
@@ -142,9 +143,13 @@ export function ownerErrorMissingFields(error: unknown): string[] {
   return error instanceof ApiRequestError ? missingFieldsByError.get(error) ?? [] : [];
 }
 
+// Quick reads and saves made in the same moment share one Worker request (api-batch.ts).
+const send = batchingFetch();
+if (typeof window !== "undefined" && import.meta.env?.DEV) (window as unknown as { __nextapRequests?: typeof requestTally }).__nextapRequests = requestTally;
+
 const api = createApiClient({
   fetcher: async (input, init) => {
-    const response = await fetch(input, init);
+    const response = await send(input, init);
     lastFailureBody = response.ok ? null : await response.clone().json().catch(() => null);
     learnFences(input, response);
     noteCounterLocked(response.status);
@@ -165,6 +170,13 @@ export function ownerPath(
 // the editor's first GET draft no longer goes out with the default fences, gets 403 stale_revision and retries (job 5 and 6
 // test run, Dec 15). The workspace starts discovery in a layout effect, before any screen's own effects run.
 let discoveryInFlight: Promise<unknown> | null = null;
+
+/** Starts discovery for a screen that opens outside the workspace shell (the setup wizard), whose first requests would otherwise leave with the default fences,
+ * get 403 stale_revision and retry. Does nothing once this business's fences are known; later requests for it wait for the answer (ownerRequest). */
+export function primeOwnerFences(businessId: string): void {
+  if (fencesByBusiness.get(businessId)?.has("x-owner-grant-revision")) return;
+  void ownerRequest("/owner/discovery").catch(() => undefined);
+}
 
 export async function ownerRequest<T>(
   path: string,
@@ -250,10 +262,13 @@ export function ownerPut<T>(
   pageId: string,
   suffix: string,
   value: unknown,
+  init: { keepalive?: boolean } = {},
 ): Promise<T> {
+  // `keepalive` lets a save started as the page is hidden or closed finish (auto-save; the body must stay under 64 KB, see autosave.ts).
   return ownerRequest<T>(ownerPath(businessId, pageId, suffix), {
     method: "PUT",
     body: JSON.stringify(value),
+    ...(init.keepalive ? { keepalive: true } : {}),
   });
 }
 

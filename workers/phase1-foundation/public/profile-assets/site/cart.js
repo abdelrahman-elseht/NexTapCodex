@@ -20,7 +20,9 @@
     const BOOKING = SITE_RAW.settings.booking === 1;
     const CHARGES = SITE_RAW.settings.charges;
     const STORAGE_KEY = `nextap:cart:${SITE_RAW.catalog.pageId}`;
-    const money = n => `${n.toFixed(2)} ${CURRENCY}`;
+    const LAST_KEY = `nextap:last:${SITE_RAW.catalog.pageId}`;   // the last order that went, for Order again (empty-cart.js)
+    const GAP = CURRENCY === 'ج.م' ? '\u00a0' : ' ';   // an Arabic amount never wraps apart from its currency
+    const money = n => `${n.toFixed(2)}${GAP}${CURRENCY}`;
     const esc = SiteEscape.html;
     const MAX_QTY = 99;   // a line never holds more (owner, Dec 11; the order form takes up to 99); past it a line keeps 99 and shows a note
     let capNoteKey = null;   // key of the line whose row shows the "Max 99 per item" note (set by the last add, merge or edit)
@@ -79,7 +81,7 @@
     // the receipt's choices: under their option names, each with its extra price
     const receiptOptions = options => SiteCartOrder.optionSummary(options, {
       valueSeparator: SiteCopy.t(', '),
-      valueText: option => option.value + (option.priceMinorDelta ? ' (+' + (option.priceMinorDelta / 100).toFixed(2) + ' ' + CURRENCY + ')' : ''),
+      valueText: option => option.value + (option.priceMinorDelta ? ' (+' + money(option.priceMinorDelta / 100) + ')' : ''),
     });
     // A line is rounded once, not per unit: a percentage offer's unit keeps its fraction (catalog-data.js), so 20 x 10.025 is
     // 200.50, not 20 x 10.03. domain/order-pricing.ts lineMinor repeats these exact float steps, so both agree to the minor unit.
@@ -88,13 +90,17 @@
     const validItems = () => ITEMS.filter(it => SiteCartOrder.isValidLine(it, PRODUCTS)).map(it => ({
       ...it,
       priceMinor: lineOf(it) * 100 / it.qty,   // may be a fraction: SiteCartOrder.amounts rounds each line's total back
-      options: it.options.map(option => ({ ...option, value: option.priceMinorDelta ? `${option.value} (+${(option.priceMinorDelta / 100).toFixed(2)} ${CURRENCY})` : option.value })),
+      options: it.options.map(option => ({ ...option, value: option.priceMinorDelta ? `${option.value} (+${money(option.priceMinorDelta / 100)})` : option.value })),
     }));
     // Offers run on the café's clock (CHARGES.tz), not the phone's: a Date whose own hours and day read the café's time.
     const cafeNow = () => { try { const d = new Date(new Date().toLocaleString('sv', { timeZone: CHARGES.tz, hourCycle: 'h23' }).replace(' ', 'T')); if (+d) return d; } catch {} return new Date(); };
     const orderAmounts = m => SiteCartOrder.amounts(validItems(), CHARGES, SEGMENTS[m].id, cafeNow());
     // an applied owner offer's name, as the WhatsApp text writes it
     const dealText = d => SiteCartOrder.dealLabel(d, SiteCartOrder.words(language));
+    // The sums are listed in the order they are worked out, so they add up from the top: the item and order offers, the service
+    // fee, the tax, the delivery fee, then free delivery. Both give [name, amount] rows.
+    const dealRows = (rows, free) => rows.deals.filter(d => d.kind === 'free_delivery' === free).map(d => [dealText(d), '-' + money(d.minor / 100)]);
+    const feeRows = (label, fee) => fee ? [[SiteCopy.t(label), money(fee.minor / 100)]] : [];
     const saveCart = () => {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(SiteCartOrder.toStored(ITEMS, Date.now()))); } catch { /* storage is optional */ }
     };
@@ -251,16 +257,16 @@
         <div class="cart-head"><span class="slot"><svg class="ico ico-chat" aria-hidden="true"><use href="#site-icon-chat"/></svg></span><p class="cart-card-title">${SiteCopy.t('Special instructions')} <span class="cart-small">${SiteCopy.t('(optional)')}</span></p></div>
         <textarea class="cart-note" id="cart-note-text" rows="1" maxlength="100" autocomplete="off" autocapitalize="sentences" aria-label="${SiteCopy.t('Special instructions')}" placeholder="${SiteCopy.t('Add a note for your order...')}"></textarea>`;
 
-    // the summary's rows; its fee row and button text are set by paintOrder (pickup has no fee row)
+    // the summary's rows; the offers, the fees and the button text are set by paintOrder
     const summaryHTML = () => `
         <p class="cart-card-title">${SiteCopy.t('Order Summary')}</p>
         <div class="cart-sum-lines">
           <div class="cart-sum-group">
             ${ITEMS.map((it, i) => `<div class="cart-sum-row" data-sum="${i}"><span>${esc(it.name)} <small>×<flow-number value="${it.qty}"></flow-number></small></span><span class="cart-sum-price">${flowMoney(lineOf(it))}</span></div>`).join('')}
           </div>
-          <div class="cart-sum-row" data-tax><span>${SiteCopy.t('Taxes')} <small></small></span><span class="cart-sum-price" data-tax-amount>${flowMoney(0)}</span></div>
-          <div class="cart-sum-row" data-fee><span data-fee-label></span><span class="cart-sum-price" data-fee-amount></span></div>
           <div class="cart-sum-deals" data-deals></div>
+          <div class="cart-sum-row" data-tax><span>${SiteCopy.t('Taxes')} <small></small></span><span class="cart-sum-price" data-tax-amount>${flowMoney(0)}</span></div>
+          <div class="cart-sum-deals" data-after></div>
           <div class="cart-sum-total"><span>${SiteCopy.t('Total')}</span><span>${flowMoney(0)}</span></div>
         </div>
         <button class="cart-confirm" type="button" aria-describedby="cart-confirm-hint"></button>
@@ -389,6 +395,9 @@
       phoneWatch.observe(cartHost, { attributes: true, attributeFilter: ['inert'] });
       opened();
     }
+    // An empty cart on a phone that keeps a last order: empty-cart.js adds Order again under the empty state; stamps.js (below)
+    // adds the stamps left. Other guests never download either.
+    const paintEmpty = () => { try { if (localStorage.getItem(LAST_KEY)) window.SiteEmptyCart?.(); } catch { /* storage is optional */ } };
     let builtFor = null;   // the item names the list was built for
     let orderShown = false;   // whether the order sections (receive, details, note, summary) are showing
     let placeSegPill = () => {};   // set once the segmented pill exists (below)
@@ -423,6 +432,7 @@
       const count = ITEMS.reduce((s, it) => s + it.qty, 0);
       setFlow(badgeEl, count);
       badgeEl.hidden = count === 0;
+      if (!hasItems) paintEmpty();
       ITEMS.forEach((it, i) => {
         const row = itemsEl.querySelector(`.cart-item[data-index="${i}"]`);
         setFlow(row.querySelector('.cart-price'), lineOf(it));
@@ -441,24 +451,19 @@
         setFlow(srow.querySelector('small'), it.qty);
         setFlow(srow.querySelector('.cart-sum-price'), lineOf(it));
       });
-      // the tax row and the fee row (service on-site, delivery fee for delivery) show only when the page's charges set them
+      // the tax row and the fees show only when the page's charges set them
       const computed = orderAmounts(mode), rows = SiteCartOrder.chargeRows(CHARGES, SEGMENTS[mode].id, computed);
       priced = JSON.stringify(computed);
-      // the owner's offers that apply (each a minus row), then what is left to add for free delivery
-      summaryEl.querySelector('[data-deals]').innerHTML = rows.deals.map(d => `<div class="cart-sum-row"><span>${esc(dealText(d))}</span><span class="cart-sum-price">-${esc(money(d.minor / 100))}</span></div>`).join('')
+      // each offer that applies is a minus row (dealRows); what is left to add for free delivery comes where free delivery would
+      const sumHTML = list => list.map(([label, value]) => `<div class="cart-sum-row"><span>${esc(label)}</span><span class="cart-sum-price">${esc(value)}</span></div>`).join('');
+      summaryEl.querySelector('[data-deals]').innerHTML = sumHTML([...dealRows(rows, false), ...feeRows('Service fees', rows.service)]);
+      summaryEl.querySelector('[data-after]').innerHTML = sumHTML([...feeRows('Delivery Fees', rows.deliveryFee), ...dealRows(rows, true)])
         + (computed.hint > 0 ? `<p class="cart-desc">${esc(SiteCopy.t('Add {m} more for free delivery', { m: money(computed.hint / 100) }))}</p>` : '');
       const taxRow = summaryEl.querySelector('[data-tax]');
       taxRow.hidden = !rows.tax;
       if (rows.tax) {
         taxRow.querySelector('small').textContent = `(${rows.tax.percent}%)`;
         setFlow(taxRow.querySelector('[data-tax-amount]'), rows.tax.minor / 100);
-      }
-      const fee = summaryEl.querySelector('[data-fee]');
-      const feeRow = rows.service ?? rows.deliveryFee;
-      fee.hidden = !feeRow;
-      if (feeRow) {
-        fee.querySelector('[data-fee-label]').textContent = SiteCopy.t(rows.service ? 'Service fees' : 'Delivery Fees');
-        fee.querySelector('[data-fee-amount]').textContent = money(feeRow.minor / 100);
       }
       setFlow(summaryEl.querySelector('.cart-sum-total'), computed.totalMinor / 100);
       summaryEl.querySelector('.cart-confirm').textContent = SiteCopy.t(SEGMENTS[mode].id === 'dine_in' ? 'Confirm' : 'Confirm on whatsapp');
@@ -529,15 +534,36 @@
     window.Cart = { add: addItem, edit: updateItem, sync: () => { restore(); paintOrder(); } };
     // a friend's code opened this page (#gc=), or this phone is collecting a group order: group-cart.js takes over from here
     try { if (location.hash.includes('gc=') || localStorage.getItem(`nextap:group:${SITE_RAW.catalog.pageId}`)) window.SiteGroup?.(); } catch { /* storage is optional */ }
-    // an order sent earlier and not yet confirmed shows again (sent-order.js)
+    // a file this one adds by its whole path (order-ready.js, receipt.js), once; a dropped download is asked for again next time
+    const late = {}, lateFile = (path, async = false) => {
+      late[path] ||= document.body.appendChild(Object.assign(document.createElement('script'), { src: JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}')[path] || path, async, onerror: () => { late[path] = null; } }));
+    };
+    // an order sent earlier and not yet confirmed (sent-order.js), or confirmed and not ready yet (order-ready.js), shows again
+    // order-ready.js comes just before sent-order.js, which works without it: on a dropped download it only says "confirmed"
+    const sentOrders = () => {
+      lateFile('/profile-assets/site/order-ready.js');
+      window.SiteSentOrder?.();
+      // then the order pager (pager-show.js and paper.js, on the receipt's drawing, sounds and ball), in this order: when the page is idle,
+      // or 2.6 s on while a receipt is open, so nothing is read in under its film
+      const pager = () => {
+        lateFile('/profile-assets/site/receipt.js'); lateFile('/profile-assets/site/paper-sound.js'); lateFile('/profile-assets/site/crumple.js');
+        lateFile('/profile-assets/site/paper.js'); lateFile('/profile-assets/site/pager-show.js');
+      };
+      // while the page still loads they would hold its intro back (2 s on slow 3G): they are asked for after its load
+      const idle = () => (window.requestIdleCallback || setTimeout)(pager);
+      if (document.querySelector('.cf-overlay')) setTimeout(pager, 2600); else if (document.readyState === 'complete') idle(); else addEventListener('load', idle, { once: true });
+    };
     const SENT_KEY = `nextap:sent:${SITE_RAW.publicPageSlug}`;
-    try { if (localStorage.getItem(SENT_KEY)) window.SiteSentOrder?.(); } catch { /* storage is optional */ }
+    try { if (localStorage.getItem(SENT_KEY) || localStorage.getItem(`nextap:made:${SITE_RAW.publicPageSlug}`)) sentOrders(); } catch { /* storage is optional */ }
+    // the stamp count this phone keeps, or its card token alone, and a new stamp to show (stamps.js)
+    try { if (['stamps', 'card'].some(kept => localStorage.getItem(`nextap:${kept}:${SITE_RAW.publicPageSlug}`))) window.SiteStamps?.(); } catch { /* storage is optional */ }
     // An order the server saved (its id and the request body), added as { id, at, body } to this phone's list of orders
     // waiting for staff (an older page kept one object), and the cart empties for a next round. Table orders call it here;
     // delivery and pickup orders from phone.js once their order reaches staff phones. No id: nothing was saved, and the
     // cart stays as it was. sent-order.js drops orders not confirmed within an hour.
     // agreed: the server's total from its last prices_changed answer, which the guest has seen; the next send expects it
-    let codeBody = null, lost = {}, agreed;
+    // lastBill: the lines of the receipt on screen (no name, phone or address), kept with its order for the order pager (pager-show.js)
+    let codeBody = null, lost = {}, agreed, lastBill;
     // The table order as it will be sent, and its signature. Its id is chosen ahead (nextKey) so the waiter's order code can be
     // drawn while the guest is still in the cart (owner, Dec 13: no wait at all on Order code); the same order again after a
     // send whose answer never came keeps that send's id, and every send attempt takes a fresh id for the next one.
@@ -561,10 +587,16 @@
       }, 600);
     };
     cartPage.addEventListener('input', codeAhead);
+    // the order that just went, for Order again: its lines without sold-out ones (not sent), over the one before it
+    const keepLast = () => { try { if (ITEMS.length) localStorage.setItem(LAST_KEY, JSON.stringify(SiteCartOrder.toStored(ITEMS.filter(it => !it.out), Date.now()))); } catch { /* storage is optional */ } };
     const keepSentOrder = (id, body) => {
+      // no pager: the waiter took it from this phone's code, so it went too
+      if (id || !SitePagerRequest.endpoint(SITE_RAW)) keepLast();
       if (!id) return;
-      try { localStorage.setItem(SENT_KEY, JSON.stringify([...[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), body: { ...body, idempotencyKey: undefined } }])); } catch { /* storage is optional */ }
-      ITEMS.length = 0; saveCart(); paintOrder(); window.SiteSentOrder?.(); window.SiteGroupCart?.done();
+      const keep = bill => localStorage.setItem(SENT_KEY, JSON.stringify([...[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), bill, body: { ...body, idempotencyKey: undefined } }]));
+      // a full phone keeps the order without its receipt's lines
+      try { try { keep(lastBill); } catch { keep(); } } catch { /* storage is optional */ }
+      ITEMS.length = 0; saveCart(); paintOrder(); sentOrders(); window.SiteGroupCart?.done();
     };
     window.SiteCartSent = keepSentOrder;
 
@@ -593,24 +625,48 @@
         noDestination: SiteCopy.t('This business has no WhatsApp number yet.'),
       },
     };
-    let cfKey = null;
-    let cfTimer = null;
-    let cfHost = null;
-    const cfWhen = new Intl.DateTimeFormat(language === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-    const closeConfirmReceipt = () => {
-      clearInterval(cfTimer);
-      cfTimer = null;
-      if (cfHost) { cfHost.remove(); cfHost = null; }
-      if (cfKey) { document.removeEventListener('keydown', cfKey); cfKey = null; }
+    // The order's receipt: this part works out what is on it, receipt.js draws and plays it.
+    // receipt.js is asked for on the first touch in the cart, long before Confirm. If it still is not here when
+    // the receipt must open, the guest gets this plain slip at once: what happened, the total and the same buttons. Nothing waits
+    // for the file, nothing changes under a finger later, and the next receipt is the full one. WhatsApp opens on a tap only.
+    const askReceipt = () => { if (!window.SiteReceipt) lateFile('/profile-assets/site/receipt.js'); };
+    cartPage.addEventListener('pointerdown', askReceipt, { once: true });
+    // its paper and stamp are drawn on the phone, a few ms at a time, once the guest starts on the details or the summary: someone
+    // who only looks at the cart costs nothing
+    // With its paper come the ways it leaves: its sounds (paper-sound.js), the ball and bin (crumple.js) and their link to the receipt
+    // (receipt-away.js), after receipt.js. None waits for another, and nothing waits for them: without one the receipt closes plainly or silently.
+    const askPaper = () => {
+      askReceipt();
+      lateFile('/profile-assets/site/paper-sound.js', true);
+      lateFile('/profile-assets/site/crumple.js', true);
+      lateFile('/profile-assets/site/receipt-away.js', true);
     };
+    for (const el of [detailsEl, summaryEl]) el.addEventListener('pointerdown', () => { askPaper(); window.SiteReceipt?.ahead(); });
+    const plainSlip = o => {
+      const host = document.createElement('div'), close = () => host.remove(), button = (word, more = '') => `<button class="nx-code" type="button"${more}>${esc(word)}</button>`;
+      host.className = 'cf-overlay'; host.tabIndex = -1; host.setAttribute('role', 'dialog');
+      host.style.cssText = 'position:absolute;inset:0;z-index:60;display:grid;place-items:center;background:var(--scrim)';
+      host.innerHTML = `<div class="cart-card" style="display:grid;gap:12px;margin:32px;padding:20px;text-align:center"><b class="cf-stamp">${esc(o.stamps[o.state])}</b>${esc(o.wa ? o.text : o.note)}<b class="cf-total">${esc(o.big)} · ${esc(o.total)}</b>${o.onCode ? button(o.code, ' data-cf-code') : ''}${o.wa ? `<a class="cf-done nx-code" href="${esc(o.wa)}" target="_blank" rel="noopener">${esc(o.open)}</a>` : ''}${button(o.wa ? o.cancel : o.done)}</div>`;
+      host.addEventListener('click', e => {   // on the way down, before phone.js hears the link
+        const on = e.target.closest('a,button');
+        if (on?.href) { if (o.gone()) e.preventDefault(); else o.leave(); }
+        else if (on?.dataset.cfCode === '') o.onCode();
+        else if (on || e.target === host) close();
+      }, true);
+      host.onkeydown = e => { if (e.key === 'Escape') close(); };
+      o.app.append(host); host.focus();
+      return { host, close };
+    };
+    let receipt = null;
+    const cfWhen = new Intl.DateTimeFormat(language === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const closeConfirmReceipt = () => receipt?.close();
     // the delivery address as the details card shows it: its first two values (address, building / floor / apartment)
     const addressText = () => [details.address, details.building].map(v => v.trim()).filter(Boolean).join(SiteCopy.t(', '));
-    // No new tab is opened for WhatsApp: iOS Safari would switch to a blank tab and leave the receipt in the background.
     // paid: the server's total for a sent table order (its 202 answer), shown in place of this page's own sum
     const showConfirmReceipt = (pagerSent = false, paid) => {
       closeConfirmReceipt();
-      const modeId = SEGMENTS[mode].id;
-      const viaWA = modeId !== 'dine_in';   // delivery or pickup: pending, then WhatsApp
+      lastBill = undefined;
+      const modeId = SEGMENTS[mode].id, viaWA = modeId !== 'dine_in', t = SiteCopy.t;
       const statusEl = summaryEl.querySelector('.cart-status');
       // nothing is shown when a line no longer matches the catalog, or when WhatsApp has no destination
       const problem = ITEMS.some(it => !SiteCartOrder.isValidLine(it, PRODUCTS)) ? CF.whatsapp.invalid
@@ -619,148 +675,46 @@
       statusEl.hidden = !problem;
       if (problem) return;
       if (viaWA || pagerSent) window.siteTap?.();   // one light tap for a confirmed order (catalog.js); none for the waiter fallback
-      const now = new Date();
-      const when = cfWhen.format(now);
-      const orderNo = 'NS-' + String(now.getTime()).slice(-5);
-      const detail = SiteCartOrder.detailsText(modeId, language, addressText(), details.pickup.trim(), SITE_RAW.messages);
-      // What the customer entered, on the receipt and in the WhatsApp text: the name (optional for delivery), the
-      // delivery instructions (delivery) and the order note, each only when written. Kept on this page only.
+      const now = new Date(), note = details.note.trim();
       const name = details.name.trim();
       const instructions = modeId === 'delivery' ? details.instructions.trim() : '';
-      const note = details.note.trim();
-      const yours = [
-        modeId === 'dine_in' && ['Table', details.tableNumber.trim()],
-        name && ['Name', name],
-        ['Order type', SEGMENTS[mode].label],
-        ['Details', detail],
-        instructions && ['Delivery instructions', instructions],
-        note && ['Special instructions', note],
-      ].filter(Boolean).map(([label, value]) => `<div><dt>${esc(SiteCopy.t(label))}</dt><dd dir="auto">${esc(value)}</dd></div>`).join('');
-      const lines = ITEMS.map(it => lineOf(it));   // each line computed once
-      const computed = orderAmounts(mode);
-      const rows = SiteCartOrder.chargeRows(CHARGES, modeId, computed);
-      const total = (paid ?? computed.totalMinor) / 100;
-      const subtotal = r2(lines.reduce((s, v) => s + v, 0));
-      const items = ITEMS.map((it, i) => `
-          <div class="cf-item">
-            <div><p class="cf-name">${esc(it.name)}</p>${it.qty > 1 ? `<p class="cf-sub">${it.qty} × ${unitPrice(it).toFixed(2)} ${esc(CURRENCY)}</p>` : ''}${it.showOptions && it.options?.length ? `<p class="cf-opt">${esc(receiptOptions(it.options))}</p>` : ''}</div>
-            <p class="cf-amt">${lines[i].toFixed(2)} ${esc(CURRENCY)}</p>
-          </div>`).join('');
-      const taxHTML = rows.tax ? `<div><dt>${SiteCopy.t('Taxes')} <span dir="ltr">(${rows.tax.percent}%)</span></dt><dd>${esc(money(rows.tax.minor / 100))}</dd></div>` : '';
-      // the fee row, then each applied offer as a minus row
-      const feeHTML = (rows.service ? `<div><dt>${SiteCopy.t('Service fees')}</dt><dd>${esc(money(rows.service.minor / 100))}</dd></div>`
-        : rows.deliveryFee ? `<div><dt>${SiteCopy.t('Delivery Fees')}</dt><dd>${esc(money(rows.deliveryFee.minor / 100))}</dd></div>` : '')
-        + rows.deals.map(d => `<div><dt>${esc(dealText(d))}</dt><dd>-${esc(money(d.minor / 100))}</dd></div>`).join('');
-      // The customer still presses Send in WhatsApp; nothing is sent from here. The text is the old public cart's order message.
-      const waText = SiteCartOrder.orderMessage({ language, modeId, details: detail, name, instructions, note, orderNo, items: validItems(), rows, totalMinor: computed.totalMinor, currency: CURRENCY, words: SITE_RAW.messages });
+      const detail = SiteCartOrder.detailsText(modeId, language, addressText(), details.pickup.trim(), SITE_RAW.messages);
+      const lines = ITEMS.map(lineOf), computed = orderAmounts(mode), rows = SiteCartOrder.chargeRows(CHARGES, modeId, computed);
+      const minor = n => money(n / 100);
+      const label = SEGMENTS[mode].label;
       // only delivery and pickup hand off to WhatsApp; an on-site order may have no WhatsApp number at all
-      const waUrl = viaWA ? SiteCartOrder.whatsappUrl(SITE_RAW.settings.whatsapp, waText) : '';
-      const host = document.createElement('div');
-      host.className = 'cf-overlay';
-      host.setAttribute('role', 'dialog');
-      host.setAttribute('aria-modal', 'true');
-      host.setAttribute('aria-label', SiteCopy.t('Order receipt'));
-      host.innerHTML = `
-        ${viaWA ? `<div class="cf-banner" role="status" aria-live="polite"><p data-cf-hint>${esc(CF.whatsapp.countdownBefore)} <flow-number class="cf-count" data-cf-count trend="-1" value="${CF.redirectSeconds}"></flow-number> ${esc(CF.whatsapp.countdownAfter)}</p></div>` : ''}
-        <div class="cf-window">
-          <article class="cf-paper">
-            <div class="cf-content" tabindex="0">
-              <header>
-                <p class="cf-merchant">${esc(CF.shopName)}</p>
-                <p class="cf-meta">${esc(CF.shopArea)}</p>
-                <p class="cf-meta">${when}</p>
-              </header>
-              <hr class="cf-rule">
-              <div class="cf-items">${items}</div>
-              <hr class="cf-rule">
-              <dl class="cf-sums">
-                <div><dt>${SiteCopy.t('Subtotal')}</dt><dd>${esc(money(subtotal))}</dd></div>
-                ${taxHTML}
-                ${feeHTML}
-              </dl>
-              <hr class="cf-rule">
-              <div class="cf-total">
-                <span>${SiteCopy.t('Total')}</span>
-                <strong>${esc(money(total))}</strong>
-                <div class="cf-stamp-row"><span class="cf-stamp">${viaWA ? esc(CF.stamps.pending) : esc(pagerSent ? CF.stamps.sent : CF.stamps.notSent)}</span></div>
-              </div>
-              <hr class="cf-rule">
-              <p class="cf-steps-title">${SiteCopy.t('Your details')}</p>
-              <dl class="cf-sums">${yours}</dl>
-              ${viaWA ? `
-              <section class="cf-steps">
-                <p class="cf-steps-title">${esc(CF.whatsapp.title)}</p>
-                <p class="cf-hint">${esc(CF.whatsapp.steps)}</p>
-              </section>` : `
-              <section class="cf-steps${codeBody ? ' cf-steps-code' : ''}">
-                <div><p class="cf-steps-title">${esc(CF.onsite.title)}</p>
-                <p class="cf-hint">${esc(CF.onsite.text)}</p></div>
-                ${codeBody ? `<button class="nx-code" type="button" data-cf-code><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M3 3h8v8H3zm2 2v4h4V5zm8-2h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zm8-2h3v3h-3zm5 0h3v3h-3zm-5 5h3v3h-3zm5 0h3v3h-3z"/></svg><span>${SiteCopy.t('Order code')}</span></button>` : ''}
-              </section>`}
-              ${!viaWA && pagerSent ? `<p class="cf-thanks">${esc(CF.onsite.thanks)}</p>` : ''}
-            </div>
-          </article>
-          <div class="cf-slot" aria-hidden="true"></div>
-        </div>
-        ${viaWA
-          ? `<div class="cf-actions"><button class="cf-ghost" type="button" data-cf-cancel>${esc(CF.whatsapp.cancelLabel)}</button><a class="cf-done" href="${esc(waUrl)}" target="_blank" rel="noopener">${esc(CF.whatsapp.openLabel)}</a></div>`
-          : `<button class="cf-done" type="button">${esc(CF.doneLabel)}</button>`}`;
-      cfHost = host;
-      document.querySelector('.app').appendChild(host);
-      cfKey = e => { if (e.key === 'Escape') closeConfirmReceipt(); };
-      document.addEventListener('keydown', cfKey);
-      // a tap anywhere outside the receipt closes it (the overlay itself, not the receipt or its buttons)
-      host.addEventListener('click', e => { if (e.target === host) closeConfirmReceipt(); if (e.target.closest('[data-cf-code]')) window.SiteWaiterCode?.(codeBody); });
-      if (viaWA) {
-        const cancel = host.querySelector('[data-cf-cancel]');
-        // at zero the same tab goes to WhatsApp (as final-next does): a new tab would be blank on iOS Safari
-        let stopped = false;   // set by Cancel or Open WhatsApp: the countdown must not start (or continue) after that
+      const waUrl = viaWA && SiteCartOrder.whatsappUrl(SITE_RAW.settings.whatsapp, SiteCartOrder.orderMessage({ language, modeId, details: detail, name, instructions, note, orderNo: 'NS-' + String(now.getTime()).slice(-5), items: validItems(), rows, totalMinor: computed.totalMinor, currency: CURRENCY, words: SITE_RAW.messages }));
+      const text = viaWA ? CF.whatsapp : CF.onsite;
+      askReceipt();
+      const o = {
+        app: document.querySelector('.app'), state: viaWA ? 'pending' : pagerSent ? 'sent' : 'notSent', stamps: CF.stamps, label: t('Order receipt'),
+        shop: CF.shopName, area: CF.shopArea, when: cfWhen.format(now), logo: document.querySelector('img.site-hero-logo')?.currentSrc,
+        // who, where and their notes first, then what was ordered, then the money
+        big: viaWA ? label : `${t('Table')} ${details.tableNumber.trim()}`, line: viaWA ? '' : label,
+        guest: [[t('Name'), name], [t('Details'), detail], [t('Delivery instructions'), instructions], [t('Special instructions'), note]].filter(row => row[1]),
+        items: ITEMS.map((it, i) => ({ qty: it.qty, name: it.name, amt: money(lines[i]), sub: [it.qty > 1 && `${it.qty} × ${money(unitPrice(it))}`, it.showOptions && it.options?.length && receiptOptions(it.options)].filter(Boolean).join(' · ') })),
+        sums: [[t('Subtotal'), money(r2(lines.reduce((s, v) => s + v, 0)))], ...dealRows(rows, false), ...feeRows('Service fees', rows.service),
+          rows.tax && [t('Taxes'), minor(rows.tax.minor), `(${rows.tax.percent}%)`], ...feeRows('Delivery Fees', rows.deliveryFee), ...dealRows(rows, true)].filter(Boolean),
+        totalLabel: t('Total'), total: minor(paid ?? computed.totalMinor), title: text.title, text: viaWA ? text.steps : pagerSent && text.text,
+        note: pagerSent ? CF.onsite.thanks : CF.onsite.title, aside: !viaWA && !pagerSent && text.text,
+        done: CF.doneLabel, code: t('Order code'), onCode: !viaWA && codeBody && (() => window.SiteWaiterCode?.(codeBody)),
+        wa: waUrl, before: text.countdownBefore, after: text.countdownAfter, cancel: text.cancelLabel, open: text.openLabel, seconds: CF.redirectSeconds,
         // A pickup time can pass while the receipt counts down: then nothing is sent, and the cart asks for a later time.
-        const pickupGone = () => {
+        gone: () => {
           if (modeId !== 'pickup' || (BOOKING && !details.pickupAt) || !pickupPassed(details.pickupAt)) return false;
-          stopped = true;
-          closeConfirmReceipt();
+          opened.close();
           const rule = rulesFor(mode).find(r => r.key === 'pickupAt');
           showFieldError(rule, true);
           syncConfirm();
           document.getElementById(rule.input)?.closest('.cart-card')?.scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth', block: 'center' });
           return true;
-        };
-        // the order to staff phones (phone.js) left a second ago: its answer is waited for, at most 1.5 s, so the order is kept
-        // on this page before the tab goes to WhatsApp
-        const openWhatsApp = () => {
-          if (pickupGone()) return;
-          Promise.race([window.SiteOrderSending, new Promise(done => setTimeout(done, 1500))]).finally(() => { location.href = waUrl; });
-        };
-        // Cancel closes the receipt and returns to the cart; nothing is sent and the cart is unchanged
-        cancel.addEventListener('click', () => {
-          stopped = true;
-          closeConfirmReceipt();
-        });
-        // Open WhatsApp is a tap on a real link (opens its own tab); it stops the countdown
-        host.querySelector('.cf-done').addEventListener('click', (event) => {
-          if (pickupGone()) { event.preventDefault(); return; }
-          stopped = true; clearInterval(cfTimer); cfTimer = null;
-        });
-        // countdown: starts only once the receipt has finished printing (the stamp drop ends at about 2.1 s),
-        // one tick a second; at zero WhatsApp opens
-        const count = host.querySelector('[data-cf-count]');
-        let left = CF.redirectSeconds;
-        let started = false;
-        const startCountdown = () => {
-          if (started || stopped || cfHost !== host) return;
-          started = true;
-          cfTimer = setInterval(() => {
-            left -= 1;
-            if (left <= 0) { clearInterval(cfTimer); cfTimer = null; openWhatsApp(); return; }
-            count.setAttribute('value', String(left));
-          }, 1000);
-        };
-        host.querySelector('.cf-stamp').addEventListener('animationend', startCountdown, { once: true });
-        setTimeout(startCountdown, 2500);   // fallback if the animation never fires (reduced motion)
-      } else {
-        host.querySelector('.cf-done').addEventListener('click', closeConfirmReceipt);
-      }
+        },
+        leave: keepLast,
+        // the same tab goes to WhatsApp (a new tab would be blank on iOS Safari), after at most 1.5 s for phone.js's send
+        go: () => { keepLast(); Promise.race([window.SiteOrderSending, new Promise(done => setTimeout(done, 1500))]).finally(() => { location.href = waUrl; }); },
+      };
+      lastBill = { shop: o.shop, area: o.area, when: o.when, items: o.items, sums: o.sums, totalLabel: o.totalLabel, total: o.total };
+      const opened = receipt = (window.SiteReceipt || plainSlip)(o);
     };
     // The network's shared order limit: Confirm stays off and the line counts down once a second on this phone
     // (SitePagerRequest.countdown, no request), then the line goes and Confirm is back.
@@ -781,6 +735,7 @@
       if (e.target.closest('.cart-group')) { window.SiteGroup?.(true); return; }
       if (!e.target.closest('.cart-confirm')) return;
       const button = e.target.closest('.cart-confirm');
+      window.SitePaperSound?.();   // inside the tap, before anything is awaited: an iPhone lets the printing be heard only then
       if (button.disabled) return;
       // 40 lines at most in one order (the order route's limit): more is refused here with a line, never cut (job 7 item 7)
       const status40 = summaryEl.querySelector('.cart-status');

@@ -13,7 +13,7 @@ describe("business plan entitlements", () => {
   it.each([
     ["T1", []],
     ["T2", ["catalog", "cart", "offers", "groupOrders", "waiterScan"]],
-    ["T3", ["catalog", "cart", "offers", "groupOrders", "waiterScan", "cashierRing", "analyticsPack"]],
+    ["T3", ["catalog", "cart", "offers", "groupOrders", "waiterScan", "cashierRing", "analyticsPack", "aiOnboarding"]],
     ["T4", [...planFeatures]],
   ] as const)("gives %s exactly its tier plan features", (tier, expected) => {
     const features = getEntitlements(tier).features;
@@ -29,6 +29,9 @@ describe("business plan entitlements", () => {
     expect(tierHasFeature("T2", "waiterScan")).toBe(true);
     expect(tierHasFeature("synthetic-test", "cart")).toBe(false);
     expect(featureMinimumTier("analyticsPack")).toBe(3);
+    expect(featureMinimumTier("aiOnboarding")).toBe(3);
+    expect(tierHasFeature("T2", "aiOnboarding")).toBe(false);
+    expect(tierHasFeature("T3", "aiOnboarding")).toBe(true);
   });
 
   it("rejects missing and non-product tiers", () => {

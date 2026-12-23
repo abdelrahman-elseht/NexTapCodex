@@ -1,18 +1,20 @@
 // Covers the suggestions on the menu rows (onboarding/menu-suggest.ts, bot/openrouter.ts suggestAddOns/suggestDescriptions): add-on groups per section with
 // names only (the AI never sets a price), marked suggested, within the catalog validators and the 8192-byte options cap per product; the owner's own add-on
 // names go through the validators only, never a model; a description the owner writes goes through the guard first; the names sent for suggestions too.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { finishMenuPicks, menuFinishSchema, menuSuggestSchema, suggestMenuExtras } from "../../workers/phase1-foundation/src/onboarding/menu-suggest";
 import { openRouterTextModel, type OpenRouterEnv } from "../../workers/phase1-foundation/src/bot/openrouter";
-import type { ClosedAnswer, DecisionInput, DecisionModel } from "../../workers/phase1-foundation/src/bot/models";
+import { ModelUnavailableError, type ClosedAnswer, type DecisionInput, type DecisionModel } from "../../workers/phase1-foundation/src/bot/models";
 import { catalogOptionsBytes, validateOptions } from "../../workers/phase1-foundation/src/domain/catalog-validation";
 import type { VisionTextModel } from "../../workers/phase1-foundation/src/onboarding/models";
+// The writer's add-on suggestions are under test here: the add-on rules by section kind (add-on-rules.ts, its own test) are switched off.
+vi.mock("../../workers/phase1-foundation/src/onboarding/add-on-rules", () => ({ ruleAddOns: () => null }));
 
 const answer = (questionId: string, ...ranked: Array<[string, number]>): ClosedAnswer => ({ questionId, ranked: ranked.map(([optionId, confidence]) => ({ optionId, confidence })) });
 const clean = [answer("guard", ["clean", 0.98])];
 function decision(reply: ClosedAnswer[] = clean) { const calls: DecisionInput[] = []; const model: DecisionModel = { classify: async (input) => { calls.push(input); return reply; } }; return { calls, model }; }
-const vision = (over: Partial<VisionTextModel> = {}): VisionTextModel => ({ extractMenuRows: async () => [], writeBrandCopy: async () => ({ options: [] }),
-  suggestAddOns: async () => [], suggestDescriptions: async () => [], ...over });
+const vision = (over: Partial<VisionTextModel> = {}): VisionTextModel => ({ readProfileFields: async () => ({}), suggestArabicName: async () => null, extractMenuRows: async () => [], writeBrandCopy: async () => ({ options: [] }),
+  suggestAddOns: async () => [], suggestDescriptions: async () => [], writeOtherLanguage: async () => [], ...over });
 const body = (over: Record<string, unknown> = {}) => menuSuggestSchema.parse({ categories: [{ key: "c0", title: "ساندوتشات", items: [
   { key: "0", name: "شاورما فراخ" }, { key: "1", name: "كفتة", optionsBytes: 8190, optionLabels: ["بطاطس"] }] }], ...over });
 
@@ -123,6 +125,23 @@ describe("the owner's own picks", () => {
     expect(result.addOns[0]).toMatchObject({ categoryKey: "c0", applyTo: ["0"], tooBig: ["1"], group: { title: { ar: "إضافات" }, selection: "multi", max: 2, values: [{ ar: "كول سلو" }, { ar: "بطاطس" }] } });
     expect(catalogOptionsBytes([result.addOns[0]!.group])).toBeLessThan(8192);
     expect(result.rejected).toEqual([{ part: "addOn", ref: "c1", reason: "not_plain_text" }, { part: "addOn", ref: "c2", reason: "too_long" }]);
+  });
+
+  it("gives the owner's own add-on words their other language: the common list first, the writer for the rest, so neither page view shows a copy", async () => {
+    const asked: string[][] = [];
+    const writer = vision({ writeOtherLanguage: async (entries) => { asked.push(entries.map((entry) => entry.name!.text)); return entries.map((entry) => ({ key: entry.key, name: "Serving style" })); } });
+    const result = await finishMenuPicks({ decision: decision().model, vision: writer }, menuFinishSchema.parse({ addOns: [
+      { categoryKey: "c0", title: "طريقة التقديم", names: ["صغير", "كبير"], items: [{ key: "0" }] }] }), "en");
+    expect(asked).toEqual([["طريقة التقديم"]]);
+    expect(result.addOns[0]!.group.title).toEqual({ ar: "طريقة التقديم", en: "Serving style" });
+    // a common title is on the list: no writer needed, so it has both languages even when the writer is down (browser test 2026-12-21)
+    const listed = await finishMenuPicks({ decision: decision().model, vision: vision({ writeOtherLanguage: async () => { throw new ModelUnavailableError("text"); } }) }, menuFinishSchema.parse({ addOns: [
+      { categoryKey: "c0", title: "حجم الكوب", names: ["صغير", "كبير"], items: [{ key: "0" }] }] }), "en");
+    expect(listed.addOns[0]!.group.title).toEqual({ ar: "حجم الكوب", en: "Cup size" });
+    expect(result.addOns[0]!.group.values).toEqual([{ ar: "صغير", en: "Small" }, { ar: "كبير", en: "Large" }]);
+    const down = await finishMenuPicks({ decision: decision().model, vision: vision({ writeOtherLanguage: async () => { throw new ModelUnavailableError("text"); } }) }, menuFinishSchema.parse({ addOns: [
+      { categoryKey: "c0", title: "Toppings", names: ["Oreo", "Lotus"], items: [{ key: "0" }] }] }), "en");
+    expect(down.addOns[0]!.group).toMatchObject({ title: { en: "Toppings" }, values: [{ en: "Oreo" }, { en: "Lotus" }] });
   });
 
   it("sends a description the owner wrote through the guard first, and refuses it without echoing it", async () => {

@@ -6,6 +6,7 @@
 // Excludes the orchestration (onboarding/trial.ts) and product photos, logo, cover and PDF (not part of the trial yet).
 import type { Env } from "../env";
 import { openRouterDecisionModel, openRouterTextModel, type UsageEntry } from "../bot/openrouter";
+import { uncached } from "../bot/openrouter-cache";
 import { AI_IMAGE_TYPES } from "../domain/ai-image-limits";
 import { DomainError } from "../domain/errors";
 import { listBusinessTypePresets, parseBusinessTypePresetId } from "../domain/profile-presentation";
@@ -115,7 +116,7 @@ export async function runTrial(env: Env, form: Record<string, unknown>, actorId:
   const menuImages = (await read(parsed.menu)).map((image, index) => ({ id: `menu-${index + 1}`, name: image.name || `menu-${index + 1}`, mimeType: image.mimeType, bytes: image.bytes }));
   const brandImages = (await read(parsed.brand)).map(({ mimeType, bytes }) => ({ mimeType, bytes }));
   const logo = parsed.logo ? (await read([parsed.logo]))[0] : undefined;
-  const result = await runOnboardingTrial(env, { decision: openRouterDecisionModel(env, meter), vision: openRouterTextModel(env, meter) },
+  const result = await runOnboardingTrial(uncached(env), { decision: openRouterDecisionModel(uncached(env), meter), vision: openRouterTextModel(uncached(env), meter) },
     { ...parsed.input, menuImages, brandImages, ...(logo ? { logo: { mimeType: logo.mimeType, bytes: logo.bytes } } : {}) });
   const totalCostUsd = costOf(usage);
   return { result, usage, totalCostUsd, html: renderTrial(result, usage, totalCostUsd), trialsHtml: renderTrialList(await listTrials(env)) };

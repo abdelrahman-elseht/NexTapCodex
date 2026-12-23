@@ -2,6 +2,7 @@
 // Excludes offers (offers-api.ts, which are schedules) and the catalog screen's own draft UI in apps/owner/screens/catalog.
 import { ownerGet, ownerPut } from "@/apps/owner/api";
 import { ApiRequestError } from "@/apps/shared/api-client";
+import { CATALOG_PRODUCT_LIMIT } from "@/workers/phase1-foundation/src/domain/catalog-limits";
 import { saveCatalogDraftRequest, type CatalogDraft } from "@/apps/owner/screens/catalog/catalog-model";
 import { pick, type Locale } from "../copy";
 import type { EditorContext } from "./photo-picker";
@@ -19,7 +20,7 @@ const catalogErrorText: Record<string, (locale: Locale) => string> = {
   invalid_catalog_category: (locale) => pick(locale, "Check the categories. A category may have been removed.", "تحقق من الفئات. ربما تمت إزالة إحدى الفئات."),
   invalid_catalog_media: (locale) => pick(locale, "The product photo could not be used. Choose the photo again.", "تعذر استخدام صورة المنتج. اختر الصورة مرة أخرى."),
   invalid_catalog_status_labels: (locale) => pick(locale, "Check the status labels.", "تحقق من تسميات الحالة."),
-  catalog_product_limit: (locale) => pick(locale, "A catalog can have up to 100 products.", "يمكن أن يحتوي الكتالوج على 100 منتج كحد أقصى."),
+  catalog_product_limit: (locale) => pick(locale, `A catalog can have up to ${CATALOG_PRODUCT_LIMIT} products.`, `يمكن أن يحتوي الكتالوج على ${CATALOG_PRODUCT_LIMIT} منتج كحد أقصى.`),
   invalid_request: (locale) => pick(locale, "Some details are not in a form the page accepts. Check the product and try again.", "بعض التفاصيل ليست بصيغة يقبلها الكتالوج. تحقق من المنتج وحاول مرة أخرى."),
 };
 

@@ -9,6 +9,8 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { pruneLoyaltyEvents } from "../../workers/phase1-foundation/src/domain/loyalty";
+import { loyaltyCardSecret } from "../../workers/phase1-foundation/src/domain/loyalty-keys";
+import { winCode } from "../../workers/phase1-foundation/src/domain/loyalty-win";
 import { pagerPublicKeyCacheBust } from "../../workers/phase1-foundation/src/domain/pager-push";
 import { fakeOrderBook, type FakeOrderBook } from "../fixtures/order-book-object-fake";
 
@@ -207,6 +209,108 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     expect(stamped.written).toBeLessThanOrEqual(9);
     expect(stamped.book).toBeLessThanOrEqual(2);
     expect(groupStamped.written - stamped.written).toBeLessThanOrEqual(16);
+  });
+
+  it("Confirm with the stamp writes no more than the Stamp tap did, and the guest hears the count with no read of the card (owner, Dec 22)", async () => {
+    const number = { phone: "01055555555", items: [{ name: "Latte", quantity: 1 }] };
+    // the first stamp makes the card; both measured ones are a guest who has one
+    await order({ tableNumber: "20", ...number });
+    await staff(`${counter}/orders/${await lastOrder()}/stamp`, { idempotencyKey: "cost-0100" });
+    await order({ tableNumber: "21", ...number });
+    const before = await measure(async () => staff(`${counter}/orders/${await lastOrder()}/stamp`, { idempotencyKey: "cost-0101" }));
+    await order({ tableNumber: "22", ...number });
+    const id = await lastOrder();
+    const waiting = await measure(() => guest("/api/pager/cost-branch/status", { orderId: id }));
+    const confirmed = await measure(() => staff(`${counter}/orders/${id}`, { action: "done", stamp: {} }));
+    const answer = await confirmed.value.json() as { stamp: { ok: boolean; eventId: string; card: { stamps: number } } };
+    expect(answer.stamp).toMatchObject({ ok: true, card: { stamps: 3 } });
+    const told = await measure(() => guest("/api/pager/cost-branch/status", { orderId: id }));
+    expect(await told.value.json()).toMatchObject({ state: "confirmed", card: { stamps: 3 } });
+    line("Stamp tap (before)", before);
+    line("Confirm with the stamp", confirmed);
+    line("guest status check, waiting", waiting);
+    line("guest status check, with the stamp", told);
+    // what the count cost before: the card read again by the guest's page, up to three times an order
+    const { cardToken } = await (await order({ tableNumber: "23", ...number })).json() as { cardToken: string };
+    const cardRead = await measure(() => guest("/api/loyalty/card/cost-branch", { token: cardToken }));
+    line("guest card read (before, up to 3 an order)", cardRead);
+    // the same read asked by a page that keeps a one-time code: once each time a guest with a free item ready comes back, and on Show my code
+    const { business_id: business, card_id: cardId } = (await env.DB.prepare("SELECT business_id,card_id FROM loyalty_events WHERE id=?").bind(answer.stamp.eventId).first<{ business_id: string; card_id: string }>())!;
+    const code = await winCode(loyaltyCardSecret(env), business, cardId, answer.stamp.eventId, 0);
+    const codeRead = await measure(() => guest("/api/loyalty/card/cost-branch", { token: cardToken, code }));
+    expect(await codeRead.value.json()).toHaveProperty("code");
+    line("guest card read with a one-time code", codeRead);
+    line("Undo stamp", await measure(() => staff(`${counter}/orders/${id}/undo-stamp`, { eventId: answer.stamp.eventId })));
+    await order({ tableNumber: "24", items: number.items });
+    const plain = await measure(async () => staff(`${counter}/orders/${await lastOrder()}`, { action: "done", stamp: {} }));
+    expect(await plain.value.json()).toEqual({ stamp: { ok: false, error: "no_number" } });
+    line("Confirm, no number to stamp", plain);
+    if (process.env.COST_REPORT) await writeFile(process.env.COST_REPORT, report.join("\n") + "\n");
+    expect(confirmed.written).toBeLessThanOrEqual(before.written);
+    expect(confirmed.book).toBeLessThanOrEqual(before.book);
+    expect(confirmed.calls).toBeLessThanOrEqual(before.calls);
+    expect([told.read, told.written, told.calls, told.book]).toEqual([waiting.read, 0, waiting.calls, 0]);
+    expect([codeRead.calls, codeRead.written, codeRead.book]).toEqual([cardRead.calls, 0, 0]);
+    expect(codeRead.read - cardRead.read).toBeLessThanOrEqual(1);
+    expect([plain.written, plain.book]).toEqual([0, 1]);
+  });
+
+  it("Ready and staff cancel write nothing in D1 but the stamp's return, and Ready takes one call to the order book (owner, Dec 22)", async () => {
+    const { orderId } = await (await order({ tableNumber: "30", items: [{ name: "Tea", quantity: 1 }] })).json() as { orderId: string };
+    await staff(`${counter}/orders/${orderId}`, { action: "done" });
+    const ready = await measure(() => staff(`${counter}/orders/${orderId}`, { action: "ready" }));
+    expect(await ready.value.json()).toEqual({ ready: true, told: false, open: false });
+    line("Ready", ready);
+    // no more D1 than a plain confirm, whose checks of the phone and the plan are the same
+    const { orderId: other } = await (await order({ tableNumber: "31", items: [{ name: "Tea", quantity: 1 }] })).json() as { orderId: string };
+    const confirm = await measure(() => staff(`${counter}/orders/${other}`, { action: "done" }));
+    expect([ready.read, ready.written, ready.calls, ready.book]).toEqual([confirm.read, 0, confirm.calls, 1]);
+    line("staff cancel, no stamp", await measure(() => staff(`${counter}/orders/${other}/cancel`, {})));
+    await order({ tableNumber: "32", phone: "01066666666", items: [{ name: "Tea", quantity: 1 }] });
+    const stamped = await lastOrder();
+    await staff(`${counter}/orders/${stamped}`, { action: "done", stamp: {} });
+    const cancel = await measure(() => staff(`${counter}/orders/${stamped}/cancel`, {}));
+    expect(await cancel.value.json()).toEqual({ cancelled: true, stampsRemoved: 1, stampsKept: 0 });
+    line("staff cancel, with its stamp", cancel);
+    if (process.env.COST_REPORT) await writeFile(process.env.COST_REPORT, report.join("\n") + "\n");
+    expect(cancel.written).toBeLessThanOrEqual(9);
+    expect(cancel.book).toBeLessThanOrEqual(2);
+  });
+
+  it("I got it costs one D1 read and one order book row by request, and the staff list's marks no more D1 than the late read it rides on (trial)", async () => {
+    const phone = crypto.randomUUID(), orderId = crypto.randomUUID();
+    const from = { "content-type": "application/json", "cf-connecting-ip": "192.0.2.250", cookie: `nx_pager=${phone}` };
+    const at = (path: string, body: unknown) => app.request(path, { method: "POST", body: JSON.stringify(body), headers: from }, env);
+    expect((await at("/api/pager/cost-branch", { idempotencyKey: orderId, customerName: "Sara", tableNumber: "33", items: [{ name: "Tea", quantity: 1 }] })).status).toBe(202);
+    await staff(`${counter}/orders/${orderId}`, { action: "done" });
+    const tap = await measure(() => at("/api/pager/cost-branch/got", { orderId }));
+    const again = await measure(() => at("/api/pager/cost-branch/got", { orderId }));
+    const late = await measure(() => call(counter + "/late-orders", undefined, { cookie: `nextap_counter=${cookie}` }));
+    const asked = await measure(() => call(counter + "/late-orders?age=600000", undefined, { cookie: `nextap_counter=${cookie}` }));
+    const ownerLate = await measure(() => call(page + "/late-orders"));
+    const ownerAsked = await measure(() => call(page + "/late-orders?age=600000"));
+    expect(((await asked.value.json()) as { orders: unknown }).orders).toEqual({ ready: [], received: [orderId] });
+    expect(((await ownerAsked.value.json()) as { orders: unknown }).orders).toEqual({ ready: [], received: [orderId] });
+    for (const [name, cost] of Object.entries({ "I got it by request": tap, "the same again": again, "late read": late, "late read with the list's marks": asked, "owner late read": ownerLate, "owner late read with marks": ownerAsked })) line(name, cost);
+    if (process.env.COST_REPORT) await writeFile(process.env.COST_REPORT, report.join("\n") + "\n");
+    expect([tap.read, tap.written, tap.calls, tap.book, again.book]).toEqual([1, 0, 1, 1, 0]);
+    expect([asked.read, asked.written, asked.calls, asked.book]).toEqual([late.read, 0, late.calls, 0]);
+    expect([ownerAsked.read, ownerAsked.written, ownerAsked.calls, ownerAsked.book]).toEqual([ownerLate.read, 0, ownerLate.calls, 0]);
+  });
+
+  it("records I got it for an order a waiter scanned in, from a phone that never sent one, and writes it once (trial)", async () => {
+    const orderId = crypto.randomUUID();
+    const scanned = await staff(counter + "/orders/scan", { orderId, tableNumber: "34", customerName: "Sara", items: [{ name: "Tea", quantity: 1 }] });
+    expect(scanned.status, await scanned.clone().text()).toBe(201);
+    const bare = () => app.request("/api/pager/cost-branch/got", { method: "POST", body: JSON.stringify({ orderId }),
+      headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.251" } }, env);
+    // not confirmed yet: kept by the phone, nothing written
+    expect(await (await bare()).json()).toEqual({ got: orderId, later: true });
+    await staff(`${counter}/orders/${orderId}`, { action: "done" });
+    await staff(`${counter}/orders/${orderId}`, { action: "ready" });
+    const tap = await measure(bare), again = await measure(bare);
+    expect([await tap.value.json(), tap.written, tap.book, again.book]).toEqual([{ got: orderId }, 0, 1, 0]);
+    expect(book.query("cost-branch", "SELECT scanned,guest_got_at IS NOT NULL AS got FROM order_book WHERE id=?", orderId)).toEqual([{ scanned: 1, got: 1 }]);
   });
 
   it("prices an order from the published menu with one more row read, no more calls and no writes", async () => {

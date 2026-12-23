@@ -95,6 +95,9 @@ export async function verifyPin(pin: string, salt: string, expectedHash: string)
  */
 export type CardTokenPurpose = "card" | "view";
 
+/** HMAC-SHA256 of a text, for other signed codes (domain/loyalty-win.ts). */
+export const signBytes = async (secret: string, text: string) => new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(secret), encoder.encode(text)));
+
 const cardMac = async (secret: string, businessId: string, phoneKeyHex: string, purpose: CardTokenPurpose) =>
   new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(secret), encoder.encode(`${purpose}\n${businessId}\n${phoneKeyHex}`))).slice(0, 16);
 

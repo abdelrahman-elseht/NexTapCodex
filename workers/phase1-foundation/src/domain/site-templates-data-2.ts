@@ -127,7 +127,7 @@ export const siteTemplatesPart2: SiteTemplate[] = [
     },
     "touches": {"strip": "wave", "radiusCard": 16},
     "latin": {"file": "candy-latin.c35e07e0897b1a93.woff2", "sizeAdjust": 0.961, "ascent": 106.6, "descent": 39.1, "capRatio": 0.92},
-    "arabic": {"file": "candy-arabic.ee432c406a604bb7.woff2", "sizeAdjust": 1.073},
+    "arabic": null,
     "intro": {"scale": 0.983, "digits": [-0.108, 0.139, 0.247]},
     "contrast": {
       "Text on main colour": 17.47, "Icons/labels on tiles": 17.47, "Headings on page": 12.23,
@@ -215,7 +215,7 @@ export const siteTemplatesPart2: SiteTemplate[] = [
     },
     "touches": {"strip": "stripes", "radiusCard": 20, "radiusButton": 999},
     "latin": {"file": "sweetshop-latin.53c3cbb21d9248a0.woff2", "sizeAdjust": 0.861, "ascent": 116.2, "descent": 46.4, "capRatio": 0.86},
-    "arabic": {"file": "sweetshop-arabic.fd885f4161c34603.woff2", "sizeAdjust": 0.75},
+    "arabic": null,
     "intro": {"scale": 1, "digits": [-0.012, 0.083, 0.095]},
     "contrast": {
       "Text on main colour": 7.38, "Icons/labels on tiles": 7.38, "Headings on page": 6.6,

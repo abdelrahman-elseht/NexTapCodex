@@ -28,6 +28,9 @@ const buttonVariants = cva(
         touch:
           "h-11 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
         "touch-icon": "size-11",
+        /** 48 px, for screens used one-handed on a phone (the setup wizard's photo step, owner check 2026-12-21). */
+        "touch-lg":
+          "h-12 gap-1.5 px-3 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
         "icon-xs":
           "size-6 rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",
         "icon-sm":

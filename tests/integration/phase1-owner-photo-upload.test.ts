@@ -144,6 +144,28 @@ describe("owner photo upload and delete routes", () => {
     expect(assets).toEqual([expect.objectContaining({ id: body.id, companionAssetId: body.companionAssetId })]);
   });
 
+  it("stores several photos in one request (the wizard's matched photos), each checked on its own so a bad one fails only itself", async () => {
+    const card = await solidAvif(cardSize.width, cardSize.height);
+    const window = await solidAvif(windowSize.width, windowSize.height);
+    const gallery = await solidAvif(gallerySize.width, gallerySize.height);
+    const body = new FormData();
+    body.append("count", "3");
+    body.append("slot_0", "catalog"); body.append("photo_0", avifBlob(card), "a.avif"); body.append("companion_0", avifBlob(window), "a-window.avif");
+    body.append("slot_1", "gallery"); body.append("photo_1", avifBlob(card), "wrong-size.avif"); // a card-size file in the gallery slot
+    body.append("slot_2", "gallery"); body.append("photo_2", avifBlob(gallery), "b.avif");
+    const response = await app.request("/owner/businesses/nb/pages/np/media/batch", { method: "POST", headers: owner, body }, env);
+    expect(response.status).toBe(200);
+    const { photos } = await response.json() as { photos: Array<{ ok: boolean; id?: string; companionAssetId?: string | null; error?: string }> };
+    expect(photos.map((photo) => photo.ok)).toEqual([true, false, true]);
+    expect(photos[0]!.companionAssetId).toEqual(expect.any(String));
+    expect(photos[1]!.error).toBe("media_dimensions_mismatch");
+    expect(await mediaRowCount("np")).toBe(3); // the card, its window file and the gallery photo
+    // more than the batch takes, or a missing count, is refused before anything is stored
+    const tooMany = new FormData(); tooMany.append("count", "9");
+    expect((await app.request("/owner/businesses/nb/pages/np/media/batch", { method: "POST", headers: owner, body: tooMany }, env)).status).toBe(400);
+    expect(await mediaRowCount("np")).toBe(3);
+  });
+
   it("stores a logo with its larger logo-view file, linked with the logo-view role", async () => {
     const logo = await solidAvif(222, 222);
     const view = await solidAvif(480, 480);

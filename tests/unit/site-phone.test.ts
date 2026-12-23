@@ -105,7 +105,7 @@ function harness(options: { mode?: "delivery" | "pickup" | "dine_in"; rules?: bo
     };
   };
   return { context, store, rules, cartChecks: () => cartChecks, detailsEl, inputs, requests, observers, flush, receipt, html: () => phoneHTML, stamps: () => stampsLine,
-    helpers: context.SitePhone as { valid: (v: string) => boolean; countText: (c: unknown) => string; stale: (k: unknown, t: string, now: number) => boolean;
+    helpers: context.SitePhone as { valid: (v: string) => boolean; countText: (c: unknown) => string; showCount: () => void;
       fieldHTML: (value: string, count: string, optional?: boolean) => string; orderBody: (o: Record<string, unknown>) => Record<string, unknown>;
       clean: (v: string) => string; noteLines: (program: { line: { en: string; ar: string } | null } | null) => string[];
       remember: (number: string, reply: unknown) => void } };
@@ -124,20 +124,11 @@ describe("phone.js helpers", () => {
 
   it("words the count, the ready reward, and nothing for a card with no stamp yet", () => {
     expect(helpers.countText({ state: "card", stamps: 3, stampsNeeded: 8, rewardsReady: 0 })).toBe("You have 3 of 8 stamps. Staff add this order's stamp");
-    expect(helpers.countText({ state: "card", stamps: 0, stampsNeeded: 8, rewardsReady: 1, rewardEn: "free latte", rewardAr: "لاتيه" })).toBe("You have 0 of 8 stamps · Your free latte is ready. Staff add this order's stamp");
+    expect(helpers.countText({ state: "card", stamps: 0, stampsNeeded: 8, rewardsReady: 1, rewardEn: "free latte", rewardAr: "لاتيه" })).toBe("You have 0 of 8 stamps · Your free latte is ready, tell the cashier your number. Staff add this order's stamp");
     expect(helpers.countText({ state: "pending" })).toBe("");
     expect(helpers.countText(null)).toBe("");
     const arabic = harness({ rules: false, lang: "ar" }).helpers;
-    expect(arabic.countText({ state: "card", stamps: 3, stampsNeeded: 8, rewardsReady: 1, rewardAr: "مشروب مجاني" })).toBe("معك 3 من 8 أختام · هديتك جاهزة: مشروب مجاني. ختم هذا الطلب يضيفه الكاشير");
-  });
-
-  it("reads the server again only when the kept count is a day old or the card token changed", () => {
-    const token = "A".repeat(35) + "lasteigh";
-    const now = 10 * 864e5;
-    expect(helpers.stale(null, token, now)).toBe(true);
-    expect(helpers.stale({ at: now - 1000, t: "lasteigh" }, token, now)).toBe(false);
-    expect(helpers.stale({ at: now - 864e5, t: "lasteigh" }, token, now)).toBe(true);
-    expect(helpers.stale({ at: now - 1000, t: "oldtoken" }, token, now)).toBe(true);
+    expect(arabic.countText({ state: "card", stamps: 3, stampsNeeded: 8, rewardsReady: 1, rewardAr: "مشروب مجاني" })).toBe("معك 3 من 8 أختام · هديتك جاهزة: مشروب مجاني، قل رقمك للكاشير. ختم هذا الطلب يضيفه الكاشير");
   });
 
   it("escapes what the guest typed in the field", () => {
@@ -334,31 +325,35 @@ describe("phone.js on checkout", () => {
     expect(h.requests).toEqual([]);
   });
 
-  it("shows the kept count without asking the server, and asks at most once a day", async () => {
-    const now = 20 * 864e5;
+  it("shows the kept count and never asks the server for it (stamps.js reads it and calls showCount)", async () => {
     const token = "C".repeat(43);
-    const kept = { at: now - 3600e3, t: token.slice(-8), card: { state: "card", stamps: 3, stampsNeeded: 8, rewardsReady: 0 } };
-    const fresh = harness({ now, store: { "nextap:card:cafe": token, "nextap:stamps:cafe": JSON.stringify(kept) } });
-    await fresh.flush();
-    expect(fresh.requests).toEqual([]);
-    expect(fresh.html()).toContain("You have 3 of 8 stamps. Staff add this order&#39;s stamp");
-
-    const old = harness({ now, store: { "nextap:card:cafe": token, "nextap:stamps:cafe": JSON.stringify({ ...kept, at: now - 2 * 864e5 }) },
-      answers: [{ status: 200, body: { state: "card", stamps: 4, stampsNeeded: 8, rewardsReady: 0 } }] });
-    await old.flush();
-    expect(old.requests).toEqual([{ url: "/api/loyalty/card/cafe", body: { token }, keepalive: undefined }]);
-    expect(old.stamps()?.textContent).toBe("You have 4 of 8 stamps. Staff add this order's stamp");
-    expect(JSON.parse(old.store.get("nextap:stamps:cafe")!)).toMatchObject({ at: now, card: { stamps: 4 } });
+    const kept = { at: 1, t: token.slice(-8), card: { state: "card", stamps: 3, stampsNeeded: 8, rewardsReady: 0 } };
+    const h = harness({ now: 20 * 864e5, store: { "nextap:card:cafe": token, "nextap:stamps:cafe": JSON.stringify(kept) } });
+    await h.flush();
+    expect(h.html()).toContain("You have 3 of 8 stamps. Staff add this order&#39;s stamp");
+    h.store.set("nextap:stamps:cafe", JSON.stringify({ ...kept, card: { ...kept.card, stamps: 4 } }));
+    h.helpers.showCount();
+    expect(h.stamps()).toEqual({ textContent: "You have 4 of 8 stamps. Staff add this order's stamp", hidden: false });
+    expect(h.requests).toEqual([]);
   });
 
-  it("asks nothing on a phone with no card, and forgets a card the shop no longer knows", async () => {
-    const none = harness();
-    await none.flush();
-    expect(none.requests).toEqual([]);
-    const gone = harness({ store: { "nextap:card:cafe": "D".repeat(43) }, answers: [{ status: 404 }] });
-    await gone.flush();
-    expect(gone.store.has("nextap:card:cafe")).toBe(false);
-    expect(gone.stamps()?.hidden).toBe(true);
+  // Dec 22: a guest keeps one signed card token for every order (4926261), so a saved order marks the kept count out of date
+  it("marks the kept count out of date when a delivery order is saved, and drops another number's count", async () => {
+    const token = "T".repeat(43);
+    const kept = { at: 1, t: token.slice(-8), card: { state: "card", stamps: 2, stampsNeeded: 8, rewardsReady: 1 }, code: "K".repeat(44), news: { added: 1, won: true } };
+    const order = async (cardToken: string) => {
+      const h = harness({ store: { "nextap:card:cafe": token, "nextap:stamps:cafe": JSON.stringify(kept), "nextap:cart:p1": JSON.stringify({ lines: [{ name: "Latte", qty: 1, options: [] }] }) },
+        answers: [{ status: 202, body: { orderId: "o1", cardToken } }] });
+      h.inputs.get("cart-phone")!.value = "010 1234 5678";
+      h.receipt().tap();
+      await h.flush(); await h.flush();
+      return JSON.parse(h.store.get("nextap:stamps:cafe")!) as { at: number };
+    };
+    const same = await order(token);
+    expect(same).toEqual({ ...kept, at: same.at, d: 3 });
+    expect(same.at).toBeGreaterThan(1);
+    const other = await order("U".repeat(43));
+    expect(other).toEqual({ at: other.at, t: "U".repeat(8), d: 3 });
   });
 });
 
@@ -385,7 +380,7 @@ describe("the cart without phone.js", () => {
     expect(cart).toContain("keepSentOrder(saved, body);");
     expect(cart).toContain("if (!id) return;");
     // added to the list of waiting orders, so an earlier one stays until staff confirm it
-    expect(cart).toContain("[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), body: { ...body, idempotencyKey: undefined } }]");
+    expect(cart).toContain("[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), bill, body: { ...body, idempotencyKey: undefined } }]");
     expect(cart).toContain("Promise.race([window.SiteOrderSending, new Promise(done => setTimeout(done, 1500))]).finally(() => { location.href = waUrl; });");
   });
 

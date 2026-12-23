@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { withProfileDraftDefaults } from "./profile-ui/profile-draft-defaults";
 import { ZodError } from "zod";
 import domainRoutes from "./routes/domain";
+import pagerReadyRoutes from "./routes/pager-ready";
 import ownerSignInRoutes from "./routes/owner-sign-in";
 import telegramWebhookRoutes from "./routes/telegram-webhook";
 import loyaltyFreeRoutes from "./routes/loyalty-free";
@@ -37,6 +38,8 @@ import { applyOfferEffectsToCatalog, applyScheduleEffectsToSnapshot, liveOffersO
 import { authorizeBusinessScope, requireBusinessGrant } from "./security/authorization";
 import { processScheduledWork } from "./scheduled-work";
 import { deliveryReady, publicDeliveryStatus } from "./domain/public-delivery-settings";
+import { previewMediaResponse } from "./routes/preview-media-response";
+import { OWNER_BATCH_MAX_BYTES, ownerBatchSchema, runOwnerBatch } from "./routes/owner-batch";
 
 const app = new Hono<{ Bindings: Env; Variables: AppVariables }>();
 
@@ -48,6 +51,8 @@ app.use("*", async (context, next) => {
   context.set("requestStartedAt", startedAt);
   context.set("requestFailed", false);
   await next();
+  // an opened WebSocket (routes/pager-ready.ts) has nothing to add headers to, and copying its response would drop the socket
+  if (context.res.status === 101) return;
   context.header("x-request-id", context.get("requestId"));
   // The staff and owner apps' answers are never framed by another site (security/request-guards.ts); the guest page is.
   if (!/^\/b\//.test(new URL(context.req.url).pathname) && !context.res.headers.has("x-frame-options")) context.header("x-frame-options", "SAMEORIGIN");
@@ -210,17 +215,7 @@ app.get("/local/preview/:pageId/media/:assetFile", authenticateStaff, async (con
     || !Number.isSafeInteger(asset.byte_length) || asset.byte_length < 0
     || !asset.object_key.startsWith(`private/${page.business_id}/`)) return context.notFound();
 
-  const object = await context.env.PRIVATE_MEDIA.get(asset.object_key);
-  if (!object) return context.notFound();
-  const bytes = await object.arrayBuffer();
-  const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(bytes))),
-    (byte) => byte.toString(16).padStart(2, "0")).join("");
-  if (digest !== asset.sha256 || bytes.byteLength !== asset.byte_length) return context.notFound();
-  return new Response(bytes, { headers: {
-    "content-type": asset.content_type,
-    "cache-control": "private, no-store",
-    "x-content-type-options": "nosniff",
-  } });
+  return await previewMediaResponse(context.env.PRIVATE_MEDIA, asset, context.req.header("if-none-match")) ?? context.notFound();
 });
 
 app.get("/local/preview/:pageId", authenticateStaff, async (context) => {
@@ -403,6 +398,21 @@ app.route("/", waiterPageRoutes);
 app.route("/", ownerSignInRoutes);
 app.route("/", telegramWebhookRoutes);
 app.route("/", domainRoutes);
+app.route("/", pagerReadyRoutes);
+
+// Several quick owner reads and saves in one Worker request (routes/owner-batch.ts); each part goes through the routes above as itself.
+app.post("/owner/batch", async (context) => {
+  const text = await context.req.text();
+  if (text.length > OWNER_BATCH_MAX_BYTES) return context.json({ error: "batch_too_large" }, 413);
+  let parsed: unknown;
+  try { parsed = JSON.parse(text); } catch { return context.json({ error: "invalid_request" }, 400); }
+  const body = ownerBatchSchema.safeParse(parsed);
+  if (!body.success) return context.json({ error: "invalid_request" }, 400);
+  let executionContext: ExecutionContext | undefined;
+  try { executionContext = context.executionCtx as unknown as ExecutionContext; } catch { executionContext = undefined; }
+  const parts = await runOwnerBatch(context.req.raw, body.data.parts, async (request) => app.fetch(request, context.env, executionContext));
+  return context.json({ parts }, 200, { "cache-control": "private, no-store" });
+});
 
 // Guest page addresses (/b/...) get the HTML not-available page (a missing /en or /ar goes to the page itself); every other path keeps the JSON 404.
 app.notFound((context) => (context.req.method === "GET" || context.req.method === "HEAD" ? guestMissResponse(context.req.path) : null)

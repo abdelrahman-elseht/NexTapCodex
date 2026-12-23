@@ -1721,140 +1721,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   @keyframes pick-close { 0% { transform: translateY(0) rotateX(180deg) rotate(90deg); } 35% { transform: translateY(-4px) rotateX(180deg) rotate(90deg); } 100% { transform: translateY(0) rotateX(0deg) rotate(90deg); } }
   .ico-user { width: 22px; height: 22px; }
 
-  /* ---------- Confirm receipt (test): the paper rises out of a slot at the bottom, top edge first ---------- */
-  .cf-overlay {
-    position: absolute;
-    inset: 0;
-    z-index: 60;
-    background: var(--scrim);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--space-3);
-    padding: var(--space-6) var(--space-4);
-    box-sizing: border-box;
-    animation: cf-fade 200ms ease-out both;
-  }
-  @keyframes cf-fade { from { opacity: 0; } to { opacity: 1; } }
-  /* the paper shrinks into the overlay's room, so its own content (.cf-content) scrolls to the total and the actions stay visible */
-  .cf-window { position: relative; display: flex; flex-direction: column; width: 358px; min-height: 0; overflow: hidden; padding-bottom: var(--space-15); }
-  .cf-slot {
-    position: absolute;
-    left: -8px;
-    right: -8px;
-    bottom: 0;
-    height: 15px;
-    z-index: 1;
-    border-radius: var(--radius-pill);
-    background: var(--ink-dark);
-    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--white) 25%, transparent);
-    pointer-events: none;
-  }
-  .cf-paper {
-    position: relative;
-    width: 358px;
-    padding: 16px 20px 20px;
-    box-sizing: border-box;
-    background: var(--white);
-    color: var(--primary);
-    font-family: 'Open Sans', sans-serif;
-    font-size: var(--fs-body);
-    contain: layout style;
-    display: flex;
-    flex-direction: column;
-    flex: 0 1 auto;
-    min-height: 0;
-    will-change: transform;
-    animation: cf-feed-up 1.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-  }
-  /* zig-zag tear at the paper's bottom edge, in the paper colour */
-  .cf-paper::after {
-    content: "";
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: -6px;
-    height: 6px;
-    background:
-      linear-gradient(135deg, var(--white) 50%, transparent 50%) 0 0 / 12px 12px,
-      linear-gradient(225deg, var(--white) 50%, transparent 50%) 0 0 / 12px 12px;
-  }
-  /* the paper enters from below: top edge first, out of the bottom slot */
-  @keyframes cf-feed-up {
-    0%    { transform: translateY(100%); }
-    7%    { transform: translateY(95%); }
-    15%   { transform: translateY(74%); }
-    50%   { transform: translateY(50%); }
-    59%   { transform: translateY(40%); }
-    69%   { transform: translateY(30%); }
-    71%   { transform: translateY(26%); }
-    83%   { transform: translateY(24%); }
-    86%   { transform: translateY(15%); }
-    91%   { transform: translateY(6%); }
-    96%   { transform: translateY(1%); }
-    100%  { transform: translateY(0); }
-  }
-  .cf-merchant { margin: 0; text-align: center; font: 600 var(--fs-price)/1.2 'Poppins', sans-serif; }
-  .cf-meta { margin: var(--space-1) 0 0; text-align: center; font: 400 var(--fs-small)/1.4 'Open Sans', sans-serif; color: var(--small-txt); }
-  .cf-rule { border: 0; border-top: 1px dashed #cbbda0; margin: var(--space-2) 0; }
-  .cf-items { display: grid; gap: var(--space-2); }
-  .cf-item { display: flex; justify-content: space-between; gap: var(--space-3); }
-  .cf-name { margin: 0; font: 600 var(--fs-body)/1.3 'Open Sans', sans-serif; }
-  .cf-sub { margin: var(--space-05) 0 0; font: 400 var(--fs-small)/1.3 'Open Sans', sans-serif; color: var(--small-txt); }
-  .cf-opt { margin: var(--space-05) 0 0; font: 400 var(--fs-caption)/1.3 'Open Sans', sans-serif; color: var(--small-txt); }
-  .cf-amt { margin: 0; font: 600 var(--fs-body)/1.3 'Open Sans', sans-serif; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .cf-sums { margin: 0; display: grid; gap: var(--space-1); }
-  .cf-sums > div { display: flex; justify-content: space-between; gap: var(--space-3); }
-  .cf-sums dt { font: 400 var(--fs-small)/1.4 'Open Sans', sans-serif; color: var(--small-txt); }
-  .cf-sums dd { margin: 0; font: 600 var(--fs-small)/1.4 'Open Sans', sans-serif; font-variant-numeric: tabular-nums; }
-  .cf-total { position: relative; display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
-  .cf-total > span:first-child { font: 600 var(--fs-body-lg)/normal 'Poppins', sans-serif; }
-  .cf-total strong { font: 600 var(--fs-title)/normal 'Poppins', sans-serif; font-variant-numeric: tabular-nums; }
-  /* the stamp is drawn over the totals row: absolutely placed, so it adds no height to the receipt */
-  .cf-stamp-row { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); display: flex; justify-content: center; pointer-events: none; }
-  .cf-stamp {
-    position: relative;
-    display: inline-block;
-    padding: var(--space-1) var(--space-3);
-    border: 2px solid var(--primary);
-    border-radius: var(--radius-sm);
-    color: var(--primary);
-    font: 600 var(--fs-body-lg)/1 'Poppins', sans-serif;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    white-space: nowrap;
-    overflow: hidden;
-    pointer-events: none;
-    transform: rotate(-10deg);
-    will-change: transform, opacity;
-    animation: cf-stamp 0.43s cubic-bezier(0.2, 0.9, 0.3, 1.25) 1.65s both;
-  }
-  /* browsers that support linear() get the exact spring curve; others keep the cubic-bezier above */
-  @supports (animation-timing-function: linear(0, 1)) {
-    .cf-stamp { animation-timing-function: linear(0 0%, 0.036 4.2%, 0.125 8.3%, 0.245 12.5%, 0.379 16.7%, 0.513 20.8%, 0.639 25%, 0.75 29.2%, 0.843 33.3%, 0.918 37.5%, 0.976 41.7%, 1.017 45.8%, 1.044 50%, 1.06 54.2%, 1.067 58.3%, 1.068 62.5%, 1.063 66.7%, 1.056 70.8%, 1.047 75%, 1.038 79.2%, 1.029 83.3%, 1.021 87.5%, 1.014 91.7%, 1.008 95.8%, 1 100%); }
-  }
-  @keyframes cf-stamp {
-    from { opacity: 0; transform: translateY(-30px) rotate(-10deg) scale(1.2); }
-    to   { opacity: 1; transform: rotate(-10deg); }
-  }
-  .cf-thanks { margin: var(--space-2) 0 0; text-align: center; font: 400 var(--fs-small)/1.4 'Open Sans', sans-serif; color: var(--small-txt); }
-  .cf-done {
-    width: 358px;
-    height: var(--control-xl);
-    border-radius: var(--radius-button);
-    background: var(--primary);
-    color: var(--white);
-    font: 600 var(--fs-body-lg)/normal 'Open Sans', sans-serif;
-    opacity: 0;
-    animation: cf-fade 300ms ease-out 2.2s both;
-  }
-  .cf-actions { display: flex; gap: var(--space-3); width: 358px; opacity: 0; animation: cf-fade 300ms ease-out 2.2s both; }
-  .cf-actions .cf-done { flex: 1; width: auto; opacity: 1; animation: none; display: flex; align-items: center; justify-content: center; text-decoration: none; }
-  .cf-ghost { flex: 0 0 110px; height: var(--control-xl); border-radius: var(--radius-button); border: 1px solid var(--white); background: var(--ink-dark); color: var(--white); font: 600 var(--fs-body-lg)/normal 'Open Sans', sans-serif; }
-  .cf-steps { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); border-radius: var(--radius-card); background: color-mix(in srgb, var(--primary) 6%, transparent); }
-  /* the receipt's Order code button beside "Show this to your waiter" (owner, Dec 13): small, burgundy with a gold QR mark */
-  .cf-steps-code { grid-template-columns: 1fr auto; align-items: center; gap: var(--space-3); }
+  /* ---------- Order code and the sent order's buttons (the receipt's own style is in receipt.js) ---------- */
   .nx-code, .so-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: var(--radius-pill); background: var(--primary); color: var(--white); font: 600 var(--fs-small)/1 'Open Sans', sans-serif; text-decoration: none; white-space: nowrap; cursor: pointer; }
   .nx-code { height: var(--control-md); padding: 0 var(--space-3); }
   .nx-code svg, .so-btn svg { color: var(--accent); flex: none; }
@@ -1871,25 +1738,13 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .so-alt svg { color: currentColor; }
   /* Cancel order and Remove from my screen: a full-width outlined pill, a step smaller than the rest (owner, Dec 13) */
   .so-drop { grid-column: 1 / -1; height: var(--control-md); font-size: var(--fs-small); }
-  .cf-steps-title { margin: 0; font: 600 var(--fs-small)/1.3 'Poppins', sans-serif; }
-  .cf-hint { margin: var(--space-1) 0 0; font: 400 var(--fs-small)/1.3 'Open Sans', sans-serif; color: var(--small-txt); }
-  /* countdown banner: pinned to the top of the screen so it is the first thing the customer sees */
-  .cf-banner { position: absolute; top: 16px; left: 16px; right: 16px; z-index: 70; padding: var(--space-3) var(--space-4); border-radius: var(--radius-card); background: var(--primary); color: var(--white); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); text-align: center; }
-  .cf-banner p { margin: 0; font: 600 var(--fs-body-lg)/1.4 'Poppins', sans-serif; color: var(--white); }
-  .cf-banner .cf-count { color: var(--white); font-size: var(--fs-h2); vertical-align: middle; }
-  .cf-count { display: inline-flex; font: inherit; font-size: var(--fs-price); font-weight: 600; color: var(--primary); vertical-align: middle; }
-  @media (prefers-reduced-motion: reduce) {
-    .cf-overlay, .cf-done { animation: none; opacity: 1; }
-    .cf-paper { animation: none; transform: none; }
-    .cf-stamp { animation: none; opacity: 1; transform: rotate(-10deg); }
-    .cf-paper, .cf-stamp { will-change: auto; }
-  }
 
   /* ---------- Today's update: infinite tape. Only transform moves; the script clones the message to fill the width. ---------- */
   @keyframes tape-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
   .tape {
     --tape-gap: 24px;
     position: absolute; left: 0; top: 0; width: 390px; height: 44px;
+    direction: ltr; /* the over-wide track starts at the left on Arabic pages too; each message keeps its own direction */
     overflow: hidden;
     background: var(--primary);
     color: var(--white);
@@ -1898,13 +1753,14 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .tape__track { display: flex; width: max-content; height: 100%; align-items: center; animation: tape-scroll 18.95s linear infinite; will-change: transform; }
   .tape__group { display: flex; align-items: center; flex-shrink: 0; gap: var(--tape-gap); padding-right: var(--tape-gap); margin: 0; list-style: none; }
   .tape__item { display: inline-flex; align-items: center; white-space: nowrap; font: 600 var(--fs-title)/1 'Open Sans', sans-serif; }
-  .tape__item::after { content: ""; width: 6px; height: 6px; margin-left: var(--tape-gap); border-radius: 50%; background: var(--accent); }
+  .tape__item::after { content: ""; width: 6px; height: 6px; margin-inline-start: var(--tape-gap); border-radius: 50%; background: var(--accent); }
   /* a tap holds the tape for 1.5 s, then it carries on from the same place; a mouse hover holds it while it is over the bar */
   .tape.is-tapped .tape__track, .tape.is-offscreen .tape__track { animation-play-state: paused; }
   @media (hover: hover) { .tape:hover .tape__track { animation-play-state: paused; } }
   @media (prefers-reduced-motion: reduce) {
     .tape__track { animation: none; width: auto; }
-    .tape__group { padding: 0 var(--space-4); }
+    .tape__group { padding: 0 var(--space-4); min-width: 0; flex-shrink: 1; } /* a long message is cut at its own end */
+    .tape__item { min-width: 0; }
     .tape__group[aria-hidden="true"] { display: none; }
     .tape__item::after { display: none; }
   }
@@ -2053,9 +1909,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-photo-warm { position: fixed; inset: 0 auto auto -1px; width: 1px; height: 1px; pointer-events: none; }
   .cart-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cart-head .ico, .cart-box .ico { color: var(--primary); }
-  .cf-content { width: 100%; min-height: 0; flex: 0 1 auto; overflow: auto; overscroll-behavior: contain; padding: 0; }
-  .cf-item { overflow-wrap: break-word; }   /* a name breaks inside a word only if that one word is wider than the whole line */
-  .cf-sums dd { overflow-wrap: anywhere; }
 .band[hidden] { display: none; }
 .site-head { position: relative; width: 390px; height: 66px; background: var(--primary); }
 

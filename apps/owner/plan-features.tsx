@@ -4,7 +4,7 @@ import { ownerBusinessPath, ownerRequest } from "@/apps/owner/api";
 import { PageHeader } from "@/apps/owner/ui";
 
 /** Features the Worker gates by tier (workers/phase1-foundation/src/domain/entitlements.ts). */
-export type PlanFeature = "catalog" | "cart" | "offers" | "groupOrders" | "waiterScan" | "cashierRing" | "analyticsPack" | "loyalty" | "staffExtras";
+export type PlanFeature = "catalog" | "cart" | "offers" | "groupOrders" | "waiterScan" | "cashierRing" | "analyticsPack" | "loyalty" | "staffExtras" | "aiOnboarding";
 
 export interface PlanFeatureState {
   tier: number | null;
@@ -14,7 +14,7 @@ export interface PlanFeatureState {
 
 /** The tier each feature starts at, used when the Worker's answer does not list it. Matches the Worker's featureFromTier. */
 export const defaultFeatureTiers: Record<PlanFeature, number> = {
-  catalog: 2, cart: 2, offers: 2, groupOrders: 2, waiterScan: 2, cashierRing: 3, analyticsPack: 3, loyalty: 4, staffExtras: 4,
+  catalog: 2, cart: 2, offers: 2, groupOrders: 2, waiterScan: 2, cashierRing: 3, analyticsPack: 3, loyalty: 4, staffExtras: 4, aiOnboarding: 3,
 };
 
 /** The tier a locked feature needs, or null when the plan includes it (or the plan could not be read: the Worker still refuses). */
@@ -61,6 +61,7 @@ const names: Record<PlanFeature, { en: string; ar: string }> = {
   analyticsPack: { en: "Tap counts", ar: "عدّ الضغطات" },
   loyalty: { en: "Loyalty stamps", ar: "أختام الولاء" },
   staffExtras: { en: "Staff tools (more cashiers and waiters with PINs, waiter sections, more than one phone, order limits, late orders)", ar: "أدوات الفريق (كاشير وويتر أكثر بأرقام سرية، أقسام الويتر، أكثر من هاتف، حدود الطلبات، الطلبات المتأخرة)" },
+  aiOnboarding: { en: "The setup assistant that reads your photos", ar: "مساعد التجهيز الذي يقرأ صورك" },
 };
 
 export function featureName(feature: PlanFeature, locale: "en" | "ar"): string { return names[feature][locale]; }

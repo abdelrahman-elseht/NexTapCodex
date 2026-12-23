@@ -32,7 +32,7 @@ const page = (template: SiteTemplate, language: "en" | "ar") => renderSitePage(l
 
 describe("guest site template fonts", () => {
   it("names every catalog font file with its content hash, on disk and cached as immutable", () => {
-    expect(allTemplateFiles.size).toBeGreaterThan(70);
+    expect(allTemplateFiles.size).toBeGreaterThanOrEqual(70);
     const publicRoot = "workers/phase1-foundation/public";
     const headers = readFileSync(`${publicRoot}/_headers`, "utf8");
     for (const file of allTemplateFiles) {
@@ -104,6 +104,52 @@ describe("guest site template fonts", () => {
       expect(style.includes("'NexTapUi'"), `${template.id} label cut`).toBe(Boolean(template.ui) && !plain);
       expect(siteTemplateMarkup(template.id, "en").fontStyle.includes("font-family:'NexTapUi'"), `${template.id} label face`).toBe(Boolean(template.ui) && !plain);
       expect(siteTemplateMarkup(template.id, "en").introStyle.startsWith(`<style>#preloader{--font:${plain ? "'Open Sans'" : "'Poppins'"}`), `${template.id} intro font`).toBe(true);
+    }
+  });
+
+  /** The face an Arabic template page gives a selector: the last rule that names it wins (the role rules share one specificity). */
+  const family = (id: string, selector: string) => {
+    const rules = [...siteTemplateMarkup(id, "ar").style.matchAll(/html\[dir=rtl\] :is\(([^)]*)\)\{font-family:([^}]*)\}/g)];
+    return rules.filter((rule) => rule[1]!.split(",").includes(selector)).at(-1)?.[2]!.split(",")[0];
+  };
+
+  const plainArabic = ["candy", "chefgreen", "sweetshop"];
+
+  it("keeps the heading face on the Arabic names, prices, buttons, table label and totals of a template that has one", () => {
+    for (const id of ["grape", "bunday", "honey"]) {
+      for (const selector of [".offer-cta", ".add-cart", ".deal-badge", ".cf-merchant", ".site-hero-name", ".product-name", ".sheet-name", ".cart-price", ".flip-price", ".cart-sum-total", ".sheet-total-value", ".cf-name", ".cf-big", ".cf-total strong"]) {
+        expect(family(id, selector), `${id} ${selector}`).toBe("'NexTapHeadAr'");
+      }
+    }
+  });
+
+  it("draws every word of the plain Arabic templates, headings too, in the body face and loads no Arabic heading file", () => {
+    for (const id of plainArabic) {
+      const html = renderSitePage(northsideDemoProfileAr, { siteTemplateId: id });
+      expect(html, id).not.toContain("NexTapHeadAr");
+      expect(html, id).not.toContain(`${id}-arabic`);
+      // no heading, name or button rule of the template overrides the Arabic page's own body face (site-rtl.css)
+      for (const selector of [".section-title", ".cart-heading", ".hero-title", ".pay-title", ".sheet-name", ".product-name", ".add-cart", ".site-hero-name", ".cf-total strong"]) expect(family(id, selector), `${id} ${selector}`).toBeUndefined();
+      expect(html).toContain("site-rtl.css");
+    }
+    const rtl = readFileSync("workers/phase1-foundation/public/profile-assets/site/site-rtl.css", "utf8");
+    expect(rtl).toContain('html[dir="rtl"] *:not(svg):not(svg *) {\n  font-family: var(--font-arabic) !important;');
+  });
+
+  it("gives the two-line menu headings more room on those Arabic pages only", () => {
+    const gap = "html[dir=rtl] .section-name{display:inline-block;margin-top:4px}";
+    for (const template of siteTemplates) {
+      expect(siteTemplateMarkup(template.id, "ar").style.includes(gap), `${template.id} ar`).toBe(plainArabic.includes(template.id));
+      expect(siteTemplateMarkup(template.id, "en").style, `${template.id} en`).not.toContain(".section-name");
+    }
+  });
+
+  it("still ships the Arabic heading files that pages published earlier name", () => {
+    const publicRoot = "workers/phase1-foundation/public";
+    const headers = readFileSync(`${publicRoot}/_headers`, "utf8");
+    for (const file of ["candy-arabic.ee432c406a604bb7.woff2", "chefgreen-arabic.fa18340cda46b9ed.woff2", "sweetshop-arabic.fd885f4161c34603.woff2"]) {
+      expect(existsSync(`${publicRoot}/profile-assets/fonts/templates/${file}`), `${file} on disk`).toBe(true);
+      expect(headers, `${file} in _headers`).toContain(`/profile-assets/fonts/templates/${file}\n  Cache-Control: public, max-age=31536000, immutable`);
     }
   });
 

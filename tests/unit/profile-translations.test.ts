@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { rebasedProfile } from "../../workers/phase1-foundation/src/domain/profile-translations";
 import {
   languageSwitchOn, MAX_TRANSLATED_TEXT_LENGTH, translatedProfile, validateProfileTranslations, withoutTranslations,
 } from "../../workers/phase1-foundation/src/domain/profile-translations";
@@ -11,7 +12,7 @@ const base = {
   language: "en" as const, direction: "ltr" as const, brandName: "Bean", businessName: "Bean",
   i18n: { ar: { businessName: "بن", location: "القاهرة" } },
   about: { heading: "About", body: "Fresh coffee", i18n: { ar: { body: "قهوة طازجة" } } },
-  services: [{ title: "Latte", body: "Milk", i18n: { ar: { title: "لاتيه" } } }, { title: "Mocha", body: "Choc" }],
+  services: [{ title: "Latte", description: "Milk", i18n: { ar: { title: "لاتيه" } } }, { title: "Mocha", description: "Choc" }],
 };
 
 describe("second-language text (profile-translations)", () => {
@@ -21,16 +22,26 @@ describe("second-language text (profile-translations)", () => {
     expect(languageSwitchOn({ languageSwitch: true })).toBe(true);
   });
 
-  it("the other language takes the owner's text, falls back to the page's own, and drops i18n", () => {
+  it("the other language takes the owner's text, shows no text in the page's own language, and drops i18n", () => {
     const ar = translatedProfile(base, "ar");
     expect(ar.language).toBe("ar");
     expect(ar.direction).toBe("rtl");
     expect(ar.businessName).toBe("بن");
     expect(ar.brandName).toBe("بن");
     expect((ar as Record<string, unknown>).location).toBe("القاهرة");
-    expect(ar.about).toEqual({ heading: "About", body: "قهوة طازجة" });
-    expect(ar.services).toEqual([{ title: "لاتيه", body: "Milk" }, { title: "Mocha", body: "Choc" }]);
+    // one language per view (owner, Dec 21): the untranslated heading falls back to the Arabic built-in one, the card with
+    // no Arabic title is left off, and the English description is not shown
+    expect(ar.about).toEqual({ heading: "", body: "قهوة طازجة" });
+    expect(ar.services).toEqual([{ title: "لاتيه", description: "" }]);
     expect(JSON.stringify(ar)).not.toContain("i18n");
+  });
+
+  it("rebasing keeps each language's About and card text for its own page, points included", () => {
+    const page = { ...base, services: [{ title: "Latte", description: "Milk", points: ["Hot", "Iced"], i18n: { ar: { title: "لاتيه", points: ["ساخن"] } } }] };
+    const ar = rebasedProfile(page, "ar");
+    expect(translatedProfile(ar, "ar").services).toEqual([{ title: "لاتيه", description: "", points: ["ساخن"] }]);
+    expect(translatedProfile(ar, "en").services).toEqual([{ title: "Latte", description: "Milk", points: ["Hot", "Iced"] }]);
+    expect(translatedProfile(ar, "en").about).toEqual({ heading: "About", body: "Fresh coffee" });
   });
 
   it("the page's own language keeps its text and only loses the i18n blocks", () => {

@@ -76,6 +76,8 @@ test("J5 guest browses, searches, filters, orders at a table and the staff phone
     // the order code for the waiter (tier 2 and up) is on the receipt
     const codeButton = page.locator("[data-cf-code]");
     await expect(codeButton).toBeVisible();
+    // a tap while the receipt is still printing only skips the film (609b406a): tap once its layers are gone
+    await expect(page.locator(".cf-overlay :is(.cf-shell, .cf-gap, .cf-face, .cf-deck, .cf-air)")).toHaveCount(0);
     await codeButton.click();
     await expect(page.locator("dialog[open] canvas, dialog[open] svg, dialog[open] img").first()).toBeVisible({ timeout: 10_000 });
     await shot(page, SPEC, "06-order-code");
@@ -100,7 +102,7 @@ test("J5 delivery order shows the WhatsApp handoff with the right text and total
     await page.locator("#cart-building").fill("Floor 2, apartment 4");
     await page.locator("#cart-phone").fill("01155500123");
     await page.locator("#cart-summary .cart-confirm").click();
-    await page.locator("[data-cf-hint]").waitFor({ state: "visible", timeout: 15_000 });
+    await page.locator("[data-cf-count]").waitFor({ state: "visible", timeout: 15_000 });
     const link = page.locator("a.cf-done");
     const href = await link.getAttribute("href");
     expect(href).toMatch(/^https:\/\/(?:wa\.me|api\.whatsapp\.com)\//);

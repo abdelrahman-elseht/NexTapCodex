@@ -1,15 +1,27 @@
 // Owns browser-local catalog import parsing, row validation, batching, partial-save reporting, and filename matching.
 // Persistence and media transport stay in catalog-import-editor.tsx and catalog-api.ts; catalog rules stay in the domain validators.
+// A row needs a name in Arabic OR English (the catalog's own rule: the page language is required, the other optional): the missing
+// language is a warning on its cell, never an error. Rows read from menu photos can bring their structured option groups, details,
+// unsure marks and the menu's add-on groups (`ReadContext`), which win over the lossy CSV cells.
 import { parseCatalogPriceMinor, type CatalogCategory, type CatalogDraft, type CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
+import type { CatalogOptionGroup, CatalogProductDetails } from "@/workers/phase1-foundation/src/domain/catalog";
 import { DomainError } from "@/workers/phase1-foundation/src/domain/errors";
 import { validateCatalogInputForLanguage } from "@/workers/phase1-foundation/src/domain/catalog-validation";
+import { attachAddOns, type AttachableAddOn } from "@/workers/phase1-foundation/src/onboarding/addon-attach";
 
 export const IMPORT_COLUMNS = ["section", "name EN", "name AR", "description EN", "description AR", "price", "original price", "tags", "option groups", "sold out"] as const;
 export type ImportColumn = (typeof IMPORT_COLUMNS)[number];
 export type ImportRow = Record<ImportColumn, string>;
 export type ImportMessage = { en: string; ar: string };
-export type ImportCellError = { column: ImportColumn; message: ImportMessage };
-export type ImportPreviewRow = { row: number; values: ImportRow; product?: CatalogProduct; errors: ImportCellError[] };
+/** `kind: "ai"` marks a warning that is only "translated by AI" (shown calm, not yellow); a warning without it is a real doubt or a missing cell. */
+export type ImportCellError = { column: ImportColumn; message: ImportMessage; kind?: "ai" };
+/** `errors` block the row; `warnings` mark a cell yellow (a language not given, a cell the reader was unsure of) and never block it; `addOnsAttached` counts the menu's add-on groups put on the product. */
+export type ImportPreviewRow = { row: number; values: ImportRow; product?: CatalogProduct; errors: ImportCellError[]; warnings: ImportCellError[]; addOnsAttached: number };
+/** What a menu reading knows about a row beyond its cells: the structured option groups and details (the cells are lossy), and the columns the review was unsure of. */
+/** `unsure`: columns the reader doubted (yellow); `aiWritten`: cells the AI wrote in the other language (a calm "translated by AI" note, not a doubt). */
+export type ReadRowExtra = { options?: readonly CatalogOptionGroup[]; details?: CatalogProductDetails; unsure?: readonly ImportColumn[]; aiWritten?: readonly ImportColumn[] };
+/** `rows` line up with the rows previewed; `addOns` are the menu's Extras groups, attached to the products of the sections they name. */
+export type ReadContext = { rows: ReadonlyArray<ReadRowExtra | undefined>; addOns?: readonly AttachableAddOn[] };
 export type ImportRun = { saved: CatalogProduct[]; pending: CatalogProduct[]; failure: string | null };
 
 const BATCH_SIZE = 25;
@@ -109,10 +121,21 @@ const MESSAGE_FOR_ERROR_CODE: Record<string, ImportMessage> = {
 const GENERIC_ROW_ERROR: ImportMessage = { en: "This row does not match the catalog rules.", ar: "هذا الصف لا يطابق قواعد الكتالوج." };
 
 /**
+ * A text per language with the page language always present (the catalog's validators require it; the other language is optional): the only
+ * language given is copied to the page language, never to the other one. With no page language known the one given goes to both, so any page accepts it.
+ */
+function inLanguages(en: string, ar: string, language: "en" | "ar" | undefined): Record<string, string> {
+  const own: Record<string, string> = { ...(en ? { en } : {}), ...(ar ? { ar } : {}) };
+  if (!en && !ar) return own;
+  for (const key of language ? [language] : (["en", "ar"] as const)) own[key] ??= en || ar;
+  return own;
+}
+
+/**
  * Turns parsed rows into previews. Each row is checked for required cells, then run through the domain catalog
  * validator (the same rules the save API enforces). Rows without errors carry a ready CatalogProduct.
  */
-export function previewImport(rows: ImportRow[], existing: CatalogDraft, language: "en" | "ar" = "en"): ImportPreviewRow[] {
+export function previewImport(rows: ImportRow[], existing: CatalogDraft, language?: "en" | "ar", read?: ReadContext): ImportPreviewRow[] {
   const sections = new Map(existing.categories.map((category) => [normalized(category.title.en), category.id]));
   const codes = new Set(existing.products.map((product) => product.productCode));
   const uniqueCode = (index: number) => {
@@ -125,8 +148,15 @@ export function previewImport(rows: ImportRow[], existing: CatalogDraft, languag
     const errors: ImportCellError[] = [];
     const fail = (column: ImportColumn, en: string, ar: string) => errors.push({ column, message: { en, ar } });
     const nameEn = values["name EN"], nameAr = values["name AR"], section = values.section;
-    if (!nameEn) fail("name EN", "Enter an English name.", "أدخل الاسم بالإنجليزية.");
-    if (!nameAr) fail("name AR", "Enter an Arabic name.", "أدخل الاسم بالعربية.");
+    const warnings: ImportCellError[] = [];
+    const warn = (column: ImportColumn, en: string, ar: string, kind?: "ai") => { if (!warnings.some((entry) => entry.column === column)) warnings.push({ column, message: { en, ar }, ...(kind ? { kind } : {}) }); };
+    // A menu printed in one language still imports: one name is enough, the other language is only marked.
+    if (!nameEn && !nameAr) fail("name EN", "Enter a name in Arabic or English.", "أدخل الاسم بالعربية أو بالإنجليزية.");
+    else if (!nameEn) warn("name EN", "Add the English name too (optional).", "أضف الاسم بالإنجليزية أيضًا (اختياري).");
+    else if (!nameAr) warn("name AR", "Add the Arabic name too (optional).", "أضف الاسم بالعربية أيضًا (اختياري).");
+    const extra = read?.rows[index];
+    for (const column of extra?.unsure ?? []) warn(column, "Check this cell: the reader was not sure.", "راجع هذه الخانة: لم يتأكد القارئ منها.");
+    for (const column of extra?.aiWritten ?? []) warn(column, "Translated by AI: check the wording.", "ترجمة بالذكاء الاصطناعي: راجع الصياغة.", "ai");
     const price = parseCatalogPriceMinor(values.price);
     if (price === undefined || price === null) fail("price", "Enter a price such as 150 or 12.50.", "أدخل سعرًا مثل 150 أو 12.50.");
     const original = values["original price"] ? parseCatalogPriceMinor(values["original price"]) : null;
@@ -140,12 +170,15 @@ export function previewImport(rows: ImportRow[], existing: CatalogDraft, languag
 
     const tags = values.tags.split(/[|;]/).map((tag) => tag.trim()).filter(Boolean).map((tag) => ({ en: tag, ar: tag }));
     const facts = original === null || original === undefined ? undefined : [{ label: { en: "Original price", ar: "السعر الأصلي" }, value: { en: values["original price"], ar: values["original price"] } }];
-    const description = { ...(values["description EN"] ? { en: values["description EN"] } : {}), ...(values["description AR"] ? { ar: values["description AR"] } : {}) };
+    const description = inLanguages(values["description EN"], values["description AR"], language);
+    const attached = extra?.options ? attachAddOns(extra.options, section, read?.addOns ?? []) : [];
+    const readDetails = extra?.details;
+    const details = { ...(readDetails ?? {}), ...(tags.length ? { tags: [...(readDetails?.tags ?? []), ...tags] } : {}), ...(facts ? { facts: [...(readDetails?.facts ?? []), ...facts] } : {}) };
     const product: CatalogProduct = {
-      id: crypto.randomUUID(), productCode: uniqueCode(index), title: { en: nameEn, ar: nameAr },
+      id: crypto.randomUUID(), productCode: uniqueCode(index), title: inLanguages(nameEn, nameAr, language) as CatalogProduct["title"],
       ...(Object.keys(description).length ? { description } : {}),
-      options: parseOptions(values["option groups"]),
-      ...(tags.length || facts ? { details: { ...(tags.length ? { tags } : {}), ...(facts ? { facts } : {}) } } : {}),
+      options: (extra?.options ? attached : parseOptions(values["option groups"])) as CatalogProduct["options"],
+      ...(Object.keys(details).length ? { details: details as NonNullable<CatalogProduct["details"]> } : {}),
       priceMinor: price ?? null, visible: !soldOut, priceVisible: price !== null && price !== undefined,
       status: soldOut ? "out_of_stock" : "available", categoryIds: categoryId ? [categoryId] : [],
     };
@@ -155,15 +188,31 @@ export function previewImport(rows: ImportRow[], existing: CatalogDraft, languag
         validateCatalogInputForLanguage({
           products: [product] as never,
           categories: categoryId ? [{ id: categoryId, title: { en: section, ar: section } }] : [],
-        }, language);
+        }, language ?? "en");
       } catch (error) {
         if (!(error instanceof DomainError)) throw error;
         const message = MESSAGE_FOR_ERROR_CODE[error.code] ?? GENERIC_ROW_ERROR;
         errors.push({ column: COLUMN_FOR_ERROR_CODE[error.code] ?? "name EN", message });
       }
     }
-    return errors.length ? { row: index + 2, values, errors } : { row: index + 2, values, product, errors };
+    const addOnsAttached = attached.length - (extra?.options?.length ?? 0);
+    return errors.length ? { row: index + 2, values, errors, warnings, addOnsAttached: 0 } : { row: index + 2, values, product, errors, warnings, addOnsAttached };
   });
+}
+
+/** A menu reading as the owner app got it from the Worker: each row's cells plus its structured options, details and unsure columns, and the menu's add-on groups. */
+export type MenuRead = { rows: ReadonlyArray<ReadRowExtra & { values: Partial<Record<ImportColumn, string>> }>; addOns?: readonly AttachableAddOn[] };
+
+/** Previews the rows of a menu reading: their cells (trimmed, no CSV round trip), with the structured options, details, marks and add-ons the CSV cannot carry. */
+export function previewRead(read: MenuRead, existing: CatalogDraft, language?: "en" | "ar"): ImportPreviewRow[] {
+  const rows = read.rows.map(({ values }) => IMPORT_COLUMNS.reduce((result, column) => { result[column] = (values[column] ?? "").trim(); return result; }, emptyRow()));
+  return previewImport(rows, existing, language, { rows: read.rows, addOns: read.addOns ?? [] });
+}
+
+/** The add-on groups no ready row received (no section names them, or none of their sections is in the import): the owner gets a line about them. */
+export function unattachedAddOns<T extends AttachableAddOn>(rows: readonly ImportPreviewRow[], addOns: readonly T[]): T[] {
+  const sections = new Set(rows.filter((row) => row.product).map((row) => row.values.section.trim()));
+  return addOns.filter((addOn) => !addOn.sections.some((section) => sections.has(section)));
 }
 
 /** Adds sections the import created as categories, keeping existing categories and ids untouched. */

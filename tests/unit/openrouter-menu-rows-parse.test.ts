@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { MENU_ROWS_PROMPT, parseMenuRows } from "../../workers/phase1-foundation/src/bot/openrouter-parse";
 
 describe("menu rows section", () => {
-  it("asks for the section as {ar, en}, on every row", () => {
+  it("asks for the page as one group per heading, the heading as {ar, en}", () => {
     expect(MENU_ROWS_PROMPT).toContain('"section"?:{"ar"?:string,"en"?:string}');
-    expect(MENU_ROWS_PROMPT).toContain("on every row");
+    expect(MENU_ROWS_PROMPT).toContain("A group is the items printed under one heading");
   });
 
   it("keeps a section's two languages in one string, each only in its own script, and still reads a plain string", () => {

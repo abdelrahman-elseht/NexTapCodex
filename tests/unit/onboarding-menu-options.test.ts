@@ -84,7 +84,7 @@ describe("GLM menu extraction of options (extractMenuRows)", () => {
     expect(rows).toEqual([{ section: "ساندوتشات", nameAr: "شاورما فراخ", priceMinor: 4500, sizes: [{ label: "كبير", priceMinor: 6500 }, { label: "صغير", priceMinor: 4500 }],
       options: [{ title: "إضافات", multi: true, choices: [{ label: "جبنة", plusMinor: 1000 }, { label: "بطاطس" }] }], tags: ["حار"], includes: ["بطاطس"], facts: [{ label: "سعرات", value: "350" }] }]);
     expect(JSON.stringify(calls[0]!.body.messages)).toContain("بالجبنة +10");
-    expect(calls[0]!.body).toMatchObject({ max_tokens: 16000, reasoning: { effort: "low" } });
+    expect(calls[0]!.body).toMatchObject({ max_tokens: 40000, reasoning: { effort: "medium" } });
   });
 
   it("treats a failing API as no model", async () => {

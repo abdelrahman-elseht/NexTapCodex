@@ -780,7 +780,7 @@ describe("guest pager submission", () => {
       await env.DB.prepare("UPDATE pager_push_subscriptions SET label='Ahmed' WHERE id='s1'").run();
       const first = await app.request(`${ownerBase}/orders/${orderId}`, { method: "POST", headers: ownerHeaders, body: JSON.stringify({ action: "done", deviceId: "s1" }) }, env);
       expect(first.status).toBe(204);
-      expect(await (await guest("status")).json()).toEqual({ state: "confirmed" });
+      expect(await (await guest("status")).json()).toEqual({ state: "confirmed", made: expect.any(Number) });
       const second = await ownerMark(orderId, "done");
       expect(second.status).toBe(200);
       expect(await second.json()).toEqual({ already: { by: "Ahmed", guestCancelled: false } });

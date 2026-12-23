@@ -3,7 +3,7 @@
 // two-step section-then-item choice (item-choice.ts).
 
 /** sectionIds: the menu sections (page categories) the item is listed in; absent or empty for an item in none. */
-export interface SearchItem { id: string; title: Record<string, string>; priceMinor: number | null; options?: unknown[]; sectionIds?: string[] }
+export interface SearchItem { id: string; title: Record<string, string>; priceMinor: number | null; options?: unknown[]; sectionIds?: string[]; /** The item's menu description by language, when the photo step reads it (look-alike questions, second opinion). */ description?: Record<string, string> }
 export interface SearchSection { id: string; title: Record<string, string> }
 /** The page's menu as the closed questions see it. */
 export interface MenuMap { items: readonly SearchItem[]; sections: readonly SearchSection[] }

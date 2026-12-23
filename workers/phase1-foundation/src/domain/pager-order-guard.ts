@@ -63,7 +63,7 @@ export async function repeatKey(pageId: string, table: string, lines: Array<{ na
 
 /** How an order was closed before this tap: who confirmed it (a cashier's name or a phone's label, empty when it had
  * none), or that the guest cancelled it because a waiter took it by hand. */
-export type ClosedBefore = { by: string; guestCancelled: boolean };
+export type ClosedBefore = { by: string; guestCancelled: boolean; staffCancelled?: true };
 export type MarkResult = { ok: true } | { ok: true; already: ClosedBefore } | { ok: false };
 
 /** The page a public slug names (the guest's status and cancel calls carry the slug), or null. One D1 read. */

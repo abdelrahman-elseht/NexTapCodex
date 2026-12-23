@@ -98,7 +98,7 @@ describe("prototype public order journey", () => {
     await page.locator("#cart-phone").fill("01012345678");
     await page.locator("#cart-summary .cart-confirm").click();
     const receipt = page.locator(".cf-done");
-    await page.locator("[data-cf-hint]").waitFor({ state: "visible" });
+    await page.locator("[data-cf-count]").waitFor({ state: "visible" });
     const href = await receipt.getAttribute("href");
     expect(href).toMatch(/^https:\/\/(?:wa\.me|api\.whatsapp\.com)\//);
     await receipt.click();

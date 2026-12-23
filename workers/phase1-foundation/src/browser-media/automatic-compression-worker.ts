@@ -1,5 +1,6 @@
 import type { CompressionResponse } from "./compress-for-upload.js";
-import type encodeAvif from "@jsquash/avif/encode.js";
+import encodeAvif, { init as initAvif } from "@jsquash/avif/encode.js";
+import avifCodec from "@jsquash/avif/codec/enc/avif_enc.js";
 import { PHOTO_SLOT_PIXELS, PHOTO_SLOT_POLICY, photoSlotByteCap, photoSlotRescueCap, type PhotoSlot } from "../domain/media-slots.js";
 import { structuralSimilarity } from "./compress-for-upload.js";
 import { SSIM_FLOOR, searchQuality, searchRescueQuality, type QualityTrial } from "./quality-search.js";
@@ -13,10 +14,16 @@ type Rendition = { buffer: ArrayBuffer; width: number; height: number; quality: 
 type Request = { type: "single" | "photo"; file: File; slot: PhotoSlot; kind?: Kind; focus?: Focus; crop?: CropRect };
 type Candidate = Rendition;
 type Trial = QualityTrial<ArrayBuffer>;
-let encoderPromise: Promise<typeof encodeAvif> | undefined;
 const worker = self as DedicatedWorkerGlobalScope;
+// The encoder's two scripts are part of this worker's file, so its 3.5 MB WebAssembly is asked for as soon as the worker starts. Loaded one after
+// another they were two more round trips first, about 4 s at a 2 s round trip (browser check 2026-12-22). This use keeps the codec script in the
+// build; encode.js's own import of it then finds it already loaded.
+Object.assign(worker, { avifCodec });
 
-worker.onmessage = async (event: MessageEvent<Request | File>) => {
+worker.onmessage = async (event: MessageEvent<Request | File | { type: "warm" }>) => {
+  // load the AVIF encoder ahead of the first photo, so the owner's first save does not wait for it (browser check 2026-12-21: about 70 s on slow 3G):
+  // the module and its 3.5 MB WebAssembly too (import alone left the compile to the first encode, browser check 2026-12-22)
+  if (!(event.data instanceof File) && event.data.type === "warm") { await initAvif().catch(() => undefined); worker.postMessage({ warm: true }); return; }
   try {
     const request: Request = event.data instanceof File ? { type: "single", file: event.data, slot: "gallery", kind: "photo" } : event.data;
     const bitmap = await createImageBitmap(request.file, { imageOrientation: "from-image" });
@@ -145,10 +152,8 @@ async function decodePixels(buffer: ArrayBuffer): Promise<ImageData> {
 }
 // One set of AVIF settings for every search, so a file encoded by one search can be reused by another at the same speed.
 async function encodeAt(reference: ImageData, kind: Kind, quality: number, speed: number): Promise<ArrayBuffer> {
-  const encode = await getEncoder();
-  return encode(reference, { quality, speed, qualityAlpha: -1, bitDepth: 8, subsample: kind === "logo" ? 3 : 1, enableSharpYUV: true, tune: 2 });
+  return encodeAvif(reference, { quality, speed, qualityAlpha: -1, bitDepth: 8, subsample: kind === "logo" ? 3 : 1, enableSharpYUV: true, tune: 2 });
 }
-function getEncoder(): Promise<typeof encodeAvif> { encoderPromise ??= import("@jsquash/avif/encode.js").then(({ default: encode }) => encode); return encoderPromise; }
 function canvasContext(canvas: OffscreenCanvas): OffscreenCanvasRenderingContext2D {
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) throw new Error("Image processing is unavailable in this browser.");

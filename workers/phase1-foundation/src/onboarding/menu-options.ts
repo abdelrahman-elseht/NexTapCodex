@@ -44,6 +44,29 @@ function groupOf(index: number, raw: RawOptionGroup, language: PageLanguage): Ca
     ...(raw.multi ? { selection: "multi" as const, max: Math.min(values.length, 20) } : { selection: "single" as const }) };
 }
 
+const CHOICE_SPLIT = /\s*(?:\s-\s|–|,|،|\/|\bor\b|\sأو\s|\sاو\s)\s*/iu;
+const CHOICES_AR = /(?:ب?اختيار(?:ك|ات)?)\s+(?:من\s+)?((?:ال)?[\p{Script=Arabic}]+(?:\s+(?:ال)?[\p{Script=Arabic}]+)?)?\s*\(([^()]{3,160})\)/u;
+const CHOICES_EN = /\bchoice\s+of\s+([a-z][a-z ]{1,30}?)\s*(?:\(([^()]{3,160})\)|:\s*([^.;()]{3,160}))/i;
+/**
+ * A choice the menu prints inside a description ("واختيارك من البطاطس (ويدجز - هاش براون - فرينش فرايز)", "choice of potatoes (wedges, hash brown, fries)") as a single-choice
+ * group, included in the price (plan, 2026-12-21: the guest picks it, so the owner does not have to type it). Only with the words "choice"/"اختيار" and 2 to 6 short choices; anything else
+ * is left to the description.
+ */
+export function descriptionChoices(row: RawMenuRow): RawOptionGroup[] {
+  const found: RawOptionGroup[] = [];
+  const add = (title: string | undefined, list: string) => {
+    const choices = list.split(CHOICE_SPLIT).map((choice) => choice.replace(/^[\s(-]+|[\s)-]+$/g, "").trim()).filter(Boolean);
+    if (choices.length < 2 || choices.length > 6 || choices.some((choice) => choice.length > 40 || /^\d+$/.test(choice))) return;
+    found.push({ ...(title ? { title } : {}), multi: false, choices: choices.map((label) => ({ label })) });
+  };
+  const ar = row.descriptionAr ? CHOICES_AR.exec(row.descriptionAr) : null;
+  if (ar) add(ar[1]?.trim(), ar[2]!);
+  const en = row.descriptionEn ? CHOICES_EN.exec(row.descriptionEn) : null;
+  if (en) add(en[1]!.trim().replace(/^./, (first) => first.toUpperCase()), (en[2] ?? en[3])!);
+  // the same choice printed in both languages is one group, in the page's reading order (Arabic first when both are found: the importer copies the other language over)
+  return found.slice(0, 1);
+}
+
 /** Option groups of one row: its sizes (a choice; the item's own price is the smallest size, each choice adds the difference) then the printed options. */
 export function readOptionGroups(row: RawMenuRow, language: PageLanguage): { groups: CatalogOptionGroup[]; notes: RowNote[] } {
   const notes = new Set<RowNote>();
@@ -57,7 +80,11 @@ export function readOptionGroups(row: RawMenuRow, language: PageLanguage): { gro
         values: sizes.map((size) => ({ label: localize(size.label, language), priceMinorDelta: size.delta })) });
     }
   }
-  (row.options ?? []).forEach((raw, index) => { const group = groupOf(index, raw, language); if (group) candidates.push(group); else notes.add("options_dropped"); });
+  // a choice printed only in the description joins the printed options unless they already hold it
+  const printed = row.options ?? [];
+  const known = new Set(printed.flatMap((group) => group.choices.map((choice) => choice.label.trim().toLowerCase())));
+  const fromText = descriptionChoices(row).filter((group) => !group.choices.some((choice) => known.has(choice.label.trim().toLowerCase())));
+  [...printed, ...fromText].forEach((raw, index) => { const group = groupOf(index, raw, language); if (group) candidates.push(group); else notes.add("options_dropped"); });
   const groups: CatalogOptionGroup[] = [];
   for (const group of candidates) {
     try { validateOptions([group], language); } catch (error) { if (!(error instanceof DomainError)) throw error; notes.add("options_dropped"); continue; }

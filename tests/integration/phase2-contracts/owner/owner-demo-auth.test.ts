@@ -63,7 +63,7 @@ describe("isolated local owner demo authentication", () => {
     Object.assign(env, demoConfig());
     const response = await app.request("/owner/discovery", { headers: demoHeaders }, env);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ isLocalDemoOwner: true, businesses: [{ businessId: "owner-demo-business",
+    expect(await response.json()).toEqual({ isLocalDemoOwner: true, displayName: null, businesses: [{ businessId: "owner-demo-business",
       name: "Local owner demo", membershipKind: "owner", pages: [{ pageId: "owner-demo-page", pageKind: "main",
         title: "Demo Profile", slug: "local-owner-demo", operatesInStore: true }] }] });
     const identity = await env.DB.prepare("SELECT issuer,subject,verified_email FROM owner_identities WHERE id='owner-demo-fixed-identity'")

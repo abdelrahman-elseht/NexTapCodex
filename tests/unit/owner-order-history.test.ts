@@ -255,6 +255,46 @@ describe("order history in the owner app", () => {
   });
 });
 
+describe("what the Worker says of the orders this phone confirmed (trial: received)", () => {
+  const phone = async () => {
+    const idb = fakeIndexedDb(), sw = loadWorker(idb);
+    await sw.push(tableOrder);
+    await sw.push({ ...tableOrder, table: "7", o: id(4) });
+    vi.stubGlobal("indexedDB", idb);
+    vi.stubGlobal("IDBKeyRange", keyRange);
+    const store = await import("@/apps/owner/order-history/store");
+    await store.markKeptOrder(id(1), "done");
+    await store.markKeptOrder(id(4), "done");
+    return { store, row: async (orderId: string) => (await store.listKeptOrders("page1")).find((one) => one.id === orderId)! };
+  };
+
+  it("keeps each mark once, only on orders this phone has, and a closed one stays closed", async () => {
+    const { store, row } = await phone();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const first = Date.now();
+    await store.markKeptFromWorker({ ready: [id(1), id(9)], received: [id(4)] });
+    vi.setSystemTime(first + 60_000);
+    await store.markKeptFromWorker({ ready: [id(1)], received: [id(4)] });
+    vi.useRealTimers();
+    expect([(await row(id(1))).readyAt, (await row(id(4))).gotAt, (await row(id(4))).readyAt]).toEqual([first, first, undefined]);
+    expect((await store.listKeptOrders("page1")).map((one) => one.id).sort()).toEqual([id(1), id(4)]);
+    expect(await store.keptOrderMarks(id(4))).toEqual({ state: "done", gotAt: first });
+    await store.markKeptClosed(id(1));
+    expect((await row(id(1))).closedAt).toEqual(expect.any(Number));
+  });
+
+  it("gives the age of the oldest order still waited on, and none once all are received or closed", async () => {
+    const { store, row } = await phone();
+    const oldest = Math.min((await row(id(1))).receivedAt, (await row(id(4))).receivedAt), now = Date.now() + 5000;
+    expect(await store.oldestAwaitingAge("page1", now)).toBe(now - oldest);
+    expect(await store.oldestAwaitingAge("page2", now)).toBe(0);
+    expect(await store.oldestAwaitingAge("page1", now + store.LIST_MS)).toBe(0);
+    await store.markKeptFromWorker({ received: [id(1)] });
+    await store.markKeptClosed(id(4));
+    expect(await store.oldestAwaitingAge("page1", now)).toBe(0);
+  });
+});
+
 describe("order history CSV", () => {
   const at = new Date(2026, 11, 12, 14, 5).getTime();
   const order = (extra: Partial<KeptOrder>): KeptOrder => ({ key: "k", pageId: "page1", table: "4", name: "Mona", items: [{ q: 2, n: "Latte", o: ["Oat"] }], note: "", truncated: 0, receivedAt: at, ...extra });

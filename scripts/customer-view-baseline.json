@@ -25,9 +25,21 @@
     "site.css": 15385,
     "sw-register.js": 181,
     "windows.js": 3990,
-    "sent-order.js": 2880,
+    "sent-order.js": 4361,
+    "order-ready.js": 5100,
     "group-cart.js": 8850,
-    "menu-refresh.js": 1060
+    "empty-cart.js": 1055,
+    "receipt.js": 8535,
+    "receipt-away.js": 1804,
+    "crumple.js": 9445,
+    "paper-sound.js": 2671,
+    "stamps.js": 2213,
+    "stamp-card.js": 8640,
+    "last-stamp.js": 7755,
+    "stamp-sound.js": 3773,
+    "menu-refresh.js": 1060,
+    "paper.js": 6064,
+    "pager-show.js": 9054
   },
   "imageCap": {
     "bytes": 16384,

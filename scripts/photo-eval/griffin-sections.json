@@ -1,0 +1,61 @@
+{
+ "Cakes": [
+  "English Cake",
+  "Chocolate Brookies",
+  "Chocolate Travell",
+  "Cheese Cake",
+  "Honey Cake",
+  "French Toast",
+  "Molten Chocolate",
+  "Tiramisu",
+  "Blubberry San Sebastian",
+  "Kinder San Sebastian",
+  "Lotus San Sebastian",
+  "Nuttella San Sebastian",
+  "Pistachio San Sebastian",
+  "Dounts Boston Cream",
+  "Muffin Chocolate",
+  "Muffin Blueberry",
+  "Muffin Vanilla",
+  "Salted Caramel Cake"
+ ],
+ "Croissant": [
+  "Plain Croissant",
+  "Chesse Croissant",
+  "Smoked Beef Croissant",
+  "Smoked Turkey Croissant",
+  "Mix Cheese Croissant",
+  "Mix Smoked Croissant",
+  "Croissant Roll Pistachio",
+  "Croissant Roll Nutella",
+  "Croissant Rollplain"
+ ],
+ "Waffle": [
+  "Blueberry Waffle",
+  "Kinder Waffle",
+  "Nutella Waffle",
+  "Lotus Waffle",
+  "Caramel Waffle",
+  "Chocolate Waffle",
+  "Four Season Waffle",
+  "Pistachio Waffle",
+  "Strawberry Waffle"
+ ],
+ "Coffee Drinks": [
+  "Turkish Coffee",
+  "French Coffee",
+  "Espresso",
+  "Macchiato",
+  "Conpana",
+  "Spanish Espresso",
+  "Affogato",
+  "Cappuccino",
+  "Latte",
+  "Cinamon Latte",
+  "Spanish Latte",
+  "Flat White",
+  "Americano",
+  "Mocha",
+  "Lotus Latte"
+ ]
+}

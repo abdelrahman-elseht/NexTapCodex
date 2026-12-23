@@ -106,7 +106,7 @@ describe("business brand hydration in preview and publication", () => {
       for (const asset of uploadedAssets) {
         const privatePreview = await app.request(`/local/preview/${pageId}/media/${encodeURIComponent(asset.id)}.avif`, { headers }, env);
         expect(privatePreview.status).toBe(200);
-        expect(privatePreview.headers.get("cache-control")).toBe("private, no-store");
+        expect(privatePreview.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
         expect(new Uint8Array(await privatePreview.arrayBuffer())).toEqual(sourceBytes);
       }
 

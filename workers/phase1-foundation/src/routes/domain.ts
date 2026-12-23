@@ -5,7 +5,8 @@ import { authenticateStaff, requireCapability } from "../security/identity";
 import type { AppVariables, Env } from "../env";
 import { assignCard, changeCardState, resolveCard } from "../domain/cards";
 import { configureBranchCatalog } from "../domain/branch-catalogs";
-import { getCatalog, getPublishedCatalog, saveCatalog, type CatalogProductInput } from "../domain/catalog";
+import { getCatalog, getPublishedCatalog, saveCatalog, saveCatalogCustomField, saveCatalogOptionGroup, type CatalogProductInput } from "../domain/catalog";
+import { CATALOG_PRODUCT_LIMIT } from "../domain/catalog-limits";
 import { assertCatalogProductCount } from "../domain/catalog-validation";
 import { publishCatalogArtifact, rollbackCatalogArtifact } from "../domain/catalog-publication";
 import {
@@ -13,7 +14,6 @@ import {
 } from "../domain/schedules";
 import { getDailyAnalytics } from "../domain/analytics";
 import { submitWifiLead } from "../domain/owner-features";
-import { saveCatalogCustomField, saveCatalogOptionGroup } from "../domain/catalog";
 import { createManufacturingBatch, exportManufacturingBatch } from "../domain/manufacturing";
 import { deletePrivateMedia, uploadPrivateMedia } from "../domain/media";
 import { DomainError } from "../domain/errors";
@@ -142,7 +142,7 @@ app.put(page + "/catalog", async (context) => {
       visible: z.boolean(), priceVisible: z.boolean(), statusLabels: z.record(z.string(), z.string().max(100)).optional(),
       imageAssetId: mediaAssetId.nullable().optional(), categoryIds: z.array(identifier).max(100).optional(),
       customFields: z.record(z.string(), z.unknown()).optional(),
-    })).max(100),
+    })).max(CATALOG_PRODUCT_LIMIT),
   }));
   const result = await saveCatalog(context.env.DB, {
     expectedRevision: body.expectedRevision,

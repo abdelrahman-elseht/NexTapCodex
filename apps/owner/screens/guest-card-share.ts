@@ -57,10 +57,11 @@ export function freeItemAddress(pageUrl: string | null | undefined, token: strin
   }
 }
 
-/** The token in a scanned free-item code: the raw 64-character token, or a free-item address carrying `#t=<token>`. */
+/** The token in a scanned free-item code: the raw 64-character token, the 44-character one-time code the guest's page shows
+ * when an order completes their card, or a free-item address carrying `#t=<token>`. */
 export function freeCodeToken(raw: string): string | null {
   const value = raw.trim();
-  if (/^[A-Za-z0-9_-]{64}$/.test(value)) return value;
+  if (/^(?:[A-Za-z0-9_-]{44}|[A-Za-z0-9_-]{64})$/.test(value)) return value;
   const hash = value.indexOf("#");
   if (hash < 0) return null;
   return /(?:^|&)t=([A-Za-z0-9_-]{64})(?:&|$)/.exec(value.slice(hash + 1))?.[1] ?? null;
@@ -114,7 +115,7 @@ export const stampsTowardNext = (card: { stamps: number; stampsNeeded: number; r
 export const latinDigits = (value: string) => value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (d) => String((d.charCodeAt(0) & 0xf) % 10));
 
 /** What the Worker's order-stamp routes answer (routes/owner-loyalty.ts orderStampAnswer). */
-export type OrderStampAnswer = { card: { firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number };
+export type OrderStampAnswer = { eventId?: string; card: { firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number };
   rewardEn: string; rewardAr: string; link?: { token: string; url: string | null } };
 
 /** The order card's view of a stamp: the card and the reward in the staff phone's language. The card link stays out of
@@ -122,5 +123,5 @@ export type OrderStampAnswer = { card: { firstName: string | null; stamps: numbe
  *  Once a free item is ready, the free-item link goes in (freeItemAddress). */
 export function readOrderStamp(answer: OrderStampAnswer, ar: boolean, place?: string) {
   const freeLink = answer.card.rewardsReady > 0 && answer.link ? freeItemAddress(answer.link.url, answer.link.token) : null;
-  return { ok: true as const, card: answer.card, reward: ar ? answer.rewardAr : answer.rewardEn, place, link: null, freeLink };
+  return { ok: true as const, card: answer.card, ...(answer.eventId ? { eventId: answer.eventId } : {}), reward: ar ? answer.rewardAr : answer.rewardEn, place, link: null, freeLink };
 }

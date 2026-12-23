@@ -166,14 +166,13 @@
 
   // The Details line of an order: the address for delivery, otherwise the old cart's wording for the order type.
   const DETAILS = {
-    en: { dine_in: 'Served at your table', pickup: 'The business will confirm pickup time.' },
-    ar: { dine_in: 'تُقدَّم على طاولتك', pickup: 'سيؤكد النشاط التجاري وقت الاستلام.' },
+    en: { dine_in: 'Served at your table', pickup: 'The business will confirm pickup time.', at: 'Pickup' },
+    ar: { dine_in: 'تُقدَّم على طاولتك', pickup: 'سيؤكد النشاط التجاري وقت الاستلام.', at: 'استلام' },
   };
   // delivery: the address; pickup: "Pickup, <time>" once the customer has entered a time (the business note until then); on-site: the table note
-  const PICKUP_LABEL = { en: 'Pickup', ar: 'استلام' };
   const detailsText = (modeId, language, address, pickupTime = '', words = {}) => {
     if (modeId === 'delivery') return address;
-    if (modeId === 'pickup' && pickupTime) return `${words.pickupLabel || (PICKUP_LABEL[language] ?? PICKUP_LABEL.en)}, ${pickupTime}`;
+    if (modeId === 'pickup' && pickupTime) return `${words.pickupLabel || (DETAILS[language] ?? DETAILS.en).at}, ${pickupTime}`;
     return (modeId === 'dine_in' ? words.tableNote : words.pickupNote) || (DETAILS[language] ?? DETAILS.en)[modeId];
   };
 
@@ -188,11 +187,14 @@
     const w = { ...(WORDS[language] ?? WORDS.en), ...words };
     const money = (minor) => `${(minor / 100).toFixed(2)} ${currency}`;
     const itemLines = items.map((item) => `• ${item.name} × ${item.qty}${item.options.length ? ` (${item.options.map((option) => `${option.name}: ${option.value}`).join(', ')})` : ''} — ${money(item.priceMinor * item.qty)}`);
+    // in the order they are worked out, as the receipt lists them (cart.js dealRows): the offers, service, tax, delivery fee, free delivery
+    const offers = (free) => (rows.deals || []).filter((deal) => deal.kind === 'free_delivery' === free).map((deal) => `${dealLabel(deal, w)}: -${money(deal.minor)}`);
     const chargeLines = [
+      ...offers(false),
       rows.service && `${w.service}${rows.service.percent ? ` (${rows.service.percent}%)` : ''}: ${money(rows.service.minor)}`,
       rows.tax && `${w.taxes} (${rows.tax.percent}%): ${money(rows.tax.minor)}`,
       rows.deliveryFee && `${w.deliveryFees}: ${money(rows.deliveryFee.minor)}`,
-      ...(rows.deals || []).map((deal) => `${dealLabel(deal, w)}: -${money(deal.minor)}`),
+      ...offers(true),
     ].filter(Boolean);
     return [
       `${w.hello}\n${w.mode}: ${w[modeId]}`,
@@ -214,8 +216,7 @@
     const groups = new Map();
     for (const option of options || []) {
       const name = option.name || '';
-      if (!groups.has(name)) groups.set(name, []);
-      groups.get(name).push(valueText(option));
+      groups.set(name, [...(groups.get(name) || []), valueText(option)]);
     }
     return [...groups].map(([name, values]) => (name ? `${name}: ${values.join(valueSeparator)}` : values.join(valueSeparator))).join(groupSeparator);
   };

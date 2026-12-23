@@ -1,13 +1,15 @@
 // Owns catalog input validation against a page's primary language; persistence stays in catalog.ts.
+import { CATALOG_DESCRIPTION_MAX_LENGTH, CATALOG_PRODUCT_LIMIT, CATALOG_STATUS_LABEL_MAX_LENGTH, CATALOG_TITLE_MAX_LENGTH } from "./catalog-limits";
 import { DomainError } from "./errors";
 import { MEDIA_ASSET_ID_MAX_LENGTH } from "./media-slots";
+import { MORE_PRODUCT_PHOTOS } from "./catalog-limits";
 import { validateSizeChart } from "./size-chart";
 import type { CatalogCategoryInput, CatalogProductInput } from "./catalog";
 
-/** A catalog holds at most 100 products. Routes call this on the raw body before their schema, so a 101st product answers
+/** A catalog holds at most CATALOG_PRODUCT_LIMIT products. Routes call this on the raw body before their schema, so one product over answers
  *  catalog_product_limit (which the owner editor explains) and not the schema's generic invalid_request. */
 export function assertCatalogProductCount(count: number): void {
-  if (count > 100) throw new DomainError("catalog_product_limit", 400);
+  if (count > CATALOG_PRODUCT_LIMIT) throw new DomainError("catalog_product_limit", 400);
 }
 
 export function validateCatalogInputForLanguage(
@@ -21,7 +23,7 @@ export function validateCatalogInputForLanguage(
   const categoryIds = new Set<string>();
   for (const category of categories) {
     if (!category.id.trim() || categoryIds.has(category.id)) throw new DomainError("invalid_catalog_category", 400);
-    validateLocalized(category.title, language, "invalid_catalog_localized_text", 200);
+    validateCatalogTitle(category.title, language);
     if (category.imageAssetId !== undefined && category.imageAssetId !== null &&
       (typeof category.imageAssetId !== "string" || !category.imageAssetId.trim() || category.imageAssetId.length > MEDIA_ASSET_ID_MAX_LENGTH)) {
       throw new DomainError("invalid_catalog_media", 400);
@@ -35,12 +37,8 @@ export function validateCatalogInputForLanguage(
     if (product.priceMinor !== null && (!Number.isSafeInteger(product.priceMinor) || product.priceMinor < 0)) {
       throw new DomainError("invalid_catalog_price", 400);
     }
-    validateLocalized(product.title, language, "invalid_catalog_localized_text", 200);
-    if (product.description !== undefined && (Object.keys(product.description).some((key) => key !== "en" && key !== "ar") ||
-      Object.keys(product.description).length > 0 && !product.description[language]?.trim() ||
-      Object.values(product.description).some((description) => typeof description !== "string" || !description.trim() || description.length > 2000))) {
-      throw new DomainError("invalid_catalog_description", 400);
-    }
+    validateCatalogTitle(product.title, language);
+    if (product.description !== undefined) validateCatalogDescription(product.description, language);
     validateOptions(product.options, language);
     validateDetails(product.details, language);
     validateStatusLabels(product.statusLabels ?? {});
@@ -56,6 +54,20 @@ export function validateCatalogInputForLanguage(
   }
 }
 
+/** A product or category title: the page's language is required, the other is optional, each non-blank and within 200 characters. Throws `invalid_catalog_localized_text`. */
+export function validateCatalogTitle(title: Record<string, string>, language: "en" | "ar"): void {
+  validateLocalized(title, language, "invalid_catalog_localized_text", CATALOG_TITLE_MAX_LENGTH);
+}
+
+/** A product description: only en and ar keys, the page's language present when any is, each non-blank and within 2000 characters. Throws `invalid_catalog_description`. */
+export function validateCatalogDescription(description: Record<string, string>, language: "en" | "ar"): void {
+  if (Object.keys(description).some((key) => key !== "en" && key !== "ar") ||
+    Object.keys(description).length > 0 && !description[language]?.trim() ||
+    Object.values(description).some((text) => typeof text !== "string" || !text.trim() || text.length > CATALOG_DESCRIPTION_MAX_LENGTH)) {
+    throw new DomainError("invalid_catalog_description", 400);
+  }
+}
+
 function validateLocalized(value: Record<string, string>, language: "en" | "ar", code: string, maxLength: number): void {
   if (!value[language]?.trim() || Object.keys(value).some((key) => key !== "en" && key !== "ar") ||
       Object.values(value).some((text) => typeof text !== "string" || !text.trim() || text.length > maxLength)) {
@@ -66,7 +78,7 @@ function validateLocalized(value: Record<string, string>, language: "en" | "ar",
 function validateStatusLabels(labels: Record<string, string>): void {
   if (Object.keys(labels).length !== 0 && Object.keys(labels).length !== 2) throw new DomainError("invalid_catalog_status_labels", 400);
   for (const [language, label] of Object.entries(labels)) {
-    if ((language !== "en" && language !== "ar") || !label.trim() || label.length > 40) {
+    if ((language !== "en" && language !== "ar") || !label.trim() || label.length > CATALOG_STATUS_LABEL_MAX_LENGTH) {
       throw new DomainError("invalid_catalog_status_labels", 400);
     }
   }
@@ -143,7 +155,12 @@ export function validateDetails(details: unknown, language: "en" | "ar"): void {
   if (details === undefined) return;
   if (!details || typeof details !== "object" || Array.isArray(details)) throw new DomainError("invalid_catalog_details", 400);
   const record = details as Record<string, unknown>;
-  if (Object.keys(record).some((key) => !["tags", "facts", "includes", "sizeChart"].includes(key))) throw new DomainError("invalid_catalog_details", 400);
+  if (Object.keys(record).some((key) => !["tags", "facts", "includes", "sizeChart", "photos"].includes(key))) throw new DomainError("invalid_catalog_details", 400);
+  // the item's more photos (catalog.ts ProductMorePhoto): ids only (whose they are is checked with every other catalog photo), at most MORE_PRODUCT_PHOTOS, no repeats
+  if (record.photos !== undefined && (!Array.isArray(record.photos) || record.photos.length > MORE_PRODUCT_PHOTOS || new Set(record.photos.map((photo) => (photo as { imageAssetId?: unknown } | null)?.imageAssetId)).size !== record.photos.length
+    || record.photos.some((photo) => !photo || typeof photo !== "object" || Array.isArray(photo) || typeof (photo as Record<string, unknown>).imageAssetId !== "string"
+      || !(photo as Record<string, string>).imageAssetId!.trim() || (photo as Record<string, string>).imageAssetId!.length > MEDIA_ASSET_ID_MAX_LENGTH || Object.keys(photo).some((key) => key !== "imageAssetId" && key !== "imageContentType")
+      || ((photo as Record<string, unknown>).imageContentType !== undefined && !["image/avif", "image/webp"].includes((photo as Record<string, string>).imageContentType!))))) throw new DomainError("invalid_catalog_details", 400);
   if (record.sizeChart !== undefined) validateSizeChart(record.sizeChart);
   const localized = (value: unknown, max: number): boolean => {
     if (!value || typeof value !== "object" || Array.isArray(value)) return false;

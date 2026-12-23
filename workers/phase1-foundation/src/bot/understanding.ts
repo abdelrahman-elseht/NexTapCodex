@@ -43,7 +43,7 @@ export function guardAllows(guard: GuardVerdict, answers: ClosedAnswer[]): boole
 /** The guard alone, for free text the bot asked for. Model down: accepted (it is stored only as a validated name). */
 export async function askGuardOnly(decision: DecisionModel, text: string): Promise<GuardVerdict> {
   try {
-    return guardOf(await decision.classify({ text, questions: [guardQuestion] }));
+    return guardOf(await decision.classify({ text, questions: [guardQuestion], purpose: "bot.guard" }));
   } catch (error) {
     if (error instanceof ModelUnavailableError) return { verdict: "ok" };
     throw error;
@@ -51,7 +51,7 @@ export async function askGuardOnly(decision: DecisionModel, text: string): Promi
 }
 
 export async function classify(decision: DecisionModel, input: DecisionInput): Promise<ClosedAnswer[] | null> {
-  try { return await decision.classify(input); } catch (error) {
+  try { return await decision.classify({ purpose: "bot.intent", ...input }); } catch (error) {
     if (error instanceof ModelUnavailableError) return null;
     throw error;
   }

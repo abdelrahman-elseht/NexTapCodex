@@ -8,6 +8,7 @@ import { type LucideIcon, BellRing, CalendarClock, Check, CircleHelp, FileText, 
 import { Button } from "@/apps/shared/components/ui/button";
 
 import type { ContextProps } from "../types";
+import { OnboardingHome } from "./onboarding/home-cards";
 
 // `runsPager` is true on a page that takes in-store orders; the daily order work then comes first, so a phone reaches it in one tap.
 // No developer facts here (draft revision, text direction): the home screen is a list of the jobs people come to do.
@@ -64,6 +65,7 @@ export default function Overview({ businessId, pageId, locale, runsPager = false
           </>
         }
       />
+      <OnboardingHome businessId={businessId} pageId={pageId} locale={locale} />
       <Frame title={en ? "What do you want to do?" : "ماذا تريد أن تفعل؟"}>
         <div className="grid gap-x-6 sm:grid-cols-2">
           {links.map(([label, route, Icon]) => (

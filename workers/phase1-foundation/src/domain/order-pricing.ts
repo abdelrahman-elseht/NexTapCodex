@@ -6,6 +6,7 @@
 // Excludes the order route's checks (routes/pager.ts), the push format (pager-push.ts) and what staff screens draw.
 import { dealIsLive, dealLabel, minAfterOffersLast, validateOrderDeals, type OrderDeal, type OrderDealMode } from "./order-deals";
 import type { OrderCharges } from "./order-charges";
+import { prepMinutesOf } from "./prep-time";
 import { optionGroups } from "../profile-ui/site/site-data";
 
 /** The published page's parts that set prices: one D1 json_extract with these paths, in this order (routes/pager.ts). */
@@ -16,7 +17,7 @@ type Text = string | { en?: string; ar?: string } | undefined;
 type Choice = { label?: Text; priceMinorDelta?: number; soldOut?: boolean; productId?: string } | Text;
 type Group = { title?: Text; values?: Choice[] };
 type Product = { id: string; title?: Text; productCode?: string; options?: unknown; categoryIds?: string[]; priceMinor?: number | null; visible?: boolean; priceVisible?: boolean;
-  offer?: LiveProductOffer; soldOutUntilUtc?: string };
+  offer?: LiveProductOffer; soldOutUntilUtc?: string; details?: Parameters<typeof prepMinutesOf>[0] };
 type LiveProductOffer = { priceMinorBefore?: number; priceMinorAfter?: number; discount?: { type: "percent" | "fixed"; value: number }; endsAtUtc: string };
 type Bundle = { productIds: string[]; title?: string; priceMinor: number; endsAtUtc: string; options?: unknown };
 export type PricingSource = { products: Product[]; categories: Array<{ id: string }>; offers: Bundle[]; liveOffers: { products?: Record<string, LiveProductOffer>; offers?: Bundle[] } | null;
@@ -27,9 +28,23 @@ export type PricedLine = { name: string; quantity: number; options?: string[]; l
  * (free delivery is an offer worth the fee). discountMinor: the item and whole-order offers, without free delivery. */
 export type PricedOrder = { lines: PricedLine[]; offers: Array<{ id: string; label: string; minor: number }>; subtotalMinor: number; discountMinor: number;
   serviceMinor: number; taxMinor: number; deliveryFeeMinor: number; totalMinor: number; currency: string };
+/** The total a loyalty minimum counts: the order without any delivery fee. Not totalMinor - deliveryFeeMinor: with free
+ * delivery the total already has no fee, though deliveryFeeMinor still says what it was. */
+export const stampTotalMinor = (priced: Pick<PricedOrder, "subtotalMinor" | "discountMinor" | "serviceMinor" | "taxMinor">) => priced.subtotalMinor - priced.discountMinor + priced.serviceMinor + priced.taxMinor;
 
 const isArray = <T>(value: unknown): value is T[] => Array.isArray(value);
 const isObject = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+/** The order's preparation time in minutes (owner, Dec 20: the guest's countdown): the longest "Ready in" of its items, as the kitchen
+ * makes them side by side; a bundle takes its longest item. Null when no item has one. */
+export function orderPrepMinutes(source: PricingSource, items: readonly Pick<PricingItem, "id">[]): number | null {
+  const bundles = (source.liveOffers ? source.liveOffers.offers : source.offers) ?? [];
+  const ids = new Set(items.flatMap(({ id }) => {
+    const bundle = /^__bundle_offer_(\d{1,3})$/.exec(id ?? "")?.[1];
+    return bundle === undefined ? [id] : bundles[Number(bundle)]?.productIds ?? [];
+  }));
+  return Math.max(0, ...source.products.filter((product) => ids.has(product.id)).map((product) => prepMinutesOf(product.details) ?? 0)) || null;
+}
 
 /** The pricing parts from D1's json_extract array (PRICING_PATHS), or null when the page has no catalog to price from. */
 export function pricingSource(raw: string | null | undefined): PricingSource | null {

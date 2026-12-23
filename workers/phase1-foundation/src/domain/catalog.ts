@@ -1,8 +1,10 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import type { SizeChart } from "./size-chart";
 import { DomainError } from "./errors";
+import { checkInPageLanguage, pageLanguages, type PageLanguageCode } from "./page-language";
 import { COUNTED_IMAGE_SQL, assertImageLimit, getBusinessEntitlements } from "./entitlements";
 import { localizedText } from "./localized-text";
+import { CATALOG_DESCRIPTION_MAX_LENGTH, CATALOG_SNAPSHOT_MAX_BYTES, CATALOG_STATUS_LABEL_MAX_LENGTH } from "./catalog-limits";
 import { validateCatalogInputForLanguage } from "./catalog-validation";
 import { parseCustomFieldValues, parseLocalizedText, validateLocalizedRecord, validateStoredOptions } from "./catalog-records";
 import { validateCustomFieldValues } from "./catalog-custom-fields";
@@ -25,11 +27,18 @@ export interface CatalogProductInput {
 }
 
 export type CatalogLocalizedText = Partial<Record<"en" | "ar", string>>;
-export interface CatalogProductDetails { tags?: CatalogLocalizedText[]; facts?: { label: CatalogLocalizedText; value: CatalogLocalizedText }[]; includes?: CatalogLocalizedText[]; sizeChart?: SizeChart }
+/** An item's photos after its own one (owner request 2026-12-21: every photo that fits one item goes on it, no cap of two), shown in the item window's swipe carousel; at most
+ *  MORE_PRODUCT_PHOTOS, a safety ceiling only (the page's photo limit of its plan still counts each one).
+ *  The type is set on published snapshots only (publication-media transformCatalogMedia). */
+export interface ProductMorePhoto { imageAssetId: string; imageContentType?: "image/avif" | "image/webp" }
+export { MORE_PRODUCT_PHOTOS } from "./catalog-limits";
+export interface CatalogProductDetails { tags?: CatalogLocalizedText[]; facts?: { label: CatalogLocalizedText; value: CatalogLocalizedText }[]; includes?: CatalogLocalizedText[]; sizeChart?: SizeChart; photos?: ProductMorePhoto[] }
 export type CatalogOptionValue = string | CatalogLocalizedText | { label: string | CatalogLocalizedText; priceMinorDelta?: number; soldOut?: boolean; productId?: string; imageAssetId?: string; imageContentType?: "image/avif" | "image/webp" };
-/** Every photo a product uses: its own and its choices' (a choice's photo, such as Cheesy fries, shows in the item window when picked). */
-export function productImageIds(product: { imageAssetId?: string | null; options?: unknown[] }): string[] {
+/** Every photo a product uses: its own, its more photos (details.photos) and its choices' (a choice's photo, such as Cheesy fries, shows in the item window when picked). */
+export function productImageIds(product: { imageAssetId?: string | null; options?: unknown[]; details?: unknown }): string[] {
   const ids = new Set<string>(product.imageAssetId ? [product.imageAssetId] : []);
+  const more = product.details && typeof product.details === "object" ? (product.details as { photos?: unknown }).photos : undefined;
+  if (Array.isArray(more)) for (const photo of more) { const id = photo && typeof photo === "object" ? (photo as { imageAssetId?: unknown }).imageAssetId : undefined; if (typeof id === "string" && id) ids.add(id); }
   for (const group of product.options ?? []) {
     const values = group && typeof group === "object" ? (group as { values?: unknown }).values : undefined;
     if (!Array.isArray(values)) continue;
@@ -50,7 +59,7 @@ export interface CatalogOptionGroup {
 export interface CatalogCategoryInput { id: string; title: Record<string, string>; imageAssetId?: string | null }
 
 /** Every photo a catalog draft uses: its products' (productImageIds) and its categories' own photos, each once. */
-export function catalogImageIds(input: { categories?: ReadonlyArray<{ imageAssetId?: string | null }>; products: ReadonlyArray<{ imageAssetId?: string | null; options?: unknown[] }> }): string[] {
+export function catalogImageIds(input: { categories?: ReadonlyArray<{ imageAssetId?: string | null }>; products: ReadonlyArray<{ imageAssetId?: string | null; options?: unknown[]; details?: unknown }> }): string[] {
   return [...new Set([...input.products.flatMap(productImageIds), ...(input.categories ?? []).flatMap((category) => category.imageAssetId ? [category.imageAssetId] : [])])];
 }
 
@@ -103,14 +112,23 @@ export async function getCatalog(db: D1Database, scope: { businessId: string; pa
     categoryIds.set(mapping.product_id, [...(categoryIds.get(mapping.product_id) ?? []), mapping.category_id]);
   }
   return { pageId: scope.pageId, revision: target.revision, publishedRevision: target.publishedRevision,
-    categories: (categories.results ?? []).map((category) => {
+    categories: (categories.results ?? []).flatMap((category) => readable("category", category.id, () => {
       const title = parseLocalizedText(category.title_json);
       if (!category.id.trim() || !Number.isInteger(category.position) || category.position < 0 || !Object.keys(title).length) {
         throw new DomainError("invalid_catalog_record", 500);
       }
       return { id: category.id, title, position: category.position, ...(category.image_asset_id ? { imageAssetId: category.image_asset_id } : {}) };
-    }),
-    products: (rows.results ?? []).map((row) => ({ ...mapProduct(row), categoryIds: categoryIds.get(row.id) ?? [] })) };
+    })),
+    products: (rows.results ?? []).flatMap((row) => readable("product", row.id, () => ({ ...mapProduct(row), categoryIds: categoryIds.get(row.id) ?? [] }))) };
+}
+
+/** One stored record that fails read validation is skipped and logged, so it cannot take the whole catalog down (the owner could never load it again). */
+function readable<T>(kind: "product" | "category", id: string, read: () => T): T[] {
+  try { return [read()]; }
+  catch (error) {
+    console.error(JSON.stringify({ code: "catalog_record_skipped", kind, id, reason: error instanceof DomainError ? error.code : error instanceof Error ? error.name : "unknown" }));
+    return [];
+  }
 }
 
 export async function getPublicCatalog(db: D1Database, scope: { businessId: string; pageId: string }): Promise<PublicCatalogProduct[] | null> {
@@ -193,7 +211,7 @@ export async function prepareCatalogPublication(db: D1Database, input: {
   if (existing?.revision === input.expectedRevision) return existing;
   const snapshot = await catalogSnapshotFromDraft(db, draft, input);
   const encoded = JSON.stringify(snapshot);
-  if (new TextEncoder().encode(encoded).byteLength > 262144) throw new DomainError("catalog_snapshot_too_large", 400);
+  if (new TextEncoder().encode(encoded).byteLength > CATALOG_SNAPSHOT_MAX_BYTES) throw new DomainError("catalog_snapshot_too_large", 400);
   return { pageId: input.pageId, revision: input.expectedRevision, ...snapshot };
 }
 
@@ -229,12 +247,11 @@ async function catalogSnapshotFromDraft(db: D1Database, draft: Catalog, scope: {
 export async function getDraftCatalogPreview(db: D1Database, scope: { businessId: string; pageId: string }): Promise<PublishedCatalog | null> {
   const [draft, page, effectivePageId] = await Promise.all([
     getCatalog(db, scope),
-    db.prepare("SELECT language FROM business_pages WHERE id=? AND business_id=? AND deleted_at IS NULL")
-      .bind(scope.pageId, scope.businessId).first<{ language: string | null }>(),
+    pageLanguages(db, scope.businessId, scope.pageId).catch(() => null),
     getEffectiveCatalogPageId(db, scope.businessId, scope.pageId),
   ]);
   if (!draft) return null;
-  const pageLanguage = page?.language === "ar" ? "ar" : "en";
+  const pageLanguage = page?.language ?? "en";
   const snapshot = await catalogSnapshotFromDraft(db, draft, { businessId: scope.businessId, pageId: effectivePageId }, { keepUnusedCategories: true, includeHidden: true });
   const complete = (value: Partial<Record<"en" | "ar", string>> | undefined) => ({
     en: localizedText(value, "en", pageLanguage), ar: localizedText(value, "ar", pageLanguage),
@@ -299,14 +316,13 @@ export async function activateCatalogPublication(db: D1Database, input: {
   return catalog;
 }
 
-export async function saveCatalog(db: D1Database, input: CatalogInput, requestedPageLanguage?: "en" | "ar"): Promise<Catalog> {
-  const requestedPage = requestedPageLanguage ? null : await db.prepare("SELECT language FROM business_pages WHERE id=? AND business_id=? AND deleted_at IS NULL")
-    .bind(input.pageId, input.businessId).first<{ language: "en" | "ar" }>();
-  const language = requestedPageLanguage ?? requestedPage?.language;
-  if (!language) throw new DomainError("page_not_found", 404);
+export async function saveCatalog(db: D1Database, input: CatalogInput, requestedPageLanguage?: PageLanguageCode | { language: PageLanguageCode; stored: PageLanguageCode }): Promise<Catalog> {
+  const languages = typeof requestedPageLanguage === "string" ? { language: requestedPageLanguage, stored: requestedPageLanguage }
+    : requestedPageLanguage ?? await pageLanguages(db, input.businessId, input.pageId);
   const effectivePageId = await getEffectiveCatalogPageId(db, input.businessId, input.pageId);
-  if (effectivePageId !== input.pageId) return saveCatalog(db, { ...input, pageId: effectivePageId }, language);
-  validateCatalogInputForLanguage(input, language);
+  if (effectivePageId !== input.pageId) return saveCatalog(db, { ...input, pageId: effectivePageId }, languages);
+  checkInPageLanguage((language) => validateCatalogInputForLanguage(input, language), languages);
+  assertReadsBack(input.products);
   const entitlement = await requireCatalog(db, input.businessId);
   await validateCustomFieldValues(db, input.businessId, input.products);
   await validateImageOwnership(db, input.businessId, input.pageId, catalogImageIds(input), entitlement.maxPageImages);
@@ -386,11 +402,19 @@ export async function getEffectiveCatalogPageId(db: D1Database, businessId: stri
   return row?.sourcePageId ?? pageId;
 }
 
+/** Whatever the batch is about to store must pass the read mapper, so a saved menu can never become unreadable. Runs before any write. */
+function assertReadsBack(products: CatalogProductInput[]): void {
+  products.forEach((product, position) => mapProduct({ id: product.id, product_code: product.productCode, title_json: JSON.stringify(product.title),
+    description_json: JSON.stringify(product.description ?? {}), details_json: JSON.stringify(product.details ?? {}), options_json: JSON.stringify(product.options),
+    price_minor: product.priceMinor, visible: Number(product.visible), price_visible: Number(product.priceVisible), position,
+    status_labels_json: JSON.stringify(product.statusLabels ?? {}), image_asset_id: product.imageAssetId ?? null, custom_fields_json: JSON.stringify(product.customFields ?? {}) }));
+}
+
 function mapProduct(row: ProductRow): CatalogProduct {
   const title = parseLocalizedText(row.title_json);
-  const description = parseLocalizedText(row.description_json);
+  const description = parseLocalizedText(row.description_json, CATALOG_DESCRIPTION_MAX_LENGTH);
   const details: unknown = JSON.parse(row.details_json ?? "{}");
-  const statusLabels = parseLocalizedText(row.status_labels_json);
+  const statusLabels = parseLocalizedText(row.status_labels_json, CATALOG_STATUS_LABEL_MAX_LENGTH);
   const options: unknown = JSON.parse(row.options_json);
   if (!row.id.trim() || !row.product_code.trim() || !Array.isArray(options) || !Number.isInteger(row.position) || row.position < 0 ||
       (row.price_minor !== null && (!Number.isSafeInteger(row.price_minor) || row.price_minor < 0))) {
@@ -398,10 +422,7 @@ function mapProduct(row: ProductRow): CatalogProduct {
   }
   validateLocalizedRecord(title);
   if (!details || typeof details !== "object" || Array.isArray(details)) throw new DomainError("invalid_catalog_record", 500);
-  if (Object.keys(description).some((language) => language !== "en" && language !== "ar") || Object.values(description).some((value) => value.length > 2000)) {
-    throw new DomainError("invalid_catalog_record", 500);
-  }
-  if (Object.keys(statusLabels).length > 2 || Object.values(statusLabels).some((label) => !label.trim() || label.length > 40)) {
+  if (Object.keys(statusLabels).length > 2) {
     throw new DomainError("invalid_catalog_record", 500);
   }
   validateStoredOptions(options);

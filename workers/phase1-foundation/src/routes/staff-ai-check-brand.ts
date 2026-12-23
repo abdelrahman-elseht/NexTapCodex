@@ -5,6 +5,7 @@
 // validators on the final fields). Every text from a model or the form is escaped. Saves nothing.
 import type { Env } from "../env";
 import { openRouterDecisionModel, openRouterTextModel, type UsageEntry } from "../bot/openrouter";
+import { uncached } from "../bot/openrouter-cache";
 import { ModelUnavailableError } from "../bot/models";
 import { AI_IMAGE_TYPES } from "../domain/ai-image-limits";
 import { getEntitlements } from "../domain/entitlements";
@@ -137,7 +138,7 @@ export async function runBrandCheck(env: Env, form: Record<string, unknown>): Pr
   const palettes = await brandPalettes(env.DB);
   let brand: BrandSuggestions;
   try {
-    brand = await suggestBrand({ decision: openRouterDecisionModel(env, meter), vision: openRouterTextModel(env, meter) }, { businessName, pageLanguage, batch: false, links, texts, palettes, logoColors, ...(logo ? { logo } : {}),
+    brand = await suggestBrand({ decision: openRouterDecisionModel(uncached(env), meter), vision: openRouterTextModel(uncached(env), meter) }, { businessName, pageLanguage, batch: false, links, texts, palettes, logoColors, ...(logo ? { logo } : {}),
       preset: getBusinessTypePreset(presetId), cartEntitled: getEntitlements("T3").cart,
       images: await Promise.all(files.map(async (file) => ({ mimeType: (file.type || "image/jpeg").toLowerCase(), bytes: await file.arrayBuffer() }))) });
   } catch (error) {
@@ -158,7 +159,7 @@ export async function runBrandFinish(env: Env, form: Record<string, unknown>): P
   const palettes = await brandPalettes(env.DB);
   let result: BrandFinish;
   try {
-    result = await finishBrand({ decision: openRouterDecisionModel(env, meter), vision: openRouterTextModel(env, meter) }, parsed.data,
+    result = await finishBrand({ decision: openRouterDecisionModel(uncached(env), meter), vision: openRouterTextModel(uncached(env), meter) }, parsed.data,
       { businessName: String(form.businessName ?? "").trim().slice(0, 120) || "Test café", preset: getBusinessTypePreset(parseBusinessTypePresetId(form.preset) ?? "restaurant"),
         cartEntitled: getEntitlements("T3").cart, palettes });
   } catch (error) {

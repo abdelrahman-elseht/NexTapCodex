@@ -48,17 +48,18 @@
     link.dataset.lazyOverlay = 'true';
     link.addEventListener('load', resolve, { once: true });
     // A failed sheet is taken out, so the retry adds a fresh link instead of waiting on this one forever.
-    link.addEventListener('error', () => { link.remove(); reject(new Error('Unable to load site-overlay.css')); }, { once: true });
+    link.addEventListener('error', () => { link.remove(); reject(); }, { once: true });
     document.head.appendChild(link);
   });
 
+  // a failed file rejects with no reason: no caller reads one
   const loadScript = (name) => new Promise((resolve, reject) => {
     if (loadedScripts.has(name)) return resolve();
     const script = document.createElement('script');
     script.src = scriptUrl(name);
     script.async = false;
     script.addEventListener('load', () => { loadedScripts.add(name); resolve(); }, { once: true });
-    script.addEventListener('error', () => { script.remove(); reject(new Error(`Unable to load ${name}`)); }, { once: true });
+    script.addEventListener('error', () => { script.remove(); reject(); }, { once: true });
     document.body.appendChild(script);
   });
 
@@ -73,6 +74,11 @@
   window.SitePhone = () => loadScript('phone').catch(() => {});
   // sent-order.js: a table order kept locked until staff confirm it; cart.js asks for it only when there is one.
   window.SiteSentOrder = () => loadScript('sent-order').then(() => globalThis.SiteSentOrder(), () => {});
+  // empty-cart.js: Order again under an empty cart; cart.js asks only when this phone keeps a last order.
+  window.SiteEmptyCart = () => loadScript('empty-cart').then(() => globalThis.SiteEmptyCart(), () => {});
+  // stamps.js: the stamp count this phone keeps, and a new stamp's animation; cart.js asks only when there is a count or a card token,
+  // and sent-order.js when staff confirmed an order with a stamp.
+  window.SiteStamps = (reply, at) => loadScript('stamps').then(() => globalThis.SiteStamps(reply, at), () => {});
   // group-cart.js: friends' carts sent to one phone by QR; cart.js asks for it on a tap, or when a friend's code opened the page.
   window.SiteGroup = (open) => loadScript('group-cart').then(() => globalThis.SiteGroup(open), () => {});
   // the same file shows the order code a waiter scans (an order not sent, or one still waiting); 'ready' draws it ahead and
@@ -100,7 +106,7 @@
     const group = GROUPS[name];
     pendingGroups[name] = (async () => {
       if (group.after) {
-        await ensure(group.after, "dependency");
+        await ensure(group.after);
         if (!loadedGroups.has(group.after)) throw new Error(`${group.after} is not loaded`);
       }
       // the group's files download together (async=false keeps them running in order); one after another, each waited

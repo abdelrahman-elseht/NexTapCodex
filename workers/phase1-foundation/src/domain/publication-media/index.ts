@@ -4,6 +4,9 @@ import type { BusinessProfileViewModel } from "../../profile-ui/profile-view-mod
 import type { getCatalogSnapshotByRevision, PublishedCatalog } from "../catalog";
 import type { BusinessBrandSettings } from "../staff-brand";
 import { DomainError } from "../errors";
+import { applyMediaInfo, type PreviewMediaInfo } from "./media-info";
+
+export { applyMediaInfo, type PreviewMediaInfo };
 
 export interface PublicationMediaRow {
   id: string;
@@ -208,27 +211,25 @@ async function logoViewFiles(db: D1Database, businessId: string, ids: string[]):
   return new Map((rows.results ?? []).map((row) => [row.logoId, { id: row.id, contentType: row.contentType }]));
 }
 
+/** The preview facts of the business's private photos among `ids` (all of them on the page when `ids` is null, with the brand's logo and cover). */
+export async function previewMediaInfo(db: D1Database, businessId: string, ids: string[]): Promise<Record<string, PreviewMediaInfo>> {
+  if (!ids.length) return {};
+  const types = await mediaContentTypes(db, businessId, ids);
+  const larges = await logoViewFiles(db, businessId, ids);
+  const previews = await mediaPreviews(db, businessId, ids);
+  return Object.fromEntries([...types].map(([id, type]) => {
+    const large = larges.get(id);
+    const preview = previews.get(id);
+    return [id, { type, ...(preview !== undefined ? { preview } : {}), ...(large ? { large: { id: large.id, type: large.contentType } } : {}) }];
+  }));
+}
+
 export async function applyMediaContentTypes(
   db: D1Database, profile: BusinessProfileViewModel, businessId: string,
 ): Promise<BusinessProfileViewModel> {
   const ids = [...new Set(collectMediaIds(profile))];
   if (!ids.length) return profile;
-  const types = await mediaContentTypes(db, businessId, ids);
-  const larges = await logoViewFiles(db, businessId, ids);
-  const previews = await mediaPreviews(db, businessId, ids);
-  function mapValue(value: unknown): unknown {
-    if (Array.isArray(value)) return value.map(mapValue);
-    if (!value || typeof value !== "object") return value;
-    const record = value as Record<string, unknown>;
-    if (typeof record.mediaAssetId === "string" && types.has(record.mediaAssetId)) {
-      const large = larges.get(record.mediaAssetId);
-      return { ...(Object.fromEntries(Object.entries(record).map(([key, child]) => [key, mapValue(child)]))), mediaContentType: types.get(record.mediaAssetId),
-        ...(previews.has(record.mediaAssetId) ? { preview: previews.get(record.mediaAssetId) } : {}),
-        ...(large ? { mediaLargeAssetId: large.id, mediaLargeContentType: large.contentType } : {}) };
-    }
-    return Object.fromEntries(Object.entries(record).map(([key, child]) => [key, mapValue(child)]));
-  }
-  return mapValue(profile) as BusinessProfileViewModel;
+  return applyMediaInfo(profile, await previewMediaInfo(db, businessId, ids));
 }
 
 export function transformCatalogMedia(
@@ -246,7 +247,7 @@ export function transformCatalogMedia(
       return asset ? { ...category, imageAssetId: asset.publicId, imageContentType: asset.content_type as "image/avif" | "image/webp" } : category;
     }),
     products: catalog.products.map((withChoices) => {
-      const product = { ...withChoices, options: transformChoicePhotos(withChoices.options, assets) };
+      const product = { ...withChoices, options: transformChoicePhotos(withChoices.options, assets), ...(withChoices.details?.photos ? { details: transformMorePhotos(withChoices.details, assets) } : {}) };
       if (!product.imageAssetId) return product;
       const asset = assets.get(product.imageAssetId);
       if (!asset) throw new DomainError("publication_catalog_media_missing", 409);
@@ -256,6 +257,18 @@ export function transformCatalogMedia(
         ...(window ? { imageWindowAssetId: window.publicId, imageWindowContentType: window.content_type as "image/avif" | "image/webp" } : {}) };
     }),
   };
+}
+
+/** An item's more photos (details.photos) get their public ids and types, the larger item-window file when there is one (the window shows them); one that is not published is left off. */
+function transformMorePhotos<T extends { photos?: Array<{ imageAssetId: string }> }>(details: T, assets: ReadonlyMap<string, PublicationMediaRow>): T {
+  const photos = (details.photos ?? []).flatMap((photo) => {
+    const card = assets.get(photo.imageAssetId);
+    const asset = (card?.companionAssetId ? assets.get(card.companionAssetId) : undefined) ?? card;
+    return asset ? [{ imageAssetId: asset.publicId, imageContentType: asset.content_type as "image/avif" | "image/webp" }] : [];
+  });
+  const rest = { ...details };
+  delete rest.photos;
+  return photos.length ? { ...rest, photos } : rest;
 }
 
 /** A choice's own photo gets its public id and type; a photo that is not published is left off the choice, never failing the page. */

@@ -80,14 +80,22 @@ describe("content-hashed site files on a published page", () => {
     const named = [...groups.matchAll(/scripts: \[([^\]]*)\]/g)].flatMap((list) => [...(list[1] ?? "").matchAll(/'([a-z-]+)'/g)])
       .map((match) => `/profile-assets/site/${match[1]}.js`);
     expect(groups).toContain("SHARED");
-    // phone.js, sent-order.js and group-cart.js are outside the groups: the loader loads each by name only when cart.js asks
-    // (window.SitePhone, SiteSentOrder, SiteGroup, SiteWaiterCode). Every such name must be in the list, or a published page
+    // phone.js, sent-order.js, empty-cart.js and group-cart.js are outside the groups: the loader loads each by name only when cart.js asks
+    // (window.SitePhone, SiteSentOrder, SiteEmptyCart, SiteGroup, SiteWaiterCode). Every such name must be in the list, or a published page
     // asks the static host for a plain name it does not have.
+    // stamps.js, asked for the same way, loads the two films and their sounds itself: load('stamp-card'), load('last-stamp') and load('stamp-sound').
     // menu-refresh.js is outside it too: catalog-data.js loads it on the first tap of an item or the cart tab, from this same map.
     expect(loader).toContain("window.SitePhone = () => loadScript('phone')");
     const byName = [...new Set([...loader.matchAll(/loadScript\('([a-z-]+)'\)/g)].map((match) => `/profile-assets/site/${match[1]}.js`))];
-    expect(byName).toEqual(expect.arrayContaining(["/profile-assets/site/phone.js", "/profile-assets/site/sent-order.js", "/profile-assets/site/group-cart.js"]));
-    expect([...LAZY_SITE_ASSET_PATHS].sort()).toEqual([...new Set(["/profile-assets/site/site-overlay.css", "/profile-assets/profile-cart-routing.js", "/profile-assets/site/menu-refresh.js", ...named, ...byName])].sort());
+    expect(byName).toEqual(expect.arrayContaining(["/profile-assets/site/phone.js", "/profile-assets/site/sent-order.js", "/profile-assets/site/empty-cart.js", "/profile-assets/site/stamps.js", "/profile-assets/site/group-cart.js"]));
+    const films = [...readFileSync(new URL("profile-assets/site/stamps.js", `${publicRoot.href}/`), "utf8").matchAll(/ load\('([a-z-]+)'\)/g)].map((match) => `/profile-assets/site/${match[1]}.js`);
+    expect(films).toEqual(["/profile-assets/site/stamp-card.js", "/profile-assets/site/last-stamp.js", "/profile-assets/site/stamp-sound.js"]);
+    // cart.js itself adds order-ready.js, just before it asks for sent-order.js, and receipt.js on the first touch in the cart, with the receipt's
+    // sounds, ball and bin (paper-sound.js, crumple.js, receipt-away.js) on the first touch of the order's details or summary.
+    const own = [...readFileSync(new URL("profile-assets/site/cart.js", `${publicRoot.href}/`), "utf8").matchAll(/lateFile\('([^']+)'/g)].map((match) => match[1] ?? "");
+    // for a phone with a sent order it also adds the order pager, after the receipt, its sounds and the ball: paper.js and pager-show.js
+    expect(own).toEqual(["order-ready", "receipt", "paper-sound", "crumple", "paper", "pager-show", "receipt", "paper-sound", "crumple", "receipt-away"].map((name) => `/profile-assets/site/${name}.js`));
+    expect([...LAZY_SITE_ASSET_PATHS].sort()).toEqual([...new Set([...own, "/profile-assets/site/site-overlay.css", "/profile-assets/profile-cart-routing.js", "/profile-assets/site/menu-refresh.js", ...named, ...byName, ...films])].sort());
     const { html } = await fingerprintSitePage(renderSitePage(northsideDemoProfileAr), fromPublicFolder);
     const map = JSON.parse(/<script type="application\/json" id="nextap-asset-map">([^<]*)<\/script><\/body>/.exec(html)?.[1] ?? "{}") as Record<string, string>;
     expect(Object.keys(map).sort()).toEqual([...LAZY_SITE_ASSET_PATHS].sort());
