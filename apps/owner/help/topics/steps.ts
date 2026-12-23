@@ -1,6 +1,7 @@
-// Short builders for the steps of the team, stamps and pager lessons, so their files hold the words and little else.
-import type { Anchor } from "../anchors";
-import type { Step, StepKind, Words } from "../types";
+// The steps and endings the lessons share: go to a screen, save, close, publish, and how a job ends. Button names are
+// quoted exactly as the app shows them in each language. A lesson file holds its own words and little else.
+import type { Anchor, PageSection } from "../anchors";
+import type { Ending, Step, StepKind, Topic, Words } from "../types";
 
 export const w = (en: string, ar: string): Words => ({ en, ar });
 
@@ -8,17 +9,128 @@ export const w = (en: string, ar: string): Words => ({ en, ar });
 export const step = (kind: StepKind, anchor: Anchor, name: Words, say: Words, more: Partial<Step> = {}): Step =>
   ({ kind, anchor, title: name, short: name, say, ...more });
 
+// Going to a screen.
+
+const MENU = { anchor: "nav.menu" as const, say: w("Tap the menu button.", "دوس على زرار القايمة.") };
+
 /** Opens a screen from the side menu (its button first on a phone). Done when `appears` is there. */
 export const go = (screen: string, appears: Anchor, name: Words, say: Words, more: Partial<Step> = {}): Step =>
-  step("see", `nav.${screen}` as Anchor, name, say, {
-    appears, opens: screen, via: { anchor: "nav.menu", say: w("Tap the menu button.", "دوس على زرار القايمة.") }, ...more,
-  });
+  step("see", `nav.${screen}` as Anchor, name, say, { appears, opens: screen, via: MENU, ...more });
 
-/** What a `done` step says while the app saves, and when it could not. */
-export const saving = {
-  busy: { say: w("Wait a moment.", "استنى لحظة."), note: w("Saving now", "بيتحفظ دلوقتي"), short: w("Saving…", "بيتحفظ…") },
-  failed: w("Not saved. Read why, then try again.", "متحفظش. اقرا السبب وحاول تاني."),
+export const goProducts = (appears: Anchor = "catalog.list") =>
+  go("catalog", appears, w("Go to Products", "روح للمنتجات"), w("Tap Products.", "دوس «المنتجات»."));
+export const goPages = (more: Partial<Step> = {}) =>
+  go("pages", "pages.publish", w("Go to Pages", "روح للصفحات"), w("Tap Pages.", "دوس «الصفحات»."), more);
+export const goMedia = () => go("media", "media.screen", w("Go to Media", "روح للوسائط"), w("Tap Media.", "دوس «الوسائط»."));
+export const goPlanned = () =>
+  go("schedules", "schedules.new", w("Planned changes", "تغييرات مجدولة"), w("Tap Planned changes.", "دوس «تغييرات مجدولة»."));
+
+// Looking and changing.
+
+export const openProduct = step("see", "catalog.list", w("Open the item", "افتح الصنف"), w("Tap the item you want.", "دوس على الصنف اللي عايزه."),
+  { appears: "catalog.product.price", screen: "catalog", shot: { ring: "catalog.product.open" } });
+
+/** A tap on a part of the Pages preview, which opens its editor window. */
+export const openPart = (section: PageSection, appears: Anchor, name: Words, say: Words): Step =>
+  step("see", `page.${section}`, name, say, { appears, screen: "pages" });
+
+/** Something on Pages to look at or fill in freely, then Next. */
+export const look = (anchor: Anchor, name: Words, say: Words, more: Partial<Step> = {}): Step =>
+  step("read", anchor, name, say, { screen: "pages", ...more });
+
+/** A tap whose result the app cannot report, or several taps: then the owner's own Next. */
+export const change = (anchor: Anchor, name: Words, say: Words, next: Words, more: Partial<Step> = {}): Step =>
+  step("tap", anchor, name, say, { screen: "catalog", next, ...more });
+
+export const closeWindow = step("see", "editor.close", w("Close the window", "اقفل الشباك"), w("Close this window.", "اقفل الشباك ده."),
+  { gone: true, screen: "pages", short: w("Close it", "اقفل") });
+
+// Saving and publishing: what a `done` step says while the app works, and when it could not.
+
+const WAIT = w("Wait a moment.", "استنى لحظة.");
+const UNSEEN = w("Guests do not see it yet", "العملاء لسه مش شايفينه");
+const SAVING = w("Saving…", "بيتحفظ…");
+const NOT_SAVED = w("Not saved. Read why, then try again.", "متحفظش. اقرا السبب وحاول تاني.");
+
+/** For a job that works as soon as it is saved. */
+export const saving = { busy: { say: WAIT, note: w("Saving now", "بيتحفظ دلوقتي"), short: SAVING }, failed: NOT_SAVED };
+/** For a change only the owner sees until Publish. */
+export const savingDraft = { busy: { say: WAIT, note: UNSEEN, short: SAVING }, failed: NOT_SAVED };
+export const publishing = {
+  busy: { say: WAIT, note: UNSEEN, short: w("Publishing…", "بيتنشر…") },
+  failed: w("Not published. Read why, then try again.", "متنشرش. اقرا السبب وحاول تاني."),
 };
 
+export const ONLY_YOU = w("Only you will see it", "انت بس اللي هتشوفه");
+const NOT_SENT = w("Only you see it so far", "لسه انت بس اللي شايفه");
+const KEPT = w("It is saved for you only. Guests do not see it yet.", "بيتحفظ ليك انت بس. العملاء لسه مش شايفينه.");
+
+/** A `done` step that saves something only the owner sees until Publish. */
+export const done = (anchor: Anchor, screen: string, name: Words, say: Words, more: Partial<Step> = {}): Step =>
+  step("done", anchor, name, say, { screen, ...savingDraft, ...more });
+
+export const saveProduct = done("catalog.product.save", "catalog", w("Save it", "احفظ"),
+  w("Tap Save changes.", "دوس «حفظ التغييرات»."), { note: ONLY_YOU, line: KEPT });
+
+/** The Done button of a window on Pages. */
+export const saveWindow = done("editor.done", "pages", w("Save it", "احفظ"), w("Tap Done.", "دوس «تم»."), { note: ONLY_YOU, line: KEPT });
+
+/** The step that reaches guests from Pages; the owner may answer "Not yet". */
+export const publishPage = (more: Partial<Step> = {}): Step => done("pages.publish", "pages", w("Publish", "انشر"),
+  w("Publish now? Tap Publish.", "تنشر دلوقتي؟ دوس «نشر»."), {
+    ...publishing,
+    note: NOT_SENT,
+    fine: w("This sends all your saved changes.", "ده هينشر كل تعديلاتك المحفوظة."),
+    line: w("Now guests see your changes.", "دلوقتي العملاء بيشوفوا تعديلاتك."),
+    careful: w("This sends all your saved page changes, not only this one.", "ده بينشر كل تعديلات الصفحة المحفوظة، مش التعديل ده بس."),
+    later: w("When you’re ready, tap Publish on Pages.", "لما تخلص، دوس «نشر» في «الصفحات»."),
+    ...more,
+  });
+
+/** The step that reaches guests from Products; the owner may answer "Not yet". */
+export const publishProducts = (more: Partial<Step> = {}): Step => done("catalog.publish", "catalog", w("Publish", "انشر"),
+  w("Publish now? Tap Publish products.", "تنشر دلوقتي؟ دوس «نشر المنتجات»."), {
+    ...publishing,
+    note: NOT_SENT,
+    fine: w("This sends all your saved product changes.", "ده هينشر كل تعديلات المنتجات المحفوظة."),
+    line: w("Now guests see it.", "دلوقتي العملاء بيشوفوه."),
+    careful: w("This sends all your saved product changes, not only this one.", "ده بينشر كل تعديلات المنتجات المحفوظة، مش التعديل ده بس."),
+    later: w("When you’re ready, tap Publish products.", "لما تخلص، دوس «نشر المنتجات»."),
+    ...more,
+  });
+
+// The Done sheet.
+
+export const ending = (text: Words): Ending => ({ title: text, plain: text });
+
 /** The ending of a job that works as soon as it is saved. */
-export const worksNow = (title: Words) => ({ published: { title, plain: title }, sent: { title, plain: title }, saved: { title, plain: title } });
+export const worksNow = (title: Words) => ({ published: ending(title), sent: ending(title), saved: ending(title) });
+
+/** The ending of a job that reaches guests by Publish. */
+export const published: NonNullable<Topic["done"]> = {
+  published: ending(w("Guests see it now", "العملاء شايفينه دلوقتي")),
+  sent: ending(w("Guests will see it in a moment", "العملاء هيشوفوه بعد لحظة")),
+  saved: ending(w("Saved. Only you see it", "اتحفظ. انت بس اللي شايفه")),
+};
+
+/** For a change to something guests may already see, where "they see it now" would not say what. */
+export const changed: NonNullable<Topic["done"]> = {
+  ...published,
+  published: ending(w("Published. Guests see your change", "اتنشر. العملاء بيشوفوا تعديلك")),
+  sent: ending(w("Guests will see your change in a moment", "العملاء هيشوفوا تعديلك بعد لحظة")),
+};
+
+// Nothing to work on: say so and offer the lesson that makes it.
+
+export const noProducts: NonNullable<Topic["missing"]> = {
+  when: "catalog.empty", offer: "add-product",
+  title: w("You have no products yet", "لسه ما عندكش منتجات"),
+  body: w("Add one first, then come back to this.", "ضيف منتج الأول، وبعدين نكمل."),
+  action: w("Add a product first", "ضيف منتج الأول"),
+};
+
+export const noCategory = (body: Words): NonNullable<Topic["missing"]> => ({
+  when: "catalog.add-product.no-category", offer: "add-category",
+  title: w("You have no category yet", "لسه ما عندكش فئة"), body,
+  action: w("Add a category first", "ضيف فئة الأول"),
+});

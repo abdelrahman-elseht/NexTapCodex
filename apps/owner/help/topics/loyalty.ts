@@ -2,7 +2,7 @@
 // The guest page carries the stamps line, the number box of table orders and the group question from its last publish
 // (domain/publication.ts), so a change to any of those ends with Publish.
 import type { Step, Topic, Words } from "../types";
-import { go, saving, step, w, worksNow } from "./steps";
+import { go, goPages, publishPage, saving, step, w, worksNow } from "./steps";
 
 const onScreen = { screen: "loyalty" } as const;
 const toProgram = go("loyalty", "loyalty.program", w("Open Loyalty stamps", "افتح «أختام الولاء»"), w("Open Loyalty stamps", "افتح «أختام الولاء»"));
@@ -10,19 +10,11 @@ const save = (note: Words, more: Partial<Step> = {}) => step("done", "loyalty.sa
   { ...onScreen, ...saving, note, ...more });
 /** The two steps that put a saved change on the guest page. */
 const publish = (note: Words): Step[] => [
-  go("pages", "pages.publish", w("Go to Pages", "روح للصفحات"), w("Tap Pages.", "دوس «الصفحات»."),
-    { line: w("Your page shows the change only after you publish.", "صفحتك مش بتتغير غير بعد النشر.") }),
-  step("done", "pages.publish", w("Publish", "انشر"), w("Publish now? Tap Publish.", "تنشر دلوقتي؟ دوس «نشر»."), {
-    screen: "pages", note,
-    fine: w("This publishes all your saved changes.", "ده بينشر كل تعديلاتك المحفوظة."),
-    careful: w("Publish sends all your saved changes, not only stamps.", "«نشر» بينشر كل تعديلاتك المحفوظة، مش الأختام بس."),
-    busy: { say: w("Wait a moment.", "استنى لحظة."), note: w("Your page is not changed yet", "صفحتك لسه متغيرتش"), short: w("Publishing…", "بيتنشر…") },
-    failed: w("Not published. Read why, then try again.", "متنشرش. اقرا السبب وحاول تاني."),
-    later: w("When you’re ready, open Pages and tap Publish.", "لما تخلص، افتح «الصفحات» ودوس «نشر»."),
-  }),
+  goPages({ line: w("Your page shows the change only after you publish.", "صفحتك مش بتتغير غير بعد النشر.") }),
+  publishPage({ note, careful: w("Publish sends all your saved changes, not only stamps.", "«نشر» بينشر كل تعديلاتك المحفوظة، مش الأختام بس.") }),
 ];
 /** `later`: said after "Not yet", because the saved part already works at the counter. */
-const published = (title: Words) => ({ ...worksNow(title), later: {
+const onPage = (title: Words) => ({ ...worksNow(title), later: {
   title: w("Saved. Your page changes when you publish", "اتحفظ. صفحتك هتتغير لما تنشر"),
   plain: w("Saved. Your page changes when you publish", "اتحفظ. صفحتك هتتغير لما تنشر"),
 } });
@@ -42,7 +34,7 @@ export const loyaltySetup: Topic = {
     save(w("Cashiers can stamp right away", "الكاشير يقدر يختم على طول"), { line: w("Stamps start only after you save.", "الأختام مش بتبدأ غير بعد الحفظ.") }),
     ...publish(w("Your page does not show stamps yet", "صفحتك لسه مش بتعرض الأختام")),
   ],
-  done: published(w("Stamps are on your page now", "الأختام بقت على صفحتك")),
+  done: onPage(w("Stamps are on your page now", "الأختام بقت على صفحتك")),
 };
 
 export const freeItem: Topic = {
@@ -53,7 +45,7 @@ export const freeItem: Topic = {
     save(w("Cashiers see the new free item right away", "الكاشير هيشوف الهدية الجديدة على طول")),
     ...publish(w("Your page still shows the old line", "صفحتك لسه بتعرض السطر القديم")),
   ],
-  done: published(w("Your page shows the new free item now", "صفحتك بتعرض الهدية الجديدة دلوقتي")),
+  done: onPage(w("Your page shows the new free item now", "صفحتك بتعرض الهدية الجديدة دلوقتي")),
 };
 
 export const minimumOrder: Topic = {
@@ -92,7 +84,7 @@ export const groupStamps: Topic = {
     save(w("Staff follow it right away", "الموظفين هيمشوا عليه على طول")),
     ...publish(w("Your page still asks the old way", "صفحتك لسه بتسأل بالطريقة القديمة")),
   ],
-  done: published(w("Your page follows your choice now", "صفحتك ماشية على اختيارك دلوقتي")),
+  done: onPage(w("Your page follows your choice now", "صفحتك ماشية على اختيارك دلوقتي")),
 };
 
 export const stampsOff: Topic = {
@@ -111,7 +103,7 @@ export const stampsOff: Topic = {
     save(w("Stamping stops as soon as you save", "الختم بيقف أول ما تحفظ")),
     ...publish(w("Your page still shows stamps", "صفحتك لسه بتعرض الأختام")),
   ],
-  done: published(w("Stamps are off, and gone from your page", "الأختام اتوقفت واتشالت من صفحتك")),
+  done: onPage(w("Stamps are off, and gone from your page", "الأختام اتوقفت واتشالت من صفحتك")),
 };
 
 const phoneStep = (anchor: "loyalty.fix-phone" | "loyalty.remove-phone") => step("fill", anchor, w("Type their number", "اكتب رقمه"),

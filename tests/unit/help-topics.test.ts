@@ -69,6 +69,12 @@ describe("help topics", () => {
     }
   });
 
+  it("offers only a lesson that exists when there is nothing to work on", () => {
+    const offered = Object.values(topics).flatMap((topic) => (topic.missing?.offer ? [topic.missing.offer] : []));
+    expect(offered.length).toBeGreaterThan(0);
+    expect(offered.filter((id) => !topics[id])).toEqual([]);
+  });
+
   it("lets every publish step be left for later, with the line that says how to publish then", () => {
     const publishing = Object.values(topics).flatMap((topic) => topic.steps.filter((step) => step.anchor.endsWith(".publish") && step.kind === "done"));
     expect(publishing.length).toBeGreaterThan(0);

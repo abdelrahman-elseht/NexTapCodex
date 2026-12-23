@@ -1,15 +1,12 @@
 // Guest page documents that have a live lesson: the steps are the lesson's own. Only the search words are written here.
 import type { HelpDoc, Need, Topic, Words } from "../types";
-import { stepsFrom } from "./steps-from";
+import { lessonDoc } from "./from-lesson";
 import { CART } from "./needs";
 import * as details from "./page-details";
 import * as lists from "./page-lists";
 import * as whole from "./page-look";
 
-const doc = (lesson: Topic, job: Words, words: Words, need?: Need): HelpDoc => ({
-  id: lesson.id, screen: "pages", lesson: lesson.id, title: lesson.title, job, words, steps: stepsFrom(lesson),
-  ...(need ? { need } : {}),
-});
+const doc = (lesson: Topic, job: Words, words: Words, need?: Need): HelpDoc => lessonDoc(lesson, "pages", words, need, { job });
 
 const messages = doc(details.pageButtonMessages, { en: "change the button messages", ar: "أغيّر رسائل الأزرار" },
   { en: "whatsapp message text order button book now booking reserve call link", ar: "واتساب واتس رسالة الطلب زر زرار احجز حجز اتصال لينك كلام" }, CART);

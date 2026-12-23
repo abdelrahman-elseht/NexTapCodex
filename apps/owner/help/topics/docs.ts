@@ -19,4 +19,4 @@ function withPictures(doc: HelpDoc): HelpDoc {
   }) };
 }
 
-export const helpDocs: readonly HelpDoc[] = [...menuDocs, ...offerDocs, ...pageDocs, ...pageLessonDocs, ...orderDocs, ...businessDocs, ...questionDocs].map(withPictures);
+export const helpDocs: readonly HelpDoc[] = [...menuDocs, ...pageDocs, ...pageLessonDocs, ...offerDocs, ...orderDocs, ...businessDocs, ...questionDocs].map(withPictures);

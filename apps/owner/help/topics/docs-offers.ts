@@ -1,11 +1,10 @@
 // The offer jobs as documents. Each shows its lesson's own steps.
 import type { HelpDoc, HelpScreen, Topic } from "../types";
 import { changeOffer, endOffer, makeOffer, planOffer } from "./offers";
-import { stepsFrom } from "./steps-from";
+import { lessonDoc } from "./from-lesson";
 
-const job = (lesson: Topic, screen: HelpScreen, en: string, ar: string): HelpDoc => ({
-  id: lesson.id, screen, need: { feature: "offers" }, lesson: lesson.id, title: lesson.title, words: { en, ar }, steps: stepsFrom(lesson),
-});
+const job = (lesson: Topic, screen: HelpScreen, en: string, ar: string): HelpDoc =>
+  lessonDoc(lesson, screen, { en, ar }, { feature: "offers" });
 
 export const offerDocs: HelpDoc[] = [
   job(makeOffer, "pages", "offer deal discount combo bundle promo sale new create make",

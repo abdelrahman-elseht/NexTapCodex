@@ -1,11 +1,11 @@
 // Guest page lessons that change one window of details: name, logo, cover, hours, contact, payments and words.
 import type { PageSection } from "../anchors";
 import type { Step, Topic, Words } from "../types";
-import { endings, look, openPages, openPart, publish, save } from "./page-steps";
+import { goPages, look, openPart, published, publishPage, saveWindow } from "./steps";
 
 /** Pages, the window, what to change in it (then Next), Done, Publish. */
 const change = (id: string, title: Words, open: Step, fill: Step): Topic =>
-  ({ id, title, steps: [openPages, open, fill, save, publish], done: endings });
+  ({ id, title, steps: [goPages(), open, fill, saveWindow, publishPage()], done: published });
 
 const part = (section: PageSection, name: Words, say: Words) => openPart(section, "editor.fields", name, say);
 const hero = part("profile-hero", { en: "Open the top of your page", ar: "افتح أول الصفحة" },

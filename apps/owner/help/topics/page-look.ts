@@ -1,13 +1,13 @@
 // Guest page lessons about the whole page: move or hide a part, the one time style, the guest's view, publishing, and
 // deleting a photo nothing uses.
 import type { Topic } from "../types";
-import { closeWindow, endings, openMedia, openPages, publish } from "./page-steps";
+import { closeWindow, goMedia, goPages, ONLY_YOU, published, publishPage, savingDraft, w } from "./steps";
 
 export const pageMoveSection: Topic = {
   id: "page-move-section",
   title: { en: "Move or hide a part of your page", ar: "حرّك أو اخفي جزء من صفحتك" },
   steps: [
-    openPages,
+    goPages(),
     {
       kind: "see", anchor: "pages.preview", appears: "editor.close", screen: "pages",
       title: { en: "Pick the part", ar: "اختار الجزء" }, short: { en: "Pick the part", ar: "اختار الجزء" },
@@ -19,21 +19,20 @@ export const pageMoveSection: Topic = {
       kind: "done", anchor: "page.toolbar", answer: "editor.done", screen: "pages",
       title: { en: "Move it or hide it", ar: "حركه أو اخفيه" }, short: { en: "Move or hide", ar: "حرك أو اخفي" },
       say: { en: "Tap an arrow to move it, or Hide.", ar: "دوس على سهم عشان تحركه، أو «إخفاء»." },
-      note: { en: "Only you will see it", ar: "انت بس اللي هتشوفه" },
+      note: ONLY_YOU,
       line: { en: "A hidden part keeps its words. Show brings it back.", ar: "الجزء المخفي بيفضل كلامه زي ما هو. «إظهار» بيرجعه." },
-      busy: { say: { en: "Wait a moment.", ar: "استنى لحظة." }, note: { en: "Guests do not see it yet", ar: "العملاء لسه مش شايفينه" }, short: { en: "Saving…", ar: "بيتحفظ…" } },
-      failed: { en: "Not saved. Read why, then try again.", ar: "متحفظش. اقرا السبب وحاول تاني." },
+      ...savingDraft,
     },
-    publish,
+    publishPage(),
   ],
-  done: endings,
+  done: published,
 };
 
 export const pageStyle: Topic = {
   id: "page-style",
   title: { en: "Choose your page style", ar: "اختار شكل صفحتك" },
   steps: [
-    openPages,
+    goPages(),
     {
       kind: "see", anchor: "template.choices", appears: "template.use", screen: "pages",
       title: { en: "Look at a style", ar: "شوف شكل" }, short: { en: "Look at a style", ar: "شوف شكل" },
@@ -50,9 +49,9 @@ export const pageStyle: Topic = {
         keep: { en: "Not sure? Close this window. Your page stays as it is.", ar: "مش متأكد؟ اقفل الشباك. صفحتك هتفضل زي ما هي." },
       },
     },
-    publish,
+    publishPage(),
   ],
-  done: endings,
+  done: published,
   missing: {
     when: "template.set", offer: "",
     title: { en: "Your style is already chosen", ar: "شكل صفحتك متحدد خلاص" },
@@ -65,7 +64,7 @@ export const pageGuestView: Topic = {
   id: "page-guest-view",
   title: { en: "See your page as a guest", ar: "شوف صفحتك زي العميل" },
   steps: [
-    openPages,
+    goPages(),
     {
       kind: "tap", anchor: "pages.view.customer", screen: "pages",
       title: { en: "Look as a guest", ar: "شوفها زي العميل" }, short: { en: "Guest view", ar: "عرض العميل" },
@@ -84,15 +83,15 @@ export const pageGuestView: Topic = {
 export const pagePublish: Topic = {
   id: "page-publish",
   title: { en: "Publish your page", ar: "انشر صفحتك" },
-  steps: [openPages, { ...publish, say: { en: "Tap Publish.", ar: "دوس «نشر»." } }],
-  done: endings,
+  steps: [goPages(), publishPage({ say: w("Tap Publish.", "دوس «نشر».") })],
+  done: published,
 };
 
 export const pageDeletePhoto: Topic = {
   id: "page-delete-photo",
   title: { en: "Delete a photo you do not use", ar: "امسح صورة مش مستخدمة" },
   steps: [
-    openMedia,
+    goMedia(),
     {
       kind: "read", anchor: "media.screen", screen: "media",
       title: { en: "Delete the photo", ar: "امسح الصورة" }, short: { en: "Delete it", ar: "امسح" },

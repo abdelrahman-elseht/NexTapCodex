@@ -15,10 +15,10 @@ Parent: [owner app](../INDEX.md). Spec: [HELP_AND_LESSONS_SPEC.md](../../../docs
 
 Markers on screens: `data-help="<anchor>"`, plus `data-help-item` on the rows of `ITEM_ANCHORS` and `data-help-state` on real results:
 
-- idle, saving, saved, failed: `catalog.product.save`, `catalog.categories.save`, `loyalty.save`, `loyalty.add-cashier`, `schedules.save`, `editor.done` (also Wi-Fi).
+- idle, saving, saved, failed: `catalog.product.save`, `catalog.categories.save`, `catalog.add-product.save`, `loyalty.save`, `loyalty.add-cashier`, `loyalty.counter-mode`, `loyalty.staff` (turn a cashier off or on), `pager.tables-save`, `schedules.save`, `schedules.editor`, `editor.done` (also Wi-Fi).
 - idle, publishing, published, sent, failed: `catalog.publish`; `schedules.publish` (only weekly hours are `published`); `pages.publish` has no `sent`.
-- `collaborators.invite`: saving, sent, saved (made, email not confirmed), failed. `requests.send`: saving, sent, failed.
-- `catalog.product.sold-out`: saving, published, saved, offline, failed.
-- saving, saved, failed: `loyalty.counter-mode`, `loyalty.staff` (turn a cashier off or on), `pager.tables-save`, `collaborators.invites` (also sent). A control that closes or disappears is answered by another element with `data-help-report="<anchor>"`: `loyalty.pin-save`, `loyalty.tables-save`, `loyalty.phones`, `loyalty.fix-confirm`, `loyalty.remove-confirm`, `collaborators.access-save`.
+- `collaborators.invite`: saving, sent, saved (made, email not confirmed), failed; `collaborators.invites` the same, without saved text. `requests.send`: saving, sent, failed.
+- `catalog.product.sold-out`: saving, published (live), saved (kept, the page could not be updated), offline (the page was never published), failed.
+- A control that closes or disappears is answered by another element with `data-help-report="<anchor>"`: `editor.done` and `offers.end.confirm` (`DoneReport`), `catalog.product.duplicate`, `.actions` and `.delete.confirm` (Products), `loyalty.pin-save`, `loyalty.tables-save`, `loyalty.phones`, `loyalty.fix-confirm`, `loyalty.remove-confirm`, `collaborators.access-save`. A step may instead name the marker that answers for it (`answer`): `template.chosen` for `template.use`.
 
 The Pages preview's parts are `page.*` anchors, not markers ([tour](tour/INDEX.md)). The side menu's markers come from `apps/shared/app-shell.tsx` (`nav.menu`, `nav.<screen>`). `tests/unit/help-topics.test.ts` fails when a lesson or a picture names a missing marker.

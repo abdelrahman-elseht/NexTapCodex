@@ -1,19 +1,19 @@
 // Guest page lessons that add one card to a list on the page: a gallery photo, a service, a question or a branch.
 import type { PageSection } from "../anchors";
 import type { Step, Topic, Words } from "../types";
-import { closeWindow, endings, look, openPages, openPart, publish, save } from "./page-steps";
+import { closeWindow, goPages, look, openPart, published, publishPage, saveWindow } from "./steps";
 
 const add: Step = {
   kind: "see", anchor: "editor.add", appears: "editor.fields", screen: "pages",
-  title: { en: "Add a new one", ar: "ضيف جديد" }, short: { en: "Add", ar: "إضافة" }, say: { en: "Tap Add.", ar: "دوس «إضافة»." },
+  title: { en: "Add a new one", ar: "ضيف واحد جديد" }, short: { en: "Add", ar: "إضافة" }, say: { en: "Tap Add.", ar: "دوس «إضافة»." },
 };
 
 const addCard = (id: string, title: Words, section: PageSection, open: { name: Words; say: Words }, fill: Words): Topic => ({
-  id, title, done: endings,
-  steps: [openPages, openPart(section, "editor.add", open.name, open.say), add,
+  id, title, done: published,
+  steps: [goPages(), openPart(section, "editor.add", open.name, open.say), add,
     look("editor.fields", { en: "Fill it in", ar: "املا البيانات" }, fill,
       { fine: { en: "Next shows when nothing is missing.", ar: "«التالي» بيظهر لما مفيش حاجة ناقصة." } }),
-    save, closeWindow, publish],
+    saveWindow, closeWindow, publishPage()],
 });
 
 export const pageGallery = addCard("page-gallery", { en: "Add a gallery photo", ar: "ضيف صورة للمعرض" }, "gallery",

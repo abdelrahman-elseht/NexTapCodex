@@ -3,11 +3,10 @@ import type { HelpDoc, Topic } from "../types";
 import { addCategory, deleteCategory, moveCategory, publishMenu, renameCategory } from "./menu-categories";
 import { productChoices, productDetails, soldOutChoice } from "./menu-details";
 import { addProduct, copyProduct, deleteProduct, hideProduct, moveProduct, orderProducts, productPhoto, productWords } from "./menu-items";
-import { stepsFrom } from "./steps-from";
+import { lessonDoc } from "./from-lesson";
 
-const job = (lesson: Topic, en: string, ar: string, more: Partial<HelpDoc> = {}): HelpDoc => ({
-  id: lesson.id, screen: "catalog", need: { feature: "catalog" }, lesson: lesson.id, title: lesson.title, words: { en, ar }, steps: stepsFrom(lesson), ...more,
-});
+const job = (lesson: Topic, en: string, ar: string, more: Partial<HelpDoc> = {}): HelpDoc =>
+  lessonDoc(lesson, "catalog", { en, ar }, { feature: "catalog" }, more);
 
 export const menuJobDocs: HelpDoc[] = [
   job(addProduct, "add new product item dish drink create insert menu",

@@ -86,6 +86,10 @@ function detour(world: World, anchor: Anchor): { anchor: Anchor; say: Step["say"
 const unknown = (world: World, anchor: Anchor | undefined) =>
   inPreview(anchor) && (world.preview === "loading" || detour(world, anchor!) !== null);
 const stateOf = (world: World, step: Step | undefined) => (step?.kind === "done" ? world.states[step.answer ?? step.anchor] ?? "idle" : null);
+/** The `done` control is saving, or has said something new since the lesson came to it. */
+const answers = (now: string | null, seen: string | null) => now !== null && (BUSY.has(now) || (SUCCESS.has(now) && now !== seen));
+/** The screen this step opens is here and still loading: nothing to light yet, and nothing is lost. */
+const arriving = (world: World, step: Step) => step.opens === world.screen && !has(world, step.appears);
 /** The next step's Done is switched off (the window says why), so what this step asked for is not finished. */
 function unfinished(state: State, topic: Topic) {
   const next = topic.steps[state.step + 1];
@@ -117,8 +121,7 @@ function settle(start: State, topics: Topics): State {
   if (!topic || state.status !== "running" || topic.tour) return state;
   const world = state.world;
   // A job that removed the last thing (the last counter phone, the last waiting invitation) is done, not missing.
-  const control = stateOf(world, topic.steps[state.step]) ?? "idle";
-  if (topic.missing && has(world, topic.missing.when) && !(BUSY.has(control) || (SUCCESS.has(control) && control !== state.seen))) return { ...state, status: "missing" };
+  if (topic.missing && has(world, topic.missing.when) && !answers(stateOf(world, topic.steps[state.step]), state.seen)) return { ...state, status: "missing" };
   for (let guard = 0; guard <= topic.steps.length * 2 && state.status === "running"; guard++) {
     const jump = state.jump === null ? undefined : topic.steps[state.jump];
     if (jump && world.screen === jump.screen && has(world, jump.anchor)) { state = { ...at(state, topic, state.jump!), jump: null }; continue; }
@@ -138,10 +141,7 @@ function settle(start: State, topics: Topics): State {
     }
     const now = stateOf(world, step);
     // Done closes its window while it saves, or after it: the answer still counts.
-    const answered = now !== null && (BUSY.has(now) || (SUCCESS.has(now) && now !== state.seen));
-    // The screen this step opens is here but still loading: its menu item is out of sight, and nothing is lost.
-    const opening = step.opens !== undefined && step.opens === world.screen;
-    if (!has(world, step.anchor) && !answered && !opening && !state.waiting && !unknown(world, step.anchor)) {
+    if (!has(world, step.anchor) && !answers(now, state.seen) && !arriving(world, step) && !state.waiting && !unknown(world, step.anchor)) {
       // Back to the earliest step that opens what this one needs (the product was closed, the list reloaded).
       const earlier = topic.steps.findIndex((one, index) => index < state.step && one.kind === "see" && one.appears !== undefined
         && !has(world, one.appears) && !unknown(world, one.appears));
@@ -227,7 +227,7 @@ export function view(state: State, topics: Topics) {
   const via = step.via && (step.via.over ? has(world, step.via.anchor) : !has(world, step.anchor)) ? step.via : undefined;
   // A via that is a part of the preview can be on another tab or behind Customer view, so it has a way of its own.
   const hidden = detour(world, step.anchor) ?? (via && ((via.over ? null : detour(world, via.anchor)) ?? via));
-  const loading = Boolean(step.opens && step.opens === world.screen && !has(world, step.appears))
+  const loading = arriving(world, step)
     // The preview's own box too: lit after the preview loaded, it is scrolled to where it ends up.
     || (world.preview === "loading" && (inPreview(step.anchor) || step.anchor === "pages.preview"));
   const now = stateOf(world, step);
