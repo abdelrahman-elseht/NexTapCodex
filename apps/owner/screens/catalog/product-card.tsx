@@ -12,6 +12,7 @@ import { ProductAdvanced } from "./product-advanced";
 import { SoldOutSwitch, isSoldOutNow } from "../live-editor/editors/sold-out-switch";
 import { decimalText } from "@/apps/owner/number-text";
 import { PhotoPicker } from "../live-editor/editors/photo-picker";
+import { SaveChanges, type SaveState } from "./save-changes";
 
 type Props = {
   businessId: string; pageId: string; product: CatalogProduct; index: number; count: number; categories: CatalogCategory[];
@@ -19,18 +20,21 @@ type Props = {
   errors: Record<string, string>; saving: boolean;
   onChange: (product: CatalogProduct) => void; onSave: () => void;
   onDuplicate: () => void; onDelete: () => void; onMove: (offset: -1 | 1) => void;
+  /** The Save changes button's state, and that the owner changed something a save would send. */
+  save?: SaveState | undefined; onEdit?: () => void;
 };
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
 
-export function ProductCard({ businessId, pageId, product, index, count, categories, fields, optionGroups, locale, errors, saving, onChange, onSave, onDuplicate, onDelete, onMove }: Props) {
+export function ProductCard({ businessId, pageId, product, index, count, categories, fields, optionGroups, locale, errors, saving, onChange, onSave, onDuplicate, onDelete, onMove, save, onEdit }: Props) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [price, setPriceInput] = useState(product.priceMinor == null ? "" : (product.priceMinor / 100).toFixed(2));
   const [priceError, setPriceError] = useState("");
   const title = product.title[locale] || product.title.en || product.productCode;
   const titleError = errors[`${product.id}:title.en`] || errors[`${product.id}:title.ar`];
-  const set = (patch: Partial<CatalogProduct>) => onChange({ ...product, ...patch });
+  const set = (patch: Partial<CatalogProduct>) => { onEdit?.(); onChange({ ...product, ...patch }); };
   function setPrice(input: string) {
     setPriceInput(input);
+    onEdit?.();
     if (!input.trim()) { setPriceError(""); set({ priceMinor: null, priceVisible: false }); return; }
     const minor = parseCatalogPriceMinor(input);
     if (minor === undefined) { setPriceError(text(locale, "Price must be at least 0, with up to two decimal places.", "يجب ألا يقل السعر عن 0 وألا يتجاوز منزلتين عشريتين.")); return; }
@@ -44,8 +48,8 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
     set({ customFields: values });
   }
   // A product whose title blocks the save opens by itself, so the red field is in view (browser test 2026-12-21: Save categories did nothing visible on an Arabic page).
-  return <details role="group" aria-label={product.productCode} className="rounded-md border" data-testid={`product-${product.productCode}`} open={titleError ? true : undefined}>
-    <summary className="flex cursor-pointer flex-wrap items-center gap-2 p-3">
+  return <details role="group" aria-label={product.productCode} className="rounded-md border" data-testid={`product-${product.productCode}`} data-help="catalog.product" data-help-item={product.id} open={titleError ? true : undefined}>
+    <summary data-help="catalog.product.open" className="flex cursor-pointer flex-wrap items-center gap-2 p-3">
       <span className="w-full min-w-0 flex-1 break-words font-medium">{title}</span>
       <span className="text-xs text-muted-foreground">{product.productCode}</span>
       <Badge variant="secondary">{product.priceMinor == null ? text(locale, "No price", "بلا سعر") : (product.priceMinor / 100).toFixed(2)}</Badge>
@@ -75,7 +79,7 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
         <Textarea dir="rtl" value={product.description?.ar ?? ""} maxLength={2000} onChange={(event) => set({ description: { ...product.description, ar: event.target.value } })} />
       </label>
       <label className="grid gap-1 text-sm">{text(locale, "Price (optional)", "السعر (اختياري)")}
-        <Input inputMode="decimal" value={price} aria-invalid={Boolean(priceError || errors[`${product.id}:priceMinor`])} aria-describedby={priceError || errors[`${product.id}:priceMinor`] ? `${product.id}-price-error` : undefined} onChange={(event) => setPrice(decimalText(event.target.value))} />
+        <Input data-help="catalog.product.price" inputMode="decimal" value={price} aria-invalid={Boolean(priceError || errors[`${product.id}:priceMinor`])} aria-describedby={priceError || errors[`${product.id}:priceMinor`] ? `${product.id}-price-error` : undefined} onChange={(event) => setPrice(decimalText(event.target.value))} />
         {(priceError || errors[`${product.id}:priceMinor`]) && <span id={`${product.id}-price-error`} className="text-destructive">{priceError || errors[`${product.id}:priceMinor`]}</span>}
       </label>
       <label className="grid gap-1 text-sm">{text(locale, "Category", "الفئة")}
@@ -100,8 +104,10 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
               : <Input required={field.required} type={field.valueType === "number" ? "number" : "text"} value={value == null ? "" : String(value)} onChange={(event) => updateCustom(field, field.valueType === "number" ? event.target.value === "" ? null : Number(event.target.value) : event.target.value)} />}
         </label>;
       })}
+      <div className="sm:col-span-2">
+        <SaveChanges state={save} locale={locale} disabled={saving || Boolean(titleError || priceError)} onSave={onSave} />
+      </div>
       <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-        <Button type="button" disabled={saving || Boolean(titleError || priceError)} onClick={onSave}>{text(locale, "Save changes", "حفظ التغييرات")}</Button>
         <Button type="button" variant="outline" disabled={saving} onClick={onDuplicate}>{text(locale, "Duplicate", "تكرار")}</Button>
         <Button type="button" variant="destructive" aria-haspopup="dialog" disabled={saving} onClick={() => setConfirmDelete(true)}>{text(locale, "Delete", "حذف")}</Button>
         <Button type="button" variant="outline" aria-label={locale === "ar" ? "تحريك لأعلى" : "Move up"} disabled={index === 0 || saving} onClick={() => onMove(-1)}>{text(locale, "Up", "لأعلى")}</Button>
