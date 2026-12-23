@@ -155,3 +155,10 @@ Keep each `data-help` marker on the control that does the same job, and `data-he
 | Offers | End offer asks nothing before it ends | Done 2026-12-23: option 1, the card asks first |
 | Products | Add product clears what was typed while its save ran | Later |
 | Products | Long form in one column; Save changes far below the price | Redesign list |
+
+## 13. Publish once (owner decision 2026-12-23)
+
+- Seeing what guests will see never needs a publish. The owner changes everything, looks at the preview, then publishes once. No change publishes by itself to save the owner a tap; ending an offer and "Sold out today" stay immediate as today.
+- Adding or editing an offer reaches guests only with the next publish, and the preview already shows it. Offers therefore says: "Guests don't see it yet. Publish when you're ready." (picture first)
+- A lesson's publish step offers "Publish now" and "Not yet, I have more changes"; the second ends the lesson with "Saved. Only you see it". (picture first)
+- Redesign list: "Publish products" and the page's Publish are two buttons; an owner who changed both publishes twice.
