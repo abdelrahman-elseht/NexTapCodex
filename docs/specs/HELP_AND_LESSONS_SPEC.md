@@ -140,3 +140,18 @@ Keep each `data-help` marker on the control that does the same job, and `data-he
 ## 11. Open points
 
 - Arabic wording: buttons in the app use formal Arabic, Help uses simple Egyptian Arabic and quotes button names exactly as shown.
+
+## 12. Screens the lessons touch (owner decision 2026-12-23)
+
+- The screens are not redesigned in this work. Only what misleads the owner or blocks a lesson is fixed.
+- **Any visible change is shown to the owner as a picture first, and built only after their yes.** A fix that changes no look (a wrong state, a lost answer) needs no picture.
+- Everything else a lesson writer notices goes in the list below, for the redesign that follows Help, one screen at a time from drawn options.
+
+| Screen | Problem | Handling |
+|---|---|---|
+| Products | Names squeezed to a few letters per line on phones | Fix now, picture first |
+| Products | Delete message names the product code, not its name | Fix now, picture first |
+| Products | A sold out product looks available after Save changes (the PUT answer has no `soldOutUntilUtc`) | Fix now, no look change |
+| Offers | End offer asks nothing before it ends | Fix now, picture first |
+| Products | Add product clears what was typed while its save ran | Later |
+| Products | Long form in one column; Save changes far below the price | Redesign list |
