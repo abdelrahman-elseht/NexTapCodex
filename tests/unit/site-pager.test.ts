@@ -145,8 +145,11 @@ describe("the pager's files", () => {
     expect([plays, timers.length]).toEqual([2, 0]);
   });
 
-  it("takes the stage for its print, and hears of another film without stopping its own sound for it", () => {
+  it("takes the stage for its print and its bin, and hears of another film without stopping its own sound for it", () => {
     expect(show).toContain("window.SiteStage = p.free; };");
+    // "I got it": another order's print, or a stamp's film, waits for the bin (4.2 s: the slowest ending, the broom); Undo for the ball coming back
+    expect(show).toContain("if (!still.matches) window.SiteStage = max(window.SiteStage || 0, performance.now() + 4200);");
+    expect(show).toContain("if (!still.matches) window.SiteStage = performance.now() + 1200;");
     expect(slice(show, "  const film = ", "  /** Runs film() as soon")).not.toContain("SiteStage");
   });
 

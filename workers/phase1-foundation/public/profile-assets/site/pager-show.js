@@ -246,10 +246,12 @@
     el('span', '', b, GOT); b.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.6 4.5L19 7.5"/></svg>'); bar.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 58 58"><circle cx="29" cy="29" r="24"/></svg>');
     move(b, [{ clipPath: 'inset(0px calc(0% + 0px) round 99px)' }, { clipPath: 'inset(3px calc(50% - 22px) round 99px)' }], 320, 0, TURN); move(b.firstChild, [{ opacity: 1 }, { opacity: 0 }], 130); move(b.lastChild, [{ strokeDashoffset: 24 }, { strokeDashoffset: 0 }], 240, 200, 'ease-out');
     move(bar.lastChild, [{ strokeDashoffset: 0, opacity: 0 }, { opacity: 1, offset: 0.06 }, { strokeDashoffset: 151, opacity: 1 }], 4500, 400, 'linear'); fade(done, 260); fade(undo, 260);
+    if (!still.matches) window.SiteStage = max(window.SiteStage || 0, performance.now() + 4200);   // the stage is taken until the bin, or the broom, has left
     host.classList.add('is-got'); const away = () => { const go = sections(); host.style.display = 'none'; go(); }; const low = app.clientHeight - 66; p.crumple(layer, { ...spot(p.paper() || p.box), floor: at.top > 330 ? min(low, at.top - 8) : low }, away);
   };
   const back = r => {
     const { host, layer } = r; r.layer = null; layer?.querySelector('.pg-bar')?.remove(); 
+    if (!still.matches) window.SiteStage = performance.now() + 1200;   // the ball only comes back and opens
     const go = sections(); host.style.display = ''; host.classList.remove('is-got'); go(); r.ring.undo(spot(r.ring.paper() || r.ring.box), () => layer?.remove()); fade(host.querySelector('.so-actions')); if (r.o.ready && !r.opened) seen(r, () => open(r, 1));
   };
 
