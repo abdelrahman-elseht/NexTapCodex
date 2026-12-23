@@ -11,9 +11,9 @@
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   const CSS = `
-.cf-overlay,.cf-overlay-off{--night:color-mix(in srgb,var(--primary) 38%,#000);--foil:color-mix(in srgb,color-mix(in srgb,var(--accent) 75%,#ffd678) 55%,#fff);--paper:#faf6ec;--line:color-mix(in srgb,var(--primary) 24%,transparent);position:absolute;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;padding:var(--space-3) 0;box-sizing:border-box;overflow:hidden auto;overscroll-behavior:contain;outline:0;color:var(--white);background:radial-gradient(80% 50% at 50% 40%,color-mix(in srgb,var(--primary) 88%,#fff),var(--primary) 45%,var(--night)) var(--night)}
+.cf-overlay,.cf-overlay-off{--night:color-mix(in srgb,var(--primary) 38%,#000);--tone:color-mix(in srgb,var(--primary) 52%,#000);--foil:color-mix(in srgb,color-mix(in srgb,var(--accent) 75%,#ffd678) 55%,#fff);--paper:#faf6ec;--line:color-mix(in srgb,var(--primary) 24%,transparent);position:absolute;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;padding:var(--space-3) 0;box-sizing:border-box;overflow:hidden auto;overscroll-behavior:contain;outline:0;color:var(--white);background:radial-gradient(220px 80px at 50% calc(100% - 37px),var(--night) 60%,#0000),color-mix(in srgb,var(--tone) 86%,#0000)}
 :where(.cf-overlay) :is(p,dl,dd){margin:0}
-.cf-banner{margin:auto 0 0;max-width:342px;font:600 15px/1.35 Poppins,sans-serif;color:var(--foil);text-align:center;text-wrap:balance}
+.cf-banner{margin:auto 0 0;max-width:342px;font:600 15px/1.35 Poppins,sans-serif;color:var(--foil);text-align:center;text-wrap:balance;border-radius:40px;background:var(--tone);box-shadow:0 0 40px 20px var(--tone)}
 .cf-count{display:inline-block;min-width:1em;font-size:22px;line-height:1;color:var(--white);vertical-align:-2px}
 .cf-aside{display:block;font:400 var(--fs-small)/1.35 'Open Sans',sans-serif;color:var(--white)}
 .cf-window{position:relative;z-index:1;flex:0 1 auto;display:flex;flex-direction:column;box-sizing:border-box;width:374px;padding:var(--space-3) 16px 0;overflow:hidden}

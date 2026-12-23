@@ -222,6 +222,15 @@ describe("what the receipt must keep", () => {
     expect(rule("cf-window")).not.toMatch(/(?:^|;)margin/);
   });
 
+  // The opening between the two buttons is painted --night, so the dark behind the dock must be that colour: anything lighter
+  // there shows the opening as a patch.
+  it("shows the cart dimmed behind it, unblurred, with night behind the buttons", () => {
+    const overlay = /\n\.cf-overlay,\.cf-overlay-off\{([^}]*)\}/.exec(receipt)![1];
+    expect(overlay).toMatch(/background:radial-gradient\([^;]*var\(--night\) 60%,#0000\),color-mix\(in srgb,var\(--tone\) 86%,#0000\)/);
+    expect(receipt).toContain("fill:var(--night)");
+    expect(receipt).not.toContain("backdrop-filter");
+  });
+
   it("moves only transform and opacity", () => {
     const film = receipt.slice(receipt.indexOf("// ---- the film"), receipt.indexOf("window.SiteReceipt = "));
     const moved = [...film.matchAll(/[{,]\s*([a-zA-Z]+):/g)].map((match) => match[1]);
