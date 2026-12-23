@@ -1,0 +1,835 @@
+diff --git a/CODEBOOK.md b/CODEBOOK.md
+index 5a64a6ab..ac5fe7b9 100644
+--- a/CODEBOOK.md
++++ b/CODEBOOK.md
+@@ -73,7 +73,7 @@ An **owner draft** is private, page-scoped mutable editor state. It has its own
+ 
+ An **add-on** or **combo pick** is a catalog option value whose `productId` points at another product in the same catalog; the page shows that product's name, photo and price inside the option group. A **branch tap target** is where a branch card goes when tapped: its Google Maps link or another `https://` link the owner chose. **Visitor messages** are the owner's own wording for the order and booking messages the page sends; unset parts use the page-language defaults. A **booking request** is how a salon or clinic page takes bookings without a booking system: the cart's pickup mode reads as a booking request, the visitor adds a preferred time (optional) and their name, the request goes on WhatsApp, and the business replies with its free times. A **size chart** is a clothing product's table of sizes and measurements shown in its item window, built by the owner from a ready chart. The **footer word** is the big word at the end of the page; the owner can type it (Button and title text), otherwise it is a whole word of the business name, skipping titles such as Dr. A page with no catalog (clinic, office) has no **bottom bar**. A page without on-site orders (pharmacy, supermarket, clothing, salon, or a restaurant that switched on-site off) has no waiter scan page, no group order, no table count and no waiter tables; its delivery, pickup and booking orders still reach the pager, where the cashier answers them (2026-12-17). A **general** page (every page made before business types, and any made without one) keeps its waiter scan page, table count and waiter tables as before. The **language switch** (owner's **Arabic and English button**, off by default) adds a small pill to the page's brand bar that opens the same page in the other language (`/b/<slug>/ar` on an English page, `/b/<slug>/en` on an Arabic one); with it off the page has one language and no switch. The **guest page language** is the owner's choice of what guests see: **Arabic**, **English** or **Both** (the switch on), and with Both which one **shows first**; a page written in English can be shown in Arabic first or only, using its Arabic text where the owner wrote it (2026-12-16). **Second-language text** is what the owner writes for that page, field by field, from the **Arabic text** / **English text** button at the top of each section editor; any field left empty shows the page's own text, and reworded WhatsApp parts left empty use that language's defaults. Each section has its own **keywords** (its word list, with words the owner's text already uses first) and suggestions from those lists, the menu glossary or the phone's own free translator. An **on-site order** is a cart sent to the business's pager devices with the table number, the guest's name and the items; its content is never stored. **Order limits**: a gap between two on-site orders from one phone and a cap on **waiting** orders per table (waiting until staff tap **Done** or **Ignore**, or 10 minutes pass); both are the owner's per-business settings (2 minutes, 0 to 30, and 3 orders, 1 to 20, until the owner changes them). An **order code** is the QR a guest's page shows when its order could not be sent; a waiter scans it on a staff phone and sends it to the kitchen, and the order's own id makes a second scan or the guest's later send answer Already received. Staff **Ignore** a fake order; the guest's page then says the restaurant did not accept it, that they can call or message the restaurant if that was a mistake, and drops it (owner, 2026-12-14); a phone with an ignored order, or one that kept hitting the limits, in the last day has its orders **flagged** for staff to check. An **operating page** is the page where in-store features such as the pager run: each branch page, or the main page when the business has no live branches. The **table count** is how many tables an operating page has; guests can send on-site orders only for tables 1 to that number, and no count means any table number. A **waiter section** is the set of tables one connected pager phone answers (stored as ranges like `1-5,8`); a phone with no section answers every table. An order rings the phones whose section has its table plus the phones with every table; when none of those can be reached, or no phone has that table, every phone rings. A **loyalty card** is a guest's stamp count at one business, found by their phone number (stored only as a keyed hash and the last 3 digits) with an optional first name; every set number of **stamps** gives a **free item**. **Cashier mode** is an owner-app phone locked to orders, the pager and stamping: a staff **cashier** signs in with a PIN, and only a **manager** PIN takes the phone out of cashier mode. A **staff phone** is a phone in cashier mode (`counter_locks`); a **waiter** is a staff member the owner gave their own tables, and a staff phone a waiter signs in on gets pager pushes for those tables only. The **undo window** is how long a cashier can undo a stamp they gave (the owner's setting, 10 minutes until changed, 1 to 120). A **group order** is one cart filled by several guests at a table; **group stamps** is the owner's choice of who it stamps: the guest who sent it (**owner**, the default) or also each guest in the group who added a number (**members**), only for as many guests as staff count at the table. The **free-item code** is a QR of the guest's private card token, shown on the **free-item page** (`/b/<slug>/free`) when a free item is ready; the cashier scans it to give the free item, and the page itself holds only the business's name, logo and colours, so it is a static file written with the page. The **waiter scan page** (`/b/<slug>/waiter`, tier 2 and up) is an open link a waiter keeps on their phone: it scans a guest's order code, shows the table, the guest, the items with prices from the published menu, the offer and the total, keeps that day's orders on that phone only (open on top, **done** below), and passes an order to the cashier as a code the cashier scans on the same page or as a WhatsApp message to the cashier's number. On a tier 2 page every dine-in cart ends in an order code; on tier 3 and 4 pages with the pager, dine-in orders still go to the cashier ring. Tier 3 rings one phone; loyalty and the **staff extras** (cashiers with PINs and cashier mode, waiter sections, ringing several phones, the Late badge's wait and the order limits) are tier 4, and below tier 4 the default order limits apply. A **late order** is an incoming order that nobody confirmed or ignored within the owner's number of minutes (1 to 240, 5 until the owner chooses, one number per business); the cashier screen marks it with a red **Late** badge, and the badge goes once the order is answered.
+ 
+-The **order book** is one page's guest orders as staff and the guest see them (limits, flags, the order's loyalty claim, confirm, cancel), kept in a Durable Object per page (Phase 3), so an order writes no D1 row and no order content; each night after the page's local midnight it writes that day's **nightly order totals** (`page_order_days`). The owner's **busiest hours** card (Analytics) reads those totals: the newest counted day's busiest hour and the last 7 days' three busiest hours (`domain/order-hours.ts`, `GET …/orders/hours`, "See analytics" access, tier 3). The **tap counter** is NexTap's own count of taps on the buttons an owner chose to track (Phase 3 task 5, replacing GA4): the guest page sends one **tap summary** when the guest leaves, Analytics Engine keeps the raw taps, and each night the hourly cron writes the **daily tap totals** per page and button (`page_tap_days`) for each finished local day; the owner report shows those totals and the newest day they reach. A confirmed order is **ready** when staff tap Ready and, in the trial of 2026-12-23, **received** when the guest taps "I got it": its own state after ready, recorded once, by the guest's page; without it the order stays ready and not collected.
++The **order book** is one page's guest orders as staff and the guest see them (limits, flags, the order's loyalty claim, confirm, cancel), kept in a Durable Object per page (Phase 3), so an order writes no D1 row and no order content; each night after the page's local midnight it writes that day's **nightly order totals** (`page_order_days`). The owner's **busiest hours** card (Analytics) reads those totals: the newest counted day's busiest hour and the last 7 days' three busiest hours (`domain/order-hours.ts`, `GET …/orders/hours`, "See analytics" access, tier 3). The **tap counter** is NexTap's own count of taps on the buttons an owner chose to track (Phase 3 task 5, replacing GA4): the guest page sends one **tap summary** when the guest leaves, Analytics Engine keeps the raw taps, and each night the hourly cron writes the **daily tap totals** per page and button (`page_tap_days`) for each finished local day; the owner report shows those totals and the newest day they reach. A confirmed order is **ready** when staff tap Ready and **received** when the guest taps "I got it": its own state after ready, recorded once, by the guest's page; without it the order stays ready and not collected.
+ 
+ **Sold out today** is a branch's mark that it has run out of an item. It is stored outside the catalog draft (`catalog_sold_out`), does not need a catalog publish, republishes the live page when switched, and turns itself off at 04:00 branch time on the next business day: the published item carries `soldOutUntilUtc` and the guest page compares it with the clock, so no job clears it. A sold-out item shows "Sold out" and cannot be added to the cart; a bundle that contains it is sold out too. It replaces the owner Catalog screen's old Availability label (`statusLabels`), which guests never saw; stored labels are kept and ignored.
+ 
+diff --git a/apps/owner/counter-ring/INDEX.md b/apps/owner/counter-ring/INDEX.md
+index e1ffbdfb..73299a1f 100644
+--- a/apps/owner/counter-ring/INDEX.md
++++ b/apps/owner/counter-ring/INDEX.md
+@@ -8,7 +8,7 @@ Parent: [owner application](../INDEX.md). Owns the owner app's counter mode (the
+ - `wake-lock.ts`: Screen Wake Lock, asked for again whenever the app is shown.
+ - `counter-ring-host.tsx`: ringing screen, the waiting queue and, after the app opens, a full-screen "Tap anywhere to turn the ring on" (owner, Dec 14) that covers the app until one tap unlocks sound (browsers need one tap after each reopen before they play sound; any tap turns it on quietly), with the count of orders already waiting. Several orders at once ring once: the red screen lists them numbered, oldest first, with one button, "Show them one by one". The queue then shows "N waiting", the oldest order big with "1 of N" and Open (or "Open to stamp"); while a card is open a pill offers "Next order · N waiting", and the next order slides in (no slide with reduced motion). Each order has a coloured tag (green table, blue delivery, purple pickup). See all lists them all. At most 50 orders are held in memory. Each order is laid out by `../screens/order-lines.tsx` (one item per line with its quantity, options under it, address, delivery instructions and note set apart). The list fits the phone's width, can be made bigger, and each order has Open (or "Open to stamp"). Orders staff close (Got it, Hide) move to "Not confirmed" on this phone (only orders nobody confirmed or ignored show there; swipe or buttons confirm or ignore) for 12 hours (at most 30, `nextap.owner.counterHandled`), so they can be opened again and are never counted again on catch-up; Order history links to the full list. An order that arrives before the ring is turned on after a reopen (often from a notification tap) is listed and the ring is tried anyway, since an installed app on Android may play without a tap; if the browser refuses, it stays listed and the notification keeps its sound. Catch-up on reopen tries the same. An order listed that way with no sound is "unheard": it rings 250 ms after the tap that unlocks sound, unless it was opened meanwhile (on iPhone the notification of an app open on screen makes no sound either). `ringer.ts` watches a started ring for 150 ms and answers "blocked" if the phone paused it (iPhone can, right after the unmute), so the notification keeps its own sound.
+ - `counter-orders-choice.tsx`: the owner's per-branch choice on the Pager devices screen: counter mode rings for every order, or table orders only (`PUT /pager/counter-settings`, table `page_counter_settings`). Delivery and pickup orders marked `q:1` still come as normal notifications and stay in order history; counter mode neither rings for nor lists them.
+-- `late.ts`, `late-badge.tsx`, `late-minutes-choice.tsx`: late orders. An order nobody confirmed or ignored within the owner's minutes (per business, 1 to 60, default 5; the rule is `workers/phase1-foundation/src/domain/late-order.ts`) gets a red Late badge in the ring screen, the queue, Earlier orders and the open order card (`../screens/pager-order.tsx`). `late.ts` reads the minutes from the Worker (the owner route `/late-orders`, or the cashier route `/counter/late-orders` on a cashier phone), keeps them on the phone, and runs one timer per list that re-renders when the next order turns Late (nothing runs when none is waiting). An order is answered when Confirm, Ignore or Stamp succeeds on this phone (`markOrderAnswered` in `store.ts`, or the mark in order history). The badge adds no sound. `late-minutes-choice.tsx` is the owner's minutes field on the Pager devices screen. Trial: the same read carries `?age=` (the oldest order the made list waits on) and brings back which were marked ready or received; a screen opened again within 15 seconds asks nothing.
++- `late.ts`, `late-badge.tsx`, `late-minutes-choice.tsx`: late orders. An order nobody confirmed or ignored within the owner's minutes (per business, 1 to 60, default 5; the rule is `workers/phase1-foundation/src/domain/late-order.ts`) gets a red Late badge in the ring screen, the queue, Earlier orders and the open order card (`../screens/pager-order.tsx`). `late.ts` reads the minutes from the Worker (the owner route `/late-orders`, or the cashier route `/counter/late-orders` on a cashier phone), keeps them on the phone, and runs one timer per list that re-renders when the next order turns Late (nothing runs when none is waiting). An order is answered when Confirm, Ignore or Stamp succeeds on this phone (`markOrderAnswered` in `store.ts`, or the mark in order history). The badge adds no sound. `late-minutes-choice.tsx` is the owner's minutes field on the Pager devices screen. The same read carries `?age=` (the oldest order the made list waits on) and brings back which were marked ready or received; a screen opened again within 15 seconds asks nothing.
+ - `order-limits-choice.tsx`: the owner's two guest-order limits under the late minutes on the Pager devices screen, saved per business with one Save (`/order-limits`): waiting orders per table (1 to 20, default 3) and minutes before the same phone can send another order (0 to 30, default 2; 0 means no wait). Bounds: `workers/phase1-foundation/src/domain/order-limits.ts`.
+ - `counter-ring-card.tsx`: the switch on the Pager devices screen. `ring-button.tsx`: the small "Turn on ring" button in cashier mode's header. `copy.ts`: English and Arabic words.
+ 
+diff --git a/apps/owner/order-history/INDEX.md b/apps/owner/order-history/INDEX.md
+index 3c209997..8b795c42 100644
+--- a/apps/owner/order-history/INDEX.md
++++ b/apps/owner/order-history/INDEX.md
+@@ -3,7 +3,7 @@
+ Parent: [owner application](../INDEX.md). Owns the pager orders a staff phone keeps for itself. NexTap's server stores no order content (pager spec); `../public/pager-sw.js` writes each order it receives into IndexedDB (`nextap-orders`, store `orders`, index `at` on `receivedAt`), even with the app closed, for 60 days and at most 5,000 orders, and never blocks the notification on it. The worker and `store.ts` must keep the same names and limits (`tests/unit/owner-order-history.test.ts` checks this).
+ 
+ - `store.ts`: lists one page's kept orders (newest first), marks one Done, Ignored, Stamped or Cancelled (Stamped is replaced only by Cancelled) or ready, and clears one page's orders on this phone.
+-- `made-orders.tsx`: the orders this phone confirmed that are still being made, each with Ready; on Overview, Order history and the cashier screen. Hidden while there are none; headed "Being made" only while something is, else by the ready or received rows under it; stays folded for a café that folds it. Trial: also the ready ones not collected yet (until Close or two hours) and, for five minutes, those the guest has; what happened elsewhere comes with the late-minutes read as the list opens (`store.ts` `markKeptFromWorker`), no polling.
++- `made-orders.tsx`: the orders this phone confirmed that are still being made, each with Ready; on Overview, Order history and the cashier screen. Hidden while there are none; headed "Being made" only while something is, else by the ready or received rows under it; stays folded for a café that folds it. Also the ready ones not collected yet (until Close or two hours) and, for five minutes, those the guest has; what happened elsewhere comes with the late-minutes read as the list opens (`store.ts` `markKeptFromWorker`), no polling.
+ - `store.ts` also counts one page's orders received after a given time (for the reminder).
+ - `safety.ts`: keeping the history safe on this phone. Asks the browser to keep its storage (`navigator.storage.persist()`) when the screen opens and after this phone connects as a pager device; tells which device (iPhone/iPad, Android, computer), browser and whether the app was opened installed or in a tab; keeps the last CSV download time and the day the reminder was closed in localStorage (per page); saves the CSV by the share sheet or a download.
+ - `keep-notice.tsx`: the always-visible note at the top of Order history: orders are only on this phone, how they can be lost worded for the device and browser in use (iPhone Home Screen app or tab, Android with Chrome, Samsung Internet and others, or a computer), download the CSV regularly, the last download, whether the device agreed to keep them and how to undo that (clearing the site's data, which also deletes the orders), and a warning in an iPhone browser tab. Keep it in step with `../help/content.ts`.
+diff --git a/docs/REBUILD_EXECUTION_PLAN.md b/docs/REBUILD_EXECUTION_PLAN.md
+index a6e0095f..c75b5df1 100644
+--- a/docs/REBUILD_EXECUTION_PLAN.md
++++ b/docs/REBUILD_EXECUTION_PLAN.md
+@@ -109,7 +109,8 @@ Owner decisions of 2026-12-13 that change this phase (from the cost plan review)
+ - **Analytics:** NexTap's own tap counter replaces GA4. A guest phone sends one summary per visit that had taps to the Worker, which writes it to Workers Analytics Engine. A nightly job writes daily totals to D1 for the owner app. Page views stay on Cloudflare Web Analytics. No GA4 script or GA4 account is needed.
+ - **Cost:** the plan's server part (order check in a Durable Object with a time-ordered key, one-step loyalty stamps, error-only logs, 90-day stamp history, the nightly totals) was measured at about 5.3 D1 writes, 4.5 Worker requests and 12.5 ms of CPU per order: about $28 a month for 500 cafés at 600 orders a day, under the $30 budget. Recomputed 2026-12-14 after the order book, the loyalty history redesign and the tap counter, with the Workers Paid allowances (rows measured in `tests/integration/phase1-order-feature-cost.test.ts`; 9 million orders a month, half of them stamped, about 2 status checks each): Workers $5 plan fee, 40.5 million requests (4.5 per order) about $9.15, 112 million CPU ms about $1.65; order book about 45 million requests about $6.60, about 54 million rows written about $4, run time (about 56,000 GB-s) and storage (about 0.2 GB) inside the allowance; D1 about 45 million rows written (9 per stamp and about 1 more when its log row is pruned after 14 days) and 2 to 2.5 GB stored, both inside the allowance (the old 90-day log needed about 6 GB, about $1 to $2 over). Total about $27 a month without the tap counter, with group stamps on `owner` (the default). Group stamps for numbered friends, if 1 order in 10 is a group of the sender and 2 friends: about 7.5 D1 rows per friend plus 1 at the prune, about 15 million rows, which takes D1 over its 50 million: about $11 more (it was about $24). Tap counter (superseded by the 2026-12-15 recheck below, which counts the tier plan and item counting), one beacon per visit: visits equal to orders adds 9 million Worker requests, about $2.70 (Analytics Engine's 9 million data points fit its 10 million allowance, and it is not billed yet), about $30 in all; visits twice the orders adds about $5.40 now and about $2 more once Analytics Engine is billed, about $33 to $35. The beacon already sends only when the guest tapped a tracked button; if half the visits tap and 1 visit in 2 is counted, it adds about $0.70 to $1.40 (about $28). Not counted: R2 reads on cache misses (small at a 99% hit rate), Workers Logs (errors only), web push (no Worker charge).
+ - **Cost of Ready and the guest's live connection (2026-12-22, owner: ten times under the first estimate of $13 a month, at the same quality).** At 9 million orders a month with the allowances used: Ready is 1 Worker request, 1 order book request ($4.05) and 1 written row. Rows, counted in the Workers runtime (`tests/integration/phase1-order-book-runtime.test.ts`): an order wrote 2 at its insert, 1 at the confirm, 1 more when stamped and 1 at its removal, 4.5 on average (removing a row does not count its index, so the 6 above was too high); taking over an old row saves the removal, so with Ready it is still 4.5, about 41 million a month, inside the 50 million allowance: $0. The connection is 2 requests each time the page is shown, in place of its status checks: for a guest who stays, who puts the phone away and comes back once, and who looks three times, 4, 2 and 3 checks before and 1, 1 and 3 connections now (`tests/unit/site-order-ready.test.ts`), so 1.3 fewer on average, about -$5.40. Pings (one each 75 seconds on screen, billed 20 to 1) are at most $0.80. Together Ready adds from about -$0.60 with those three guests in equal parts to $4.85 if the connection saved nothing. A version with no connection that rings as fast needs a check every few seconds; one check a minute until ready is about 15 an order, about $60 a month, and rings up to a minute late. 
+-- **Cost of "I got it" recorded as received (trial, 2026-12-23, not approved).** At 9 million orders a month. A tap is 1/20 of an order book request over an open connection ($0.0075 a million), or else 1 Worker request, 1 order book request, 1 D1 row read and about 1 ms CPU, assumed ($0.47 a million); either way 1 order book row written and no D1 write (measured). With 30%, 50% and 100% tapping and 90% over the connection: $0.15, $0.24, $0.48 a month; all by request: $1.27, $2.12, $4.24. Order book rows: 43.2, 45 and 49.5 million of the 50 million included. Keeping the connection up to 20 minutes after Ready: at most $0.97 more. A refused tap and the `scanned` mark add no row. Staff's marks ride on the late-minutes read; the order book call they add is $0.07, $0.38 and $1.13 a month at 20, 100 and 300 openings a day a café. Not counted: order book duration, as above.
++- **Cost of "I got it" recorded as received (2026-12-23).** At 9 million orders a month. A tap is 1/20 of an order book request over an open connection ($0.0075 a million), or else 1 Worker request, 1 order book request, 1 D1 row read and about 1 ms CPU, assumed ($0.47 a million); either way 1 order book row written and no D1 write (measured). With 30%, 50% and 100% tapping and 90% over the connection: $0.15, $0.24, $0.48 a month; all by request: $1.27, $2.12, $4.24. Order book rows: 43.2, 45 and 49.5 million of the 50 million included. Keeping the connection up to 20 minutes after Ready: at most $0.97 more. A refused tap and the `scanned` mark add no row. Staff's marks ride on the late-minutes read; the order book call they add is $0.07, $0.38 and $1.13 a month at 20, 100 and 300 openings a day a café. Not counted: order book duration, as above.
++- **Cost of the guest's page hearing of a waiter's scan (2026-12-23).** Only an order whose send failed and whose code was shown. Each ask is 1 Worker request, 1 order book request, 1 D1 row read and no write (measured, `phase1-order-feature-cost.test.ts`), about 1 ms CPU, assumed: $0.47 a million; after it the order goes on as a sent one. About 3 asks an order, assumed: at 9 million orders a month, 1% unsent is 270,000 asks ($0.13 a month), 5% is 1.35 million ($0.63); no more D1 rows written, order book rows as before. The share of unsent orders is not known.
+ - **Cost recheck 2026-12-15 (500 cafés x 600 orders a day = 9 million orders a month, $30 budget, Workers Paid list prices checked the same day in Cloudflare's docs):** the base stays about $27 a month (above: orders, order book, stamps, D1, `owner` group stamps). What changed since:
+   - **Tap counter, now only on tier 3 and 4 pages and counting every button and menu item (tier plan step 2).** Each beacon is 1 Worker request ($0.30 a million, about 1 ms CPU) and today writes one Analytics Engine data point per tapped button or item (`writeTapSummary`, `domain/taps.ts`), up to 24. Assumed: every visit on a tier 3 or 4 page taps something (items count now), 1.2 beacons a visit (it sends again after each return to the page), 5 tapped keys a beacon. Analytics Engine is not billed yet (pricing page, checked 2026-12-15); once billed, 10 million data points a month are included, then $0.25 a million. The tier mix is not known yet, so three cases:
+     - Half the cafés on tier 3 or 4, visits equal orders: 5.4 million beacons, about $1.75, total about **$29**; about $4.25 more once Analytics Engine is billed (27 million points), **$33**.
+diff --git a/docs/known-issues/customer-site.md b/docs/known-issues/customer-site.md
+index f343f098..62dbb409 100644
+--- a/docs/known-issues/customer-site.md
++++ b/docs/known-issues/customer-site.md
+@@ -247,10 +247,10 @@ Parent: [known issues index](INDEX.md). Covers the customer page served from `wo
+ ## From the confirm to "Your order is ready": rules to keep (Dec 22)
+ 
+ - **What it is (owner, Dec 20 and 22):** a confirmed order stays on the guest's page as "Confirmed, being prepared", with the minutes left when its items have a "Ready in" time. Staff tap Ready; the page rings and vibrates every 4 seconds, for two minutes at most, until the guest taps "I got it" / "استلمت". The same words serve a waiter bringing it and a guest collecting it: there is no setting for that, by the owner's choice. The button is there from the confirm, for staff who forget Ready; it can be undone for 5 seconds, and an order taken before Ready does not ring.
+-- **Received is its own state (trial, 2026-12-23; not approved):** confirmed, ready (staff), received (the guest's "I got it", `guest_got_at`; the guest never writes `ready_at`). It is recorded once, after the Undo time, only from the phone that sent the order, never on a cancelled one (cancel wins and the card says so). An order a waiter's scan brought in (`scanned`, its row carries the staff phone's key) takes the tap from whoever holds its id, a random one only the guest's page and the café have. A received order that staff never marked ready is closed: a later Ready answers `already` and pushes nothing. The card leaves only by the tap or OK on a cancel; with no tap it goes two hours after Ready and nothing is recorded, so staff keep reading "ready, not collected yet".
+-- **No tap is dropped while it can still be sent (trial):** the phone keeps it (`nextap:got:<slug>`) from the tap until the server says it recorded it or has no such order, for 24 hours (the order's row lives 48), and sends it over a connection already open, else one POST. It tries again on the next visit, on coming back to the page and on coming back online, and on page hide with a keepalive request. No timed retries. A page that left before the answer sends once more on the next visit; the server writes once. No refusal drops it: any other status, or a `later` answer (not this phone, not confirmed), keeps it, and the next of those moments asks again. Still lost: a page never opened again after a failed last request, cleared or blocked storage, a lost `nx_pager` cookie on an order the guest sent, more than 24 hours, a Worker rolled back to before the route. The time stored is when the server heard, not the tap's.
+-- **A scanned order reaches a pager only by a second Confirm:** when the send fails, the page does not keep the order, so after a waiter's scan it shows no card, no Ready and no "I got it". The one way there is the guest tapping Confirm again on the same open page with the same cart (the server answers "already"). Found 2026-12-23 while testing the trial; unchanged by it.
+-- **The connection after Ready (trial):** kept, never opened again, until the tap or 20 minutes after Ready (at most 14 pings, about a quarter of the price of the one request it saves; a request is worth about 63 pings). After that the tap is one request.
++- **Received is its own state (2026-12-23):** confirmed, ready (staff), received (the guest's "I got it", `guest_got_at`; the guest never writes `ready_at`). It is recorded once, after the Undo time, only from the phone that sent the order, never on a cancelled one (cancel wins and the card says so). An order a waiter's scan brought in (`scanned`, its row carries the staff phone's key) takes the tap from whoever holds its id, a random one only the guest's page and the café have. A received order that staff never marked ready is closed: a later Ready answers `already` and pushes nothing. The card leaves only by the tap or OK on a cancel; with no tap it goes two hours after Ready and nothing is recorded, so staff keep reading "ready, not collected yet".
++- **No tap is dropped while it can still be sent:** the phone keeps it (`nextap:got:<slug>`) from the tap until the server says it recorded it or has no such order, for 24 hours (the order's row lives 48), and sends it over a connection already open, else one POST. It tries again on the next visit, on coming back to the page and on coming back online, and on page hide with a keepalive request. No timed retries. A page that left before the answer sends once more on the next visit; the server writes once. No refusal drops it: any other status, or a `later` answer (not this phone, not confirmed), keeps it, and the next of those moments asks again. Still lost: a page never opened again after a failed last request, cleared or blocked storage, a lost `nx_pager` cookie on an order the guest sent, more than 24 hours, a Worker rolled back to before the route. The time stored is when the server heard, not the tap's.
++- **An order a waiter scanned reaches the guest's page (owner, 2026-12-23; before, only a second Confirm on the same open page did):** opening the order code of a send that failed keeps the order on the phone (`nextap:code:<slug>`, `group-cart.js`, the last 4, a day at most). The status route is asked when the page is opened or reloaded, comes back on screen (15 s apart), is back online, and before a Confirm; never on a timer, and after 30 "not there" answers no more. Once the café has it, what the code held leaves the cart (what was added since stays) and the order goes on as one the phone sent. Until then the same table and items keep the same order id, so it is never a second order; changed items are a new order. A code over 3 hours old is dropped on the next "not there". As intended or not covered: the page hears of it only once the code is entered into the café's order book (the cashier screen or the owner app's scan; the waiter page alone keeps it on the waiter's phone); a free item's one-time code still goes only to a phone that sent the order; a code carries no group members, so a scanned group order stamps no friend, as before; and after a `prices_changed` answer to a resend within a minute of one that arrived, the page shows the network's one-minute wait.
++- **The connection after Ready:** kept, never opened again, until the tap or 20 minutes after Ready (at most 14 pings, about a quarter of the price of the one request it saves; a request is worth about 63 pings). After that the tap is one request.
+ - **The ring still runs until "I got it"** for up to two minutes (20 seconds on each return), so a guest may tap only to stop it before collecting. Without that tap it stops by itself, on closing the page, on locking an iPhone, or by the phone's volume; there is no mute button. Undo after a tap also silences it.
+ - **Where to change it:** the page's words and every timing are at the top of `site/order-ready.js`; the notification's words are in `domain/guest-pager.ts` (`PUSH_WORDS`). `LIVE = false` turns the live connection off and leaves the checks.
+ - **One connection or the checks, never both.** While the connection is good the page asks nothing. Two that never answer (a network that blocks WebSockets) and it goes back to the checks. An order just sent waits 8 seconds before it connects, so a guest who puts the phone away at once costs nothing. An iPhone closes it when the page is hidden, since iOS freezes the page.
+diff --git a/infra/cloudflare/d1/SCHEMA_DECISIONS.md b/infra/cloudflare/d1/SCHEMA_DECISIONS.md
+index 5dce5aa7..9d48b33f 100644
+--- a/infra/cloudflare/d1/SCHEMA_DECISIONS.md
++++ b/infra/cloudflare/d1/SCHEMA_DECISIONS.md
+@@ -214,4 +214,4 @@ Owner decision 2026-12-20, from a real-owner browser run: a reload lost what the
+ 
+ Owner decision 2026-12-20. One more per-business counter setting on the existing `business_counter_settings` row (`INTEGER NOT NULL DEFAULT 5`, CHECK 0 to 60), read in the order's own page query, so an order reads no more rows. The countdown itself, the ready mark, the guest's push subscription and a staff cancel are on the order's row in the page's order book (schema version 4, `domain/order-book-schema.ts`), not in D1. Both changes only add columns: a Worker rolled back to the release before still reads and writes the same rows.
+ 
+-Trial, 2026-12-23 (not approved): schema version 5 adds `guest_got_at` to the order book row, when the server heard the guest's "I got it" (received), and `scanned`, set in the insert of an order a waiter's scan brought in. `guest_got_at` is written once, only by the sending phone (for a scanned row, whoever holds the order id), never on a cancelled order; `ready_at` stays staff's. Neither is indexed, so the insert writes what it did and a tap is one row written; a reused row clears both; the nightly totals do not read them. No D1 migration. Roll back then forward: the older Worker does not clear the columns when it reuses a row, so a reused row could carry an old mark.
++2026-12-23: schema version 5 adds `guest_got_at` to the order book row, when the server heard the guest's "I got it" (received), and `scanned`, set in the insert of an order a waiter's scan brought in. `guest_got_at` is written once, only by the sending phone (for a scanned row, whoever holds the order id; the guest's push subscription, `guest_push`, follows the same rule), never on a cancelled order; `ready_at` stays staff's. Neither is indexed, so the insert writes what it did and a tap is one row written; a reused row clears both; the nightly totals do not read them. No D1 migration. Roll back then forward: the older Worker does not clear the columns when it reuses a row, so a reused row could carry an old mark.
+diff --git a/tests/integration/phase1-order-feature-cost.test.ts b/tests/integration/phase1-order-feature-cost.test.ts
+index 7ae4abcb..bb5f1c09 100644
+--- a/tests/integration/phase1-order-feature-cost.test.ts
++++ b/tests/integration/phase1-order-feature-cost.test.ts
+@@ -277,7 +277,7 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
+     expect(cancel.book).toBeLessThanOrEqual(2);
+   });
+ 
+-  it("I got it costs one D1 read and one order book row by request, and the staff list's marks no more D1 than the late read it rides on (trial)", async () => {
++  it("I got it costs one D1 read and one order book row by request, and the staff list's marks no more D1 than the late read it rides on", async () => {
+     const phone = crypto.randomUUID(), orderId = crypto.randomUUID();
+     const from = { "content-type": "application/json", "cf-connecting-ip": "192.0.2.250", cookie: `nx_pager=${phone}` };
+     const at = (path: string, body: unknown) => app.request(path, { method: "POST", body: JSON.stringify(body), headers: from }, env);
+@@ -298,7 +298,7 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
+     expect([ownerAsked.read, ownerAsked.written, ownerAsked.calls, ownerAsked.book]).toEqual([ownerLate.read, 0, ownerLate.calls, 0]);
+   });
+ 
+-  it("records I got it for an order a waiter scanned in, from a phone that never sent one, and writes it once (trial)", async () => {
++  it("records I got it for an order a waiter scanned in, from a phone that never sent one, and writes it once", async () => {
+     const orderId = crypto.randomUUID();
+     const scanned = await staff(counter + "/orders/scan", { orderId, tableNumber: "34", customerName: "Sara", items: [{ name: "Tea", quantity: 1 }] });
+     expect(scanned.status, await scanned.clone().text()).toBe(201);
+@@ -313,6 +313,40 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
+     expect(book.query("cost-branch", "SELECT scanned,guest_got_at IS NOT NULL AS got FROM order_book WHERE id=?", orderId)).toEqual([{ scanned: 1, got: 1 }]);
+   });
+ 
++  it("an unsent order's page hears of a waiter's scan by the status check alone: one D1 read, no write, and only by its id", async () => {
++    const orderId = crypto.randomUUID();
++    const from = { "content-type": "application/json", "cf-connecting-ip": "192.0.2.252" };
++    // the guest's phone never reached the café, so it has no order cookie
++    const post = (path: string, body: unknown, headers: Record<string, string> = from) => app.request(`/api/pager/cost-branch${path}`, { method: "POST", body: JSON.stringify(body), headers }, env);
++    const missing = await measure(() => post("/status", { orderId }));
++    expect([missing.value.status, missing.read, missing.written, missing.book]).toEqual([404, 1, 0, 0]);
++    const items = [{ name: "Tea", quantity: 1 }];
++    expect((await staff(counter + "/orders/scan", { orderId, tableNumber: "35", customerName: "Sara", items })).status).toBe(201);
++    const found = await measure(() => post("/status", { orderId }));
++    expect([await found.value.json(), found.read, found.written, found.book]).toEqual([{ state: "waiting" }, 1, 0, 0]);
++    line("unsent order's ask, not there yet", missing);
++    line("unsent order's ask, after the scan", found);
++    if (process.env.COST_REPORT) await writeFile(process.env.COST_REPORT, report.join("\n") + "\n");
++    // the guest's own Confirm with the same id, after the scan: one order, and nobody is rung again
++    const again = await post("", { idempotencyKey: orderId, customerName: "Sara", tableNumber: "35", items });
++    expect([again.status, await again.json()]).toEqual([202, { accepted: true, orderId, already: true }]);
++    expect(book.query("cost-branch", "SELECT COUNT(*) AS n FROM order_book WHERE id=?", orderId)).toEqual([{ n: 1 }]);
++    // another guest's id answers nothing about it
++    expect((await post("/status", { orderId: crypto.randomUUID() })).status).toBe(404);
++    // "Ring me" from that phone: a scanned order takes it, as it takes "I got it"
++    const sub = { endpoint: "https://fcm.googleapis.com/scanned", keys: { p256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4", auth: "BTBZMqHH6r4Tts7J_aSIgg" } };
++    const notify = { orderId, sub, path: "/b/cost-branch", lang: "en" };
++    expect(await (await post("/notify", notify)).json()).toEqual({ saved: true });
++    // and the guest's cancel closes it, so a second scan says so
++    expect(await (await post("/cancel", { orderId })).json()).toEqual({ state: "cancelled" });
++    expect(await (await staff(counter + "/orders/scan", { orderId, tableNumber: "35", items })).json()).toEqual({ already: true, cancelled: true });
++    // an order a phone sent itself still takes a subscription from that phone only
++    const sent = crypto.randomUUID(), phone = crypto.randomUUID();
++    expect((await post("", { idempotencyKey: sent, customerName: "Sara", tableNumber: "36", items }, { ...from, cookie: `nx_pager=${phone}` })).status).toBe(202);
++    expect((await post("/notify", { ...notify, orderId: sent })).status).toBe(404);
++    expect((await post("/notify", { ...notify, orderId: sent }, { ...from, cookie: `nx_pager=${crypto.randomUUID()}` })).status).toBe(404);
++  });
++
+   it("prices an order from the published menu with one more row read, no more calls and no writes", async () => {
+     // owner decision 2026-12-16 (about $0.36 a month): the published page's prices come in the order's own page read
+     const catalog = { categories: [{ id: "c1" }], products: Array.from({ length: 60 }, (_, i) => ({ id: `p${i}`, title: { en: `Item ${i}`, ar: `صنف ${i}` }, priceMinor: 2500 + i, categoryIds: ["c1"],
+diff --git a/tests/ui/owner/order-made.test.tsx b/tests/ui/owner/order-made.test.tsx
+index a921ca35..12d7824a 100644
+--- a/tests/ui/owner/order-made.test.tsx
++++ b/tests/ui/owner/order-made.test.tsx
+@@ -32,7 +32,7 @@ describe("Ready on the staff's order card", () => {
+     expect(readyMessage(false, { name: "", mode: "delivery" })).toBe("Hi, your order is ready and going out for delivery.");
+   });
+ 
+-  it("says ready and not collected yet, then received, and offers no WhatsApp once the guest has it (trial)", () => {
++  it("says ready and not collected yet, then received, and offers no WhatsApp once the guest has it", () => {
+     const at = (ar: boolean, gotAt?: number) => renderToStaticMarkup(<ReadyStep ar={ar} order={{ ...order, phone: "01012345678" }} ready={none} readyAt={1} gotAt={gotAt} />);
+     expect(at(false)).toContain("Ready, not collected yet.");
+     expect(at(true)).toContain("جاهز، لم يُستلم بعد.");
+@@ -84,7 +84,7 @@ describe("the orders being made", () => {
+     expect(afterMade(rows, now).map((row) => row.key)).toEqual(["ready", "got"]);
+     expect(beingMade(rows, now).map((row) => row.key)).toEqual(["making"]);
+   });
+-  it("is headed by what is under it: never \"Being made (0)\" over ready or received rows (trial)", () => {
++  it("is headed by what is under it: never \"Being made (0)\" over ready or received rows", () => {
+     const making = [kept({})], ready = kept({ readyAt: now }), got = kept({ gotAt: now });
+     expect([listTitle(making, [ready], false), listTitle([], [ready, got], false), listTitle([], [got], false)]).toEqual(["Being made (1)", "Ready, not collected (1)", "Received (1)"]);
+     expect([listTitle(making, [], true), listTitle([], [ready], true), listTitle([], [got], true)]).toEqual(["قيد التحضير (1)", "جاهز، لم يُستلم (1)", "تم الاستلام (1)"]);
+diff --git a/tests/unit/INDEX.md b/tests/unit/INDEX.md
+index bab74f6f..2ec7613f 100644
+--- a/tests/unit/INDEX.md
++++ b/tests/unit/INDEX.md
+@@ -6,7 +6,7 @@ Boundary: Unit suites should not own worker wiring or end-to-end persistence set
+ 
+ Important files: `profile-labels-cta.test.ts` (owner's renamed titles and buttons on the page and in its scripts, escaping, Book now targets and links, placeholders, language-bound text), `site-profile-body.test.ts` (bound site profile: empty sections omitted, escaping, review note, About heading, top-pick line break, content validation), `profile-section-validation.test.ts` (movable draft section IDs), `owner-publish-steps.test.ts` (one-Publish request order and EN/AR failure messages), `schedule-offer-bundles.test.ts` (fixed-price offer bundles and per-product offer copy), `phase1-language-and-publish-rules.test.ts` (page-language titles, publish completeness, rating format, SVG rejection, order-type rules), `phase1-catalog.test.ts`, `phase1-media.test.ts`, `phase1-schedules.test.ts`, `phase1-analytics.test.ts`, `public-cache-policy.test.ts`, `public-service-worker-routing.test.ts`, `site-catalog-data.test.ts` (prototype page catalog adapter: demo fixture equals prototype constants, option groups, offers, alternate catalog), `owner-media-upload.test.ts`, `loyalty-keys.test.ts` (phone normalization incl. Arabic digits and +20/0020, per-business phone hash, PIN hashing), `phase2-schema/staff-brand.test.ts`, and `security.test.ts`.
+ 
+-`owner-order-history.test.ts` covers pager orders kept on the staff phone: the service worker saves each order in IndexedDB (no test rings, a repeated push keeps the first copy, 60 days and 5,000 limits, the notification still shows when storage fails), the owner app lists, marks and clears one page's orders, and the CSV (BOM, local time, Arabic headers, formula-safe cells), counting orders since the last download, asking the browser to keep storage, telling iPhone, Android and computer (installed or tab, which browser) apart, and the once-a-day download reminder. `owner-late-read.test.ts` covers what the late-minutes read asks and keeps for the made-orders list (trial "I got it").
++`owner-order-history.test.ts` covers pager orders kept on the staff phone: the service worker saves each order in IndexedDB (no test rings, a repeated push keeps the first copy, 60 days and 5,000 limits, the notification still shows when storage fails), the owner app lists, marks and clears one page's orders, and the CSV (BOM, local time, Arabic headers, formula-safe cells), counting orders since the last download, asking the browser to keep storage, telling iPhone, Android and computer (installed or tab, which browser) apart, and the once-a-day download reminder. `owner-late-read.test.ts` covers what the late-minutes read asks and keeps for the made-orders list ("I got it").
+ 
+ `category-chip-photo.test.ts` covers the guest menu chip photo choice in `catalog-data.js`: the category's own photo, then a photo of any product in the category, then the lettered fallback.
+ 
+@@ -29,3 +29,5 @@ Navigation: Parent [tests index](../INDEX.md).
+ `onboarding-menu-agree.test.ts` covers comparing the two reads of a menu page (`onboarding/menu-agree.ts`: only rows whose prices differ are marked, same names matched by section) and `openrouter-tolerant.test.ts` the tolerant answer reader (`bot/openrouter-tolerant.ts`) with the saved answer that lost four rows live.
+ 
+ `onboarding-menu-clean.test.ts` covers the offline clean-up of the menu reader's rows (`onboarding/menu-clean.ts` and its rules): app chrome and the NEW badge, price bands and odd decimals, repeats across screenshots, S/D and M/L size groups, an Extras section as add-on groups (also in the trial catalog), the wiring in `readMenu`, and a trimmed real café read against its truth (`tests/fixtures/griffin-*.json`).
++
++`site-unsent-code.test.ts` covers an order shown as a waiter's code because its send failed (`site/group-cart.js`, with the real `pager-request.js` and `cart-order.js`): when it is kept and asked about, the yes and no answers, an edited cart, two codes, age, the group list and the cap. It reads `cart.js`'s four touch points as text; the browser run covers them.
+diff --git a/tests/unit/order-book.test.ts b/tests/unit/order-book.test.ts
+index 1426e483..d838cc74 100644
+--- a/tests/unit/order-book.test.ts
++++ b/tests/unit/order-book.test.ts
+@@ -205,7 +205,7 @@ describe("the page's order-book object", () => {
+   });
+ });
+ 
+-describe("received: the guest's I got it (trial)", () => {
++describe("received: the guest's I got it", () => {
+   const NOON = at(12), id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+   async function book() {
+     const sql = memorySql();
+diff --git a/tests/unit/owner-late-read.test.ts b/tests/unit/owner-late-read.test.ts
+index 0bcfdb87..3e6482d3 100644
+--- a/tests/unit/owner-late-read.test.ts
++++ b/tests/unit/owner-late-read.test.ts
+@@ -1,4 +1,4 @@
+-// Owns what the owner app's one late-minutes read asks for and keeps (apps/owner/counter-ring/late.ts, trial "I got it"): it carries
++// Owns what the owner app's one late-minutes read asks for and keeps (apps/owner/counter-ring/late.ts, "I got it"): it carries
+ // the age of the oldest order the phone's list still waits on, asks nothing extra, and is not repeated by a screen that opens again at once.
+ import { afterEach, describe, expect, it, vi } from "vitest";
+ 
+diff --git a/tests/unit/owner-order-history.test.ts b/tests/unit/owner-order-history.test.ts
+index 69f7bd3d..285ff4c1 100644
+--- a/tests/unit/owner-order-history.test.ts
++++ b/tests/unit/owner-order-history.test.ts
+@@ -255,7 +255,7 @@ describe("order history in the owner app", () => {
+   });
+ });
+ 
+-describe("what the Worker says of the orders this phone confirmed (trial: received)", () => {
++describe("what the Worker says of the orders this phone confirmed (received)", () => {
+   const phone = async () => {
+     const idb = fakeIndexedDb(), sw = loadWorker(idb);
+     await sw.push(tableOrder);
+diff --git a/tests/unit/site-order-code.test.ts b/tests/unit/site-order-code.test.ts
+index 691fd711..a85749ef 100644
+--- a/tests/unit/site-order-code.test.ts
++++ b/tests/unit/site-order-code.test.ts
+@@ -154,7 +154,7 @@ describe("order code: drawn ahead and kept", () => {
+     const cart = readFileSync(new URL("../../workers/phase1-foundation/public/profile-assets/site/cart.js", import.meta.url), "utf8");
+     // the id is chosen ahead; a resend of an order whose answer never came keeps its id; every attempt, sent or not and
+     // also on a page with no pager (the waiter page tells orders apart by it), takes a fresh one next
+-    expect(cart).toContain("body.idempotencyKey = lost.sig === sig ? lost.key : nextKey;");
++    expect(cart).toContain("body.idempotencyKey = lost.sig === sig ? lost.key : window.SiteWaiterCode?.id?.(sig) || nextKey;");
+     expect(cart).toContain("body = AT_TABLE && { ...order.body, ...window.SiteGroupCart?.body() };");
+     expect(cart).toContain("finally { button.disabled = waiting; nextKey = crypto.randomUUID(); }");
+     // drawn after each cart change and each typed field, never opened
+diff --git a/tests/unit/site-unsent-code.test.ts b/tests/unit/site-unsent-code.test.ts
+new file mode 100644
+index 00000000..f1381be0
+--- /dev/null
++++ b/tests/unit/site-unsent-code.test.ts
+@@ -0,0 +1,298 @@
++import { readFileSync } from "node:fs";
++import { createContext, runInContext } from "node:vm";
++import { describe, expect, it } from "vitest";
++
++// An order whose send failed and was shown as a waiter's code (group-cart.js): kept, asked about on the page's own moments,
++// and handed to cart.js SiteCartSent once the café has it. Runs the real pager-request.js, cart-order.js and group-cart.js
++// with a small stand-in page. Excludes cart.js itself (its four touch points are read as text) and the browser.
++const site = (name: string) => readFileSync(new URL(`../../workers/phase1-foundation/public/profile-assets/site/${name}`, import.meta.url), "utf8");
++const CODES = "nextap:code:cafe", CART = "nextap:cart:page-1", GROUP = "nextap:group:page-1";
++const HOUR = 36e5;
++const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
++type Line = { productId: string; name: string; quantity: number; options: { name: string; value: string }[]; priceMinor: number };
++const line = (productId: string, quantity = 1, size?: string): Line => ({ productId, name: productId, quantity, options: size ? [{ name: "Size", value: size }] : [], priceMinor: 100 });
++type Kept = { id: string; at: number; n: number; bill: unknown; body: Record<string, unknown>; lines: Line[] };
++type Body = { idempotencyKey: string; tableNumber: string; items: unknown[]; unsent?: unknown; members?: unknown };
++
++function page({ store = new Map<string, string>(), slug = "cafe" as string | null, clock = { now: Date.parse("2026-12-23T12:00:00Z") } } = {}) {
++  // what the café's order book says for each id (absent: 404); "down": no network
++  const net: { down: boolean; has: Record<string, string> } = { down: false, has: {} };
++  const asked: string[] = [];
++  const cards: { id: string; body: Record<string, unknown>; bill: unknown; cart: Line[] }[] = [];
++  const listeners: Record<string, (() => void)[]> = {};
++  const timers: { run: () => void; ms: number }[] = [];
++  const listen = (type: string, handler: () => void) => { (listeners[type] ??= []).push(handler); };
++  const element = (): Record<string, unknown> => ({ style: {}, append: () => undefined, addEventListener: () => undefined, querySelector: () => null });
++  const dialog = { ...element(), open: false, showModal() { dialog.open = true; } };
++  const read = <T,>(key: string, none: T) => (store.has(key) ? JSON.parse(store.get(key)!) as T : none);
++  const cart = () => read<{ lines: Line[] }>(CART, { lines: [] }).lines;
++  class PageDate extends Date { static override now() { return clock.now; } }
++  const context = createContext({
++    document: { documentElement: { lang: "en", style: { getPropertyValue: () => "" } }, visibilityState: "visible", addEventListener: listen,
++      head: { append: () => undefined }, body: { append: () => undefined }, createElement: (tag: string) => (tag === "dialog" ? dialog : element()), getElementById: () => null },
++    addEventListener: listen,
++    __nextapSiteData: { catalog: { pageId: "page-1" }, ...(slug ? { publicPageSlug: slug } : {}) },
++    SiteEscape: { html: (value: string) => value }, SiteCopy: { t: (text: string) => text },
++    localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) },
++    fetch: async (url: string, init: { body: string }) => {
++      const orderId = (JSON.parse(init.body) as { orderId: string }).orderId;
++      asked.push(`${url} ${orderId}`);
++      if (net.down) throw new TypeError("offline");
++      const state = net.has[orderId];
++      return { ok: Boolean(state), status: state ? 200 : 404, json: async () => (state ? { state } : { error: "not_found" }) };
++    },
++    setTimeout: (run: (...args: unknown[]) => void, ms: number, ...args: unknown[]) => { timers.push({ run: () => run(...args), ms }); return 0; },
++    requestIdleCallback: (run: () => void) => run(), requestAnimationFrame: (run: () => void) => run(),
++    GoldQrSwarm: { mountGoldQrSwarm: () => ({ update: () => undefined }) },
++    AbortSignal, Date: PageDate, TextEncoder, TextDecoder, btoa, atob, JSON, Promise, Math, Object, Map,
++  });
++  (context as { window?: unknown }).window = context;
++  // cart.js keepSentOrder, as far as this file sees it: the order joins the sent list, the cart empties, the group is done
++  const globals = context as unknown as {
++    SiteCartSent: (orderId: string, body: Record<string, unknown>, bill: unknown) => void;
++    Cart: { sync: () => void };
++    SiteWaiterCode: ((body: unknown, ready?: string) => void) & { id: (sig: string) => string | undefined; ask: () => Promise<boolean | undefined> | undefined };
++    SiteGroupCart: { done: (orderId: string) => void };
++    SitePagerRequest: { body: (input: unknown) => Body };
++  };
++  globals.Cart = { sync: () => undefined };
++  globals.SiteCartSent = (orderId, body, bill) => {
++    cards.push({ id: orderId, body, bill, cart: cart() });
++    store.set("nextap:sent:cafe", JSON.stringify([...read<unknown[]>("nextap:sent:cafe", []), { id: orderId, at: clock.now, body }]));
++    store.set(CART, JSON.stringify({ updatedAt: clock.now, lines: [] }));
++    globals.SiteGroupCart.done(orderId);
++  };
++  runInContext(site("pager-request.js"), context);
++  runInContext(site("cart-order.js"), context);
++  const setCart = (lines: Line[]) => store.set(CART, JSON.stringify({ updatedAt: clock.now, lines }));
++  const load = () => runInContext(site("group-cart.js"), context);
++  // the body cart.js builds for the cart as it is now, and the signature it looks an id up by
++  const order = (orderId: string, table = "4") => globals.SitePagerRequest.body({ tableNumber: table, customerName: "Sara", note: "", idempotencyKey: orderId,
++    items: cart().map((l) => ({ ...l, qty: l.quantity })) });
++  const sig = (table = "4") => { const body = order(id(0), table); return JSON.stringify([table, body.items]); };
++  // Order code tapped on the receipt of a send that failed (cart.js onCode marks the body with its receipt's lines)
++  const show = (orderId: string, extra: Partial<Body> = {}) => globals.SiteWaiterCode({ ...order(orderId), unsent: { total: orderId }, ...extra });
++  const fire = async (type: string) => { for (const handler of listeners[type] ?? []) handler(); for (const timer of timers.splice(0)) timer.run(); await settle(); };
++  const kept = () => read<Kept[]>(CODES, []);
++  return { store, net, asked, cards, listeners, timers, clock, globals, setCart, cart, load, order, sig, show, fire, kept, dialog };
++}
++const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
++/** A guest who is offline: the café's page open, a cart, and the code of its failed send shown. */
++async function offline(lines = [line("latte")]) {
++  const view = page();
++  view.load();
++  view.setCart(lines);
++  view.net.down = true;
++  view.show(id(1));
++  await settle();
++  return view;
++}
++
++describe("an unsent order shown as a code", () => {
++  it("keeps it only when the code is opened for a failed send, without the mark or the id in its body", async () => {
++    const view = page();
++    view.load();
++    view.setCart([line("latte")]);
++    view.globals.SiteWaiterCode({ ...view.order(id(1)), unsent: {} }, "ready");   // drawn ahead: not shown
++    view.globals.SiteWaiterCode(view.order(id(2)));                                // a sent order's card
++    await settle();
++    expect(view.kept()).toEqual([]);
++    view.show(id(3));
++    expect(view.kept()).toEqual([{ id: id(3), at: view.clock.now, n: 0, bill: { total: id(3) }, lines: [line("latte")], body: expect.objectContaining({ tableNumber: "4", customerName: "Sara" }) }]);
++    expect(Object.keys(view.kept()[0]!.body)).not.toContain("idempotencyKey");
++    expect(Object.keys(view.kept()[0]!.body)).not.toContain("unsent");
++    expect(view.dialog.open).toBe(true);
++    expect(view.asked).toEqual([]);   // showing it asks nothing
++  });
++
++  it("asks on opening, back online and back on the page, at most every 15 s, and leaves no timer behind", async () => {
++    const first = await offline();
++    const view = page({ store: first.store, clock: first.clock });
++    view.load();   // closed and reopened
++    await settle();
++    expect(view.asked).toEqual([`/api/pager/cafe/status ${id(1)}`]);
++    expect(view.timers).toEqual([]);
++    await view.fire("visibilitychange");
++    await view.fire("pageshow");
++    expect(view.asked).toHaveLength(1);   // too soon
++    view.clock.now += 16e3;
++    await view.fire("visibilitychange");
++    await view.fire("pageshow");
++    expect(view.asked).toHaveLength(2);
++    await view.fire("online");   // the network is back: at once, after one short wait
++    expect(view.asked).toHaveLength(3);
++    expect(view.timers).toEqual([]);
++  });
++
++  it("asks nothing and listens for nothing where the page has no pager, and nothing when no code is kept", async () => {
++    const bare = page({ slug: null });
++    bare.load();
++    bare.setCart([line("latte")]);
++    bare.show(id(1));
++    await settle();
++    expect([bare.kept(), Object.keys(bare.listeners)]).toEqual([[], ["storage"]]);   // the group cart's own, as before
++    const fresh = page();
++    fresh.load();
++    await fresh.fire("online");
++    expect(fresh.asked).toEqual([]);
++  });
++
++  it("scan never made: the cart stays, the same table and items keep the id, after a reload too", async () => {
++    const first = await offline([line("latte", 2, "Large")]);
++    const view = page({ store: first.store, clock: first.clock });
++    view.load();
++    await settle();
++    expect(view.cart()).toEqual([line("latte", 2, "Large")]);
++    expect(view.cards).toEqual([]);
++    expect(view.kept()).toMatchObject([{ id: id(1), n: 1 }]);
++    expect(view.globals.SiteWaiterCode.id(view.sig())).toBe(id(1));
++    expect(view.globals.SiteWaiterCode.id(view.sig("5"))).toBeUndefined();
++  });
++
++  it("café has it: the cart empties and the order goes on as one the phone sent, once", async () => {
++    const view = await offline();
++    view.net.down = false;
++    view.net.has[id(1)] = "waiting";
++    await view.fire("online");
++    expect(view.cards).toEqual([{ id: id(1), body: expect.objectContaining({ tableNumber: "4" }), bill: { total: id(1) }, cart: [line("latte")] }]);
++    expect([view.cart(), view.kept(), view.store.has(CODES)]).toEqual([[], [], false]);
++    view.clock.now += 16e3;
++    await view.fire("online");
++    view.show(id(1));   // Order code tapped again on the receipt still open
++    expect([view.cards.length, view.kept(), view.asked.length]).toEqual([1, [], 1]);
++  });
++
++  for (const state of ["confirmed", "ignored", "cancelled"]) {
++    it(`hands over an order the café already ${state === "cancelled" ? "cancelled" : state === "ignored" ? "marked not accepted" : "confirmed"}, whose card says so`, async () => {
++      const view = await offline();
++      view.net.down = false;
++      view.net.has[id(1)] = state;
++      await view.fire("online");
++      expect([view.cards.map((card) => card.id), view.cart()]).toEqual([[id(1)], []]);
++    });
++  }
++
++  it("cart edited after the code: only what the code held leaves it, and the changed order takes a new id", async () => {
++    const view = await offline([line("latte", 2), line("tea")]);
++    view.setCart([line("latte", 3), line("cake")]);   // one more latte, the tea removed, a cake added
++    expect(view.globals.SiteWaiterCode.id(view.sig())).toBeUndefined();
++    view.net.down = false;
++    view.net.has[id(1)] = "waiting";
++    await view.fire("online");
++    expect(view.cards[0]!.cart).toEqual([line("latte", 2)]);
++    expect(view.cart()).toEqual([line("latte"), line("cake")]);
++  });
++
++  it("Confirm asks first: true only when the café has the code, so nothing it holds is sent again", async () => {
++    const view = await offline();
++    view.net.down = false;
++    view.setCart([line("latte"), line("cake")]);
++    expect(await view.globals.SiteWaiterCode.ask()).toBeFalsy();   // not scanned: Confirm goes on
++    view.net.has[id(1)] = "waiting";
++    expect(await view.globals.SiteWaiterCode.ask()).toBe(true);    // scanned: the latte left, the cake waits for its own tap
++    expect([view.cards.length, view.cart()]).toEqual([1, [line("cake")]]);
++    const asked = view.asked.length;
++    expect(await view.globals.SiteWaiterCode.ask()).toBeFalsy();   // nothing kept: no request, no wait
++    expect(view.asked).toHaveLength(asked);
++  });
++
++  it("two unsent orders: each is asked about, and only the one the café has leaves", async () => {
++    const view = await offline([line("latte")]);
++    view.setCart([line("latte", 1, "Large")]);
++    view.show(id(2));
++    expect(view.kept().map((o) => o.id)).toEqual([id(1), id(2)]);
++    view.net.down = false;
++    view.net.has[id(2)] = "waiting";
++    await view.fire("online");
++    expect(view.asked.map((entry) => entry.split(" ")[1])).toEqual([id(1), id(2)]);
++    expect([view.cards.map((card) => card.id), view.kept().map((o) => o.id), view.cart()]).toEqual([[id(2)], [id(1)], []]);
++    view.net.has[id(1)] = "waiting";
++    view.clock.now += 16e3;
++    await view.fire("visibilitychange");
++    expect(view.cards.map((card) => card.id)).toEqual([id(2), id(1)]);
++  });
++
++  it("code over 3 hours old: asked once more, and dropped when the café does not have it; dropped unasked after a day", async () => {
++    const view = await offline();
++    view.net.down = false;
++    view.clock.now += 3 * HOUR - 1;
++    await view.fire("online");
++    expect(view.kept()).toHaveLength(1);
++    view.clock.now += 2;
++    await view.fire("online");
++    expect([view.kept(), view.cart()]).toEqual([[], [line("latte")]]);
++    const late = await offline();
++    late.net.down = false;
++    late.net.has[id(1)] = "confirmed";   // scanned in time, heard of hours later
++    late.clock.now += 5 * HOUR;
++    await late.fire("online");
++    expect(late.cards).toHaveLength(1);
++    const old = await offline();
++    old.clock.now += 24 * HOUR;
++    old.net.down = false;
++    await old.fire("online");
++    expect([old.asked, old.store.has(CODES)]).toEqual([[], false]);
++  });
++
++  it("asks about one code at most 30 times while the café does not have it, and a network failure counts nothing", async () => {
++    const view = await offline();
++    for (let i = 0; i < 3; i++) await view.fire("online");
++    expect(view.kept()[0]!.n).toBe(0);
++    view.net.down = false;
++    const before = view.asked.length;
++    for (let i = 0; i < 40; i++) await view.fire("online");
++    expect(view.asked.length - before).toBe(30);
++    expect(view.cart()).toEqual([line("latte")]);
++  });
++
++  it("forgets a code once the order went by the phone's own send, and never asks about one already on a card", async () => {
++    const view = await offline();
++    view.globals.SiteGroupCart.done(id(1));   // cart.js, after a 202 with this id
++    expect(view.kept()).toEqual([]);
++    const other = await offline();
++    other.store.set("nextap:made:cafe", JSON.stringify([{ id: id(1) }]));
++    other.net.down = false;
++    await other.fire("online");
++    expect([other.asked, other.kept(), other.cards]).toEqual([[], [], []]);
++  });
++
++  it("another tab answered while this one asked: no second card", async () => {
++    const view = await offline();
++    view.net.down = false;
++    view.net.has[id(1)] = "waiting";
++    for (const handler of view.listeners.online!) handler();
++    for (const timer of view.timers.splice(0)) timer.run();   // the request is out
++    view.store.delete(CODES);
++    await settle();
++    expect(view.cards).toEqual([]);
++  });
++
++  it("group order: the friends' items go with the order, and their list is cleared", async () => {
++    const view = page();
++    view.load();
++    view.setCart([line("latte", 2)]);
++    view.store.set(GROUP, JSON.stringify({ at: view.clock.now, ids: [], members: [{ id: "f", name: "Mona", phone: "01012345678", lines: [] }] }));
++    view.show(id(1), { members: [{ phone: "01012345678", name: "Mona" }] });
++    view.net.has[id(1)] = "waiting";
++    await view.fire("online");
++    expect(view.cards[0]!.body.members).toEqual([{ phone: "01012345678", name: "Mona" }]);
++    expect([view.cart(), view.store.has(GROUP)]).toEqual([[], false]);
++  });
++});
++
++describe("cart.js's part in it", () => {
++  const cart = site("cart.js");
++  it("marks the code of a failed send, reuses its id, loads group-cart.js while one is kept, and hands its receipt over", () => {
++    expect(cart).toContain("(() => { codeBody.unsent = !pagerSent && lastBill; window.SiteWaiterCode?.(codeBody); })");
++    expect(cart).toContain("body.idempotencyKey = lost.sig === sig ? lost.key : window.SiteWaiterCode?.id?.(sig) || nextKey;");
++    expect(cart).toContain("const sig = JSON.stringify([tableNumber, body.items]);");
++    expect(cart).toContain("|| localStorage.getItem(`nextap:code:${SITE_RAW.publicPageSlug}`)) window.SiteGroup?.();");
++    expect(cart).toContain("const keepSentOrder = (id, body, bill) => {");
++    expect(cart).toContain("keep(bill || lastBill)");
++    expect(cart).toContain("window.SiteGroupCart?.done(id);");
++    // before a Confirm sends anything it asks, and stops when the café already had the coded order
++    expect(cart).toMatch(/const asked = window\.SiteWaiterCode\?\.ask\?\.\(\);\s+if \(asked && await asked\) return;\s+const endpoint/);
++    // an id whose order went is never offered to the next round of the same items
++    expect(cart).toMatch(/if \(!id\) return;\s+lost = \{\};/);
++  });
++});
+diff --git a/workers/phase1-foundation/public/profile-assets/site/INDEX.md b/workers/phase1-foundation/public/profile-assets/site/INDEX.md
+index 94052aba..bccf6cb2 100644
+--- a/workers/phase1-foundation/public/profile-assets/site/INDEX.md
++++ b/workers/phase1-foundation/public/profile-assets/site/INDEX.md
+@@ -22,7 +22,7 @@ Edits allowed from the prototype: asset URLs only (`assets/...` became `/profile
+ - `cart.js` (slice 3a): the engine is unchanged; its data reads and integration points are wired. Order types come from `settings.orderModes`, charges from `settings.charges` (through `profile-cart-routing.js`, shared with the old public cart), the receipt shop from `settings.business`, the WhatsApp destination from `settings.whatsapp`. The saved cart uses the old key `nextap:cart:<pageId>` and format. The receipt opens WhatsApp in a new tab after the countdown (a browser may block it; the Open WhatsApp button stays). Cart lines and the receipt show each choice with its option name ("Warm it up: No · Add-ons: Butter, Jam"). Confirm stays dimmed until the order type's required details are filled (table number; delivery address and building; pickup time and name; and, once `phone.js` is in, the WhatsApp number for delivery and pickup); a press shows each missing field's error and moves to the first one. The first tap in the cart while delivery or pickup is chosen loads `phone.js` (`window.SitePhone`, lazy-loader.js) and hands it the rules (`#cart-details`.rules); dine-in never loads it. The page's link taps are never cancelled: `loadPhone` is a click listener, not an `onclick` that returns false (Dec 13, the sent order's WhatsApp and call buttons did nothing). On a dine-in cart with a table number, `cart.js` draws the order code ahead (0.6s after the last change, with the order id chosen ahead), so the receipt's code is ready when the guest confirms.
+ - `open-status.js` (first view, after `decode.js`; `self.SiteOpenStatus`): the hero line "Open now · until 5:00 PM" or "Closed now · opens tomorrow at 8:00 AM" and the Opening hours band's top line (`data-open-line`), worked out on the guest's phone from the hero's `data-hours` (the café's week, time zone and special dates, built by `src/profile-ui/site/opening-schedule.ts`) with no server call. It checks again every 30 seconds, on return to the tab and on `pageshow`, so a page left open across closing time turns to Closed by itself. A closing time at or before the opening time closes after midnight; the same time twice is open all day. With no usable hours, or while a published open or closed schedule is live, the page has no `data-hours` and shows the owner's own status text (owner, 2026-12-14). Tested in `tests/unit/site-open-status.test.ts`.
+ - `sent-order.js` (lazy, `window.SiteSentOrder`): after a table order is saved by the server (`/api/pager/:slug` answers 202 with its `orderId`), `cart.js` empties the cart and adds the order to the list under `nextap:sent:<slug>` (an older page kept one object; an order not confirmed within an hour drops off this phone, owner 2026-12-13; the server keeps its own record). This file shows each kept order as its own locked card (2026-12-13: a second order never hides a first one staff have not confirmed), "Waiting for the restaurant to confirm" over its items with the photos the page already has (three of five or more, the rest one tap away), checks its state (`/status`) a few times in the first 6 minutes, on return to the tab and on Check, and closes that card once any staff phone confirms, handing the stamp the answer carries to `stamps.js` (tested in `tests/unit/site-sent-order.test.ts`). After 5 minutes it shows Not confirmed yet. Every card, new or late, has WhatsApp (the order written out, the cart's WhatsApp address rule) and a round call button when the page has them (owner, 2026-12-13). Check is a round button beside the time. Cancel order and Remove from my screen are a quiet line (`.so-quiet`). Cancel order (two taps, owner-approved 2026-12-13) posts `/cancel`: the server cancels only a waiting order in its first 10 minutes (after that, or for an order marked fake, the card says to ask a waiter), removes its unstamped stamp claims so staff cannot stamp it, rings staff a notice, and the waiter's scan then refuses that order's code. Two cancels from one phone (or one address, for a phone with no cookie) in 30 minutes flag that phone's next order for staff. There is no Send again (owner, 2026-12-13: each tap was a new order and a second ring for staff). After the 10 minutes, or when the server keeps the order, the card says "Too late to cancel here. Please ask a waiter." (or "Can't cancel now. Please ask a waiter.") and offers Remove from my screen (two taps; the second asks "Tap again to remove. The order is not cancelled."), which only drops the card from this phone and sends nothing (owner, 2026-12-13). A table order has an Order code button (the QR a waiter scans), drawn ahead only through a page whose `SiteWaiterCode.ahead` says it knows 'ready', so it never opens by itself. Buttons are `.so-*` in `site.css`; the card's own layout is a style the file adds to the body, after `site.css`, so it wins. A failed send keeps the cart as before.
+-- `order-ready.js` (added by `cart.js` just before `sent-order.js`; owner, 2026-12-20 and 22): a confirmed order until it is ready. It keeps one live connection an order in place of `sent-order.js`'s checks, takes the order over at the confirm (`nextap:made:<slug>`), shows the minutes left, rings when staff tap Ready, and has one button, "I got it", from the confirm on, with a 5 second Undo; the card stays until that tap (or two hours after Ready), and the tap is recorded as "received" (trial), kept on the phone until the server has it. Its words and timings are at the top of the file. Asks for notifications only on a tap. Tested in `tests/unit/site-order-ready.test.ts`; the rules are in `docs/known-issues/customer-site.md`.
++- `order-ready.js` (added by `cart.js` just before `sent-order.js`; owner, 2026-12-20 and 22): a confirmed order until it is ready. It keeps one live connection an order in place of `sent-order.js`'s checks, takes the order over at the confirm (`nextap:made:<slug>`), shows the minutes left, rings when staff tap Ready, and has one button, "I got it", from the confirm on, with a 5 second Undo; the card stays until that tap (or two hours after Ready), and the tap is recorded as "received", kept on the phone until the server has it. Its words and timings are at the top of the file. Asks for notifications only on a tap. Tested in `tests/unit/site-order-ready.test.ts`; the rules are in `docs/known-issues/customer-site.md`.
+ - `paper.js`, `pager-show.js` (lazy, `window.PagerLook`, `window.SitePagerShow`; owner, 2026-12-22): the order pager, a confirmed order's card drawn on the receipt's own paper (`window.SiteReceipt.kit`, so nothing is written or downloaded twice). `pager-show.js` owns the orders' cards, their words, minutes and colours, "I got it" with its Undo and the small one over the other pages; `paper.js` owns the paper: printed and stamped on the confirm, torn at Ready, crumpled by `crumple.js`. `cart.js` adds them after `order-ready.js` for a phone with a sent order, once the page has loaded and is idle, or 2.6 s on while a receipt is open. Without either, or without `receipt.js`, the plain cards stay. No request of their own.
+ - `receipt.js` (lazy, `window.SiteReceipt`; added by `cart.js` on the first touch in the cart; owner, 2026-12-22): the order receipt's markup, style and film: a small printer prints the bill, its body closes up into the buttons, and an old brass stamp presses its ink on the guest's details. `cart.js` works out what is on it (`showConfirmReceipt`) and opens a plain slip with the same buttons when the file is not in yet, so no order waits for it. The finished receipt is plain CSS; the film only plays over it, moves transform and opacity alone, and leaves nothing behind after 2.3 s (`PACE` is its one speed number). The ink, the paper and the stamp are drawn on the phone in idle time, with no picture to download. Rules to keep: `docs/known-issues/customer-site.md`. Unit tests: `tests/unit/site-receipt.test.ts`.
+ - `receipt-away.js`, `crumple.js`, `paper-sound.js` (lazy, `window.SiteReceiptAway`, `window.SiteBall` with `window.SiteCrumple`, `window.SitePaperSound`; owner, 2026-12-22): how the receipt leaves and what it sounds like. However a receipt is closed (a sent order's too), its paper crumples into a ball and is thrown into a small bin that misses one time in three, never the first time on a phone (`localStorage` `nextap:bin`; then a broom sweeps it out). The printing, the stamp and the crumple and bin are heard; all sounds are worked out on the phone, none downloaded. Reduced motion closes plainly and silently. `cart.js` asks for the three after `receipt.js` on the first touch of the order's details or summary, and calls `SitePaperSound()` inside the Confirm tap (an iPhone lets a page sound only from a tap). Without any of them the receipt closes at once, plainly or silently. `crumple.js` and `paper-sound.js` are also their own Web Workers (each starts itself from its script address), so each must stay one classic file, never in a bundle. `crumple.js` and `paper-sound.js` are shared with the order pager: one copy of each. Unit tests: `tests/unit/site-receipt.test.ts`.
+@@ -30,7 +30,7 @@ Edits allowed from the prototype: asset URLs only (`assets/...` became `/profile
+ - `stamps.js` (lazy, `window.SiteStamps`; owner, 2026-12-22): the stamp count this phone keeps (`nextap:stamps:<slug>`) and what a new stamp shows. `sent-order.js` hands it the count a confirmed order's status answer carries; otherwise it reads `POST /api/loyalty/card/<slug>` only while the cart is open (once a day; up to three times after an order nobody stamped yet; once each time the guest comes back while a free item is ready, and on Show my code, sending the one-time code so a used or undone one goes). It shows the stamps left, or the ready reward and how to claim it, under the empty cart, and starts the film once per new stamp. Loaded by `cart.js` only on a phone that keeps a count or a card token. Tested in `tests/unit/site-stamps.test.ts`.
+ - `stamp-card.js` and `last-stamp.js` (lazy, loaded by `stamps.js`; owner, 2026-12-22): the film for every new stamp (`window.StampCard.play`, its options are documented above that function), and the chest with the free item's QR, asked for only when the stamp completed the card. Canvas in a shadow root, no library, no work after the last frame, still picture under reduced motion. Both draw the one-time code (44 characters at most): `last-stamp.js` in the style of `gold-qr-swarm.js`, and `stamp-card.js` plainly when the chest's file fails twice or is over 4 s late, so the winner always has it (tested in `tests/unit/site-stamp-film.test.ts`).
+ - `stamp-sound.js` (lazy, `window.SiteStampSound`; asked for by `stamps.js` beside the stamp film; owner, 2026-12-22): the soft sounds of the stamp films, worked out on the phone (in a worker that is this same file, or in small pieces), with no sound file. `stamp-card.js` calls it with every picture; the film never waits for it and is the same without it. It plays only once a tap has opened the page's sound (`window.SiteAudio`). `stepOf` and `KNOCKS` stand both here and in `last-stamp.js`: change both. Rules to keep: `docs/known-issues/customer-site.md`.
+-- `group-cart.js` (lazy, `window.SiteGroup`, `window.SiteGroupCart`): group orders at one table (owner-approved 2026-12-13). A friend shows a QR of this page's address with their items, name and number after `#gc=`; the phone that sends the order scans it (Scan in the window: `BarcodeDetector`, or on iPhone Safari and Firefox the reader worker `assets/vendor/qr-reader-worker.js`, about 10 KB gzipped, fetched only on that tap) or opens it with its camera app, and the items join its cart (`nextap:cart:<pageId>`). Friends are kept under `nextap:group:<pageId>` (6 hours) and sent with the one order as `members` (phone and name only), so the owner's Group orders setting can stamp each one. No server call until the order is sent. Friend codes are a few packed bytes ('b' + base64url: friend id, time, name, number, and per item its menu index, a check byte of the id and option indexes), kept short because a shorter code reads far more often; this phone's code and its drawing are built in idle time while the cart shows the button (`SiteGroup('ready')`) and kept until the cart, name or number changes, so the window opens at once; names and prices come from this page's menu, and removed or sold-out items are flagged. It also draws the order code (`window.SiteWaiterCode`, `NXO2:` + deflated JSON in base45, letters a QR packs in alphanumeric mode, about a quarter fewer squares than the older `NXO1:` base64url form, which the staff app still reads; NXO1 is used where the browser has no `CompressionStream`; keyed by the order's idempotency key) that a waiter scans in the staff app (the receipt's small Order code button beside "Show this to your waiter", and the sent order's card). Each order's code is drawn in idle time once the order is sent (`SiteWaiterCode(body, 'ready')`) and kept (the last 4), so opening it from the receipt or the card shows the same drawing; its animation plays on the first opening only, at one canvas pixel per CSS pixel to keep it light (these codes have about 2.7 times the Wi-Fi code's dots on about 3.4 times its area), and the moment it settles a still copy drawn at up to 2x replaces it so the code stays sharp (`tests/unit/site-order-code.test.ts`); every QR here is the swarm with the N mark (`assets/vendor/gold-qr-swarm.js`), drawn for scanning: near the window's width, deep burgundy modules on cream, inside a dark burgundy panel, with a centred window. A friend's newer code replaces that friend's earlier items (stable phone id `f`, `nextap:friend`); scanned items always add to the cart. When a newer code drops items the friend sent before, the collector sees what changed ("Ahmed: Cappuccino removed, Pepsi added") and a Keep button puts them back as the collector's own; all on the phone, no server call (`SiteGroup.apply`, tested in `tests/unit/site-group-cart.test.ts`). A code's address keeps the page's query (`?lang=ar`); options are matched in either language, an item is found by its check byte when the menu order moved, and a code whose items are all off the menu says so instead of "another place". Bundle offers are on its menu after the products, in catalog.js's order (Dec 13: a cart with an offer made a code with no items); a cart with an item the menu no longer has makes no code and says so. The reader worker gets every other frame in plain black and white (`inkOnly`), which reads the dotted code at sizes the colour frame misses (`tests/unit/site-group-cart-codes.test.ts`, with codes read from the live demo). The Scan window opens clean (no friends line from before), sweeps a gold line over the picture while it looks (still under reduced motion) and shows a green tick when a code is added. Scanning a code already added puts back only what was taken out of the cart since; with all of it still there it says the code was already added. An added code (scanned or opened) flies up to four of its items' photos to the cart tab with catalog.js's add-to-cart flight (`.cart-fly`, none under reduced motion) and buzzes twice on Android; iPhone Safari cannot buzz without a real tap, so a scan there shows only the tick and the flight. The window sits about 8% above the screen's centre so the flight to the cart tab shows clear of it, and opens and closes like the item windows but light: the box alone grows out of the button that opened it and shrinks back into it (one transform and opacity on the item window's `--md-open`, `--md-close`, `--md-ease`), or rises and fades in when no button opened it; none under reduced motion.
++- `group-cart.js` (lazy, `window.SiteGroup`, `window.SiteGroupCart`): group orders at one table (owner-approved 2026-12-13). A friend shows a QR of this page's address with their items, name and number after `#gc=`; the phone that sends the order scans it (Scan in the window: `BarcodeDetector`, or on iPhone Safari and Firefox the reader worker `assets/vendor/qr-reader-worker.js`, about 10 KB gzipped, fetched only on that tap) or opens it with its camera app, and the items join its cart (`nextap:cart:<pageId>`). Friends are kept under `nextap:group:<pageId>` (6 hours) and sent with the one order as `members` (phone and name only), so the owner's Group orders setting can stamp each one. No server call until the order is sent. Friend codes are a few packed bytes ('b' + base64url: friend id, time, name, number, and per item its menu index, a check byte of the id and option indexes), kept short because a shorter code reads far more often; this phone's code and its drawing are built in idle time while the cart shows the button (`SiteGroup('ready')`) and kept until the cart, name or number changes, so the window opens at once; names and prices come from this page's menu, and removed or sold-out items are flagged. It also draws the order code (`window.SiteWaiterCode`, `NXO2:` + deflated JSON in base45, letters a QR packs in alphanumeric mode, about a quarter fewer squares than the older `NXO1:` base64url form, which the staff app still reads; NXO1 is used where the browser has no `CompressionStream`; keyed by the order's idempotency key) that a waiter scans in the staff app (the receipt's small Order code button beside "Show this to your waiter", and the sent order's card). Each order's code is drawn in idle time once the order is sent (`SiteWaiterCode(body, 'ready')`) and kept (the last 4), so opening it from the receipt or the card shows the same drawing; its animation plays on the first opening only, at one canvas pixel per CSS pixel to keep it light (these codes have about 2.7 times the Wi-Fi code's dots on about 3.4 times its area), and the moment it settles a still copy drawn at up to 2x replaces it so the code stays sharp (`tests/unit/site-order-code.test.ts`); every QR here is the swarm with the N mark (`assets/vendor/gold-qr-swarm.js`), drawn for scanning: near the window's width, deep burgundy modules on cream, inside a dark burgundy panel, with a centred window. A friend's newer code replaces that friend's earlier items (stable phone id `f`, `nextap:friend`); scanned items always add to the cart. When a newer code drops items the friend sent before, the collector sees what changed ("Ahmed: Cappuccino removed, Pepsi added") and a Keep button puts them back as the collector's own; all on the phone, no server call (`SiteGroup.apply`, tested in `tests/unit/site-group-cart.test.ts`). A code's address keeps the page's query (`?lang=ar`); options are matched in either language, an item is found by its check byte when the menu order moved, and a code whose items are all off the menu says so instead of "another place". Bundle offers are on its menu after the products, in catalog.js's order (Dec 13: a cart with an offer made a code with no items); a cart with an item the menu no longer has makes no code and says so. The reader worker gets every other frame in plain black and white (`inkOnly`), which reads the dotted code at sizes the colour frame misses (`tests/unit/site-group-cart-codes.test.ts`, with codes read from the live demo). The Scan window opens clean (no friends line from before), sweeps a gold line over the picture while it looks (still under reduced motion) and shows a green tick when a code is added. Scanning a code already added puts back only what was taken out of the cart since; with all of it still there it says the code was already added. An added code (scanned or opened) flies up to four of its items' photos to the cart tab with catalog.js's add-to-cart flight (`.cart-fly`, none under reduced motion) and buzzes twice on Android; iPhone Safari cannot buzz without a real tap, so a scan there shows only the tick and the flight. The window sits about 8% above the screen's centre so the flight to the cart tab shows clear of it, and opens and closes like the item windows but light: the box alone grows out of the button that opened it and shrinks back into it (one transform and opacity on the item window's `--md-open`, `--md-close`, `--md-ease`), or rises and fades in when no button opened it; none under reduced motion. It also owns an order whose code was shown because its send failed (owner, 2026-12-23): `cart.js` marks that code's body, the order is kept under `nextap:code:<slug>`, asked about on the status route (page opened, back online, back on the page, before a Confirm; `SiteWaiterCode.ask`), keeps its id for the same items (`SiteWaiterCode.id`), and once the café has it is handed to `cart.js` `SiteCartSent`, so `sent-order.js` and `order-ready.js` follow it as usual (tested in `tests/unit/site-unsent-code.test.ts`; limits in `docs/known-issues/customer-site.md`).
+ - `menu-refresh.js` (lazy, loaded by a small hook at the end of `catalog-data.js` on the first tap of an item or the cart tab of a published page, never in the first load; owner decision 2026-12-16): a page left open follows the owner's price and sold-out changes with no reload and no server cost. It reads the page's version file (`b/<slug>/v`, a static file the CDN answers; no Worker, no database) and, only when the token differs from the page's own `v`, fetches the page's HTML again, maps its `nextap-site-data` with `SiteCatalogData.map` and patches price, deal, sold-out and choice marks into catalog.js's `PRODUCTS` objects in place. Changed cards are repainted around their kept photo (`productCard`), an open item window re-syncs (`syncOptionGroups`, `updatePrice`: a now sold-out item or choice greys), the cart repaints (`Cart.sync`, a sold-out line leaves the total through the invalid-line rule) and a "Menu updated" / "تم تحديث القائمة" note shows for six seconds; scroll and the cart stay. An item the page no longer lists reads as sold out. At most one check a minute; triggers are an item or cart tap and the tab becoming visible again. It reads catalog.js's top-level names (`PRODUCTS`, `productCard`, `current`, `itemSheet`, `sheetPrice`, `syncOptionGroups`, `updatePrice`), so renaming one there needs the same change here (tested in `tests/unit/site-menu-refresh.test.ts`; the server side is `domain/public-static-version.ts`). Budget in `scripts/customer-view-baseline.json`.
+ - `phone.js`: delivery and pickup checkout, and on-site checkout when the page data says loyalty is on (`loyalty` in the site data, set at publish from the Loyalty screen). Adds the WhatsApp number field to the details card (required on delivery and pickup, optional on-site; under it the owner's loyalty line when there is one and "We only use your number for this order and your stamps.", or "For your order only" when loyalty is off) and its required rule, remembers the number with the name and address (`nextap:guest`), and sends the delivery or pickup order to staff phones (`POST /api/pager/<slug>` with `mode`, `phone` and `details`; an on-site order is sent by cart.js with the number in `phone` when filled) once, when the guest leaves for WhatsApp: a tap on Open WhatsApp, or one second before the countdown opens it; Cancel sends nothing, and the WhatsApp message stays the copy the shop answers. The answer may carry a private card token (`nextap:card:<slug>`). Under the field it shows "You have 3 of 8 stamps" from the count kept on this phone (`nextap:stamps:<slug>`), kept and read by `stamps.js`; a saved order marks it out of date. If the file is slow or never loads, the order goes by WhatsApp only, as before. Unit tests: `tests/unit/site-phone.test.ts`.
+ - `cart-order.js` (slice 3a, not from the prototype): pure cart helpers in `SiteCartOrder`: segments, charge rows and amounts (after the owner's checkout offers in `charges.deals`: buy X get Y and free delivery, with the amount left for free delivery; `tests/unit/order-deals.test.ts`), the option summary, line validity against the catalog, the stored-cart codec, and the WhatsApp order text. Unit tests: `tests/unit/site-cart-order.test.ts`.
+diff --git a/workers/phase1-foundation/public/profile-assets/site/cart.js b/workers/phase1-foundation/public/profile-assets/site/cart.js
+index ec87224f..22e9d250 100644
+--- a/workers/phase1-foundation/public/profile-assets/site/cart.js
++++ b/workers/phase1-foundation/public/profile-assets/site/cart.js
+@@ -532,8 +532,9 @@
+     };
+     restore();
+     window.Cart = { add: addItem, edit: updateItem, sync: () => { restore(); paintOrder(); } };
+-    // a friend's code opened this page (#gc=), or this phone is collecting a group order: group-cart.js takes over from here
+-    try { if (location.hash.includes('gc=') || localStorage.getItem(`nextap:group:${SITE_RAW.catalog.pageId}`)) window.SiteGroup?.(); } catch { /* storage is optional */ }
++    // a friend's code opened this page (#gc=), this phone is collecting a group order, or an order it could not send was
++    // shown as a waiter's code: group-cart.js takes over from here
++    try { if (location.hash.includes('gc=') || localStorage.getItem(`nextap:group:${SITE_RAW.catalog.pageId}`) || localStorage.getItem(`nextap:code:${SITE_RAW.publicPageSlug}`)) window.SiteGroup?.(); } catch { /* storage is optional */ }
+     // a file this one adds by its whole path (order-ready.js, receipt.js), once; a dropped download is asked for again next time
+     const late = {}, lateFile = (path, async = false) => {
+       late[path] ||= document.body.appendChild(Object.assign(document.createElement('script'), { src: JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}')[path] || path, async, onerror: () => { late[path] = null; } }));
+@@ -571,7 +572,7 @@
+     const orderBody = (tableNumber, phoneText) => {
+       const body = SitePagerRequest.body({ tableNumber, customerName: details.name, note: details.note, items: ITEMS });
+       const sig = JSON.stringify([tableNumber, body.items]);
+-      body.idempotencyKey = lost.sig === sig ? lost.key : nextKey;
++      body.idempotencyKey = lost.sig === sig ? lost.key : window.SiteWaiterCode?.id?.(sig) || nextKey;
+       return { sig, body: { ...body, ...(phoneText ? { phone: SitePhone.clean(phoneText) } : {}) } };
+     };
+     // the order code drawn ahead in idle time, 0.6 s after the cart or a field last changed; only a changed order draws anew
+@@ -589,14 +590,15 @@
+     cartPage.addEventListener('input', codeAhead);
+     // the order that just went, for Order again: its lines without sold-out ones (not sent), over the one before it
+     const keepLast = () => { try { if (ITEMS.length) localStorage.setItem(LAST_KEY, JSON.stringify(SiteCartOrder.toStored(ITEMS.filter(it => !it.out), Date.now()))); } catch { /* storage is optional */ } };
+-    const keepSentOrder = (id, body) => {
++    const keepSentOrder = (id, body, bill) => {
+       // no pager: the waiter took it from this phone's code, so it went too
+       if (id || !SitePagerRequest.endpoint(SITE_RAW)) keepLast();
+       if (!id) return;
++      lost = {};   // it went (also by a waiter's scan of its code): the same items again are a new order
+       const keep = bill => localStorage.setItem(SENT_KEY, JSON.stringify([...[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), bill, body: { ...body, idempotencyKey: undefined } }]));
+       // a full phone keeps the order without its receipt's lines
+-      try { try { keep(lastBill); } catch { keep(); } } catch { /* storage is optional */ }
+-      ITEMS.length = 0; saveCart(); paintOrder(); sentOrders(); window.SiteGroupCart?.done();
++      try { try { keep(bill || lastBill); } catch { keep(); } } catch { /* storage is optional */ }
++      ITEMS.length = 0; saveCart(); paintOrder(); sentOrders(); window.SiteGroupCart?.done(id);
+     };
+     window.SiteCartSent = keepSentOrder;
+ 
+@@ -697,7 +699,7 @@
+           rows.tax && [t('Taxes'), minor(rows.tax.minor), `(${rows.tax.percent}%)`], ...feeRows('Delivery Fees', rows.deliveryFee), ...dealRows(rows, true)].filter(Boolean),
+         totalLabel: t('Total'), total: minor(paid ?? computed.totalMinor), title: text.title, text: viaWA ? text.steps : pagerSent && text.text,
+         note: pagerSent ? CF.onsite.thanks : CF.onsite.title, aside: !viaWA && !pagerSent && text.text,
+-        done: CF.doneLabel, code: t('Order code'), onCode: !viaWA && codeBody && (() => window.SiteWaiterCode?.(codeBody)),
++        done: CF.doneLabel, code: t('Order code'), onCode: !viaWA && codeBody && (() => { codeBody.unsent = !pagerSent && lastBill; window.SiteWaiterCode?.(codeBody); }),
+         wa: waUrl, before: text.countdownBefore, after: text.countdownAfter, cancel: text.cancelLabel, open: text.openLabel, seconds: CF.redirectSeconds,
+         // A pickup time can pass while the receipt counts down: then nothing is sent, and the cart asks for a later time.
+         gone: () => {
+@@ -784,6 +786,10 @@
+         button.disabled = true;
+         let sent = false, saved, body, paid;   // saved: the id of an order the server took; paid: its total by the server
+         try {
++          // an unsent code is kept: ask first. The café has it: its card is up and the cart changed, so this tap sends nothing
++          // (nothing kept: nothing is awaited, and the order leaves inside this tap as before)
++          const asked = window.SiteWaiterCode?.ask?.();
++          if (asked && await asked) return;
+           const endpoint = SitePagerRequest.endpoint(SITE_RAW);
+           // the same order again after a send whose answer never came (it may have arrived): the same id, so the
+           // server answers "already received" instead of taking it twice. With no pager the order is only the waiter's code.
+diff --git a/workers/phase1-foundation/public/profile-assets/site/group-cart.js b/workers/phase1-foundation/public/profile-assets/site/group-cart.js
+index a49b8b17..8ebc9847 100644
+--- a/workers/phase1-foundation/public/profile-assets/site/group-cart.js
++++ b/workers/phase1-foundation/public/profile-assets/site/group-cart.js
+@@ -7,8 +7,10 @@
+    owner's group stamp setting can stamp each friend who gave a number. Staff see one order, as before.
+    Keys: 'nextap:cart:<pageId>' (the cart, cart.js's format) and 'nextap:group:<pageId>' ({ at, ids, members, from }, 6 hours),
+    'nextap:friend' (this phone's own friend id, so a newer code from it replaces its earlier items).
+-   Loaded by lazy-loader.js (window.SiteGroup) on the cart's button, or when a code opened the page or a group is kept,
+-   and while the cart shows the button (SiteGroup('ready'), in idle time), so this phone's code is built before the tap. */
++   It also draws the waiter's order code (SiteWaiterCode), and finds out what became of an order whose code was shown
++   because its send failed (further down).
++   Loaded by lazy-loader.js (window.SiteGroup) on the cart's button, or when a code opened the page, a group or an unsent
++   order code is kept, and while the cart shows the button (SiteGroup('ready'), in idle time), so this phone's code is built before the tap. */
+ (() => {
+   const data = globalThis.__nextapSiteData;
+   const pageId = data?.catalog?.pageId;
+@@ -405,6 +407,73 @@
+     code.then(c => (c ? place(c) : failed()), failed);
+   };
+ 
++  // --- an order shown as a code because its send failed (cart.js marks it `unsent`, with its receipt's lines) ---
++  // A scan puts it in the café's order book without this phone hearing, so it is kept in 'nextap:code:<slug>' (the last 4,
++  // a day at most) and the status route is asked on moments the page already has: opened or reloaded, back online, back on
++  // the page, and before a Confirm (cart.js, so nothing the café has is sent again). Never on a timer, no write. Known there: what the code held leaves the cart, and the order
++  // goes on as one this phone sent (cart.js SiteCartSent). Not known: nothing changes, and the same table and items keep
++  // this id (SiteWaiterCode.id), so it is never a second order. The random id, held only by this phone and the café, is what
++  // shows the order is this guest's, as for an order the phone sent.
++  const slug = data?.publicPageSlug, CODES = `nextap:code:${slug}`;
++  const OLD = 3 * HOUR, ASKS = 30;   // a code is taken for 3 hours (domain/order-code-age.ts); the "not here" answers one gets
++  const unsent = () => [].concat(read(CODES) || []).filter(o => o?.body && Date.now() - o.at < 24 * HOUR);
++  const keepUnsent = list => { if (list.length) write(CODES, list.slice(-4)); else try { localStorage.removeItem(CODES); } catch { /* storage is optional */ } };
++  const forget = id => { if (read(CODES)) keepUnsent(unsent().filter(o => o.id !== id)); };
++  // already a card on this phone (sent, confirmed or tapped "I got it"): its own files follow it
++  const known = id => ['sent', 'made', 'got'].some(k => JSON.stringify(read(`nextap:${k}:${slug}`))?.includes(id));
++  const codeId = sig => unsent().find(o => JSON.stringify([o.body.tableNumber, o.body.items]) === sig)?.id;
++  const codeShown = body => {
++    const { unsent: bill, idempotencyKey: id, ...sent } = body;
++    if (slug && bill && !known(id)) keepUnsent([...unsent().filter(o => o.id !== id), { id, at: Date.now(), bill, body: sent, lines: read(CART)?.lines || [], n: 0 }]);
++  };
++  const same = l => JSON.stringify([l.productId, l.options?.map(o => o.value)]);
++  // the café has it: the coded lines leave the cart (what the guest added since stays), and SiteCartSent does the rest
++  const cafeHas = o => {
++    if (!unsent().some(k => k.id === o.id)) return;   // answered meanwhile, in this tab or another
++    const owed = {}, took = [], left = [];
++    for (const l of o.lines) owed[same(l)] = (owed[same(l)] || 0) + l.quantity;
++    for (const l of read(CART)?.lines || []) {
++      const key = same(l), n = Math.min(l.quantity, owed[key] || 0);
++      if (n) { owed[key] -= n; took.push({ ...l, quantity: n }); }
++      if (l.quantity > n) left.push({ ...l, quantity: l.quantity - n });
++    }
++    const put = lines => { write(CART, { updatedAt: Date.now(), lines }); window.Cart?.sync(); };
++    forget(o.id);
++    put(took);
++    window.SiteCartSent(o.id, o.body, o.bill);
++    if (left.length) put(left);
++    return true;
++  };
++  // one run at a time; true when an order was handed over
++  const sweep = async () => {
++    let handed;
++    keepUnsent(unsent());   // the day-old ones go
++    try {
++      for (const o of unsent()) {
++        if (known(o.id)) { forget(o.id); continue; }
++        if (o.n >= ASKS) continue;
++        // given up after 6 s: a Confirm waits for this
++        const r = await fetch(`/api/pager/${encodeURIComponent(slug)}/status`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ orderId: o.id }), signal: AbortSignal.timeout?.(6e3) });
++        if (r.ok && (await r.json()).state) handed = cafeHas(o) || handed;
++        // not there: once no waiter can take the code any more, that is the last word
++        else if (r.status === 404) keepUnsent(unsent().flatMap(k => (k.id !== o.id ? k : Date.now() - k.at > OLD ? [] : { ...k, n: k.n + 1 })));
++      }
++    } catch { /* no network: the next moment asks */ }
++    return handed;
++  };
++  let askedAt = 0, asking;
++  const ask = now => {
++    if (!asking && read(CODES) && (now || Date.now() - askedAt >= 15e3)) { askedAt = Date.now(); asking = sweep().finally(() => { asking = null; }); }
++    return asking;
++  };
++  if (slug) {
++    const back = () => { if (document.visibilityState === 'visible') ask(); };
++    document.addEventListener('visibilitychange', back);
++    addEventListener('pageshow', back);
++    addEventListener('online', () => setTimeout(ask, 2e3, true));   // a moment for the network to be usable
++    ask(true);
++  }
++
+   // This phone's own code, built ahead (owner, Dec 13: opening it felt slow): while the cart shows "Ordering with
+   // friends?", idle time after each cart change builds the code and its drawing, and keeps them. Opening the window puts
+   // the kept drawing in at once; only a changed cart, name or number builds a new one (or one older than 2 hours, as a
+@@ -520,7 +589,8 @@
+       const list = group().members.filter(m => m.phone).slice(0, MAX_MEMBERS).map(m => ({ phone: m.phone, ...(m.name ? { name: m.name } : {}) }));
+       return list.length ? { members: list } : {};
+     },
+-    done: () => { try { localStorage.removeItem(GROUP); } catch { /* storage is optional */ } },
++    // an order went: the friends it carried are done with, and it is no longer an unsent code
++    done: id => { forget(id); try { localStorage.removeItem(GROUP); } catch { /* storage is optional */ } },
+   });
+   // SiteWaiterCode(body) opens the window with the order's code; SiteWaiterCode(body, 'ready') only draws it ahead
+   globalThis.SiteWaiterCode = Object.assign((body, ready) => {
+@@ -533,10 +603,11 @@
+     }
+     // ahead: the window itself is built too (its style is added now, not on the tap, so the tap restyles no page)
+     if (ready) return (globalThis.requestIdleCallback || setTimeout)(() => { ui(); waiterCode(body); });
++    codeShown(body);
+     ui();
+     waiterCode(body, true);
+     show();
+-  }, { ahead: true });
++  }, { ahead: true, id: codeId, ask: () => ask(true) });
+   // SiteGroup(true) opens the window, SiteGroup('ready') builds this phone's code ahead, SiteGroup() reads a code in the address
+   const ready = () => { try { ownCode().code?.catch(() => { mine = null; }); } catch { mine = null; } };
+   globalThis.SiteGroup = Object.assign(show => (pageId && esc && order ? (show === 'ready' ? ready() : show ? open() : fromAddress()) : undefined), { apply, encode, decode, toCode: l => toCode(l), fromCode: c => fromCode(c), inkOnly, merge });
+diff --git a/workers/phase1-foundation/public/profile-assets/site/order-ready.js b/workers/phase1-foundation/public/profile-assets/site/order-ready.js
+index 0aac05be..151890cb 100644
+--- a/workers/phase1-foundation/public/profile-assets/site/order-ready.js
++++ b/workers/phase1-foundation/public/profile-assets/site/order-ready.js
+@@ -6,7 +6,7 @@
+    comes to the front of the page, wherever the guest is, until they tap "I got it" (owner, Dec 22: the same button whether a waiter
+    brings it or they collect it). The button is there before Ready too, for staff who forget it. Undo stays for five seconds.
+    The card leaves only by that tap (or OK on a cancel), or two hours after Ready with nothing recorded. A guest who comes back sees it at once.
+-   Trial: the tap records "received", a state of its own after ready. It is kept in 'nextap:got:<slug>' from the tap (Undo takes it out)
++   The tap records "received", a state of its own after ready. It is kept in 'nextap:got:<slug>' from the tap (Undo takes it out)
+    until the café's order book answers, and sent once the five seconds are over: "got <id>" over a connection the page already has open,
+    else one request. No answer: again on the next visit, back on the page or back online, for a day; a page that goes sends it with a
+    request that outlives it. The same list tells this phone's other tabs to drop their card without ringing. Cancel wins: the card says so.
+diff --git a/workers/phase1-foundation/src/domain/order-book-made.ts b/workers/phase1-foundation/src/domain/order-book-made.ts
+index fad914bb..760f0be3 100644
+--- a/workers/phase1-foundation/src/domain/order-book-made.ts
++++ b/workers/phase1-foundation/src/domain/order-book-made.ts
+@@ -27,7 +27,7 @@ export async function ready(sql: OrderSql, pageId: string, orderId: string, now:
+  * State 'cancelled': the cancel won, said in the status answer's words, so the page says so. */
+ export type ReceivedAnswer = { got: string; later?: true; state?: "cancelled"; by?: "staff"; held?: true };
+ 
+-/** The guest's "I got it" (trial), on a confirmed order whether staff marked it ready or not. The first one wins: a second send
++/** The guest's "I got it", on a confirmed order whether staff marked it ready or not. The first one wins: a second send
+  * writes nothing. Taken from the phone that sent the order (its device key); an order a waiter scanned in (`scanned`, its key the
+  * staff phone's) from whoever holds its id, a random one only the guest's page and the café have. Before Ready it also closes the
+  * order: a later Ready answers `already`. A cancelled order is never marked. */
+@@ -54,9 +54,10 @@ export async function marks(sql: OrderSql, pageId: string, sinceMs: number): Pro
+   return { ready: rows.filter((row) => !row.got).map((row) => row.id), received: rows.filter((row) => row.got).map((row) => row.id) };
+ }
+ 
+-/** Keeps the guest's subscription on its order until it is ready. Only from the phone that sent the order (its device key). */
++/** Keeps the guest's subscription on its order until it is ready. From the phone that sent the order (its device key); an order a
++ * waiter scanned in from whoever holds its id, as for `received`. */
+ export async function savePush(sql: OrderSql, pageId: string, orderId: string, device: string, push: string): Promise<boolean> {
+-  return (await sql.run(`UPDATE order_book SET guest_push=? WHERE id=? AND page_id=? AND device_key=? AND state IN ('waiting','done')
++  return (await sql.run(`UPDATE order_book SET guest_push=? WHERE id=? AND page_id=? AND (device_key=? OR scanned=1) AND state IN ('waiting','done')
+     AND guest_cancelled=0 AND staff_cancelled_at IS NULL AND ready_at IS NULL`, push, orderId, pageId, device)) > 0;
+ }
+ 
+diff --git a/workers/phase1-foundation/src/domain/order-book-schema.ts b/workers/phase1-foundation/src/domain/order-book-schema.ts
+index 4c67d0cf..2d6314cf 100644
+--- a/workers/phase1-foundation/src/domain/order-book-schema.ts
++++ b/workers/phase1-foundation/src/domain/order-book-schema.ts
+@@ -39,7 +39,7 @@ const MIGRATIONS: readonly (readonly string[])[] = [
+   ["ALTER TABLE order_book ADD COLUMN ready_in_minutes INTEGER", "ALTER TABLE order_book ADD COLUMN ready_at INTEGER",
+     "ALTER TABLE order_book ADD COLUMN guest_push TEXT", "ALTER TABLE order_book ADD COLUMN staff_cancelled_at INTEGER",
+     "ALTER TABLE order_book ADD COLUMN staff_cancelled_by TEXT"],
+-  // 5 (trial): guest_got_at: the guest tapped "I got it", whether or not staff marked the order ready (ready_at is staff's alone).
++  // 5: guest_got_at: the guest tapped "I got it", whether or not staff marked the order ready (ready_at is staff's alone).
+   // scanned: 1 on an order a waiter's scan brought in, whose device_key is the staff phone's, not the guest's.
+   ["ALTER TABLE order_book ADD COLUMN guest_got_at INTEGER", "ALTER TABLE order_book ADD COLUMN scanned INTEGER"],
+ ];
+diff --git a/workers/phase1-foundation/src/routes/INDEX.md b/workers/phase1-foundation/src/routes/INDEX.md
+index e3159e67..376bc16c 100644
+--- a/workers/phase1-foundation/src/routes/INDEX.md
++++ b/workers/phase1-foundation/src/routes/INDEX.md
+@@ -4,6 +4,6 @@ Purpose: Defines HTTP route composition for shared domain, owner, and staff work
+ 
+ Boundary: Routes translate HTTP requests and responses and apply route-specific authorization checks using shared helpers from `src/security`. Domain rules remain in `src/domain`; route handlers may also enforce scoped grants and capabilities.
+ 
+-Important files: `domain.ts`, `taps.ts` (public `POST /api/taps`: one guest page's tap summary into Analytics Engine; no D1, no cookie, always 204), `pager.ts` (public guest submission for operating pages on tier 3 and up, loyalty only on tier 4, including delivery and pickup orders with the guest's WhatsApp number and the guest's own stamp card by private token: each branch, or the main page with no branches; rate limiters, then the order limits keyed by its `nx_pager` cookie, with the business's limits read in the same query as the page; VAPID credentials are Worker secrets and never logged), `pager-ready.ts` (the guest page's live connection to its order, `GET /api/pager/:slug/live`, the push subscription of a guest who asked, `POST …/notify`, "I got it" by request, `POST …/got` (trial; the sending phone, or anyone with the id of a scanned order; once; `{got}`, with `later` for a refusal that may pass and `state: cancelled` when a cancel won), and the public push key), `order-made.ts` (staff's Ready and cancel on a confirmed order, used by the two routers named next), `owner-pager.ts` and `owner-counter.ts` also take staff Done/Ignore on an order (`owner-pager.ts`'s `authorizeBranch`/`branchAccess` also check the business tier for a named feature: pager routes tier 3, a second phone and waiter sections tier 4 (a phone rename that leaves out `tables` keeps its saved sections and needs only tier 3), loyalty and staff-extra routes tier 4), `owner.ts`, `owner-batch.ts` (`POST /owner/batch`, mounted in `src/index.ts`: up to 16 owner GET/PUT parts in one Worker request, plus POSTs to the onboarding AI suggestions that save nothing (`profile`, `brand`, `menu/suggest`, `menu/prep-times`); each part runs through the app itself with the outer sign-in and its own fence headers, so every route keeps its own authorization and answer; reads and suggestions run together, writes in order; never a preview, an upload, another POST or the batch itself), `owner.ts`'s `GET …/preview/context` (what the owner's browser needs beside the draft to draw the setup preview itself: `domain/preview-context.ts`, the same reads the `…/preview` route makes, `private, no-store`), `preview-media-response.ts` (a draft preview's private photo, for `owner.ts` and the local staff preview: ETag = its SHA-256, a 304 before any R2 read, otherwise the bytes streamed, `private, max-age=31536000, immutable` because an id names its content), `owner-media.ts` (the owner's private photo list, upload and delete for one page, and `POST …/media/batch`: up to 8 photos in one multipart request, each checked and stored on its own with its own result; mounted from `owner.ts`), `owner-catalog.ts` (also `PATCH …/catalog/products/:productId` and `POST …/catalog/products`: one item changed or added in the draft, `domain/catalog-item-edit.ts`), `owner-collaborators.ts`, `owner-route-helpers.ts`, `owner-schedules.ts`, `owner-pager.ts`, `owner-loyalty.ts` (the owner's loyalty settings, cashiers, phones in cashier mode, daily view, removing a guest, guest-card lookup and fix-count correction, one-tap order stamps, a table order stamped by the number staff type, and card links; the program and fix-count also take a collaborator the owner gave `loyalty:manage` on that page, `owner-route-helpers.ts` `ownerOrGrant`, and each writes an audit row saying owner or collaborator), `owner-order-hours.ts` (`GET …/orders/hours?lastDays=7`, the busiest order hours from the nightly totals, behind `tracking:manage`; mounted from `owner.ts`), `owner-counter.ts` (cashier mode: the gate that keeps a locked phone to discovery and its cashier routes, and the cashier routes, including `lookup-token` and `redeem-token` for a scanned free-item code), `waiter-page.ts` (the waiter scan page `/b/<slug>/waiter` and `/local/live/b/<slug>/waiter`: serves the static copy publish writes, or renders it from the live page, or for the local demo page from its Northside content with no publication; mounted in `src/index.ts`), `local-demo-page.ts` (the local demo page's HTML and link, shared by `domain.ts` and `waiter-page.ts`), `loyalty-free.ts` (the guest's free-item page `/b/<slug>/free` and `/local/live/b/<slug>/free`, mounted in `src/index.ts`; production needs a Worker route for it, since the profile host serves `/b/*` from the static host), `staff-admin.ts` (business details and lifecycle), `staff-presentation.ts`, `staff-qr.ts` (staff profile QR look, page QR details and the brand logo bytes, mounted in `staff-admin.ts`), `staff-ai-check.ts` (`/admin/ai-check`, administrators only, never in production, only with `AI_MODELS_ENABLED`: record a voice note in the browser (30 seconds at most) or upload one, add a menu photo, and see what d1 and the menu reader made of them, with any OpenRouter error and what each OpenRouter call cost; the page makes the photo at most 1568 pixels on its long side before sending, the result shows d1's own answers and whether d1 read the photo, and GLM reads the photo even when d1 did not pass it (`read_unsure`); a second form, `staff-ai-check-brand.ts`, runs the brand steps (step 1 as tappable choices, then step 2 on the picks) on a business name, page language, business type, up to 3 texts, 10 links and 6 photos (shrunk in the browser) with the real models on the owner route's inputs (T3), the page validators on the suggested fields, a readable escaped result and each call's cost; a third form, `staff-ai-check-menu.ts` (the rows with their options, add-on picks per section, suggested descriptions and the validated result of the picks) and `staff-ai-check-photos.ts` (a product-photos section: a staging page, a target of section / services / branches / gallery, up to 20 photos matched to that page's saved catalog), each escaped and saving nothing, `staff-ai-check-trial.ts` (a "full onboarding trial" section, `kind` `trial`: business name, type, language, up to 10 menu photos and the brand inputs, one submit that runs `onboarding/trial.ts` with the real models and creates a NEW "AI trial" business and page, published, then shows the public link, what the AI picked at each step, the unsure and over-the-limit items, the dropped options, each call's cost and any failed step by name and code; it lists the earlier trials with an archive button each, `kind` `trialarchive`, reversible and only for trials; staff-only, never in production, escaped; not part of it yet: product photos, logo and cover, PDF), and `staff-ai-check-bot.ts`, is a chat with the bot for a chosen page (default slug `test-cafe`): text or a button press through the real command handler (`bot/bot-deps.ts`) as the page's owner, a capturing fake Telegram client, a red warning that actions really change the page; saves nothing; mounted in `staff-admin.ts`), `owner-share.ts` (the owner Share screen's QR details for one page, mounted in `domain.ts`), `owner-sign-in.ts` (owner sign-in by emailed code: `/owner/sign-in/code`, `/owner/sign-in/verify` and `/owner/sign-out`, with a per-address limiter; mounted in `src/index.ts` before `domain.ts` and its cashier gate, so a locked phone can sign in again), `staff-invitations.ts`, `staff-tracking.ts`, `csv.ts`, `owner-discovery-fences.ts` (revision headers on owner discovery responses, so the owner app's fences start from real values), `owner-late-orders.ts` (the owner's late-order minutes for a business, read and save; a cashier phone reads them through `owner-counter.ts`; it also mounts `owner-order-limits.ts`, the owner's order limits for a business at `/order-limits`, read and save), `telegram-webhook.ts` (`POST /telegram/webhook`: Telegram's secret header, each update id once, then `src/bot`; 404 while the bot is not configured), `owner-onboarding-wizard.ts` (the owner wizard's own state, not tier-gated, mounted by `owner-onboarding.ts`: `PUT /owner/profile-name` (the owner's display name, validators only, shown as `displayName` in `/owner/discovery`) and `GET`/`PUT …/onboarding/progress` (the step, field statuses, skipped steps, `aiAvailable`, `published`, `templateChosen`; the PUT also takes a partial body, `merge: true`)), `owner-onboarding.ts` (tiers 3 and 4: `POST …/onboarding/profile`, the wizard's page-step prefill (name, area, phone, WhatsApp, address, hours from screenshots, logo, cover and text; 422 `{ refused, reason }` on a guard refusal), `POST …/onboarding/menu`, menu pages (photos, or a PDF's text) into rows with their options and details for the CSV importer, `POST …/onboarding/menu/suggest` and `…/menu/finish`, add-on groups and descriptions suggested per section and the owner's own picks checked, `POST …/onboarding/photos`, up to 20 photos matched to the SAVED catalog (a section, all of it), the services cards, the branches or the gallery, and `POST …/onboarding/brand`, brand suggestions; nothing saved; 503 `ai_not_configured` while no model is wired; mounted from `owner.ts`), `owner-telegram.ts` (the owner's bot link status, a one-use link code for the owner or one collaborator, and Disconnect; owner only, mounted from `owner.ts`), and `owner-profile-settings.ts` (owner order types and Wi-Fi network on the profile-view draft; mounted from `domain.ts`). Staff page lifecycle and card replacement routes are in `domain.ts`; staff palettes and page-preset assignment are in `staff-presentation.ts`; owner palette selection and preset reads are in `owner.ts` (the owner picks the palette once, any tier: `palette_already_chosen` after that; `/profile-palettes` says `canChoose`). `staff-tracking.ts`'s plan-tier change answers with the plan and `republished` (each live page and whether it was republished for the new tier). `owner-late-orders.ts`'s read also answers `badge` (false below tier 4, where the owner app shows no Late badge); with `?age=<ms>` it and the cashier's read also answer `orders: {ready, received}`, ids of recent orders (trial, `order-made.ts`); below tier 4 `pager.ts` uses the default order limits. In `owner-counter.ts`, a cashier phone's card and order actions need tier 4 (`feature_not_entitled` below it); reading, signing in and leaving cashier mode stay open.
++Important files: `domain.ts`, `taps.ts` (public `POST /api/taps`: one guest page's tap summary into Analytics Engine; no D1, no cookie, always 204), `pager.ts` (public guest submission for operating pages on tier 3 and up, loyalty only on tier 4, including delivery and pickup orders with the guest's WhatsApp number and the guest's own stamp card by private token: each branch, or the main page with no branches; rate limiters, then the order limits keyed by its `nx_pager` cookie, with the business's limits read in the same query as the page; VAPID credentials are Worker secrets and never logged), `pager-ready.ts` (the guest page's live connection to its order, `GET /api/pager/:slug/live`, the push subscription of a guest who asked, `POST …/notify` (the sending phone, or anyone with the id of a scanned order), "I got it" by request, `POST …/got` (the sending phone, or anyone with the id of a scanned order; once; `{got}`, with `later` for a refusal that may pass and `state: cancelled` when a cancel won), and the public push key), `order-made.ts` (staff's Ready and cancel on a confirmed order, used by the two routers named next), `owner-pager.ts` and `owner-counter.ts` also take staff Done/Ignore on an order (`owner-pager.ts`'s `authorizeBranch`/`branchAccess` also check the business tier for a named feature: pager routes tier 3, a second phone and waiter sections tier 4 (a phone rename that leaves out `tables` keeps its saved sections and needs only tier 3), loyalty and staff-extra routes tier 4), `owner.ts`, `owner-batch.ts` (`POST /owner/batch`, mounted in `src/index.ts`: up to 16 owner GET/PUT parts in one Worker request, plus POSTs to the onboarding AI suggestions that save nothing (`profile`, `brand`, `menu/suggest`, `menu/prep-times`); each part runs through the app itself with the outer sign-in and its own fence headers, so every route keeps its own authorization and answer; reads and suggestions run together, writes in order; never a preview, an upload, another POST or the batch itself), `owner.ts`'s `GET …/preview/context` (what the owner's browser needs beside the draft to draw the setup preview itself: `domain/preview-context.ts`, the same reads the `…/preview` route makes, `private, no-store`), `preview-media-response.ts` (a draft preview's private photo, for `owner.ts` and the local staff preview: ETag = its SHA-256, a 304 before any R2 read, otherwise the bytes streamed, `private, max-age=31536000, immutable` because an id names its content), `owner-media.ts` (the owner's private photo list, upload and delete for one page, and `POST …/media/batch`: up to 8 photos in one multipart request, each checked and stored on its own with its own result; mounted from `owner.ts`), `owner-catalog.ts` (also `PATCH …/catalog/products/:productId` and `POST …/catalog/products`: one item changed or added in the draft, `domain/catalog-item-edit.ts`), `owner-collaborators.ts`, `owner-route-helpers.ts`, `owner-schedules.ts`, `owner-pager.ts`, `owner-loyalty.ts` (the owner's loyalty settings, cashiers, phones in cashier mode, daily view, removing a guest, guest-card lookup and fix-count correction, one-tap order stamps, a table order stamped by the number staff type, and card links; the program and fix-count also take a collaborator the owner gave `loyalty:manage` on that page, `owner-route-helpers.ts` `ownerOrGrant`, and each writes an audit row saying owner or collaborator), `owner-order-hours.ts` (`GET …/orders/hours?lastDays=7`, the busiest order hours from the nightly totals, behind `tracking:manage`; mounted from `owner.ts`), `owner-counter.ts` (cashier mode: the gate that keeps a locked phone to discovery and its cashier routes, and the cashier routes, including `lookup-token` and `redeem-token` for a scanned free-item code), `waiter-page.ts` (the waiter scan page `/b/<slug>/waiter` and `/local/live/b/<slug>/waiter`: serves the static copy publish writes, or renders it from the live page, or for the local demo page from its Northside content with no publication; mounted in `src/index.ts`), `local-demo-page.ts` (the local demo page's HTML and link, shared by `domain.ts` and `waiter-page.ts`), `loyalty-free.ts` (the guest's free-item page `/b/<slug>/free` and `/local/live/b/<slug>/free`, mounted in `src/index.ts`; production needs a Worker route for it, since the profile host serves `/b/*` from the static host), `staff-admin.ts` (business details and lifecycle), `staff-presentation.ts`, `staff-qr.ts` (staff profile QR look, page QR details and the brand logo bytes, mounted in `staff-admin.ts`), `staff-ai-check.ts` (`/admin/ai-check`, administrators only, never in production, only with `AI_MODELS_ENABLED`: record a voice note in the browser (30 seconds at most) or upload one, add a menu photo, and see what d1 and the menu reader made of them, with any OpenRouter error and what each OpenRouter call cost; the page makes the photo at most 1568 pixels on its long side before sending, the result shows d1's own answers and whether d1 read the photo, and GLM reads the photo even when d1 did not pass it (`read_unsure`); a second form, `staff-ai-check-brand.ts`, runs the brand steps (step 1 as tappable choices, then step 2 on the picks) on a business name, page language, business type, up to 3 texts, 10 links and 6 photos (shrunk in the browser) with the real models on the owner route's inputs (T3), the page validators on the suggested fields, a readable escaped result and each call's cost; a third form, `staff-ai-check-menu.ts` (the rows with their options, add-on picks per section, suggested descriptions and the validated result of the picks) and `staff-ai-check-photos.ts` (a product-photos section: a staging page, a target of section / services / branches / gallery, up to 20 photos matched to that page's saved catalog), each escaped and saving nothing, `staff-ai-check-trial.ts` (a "full onboarding trial" section, `kind` `trial`: business name, type, language, up to 10 menu photos and the brand inputs, one submit that runs `onboarding/trial.ts` with the real models and creates a NEW "AI trial" business and page, published, then shows the public link, what the AI picked at each step, the unsure and over-the-limit items, the dropped options, each call's cost and any failed step by name and code; it lists the earlier trials with an archive button each, `kind` `trialarchive`, reversible and only for trials; staff-only, never in production, escaped; not part of it yet: product photos, logo and cover, PDF), and `staff-ai-check-bot.ts`, is a chat with the bot for a chosen page (default slug `test-cafe`): text or a button press through the real command handler (`bot/bot-deps.ts`) as the page's owner, a capturing fake Telegram client, a red warning that actions really change the page; saves nothing; mounted in `staff-admin.ts`), `owner-share.ts` (the owner Share screen's QR details for one page, mounted in `domain.ts`), `owner-sign-in.ts` (owner sign-in by emailed code: `/owner/sign-in/code`, `/owner/sign-in/verify` and `/owner/sign-out`, with a per-address limiter; mounted in `src/index.ts` before `domain.ts` and its cashier gate, so a locked phone can sign in again), `staff-invitations.ts`, `staff-tracking.ts`, `csv.ts`, `owner-discovery-fences.ts` (revision headers on owner discovery responses, so the owner app's fences start from real values), `owner-late-orders.ts` (the owner's late-order minutes for a business, read and save; a cashier phone reads them through `owner-counter.ts`; it also mounts `owner-order-limits.ts`, the owner's order limits for a business at `/order-limits`, read and save), `telegram-webhook.ts` (`POST /telegram/webhook`: Telegram's secret header, each update id once, then `src/bot`; 404 while the bot is not configured), `owner-onboarding-wizard.ts` (the owner wizard's own state, not tier-gated, mounted by `owner-onboarding.ts`: `PUT /owner/profile-name` (the owner's display name, validators only, shown as `displayName` in `/owner/discovery`) and `GET`/`PUT …/onboarding/progress` (the step, field statuses, skipped steps, `aiAvailable`, `published`, `templateChosen`; the PUT also takes a partial body, `merge: true`)), `owner-onboarding.ts` (tiers 3 and 4: `POST …/onboarding/profile`, the wizard's page-step prefill (name, area, phone, WhatsApp, address, hours from screenshots, logo, cover and text; 422 `{ refused, reason }` on a guard refusal), `POST …/onboarding/menu`, menu pages (photos, or a PDF's text) into rows with their options and details for the CSV importer, `POST …/onboarding/menu/suggest` and `…/menu/finish`, add-on groups and descriptions suggested per section and the owner's own picks checked, `POST …/onboarding/photos`, up to 20 photos matched to the SAVED catalog (a section, all of it), the services cards, the branches or the gallery, and `POST …/onboarding/brand`, brand suggestions; nothing saved; 503 `ai_not_configured` while no model is wired; mounted from `owner.ts`), `owner-telegram.ts` (the owner's bot link status, a one-use link code for the owner or one collaborator, and Disconnect; owner only, mounted from `owner.ts`), and `owner-profile-settings.ts` (owner order types and Wi-Fi network on the profile-view draft; mounted from `domain.ts`). Staff page lifecycle and card replacement routes are in `domain.ts`; staff palettes and page-preset assignment are in `staff-presentation.ts`; owner palette selection and preset reads are in `owner.ts` (the owner picks the palette once, any tier: `palette_already_chosen` after that; `/profile-palettes` says `canChoose`). `staff-tracking.ts`'s plan-tier change answers with the plan and `republished` (each live page and whether it was republished for the new tier). `owner-late-orders.ts`'s read also answers `badge` (false below tier 4, where the owner app shows no Late badge); with `?age=<ms>` it and the cashier's read also answer `orders: {ready, received}`, ids of recent orders (`order-made.ts`); below tier 4 `pager.ts` uses the default order limits. In `owner-counter.ts`, a cashier phone's card and order actions need tier 4 (`feature_not_entitled` below it); reading, signing in and leaving cashier mode stay open.
+ 
+ Navigation: Parent [source index](../INDEX.md); related [security index](../security/INDEX.md); repository map [FOLDERS_INDEX.md](../../../../FOLDERS_INDEX.md).
+diff --git a/workers/phase1-foundation/src/routes/pager-ready.ts b/workers/phase1-foundation/src/routes/pager-ready.ts
+index b4ac08d2..3635df70 100644
+--- a/workers/phase1-foundation/src/routes/pager-ready.ts
++++ b/workers/phase1-foundation/src/routes/pager-ready.ts
+@@ -30,7 +30,8 @@ router.get("/api/pager/:slug/live", async (c) => {
+     { headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": orderId } }) as unknown as Response;
+ });
+ 
+-// The guest tapped "Notify me": the phone that sent the order (its cookie) leaves its push subscription on it until it is ready.
++// The guest tapped "Notify me": the phone that sent the order (its cookie) leaves its push subscription on it until it is ready. A
++// phone with no order cookie can only have a scanned order, which takes it from whoever holds its id (domain/order-book-made.ts).
+ router.post("/api/pager/:slug/notify", async (c) => {
+   c.header("cache-control", "private, no-store");
+   const slug = c.req.param("slug"), phone = guestPhone(c);
+@@ -38,14 +39,14 @@ router.post("/api/pager/:slug/notify", async (c) => {
+   let body: { orderId?: unknown; sub?: unknown; path?: unknown; lang?: unknown } | null = null;
+   try { body = raw.length <= 2048 ? JSON.parse(raw) : null; } catch { /* refused below */ }
+   const push = body && typeof body === "object" ? guestPushJson(body) : null;
+-  if (!push || !phone || typeof body!.orderId !== "string" || !ORDER_ID.test(body!.orderId) || slug.length > 120) return c.json({ error: "invalid_request" }, 400);
++  if (!push || typeof body!.orderId !== "string" || !ORDER_ID.test(body!.orderId) || slug.length > 120) return c.json({ error: "invalid_request" }, 400);
+   if (await guestCheckLimited(c, slug)) return limited(c);
+   const pageId = await pageOfSlug(c.env.DB, slug);
+-  const saved = pageId && await orderBook(c.env, pageId).savePush(body!.orderId, await deviceKey(pageId, phone, ""), push);
++  const saved = pageId && await orderBook(c.env, pageId).savePush(body!.orderId, phone ? await deviceKey(pageId, phone, "") : "", push);
+   return saved ? c.json({ saved: true }) : c.json({ error: "not_found" }, 404);
+ });
+ 
+-// "I got it" (trial), from a page with no open connection to say it over (order-book-object.ts takes "got <order id>"); limited
++// "I got it", from a page with no open connection to say it over (order-book-object.ts takes "got <order id>"); limited
+ // like the status checks. A phone with no order cookie can only have a scanned order (it never sent one), so none is asked for.
+ // 200 with the ReceivedAnswer (domain/order-book-made.ts) says whether the phone may forget the tap; any other status keeps it.
+ router.post("/api/pager/:slug/got", async (c) => {
