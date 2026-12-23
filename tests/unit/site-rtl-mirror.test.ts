@@ -52,4 +52,21 @@ describe("site page RTL mirroring", () => {
     expect(en).toContain('<div class="tape__track" dir="ltr">');
     expect(css).toMatch(/\.tape__group \{ padding: 0 var\(--space-4\); min-width: 0; flex-shrink: 1; \}/);
   });
+
+  // Arabic faces set digits high in a 1em line: they were cut off in the rolling window and sat above "ج.م", and every
+  // other price had "ج.م" raised. The drawn result is checked in a browser; this holds the parts that make it.
+  it("keeps Arabic rolling digits whole and level with their currency", () => {
+    const rtl = readFileSync(resolve("workers/phase1-foundation/public/profile-assets/site/site-rtl.css"), "utf8");
+    const flow = readFileSync(resolve("workers/phase1-foundation/public/profile-assets/site/flow-number.js"), "utf8");
+    const rule = /html\[dir=rtl\] flow-number\{([^}]*)\}/.exec(rtl)?.[1] ?? "";
+    const dip = /--flow-dip:([\d.]+)em/.exec(rule)?.[1];
+    expect(dip).toBeDefined();
+    expect(rule).toContain(`translate:0 -${dip}em`); // raised by as much as the digits are lowered
+    expect(rule).toContain("--flow-drop:0;");
+    // layout containment puts the baseline at the box's bottom; the joiner gives the digits' baseline in any face
+    expect(rule).toContain("contain:style;line-height:1em;--flow-base:\"\\200C\"");
+    expect(flow).toContain("translate:0 var(--flow-dip)");
+    expect(flow).toContain("content:var(--flow-base)");
+    expect(rtl).not.toMatch(/\.cur\b[^}]*vertical-align/);
+  });
 });

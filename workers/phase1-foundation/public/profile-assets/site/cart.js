@@ -21,7 +21,8 @@
     const CHARGES = SITE_RAW.settings.charges;
     const STORAGE_KEY = `nextap:cart:${SITE_RAW.catalog.pageId}`;
     const LAST_KEY = `nextap:last:${SITE_RAW.catalog.pageId}`;   // the last order that went, for Order again (empty-cart.js)
-    const money = n => `${n.toFixed(2)} ${CURRENCY}`;
+    const GAP = CURRENCY === 'ج.م' ? '\u00a0' : ' ';   // an Arabic amount never wraps apart from its currency
+    const money = n => `${n.toFixed(2)}${GAP}${CURRENCY}`;
     const esc = SiteEscape.html;
     const MAX_QTY = 99;   // a line never holds more (owner, Dec 11; the order form takes up to 99); past it a line keeps 99 and shows a note
     let capNoteKey = null;   // key of the line whose row shows the "Max 99 per item" note (set by the last add, merge or edit)
@@ -80,7 +81,7 @@
     // the receipt's choices: under their option names, each with its extra price
     const receiptOptions = options => SiteCartOrder.optionSummary(options, {
       valueSeparator: SiteCopy.t(', '),
-      valueText: option => option.value + (option.priceMinorDelta ? ' (+' + (option.priceMinorDelta / 100).toFixed(2) + ' ' + CURRENCY + ')' : ''),
+      valueText: option => option.value + (option.priceMinorDelta ? ' (+' + money(option.priceMinorDelta / 100) + ')' : ''),
     });
     // A line is rounded once, not per unit: a percentage offer's unit keeps its fraction (catalog-data.js), so 20 x 10.025 is
     // 200.50, not 20 x 10.03. domain/order-pricing.ts lineMinor repeats these exact float steps, so both agree to the minor unit.
@@ -89,7 +90,7 @@
     const validItems = () => ITEMS.filter(it => SiteCartOrder.isValidLine(it, PRODUCTS)).map(it => ({
       ...it,
       priceMinor: lineOf(it) * 100 / it.qty,   // may be a fraction: SiteCartOrder.amounts rounds each line's total back
-      options: it.options.map(option => ({ ...option, value: option.priceMinorDelta ? `${option.value} (+${(option.priceMinorDelta / 100).toFixed(2)} ${CURRENCY})` : option.value })),
+      options: it.options.map(option => ({ ...option, value: option.priceMinorDelta ? `${option.value} (+${money(option.priceMinorDelta / 100)})` : option.value })),
     }));
     // Offers run on the café's clock (CHARGES.tz), not the phone's: a Date whose own hours and day read the café's time.
     const cafeNow = () => { try { const d = new Date(new Date().toLocaleString('sv', { timeZone: CHARGES.tz, hourCycle: 'h23' }).replace(' ', 'T')); if (+d) return d; } catch {} return new Date(); };

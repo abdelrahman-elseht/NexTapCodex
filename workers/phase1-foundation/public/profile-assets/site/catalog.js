@@ -69,7 +69,7 @@
           ${was ? `<p class="deal-price"><s>${SiteEscape.html(was.toFixed(2))}</s><b>${SiteEscape.html(now.toFixed(2))} <span class="cur">${SiteEscape.html(CURRENCY)}</span></b></p>` : `<p class="offer-price">${SiteEscape.html(now.toFixed(2))} <span class="cur">${SiteEscape.html(CURRENCY)}</span></p>`}
         </div>
         <div class="offer-detail-row">
-          <p dir="auto" class="offer-detail">${SiteEscape.html(o.detail)}${was ? ` · <span class="deal-save">${SiteEscape.html(SiteCopy.t('You save {amount}', { amount: savedAmount }))}</span>` : ''}</p>
+          <p dir="auto" class="offer-detail">${SiteEscape.html(String(o.detail ?? '').replace(/ (?=ج\.م)/g, '\u00a0'))}${was ? ` · <span class="deal-save">${SiteEscape.html(SiteCopy.t('You save {amount}', { amount: savedAmount }))}</span>` : ''}</p>
           <button class="offer-cta" type="button">${SiteEscape.html(o.soldOut ? SiteCopy.t('Sold out') : o.cta)}</button>
         </div>
       </div>`;

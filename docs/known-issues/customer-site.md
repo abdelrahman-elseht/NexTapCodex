@@ -314,3 +314,11 @@ Parent: [known issues index](INDEX.md). Covers the customer page served from `wo
 - Cause: a track wider than the bar starts at the right edge of a right-to-left box, so `translateX(0 → -50%)` moved it away from that edge. The dot had a physical `margin-left` inside a right-to-left item.
 - Fix: `.tape{direction:ltr}` and `margin-inline-start` on the dot (`site.css`). The track takes the page's direction from the server (`site-profile-top.ts`), so with reduced motion an Arabic page's still message sits at the right, and the message may shrink, so a long one is cut at its own end.
 - Guard: `tests/unit/site-rtl-mirror.test.ts`. Chromium at 360, 390 and 768 px, short, demo and long messages; not on a phone.
+
+## Arabic: price digits cut off, and "ج.م" above or below the amount (Dec 23)
+
+- Symptom: rolling numbers were cut at the top with the next digit peeking in below; "ج.م" sat 2 to 5 px below a rolling amount and about 4 px above a plain one.
+- Causes: Arabic faces (Tajawal and the template body faces) set their digits high in the 1em line a rolling window is. `flow-number`'s layout containment puts its baseline at the box's bottom, not at its digits' baseline. A rule raised every `.cur` by .32em (owner, Dec 15), while the other prices had "ج.م" on the baseline.
+- Fix (`site-rtl.css` and two rules in `flow-number.js` that do nothing without it): no layout containment on Arabic pages, a joiner before the digits gives the number their baseline, the digits are lowered .2em in the window and the number raised by the same `translate`, and the `.cur` raise is gone. A sentence with a price keeps the amount and currency together with a non-breaking space (`cart.js`, offer details in `catalog.js`).
+- Keep: do not raise or lower "ج.م" on its own. A new Arabic face needs no setting; check that its digits stay whole.
+- Guard: `tests/unit/site-rtl-mirror.test.ts`. Chromium, all 37 templates (baselines within 0.66 px as computed, 0.2 px on the drawn dots of five faces); not on a phone, no WebKit.
