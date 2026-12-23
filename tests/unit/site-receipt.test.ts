@@ -214,6 +214,14 @@ describe("what the receipt must keep", () => {
     expect(countdown(Infinity)).toEqual(["sent to staff", "WhatsApp"]);
   });
 
+  // Spare height on a tall screen goes above the banner. An auto margin under .cf-window centred a short receipt, and the
+  // paper then came out of nothing, far above the printer.
+  it("rests the paper on the printer, whatever the order's length", () => {
+    const rule = (name: string) => new RegExp(`\\n\\.${name}\\{([^}]*)\\}`).exec(receipt)![1];
+    expect(rule("cf-banner")).toContain("margin:auto 0 0");
+    expect(rule("cf-window")).not.toMatch(/(?:^|;)margin/);
+  });
+
   it("moves only transform and opacity", () => {
     const film = receipt.slice(receipt.indexOf("// ---- the film"), receipt.indexOf("window.SiteReceipt = "));
     const moved = [...film.matchAll(/[{,]\s*([a-zA-Z]+):/g)].map((match) => match[1]);

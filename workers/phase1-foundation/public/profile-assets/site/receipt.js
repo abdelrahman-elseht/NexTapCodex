@@ -16,7 +16,7 @@
 .cf-banner{margin:auto 0 0;max-width:342px;font:600 15px/1.35 Poppins,sans-serif;color:var(--foil);text-align:center;text-wrap:balance}
 .cf-count{display:inline-block;min-width:1em;font-size:22px;line-height:1;color:var(--white);vertical-align:-2px}
 .cf-aside{display:block;font:400 var(--fs-small)/1.35 'Open Sans',sans-serif;color:var(--white)}
-.cf-window{position:relative;z-index:1;flex:0 1 auto;display:flex;flex-direction:column;box-sizing:border-box;width:374px;padding:var(--space-3) 16px 0;margin-bottom:auto;overflow:hidden}
+.cf-window{position:relative;z-index:1;flex:0 1 auto;display:flex;flex-direction:column;box-sizing:border-box;width:374px;padding:var(--space-3) 16px 0;overflow:hidden}
 .cf-paper{position:relative;display:flex;flex-direction:column;flex:0 1 auto;min-height:0;color:var(--primary);background:var(--paper);box-shadow:0 2px 14px #0007;font:400 13px/1.4 'Open Sans',sans-serif}
 .cf-paper::before{content:"";position:absolute;inset:-4px 0 auto;height:4px;background:conic-gradient(from 135deg at 50% 0,var(--paper) 90deg,transparent 0) 0 0/7px 4px}
 .cf-grain{position:absolute;top:0;left:0;z-index:-2;width:100%;pointer-events:none}
