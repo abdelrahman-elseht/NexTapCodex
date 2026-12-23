@@ -24,6 +24,11 @@ const pageHtml = (data: unknown) => `<html><body><script type="application/json"
 type Listener = (event: unknown) => void;
 function openPage(initial = dataFor("aaaaaaaaaaaaaa"), served: { version: string; data: ReturnType<typeof dataFor> } = { version: "aaaaaaaaaaaaaa", data: initial }) {
   const clock = { now: Date.parse("2026-12-16T10:00:00Z") };
+  // the page's Date: Date.now() and a bare new Date() are the test's clock, never today's; a date from a value or text is unchanged
+  class PageDate extends Date {
+    constructor(...parts: unknown[]) { super(...((parts.length ? parts : [clock.now]) as [number])); }
+    static override now() { return clock.now; }
+  }
   const listeners: Record<string, Listener[]> = { click: [], visibilitychange: [] };
   const calls: string[] = [];
   const appended: Array<{ src?: string }> = [];
@@ -54,7 +59,7 @@ function openPage(initial = dataFor("aaaaaaaaaaaaaa"), served: { version: string
   const context = createContext({
     document, location: { pathname: "/b/cafe/" }, profileCartRouting: {},
     MutationObserver: class { constructor(fn: () => void) { cart.rebuilt.push(fn); } observe() { /* the stand-in list changes only when a test rebuilds it */ } },
-    Date: Object.assign(Object.create(Date), { now: () => clock.now, parse: Date.parse }),
+    Date: PageDate,
     setTimeout: (fn: () => void) => { timers.push(fn); return 0; },
     fetch: async (url: string) => {
       fetched.push(url);
@@ -167,7 +172,7 @@ describe("menu-refresh.js on an open page", () => {
     // out of the total (validItems), and out of the order sent and of the waiter code (both are this body); the saved cart keeps the plain name
     const at = new Date(page.clock.now);
     const total = () => page.read<number>("SiteCartOrder.amounts(ITEMS.filter((it) => SiteCartOrder.isValidLine(it, PRODUCTS)), {}, 'pickup', at).totalMinor");
-    Object.assign(page.context, { Date, at });
+    Object.assign(page.context, { at });
     expect(total()).toBe(50);
     // the order summary (cart.js paintOrder) hides each line the total leaves out, so its listed amounts add up to the total
     const paint = cartJs.slice(cartJs.indexOf("const valid = SiteCartOrder.isValidLine(it, PRODUCTS);"), cartJs.indexOf("setFlow(srow.querySelector('.cart-sum-price'), lineOf(it));"));
