@@ -151,11 +151,11 @@ export default function ShareScreen({ businessId, pageId, locale, pages }: { bus
                 <p className="text-sm text-amber-700 dark:text-amber-400">{en ? "This page isn't live yet. The link and code will open it once it's published." : "هذه الصفحة غير منشورة بعد. سيفتحها الرابط والرمز بعد نشرها."}</p>
               )}
               <div data-help="share.actions" className="flex flex-wrap gap-2">
-                <Button type="button" size="touch" disabled={!address} onClick={() => void share()}><Share2 aria-hidden="true" />{en ? "Share" : "مشاركة"}</Button>
-                <Button type="button" size="touch" variant="outline" disabled={!address} onClick={() => void copy()}><Copy aria-hidden="true" />{en ? "Copy link" : "نسخ الرابط"}</Button>
-                <Button type="button" size="touch" variant="outline" disabled={!svg || !address} onClick={() => svg && address && printQrSheet(svg, title, address, en ? "ltr" : "rtl")}><Printer aria-hidden="true" />{en ? "Print QR" : "طباعة QR"}</Button>
-                <Button type="button" size="touch" variant="outline" disabled={!svg} onClick={() => void png()}><Download aria-hidden="true" />PNG</Button>
-                <Button type="button" size="touch" variant="outline" disabled={!svg} onClick={() => svg && downloadFile(qrFileName(details.page.slug, "svg"), svgBlob(svg))}><Download aria-hidden="true" />SVG</Button>
+                <Button type="button" size="touch" data-help="share.share" disabled={!address} onClick={() => void share()}><Share2 aria-hidden="true" />{en ? "Share" : "مشاركة"}</Button>
+                <Button type="button" size="touch" variant="outline" data-help="share.copy" disabled={!address} onClick={() => void copy()}><Copy aria-hidden="true" />{en ? "Copy link" : "نسخ الرابط"}</Button>
+                <Button type="button" size="touch" variant="outline" data-help="share.print" disabled={!svg || !address} onClick={() => svg && address && printQrSheet(svg, title, address, en ? "ltr" : "rtl")}><Printer aria-hidden="true" />{en ? "Print QR" : "طباعة QR"}</Button>
+                <Button type="button" size="touch" variant="outline" data-help="share.png" disabled={!svg} onClick={() => void png()}><Download aria-hidden="true" />PNG</Button>
+                <Button type="button" size="touch" variant="outline" data-help="share.svg" disabled={!svg} onClick={() => svg && downloadFile(qrFileName(details.page.slug, "svg"), svgBlob(svg))}><Download aria-hidden="true" />SVG</Button>
               </div>
               {status && <p role="status" className="text-sm text-muted-foreground">{status}</p>}
             </div>

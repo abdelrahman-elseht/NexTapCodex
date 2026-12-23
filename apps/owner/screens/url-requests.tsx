@@ -19,6 +19,8 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
   const [notice, setNotice] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // For the lessons.
+  const [sendState, setSendState] = useState("idle");
   async function load() {
     setLoading(true);
     setError(null);
@@ -46,6 +48,7 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
     setSubmitting(true);
     setNotice("");
     setSubmitError("");
+    setSendState("saving");
     try {
       await ownerPost(businessId, pageId, "/slug-change-requests", {
         proposedSlug: slug,
@@ -56,10 +59,12 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
           ? "URL change request sent."
           : "تم إرسال طلب تغيير الرابط.",
       );
+      setSendState("sent");
       setSlug("");
       setReason("");
       await load();
     } catch (e) {
+      setSendState("failed");
       setSubmitError(e instanceof OwnerConflictError && e.code === "slug_reserved"
         ? locale === "en"
           ? "That URL name is already used by a NexTap page or kept as a redirect. Choose a different name."
@@ -110,6 +115,7 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
             <Button
               type="submit"
               data-help="requests.send"
+              data-help-state={sendState}
               disabled={submitting || !slug.trim() || !reason.trim()}
             >
               {locale === "en" ? "Send request" : "إرسال الطلب"}

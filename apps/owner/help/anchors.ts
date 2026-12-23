@@ -22,16 +22,46 @@ export const ANCHORS = [
   "catalog.empty",
   "catalog.product.sold-out",
   // Markers below are used by the Help pictures (scripts/help-shots.mjs).
-  "share.qr", "share.actions",
-  "pages.view", "pages.publish",
-  "editor.done",
+  "share.qr", "share.actions", "share.share", "share.copy", "share.print", "share.png", "share.svg",
+  "pages.view", "pages.view.edit", "pages.view.customer", "pages.publish",
+  /** `editor.done` answers a lesson with saving | saved | failed, also after its window closed (editors/done-result.tsx). */
+  "editor.done", "editor.close", "editor.add",
+  "offers.add", "offers.card", "offers.products",
+  "hours.same", "hours.days",
+  "catalog.add-product", "catalog.category", "catalog.category.add", "catalog.categories.save",
   "wifi.network", "wifi.ask",
-  "schedules.new",
+  "schedules.new", "schedules.save", "schedules.publish",
   "collaborators.invite",
   "requests.send",
   "loyalty.program", "loyalty.on", "loyalty.stamps", "loyalty.reward", "loyalty.minimum", "loyalty.save",
-  "loyalty.cashiers", "loyalty.add-cashier", "loyalty.counter-mode",
+  "loyalty.cashiers", "loyalty.cashier", "loyalty.add-cashier", "loyalty.counter-mode",
   "pager.connect", "pager.counter", "pager.test",
 ] as const;
 
-export type Anchor = (typeof ANCHORS)[number];
+/** Markers on the rows of a list; each also carries `data-help-item=<id>`, so a step can wait for a new one. */
+export const ITEM_ANCHORS = ["catalog.product", "catalog.category", "loyalty.cashier", "offers.card"] as const;
+
+/** The Pages preview's tabs, in the bottom navigation's order. */
+export const PREVIEW_PANELS = ["home", "catalog", "cart"] as const;
+export type PreviewPanel = (typeof PREVIEW_PANELS)[number];
+
+/** The parts of the Pages preview, by the section names the editor bridge uses, with the tab each is on. They are not
+ *  `data-help` markers: tour/preview.ts finds them in the preview's own markup. */
+export const PAGE_SECTIONS = {
+  "profile-hero": "home", "add-contact": "home", "contact-actions": "home", update: "home", services: "home", "top-picks": "home",
+  reviews: "home", about: "home", gallery: "home", "social-links": "home", "opening-hours": "home", branches: "home", faq: "home",
+  "payment-options": "home", "profile-footer": "home", wifi: "home",
+  "catalog-products": "catalog", "catalog-categories": "catalog", "catalog-offers": "catalog",
+  "order-modes": "cart", "order-charges": "cart", "visitor-messages": "cart",
+} as const satisfies Record<string, PreviewPanel>;
+
+export type PageSection = keyof typeof PAGE_SECTIONS;
+/** The "+ Add" cards an owner can reach in the preview. The others are at the far end of rows that are swiped, where a
+ *  mouse drag opens a card instead: a lesson taps the section, then `editor.add` in its window. */
+export type AddCard = "social-links" | "faq" | "payment-options" | "catalog-categories";
+/** `page.<section>`: the part and its Edit pill. `toolbar`: the buttons of the part tapped last. `tab`: the preview's
+ *  bottom navigation. */
+export type PageAnchor = `page.${PageSection}` | `page.${AddCard}.add` | `page.toolbar.${"up" | "down" | "hide"}` | `page.tab.${PreviewPanel}`;
+
+/** `field.<id>`: the editor window's field with that id (controls.tsx). `photo.<slot>`: a photo picker (photo-picker.tsx). */
+export type Anchor = (typeof ANCHORS)[number] | PageAnchor | `field.${string}` | `photo.${string}`;

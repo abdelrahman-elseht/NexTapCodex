@@ -30,8 +30,10 @@ export function StepList({ steps, current, unticked, locale }: { steps: readonly
 
 export interface BubbleText { say: string; note?: string | undefined; fine?: string | undefined; failed?: boolean; risk?: { lose: string; keep: string } | undefined }
 
-export function Bubble({ text, place, bubbleRef, locale, onGoTo, onLater, tour }: {
+export function Bubble({ text, place, bubbleRef, locale, onGoTo, onNext, onLater, tour }: {
   text: BubbleText; place: Placement | null; bubbleRef?: Ref<HTMLDivElement>; locale: Locale; onGoTo: () => void;
+  /** After a tap whose result cannot be seen. */
+  onNext?: (() => void) | undefined;
   /** "Not yet" on a publish step. */
   onLater?: (() => void) | undefined;
   /** A page tour's Back and Next (Done on the last part). */
@@ -50,6 +52,7 @@ export function Bubble({ text, place, bubbleRef, locale, onGoTo, onLater, tour }
       {text.fine && <p className="nx-help-fine">{text.fine}</p>}
     </div>
     <button type="button" className="nx-help-goto" onClick={onGoTo}>{hostWords[locale].goTo}</button>
+    {onNext && <Button type="button" size="touch" className="nx-help-wide" onClick={onNext}>{hostWords[locale].next}</Button>}
     {onLater && <Button type="button" variant="outline" size="touch" className="nx-help-wide nx-help-later" onClick={onLater}>{hostWords[locale].later}</Button>}
     {tour && <div className="nx-help-row">
       <Button type="button" variant="ghost" size="touch" disabled={tour.first} onClick={tour.onBack}>{hostWords[locale].back}</Button>

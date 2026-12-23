@@ -6,7 +6,13 @@ export interface Words { en: string; ar: string }
 export type Locale = keyof Words;
 
 /** `tap`: the control was pressed. `fill`: its value changed and the field was left. `see`: another marker appeared.
- *  `done`: the control's `data-help-state` became saved, published or sent. `read`: Next (page tours). */
+ *  `done`: the control's `data-help-state` became saved, published or sent. `read`: Next (page tours).
+ *  Examples to copy, with the words left out (tour/INDEX.md says more):
+ *  `{ kind: "see", anchor: "page.profile-hero", appears: "field.hero-name" }` a part of the Pages preview opens its window.
+ *  `{ kind: "done", anchor: "editor.done" }` the window's Done saved, whether the window stayed or closed.
+ *  `{ kind: "see", anchor: "catalog.add-product", appears: "catalog.product", fresh: true }` a new one, however many there were.
+ *  `{ kind: "see", anchor: "editor.close", gone: true }` the window is closed, by any button.
+ *  `{ kind: "tap", anchor: "share.share", next: {…} }` the result cannot be seen: the tap, then the owner's Next. */
 export type StepKind = "tap" | "fill" | "see" | "done" | "read";
 
 export interface Step {
@@ -20,6 +26,14 @@ export interface Step {
   on?: Anchor;
   /** `see`: the marker whose arrival completes the step. A step whose marker is already there is skipped. */
   appears?: Anchor;
+  /** `see`: only a NEW `appears` counts (a new product, category, cashier or offer). `appears` is one of ITEM_ANCHORS. */
+  fresh?: true;
+  /** `see`, without `appears`: done when the lit control is gone (the owner closed its window). */
+  gone?: true;
+  /** `tap`: what happens next cannot be seen (a share sheet, print, a download, a photo picker, the browser's own
+   *  question), or the owner picks several in the lit part. The tap counts, then these words and a Next button. No step
+   *  or ending may claim it was finished. */
+  next?: Words;
   /** Lit instead while `anchor` is not on screen (the closed side menu). */
   via?: { anchor: Anchor; say: Words };
   /** The screen (route segment) this step happens on; leaving it pauses the lesson. */

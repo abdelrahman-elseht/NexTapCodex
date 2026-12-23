@@ -213,23 +213,24 @@ export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel 
   }
 
   async function save() {
-    if (!editing) return;
+    if (!editing) return false;
+    const refuse = (message: string) => { setError(message); return false; };
     let draft: OfferSchedule["draft"];
     try {
       draft = bundleDraftFrom(editing, locale);
     } catch (reason) {
-      return setError(asError(reason).message);
+      return refuse(asError(reason).message);
     }
     // A product can be in one offer only. Saving used to take it out of the other offer silently, which left that offer's
     // title, description and price describing items it no longer had; now the owner chooses what to change.
     const now = new Date();
     const offerWindow = offerWindowFor(editing.offer, undefined, now);
     const conflict = offerConflict(draft.productIds, offerWindow, offers!, editing.offer?.id ?? null, productName, locale);
-    if (conflict) return setError(conflict);
+    if (conflict) return refuse(conflict);
     try {
       await saveOffer(ctx, editing.offer, draft);
     } catch (reason) {
-      return setError(reason instanceof OwnerConflictError
+      return refuse(reason instanceof OwnerConflictError
         ? pick(locale, "Offers changed in another tab. Close and open them again.", "تغيرت العروض في تبويب آخر. أغلقها وافتحها مرة أخرى.")
         : asError(reason).message);
     }
@@ -237,11 +238,13 @@ export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel 
       setOffers(await listOffers(ctx));
     } catch {
       // Saved, but the list cannot be shown as it is now: close, as before.
-      return onSaved();
+      onSaved();
+      return true;
     }
     onChanged();
     setEditing(null);
     setUnseen(Date.parse(offerWindow.startsAtUtc) <= now.getTime());
+    return true;
   }
 
   /** A card asks, or stops asking; not while an offer is ending. */
@@ -283,6 +286,7 @@ export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel 
             <Input id="offer-search" type="search" value={editing.query} onChange={(event) => setEditing({ ...editing, query: event.target.value })} className="min-h-11" />
           </Field>
           <Chips
+            help="offers.products"
             label={pick(locale, "Products in this offer", "المنتجات في هذا العرض")}
             selected={editing.productIds}
             options={shown.map((product) => ({ value: product.id, label: productName(product.id) }))}
@@ -309,7 +313,7 @@ export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel 
           <PhotoPicker ctx={ctx} slot="offer" label={pick(locale, "Offer photo (optional, otherwise the first product's photo)", "صورة العرض (اختياري، وإلا فصورة أول منتج)")} image={editing.imageAssetId ? { src: "", mediaAssetId: editing.imageAssetId, alt: pick(locale, "Offer", "العرض") } : null} alt={pick(locale, "Offer", "العرض")} onChange={(image) => setEditing({ ...editing, imageAssetId: image.mediaAssetId })} />
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         </div>
-        <EditorFooter locale={locale} error={null} canDelete={false} onCancel={() => setEditing(null)} onDone={() => void save()} onDelete={() => undefined} />
+        <EditorFooter locale={locale} error={null} canDelete={false} onCancel={() => setEditing(null)} onDone={save} onDelete={() => undefined} />
       </>
     );
   }
@@ -332,7 +336,7 @@ export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel 
             onAsk={() => ask(offer.id)} onKeep={() => ask(null)} onEnd={() => void end(offer)} />
         );
       })}
-      <Button type="button" variant="outline" className="min-h-11" onClick={() => startEdit(null)}>
+      <Button type="button" variant="outline" data-help="offers.add" className="min-h-11" onClick={() => startEdit(null)}>
         <Plus aria-hidden="true" />
         {pick(locale, "Add offer", "إضافة عرض")}
       </Button>

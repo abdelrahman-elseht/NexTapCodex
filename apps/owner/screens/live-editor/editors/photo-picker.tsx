@@ -188,7 +188,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
   }
 
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-2" data-help={`photo.${slot}`}>
       <span className="text-sm font-medium">{label}</span>
       <div className="flex items-center gap-3">
         <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-muted">

@@ -1,5 +1,8 @@
-// Finds markers on the page and reads what the engine needs from them. Reads only.
+// Finds markers on the page, and parts of the Pages preview, and reads what the engine needs from them. Reads only;
+// `reveal` and `focusControl` scroll to a control and focus it.
 import type { World } from "./engine";
+import { scrollDelta, type Area, type Box } from "./place";
+import { frameRect, frameVisible, onScreen, partBox, pillOf, previewParts, previewPresent, readPreview, slideIn, type Visible } from "./preview";
 
 /** Everything Help draws sits under this element, so it never counts its own buttons or the page's dialogs as its own. */
 export const HELP_ROOT = "data-help-root";
@@ -19,10 +22,24 @@ export function findAnchor(root: ParentNode, anchor: string, item: string | null
   return (item ? shown.find((element) => itemOf(element) === item) : undefined) ?? shown[0] ?? null;
 }
 
+/** The control a step lights: a marker on the page, or a part of the preview with the frame it is in. */
+export function locate(root: ParentNode, anchor: string, item: string | null, viewportWidth: number): { element: HTMLElement; frame: HTMLIFrameElement | null } | null {
+  if (!anchor.startsWith("page.")) {
+    const element = findAnchor(root, anchor, item, viewportWidth);
+    return element && { element, frame: null };
+  }
+  const preview = readPreview(root, (frame) => isShown(frame, viewportWidth));
+  const element = preview?.doc && previewParts(preview.doc, anchor)[0];
+  return element ? { element, frame: preview.frame } : null;
+}
+
 export function readWorld(root: ParentNode, screen: string, item: string | null, viewportWidth: number): World {
   const present = new Set<string>();
+  const items: Record<string, string[]> = {};
   for (const element of Array.from(root.querySelectorAll("[data-help]"))) {
     const anchor = element.getAttribute("data-help")!;
+    const id = element.getAttribute("data-help-item");
+    if (id) (items[anchor] ??= []).push(id);
     if (!present.has(anchor) && isShown(element, viewportWidth)) present.add(anchor);
   }
   const states: Record<string, string> = {};
@@ -34,11 +51,74 @@ export function readWorld(root: ParentNode, screen: string, item: string | null,
     // The product whose price is on screen is the one being worked on.
     if (anchor === "catalog.product.price") opened = itemOf(element) ?? opened;
   }
-  return { screen, present: [...present].sort(), states, item: opened };
+  // An answer that outlives its button: the editor window's Done, told after the window closed.
+  for (const element of Array.from(root.querySelectorAll("[data-help-report]"))) {
+    states[element.getAttribute("data-help-report")!] = element.getAttribute("data-help-state") ?? "idle";
+  }
+  const preview = readPreview(root, (frame) => isShown(frame, viewportWidth));
+  if (preview?.doc) previewPresent(preview.doc).forEach((anchor) => present.add(anchor));
+  return {
+    screen, present: [...present].sort(), states, item: opened, items,
+    ...(preview ? { preview: preview.state } : {}), ...(preview?.panel ? { panel: preview.panel } : {}),
+  };
 }
 
-/** The page's top dialog or sheet (the latest one in the document), if any is open. */
+/** The page's top dialog, sheet or list of choices (the latest one in the document), if any is open. */
 export function topDialog(root: ParentNode, viewportWidth: number): Element | null {
-  return Array.from(root.querySelectorAll('[role="dialog"], [role="alertdialog"]'))
+  return Array.from(root.querySelectorAll('[role="dialog"], [role="alertdialog"], dialog[open], [data-slot="select-content"]'))
     .filter((dialog) => !dialog.closest(`[${HELP_ROOT}]`) && isShown(dialog, viewportWidth)).pop() ?? null;
+}
+
+const scrolls = (element: Element) => element.scrollHeight > element.clientHeight + 1
+  && /auto|scroll/.test(element.ownerDocument.defaultView!.getComputedStyle(element).overflowY);
+
+/** The nearest box that scrolls the control. A window on top is not scrolled by the page it happens to be written in. */
+function scrollerOf(element: Element): Element | null {
+  const { body, documentElement } = element.ownerDocument;
+  for (let node = element.parentElement; node && node !== body && node !== documentElement; node = node.parentElement) {
+    if (scrolls(node)) return node;
+    if (node.matches('dialog, [role="dialog"]')) break;
+  }
+  return null;
+}
+
+/** Where the control is on the owner's screen, and what can be seen of the box that holds it (a preview or a window). */
+export function placeOf(element: Element, frame: HTMLIFrameElement | null): { full: Box; visible: Visible | null; scale: number } {
+  if (frame) {
+    const { box, scale } = frameRect(frame);
+    return { full: onScreen(box, partBox(element.ownerDocument, element), scale), visible: frameVisible(frame, element), scale };
+  }
+  const rect = element.getBoundingClientRect();
+  const scroller = element.closest("dialog, [role='dialog']") ? scrollerOf(element) : null;
+  const visible = scroller ? scroller.getBoundingClientRect() : null;
+  return { full: { top: rect.top, left: rect.left, width: rect.width, height: rect.height }, visible, scale: 1 };
+}
+
+const PILL_AIR = 10;
+
+/** Scrolls the control into view with room for the bubble: the preview, the window's own list, or the page. */
+export function reveal(element: Element, frame: HTMLIFrameElement | null, bubbleHeight: number, area: Area, above: boolean) {
+  // Inside the preview only its up-and-down list is scrolled (below): scrollIntoView would also slide its tabs sideways,
+  // which it keeps side by side in a clipped row. The owner's page is brought to the preview itself.
+  const behavior = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+  if (frame) {
+    frame.scrollIntoView({ block: "nearest" });
+    slideIn(element, behavior);
+  } else element.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const { full, visible, scale } = placeOf(element, frame);
+  // Inside the preview a little air stays above the part: its bridge only draws the Edit pill where it fits whole.
+  const within = visible ? { ...area, top: Math.max(area.top, visible.top + (frame ? PILL_AIR : 0)), bottom: Math.min(area.bottom, visible.bottom) } : area;
+  const by = scrollDelta(full, bubbleHeight, within, above) / scale;
+  // With no list of its own, the control moves with its window.
+  if (by) (scrollerOf(element) ?? element.ownerDocument.defaultView!).scrollBy({ top: by, behavior });
+}
+
+/** Keyboard and screen reader focus on the control: the field inside a lit row, the Edit pill of a preview part. */
+export function focusControl(element: HTMLElement, frame: HTMLIFrameElement | null) {
+  const own = element.matches("a,button,input,select,textarea,summary,[tabindex]") ? element : null;
+  frame?.focus({ preventScroll: true });
+  // A section of the preview has buttons of its own (share, see more), so its pill comes first.
+  const target = own ?? (frame ? pillOf(element.ownerDocument, element) : element.querySelector<HTMLElement>("input,select,textarea,button"));
+  if (!target) element.setAttribute("tabindex", "-1");
+  (target ?? element).focus({ preventScroll: true });
 }

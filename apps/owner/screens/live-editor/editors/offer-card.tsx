@@ -56,7 +56,7 @@ export function OfferCard({ locale, offer, name, products, summary, starts, aski
 
   const question = `offer-end-${offer.id}`;
   return (
-    <div className="grid gap-2 rounded-lg border p-3" onKeyDown={asking ? (event) => {
+    <div className="grid gap-2 rounded-lg border p-3" data-help="offers.card" data-help-item={offer.id} onKeyDown={asking ? (event) => {
       if (event.key !== "Escape") return;
       // Escape answers Keep; without this it would close the whole offers window.
       event.preventDefault();

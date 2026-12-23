@@ -2,6 +2,7 @@
 // Excludes the editor itself (live-editor/editors/wifi-form-editor.tsx) and visitor leads (leads.tsx).
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { DoneReport } from "./live-editor/editors/done-result";
 import { WifiFormEditor } from "./live-editor/editors/wifi-form-editor";
 import { labels, PageHeader } from "../ui";
 import type { ContextProps } from "../types";
@@ -32,6 +33,7 @@ export default function WifiSettings({ businessId, pageId, locale }: ContextProp
             onCancel={() => { setNotice(""); setVersion((value) => value + 1); }}
           />
       </section>
+      <DoneReport />
       <p className="mt-3 text-sm text-muted-foreground">
         {en ? "Visitors who fill in the form appear in " : "الزوار الذين يملؤون النموذج يظهرون في "}
         <Link className="underline" to="../leads" relative="path">{labels[locale].leads}</Link>.

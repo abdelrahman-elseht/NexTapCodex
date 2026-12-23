@@ -28,6 +28,8 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
   const [liveUrl, setLiveUrl] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [publishIssue, setPublishIssue] = useState<PublishIssue | null>(null);
+  // What the Publish button last did, for the lessons; an edit puts it back to idle.
+  const [publishState, setPublishState] = useState<"idle" | "publishing" | "published" | "failed">("idle");
   // The page was saved elsewhere (another phone or tab) after this one loaded it. The owner's own edit stays on screen until
   // they choose: keep theirs, or take the other version (job 7: the latest version used to replace their typing at once).
   const [conflict, setConflict] = useState<{ mine: ProfileModel; latest: Draft } | null>(null);
@@ -132,15 +134,18 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
   persistRef.current = persist;
 
   /** Shows the edit at once and saves it privately after earlier saves finish. */
-  const commit = useCallback((next: ProfileModel): Promise<void> => {
+  const commit = useCallback((next: ProfileModel): Promise<boolean> => {
+    setPublishState("idle");
     setConflict(null);
     setModel(next);
     const autosaver = autosaverRef.current;
-    if (autosaver) { autosaver.change(next); return autosaver.settled(); }
+    if (autosaver) { autosaver.change(next); return autosaver.settled().then(() => true); }
     sequenceRef.current += 1;
     const sequence = sequenceRef.current;
-    queueRef.current = queueRef.current.then(() => void persist(sequence, next));
-    return queueRef.current;
+    // The queue moves on without waiting for the answer, which the caller gets on its own.
+    let outcome!: Promise<boolean>;
+    queueRef.current = queueRef.current.then(() => { outcome = persist(sequence, next); });
+    return queueRef.current.then(() => outcome);
   }, [persist]);
 
   /** Saves what is waiting now and resolves when saving is done. In auto-save mode `keepalive` is for a hidden tab or a closing page. */
@@ -152,13 +157,16 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
     setNotice("");
     setLiveUrl(null);
     setPublishIssue(null);
+    setPublishState("publishing");
     try {
       await flush();
       setLiveUrl(await publishEverything(businessId, pageId, revisionRef.current));
       setNotice(pick(locale, "Your page is published.", "تم نشر صفحتك."));
+      setPublishState("published");
       return true;
     } catch (error) {
       setPublishIssue(publishIssueFrom(error, locale));
+      setPublishState("failed");
       return false;
     } finally {
       setPublishing(false);
@@ -191,5 +199,5 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
   /** The draft revision the server holds as far as this screen knows (after the load and each save). */
   const savedRevision = useCallback(() => revisionRef.current, []);
 
-  return { draft, model, loading, loadError, status, notice, liveUrl, dismissNotice, conflict: conflict !== null, keepMine, takeLatest, publishing, publishIssue, reload: load, commit, publish, adoptDraftRevision, flush, savedRevision };
+  return { draft, model, loading, loadError, status, notice, liveUrl, dismissNotice, conflict: conflict !== null, keepMine, takeLatest, publishing, publishState, publishIssue, reload: load, commit, publish, adoptDraftRevision, flush, savedRevision };
 }

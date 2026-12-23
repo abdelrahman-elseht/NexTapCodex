@@ -7,7 +7,7 @@ import { CategoryPhotoField } from "../live-editor/editors/category-photo-field"
 import type { CatalogCategory, CatalogProduct, Locale } from "./catalog-model";
 import { subscribeUploads, uploadsInFlight } from "../live-editor/fresh-uploads";
 
-type Props = { businessId: string; pageId: string; categories: CatalogCategory[]; products: CatalogProduct[]; locale: Locale; saving: boolean; onChange: (categories: CatalogCategory[]) => void; onSave: () => void };
+type Props = { businessId: string; pageId: string; categories: CatalogCategory[]; products: CatalogProduct[]; locale: Locale; saving: boolean; onChange: (categories: CatalogCategory[]) => void; onSave: () => void | Promise<boolean> };
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
 export const categorySaveBlocked = (saving: boolean, uploads: number): boolean => saving || uploads > 0;
 
@@ -15,6 +15,8 @@ export function CategoriesPanel({ businessId, pageId, categories, products, loca
   const [name, setName] = useState({ en: "", ar: "" });
   const [deleting, setDeleting] = useState<CatalogCategory | null>(null);
   const [blocked, setBlocked] = useState("");
+  // For the lessons: what the last press of "Save categories" did.
+  const [saved, setSaved] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const uploadCount = useSyncExternalStore(subscribeUploads, uploadsInFlight, () => 0);
   const uploading = uploadCount > 0;
   function replace(index: number, patch: Partial<CatalogCategory["title"]>) {
@@ -35,18 +37,25 @@ export function CategoriesPanel({ businessId, pageId, categories, products, loca
   return <section className="grid gap-3 rounded-md border p-3" aria-label={text(locale, "Categories", "الفئات")}>
     <h2 className="font-medium">{text(locale, "Categories", "الفئات")}</h2>
     {blocked && <p role="status" className="text-sm text-destructive">{blocked}</p>}
-    {categories.map((category, index) => <div key={category.id} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+    {categories.map((category, index) => <div key={category.id} data-help="catalog.category" data-help-item={category.id} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
       <label className="grid gap-1 text-sm">{text(locale, "English category name", "اسم الفئة بالإنجليزية")}<Input value={category.title.en} onChange={(event) => replace(index, { en: event.target.value })} /></label>
       <label className="grid gap-1 text-sm">{text(locale, "Arabic category name", "اسم الفئة بالعربية")}<Input dir="rtl" value={category.title.ar} onChange={(event) => replace(index, { ar: event.target.value })} /></label>
       <div className="flex items-end gap-1"><Button type="button" variant="outline" aria-label={locale === "ar" ? "تحريك لأعلى" : "Move up"} disabled={index === 0 || saving} onClick={() => move(index, -1)}>{text(locale, "Up", "لأعلى")}</Button><Button type="button" variant="outline" aria-label={locale === "ar" ? "تحريك لأسفل" : "Move down"} disabled={index === categories.length - 1 || saving} onClick={() => move(index, 1)}>{text(locale, "Down", "لأسفل")}</Button><Button type="button" variant="destructive" disabled={saving} onClick={() => remove(category)}>{text(locale, "Delete", "حذف")}</Button></div>
       <CategoryPhotoField ctx={{ businessId, pageId, locale }} category={category} onChange={(next) => onChange(categories.map((entry) => entry.id === next.id ? next : entry))} />
     </div>)}
+    <div className="grid gap-3" data-help="catalog.category.add">
     <div className="grid gap-2 sm:grid-cols-2" data-quick-action="add-category">
       <label className="grid gap-1 text-sm">{text(locale, "English category name", "اسم الفئة بالإنجليزية")}<Input value={name.en} onChange={(event) => setName({ ...name, en: event.target.value })} /></label>
       <label className="grid gap-1 text-sm">{text(locale, "Arabic category name", "اسم الفئة بالعربية")}<Input dir="rtl" value={name.ar} onChange={(event) => setName({ ...name, ar: event.target.value })} /></label>
     </div>
     {uploading && <p role="status" className="text-sm text-muted-foreground">{text(locale, "Wait for the photo to finish uploading before saving.", "انتظر حتى ينتهي رفع الصورة قبل الحفظ.")}</p>}
-    <div className="flex gap-2"><Button type="button" variant="outline" disabled={categorySaveBlocked(saving, uploadCount) || !name.en.trim() || !name.ar.trim()} onClick={() => { onChange([...categories, { id: crypto.randomUUID(), title: { en: name.en.trim(), ar: name.ar.trim() } }]); setName({ en: "", ar: "" }); }}>{text(locale, "Add category", "إضافة فئة")}</Button><Button type="button" disabled={categorySaveBlocked(saving, uploadCount)} onClick={onSave}>{text(locale, "Save categories", "حفظ الفئات")}</Button></div>
+    <div className="flex gap-2"><Button type="button" variant="outline" disabled={categorySaveBlocked(saving, uploadCount) || !name.en.trim() || !name.ar.trim()} onClick={() => { onChange([...categories, { id: crypto.randomUUID(), title: { en: name.en.trim(), ar: name.ar.trim() } }]); setName({ en: "", ar: "" }); }}>{text(locale, "Add category", "إضافة فئة")}</Button><Button type="button" data-help="catalog.categories.save" data-help-state={saved} disabled={categorySaveBlocked(saving, uploadCount)} onClick={() => {
+      const answer = onSave();
+      if (!answer) return;
+      setSaved("saving");
+      void answer.then((ok) => setSaved(ok ? "saved" : "failed"));
+    }}>{text(locale, "Save categories", "حفظ الفئات")}</Button></div>
+    </div>
     <AlertDialog open={Boolean(deleting)} onOpenChange={(open) => { if (!open) setDeleting(null); }}>
       <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{text(locale, "Delete category?", "حذف الفئة؟")}</AlertDialogTitle><AlertDialogDescription>{deleting?.title[locale]}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>{text(locale, "Cancel", "إلغاء")}</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={() => { if (deleting) onChange(categories.filter((category) => category.id !== deleting.id)); setDeleting(null); }}>{text(locale, "Delete", "حذف")}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
     </AlertDialog>

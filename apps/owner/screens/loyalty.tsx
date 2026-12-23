@@ -111,6 +111,8 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
   // the loyalty minimum as typed, in the page's money ("" or 0 is off)
   const [minDraft, setMinDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  // For the lessons: what "Save program" and the cashier "Add" button last did.
+  const [helpState, setHelpState] = useState({ save: "idle", add: "idle" });
   const [gapUnit, setGapUnit] = useState<GapUnit>("min");
   const [newCashier, setNewCashier] = useState({ name: "", role: "cashier" as Cashier["role"], pin: "", tables: "" });
   const [tablesFor, setTablesFor] = useState<{ id: string; tables: string } | null>(null);
@@ -152,6 +154,10 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
   if (!settings || !program) {
     return <div data-testid="owner-main" data-page="owner-loyalty"><PageHeader title={cashierOnly ? tr("Cashier phone", "هاتف الكاشير") : tr("Loyalty stamps", "أختام الولاء")} description="" />{error ? <p role="alert">{error.text}</p> : <p className="text-sm text-muted-foreground">{tr("Loading…", "جارٍ التحميل…")}</p>}</div>;
   }
+  const report = (button: "save" | "add", work: Promise<boolean>) => {
+    setHelpState((now) => ({ ...now, [button]: "saving" }));
+    return work.then((ok) => { setHelpState((now) => ({ ...now, [button]: ok ? "saved" : "failed" })); return ok; });
+  };
   const typed = (key: NumberKey, value: string) => { setDraft({ ...draft, [key]: value }); setBad({ ...bad, [key]: undefined }); };
   // On leaving the box, "01" becomes "1" and Arabic digits become Western ones, so the owner sees what will be saved.
   const tidy = (key: NumberKey) => { const value = wholeIn(draft[key], [0, 99999]); if (value !== null) setDraft({ ...draft, [key]: String(value) }); };
@@ -169,8 +175,8 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
     if (!next.rewardAr) wrong.rewardAr = true;
     if (next.lineMode === "custom") { if (!next.lineEn) wrong.lineEn = true; if (!next.lineAr) wrong.lineAr = true; }
     setBad(wrong);
-    if (Object.keys(wrong).length) { setNotice(null); setErrorAt({ at: "program", text: tr("Fix the boxes marked in red above.", "صحّح الخانات المحددة بالأحمر أعلاه.") }); return; }
-    void act(() => ownerPut(businessId, pageId, "/loyalty/settings", next), tr("Program saved.", "تم حفظ البرنامج."), "program");
+    if (Object.keys(wrong).length) { void report("save", Promise.resolve(false)); setNotice(null); setErrorAt({ at: "program", text: tr("Fix the boxes marked in red above.", "صحّح الخانات المحددة بالأحمر أعلاه.") }); return; }
+    void report("save", act(() => ownerPut(businessId, pageId, "/loyalty/settings", next), tr("Program saved.", "تم حفظ البرنامج."), "program"));
   };
   const hint = (show: boolean | undefined, en: string, arabic: string) => (show ? <span className="text-xs text-destructive">{tr(en, arabic)}</span> : null);
   // Every number the owner sets shows its unit next to the box and one plain line on what it does (owner, Dec 13).
@@ -284,7 +290,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
           ))}
         </fieldset>
         {errorAt("program")}
-        <Button type="button" data-help="loyalty.save" className="justify-self-start" disabled={busy} onClick={saveProgram}>{tr("Save program", "حفظ البرنامج")}</Button>
+        <Button type="button" data-help="loyalty.save" data-help-state={helpState.save} className="justify-self-start" disabled={busy} onClick={saveProgram}>{tr("Save program", "حفظ البرنامج")}</Button>
       </section>}
 
       <section data-help="loyalty.cashiers" className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Cashiers", "الكاشير")}>
@@ -295,7 +301,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
           "باقتك فيها كاشير واحد ومدير واحد وهاتف كاشير واحد. عدد أكبر من الموظفين وطاولات الويتر وهواتف أكثر متوفرة في الباقة ٤.")}</p>}
         <ul className="grid gap-2">
           {settings.cashiers.map((cashier) => (
-            <li key={cashier.id} className="grid gap-2 rounded-lg border p-3 text-sm">
+            <li key={cashier.id} data-help="loyalty.cashier" data-help-item={cashier.id} className="grid gap-2 rounded-lg border p-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className={cashier.active ? "font-medium" : "text-muted-foreground line-through"}>{cashier.name} · {cashier.role === "manager" ? tr("Manager", "مدير") : cashier.tables ? tr("Waiter", "ويتر") : tr("Cashier", "كاشير")}
                   {cashier.tables && <span className="font-normal text-muted-foreground"> · {tr("Tables", "طاولات")} <span dir="ltr">{cashier.tables}</span></span>}</span>
@@ -331,7 +337,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
         </ul>
         <form className={waiterTables ? "grid gap-2 sm:grid-cols-[1fr_auto_8rem_7rem_auto] sm:items-end" : "grid gap-2 sm:grid-cols-[1fr_auto_8rem_auto] sm:items-end"} onSubmit={(event) => { event.preventDefault();
           if (!pinOk(newCashier.pin) || !newCashier.name.trim()) return;
-          void act(() => ownerPost(businessId, pageId, "/loyalty/cashiers", { ...newCashier, name: newCashier.name.trim(), pin: typedDigits(newCashier.pin).trim(), tables: waiterTables ? newCashier.tables.trim() || null : null }), tr("Cashier added.", "تمت إضافة الكاشير."), "cashiers")
+          void report("add", act(() => ownerPost(businessId, pageId, "/loyalty/cashiers", { ...newCashier, name: newCashier.name.trim(), pin: typedDigits(newCashier.pin).trim(), tables: waiterTables ? newCashier.tables.trim() || null : null }), tr("Cashier added.", "تمت إضافة الكاشير."), "cashiers"))
             .then((ok) => { if (ok) setNewCashier({ name: "", role: "cashier", pin: "", tables: "" }); }); }}>
           <label className={field}>{tr("Name", "الاسم")}<Input value={newCashier.name} maxLength={40} onChange={(event) => setNewCashier({ ...newCashier, name: event.target.value })} /></label>
           <label className={field}>{tr("Role", "الدور")}
@@ -340,7 +346,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
             </select></label>
           <label className={field}>{tr("PIN", "الرقم السري")}<Input type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={newCashier.pin} aria-invalid={newPinBad ? true : undefined} onChange={(event) => setNewCashier({ ...newCashier, pin: event.target.value })} /></label>
           {waiterTables && <label className={field}>{tr("Tables (waiter)", "طاولات (للويتر)")}<Input dir="ltr" value={newCashier.tables} maxLength={100} placeholder="1-5" onChange={(event) => setNewCashier({ ...newCashier, tables: event.target.value })} /></label>}
-          <Button type="submit" data-help="loyalty.add-cashier" disabled={busy || !newCashier.name.trim() || !pinOk(newCashier.pin)}>{tr("Add", "إضافة")}</Button>
+          <Button type="submit" data-help="loyalty.add-cashier" data-help-state={helpState.add} disabled={busy || !newCashier.name.trim() || !pinOk(newCashier.pin)}>{tr("Add", "إضافة")}</Button>
           {newPinBad && <span className="text-xs text-destructive sm:col-span-5">{tr("The PIN is 4 to 6 digits.", "الرقم السري من ٤ إلى ٦ أرقام.")}</span>}
         </form>
         {errorAt("cashiers")}

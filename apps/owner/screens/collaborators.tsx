@@ -34,6 +34,8 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
   const [email, setEmail] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  // For the lessons: "sent" only when the email was confirmed; "saved" when the invitation exists and the email does not yet.
+  const [inviteState, setInviteState] = useState("idle");
   const [selectedMember, setSelectedMember] = useState("");
   const [grantChoices, setGrantChoices] = useState<string[]>([]);
   async function load() {
@@ -54,6 +56,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
     event.preventDefault();
     setBusy(true);
     setNotice("");
+    setInviteState("saving");
     try {
       const response = await ownerBusinessRequest<{ deliveryStatus: string }>(
         businessId,
@@ -67,9 +70,11 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
             : "تم إرسال الدعوة. لن يرى المدعو شيئًا حتى تمنحه صلاحية على الصفحة."
           : deliveryText(response.deliveryStatus, locale),
       );
+      setInviteState(response.deliveryStatus === "sent" ? "sent" : "saved");
       setEmail("");
       await load();
     } catch (e) {
+      setInviteState("failed");
       setNotice(asError(e).message);
       // The list may be out of date (someone else changed it, or the email step failed after the invite was made): reload it.
       await load();
@@ -188,7 +193,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
                 ? "They get no access until they accept the invite and you choose what they can do on this page."
                 : "لا يحصل المدعو على أي صلاحية حتى يقبل الدعوة وتختار ما يمكنه فعله في هذه الصفحة."}
             </p>
-            <Button type="submit" data-help="collaborators.invite" disabled={busy || !email.trim()}>
+            <Button type="submit" data-help="collaborators.invite" data-help-state={inviteState} disabled={busy || !email.trim()}>
               {locale === "en" ? "Send invitation" : "إرسال الدعوة"}
             </Button>
             {notice && (

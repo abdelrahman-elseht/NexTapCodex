@@ -1,7 +1,8 @@
 // The lesson and page-tour state machine: events in, next state out. No React and no DOM, so it is tested without a
 // browser. It never taps, types or saves anything; it only follows what the owner does, as reported by the host.
-import type { Anchor } from "../anchors";
+import { PAGE_SECTIONS, type Anchor, type PageSection, type PreviewPanel } from "../anchors";
 import type { Step, Topic } from "../types";
+import { detourWords } from "./words";
 
 export type Topics = Readonly<Record<string, Topic>>;
 
@@ -13,8 +14,14 @@ export interface World {
   present: readonly string[];
   /** `data-help-state` of the markers that carry one. */
   states: Readonly<Record<string, string>>;
-  /** The product the owner opened last. */
+  /** The product (or other listed thing) the owner opened last. */
   item: string | null;
+  /** The `data-help-item` ids under each marker that lists things. */
+  items?: Readonly<Record<string, readonly string[]>>;
+  /** The Pages preview: still loading, ready to read, or Customer view is on screen. Absent away from Pages. */
+  preview?: "loading" | "ready" | "customer";
+  /** The tab the preview shows. */
+  panel?: PreviewPanel;
 }
 
 export type Status = "idle" | "ready" | "running" | "paused" | "missing" | "done";
@@ -32,6 +39,10 @@ export interface State {
   value: string | null;
   /** The last seen `data-help-state` of a `done` step's control; only a change to a success state counts. */
   seen: string | null;
+  /** The ids a `fresh` step found when its control came on screen. */
+  before: readonly string[] | null;
+  /** A `tap` step with `next` was tapped and waits for the owner's Next. */
+  waiting: boolean;
   /** `offline`: published, but the page itself never was, so guests see nothing yet. `later`: the owner said "Not yet". */
   outcome: "saved" | "published" | "sent" | "offline" | "later" | null;
   /** Lessons to return to after one offered for a missing thing. */
@@ -55,10 +66,23 @@ const BUSY = new Set(["saving", "publishing"]);
 
 export const initialState: State = {
   status: "idle", topicId: null, step: 0, checkpoint: 0, jump: null, filled: null, value: null, seen: null,
-  outcome: null, stack: [], world: { screen: "", present: [], states: {}, item: null },
+  before: null, waiting: false, outcome: null, stack: [], world: { screen: "", present: [], states: {}, item: null },
 };
 
 const has = (world: World, anchor: Anchor | undefined) => anchor !== undefined && world.present.includes(anchor);
+const inPreview = (anchor: Anchor | undefined) => anchor?.startsWith("page.") === true;
+
+/** The way to a part of the preview that is out of sight: back from Customer view, or to the tab it is on. */
+function detour(world: World, anchor: Anchor): { anchor: Anchor; say: Step["say"] } | null {
+  if (!inPreview(anchor) || has(world, anchor)) return null;
+  if (world.preview === "customer") return { anchor: "pages.view.edit", say: detourWords.edit };
+  const panel: PreviewPanel | undefined = PAGE_SECTIONS[anchor.split(".")[1] as PageSection];
+  return panel && world.panel && panel !== world.panel ? { anchor: `page.tab.${panel}`, say: detourWords.tab } : null;
+}
+
+/** A step's control or goal the preview cannot answer for yet, or one the owner only has to be led back to. */
+const unknown = (world: World, anchor: Anchor | undefined) =>
+  inPreview(anchor) && (world.preview === "loading" || detour(world, anchor!) !== null);
 const stateOf = (world: World, step: Step | undefined) => (step?.kind === "done" ? world.states[step.anchor] ?? "idle" : null);
 
 /** A publish step can wait: only after this lesson saved something, and not while it publishes or shows why it failed. */
@@ -69,7 +93,7 @@ function canWait(state: State, step: Step | undefined) {
 
 /** Moves to a step, remembering what its control said on arrival. */
 function at(state: State, topic: Topic, step: number): State {
-  return { ...state, step, seen: stateOf(state.world, topic.steps[step]) };
+  return { ...state, step, seen: stateOf(state.world, topic.steps[step]), before: null, waiting: false };
 }
 
 function advance(state: State, topic: Topic): State {
@@ -92,15 +116,30 @@ function settle(start: State, topics: Topics): State {
     const step = topic.steps[state.step]!;
     // The typed value is lost with the screen, so it has to be typed again after coming back.
     if (step.screen && world.screen !== step.screen) return { ...state, status: "paused", filled: null };
-    if (!has(world, step.anchor)) {
+    // A preview that is reloading says nothing yet about what is on it.
+    if (world.preview === "loading" && (inPreview(step.anchor) || inPreview(step.appears))) return state;
+    if (step.gone) {
+      if (has(world, step.anchor)) return state;
+      state = advance(state, topic); continue;
+    }
+    const listed = step.kind === "see" && step.appears ? world.items?.[step.appears] ?? [] : [];
+    // What a step waits for may replace its control (a form in place of its button): that is done, not lost.
+    if (step.kind === "see" && (step.fresh ? state.before !== null && listed.some((id) => !state.before!.includes(id)) : has(world, step.appears))) {
+      state = advance(state, topic); continue;
+    }
+    const now = step.kind === "done" ? world.states[step.anchor] ?? "idle" : null;
+    // Done closes its window while it saves, or after it: the answer still counts.
+    const answered = now !== null && (BUSY.has(now) || (SUCCESS.has(now) && now !== state.seen));
+    if (!has(world, step.anchor) && !answered && !state.waiting && !unknown(world, step.anchor)) {
       // Back to the earliest step that opens what this one needs (the product was closed, the list reloaded).
-      const earlier = topic.steps.findIndex((one, index) => index < state.step && one.kind === "see" && !has(world, one.appears));
+      const earlier = topic.steps.findIndex((one, index) => index < state.step && one.kind === "see" && one.appears !== undefined
+        && !has(world, one.appears) && !unknown(world, one.appears));
       if (earlier >= 0) { state = at(state, topic, earlier); continue; }
     }
-    if (step.kind === "see" && has(world, step.appears)) { state = advance(state, topic); continue; }
+    // Counted only once the control that makes a new one is on screen, so a list still loading is not "new".
+    if (step.fresh && state.before === null && has(world, step.anchor)) state = { ...state, before: listed };
     if (step.kind === "fill" && state.filled?.step === state.step && state.filled.item === world.item && has(world, step.anchor)) { state = advance(state, topic); continue; }
-    if (step.kind === "done") {
-      const now = world.states[step.anchor] ?? "idle";
+    if (now !== null) {
       if (SUCCESS.has(now) && now !== state.seen) {
         state = advance({ ...state, checkpoint: state.step + 1, filled: null, outcome: now as State["outcome"] }, topic);
         continue;
@@ -136,12 +175,14 @@ export function reduce(state: State, event: Event, topics: Topics): State {
       return settle(at(resumed, topic, there ? state.checkpoint : 0), topics);
     }
     case "tap":
-      return running && topic && step?.kind === "tap" && (step.on ?? step.anchor) === event.anchor ? settle(advance(state, topic), topics) : state;
+      if (!running || !topic || step?.kind !== "tap" || state.waiting || (step.on ?? step.anchor) !== event.anchor) return state;
+      return step.next ? { ...state, waiting: true } : settle(advance(state, topic), topics);
     case "fill":
       if (!running || !topic || step?.kind !== "fill" || step.anchor !== event.anchor) return state;
       return settle({ ...state, value: event.value, filled: { step: state.step, item: state.world.item, value: event.value } }, topics);
     case "next":
-      return running && topic && step?.kind === "read" ? advance(state, topic) : state;
+      if (!running || !topic || (step?.kind !== "read" && !state.waiting)) return state;
+      return settle(advance(state, topic), topics);
     case "later":
       // The step stays where it is, unticked.
       return running && canWait(state, step) ? { ...state, status: "done", outcome: "later", filled: null, jump: null } : state;
@@ -171,20 +212,24 @@ export function view(state: State, topics: Topics) {
   const step = topic?.steps[state.step];
   if (!topic || !step) return null;
   const { world } = state;
-  const hidden = !has(world, step.anchor) && step.via;
-  const loading = Boolean(step.opens && step.opens === world.screen && !has(world, step.appears));
+  const after = state.waiting ? step.next : undefined;
+  const hidden = detour(world, step.anchor) ?? (!has(world, step.anchor) ? step.via : undefined);
+  const loading = Boolean(step.opens && step.opens === world.screen && !has(world, step.appears))
+    || (world.preview === "loading" && inPreview(step.anchor));
   const now = step.kind === "done" ? world.states[step.anchor] ?? "idle" : null;
   const busy = now !== null && BUSY.has(now) ? step.busy : undefined;
   const failed = now === "failed" ? step.failed : undefined;
   return {
     topic, step,
     anchor: loading ? null : hidden ? hidden.anchor : step.anchor,
-    say: failed ?? (busy ? busy.say : hidden ? hidden.say : step.say),
-    note: failed ? undefined : busy ? busy.note : step.note && (state.value === null && step.noteNoValue ? step.noteNoValue : step.note),
-    fine: busy || failed ? undefined : step.fine,
+    say: after ?? failed ?? (busy ? busy.say : hidden ? hidden.say : step.say),
+    note: after || failed ? undefined : busy ? busy.note : step.note && (state.value === null && step.noteNoValue ? step.noteNoValue : step.note),
+    fine: after || busy || failed ? undefined : step.fine,
     short: busy ? busy.short : step.short,
     busy: Boolean(busy),
     failed: Boolean(failed),
     later: canWait(state, step),
+    /** The bubble carries a Next button: the tap counted and the owner says when to go on. */
+    next: state.waiting,
   };
 }

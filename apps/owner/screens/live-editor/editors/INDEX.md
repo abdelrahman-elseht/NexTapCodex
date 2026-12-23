@@ -5,6 +5,7 @@ Parent: [live editor](../INDEX.md). This folder owns the dialog bodies for each 
 - `section-editor.tsx`: maps a bridge section id to its editor and dialog title, with the second-language button (`../translations/translate-button.tsx`) above the editor when the page's Arabic and English button is on.
 - `types.ts`: props every editor receives (`model` working copy, `index`, `onChange`).
 - `editor-footer.tsx`: Cancel, Done (gated by validation), and delete with an inline confirm.
+- `done-result.tsx`: what the last Done became (saving, saved, failed), as a hidden marker for lessons that outlives the window. A save handler that returns a promise of true or false is followed.
 - `list-overview.tsx`: list of cards for a list section tapped outside a card; arrow reordering and add.
 - `controls.tsx`: switch, segmented, chips, star picker, labelled field, auto-growing textarea.
 - `photo-picker.tsx`: private media library and upload via `apps/owner/api.ts` and `apps/owner/media-upload.ts`; `imageUrl` builds preview and bundled asset URLs. The library shows only photos made for the slot; a product photo gets a second crop for the item window before upload (`windowCrop={false}` skips it, for a category photo); `libraryLabel` titles the library list.

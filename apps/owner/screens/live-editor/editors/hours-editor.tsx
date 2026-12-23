@@ -104,10 +104,10 @@ export function HoursEditor({ ctx, model, onChange }: EditorProps) {
   };
   return (
     <div className="grid gap-4">
-      <Button type="button" variant="outline" className="min-h-11 justify-self-start" onClick={sameEveryDay}>
+      <Button type="button" variant="outline" data-help="hours.same" className="min-h-11 justify-self-start" onClick={sameEveryDay}>
         {pick(locale, "Same hours every day", "نفس المواعيد كل يوم")}
       </Button>
-      <ul className="grid gap-2">
+      <ul className="grid gap-2" data-help="hours.days">
         {rows.map((row, index) => (
           <li key={dayNames[index]} className="grid gap-2 rounded-xl border p-3 sm:grid-cols-[7rem_1fr] sm:items-center">
             <div className="flex items-center justify-between gap-3">

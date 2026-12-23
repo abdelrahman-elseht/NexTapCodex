@@ -55,13 +55,15 @@ export function OrderModesEditor({ ctx, onDraftRevision, onSaved, onCancel }: Pr
   }
 
   async function save() {
-    if (selected.length === 0) return setError(pick(locale, "Choose at least one order type.", "اختر نوع طلب واحدًا على الأقل."));
+    const refuse = (message: string) => { setError(message); return false; };
+    if (selected.length === 0) return refuse(pick(locale, "Choose at least one order type.", "اختر نوع طلب واحدًا على الأقل."));
     try {
       const result = await ownerPut<{ draftRevision: number }>(ctx.businessId, ctx.pageId, "/order-modes", { expectedRevision: loaded!.draftRevision, orderModes: selected });
       onDraftRevision(result.draftRevision);
       onSaved();
+      return true;
     } catch (reason) {
-      setError(reason instanceof OwnerConflictError
+      return refuse(reason instanceof OwnerConflictError
         ? pick(locale, "The page changed in another tab. Close and open this again.", "تغيرت الصفحة في تبويب آخر. أغلق هذا ثم افتحه مرة أخرى.")
         : asError(reason).message);
     }
@@ -83,7 +85,7 @@ export function OrderModesEditor({ ctx, onDraftRevision, onSaved, onCancel }: Pr
         {unavailable && <p className="text-sm text-muted-foreground">{pick(locale, `${unavailable} is not offered for this type.`, `${unavailable} غير متاح لهذا النوع.`)}</p>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </div>
-      <EditorFooter locale={locale} error={null} canDelete={false} onCancel={onCancel} onDone={() => void save()} onDelete={() => undefined} />
+      <EditorFooter locale={locale} error={null} canDelete={false} onCancel={onCancel} onDone={save} onDelete={() => undefined} />
     </>
   );
 }

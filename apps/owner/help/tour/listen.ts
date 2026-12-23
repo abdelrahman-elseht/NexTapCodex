@@ -47,7 +47,11 @@ export function useOwnerActions({ active, item, dispatch, onEscape, remeasure }:
       if (!held || held.element !== event.target) return;
       field.current = null;
       const finished = fieldFinished(held);
-      if (finished) latest.current.dispatch(finished);
+      if (!finished || finished.type !== "fill") return;
+      // Every marker around the field, so a lesson may name the field or the group it is in.
+      for (let marked = held.element.closest("[data-help]"); marked; marked = marked.parentElement?.closest("[data-help]") ?? null) {
+        latest.current.dispatch({ ...finished, anchor: marked.getAttribute("data-help")! });
+      }
     };
     const key = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented) latest.current.onEscape();

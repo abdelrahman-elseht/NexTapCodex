@@ -254,10 +254,10 @@ describe("Publish products outcome", () => {
 it("marks the products list, each product's opening row and, with no products, the empty list for lessons", async () => {
   await open([product("tea")]);
   const marks = () => draw().map((element) => element.props["data-help"]).filter(Boolean);
-  expect(marks()).toEqual(["catalog.publish", "catalog.list", "catalog.product", "catalog.product.open", "catalog.product.price", "catalog.product.save"]);
+  expect(marks()).toEqual(["catalog.publish", "catalog.list", "catalog.product", "catalog.product.open", "catalog.product.price", "catalog.product.save", "catalog.add-product"]);
   react.slots.clear(); effectDeps = new Map();
   await open([]);
-  expect(marks()).toEqual(["catalog.publish", "catalog.empty"]);
+  expect(marks()).toEqual(["catalog.publish", "catalog.empty", "catalog.add-product"]);
 });
 
 type Draft = { expectedRevision: number; categories: CatalogCategory[]; products: CatalogProduct[] };

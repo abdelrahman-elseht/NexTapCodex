@@ -4,10 +4,11 @@ import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react"
 import { createPortal } from "react-dom";
 import type { Locale } from "../types";
 import { topics } from "../topics";
-import { findAnchor, HELP_ROOT, topDialog } from "./dom";
+import { findAnchor, focusControl, HELP_ROOT, reveal, topDialog } from "./dom";
 import { initialState, reduce, view, type Event as EngineEvent, type State } from "./engine";
 import { useOwnerActions } from "./listen";
-import { blockers, holeFor, place, scrollDelta, type Area } from "./place";
+import { blockers, GAP, holeFor, place, type Area } from "./place";
+import { tappedPart } from "./preview";
 import { Bar, Bubble, ContinueCard, FullList, Sheet } from "./pieces";
 import { readResume, saveResume } from "./storage";
 import { usePageWatch } from "./watch";
@@ -41,9 +42,21 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
   const [size, setSize] = useState({ bubble: 0, bar: 0, width: 0 });
   const bubble = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
-  const { measure, element, remeasure } = usePageWatch({
+  // Help's one element, moved inside the page's modal window while a step is in it: nothing outside it can be tapped.
+  const [root] = useState(() => {
+    const element = document.createElement("div");
+    element.setAttribute(HELP_ROOT, "");
+    return element;
+  });
+  const onKey = useRef<(event: KeyboardEvent) => void>(() => undefined);
+  const { measure, element, frameOf, modal, remeasure } = usePageWatch({
     active: state.status !== "idle", screen, anchor: running ? now?.anchor ?? null : null, item,
     onWorld: (world) => dispatch({ type: "world", world }),
+    onFrameTap: (target) => {
+      const wanted = now && running && now.step.kind === "tap" ? now.step.on ?? now.step.anchor : null;
+      if (wanted?.startsWith("page.") && tappedPart(target.ownerDocument, wanted, target)) dispatch({ type: "tap", anchor: wanted });
+    },
+    onFrameKey: (event) => onKey.current(event),
   });
 
   // Where the lesson was when the owner said "Not yet", so Done can put the focus back there.
@@ -60,16 +73,15 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
     setExpanded(false);
     back?.focus({ preventScroll: true });
   };
-  const finishField = useOwnerActions({
-    active: state.status !== "idle", item, dispatch, remeasure,
-    // Escape belongs to the page's own dialog or menu while one is open.
-    onEscape: () => {
-      if (state.status === "paused" || topDialog(document, window.innerWidth)) return;
-      if (expanded) setExpanded(false);
-      else if (state.status === "done") finish();
-      else stop();
-    },
-  });
+  // Escape belongs to the page's own dialog or menu while one is open.
+  const escape = () => {
+    if (state.status === "paused" || topDialog(document, window.innerWidth)) return;
+    if (expanded) setExpanded(false);
+    else if (state.status === "done") finish();
+    else stop();
+  };
+  onKey.current = (event) => { if (event.key === "Escape" && !event.defaultPrevented) escape(); };
+  const finishField = useOwnerActions({ active: state.status !== "idle", item, dispatch, remeasure, onEscape: escape });
 
   useEffect(() => {
     if (!request) return;
@@ -91,6 +103,37 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
     hadKeyboard.current = measure.keyboard;
   }, [measure.keyboard]);
 
+  // Before anything is measured or focused: Help inside the modal window, or back on the page. The window then keeps
+  // room under it for the lesson bar.
+  const inside = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const dialog = modal.current;
+    const home = dialog?.isConnected && ((running && !measure.aside) || state.status === "done") ? dialog : null;
+    if (inside.current && inside.current !== home) {
+      inside.current.removeAttribute("data-help-inside");
+      inside.current.style.removeProperty("--nx-help-bar");
+    }
+    inside.current = home;
+    if (root.parentNode !== (home ?? document.body)) (home ?? document.body).appendChild(root);
+    if (home) {
+      home.setAttribute("data-help-inside", "");
+      home.style.setProperty("--nx-help-bar", `${size.bar}px`);
+    }
+  });
+  useEffect(() => () => {
+    inside.current?.removeAttribute("data-help-inside");
+    root.remove();
+  }, []);
+  // The Pages screen fills the whole screen, so while the lesson bar is up it has to end above it (tour.css).
+  useLayoutEffect(() => {
+    const page = document.documentElement;
+    if (running && size.bar) {
+      page.setAttribute("data-help-bar", "");
+      page.style.setProperty("--nx-help-bar", `${size.bar}px`);
+    } else page.removeAttribute("data-help-bar");
+  });
+  useEffect(() => () => { document.documentElement.removeAttribute("data-help-bar"); }, []);
+
   useLayoutEffect(() => {
     const next = { bubble: bubble.current?.offsetHeight ?? 0, bar: bar.current?.offsetHeight ?? 0, width: bubble.current?.offsetWidth ?? 0 };
     if (next.bubble !== size.bubble || next.bar !== size.bar || next.width !== size.width) setSize(next);
@@ -102,16 +145,11 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
   const headerHeight = measure.within === "page" ? document.querySelector("header")?.getBoundingClientRect().bottom ?? 0 : 0;
   const area: Area = { top: measure.viewTop + headerHeight, bottom: measure.viewBottom - size.bar, width: measure.width };
   const spot = target && size.bubble ? place(target, { width: size.width, height: size.bubble }, area, failed) : null;
+  // Waiting for Next with nothing left to light (a button that became a spinner): the bubble stays, above the bar.
+  const loose = running && !measure.aside && !target && now?.next
+    ? { top: area.bottom - size.bubble - GAP, left: Math.max((area.width - size.width) / 2, 0), arrow: null, arrowLeft: 0, offScreen: false } : null;
 
-  const bringIntoView = () => {
-    const control = element.current;
-    if (!control) return;
-    control.scrollIntoView({ block: "nearest" });
-    const box = control.getBoundingClientRect();
-    const by = scrollDelta(box, size.bubble, area, failed);
-    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (by) window.scrollBy({ top: by, behavior: still ? "auto" : "smooth" });
-  };
+  const bringIntoView = () => { if (element.current) reveal(element.current, frameOf.current, size.bubble, area, failed); };
   // Once for each new control (and after a failure, or when the keyboard opens or closes), so the owner's own scrolling
   // is left alone.
   const broughtFor = useRef<{ control: Element | null; keyboard: boolean; failed: boolean }>({ control: null, keyboard: false, failed: false });
@@ -122,6 +160,9 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
     broughtFor.current = { control: element.current, keyboard: measure.keyboard, failed };
     bringIntoView();
   }, [target, size.bubble, size.bar, measure.keyboard, failed]);
+
+  // Inside a window the app's own message can sit out of sight in its list, which the lesson keeps from being scrolled.
+  useEffect(() => { if (failed) modal.current?.querySelector('[role="alert"]')?.scrollIntoView({ block: "center" }); }, [failed]);
 
   const itemName = () => findAnchor(document, "catalog.product.open", item.current, window.innerWidth)?.firstElementChild?.textContent ?? "";
   const value = state.value === null ? "" : shownValue(state.value);
@@ -141,7 +182,7 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
     if (!spoken || !bubble.current) return;
     const held = document.activeElement?.tagName;
     if (held !== "INPUT" && held !== "TEXTAREA") bubble.current.focus({ preventScroll: true });
-  }, [spoken, Boolean(spot), measure.dialog]);
+  }, [spoken, Boolean(spot), measure.dialog, measure.modal]);
   useEffect(() => {
     if (state.status === "ready" || state.status === "done" || state.status === "missing") {
       document.querySelector<HTMLElement>(`[${HELP_ROOT}] [data-help-primary]`)?.focus({ preventScroll: true });
@@ -150,6 +191,11 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
 
   if (state.status === "idle" || !topic || !now || !text) return null;
   const hole = target ? holeFor(target, area) : null;
+  const bubbleOf = (at: typeof spot) => <Bubble key={`${state.step}-${now.anchor}`} text={text} place={at} bubbleRef={bubble} locale={locale}
+    onGoTo={() => { bringIntoView(); if (element.current) focusControl(element.current, frameOf.current); }}
+    onNext={now.next ? () => dispatch({ type: "next" }) : undefined}
+    onLater={now.later ? later : undefined}
+    tour={topic.tour ? { first: state.step === 0, last: state.step === total - 1, onBack: () => dispatch({ type: "back" }), onNext: () => dispatch({ type: "next" }) } : undefined} />;
   const total = topic.steps.length;
   const offered = topic.missing && topics[topic.missing.offer];
 
@@ -161,11 +207,9 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
         <div className="nx-help-ring" style={hole} data-light={failed || undefined} aria-hidden="true" />
         {blockers(measure.width, measure.height, topic.tour ? null : hole).map((box, index) => <div key={index} className="nx-help-block" style={box} aria-hidden="true"
           onPointerDown={(event) => event.preventDefault()} onClick={finishField} />)}
-        {!expanded && <Bubble key={`${state.step}-${now.anchor}`} text={text} place={spot} bubbleRef={bubble} locale={locale}
-          onGoTo={() => { bringIntoView(); element.current?.focus({ preventScroll: true }); }}
-          onLater={now.later ? later : undefined}
-          tour={topic.tour ? { first: state.step === 0, last: state.step === total - 1, onBack: () => dispatch({ type: "back" }), onNext: () => dispatch({ type: "next" }) } : undefined} />}
+        {!expanded && bubbleOf(spot)}
       </>}
+      {loose && !expanded && bubbleOf(loose)}
       {running && (expanded
         ? <FullList topic={topic} current={state.step} locale={locale} barRef={bar} onCollapse={() => setExpanded(false)} onClose={stop} />
         : <Bar topic={topic} current={state.step} short={now.short[locale]} locale={locale} thin={measure.keyboard} lift={lift} barRef={bar} onExpand={() => setExpanded(true)} onClose={stop} />)}
@@ -180,6 +224,6 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
       {state.status === "paused" && !measure.aside && <ContinueCard topic={topic} current={state.step} locale={locale}
         onContinue={() => dispatch({ type: "continue" })} onStop={stop} />}
     </div>,
-    document.body,
+    root,
   );
 }

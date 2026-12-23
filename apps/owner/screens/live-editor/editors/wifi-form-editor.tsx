@@ -92,12 +92,13 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
     setField({ fields });
   };
   async function save() {
+    const refuse = (message: string) => { setError(message); return false; };
     const ssid = network!.ssid.trim();
-    if (ssid.length < 1 || ssid.length > 32) return setError(pick(locale, "Enter a network name from 1 to 32 characters.", "أدخل اسم شبكة من 1 إلى 32 حرفًا."));
+    if (ssid.length < 1 || ssid.length > 32) return refuse(pick(locale, "Enter a network name from 1 to 32 characters.", "أدخل اسم شبكة من 1 إلى 32 حرفًا."));
     const password = open ? null : network!.password ?? "";
-    if (!open && ((password ?? "").length < 8 || (password ?? "").length > 63)) return setError(pick(locale, "Use a password of 8 to 63 characters, or turn on open network.", "استخدم كلمة مرور من 8 إلى 63 حرفًا، أو فعّل الشبكة المفتوحة."));
-    if (form!.fields.some((field) => !field.label.trim())) return setError(pick(locale, "Each visitor field needs a label.", "كل حقل للزائر يحتاج إلى عنوان."));
-    if (!Number.isInteger(form!.retentionDays) || form!.retentionDays < 1 || form!.retentionDays > 7) return setError(pick(locale, "Keep visitor data from 1 to 7 days.", "احتفظ ببيانات الزوار من 1 إلى 7 أيام."));
+    if (!open && ((password ?? "").length < 8 || (password ?? "").length > 63)) return refuse(pick(locale, "Use a password of 8 to 63 characters, or turn on open network.", "استخدم كلمة مرور من 8 إلى 63 حرفًا، أو فعّل الشبكة المفتوحة."));
+    if (form!.fields.some((field) => !field.label.trim())) return refuse(pick(locale, "Each visitor field needs a label.", "كل حقل للزائر يحتاج إلى عنوان."));
+    if (!Number.isInteger(form!.retentionDays) || form!.retentionDays < 1 || form!.retentionDays > 7) return refuse(pick(locale, "Keep visitor data from 1 to 7 days.", "احتفظ ببيانات الزوار من 1 إلى 7 أيام."));
     setError(null);
     try {
       if (networkKey(network!, open) !== initialNetwork) {
@@ -122,8 +123,9 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
         });
       }
       onSaved();
+      return true;
     } catch (reason) {
-      setError(wifiErrorMessage(reason, locale));
+      return refuse(wifiErrorMessage(reason, locale));
     }
   }
 
@@ -198,7 +200,7 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
         </section>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </div>
-      <EditorFooter locale={locale} error={null} canDelete={false} onCancel={onCancel} onDone={() => void save()} onDelete={() => undefined} />
+      <EditorFooter locale={locale} error={null} canDelete={false} onCancel={onCancel} onDone={save} onDelete={() => undefined} />
     </>
   );
 }

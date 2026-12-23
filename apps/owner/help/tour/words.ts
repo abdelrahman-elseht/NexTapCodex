@@ -1,5 +1,5 @@
 // The host's own buttons and labels, and the Done sheet's title. Lesson wording lives in help/topics.
-import type { Locale, Topic } from "../types";
+import type { Locale, Topic, Words } from "../types";
 import type { State } from "./engine";
 
 const en = {
@@ -17,6 +17,12 @@ const ar: typeof en = {
   later: "لسه، عندي تعديلات تانية", savedOnly: "اتحفظ. انت بس اللي شايفه",
 };
 export const hostWords: Record<Locale, typeof en> = { en, ar };
+
+/** Said on the way back to a part of the preview, whatever the lesson (engine.ts). */
+export const detourWords: Record<"edit" | "tab", Words> = {
+  edit: { en: "Tap Edit.", ar: "دوس «تعديل»." },
+  tab: { en: "Tap this tab at the bottom.", ar: "دوس على التبويب ده تحت." },
+};
 
 /** Puts the typed value or the item's name into a sentence. */
 export const fill = (sentence: string, values: Record<string, string | number>) =>

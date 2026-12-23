@@ -3,6 +3,20 @@
 .nx-help { --nx-help-z: 60; }
 /* The page opened its own dialog that the step is not in: Help steps under it. */
 .nx-help[data-aside] { --nx-help-z: 40; }
+/* While a lesson runs, every screen keeps room under its end, so its last control can be scrolled clear of the bar. */
+html[data-help-bar] body { padding-bottom: var(--nx-help-bar); }
+/* The Pages screen is exactly one screen high, so the lesson bar would cover the bottom of the preview and its tabs.
+   While a lesson runs the screen ends above the bar, the preview keeps a height worth tapping, and the column scrolls. */
+html[data-help-bar] [data-page="owner-pages"] { overflow-y: auto; height: calc(100dvh - 3.5rem - var(--nx-help-bar)); }
+html[data-help-bar] [data-page="owner-pages"] :has(> div > iframe[data-testid="live-editor-preview"]) > * { flex-shrink: 0; }
+html[data-help-bar] [data-page="owner-pages"] div:has(> iframe[data-testid="live-editor-preview"]) {
+  min-height: min(32rem, calc(100dvh - var(--nx-help-bar) - 9rem));
+}
+/* Inside the editor window (a native modal): it ends above the lesson bar, so Done is never under it. Its own dimmed
+   background is already there, so the lesson dims it less. */
+dialog[data-help-inside] { padding-bottom: calc(var(--nx-help-bar, 0px) + 0.5rem); }
+dialog[data-help-inside] > [data-part="surface"] { max-height: 100%; }
+dialog .nx-help-ring { box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.35); }
 .nx-help-block { position: fixed; z-index: var(--nx-help-z); touch-action: pan-x pan-y; }
 .nx-help-ring { position: fixed; z-index: var(--nx-help-z); pointer-events: none; border-radius: calc(var(--radius) + 4px); box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.55); }
 .nx-help-ring[data-light] { box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.25); }

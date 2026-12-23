@@ -34,6 +34,9 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
   const [draft, setDraft] = useState<unknown>([]);
   const [products, setProducts] = useState<Array<{ id: string; title: string }>>([]);
   const [busy, setBusy] = useState(false);
+  // For the lessons: what Save draft and Publish schedule last did. Only weekly hours are live once published.
+  const [saveState, setSaveState] = useState("idle");
+  const [publishState, setPublishState] = useState("idle");
   const [notice, setNotice] = useState("");
   const [cancelId, setCancelId] = useState("");
   const [draftIdempotencyKey, setDraftIdempotencyKey] = useState("");
@@ -89,6 +92,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
     if (kind === "offer" && validateOfferDraft(draft).length) { setNotice(locale === "en" ? "Fix the offer fields before saving." : "أصلح حقول العرض قبل الحفظ."); return; }
     setBusy(true);
     setNotice("");
+    setSaveState("saving"); setPublishState("idle");
     const id = selected?.id ?? crypto.randomUUID();
     const idempotencyKey = draftIdempotencyKey || crypto.randomUUID();
     setDraftIdempotencyKey(idempotencyKey);
@@ -113,12 +117,14 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
       );
       setSelected(saved);
       setDraftIdempotencyKey("");
+      setSaveState("saved");
       setNotice(
         locale === "en" ? "Schedule draft saved." : "تم حفظ مسودة الجدول.",
       );
       await load();
     } catch (e) {
       setNotice(asError(e).message);
+      setSaveState("failed");
     } finally {
       setBusy(false);
     }
@@ -127,6 +133,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
     if (!selected) return;
     setBusy(true);
     setNotice("");
+    setPublishState("publishing");
     try {
       await ownerPost(
         businessId,
@@ -139,6 +146,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
           idempotencyKey: crypto.randomUUID(),
         },
       );
+      setPublishState(selected.kind === "weekly_hours" ? "published" : "sent");
       // Publishing weekly hours also publishes the whole page (routes/domain.ts schedule publish), so the hours show at once.
       setNotice(
         selected.kind !== "weekly_hours"
@@ -150,6 +158,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
       await load();
     } catch (e) {
       setNotice(asError(e).message);
+      setPublishState("failed");
     } finally {
       setBusy(false);
     }
@@ -388,6 +397,8 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
             <Button
               type="button"
               size="touch"
+              data-help="schedules.save"
+              data-help-state={saveState}
               disabled={busy || !timezone.trim() || Boolean(saveProblem) || (kind === "offer" && validateOfferDraft(draft).length > 0)}
               onClick={() => void save()}
             >
@@ -398,6 +409,8 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
                 type="button"
                 size="touch"
                 variant="outline"
+                data-help="schedules.publish"
+                data-help-state={publishState}
                 disabled={busy || scheduleIsClosed(selected.state)}
                 onClick={() => void publish()}
               >

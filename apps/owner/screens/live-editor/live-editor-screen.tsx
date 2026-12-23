@@ -9,6 +9,7 @@ import type { BridgeMessage, PreviewRect, SelectContext } from "./bridge-message
 import type { EditorContext } from "./editors/photo-picker";
 import { ExternalEditor, isExternalSection } from "./editors/external-editor";
 import { EditorFooter } from "./editors/editor-footer";
+import { clearDone, DoneReport } from "./editors/done-result";
 import { ListOverview } from "./editors/list-overview";
 import { SectionEditor, isEditableSection, listTitle, sectionTitle } from "./editors/section-editor";
 import { EditorErrorBoundary } from "./editor-error-boundary";
@@ -68,6 +69,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
   const visibleLoaded = mode === "customer" ? customerLoaded : editLoaded;
 
   useEffect(() => () => { if (backgroundReloadRef.current !== null) window.clearTimeout(backgroundReloadRef.current); }, []);
+  // A window or a card opening forgets the last Done's answer.
+  useEffect(() => { if (dialog?.open) clearDone(); }, [dialog?.open, dialog?.section, dialog?.index]);
 
   /** After a save: the view on screen reloads now and the other one shortly after, so it is current when switched to. */
   function reloadPreviews() {
@@ -134,19 +137,18 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
   }
 
   /** After one list item is saved, the window returns to that section's list so the next card needs no new tap. Other sections close. */
-  function finishDone() {
-    if (!dialog) return;
+  function finishDone(): Promise<boolean> {
+    if (!dialog) return Promise.resolve(false);
     const error = editValidation(dialog.section, dialog.working, dialog.index, locale);
     if (error && (dialog.section === "add-contact" || dialog.section === "contact-actions")) {
       setDialog({ ...dialog, validationVisible: true });
-      return;
+      return Promise.resolve(false);
     }
-    void commit(dialog.working);
+    const saved = commit(dialog.working);
     if (isListSection(dialog.section) && dialog.index !== null) {
       setDialog({ ...dialog, index: null, isNew: false, saved: true, validationVisible: false });
-      return;
-    }
-    closeDialog();
+    } else closeDialog();
+    return saved;
   }
 
   function deleteCard() {
@@ -181,6 +183,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
         status={draft.status}
         mode={mode}
         publishing={draft.publishing}
+        publishState={draft.publishState}
         disabled={!model}
         onToggleLocale={onToggleLocale}
         onModeChange={setMode}
@@ -360,6 +363,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
           )}
         </MorphDialog>
       )}
+      <DoneReport />
     </div>
   );
 }

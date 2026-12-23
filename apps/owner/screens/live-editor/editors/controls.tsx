@@ -73,14 +73,16 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
 }
 
 /** Several toggles, shown as chips. */
-export function Chips<T extends string>({ label, selected, options, onToggle }: {
+export function Chips<T extends string>({ label, selected, options, onToggle, help }: {
   label: string;
+  /** Lesson marker for the whole group. */
+  help?: string;
   selected: T[];
   options: ChoiceOption<T>[];
   onToggle: (value: T, next: boolean) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
+    <div role="group" aria-label={label} data-help={help} className="flex flex-wrap gap-2">
       {options.map((option) => {
         const pressed = selected.includes(option.value);
         return (
@@ -137,7 +139,7 @@ export function Field({ id, label, hint, error, counter, children }: {
 }) {
   const over = counter ? counter.value.length > counter.max : false;
   return (
-    <div className="grid gap-1.5">
+    <div className="grid gap-1.5" data-help={`field.${id}`}>
       <label htmlFor={id} className="text-sm font-medium">{label}</label>
       {children}
       {(hint || counter) && !error && (

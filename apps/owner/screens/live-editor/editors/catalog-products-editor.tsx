@@ -118,23 +118,24 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
   const existing = catalog.products.find((product) => product.id === productId);
 
   async function save() {
+    const refuse = (message: string) => { setError(message); return false; };
     const name = title.trim();
-    if (!name) return setError(pick(locale, "Enter the product name.", "أدخل اسم المنتج."));
+    if (!name) return refuse(pick(locale, "Enter the product name.", "أدخل اسم المنتج."));
     const categoryError = categorySelectionError(categoryIds, locale);
-    if (categoryError) return setError(categoryError);
+    if (categoryError) return refuse(categoryError);
     const priceMinor = parseCatalogPriceMinor(priceText);
-    if (priceMinor === undefined) return setError(pick(locale, "Enter a price such as 150 or 12.50.", "أدخل سعرًا مثل 150 أو 12.50."));
+    if (priceMinor === undefined) return refuse(pick(locale, "Enter a price such as 150 or 12.50.", "أدخل سعرًا مثل 150 أو 12.50."));
     const productOptions = optionsFrom(options, locale);
-    if (!productOptions) return setError(pick(locale, "Each option needs a name and at least one choice.", "يحتاج كل خيار إلى اسم وخيار واحد على الأقل."));
+    if (!productOptions) return refuse(pick(locale, "Each option needs a name and at least one choice.", "يحتاج كل خيار إلى اسم وخيار واحد على الأقل."));
     const chartProblem = sizeChartProblem(sizeChart, locale);
-    if (chartProblem) return setError(chartProblem);
+    if (chartProblem) return refuse(chartProblem);
     let offerDraft;
     let offerWindow: Partial<OfferWindow> = {};
     try {
       offerDraft = draftFromChoice(offer, [productId], priceMinor, locale);
       if (offerDraft) offerWindow = windowFromChoice(offer, new Date(), locale);
     } catch (reason) {
-      return setError(asError(reason).message);
+      return refuse(asError(reason).message);
     }
     const base = existing ?? blankProduct(productId, context?.category, catalog.categories);
     const text = description.trim();
@@ -153,6 +154,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
       await saveCatalog(ctx, catalog, { categories: catalog.categories, products });
       if (JSON.stringify(offer) !== JSON.stringify(initialOffer)) await syncOffer(offerDraft, offerWindow);
       onSaved();
+      return true;
     } catch (reason) {
       const overLimit = reason instanceof OwnerConflictError && reason.code === "image_count_limit_exceeded";
       // A photo uploaded for this item that the refused save would have used: don't leave it stored and unused.
@@ -165,6 +167,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
         : reason instanceof OwnerConflictError
         ? pick(locale, "This catalog changed in another tab. Close and open the product again.", "تغير الكتالوج في تبويب آخر. أغلق المنتج وافتحه مرة أخرى.")
         : asError(reason).message);
+      return false;
     }
   }
 
@@ -238,7 +241,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
         error={null}
         canDelete={!isNew}
         onCancel={onCancel}
-        onDone={() => void save()}
+        onDone={save}
         onDelete={() => void remove()}
         deleteWarning={productDeleteWarning(productId, catalog.products, ctx.orderDeals,
           offers.some((entry) => entry.draft.productIds.includes(productId)), locale)}

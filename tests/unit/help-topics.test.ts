@@ -3,7 +3,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ANCHORS, SCREEN_ANCHORS } from "@/apps/owner/help/anchors";
+import { ANCHORS, PAGE_SECTIONS, SCREEN_ANCHORS } from "@/apps/owner/help/anchors";
 import { SCREEN_PICTURES } from "@/apps/owner/help/content";
 import { topics } from "@/apps/owner/help/topics";
 import { helpDocs } from "@/apps/owner/help/topics/docs";
@@ -27,12 +27,23 @@ function sentences(value: unknown): Array<{ en: string; ar: string }> {
 describe("help topics", () => {
   const app = sources("apps/owner") + sources("apps/shared");
   const menu = navGroups("b", "p", "en", true).flatMap((group) => group.items.map((item) => `nav.${item.id}`));
-  const marked = (anchor: string) => anchor.startsWith("nav.") && anchor !== "nav.menu"
-    ? menu.includes(anchor) && app.includes("data-help={`nav.${item.id}`}")
-    : app.includes(`data-help="${anchor}"`);
+  /** `page.*` is found in the preview's markup (tests/ui/owner/help-preview.test.ts); `field.*` and `photo.*` are made
+   *  from a field's id and a photo picker's slot. */
+  const marked = (anchor: string) => {
+    const [kind = "", name = ""] = anchor.split(".");
+    if (kind === "nav" && anchor !== "nav.menu") return menu.includes(anchor) && app.includes("data-help={`nav.${item.id}`}");
+    if (kind === "page") return name in PAGE_SECTIONS || /^page\.(toolbar\.(up|down|hide)|tab\.(home|catalog|cart))$/.test(anchor);
+    if (kind === "field") return app.includes("data-help={`field.${id}`}") && app.includes(`id="${name}"`);
+    if (kind === "photo") return app.includes("data-help={`photo.${slot}`}") && app.includes(`slot="${name}"`);
+    return [`data-help="${anchor}"`, `help="${anchor}"`, `help: "${anchor}"`].some((written) => app.includes(written));
+  };
 
   it("lists exactly the side menu's screens as menu markers", () => {
     expect([...SCREEN_ANCHORS].sort()).toEqual([...menu].sort());
+  });
+
+  it("has every listed marker on a control", () => {
+    expect(ANCHORS.filter((anchor) => !marked(anchor))).toEqual([]);
   });
 
   it("names only markers that are on the owner app", () => {
@@ -45,7 +56,8 @@ describe("help topics", () => {
       ...Object.values(SCREEN_PICTURES).map((screen) => screen.from),
     ].filter((anchor) => anchor !== undefined);
     expect(used.length).toBeGreaterThan(0);
-    expect(used.filter((anchor) => !(ANCHORS as readonly string[]).includes(anchor) || !marked(anchor))).toEqual([]);
+    const listed = (anchor: string) => (ANCHORS as readonly string[]).includes(anchor) || /^(page|field|photo)\./.test(anchor);
+    expect(used.filter((anchor) => !listed(anchor) || !marked(anchor))).toEqual([]);
   });
 
   it.each(Object.values(topics))("$id says everything in English and Arabic, with the same placeholders", (topic) => {
