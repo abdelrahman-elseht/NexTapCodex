@@ -15,7 +15,7 @@ const slice = (source: string, from: string, to: string) => {
 
 describe("the bill kept with a sent order", () => {
   /** cart.js's own receipt and keep-order lines on a made-up order, on a phone that takes `room` characters at most. */
-  const sent = ({ room = Infinity, mode = "dine_in" } = {}) => {
+  const sent = ({ room = Infinity, mode = "dine_in", paid = 10260 as number | null, page = {} as Record<string, unknown> } = {}) => {
     const store = new Map<string, string>(), tried: number[] = [], shown: Array<Record<string, unknown>> = [];
     const element = () => ({ hidden: false, textContent: "" });
     const context: Record<string, unknown> = {
@@ -38,14 +38,16 @@ describe("the bill kept with a sent order", () => {
       SitePagerRequest: { endpoint: () => "/api/pager/cafe" }, SiteWaiterCode: undefined, keepLast: () => undefined, saveCart: () => undefined, paintOrder: () => undefined, sentOrders: () => undefined,
       askReceipt: () => undefined, plainSlip: () => undefined, BOOKING: false, SiteReceipt: (o: Record<string, unknown>) => { shown.push(o); return { close: () => undefined }; },
     };
+    Object.assign(context, page);
     context.window = context;
     createContext(context);
     runInContext(`let lastBill, codeBody = null, receipt = null; const SENT_KEY = "nextap:sent:cafe";
+${slice(cart, "    const dealText = ", "    const saveCart = ")}
 ${slice(cart, "    const keepSentOrder = ", "    window.SiteCartSent = ")}
 ${slice(cart, "    const closeConfirmReceipt = ", "    // The network's shared order limit")}
 Object.assign(globalThis, { showConfirmReceipt, keepSentOrder, bill: () => lastBill });`, context);
-    const run = context as unknown as { showConfirmReceipt: (sent?: boolean, paid?: number) => void; keepSentOrder: (id: string, body: object) => void; bill: () => unknown };
-    run.showConfirmReceipt(true, 10260);
+    const run = context as unknown as { showConfirmReceipt: (sent?: boolean, paid?: number | null) => void; keepSentOrder: (id: string, body: object) => void; bill: () => unknown };
+    run.showConfirmReceipt(true, paid);
     const body = { tableNumber: "7", customerName: "Mona Guest", note: "allergic to nuts", phone: "01000000000", idempotencyKey: "k", items: [{ name: "Latte", quantity: 2 }] };
     run.keepSentOrder("order-1", body);
     return { run, store, tried, shown, kept: () => JSON.parse(store.get("nextap:sent:cafe") ?? "[]") as Array<{ id: string; bill?: unknown; body?: unknown }>, items: context.ITEMS as unknown[] };
@@ -80,6 +82,48 @@ Object.assign(globalThis, { showConfirmReceipt, keepSentOrder, bill: () => lastB
     p.items.push({ name: "Tea", qty: 1 });
     p.run.showConfirmReceipt(true);
     expect(p.run.bill()).toBeUndefined();
+  });
+
+  describe("the sums are listed in the order they are worked out, so they add up from the top (owner, Dec 23)", () => {
+    const page = createContext({ URL });
+    for (const file of ["../profile-cart-routing.js", "cart-order.js"]) runInContext(read(file), page);
+    type Computed = { totalMinor: number };
+    const order = (page as unknown as { SiteCartOrder: {
+      amounts(lines: unknown[], charges: unknown, mode: string): Computed;
+      chargeRows(charges: unknown, mode: string, computed: Computed): unknown;
+      orderMessage(input: unknown): string;
+    } }).SiteCartOrder;
+    const bun = { productId: "bun", name: "Bun", qty: 3, price: 4.75, priceMinor: 475, options: [] as string[] };
+    const tea = { productId: "tea", name: "Tea", qty: 1, price: 7.6, priceMinor: 760, options: [] as string[] };
+    const two = { id: "b2g1", kind: "buy_get", on: true, buy: 2, get: 1, productIds: ["bun"] };
+    const cases = [
+      { mode: "dine_in", charges: { onsite: { taxPercent: 14, servicePercent: 12 }, deals: [two] },
+        sums: [["Subtotal", "21.85 EGP"], ["Buy 2 get 1 free", "-4.75 EGP"], ["Service fees", "2.05 EGP"], ["Taxes", "2.68 EGP", "(14%)"]], total: "21.83 EGP",
+        text: ["Buy 2 get 1 free: -4.75 EGP", "Service (12%): 2.05 EGP", "Taxes (14%): 2.68 EGP", "Total: 21.83 EGP"] },
+      { mode: "delivery", charges: { delivery: { taxPercent: 14, deliveryFeeMinor: 2500 }, deals: [{ id: "fd", kind: "free_delivery", on: true }, two] },
+        sums: [["Subtotal", "21.85 EGP"], ["Buy 2 get 1 free", "-4.75 EGP"], ["Taxes", "2.39 EGP", "(14%)"], ["Delivery Fees", "25.00 EGP"], ["Free delivery", "-25.00 EGP"]], total: "19.49 EGP",
+        text: ["Buy 2 get 1 free: -4.75 EGP", "Taxes (14%): 2.39 EGP", "Delivery Fees: 25.00 EGP", "Free delivery: -25.00 EGP", "Total: 19.49 EGP"] },
+      { mode: "pickup", charges: { pickup: { taxPercent: 14 }, deals: [{ id: "ten", kind: "order_off", on: true, pct: 10 }, two] },
+        sums: [["Subtotal", "21.85 EGP"], ["Buy 2 get 1 free", "-4.75 EGP"], ["Discount 10%", "-1.71 EGP"], ["Taxes", "2.15 EGP", "(14%)"]], total: "17.54 EGP",
+        text: ["Buy 2 get 1 free: -4.75 EGP", "Discount 10%: -1.71 EGP", "Taxes (14%): 2.15 EGP", "Total: 17.54 EGP"] },
+    ];
+
+    it("on the receipt", () => {
+      for (const { mode, charges, sums, total } of cases) {
+        const computed = order.amounts([bun, tea], charges, mode);
+        const p = sent({ mode, paid: null, page: { SiteCartOrder: { ...order, isValidLine: () => true }, ITEMS: [bun, tea], CHARGES: charges, orderAmounts: () => computed,
+          lineOf: (it: typeof bun) => it.price * it.qty, money: (n: number) => `${n.toFixed(2)} EGP`, r2: (n: number) => Math.round(n * 100) / 100 } });
+        expect([p.shown[0]!.sums, p.shown[0]!.total], mode).toEqual([sums, total]);
+      }
+    });
+
+    it("in the WhatsApp message", () => {
+      for (const { mode, charges, text } of cases) {
+        const computed = order.amounts([bun, tea], charges, mode), rows = order.chargeRows(charges, mode, computed);
+        const message = order.orderMessage({ language: "en", modeId: mode, details: "x", orderNo: "NS-1", items: [], rows, totalMinor: computed.totalMinor, currency: "EGP" });
+        expect(message.split("\n").slice(-text.length), mode).toEqual(text);
+      }
+    });
   });
 });
 

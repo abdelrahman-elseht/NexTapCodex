@@ -97,6 +97,10 @@
     const orderAmounts = m => SiteCartOrder.amounts(validItems(), CHARGES, SEGMENTS[m].id, cafeNow());
     // an applied owner offer's name, as the WhatsApp text writes it
     const dealText = d => SiteCartOrder.dealLabel(d, SiteCartOrder.words(language));
+    // The sums are listed in the order they are worked out, so they add up from the top: the item and order offers, the service
+    // fee, the tax, the delivery fee, then free delivery. Both give [name, amount] rows.
+    const dealRows = (rows, free) => rows.deals.filter(d => d.kind === 'free_delivery' === free).map(d => [dealText(d), '-' + money(d.minor / 100)]);
+    const feeRows = (label, fee) => fee ? [[SiteCopy.t(label), money(fee.minor / 100)]] : [];
     const saveCart = () => {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(SiteCartOrder.toStored(ITEMS, Date.now()))); } catch { /* storage is optional */ }
     };
@@ -253,16 +257,16 @@
         <div class="cart-head"><span class="slot"><svg class="ico ico-chat" aria-hidden="true"><use href="#site-icon-chat"/></svg></span><p class="cart-card-title">${SiteCopy.t('Special instructions')} <span class="cart-small">${SiteCopy.t('(optional)')}</span></p></div>
         <textarea class="cart-note" id="cart-note-text" rows="1" maxlength="100" autocomplete="off" autocapitalize="sentences" aria-label="${SiteCopy.t('Special instructions')}" placeholder="${SiteCopy.t('Add a note for your order...')}"></textarea>`;
 
-    // the summary's rows; its fee row and button text are set by paintOrder (pickup has no fee row)
+    // the summary's rows; the offers, the fees and the button text are set by paintOrder
     const summaryHTML = () => `
         <p class="cart-card-title">${SiteCopy.t('Order Summary')}</p>
         <div class="cart-sum-lines">
           <div class="cart-sum-group">
             ${ITEMS.map((it, i) => `<div class="cart-sum-row" data-sum="${i}"><span>${esc(it.name)} <small>×<flow-number value="${it.qty}"></flow-number></small></span><span class="cart-sum-price">${flowMoney(lineOf(it))}</span></div>`).join('')}
           </div>
-          <div class="cart-sum-row" data-tax><span>${SiteCopy.t('Taxes')} <small></small></span><span class="cart-sum-price" data-tax-amount>${flowMoney(0)}</span></div>
-          <div class="cart-sum-row" data-fee><span data-fee-label></span><span class="cart-sum-price" data-fee-amount></span></div>
           <div class="cart-sum-deals" data-deals></div>
+          <div class="cart-sum-row" data-tax><span>${SiteCopy.t('Taxes')} <small></small></span><span class="cart-sum-price" data-tax-amount>${flowMoney(0)}</span></div>
+          <div class="cart-sum-deals" data-after></div>
           <div class="cart-sum-total"><span>${SiteCopy.t('Total')}</span><span>${flowMoney(0)}</span></div>
         </div>
         <button class="cart-confirm" type="button" aria-describedby="cart-confirm-hint"></button>
@@ -447,24 +451,19 @@
         setFlow(srow.querySelector('small'), it.qty);
         setFlow(srow.querySelector('.cart-sum-price'), lineOf(it));
       });
-      // the tax row and the fee row (service on-site, delivery fee for delivery) show only when the page's charges set them
+      // the tax row and the fees show only when the page's charges set them
       const computed = orderAmounts(mode), rows = SiteCartOrder.chargeRows(CHARGES, SEGMENTS[mode].id, computed);
       priced = JSON.stringify(computed);
-      // the owner's offers that apply (each a minus row), then what is left to add for free delivery
-      summaryEl.querySelector('[data-deals]').innerHTML = rows.deals.map(d => `<div class="cart-sum-row"><span>${esc(dealText(d))}</span><span class="cart-sum-price">-${esc(money(d.minor / 100))}</span></div>`).join('')
+      // each offer that applies is a minus row (dealRows); what is left to add for free delivery comes where free delivery would
+      const sumHTML = list => list.map(([label, value]) => `<div class="cart-sum-row"><span>${esc(label)}</span><span class="cart-sum-price">${esc(value)}</span></div>`).join('');
+      summaryEl.querySelector('[data-deals]').innerHTML = sumHTML([...dealRows(rows, false), ...feeRows('Service fees', rows.service)]);
+      summaryEl.querySelector('[data-after]').innerHTML = sumHTML([...feeRows('Delivery Fees', rows.deliveryFee), ...dealRows(rows, true)])
         + (computed.hint > 0 ? `<p class="cart-desc">${esc(SiteCopy.t('Add {m} more for free delivery', { m: money(computed.hint / 100) }))}</p>` : '');
       const taxRow = summaryEl.querySelector('[data-tax]');
       taxRow.hidden = !rows.tax;
       if (rows.tax) {
         taxRow.querySelector('small').textContent = `(${rows.tax.percent}%)`;
         setFlow(taxRow.querySelector('[data-tax-amount]'), rows.tax.minor / 100);
-      }
-      const fee = summaryEl.querySelector('[data-fee]');
-      const feeRow = rows.service ?? rows.deliveryFee;
-      fee.hidden = !feeRow;
-      if (feeRow) {
-        fee.querySelector('[data-fee-label]').textContent = SiteCopy.t(rows.service ? 'Service fees' : 'Delivery Fees');
-        fee.querySelector('[data-fee-amount]').textContent = money(feeRow.minor / 100);
       }
       setFlow(summaryEl.querySelector('.cart-sum-total'), computed.totalMinor / 100);
       summaryEl.querySelector('.cart-confirm').textContent = SiteCopy.t(SEGMENTS[mode].id === 'dine_in' ? 'Confirm' : 'Confirm on whatsapp');
@@ -681,7 +680,7 @@
       const instructions = modeId === 'delivery' ? details.instructions.trim() : '';
       const detail = SiteCartOrder.detailsText(modeId, language, addressText(), details.pickup.trim(), SITE_RAW.messages);
       const lines = ITEMS.map(lineOf), computed = orderAmounts(mode), rows = SiteCartOrder.chargeRows(CHARGES, modeId, computed);
-      const fee = rows.service ? ['Service fees', rows.service] : rows.deliveryFee && ['Delivery Fees', rows.deliveryFee], minor = n => money(n / 100);
+      const minor = n => money(n / 100);
       const label = SEGMENTS[mode].label;
       // only delivery and pickup hand off to WhatsApp; an on-site order may have no WhatsApp number at all
       const waUrl = viaWA && SiteCartOrder.whatsappUrl(SITE_RAW.settings.whatsapp, SiteCartOrder.orderMessage({ language, modeId, details: detail, name, instructions, note, orderNo: 'NS-' + String(now.getTime()).slice(-5), items: validItems(), rows, totalMinor: computed.totalMinor, currency: CURRENCY, words: SITE_RAW.messages }));
@@ -694,8 +693,8 @@
         big: viaWA ? label : `${t('Table')} ${details.tableNumber.trim()}`, line: viaWA ? '' : label,
         guest: [[t('Name'), name], [t('Details'), detail], [t('Delivery instructions'), instructions], [t('Special instructions'), note]].filter(row => row[1]),
         items: ITEMS.map((it, i) => ({ qty: it.qty, name: it.name, amt: money(lines[i]), sub: [it.qty > 1 && `${it.qty} × ${money(unitPrice(it))}`, it.showOptions && it.options?.length && receiptOptions(it.options)].filter(Boolean).join(' · ') })),
-        sums: [[t('Subtotal'), money(r2(lines.reduce((s, v) => s + v, 0)))], rows.tax && [t('Taxes'), minor(rows.tax.minor), `(${rows.tax.percent}%)`], fee && [t(fee[0]), minor(fee[1].minor)],
-          ...rows.deals.map(d => [dealText(d), '-' + minor(d.minor)])].filter(Boolean),
+        sums: [[t('Subtotal'), money(r2(lines.reduce((s, v) => s + v, 0)))], ...dealRows(rows, false), ...feeRows('Service fees', rows.service),
+          rows.tax && [t('Taxes'), minor(rows.tax.minor), `(${rows.tax.percent}%)`], ...feeRows('Delivery Fees', rows.deliveryFee), ...dealRows(rows, true)].filter(Boolean),
         totalLabel: t('Total'), total: minor(paid ?? computed.totalMinor), title: text.title, text: viaWA ? text.steps : pagerSent && text.text,
         note: pagerSent ? CF.onsite.thanks : CF.onsite.title, aside: !viaWA && !pagerSent && text.text,
         done: CF.doneLabel, code: t('Order code'), onCode: !viaWA && codeBody && (() => window.SiteWaiterCode?.(codeBody)),
