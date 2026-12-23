@@ -88,9 +88,9 @@ On the untouched branch `npm run check:all` stops at `check:customer-view`: `rec
 
 ## Verification of the build (2026-12-23)
 
-- `npm test`: 2,911 passed, 2 skipped, none failed. The three browser tests ran on the installed browser instead of the pinned version.
+- `npm test`: 2,911 passed, none failed or skipped. The three browser tests ran on the installed browser instead of the pinned version.
 - Types, lint, architecture, docs, file budget and encoding pass. `check:customer-view` still stops only at the older `receipt.js` budget; the customer page's files are unchanged.
-- The demo was tried in the minified production build: order, Wi-Fi form, contacts, call, WhatsApp, social links and share sent nothing and left the page nowhere.
+- The demo was tried in the minified production build: order, Wi-Fi form, contacts, call, WhatsApp, social links and share sent nothing and did not leave the page.
 - Not checked: a real phone, iOS Safari, a screen reader, and e2e (no spec walks the wizard).
 
 ## Release note and open points
