@@ -1,12 +1,12 @@
 // Planned changes lessons: plan one, change one, cancel one. What guests get when, as the Worker does it: weekly hours
-// show at once, a later start shows by itself, one that starts now waits for the page's publish; all only on a page that
-// is online (screens/schedules.tsx).
+// and anything starting now show at once, a later start shows by itself; all only on a page that is online
+// (screens/schedules.tsx).
 import type { Topic } from "../types";
 import { busy, done, goPlanned, publishSchedule, saveSchedule, scheduled, w, worksNow } from "./steps";
 
 const publish = publishSchedule({
-  fine: w("Weekly hours show at once. A later start shows by itself. One starting now needs your page published.", "ساعات العمل بتظهر على طول. اللي ميعاده بعدين بيظهر لوحده. اللي بيبدأ دلوقتي محتاج تنشر صفحتك."),
-  line: w("A later start shows by itself, up to 5 minutes after its time, if your page is already online.", "اللي ميعاده بعدين بيظهر لوحده، وممكن يتأخر لحد ٥ دقايق، لو صفحتك منشورة."),
+  fine: w("Weekly hours and anything starting now show at once, a later start by itself. Your page must be online.", "ساعات العمل واللي بيبدأ دلوقتي بيظهروا على طول، واللي بعدين لوحده. لازم صفحتك تكون منشورة."),
+  line: w("A later start shows by itself, up to 5 minutes after its time.", "اللي ميعاده بعدين بيظهر لوحده، وممكن يتأخر لحد ٥ دقايق."),
 });
 
 /** Nothing planned yet: the lesson that plans one, then back. */

@@ -119,7 +119,7 @@ export const publishSchedule = (more: Partial<Step>): Step => done("schedules.pu
   w("Publish the schedule", "انشر الجدول"), w("Publish now? Tap Publish schedule.", "تنشر دلوقتي؟ دوس «نشر الجدول»."), {
     ...publishing,
     ...notSent,
-    careful: w("If it starts now, guests see it only after you publish your page in Pages.", "لو بيبدأ دلوقتي، العملاء مش هيشوفوه غير لما تنشر صفحتك من «الصفحات»."),
+    careful: w("Guests see it only if your page is already online.", "العملاء مش هيشوفوه غير لو صفحتك منشورة."),
     later: w("To publish it later, tap Edit on it, then Publish schedule.", "عشان تنشره بعدين، دوس «تحرير» عليه، وبعدين «نشر الجدول»."),
     ...more,
   });
@@ -145,12 +145,9 @@ export const changed: NonNullable<Topic["done"]> = {
   sent: ending(w("Guests will see your change in a moment", "العملاء هيشوفوا تعديلك بعد لحظة")),
 };
 
-/** How a planned change ends: only weekly hours can be live at once. */
-export const scheduled: NonNullable<Topic["done"]> = {
-  published: ending(w("Guests see the new hours now", "العملاء شايفين المواعيد الجديدة دلوقتي")),
-  sent: ending(w("Planned. It starts by itself", "اتجدول. هيبدأ لوحده")),
-  saved: ending(w("Saved. Publish your page, then guests see it", "اتحفظ. انشر صفحتك، وبعدين العملاء يشوفوه")),
-};
+/** How a planned change ends. Weekly hours and anything starting now show at once; a page not online yet ends with the
+ *  host's own words. */
+export const scheduled: NonNullable<Topic["done"]> = { ...published, sent: ending(w("Planned. It starts by itself", "اتجدول. هيبدأ لوحده")) };
 
 // Nothing to work on: say so and offer the lesson that makes it.
 

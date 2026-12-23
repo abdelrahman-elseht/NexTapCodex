@@ -1,8 +1,9 @@
 // Owns the page republishes the owner did not ask for by name: after cancelling a live schedule (so the page drops it at
-// once), after publishing weekly hours, "Sold out today", and the callers of republishLivePage. A page the owner never
-// published is left offline by all of them.
+// once), after publishing a schedule that runs already (weekly hours, or a start that is now or past), "Sold out today",
+// and the callers of republishLivePage. A page the owner never published is left offline by all of them.
 import { DomainError } from "./errors";
 import { publishPage, type PublicationResult } from "./publication";
+import type { ScheduleRecord } from "./schedules";
 
 type PublicationEnv = Parameters<typeof publishPage>[0];
 
@@ -41,16 +42,23 @@ export async function republishLivePage(env: PublicationEnv, input: {
     trustLivePhotos: true, ...options });
 }
 
-/** Weekly hours show as soon as they are published: a live page is republished with them. Null for a page that was never
- *  published, which keeps them until the owner's first Publish. It does not trust the live photos, so it copies lost ones back. */
-export async function publishWeeklyHours(env: PublicationEnv, input: {
-  businessId: string; pageId: string; actorId: string; scheduleId: string; operationId: string; idempotencyKey: string;
-}): Promise<PublicationResult | null> {
-  const page = await publicationState(env.DB, input);
-  if (page.published_publication_id === null) return null;
-  return publishPage(env, { businessId: input.businessId, pageId: input.pageId, actorId: input.actorId,
-    expectedDraftRevision: page.draft_revision, operationId: `${input.operationId}:weekly-hours`,
-    idempotencyKey: `${input.idempotencyKey}:weekly-hours`, source: "live", changedScheduleId: input.scheduleId });
+/** What publishing a schedule does to the page, and what the publish route answers. One that runs already is put on a live
+ *  page at once, and only it. A later start waits for the scheduler. A page never published keeps it for the owner's first
+ *  Publish. `withPagePublish` (an offer saved in the page editor) leaves it for the page's next Publish. It does not trust
+ *  the live photos, so like a timed start it copies lost ones back. */
+export async function showPublishedSchedule(env: PublicationEnv, schedule: ScheduleRecord, input: {
+  businessId: string; actorId: string; operationId: string; idempotencyKey: string; withPagePublish?: boolean | undefined;
+}) {
+  const scope = { businessId: input.businessId, pageId: schedule.pageId };
+  const page = await publicationState(env.DB, scope);
+  const pagePublished = page.published_publication_id !== null;
+  const publication = pagePublished && schedule.state === "active" && !input.withPagePublish
+    ? await publishPage(env, { ...scope, actorId: input.actorId, expectedDraftRevision: page.draft_revision,
+      operationId: `${input.operationId}:show-schedule`, idempotencyKey: `${input.idempotencyKey}:show-schedule`,
+      source: "live", changedScheduleId: schedule.id })
+    : null;
+  // Weekly hours always run already, so `publication: null` there says the page was never published.
+  return schedule.kind === "weekly_hours" ? { schedule, publication } : { ...schedule, pagePublished };
 }
 
 async function publicationState(db: PublicationEnv["DB"], scope: { businessId: string; pageId: string }) {

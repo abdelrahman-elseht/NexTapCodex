@@ -54,6 +54,17 @@ export async function loadPublicationSchedules(db: D1Database, input: {
   return effects;
 }
 
+/** Whether guests see a schedule, as last published, on the live page now; never for a page that was never published. A
+ *  publication made before the record was kept counts every one as seen, as loadPublicationSchedules does. */
+export async function livePageSchedules(db: D1Database, pageId: string): Promise<(schedule: { id: string; generation: number }) => boolean> {
+  const live = await db.prepare(`SELECT json_extract(pp.snapshot_json, '$.scheduleEffects') AS shown FROM business_pages p
+    JOIN page_publications pp ON pp.id = p.published_publication_id WHERE p.id = ?`).bind(pageId).first<{ shown: string | null }>();
+  if (!live) return () => false;
+  if (live.shown === null) return () => true;
+  const shown = new Set((JSON.parse(live.shown) as PublishedScheduleEffect[]).map((effect) => `${effect.id}:${effect.generation}`));
+  return (schedule) => shown.has(`${schedule.id}:${schedule.generation}`);
+}
+
 function effectOf(row: Row): PublishedScheduleEffect {
   return { id: row.id, kind: row.schedule_kind, generation: row.generation, payload: JSON.parse(row.published_json) as unknown,
     timezone: row.timezone, endsAtUtc: row.ends_at_utc };

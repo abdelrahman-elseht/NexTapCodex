@@ -69,7 +69,8 @@ export function offerWindowFor(existing: OfferSchedule | null, chosen: Partial<O
   return { startsAtUtc, endsAtUtc };
 }
 
-/** Creates or updates one offer: saves its draft, then publishes it. Returns the published record's revision and generation. */
+/** Creates or updates one offer: saves its draft, then publishes it. A running offer reaches guests with the page's next
+ *  Publish (`withPagePublish`); only Publish schedule in Planned changes puts one on the page at once. */
 export async function saveOffer(ctx: EditorContext, existing: OfferSchedule | null, draft: OfferDraft, timing?: Partial<OfferWindow>): Promise<void> {
   const id = existing?.id ?? crypto.randomUUID();
   const { startsAtUtc, endsAtUtc } = offerWindowFor(existing, timing, new Date());
@@ -89,6 +90,7 @@ export async function saveOffer(ctx: EditorContext, existing: OfferSchedule | nu
     expectedGeneration: saved.generation,
     operationId: crypto.randomUUID(),
     idempotencyKey: crypto.randomUUID(),
+    withPagePublish: true,
   });
 }
 

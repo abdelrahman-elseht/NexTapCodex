@@ -2,6 +2,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { COUNTED_IMAGE_SQL, assertImageLimit, getEntitlements } from "./entitlements";
 import { offerImageIds, offerProductIds, validateOfferProducts } from "./schedule-offers";
+import { livePageSchedules } from "./publication-schedules";
 import { readIdempotentResult, requestDigest } from "./operations";
 import { normalizeInstant, validateScheduleInput } from "./schedule-validation";
 
@@ -40,11 +41,13 @@ interface WorkRow {
   claimed_at: string | null;
 }
 
-export async function listSchedules(db: D1Database, scope: { businessId: string; pageId: string }): Promise<ScheduleRecord[]> {
+/** `onPage`: guests see it, as last published, on the live page (a running one may still wait for a Publish). */
+export async function listSchedules(db: D1Database, scope: { businessId: string; pageId: string }): Promise<Array<ScheduleRecord & { onPage: boolean }>> {
   await requirePage(db, scope.businessId, scope.pageId);
   const rows = await db.prepare("SELECT * FROM page_schedules WHERE page_id = ? ORDER BY created_at, id")
     .bind(scope.pageId).all<ScheduleRow>();
-  return (rows.results ?? []).map(mapSchedule);
+  const onPage = await livePageSchedules(db, scope.pageId);
+  return (rows.results ?? []).map((row) => ({ ...mapSchedule(row), onPage: onPage(row) }));
 }
 
 export async function saveScheduleDraft(db: D1Database, input: SaveScheduleInput): Promise<ScheduleRecord> {

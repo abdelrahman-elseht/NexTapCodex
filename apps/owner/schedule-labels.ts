@@ -22,7 +22,10 @@ export function scheduleKindLabel(kind: OwnerScheduleKind, locale: Locale): stri
   return kindNames[kind]?.[locale] ?? kind;
 }
 
-export function scheduleStateLabel(state: string, locale: Locale): string {
+/** `onPage` false: the schedule runs, but the live page does not carry it (the page was never published, or an offer
+ *  saved in the page editor), so it is not called Live: it waits for a Publish. */
+export function scheduleStateLabel(state: string, locale: Locale, onPage?: boolean): string {
+  if (state === "active" && onPage === false) return locale === "ar" ? "في انتظار النشر" : "Waiting for Publish";
   return stateNames[state]?.[locale] ?? state;
 }
 
@@ -44,10 +47,9 @@ export function scheduleWhenLabel(item: { kind: OwnerScheduleKind; timezone: str
   return `${format(item.startsAtUtc)} – ${format(item.endsAtUtc)}`;
 }
 
-/** What Publish schedule did for a notice, an offer or dates open or closed. `sent`: guests get it by itself at its time
- *  (only a later start on a page that is online). `saved`: it waits for the owner's Publish. `offline`: the page was never
- *  published (also when that could not be read, so nothing more is promised than is certain). */
-export function schedulePublishOutcome(input: { startsLater: boolean; pagePublished: boolean }, locale: Locale): { state: "sent" | "saved" | "offline"; notice: string } {
+/** What Publish schedule did. `published`: guests see it now (weekly hours, or a start that is now or past). `sent`:
+ *  they get it by itself at its time. `offline`: the page was never published, so it waits for the owner's first Publish. */
+export function schedulePublishOutcome(input: { startsLater: boolean; pagePublished: boolean }, locale: Locale): { state: "published" | "sent" | "offline"; notice: string } {
   const ar = locale === "ar";
   if (input.startsLater) {
     return input.pagePublished
@@ -55,7 +57,7 @@ export function schedulePublishOutcome(input: { startsLater: boolean; pagePublis
       : { state: "offline", notice: ar ? "تم الحفظ. بعد نشر صفحتك، يظهر للعملاء في موعده." : "Saved. Once your page is published, guests see it when its time comes." };
   }
   return input.pagePublished
-    ? { state: "saved", notice: ar ? "تم الحفظ. يظهر للعملاء عند نشر صفحتك." : "Saved. Guests see it when you publish your page." }
+    ? { state: "published", notice: ar ? "تم نشر الجدول. يراه العملاء الآن." : "Schedule published. Guests see it now." }
     : { state: "offline", notice: ar ? "تم الحفظ. يظهر للعملاء بعد نشر صفحتك." : "Saved. Guests see it once your page is published." };
 }
 

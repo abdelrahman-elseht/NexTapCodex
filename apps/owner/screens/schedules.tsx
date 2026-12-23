@@ -41,7 +41,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
   const [draft, setDraft] = useState<unknown>([]);
   const [products, setProducts] = useState<Array<{ id: string; title: string }>>([]);
   const [busy, setBusy] = useState(false);
-  // For the lessons: what Save draft and Publish schedule last did. Only weekly hours can be live at once.
+  // For the lessons: what Save draft and Publish schedule last did.
   const [saveState, setSaveState] = useState("idle");
   const [publishState, setPublishState] = useState("idle");
   const [cancelState, setCancelState] = useState("idle"); // told to lessons (help/)
@@ -58,6 +58,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
         "/schedules",
       );
       setItems(result.schedules);
+      return result.schedules;
     } catch (e) {
       setError(asError(e));
     } finally {
@@ -143,7 +144,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
     setNotice("");
     setPublishState("publishing");
     try {
-      const result = await ownerPost<{ publication?: unknown; state?: string }>(
+      const result = await ownerPost<{ publication?: unknown; state?: string; pagePublished?: boolean }>(
         businessId,
         pageId,
         `/schedules/${encodeURIComponent(selected.id)}/publish`,
@@ -154,26 +155,19 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
           idempotencyKey: crypto.randomUUID(),
         },
       );
-      if (selected.kind === "weekly_hours") {
-        // Publishing weekly hours republishes a live page, so the hours show at once; `publication: null` says the page was
-        // never published, and the saved hours wait for the owner's first Publish (routes/owner-schedules.ts).
-        setPublishState(result?.publication === null ? "offline" : "published");
-        setNotice(result?.publication === null
-          ? (locale === "en" ? "Saved. Guests see these weekly hours once your page is published." : "تم الحفظ. تظهر ساعات العمل هذه للعملاء بعد نشر صفحتك.")
-          : locale === "en"
-            ? "Schedule published. Your page was published too, so the new weekly hours show now."
-            : "تم نشر الجدول. نُشرت صفحتك أيضًا، فتظهر ساعات العمل الجديدة الآن.");
-      } else {
-        // Nothing else republishes the page now, so what guests get depends on whether the page is online.
-        const page = await ownerGet<{ publishedRevision?: number | null }>(businessId, pageId, "/draft").catch(() => null);
-        const outcome = schedulePublishOutcome({ startsLater: result?.state === "scheduled", pagePublished: typeof page?.publishedRevision === "number" }, locale);
-        setPublishState(outcome.state);
-        setNotice(outcome.notice);
-      }
+      // Weekly hours answer the publication, null for a page never published; the others say whether the page is online.
+      const outcome = schedulePublishOutcome({ startsLater: result?.state === "scheduled",
+        pagePublished: selected.kind === "weekly_hours" ? result?.publication !== null : result?.pagePublished === true }, locale);
+      setPublishState(outcome.state);
+      setNotice(outcome.notice);
       await load();
     } catch (e) {
       setNotice(asError(e).message);
       setPublishState("failed");
+      // The schedule may be saved as published although the page was not updated: take the list's new numbers, so that
+      // tapping again is not a conflict.
+      const fresh = (await load())?.find((item) => item.id === selected.id);
+      if (fresh) setSelected(fresh);
     } finally {
       setBusy(false);
     }
@@ -275,7 +269,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
                     {scheduleWhenLabel(item, locale)}
                   </p>
                 </div>
-                <Badge variant="secondary">{scheduleStateLabel(item.state, locale)}</Badge>
+                <Badge variant="secondary">{scheduleStateLabel(item.state, locale, item.onPage)}</Badge>
                 <div className="flex flex-wrap gap-2">
                   {!scheduleIsClosed(item.state) && (
                     <Button

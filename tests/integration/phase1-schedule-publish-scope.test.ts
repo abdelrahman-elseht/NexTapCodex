@@ -1,5 +1,5 @@
-// A publish the owner did not ask for (a planned start or end, weekly hours, sold out, a cancel, a tier change) carries only
-// what guests already see plus the one change, and never puts a page online for the first time.
+// A publish the owner did not ask for (a planned start or end, a schedule published to run now, sold out, a cancel, a tier
+// change) carries only what guests already see plus the one change, and never puts a page online for the first time.
 import { readFile, readdir } from "node:fs/promises";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
@@ -103,6 +103,25 @@ describe("what a publish carries", () => {
     return published.schedule ? { ...published.schedule, publication: published.publication } : published;
   }
   const offer = (productId: string, percent: number) => ({ productIds: [productId], discount: { type: "percent", value: percent } });
+  const notice = (text: string) => ({ message: { en: text, ar: "" } });
+
+  /** Saves a schedule the way the owner app does and returns what its Publish sends. `inEditor`: an offer saved in the
+   *  page editor (the Offers window, a product's offer), which waits for the page's next Publish. */
+  async function ownerDraft(id: string, kind: string, draft: unknown, times: { startsAtUtc?: string; endsAtUtc?: string } = {},
+    { previous, inEditor = false }: { previous?: Saved; inEditor?: boolean } = {}) {
+    const saved = await ok<Saved>(call(`${ownerRoot}/schedules/${id}`, "PUT", { kind, expectedRevision: previous?.revision ?? 0,
+      expectedGeneration: previous?.generation ?? 0, timezone: "UTC", allDay: false, draft,
+      idempotencyKey: `save-${id}-${previous?.revision ?? 0}`, ...times }, owner));
+    const key = `publish-${id}-${saved.revision}`;
+    return () => call(`${ownerRoot}/schedules/${id}/publish`, "POST", { expectedRevision: saved.revision,
+      expectedGeneration: saved.generation, operationId: key, idempotencyKey: key, ...(inEditor ? { withPagePublish: true } : {}) }, owner);
+  }
+  const ownerPlan = async (...args: Parameters<typeof ownerDraft>) =>
+    ok<Saved & { pagePublished: boolean }>((await ownerDraft(...args))());
+  const listed = async () => Object.fromEntries((await ok<{ schedules: Array<{ id: string; onPage: boolean }> }>(
+    call(`${ownerRoot}/schedules`, "GET", undefined, owner))).schedules.map((item) => [item.id, item.onPage]));
+  const inEditor = (id: string, productId: string, percent: number, endsAtUtc = soon(7200), previous?: Saved) =>
+    ownerPlan(id, "offer", offer(productId, percent), { startsAtUtc: soon(-60), endsAtUtc }, { ...(previous ? { previous } : {}), inEditor: true });
 
   async function publishPage(id: string) {
     const page = await DB.prepare("SELECT draft_revision AS revision FROM business_pages WHERE id='sp'").first<{ revision: number }>();
@@ -127,8 +146,11 @@ describe("what a publish carries", () => {
   async function live() {
     const row = await DB.prepare(`SELECT pp.html_key AS htmlKey, pp.snapshot_json AS snapshot FROM business_pages p
       JOIN page_publications pp ON pp.id = p.published_publication_id WHERE p.id='sp'`).first<{ htmlKey: string; snapshot: string }>();
-    const products = (JSON.parse(row!.snapshot) as { catalog: { products: Array<{ id: string; offer?: { discount: { value: number } } }> } }).catalog.products;
+    const { profile: shown, catalog } = JSON.parse(row!.snapshot) as { profile: Record<string, unknown>;
+      catalog: { products: Array<{ id: string; offer?: { discount: { value: number } } }> } };
+    const products = catalog.products;
     return {
+      profile: shown,
       offers: Object.fromEntries(products.flatMap((product) => product.offer ? [[product.id, product.offer.discount.value]] : [])),
       html: await (await env.PUBLIC_OUTPUT.get(row!.htmlKey))!.text(),
     };
@@ -195,6 +217,17 @@ describe("what a publish carries", () => {
       expect(await publicationCount()).toBe(0);
     });
 
+    it("keeps one published to start now for the first Publish, and says the page is not online", async () => {
+      const answer = await ownerPlan("n", "announcement", notice("We open today"), { startsAtUtc: soon(-60), endsAtUtc: soon(3600) });
+      expect(answer).toMatchObject({ state: "active", pagePublished: false });
+      expect(await publicationCount()).toBe(0);
+      expect(await listed()).toEqual({ n: false });
+
+      await ok(publishPage("first"));
+      expect((await live()).html).toContain("We open today");
+      expect(await listed()).toEqual({ n: true });
+    });
+
     it("refuses the first publish that a planned start overtook, so the next one has the offer", async () => {
       const startsAtUtc = soon(120);
       await plan("a", "offer", offer("tea", 20), { startsAtUtc, endsAtUtc: soon(3600) });
@@ -210,8 +243,8 @@ describe("what a publish carries", () => {
     beforeEach(async () => { await ok(publishPage("baseline")); });
 
     it("keeps an unpublished running offer and notice out of every publish the owner did not ask for", async () => {
-      await plan("mine", "offer", offer("coffee", 10), { startsAtUtc: soon(-60), endsAtUtc: soon(7200) });
-      await plan("note", "announcement", { message: { en: "Not yet published notice", ar: "" } });
+      await inEditor("mine", "coffee", 10);
+      await ownerPlan("note", "announcement", notice("Not yet published notice"), {}, { inEditor: true });
       const startsAtUtc = soon(120);
       const endsAtUtc = soon(240);
       await plan("planned", "offer", offer("tea", 20), { startsAtUtc, endsAtUtc });
@@ -243,8 +276,72 @@ describe("what a publish carries", () => {
       expect(page.html).toContain("Not yet published notice");
     });
 
+    it.each([
+      { name: "an announcement", kind: "announcement", draft: notice("Live music tonight"), shows: { update: { message: "Live music tonight" } } },
+      { name: "closed dates", kind: "availability_override", draft: { state: "closed" }, shows: { openOverride: "closed" } },
+    ])("shows $name that starts now at once, alone", async ({ kind, draft, shows }) => {
+      await inEditor("mine", "coffee", 10);
+      await DB.prepare("UPDATE page_sections SET content_json = json_set(content_json, '$.about.body', 'Unpublished words') WHERE page_id='sp'").run();
+      await ok(call(`${root}/catalog`, "PUT", { expectedRevision: 2, products: ["tea", "coffee", "cake", "juice"].map((id) => ({
+        id, productCode: id, title: { en: id, ar: id }, options: [], priceMinor: 900, visible: true, priceVisible: true })) }));
+      const before = await publicationCount();
+      const publish = await ownerDraft("now", kind, draft, { startsAtUtc: soon(-1), endsAtUtc: soon(3600) });
+
+      expect(await ok(publish())).toMatchObject({ state: "active", pagePublished: true });
+      await ok(publish());
+
+      expect(await publicationCount()).toBe(before + 1);
+      const page = await live();
+      expect(page.profile).toMatchObject(shows);
+      expect(page.html).not.toContain("Unpublished words");
+      expect(page.html).not.toContain("juice");
+      expect(page.offers).toEqual({});
+      expect(await listed()).toEqual({ mine: false, now: true });
+    });
+
+    it("shows an offer published to start now, and an edit of it, at once", async () => {
+      const first = await ownerPlan("a", "offer", offer("tea", 20), { startsAtUtc: soon(-60), endsAtUtc: soon(7200) });
+      expect((await live()).offers).toEqual({ tea: 20 });
+      await ownerPlan("a", "offer", offer("tea", 30), { startsAtUtc: soon(-60), endsAtUtc: soon(7200) }, { previous: first });
+      expect((await live()).offers).toEqual({ tea: 30 });
+    });
+
+    it("leaves one that starts later for its time", async () => {
+      const before = await publicationCount();
+      const answer = await ownerPlan("later", "announcement", notice("Next week"), { startsAtUtc: soon(3600), endsAtUtc: soon(7200) });
+      expect(answer).toMatchObject({ state: "scheduled", pagePublished: true });
+      expect(await publicationCount()).toBe(before);
+    });
+
+    it("keeps an offer saved in the page editor for the page's next Publish", async () => {
+      const before = await publicationCount();
+      expect(await inEditor("mine", "coffee", 10)).toMatchObject({ state: "active", pagePublished: true });
+      expect(await publicationCount()).toBe(before);
+      expect((await live()).offers).toEqual({});
+      expect(await listed()).toEqual({ mine: false });
+      await ok(publishPage("owner-publish"));
+      expect((await live()).offers).toEqual({ coffee: 10 });
+      expect(await listed()).toEqual({ mine: true });
+    });
+
+    // The same outcome as weekly hours: the publish answers an error, and nothing claims guests see it.
+    it("answers an error when the page cannot be written, and the same request then shows it once", async () => {
+      const publish = await ownerDraft("now", "announcement", notice("Live music tonight"));
+      const before = await publicationCount();
+      onPublicationWrite = async () => { throw new Error("injected_r2_failure"); };
+      expect((await publish()).status).toBeGreaterThanOrEqual(500);
+      expect(await publicationCount()).toBe(before);
+      expect(await listed()).toEqual({ now: false });
+
+      await ok(publish());
+      await ok(publish());
+      expect(await publicationCount()).toBe(before + 1);
+      expect((await live()).html).toContain("Live music tonight");
+      expect(await listed()).toEqual({ now: true });
+    });
+
     it("shows both offers after the owner publishes the products", async () => {
-      await plan("mine", "offer", offer("coffee", 10), { startsAtUtc: soon(-60), endsAtUtc: soon(7200) });
+      await inEditor("mine", "coffee", 10);
       await ok(call(`${root}/catalog`, "PUT", { expectedRevision: 2, products: ["tea", "coffee"].map((id) => ({
         id, productCode: id, title: { en: id, ar: id }, options: [], priceMinor: 600, visible: true, priceVisible: true })) }));
       await ok(call(`${ownerRoot}/catalog/publish`, "POST", { expectedRevision: 3 }, owner));
@@ -252,12 +349,12 @@ describe("what a publish carries", () => {
     });
 
     it.each([
-      { name: "a new percentage", change: () => ({ startsAtUtc: soon(-60), endsAtUtc: soon(7200) }) },
-      { name: "a later start", change: () => ({ startsAtUtc: soon(3600), endsAtUtc: soon(7200) }) },
+      { name: "a new percentage in the page editor", change: (first: Saved) => inEditor("mine", "coffee", 50, soon(7200), first) },
+      { name: "a later start", change: (first: Saved) => plan("mine", "offer", offer("coffee", 50), { startsAtUtc: soon(3600), endsAtUtc: soon(7200) }, first) },
     ])("keeps the published version of an offer the owner changed to $name", async ({ change }) => {
       const first = await plan("mine", "offer", offer("coffee", 10), { startsAtUtc: soon(-60), endsAtUtc: soon(7200) });
       await ok(publishPage("with-offer"));
-      await plan("mine", "offer", offer("coffee", 50), change(), first);
+      await change(first);
       const startsAtUtc = soon(120);
       await plan("planned", "offer", offer("tea", 20), { startsAtUtc, endsAtUtc: soon(7200) });
       await cron(startsAtUtc);
@@ -274,7 +371,7 @@ describe("what a publish carries", () => {
     });
 
     it("adds two planned starts due in one run and nothing else, also when the first try fails", async () => {
-      await plan("mine", "offer", offer("coffee", 10), { startsAtUtc: soon(-60), endsAtUtc: soon(7200) });
+      await inEditor("mine", "coffee", 10);
       const startsAtUtc = soon(120);
       await plan("b", "offer", offer("tea", 20), { startsAtUtc, endsAtUtc: soon(7200) });
       await plan("c", "offer", offer("cake", 30), { startsAtUtc, endsAtUtc: soon(7200) });
@@ -290,7 +387,7 @@ describe("what a publish carries", () => {
 
     it("never shows an offer guests had not seen when its end comes", async () => {
       const endsAtUtc = soon(240);
-      await plan("mine", "offer", offer("coffee", 10), { startsAtUtc: soon(-60), endsAtUtc });
+      await inEditor("mine", "coffee", 10, endsAtUtc);
       await cron(endsAtUtc);
       expect((await live()).offers).toEqual({});
       expect(await stateOf("mine")).toBe("completed");
@@ -301,7 +398,7 @@ describe("what a publish carries", () => {
 
     // Publications made before the record was kept: every running schedule counts as already seen.
     it("counts running offers as seen when the live publication carries no record", async () => {
-      await plan("mine", "offer", offer("coffee", 10), { startsAtUtc: soon(-60), endsAtUtc: soon(7200) });
+      await inEditor("mine", "coffee", 10);
       await DB.prepare("UPDATE page_publications SET snapshot_json = json_remove(snapshot_json, '$.scheduleEffects') WHERE page_id='sp'").run();
       const startsAtUtc = soon(120);
       await plan("planned", "offer", offer("tea", 20), { startsAtUtc, endsAtUtc: soon(7200) });

@@ -159,6 +159,15 @@ Symptom: publishing a fresh profile showed an empty list of sections to complete
 - **Still open:** the brand's palette, logo, cover and template, the visitor Wi-Fi form and the loyalty line are read as they are now by any republish, although some screens say they need a publish. Pages with no `published_content_json` (older than migration 0047) still republish their draft.
 - **Regression guard:** `tests/integration/phase1-schedule-publish-scope.test.ts`.
 
+## Schedules: one that started now was shown as Live but guests did not see it
+
+- **Status:** Fixed (2026-12-23).
+- **Symptoms:** an announcement, closed or open dates, or an offer published in Planned changes with a start of now or earlier was badged "Live", but the guest page showed it only after the owner published the whole page. A later start and weekly hours showed by themselves.
+- **Verified cause:** `publishSchedule` makes such a schedule `active` without start work, and only weekly hours republished the page.
+- **Fix:** both publish routes answer through `showPublishedSchedule` (`domain/schedule-republish.ts`): a schedule that is `active` republishes a live page with only that change; the answer says `pagePublished` (weekly hours keep `publication`, null when never published). The page editor's offers send `withPagePublish: true` and still wait for the page's Publish. The list answers `onPage`, and a running schedule that is not on the live page reads "Waiting for Publish".
+- **If the republish fails:** the publish answers an error although the schedule is already saved as published, as weekly hours did before. It reads "Waiting for Publish" (after a reload of the screen) until the page is published or Publish schedule succeeds.
+- **Regression guard:** `tests/integration/phase1-schedule-publish-scope.test.ts`, `tests/ui/owner/schedule-publish-words.test.tsx`, `tests/ui/owner/schedule-labels.test.ts`.
+
 ## Tap counter: taps can be sent by anyone (Phase 3 task 5)
 
 - **Status:** Open, by design for now (2026-12-14).

@@ -20,7 +20,7 @@ import { DomainError } from "../domain/errors";
 import { contactFileResponse, getPublishedContact } from "../domain/contact";
 import { setPageAvailability } from "../domain/pages";
 import { setPageArchived, replaceCard } from "../domain/staff-lifecycle";
-import { isScheduleLive, publishWeeklyHours, republishAfterScheduleCancel } from "../domain/schedule-republish";
+import { isScheduleLive, republishAfterScheduleCancel, showPublishedSchedule } from "../domain/schedule-republish";
 import ownerRouter, { input, identifier, mediaAssetId, revision, scope } from "./owner";
 import { ownerDiscoveryFenceHeaders } from "./owner-discovery-fences";
 import ownerProfileSettingsRouter from "./owner-profile-settings";
@@ -266,13 +266,9 @@ app.post(page + "/schedules/:scheduleId/publish", async (context) => {
   const publishedSchedule = await publishSchedule(context.env.DB, {
     ...body, ...scope(context), id: context.req.param("scheduleId") ?? "", publishedAt: new Date().toISOString(),
   });
-  if (publishedSchedule.kind === "weekly_hours") {
-    const publishedPage = await publishWeeklyHours(context.env, {
-      ...scope(context), scheduleId: publishedSchedule.id, operationId: body.operationId, idempotencyKey: body.idempotencyKey,
-    });
-    return context.json({ schedule: publishedSchedule, publication: publishedPage });
-  }
-  return context.json(publishedSchedule);
+  return context.json(await showPublishedSchedule(context.env, publishedSchedule, {
+    ...scope(context), operationId: body.operationId, idempotencyKey: body.idempotencyKey,
+  }));
 });
 
 app.post(page + "/schedules/:scheduleId/cancel", async (context) => {
