@@ -176,7 +176,7 @@ Parent: [known issues index](INDEX.md). Covers the customer page served from `wo
 - Found by the template mockup review (owner asked "fix them"); built on the demo branch.
 - **Arabic first paint:** `site-rtl.css` was a separate render-blocking file in the head, after about 20 preloads; published pages wrote only `site.css` into the page. Now `inlineSiteStylesheet` (`domain/publication-site-assets.ts`) writes `site-rtl.css` into the head in its `<link>`'s place too, also on `/local/preview/site?lang=ar`. The mockup thread measured Arabic first paint 7.8 s, and 2.9 s with the sheet inline (English 2.8 s; 2 s delay, 500 kbps, 4x slower CPU). Left: Arabic is about 0.4 s behind, from Tajawal (two files, about 25.9 KB, against about 17.5 KB of English fonts) and an Arabic page about 19 KB bigger. Guard: `tests/unit/publication-site-assets.test.ts`.
 - **Arabic About highlight** filled from the last line up: `site-rtl.css` anchors the ribbon at the right (`background-position: 100% 0`).
-- **Arabic ج.م:** the 0.32em raise from Dec 15 is gone since 2026-12-23. The digits themselves were off; see the entry on Arabic prices cut off and not level with "ج.م". English EGP is unchanged.
+- **Arabic ج.م:** the 0.32em raise from Dec 15 is gone since 2026-12-23; see the two entries on Arabic prices and on "ج.م" beside a number. English EGP is unchanged.
 - **"You save 2.75 ج.م"** could split over two lines: `.deal-save` no longer wraps.
 - **Fixed burgundy in site.css:** the photo and hero tints, the offer panel, the limited badge, the tab bar shadow, the About tint, the resting dots and the confirmed-order steps now use `--primary` (through `color-mix`) or the new tokens `--tint-deep`, `--tint-panel` and `--tint-hero`, which the café palette sets (`site-palette.ts`). The default palette looks the same: each token holds the old value. Left as they were: the two near-neutral photo tints (31 15 20). Guard: `tests/unit/site-profile-body.test.ts`.
 - **Tajawal re-cut:** the two faces kept code points for Arabic presentation forms (U+FB50-FDFF, U+FE70-FEFF) that typed text never uses; browsers shape Arabic from the basic letters through the font's init/medi/fina/rlig rules. Re-subset with fontTools `pyftsubset` options: same features, outlines and hinting, every U+0600-06FF and Latin code point kept, ornate parentheses U+FD3E-FD3F kept, name IDs 0-6, no glyph names. 400-500: 12,868 -> 12,168 B; 600-700: 13,012 -> 12,312 B (25,880 -> 24,480, -1.4 KB, -5%). Checked with fontTools: no outline or width changed, every Arabic letter keeps its joining forms; 18 glyphs reachable only from presentation-form code points dropped. `unicode-range` now lists only what the font holds (U+0600-06FF, U+FD3E-FD3F, U+200C-200F, U+0020-007E); text pasted in presentation forms falls back to the system Arabic font. Not done: dropping `kern` would save about 1.6 KB more but changes letter spacing.
@@ -325,15 +325,25 @@ Parent: [known issues index](INDEX.md). Covers the customer page served from `wo
 - Symptom: rolling numbers were cut at the top with the next digit peeking in below; "ج.م" sat 2 to 5 px below a rolling amount and about 4 px above a plain one.
 - Causes: Arabic faces (Tajawal and the template body faces) set their digits high in the 1em line a rolling window is. `flow-number`'s layout containment puts its baseline at the box's bottom, not at its digits' baseline. A rule raised every `.cur` by .32em (owner, Dec 15), while the other prices had "ج.م" on the baseline.
 - Fix (`site-rtl.css` and two rules in `flow-number.js` that do nothing without it): no layout containment on Arabic pages, a joiner before the digits gives the number their baseline, the digits are lowered .2em in the window and the number raised by the same `translate`, and the `.cur` raise is gone. A sentence with a price keeps the amount and currency together with a non-breaking space (`cart.js`, offer details in `catalog.js`).
-- Keep: do not raise or lower "ج.م" on its own. A new Arabic face needs no setting; check that its digits stay whole.
+- Keep: check that a new Arabic face's digits stay whole. Where "ج.م" sits beside them: the next entry.
 - Guard: `tests/unit/site-rtl-mirror.test.ts`. Chromium, all 37 templates (baselines within 0.66 px as computed, 0.2 px on the drawn dots of five faces); not on a phone, no WebKit.
+
+## Arabic: the number looked higher than "ج.م", and "ج.م" small (Dec 23)
+
+- Symptom: with the number and "ج.م" on one baseline the number looked high and, on cards, the currency small (owner).
+- Cause: the letters of "ج.م" hang below the baseline, digits do not, so a shared baseline is not level. `.cur` was .8em (12 px at least).
+- Fix: `site-price-level.ts` sizes "ج.م" 1.13 times the digits' height and puts its ink on the digits' centre, from numbers measured per face (digits of the body or heading face, "ج.م" of the body face). The two move apart by halves: the price's element drops, `.cur` rises, `line-height:0` keeps row heights. `catalog.js` gives every "ج.م" written inside a text its own `x-c.cur` (in an `x-m.amt` wrapper), rolling and re-rendered text too. Arabic pages in EGP only.
+- Keep: change where "ج.م" sits only in `site-price-level.ts`, never with a per-place rule. A new Arabic face file needs its numbers there (a test fails without them). A new element that holds a price on its own goes in its `prices` list; a new script that draws a price on a canvas does not get this. A script must not keep a text node that holds "ج.م": it is replaced, so set text on an element.
+- Known limits: honey and cherrypink card prices use figures of uneven height (their heading face), so a single price can be up to 0.7 px off at 16 px. The flat picture of the receipt that is crumpled and thrown (`paper.js`, `receipt-away.js`) still draws "ج.م" on the baseline.
+- Guard: `tests/unit/site-price-level.test.ts`. Drawn ink measured in Chromium on all 37 templates at 390 px (six at 360 px): "ج.م" 0.94 to 1.21 times the digits' height, centre within 1.13 px (middle value 0.13); the widest is pixel rounding, for example the delivery fee line with the Rubik body face. Not on a phone, no WebKit.
 
 ## Arabic "Candy pop": names and prices could not be read (Dec 23)
 
 - Symptom: on the Arabic page of the `candy` template, item names, prices, the table label and totals were blocks of ink.
 - Cause: the template's Arabic heading face is a very heavy display face, and every template used its heading face for names and prices too.
-- Fix: `"arabicPlain": true` on the template (`site-templates-data-2.ts`); `site-template.ts` then sets those roles, `.cf-big` and `.cf-total strong` in the Arabic body face. Headings, buttons, badges and the receipt's shop name keep the display face.
-- Guard: `tests/unit/site-template-fonts.test.ts`. Only the Arabic `candy` page renders differently.
+- Fix: `"arabicPlain": true` on the template (`site-templates-data-*.ts`); `site-template.ts` then sets names, prices, the table label, totals, buttons, badges, photo chips and the café name (hero, footer wordmark, receipt) in the Arabic body face. Section headings keep the display face. The owner then asked for the buttons too, and `chefgreen` and `sweetshop` (their squeezed Arabic face) got the same flag.
+- Keep: the flag changes Arabic pages only. `bunday` and the other templates keep their display face.
+- Guard: `tests/unit/site-template-fonts.test.ts`.
 
 ## Loyalty: a free-delivery order lost its delivery fee twice from the stamp total (Dec 23)
 

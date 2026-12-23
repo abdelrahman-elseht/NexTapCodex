@@ -10,6 +10,8 @@ import {
   smallLabelSelectors, stripCss, typeScaleCss,
 } from "./site-template-css";
 
+export { sitePriceStyle } from "./site-price-level";
+
 export type SiteTemplateLanguage = "en" | "ar";
 export interface SiteTemplateMarkup {
   id: string;
@@ -64,8 +66,10 @@ function roleCss(template: SiteTemplate, language: SiteTemplateLanguage): string
   const latin = Boolean(template.latin);
   if (language === "ar") {
     let css = `html[dir=rtl] :is(${smallLabelSelectors}){font-family:${arabicSans}}`;
-    // Names and prices come last, so they win over the heading rule; a plain template adds the receipt's table label and total.
-    const names = template.arabicPlain ? `${nameAndPriceSelectors},.cf-big,.cf-total strong` : nameAndPriceSelectors;
+    // Names and prices come last, so they win over the heading rule. A plain template adds everything else small enough to be unreadable
+    // in its heading face, and the rest the owner asked for: buttons, badges, the photo chips, the café name (hero, footer, receipt) and the
+    // receipt's table label and total.
+    const names = template.arabicPlain ? `${nameAndPriceSelectors},${buttonSelectors},.site-hero-name,.site-hero-line,.footer-word text,.deal-badge,.b-family,.b-limited,span.chip-photo,.cf-merchant,.cf-big,.cf-total strong` : nameAndPriceSelectors;
     if (template.arabic) css += `html[dir=rtl] :is(${headingSelectors}){font-family:${arabicHeading}}html[dir=rtl] :is(.footer-word text,${buttonSelectors}){font-family:${arabicHeading}}`
       + `html[dir=rtl] :is(${names}){font-family:${template.arabicPlain ? arabicSans : arabicHeading}}`;
     return css;

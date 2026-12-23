@@ -16,7 +16,7 @@ export const siteTemplatesPart3: SiteTemplate[] = [
     },
     "touches": {"strip": "ticket", "radiusCard": 18},
     "latin": {"file": "chefgreen-latin.8cca60ca0e3fad07.woff2", "sizeAdjust": 0.996, "ascent": 105.4, "descent": 35.1, "capRatio": 1.0},
-    "arabic": {"file": "chefgreen-arabic.fa18340cda46b9ed.woff2", "sizeAdjust": 0.75},
+    "arabic": {"file": "chefgreen-arabic.fa18340cda46b9ed.woff2", "sizeAdjust": 0.75}, "arabicPlain": true,
     "intro": {"scale": 1, "digits": [-0.062, 0.119, 0.182]},
     "contrast": {
       "Text on main colour": 13.56, "Icons/labels on tiles": 13.56, "Headings on page": 11.87,

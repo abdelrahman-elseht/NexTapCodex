@@ -107,12 +107,22 @@ describe("guest site template fonts", () => {
     }
   });
 
+  /** The face an Arabic template page gives a selector: the last rule that names it wins (the role rules share one specificity). */
+  const family = (id: string, selector: string) => {
+    const rules = [...siteTemplateMarkup(id, "ar").style.matchAll(/html\[dir=rtl\] :is\(([^)]*)\)\{font-family:([^}]*)\}/g)];
+    return rules.filter((rule) => rule[1]!.split(",").includes(selector)).at(-1)?.[2]!.split(",")[0];
+  };
+
+  it("sets Arabic buttons, badges and the café name in the body face on the three templates whose display face is unreadable there", () => {
+    const small = [".offer-cta", ".add-cart", ".cart-confirm", ".cart-group", ".pay-btn", ".cf-done", ".contacts-btn span", ".deal-badge", ".b-family", ".b-limited", ".cf-merchant", ".site-hero-name", ".site-hero-line", ".footer-word text"];
+    for (const id of ["candy", "chefgreen", "sweetshop"]) {
+      for (const selector of [...small, ".product-name", ".product-price", ".cf-big", ".cf-total strong"]) expect(family(id, selector), `${id} ${selector}`).toBe("'Tajawal'");
+      for (const selector of [".section-title", ".cart-heading", ".hero-title"]) expect(family(id, selector), `${id} ${selector}`).toBe("'NexTapHeadAr'");
+    }
+    for (const id of ["grape", "bunday", "honey"]) for (const selector of small) expect(family(id, selector), `${id} ${selector}`).toBe("'NexTapHeadAr'");
+  });
+
   it("sets candy's Arabic names, prices, table label and totals in the body face and its headings in the display face", () => {
-    const family = (id: string, selector: string) => {
-      // the last rule that names the selector wins: the rules share one specificity
-      const rules = [...siteTemplateMarkup(id, "ar").style.matchAll(/html\[dir=rtl\] :is\(([^)]*)\)\{font-family:([^}]*)\}/g)];
-      return rules.filter((rule) => rule[1]!.split(",").includes(selector)).at(-1)?.[2]!.split(",")[0];
-    };
     for (const selector of [".product-name", ".sheet-name", ".cart-price", ".flip-price", ".cart-sum-total", ".sheet-total-value", ".cf-name", ".cf-big", ".cf-total strong"]) {
       expect(family("candy", selector), selector).toBe("'Tajawal'");
       expect(family("grape", selector), `grape ${selector}`).toBe("'NexTapHeadAr'");
