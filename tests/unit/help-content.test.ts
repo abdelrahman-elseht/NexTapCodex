@@ -1,0 +1,193 @@
+// Help's documents, who sees them, search and old addresses (docs/specs/HELP_AND_LESSONS_SPEC.md, sections 4 and 6).
+import { describe, expect, it } from "vitest";
+import { JOB_ORDER, SCREEN_NAMES, SCREEN_ORDER } from "@/apps/owner/help/content";
+import { search, words } from "@/apps/owner/help/search";
+import { topics } from "@/apps/owner/help/topics";
+import { helpDocs } from "@/apps/owner/help/topics/docs";
+import type { Need } from "@/apps/owner/help/types";
+import { certain, visibleDocs, type HelpContext } from "@/apps/owner/help/visible";
+import { CONTACT_WHATSAPP, contactUrl } from "@/apps/owner/contact";
+import { defaultFeatureTiers, type PlanFeature, type PlanFeatureState } from "@/apps/owner/plan-features";
+import { oldAddress } from "@/apps/owner/screens/help/address";
+
+const plan = (tier: number): PlanFeatureState => ({
+  tier,
+  features: Object.fromEntries(Object.entries(defaultFeatureTiers).map(([feature, from]) => [feature, tier >= from])),
+  featureTiers: defaultFeatureTiers,
+});
+const at = (tier: number, more: Partial<HelpContext> = {}): HelpContext => ({ plan: plan(tier), store: true, role: "owner", loyaltyOn: true, delivery: true, ...more });
+const ids = (context: HelpContext) => visibleDocs(helpDocs, context).map((doc) => doc.id);
+const byId = (context: HelpContext, id: string) => visibleDocs(helpDocs, context).find((doc) => doc.id === id);
+
+const TIER_1 = ["edit", "install", "undo", "share", "wifi", "planned-changes", "people", "page-link", "missing-button"];
+const TIER_2 = ["change-price", "sold-out", "order-types", "order-charges", "whatsapp-messages", "missing-item"];
+const TIER_3 = ["new-order", "ring", "ready", "pager", "history", "cashiers", "pin", "cashier-prices", "no-ring", "old-orders"];
+const TIER_4 = ["stamp", "loyalty-setup", "no-stamp"];
+const same = (a: readonly string[], b: readonly string[]) => expect([...a].sort()).toEqual([...b, "old-price"].sort());
+
+/** Every `{ en, ar }` pair in a value. */
+function pairs(value: unknown): Array<{ en: string; ar: string }> {
+  if (!value || typeof value !== "object") return [];
+  if ("en" in value || "ar" in value) return [value as { en: string; ar: string }];
+  return Object.values(value).flatMap(pairs);
+}
+function needs(value: unknown): Need[] {
+  if (!value || typeof value !== "object") return [];
+  return Object.entries(value).flatMap(([key, one]) => (key === "need" ? [one as Need] : needs(one)));
+}
+
+describe("Help documents", () => {
+  it("says everything in both languages, with no empty text, and every topic has steps or an answer", () => {
+    for (const doc of helpDocs) {
+      for (const { en, ar } of pairs(doc)) {
+        expect(en.trim().length, doc.id).toBeGreaterThan(3);
+        expect(ar.trim(), en).toMatch(/[؀-ۿ]/);
+      }
+      expect(doc.steps.length + (doc.answer?.length ?? 0), doc.id).toBeGreaterThan(0);
+    }
+  });
+
+  it("keeps the 13 old topics and the 8 added ones, each once", () => {
+    const all = helpDocs.map((doc) => doc.id);
+    expect(new Set(all).size).toBe(all.length);
+    expect(all).toEqual(expect.arrayContaining(["new-order", "ring", "stamp", "ready", "pin", "install", "pager", "cashiers", "history", "sold-out", "edit", "share", "undo",
+      "loyalty-setup", "order-types", "order-charges", "whatsapp-messages", "wifi", "planned-changes", "people", "page-link"]));
+  });
+
+  it("names only real needs, lessons, questions, screens and jobs", () => {
+    for (const need of needs(helpDocs)) {
+      for (const key of Object.keys(need)) expect(["feature", "store", "owner", "setting"]).toContain(key);
+      if (need.feature) expect(Object.keys(defaultFeatureTiers)).toContain(need.feature satisfies PlanFeature);
+      if (need.setting) expect(["loyalty", "delivery"]).toContain(need.setting);
+    }
+    for (const doc of helpDocs) {
+      if (doc.lesson) expect(topics[doc.lesson], doc.id).toBeDefined();
+      if (doc.related) expect(helpDocs.find((one) => one.id === doc.related)?.answer, doc.id).toBeDefined();
+      expect(Object.keys(SCREEN_NAMES)).toContain(doc.screen);
+    }
+    for (const id of JOB_ORDER) expect(helpDocs.map((doc) => doc.id)).toContain(id);
+    for (const order of Object.values(SCREEN_ORDER)) expect([...order].sort()).toEqual(Object.keys(SCREEN_NAMES).sort());
+  });
+
+  it("shows a topic with a lesson the lesson's own steps", () => {
+    const doc = helpDocs.find((one) => one.id === "change-price")!;
+    expect(doc.steps.map((step) => step.title)).toEqual(topics["change-price"]!.steps.map((step) => step.say));
+  });
+
+  it("covers every platform where the steps differ", () => {
+    for (const id of ["install", "pager", "undo"]) {
+      const rows = helpDocs.find((doc) => doc.id === id)!.steps.flatMap((step) => step.platforms ?? []);
+      expect(rows.map((row) => row.device).sort()).toEqual(["android", "computer", "iphone", "mac", "samsung"]);
+      for (const row of rows) for (const how of [row.how.en, row.how.ar]) expect(how.trim().length).toBeGreaterThan(10);
+    }
+  });
+});
+
+describe("who sees what", () => {
+  it("shows each tier its own topics and no locked ones", () => {
+    same(ids(at(1)), TIER_1);
+    same(ids(at(2)), [...TIER_1, ...TIER_2]);
+    same(ids(at(3)), [...TIER_1, ...TIER_2, ...TIER_3]);
+    same(ids(at(4)), [...TIER_1, ...TIER_2, ...TIER_3, ...TIER_4]);
+  });
+
+  it("uses no feature above the tier in anything it shows", () => {
+    for (const tier of [1, 2, 3, 4]) {
+      for (const need of needs(visibleDocs(helpDocs, at(tier)))) if (need.feature) expect(tier).toBeGreaterThanOrEqual(defaultFeatureTiers[need.feature]);
+    }
+  });
+
+  it("hides the owner's own jobs from a team member", () => {
+    const staff = ids(at(4, { role: "staff" }));
+    for (const id of ["cashiers", "people"]) expect(staff).not.toContain(id);
+    expect(staff).toEqual(expect.arrayContaining(["new-order", "stamp", "pin", "loyalty-setup", "change-price"]));
+    expect(byId(at(4, { role: "staff" }), "loyalty-setup")!.steps.map((step) => step.title.en)).not.toContain("Then add your cashiers");
+  });
+
+  it("shows no order topics or lines on a page that takes no orders in the store", () => {
+    const none = at(4, { store: false });
+    for (const id of ["pager", "cashiers", "history", "ready", "new-order", "stamp"]) expect(ids(none)).not.toContain(id);
+    expect(byId(none, "undo")!.steps.map((step) => step.title.en).join(" ")).not.toMatch(/Pager devices|cashier mode/);
+    expect(byId(at(1), "undo")!.steps.map((step) => step.title.en).join(" ")).not.toMatch(/Pager devices|cashier mode/);
+  });
+
+  it("follows the stamps and delivery settings", () => {
+    const off = ids(at(4, { loyaltyOn: false }));
+    expect(off).not.toContain("stamp");
+    expect(off).toContain("loyalty-setup");
+    expect(byId(at(4, { delivery: false }), "new-order")!.steps.flatMap((step) => step.tips ?? [])).toEqual([]);
+    expect(byId(at(4, { delivery: false }), "order-charges")!.steps.map((step) => step.title.en)).not.toContain("Type the delivery fee");
+  });
+
+  it("keeps everything reachable when nothing could be read, and puts no locked feature forward", () => {
+    const unknown: HelpContext = { plan: null, store: null, role: null, loyaltyOn: null, delivery: null };
+    expect(ids(unknown)).toEqual(helpDocs.map((doc) => doc.id));
+    const forward = helpDocs.filter((doc) => certain(doc.need, unknown)).map((doc) => doc.id);
+    same(forward, TIER_1.filter((id) => id !== "people"));
+  });
+});
+
+describe("Help search", () => {
+  const first = (query: string) => search(helpDocs, query)[0]?.id;
+
+  it("folds Arabic spelling and digits", () => {
+    expect(words("الأَسْعَـار إضافة ٤")).toEqual(words("الاسعار اضافه 4"));
+    expect(words("مستوى")).toEqual(words("مستوي"));
+    expect(first("سعر")).toBe("change-price");
+    expect(first("السِّعْر")).toBe("change-price");
+    expect(first("اضافه كاشير")).toBe("cashiers");
+    expect(first("واى فاى")).toBe("wifi");
+  });
+
+  it("forgives a small typing mistake and reads both languages", () => {
+    expect(first("pirce")).toBe("change-price");
+    expect(first("chashier")).toBeDefined();
+    expect(first("price")).toBe("change-price");
+    expect(search(helpDocs, "price").map((doc) => doc.id)).toEqual(expect.arrayContaining(["old-price", "cashier-prices"]));
+    expect(first("how to print my qr")).toBe("share");
+    expect(first("فلوس")).toBe("change-price");
+  });
+
+  it("finds nothing for nonsense or an empty box, and only what was given to it", () => {
+    expect(search(helpDocs, "zzzzqqq")).toEqual([]);
+    expect(search(helpDocs, "   ")).toEqual([]);
+    expect(search(visibleDocs(helpDocs, at(1)), "stamp").map((doc) => doc.id)).not.toContain("stamp");
+  });
+});
+
+describe("old Help addresses", () => {
+  const seen = visibleDocs(helpDocs, at(4));
+
+  it("opens every old topic on its own page", () => {
+    for (const id of ["new-order", "ring", "stamp", "ready", "pin", "install", "pager", "cashiers", "history", "sold-out", "edit", "share", "undo"]) {
+      expect(oldAddress(`#${id}`, null, seen, helpDocs)).toBe(`/${id}`);
+    }
+  });
+
+  it("keeps the two part links and the page headers' links", () => {
+    expect(oldAddress("#cashier", null, seen, helpDocs)).toBe("?screen=orders");
+    expect(oldAddress("#owner", null, seen, helpDocs)).toBe("?all=jobs");
+    for (const [topic, screen] of [["sold-out", "catalog"], ["history", "orders"], ["share", "share"], ["pager", "orders"], ["cashiers", "loyalty"]] as const) {
+      expect(oldAddress("", topic, seen, helpDocs)).toBe(`?screen=${screen}`);
+    }
+  });
+
+  it("sends a topic this business lacks to Help home, and leaves lesson and current addresses alone", () => {
+    expect(oldAddress("#stamp", null, visibleDocs(helpDocs, at(1)), helpDocs)).toBe("");
+    expect(oldAddress("#lesson=change-price", null, seen, helpDocs)).toBeNull();
+    expect(oldAddress("", null, seen, helpDocs)).toBeNull();
+  });
+});
+
+describe("Contact NexTap", () => {
+  it("opens the one NexTap number with words that carry no business data", () => {
+    for (const about of ["help", "plan"] as const) {
+      for (const locale of ["en", "ar"] as const) {
+        const url = new URL(contactUrl(about, locale));
+        expect(url.origin + url.pathname).toBe(`https://wa.me/${CONTACT_WHATSAPP}`);
+        expect(url.searchParams.get("text")).not.toMatch(/biz-|page-|\{|\d{3}/);
+      }
+    }
+    expect(CONTACT_WHATSAPP).toBe("201004060919");
+  });
+});

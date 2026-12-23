@@ -438,8 +438,10 @@ function OwnerWorkspace({
           element={<Suspense fallback={<LoadingState />}><OwnerPlanUsage businessId={businessId} locale={locale} /></Suspense>}
         />
         <Route
-          path="help"
-          element={<Suspense fallback={<LoadingState />}><Help businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} /></Suspense>}
+          path="help/*"
+          // Until the page list answers, Help cannot know whose topics to show; if it fails, it shows without that.
+          element={<Suspense fallback={<LoadingState />}><Help businessId={businessId} pageId={pageId} locale={locale} ready={Boolean(activePage) || discoveryError !== null}
+            store={activePage ? runsPager : null} role={activeBusiness?.membershipKind ?? null} /></Suspense>}
         />
         <Route path="*" element={<Navigate to="overview" replace />} />
       </Routes>

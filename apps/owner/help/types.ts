@@ -1,4 +1,5 @@
 // The shape of a Help topic. One topic's steps are the single source for its document, live lesson and pictures.
+import type { PlanFeature } from "../plan-features";
 import type { Anchor } from "./anchors";
 
 export interface Words { en: string; ar: string }
@@ -32,6 +33,9 @@ export interface Step {
   noteNoValue?: Words;
   /** A small extra line. */
   fine?: Words;
+  /** Topic page only: the line under this step, and what can go wrong on it. */
+  line?: Words;
+  careful?: Words;
   /** `done`: while the app is saving or publishing. */
   busy?: { say: Words; note: Words; short: Words };
   /** `done`: after a failure, instead of `say`; the app shows its own error. */
@@ -53,4 +57,52 @@ export interface Topic {
   done?: { published: Ending; sent: Ending; saved: Ending };
   /** Nothing to work on: when `when` is on screen, say so and offer the lesson that adds it, then return here. */
   missing?: { when: Anchor; title: Words; body: Words; offer: string; action: Words };
+}
+
+// Below: a topic as a document (Help home, topic page, search). A topic with a live lesson takes its steps from it.
+
+/** The screen a topic belongs to on Help home. */
+export type HelpScreen = "catalog" | "overview" | "share" | "loyalty" | "pages" | "wifi" | "orders" | "schedules" | "collaborators" | "requests";
+
+/** What a topic or one line needs (help/visible.ts). `store`: the page takes orders in the store. `owner`: the business
+ *  owner only. `setting`: stamps are on, or the page offers delivery. */
+export interface Need { feature?: PlanFeature; store?: true; owner?: true; setting?: "loyalty" | "delivery" }
+export type Line = Words & { need?: Need };
+
+export type Device = "iphone" | "android" | "samsung" | "computer" | "mac";
+
+/** A screenshot with its real size, so nothing moves when it arrives. Slice 4 adds `src` per language. */
+export interface Picture { width: number; height: number; src?: Words }
+
+export interface DocStep {
+  title: Words;
+  /** Under the title; also says who sees the change. */
+  line?: Words;
+  need?: Need;
+  /** "What can go wrong" on this step, and short tips. */
+  careful?: readonly Line[];
+  tips?: readonly Line[];
+  /** How to do this step on each phone or computer. */
+  platforms?: ReadonlyArray<{ device: Device; how: Words }>;
+  picture?: Picture;
+}
+
+export interface HelpDoc {
+  id: string;
+  screen: HelpScreen;
+  title: Words;
+  /** The "I want to..." phrase, when it differs from the title. */
+  job?: Words;
+  /** Everyday words people type, both languages (help/search.ts). */
+  words: Words;
+  need?: Need;
+  steps: readonly DocStep[];
+  /** A common question: its answer, shown instead of steps. */
+  answer?: readonly Line[];
+  /** Id of the live lesson in help/topics (`startLesson`). */
+  lesson?: string;
+  /** A question shown under the topic. */
+  related?: string;
+  /** Optional unlisted YouTube video id (the 11 characters after "v="). */
+  video?: string;
 }

@@ -1,6 +1,6 @@
 // The always-visible note on Order history: these orders live only on this device, how they can be lost on the device
 // and browser in use (iPhone, Android, computer), what the device said about keeping them and how to undo that, and a
-// warning in an iPhone browser tab. Words only; the answers come from safety.ts. Keep in step with help/content.ts.
+// warning in an iPhone browser tab. Words only; the answers come from safety.ts. Keep in step with help/topics/docs-orders.ts.
 import type { KeepAnswer, WhereOpen } from "./safety";
 
 type Locale = "en" | "ar";
