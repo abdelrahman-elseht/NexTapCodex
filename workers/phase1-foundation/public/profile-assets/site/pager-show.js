@@ -243,6 +243,7 @@
   const take = r => {
     const { host, ring: p } = r, at = spot(host.querySelector('.so-actions')), layer = r.layer = el('div', 'pg-over', app), bar = el('div', 'pg-bar', layer); bar.style.cssText = `left:${at.left}px;top:${at.top}px;width:${at.w}px`; r.due = null; if (r.hot === 1) settle(r);
     const done = el('span', '', bar, T.got()), undo = el('button', 'text-link', bar, T.undo), b = el('b', '', bar); done.setAttribute('role', 'status'); undo.type = 'button'; undo.onclick = () => host.querySelector('[data-got="0"]')?.click();
+    if (r.held) undo.focus({ preventScroll: true });
     el('span', '', b, GOT); b.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.6 4.5L19 7.5"/></svg>'); bar.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 58 58"><circle cx="29" cy="29" r="24"/></svg>');
     move(b, [{ clipPath: 'inset(0px calc(0% + 0px) round 99px)' }, { clipPath: 'inset(3px calc(50% - 22px) round 99px)' }], 320, 0, TURN); move(b.firstChild, [{ opacity: 1 }, { opacity: 0 }], 130); move(b.lastChild, [{ strokeDashoffset: 24 }, { strokeDashoffset: 0 }], 240, 200, 'ease-out');
     move(bar.lastChild, [{ strokeDashoffset: 0, opacity: 0 }, { opacity: 1, offset: 0.06 }, { strokeDashoffset: 151, opacity: 1 }], 4500, 400, 'linear'); fade(done, 260); fade(undo, 260);
@@ -253,6 +254,7 @@
     const { host, layer } = r; r.layer = null; layer?.querySelector('.pg-bar')?.remove(); 
     if (!still.matches) window.SiteStage = performance.now() + 1200;   // the ball only comes back and opens
     const go = sections(); host.style.display = ''; host.classList.remove('is-got'); go(); r.ring.undo(spot(r.ring.paper() || r.ring.box), () => layer?.remove()); fade(host.querySelector('.so-actions')); if (r.o.ready && !r.opened) seen(r, () => open(r, 1));
+    if (r.held) host.querySelector('[data-got="1"]')?.focus({ preventScroll: true });
   };
 
   const GOT = ar ? 'استلمت' : 'I got it';
@@ -261,6 +263,8 @@
     let r = orders.get(host);
     if (!r) {
       r = { host, o, stamp: o.stamp }; orders.set(host, r); window.SitePaperSound?.();
+      // a tapped button that held the focus (a keyboard's or a screen reader's does) hands it to the one that takes its place: take, back
+      host.addEventListener('click', e => { if (e.target.dataset.got) r.held = doc.activeElement !== doc.body; }, true);
       // staff just confirmed it: the paper made ready for its sent card is used here
       let ids = []; try { ids = [].concat(JSON.parse(localStorage.getItem(`nextap:sent:${data.publicPageSlug}`)) || []).map(x => x.id); } catch { /* none kept */ }
       const before = [...orders.values()].filter(x => !x.o && x.host.isConnected)[ids.indexOf(o.id)];
