@@ -55,7 +55,7 @@ export function sitePriceStyle(templateId: string | null | undefined, currency: 
   if (currency !== "ج.م") return "";
   const template = siteTemplate(templateId);
   const body = bodyInk[template.body ?? "classic"];
-  const heading = template.arabic && !template.arabicPlain ? headingInk[template.arabic.file.split("-arabic")[0]!] : undefined;
+  const heading = template.arabic ? headingInk[template.arabic.file.split("-arabic")[0]!] : undefined;
   return `<style>html[dir=rtl]{${vars(body, body)}}`
     + (heading ? `html[dir=rtl] :is(${headingPrices}){${vars(heading, body)}}` : "")
     + "html[dir=rtl] .cur{font-size:var(--cur-size);line-height:0;position:relative;top:var(--cur-top)}"

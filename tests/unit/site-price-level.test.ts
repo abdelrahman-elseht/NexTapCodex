@@ -24,7 +24,7 @@ describe("Arabic price level", () => {
 
   it("has the ink numbers of every heading face that draws card prices", () => {
     for (const template of siteTemplates) {
-      if (!template.arabic || template.arabicPlain) continue;
+      if (!template.arabic) continue;
       expect(headingInk[headingName(template.arabic.file)], template.id).toBeDefined();
     }
   });
@@ -34,7 +34,7 @@ describe("Arabic price level", () => {
       const style = sitePriceStyle(template.id, "ج.م");
       const body = bodyInk[template.body ?? "classic"];
       // the currency is the body face's; the digits are too, or the heading face's where it draws the card prices
-      const heading = template.arabic && !template.arabicPlain ? headingInk[headingName(template.arabic.file)] : undefined;
+      const heading = template.arabic ? headingInk[headingName(template.arabic.file)] : undefined;
       for (const digits of heading ? [body, heading] : [body]) {
         const { size, rise, drop } = priceLevel(digits, body);
         expect(style, template.id).toContain(`--cur-size:${Number(size.toFixed(3))}em;--cur-top:${Number((-rise).toFixed(3))}em;--price-drop:${Number(drop.toFixed(3))}em`);

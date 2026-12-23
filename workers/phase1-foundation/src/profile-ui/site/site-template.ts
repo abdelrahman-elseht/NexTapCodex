@@ -66,12 +66,12 @@ function roleCss(template: SiteTemplate, language: SiteTemplateLanguage): string
   const latin = Boolean(template.latin);
   if (language === "ar") {
     let css = `html[dir=rtl] :is(${smallLabelSelectors}){font-family:${arabicSans}}`;
-    // Names and prices come last, so they win over the heading rule. A plain template adds everything else small enough to be unreadable
-    // in its heading face, and the rest the owner asked for: buttons, badges, the photo chips, the café name (hero, footer, receipt) and the
-    // receipt's table label and total.
-    const names = template.arabicPlain ? `${nameAndPriceSelectors},${buttonSelectors},.site-hero-name,.site-hero-line,.footer-word text,.deal-badge,.b-family,.b-limited,span.chip-photo,.cf-merchant,.cf-big,.cf-total strong` : nameAndPriceSelectors;
+    // Names and prices come last, so they win over the heading rule.
     if (template.arabic) css += `html[dir=rtl] :is(${headingSelectors}){font-family:${arabicHeading}}html[dir=rtl] :is(.footer-word text,${buttonSelectors}){font-family:${arabicHeading}}`
-      + `html[dir=rtl] :is(${names}){font-family:${template.arabicPlain ? arabicSans : arabicHeading}}`;
+      + `html[dir=rtl] :is(${nameAndPriceSelectors}){font-family:${arabicHeading}}`;
+    // Without one, the body face draws the two-line menu headings, where the dots under line 1 reach the alef below: the category
+    // name gets 4px more (inline-block, so a Latin name stays at the right; the section's fixed height has room for it).
+    else css += "html[dir=rtl] .section-name{display:inline-block;margin-top:4px}";
     return css;
   }
   let css = `html:not([dir=rtl]) :is(${smallLabelSelectors}){font-family:${sans}}`;
