@@ -62,11 +62,19 @@ OWNER'S DECISIONS (2026-12-23)
 - Pager for an order a waiter scanned: yes (`scanned-pager.md`). It does not hold staging up.
 - Loyalty gift built by the owner: yes to option B as a separate trial, merge only on a later yes. Maximum discount optional. One use, held while an order waits, cart and QR exclude each other. "Use it now" button with "Or show this code to staff. It's saved for your next order." An order with a gift earns a stamp on what is paid; a free item includes paid extras; no check before WhatsApp opens.
 - Stamp cost: cut the writes to about one row a stamp before the gift is coded (`lean-stamps.md`). Every real stamp is recorded, so no buffering in memory. Told to the owner: today about $25 a month over the allowance if every order is stamped (500 cafes x 600 orders a day), $0 after.
-- Agents: three at once at most; no repeated tests. Plan: Opus, high. Code: Sonnet, high. Tests and browser: Haiku, high. The orchestrator writes no code.
+- Agents: three at once at most; no repeated tests. Each agent gets at most about half an hour of work (two or three tasks), then a new agent takes the next ones, so no context grows too big (owner, 2026-12-23). Plan: Opus, high. Code: Sonnet, high. Tests and browser: Haiku, high. The orchestrator writes no code.
 
 NEXT, IN ORDER
 1. Finish and merge the two patches; send the owner the pictures.
 2. All `check:*` gates and one full `npm test`; push to `claude/quirky-rubin-tz2em6`; then staging; report what was and was not tested.
-3. Scanned-order pager. 4. Lean stamps: the plan is ready (`lean-stamps-plan.md`: 2 rows a stamp, not 1; migration 0056, the gift's becomes 0057); review it, get the owner's choice of 2 or 1, code, measure. 5. Loyalty gift trial (order book schema 5 is taken by Received: use 6).
+3. Scanned-order pager. 4. Lean stamps: the plan is ready (`lean-stamps-plan.md`: 2 rows a stamp, not 1; migration 0056, the gift's becomes 0057); review it, code, measure. The owner chose 2 rows (2026-12-23). 5. Loyalty gift trial (order book schema 5 is taken by Received: use 6).
 6. Still to report to the owner: screen fit, speed, help. Known and left: the staff order card shows an offer above a subtotal before discounts, so its rows do not add up (total is right).
 7. Owner to check on real phones: sounds, camera scans, Arabic wording.
+
+MOVED TO A NEW SESSION (2026-12-23, afternoon)
+- The owner asked for a fresh session. The earlier one stopped its agents and works on nothing any more; its local trees, pictures and test notes stay behind, so retake the pictures.
+- Scanner patch: the code and its unit test are written. Seen in Chromium with BarcodeDetector removed and a fake camera, by the agent, not reviewed: gift code, order code, wrong codes, second scan, camera refused, reader not loaded, group cart and waiter page. Left: how long a dense order code takes to read in a hand that moves a little (one still frame reads in 27 of 40 positions) and what staff see when it does not; related tests and gates; review.
+- Arabic patch: the code and tests are written (`site-price-level.ts`, `catalog.js`). Left: check it on every template by drawn ink, after pictures, related tests and gates; review. English must not change by a pixel.
+- Scanned-order pager: nothing written. Its brief also asks for the word "trial" to go from the Received code and docs.
+- Browser tests here: three Vitest browser files want chromium_headless_shell-1255 and the machine has 1243. A folder `chromium_headless_shell-1255/chrome-headless-shell-linux64/` with a small script `chrome-headless-shell` that runs the installed one, a file `DEPENDENCIES_VALIDATED` beside it, and `PLAYWRIGHT_BROWSERS_PATH` set to its parent, makes them pass. Those three failing without it is not a fault.
+- Pieces still to report to the owner, each on the remote, old bases: screen fit ad09815e (`claude/responsive-layout-ux3rsj`), speed 411947b8 (`j10-perf`), help e9d0d622 (`j10-help-topics`).
