@@ -3,11 +3,12 @@
 Parent: [Help](../INDEX.md). One topic's steps are the single source for its document, live lesson and pictures.
 
 - `index.ts`: every lesson by id (a page tour's id is `tour-<screen>`); the lesson host loads only this. A lesson file exports lessons only.
-- `steps.ts`: the steps and endings the lessons share (go to a screen, save, close, publish, "nothing to work on"). `from-lesson.ts`: a document's steps from its lesson, plus extra lines, tips or per-phone rows. `needs.ts`: shared needs.
+- `steps.ts`: the steps and endings the lessons share (go to a screen, save, close, publish, planned changes, "nothing to work on"). `from-lesson.ts`: a document's steps from its lesson, plus extra lines, tips or per-phone rows. `needs.ts`: shared needs.
 - Products: `menu.ts` (`change-price`), `menu-items.ts` (one item: add, words, photo, hide, sold out, delete, move, copy, order), `menu-details.ts` (facts and tags, choices, one choice sold out), `menu-categories.ts` (add, rename, order, delete, publish products). Offers: `offers.ts` (make, change, end, plan).
-- Guest page: `page-details.ts` (name, photos, hours, contact, payments, words), `page-lists.ts` (add a gallery photo, service, question, branch), `page-look.ts` (move or hide, style, guest view, publish, delete a photo).
+- Guest page: `page-details.ts` (name, photos, hours, contact, payments, words), `page-lists.ts` (add a gallery photo, service, question, branch), `page-look.ts` (move or hide, style, guest view, publish, delete a photo), `page-orders.ts` (order types, charges and currency).
+- `planned.ts` (plan, change and cancel a planned change), `sharing.ts` (share the link, QR code, a new page link), `wifi.ts` (network, visitor details, sign-ups).
 - `cashiers.ts` (cashiers, waiters, PINs, cashier phones; all live at once), `loyalty.ts` (stamps: what reaches the guest page ends with Publish), `team.ts` (People & access), `pager.ts` (connect a phone, counter mode, number of tables).
-- `docs.ts`: every topic as a document, loaded with Help only. The documents by area: `docs-menu.ts` (with `docs-menu-jobs.ts`), `docs-offers.ts`, `docs-page.ts` (with `docs-page-lessons.ts`), `docs-orders.ts` (with `docs-cashiers.ts`, `docs-loyalty.ts`), `docs-business.ts` (with `docs-team.ts`), `docs-questions.ts`.
+- `docs.ts`: every topic as a document, loaded with Help only. The documents by area: `docs-menu.ts` (with `docs-menu-jobs.ts`), `docs-offers.ts`, `docs-page.ts` (with `docs-page-lessons.ts`), `docs-orders.ts` (with `docs-cashiers.ts`, `docs-loyalty.ts`), `docs-owner.ts` (with the short ones without a lesson: stats, plan, switch page, language, sign out, update), `docs-business.ts` (with `docs-team.ts`), `docs-questions.ts`.
 
 A publish step carries `later` (how to publish afterwards), so the owner can answer "Not yet"; where part of the saved change already works, the topic's `done.later` says so instead of "Only you see it". A done step that replaces the whole app (cashier mode) has `leaves`. A line that names a feature a lower plan lacks has its own `need` (a test walks tiers 1 to 4).
 

@@ -149,7 +149,7 @@ export function OrderChargesEditor(props: EditorProps) {
   );
 
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-4" data-help="order.charges">
       <Field id="page-currency" label={pick(locale, "Currency", "العملة")} hint={pick(locale, "Used for every price on your page. Amounts are not converted.", "تُستخدم لكل الأسعار في صفحتك. لا يتم تحويل المبالغ.")}>
         <select
           id="page-currency"

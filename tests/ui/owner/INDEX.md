@@ -30,4 +30,5 @@ It excludes Worker route/domain acceptance, shared runtime tests, and cross-role
 - `workspace-address.test.tsx`: an owner address that names no screen opens Home, at any depth.
 - `offers-end.test.tsx`: the offers list asking before an offer ends, what it says after a save (next publish, a later offer's start date, a never published page), and product names.
 - `catalog-save.test.tsx`: the Products screen's Save changes button in place (400 ms, saved only after success, failure and retry, refusal before any request, double tap, edits, Arabic words), the publish outcome attribute and the lesson markers; no DOM, the screen's components run over a stand-in for React state with a faked owner API.
-- `live-editor-save-queue.test.ts`: the live editor on a slow connection: Publish and a second edit wait for the running save and use the revision it returns.
+- `live-editor-save-queue.test.ts`: the live editor on a slow connection: Publish and a second edit wait for the running save and use the revision it returns; Publish stops when the last save failed.
+- `schedule-publish-words.test.tsx`: what Planned changes says after Publish schedule (weekly hours, later start, start now, page never published), and the state lessons read.

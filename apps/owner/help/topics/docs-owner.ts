@@ -1,0 +1,78 @@
+// Documents for planned changes, sharing, guest Wi-Fi and its sign-ups (each shows its lesson's own steps), and the
+// short ones for the jobs that are one tap or leave the app, which have no lesson.
+import type { DocStep, HelpDoc, HelpScreen, Need, Topic, Words } from "../types";
+import { lessonDoc, tipped } from "./from-lesson";
+import * as planned from "./planned";
+import * as sharing from "./sharing";
+import * as wifi from "./wifi";
+
+/** Search words come as `words: {…}`, the form the Arabic customer word test lets hold old words. */
+type Search = { words: Words };
+
+const doc = (screen: HelpScreen, lesson: Topic, job: Words, { words }: Search): HelpDoc => lessonDoc(lesson, screen, words, undefined, { job });
+
+const short = (id: string, title: Words, job: Words, { words }: Search, steps: DocStep[], need?: Need): HelpDoc =>
+  ({ id, screen: "overview", title, job, words, steps, ...(need ? { need } : {}) });
+
+export const ownerDocs: HelpDoc[] = [
+  tipped(doc("schedules", planned.plannedNew, { en: "plan a change ahead of time", ar: "أجهّز تغيير قبل ميعاده" },
+    { words: { en: "schedule plan later date time holiday closed closing announcement ramadan hours", ar: "جدولة ميعاد بعدين تاريخ وقت اجازة أجازة مقفول قافلين اعلان إعلان رمضان مواعيد العيد" } }),
+  [{ en: "Save draft keeps it without publishing. Cancel schedule takes it off the live page.", ar: "«حفظ المسودة» بيحفظه من غير نشر. «إلغاء الجدول» بيشيله من الصفحة المنشورة." }]),
+  doc("schedules", planned.plannedEdit, { en: "change a planned change", ar: "أعدّل حاجة مجدولة" },
+    { words: { en: "edit change planned schedule date time announcement", ar: "تعديل تغيير مجدول جدولة ميعاد تاريخ اعلان" } }),
+  doc("schedules", planned.plannedCancel, { en: "cancel a planned change", ar: "ألغي حاجة مجدولة" },
+    { words: { en: "cancel stop remove delete planned schedule announcement", ar: "الغاء إلغاء وقف مسح حذف مجدول جدولة اعلان" } }),
+  doc("share", sharing.shareLink, { en: "share my link", ar: "أشارك لينك صفحتي" },
+    { words: { en: "share send copy link url address page whatsapp branch", ar: "مشاركة شارك ابعت ارسال نسخ لينك رابط عنوان الصفحة واتساب فرع" } }),
+  tipped(doc("share", sharing.shareQr, { en: "print my QR code", ar: "أطبع كود QR" },
+    { words: { en: "share link qr code print table download save picture png svg branch", ar: "مشاركة كيو ار كيوار كود باركود طباعة اطبع طاولة تنزيل نزل حفظ صورة فرع" } }),
+  [{ en: "Each branch has its own link and QR code. Print the right one for each branch.", ar: "كل فرع ليه لينك وكود. اطبع الكود الصح لكل فرع." }]),
+  doc("requests", sharing.pageLink, { en: "change my page link", ar: "أغيّر لينك صفحتي" },
+    { words: { en: "link url address name slug new request qr", ar: "لينك رابط عنوان اسم جديد طلب تغيير" } }),
+  doc("wifi", wifi.wifiNetwork, { en: "set up guest Wi-Fi", ar: "أظبط واي فاي العملاء" },
+    { words: { en: "wifi wi-fi internet network password open", ar: "واي فاي وايفاي انترنت نت شبكة باسورد كلمة السر العملاء الزباين الضيوف" } }),
+  tipped(doc("wifi", wifi.wifiDetails, { en: "ask visitors for their details", ar: "أطلب بيانات من العملاء" },
+    { words: { en: "visitor form details name phone email field collect wifi", ar: "بيانات الزوار العملاء فورم نموذج اسم رقم تليفون ايميل حقل واي فاي" } }),
+  [{ en: "People who fill in the form appear in Wi-Fi sign-ups.", ar: "اللي بيملا الفورم بيظهر في «تسجيلات الواي فاي»." }]),
+  doc("wifi", wifi.signups, { en: "see my Wi-Fi sign-ups", ar: "أشوف تسجيلات الواي فاي" },
+    { words: { en: "sign ups signups leads visitors list download export csv excel emails phones", ar: "تسجيلات التسجيلات العملاء اللي سجلوا قايمة تنزيل تصدير اكسل ايميلات ارقام" } }),
+  doc("wifi", wifi.signupDelete, { en: "delete a sign-up", ar: "أمسح تسجيل" },
+    { words: { en: "delete remove erase sign up signup lead visitor data privacy", ar: "مسح امسح حذف تسجيل بيانات عميل خصوصية" } }),
+  short("stats", { en: "Read your stats", ar: "اقرا الإحصائيات" }, { en: "see how my page is doing", ar: "أشوف صفحتي عاملة إيه" },
+    { words: { en: "stats statistics analytics visits taps views busiest hours numbers report", ar: "احصائيات الإحصائيات إحصاءات زيارات ضغطات مشاهدات ارقام تقرير الزحمة" } }, [
+      { title: { en: "Open Stats in the menu", ar: "افتح «الإحصائيات» من القايمة" } },
+      {
+        title: { en: "Read Last 30 days and the busiest hours for orders", ar: "اقرا «آخر 30 يوماً» وساعات زحمة الطلبات" },
+        tips: [{ en: "The numbers are counted once a night, so today is not in them yet.", ar: "الأرقام بتتحسب مرة كل ليلة، فالنهارده لسه مش فيها." }],
+      },
+    ], { feature: "analyticsPack" }),
+  short("my-plan", { en: "See your plan and ask to change it", ar: "شوف باقتك واطلب تغييرها" }, { en: "see or change my plan", ar: "أشوف أو أغيّر باقتي" },
+    { words: { en: "plan package subscription upgrade price tier usage whatsapp email contact", ar: "باقة الباقة خطة اشتراك ترقية سعر الاستخدام تواصل واتساب ايميل" } }, [
+      { title: { en: "Open Plan & usage in the menu", ar: "افتح «الخطة والاستخدام» من القايمة" } },
+      {
+        title: { en: "Tap Contact NexTap to change your plan, then WhatsApp or Email", ar: "دوس «تواصل مع NexTap لتغيير خطتك»، وبعدين «واتساب» أو «البريد الإلكتروني»" },
+        line: { en: "This leaves the app. Your plan changes only when NexTap changes it.", ar: "ده بيخرّجك من التطبيق. باقتك مش بتتغير غير لما NexTap تغيّرها." },
+      },
+    ]),
+  short("switch-page", { en: "Switch business or page", ar: "غيّر النشاط أو الصفحة" }, { en: "open another business or page", ar: "أفتح نشاط أو صفحة تانية" },
+    { words: { en: "switch change business page branch another account", ar: "تبديل غير النشاط المحل الصفحة الفرع تانية" } }, [
+      { title: { en: "Tap your business name at the top of the screen", ar: "دوس على اسم نشاطك فوق في الشاشة" } },
+      { title: { en: "Tap the business or the page you want", ar: "دوس على النشاط أو الصفحة اللي عايزها" }, line: { en: "It opens at once.", ar: "بيفتح على طول." } },
+    ]),
+  short("language", { en: "Change the app's language", ar: "غيّر لغة التطبيق" }, { en: "change the language", ar: "أغيّر اللغة" },
+    { words: { en: "language arabic english عربي", ar: "لغة اللغة عربي انجليزي إنجليزي english" } }, [
+      { title: { en: "Tap العربية at the top of the screen", ar: "دوس «English» فوق في الشاشة" }, line: { en: "It changes at once. This is the app only, not your page.", ar: "بتتغير على طول. ده التطبيق بس، مش صفحتك." } },
+    ]),
+  short("sign-out", { en: "Sign out", ar: "تسجيل الخروج" }, { en: "sign out", ar: "أسجّل خروج" },
+    { words: { en: "sign out log out logout exit leave account", ar: "خروج تسجيل الخروج اخرج اطلع الحساب" } }, [
+      { title: { en: "Tap your business name at the top of the screen", ar: "دوس على اسم نشاطك فوق في الشاشة" } },
+      { title: { en: "Tap Sign out", ar: "دوس «تسجيل الخروج»" }, line: { en: "It signs you out at once, without asking.", ar: "بيخرجك على طول من غير ما يسأل." } },
+    ]),
+  short("app-update", { en: "Update the app", ar: "حدّث التطبيق" }, { en: "update the app", ar: "أحدّث التطبيق" },
+    { words: { en: "update new version refresh reload app", ar: "تحديث حدث نسخة جديدة التطبيق" } }, [
+      {
+        title: { en: "When you see A new version of NexTap is ready, tap Update", ar: "لما تشوف «نسخة جديدة من NexTap جاهزة»، دوس «تحديث»" },
+        line: { en: "The app reloads. Save what you are doing first, or tap Later.", ar: "التطبيق بيفتح من جديد. احفظ شغلك الأول، أو دوس «لاحقًا»." },
+      },
+    ]),
+];

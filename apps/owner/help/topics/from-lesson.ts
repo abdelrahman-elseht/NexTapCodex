@@ -10,6 +10,10 @@ export function fromLesson(lesson: Topic, extra: Readonly<Record<number, Partial
   });
 }
 
+/** The document with tips under its last step. */
+export const tipped = (doc: HelpDoc, tips: NonNullable<DocStep["tips"]>): HelpDoc =>
+  ({ ...doc, steps: doc.steps.map((step, index) => (index === doc.steps.length - 1 ? { ...step, tips } : step)) });
+
 /** The document of a lesson under the lesson's own name, with only its search words written beside it. */
 export const lessonDoc = (lesson: Topic, screen: HelpScreen, words: Words, need?: Need, more: Partial<HelpDoc> = {}): HelpDoc => ({
   id: lesson.id, screen, ...(need ? { need } : {}), lesson: lesson.id, title: lesson.title, words, steps: fromLesson(lesson), ...more,

@@ -6,6 +6,7 @@ import { businessDocs } from "./docs-business";
 import { menuDocs } from "./docs-menu";
 import { offerDocs } from "./docs-offers";
 import { orderDocs } from "./docs-orders";
+import { ownerDocs } from "./docs-owner";
 import { pageDocs } from "./docs-page";
 import { pageLessonDocs } from "./docs-page-lessons";
 import { questionDocs } from "./docs-questions";
@@ -19,4 +20,4 @@ function withPictures(doc: HelpDoc): HelpDoc {
   }) };
 }
 
-export const helpDocs: readonly HelpDoc[] = [...menuDocs, ...pageDocs, ...pageLessonDocs, ...offerDocs, ...orderDocs, ...businessDocs, ...questionDocs].map(withPictures);
+export const helpDocs: readonly HelpDoc[] = [...menuDocs, ...pageDocs, ...pageLessonDocs, ...offerDocs, ...orderDocs, ...ownerDocs, ...businessDocs, ...questionDocs].map(withPictures);

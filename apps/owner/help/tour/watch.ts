@@ -86,7 +86,7 @@ export function usePageWatch({ active, screen, anchor, item, onWorld, onFrameTap
         aside: Boolean(dialog && !(found && dialog.contains(found))),
         dialog: Boolean(dialog),
         modal: Boolean(modal.current),
-        within: at?.frame ? "preview" : found?.closest('dialog, [role="dialog"]') ? "dialog" : found && document.querySelector("header")?.contains(found) ? "top" : "page",
+        within: at?.frame ? "preview" : found?.closest('dialog, [role="dialog"]') ? "dialog" : found && document.querySelector("header")?.contains(found) ? "top" : "page", // a screen's own header scrolls under the app's
         width, height: window.innerHeight, viewTop, viewBottom,
         keyboard: window.innerHeight - (viewport?.height ?? window.innerHeight) > 150,
       };

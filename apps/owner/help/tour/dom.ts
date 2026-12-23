@@ -98,6 +98,17 @@ export function placeOf(element: Element, frame: HTMLIFrameElement | null): { fu
 
 const PILL_AIR = 10;
 
+/** The box whose own bar, stuck to the bottom of the screen (the Wi-Fi screen's Done), holds the control. */
+function stuckBox(element: Element): Element | null {
+  const view = element.ownerDocument.defaultView!;
+  if (element.closest("dialog, [role='dialog']")) return null;
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    const style = view.getComputedStyle(node);
+    if (style.position === "sticky" && style.bottom !== "auto") return node.parentElement;
+  }
+  return null;
+}
+
 /** Scrolls the control into view with room for the bubble: the preview, the window's own list, or the page. */
 export function reveal(element: Element, frame: HTMLIFrameElement | null, bubbleHeight: number, area: Area, above: boolean) {
   // Inside the preview only its up-and-down list is scrolled (below): scrollIntoView would also slide its tabs sideways,
@@ -107,15 +118,22 @@ export function reveal(element: Element, frame: HTMLIFrameElement | null, bubble
     frame.scrollIntoView({ block: "nearest" });
     slideIn(element, behavior);
   } else element.scrollIntoView({ block: "nearest", inline: "nearest" });
+  // Such a bar stays under the lesson's bar however little is scrolled: its box has to end above that bar.
+  const stuck = frame ? null : stuckBox(element);
+  if (stuck && element.getBoundingClientRect().bottom > area.bottom) {
+    element.ownerDocument.defaultView!.scrollBy({ top: stuck.getBoundingClientRect().bottom - area.bottom, behavior });
+    return;
+  }
   const { full, visible, scale } = placeOf(element, frame);
   // Inside the preview a little air stays above the part: its bridge only draws the Edit pill where it fits whole.
   const within = visible ? { ...area, top: Math.max(area.top, visible.top + (frame ? PILL_AIR : 0)), bottom: Math.min(area.bottom, visible.bottom) } : area;
   const by = scrollDelta(full, bubbleHeight, within, above) / scale;
-  // With no list of its own, the control moves with its window; so does one whose list is already at its top while the
-  // window is what hides it (Pages keeps the window scrolled a little after a long screen).
   if (!by) return;
+  // With no list of its own to scroll that way, the control moves with its window: so does one whose list is already at
+  // its end while the window is what hides it (Pages keeps the window scrolled a little after a long screen).
   const list = scrollerOf(element);
-  (list && (by > 0 || list.scrollTop > 0) ? list : element.ownerDocument.defaultView!).scrollBy({ top: by, behavior });
+  const moves = list && (by < 0 ? list.scrollTop > 0 : list.scrollTop + list.clientHeight < list.scrollHeight - 1);
+  (moves ? list : element.ownerDocument.defaultView!).scrollBy({ top: by, behavior });
 }
 
 /** Keyboard and screen reader focus on the control: the field inside a lit row, the Edit pill of a preview part. */

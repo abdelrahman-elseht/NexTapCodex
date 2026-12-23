@@ -92,6 +92,7 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
             <label className="grid gap-1 text-sm">
               {locale === "en" ? "New link name" : "اسم الرابط الجديد"}
               <Input
+                data-help="requests.slug"
                 value={slug}
                 onChange={(e) => setSlug(e.target.value)}
                 required
@@ -101,6 +102,7 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
             <label className="grid gap-1 text-sm">
               {locale === "en" ? "Reason" : "السبب"}
               <Textarea
+                data-help="requests.reason"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 required

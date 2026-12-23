@@ -1,6 +1,6 @@
 // Offer lessons: make, change and end a bundle offer on Pages, and plan a discount for later in Planned changes.
 import type { Step, Topic } from "../types";
-import { changed, closeWindow, done, goPages, goPlanned, ONLY_YOU, publishing, publishPage, published, saveWindow, w } from "./steps";
+import { changed, closeWindow, done, goPages, goPlanned, publishPage, publishSchedule, published, saveSchedule, saveWindow, scheduled, w } from "./steps";
 
 /** The offers window is opened from the offers part of the page preview. */
 const offersPart = { anchor: "page.catalog-offers" as const, say: w("Tap the offers part of your page.", "دوس على جزء العروض في صفحتك.") };
@@ -112,11 +112,7 @@ export const endOffer: Topic = {
 
 export const planOffer: Topic = {
   id: "plan-offer", title: w("Plan an offer for later", "جهّز عرض لبعدين"),
-  done: {
-    ...published,
-    published: { title: w("Planned. It starts by itself", "اتجدول. هيبدأ لوحده"), plain: w("Planned. It starts by itself", "اتجدول. هيبدأ لوحده") },
-    sent: { title: w("Planned. It starts by itself", "اتجدول. هيبدأ لوحده"), plain: w("Planned. It starts by itself", "اتجدول. هيبدأ لوحده") },
-  },
+  done: scheduled,
   steps: [
     goPlanned(),
     {
@@ -143,17 +139,10 @@ export const planOffer: Topic = {
       next: w("Set Ends too. Then tap Next.", "حدد «ينتهي» كمان. وبعدين دوس «التالي»."),
       line: w("Choose when it ends too.", "واختار كمان هينتهي إمتى."),
     },
-    done("schedules.editor", "schedules", w("Save the draft", "احفظ المسودة"), w("Tap Save draft, at the bottom.", "دوس «حفظ المسودة» تحت."), {
-      shot: { ring: "schedules.save" },
-      note: ONLY_YOU,
-      fine: w("Greyed out? Something above is missing.", "لو الزرار باهت، يبقى فيه حاجة ناقصة فوق."),
-    }),
-    done("schedules.publish", "schedules", w("Publish the schedule", "انشر الجدول"), w("Publish now? Tap Publish schedule.", "تنشر دلوقتي؟ دوس «نشر الجدول»."), {
-      note: w("Only you see it so far", "لسه انت بس اللي شايفه"),
+    saveSchedule,
+    publishSchedule({
       fine: w("It starts at its time. Guests see it on a published page.", "بيبدأ في ميعاده. العملاء بيشوفوه لو صفحتك منشورة."),
       line: w("It starts and ends by itself at the times you set.", "بيبدأ ويخلص لوحده في المواعيد اللي حددتها."),
-      ...publishing,
-      later: w("To publish it later, tap Edit on it, then Publish schedule.", "عشان تنشره بعدين، دوس «تحرير» عليه، وبعدين «نشر الجدول»."),
     }),
   ],
 };

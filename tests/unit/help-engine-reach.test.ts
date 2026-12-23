@@ -159,3 +159,19 @@ describe("the preview", () => {
     expect(view(there, topics)).toMatchObject({ anchor: "page.catalog-offers", say: { en: "say" } });
   });
 });
+
+describe("a side menu entry after another screen", () => {
+  const via = { anchor: "nav.menu", say: words("menu") } as const;
+  const steps = [
+    step({ kind: "see", anchor: "nav.wifi", appears: "wifi.network", opens: "wifi", via }),
+    step({ kind: "done", anchor: "editor.done" }),
+    step({ kind: "see", anchor: "nav.pages", appears: "pages.publish", opens: "pages", via }),
+  ];
+
+  it("is not left for an earlier screen while this one reloads: nothing before it opens the menu", () => {
+    const { run, start } = play(steps, world(["wifi.network", "editor.done"]));
+    expect(start.step).toBe(1);
+    // the save answers, and the screen reads its values again: the menu is closed and the fields are gone for a moment
+    expect(run(start, world(["nav.menu"], { states: { "editor.done": "saved" } }), world(["nav.menu"], { states: { "editor.done": "saved" } })).step).toBe(2);
+  });
+});

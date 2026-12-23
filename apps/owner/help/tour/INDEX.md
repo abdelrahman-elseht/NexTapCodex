@@ -2,7 +2,7 @@
 
 Parent: [Help](../INDEX.md). Everything here except `engine.ts` needs a browser to run fully.
 
-- `engine.ts`: pure state machine (no React, no DOM): events in, next state out, and `view` for what the bubble says. A `done` step also completes on `offline` (published, but the page never was); the Done sheet then says to publish the page (`endingTitle` in `words.ts`). A `done` step with a `later` line is a publish step: once the lesson saved something (and not while publishing or after a failure) the bubble offers "Not yet"; the Done sheet then says "Saved. Only you see it", leaves that step unticked and shows the line.
+- `engine.ts`: pure state machine (no React, no DOM): events in, next state out, and `view` for what the bubble says. A step that leads to a screen (`opens`: every side menu step) is never sent back to an earlier step. A `done` step also completes on `offline` (published, but the page never was); the Done sheet then says to publish the page (`endingTitle` in `words.ts`). A `done` step with a `later` line is a publish step: once the lesson saved something (and not while publishing or after a failure) the bubble offers "Not yet"; the Done sheet then says "Saved. Only you see it", leaves that step unticked and shows the line.
 - `host.tsx`: the lazy chunk: runs the engine, draws the dimmed page, moves focus, saves the place.
 - `watch.ts` (measures the page after a change; no polling) and `listen.ts` (the owner's taps and finished fields; a field the owner went into and left unchanged counts as filled unless it is empty or refused).
 - `preview.ts`: the parts of the Pages preview (a same-origin iframe) by the markup its editor bridge already reads: which are there, the tab they are on, where they are on the owner's screen, the owner's taps in the frame across reloads. It only listens and reads; the page guests get is untouched.
@@ -16,7 +16,7 @@ What the bubble does beyond lighting the step's control:
 - A step's `via` is lit while its `anchor` is not on screen; with `over: true` it is lit while the via itself is on screen (the X of a window that covers the anchor). A lit way there hides the step's `fine` line.
 - After a failure nothing is blocked and no warning of a risky step is shown: the step's `failed` words and the app's own message are.
 - The "nothing to work on" sheet (`missing`) also shows inside the editor window, and is not shown when this lesson's own job removed the last thing.
-- While the screen a step opens is loading, nothing is lit and the lesson does not go back.
+- While the screen a step opens is loading, nothing is lit.
 - A step with `leaves` (cashier mode) is not kept to continue later once it is saving.
 - A button that closes its window before the save answers reports through `followDone(answer, anchor)` (`live-editor/editors/done-result.tsx`); one that may be gone by then renders a hidden `data-help-report` (`screens/catalog/index.tsx`, `screens/loyalty.tsx`).
 

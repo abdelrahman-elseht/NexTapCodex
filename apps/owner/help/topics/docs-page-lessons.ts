@@ -1,17 +1,30 @@
 // Guest page documents that have a live lesson: the steps are the lesson's own. Only the search words are written here.
 import type { HelpDoc, Need, Topic, Words } from "../types";
-import { lessonDoc } from "./from-lesson";
+import { lessonDoc, tipped } from "./from-lesson";
 import { CART } from "./needs";
 import * as details from "./page-details";
 import * as lists from "./page-lists";
 import * as whole from "./page-look";
+import * as orders from "./page-orders";
 
 const doc = (lesson: Topic, job: Words, words: Words, need?: Need): HelpDoc => lessonDoc(lesson, "pages", words, need, { job });
 
 const messages = doc(details.pageButtonMessages, { en: "change the button messages", ar: "أغيّر رسائل الأزرار" },
   { en: "whatsapp message text order button book now booking reserve call link", ar: "واتساب واتس رسالة الطلب زر زرار احجز حجز اتصال لينك كلام" }, CART);
 
+const orderTypes = doc(orders.orderTypes, { en: "offer delivery or pickup", ar: "أشغّل التوصيل أو الاستلام" },
+  { en: "delivery pickup takeaway on site dine in table order type", ar: "توصيل دليفري استلام تيك اواي في المكان صالة طاولة نوع الطلب" }, CART);
+
+const orderCharges = tipped(doc(orders.orderCharges, { en: "set delivery fee, tax or currency", ar: "أحدد التوصيل أو الضريبة أو العملة" },
+  { en: "currency tax vat service charge delivery fee money offers checkout free delivery discount", ar: "عملة العملة جنيه ضريبة قيمة مضافة خدمة رسوم التوصيل دليفري فلوس عروض خصم" }, CART), [
+  { en: "The window shows the total of a 100 order for each order type, so you can check it before you publish.", ar: "الشباك بيعرض إجمالي طلب بـ ١٠٠ لكل نوع طلب، عشان تراجعه قبل النشر." },
+  { en: "Under the charges, Offers at checkout adds offers such as free delivery or a percent off above a minimum order.", ar: "تحت الرسوم، «عروض الطلب» بتضيف عروض زي التوصيل المجاني أو خصم فوق حد أدنى للطلب." },
+  { en: "The delivery fee box shows only when Delivery is on.", ar: "خانة رسوم التوصيل بتظهر بس لما «توصيل» يكون شغال.", need: { setting: "delivery" } },
+]);
+
 export const pageLessonDocs: HelpDoc[] = [
+  orderTypes,
+  orderCharges,
   doc(details.pageName, { en: "change my business name or area", ar: "أغيّر اسم النشاط أو المكان" },
     { en: "name title location area address shop cafe rename", ar: "اسم الاسم المحل الكافيه المكان المنطقة العنوان" }),
   doc(details.pageLogo, { en: "change my logo", ar: "أغيّر اللوجو" }, { en: "logo brand picture photo image", ar: "لوجو اللوجو شعار صورة" }),

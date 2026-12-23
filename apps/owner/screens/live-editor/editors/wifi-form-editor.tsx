@@ -132,9 +132,9 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
   return (
     <>
       <div className="grid gap-5 px-4 py-4">
-        <section className="grid gap-3" aria-labelledby="wifi-network-heading">
+        <section className="grid gap-3" aria-labelledby="wifi-network-heading" data-help="wifi.section">
           <h3 id="wifi-network-heading" className="text-sm font-semibold">{pick(locale, "Network", "الشبكة")}</h3>
-          {!network.entitled && <p className="text-sm text-muted-foreground">{pick(locale, "Visitor Wi-Fi is not included in your plan, so these details cannot be saved.", "الواي فاي للزوار غير مشمول في خطتك، لذلك لا يمكن حفظ هذه التفاصيل.")}</p>}
+          {!network.entitled && <p className="text-sm text-muted-foreground" data-help="wifi.locked">{pick(locale, "Visitor Wi-Fi is not included in your plan, so these details cannot be saved.", "الواي فاي للزوار غير مشمول في خطتك، لذلك لا يمكن حفظ هذه التفاصيل.")}</p>}
           <div data-help="wifi.network">
             <Field id="wifi-ssid" label={pick(locale, "Network name", "اسم الشبكة")}>
               <Input id="wifi-ssid" value={network.ssid} maxLength={32} onChange={(event) => setNetwork({ ...network, ssid: event.target.value })} className="min-h-11" />
@@ -154,7 +154,7 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
           )}
         </section>
 
-        <section className="grid gap-4" aria-labelledby="wifi-visitor-heading">
+        <section className="grid gap-4" aria-labelledby="wifi-visitor-heading" data-help="wifi.form">
           <h3 id="wifi-visitor-heading" className="text-sm font-semibold">{pick(locale, "Visitor form", "نموذج الزائر")}</h3>
           <div data-help="wifi.ask">
             <SwitchRow checked={form.enabled} onCheckedChange={(enabled) => setField({ enabled })} label={pick(locale, "Ask visitors for details", "طلب بيانات الزوار")} />

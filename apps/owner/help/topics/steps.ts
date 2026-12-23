@@ -24,6 +24,9 @@ export const goPages = (more: Partial<Step> = {}) =>
 export const goMedia = () => go("media", "media.screen", w("Go to Media", "روح للوسائط"), w("Tap Media.", "دوس «الوسائط»."));
 export const goPlanned = () =>
   go("schedules", "schedules.new", w("Planned changes", "تغييرات مجدولة"), w("Tap Planned changes.", "دوس «تغييرات مجدولة»."));
+/** A screen named only as the side menu names it. */
+export const goTo = (screen: string, appears: Anchor, menu: Words) => go(screen, appears,
+  w(`Go to ${menu.en}`, `روح لـ«${menu.ar}»`), w(`Tap ${menu.en}.`, `دوس «${menu.ar}».`), { short: w("Open it", "افتحها") });
 
 // Looking and changing.
 
@@ -51,6 +54,9 @@ const WAIT = w("Wait a moment.", "استنى لحظة.");
 const UNSEEN = w("Guests do not see it yet", "العملاء لسه مش شايفينه");
 const SAVING = w("Saving…", "بيتحفظ…");
 const NOT_SAVED = w("Not saved. Read why, then try again.", "متحفظش. اقرا السبب وحاول تاني.");
+
+/** What a `done` step says while the app works: a note on what is happening, and the short name in the bar. */
+export const busy = (note: Words, short: Words) => ({ say: WAIT, note, short });
 
 /** For a job that works as soon as it is saved. */
 export const saving = { busy: { say: WAIT, note: w("Saving now", "بيتحفظ دلوقتي"), short: SAVING }, failed: NOT_SAVED };
@@ -99,6 +105,24 @@ export const publishProducts = (more: Partial<Step> = {}): Step => done("catalog
     ...more,
   });
 
+// Planned changes: save the draft, then publish the schedule.
+
+export const saveSchedule = done("schedules.form", "schedules", w("Save the draft", "احفظ المسودة"), w("Tap Save draft, at the bottom.", "دوس «حفظ المسودة» تحت."), {
+  shot: { ring: "schedules.save" },
+  note: ONLY_YOU,
+  line: w("A draft changes nothing for guests.", "المسودة مش بتغير حاجة عند العملاء."),
+  fine: w("Greyed out? Something above is missing.", "لو الزرار باهت، يبقى فيه حاجة ناقصة فوق."),
+});
+
+export const publishSchedule = (more: Partial<Step>): Step => done("schedules.publish", "schedules",
+  w("Publish the schedule", "انشر الجدول"), w("Publish now? Tap Publish schedule.", "تنشر دلوقتي؟ دوس «نشر الجدول»."), {
+    ...publishing,
+    note: NOT_SENT,
+    careful: w("If it starts now, guests see it only after you publish your page in Pages.", "لو بيبدأ دلوقتي، العملاء مش هيشوفوه غير لما تنشر صفحتك من «الصفحات»."),
+    later: w("To publish it later, tap Edit on it, then Publish schedule.", "عشان تنشره بعدين، دوس «تحرير» عليه، وبعدين «نشر الجدول»."),
+    ...more,
+  });
+
 // The Done sheet.
 
 export const ending = (text: Words): Ending => ({ title: text, plain: text });
@@ -118,6 +142,13 @@ export const changed: NonNullable<Topic["done"]> = {
   ...published,
   published: ending(w("Published. Guests see your change", "اتنشر. العملاء بيشوفوا تعديلك")),
   sent: ending(w("Guests will see your change in a moment", "العملاء هيشوفوا تعديلك بعد لحظة")),
+};
+
+/** How a planned change ends: only weekly hours can be live at once. */
+export const scheduled: NonNullable<Topic["done"]> = {
+  published: ending(w("Guests see the new hours now", "العملاء شايفين المواعيد الجديدة دلوقتي")),
+  sent: ending(w("Planned. It starts by itself", "اتجدول. هيبدأ لوحده")),
+  saved: ending(w("Saved. Publish your page, then guests see it", "اتحفظ. انشر صفحتك، وبعدين العملاء يشوفوه")),
 };
 
 // Nothing to work on: say so and offer the lesson that makes it.

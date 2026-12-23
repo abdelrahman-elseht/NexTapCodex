@@ -44,6 +44,21 @@ export function scheduleWhenLabel(item: { kind: OwnerScheduleKind; timezone: str
   return `${format(item.startsAtUtc)} – ${format(item.endsAtUtc)}`;
 }
 
+/** What Publish schedule did for a notice, an offer or dates open or closed. `sent`: guests get it by itself at its time
+ *  (only a later start on a page that is online). `saved`: it waits for the owner's Publish. `offline`: the page was never
+ *  published (also when that could not be read, so nothing more is promised than is certain). */
+export function schedulePublishOutcome(input: { startsLater: boolean; pagePublished: boolean }, locale: Locale): { state: "sent" | "saved" | "offline"; notice: string } {
+  const ar = locale === "ar";
+  if (input.startsLater) {
+    return input.pagePublished
+      ? { state: "sent", notice: ar ? "تم الحفظ. سيظهر للعملاء من تلقاء نفسه في موعده." : "Saved. It will show by itself when its time comes." }
+      : { state: "offline", notice: ar ? "تم الحفظ. بعد نشر صفحتك، يظهر للعملاء في موعده." : "Saved. Once your page is published, guests see it when its time comes." };
+  }
+  return input.pagePublished
+    ? { state: "saved", notice: ar ? "تم الحفظ. يظهر للعملاء عند نشر صفحتك." : "Saved. Guests see it when you publish your page." }
+    : { state: "offline", notice: ar ? "تم الحفظ. يظهر للعملاء بعد نشر صفحتك." : "Saved. Guests see it once your page is published." };
+}
+
 /** Why the draft can't be saved yet, in the owner's language, or "" when it can. Mirrors the server's save rules. */
 export function scheduleSaveProblem(input: { kind: OwnerScheduleKind; startsAtUtc: string; endsAtUtc: string; draft: unknown }, locale: Locale): string {
   const ar = locale === "ar";

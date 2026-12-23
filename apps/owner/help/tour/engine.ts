@@ -141,7 +141,8 @@ function settle(start: State, topics: Topics): State {
     }
     const now = stateOf(world, step);
     // Done closes its window while it saves, or after it: the answer still counts.
-    if (!has(world, step.anchor) && !answers(now, state.seen) && !arriving(world, step) && !state.waiting && !unknown(world, step.anchor)) {
+    // A step that leads to a screen is never sent back: its menu is on every screen, so no earlier step opens it.
+    if (!step.opens && !has(world, step.anchor) && !answers(now, state.seen) && !state.waiting && !unknown(world, step.anchor)) {
       // Back to the earliest step that opens what this one needs (the product was closed, the list reloaded).
       const earlier = topic.steps.findIndex((one, index) => index < state.step && one.kind === "see" && one.appears !== undefined
         && !has(world, one.appears) && !unknown(world, one.appears));

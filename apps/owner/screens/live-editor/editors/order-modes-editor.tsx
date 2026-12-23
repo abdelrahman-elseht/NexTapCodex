@@ -71,7 +71,7 @@ export function OrderModesEditor({ ctx, onDraftRevision, onSaved, onCancel }: Pr
 
   return (
     <>
-      <div className="grid gap-3 px-4 py-4">
+      <div className="grid gap-3 px-4 py-4" data-help="order.types">
         {offered.length === 0 ? (
           <p className="text-sm text-muted-foreground">{pick(locale, "This business type offers no order types.", "لا يقدم نوع النشاط هذا أنواع طلب.")}</p>
         ) : (

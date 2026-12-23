@@ -33,7 +33,7 @@ export const ANCHORS = [
   "catalog.category.delete.dialog", "catalog.category.delete.yes",
   // The offer lessons (help/topics/offers.ts). The delete-like question of End offer answers with saving | saved | failed.
   "offers.list", "offers.form", "offers.none", "offers.no-products", "offers.end.confirm",
-  "schedules.editor", "schedules.kind", "schedules.offer", "schedules.times",
+  "schedules.kind", "schedules.offer", "schedules.times",
   // Markers below are used by the Help pictures (scripts/help-shots.mjs).
   "share.qr", "share.actions", "share.share", "share.copy", "share.print", "share.png", "share.svg",
   "pages.view", "pages.view.edit", "pages.view.customer", "pages.publish",
@@ -51,8 +51,14 @@ export const ANCHORS = [
   "offers.add", "offers.card", "offers.products",
   "hours.same", "hours.days",
   "catalog.add-product", "catalog.category", "catalog.category.add", "catalog.categories.save",
-  "wifi.network", "wifi.ask",
-  "schedules.new", "schedules.save", "schedules.publish",
+  /** `wifi.locked`: the screen says visitor Wi-Fi is not in the plan. */
+  "wifi.network", "wifi.ask", "wifi.section", "wifi.form", "wifi.locked",
+  /** `schedules.empty`: nothing that can still be changed. `schedules.confirm` says saving | saved | failed. */
+  "schedules.new", "schedules.save", "schedules.publish", "schedules.form", "schedules.list", "schedules.empty", "schedules.confirm",
+  "requests.slug", "requests.reason",
+  /** `leads.confirm` says saving | saved | failed. */
+  "leads.export", "leads.list", "leads.empty", "leads.confirm",
+  "order.types", "order.charges",
   "collaborators.invite",
   "requests.send",
   "loyalty.program", "loyalty.on", "loyalty.stamps", "loyalty.reward", "loyalty.minimum", "loyalty.save",

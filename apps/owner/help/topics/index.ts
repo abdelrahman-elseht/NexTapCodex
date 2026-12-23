@@ -10,9 +10,14 @@ import * as offers from "./offers";
 import * as pageDetails from "./page-details";
 import * as pageLists from "./page-lists";
 import * as pageLook from "./page-look";
+import * as pageOrders from "./page-orders";
 import * as pager from "./pager";
+import * as planned from "./planned";
+import * as sharing from "./sharing";
 import * as team from "./team";
+import * as wifi from "./wifi";
 
-const files = [menu, menuItems, menuDetails, menuCategories, offers, pageDetails, pageLists, pageLook, cashiers, loyalty, team, pager];
+const files = [menu, menuItems, menuDetails, menuCategories, offers, pageDetails, pageLists, pageLook, pageOrders, cashiers, loyalty, team, pager,
+  planned, sharing, wifi];
 
 export const topics: Readonly<Record<string, Topic>> = Object.fromEntries(files.flatMap((file) => Object.values<Topic>(file)).map((topic) => [topic.id, topic]));
