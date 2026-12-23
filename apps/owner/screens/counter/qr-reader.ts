@@ -3,8 +3,8 @@
 // public/profile-assets/site/assets/vendor/qr-reader-worker.js. The worker gets the middle square of the video (the part
 // the screen shows), in turn at the sizes in PASSES, most with the dark parts thickened: the guest's codes are dots, with
 // corner eyes drawn one dot gap small, and the worker reads a three-line order's code far more often that way (read per
-// modelled camera frame: about 1 in 20 as drawn, 1 in 3 thickened). The densest codes (hundreds of letters) still
-// rarely read. The worker is fetched only when a reader is made (on Scan, once the camera is open) and ends with end().
+// modelled camera frame: about 1 in 20 as drawn, 1 in 3 thickened). Order codes are drawn at error level M with
+// wider dots (gold-qr-swarm.js), which the densest ones need to read at all. The worker is fetched only when a reader is made (on Scan, once the camera is open) and ends with end().
 
 type Detector = { detect(source: HTMLVideoElement): Promise<Array<{ rawValue: string }>> };
 type DetectorClass = new (options: { formats: string[] }) => Detector;
