@@ -9,7 +9,7 @@ import type { BridgeMessage, PreviewRect, SelectContext } from "./bridge-message
 import type { EditorContext } from "./editors/photo-picker";
 import { ExternalEditor, isExternalSection } from "./editors/external-editor";
 import { EditorFooter } from "./editors/editor-footer";
-import { clearDone, DoneReport } from "./editors/done-result";
+import { clearDone, DoneReport, followDone } from "./editors/done-result";
 import { ListOverview } from "./editors/list-overview";
 import { SectionEditor, isEditableSection, listTitle, sectionTitle } from "./editors/section-editor";
 import { EditorErrorBoundary } from "./editor-error-boundary";
@@ -110,7 +110,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
       const next = message.action === "hide" || message.action === "show"
         ? setSectionHidden(model, message.section, message.action === "hide")
         : moveSection(model, message.section, message.action === "move-up" ? -1 : 1);
-      void commit(next);
+      // Told like a window's Done, so a lesson knows the change was saved.
+      followDone(commit(next));
       return;
     }
     const origin = viewportRect(message.rect);
@@ -249,16 +250,17 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
             {mode === "edit" && (
               // Page-wide words that no single section owns: renamed titles and buttons, and where Book now sends guests.
               <div className="flex shrink-0 flex-wrap gap-2 px-3 pb-2 md:px-1" data-testid="live-editor-page-words">
-                <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => openSectionFromIssue("page-labels")}>
+                <Button type="button" variant="outline" size="sm" data-help="pages.labels" className="min-h-11" onClick={() => openSectionFromIssue("page-labels")}>
                   {sectionTitle("page-labels", locale, false)}
                 </Button>
-                <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => openSectionFromIssue("visitor-messages")}>
+                <Button type="button" variant="outline" size="sm" data-help="pages.messages" className="min-h-11" onClick={() => openSectionFromIssue("visitor-messages")}>
                   {sectionTitle("visitor-messages", locale, false)}
                 </Button>
               </div>
             )}
             <div
               ref={frameBoxRef}
+              data-help="pages.preview"
               className="relative min-h-0 flex-1 overflow-hidden bg-background md:max-h-[844px] md:rounded-[2.5rem] md:border md:shadow-xl"
             >
               <PreviewFrame

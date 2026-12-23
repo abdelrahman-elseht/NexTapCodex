@@ -32,7 +32,7 @@ describe("help topics", () => {
   const marked = (anchor: string) => {
     const [kind = "", name = ""] = anchor.split(".");
     if (kind === "nav" && anchor !== "nav.menu") return menu.includes(anchor) && app.includes("data-help={`nav.${item.id}`}");
-    if (kind === "page") return name in PAGE_SECTIONS || /^page\.(toolbar\.(up|down|hide)|tab\.(home|catalog|cart))$/.test(anchor);
+    if (kind === "page") return name in PAGE_SECTIONS || /^page\.(toolbar(\.(up|down|hide))?|tab\.(home|catalog|cart))$/.test(anchor);
     if (kind === "field") return app.includes("data-help={`field.${id}`}") && app.includes(`id="${name}"`);
     if (kind === "photo") return app.includes("data-help={`photo.${slot}`}") && app.includes(`slot="${name}"`);
     return [`data-help="${anchor}"`, `help="${anchor}"`, `help: "${anchor}"`].some((written) => app.includes(written));

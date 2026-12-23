@@ -189,3 +189,28 @@ describe("publish now, or not yet", () => {
     expect(reduceOnly(fresh, later)).toBe(fresh);
   });
 });
+
+describe("a window that is filled in, then saved", () => {
+  const fillThenDone: Topic = { id: "fill-window", title: words("Fill"), steps: [step({ kind: "read", anchor: "editor.fields" }), step({ kind: "done", anchor: "editor.done" })] };
+  const only: Topics = { "fill-window": fillThenDone };
+  const inWindow = (off: string[]): Event => ({ type: "world", world: { screen: "pages", present: ["editor.fields", "editor.done"], states: {}, off, item: null } });
+  const send = (state: State, event: Event) => reduce(state, event, only);
+
+  it("offers no Next while the Done that follows is switched off, so the owner is not left on a button that cannot work", () => {
+    const blocked = [inWindow(["editor.done"]), { type: "open", topicId: "fill-window" } as Event, { type: "start" } as Event].reduce(send, initialState);
+    expect(view(blocked, only)).toMatchObject({ next: false, anchor: "editor.fields" });
+    expect(send(blocked, { type: "next" }).step).toBe(0);
+    const ready = send(blocked, inWindow([]));
+    expect(view(ready, only)).toMatchObject({ next: true });
+    expect(send(ready, { type: "next" }).step).toBe(1);
+  });
+
+  it("finishes a done step from the marker that answers for a control that says nothing itself", () => {
+    const toolbar: Topic = { id: "move", title: words("Move"), steps: [step({ kind: "done", anchor: "page.toolbar", answer: "editor.done" })] };
+    const move: Topics = { move: toolbar };
+    const at = (states: Record<string, string>): Event => ({ type: "world", world: { screen: "pages", present: ["page.toolbar"], states, item: null, preview: "ready" } });
+    const state = [at({}), { type: "open", topicId: "move" } as Event, { type: "start" } as Event, at({ "editor.done": "saving" }), at({ "editor.done": "saved" })]
+      .reduce((current: State, event: Event) => reduce(current, event, move), initialState);
+    expect(state).toMatchObject({ status: "done", outcome: "saved" });
+  });
+});

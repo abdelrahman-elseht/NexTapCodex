@@ -10,10 +10,11 @@ export const CUSTOMER_FRAME = 'iframe[data-testid="live-editor-customer-preview"
 /** The top and bottom (and sides) of what can be seen of a scrolling box, in the owner's screen pixels. */
 export interface Visible { top: number; bottom: number; left: number; right: number }
 
-/** The one table from a lesson's name to the preview's markup. The section toolbar is: name, Edit, up, down, hide. */
+/** The one table from a lesson's name to the preview's markup. The section toolbar is: name, Edit, up, down, hide; named
+ *  without a button it is the whole bar. */
 export function previewSelector(anchor: string): string {
   const [, name = "", part = ""] = anchor.split(".");
-  if (name === "toolbar") return `.nextap-editor-toolbar:not([hidden]) button:nth-of-type(${({ up: 2, down: 3, hide: 4 } as Record<string, number>)[part]})`;
+  if (name === "toolbar") return `.nextap-editor-toolbar:not([hidden])${part ? ` button:nth-of-type(${({ up: 2, down: 3, hide: 4 } as Record<string, number>)[part]})` : ""}`;
   if (name === "tab") return `.tab[data-index="${PREVIEW_PANELS.indexOf(part as PreviewPanel)}"]`;
   const section = `[data-edit-section="${name}"]`;
   return part === "add" ? `${section} [data-editor-action="add"]` : section;
@@ -57,7 +58,7 @@ export function previewPresent(doc: Document): string[] {
     names.add(`page.${id}`);
     if (Array.from(section.querySelectorAll('[data-editor-action="add"]')).some(rendered)) names.add(`page.${id}.add`);
   }
-  for (const rest of ["toolbar.up", "toolbar.down", "toolbar.hide", ...PREVIEW_PANELS.map((panel) => `tab.${panel}`)]) {
+  for (const rest of ["toolbar", "toolbar.up", "toolbar.down", "toolbar.hide", ...PREVIEW_PANELS.map((panel) => `tab.${panel}`)]) {
     if (previewParts(doc, `page.${rest}`).length) names.add(`page.${rest}`);
   }
   return [...names];

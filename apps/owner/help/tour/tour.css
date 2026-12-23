@@ -14,8 +14,9 @@ html[data-help-bar] [data-page="owner-pages"] div:has(> iframe[data-testid="live
 }
 /* Inside the editor window (a native modal): it ends above the lesson bar, so Done is never under it. Its own dimmed
    background is already there, so the lesson dims it less. */
-dialog[data-help-inside] { padding-bottom: calc(var(--nx-help-bar, 0px) + 0.5rem); }
-dialog[data-help-inside] > [data-part="surface"] { max-height: 100%; }
+/* `!important`: a full screen window (the page style) sets its padding and height inline. */
+dialog[data-help-inside] { padding-bottom: calc(var(--nx-help-bar, 0px) + 0.5rem) !important; }
+dialog[data-help-inside] > [data-part="surface"] { max-height: 100% !important; }
 dialog .nx-help-ring { box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.35); }
 .nx-help-block { position: fixed; z-index: var(--nx-help-z); touch-action: pan-x pan-y; }
 .nx-help-ring { position: fixed; z-index: var(--nx-help-z); pointer-events: none; border-radius: calc(var(--radius) + 4px); box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.55); }

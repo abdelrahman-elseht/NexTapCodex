@@ -1,4 +1,4 @@
-// The guest page (Pages): changing it, order types, charges and button messages. Button names are quoted as the app shows them.
+// The guest page (Pages): changing it, order types and charges (docs-page-lessons.ts has the documents with lessons). Button names are quoted as the app shows them.
 import type { HelpDoc } from "../types";
 import { CART } from "./needs";
 
@@ -65,26 +65,6 @@ export const pageDocs: HelpDoc[] = [
           { en: "Under the charges, Offers at checkout adds offers such as free delivery or a percent off above a minimum order.", ar: "تحت الرسوم، «عروض الطلب» بتضيف عروض زي التوصيل المجاني أو خصم فوق حد أدنى للطلب." },
         ],
       },
-    ],
-  },
-  {
-    id: "whatsapp-messages", screen: "pages", need: CART,
-    title: { en: "Change the button messages", ar: "تغيير رسائل الأزرار" },
-    words: { en: "whatsapp message text order button book now booking reserve call link", ar: "واتساب رسالة الطلب زر احجز حجز اتصال لينك كلام" },
-    steps: [
-      openPages,
-      { shot: { screen: "pages", ring: "pages.view" }, title: { en: "Tap Customer view and add any item to the cart", ar: "دوس «عرض العميل» وضيف أي صنف للسلة" } },
-      { title: { en: "Tap Edit, tap the cart icon, then the button that sends the order", ar: "دوس «تعديل»، وبعدين السلة، وبعدين الزرار اللي بيبعت الطلب" } },
-      {
-        title: { en: "In Button messages, type your own words", ar: "في «رسائل الأزرار»، اكتب كلامك" },
-        line: { en: "Leave a box empty to keep the words shown in it.", ar: "سيب الخانة فاضية عشان الكلام اللي ظاهر فيها يفضل." },
-        careful: [{ en: "The messages are written in your page's language. Guests see them before they press send.", ar: "الرسايل بتتكتب بلغة صفحتك. العميل بيشوفها قبل ما يبعت." }],
-        tips: [
-          { en: "Under Book now on services, choose where the Book now button sends guests: WhatsApp, a call, SMS, email or a booking link. Each service can change this in its own card.", ar: "تحت «زر الحجز في الخدمات»، اختار زرار الحجز يودي العميل فين: واتساب أو مكالمة أو رسالة أو إيميل أو لينك حجز. وكل خدمة تقدر تغيره من الكارت بتاعها." },
-          { en: "In the Book now message, tap a word under the box to add your business name or the service the guest picked.", ar: "في رسالة الحجز، دوس على كلمة تحت الخانة عشان تضيف اسم نشاطك أو الخدمة اللي العميل اختارها." },
-        ],
-      },
-      publish,
     ],
   },
 ];

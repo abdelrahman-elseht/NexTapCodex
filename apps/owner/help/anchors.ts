@@ -26,6 +26,15 @@ export const ANCHORS = [
   "pages.view", "pages.view.edit", "pages.view.customer", "pages.publish",
   /** `editor.done` answers a lesson with saving | saved | failed, also after its window closed (editors/done-result.tsx). */
   "editor.done", "editor.close", "editor.add",
+  /** The fields of the open editor window (each editor's own box). */
+  "editor.fields",
+  /** The Pages preview's box, the two buttons above it for words no part owns, and the special dates of the hours window. */
+  "pages.preview", "pages.labels", "pages.messages", "hours.special",
+  /** The one time choice of the page's style (plan-template.tsx): `template.chosen` says it was made on this visit,
+   *  `template.set` that it was made before. */
+  "template.choices", "template.use", "template.chosen", "template.set",
+  /** The photo library screen. */
+  "media.screen",
   "offers.add", "offers.card", "offers.products",
   "hours.same", "hours.days",
   "catalog.add-product", "catalog.category", "catalog.category.add", "catalog.categories.save",
@@ -61,7 +70,7 @@ export type PageSection = keyof typeof PAGE_SECTIONS;
 export type AddCard = "social-links" | "faq" | "payment-options" | "catalog-categories";
 /** `page.<section>`: the part and its Edit pill. `toolbar`: the buttons of the part tapped last. `tab`: the preview's
  *  bottom navigation. */
-export type PageAnchor = `page.${PageSection}` | `page.${AddCard}.add` | `page.toolbar.${"up" | "down" | "hide"}` | `page.tab.${PreviewPanel}`;
+export type PageAnchor = `page.${PageSection}` | `page.${AddCard}.add` | "page.toolbar" | `page.toolbar.${"up" | "down" | "hide"}` | `page.tab.${PreviewPanel}`;
 
 /** `field.<id>`: the editor window's field with that id (controls.tsx). `photo.<slot>`: a photo picker (photo-picker.tsx). */
 export type Anchor = (typeof ANCHORS)[number] | PageAnchor | `field.${string}` | `photo.${string}`;

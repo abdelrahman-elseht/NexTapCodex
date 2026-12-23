@@ -6,7 +6,7 @@ export interface Words { en: string; ar: string }
 export type Locale = keyof Words;
 
 /** `tap`: the control was pressed. `fill`: its value changed and the field was left. `see`: another marker appeared.
- *  `done`: the control's `data-help-state` became saved, published or sent. `read`: Next (page tours).
+ *  `done`: the control's `data-help-state` became saved, published or sent. `read`: Next (page tours, and a look in a lesson).
  *  Examples to copy, with the words left out (tour/INDEX.md says more):
  *  `{ kind: "see", anchor: "page.profile-hero", appears: "field.hero-name" }` a part of the Pages preview opens its window.
  *  `{ kind: "done", anchor: "editor.done" }` the window's Done saved, whether the window stayed or closed.
@@ -24,6 +24,8 @@ export interface Step {
   shot?: { ring?: Anchor; value?: string };
   /** `tap`: the control that counts, when it differs from the lit one (any item of a lit list). */
   on?: Anchor;
+  /** `done`: the marker whose state answers, when it is not the lit control (a button that says nothing itself). */
+  answer?: Anchor;
   /** `see`: the marker whose arrival completes the step. A step whose marker is already there is skipped. */
   appears?: Anchor;
   /** `see`: only a NEW `appears` counts (a new product, category, cashier or offer). `appears` is one of ITEM_ANCHORS. */

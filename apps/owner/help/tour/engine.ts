@@ -14,6 +14,8 @@ export interface World {
   present: readonly string[];
   /** `data-help-state` of the markers that carry one. */
   states: Readonly<Record<string, string>>;
+  /** Markers on controls the app has switched off now. */
+  off?: readonly string[];
   /** The product (or other listed thing) the owner opened last. */
   item: string | null;
   /** The `data-help-item` ids under each marker that lists things. */
@@ -83,7 +85,12 @@ function detour(world: World, anchor: Anchor): { anchor: Anchor; say: Step["say"
 /** A step's control or goal the preview cannot answer for yet, or one the owner only has to be led back to. */
 const unknown = (world: World, anchor: Anchor | undefined) =>
   inPreview(anchor) && (world.preview === "loading" || detour(world, anchor!) !== null);
-const stateOf = (world: World, step: Step | undefined) => (step?.kind === "done" ? world.states[step.anchor] ?? "idle" : null);
+const stateOf = (world: World, step: Step | undefined) => (step?.kind === "done" ? world.states[step.answer ?? step.anchor] ?? "idle" : null);
+/** The next step's Done is switched off (the window says why), so what this step asked for is not finished. */
+function unfinished(state: State, topic: Topic) {
+  const next = topic.steps[state.step + 1];
+  return next?.kind === "done" && state.world.off?.includes(next.anchor) === true;
+}
 
 /** A publish step can wait: only after this lesson saved something, and not while it publishes or shows why it failed. */
 function canWait(state: State, step: Step | undefined) {
@@ -127,7 +134,7 @@ function settle(start: State, topics: Topics): State {
     if (step.kind === "see" && (step.fresh ? state.before !== null && listed.some((id) => !state.before!.includes(id)) : has(world, step.appears))) {
       state = advance(state, topic); continue;
     }
-    const now = step.kind === "done" ? world.states[step.anchor] ?? "idle" : null;
+    const now = stateOf(world, step);
     // Done closes its window while it saves, or after it: the answer still counts.
     const answered = now !== null && (BUSY.has(now) || (SUCCESS.has(now) && now !== state.seen));
     if (!has(world, step.anchor) && !answered && !state.waiting && !unknown(world, step.anchor)) {
@@ -181,7 +188,7 @@ export function reduce(state: State, event: Event, topics: Topics): State {
       if (!running || !topic || step?.kind !== "fill" || step.anchor !== event.anchor) return state;
       return settle({ ...state, value: event.value, filled: { step: state.step, item: state.world.item, value: event.value } }, topics);
     case "next":
-      if (!running || !topic || (step?.kind !== "read" && !state.waiting)) return state;
+      if (!running || !topic || (step?.kind !== "read" && !state.waiting) || unfinished(state, topic)) return state;
       return settle(advance(state, topic), topics);
     case "later":
       // The step stays where it is, unticked.
@@ -215,8 +222,9 @@ export function view(state: State, topics: Topics) {
   const after = state.waiting ? step.next : undefined;
   const hidden = detour(world, step.anchor) ?? (!has(world, step.anchor) ? step.via : undefined);
   const loading = Boolean(step.opens && step.opens === world.screen && !has(world, step.appears))
-    || (world.preview === "loading" && inPreview(step.anchor));
-  const now = step.kind === "done" ? world.states[step.anchor] ?? "idle" : null;
+    // The preview's own box too: lit after the preview loaded, it is scrolled to where it ends up.
+    || (world.preview === "loading" && (inPreview(step.anchor) || step.anchor === "pages.preview"));
+  const now = stateOf(world, step);
   const busy = now !== null && BUSY.has(now) ? step.busy : undefined;
   const failed = now === "failed" ? step.failed : undefined;
   return {
@@ -229,7 +237,8 @@ export function view(state: State, topics: Topics) {
     busy: Boolean(busy),
     failed: Boolean(failed),
     later: canWait(state, step),
-    /** The bubble carries a Next button: the tap counted and the owner says when to go on. */
-    next: state.waiting,
+    /** The bubble carries a Next button: the tap counted, or there is only something to look at, and the owner says when
+     *  to go on. Not while the Done that follows is switched off. */
+    next: (state.waiting || (step.kind === "read" && !topic.tour)) && !unfinished(state, topic),
   };
 }

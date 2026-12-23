@@ -56,7 +56,7 @@ export default function Media({ businessId, pageId, locale }: ContextProps) {
     }
   }
   return (
-    <div data-testid="owner-main" data-page="owner-media">
+    <div data-testid="owner-main" data-page="owner-media" data-help="media.screen">
       <PageHeader
         title={labels[locale].media}
         description={en

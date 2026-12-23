@@ -142,10 +142,10 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
     if (autosaver) { autosaver.change(next); return autosaver.settled().then(() => true); }
     sequenceRef.current += 1;
     const sequence = sequenceRef.current;
-    // The queue moves on without waiting for the answer, which the caller gets on its own.
-    let outcome!: Promise<boolean>;
-    queueRef.current = queueRef.current.then(() => { outcome = persist(sequence, next); });
-    return queueRef.current.then(() => outcome);
+    // The queue waits for the answer, so the next save and Publish start from the revision this one returns.
+    const outcome = queueRef.current.then(() => persist(sequence, next));
+    queueRef.current = outcome.then(() => undefined);
+    return outcome;
   }, [persist]);
 
   /** Saves what is waiting now and resolves when saving is done. In auto-save mode `keepalive` is for a hidden tab or a closing page. */

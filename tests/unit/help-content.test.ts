@@ -19,7 +19,10 @@ const at = (tier: number, more: Partial<HelpContext> = {}): HelpContext => ({ pl
 const ids = (context: HelpContext) => visibleDocs(helpDocs, context).map((doc) => doc.id);
 const byId = (context: HelpContext, id: string) => visibleDocs(helpDocs, context).find((doc) => doc.id === id);
 
-const TIER_1 = ["edit", "install", "undo", "share", "wifi", "planned-changes", "people", "page-link", "missing-button", "old-page"];
+// The guest page lessons (help/topics/docs-page-lessons.ts). `page-style` is the owner's own job, like `people`.
+const PAGE_LESSONS = ["page-name", "page-logo", "page-cover", "page-hours", "page-special-day", "page-contact", "page-links", "page-gallery", "page-service",
+  "page-question", "page-payments", "page-branch", "page-button-texts", "page-move-section", "page-style", "page-guest-view", "page-publish", "page-delete-photo"];
+const TIER_1 = [...PAGE_LESSONS, "edit", "install", "undo", "share", "wifi", "planned-changes", "people", "page-link", "missing-button", "old-page"];
 const TIER_2 = ["change-price", "sold-out", "order-types", "order-charges", "whatsapp-messages", "missing-item", "old-price"];
 const TIER_3 = ["new-order", "ring", "ready", "pager", "history", "cashiers", "pin", "cashier-prices", "no-ring", "old-orders"];
 const TIER_4 = ["stamp", "loyalty-setup", "no-stamp"];
@@ -153,7 +156,7 @@ describe("who sees what", () => {
     const unknown: HelpContext = { plan: null, store: null, role: null, loyaltyOn: null, delivery: null };
     expect(ids(unknown)).toEqual(helpDocs.map((doc) => doc.id));
     const forward = helpDocs.filter((doc) => certain(doc.need, unknown)).map((doc) => doc.id);
-    same(forward, TIER_1.filter((id) => id !== "people"));
+    same(forward, TIER_1.filter((id) => id !== "people" && id !== "page-style"));
   });
 });
 

@@ -36,10 +36,12 @@ export function locate(root: ParentNode, anchor: string, item: string | null, vi
 export function readWorld(root: ParentNode, screen: string, item: string | null, viewportWidth: number): World {
   const present = new Set<string>();
   const items: Record<string, string[]> = {};
+  const off: string[] = [];
   for (const element of Array.from(root.querySelectorAll("[data-help]"))) {
     const anchor = element.getAttribute("data-help")!;
     const id = element.getAttribute("data-help-item");
     if (id) (items[anchor] ??= []).push(id);
+    if (element.matches?.(":disabled")) off.push(anchor);
     if (!present.has(anchor) && isShown(element, viewportWidth)) present.add(anchor);
   }
   const states: Record<string, string> = {};
@@ -58,7 +60,7 @@ export function readWorld(root: ParentNode, screen: string, item: string | null,
   const preview = readPreview(root, (frame) => isShown(frame, viewportWidth));
   if (preview?.doc) previewPresent(preview.doc).forEach((anchor) => present.add(anchor));
   return {
-    screen, present: [...present].sort(), states, item: opened, items,
+    screen, present: [...present].sort(), states, item: opened, items, ...(off.length ? { off } : {}),
     ...(preview ? { preview: preview.state } : {}), ...(preview?.panel ? { panel: preview.panel } : {}),
   };
 }

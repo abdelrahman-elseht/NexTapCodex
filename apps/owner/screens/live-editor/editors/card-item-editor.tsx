@@ -48,7 +48,7 @@ export function CardItemEditor({ section, ctx, model, index, onChange }: EditorP
   const labelProblem = actionLabelProblem(service.actionLabel, locale);
 
   return (
-    <div className="grid gap-5">
+    <div data-help="editor.fields" className="grid gap-5">
       <PhotoPicker
         ctx={ctx}
         slot="service"

@@ -29,6 +29,8 @@ Only the parts that differ are shown: every step also has `title`, `short` and `
 | `{ kind: "see", anchor: "editor.close", gone: true }` | that control is gone (the window was closed, by any button) |
 | `{ kind: "tap", anchor: "share.copy", next: { en: "The link is copied. Then tap Next.", ar: "…" } }` | the owner's Next after the tap: for what cannot be seen (share sheet, print, download, WhatsApp, photo picker, `window.confirm`) or picking several. Never say it was finished. |
 | `{ kind: "read", anchor: "catalog.list" }` | Next (page tours) |
+| `{ kind: "read", anchor: "editor.fields" }` | Next, in a lesson: the owner changes what they like. No Next while the `done` step after it has its control switched off (something is missing or uploading) |
+| `{ kind: "done", anchor: "page.toolbar", answer: "editor.done" }` | the `answer` marker said saved: for a control that says nothing itself |
 
 ## Parts of the preview
 
@@ -36,7 +38,7 @@ Only the parts that differ are shown: every step also has `title`, `short` and `
 |---|---|
 | `page.<section>` | the part and its Edit or + Add pill (`PAGE_SECTIONS` in `anchors.ts`): `profile-hero` business name, `opening-hours`, `contact-actions`, `add-contact`, `top-picks`, `catalog-offers`, `gallery`, `catalog-products`, … |
 | `page.<section>.add` | the + Add card: only `social-links`, `faq`, `payment-options`, `catalog-categories` |
-| `page.toolbar.up`, `.down`, `.hide` | the buttons of the part tapped last |
+| `page.toolbar`, `page.toolbar.up`, `.down`, `.hide` | the toolbar, or a button of it, for the part tapped last |
 | `page.tab.<home\|catalog\|cart>` | the preview's bottom tabs |
 
 A part on another tab, or behind Customer view, needs no extra step: the bubble leads there ("Tap this tab at the bottom.", "Tap Edit.").

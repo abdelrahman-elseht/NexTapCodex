@@ -48,7 +48,7 @@ function SpecialDates({ locale, model, timezone, onChange }: { locale: Locale; m
   const update = (index: number, patch: Partial<SpecialRow>) => save(rows.map((row, position) => (position === index ? { ...row, ...patch } : row)));
   const full = rows.length >= MAX_SPECIAL_DATES;
   return (
-    <section className="grid gap-3" aria-label={pick(locale, "Special dates", "أيام خاصة")}>
+    <section data-help="hours.special" className="grid gap-3" aria-label={pick(locale, "Special dates", "أيام خاصة")}>
       <div className="grid gap-1">
         <h3 className="text-sm font-medium">{pick(locale, "Special dates", "أيام خاصة")}</h3>
         <p className="text-xs text-muted-foreground">{pick(locale, "A day off, a holiday or different hours. These replace the usual hours on those days.", "يوم إجازة أو عطلة أو مواعيد مختلفة. تحل محل المواعيد المعتادة في تلك الأيام.")}</p>
@@ -103,7 +103,7 @@ export function HoursEditor({ ctx, model, onChange }: EditorProps) {
     onChange(withRows(model, rows.map(() => ({ open: true, start: reference.start, end: reference.end })), timezone));
   };
   return (
-    <div className="grid gap-4">
+    <div data-help="editor.fields" className="grid gap-4">
       <Button type="button" variant="outline" data-help="hours.same" className="min-h-11 justify-self-start" onClick={sameEveryDay}>
         {pick(locale, "Same hours every day", "نفس المواعيد كل يوم")}
       </Button>

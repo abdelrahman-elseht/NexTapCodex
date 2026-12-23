@@ -19,7 +19,7 @@ export function HeroEditor({ ctx, model, onChange }: EditorProps) {
     .map((value) => ({ value, label: value }));
   const hasHours = Boolean(model.openingWeek?.intervals?.length || model.openingExceptions?.length);
   return (
-    <div className="grid gap-5">
+    <div data-help="editor.fields" className="grid gap-5">
       <Field id="hero-name" label={pick(locale, "Business name", "اسم النشاط")}>
         <Input id="hero-name" className="h-11 text-base" value={model.businessName} onChange={(event) => onChange({ ...model, businessName: event.target.value })} />
       </Field>
