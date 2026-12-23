@@ -52,12 +52,20 @@ export async function sendDraft<T extends Stored>({ draft, revision, unanswered,
   }
 }
 
-/** The stored draft, keeping what the owner changed on screen while the request ran: that was not sent. */
+/**
+ * The stored draft, keeping what the owner changed on screen while the request ran (that was not sent), and each
+ * product's "Sold out today", which a save's answer does not carry. A switch used during the save is such a change, so
+ * what it set wins.
+ */
 export function keepTypedSince<T extends Stored>(saved: T, sentFrom: T, now: T | null): T {
-  if (!now || now === sentFrom) return saved;
-  const typed = new Map(now.products.filter((product) => !sentFrom.products.includes(product)).map((product) => [product.id, product]));
-  return { ...saved, categories: now.categories === sentFrom.categories ? saved.categories : now.categories,
-    products: saved.products.map((product) => typed.get(product.id) ?? product) };
+  const shown = now ?? sentFrom;
+  const typed = new Map(shown.products.filter((product) => !sentFrom.products.includes(product)).map((product) => [product.id, product]));
+  const soldOut = new Map(shown.products.map((product) => [product.id, product.soldOutUntilUtc]));
+  return { ...saved, categories: shown.categories === sentFrom.categories ? saved.categories : shown.categories,
+    products: saved.products.map((product) => {
+      const until = soldOut.get(product.id);
+      return typed.get(product.id) ?? (until ? { ...product, soldOutUntilUtc: until } : product);
+    }) };
 }
 
 export function useProductSaves() {

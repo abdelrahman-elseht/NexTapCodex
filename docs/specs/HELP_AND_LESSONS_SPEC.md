@@ -149,9 +149,9 @@ Keep each `data-help` marker on the control that does the same job, and `data-he
 
 | Screen | Problem | Handling |
 |---|---|---|
-| Products | Names squeezed to a few letters per line on phones | Fix now, picture first |
-| Products | Delete message names the product code, not its name | Fix now, picture first |
-| Products | A sold out product looks available after Save changes (the PUT answer has no `soldOutUntilUtc`) | Fix now, no look change |
-| Offers | End offer asks nothing before it ends | Fix now, picture first |
+| Products | Names squeezed to a few letters per line on phones | Done 2026-12-23: option 3, name on its own line and one quiet line; the code moved inside the opened product |
+| Products | Delete message names the product code, not its name | Done 2026-12-23: option 1, the name is in the question |
+| Products | A sold out product looks available after Save changes (the PUT answer has no `soldOutUntilUtc`) | Done 2026-12-23: no look change, the screen keeps what it knows |
+| Offers | End offer asks nothing before it ends | Done 2026-12-23: option 1, the card asks first |
 | Products | Add product clears what was typed while its save ran | Later |
 | Products | Long form in one column; Save changes far below the price | Redesign list |

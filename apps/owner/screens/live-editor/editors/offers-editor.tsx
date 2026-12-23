@@ -1,7 +1,7 @@
 // Owns bundle offers: title and description (with an optional Arabic copy of each), products, one fixed bundle price, owner-entered original price, sticker kind and text, card photo, list, and end actions.
 // Excludes per-product discounts (catalog-products-editor.tsx) and schedule persistence (offers-api.ts); a bundle without its own photo uses the first product's photo.
 // An offer's draft is replaced on every save, so the full product list is always sent. A product belongs to one offer at a time.
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
@@ -12,6 +12,7 @@ import { loadCatalog, type CatalogState } from "./catalog-api";
 import { Chips, Field } from "./controls";
 import { TEXT_LIMITS, offerDescriptionMax } from "../text-limits";
 import { EditorFooter } from "./editor-footer";
+import { OfferCard } from "./offer-card";
 import type { EditorContext } from "./photo-picker";
 import { endOffer, listOffers, offerWindowFor, saveOffer, type OfferBadge, type OfferSchedule } from "./offers-api";
 import { currencyLabel } from "./currency";
@@ -128,6 +129,10 @@ export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
   const [offers, setOffers] = useState<OfferSchedule[] | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Which card is asking before its offer ends (one at a time), and that answer's request.
+  const [asking, setAsking] = useState<{ id: string; error: string | null } | null>(null);
+  const [ending, setEnding] = useState(false);
+  const endRequest = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -149,6 +154,7 @@ export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
 
   function startEdit(offer: OfferSchedule | null) {
     setError(null);
+    setAsking(null);
     const productIds = offer?.draft.productIds ?? [];
     const badge = offer?.draft.badge ?? "discount";
     setEditing({
@@ -209,12 +215,25 @@ export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
     }
   }
 
+  /** A card asks, or stops asking; not while an offer is ending. */
+  function ask(id: string | null) {
+    if (endRequest.current) return;
+    setError(null);
+    setAsking(id === null ? null : { id, error: null });
+  }
+
   async function end(offer: OfferSchedule) {
+    if (endRequest.current) return;
+    endRequest.current = true;
+    setEnding(true);
+    setAsking({ id: offer.id, error: null });
     try {
       await endOffer(ctx, offer);
       onSaved();
     } catch (reason) {
-      setError(asError(reason).message);
+      endRequest.current = false;
+      setEnding(false);
+      setAsking({ id: offer.id, error: asError(reason).message });
     }
   }
 
@@ -269,19 +288,15 @@ export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
   return (
     <div className="grid gap-3 px-4 py-4">
       {offers.length === 0 && <p className="text-sm text-muted-foreground">{pick(locale, "No offers yet.", "لا توجد عروض بعد.")}</p>}
-      {offers.map((offer) => (
-        <div key={offer.id} className="grid gap-2 rounded-lg border p-3">
-          <div className="flex items-center justify-between gap-2 text-sm">
-            {/* the card leads with the offer's own title, as guests see it; the products follow */}
-            <span className="grid min-w-0"><span className="font-medium">{offer.draft.title || offer.draft.productIds.map(productName).join("، ")}</span>{offer.draft.title && <span className="truncate text-xs text-muted-foreground">{offer.draft.productIds.map(productName).join("، ")}</span>}</span>
-            <span className="tabular-nums">{summary(offer)}</span>
-          </div>
-          <div className="flex gap-2">
-            {offer.draft.discount.type === "price" && <Button type="button" variant="outline" className="min-h-11 flex-1" onClick={() => startEdit(offer)}>{pick(locale, "Edit", "تعديل")}</Button>}
-            <Button type="button" variant="ghost" className="min-h-11 flex-1" onClick={() => void end(offer)}>{pick(locale, "End offer", "إنهاء العرض")}</Button>
-          </div>
-        </div>
-      ))}
+      {offers.map((offer) => {
+        const names = offer.draft.productIds.map(productName).join(pick(locale, ", ", "، "));
+        return (
+          <OfferCard key={offer.id} locale={locale} offer={offer} name={offer.draft.title || names} products={offer.draft.title ? names : ""} summary={summary(offer)}
+            asking={asking?.id === offer.id} ending={ending} error={asking?.id === offer.id ? asking.error : null}
+            onEdit={offer.draft.discount.type === "price" ? () => startEdit(offer) : undefined}
+            onAsk={() => ask(offer.id)} onKeep={() => ask(null)} onEnd={() => void end(offer)} />
+        );
+      })}
       <Button type="button" variant="outline" className="min-h-11" onClick={() => startEdit(null)}>
         <Plus aria-hidden="true" />
         {pick(locale, "Add offer", "إضافة عرض")}

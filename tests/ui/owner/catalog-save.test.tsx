@@ -357,3 +357,149 @@ it.each([
   expect(pageNotice()).toBe(notice);
   expect(view("tea").line).toBe(line);
 });
+
+describe("sold out today around a save", () => {
+  const UNTIL = "2999-01-01T02:00:00.000Z";
+  const row = (id: string) => {
+    const all = draw();
+    return words(all.slice(all.findIndex((element) => element.props["data-help-item"] === id))
+      .find((element) => element.props["data-help"] === "catalog.product.open"));
+  };
+  const soldOutSwitch = (id: string) => {
+    const all = draw();
+    return all.slice(all.findIndex((element) => element.props["data-help-item"] === id))
+      .find((element) => typeof element.type === "function" && element.type.name === "SoldOutSwitch")!.props as
+      unknown as { onChange: (until: string | null) => void };
+  };
+  /** A save that answers when told to, without soldOutUntilUtc, as PUT /catalog does. */
+  const held = () => {
+    let answer!: () => void;
+    api.ownerPut.mockImplementation((...args: Parameters<typeof accept>) => new Promise((resolve) => { answer = () => resolve(accept(...args)); }));
+    return async () => { answer(); await wait(400); };
+  };
+
+  it("still says sold out after Save changes, though the save's answer does not say so", async () => {
+    await open([product("tea", { soldOutUntilUtc: UNTIL }), product("cake")]);
+    await save("tea");
+    expect(row("tea")).toContain("Sold out today");
+    expect(row("cake")).not.toContain("Sold out today");
+  });
+
+  it.each([
+    ["on", undefined, UNTIL, true],
+    ["off", UNTIL, null, false],
+  ] as const)("keeps the switch turned %s while the save ran", async (_name, before, after, soldOut) => {
+    await open([product("tea", { soldOutUntilUtc: before ?? null })]);
+    const answer = held();
+    press(view("tea").button);
+    soldOutSwitch("tea").onChange(after);
+    await answer();
+    expect(row("tea").includes("Sold out today")).toBe(soldOut);
+  });
+
+  it("keeps what was typed while the switch was still being saved", async () => {
+    await open([product("tea")]);
+    const { onChange } = soldOutSwitch("tea");
+    type(view("tea").price, "7.25");
+    draw();
+    onChange(UNTIL);
+    expect(row("tea")).toContain("7.25");
+    expect(row("tea")).toContain("Sold out today");
+  });
+});
+
+/** The first element after the product's card that matches. */
+const inCard = (id: string, match: (element: Element) => boolean) => {
+  const all = draw();
+  return all.slice(all.findIndex((element) => element.props["data-help-item"] === id)).find(match)!;
+};
+const named = (name: string) => (element: Element) => typeof element.type === "function" && element.type.name === name;
+
+describe("a product's row", () => {
+  const listed = { categoryIds: ["c"], title: { en: "Tea", ar: "شاي" } };
+  const summaryOf = () => inCard("tea", (element) => element.props["data-help"] === "catalog.product.open");
+
+  it.each([
+    ["an orderable product", "en", {}, "5.00"],
+    ["no price", "en", { priceMinor: null }, "No price"],
+    ["sold out", "en", { soldOutUntilUtc: "2999-01-01T00:00:00.000Z" }, "5.00 · Sold out today"],
+    ["hidden", "en", { visible: false }, "5.00 · Hidden"],
+    ["hidden and sold out", "en", { visible: false, soldOutUntilUtc: "2999-01-01T00:00:00.000Z" }, "5.00 · Sold out today · Hidden"],
+    ["sold out until a time that has passed", "en", { soldOutUntilUtc: "2000-01-01T00:00:00.000Z" }, "5.00"],
+    ["sold out, in Arabic", "ar", { soldOutUntilUtc: "2999-01-01T00:00:00.000Z" }, "5.00 · نفد اليوم"],
+    ["hidden with no price, in Arabic", "ar", { priceMinor: null, visible: false }, "بلا سعر · مخفي"],
+  ] as const)("shows the name, then one line for %s", async (_name, language, patch, line) => {
+    await open([product("tea", { ...listed, ...patch })], language);
+    const [name, quiet] = (summaryOf().props.children as unknown[]).map(words);
+    // The lesson takes the product's name from the summary's first child.
+    expect(name).toBe(language === "en" ? "Tea" : "شاي");
+    expect(quiet).toBe(line);
+    expect(words(summaryOf())).toBe(`${name}${line}`);
+  });
+
+  it.each<[string, Partial<CatalogProduct>, string]>([
+    ["no category", { categoryIds: [] }, "Not shown: no category"],
+    ["a missing title", { title: { en: "", ar: "" } }, "Needs a title"],
+  ])("still marks %s", async (_name, patch, sign) => {
+    await open([product("tea", { ...listed, ...patch }), product("cake")]);
+    // Saving is what finds a missing title.
+    await save("cake");
+    expect(words(summaryOf())).toContain(sign);
+  });
+
+  it.each([["en", "Product code: demo-tea"], ["ar", "رمز المنتج: demo-tea"]] as const)("keeps the product code inside the opened product (%s)", async (language, line) => {
+    await open([product("tea", { ...listed, productCode: "demo-tea" })], language);
+    expect(words(inCard("tea", (element) => element.type === "p"))).toBe(line);
+  });
+});
+
+describe("the delete question", () => {
+  const STILL_SEEN = "Guests still see it until you publish. You can’t get it back.";
+  const GONE = "You can’t get it back.";
+  const tea = (patch: Partial<CatalogProduct> = {}) => product("tea", { title: { en: "Iced latte", ar: "لاتيه مثلج" }, categoryIds: ["c"], ...patch });
+  const question = (id: string) => ({
+    title: words(inCard(id, named("AlertDialogTitle"))), body: words(inCard(id, named("AlertDialogDescription"))),
+  });
+  /** `published`: the menu revision guests have (the loaded draft is revision 1); `page`: the page's own publication. */
+  async function openWith(products: CatalogProduct[], { published = 1, page = 1 as number | null, language = "en" as Locale } = {}) {
+    const usual = api.ownerGet.getMockImplementation()!;
+    api.ownerGet.mockImplementation((business: string, pageId: string, path: string) => path === "/draft"
+      ? Promise.resolve({ publishedRevision: page })
+      : path === "/catalog" ? Promise.resolve({ ...stored, categories: [{ id: "c", title: { en: "Hot", ar: "" } }], publishedRevision: published })
+      : usual(business, pageId, path));
+    await open(products, language);
+  }
+
+  it.each([
+    ["en", "Delete Iced latte?", STILL_SEEN],
+    ["ar", "تحذف «لاتيه مثلج»؟", "الضيوف هيفضلوا شايفينه لحد ما تنشر. ومش هتقدر ترجّعه."],
+  ] as const)("names the product and says guests keep seeing a published one (%s)", async (language, title, body) => {
+    await openWith([tea()], { language });
+    expect(question("tea")).toEqual({ title, body });
+  });
+
+  it.each<[string, Partial<CatalogProduct>, { published?: number; page?: number | null }, string]>([
+    ["the page was never published", {}, { page: null }, GONE],
+    ["no menu was ever published", {}, { published: 0 }, GONE],
+    ["it was hidden in the published menu", { visible: false }, {}, GONE],
+    ["it had no category in the published menu", { categoryIds: [] }, {}, GONE],
+    // Hidden in the draft only: the published menu may still show it.
+    ["it is hidden but the menu has unpublished changes", { visible: false }, { published: 9 }, STILL_SEEN],
+  ])("when %s, says only what is true", async (_name, patch, state, body) => {
+    await openWith([tea(patch)], state);
+    expect(question("tea").body).toBe(body);
+  });
+
+  it("says guests see a product added on this screen only after it has been published", async () => {
+    await openWith([tea()]);
+    api.ownerPut.mockImplementation(fenced);
+    press(inCard("tea", (element) => words(element) === "Duplicate" && Boolean(element.props.onClick)));
+    await wait(0);
+    const copy = stored.products[1]!.id;
+    expect(question(copy).body).toBe(GONE);
+    api.ownerPost.mockResolvedValue({ referenceStatus: "active" });
+    press(publishButton());
+    await wait(0);
+    expect(question(copy).body).toBe(STILL_SEEN);
+  });
+});

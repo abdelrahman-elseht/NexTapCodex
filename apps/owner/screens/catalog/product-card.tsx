@@ -1,5 +1,5 @@
 // Owns one expandable catalog product editor and emits immutable draft updates.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Badge } from "@/apps/shared/components/ui/badge";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Checkbox } from "@/apps/shared/components/ui/checkbox";
@@ -22,14 +22,19 @@ type Props = {
   onDuplicate: () => void; onDelete: () => void; onMove: (offset: -1 | 1) => void;
   /** The Save changes button's state, and that the owner changed something a save would send. */
   save?: SaveState | undefined; onEdit?: () => void;
+  /** Guests certainly do not see this product now, so deleting it takes nothing from them. */
+  unseenByGuests?: boolean;
 };
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
 
-export function ProductCard({ businessId, pageId, product, index, count, categories, fields, optionGroups, locale, errors, saving, onChange, onSave, onDuplicate, onDelete, onMove, save, onEdit }: Props) {
+export function ProductCard({ businessId, pageId, product, index, count, categories, fields, optionGroups, locale, errors, saving, onChange, onSave, onDuplicate, onDelete, onMove, save, onEdit, unseenByGuests }: Props) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [price, setPriceInput] = useState(product.priceMinor == null ? "" : (product.priceMinor / 100).toFixed(2));
   const [priceError, setPriceError] = useState("");
-  const title = product.title[locale] || product.title.en || product.productCode;
+  // The switch answers later than it was pressed: it changes the product as it is by then, not as it was.
+  const latest = useRef(product);
+  latest.current = product;
+  const title = product.title[locale] || product.title.en || product.title.ar || product.productCode;
   const titleError = errors[`${product.id}:title.en`] || errors[`${product.id}:title.ar`];
   const set = (patch: Partial<CatalogProduct>) => { onEdit?.(); onChange({ ...product, ...patch }); };
   function setPrice(input: string) {
@@ -49,16 +54,21 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
   }
   // A product whose title blocks the save opens by itself, so the red field is in view (browser test 2026-12-21: Save categories did nothing visible on an Arabic page).
   return <details role="group" aria-label={product.productCode} className="rounded-md border" data-testid={`product-${product.productCode}`} data-help="catalog.product" data-help-item={product.id} open={titleError ? true : undefined}>
-    <summary data-help="catalog.product.open" className="flex cursor-pointer flex-wrap items-center gap-2 p-3">
-      <span className="w-full min-w-0 flex-1 break-words font-medium">{title}</span>
-      <span className="text-xs text-muted-foreground">{product.productCode}</span>
-      <Badge variant="secondary">{product.priceMinor == null ? text(locale, "No price", "بلا سعر") : (product.priceMinor / 100).toFixed(2)}</Badge>
-      {titleError && <Badge variant="destructive">{text(locale, "Needs a title", "محتاج عنوان")}</Badge>}
-      {!product.categoryIds?.length && <Badge variant="destructive">{text(locale, "Not shown: no category", "لا يظهر: بلا فئة")}</Badge>}
-      <Badge variant={product.visible ? "outline" : "secondary"}>{product.visible ? text(locale, "Available", "متاح") : text(locale, "Hidden", "مخفي")}</Badge>
-      {isSoldOutNow(product.soldOutUntilUtc) && <Badge variant="destructive">{text(locale, "Sold out today", "نفد اليوم")}</Badge>}
+    {/* The name has its own line; a lesson reads it from this first child. */}
+    <summary data-help="catalog.product.open" className="grid cursor-pointer justify-items-start gap-1 p-3">
+      <span className="w-full min-w-0 break-words font-medium">{title}</span>
+      <span className="text-sm text-muted-foreground">
+        {product.priceMinor == null ? text(locale, "No price", "بلا سعر") : (product.priceMinor / 100).toFixed(2)}
+        {isSoldOutNow(product.soldOutUntilUtc) && <> · <span className="text-destructive">{text(locale, "Sold out today", "نفد اليوم")}</span></>}
+        {!product.visible && <> · <span className="font-medium text-foreground">{text(locale, "Hidden", "مخفي")}</span></>}
+      </span>
+      {(titleError || !product.categoryIds?.length) && <span className="flex flex-wrap gap-2">
+        {titleError && <Badge variant="destructive">{text(locale, "Needs a title", "محتاج عنوان")}</Badge>}
+        {!product.categoryIds?.length && <Badge variant="destructive">{text(locale, "Not shown: no category", "لا يظهر: بلا فئة")}</Badge>}
+      </span>}
     </summary>
     <div className="grid gap-3 border-t p-3 sm:grid-cols-2">
+      <p className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere] sm:col-span-2">{text(locale, "Product code", "رمز المنتج")}: <bdi>{product.productCode}</bdi></p>
       <div className="sm:col-span-2">
         <PhotoPicker ctx={{ businessId, pageId, locale }} slot="catalog" label={text(locale, "Photo", "الصورة")} alt={title}
           image={product.imageAssetId ? { src: "", alt: title, mediaAssetId: product.imageAssetId, ...(product.imageContentType ? { mediaContentType: product.imageContentType } : {}) } : null}
@@ -91,7 +101,7 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
       <label className="flex items-center gap-2 text-sm"><Checkbox checked={!product.visible} onCheckedChange={(checked) => set({ visible: !checked })} />{text(locale, "Hidden from customers", "مخفي عن العملاء")}</label>
       {/* Sold out today replaced the Availability list, whose labels guests never saw; old saved labels are kept and ignored. */}
       <SoldOutSwitch businessId={businessId} pageId={pageId} productId={product.id} until={product.soldOutUntilUtc} locale={locale}
-        onChange={(until) => onChange({ ...product, soldOutUntilUtc: until })} />
+        onChange={(until) => onChange({ ...latest.current, soldOutUntilUtc: until })} />
       <ProductAdvanced product={product} locale={locale} onChange={set} />
       {fields.map((field) => {
         const value = product.customFields?.[field.fieldKey];
@@ -115,7 +125,9 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
       </div>
     </div>
     <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-      <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{text(locale, "Delete product?", "حذف المنتج؟")}</AlertDialogTitle><AlertDialogDescription>{text(locale, `Delete ${product.productCode} from this catalog?`, `حذف ${product.productCode} من هذا الكتالوج؟`)}</AlertDialogDescription></AlertDialogHeader>
+      <AlertDialogContent><AlertDialogHeader><AlertDialogTitle className="break-words">{text(locale, `Delete ${title}?`, `تحذف «${title}»؟`)}</AlertDialogTitle><AlertDialogDescription>{unseenByGuests
+        ? text(locale, "You can’t get it back.", "مش هتقدر ترجّعه.")
+        : text(locale, "Guests still see it until you publish. You can’t get it back.", "الضيوف هيفضلوا شايفينه لحد ما تنشر. ومش هتقدر ترجّعه.")}</AlertDialogDescription></AlertDialogHeader>
         <AlertDialogFooter><AlertDialogCancel>{text(locale, "Cancel", "إلغاء")}</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={onDelete}>{text(locale, "Delete", "حذف")}</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

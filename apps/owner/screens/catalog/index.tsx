@@ -9,13 +9,13 @@ import { asError, Frame, labels, PageHeader } from "../../ui";
 import { FeatureGate } from "../../plan-features";
 import type { ContextProps } from "../../types";
 import { CategoriesPanel } from "./categories-panel";
-import { addSuggestedFieldRequest, duplicateProduct, parseCatalogPriceMinor, reorder, saveCatalogDraftRequest, pageLanguageOfDraft, validateCatalogDraft, validateOwnerCatalog, type CatalogDraft, type CatalogProduct, type CustomField, type Locale, type OptionGroup } from "./catalog-model";
+import { addSuggestedFieldRequest, duplicateProduct, notOnGuestMenu, parseCatalogPriceMinor, reorder, saveCatalogDraftRequest, pageLanguageOfDraft, validateCatalogDraft, validateOwnerCatalog, type CatalogDraft, type CatalogProduct, type CustomField, type Locale, type OptionGroup } from "./catalog-model";
 import { ProductCard } from "./product-card";
 import { keepTypedSince, sendDraft, useProductSaves } from "./save-changes";
 import { SuggestedFields, type FieldSuggestion } from "./suggested-fields";
 import { decimalText } from "@/apps/owner/number-text";
 
-type CatalogResponse = CatalogDraft & { revision: number };
+type CatalogResponse = CatalogDraft & { revision: number; publishedRevision?: number };
 type Definitions = { customFields: CustomField[]; optionGroups: OptionGroup[] };
 /** "published" only once the Worker confirms the new menu is live; "sent" while it is still pending; "offline" when the
  *  page itself was never published, so guests see nothing yet. */
@@ -49,6 +49,10 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const [publication, setPublication] = useState<{ state: PublishState; of: CatalogResponse | null }>({ state: "idle", of: null });
   const publishing = useRef(false);
   const unpublishedPage = useRef(false);
+  // For the delete question: the draft as the server has it, and the products guests certainly do not see. One that is
+  // not listed may be on their menu.
+  const storedProducts = useRef<CatalogProduct[]>([]);
+  const unseen = useRef(new Set<string>());
   const unanswered = useRef(new Set<string>());
   const publishState = publication.state === "publishing" || publication.of === catalog ? publication.state : "idle";
 
@@ -63,6 +67,10 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
       ]);
       setCatalog(value); setDefinitions(defs); setPageLanguage(pageLanguageOfDraft(page));
       unpublishedPage.current = page.publishedRevision === null;
+      storedProducts.current = value.products;
+      // No menu published yet: none is seen. A draft that matches the published menu shows which ones are not on it.
+      unseen.current = new Set(value.publishedRevision === 0 ? value.products.map((product) => product.id)
+        : value.revision === value.publishedRevision ? notOnGuestMenu(value.products) : []);
       setSuggestions(presetList.presets.find((preset) => preset.id === page.businessTypePresetId)?.fieldSuggestions ?? []);
     } catch (reason) { setError(asError(reason)); }
     finally { setLoading(false); }
@@ -80,6 +88,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
       const offline = unpublishedPage.current;
       outcome = offline ? "offline" : result?.referenceStatus === "active" ? "published" : "sent";
       if (!offline) saves.draftPublished();
+      unseen.current = new Set(notOnGuestMenu(storedProducts.current));
       setNotice(offline ? text(locale, "Products sent for publishing. Publish your page first, then guests see it.", "تم إرسال المنتجات للنشر. انشر صفحتك أولًا ثم يراها العملاء.")
         : text(locale, "Products sent for publishing.", "تم إرسال المنتجات للنشر."));
     } catch (reason) { setNotice(asError(reason).message); }
@@ -109,6 +118,9 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
         put: (revision) => saveCatalogDraftRequest<CatalogResponse>((path, body) => ownerPut(businessId, pageId, path, body), revision, next),
         read: () => ownerGet<CatalogResponse>(businessId, pageId, "/catalog"),
       });
+      // A product this save adds is on no published menu yet.
+      for (const product of result.products) if (!sentFrom.products.some((before) => before.id === product.id)) unseen.current.add(product.id);
+      storedProducts.current = result.products;
       setCatalog((now) => keepTypedSince(result, sentFrom, now)); saves.draftSaved();
       if (refused) setValidationErrors({}); else setNotice(text(locale, "Catalog draft saved.", "تم حفظ مسودة الكتالوج."));
       return true;
@@ -157,6 +169,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
             return next;
           })}
           save={saves.states[product.id]} onEdit={() => saves.edited(product.id)}
+          unseenByGuests={unpublishedPage.current || unseen.current.has(product.id)}
           onSave={() => void saves.run(product.id, (refused) => saveDraft(catalog!, refused))}
           onDuplicate={() => { const copy = duplicateProduct(product, new Set(catalog!.products.map((item) => item.productCode))); void saveDraft({ ...catalog!, products: [...catalog!.products.slice(0, index + 1), copy, ...catalog!.products.slice(index + 1)] }); }}
           onDelete={() => { void saveDraft({ ...catalog!, products: catalog!.products.filter((item) => item.id !== product.id) }); }}
