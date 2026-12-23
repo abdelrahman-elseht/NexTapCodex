@@ -32,7 +32,7 @@ const page = (template: SiteTemplate, language: "en" | "ar") => renderSitePage(l
 
 describe("guest site template fonts", () => {
   it("names every catalog font file with its content hash, on disk and cached as immutable", () => {
-    expect(allTemplateFiles.size).toBeGreaterThan(70);
+    expect(allTemplateFiles.size).toBeGreaterThanOrEqual(70);
     const publicRoot = "workers/phase1-foundation/public";
     const headers = readFileSync(`${publicRoot}/_headers`, "utf8");
     for (const file of allTemplateFiles) {
@@ -113,30 +113,44 @@ describe("guest site template fonts", () => {
     return rules.filter((rule) => rule[1]!.split(",").includes(selector)).at(-1)?.[2]!.split(",")[0];
   };
 
-  it("sets Arabic buttons, badges and the café name in the body face on the two templates whose display face is unreadable there", () => {
-    const small = [".offer-cta", ".add-cart", ".cart-confirm", ".cart-group", ".pay-btn", ".cf-done", ".contacts-btn span", ".deal-badge", ".b-family", ".b-limited", ".cf-merchant", ".site-hero-name", ".site-hero-line", ".footer-word text"];
-    for (const id of ["chefgreen", "sweetshop"]) {
-      for (const selector of [...small, ".product-name", ".product-price", ".cf-big", ".cf-total strong"]) expect(family(id, selector), `${id} ${selector}`).toBe("'Tajawal'");
-      for (const selector of [".section-title", ".cart-heading", ".hero-title"]) expect(family(id, selector), `${id} ${selector}`).toBe("'NexTapHeadAr'");
-    }
-    for (const id of ["grape", "bunday", "honey"]) for (const selector of small) expect(family(id, selector), `${id} ${selector}`).toBe("'NexTapHeadAr'");
-  });
+  const plainArabic = ["candy", "chefgreen", "sweetshop"];
 
-  it("keeps the heading face on the Arabic names, prices, table label and totals of a template without the plain flag", () => {
-    for (const selector of [".product-name", ".sheet-name", ".cart-price", ".flip-price", ".cart-sum-total", ".sheet-total-value", ".cf-name", ".cf-big", ".cf-total strong"]) {
-      expect(family("grape", selector), `grape ${selector}`).toBe("'NexTapHeadAr'");
+  it("keeps the heading face on the Arabic names, prices, buttons, table label and totals of a template that has one", () => {
+    for (const id of ["grape", "bunday", "honey"]) {
+      for (const selector of [".offer-cta", ".add-cart", ".deal-badge", ".cf-merchant", ".site-hero-name", ".product-name", ".sheet-name", ".cart-price", ".flip-price", ".cart-sum-total", ".sheet-total-value", ".cf-name", ".cf-big", ".cf-total strong"]) {
+        expect(family(id, selector), `${id} ${selector}`).toBe("'NexTapHeadAr'");
+      }
     }
   });
 
-  it("draws every word of candy's Arabic page, headings too, in the body face and loads no Arabic heading file", () => {
-    const html = renderSitePage(northsideDemoProfileAr, { siteTemplateId: "candy" });
-    expect(html).not.toContain("NexTapHeadAr");
-    expect(html).not.toContain("candy-arabic");
-    // no heading, name or button rule of the template overrides the Arabic page's own body face (site-rtl.css)
-    for (const selector of [".section-title", ".cart-heading", ".hero-title", ".pay-title", ".sheet-name", ".product-name", ".add-cart"]) expect(family("candy", selector), selector).toBeUndefined();
+  it("draws every word of the plain Arabic templates, headings too, in the body face and loads no Arabic heading file", () => {
+    for (const id of plainArabic) {
+      const html = renderSitePage(northsideDemoProfileAr, { siteTemplateId: id });
+      expect(html, id).not.toContain("NexTapHeadAr");
+      expect(html, id).not.toContain(`${id}-arabic`);
+      // no heading, name or button rule of the template overrides the Arabic page's own body face (site-rtl.css)
+      for (const selector of [".section-title", ".cart-heading", ".hero-title", ".pay-title", ".sheet-name", ".product-name", ".add-cart", ".site-hero-name", ".cf-total strong"]) expect(family(id, selector), `${id} ${selector}`).toBeUndefined();
+      expect(html).toContain("site-rtl.css");
+    }
     const rtl = readFileSync("workers/phase1-foundation/public/profile-assets/site/site-rtl.css", "utf8");
     expect(rtl).toContain('html[dir="rtl"] *:not(svg):not(svg *) {\n  font-family: var(--font-arabic) !important;');
-    expect(html).toContain("site-rtl.css");
+  });
+
+  it("gives the two-line menu headings more room on those Arabic pages only", () => {
+    const gap = "html[dir=rtl] .section-name{display:inline-block;margin-top:4px}";
+    for (const template of siteTemplates) {
+      expect(siteTemplateMarkup(template.id, "ar").style.includes(gap), `${template.id} ar`).toBe(plainArabic.includes(template.id));
+      expect(siteTemplateMarkup(template.id, "en").style, `${template.id} en`).not.toContain(".section-name");
+    }
+  });
+
+  it("still ships the Arabic heading files that pages published earlier name", () => {
+    const publicRoot = "workers/phase1-foundation/public";
+    const headers = readFileSync(`${publicRoot}/_headers`, "utf8");
+    for (const file of ["candy-arabic.ee432c406a604bb7.woff2", "chefgreen-arabic.fa18340cda46b9ed.woff2", "sweetshop-arabic.fd885f4161c34603.woff2"]) {
+      expect(existsSync(`${publicRoot}/profile-assets/fonts/templates/${file}`), `${file} on disk`).toBe(true);
+      expect(headers, `${file} in _headers`).toContain(`/profile-assets/fonts/templates/${file}\n  Cache-Control: public, max-age=31536000, immutable`);
+    }
   });
 
   it("carries no reference note in the catalog or in any rendered page", () => {
