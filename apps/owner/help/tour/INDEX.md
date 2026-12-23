@@ -20,7 +20,7 @@ What the bubble does beyond lighting the step's control:
 - A step with `leaves` (cashier mode) is not kept to continue later once it is saving.
 - A button that closes its window before the save answers reports through `followDone(answer, anchor)` (`live-editor/editors/done-result.tsx`); one that may be gone by then renders a hidden `data-help-report` (`screens/catalog/index.tsx`, `screens/loyalty.tsx`).
 
-Layers: z 60 (over the app's dialogs), z 40 when the page opens its own dialog that the step is not in; the counter ring (90+) stays on top.
+Layers: z 60 (over the app's dialogs), z 40 when the page opens its own dialog that the step is not in; the counter ring (90+) stays on top. The counter's corner button (orders not confirmed) sits above the lesson bar, and under a Help sheet while one is open (`tour.css`).
 
 While a lesson runs, `html[data-help-bar]` leaves room under every screen (and the Pages preview) for the bar.
 
@@ -40,7 +40,6 @@ Only the parts that differ are shown: every step also has `title`, `short` and `
 | `{ kind: "tap", anchor: "share.copy", next: { en: "The link is copied. Then tap Next.", ar: "…" } }` | the owner's Next after the tap: for what cannot be seen (share sheet, print, download, WhatsApp, photo picker, `window.confirm`) or picking several. Never say it was finished. |
 | `{ kind: "read", anchor: "catalog.list" }` | Next (page tours) |
 | `{ kind: "read", anchor: "editor.fields" }` | Next, in a lesson: the owner changes what they like. No Next while the `done` step after it has its control switched off (something is missing or uploading) |
-| `{ kind: "done", anchor: "page.toolbar", answer: "editor.done" }` | the `answer` marker said saved: for a control that says nothing itself |
 
 ## Parts of the preview
 

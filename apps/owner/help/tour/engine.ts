@@ -85,7 +85,7 @@ function detour(world: World, anchor: Anchor): { anchor: Anchor; say: Step["say"
 /** A step's control or goal the preview cannot answer for yet, or one the owner only has to be led back to. */
 const unknown = (world: World, anchor: Anchor | undefined) =>
   inPreview(anchor) && (world.preview === "loading" || detour(world, anchor!) !== null);
-const stateOf = (world: World, step: Step | undefined) => (step?.kind === "done" ? world.states[step.answer ?? step.anchor] ?? "idle" : null);
+const stateOf = (world: World, step: Step | undefined) => (step?.kind === "done" ? world.states[step.anchor] ?? "idle" : null);
 /** The `done` control is saving, or has said something new since the lesson came to it. */
 const answers = (now: string | null, seen: string | null) => now !== null && (BUSY.has(now) || (SUCCESS.has(now) && now !== seen));
 /** The screen this step opens is here and still loading: nothing to light yet, and nothing is lost. */

@@ -110,8 +110,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
       const next = message.action === "hide" || message.action === "show"
         ? setSectionHidden(model, message.section, message.action === "hide")
         : moveSection(model, message.section, message.action === "move-up" ? -1 : 1);
-      // Told like a window's Done, so a lesson knows the change was saved.
-      followDone(commit(next));
+      // Told like a window's Done, under the toolbar, so a lesson knows the change was saved.
+      followDone(commit(next), "page.toolbar");
       return;
     }
     const origin = viewportRect(message.rect);

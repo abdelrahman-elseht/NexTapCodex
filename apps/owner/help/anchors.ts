@@ -43,9 +43,8 @@ export const ANCHORS = [
   "editor.fields",
   /** The Pages preview's box, the two buttons above it for words no part owns, and the special dates of the hours window. */
   "pages.preview", "pages.labels", "pages.messages", "hours.special",
-  /** The one time choice of the page's style (plan-template.tsx): `template.chosen` says it was made on this visit,
-   *  `template.set` that it was made before. */
-  "template.choices", "template.use", "template.chosen", "template.set",
+  /** The one time choice of the page's style (plan-template.tsx): `template.set` says it was made before this visit. */
+  "template.choices", "template.use", "template.set",
   /** The photo library screen. */
   "media.screen",
   "offers.add", "offers.card", "offers.products",

@@ -5,6 +5,11 @@
 .nx-help[data-aside] { --nx-help-z: 40; }
 /* While a lesson runs, every screen keeps room under its end, so its last control can be scrolled clear of the bar. */
 html[data-help-bar] body { padding-bottom: var(--nx-help-bar); }
+/* The counter's corner button (orders not confirmed, counter-ring/) stays clear of Help: above the lesson bar, and under
+   a Help sheet's buttons while one is open. */
+html[data-help-bar] [data-testid="counter-pill"] { bottom: calc(var(--nx-help-bar) + 0.75rem); }
+html[data-help-bar] body:has([data-testid="counter-pill"]) { padding-bottom: calc(var(--nx-help-bar) + 5rem); }
+html:has(.nx-help-sheet) [data-testid="counter-pill"] { z-index: 61; }
 /* The Pages screen is exactly one screen high, so the lesson bar would cover the bottom of the preview and its tabs.
    While a lesson runs the screen ends above the bar, the preview keeps a height worth tapping, and the column scrolls. */
 html[data-help-bar] [data-page="owner-pages"] { overflow-y: auto; height: calc(100dvh - 3.5rem - var(--nx-help-bar)); }

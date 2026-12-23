@@ -223,13 +223,4 @@ describe("a window that is filled in, then saved", () => {
     expect(view(ready, only)).toMatchObject({ next: true });
     expect(send(ready, { type: "next" }).step).toBe(1);
   });
-
-  it("finishes a done step from the marker that answers for a control that says nothing itself", () => {
-    const toolbar: Topic = { id: "move", title: words("Move"), steps: [step({ kind: "done", anchor: "page.toolbar", answer: "editor.done" })] };
-    const move: Topics = { move: toolbar };
-    const at = (states: Record<string, string>): Event => ({ type: "world", world: { screen: "pages", present: ["page.toolbar"], states, item: null, preview: "ready" } });
-    const state = [at({}), { type: "open", topicId: "move" } as Event, { type: "start" } as Event, at({ "editor.done": "saving" }), at({ "editor.done": "saved" })]
-      .reduce((current: State, event: Event) => reduce(current, event, move), initialState);
-    expect(state).toMatchObject({ status: "done", outcome: "saved" });
-  });
 });

@@ -30,7 +30,7 @@ export function HelpTopicPage({ doc, related, locale, base, onBack, headingRef, 
   const go = (next: number) => { moved.current = true; setAt(next); };
   const video = doc.video && /^[\w-]{11}$/.test(doc.video) ? doc.video : null;
   return (
-    <article className="mx-auto grid max-w-xl gap-4" data-help-topic={doc.id}>
+    <article className="mx-auto grid w-full max-w-xl gap-4" data-help-topic={doc.id}>
       <BackButton locale={locale} onClick={onBack} />
       <h1 ref={headingRef} tabIndex={-1} className="break-words text-2xl font-bold tracking-tight focus:outline-none">{doc.title[locale]}</h1>
       {video && <HelpVideo id={video} title={doc.title[locale]} label={words.video} />}

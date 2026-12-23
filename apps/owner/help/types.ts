@@ -24,8 +24,6 @@ export interface Step {
   shot?: { ring?: Anchor; value?: string };
   /** `tap`: the control that counts, when it differs from the lit one (any item of a lit list). */
   on?: Anchor;
-  /** `done`: the marker whose state answers, when it is not the lit control (a button that says nothing itself). */
-  answer?: Anchor;
   /** `see`: the marker whose arrival completes the step. A step whose marker is already there is skipped. */
   appears?: Anchor;
   /** `see`: only a NEW `appears` counts (a new product, category, cashier or offer). `appears` is one of ITEM_ANCHORS. */

@@ -16,7 +16,7 @@ export const pageMoveSection: Topic = {
     },
     closeWindow,
     {
-      kind: "done", anchor: "page.toolbar", answer: "editor.done", screen: "pages",
+      kind: "done", anchor: "page.toolbar", screen: "pages",
       title: { en: "Move it or hide it", ar: "حركه أو اخفيه" }, short: { en: "Move or hide", ar: "حرك أو اخفي" },
       say: { en: "Tap an arrow to move it, or Hide.", ar: "دوس على سهم عشان تحركه، أو «إخفاء»." },
       ...onlyYou,
@@ -39,7 +39,7 @@ export const pageStyle: Topic = {
       say: { en: "Tap a style to look at it.", ar: "دوس على أي شكل عشان تشوفه." },
     },
     {
-      kind: "done", anchor: "template.use", answer: "template.chosen", screen: "pages",
+      kind: "done", anchor: "template.use", screen: "pages",
       title: { en: "Choose it, once only", ar: "اختاره، مرة واحدة بس" }, short: { en: "Choose it", ar: "اختاره" },
       say: { en: "If you are sure, tap Use this template.", ar: "لو متأكد، دوس «استخدم هذا القالب»." },
       careful: { en: "You can choose once. After that, only NexTap can change it.", ar: "تقدر تختار مرة واحدة بس. بعدها NexTap بس يقدر يغيره." },

@@ -124,7 +124,7 @@ export function OwnerPlanTemplate({ businessId, locale }: { businessId: string; 
     <CardContent data-help="template.choices" className="grid gap-3">
       {failed ? <div className="flex items-center gap-3 text-sm"><p>{t.failed}</p><Button type="button" variant="outline" size="sm" onClick={() => setAttempt((value) => value + 1)}>{t.retry}</Button></div> : !options ? null : <>
         {!options.canChooseTemplate && (chosen
-          ? <p role="status" data-help="template.chosen" data-help-state="saved" className="text-sm text-muted-foreground">{templateContactNote(locale)}</p>
+          ? <p role="status" data-help-report="template.use" data-help-state="saved" className="text-sm text-muted-foreground">{templateContactNote(locale)}</p>
           : <p role="status" data-help="template.set" className="text-sm text-muted-foreground">{templateContactNote(locale)}</p>)}
         {options.canChooseTemplate && <><h3 className="text-sm font-semibold">{t.heading}</h3><p className="text-sm text-muted-foreground">{t.hint}</p></>}
         <GroupTabs locale={locale} active={group} onChange={setGroup} idPrefix="picker" />
