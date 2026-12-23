@@ -1,9 +1,11 @@
 // Owns what staff do with an order they confirmed, from the owner app (owner-pager.ts) and a cashier phone (owner-counter.ts), which check
-// who is asking first: mark it ready, which tells the guest, or cancel it, which takes back its stamps (domain/order-staff-cancel.ts).
+// who is asking first: mark it ready, which tells the guest, cancel it, which takes back its stamps (domain/order-staff-cancel.ts), or
+// read which of the recent ones are ready or received by the guest (inside the late-minutes read, owner-late-orders.ts and -counter).
 import type { Context } from "hono";
 import type { AppVariables, Env } from "../env";
 import { pushGuest, type GuestPushKind } from "../domain/guest-pager";
 import { orderBook } from "../domain/order-book";
+import type { OrderMarks } from "../domain/order-book-made";
 import { cancelConfirmedOrder } from "../domain/order-staff-cancel";
 import { pagerBackground } from "../domain/pager-push";
 
@@ -12,13 +14,24 @@ type StaffContext = Context<{ Bindings: Env; Variables: AppVariables }>;
 const push = (env: Env, json: string | null, kind: GuestPushKind, orderId: string) => env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT
   ? pushGuest(json, kind, orderId, { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT }) : Promise.resolve(false);
 
+/** The read goes back to the oldest order the phone still waits on, with room for its push, and four hours at most. */
+const MARKS_SLACK_MS = 10 * 60_000, MARKS_MAX_MS = 4 * 3_600_000;
+
+/** For a late-minutes read that also asks about this phone's open orders (`?age=`: how long ago, in ms, its oldest one came):
+ * `orders`, the ids marked ready and not received yet, and those the guest has. Nothing without `age`, so no order book call. */
+export async function askedMarks(context: StaffContext, pageId: string): Promise<{ orders?: OrderMarks }> {
+  const age = Number(context.req.query("age") ?? 0);
+  if (!(age > 0)) return {};
+  return { orders: await orderBook(context.env, pageId).marks(Date.now() - Math.min(age + MARKS_SLACK_MS, MARKS_MAX_MS)) };
+}
+
 /** 200 { ready, told, open }: `told`, the guest's phone has a notification on its way; `open`, their page was on screen in the last
  * minute, so it rings there. With neither, staff must call the guest: the answer waits for the push service to say which. */
 export async function readyAnswer(context: StaffContext, pageId: string, orderId: string): Promise<Response> {
   const result = await orderBook(context.env, pageId).ready(orderId);
   if (!result.ok) return context.json({ error: "order_not_confirmed" }, 409);
   const told = await push(context.env, result.push, "ready", orderId);
-  return context.json({ ready: true, told, open: result.open === true, ...(result.already ? { already: true } : {}) });
+  return context.json({ ready: true, told, open: result.open === true, ...(result.already ? { already: true } : {}), ...(result.received ? { received: true } : {}) });
 }
 
 /** 200 { cancelled, stampsRemoved, stampsKept }; the guest's phone is told after the answer when the order was still being made. */

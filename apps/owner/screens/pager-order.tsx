@@ -61,7 +61,7 @@ const markKeptOrder = (id: string, state: "done" | "ignored" | "stamped") =>
 const markAnswered = (id: string) => { if (counterRingWanted()) void import("../counter-ring/store").then((store) => store.markOrderAnswered(id)).catch(() => undefined); };
 
 /** Orders this phone already marked Done, Ignored, Stamped or Cancelled (order history keeps the mark) are answered even when the card is opened later. */
-const keptMarks = (id: string) => import("../order-history/store").then((history) => history.keptOrderMarks(id)).catch(() => ({}) as { state?: undefined; readyAt?: undefined });
+const keptMarks = (id: string) => import("../order-history/store").then((history) => history.keptOrderMarks(id)).catch(() => ({}) as { state?: undefined; readyAt?: undefined; gotAt?: undefined });
 /** Staff can mark an order ready or cancel it for a day, as the server does. */
 const MADE_FOR_MS = 24 * 3_600_000;
 
@@ -159,18 +159,19 @@ export function PagerOrderCard({ locale, onMark, onStamp, onStep, made, pageUrl 
   const [keptDone, setKeptDone] = useState(false);
   const [staffCancelled, setStaffCancelled] = useState(false);
   const [readyAt, setReadyAt] = useState<number | undefined>(undefined);
+  const [gotAt, setGotAt] = useState<number | undefined>(undefined);
   useEffect(() => { setOrder(readPagerOrder(location.hash)); setFailed(false); setAlready(null); setConfirmed(false); }, [location.hash]);
   // Late: the order is unanswered (not marked on this phone, not just answered here) and waited past the owner's minutes.
   const [answeredAt, setAnsweredAt] = useState<number | undefined>(undefined);
   useEffect(() => {
     setAnsweredAt(undefined);
-    setKeptStamped(false); setKeptDone(false); setStaffCancelled(false); setReadyAt(undefined);
+    setKeptStamped(false); setKeptDone(false); setStaffCancelled(false); setReadyAt(undefined); setGotAt(undefined);
     const id = readPagerOrder(location.hash)?.id;
     if (!id) return;
     let current = true;
-    void keptMarks(id).then(({ state, readyAt: at }) => {
+    void keptMarks(id).then(({ state, readyAt: at, gotAt: got }) => {
       if (!current || !state) return;
-      setAnsweredAt(Date.now()); setKeptStamped(state === "stamped"); setKeptDone(state === "done"); setStaffCancelled(state === "cancelled"); setReadyAt(at);
+      setAnsweredAt(Date.now()); setKeptStamped(state === "stamped"); setKeptDone(state === "done"); setStaffCancelled(state === "cancelled"); setReadyAt(at); setGotAt(got);
     });
     return () => { current = false; };
   }, [location.hash]);
@@ -361,7 +362,7 @@ export function PagerOrderCard({ locale, onMark, onStamp, onStep, made, pageUrl 
           {ar ? "الفاتورة وصلت للحد الأدنى، اختم" : "The bill reached the minimum, stamp"}</Button>)}
       {order.id && made && isConfirmed && Date.now() - order.receivedAt < MADE_FOR_MS && (
         <div className="grid gap-2 border-t pt-3">
-          <ReadyStep key={order.id} ar={ar} order={order} ready={made.ready} readyAt={readyAt} />
+          <ReadyStep key={order.id} ar={ar} order={order} ready={made.ready} readyAt={readyAt} gotAt={gotAt} />
         </div>
       )}
       {order.id && made && (isConfirmed || staffCancelled) && !already?.staffCancelled && Date.now() - order.receivedAt < MADE_FOR_MS && (

@@ -1,5 +1,5 @@
 // Owns the guest's side of "your order is ready" (owner, Dec 20 and 22): the live connection its page keeps to the page's order book, the push
-// subscription of a guest who asked to be notified, and the public key that subscribing needs. What staff do is in order-made.ts, the
+// subscription of a guest who asked to be notified, the public key that subscribing needs, and their "I got it". What staff do is in order-made.ts, the
 // page's part in site/order-ready.js. Without the live connection the page asks the status route (pager.ts), which says the same.
 import { Hono, type Context } from "hono";
 import type { AppVariables, Env } from "../env";
@@ -7,7 +7,7 @@ import { guestPushJson } from "../domain/guest-pager";
 import { orderBook } from "../domain/order-book";
 import { unb64 } from "../domain/pager-crypto";
 import { deviceKey, pageOfSlug } from "../domain/pager-order-guard";
-import { guestCheckLimited, guestPhone } from "./pager";
+import { guestCheckLimited, guestOrderRequest, guestPhone } from "./pager";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const router = new Hono<App>();
@@ -43,6 +43,19 @@ router.post("/api/pager/:slug/notify", async (c) => {
   const pageId = await pageOfSlug(c.env.DB, slug);
   const saved = pageId && await orderBook(c.env, pageId).savePush(body!.orderId, await deviceKey(pageId, phone, ""), push);
   return saved ? c.json({ saved: true }) : c.json({ error: "not_found" }, 404);
+});
+
+// "I got it" (trial), from a page with no open connection to say it over (order-book-object.ts takes "got <order id>"). Only from the
+// phone that sent the order; limited like the status checks. 200 whether or not it wrote (domain/order-book-made.ts ReceivedAnswer),
+// so the phone stops asking; 429 and server errors make it ask again later.
+router.post("/api/pager/:slug/got", async (c) => {
+  c.header("cache-control", "private, no-store");
+  const request = await guestOrderRequest(c), phone = guestPhone(c);
+  if (request === "limited") return limited(c);
+  if (request === "invalid" || !phone) return c.json({ error: "invalid_request" }, 400);
+  const pageId = await pageOfSlug(c.env.DB, request.slug);
+  if (!pageId) return c.json({ error: "not_found" }, 404);
+  return c.json(await orderBook(c.env, pageId).received(request.orderId, await deviceKey(pageId, phone, "")));
 });
 
 // The server's public Web Push key as its 65 bytes, which the browser takes as they are. Asked for only when a guest wants the notification.

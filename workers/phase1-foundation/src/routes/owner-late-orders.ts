@@ -1,5 +1,5 @@
 // Owns the owner's late-order setting routes (minutes before an unanswered order shows "Late" on the cashier screen):
-// read and save for a branch's owner app, with the minutes added to the guest's countdown (ready-buffer). The cashier phone reads the same value from routes/owner-counter.ts. Rule and
+// read and save for a branch's owner app (the read also carries which orders are ready or received, order-made.ts), with the minutes added to the guest's countdown (ready-buffer). The cashier phone reads the same value from routes/owner-counter.ts. Rule and
 // limits: domain/late-order.ts. Mounted in routes/domain.ts; it also mounts the owner's order limits
 // (routes/owner-order-limits.ts), which share the per-business table business_counter_settings.
 import { Hono } from "hono";
@@ -9,6 +9,7 @@ import { getLateMinutes, getReadyBuffer, setLateMinutes, setReadyBuffer } from "
 import { LATE_MINUTES_MAX, LATE_MINUTES_MIN, READY_BUFFER_MAX, READY_BUFFER_MIN } from "../domain/late-order";
 import { authorizeBranch } from "./owner-pager";
 import { tierHasFeature } from "../domain/entitlements";
+import { askedMarks } from "./order-made";
 import { authorizeOwnerRoute, input } from "./owner-route-helpers";
 import orderLimitsRouter from "./owner-order-limits";
 
@@ -24,8 +25,9 @@ router.get(lateOrders, async (context) => {
     .bind(context.req.param("businessId") ?? "").first<{ planTier: string | null }>();
   if (!business) return context.notFound();
   context.header("cache-control", "private, no-store");
+  // the page is this business's: authorizeOwnerRoute checked it above
   return context.json({ minutes: await getLateMinutes(context.env.DB, context.req.param("businessId") ?? ""),
-    badge: tierHasFeature(business.planTier, "staffExtras") });
+    badge: tierHasFeature(business.planTier, "staffExtras"), ...await askedMarks(context, context.req.param("pageId") ?? "") });
 });
 
 // The wait is per business; any branch's owner app with page:edit can set it (a cashier phone is locked out of owner routes).

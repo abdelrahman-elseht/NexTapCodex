@@ -36,14 +36,37 @@ export function rememberLateMinutes(businessId: string, minutes: number): void {
   listeners.forEach((listener) => listener());
 }
 
+type LateAnswer = { minutes: number; badge?: boolean; orders?: { ready?: string[]; received?: string[] } };
+/** A screen that opens again this soon asks nothing: it was just answered. */
+const REUSE_MS = 15_000;
+const askedAt = new Map<string, number>();
+const history = () => import("../order-history/store");
+
 async function refresh(place: Place): Promise<void> {
+  const key = `${place.businessId}/${place.pageId}`;
+  if (Date.now() - (askedAt.get(key) ?? -REUSE_MS) < REUSE_MS) return;
+  askedAt.set(key, Date.now());
   try {
+    // The same read says which of the orders this phone's list still waits on were marked ready or received elsewhere
+    // (order-history/made-orders.tsx); it asks only when there is one.
+    const age = await history().then((store) => store.oldestAwaitingAge(place.pageId)).catch(() => 0);
+    const path = age ? `/late-orders?age=${Math.ceil(age)}` : "/late-orders";
     const answer = isCounterPhone()
-      ? await counterCall<{ minutes: number }>(`${counterBase(place)}/late-orders`)
-      : await ownerRequest<{ minutes: number; badge?: boolean }>(ownerPath(place.businessId, place.pageId, "/late-orders")).then((data) => ({ ok: true as const, data }));
+      ? await counterCall<LateAnswer>(`${counterBase(place)}${path}`)
+      : await ownerRequest<LateAnswer>(ownerPath(place.businessId, place.pageId, path)).then((data) => ({ ok: true as const, data }));
+    if (answer.ok && answer.data.orders) void history().then((store) => store.markKeptFromWorker(answer.data.orders!)).catch(() => undefined);
+    // failed (offline, signed out): the next opening asks again at once
+    if (!answer.ok) askedAt.delete(key);
     // Below tier 4 the Worker answers badge: false, saved as 0 minutes, which means no order turns Late.
     if (answer.ok) { const minutes = (answer.data as { badge?: boolean }).badge === false ? 0 : parseLateMinutes(answer.data.minutes); if (minutes !== null) rememberLateMinutes(place.businessId, minutes); }
-  } catch { /* offline: the saved value (or the default) keeps counting */ }
+  } catch { askedAt.delete(key); /* offline: the saved value (or the default) keeps counting */ }
+}
+
+/** The list of orders being made came on screen: the same read, and only when it waits on an order, so a screen with nothing to
+ * learn costs nothing. Opening the app and coming back to it are already covered by useLateMinutes. */
+export async function askWhenWaiting(url: string): Promise<void> {
+  const place = placeOf(url);
+  if (place && await history().then((store) => store.oldestAwaitingAge(place.pageId)).catch(() => 0)) await refresh(place);
 }
 
 /** The wait in minutes for an order's business: the saved value, the default (5) until one is known. Reads the Worker once

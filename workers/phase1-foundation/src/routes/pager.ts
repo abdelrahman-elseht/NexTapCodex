@@ -244,7 +244,7 @@ const orderRef = z.object({ orderId: z.string().regex(/^[0-9a-f-]{36}$/) }).stri
  * A small JSON body with the order id (POST keeps it out of addresses and logs), under the IP limiter with its own key per
  * page: guests on one mobile network share an address, so a count across every café would hold their checks back.
  */
-async function guestOrderRequest(c: Context<App>): Promise<{ slug: string; orderId: string } | "invalid" | "limited"> {
+export async function guestOrderRequest(c: Context<App>): Promise<{ slug: string; orderId: string } | "invalid" | "limited"> {
   if (Number(c.req.header("Content-Length") ?? 0) > 256) return "invalid";
   const parsed = orderRef.safeParse(await c.req.json().catch(() => null));
   const slug = c.req.param("slug") ?? "";

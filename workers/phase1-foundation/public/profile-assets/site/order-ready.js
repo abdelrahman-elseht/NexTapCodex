@@ -4,8 +4,12 @@
    A confirmed order leaves sent-order.js's card for one here (take), kept in 'nextap:made:<slug>': "Confirmed, being prepared" with the
    minutes left when the order's items have a time. When staff tap Ready the phone rings and vibrates again and again and the card
    comes to the front of the page, wherever the guest is, until they tap "I got it" (owner, Dec 22: the same button whether a waiter
-   brings it or they collect it). The tap stays on this phone and sends nothing. The button is there before Ready too,
-   for staff who forget it. Undo stays for five seconds, and the café may only be told after that. A guest who comes back to the page sees it at once.
+   brings it or they collect it). The button is there before Ready too, for staff who forget it. Undo stays for five seconds.
+   The card leaves only by that tap (or OK on a cancel), or two hours after Ready with nothing recorded. A guest who comes back sees it at once.
+   Trial: the tap records "received", a state of its own after ready. It is kept in 'nextap:got:<slug>' from the tap (Undo takes it out)
+   until the café's order book answers, and sent once the five seconds are over: "got <id>" over a connection the page already has open,
+   else one request. No answer: again on the next visit, back on the page or back online, for a day; a page that goes sends it with a
+   request that outlives it. The same list tells this phone's other tabs to drop their card without ringing. Cancel wins: the card says so.
    Hearing of it: while the page is on screen one WebSocket per order (GET /api/pager/<slug>/live), opened in place of the status checks
    and never beside them, brings every change as the status answer would. It opens again when the guest comes back. When it cannot
    be had, sent-order.js's own checks go on, and a confirmed order asks once a minute. "Ring me" asks for the phone's
@@ -36,10 +40,11 @@
   const LIVE = true;               // false: no live connection at all, only the timed checks
   const UNDO = 5e3;                // after "I got it": a stray tap can be taken back, and only then is the order over
   const RING_EVERY = 4e3, RING_FOR = 2 * MIN, RING_AGAIN = 2e4;   // again: the guest comes back to a card not tapped yet
-  const READY_KEEP = 20 * MIN;     // the ready card leaves by itself
-  const MADE_KEEP = 120 * MIN;     // staff never tapped Ready
+  const KEEP = 120 * MIN;          // a card nobody tapped, from Ready (or the confirm): then it goes, and nothing is recorded
+  const SPARE = 20 * MIN;          // the connection, after the ringing: kept, never opened again, at most this long after Ready
+  const TRY = 1440 * MIN;          // an unanswered "I got it" is sent again for a day: the order's row lives two (guardRetentionMs)
 
-  const KEY = `nextap:made:${slug}`, STAMPS = `nextap:stamps:${slug}`, PUSHED = `nextap:pushed:${slug}`;
+  const KEY = `nextap:made:${slug}`, STAMPS = `nextap:stamps:${slug}`, PUSHED = `nextap:pushed:${slug}`, GOT = `nextap:got:${slug}`;
   const nav = navigator, visible = () => document.visibilityState === 'visible';
   // an iPhone freezes a hidden page, so it closes its connection at once and staff read that the page is closed; an Android rings on
   const frozen = /iP(?:hone|ad|od)/.test(nav.userAgent) || (nav.maxTouchPoints > 1 && /Mac/.test(nav.userAgent));
@@ -47,18 +52,25 @@
   const read = (key, none) => { try { return JSON.parse(localStorage.getItem(key)) ?? none; } catch { return none; } };
   const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage is optional */ } };
   // the confirmed orders this phone keeps: { id, at, body } as sent, made and ready (times on this phone's clock), in (minutes), stamp
-  // (every stamp on the card after its own, once shown), off (staff cancelled it)
-  const fresh = o => o.ready ? Date.now() - o.ready < READY_KEEP : Date.now() - o.made < MADE_KEEP;
-  let orders = [].concat(read(KEY, [])).filter(o => o?.id && !o.got && fresh(o));
-  const save = () => { try { orders.length ? write(KEY, orders) : localStorage.removeItem(KEY); } catch { /* storage is optional */ } };
+  // (every stamp on the card after its own, once shown), off (staff cancelled it), got (when "I got it" was tapped)
+  const fresh = o => Date.now() - (o.ready || o.made) < KEEP;
+  // the taps, apart from the cards so no tab writes over one: the order as tapped, over (its Undo time ended), ok (answered)
+  const taps = () => [].concat(read(GOT, [])).filter(o => Date.now() - o?.got < TRY);
+  const put = (id, tap) => { const rest = taps().filter(o => o.id !== id); write(GOT, (tap ? [...rest, tap] : rest).slice(-10)); };
+  const done = o => o.over || Date.now() - o.got >= UNDO;
+  const gone = id => taps().some(o => o.id === id && done(o));
+  let orders = [].concat(read(KEY, [])).filter(o => o?.id && !o.got && fresh(o) && !taps().some(t => t.id === o.id));
+  // while a tap waits for its answer the list stays, empty or not, so cart.js loads this file on the next visit
+  const save = () => { try { orders.length || taps().some(o => !o.ok) ? write(KEY, orders) : localStorage.removeItem(KEY); } catch { /* storage is optional */ } };
   const total = c => c.rewardsReady * c.stampsNeeded + c.stamps;   // as stamps.js counts
-  const post = (path, body) => fetch(`/api/pager/${encodeURIComponent(slug)}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const post = (path, body) => fetch(`/api/pager/${encodeURIComponent(slug)}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), keepalive: true });
 
   // --- the live connections, one per order waiting for something; hear(reply) gets each status, hear(null) when there is none ---
   const lines = new Map();
   const stop = line => { clearInterval(line.ping); clearTimeout(line.later); line.later = 0; const { ws } = line; line.ws = null; try { ws?.close(); } catch { /* closed */ } };
   const none = line => { line.none = true; line.hear(null); };
   const connect = line => {
+    if (line.spare) return;
     clearTimeout(line.later); line.later = 0; line.none = false;
     // two that never answered: this network or server has none
     if (!LIVE || !window.WebSocket || line.opens >= (line.heard ? OPENS : 2)) return none(line);
@@ -71,7 +83,15 @@
       // the last ping was never answered: the network dropped it without a word
       if (Date.now() - line.seen > PING * 1.5) { stop(line); connect(line); } else if (ws.readyState === 1) ws.send('ping');
     }, PING);
-    ws.onmessage = event => { line.seen = Date.now(); if (line.ws !== ws || event.data === 'pong') return; line.heard = true; line.hear(JSON.parse(event.data)); };
+    ws.onmessage = event => {
+      line.seen = Date.now();
+      if (event.data === 'pong') return;
+      const reply = JSON.parse(event.data);
+      // the answer to "got", also on a connection that only waited for it
+      if (reply.got) { if (lines.get(line.id) !== line) stop(line); return heard(reply); }
+      if (line.ws !== ws) return;
+      line.heard = true; line.hear(reply); flush();
+    };
     ws.onclose = () => {
       if (line.ws !== ws) return;
       stop(line);
@@ -90,6 +110,46 @@
     paintTip();
   };
   const unwatch = id => { const line = lines.get(id); lines.delete(id); if (line) stop(line); paintTip(); };
+  // the ringing is over: the connection stays for the tap and a cancel (a ping is a twentieth of a request), but is never opened again
+  const spare = id => { const line = lines.get(id); if (line) { line.spare = true; setTimeout(unwatch, SPARE - RING_FOR, id); } };
+
+  // --- "got": over a connection the page has open (the order's own, else another's: the server takes only this phone's order), else
+  // one request. One at a time for an order; a connection that does not answer is given up for the request ---
+  const sending = new Map();
+  const request = id => {
+    sending.set(id, 0);
+    post('/got', { orderId: id }).then(async r => {
+      // refused for good (no cookie, no such café): asking again changes nothing
+      if (r.ok) heard(await r.json()); else if (r.status === 400 || r.status === 404) heard({ got: id });
+    }).catch(() => {}).finally(() => sending.delete(id));
+  };
+  const send = (id, leaving) => {
+    const wait = sending.get(id);   // 0: a request is out; a number: a connection's answer is awaited, which a leaving page cannot do
+    if (wait === 0 || (wait && !leaving)) return;
+    clearTimeout(wait);
+    const own = lines.get(id), line = !leaving && nav.onLine !== false && [own, ...lines.values()].find(l => l?.ws?.readyState === 1);
+    if (!line) return request(id);
+    // the order's own connection now only waits for the answer
+    if (line === own) { lines.delete(id); clearInterval(line.ping); }
+    line.ws.send(`got ${id}`);
+    sending.set(id, setTimeout(() => { if (line === own) stop(line); request(id); }, 10e3));
+  };
+  // every tap past its Undo and not answered
+  const flush = leaving => { for (const o of taps()) if (!o.ok && done(o)) send(o.id, leaving); };
+  // staff cancelled it first: the tap is forgotten and the card says cancelled, as for any cancel
+  const cancelled = (order, reply) => {
+    put(order.id);
+    orders.push({ ...order, got: 0, ready: 0, off: 1, made: Date.now() });
+    save();
+    card(order.id).tell(reply);
+  };
+  const heard = reply => {
+    const tap = taps().find(o => o.id === reply.got);
+    clearTimeout(sending.get(reply.got)); sending.delete(reply.got);
+    if (!tap || tap.ok) return;
+    if (reply.state) return cancelled(tap, reply);
+    put(tap.id, { ...tap, ok: 1 }); save();
+  };
 
   // sent-order.js's card c: while its connection is good its own checks only paint it again (the late note, the end of Cancel)
   const watch = (c, answer, schedule) => {
@@ -148,8 +208,9 @@
   const canPush = () => Boolean(nav.serviceWorker && window.PushManager && window.Notification && Notification.permission !== 'denied');
   const tip = document.createElement('section');
   tip.className = 'cart-card or-tip';
+  const making = () => [...lines.keys()].filter(id => !cards.get(id)?.get()?.ready);
   const paintTip = () => {
-    const pushed = read(PUSHED, []), wait = [...lines.keys()].filter(id => !cards.get(id)?.get()?.ready), all = wait.every(id => pushed.includes(id));
+    const pushed = read(PUSHED, []), wait = making(), all = wait.every(id => pushed.includes(id));
     if (!wait[0]) return tip.remove();
     const html = all ? `<p class="pay-note">${esc(W.push)}</p>`
       : `<p class="pay-note">${esc(W.open)}</p>${asked ? '' : `<button class="so-btn" type="button">${esc(W.ring)}</button>`}`;
@@ -166,7 +227,7 @@
       const worker = await Promise.race([nav.serviceWorker.ready, new Promise(resolve => setTimeout(resolve, 4e3))]);
       const has = await worker?.pushManager.getSubscription();
       const sub = has || await worker?.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: await (await fetch('/api/pager/push-key')).arrayBuffer() });
-      for (const id of sub ? [...lines.keys()] : []) {
+      for (const id of sub ? making() : []) {
         if (read(PUSHED, []).includes(id)) continue;
         const saved = await post('/notify', { orderId: id, sub: sub.toJSON(), path: location.pathname, lang: ar ? 'ar' : 'en' });
         if (saved.ok) write(PUSHED, [...read(PUSHED, []), id].slice(-10));
@@ -174,7 +235,7 @@
       paintTip();
     } catch { /* the page still rings while it is open; asked again on the next visit */ }
     // `busy` stays set after a failure, so a page that cannot subscribe does not try in a loop
-    busy = [...lines.keys()].some(id => !read(PUSHED, []).includes(id));
+    busy = making().some(id => !read(PUSHED, []).includes(id));
   };
   tip.addEventListener('click', event => {
     if (!event.target.closest('button')) return;
@@ -213,6 +274,12 @@
       orders = orders.filter(o => o.id !== id); save();
       host.remove(); cards.delete(id); awake(); calm();
     };
+    // the Undo time is over: so is the card, and the tap is sent (`leaving`: the page goes, and flush sends it)
+    const over = leaving => {
+      const o = get();
+      if (o) { put(id, { ...o, over: 1 }); if (!leaving) send(id); }
+      end();
+    };
     const paint = () => {
       const o = get();
       if (!o) return;
@@ -245,7 +312,10 @@
     const check = () => post('/status', { orderId: id }).then(async r => (r.status === 404 ? end() : r.ok && tell(await r.json())), () => {});
     const tell = reply => {
       const o = get();
-      if (!o || o.got) return;
+      if (!o) return;
+      // tapped: only a cancel still speaks, and it wins
+      if (o.got) { if (reply?.state === 'cancelled') { clearTimeout(bye); end(); cancelled(o, reply); } return; }
+      if (gone(id)) return end();
       if (!reply) {
         // no live connection: a check now and then each minute while the page is on screen
         clearTimeout(poll);
@@ -257,7 +327,7 @@
         // its stamp goes back a moment later (held until then)
         if (!reply.held) { unstamp(); unwatch(id); }
         if (o.off) return;
-        set({ off: 1, ready: 0 }); awake(); calm();
+        set({ off: 1, ready: 0, made: Date.now() }); awake(); calm();
         nav.vibrate?.(400);
         return paint();
       }
@@ -267,7 +337,7 @@
       if (reply.card) { if (!o.stamp) { set({ stamp: total(reply.card) }); window.SiteStamps?.(reply, o.at); } }
       else if (reply.soon) { if (!live(id)) setTimeout(check, 4e3); }   // the stamp is being written
       else if (!reply.held) unstamp();
-      if (first) { set({ ready: now - reply.ready }); if (!fresh(o)) return end(); setTimeout(unwatch, RING_FOR, id); paintTip(); document.title = `● ${W.ready}`; ring(RING_FOR); }
+      if (first) { set({ ready: now - reply.ready }); if (!fresh(o)) return end(); setTimeout(spare, RING_FOR, id); paintTip(); document.title = `● ${W.ready}`; ring(RING_FOR); }
       awake();
       paint();
     };
@@ -276,10 +346,10 @@
       const n = event.target.dataset.got;
       if (!n) return;
       if (get().off) return end();
-      clearTimeout(bye); set({ got: +n }); paint();
-      if (+n) { calm(); bye = setTimeout(end, UNDO); } else check();
+      clearTimeout(bye); set({ got: +n && Date.now() }); put(id, +n ? get() : null); paint();
+      if (+n) { calm(); bye = setTimeout(over, UNDO); } else check();
     });
-    cards.set(id, { host, get, paint });
+    cards.set(id, { host, get, paint, end, over });
     const o = get();
     if (o.ready || o.off) return paint(), { tell };
     if (o.made) paint();
@@ -290,30 +360,39 @@
   // sent-order.js hands an order over: true when it was confirmed, or cancelled by staff after they confirmed it
   const take = (order, reply) => {
     if (!order || !(reply.state === 'confirmed' || reply.by)) return false;
-    if (cards.has(order.id)) return true;
+    if (cards.has(order.id) || gone(order.id)) return true;
     orders.push({ ...order, made: Date.now() - (reply.made || 0) });
     card(order.id).tell(reply);
     return true;
   };
+  // tapped in another tab: the card goes, and its ring with it
+  const drop = () => cards.forEach((c, id) => gone(id) && c.end());
+  addEventListener('storage', e => { if (e.key === GOT) drop(); });
+  // the page closes or reloads: a tap still in its Undo time counts, and everything unanswered goes with it
+  addEventListener('pagehide', () => { cards.forEach(c => c.get().got && c.over(1)); flush(1); });
   // back on the page (another app, the lock screen): a connection that heard nothing for a while is opened again
   let shown = Date.now();
   const back = () => {
     awake();
     if (frozenNow()) for (const line of lines.values()) stop(line);
-    if (!visible() || Date.now() - shown < 500) return;
+    if (!visible()) return flush(1);   // the last moment a phone may give the page
+    if (Date.now() - shown < 500) return;
     shown = Date.now();
-    for (const line of [...lines.values()]) { line.opens = 0; if (!line.ws || Date.now() - line.seen > 3e4) { stop(line); connect(line); } }
+    drop();   // a frozen page missed the other tab's word
+    setTimeout(flush, 3e3);   // after the connections below, to go over one
+    for (const line of [...lines.values()]) { line.opens = 0; if (!line.ws || (!line.spare && Date.now() - line.seen > 3e4)) { stop(line); connect(line); } }
     for (const { paint } of [...cards.values()]) paint();
     if (orders.some(o => o.ready) && !ringing) ring(RING_AGAIN);
   };
   document.addEventListener('visibilitychange', back);
   addEventListener('pageshow', back);
   // the network is back: whatever was open before is not
-  addEventListener('online', () => { for (const line of [...lines.values()]) if (visible()) { stop(line); line.opens = 0; connect(line); } });
+  addEventListener('online', () => { for (const line of [...lines.values()]) if (visible()) { stop(line); line.opens = 0; connect(line); } setTimeout(flush, 3e3); });
   const list = document.getElementById('cart-items');
   if (list) new MutationObserver(tidy).observe(list.parentNode, { childList: true });
   globalThis.SiteOrderReady = { take, watch, paint: () => cards.forEach(c => c.paint()) };
   save();
   for (const o of [...orders]) card(o.id);
   awake();
+  setTimeout(flush, SETTLE + 2e3);   // the last visit's taps: by then a connection this visit opens can carry them
 })();

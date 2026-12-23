@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 const read = (name: string) => readFileSync(new URL(`../../workers/phase1-foundation/public/profile-assets/site/${name}`, import.meta.url), "utf8");
 const files = { ready: read("order-ready.js"), sent: read("sent-order.js"), stamps: read("stamps.js") };
 const ID = "00000000-0000-4000-8000-000000000001";
-const SENT = "nextap:sent:cafe", MADE = "nextap:made:cafe";
+const SENT = "nextap:sent:cafe", MADE = "nextap:made:cafe", GOT = "nextap:got:cafe";
 const MIN = 60_000, START = 1_800_000_000_000;
 type Reply = Record<string, unknown>;
 type Handler = (event: unknown) => void;
@@ -26,18 +26,31 @@ class Host {
   click(attribute: string, got = "1") { const dataset = attribute === "data-got" ? { got } : {}; for (const handler of this.handlers.click ?? []) handler({ target: { dataset, closest: (selector: string) => selector.includes(attribute) ? { dataset } : null } }); }
 }
 
-/** `answer` is the server's order at a moment (ms since the start); `socket` false: no live connection can be had. */
-function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?: unknown; sent?: unknown; iphone?: boolean; push?: boolean; permission?: string; without?: boolean; stamps?: boolean; pager?: boolean; live?: boolean } = {}) {
-  let now = START, seq = 0;
+/** One phone's browser, shared by its tabs and visits: the storage, the clock's last reading, and what the café was told. */
+function browser() {
+  return { store: new Map<string, string>(), tabs: [] as Array<(type: string, event: unknown) => void>, at: START,
+    /** every "got" that reached the café, and how */ got: [] as string[], keepalive: [] as boolean[] };
+}
+/** `answer` is the server's order at a moment (ms since the start); `socket` false: no live connection can be had. `browser`: a second
+ * tab, or a later visit, of one phone. `post`: what the café answers "got" by request with (a status; 0, no network). `mute`: the
+ * connection takes "got" and never answers. `refusal`: what "got" is answered with beside the id. */
+function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?: unknown; sent?: unknown; iphone?: boolean; push?: boolean; permission?: string; without?: boolean; stamps?: boolean; pager?: boolean; live?: boolean;
+  browser?: ReturnType<typeof browser>; post?: number; mute?: boolean; refusal?: Reply; online?: boolean } = {}) {
+  const shared = options.browser ?? browser();
+  let now = shared.at, seq = 0;
   const timers = new Map<number, { at: number; every: number; fn: () => void }>();
-  const store = new Map<string, string>();
-  if (options.sent !== undefined) store.set(SENT, JSON.stringify(options.sent)); else store.set(SENT, JSON.stringify([{ id: ID, at: START, body: { tableNumber: "4", items: [{ name: "Latte", quantity: 2 }] } }]));
+  const store = shared.store;
+  if (!options.browser || options.sent !== undefined) store.set(SENT, JSON.stringify(options.sent ?? [{ id: ID, at: START, body: { tableNumber: "4", items: [{ name: "Latte", quantity: 2 }] } }]));
   if (options.made !== undefined) store.set(MADE, JSON.stringify(options.made));
+  // another tab of this phone hears a change of the storage, as a browser tells it
+  const me = (type: string, event: unknown) => { for (const handler of listeners[type] ?? []) handler(event); };
+  shared.tabs.push(me);
+  const changed = (key: string) => { for (const tab of shared.tabs) if (tab !== me) tab("storage", { key }); };
   const body = new Host("body"), cart = new Host("cart"), list = new Host("list"), head = new Host("head");
   cart.append(list);
   const listeners: Record<string, Handler[]> = {};
   const listen = (type: string, handler: Handler) => { (listeners[type] ??= []).push(handler); };
-  const seen = { posts: [] as string[], opens: 0, pings: 0, tunes: 0, vibrations: 0, stamps: [] as unknown[], notify: [] as Reply[], locks: 0, films: [] as string[] };
+  const seen = { said: [] as string[], posts: [] as string[], opens: 0, pings: 0, tunes: 0, vibrations: 0, stamps: [] as unknown[], notify: [] as Reply[], locks: 0, films: [] as string[] };
   let dialog: Host | null = null;
   class Socket {
     readyState = 0; onmessage: Handler | null = null; onclose: (() => void) | null = null; onopen: (() => void) | null = null;
@@ -50,7 +63,15 @@ function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?
     }
     dead = false;
     push() { if (this.readyState === 1 && !this.dead) this.onmessage?.({ data: JSON.stringify(answer(now - START)) }); }
-    send(text: string) { if (text === "ping" && !this.dead) { seen.pings += 1; this.onmessage?.({ data: "pong" }); } }
+    send(text: string) {
+      if (this.dead) return;
+      if (text === "ping") { seen.pings += 1; this.onmessage?.({ data: "pong" }); return; }
+      const id = text.slice("got ".length);
+      seen.said.push(this.order === id ? "socket" : "another order's socket");
+      if (options.mute) return;
+      shared.got.push(id);
+      set(() => { if (this.readyState === 1) this.onmessage?.({ data: JSON.stringify({ got: id, ...options.refusal }) }); }, 50);
+    }
     close() { if (this.readyState === 3) return; this.readyState = 3; this.onclose?.(); }
   }
   const sockets: Socket[] = [];
@@ -63,7 +84,7 @@ function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?
   const notification = { permission: options.permission ?? "default", requestPermission: async () => (notification.permission = "granted") };
   const context = createContext({
     document: documentStub, location: { origin: "https://cafe.test", pathname: "/b/cafe" }, addEventListener: listen, Date: Clock,
-    navigator: { userAgent: options.iphone ? "iPhone" : "Android", maxTouchPoints: 5, vibrate: (pattern: unknown) => { if (Array.isArray(pattern)) seen.vibrations += 1; return true; },
+    navigator: { userAgent: options.iphone ? "iPhone" : "Android", maxTouchPoints: 5, get onLine() { return options.online !== false; }, vibrate: (pattern: unknown) => { if (Array.isArray(pattern)) seen.vibrations += 1; return true; },
       wakeLock: { request: async () => { seen.locks += 1; return { release: async () => undefined, addEventListener: () => undefined }; } },
       ...(options.push ? { serviceWorker: { ready: Promise.resolve({ pushManager: { getSubscription: async () => null, subscribe: async () => sub } }) } } : {}) },
     ...(options.push ? { PushManager: class {}, Notification: notification } : {}),
@@ -72,15 +93,23 @@ function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?
       createOscillator() { seen.tunes += 1 / 6; return { frequency: {}, connect: (next: unknown) => next, start() { /* silent */ }, stop() { /* silent */ } }; }
       createGain() { return { gain: { setValueAtTime() { /* silent */ }, exponentialRampToValueAtTime() { /* silent */ } }, connect: (next: unknown) => next }; } },
     __nextapSiteData: { publicPageSlug: "cafe", settings: { whatsapp: "https://wa.me/201000000000" } }, SiteEscape: { html: (value: unknown) => String(value) },
-    localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) },
-    fetch: async (url: string, init?: { body: string }) => {
+    localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { if (store.get(k) !== v) { store.set(k, v); changed(k); } },
+      removeItem: (k: string) => { if (store.delete(k)) changed(k); } },
+    fetch: async (url: string, init?: { body: string; keepalive?: boolean }) => {
       seen.posts.push(url.split("/").pop()!);
+      if (url.endsWith("/got")) {
+        const status = options.post ?? 200, id = (JSON.parse(init!.body) as { orderId: string }).orderId;
+        seen.said.push("request");
+        if (status === 0) throw new Error("offline");
+        if (status === 200) { shared.got.push(id); shared.keepalive.push(init!.keepalive === true); }
+        return { ok: status === 200, status, json: async () => ({ got: id, ...options.refusal }) };
+      }
       if (url.endsWith("/push-key")) return { arrayBuffer: async () => new ArrayBuffer(65) };
       if (url.endsWith("/notify")) { seen.notify.push(JSON.parse(init!.body) as Reply); return { ok: true, status: 200, json: async () => ({ saved: true }) }; }
       return { ok: true, status: 200, json: async () => answer(now - START) };
     },
     SiteStamps: (reply: Reply, at: number) => { seen.stamps.push([reply.card, at]); },
-    setTimeout: (fn: () => void, ms?: number) => set(fn, ms), clearTimeout: clear, setInterval: (fn: () => void, ms: number) => set(fn, ms, ms), clearInterval: clear,
+    setTimeout: (fn: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) => set(() => fn(...args), ms), clearTimeout: clear, setInterval: (fn: () => void, ms: number) => set(fn, ms, ms), clearInterval: clear,
     JSON, Promise, Uint8Array, atob, console,
   });
   (context as { window?: unknown }).window = context;
@@ -108,11 +137,11 @@ function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?
       const next = [...timers].filter(([, timer]) => timer.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
       if (!next) break;
       const [id, timer] = next;
-      now = Math.max(now, timer.at);
+      now = Math.max(now, timer.at); shared.at = Math.max(shared.at, now);
       if (timer.every) timer.at = now + timer.every; else timers.delete(id);
       timer.fn();
     }
-    now = end;
+    now = end; shared.at = Math.max(shared.at, now);
     await settle();
   };
   const show = async (visible: boolean) => { documentStub.visibilityState = visible ? "visible" : "hidden"; for (const handler of listeners.visibilitychange ?? []) handler({}); await settle(); };
@@ -120,8 +149,11 @@ function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?
   const card = (text: string) => [...cart.children, ...body.children, ...(dialog?.children ?? [])].find((host) => host.innerHTML.includes(text));
   return { pass, show, texts, card, seen, store, head, body, shown, title: () => documentStub.title, checks: () => seen.posts.filter((path) => path === "status").length,
     /** The network drops the connection without a word. */ drop: () => { for (const socket of sockets) socket.dead = true; },
-    /** No network at all, then back. */ offline: () => { options.socket = false; for (const socket of sockets) socket.close(); },
-    online: async () => { options.socket = true; for (const handler of listeners.online ?? []) handler({}); await pass(200); },
+    /** No network at all, then back. */ offline: () => { options.socket = false; options.online = false; options.post = 0; for (const socket of sockets) socket.close(); },
+    online: async () => { options.socket = true; options.online = true; options.post = 200; for (const handler of listeners.online ?? []) handler({}); await pass(200); },
+    /** The page is closed or reloaded: nothing of it runs after this. */ close: async () => { for (const handler of listeners.pagehide ?? []) handler({}); await settle(); timers.clear(); shared.tabs.splice(shared.tabs.indexOf(me), 1); },
+    /** The system kills it with no word at all. */ kill: () => { timers.clear(); shared.tabs.splice(shared.tabs.indexOf(me), 1); },
+    got: shared.got, keepalive: shared.keepalive, hidden: () => documentStub.visibilityState,
     /** The server's push after staff did something. */ tell: async () => { for (const socket of sockets) socket.push(); await settle(); },
     tap: async () => { for (const handler of listeners.click ?? []) handler({}); await settle(); }, openDialog: () => { dialog = new Host("body"); return dialog; },
     closeDialog: async () => { dialog = null; for (const handler of listeners.close ?? []) handler({}); await pass(10); } };
@@ -161,8 +193,8 @@ describe("the guest's page from the confirm to ready", () => {
     expect(p.texts()).toEqual([]);
     expect([p.title(), p.store.get(MADE)]).toEqual(["Cafe", undefined]);
     expect([p.seen.opens, p.checks()]).toEqual([1, 0]);
-    // the tap told nobody
-    expect(p.seen.posts).toEqual([]);
+    // the tap told the café once, over the connection the page had: no request
+    expect([p.got, p.seen.said, p.seen.posts]).toEqual([[ID], ["socket"], []]);
     expect(p.seen.pings).toBeLessThanOrEqual(13);
   });
 
@@ -190,8 +222,8 @@ describe("the guest's page from the confirm to ready", () => {
       if (undo) card.click("data-got", "0");
       await p.pass(13.5 * MIN); await p.tell();
       expect([Boolean(p.card("Your order is ready")), p.seen.tunes > 0, p.store.has(MADE)], String(undo)).toEqual([undo, undo, undo]);
-      // only Undo asks the server, once: it says where the order stands now
-      expect([p.seen.posts, p.seen.opens]).toEqual([undo ? ["status"] : [], 1]);
+      // only Undo asks the server, once: it says where the order stands now; and only a tap left standing is sent
+      expect([p.seen.posts, p.seen.opens, p.got]).toEqual([undo ? ["status"] : [], 1, undo ? [] : [ID]]);
     }
   });
 
@@ -204,7 +236,7 @@ describe("the guest's page from the confirm to ready", () => {
     expect([p.shown.length > 0, p.seen.tunes]).toEqual([true, 0]);
   });
 
-  it("stops by itself after two minutes, rings again when the guest comes back, and leaves twenty minutes after ready", async () => {
+  it("stops by itself after two minutes, rings again when the guest comes back, and stays until I got it, two hours at most", async () => {
     const p = phone(usual);
     await p.tap();
     await p.pass(90_000); await p.tell(); await p.pass(14.5 * MIN); await p.tell();
@@ -213,8 +245,11 @@ describe("the guest's page from the confirm to ready", () => {
     expect(rung).toBeGreaterThanOrEqual(29); expect(rung).toBeLessThanOrEqual(31);
     await p.show(false); await p.pass(MIN); await p.show(true);
     expect(Math.round(p.seen.tunes)).toBe(rung + 1);
+    await p.pass(100 * MIN);
+    expect(p.card("Your order is ready")!.innerHTML).toContain(">I got it<");
     await p.pass(15 * MIN);
-    expect(p.texts()).toEqual([]);
+    // gone, and nothing recorded: never guessed as received
+    expect([p.texts(), p.got, p.seen.posts, p.store.has(MADE), p.store.has(GOT)]).toEqual([[], [], [], false, false]);
   });
 
   it("shows Ready at once to a guest who comes back to the page or opens it again, for one connection", async () => {
@@ -409,5 +444,216 @@ describe("the guest's page from the confirm to ready", () => {
     expect(p.texts()).toEqual([]);
     // what the same order costs today's page: at 0, 20, 60 and 120 seconds
     expect(p.checks()).toBe(4);
+  });
+});
+
+/** The card as a phone keeps it: confirmed `ago` ms before the clock's start, and ready `readyAgo` before it. */
+const kept = (ago: number, readyAgo?: number) => [{ id: ID, at: START - ago - MIN, made: START - ago, in: 15, ...(readyAgo === undefined ? {} : { ready: START - readyAgo }), body: { tableNumber: "4", items: [{ name: "Latte", quantity: 2 }] } }];
+const readyNow = (): Reply => ({ state: "confirmed", made: 20 * MIN, ready: 1000 });
+const confirmed = (): Reply => ({ state: "confirmed", made: 1000 });
+/** A tab with the order's card on screen and its connection open. */
+async function onPage(answer: (at: number) => Reply = confirmed, options: Parameters<typeof phone>[1] = {}) {
+  const p = phone(answer, { sent: [], made: kept(1000), ...options });
+  await p.tap(); await p.pass(200);
+  return p;
+}
+
+describe("I got it: every tap reaches the café once", () => {
+  it("keeps a tap made offline and sends it once when the network is back", async () => {
+    const p = await onPage();
+    p.offline();
+    p.card("I got it")!.click("data-got");
+    await p.pass(MIN);
+    expect([p.texts(), p.got]).toEqual([[], []]);
+    // the list stays, empty, so that the next visit loads this file
+    expect(p.store.get(MADE)).toBe("[]");
+    await p.online(); await p.pass(10_000);
+    expect([p.got, p.store.has(MADE)]).toEqual([[ID], false]);
+    await p.online(); await p.pass(10_000); await p.show(false); await p.show(true); await p.pass(10_000);
+    expect(p.got).toEqual([ID]);
+  });
+
+  it("sends a tap as the page is closed inside the five seconds, by a request that outlives it", async () => {
+    const p = await onPage();
+    p.card("I got it")!.click("data-got");
+    await p.pass(1000);
+    await p.close();
+    expect([p.got, p.keepalive, p.store.has(MADE)]).toEqual([[ID], [true], false]);
+  });
+
+  it("sends it on the next visit when the page was killed inside the five seconds, and shows no card", async () => {
+    const one = browser(), p = await onPage(confirmed, { browser: one });
+    p.card("I got it")!.click("data-got");
+    await p.pass(2000);
+    p.kill();
+    one.at += 3 * MIN;
+    const back = phone(confirmed, { browser: one });
+    await back.pass(200);
+    expect([back.texts(), back.got]).toEqual([[], []]);
+    await back.pass(15_000);
+    expect([back.got, back.seen.said, back.store.has(MADE), back.seen.opens]).toEqual([[ID], ["request"], false, 0]);
+  });
+
+  it("sends it on the next visit when the page was closed with no network, and drops it after a day", async () => {
+    for (const [away, sent] of [[3 * MIN, [ID]], [25 * 60 * MIN, []]] as const) {
+      const one = browser(), p = await onPage(confirmed, { browser: one });
+      p.offline();
+      p.card("I got it")!.click("data-got");
+      await p.pass(1000); await p.close();
+      one.at += away;
+      const back = phone(confirmed, { browser: one });
+      await back.pass(MIN);
+      expect(back.got, String(away)).toEqual(sent);
+    }
+  });
+
+  it("asks again after a refusal for load, and stops after one that will not change", async () => {
+    // once as the five seconds end, once from the visit's own look at what waits, then once per hide and per return
+    for (const [post, again] of [[429, true], [503, true], [400, false], [404, false]] as const) {
+      const p = await onPage(confirmed, { socket: false, post });
+      p.card("I got it")!.click("data-got");
+      await p.pass(MIN); await p.show(false); await p.show(true); await p.pass(10_000);
+      expect([p.seen.posts.filter((path) => path === "got").length, p.store.has(MADE)], String(post)).toEqual([again ? 4 : 1, again]);
+    }
+  });
+
+  it("gives up on a connection that does not answer and says it by request, once", async () => {
+    const p = await onPage(confirmed, { mute: true });
+    p.card("I got it")!.click("data-got");
+    await p.pass(MIN);
+    expect([p.seen.said, p.got, p.store.has(MADE)]).toEqual([["socket", "request"], [ID], false]);
+  });
+
+  it("does not wait for a silent connection when the page goes", async () => {
+    const p = await onPage(confirmed, { mute: true });
+    p.card("I got it")!.click("data-got");
+    await p.pass(6000); await p.close();
+    expect([p.got, p.keepalive]).toEqual([[ID], [true]]);
+  });
+
+  it("sends nothing for a tap taken back, on this visit or the next", async () => {
+    const one = browser(), p = await onPage(confirmed, { browser: one });
+    const card = p.card("I got it")!;
+    card.click("data-got"); await p.pass(3000); card.click("data-got", "0");
+    await p.pass(MIN); await p.close();
+    one.at += MIN;
+    const back = phone(confirmed, { browser: one });
+    await back.pass(MIN);
+    expect(back.card("I got it")).toBeTruthy();
+    expect([one.got, p.seen.said, back.seen.said]).toEqual([[], [], []]);
+  });
+
+  it("closes the card in the phone's other tabs without a ring, only once the five seconds are over", async () => {
+    let now: Reply = confirmed();
+    const one = browser(), first = await onPage(() => now, { browser: one }), other = phone(() => now, { browser: one });
+    await other.tap(); await other.pass(200);
+    first.card("I got it")!.click("data-got");
+    await first.pass(4000);
+    // still to be taken back: the other tab keeps its card
+    expect(other.card("I got it")).toBeTruthy();
+    await first.pass(2000);
+    expect([other.texts(), Math.round(other.seen.tunes), one.got]).toEqual([[], 0, [ID]]);
+    now = readyNow(); await other.tell(); await other.pass(MIN);
+    expect([other.texts(), Math.round(other.seen.tunes), other.seen.said]).toEqual([[], 0, []]);
+  });
+
+  it("stops another tab's ringing, and takes a second tab's tap as the same one", async () => {
+    const one = browser(), first = await onPage(readyNow, { browser: one }), other = phone(readyNow, { browser: one });
+    await other.tap(); await other.pass(200);
+    first.card("I got it")!.click("data-got");
+    other.card("I got it")!.click("data-got");
+    await first.pass(6000);
+    const rung = Math.round(other.seen.tunes);
+    await other.pass(MIN);
+    expect([other.texts(), Math.round(other.seen.tunes), one.got]).toEqual([[], rung, [ID]]);
+  });
+
+  it("records the tap when staff tap Ready inside the five seconds, and does not ring", async () => {
+    let now: Reply = confirmed();
+    const p = await onPage(() => now);
+    p.card("I got it")!.click("data-got");
+    now = readyNow(); await p.tell(); await p.pass(MIN);
+    expect([p.texts(), Math.round(p.seen.tunes), p.got]).toEqual([[], 0, [ID]]);
+  });
+
+  it("lets a staff cancel inside the five seconds win: the card says cancelled and nothing is sent", async () => {
+    let now: Reply = confirmed();
+    const p = await onPage(() => now);
+    p.card("I got it")!.click("data-got");
+    now = { state: "cancelled", by: "staff" }; await p.tell(); await p.pass(MIN);
+    expect(p.card("The restaurant cancelled this order")!.innerHTML).toContain(">OK<");
+    expect([p.seen.said, p.got, p.texts().length]).toEqual([[], [], 1]);
+  });
+
+  it("brings the card back as cancelled when the café answers that staff cancelled first", async () => {
+    for (const socket of [true, false]) {
+      const p = await onPage(confirmed, { socket, refusal: { state: "cancelled", by: "staff" } });
+      p.card("I got it")!.click("data-got");
+      await p.pass(MIN);
+      const off = p.card("The restaurant cancelled this order")!;
+      expect(off.parentNode, String(socket)).toBe(p.body);
+      expect(p.store.get(GOT)).toBe("[]");
+      off.click("data-got");
+      expect([p.texts(), p.store.has(MADE)]).toEqual([[], false]);
+    }
+  });
+
+  it("goes over another order's connection when its own has none, for no request", async () => {
+    const SECOND = "00000000-0000-4000-8000-000000000002";
+    const one = browser(), p = await onPage(confirmed, { browser: one, made: [...kept(1000), { ...kept(1000)[0], id: SECOND, body: { tableNumber: "5", items: [] } }] });
+    p.offline();
+    p.card("Your order · 4")!.click("data-got");
+    await p.pass(1000); await p.close();
+    one.at += MIN;
+    const back = phone(confirmed, { browser: one });
+    await back.pass(MIN);
+    expect([back.got, back.seen.said]).toEqual([[ID], ["another order's socket"]]);
+  });
+});
+
+describe("a ready card nobody tapped yet", () => {
+  it("is still there 30 minutes after Ready on a reload, with no request until the tap, and records it", async () => {
+    const p = phone(readyNow, { sent: [], made: kept(45 * MIN, 30 * MIN) });
+    await p.pass(5 * MIN);
+    expect([p.seen.opens, p.seen.posts]).toEqual([0, []]);
+    p.card("Your order is ready")!.click("data-got");
+    await p.pass(MIN);
+    expect([p.got, p.seen.said, p.store.has(MADE)]).toEqual([[ID], ["request"], false]);
+  });
+
+  it("is gone 121 minutes after Ready, with nothing recorded", async () => {
+    const p = phone(readyNow, { sent: [], made: kept(125 * MIN, 121 * MIN) });
+    await p.pass(MIN);
+    expect([p.texts(), p.got, p.seen.posts, p.seen.opens]).toEqual([[], [], [], 0]);
+  });
+
+  it("keeps the open connection for the tap after the ringing, and closes it 20 minutes after Ready", async () => {
+    let now: Reply = { state: "waiting" };
+    const p = phone(() => now);
+    await p.pass(10_000); now = confirmed(); await p.tell(); now = readyNow(); await p.tell();
+    await p.pass(10 * MIN);
+    p.card("Your order is ready")!.click("data-got");
+    await p.pass(MIN);
+    expect([p.seen.said, p.seen.posts, p.seen.opens]).toEqual([["socket"], [], 1]);
+    const late = phone(() => now);
+    now = { state: "waiting" }; await late.pass(10_000); now = confirmed(); await late.tell(); now = readyNow(); await late.tell();
+    await late.pass(21 * MIN);
+    const pings = late.seen.pings;
+    await late.pass(30 * MIN);
+    expect([late.seen.pings, late.seen.opens, late.checks()]).toEqual([pings, 1, 0]);
+    expect(pings).toBeLessThanOrEqual(16);
+    late.card("Your order is ready")!.click("data-got");
+    await late.pass(MIN);
+    expect(late.seen.said).toEqual(["request"]);
+  });
+
+  it("never opens that connection again: a locked iPhone's tap goes by one request", async () => {
+    let now: Reply = { state: "waiting" };
+    const p = phone(() => now, { iphone: true });
+    await p.pass(10_000); now = confirmed(); await p.tell(); now = readyNow(); await p.tell();
+    await p.pass(3 * MIN); await p.show(false); await p.pass(MIN); await p.show(true); await p.pass(10_000);
+    p.card("Your order is ready")!.click("data-got");
+    await p.pass(MIN);
+    expect([p.seen.opens, p.seen.said]).toEqual([1, ["request"]]);
   });
 });

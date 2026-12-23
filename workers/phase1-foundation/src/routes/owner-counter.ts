@@ -21,7 +21,7 @@ import { orderBook } from "../domain/order-book";
 import { pagerBackground, pagerPublicKeyCacheBust, sendPager } from "../domain/pager-push";
 import { tableNumberWithin } from "../domain/pager-tables";
 import { orderClaim } from "./pager";
-import { cancelAnswer, readyAnswer } from "./order-made";
+import { askedMarks, cancelAnswer, readyAnswer } from "./order-made";
 import { claimOrderByPhone, MAX_GROUP_MEMBERS, stampGroupLater, stampOrder } from "../domain/loyalty-guest";
 import { cardLink, confirmAnswer, confirmStampInput, orderStampAnswer, stampGroupInput, undoStampInput } from "./owner-loyalty";
 import { orderStampKey, undoOrderStamp } from "../domain/loyalty-confirm";
@@ -322,7 +322,8 @@ router.get(counter + "/late-orders", async (context) => {
   const denied = await requireCounter(context, "phone");
   if (denied) return denied;
   context.header("cache-control", "private, no-store");
-  return context.json({ minutes: await getLateMinutes(context.env.DB, context.get("counterLock")!.businessId) });
+  const lock = context.get("counterLock")!;
+  return context.json({ minutes: await getLateMinutes(context.env.DB, lock.businessId), ...await askedMarks(context, lock.pageId) });
 });
 
 router.post(counter + "/sign-in", async (context) => {

@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { CancelStep, madeCalls, minutesLeft, readyMessage, ReadyStep, readyText } from "@/apps/owner/screens/order-made";
 import { PagerOrderCard, readPagerOrder, type PagerOrder } from "@/apps/owner/screens/pager-order";
-import { beingMade } from "@/apps/owner/order-history/made-orders";
+import { afterMade, beingMade } from "@/apps/owner/order-history/made-orders";
 import type { KeptOrder } from "@/apps/owner/order-history/store";
 
 const id = "00000000-0000-4000-8000-000000000001";
@@ -30,6 +30,22 @@ describe("Ready on the staff's order card", () => {
     expect(at(order, 1)).not.toContain("wa.me");
     expect(at({ ...order, phone: "01012345678" }, 1, true)).toContain(encodeURIComponent("أهلًا Sara، طلبك جاهز."));
     expect(readyMessage(false, { name: "", mode: "delivery" })).toBe("Hi, your order is ready and going out for delivery.");
+  });
+
+  it("says ready and not collected yet, then received, and offers no WhatsApp once the guest has it (trial)", () => {
+    const at = (ar: boolean, gotAt?: number) => renderToStaticMarkup(<ReadyStep ar={ar} order={{ ...order, phone: "01012345678" }} ready={none} readyAt={1} gotAt={gotAt} />);
+    expect(at(false)).toContain("Ready, not collected yet.");
+    expect(at(true)).toContain("جاهز، لم يُستلم بعد.");
+    for (const [ar, words] of [[false, "Received."], [true, "تم الاستلام."]] as const) {
+      const got = at(ar, 2);
+      expect(got).toContain(words);
+      expect(got).not.toMatch(/wa\.me|<button/);
+    }
+  });
+
+  it("keeps the answer of a Ready that came after the guest had it", async () => {
+    const calls = madeCalls("/orders", async () => ({ data: { ready: true, told: false, open: false, already: true, received: true } }));
+    expect(await calls.ready(id)).toEqual({ told: false, open: false, received: true });
   });
 
   it("asks before it cancels", () => {
@@ -61,6 +77,12 @@ describe("the orders being made", () => {
     const rows = [kept({ key: "new", doneAt: now }), kept({ key: "stamped", state: "stamped" }), kept({ key: "ready", readyAt: now }), kept({ key: "off", state: "cancelled" }),
       kept({ key: "fake", state: "ignored" }), kept({ key: "old", doneAt: now - 3 * 3_600_000 }), { ...order, key: "waiting", pageId: "p" }];
     expect(beingMade(rows, now).map((row) => row.key)).toEqual(["stamped", "new"]);
+  });
+  it("then keeps the ready and not collected ones until closed, and shows a received one for five minutes", () => {
+    const rows = [kept({ key: "got", gotAt: now - 60_000 }), kept({ key: "got long ago", gotAt: now - 6 * 60_000 }), kept({ key: "ready", readyAt: now - 30 * 60_000 }),
+      kept({ key: "closed", readyAt: now, closedAt: now }), kept({ key: "uncollected too long", readyAt: now - 3 * 3_600_000 }), kept({ key: "cancelled", state: "cancelled", gotAt: now }), kept({ key: "making" })];
+    expect(afterMade(rows, now).map((row) => row.key)).toEqual(["ready", "got"]);
+    expect(beingMade(rows, now).map((row) => row.key)).toEqual(["making"]);
   });
   it("counts the guest's minutes from the confirm", () => {
     expect(minutesLeft({ readyInMinutes: 20, doneAt: now - 5 * 60_000 }, now)).toBe(15);

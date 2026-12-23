@@ -277,6 +277,27 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     expect(cancel.book).toBeLessThanOrEqual(2);
   });
 
+  it("I got it costs one D1 read and one order book row by request, and the staff list's marks no more D1 than the late read it rides on (trial)", async () => {
+    const phone = crypto.randomUUID(), orderId = crypto.randomUUID();
+    const from = { "content-type": "application/json", "cf-connecting-ip": "192.0.2.250", cookie: `nx_pager=${phone}` };
+    const at = (path: string, body: unknown) => app.request(path, { method: "POST", body: JSON.stringify(body), headers: from }, env);
+    expect((await at("/api/pager/cost-branch", { idempotencyKey: orderId, customerName: "Sara", tableNumber: "33", items: [{ name: "Tea", quantity: 1 }] })).status).toBe(202);
+    await staff(`${counter}/orders/${orderId}`, { action: "done" });
+    const tap = await measure(() => at("/api/pager/cost-branch/got", { orderId }));
+    const again = await measure(() => at("/api/pager/cost-branch/got", { orderId }));
+    const late = await measure(() => call(counter + "/late-orders", undefined, { cookie: `nextap_counter=${cookie}` }));
+    const asked = await measure(() => call(counter + "/late-orders?age=600000", undefined, { cookie: `nextap_counter=${cookie}` }));
+    const ownerLate = await measure(() => call(page + "/late-orders"));
+    const ownerAsked = await measure(() => call(page + "/late-orders?age=600000"));
+    expect(((await asked.value.json()) as { orders: unknown }).orders).toEqual({ ready: [], received: [orderId] });
+    expect(((await ownerAsked.value.json()) as { orders: unknown }).orders).toEqual({ ready: [], received: [orderId] });
+    for (const [name, cost] of Object.entries({ "I got it by request": tap, "the same again": again, "late read": late, "late read with the list's marks": asked, "owner late read": ownerLate, "owner late read with marks": ownerAsked })) line(name, cost);
+    if (process.env.COST_REPORT) await writeFile(process.env.COST_REPORT, report.join("\n") + "\n");
+    expect([tap.read, tap.written, tap.calls, tap.book, again.book]).toEqual([1, 0, 1, 1, 0]);
+    expect([asked.read, asked.written, asked.calls, asked.book]).toEqual([late.read, 0, late.calls, 0]);
+    expect([ownerAsked.read, ownerAsked.written, ownerAsked.calls, ownerAsked.book]).toEqual([ownerLate.read, 0, ownerLate.calls, 0]);
+  });
+
   it("prices an order from the published menu with one more row read, no more calls and no writes", async () => {
     // owner decision 2026-12-16 (about $0.36 a month): the published page's prices come in the order's own page read
     const catalog = { categories: [{ id: "c1" }], products: Array.from({ length: 60 }, (_, i) => ({ id: `p${i}`, title: { en: `Item ${i}`, ar: `صنف ${i}` }, priceMinor: 2500 + i, categoryIds: ["c1"],

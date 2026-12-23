@@ -7,8 +7,9 @@ import { Button, buttonVariants } from "@/apps/shared/components/ui/button";
 import { whatsappLink } from "./guest-card-share";
 import type { PagerOrder } from "./pager-order";
 
-/** `told`: the guest's phone has a notification on its way. `open`: their page was on screen in the last minute, so it rings. */
-export type ReadyAnswer = { told: boolean; open: boolean } | { error: string };
+/** `told`: the guest's phone has a notification on its way. `open`: their page was on screen in the last minute, so it rings.
+ * `received`: the guest already said they have it, so nothing was sent. */
+export type ReadyAnswer = { told: boolean; open: boolean; received?: boolean } | { error: string };
 export type CancelAnswer = { stampsRemoved: number; stampsKept: number } | { error: string };
 export type MadeCalls = { ready: (orderId: string) => Promise<ReadyAnswer>; cancel: (orderId: string) => Promise<CancelAnswer> };
 
@@ -18,8 +19,8 @@ export function madeCalls(base: string, post: (path: string, body: object) => Pr
   return {
     ready: async (orderId) => {
       const answer = await post(at(orderId), { action: "ready" });
-      const data = "data" in answer ? answer.data as { told?: unknown; open?: unknown } | undefined : undefined;
-      return "error" in answer ? answer : { told: data?.told === true, open: data?.open === true };
+      const data = "data" in answer ? answer.data as { told?: unknown; open?: unknown; received?: unknown } | undefined : undefined;
+      return "error" in answer ? answer : { told: data?.told === true, open: data?.open === true, ...(data?.received === true ? { received: true } : {}) };
     },
     cancel: async (orderId) => {
       const answer = await post(`${at(orderId)}/cancel`, {});
@@ -50,8 +51,9 @@ export function readyText(answer: { told: boolean; open: boolean }, ar: boolean,
 export const minutesLeft = (order: Pick<PagerOrder, "readyInMinutes"> & { doneAt?: number }, now: number): number | null =>
   order.readyInMinutes && order.doneAt ? Math.ceil((order.doneAt + order.readyInMinutes * 60_000 - now) / 60_000) : null;
 
-/** The Ready button, then what reached the guest. */
-export function ReadyStep({ ar, order, ready, readyAt }: { ar: boolean; order: PagerOrder; ready: MadeCalls["ready"]; /** Marked before, on this phone. */ readyAt?: number | undefined }) {
+/** The Ready button, then what reached the guest; "Received" once the guest has it. */
+export function ReadyStep({ ar, order, ready, readyAt, gotAt }: { ar: boolean; order: PagerOrder; ready: MadeCalls["ready"]; /** Marked before. */ readyAt?: number | undefined;
+  /** The guest said they have it. */ gotAt?: number | undefined }) {
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<ReadyAnswer | null>(null);
   const press = async () => {
@@ -59,13 +61,15 @@ export function ReadyStep({ ar, order, ready, readyAt }: { ar: boolean; order: P
     setBusy(true);
     const result = await ready(order.id).catch(() => ({ error: "offline" }));
     setBusy(false); setAnswer(result);
-    if (!("error" in result)) void history().then((store) => store.markKeptReady(order.id!)).catch(() => undefined);
+    if (!("error" in result)) void history().then((store) => result.received ? store.markKeptFromWorker({ received: [order.id!] }) : store.markKeptReady(order.id!)).catch(() => undefined);
   };
   const done = answer && !("error" in answer) ? answer : null;
-  const chat = (done || readyAt) && order.phone ? whatsappLink(order.phone, readyMessage(ar, order)) : null;
+  const got = Boolean(gotAt || done?.received);
+  const chat = !got && (done || readyAt) && order.phone ? whatsappLink(order.phone, readyMessage(ar, order)) : null;
   return (
     <div className="grid gap-2" aria-live="polite">
-      {done ? <p className="text-sm font-medium">{readyText(done, ar, order)}</p> : readyAt ? <p className="text-sm font-medium">{ar ? "تم تعليم الطلب كجاهز." : "Marked ready."}</p>
+      {got ? <p className="text-sm font-medium">{ar ? "تم الاستلام." : "Received."}</p> : done ? <p className="text-sm font-medium">{readyText(done, ar, order)}</p>
+        : readyAt ? <p className="text-sm font-medium">{ar ? "جاهز، لم يُستلم بعد." : "Ready, not collected yet."}</p>
         : <Button type="button" className="justify-self-start" disabled={busy} onClick={() => void press()}>{ar ? "جاهز، نبّه الضيف" : "Ready, tell the guest"}</Button>}
       {chat && <a className={buttonVariants({ size: "sm", variant: done && !done.open && !done.told ? "default" : "outline", className: "justify-self-start" })} href={chat} target="_blank" rel="noreferrer">
         {ar ? "إرسال \"طلبك جاهز\" على واتساب" : "Send \"your order is ready\" on WhatsApp"}</a>}

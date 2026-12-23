@@ -39,6 +39,8 @@ const MIGRATIONS: readonly (readonly string[])[] = [
   ["ALTER TABLE order_book ADD COLUMN ready_in_minutes INTEGER", "ALTER TABLE order_book ADD COLUMN ready_at INTEGER",
     "ALTER TABLE order_book ADD COLUMN guest_push TEXT", "ALTER TABLE order_book ADD COLUMN staff_cancelled_at INTEGER",
     "ALTER TABLE order_book ADD COLUMN staff_cancelled_by TEXT"],
+  // 5 (trial): guest_got_at: the guest tapped "I got it", whether or not staff marked the order ready (ready_at is staff's alone).
+  ["ALTER TABLE order_book ADD COLUMN guest_got_at INTEGER"],
 ];
 export const ORDER_BOOK_SCHEMA_VERSION = MIGRATIONS.length;
 

@@ -303,7 +303,7 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
           if (answer.status === 401 || answer.error === "counter_required") onSignedOut();
           return { ok: false, error: answer.error };
         }} made={orderCalls} />
-      <MadeOrders ar={ar} pageId={decodeURIComponent(/\/pages\/([^/]+)\/counter$/.exec(base)?.[1] ?? "")} calls={orderCalls} />
+      <MadeOrders ar={ar} pageId={decodeURIComponent(/\/pages\/([^/]+)\/counter$/.exec(base)?.[1] ?? "")} base={base} calls={orderCalls} />
       <OrderCodeScan ar={ar} base={base} onSignedOut={onSignedOut} />
       {loyalty && !state.program.enabled && <p role="status" className="rounded-lg border p-3 text-sm">{tr("Loyalty stamps are off. The owner can turn them on.", "أختام الولاء متوقفة. يمكن للمالك تشغيلها.")}</p>}
       {!loyalty ? null : !found && scanning ? (

@@ -314,7 +314,7 @@ function OwnerWorkspace({
           { method: "POST", body: JSON.stringify(body) }).then((answer) => ({ ok: true as const, groupStamped: answer.groupStamped }),
           (error: unknown) => ({ ok: false as const, error: ownerRequestErrorCode(error) }))}
         made={orderCalls} />}
-      {activePage && idle && runsPager && (screenKey === "overview" || screenKey === "order-history") && <Suspense fallback={null}><MadeOrders ar={locale === "ar"} pageId={pageId} calls={orderCalls} /></Suspense>}
+      {activePage && idle && runsPager && (screenKey === "overview" || screenKey === "order-history") && <Suspense fallback={null}><MadeOrders ar={locale === "ar"} pageId={pageId} base={ownerPath(businessId, pageId, "")} calls={orderCalls} /></Suspense>}
       {showExportReminder && <Suspense fallback={null}><ExportReminder pageId={pageId} locale={locale} /></Suspense>}
       {/* Not on Wi-Fi setup: its pinned Cancel and Done footer (EditorFooter) sits where the floating button would cover it. */}
       {!liveEditorRoute && screenKey !== "wifi" && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} floating />}

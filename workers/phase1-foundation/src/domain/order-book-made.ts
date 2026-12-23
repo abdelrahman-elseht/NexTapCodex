@@ -1,5 +1,5 @@
-// Owns what happens to one order after staff confirm it (owner, Dec 20 and 22): marked ready, the guest's Web Push subscription, and a
-// staff cancel that also closes its stamp. Statements over the page's order book for domain/order-book.ts, which has the class and
+// Owns what happens to one order after staff confirm it (owner, Dec 20 and 22): marked ready by staff, received by the guest (their "I got
+// it", a state of its own after ready), the guest's Web Push subscription, and a staff cancel that also closes its stamp. Statements over the page's order book for domain/order-book.ts, which has the class and
 // every rule up to the confirm; the push itself is domain/guest-pager.ts and the stamps on the cards order-staff-cancel.ts.
 import type { OrderSql } from "./order-book-schema";
 
@@ -8,18 +8,44 @@ const MAX_READY_MINUTES = 240;
 export const readyMinutesOrNull = (value: number | null | undefined): number | null =>
   Number.isInteger(value) && value! > 0 && value! <= MAX_READY_MINUTES ? value! : null;
 
-/** Ready: `push` is the guest's subscription to notify, `table` the order's table key; `already` when it was ready before
- * (nothing is written, nobody is told again). Not ok: not confirmed, cancelled or unknown. `open` is the object's word on the guest's
+/** Ready: `push` is the guest's subscription to notify, `table` the order's table key; `already` when it was ready before, or
+ * `received`, the guest has it (nothing is written, nobody is told again). Not ok: not confirmed, cancelled or unknown. `open` is the object's word on the guest's
  * page (order-book-object.ts): it answered in the last minute; absent on D1, which has no live connections. */
-export type ReadyResult = { ok: true; push: string | null; table: string; already?: true; open?: boolean } | { ok: false };
+export type ReadyResult = { ok: true; push: string | null; table: string; already?: true; received?: true; open?: boolean } | { ok: false };
 
 export async function ready(sql: OrderSql, pageId: string, orderId: string, now: number): Promise<ReadyResult> {
   const row = (await sql.all<{ push: string | null; table_key: string }>(`UPDATE order_book SET ready_at=? WHERE id=? AND page_id=? AND state='done'
-    AND guest_cancelled=0 AND staff_cancelled_at IS NULL AND ready_at IS NULL RETURNING guest_push AS push,table_key`, now, orderId, pageId))[0];
+    AND guest_cancelled=0 AND staff_cancelled_at IS NULL AND ready_at IS NULL AND guest_got_at IS NULL RETURNING guest_push AS push,table_key`, now, orderId, pageId))[0];
   if (row) return { ok: true, push: row.push, table: row.table_key };
-  const before = (await sql.all<{ table_key: string }>(`SELECT table_key FROM order_book WHERE id=? AND page_id=? AND state='done'
-    AND staff_cancelled_at IS NULL AND ready_at IS NOT NULL`, orderId, pageId))[0];
-  return before ? { ok: true, push: null, table: before.table_key, already: true } : { ok: false };
+  const before = (await sql.all<{ table_key: string; got: number | null }>(`SELECT table_key,guest_got_at AS got FROM order_book WHERE id=? AND page_id=?
+    AND state='done' AND staff_cancelled_at IS NULL AND (ready_at IS NOT NULL OR guest_got_at IS NOT NULL)`, orderId, pageId))[0];
+  return before ? { ok: true, push: null, table: before.table_key, already: true, ...(before.got ? { received: true as const } : {}) } : { ok: false };
+}
+
+/** The answer to "I got it": `got` names the order, so the phone stops asking; with state 'cancelled' when staff cancelled it first, in
+ * the status answer's words, so its page says so. */
+export type ReceivedAnswer = { got: string; state?: "cancelled"; by?: "staff"; held?: true };
+
+/** The guest's "I got it" (trial), on a confirmed order whether staff marked it ready or not. Only from the phone that sent the order
+ * (its device key), and the first one wins: a second send writes nothing. Before Ready it also closes the order: a later Ready answers
+ * `already`. A cancelled order is never marked. */
+export async function received(sql: OrderSql, pageId: string, orderId: string, device: string, now: number): Promise<ReceivedAnswer> {
+  if (await sql.run(`UPDATE order_book SET guest_got_at=? WHERE id=? AND page_id=? AND device_key=? AND state='done'
+    AND guest_cancelled=0 AND staff_cancelled_at IS NULL AND guest_got_at IS NULL`, now, orderId, pageId, device) > 0) return { got: orderId };
+  const off = (await sql.all<{ stamped: string | null }>(`SELECT claim_stamped_at AS stamped FROM order_book WHERE id=? AND page_id=?
+    AND device_key=? AND staff_cancelled_at IS NOT NULL`, orderId, pageId, device))[0];
+  return off ? { got: orderId, state: "cancelled", by: "staff", ...(off.stamped ? { held: true as const } : {}) } : { got: orderId };
+}
+
+/** Ids of the page's orders that staff marked ready and that guests received, among those that came since `sinceMs`. */
+export type OrderMarks = { ready: string[]; received: string[] };
+
+/** For a staff phone that opens the screen its list is on: one call for the whole list, inside the late-minutes read. Reads the rows since `sinceMs` by their
+ * time-ordered key, so its cost is the number of orders in that window. */
+export async function marks(sql: OrderSql, pageId: string, sinceMs: number): Promise<OrderMarks> {
+  const rows = await sql.all<{ id: string; got: number | null }>(`SELECT id,guest_got_at AS got FROM order_book WHERE k>=? AND page_id=?
+    AND (ready_at IS NOT NULL OR guest_got_at IS NOT NULL) AND staff_cancelled_at IS NULL`, sinceMs * 1000, pageId);
+  return { ready: rows.filter((row) => !row.got).map((row) => row.id), received: rows.filter((row) => row.got).map((row) => row.id) };
 }
 
 /** Keeps the guest's subscription on its order until it is ready. Only from the phone that sent the order (its device key). */

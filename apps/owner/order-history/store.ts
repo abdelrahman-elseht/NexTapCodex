@@ -8,8 +8,14 @@ export const KEEP_MAX = 5000;
 
 const STATES = ["done", "ignored", "stamped", "cancelled"] as const;
 export type KeptState = (typeof STATES)[number];
-/** doneAt: when this phone confirmed it; readyAt: when this phone marked it ready. */
-export type KeptOrder = PagerOrder & { key: string; pageId: string; state?: KeptState; doneAt?: number; readyAt?: number };
+/** doneAt: when this phone confirmed it; readyAt: when it was marked ready (on this phone, or learned from the Worker); gotAt: when
+ * this phone learned the guest has it; closedAt: staff closed it on the list of orders being made. */
+export type KeptOrder = PagerOrder & { key: string; pageId: string; state?: KeptState; doneAt?: number; readyAt?: number; gotAt?: number; closedAt?: number };
+/** How long the list of orders being made keeps an order: from its confirm, and once ready from then, as the guest's card does. */
+export const LIST_MS = 2 * 3_600_000;
+/** Still on the list with something to happen: confirmed here, in time, and the guest has not said they have it. */
+export const awaitsGuest = (order: KeptOrder, now: number): boolean => Boolean(order.id) && (order.state === "done" || order.state === "stamped")
+  && !order.gotAt && !order.closedAt && now - (order.readyAt ?? order.doneAt ?? order.receivedAt) < LIST_MS;
 const stateOf = (value: unknown) => STATES.find((state) => state === value);
 /** Sent on `window` after a mark, so a list on screen reads again. */
 export const KEPT_CHANGED = "nextap-kept-orders";
@@ -18,7 +24,8 @@ const changed = () => { globalThis.window?.dispatchEvent?.(new Event(KEPT_CHANGE
 const keptOrder = (row: Record<string, unknown>, pageId: string): KeptOrder => {
   const state = stateOf(row.state);
   return { ...cleanPagerOrder(row), key: row.k as string, pageId, ...(state ? { state } : {}),
-    ...(typeof row.doneAt === "number" ? { doneAt: row.doneAt } : {}), ...(typeof row.readyAt === "number" ? { readyAt: row.readyAt } : {}) };
+    ...(typeof row.doneAt === "number" ? { doneAt: row.doneAt } : {}), ...(typeof row.readyAt === "number" ? { readyAt: row.readyAt } : {}),
+    ...(typeof row.gotAt === "number" ? { gotAt: row.gotAt } : {}), ...(typeof row.closedAt === "number" ? { closedAt: row.closedAt } : {}) };
 };
 
 function openHistory(): Promise<IDBDatabase> {
@@ -100,13 +107,35 @@ export function markKeptOrder(orderId: string, state: KeptState): Promise<void> 
 /** This phone marked the order ready. */
 export const markKeptReady = (orderId: string): Promise<void> => changeKept(orderId, () => ({ readyAt: Date.now() }));
 
-/** The mark this phone kept for one order, and when it was marked ready (no state when unmarked or not kept). */
-export function keptOrderMarks(orderId: string): Promise<{ state?: KeptState; readyAt?: number }> {
-  return withStore<{ state?: KeptState; readyAt?: number }>("readonly", (store, finish) => {
+/** Staff closed it on the list of orders being made. */
+export const markKeptClosed = (orderId: string): Promise<void> => changeKept(orderId, () => ({ closedAt: Date.now() }));
+
+/** What the Worker says of this page's recent orders: which were marked ready, and which guests have theirs. Only orders kept on this
+ * phone change, and each mark is written once. */
+export function markKeptFromWorker(marks: { ready?: string[]; received?: string[] }): Promise<void> {
+  const at = Date.now();
+  return withStore<void>("readwrite", (store) => {
+    const mark = (field: "readyAt" | "gotAt") => (orderId: string) => {
+      const read = store.get(orderId);
+      read.onsuccess = () => { const row = read.result as Record<string, unknown> | undefined; if (row && !row[field]) store.put({ ...row, [field]: at }); };
+    };
+    marks.ready?.forEach(mark("readyAt"));
+    marks.received?.forEach(mark("gotAt"));
+  }).then(changed);
+}
+
+/** How long ago, in ms, the oldest order this page's list still waits on came; 0 when it waits on none. */
+export function oldestAwaitingAge(pageId: string, now = Date.now()): Promise<number> {
+  return listKeptSince(pageId, now - 2 * LIST_MS).then((rows) => Math.max(0, ...rows.filter((row) => awaitsGuest(row, now)).map((row) => now - row.receivedAt)));
+}
+
+/** The marks this phone kept for one order (no state when unmarked or not kept). */
+export function keptOrderMarks(orderId: string): Promise<{ state?: KeptState; readyAt?: number; gotAt?: number }> {
+  return withStore<{ state?: KeptState; readyAt?: number; gotAt?: number }>("readonly", (store, finish) => {
     finish({});
     store.get(orderId).onsuccess = (event) => {
       const row = (event.target as IDBRequest<Record<string, unknown> | undefined>).result ?? {}, state = stateOf(row.state);
-      finish({ ...(state ? { state } : {}), ...(typeof row.readyAt === "number" ? { readyAt: row.readyAt } : {}) });
+      finish({ ...(state ? { state } : {}), ...(typeof row.readyAt === "number" ? { readyAt: row.readyAt } : {}), ...(typeof row.gotAt === "number" ? { gotAt: row.gotAt } : {}) });
     };
   });
 }
