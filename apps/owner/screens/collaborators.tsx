@@ -36,6 +36,9 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
   const [busy, setBusy] = useState(false);
   // For the lessons: "sent" only when the email was confirmed; "saved" when the invitation exists and the email does not yet.
   const [inviteState, setInviteState] = useState("idle");
+  // For the lessons: what Save page access, Resend and Revoke last did.
+  const [accessState, setAccessState] = useState("idle");
+  const [inviteRowState, setInviteRowState] = useState("idle");
   const [selectedMember, setSelectedMember] = useState("");
   const [grantChoices, setGrantChoices] = useState<string[]>([]);
   async function load() {
@@ -84,6 +87,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
   }
   async function revoke(id: string) {
     setBusy(true);
+    setInviteRowState("saving");
     try {
       await ownerBusinessRequest(
         businessId,
@@ -91,8 +95,10 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
         { method: "DELETE" },
       );
       setNotice(locale === "en" ? "Invitation revoked." : "تم إلغاء الدعوة.");
+      setInviteRowState("saved");
       await load();
     } catch (e) {
+      setInviteRowState("failed");
       setNotice(asError(e).message);
       await load();
     } finally {
@@ -101,6 +107,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
   }
   async function resend(id: string) {
     setBusy(true);
+    setInviteRowState("saving");
     try {
       const result = await ownerBusinessRequest<{ deliveryStatus: string }>(
         businessId,
@@ -110,8 +117,10 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
       setNotice(result.deliveryStatus === "sent"
         ? (locale === "en" ? "Invitation sent again." : "تمت إعادة إرسال الدعوة.")
         : deliveryText(result.deliveryStatus, locale));
+      setInviteRowState(result.deliveryStatus === "sent" ? "sent" : "saved");
       await load();
     } catch (e) {
+      setInviteRowState("failed");
       setNotice(asError(e).message);
       await load();
     } finally {
@@ -137,6 +146,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
     person: NonNullable<typeof data>["collaborators"][number],
   ) {
     setBusy(true);
+    setAccessState("saving");
     try {
       await ownerBusinessRequest(
         businessId,
@@ -156,17 +166,21 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
       setNotice(
         locale === "en" ? "Page access updated." : "تم تحديث صلاحيات الصفحة.",
       );
+      setAccessState("saved");
       setSelectedMember("");
       await load();
     } catch (e) {
+      setAccessState("failed");
       setNotice(asError(e).message);
     } finally {
       setBusy(false);
     }
   }
   const invitations = data?.invitations ?? [];
+  const nobodyMark = data && !data.collaborators.length ? { help: "collaborators.nobody" } : {};
+  const noInvitesMark = data && !invitations.some((one) => !one.revokedAt && !one.redeemedAt) ? { help: "collaborators.no-invites" } : {};
   return (
-    <div data-testid="owner-main" data-page="owner-collaborators">
+    <div data-testid="owner-main" data-page="owner-collaborators" data-help-report="collaborators.access-save" data-help-state={accessState}>
       <PageHeader
         title={labels[locale].collaborators}
         description={
@@ -177,8 +191,8 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
       />
       <div className="grid gap-4 xl:grid-cols-2">
         <Frame title={locale === "en" ? "Invite collaborator" : "دعوة متعاون"}>
-          <form className="grid gap-3" data-quick-action="invite" onSubmit={invite}>
-            <label className="grid gap-1 text-sm">
+          <form className="grid gap-3" data-quick-action="invite" data-help={noInvitesMark.help} onSubmit={invite}>
+            <label data-help="collaborators.email" className="grid gap-1 text-sm">
               {locale === "en" ? "Email address" : "عنوان البريد الإلكتروني"}
               <Input
                 type="email"
@@ -188,7 +202,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
                 onChange={(e) => setEmail(e.target.value)}
               />
             </label>
-            <p className="text-xs text-muted-foreground">
+            <p data-help={nobodyMark.help} className="text-xs text-muted-foreground">
               {locale === "en"
                 ? "They get no access until they accept the invite and you choose what they can do on this page."
                 : "لا يحصل المدعو على أي صلاحية حتى يقبل الدعوة وتختار ما يمكنه فعله في هذه الصفحة."}
@@ -228,7 +242,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
               }
             />
           ) : (
-            <div className="grid gap-3">
+            <div className="grid gap-3" data-help="collaborators.people">
               {data.collaborators.map((person) => (
                 <div
                   key={person.membershipId}
@@ -278,7 +292,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
                       : "إدارة صلاحيات الصفحة"}
                   </Button>
                   {selectedMember === person.membershipId && (
-                    <div className="grid gap-2 border-t pt-3">
+                    <div data-help="collaborators.access" className="grid gap-2 border-t pt-3">
                       <p className="text-sm font-medium">
                         {locale === "en"
                           ? "What they can do on this page"
@@ -321,6 +335,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
                       <div className="flex flex-wrap gap-2">
                         <Button
                           type="button"
+                          data-help="collaborators.access-save"
                           disabled={
                             busy ||
                             (grantChoices.length > 0 &&
@@ -366,7 +381,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
               }
             />
           ) : (
-            <div className="grid gap-3">
+            <div className="grid gap-3" data-help="collaborators.invites" data-help-state={inviteRowState}>
               {invitations.map((invitation) => (
                 <div
                   key={invitation.invitationId}

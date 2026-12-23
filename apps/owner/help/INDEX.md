@@ -19,5 +19,6 @@ Markers on screens: `data-help="<anchor>"`, plus `data-help-item` on the rows of
 - idle, publishing, published, sent, failed: `catalog.publish`; `schedules.publish` (only weekly hours are `published`); `pages.publish` has no `sent`.
 - `collaborators.invite`: saving, sent, saved (made, email not confirmed), failed. `requests.send`: saving, sent, failed.
 - `catalog.product.sold-out`: saving, published, saved, offline, failed.
+- saving, saved, failed: `loyalty.counter-mode`, `loyalty.staff` (turn a cashier off or on), `pager.tables-save`, `collaborators.invites` (also sent). A control that closes or disappears is answered by another element with `data-help-report="<anchor>"`: `loyalty.pin-save`, `loyalty.tables-save`, `loyalty.phones`, `loyalty.fix-confirm`, `loyalty.remove-confirm`, `collaborators.access-save`.
 
 The Pages preview's parts are `page.*` anchors, not markers ([tour](tour/INDEX.md)). The side menu's markers come from `apps/shared/app-shell.tsx` (`nav.menu`, `nav.<screen>`). `tests/unit/help-topics.test.ts` fails when a lesson or a picture names a missing marker.

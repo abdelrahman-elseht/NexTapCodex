@@ -116,7 +116,9 @@ function settle(start: State, topics: Topics): State {
   const topic = state.topicId ? topics[state.topicId] : undefined;
   if (!topic || state.status !== "running" || topic.tour) return state;
   const world = state.world;
-  if (topic.missing && has(world, topic.missing.when)) return { ...state, status: "missing" };
+  // A job that removed the last thing (the last counter phone, the last waiting invitation) is done, not missing.
+  const control = stateOf(world, topic.steps[state.step]) ?? "idle";
+  if (topic.missing && has(world, topic.missing.when) && !(BUSY.has(control) || (SUCCESS.has(control) && control !== state.seen))) return { ...state, status: "missing" };
   for (let guard = 0; guard <= topic.steps.length * 2 && state.status === "running"; guard++) {
     const jump = state.jump === null ? undefined : topic.steps[state.jump];
     if (jump && world.screen === jump.screen && has(world, jump.anchor)) { state = { ...at(state, topic, state.jump!), jump: null }; continue; }
@@ -137,7 +139,9 @@ function settle(start: State, topics: Topics): State {
     const now = stateOf(world, step);
     // Done closes its window while it saves, or after it: the answer still counts.
     const answered = now !== null && (BUSY.has(now) || (SUCCESS.has(now) && now !== state.seen));
-    if (!has(world, step.anchor) && !answered && !state.waiting && !unknown(world, step.anchor)) {
+    // The screen this step opens is here but still loading: its menu item is out of sight, and nothing is lost.
+    const opening = step.opens !== undefined && step.opens === world.screen;
+    if (!has(world, step.anchor) && !answered && !opening && !state.waiting && !unknown(world, step.anchor)) {
       // Back to the earliest step that opens what this one needs (the product was closed, the list reloaded).
       const earlier = topic.steps.findIndex((one, index) => index < state.step && one.kind === "see" && one.appears !== undefined
         && !has(world, one.appears) && !unknown(world, one.appears));

@@ -112,7 +112,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
   const [minDraft, setMinDraft] = useState("");
   const [busy, setBusy] = useState(false);
   // For the lessons: what "Save program" and the cashier "Add" button last did.
-  const [helpState, setHelpState] = useState({ save: "idle", add: "idle" });
+  const [helpState, setHelpState] = useState({ save: "idle", add: "idle", active: "idle", pin: "idle", tables: "idle", counter: "idle", phone: "idle", fix: "idle", remove: "idle" });
   const [gapUnit, setGapUnit] = useState<GapUnit>("min");
   const [newCashier, setNewCashier] = useState({ name: "", role: "cashier" as Cashier["role"], pin: "", tables: "" });
   const [tablesFor, setTablesFor] = useState<{ id: string; tables: string } | null>(null);
@@ -154,7 +154,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
   if (!settings || !program) {
     return <div data-testid="owner-main" data-page="owner-loyalty"><PageHeader title={cashierOnly ? tr("Cashier phone", "هاتف الكاشير") : tr("Loyalty stamps", "أختام الولاء")} description="" />{error ? <p role="alert">{error.text}</p> : <p className="text-sm text-muted-foreground">{tr("Loading…", "جارٍ التحميل…")}</p>}</div>;
   }
-  const report = (button: "save" | "add", work: Promise<boolean>) => {
+  const report = (button: keyof typeof helpState, work: Promise<boolean>) => {
     setHelpState((now) => ({ ...now, [button]: "saving" }));
     return work.then((ok) => { setHelpState((now) => ({ ...now, [button]: ok ? "saved" : "failed" })); return ok; });
   };
@@ -180,15 +180,21 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
   };
   const hint = (show: boolean | undefined, en: string, arabic: string) => (show ? <span className="text-xs text-destructive">{tr(en, arabic)}</span> : null);
   // Every number the owner sets shows its unit next to the box and one plain line on what it does (owner, Dec 13).
-  const numberBox = (key: NumberKey, label: [string, string], rule: [string, string], unit: ReactNode, help: [string, string]) => (
+  const numberBox = (key: NumberKey, label: [string, string], rule: [string, string], unit: ReactNode, help: [string, string], lessonMark?: string) => (
     <div className={field}><label htmlFor={`loyalty-${key}`}>{tr(label[0], label[1])}</label>
       <div className="flex items-center gap-2">
-        <Input id={`loyalty-${key}`} className="w-24" type="text" inputMode="numeric" dir="ltr" value={draft[key]} aria-invalid={bad[key] ? true : undefined}
+        <Input id={`loyalty-${key}`} data-help={lessonMark} className="w-24" type="text" inputMode="numeric" dir="ltr" value={draft[key]} aria-invalid={bad[key] ? true : undefined}
           aria-describedby={`loyalty-${key}-help`} onChange={(event) => typed(key, event.target.value)} onBlur={() => tidy(key)} />
         {unit}</div>
       <span id={`loyalty-${key}-help`} className="text-xs text-muted-foreground">{tr(help[0], help[1])}</span>
       {hint(bad[key], rule[0], rule[1])}</div>
   );
+  // For the lessons: whether the box is ticked, so they skip what is already done.
+  const stampsMark = { help: "loyalty.stamps" }, waitMark = { help: "loyalty.wait" }, capMark = { help: "loyalty.cap" };
+  const tickMark = program.enabled ? { help: "loyalty.is-on" } : { help: "loyalty.is-off" };
+  const managerMark = settings.cashiers.some((cashier) => cashier.active && cashier.role === "manager") ? {} : { help: "loyalty.no-manager" };
+  const staffMark = settings.cashiers.length > 0 ? {} : { help: "loyalty.no-staff" };
+  const phonesMark = settings.phones.length > 0 ? {} : { help: "loyalty.no-phones" };
   const unitText = (en: string, arabic: string) => <span className="text-muted-foreground">{tr(en, arabic)}</span>;
   // Switching units converts the typed number when it converts to a whole number; otherwise the box is cleared.
   const switchGap = (unit: GapUnit) => {
@@ -217,32 +223,34 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
 
       {!cashierOnly && <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Program", "البرنامج")} data-help="loyalty.program">
         <h2 className="font-semibold">{tr("Program", "البرنامج")}</h2>
-        <label data-help="loyalty.on" className="flex items-center gap-2 text-sm"><input type="checkbox" checked={program.enabled} onChange={(event) => setProgram({ ...program, enabled: event.target.checked })} />{tr("Stamps are on", "الأختام مفعّلة")}</label>
+        <label data-help="loyalty.on" className="flex items-center gap-2 text-sm"><input type="checkbox" data-help={tickMark.help} checked={program.enabled} onChange={(event) => setProgram({ ...program, enabled: event.target.checked })} />{tr("Stamps are on", "الأختام مفعّلة")}</label>
         {/* The box is only a choice until "Save program" is pressed; cashiers follow the saved value (e2e Dec 15: ticked, never saved, counter got loyalty_off). */}
         {program.enabled !== settings.program.enabled && <p role="status" className="text-sm text-destructive">{program.enabled
           ? tr("Not on yet. Press \"Save program\" below to turn stamps on for cashiers.", "لم تُفعّل بعد. اضغط \"حفظ البرنامج\" بالأسفل لتفعيل الأختام للكاشير.")
           : tr("Still on. Press \"Save program\" below to turn stamps off.", "ما زالت مفعّلة. اضغط \"حفظ البرنامج\" بالأسفل لإيقافها.")}</p>}
         <div className="grid gap-3 sm:grid-cols-2">
-          <div data-help="loyalty.stamps">{numberBox("stampsNeeded", ["Stamps for one free item", "أختام لكل هدية"], ["Use 2 to 20 stamps.", "من ٢ إلى ٢٠ ختمًا."], unitText("stamps", "ختم"),
-            ["A guest gets the free item after collecting this many stamps.", "يحصل العميل على الهدية بعد جمع هذا العدد من الأختام."])}</div>
+          <div>{numberBox("stampsNeeded", ["Stamps for one free item", "أختام لكل هدية"], ["Use 2 to 20 stamps.", "من ٢ إلى ٢٠ ختمًا."], unitText("stamps", "ختم"),
+            ["A guest gets the free item after collecting this many stamps.", "يحصل العميل على الهدية بعد جمع هذا العدد من الأختام."], stampsMark.help)}</div>
           {numberBox("cooldownMinutes", ["Wait between stamps on one card", "المدة بين ختمين لنفس البطاقة"],
             gapUnit === "d" ? ["Use 0 to 30 days.", "من ٠ إلى ٣٠ يومًا."] : gapUnit === "h" ? ["Use 0 to 720 hours (30 days).", "من ٠ إلى ٧٢٠ ساعة (٣٠ يومًا)."]
               : ["Use 0 to 43200 minutes (30 days).", "من ٠ إلى ٤٣٢٠٠ دقيقة (٣٠ يومًا)."], gapPicker,
             ["After a stamp, the same card can't get another one until this time passes. This stops double stamps for one visit. 0 means no wait.",
-              "بعد الختم لا تأخذ نفس البطاقة ختمًا آخر حتى تمر هذه المدة، حتى لا يُختم الزيارة مرتين. ٠ تعني بلا انتظار."])}
-          <label data-help="loyalty.reward" className={field}>{tr("Free item (English)", "الهدية (بالإنجليزية)")}<Input value={program.rewardEn} maxLength={60} aria-invalid={bad.rewardEn ? true : undefined} onChange={(event) => { setProgram({ ...program, rewardEn: event.target.value }); setBad({ ...bad, rewardEn: undefined }); }} />
+              "بعد الختم لا تأخذ نفس البطاقة ختمًا آخر حتى تمر هذه المدة، حتى لا يُختم الزيارة مرتين. ٠ تعني بلا انتظار."], waitMark.help)}
+          <div data-help="loyalty.reward" className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
+          <label className={field}>{tr("Free item (English)", "الهدية (بالإنجليزية)")}<Input value={program.rewardEn} maxLength={60} aria-invalid={bad.rewardEn ? true : undefined} onChange={(event) => { setProgram({ ...program, rewardEn: event.target.value }); setBad({ ...bad, rewardEn: undefined }); }} />
             {hint(bad.rewardEn, "Write the free item.", "اكتب الهدية.")}</label>
           <label className={field}>{tr("Free item (Arabic)", "الهدية (بالعربية)")}<Input value={program.rewardAr} maxLength={60} dir="rtl" aria-invalid={bad.rewardAr ? true : undefined} onChange={(event) => { setProgram({ ...program, rewardAr: event.target.value }); setBad({ ...bad, rewardAr: undefined }); }} />
             {hint(bad.rewardAr, "Write the free item.", "اكتب الهدية.")}</label>
+          </div>
           {numberBox("cashierDailyCap", ["Most stamps one cashier can give a day", "أقصى أختام لكاشير في اليوم"], ["Use 1 to 9999.", "من ١ إلى ٩٩٩٩."], unitText("stamps a day", "ختم في اليوم"),
             ["Once a cashier gives this many stamps in one day, their screen stops giving more until tomorrow. It limits mistakes and misuse.",
-              "عندما يعطي الكاشير هذا العدد من الأختام في يوم واحد تتوقف شاشته عن الختم حتى الغد، للحد من الأخطاء وسوء الاستخدام."])}
+              "عندما يعطي الكاشير هذا العدد من الأختام في يوم واحد تتوقف شاشته عن الختم حتى الغد، للحد من الأخطاء وسوء الاستخدام."], capMark.help)}
           {numberBox("undoMinutes", ["Time to undo a stamp", "مدة إلغاء الختم"], ["Use 1 to 120 minutes.", "من ١ إلى ١٢٠ دقيقة."], unitText("minutes", "دقيقة"),
             ["A cashier can take back a wrong stamp for this long after giving it. After that only you can fix the card.",
               "يمكن للكاشير إلغاء الختم الخاطئ خلال هذه المدة بعد إعطائه. بعدها أنت فقط من يصحح البطاقة."])}
-          <div data-help="loyalty.minimum" className={field}><label htmlFor="loyalty-min-order">{tr("Minimum order for a stamp", "الحد الأدنى للطلب لإعطاء ختم")}</label>
+          <div className={field}><label htmlFor="loyalty-min-order">{tr("Minimum order for a stamp", "الحد الأدنى للطلب لإعطاء ختم")}</label>
             <div className="flex items-center gap-2">
-              <Input id="loyalty-min-order" className="w-28" type="text" inputMode="decimal" dir="ltr" value={minDraft} placeholder="0" aria-invalid={bad.minOrder ? true : undefined}
+              <Input id="loyalty-min-order" data-help="loyalty.minimum" className="w-28" type="text" inputMode="decimal" dir="ltr" value={minDraft} placeholder="0" aria-invalid={bad.minOrder ? true : undefined}
                 aria-describedby="loyalty-min-order-help" onChange={(event) => { setMinDraft(event.target.value); setBad({ ...bad, minOrder: undefined }); }} />
               {unitText("in your page's money", "بعملة صفحتك")}</div>
             <span id="loyalty-min-order-help" className="text-xs text-muted-foreground">{tr(
@@ -275,7 +283,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
             </div>
           )}
         </fieldset>
-        <fieldset className="grid gap-2 text-sm">
+        <fieldset data-help="loyalty.group" className="grid gap-2 text-sm">
           <legend className="font-medium">{tr("Group orders", "الطلبات الجماعية")}</legend>
           <p className="text-muted-foreground">{tr("Friends at one table can send their items to one phone with a code, and that phone sends one order. Staff see one order with the table and the name of the guest who sent it.",
             "يمكن للأصدقاء على طاولة واحدة إرسال طلباتهم إلى هاتف واحد بكود، ويرسل هذا الهاتف طلبًا واحدًا. يرى الموظفون طلبًا واحدًا برقم الطاولة واسم من أرسله.")}</p>
@@ -293,13 +301,13 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
         <Button type="button" data-help="loyalty.save" data-help-state={helpState.save} className="justify-self-start" disabled={busy} onClick={saveProgram}>{tr("Save program", "حفظ البرنامج")}</Button>
       </section>}
 
-      <section data-help="loyalty.cashiers" className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Cashiers", "الكاشير")}>
-        <h2 className="font-semibold">{tr("Cashiers and PINs", "الكاشير والأرقام السرية")}</h2>
+      <section data-help="loyalty.cashiers" data-help-report="loyalty.pin-save" data-help-state={helpState.pin} className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Cashiers", "الكاشير")}>
+        <h2 className="font-semibold" data-help={staffMark.help} data-help-report="loyalty.tables-save" data-help-state={helpState.tables}>{tr("Cashiers and PINs", "الكاشير والأرقام السرية")}</h2>
         <p className="text-sm text-muted-foreground">{tr("Each cashier signs in on the counter phone with a 4 to 6 digit PIN. A manager's PIN also takes a phone out of cashier mode.",
           "كل كاشير يسجّل الدخول على هاتف الكاشير برقم سري من ٤ إلى ٦ أرقام. رقم المدير يُخرج الهاتف من وضع الكاشير أيضًا.")}</p>
         {!extras && <p className="text-sm text-muted-foreground">{tr("Your plan has one cashier, one manager and one cashier phone. More staff, waiter tables and more phones come with tier 4.",
           "باقتك فيها كاشير واحد ومدير واحد وهاتف كاشير واحد. عدد أكبر من الموظفين وطاولات الويتر وهواتف أكثر متوفرة في الباقة ٤.")}</p>}
-        <ul className="grid gap-2">
+        <ul className="grid gap-2" data-help="loyalty.staff" data-help-state={helpState.active}>
           {settings.cashiers.map((cashier) => (
             <li key={cashier.id} data-help="loyalty.cashier" data-help-item={cashier.id} className="grid gap-2 rounded-lg border p-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -308,27 +316,27 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
                 <span className="flex gap-1">
                   {waiterTables && <Button type="button" size="sm" variant="outline" onClick={() => setTablesFor({ id: cashier.id, tables: cashier.tables ?? "" })}>{tr("Tables", "الطاولات")}</Button>}
                   <Button type="button" size="sm" variant="outline" onClick={() => setPinFor({ id: cashier.id, pin: "" })}>{tr("New PIN", "رقم جديد")}</Button>
-                  <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void act(() => ownerRequest(ownerPath(businessId, pageId, `/loyalty/cashiers/${encodeURIComponent(cashier.id)}`),
-                    { method: "PATCH", body: JSON.stringify({ active: !cashier.active }) }), cashier.active ? tr("Cashier turned off.", "تم إيقاف الكاشير.") : tr("Cashier turned on.", "تم تشغيل الكاشير."), "cashiers")}>
+                  <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void report("active", act(() => ownerRequest(ownerPath(businessId, pageId, `/loyalty/cashiers/${encodeURIComponent(cashier.id)}`),
+                    { method: "PATCH", body: JSON.stringify({ active: !cashier.active }) }), cashier.active ? tr("Cashier turned off.", "تم إيقاف الكاشير.") : tr("Cashier turned on.", "تم تشغيل الكاشير."), "cashiers"))}>
                     {cashier.active ? tr("Turn off", "إيقاف") : tr("Turn on", "تشغيل")}</Button>
                 </span>
               </div>
               {cashier.lockedUntil && Date.parse(cashier.lockedUntil) > Date.now() && <p className="text-xs">{tr("Locked after wrong PINs. Setting a new PIN unlocks.", "مقفول بعد محاولات خاطئة. الرقم الجديد يفتحه.")}</p>}
               {waiterTables && tablesFor?.id === cashier.id && (
-                <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void act(() => ownerRequest(ownerPath(businessId, pageId, `/loyalty/cashiers/${encodeURIComponent(cashier.id)}`),
-                  { method: "PATCH", body: JSON.stringify({ tables: tablesFor.tables.trim() || null }) }), tr("Tables saved.", "تم حفظ الطاولات."), "cashiers").then((ok) => { if (ok) setTablesFor(null); }); }}>
-                  <Input className="max-w-48" dir="ltr" value={tablesFor.tables} maxLength={100} placeholder="1-5, 8" aria-label={tr("Tables", "الطاولات")}
+                <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void report("tables", act(() => ownerRequest(ownerPath(businessId, pageId, `/loyalty/cashiers/${encodeURIComponent(cashier.id)}`),
+                  { method: "PATCH", body: JSON.stringify({ tables: tablesFor.tables.trim() || null }) }), tr("Tables saved.", "تم حفظ الطاولات."), "cashiers")).then((ok) => { if (ok) setTablesFor(null); }); }}>
+                  <Input data-help="loyalty.tables-input" className="max-w-48" dir="ltr" value={tablesFor.tables} maxLength={100} placeholder="1-5, 8" aria-label={tr("Tables", "الطاولات")}
                     onChange={(event) => setTablesFor({ id: cashier.id, tables: event.target.value })} />
-                  <Button type="submit" disabled={busy}>{tr("Save", "حفظ")}</Button>
+                  <Button type="submit" data-help="loyalty.tables-save" disabled={busy}>{tr("Save", "حفظ")}</Button>
                   <span className="basis-full text-xs text-muted-foreground">{tr("Leave empty for every table. A phone signed in as this person gets order alerts for these tables only.", "اتركها فارغة لكل الطاولات. الهاتف المسجّل باسم هذا الشخص تصله تنبيهات طلبات هذه الطاولات فقط.")}</span>
                 </form>
               )}
               {pinFor?.id === cashier.id && (
-                <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); if (!pinOk(pinFor.pin)) return; void act(() => ownerRequest(ownerPath(businessId, pageId, `/loyalty/cashiers/${encodeURIComponent(cashier.id)}`),
-                  { method: "PATCH", body: JSON.stringify({ pin: typedDigits(pinFor.pin).trim() }) }), tr("PIN changed.", "تم تغيير الرقم السري."), "cashiers").then((ok) => { if (ok) setPinFor(null); }); }}>
-                  <Input type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={pinFor.pin} aria-label={tr("New PIN", "رقم جديد")}
+                <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); if (!pinOk(pinFor.pin)) return; void report("pin", act(() => ownerRequest(ownerPath(businessId, pageId, `/loyalty/cashiers/${encodeURIComponent(cashier.id)}`),
+                  { method: "PATCH", body: JSON.stringify({ pin: typedDigits(pinFor.pin).trim() }) }), tr("PIN changed.", "تم تغيير الرقم السري."), "cashiers")).then((ok) => { if (ok) setPinFor(null); }); }}>
+                  <Input data-help="loyalty.pin-input" type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={pinFor.pin} aria-label={tr("New PIN", "رقم جديد")}
                     onChange={(event) => setPinFor({ id: cashier.id, pin: event.target.value })} />
-                  <Button type="submit" disabled={busy || !pinOk(pinFor.pin)}>{tr("Save", "حفظ")}</Button>
+                  <Button type="submit" data-help="loyalty.pin-save" disabled={busy || !pinOk(pinFor.pin)}>{tr("Save", "حفظ")}</Button>
                   {pinFor.pin.length > 0 && !pinOk(pinFor.pin) && <span className="basis-full text-xs text-destructive">{tr("The PIN is 4 to 6 digits.", "الرقم السري من ٤ إلى ٦ أرقام.")}</span>}
                 </form>
               )}
@@ -339,12 +347,12 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
           if (!pinOk(newCashier.pin) || !newCashier.name.trim()) return;
           void report("add", act(() => ownerPost(businessId, pageId, "/loyalty/cashiers", { ...newCashier, name: newCashier.name.trim(), pin: typedDigits(newCashier.pin).trim(), tables: waiterTables ? newCashier.tables.trim() || null : null }), tr("Cashier added.", "تمت إضافة الكاشير."), "cashiers"))
             .then((ok) => { if (ok) setNewCashier({ name: "", role: "cashier", pin: "", tables: "" }); }); }}>
-          <label className={field}>{tr("Name", "الاسم")}<Input value={newCashier.name} maxLength={40} onChange={(event) => setNewCashier({ ...newCashier, name: event.target.value })} /></label>
-          <label className={field}>{tr("Role", "الدور")}
+          <label data-help="loyalty.new-name" className={field}>{tr("Name", "الاسم")}<Input value={newCashier.name} maxLength={40} onChange={(event) => setNewCashier({ ...newCashier, name: event.target.value })} /></label>
+          <label data-help="loyalty.new-role" className={field}>{tr("Role", "الدور")}
             <select className="h-8 rounded-lg border bg-transparent px-2 text-sm" value={newCashier.role} onChange={(event) => setNewCashier({ ...newCashier, role: event.target.value as Cashier["role"] })}>
               <option value="cashier">{tr("Cashier", "كاشير")}</option><option value="manager">{tr("Manager", "مدير")}</option>
             </select></label>
-          <label className={field}>{tr("PIN", "الرقم السري")}<Input type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={newCashier.pin} aria-invalid={newPinBad ? true : undefined} onChange={(event) => setNewCashier({ ...newCashier, pin: event.target.value })} /></label>
+          <label data-help="loyalty.new-pin" className={field}>{tr("PIN", "الرقم السري")}<Input type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={newCashier.pin} aria-invalid={newPinBad ? true : undefined} onChange={(event) => setNewCashier({ ...newCashier, pin: event.target.value })} /></label>
           {waiterTables && <label className={field}>{tr("Tables (waiter)", "طاولات (للويتر)")}<Input dir="ltr" value={newCashier.tables} maxLength={100} placeholder="1-5" onChange={(event) => setNewCashier({ ...newCashier, tables: event.target.value })} /></label>}
           <Button type="submit" data-help="loyalty.add-cashier" data-help-state={helpState.add} disabled={busy || !newCashier.name.trim() || !pinOk(newCashier.pin)}>{tr("Add", "إضافة")}</Button>
           {newPinBad && <span className="text-xs text-destructive sm:col-span-5">{tr("The PIN is 4 to 6 digits.", "الرقم السري من ٤ إلى ٦ أرقام.")}</span>}
@@ -353,23 +361,24 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
       </section>
 
       <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Cashier mode", "وضع الكاشير")}>
-        <h2 className="font-semibold">{tr("Cashier mode", "وضع الكاشير")}</h2>
-        <p className="text-sm text-muted-foreground">{tr("On a staff phone, open /owner/staff once (or turn on cashier mode here). The phone then shows only orders and stamps, and gets order alerts for whoever signs in there: a waiter only for their own tables. Menu, offers and publishing stay hidden until a manager's PIN is entered.",
+        <h2 className="font-semibold" data-help={phonesMark.help} data-help-report="loyalty.phones" data-help-state={helpState.phone}>{tr("Cashier mode", "وضع الكاشير")}</h2>
+        <p data-help={managerMark.help} className="text-sm text-muted-foreground">{tr("On a staff phone, open /owner/staff once (or turn on cashier mode here). The phone then shows only orders and stamps, and gets order alerts for whoever signs in there: a waiter only for their own tables. Menu, offers and publishing stay hidden until a manager's PIN is entered.",
           "على هاتف الموظف، افتح ‎/owner/staff‎ مرة واحدة (أو شغّل وضع الكاشير هنا). بعدها يعرض الهاتف الطلبات والأختام فقط، ويستلم تنبيهات الطلبات لمن سجّل الدخول عليه: النادل لطاولاته فقط. وتبقى القائمة والعروض والنشر مخفية حتى يُدخل المدير رقمه السري.")}</p>
         <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); setBusy(true); setErrorAt(null);
+          setHelpState((now) => ({ ...now, counter: "saving" }));
           ownerPost(businessId, pageId, "/loyalty/counter-phones", { label: phoneLabel.trim() || null })
-            .then(() => { setCounterPhone(true); window.location.replace("/owner/"); })
-            .catch((caught: unknown) => { setErrorAt({ at: "phones", text: say(caught, ar, "phones") }); setBusy(false); }); }}>
+            .then(() => { setHelpState((now) => ({ ...now, counter: "saved" })); setCounterPhone(true); window.location.replace("/owner/"); })
+            .catch((caught: unknown) => { setHelpState((now) => ({ ...now, counter: "failed" })); setErrorAt({ at: "phones", text: say(caught, ar, "phones") }); setBusy(false); }); }}>
           <Input className="max-w-56" value={phoneLabel} maxLength={40} placeholder={tr("Phone name, e.g. Front counter", "اسم الهاتف، مثل الكاشير الأمامي")} onChange={(event) => setPhoneLabel(event.target.value)} />
-          <Button type="submit" data-help="loyalty.counter-mode" disabled={busy}>{tr("Turn on cashier mode on this phone", "شغّل وضع الكاشير على هذا الهاتف")}</Button>
+          <Button type="submit" data-help="loyalty.counter-mode" data-help-state={helpState.counter} disabled={busy}>{tr("Turn on cashier mode on this phone", "شغّل وضع الكاشير على هذا الهاتف")}</Button>
         </form>
         {settings.phones.length > 0 && (
-          <ul className="grid gap-2 text-sm">
+          <ul className="grid gap-2 text-sm" data-help="loyalty.phones" data-help-state={helpState.phone}>
             {settings.phones.map((phone) => (
               <li key={phone.id} className="flex items-center justify-between gap-2 rounded-lg border p-3">
                 <span>{phone.label ?? tr("Counter phone", "هاتف كاشير")}{phone.cashierName ? ` · ${phone.cashierName}` : ""}</span>
-                <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void act(() => ownerRequest(ownerPath(businessId, pageId, `/loyalty/counter-phones/${encodeURIComponent(phone.id)}`), { method: "DELETE" }),
-                  tr("Cashier mode turned off on that phone.", "تم إيقاف وضع الكاشير على ذلك الهاتف."), "phones")}>{tr("Turn off", "إيقاف")}</Button>
+                <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void report("phone", act(() => ownerRequest(ownerPath(businessId, pageId, `/loyalty/counter-phones/${encodeURIComponent(phone.id)}`), { method: "DELETE" }),
+                  tr("Cashier mode turned off on that phone.", "تم إيقاف وضع الكاشير على ذلك الهاتف."), "phones"))}>{tr("Turn off", "إيقاف")}</Button>
               </li>
             ))}
           </ul>
@@ -393,27 +402,27 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
         </section>
       )}
 
-      {!cashierOnly && <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Remove a guest", "حذف عميل")}>
+      {!cashierOnly && <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Remove a guest", "حذف عميل")} data-help-report="loyalty.remove-confirm" data-help-state={helpState.remove}>
         <h2 className="font-semibold">{tr("Remove a guest", "حذف عميل")}</h2>
         <p className="text-sm text-muted-foreground">{tr("When a guest asks, delete their card, stamps and history. This cannot be undone.", "عند طلب العميل، احذف بطاقته وأختامه وسجله. لا يمكن التراجع.")}</p>
         <div className="flex flex-wrap gap-2">
-          <Input className="max-w-56" type="tel" inputMode="tel" dir="ltr" value={guestPhone} onChange={(event) => { setGuestPhone(event.target.value); setConfirmRemove(false); }} aria-label={tr("Guest's phone number", "رقم هاتف العميل")} />
+          <Input data-help="loyalty.remove-phone" className="max-w-56" type="tel" inputMode="tel" dir="ltr" value={guestPhone} onChange={(event) => { setGuestPhone(event.target.value); setConfirmRemove(false); }} aria-label={tr("Guest's phone number", "رقم هاتف العميل")} />
           {confirmRemove ? (
-            <Button type="button" variant="destructive" disabled={busy} onClick={() => void act(() => ownerPost(businessId, pageId, "/loyalty/remove-guest", { phone: guestPhone }),
-              tr("Guest removed.", "تم حذف العميل."), "guest").then((ok) => { setConfirmRemove(false); if (ok) setGuestPhone(""); })}>{tr("Yes, delete the card", "نعم، احذف البطاقة")}</Button>
+            <Button type="button" data-help="loyalty.remove-confirm" variant="destructive" disabled={busy} onClick={() => void report("remove", act(() => ownerPost(businessId, pageId, "/loyalty/remove-guest", { phone: guestPhone }),
+              tr("Guest removed.", "تم حذف العميل."), "guest")).then((ok) => { setConfirmRemove(false); if (ok) setGuestPhone(""); })}>{tr("Yes, delete the card", "نعم، احذف البطاقة")}</Button>
           ) : (
-            <Button type="button" variant="outline" disabled={!guestPhone.trim()} onClick={() => setConfirmRemove(true)}>{tr("Remove", "حذف")}</Button>
+            <Button type="button" data-help="loyalty.remove" variant="outline" disabled={!guestPhone.trim()} onClick={() => setConfirmRemove(true)}>{tr("Remove", "حذف")}</Button>
           )}
         </div>
         {errorAt("guest")}
       </section>}
 
-      {!cashierOnly && program.enabled && <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Fix a guest's stamps", "تصحيح أختام عميل")}>
+      {!cashierOnly && program.enabled && <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Fix a guest's stamps", "تصحيح أختام عميل")} data-help-report="loyalty.fix-confirm" data-help-state={helpState.fix}>
         <h2 className="font-semibold">{tr("Fix a guest's stamps", "تصحيح أختام عميل")}</h2>
         <div className="flex flex-wrap gap-2">
-          <Input className="max-w-56" type="tel" inputMode="tel" dir="ltr" value={fixPhone} aria-label={tr("Guest's phone number", "رقم هاتف العميل")}
+          <Input data-help="loyalty.fix-phone" className="max-w-56" type="tel" inputMode="tel" dir="ltr" value={fixPhone} aria-label={tr("Guest's phone number", "رقم هاتف العميل")}
             onChange={(event) => { setFixPhone(event.target.value); setFixCard(null); setConfirmFix(false); }} />
-          <Button type="button" variant="outline" disabled={busy || !fixPhone.trim()} onClick={() => void (async () => {
+          <Button type="button" data-help="loyalty.fix-find" variant="outline" disabled={busy || !fixPhone.trim()} onClick={() => void (async () => {
             setErrorAt(null); setNotice(null); setConfirmFix(false);
             try { const card = await ownerPost<GuestCard>(businessId, pageId, "/loyalty/guest-card", { phone: fixPhone }); setFixCard(card); setFixStamps(card.stamps); }
             catch (caught) { setFixCard(null); setErrorAt({ at: "guest", text: say(caught, ar, "guest") }); }
@@ -427,11 +436,11 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
             fixCard.lastStampBy ? tr(`last by ${fixCard.lastStampBy}`, `الأخير من ${fixCard.lastStampBy}`) : "",
             fixCard.rewardDates?.length ? tr(`Free items: ${fixCard.rewardDates.map(shortDay).join(", ")}`, `الهدايا: ${fixCard.rewardDates.map(shortDay).join("، ")}`) : "",
           ].filter(Boolean).join(" · ")}</p> : null}
-          <div className="flex items-center gap-3">
+          <div data-help="loyalty.fix-card" className="flex items-center gap-3">
             <Button type="button" variant="outline" size="touch-icon" aria-label={tr("Remove one stamp", "إنقاص ختم")} disabled={busy || fixStamps <= 0 || confirmFix} onClick={() => setFixStamps(fixStamps - 1)}>−</Button>
             <span className="min-w-12 text-center text-2xl font-semibold" aria-live="polite">{fixStamps}</span>
             <Button type="button" variant="outline" size="touch-icon" aria-label={tr("Add one stamp", "إضافة ختم")} disabled={busy || fixStamps >= fixCard.stampsNeeded * 10 || confirmFix} onClick={() => setFixStamps(fixStamps + 1)}>+</Button>
-            {confirmFix ? <Button type="button" variant="destructive" disabled={busy} onClick={() => void act(() => ownerPost(businessId, pageId, "/loyalty/fix-count", { phone: fixPhone, stamps: fixStamps }), tr("Saved.", "تم الحفظ."), "guest").then((ok) => {
+            {confirmFix ? <Button type="button" data-help="loyalty.fix-confirm" variant="destructive" disabled={busy} onClick={() => void report("fix", act(() => ownerPost(businessId, pageId, "/loyalty/fix-count", { phone: fixPhone, stamps: fixStamps }), tr("Saved.", "تم الحفظ."), "guest")).then((ok) => {
               setConfirmFix(false); if (ok) setFixCard({ ...fixCard, stamps: fixStamps, rewardsReady: Math.floor(fixStamps / fixCard.stampsNeeded) });
             })}>{tr("Confirm change", "تأكيد التغيير")}</Button> : <Button type="button" disabled={busy || fixStamps === fixCard.stamps} onClick={() => setConfirmFix(true)}>{tr("Save", "حفظ")}</Button>}
           </div>

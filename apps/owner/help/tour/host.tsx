@@ -92,9 +92,9 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
 
   useEffect(() => {
     if (state.status === "ready" || topic?.tour) return;
-    saveResume(businessId, pageId, state.status === "idle" || state.status === "done" || !state.topicId
-      ? null : { topicId: state.topicId, step: state.step, checkpoint: state.checkpoint });
-  }, [state.status, state.topicId, state.step, state.checkpoint]);
+    const gone = state.status === "idle" || state.status === "done" || (state.seen === "saving" && topic?.steps[state.step]?.leaves);
+    saveResume(businessId, pageId, gone || !state.topicId ? null : { topicId: state.topicId, step: state.step, checkpoint: state.checkpoint });
+  }, [state.status, state.topicId, state.step, state.checkpoint, state.seen]);
 
   // The phone's keyboard can close without leaving the field (Android's back key).
   const hadKeyboard = useRef(false);

@@ -72,8 +72,8 @@ function shortList(tables: number[]): string {
   return parts.join(", ");
 }
 
-export function TableCountForm({ locale, tableCount, busy, onSave }: {
-  locale: Locale; tableCount: number | null; busy: boolean; onSave: (value: number | null) => Promise<void>;
+export function TableCountForm({ locale, tableCount, busy, state, onSave }: {
+  locale: Locale; tableCount: number | null; busy: boolean; state?: string; onSave: (value: number | null) => Promise<void>;
 }) {
   const t = sectionCopy(locale);
   const [value, setValue] = useState(tableCount ? String(tableCount) : "");
@@ -89,9 +89,9 @@ export function TableCountForm({ locale, tableCount, busy, onSave }: {
     <form className="grid gap-2" onSubmit={(event) => { event.preventDefault(); submit(); }}>
       <label htmlFor="pager-table-count" className="text-sm font-medium">{t.tableCount}</label>
       <div className="flex flex-wrap items-center gap-2">
-        <Input id="pager-table-count" className="w-28" inputMode="numeric" autoComplete="off" placeholder={t.noLimit} value={value}
+        <Input id="pager-table-count" data-help="pager.tables" className="w-28" inputMode="numeric" autoComplete="off" placeholder={t.noLimit} value={value}
           aria-invalid={error ? true : undefined} aria-describedby="pager-table-help" onChange={(event) => setValue(event.target.value)} />
-        <Button type="submit" variant="outline" disabled={busy}>{busy ? t.saving : t.save}</Button>
+        <Button type="submit" data-help="pager.tables-save" data-help-state={state} variant="outline" disabled={busy}>{busy ? t.saving : t.save}</Button>
       </div>
       <p id="pager-table-help" className={`text-sm ${error ? "text-destructive" : "text-muted-foreground"}`} role={error ? "alert" : undefined}>
         {error ?? t.tableHelp(tableCount)}

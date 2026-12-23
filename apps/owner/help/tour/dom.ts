@@ -111,8 +111,11 @@ export function reveal(element: Element, frame: HTMLIFrameElement | null, bubble
   // Inside the preview a little air stays above the part: its bridge only draws the Edit pill where it fits whole.
   const within = visible ? { ...area, top: Math.max(area.top, visible.top + (frame ? PILL_AIR : 0)), bottom: Math.min(area.bottom, visible.bottom) } : area;
   const by = scrollDelta(full, bubbleHeight, within, above) / scale;
-  // With no list of its own, the control moves with its window.
-  if (by) (scrollerOf(element) ?? element.ownerDocument.defaultView!).scrollBy({ top: by, behavior });
+  // With no list of its own, the control moves with its window; so does one whose list is already at its top while the
+  // window is what hides it (Pages keeps the window scrolled a little after a long screen).
+  if (!by) return;
+  const list = scrollerOf(element);
+  (list && (by > 0 || list.scrollTop > 0) ? list : element.ownerDocument.defaultView!).scrollBy({ top: by, behavior });
 }
 
 /** Keyboard and screen reader focus on the control: the field inside a lit row, the Edit pill of a preview part. */

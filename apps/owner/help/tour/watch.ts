@@ -86,7 +86,7 @@ export function usePageWatch({ active, screen, anchor, item, onWorld, onFrameTap
         aside: Boolean(dialog && !(found && dialog.contains(found))),
         dialog: Boolean(dialog),
         modal: Boolean(modal.current),
-        within: at?.frame ? "preview" : found?.closest('dialog, [role="dialog"]') ? "dialog" : found?.closest("header") ? "top" : "page",
+        within: at?.frame ? "preview" : found?.closest('dialog, [role="dialog"]') ? "dialog" : found && document.querySelector("header")?.contains(found) ? "top" : "page",
         width, height: window.innerHeight, viewTop, viewBottom,
         keyboard: window.innerHeight - (viewport?.height ?? window.innerHeight) > 150,
       };

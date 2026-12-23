@@ -31,11 +31,11 @@ export const fill = (sentence: string, values: Record<string, string | number>) 
 /** A typed price as the product list shows it. */
 export const shownValue = (typed: string) => /^\d+(\.\d+)?$/.test(typed.trim()) ? Number(typed).toFixed(2) : typed.trim();
 
-/** The Done sheet's title. `offline` and `later` are the host's own words, whatever the lesson: no topic may claim
- *  guests see it. */
+/** The Done sheet's title. `offline` and `later` are the host's own words: no topic may claim guests see it. A topic
+ *  may replace only `later`, when part of what was saved already works (`done.later`), still without that claim. */
 export function endingTitle(topic: Topic, outcome: State["outcome"], value: string | null, locale: Locale) {
   if (outcome === "offline") return hostWords[locale].offline;
-  if (outcome === "later") return hostWords[locale].savedOnly;
+  if (outcome === "later") return topic.done?.later?.plain[locale] ?? hostWords[locale].savedOnly;
   const ending = outcome && topic.done?.[outcome];
   if (!ending) return topic.title[locale];
   return fill((value === null ? ending.plain : ending.title)[locale], { value: value === null ? "" : shownValue(value) });

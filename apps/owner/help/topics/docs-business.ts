@@ -1,5 +1,6 @@
 // Sharing, Wi-Fi, planned changes, people, the page link, the Home Screen and turning things off.
 import type { HelpDoc } from "../types";
+import { teamDocs } from "./docs-team";
 import { ORDERS } from "./needs";
 
 export const businessDocs: HelpDoc[] = [
@@ -111,25 +112,7 @@ export const businessDocs: HelpDoc[] = [
       },
     ],
   },
-  {
-    id: "people", screen: "collaborators", need: { owner: true },
-    title: { en: "Invite someone to help", ar: "ادعي حد يساعدك" },
-    job: { en: "invite someone to help", ar: "أدعي حد يساعدني" },
-    words: { en: "invite team member employee access permission email collaborator", ar: "دعوة فريق موظف صلاحيات ايميل بريد مساعد شريك" },
-    steps: [
-      { shot: { screen: "overview", ring: "nav.collaborators" }, title: { en: "Open People & access", ar: "افتح «الأشخاص والصلاحيات»" } },
-      {
-        shot: { screen: "collaborators", ring: "collaborators.invite" },
-        title: { en: "Type their email address and tap Send invitation", ar: "اكتب الإيميل ودوس «إرسال الدعوة»" },
-        tips: [{ en: "If the email did not arrive, tap Resend. Tap Revoke to cancel an invitation.", ar: "لو الإيميل موصلش، دوس «إعادة الإرسال». و«إلغاء» بيلغي الدعوة." }],
-      },
-      {
-        title: { en: "After they accept, tick what they can do, then tap Save page access", ar: "بعد ما يقبل، علّم على اللي يقدر يعمله، ودوس «حفظ صلاحيات الصفحة»" },
-        careful: [{ en: "Always tick See this page.", ar: "لازم تعلّم على «رؤية هذه الصفحة»." }],
-        tips: [{ en: "Change loyalty stamps and fix a guest's count also needs Edit the page.", ar: "«تعديل أختام الولاء وتصحيح أختام عميل» محتاج كمان «تعديل الصفحة».", need: { feature: "loyalty" } }],
-      },
-    ],
-  },
+  ...teamDocs,
   {
     id: "page-link", screen: "requests",
     title: { en: "Change your page link", ar: "غيّر لينك صفحتك" },

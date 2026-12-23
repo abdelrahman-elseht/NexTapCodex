@@ -44,7 +44,7 @@ export function CounterRingCard({ locale, connected }: { locale: "en" | "ar"; co
             <TapHit />
           </Button>
         )}
-        {state.wanted && <Button type="button" variant="outline" onClick={() => turnCounterRingOff()}>{t.turnOff}</Button>}
+        {state.wanted && <Button type="button" data-help="pager.counter-on" variant="outline" onClick={() => turnCounterRingOff()}>{t.turnOff}</Button>}
       </div>
       <p className="text-xs text-muted-foreground">{t.limits}</p>
     </div>

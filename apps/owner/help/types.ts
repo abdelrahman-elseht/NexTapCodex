@@ -61,6 +61,8 @@ export interface Step {
   failed?: Words;
   /** `done`, a publish step: the owner may answer "Not yet" once something is saved; the Done sheet then shows this line. */
   later?: Words;
+  /** A done step whose success replaces the whole app (cashier mode): there is nothing to continue afterwards. */
+  leaves?: boolean;
   /** The step cannot be undone: the bubble names `{item}` and what is lost, and the owner decides. */
   risky?: { title: Words; lose: Words; keep: Words };
 }
@@ -75,7 +77,9 @@ export interface Topic {
   tour?: boolean;
   steps: readonly Step[];
   /** Done sheet. `published` only after the app confirmed it; `sent` is accepted but not yet live. */
-  done?: { published: Ending; sent: Ending; saved: Ending };
+  done?: { published: Ending; sent: Ending; saved: Ending;
+    /** After "Not yet", when the host's "Only you see it" is not true: part of what was saved already works. */
+    later?: Ending };
   /** Nothing to work on: when `when` is on screen, say so and offer the lesson that adds it, then return here. */
   missing?: { when: Anchor; title: Words; body: Words; offer: string; action: Words };
 }

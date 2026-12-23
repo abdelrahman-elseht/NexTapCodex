@@ -1,10 +1,14 @@
-// Every lesson and page tour by id. A page tour's id is `tour-<screen>`.
+// Every lesson and page tour by id. A page tour's id is `tour-<screen>`. A lesson file exports lessons only.
 import type { Topic } from "../types";
-import { changePrice } from "./menu";
-import * as details from "./page-details";
-import * as lists from "./page-lists";
-import * as whole from "./page-look";
+import * as cashiers from "./cashiers";
+import * as loyalty from "./loyalty";
+import * as menu from "./menu";
+import * as pageDetails from "./page-details";
+import * as pageLists from "./page-lists";
+import * as pageLook from "./page-look";
+import * as pager from "./pager";
+import * as team from "./team";
 
-const all: readonly Topic[] = [changePrice, ...Object.values(details), ...Object.values(lists), ...Object.values(whole)];
+const all = [menu, pageDetails, pageLists, pageLook, cashiers, loyalty, team, pager].flatMap((file) => Object.values<Topic>(file));
 
 export const topics: Readonly<Record<string, Topic>> = Object.fromEntries(all.map((topic) => [topic.id, topic]));

@@ -44,7 +44,7 @@ export function OrderLimitsChoice({ locale, businessId, pageId }: { locale: "en"
     } catch { setState("failed"); }
   };
   return (
-    <form className="grid gap-3 border-t pt-3 text-sm" data-testid="order-limits-choice" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+    <form className="grid gap-3 border-t pt-3 text-sm" data-testid="order-limits-choice" data-help="pager.limits" onSubmit={(event) => { event.preventDefault(); void save(); }}>
       <p className="font-medium">{t.limitsTitle}</p>
       <div className="grid gap-2">
         <label htmlFor="table-waiting-max" className="font-medium">{t.tableWaitingTitle}</label>

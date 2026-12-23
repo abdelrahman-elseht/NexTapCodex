@@ -117,6 +117,25 @@ describe("nothing to work on", () => {
     expect(run(state, { type: "finish" })).toMatchObject({ status: "running", topicId: "change-price", step: 1, stack: [] });
   });
 
+  it("does not call the job that removed the last thing \"missing\"", () => {
+    const off: Topic = { id: "off", title: words("Off"), missing: { when: "loyalty.no-phones", offer: "", title: words("None"), body: words("None"), action: words("Ok") },
+      steps: [step({ kind: "done", anchor: "loyalty.phones" })] };
+    const phones = (present: string[], state: string) => world("loyalty", present, { "loyalty.phones": state });
+    const state = [phones(["loyalty.phones"], "idle"), { type: "open", topicId: "off" } as Event, { type: "start" } as Event,
+      phones(["loyalty.no-phones"], "saving"), phones(["loyalty.no-phones"], "saved")].reduce((current, event) => reduce(current, event, { off }), initialState);
+    expect(state).toMatchObject({ status: "done", outcome: "saved" });
+  });
+
+  it("waits while a later step's screen is loading, instead of starting again", () => {
+    const publish: Topic = { id: "far", title: words("Far"), steps: [
+      step({ kind: "see", anchor: "nav.loyalty", appears: "loyalty.program", opens: "loyalty" }),
+      step({ kind: "see", anchor: "nav.pages", appears: "pages.publish", opens: "pages" }),
+      step({ kind: "done", anchor: "pages.publish", screen: "pages" })] };
+    const state = [world("loyalty", ["loyalty.program", "nav.pages"]), { type: "open", topicId: "far" } as Event, { type: "start" } as Event, world("pages", [])]
+      .reduce((current, event) => reduce(current, event, { far: publish }), initialState);
+    expect(state).toMatchObject({ status: "running", step: 1 });
+  });
+
   it("offers nothing when that lesson does not exist yet", () => {
     const only: Topics = { "change-price": changePrice };
     const state = [empty, { type: "open", topicId: "change-price" } as Event, { type: "start" } as Event, { type: "accept" } as Event]

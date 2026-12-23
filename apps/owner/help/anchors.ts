@@ -44,7 +44,14 @@ export const ANCHORS = [
   "requests.send",
   "loyalty.program", "loyalty.on", "loyalty.stamps", "loyalty.reward", "loyalty.minimum", "loyalty.save",
   "loyalty.cashiers", "loyalty.cashier", "loyalty.add-cashier", "loyalty.counter-mode",
-  "pager.connect", "pager.counter", "pager.test",
+  "pager.connect", "pager.counter", "pager.test", "pager.connected", "pager.counter-on", "pager.tables", "pager.tables-save", "pager.limits",
+  // Cashiers, cashier mode and stamps (screens/loyalty.tsx). `loyalty.is-on`/`is-off`: whether the box is ticked.
+  "loyalty.is-on", "loyalty.is-off", "loyalty.wait", "loyalty.cap", "loyalty.group", "loyalty.new-name", "loyalty.new-role",
+  "loyalty.new-pin", "loyalty.staff", "loyalty.pin-input", "loyalty.pin-save", "loyalty.tables-input", "loyalty.tables-save", "loyalty.no-staff",
+  "loyalty.no-manager", "loyalty.no-phones", "loyalty.phones", "loyalty.remove-phone", "loyalty.remove", "loyalty.remove-confirm",
+  "loyalty.fix-phone", "loyalty.fix-find", "loyalty.fix-card", "loyalty.fix-confirm",
+  "collaborators.email", "collaborators.people", "collaborators.access", "collaborators.access-save", "collaborators.invites",
+  "collaborators.nobody", "collaborators.no-invites",
 ] as const;
 
 /** Markers on the rows of a list; each also carries `data-help-item=<id>`, so a step can wait for a new one. */

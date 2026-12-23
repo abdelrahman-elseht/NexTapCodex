@@ -22,10 +22,11 @@ const byId = (context: HelpContext, id: string) => visibleDocs(helpDocs, context
 // The guest page lessons (help/topics/docs-page-lessons.ts). `page-style` is the owner's own job, like `people`.
 const PAGE_LESSONS = ["page-name", "page-logo", "page-cover", "page-hours", "page-special-day", "page-contact", "page-links", "page-gallery", "page-service",
   "page-question", "page-payments", "page-branch", "page-button-texts", "page-move-section", "page-style", "page-guest-view", "page-publish", "page-delete-photo"];
-const TIER_1 = [...PAGE_LESSONS, "edit", "install", "undo", "share", "wifi", "planned-changes", "people", "page-link", "missing-button", "old-page"];
+const TIER_1 = [...PAGE_LESSONS, "edit", "install", "undo", "share", "wifi", "planned-changes", "people", "member-access", "invite-again", "page-link", "missing-button", "old-page"];
 const TIER_2 = ["change-price", "sold-out", "order-types", "order-charges", "whatsapp-messages", "missing-item", "old-price"];
-const TIER_3 = ["new-order", "ring", "ready", "pager", "history", "cashiers", "pin", "cashier-prices", "no-ring", "old-orders"];
-const TIER_4 = ["stamp", "loyalty-setup", "no-stamp"];
+const TIER_3 = ["new-order", "ring", "ready", "pager", "history", "cashiers", "cashier-mode", "change-pin", "cashier-off", "counter-phone-off", "pin", "cashier-prices", "no-ring", "old-orders"];
+const TIER_4 = ["stamp", "loyalty-setup", "free-item", "minimum-order", "stamp-limits", "group-stamps", "fix-stamps", "remove-guest", "stamps-off",
+  "waiter-tables", "table-count", "no-stamp"];
 const same = (a: readonly string[], b: readonly string[]) => expect([...a].sort()).toEqual([...b].sort());
 
 /** Every `{ en, ar }` sentence pair in a value. A step's picture holds file addresses, not words (help-pictures.test.ts). */
@@ -73,8 +74,9 @@ describe("Help documents", () => {
   });
 
   it("shows a topic with a lesson the lesson's own steps", () => {
-    const doc = helpDocs.find((one) => one.id === "change-price")!;
-    expect(doc.steps.map((step) => step.title)).toEqual(topics["change-price"]!.steps.map((step) => step.say));
+    for (const doc of helpDocs.filter((one) => one.lesson)) {
+      expect(doc.steps.map((step) => step.title), doc.id).toEqual(topics[doc.lesson!]!.steps.map((step) => step.say));
+    }
   });
 
   it("covers every platform where the steps differ", () => {
@@ -156,7 +158,7 @@ describe("who sees what", () => {
     const unknown: HelpContext = { plan: null, store: null, role: null, loyaltyOn: null, delivery: null };
     expect(ids(unknown)).toEqual(helpDocs.map((doc) => doc.id));
     const forward = helpDocs.filter((doc) => certain(doc.need, unknown)).map((doc) => doc.id);
-    same(forward, TIER_1.filter((id) => id !== "people" && id !== "page-style"));
+    same(forward, TIER_1.filter((id) => !["people", "member-access", "invite-again", "page-style"].includes(id)));
   });
 });
 
