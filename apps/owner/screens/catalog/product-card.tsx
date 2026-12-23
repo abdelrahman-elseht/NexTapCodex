@@ -74,31 +74,33 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
           image={product.imageAssetId ? { src: "", alt: title, mediaAssetId: product.imageAssetId, ...(product.imageContentType ? { mediaContentType: product.imageContentType } : {}) } : null}
           onChange={(next) => set({ imageAssetId: next.mediaAssetId ?? null, imageContentType: next.mediaContentType ?? null })} />
       </div>
-      <label className="grid gap-1 text-sm">{text(locale, "English title", "العنوان بالإنجليزية")}
-        <Input value={product.title.en ?? ""} maxLength={200} aria-invalid={Boolean(errors[`${product.id}:title.en`])} aria-describedby={errors[`${product.id}:title.en`] ? `${product.id}-title-en-error` : undefined} onChange={(event) => set({ title: { ...product.title, en: event.target.value } })} />
-        {errors[`${product.id}:title.en`] && <span id={`${product.id}-title-en-error`} className="text-destructive">{errors[`${product.id}:title.en`]}</span>}
-      </label>
-      <label className="grid gap-1 text-sm">{text(locale, "Arabic title", "العنوان بالعربية")}
-        <Input dir="rtl" value={product.title.ar ?? ""} maxLength={200} aria-invalid={Boolean(errors[`${product.id}:title.ar`])} aria-describedby={errors[`${product.id}:title.ar`] ? `${product.id}-title-ar-error` : undefined} onChange={(event) => set({ title: { ...product.title, ar: event.target.value } })} />
-        {errors[`${product.id}:title.ar`] && <span id={`${product.id}-title-ar-error`} className="text-destructive">{errors[`${product.id}:title.ar`]}</span>}
-      </label>
-      <label className="grid gap-1 text-sm">{text(locale, "English description", "الوصف بالإنجليزية")}
-        <Textarea value={product.description?.en ?? ""} maxLength={2000} onChange={(event) => set({ description: { ...product.description, en: event.target.value } })} />
-      </label>
-      <label className="grid gap-1 text-sm">{text(locale, "Arabic description", "الوصف بالعربية")}
-        <Textarea dir="rtl" value={product.description?.ar ?? ""} maxLength={2000} onChange={(event) => set({ description: { ...product.description, ar: event.target.value } })} />
-      </label>
+      <div data-help="catalog.product.words" className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
+        <label className="grid gap-1 text-sm">{text(locale, "English title", "العنوان بالإنجليزية")}
+          <Input value={product.title.en ?? ""} maxLength={200} aria-invalid={Boolean(errors[`${product.id}:title.en`])} aria-describedby={errors[`${product.id}:title.en`] ? `${product.id}-title-en-error` : undefined} onChange={(event) => set({ title: { ...product.title, en: event.target.value } })} />
+          {errors[`${product.id}:title.en`] && <span id={`${product.id}-title-en-error`} className="text-destructive">{errors[`${product.id}:title.en`]}</span>}
+        </label>
+        <label className="grid gap-1 text-sm">{text(locale, "Arabic title", "العنوان بالعربية")}
+          <Input dir="rtl" value={product.title.ar ?? ""} maxLength={200} aria-invalid={Boolean(errors[`${product.id}:title.ar`])} aria-describedby={errors[`${product.id}:title.ar`] ? `${product.id}-title-ar-error` : undefined} onChange={(event) => set({ title: { ...product.title, ar: event.target.value } })} />
+          {errors[`${product.id}:title.ar`] && <span id={`${product.id}-title-ar-error`} className="text-destructive">{errors[`${product.id}:title.ar`]}</span>}
+        </label>
+        <label className="grid gap-1 text-sm">{text(locale, "English description", "الوصف بالإنجليزية")}
+          <Textarea value={product.description?.en ?? ""} maxLength={2000} onChange={(event) => set({ description: { ...product.description, en: event.target.value } })} />
+        </label>
+        <label className="grid gap-1 text-sm">{text(locale, "Arabic description", "الوصف بالعربية")}
+          <Textarea dir="rtl" value={product.description?.ar ?? ""} maxLength={2000} onChange={(event) => set({ description: { ...product.description, ar: event.target.value } })} />
+        </label>
+      </div>
       <label className="grid gap-1 text-sm">{text(locale, "Price (optional)", "السعر (اختياري)")}
         <Input data-help="catalog.product.price" inputMode="decimal" value={price} aria-invalid={Boolean(priceError || errors[`${product.id}:priceMinor`])} aria-describedby={priceError || errors[`${product.id}:priceMinor`] ? `${product.id}-price-error` : undefined} onChange={(event) => setPrice(decimalText(event.target.value))} />
         {(priceError || errors[`${product.id}:priceMinor`]) && <span id={`${product.id}-price-error`} className="text-destructive">{priceError || errors[`${product.id}:priceMinor`]}</span>}
       </label>
-      <label className="grid gap-1 text-sm">{text(locale, "Category", "الفئة")}
+      <label data-help="catalog.product.category" className="grid gap-1 text-sm">{text(locale, "Category", "الفئة")}
         <Select items={{ none: text(locale, "No category", "بلا فئة"), ...Object.fromEntries(categories.map((category) => [category.id, category.title[locale] || category.title.en || category.id])) }} value={product.categoryIds?.[0] ?? "none"} onValueChange={(value) => set({ categoryIds: value && value !== "none" ? [value] : [] })}>
           <SelectTrigger aria-label={text(locale, "Category", "الفئة")} className="w-full"><SelectValue placeholder={text(locale, "No category", "بلا فئة")} /></SelectTrigger>
           <SelectContent><SelectItem value="none">{text(locale, "No category", "بلا فئة")}</SelectItem>{categories.map((category) => <SelectItem key={category.id} value={category.id}>{category.title[locale] || category.title.en || category.id}</SelectItem>)}</SelectContent>
         </Select>
       </label>
-      <label className="flex items-center gap-2 text-sm"><Checkbox checked={!product.visible} onCheckedChange={(checked) => set({ visible: !checked })} />{text(locale, "Hidden from customers", "مخفي عن العملاء")}</label>
+      <label data-help="catalog.product.hidden" className="flex items-center gap-2 text-sm"><Checkbox checked={!product.visible} onCheckedChange={(checked) => set({ visible: !checked })} />{text(locale, "Hidden from customers", "مخفي عن العملاء")}</label>
       {/* Sold out today replaced the Availability list, whose labels guests never saw; old saved labels are kept and ignored. */}
       <SoldOutSwitch businessId={businessId} pageId={pageId} productId={product.id} until={product.soldOutUntilUtc} locale={locale}
         onChange={(until) => onChange({ ...latest.current, soldOutUntilUtc: until })} />
@@ -117,9 +119,9 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
       <div className="sm:col-span-2">
         <SaveChanges state={save} locale={locale} disabled={saving || Boolean(titleError || priceError)} onSave={onSave} />
       </div>
-      <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-        <Button type="button" variant="outline" disabled={saving} onClick={onDuplicate}>{text(locale, "Duplicate", "تكرار")}</Button>
-        <Button type="button" variant="destructive" aria-haspopup="dialog" disabled={saving} onClick={() => setConfirmDelete(true)}>{text(locale, "Delete", "حذف")}</Button>
+      <div data-help="catalog.product.actions" className="flex flex-wrap items-center gap-2 sm:col-span-2">
+        <Button type="button" variant="outline" data-help="catalog.product.duplicate" disabled={saving} onClick={onDuplicate}>{text(locale, "Duplicate", "تكرار")}</Button>
+        <Button type="button" variant="destructive" data-help="catalog.product.delete" aria-haspopup="dialog" disabled={saving} onClick={() => setConfirmDelete(true)}>{text(locale, "Delete", "حذف")}</Button>
         <Button type="button" variant="outline" aria-label={locale === "ar" ? "تحريك لأعلى" : "Move up"} disabled={index === 0 || saving} onClick={() => onMove(-1)}>{text(locale, "Up", "لأعلى")}</Button>
         <Button type="button" variant="outline" aria-label={locale === "ar" ? "تحريك لأسفل" : "Move down"} disabled={index === count - 1 || saving} onClick={() => onMove(1)}>{text(locale, "Down", "لأسفل")}</Button>
       </div>
@@ -128,7 +130,7 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
       <AlertDialogContent><AlertDialogHeader><AlertDialogTitle className="break-words">{text(locale, `Delete ${title}?`, `تحذف «${title}»؟`)}</AlertDialogTitle><AlertDialogDescription>{unseenByGuests
         ? text(locale, "You can’t get it back.", "مش هتقدر ترجّعه.")
         : text(locale, "Guests still see it until you publish. You can’t get it back.", "العملاء هيفضلوا شايفينه لحد ما تنشر. ومش هتقدر ترجّعه.")}</AlertDialogDescription></AlertDialogHeader>
-        <AlertDialogFooter><AlertDialogCancel>{text(locale, "Cancel", "إلغاء")}</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={onDelete}>{text(locale, "Delete", "حذف")}</AlertDialogAction></AlertDialogFooter>
+        <AlertDialogFooter data-help="catalog.product.delete.confirm"><AlertDialogCancel>{text(locale, "Cancel", "إلغاء")}</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={onDelete}>{text(locale, "Delete", "حذف")}</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   </details>;

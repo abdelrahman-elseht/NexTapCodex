@@ -224,7 +224,9 @@ export function view(state: State, topics: Topics) {
   if (!topic || !step) return null;
   const { world } = state;
   const after = state.waiting ? step.next : undefined;
-  const hidden = detour(world, step.anchor) ?? (!has(world, step.anchor) ? step.via : undefined);
+  const via = step.via && (step.via.over ? has(world, step.via.anchor) : !has(world, step.anchor)) ? step.via : undefined;
+  // A via that is a part of the preview can be on another tab or behind Customer view, so it has a way of its own.
+  const hidden = detour(world, step.anchor) ?? (via && ((via.over ? null : detour(world, via.anchor)) ?? via));
   const loading = Boolean(step.opens && step.opens === world.screen && !has(world, step.appears))
     // The preview's own box too: lit after the preview loaded, it is scrolled to where it ends up.
     || (world.preview === "loading" && (inPreview(step.anchor) || step.anchor === "pages.preview"));
@@ -236,7 +238,8 @@ export function view(state: State, topics: Topics) {
     anchor: loading ? null : hidden ? hidden.anchor : step.anchor,
     say: after ?? failed ?? (busy ? busy.say : hidden ? hidden.say : step.say),
     note: after || failed ? undefined : busy ? busy.note : step.note && (state.value === null && step.noteNoValue ? step.noteNoValue : step.note),
-    fine: after || busy || failed ? undefined : step.fine,
+    // The small line belongs to the step's own control, not to the way there.
+    fine: after || busy || failed || hidden ? undefined : step.fine,
     short: busy ? busy.short : step.short,
     busy: Boolean(busy),
     failed: Boolean(failed),

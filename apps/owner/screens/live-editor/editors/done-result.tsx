@@ -7,6 +7,8 @@ export type DoneState = "idle" | "saving" | "saved" | "failed";
 
 let state: DoneState = "idle";
 let latest = 0;
+/** The control the answer is told under: the window's Done, or another that saves and closes the window. */
+let told = "editor.done";
 const listeners = new Set<() => void>();
 
 export function reportDone(next: DoneState) {
@@ -20,17 +22,19 @@ export function subscribeDone(listener: () => void) {
 }
 
 /** Says saving, then what the save answered. Only the newest Done is told. */
-export function followDone(answer: Promise<boolean>) {
+export function followDone(answer: Promise<boolean>, control = "editor.done") {
   const mine = (latest += 1);
+  told = control;
   reportDone("saving");
   void answer.catch(() => false).then((saved) => { if (mine === latest) reportDone(saved ? "saved" : "failed"); });
 }
 
 /** A card or window opened: an earlier answer is not about it. A save still on its way keeps its place. */
 export function clearDone() {
-  if (state !== "saving") reportDone("idle");
+  if (state !== "saving") { told = "editor.done"; reportDone("idle"); }
 }
 
 export function DoneReport() {
-  return <span hidden data-help-report="editor.done" data-help-state={useSyncExternalStore(subscribeDone, doneState, () => "idle")} />;
+  const name = useSyncExternalStore(subscribeDone, () => told, () => "editor.done");
+  return <span hidden data-help-report={name} data-help-state={useSyncExternalStore(subscribeDone, doneState, () => "idle")} />;
 }

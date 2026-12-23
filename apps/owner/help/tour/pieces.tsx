@@ -1,18 +1,49 @@
 // What Help draws: the bubble, the lesson bar with its ticks, the full step list, the bottom sheets and the Continue card.
-import type { Ref } from "react";
+import { useLayoutEffect, useRef, useState, type Ref } from "react";
 import { Check, ChevronDown, ChevronUp, Eye, EyeOff, X } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import type { Locale, Step, Topic } from "../types";
 import type { Placement } from "./place";
 import { fill, hostWords } from "./words";
 
-/** One circle per step: ticked, the current one, or still to come. */
+/** Whether all the circles fit on the bar's one line, beside the step's name and the two buttons. */
+function circlesFit(bar: Element, list: Element, total: number): boolean {
+  const circle = list.querySelector<HTMLElement>('li[data-state="now"]');
+  // The space between circles, read from one that looks the same with all circles shown or not.
+  const second = list.querySelector('li:nth-child(n+2):not([data-state="now"], .nx-help-count)');
+  if (!circle?.offsetWidth || !second) return true;
+  const px = (value: string) => parseFloat(value) || 0;
+  const style = getComputedStyle(bar);
+  const buttons = Array.from(bar.querySelectorAll<HTMLElement>(":scope > button"));
+  // The name keeps at least what tour.css gives it (4.5rem).
+  const name = 4.5 * px(getComputedStyle(document.documentElement).fontSize);
+  const circles = total * circle.offsetWidth + (total - 1) * px(getComputedStyle(second).marginInlineStart);
+  const rest = buttons.reduce((sum, button) => sum + button.offsetWidth, 0) + name + (buttons.length + 1) * px(style.columnGap);
+  return circles + rest <= bar.clientWidth - px(style.paddingLeft) - px(style.paddingRight);
+}
+
+/** One circle per step: ticked, the current one, or still to come. On the bar, when they do not fit on one line (many
+ *  steps, a narrow phone, large text): the current circle and "3 of 8". */
 export function Ticks({ total, current, locale }: { total: number; current: number; locale: Locale }) {
-  return <ol className="nx-help-ticks" role="img" aria-label={fill(hostWords[locale].stepOf, { n: Math.min(current + 1, total), total })}>
+  const list = useRef<HTMLOListElement>(null);
+  const [short, setShort] = useState(false);
+  useLayoutEffect(() => {
+    const bar = list.current?.parentElement;
+    if (!bar?.classList.contains("nx-help-bar")) return;
+    const check = () => setShort(!circlesFit(bar, list.current!, total));
+    check();
+    if (typeof ResizeObserver === "undefined") return;
+    const sizes = new ResizeObserver(check);
+    sizes.observe(bar);
+    return () => sizes.disconnect();
+  });
+  const n = Math.min(current + 1, total);
+  return <ol ref={list} className="nx-help-ticks" data-short={short || undefined} role="img" aria-label={fill(hostWords[locale].stepOf, { n, total })}>
     {Array.from({ length: total }, (_, index) => {
       const state = index < current ? "past" : index === current ? "now" : "next";
       return <li key={index} data-state={state} aria-hidden="true">{state === "past" ? <Check /> : index + 1}</li>;
     })}
+    {short && <li className="nx-help-count" aria-hidden="true">{fill(hostWords[locale].count, { n, total })}</li>}
   </ol>;
 }
 

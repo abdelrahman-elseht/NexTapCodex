@@ -1,6 +1,6 @@
 // Guest page documents that have a live lesson: the steps are the lesson's own. Only the search words are written here.
 import type { HelpDoc, Need, Topic, Words } from "../types";
-import { stepsFrom } from "./docs-menu";
+import { stepsFrom } from "./steps-from";
 import { CART } from "./needs";
 import * as details from "./page-details";
 import * as lists from "./page-lists";

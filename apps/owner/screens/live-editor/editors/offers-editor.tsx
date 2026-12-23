@@ -18,6 +18,7 @@ import { OfferCard, offerStartsLine } from "./offer-card";
 import type { EditorContext } from "./photo-picker";
 import { endOffer, listOffers, offerWindowFor, readOfferPage, saveOffer, type OfferBadge, type OfferPage, type OfferSchedule } from "./offers-api";
 import { currencyLabel } from "./currency";
+import { followDone } from "./done-result";
 import { PhotoPicker } from "./photo-picker";
 import { OptionGroupsEditor, optionDraftsFrom, optionsFrom, type OptionDraft } from "./option-groups-editor";
 import { OFFER_STICKER_TEXT_MAX, defaultOfferStickerText, isOfferStickerKind, parseOfferStickerText, type OfferStickerText } from "@/workers/phase1-foundation/src/domain/offer-stickers";
@@ -260,7 +261,10 @@ export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel 
     setEnding(true);
     setAsking({ id: offer.id, error: null });
     try {
-      await endOffer(ctx, offer);
+      // The window closes once the offer has ended, so a lesson is told through the window's report.
+      const request = endOffer(ctx, offer);
+      followDone(request.then(() => true), "offers.end.confirm");
+      await request;
       onSaved();
     } catch (reason) {
       endRequest.current = false;
@@ -277,7 +281,7 @@ export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel 
     });
     return (
       <>
-        <div className="min-h-0 flex-1 overflow-y-auto grid gap-4 px-4 py-4">
+        <div data-help="offers.form" className="min-h-0 flex-1 overflow-y-auto grid gap-4 px-4 py-4">
           <Field id="bundle-title" label={pick(locale, "Title", "العنوان")} counter={{ value: editing.title, max: TEXT_LIMITS.offerTitle.max }}><Input id="bundle-title" value={editing.title} maxLength={TEXT_LIMITS.offerTitle.max} onChange={(event) => setEditing({ ...editing, title: event.target.value })} className="min-h-11" /></Field>
           <Field id="bundle-description" label={pick(locale, "Description", "الوصف")} counter={{ value: editing.description, max: offerDescriptionMax(editing.title) }}><Input id="bundle-description" value={editing.description} maxLength={TEXT_LIMITS.offerDescription.max} onChange={(event) => setEditing({ ...editing, description: event.target.value })} className="min-h-11" /></Field>
           <Field id="bundle-title-ar" label={pick(locale, "Title (Arabic, optional)", "العنوان (عربي، اختياري)")} counter={{ value: editing.titleAr, max: TEXT_LIMITS.offerTitle.max }}><Input id="bundle-title-ar" dir="rtl" value={editing.titleAr} maxLength={TEXT_LIMITS.offerTitle.max} onChange={(event) => setEditing({ ...editing, titleAr: event.target.value })} className="min-h-11" /></Field>
@@ -319,14 +323,15 @@ export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel 
   }
 
   return (
-    <div className="grid gap-3 px-4 py-4">
+    <div data-help="offers.list" className="grid gap-3 px-4 py-4">
+      {!catalog.products.length && <span data-help="offers.no-products" className="sr-only" />}
       {unseen && (
         <div ref={unseenLine} tabIndex={-1} role="status" className="grid justify-items-start gap-1 outline-none">
           <p className="flex items-start gap-2 text-sm font-medium"><EyeOff aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><span>{pick(locale, "Guests don’t see it yet. Publish when you’re ready.", "العملاء لسه مش شايفينه. انشر لما تبقى جاهز.")}</span></p>
           <Button type="button" variant="link" className="ms-4 h-auto min-h-11 whitespace-normal text-start font-semibold underline" onClick={onShowPublish}>{pick(locale, "Show me the Publish button", "وريني زرار النشر")}</Button>
         </div>
       )}
-      {offers.length === 0 && <p className="text-sm text-muted-foreground">{pick(locale, "No offers yet.", "لا توجد عروض بعد.")}</p>}
+      {offers.length === 0 && <p data-help="offers.none" className="text-sm text-muted-foreground">{pick(locale, "No offers yet.", "لا توجد عروض بعد.")}</p>}
       {offers.map((offer) => {
         const names = offer.draft.productIds.map(productName).join(pick(locale, ", ", "، "));
         return (

@@ -21,6 +21,19 @@ export const ANCHORS = [
   "catalog.publish",
   "catalog.empty",
   "catalog.product.sold-out",
+  // The Products lessons (help/topics/menu-*.ts).
+  "catalog.add-product.code", "catalog.add-product.price", "catalog.add-product.en", "catalog.add-product.ar", "catalog.add-product.save",
+  /** Only while there is no category. */
+  "catalog.add-product.no-category",
+  "catalog.product.words", "catalog.product.category", "catalog.product.hidden", "catalog.product.details",
+  "catalog.product.options", "catalog.product.options.none", "catalog.product.choice.sold-out",
+  /** Duplicate, the Up/Down row and the delete question answer a lesson with saving | saved | failed (catalog/index.tsx). */
+  "catalog.product.actions", "catalog.product.duplicate", "catalog.product.delete", "catalog.product.delete.confirm",
+  "catalog.categories", "catalog.category.new.en", "catalog.category.new.ar", "catalog.category.new.add",
+  "catalog.category.delete.dialog", "catalog.category.delete.yes",
+  // The offer lessons (help/topics/offers.ts). The delete-like question of End offer answers with saving | saved | failed.
+  "offers.list", "offers.form", "offers.none", "offers.no-products", "offers.end.confirm",
+  "schedules.editor", "schedules.kind", "schedules.offer", "schedules.times",
   // Markers below are used by the Help pictures (scripts/help-shots.mjs).
   "share.qr", "share.actions", "share.share", "share.copy", "share.print", "share.png", "share.svg",
   "pages.view", "pages.view.edit", "pages.view.customer", "pages.publish",

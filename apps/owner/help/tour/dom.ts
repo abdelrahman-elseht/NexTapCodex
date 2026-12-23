@@ -67,7 +67,7 @@ export function readWorld(root: ParentNode, screen: string, item: string | null,
 
 /** The page's top dialog, sheet or list of choices (the latest one in the document), if any is open. */
 export function topDialog(root: ParentNode, viewportWidth: number): Element | null {
-  return Array.from(root.querySelectorAll('[role="dialog"], [role="alertdialog"], dialog[open], [data-slot="select-content"]'))
+  return Array.from(root.querySelectorAll('[role="dialog"], [role="alertdialog"], dialog[open], [data-slot="select-content"], [data-slot="dropdown-menu-content"]'))
     .filter((dialog) => !dialog.closest(`[${HELP_ROOT}]`) && isShown(dialog, viewportWidth)).pop() ?? null;
 }
 

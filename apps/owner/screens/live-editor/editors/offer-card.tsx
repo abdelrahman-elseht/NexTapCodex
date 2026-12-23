@@ -69,7 +69,7 @@ export function OfferCard({ locale, offer, name, products, summary, starts, aski
         <span className="tabular-nums">{summary}</span>
       </div>
       {asking ? (
-        <>
+        <div data-help="offers.end.confirm" className="grid gap-2">
           <div key="question" className="grid gap-1 border-t pt-3">
             <p id={question} className="text-sm font-medium">{pick(locale, "End this offer now?", "تنهي العرض دلوقتي؟")}</p>
             <p id={`${question}-warning`} className="text-balance text-sm text-muted-foreground">{endOfferWarning(offer, locale)}</p>
@@ -79,7 +79,7 @@ export function OfferCard({ locale, offer, name, products, summary, starts, aski
             <Button type="button" variant="destructive" className="min-h-11 flex-1" disabled={ending} focusableWhenDisabled onClick={endOffer}>{pick(locale, "End offer", "إنهاء العرض")}</Button>
           </div>
           {error && <p key="error" role="alert" className="text-sm text-destructive">{error}</p>}
-        </>
+        </div>
       ) : (
         <>
         {starts && <p key="starts" className="text-sm font-medium">{starts}</p>}

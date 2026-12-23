@@ -39,6 +39,10 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const [error, setError] = useState<Error | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // For the lessons: what "Add product" did, and what the last Duplicate, Delete or Up/Down did (they save at once, and
+  // their button can be gone by then).
+  const [added, setAdded] = useState("idle");
+  const [listed, setListed] = useState({ of: "catalog.product.duplicate", state: "idle" });
   const [notice, setNotice] = useState("");
   const noticeRef = useRef<HTMLParagraphElement>(null);
   const [blockedSave, setBlockedSave] = useState(0);
@@ -129,16 +133,24 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
     return false;
   }
 
+  function changeList(of: string, products: CatalogProduct[]) {
+    setListed({ of, state: "saving" });
+    void saveDraft({ ...catalog!, products }).then((saved) => setListed({ of, state: saved ? "saved" : "failed" }));
+  }
+
   async function createProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!catalog) return;
     const priceMinor = parseCatalogPriceMinor(newProduct.price);
     if (!newProduct.code.trim() || !newProduct.titleEn.trim() || !newProduct.titleAr.trim() || priceMinor === undefined) {
-      setNotice(text(locale, "Enter a code and both titles; price must be a non-negative amount.", "أدخل الرمز والعنوانين، ويجب أن يكون السعر صفرًا أو أكثر.")); return;
+      setNotice(text(locale, "Enter a code and both titles; price must be a non-negative amount.", "أدخل الرمز والعنوانين، ويجب أن يكون السعر صفرًا أو أكثر.")); setAdded("failed"); return;
     }
     // Customers only see products inside a category, so a new product goes into the chosen one (the first category by default).
     const categoryId = catalog.categories.some((category) => category.id === newProduct.categoryId) ? newProduct.categoryId : catalog.categories[0]?.id;
     const product: CatalogProduct = { id: crypto.randomUUID(), productCode: newProduct.code.trim(), title: { en: newProduct.titleEn.trim(), ar: newProduct.titleAr.trim() }, options: [], priceMinor, visible: true, priceVisible: priceMinor !== null, categoryIds: categoryId ? [categoryId] : [], customFields: {} };
-    if (await saveDraft({ ...catalog, products: [...catalog.products, product] })) {
+    setAdded("saving");
+    const saved = await saveDraft({ ...catalog, products: [...catalog.products, product] });
+    setAdded(saved ? "saved" : "failed");
+    if (saved) {
       setNewProduct({ code: "", titleEn: "", titleAr: "", price: "", categoryId: newProduct.categoryId });
       setNotice(text(locale, "Product added to the catalog draft", "تمت إضافة المنتج إلى مسودة الكتالوج"));
     }
@@ -158,6 +170,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const products = catalog?.products ?? [];
   return <div data-testid="owner-main" data-page="owner-catalog">
     <PageHeader title={labels[locale].catalog} help={{ topic: "sold-out", locale }} description={text(locale, "Add and change what you sell. Tap Publish products so customers see your changes.", "أضف ما تبيعه وغيّره. اضغط نشر المنتجات ليرى العملاء تغييراتك.")} actions={<Button type="button" data-help="catalog.publish" data-help-state={publishState} onClick={() => void publish()} disabled={!catalog}>{text(locale, "Publish products", "نشر المنتجات")}</Button>} />
+    <span hidden data-help-report={listed.of} data-help-state={listed.state} />
     {notice && <p ref={noticeRef} role="status" className="mb-3 text-sm">{notice}</p>}
     {loading ? <LoadingState label={locale === "ar" ? "جارٍ تحميل الكتالوج" : "Loading catalog"} /> : error ? <ErrorState error={{ code: "catalog_load_failed", message: error.message }} onRetry={() => void load()} /> : <div className="grid gap-4">
       <Frame title={`${text(locale, "Products", "المنتجات")} · ${products.length}`}>
@@ -171,24 +184,24 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
           save={saves.states[product.id]} onEdit={() => saves.edited(product.id)}
           unseenByGuests={unpublishedPage.current || unseen.current.has(product.id)}
           onSave={() => void saves.run(product.id, (refused) => saveDraft(catalog!, refused))}
-          onDuplicate={() => { const copy = duplicateProduct(product, new Set(catalog!.products.map((item) => item.productCode))); void saveDraft({ ...catalog!, products: [...catalog!.products.slice(0, index + 1), copy, ...catalog!.products.slice(index + 1)] }); }}
-          onDelete={() => { void saveDraft({ ...catalog!, products: catalog!.products.filter((item) => item.id !== product.id) }); }}
-          onMove={(offset) => { void saveDraft({ ...catalog!, products: reorder(catalog!.products, index, offset) }); }} />)}</div>
+          onDuplicate={() => { const copy = duplicateProduct(product, new Set(catalog!.products.map((item) => item.productCode))); changeList("catalog.product.duplicate", [...catalog!.products.slice(0, index + 1), copy, ...catalog!.products.slice(index + 1)]); }}
+          onDelete={() => changeList("catalog.product.delete.confirm", catalog!.products.filter((item) => item.id !== product.id))}
+          onMove={(offset) => changeList("catalog.product.actions", reorder(catalog!.products, index, offset))} />)}</div>
           : <div data-help="catalog.empty"><EmptyState title={text(locale, "No products in this catalog", "لا توجد منتجات في هذا الكتالوج")} description={text(locale, "Add the first product to this page’s catalog.", "أضف المنتج الأول إلى كتالوج هذه الصفحة.")} /></div>}
       </Frame>
       <Frame title={text(locale, "Add product", "إضافة منتج")}>
         <form aria-label={text(locale, "Add product", "إضافة منتج")} data-quick-action="add-product" data-help="catalog.add-product" className="grid gap-3 sm:grid-cols-2" onSubmit={(event) => void createProduct(event)}>
-          <label className="grid gap-1 text-sm">{text(locale, "Product code", "رمز المنتج")}<Input required maxLength={80} value={newProduct.code} onChange={(event) => setNewProduct({ ...newProduct, code: event.target.value })} /></label>
-          <label className="grid gap-1 text-sm">{text(locale, "Price (optional)", "السعر (اختياري)")}<Input inputMode="decimal" value={newProduct.price} onChange={(event) => setNewProduct({ ...newProduct, price: decimalText(event.target.value) })} /></label>
-          <label className="grid gap-1 text-sm">{text(locale, "English title", "العنوان بالإنجليزية")}<Input required maxLength={200} value={newProduct.titleEn} onChange={(event) => setNewProduct({ ...newProduct, titleEn: event.target.value })} /></label>
-          <label className="grid gap-1 text-sm">{text(locale, "Arabic title", "العنوان بالعربية")}<Input required maxLength={200} dir="rtl" value={newProduct.titleAr} onChange={(event) => setNewProduct({ ...newProduct, titleAr: event.target.value })} /></label>
+          <label className="grid gap-1 text-sm">{text(locale, "Product code", "رمز المنتج")}<Input data-help="catalog.add-product.code" required maxLength={80} value={newProduct.code} onChange={(event) => setNewProduct({ ...newProduct, code: event.target.value })} /></label>
+          <label className="grid gap-1 text-sm">{text(locale, "Price (optional)", "السعر (اختياري)")}<Input data-help="catalog.add-product.price" inputMode="decimal" value={newProduct.price} onChange={(event) => setNewProduct({ ...newProduct, price: decimalText(event.target.value) })} /></label>
+          <label className="grid gap-1 text-sm">{text(locale, "English title", "العنوان بالإنجليزية")}<Input data-help="catalog.add-product.en" required maxLength={200} value={newProduct.titleEn} onChange={(event) => setNewProduct({ ...newProduct, titleEn: event.target.value })} /></label>
+          <label className="grid gap-1 text-sm">{text(locale, "Arabic title", "العنوان بالعربية")}<Input data-help="catalog.add-product.ar" required maxLength={200} dir="rtl" value={newProduct.titleAr} onChange={(event) => setNewProduct({ ...newProduct, titleAr: event.target.value })} /></label>
           {catalog && (catalog.categories.length ? <label className="grid gap-1 text-sm sm:col-span-2">{text(locale, "Category", "الفئة")}
             <Select items={Object.fromEntries(catalog.categories.map((category) => [category.id, category.title[locale] || category.title.en || category.id]))} value={catalog.categories.some((category) => category.id === newProduct.categoryId) ? newProduct.categoryId : catalog.categories[0]!.id} onValueChange={(value) => setNewProduct({ ...newProduct, categoryId: value ?? "" })}>
               <SelectTrigger aria-label={text(locale, "Category", "الفئة")} className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>{catalog.categories.map((category) => <SelectItem key={category.id} value={category.id}>{category.title[locale] || category.title.en || category.id}</SelectItem>)}</SelectContent>
             </Select>
-          </label> : <p role="note" className="text-sm text-muted-foreground sm:col-span-2">{text(locale, "Customers only see products that are in a category. Add a category below first.", "العملاء يرون المنتجات الموجودة داخل فئة فقط. أضف فئة بالأسفل أولًا.")}</p>)}
-          <Button type="submit" disabled={saving} className="sm:col-span-2">{saving ? text(locale, "Adding…", "جارٍ الإضافة…") : text(locale, "Add product", "إضافة منتج")}</Button>
+          </label> : <p role="note" data-help="catalog.add-product.no-category" className="text-sm text-muted-foreground sm:col-span-2">{text(locale, "Customers only see products that are in a category. Add a category below first.", "العملاء يرون المنتجات الموجودة داخل فئة فقط. أضف فئة بالأسفل أولًا.")}</p>)}
+          <Button type="submit" data-help="catalog.add-product.save" data-help-state={added} disabled={saving} className="sm:col-span-2">{saving ? text(locale, "Adding…", "جارٍ الإضافة…") : text(locale, "Add product", "إضافة منتج")}</Button>
         </form>
       </Frame>
       {catalog && <>

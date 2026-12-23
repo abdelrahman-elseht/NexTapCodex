@@ -36,8 +36,9 @@ export interface Step {
    *  question), or the owner picks several in the lit part. The tap counts, then these words and a Next button. No step
    *  or ending may claim it was finished. */
   next?: Words;
-  /** Lit instead while `anchor` is not on screen (the closed side menu). */
-  via?: { anchor: Anchor; say: Words };
+  /** Lit instead while `anchor` is not on screen (the closed side menu, a window not opened yet). `over`: lit while the
+   *  via itself is on screen, for a window that covers `anchor` (its X, before the Publish button behind it). */
+  via?: { anchor: Anchor; say: Words; over?: true };
   /** The screen (route segment) this step happens on; leaving it pauses the lesson. */
   screen?: string;
   /** The screen this step leads to; while it loads nothing is lit. */

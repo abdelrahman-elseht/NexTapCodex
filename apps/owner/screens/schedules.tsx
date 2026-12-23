@@ -194,6 +194,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
       setBusy(false);
     }
   }
+  const draftFields = <OwnerScheduleDraftFields kind={kind} value={draft} onChange={setDraft} locale={locale} allDay={allDay} products={products} disabled={busy} />;
   return (
     <div data-testid="owner-main" data-page="owner-schedules">
       <PageHeader
@@ -298,9 +299,9 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
               : "جدول جديد"
         }
       >
-        <div className="grid gap-3">
+        <div data-help="schedules.editor" data-help-state={saveState} className="grid gap-3">
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="grid gap-1 text-sm">
+            <div data-help="schedules.kind" className="grid gap-1 text-sm">
               <span>{locale === "en" ? "Schedule type" : "نوع الجدول"}</span>
               <DropdownMenu>
                 <DropdownMenuTrigger
@@ -349,7 +350,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
             </label>
           </div>
           {kind !== "weekly_hours" && (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div data-help="schedules.times" className="grid gap-3 sm:grid-cols-2">
               <label className="grid gap-1 text-sm">
                 {locale === "en" ? "Starts" : "يبدأ"}
                 <Input
@@ -384,7 +385,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
             />
             {locale === "en" ? "All day" : "طوال اليوم"}
           </label>
-          <OwnerScheduleDraftFields kind={kind} value={draft} onChange={setDraft} locale={locale} allDay={allDay} products={products} disabled={busy} />
+          {kind === "offer" ? <div data-help="schedules.offer">{draftFields}</div> : draftFields}
           <p className="text-xs text-muted-foreground">
             {locale === "en"
               ? "Saving checks the times and time zone. Nothing changes on your page until you publish."

@@ -108,7 +108,7 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
   const inside = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     const dialog = modal.current;
-    const home = dialog?.isConnected && ((running && !measure.aside) || state.status === "done") ? dialog : null;
+    const home = dialog?.isConnected && ((running && !measure.aside) || state.status === "done" || state.status === "missing") ? dialog : null;
     if (inside.current && inside.current !== home) {
       inside.current.removeAttribute("data-help-inside");
       inside.current.style.removeProperty("--nx-help-bar");
@@ -166,7 +166,8 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
 
   const itemName = () => findAnchor(document, "catalog.product.open", item.current, window.innerWidth)?.firstElementChild?.textContent ?? "";
   const value = state.value === null ? "" : shownValue(state.value);
-  const risk = now?.step.risky;
+  // While it runs or after it failed, the step's own words say so, not the warning.
+  const risk = now && !now.busy && !now.failed ? now.step.risky : undefined;
   const text = now && {
     say: fill(risk ? risk.title[locale] : now.say[locale], { value, item: risk ? itemName() : "" }),
     note: now.note ? fill(now.note[locale], { value }) : undefined,
@@ -205,7 +206,8 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
       <p className="nx-help-live" aria-live="polite">{spoken}</p>
       {target && hole && <>
         <div className="nx-help-ring" style={hole} data-light={failed || undefined} aria-hidden="true" />
-        {blockers(measure.width, measure.height, topic.tour ? null : hole).map((box, index) => <div key={index} className="nx-help-block" style={box} aria-hidden="true"
+        {/* After a failure nothing is blocked: the owner may have to fix a field that is not the lit one. */}
+        {!failed && blockers(measure.width, measure.height, topic.tour ? null : hole).map((box, index) => <div key={index} className="nx-help-block" style={box} aria-hidden="true"
           onPointerDown={(event) => event.preventDefault()} onClick={finishField} />)}
         {!expanded && bubbleOf(spot)}
       </>}
@@ -218,7 +220,7 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
       {state.status === "done" && <Sheet icon={state.outcome === "later" ? "unseen" : "seen"} title={endingTitle(topic, state.outcome, state.value, locale)}
         steps={topic.steps} {...(state.outcome === "later" ? { current: state.step, unticked: true, line: now.step.later?.[locale] } : { current: total })}
         locale={locale} primary={{ label: words.done, onClick: finish }} />}
-      {state.status === "missing" && topic.missing && !measure.aside && <Sheet title={topic.missing.title[locale]} body={topic.missing.body[locale]} locale={locale}
+      {state.status === "missing" && topic.missing && (!measure.aside || measure.modal) && <Sheet title={topic.missing.title[locale]} body={topic.missing.body[locale]} locale={locale}
         primary={offered ? { label: topic.missing.action[locale], onClick: () => dispatch({ type: "accept" }) } : { label: words.done, onClick: stop }}
         secondary={offered ? { label: words.notNow, onClick: stop } : undefined} />}
       {state.status === "paused" && !measure.aside && <ContinueCard topic={topic} current={state.step} locale={locale}

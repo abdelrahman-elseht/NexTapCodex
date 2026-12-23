@@ -254,10 +254,15 @@ describe("Publish products outcome", () => {
 it("marks the products list, each product's opening row and, with no products, the empty list for lessons", async () => {
   await open([product("tea")]);
   const marks = () => draw().map((element) => element.props["data-help"]).filter(Boolean);
-  expect(marks()).toEqual(["catalog.publish", "catalog.list", "catalog.product", "catalog.product.open", "catalog.product.price", "catalog.product.save", "catalog.add-product"]);
+  // The demo catalogue here has no category, so the add form carries that marker too.
+  const addForm = ["catalog.add-product", "catalog.add-product.code", "catalog.add-product.price", "catalog.add-product.en", "catalog.add-product.ar",
+    "catalog.add-product.no-category", "catalog.add-product.save"];
+  expect(marks()).toEqual(["catalog.publish", "catalog.list", "catalog.product", "catalog.product.open", "catalog.product.words", "catalog.product.price",
+    "catalog.product.category", "catalog.product.hidden", "catalog.product.save", "catalog.product.actions", "catalog.product.duplicate",
+    "catalog.product.delete", "catalog.product.delete.confirm", ...addForm]);
   react.slots.clear(); effectDeps = new Map();
   await open([]);
-  expect(marks()).toEqual(["catalog.publish", "catalog.empty", "catalog.add-product"]);
+  expect(marks()).toEqual(["catalog.publish", "catalog.empty", ...addForm]);
 });
 
 type Draft = { expectedRevision: number; categories: CatalogCategory[]; products: CatalogProduct[] };

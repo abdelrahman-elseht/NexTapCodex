@@ -23,7 +23,10 @@ const byId = (context: HelpContext, id: string) => visibleDocs(helpDocs, context
 const PAGE_LESSONS = ["page-name", "page-logo", "page-cover", "page-hours", "page-special-day", "page-contact", "page-links", "page-gallery", "page-service",
   "page-question", "page-payments", "page-branch", "page-button-texts", "page-move-section", "page-style", "page-guest-view", "page-publish", "page-delete-photo"];
 const TIER_1 = [...PAGE_LESSONS, "edit", "install", "undo", "share", "wifi", "planned-changes", "people", "member-access", "invite-again", "page-link", "missing-button", "old-page"];
-const TIER_2 = ["change-price", "sold-out", "order-types", "order-charges", "whatsapp-messages", "missing-item", "old-price"];
+const TIER_2 = ["change-price", "sold-out", "order-types", "order-charges", "whatsapp-messages", "missing-item", "old-price",
+  "add-product", "product-words", "product-photo", "hide-product", "delete-product", "move-product", "copy-product", "order-products",
+  "product-choices", "sold-out-choice", "product-details", "add-category", "rename-category", "move-category", "delete-category",
+  "publish-products", "make-offer", "change-offer", "plan-offer", "end-offer"];
 const TIER_3 = ["new-order", "ring", "ready", "pager", "history", "cashiers", "cashier-mode", "change-pin", "cashier-off", "counter-phone-off", "pin", "cashier-prices", "no-ring", "old-orders"];
 const TIER_4 = ["stamp", "loyalty-setup", "free-item", "minimum-order", "stamp-limits", "group-stamps", "fix-stamps", "remove-guest", "stamps-off",
   "waiter-tables", "table-count", "no-stamp"];

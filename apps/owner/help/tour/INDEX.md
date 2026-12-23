@@ -10,6 +10,10 @@ Parent: [Help](../INDEX.md). Everything here except `engine.ts` needs a browser 
 - `pieces.tsx`, `tour.css`, `words.ts`: bubble, bar, sheets, Continue card. Plain CSS so none of it lands in the app's first stylesheet. In a sheet or a bubble the words (and steps) scroll; the buttons stay in view with large text.
 - `storage.ts`: the lesson left midway and the page tours offered, per business and page, in `localStorage`.
 
+The bar shows one circle per step; when they do not fit on its one line (many steps, a narrow phone, large text) it shows the current circle and "3 of 8" (`Ticks`).
+
+A step's `via` is lit while its `anchor` is not on screen; with `over: true` it is lit while the via itself is on screen (the X of a window that covers the anchor). A lit way there hides the step's `fine` line. The "nothing to work on" sheet also shows inside the editor window. A button that closes its window before the save answers reports through `followDone(answer, anchor)` (`live-editor/editors/done-result.tsx`); one that may be gone by then renders a hidden `data-help-report` (`screens/catalog/index.tsx`).
+
 Layers: z 60 (over the app's dialogs), z 40 when the page opens its own dialog that the step is not in; the counter ring (90+) stays on top.
 
 While a lesson runs, `html[data-help-bar]` leaves room under every screen (and the Pages preview) for the bar.
