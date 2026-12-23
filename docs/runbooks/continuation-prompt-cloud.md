@@ -40,3 +40,11 @@ NEXT
 Stop rule from the owner: when near 99 % of the 5-hour usage limit, stop and update this file so the next agent can continue.
 Local-machine lessons: never symlink node_modules in a committed worktree; set NEXTAP_EVIDENCE_DIR; restore tests/e2e/.playwright-mcp after Playwright runs.
 Design reference for the guest page: the live demo (`claude/project-thread-yl8kz5`, workers/phase1-foundation/public/profile-assets/site/) and https://nextap-staging-staff.elsehtabdelrahman.workers.dev/b/test-cafe at 390x844 (read-only; wait ~8 s for the opening animation; never log in or change anything). Never drop or re-time an animation.
+
+STATE, GUEST ANIMATIONS (2026-12-23): work collects on `claude/happy-albattani-myxtis` (a backup branch; the owner allows pushes of checked parts there). It goes to `claude/quirky-rubin-tz2em6` only after the final browser test passes; never to main, no Cloudflare change.
+- Checked and merged: receipt Morph 5; the bin on every close with its sounds; loyalty films and sounds; three photo-step fixes; the guest browser tests in customer-view.spec.ts and journey-j5-guest.spec.ts brought up to the site (33 pass; J5 table order fails only while the video is saved on a machine without a working recorder; J5 loyalty line is a real fault, next line).
+- Real fault, not fixed: cart.js starts stamps.js only when `nextap:stamps:<slug>` is kept. A phone that keeps only `nextap:card:<slug>` (its card is older than b8753f31) never shows its stamps until its next order. Fix: check the card key there too, as the top of stamps.js already says.
+- In work: the order pager films (branch `local/pager`, not pushed until checked).
+- Then: frames after the Confirm tap (67 ms worst, 55 before the new receipt), the fix above, docs and sw.js lists, the full suite on the merged result, the final browser test (EN and AR, slow 3G, CPU 4x) beside the approved pages.
+- Owner to decide, once, with final numbers: file size limits (receipt.js is 8378 B against 8260 B). Owner to check: a real iPhone and a cheap Android (sounds were never heard, no WebKit here), and the Arabic wording.
+- Four earlier pieces ("I got it", screen fit, speed, help) are not approved: report each with numbers, merge none without the owner's yes.
