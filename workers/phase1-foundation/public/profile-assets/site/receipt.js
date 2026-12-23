@@ -376,7 +376,9 @@ ${o.text ? `<p class="cf-steps"><b>${esc(o.title)}</b> <span class="cf-hint">${e
       start = setTimeout(() => {
         ticking = setInterval(() => {
           left -= 1;
-          if (left <= 0) { stop(); if (!o.gone()) o.go(); return; }
+          // asked at 1 as well: phone.js sends the order to staff phones as the count shows 1
+          if (left < 2 && o.gone()) return;
+          if (left <= 0) { stop(); o.go(); return; }
           count.setAttribute('value', count.textContent = left);
           try { if (!calm.matches) count.animate([{ transform: 'scale(1.4)' }, { transform: 'none' }], { duration: 260, easing: 'ease-out' }); } catch { /* the number is enough */ }
         }, 1000);

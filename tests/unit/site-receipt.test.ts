@@ -119,6 +119,24 @@ describe("what the receipt must keep", () => {
     }
   });
 
+  it("sends nothing when the pickup time passes during the WhatsApp countdown and no one taps", () => {
+    const from = receipt.indexOf("    if (viaWA) {\n      const count"), tick = receipt.slice(from, receipt.indexOf("    return {", from));
+    const countdown = (passesAfter: number) => {
+      const heard: string[] = [];
+      let second = 0, every: (() => void) | null = null;
+      const stop = () => { every = null; };
+      const o = { seconds: 5, go: () => heard.push("WhatsApp"), gone: () => { if (second < passesAfter) return false; stop(); heard.push("closed"); return true; } };
+      // as phone.js: the order goes to staff phones as the count shows 1
+      const count = { setAttribute: (_: string, value: unknown) => { if (String(value) === "1") heard.push("sent to staff"); } };
+      runInContext(tick, createContext({ viaWA: true, o, q: () => count, calm: { matches: true }, COUNT_FROM: 0, stop,
+        setTimeout: (run: () => void) => run(), setInterval: (run: () => void) => { every = run; } }));
+      while (every && second < 10) { second += 1; (every as () => void)(); }
+      return heard;
+    };
+    expect(countdown(2)).toEqual(["closed"]);
+    expect(countdown(Infinity)).toEqual(["sent to staff", "WhatsApp"]);
+  });
+
   it("moves only transform and opacity", () => {
     const film = receipt.slice(receipt.indexOf("// ---- the film"), receipt.indexOf("window.SiteReceipt = "));
     const moved = [...film.matchAll(/[{,]\s*([a-zA-Z]+):/g)].map((match) => match[1]);
