@@ -215,7 +215,7 @@ export const siteTemplatesPart2: SiteTemplate[] = [
     },
     "touches": {"strip": "stripes", "radiusCard": 20, "radiusButton": 999},
     "latin": {"file": "sweetshop-latin.53c3cbb21d9248a0.woff2", "sizeAdjust": 0.861, "ascent": 116.2, "descent": 46.4, "capRatio": 0.86},
-    "arabic": {"file": "sweetshop-arabic.fd885f4161c34603.woff2", "sizeAdjust": 0.75},
+    "arabic": {"file": "sweetshop-arabic.fd885f4161c34603.woff2", "sizeAdjust": 0.75}, "arabicPlain": true,
     "intro": {"scale": 1, "digits": [-0.012, 0.083, 0.095]},
     "contrast": {
       "Text on main colour": 7.38, "Icons/labels on tiles": 7.38, "Headings on page": 6.6,

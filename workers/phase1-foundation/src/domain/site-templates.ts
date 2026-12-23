@@ -28,7 +28,8 @@ export interface SiteTemplate {
   // The same Latin file again for buttons and labels, at its own size-adjust (10 templates); `uiPlain` keeps those labels in the page's plain face instead.
   ui?: { sizeAdjust: number; ascent: number; descent: number };
   uiPlain?: boolean;
-  // Arabic pages: item names, prices, the table label and totals use the page's plain body face, because the Arabic heading face cannot be read at their size.
+  // Arabic pages: item names, prices, the table label, totals, buttons, badges and the café name use the page's plain body face, because the Arabic heading
+  // face cannot be read at their size. Section headings keep it.
   arabicPlain?: boolean;
   // Welcome intro: `scale` shrinks the intro word (1 = unchanged) so it stays within 4.4 em; `digits` are the em offsets of the hundreds, tens and ones counting columns (null for classic).
   intro: { scale: number; digits: [number, number, number] | null };
