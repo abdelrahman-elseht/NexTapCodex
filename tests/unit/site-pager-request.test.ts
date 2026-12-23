@@ -138,11 +138,12 @@ describe("the cart against the server's price (Job 8 items 1, 2 and 4)", () => {
     expect(conflict).toContain("agreed = reply.totals?.totalMinor;");
     expect(conflict).toContain("ITEMS.filter(it => !it.out).forEach((it, i) => {");
     expect(conflict).toContain("if (line?.problem) ITEMS.splice(ITEMS.indexOf(it), 1);");
-    expect(conflict).toContain("else if (line) it.price = line.lineMinor / line.quantity / 100 - optionDelta(it.options);");
+    expect(conflict).toContain("else if (line) it.priceMinor = Math.round(100 * (it.price = line.lineMinor / line.quantity / 100 - optionDelta(it.options)));");
     expect(conflict).toContain("saveCart(); paintOrder();");
-    expect(conflict).toContain("SiteCopy.t('Prices or items changed. New total {t}. Check your order and tap Confirm again.', { t: money(agreed / 100) })");
+    // the same line as a reprice after a reload or a menu update (sayChanged), with the server's total
+    expect(cart).toContain("said.textContent = SiteCopy.t('Prices or items changed. New total {t}. Check your order and tap Confirm again.', { t: money(minor / 100) });");
     // nothing was sent: no receipt, no saved order
-    expect(conflict).toMatch(/changed\.hidden = false;\s+return;\s+\}/);
+    expect(conflict).toMatch(/sayChanged\(agreed\);\s+return;\s+\}/);
   });
 
   it("shows the server's total on the receipt of a sent order", () => {
