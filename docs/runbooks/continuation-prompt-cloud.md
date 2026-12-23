@@ -67,6 +67,6 @@ OWNER'S DECISIONS (2026-12-23)
 NEXT, IN ORDER
 1. Finish and merge the two patches; send the owner the pictures.
 2. All `check:*` gates and one full `npm test`; push to `claude/quirky-rubin-tz2em6`; then staging; report what was and was not tested.
-3. Scanned-order pager. 4. Lean stamps: plan, code, measure. 5. Loyalty gift trial (order book schema 5 is taken by Received: use 6).
+3. Scanned-order pager. 4. Lean stamps: the plan is ready (`lean-stamps-plan.md`: 2 rows a stamp, not 1; migration 0056, the gift's becomes 0057); review it, get the owner's choice of 2 or 1, code, measure. 5. Loyalty gift trial (order book schema 5 is taken by Received: use 6).
 6. Still to report to the owner: screen fit, speed, help. Known and left: the staff order card shows an offer above a subtotal before discounts, so its rows do not add up (total is right).
 7. Owner to check on real phones: sounds, camera scans, Arabic wording.
