@@ -264,7 +264,7 @@ Parent: [known issues index](INDEX.md). Covers the customer page served from `wo
 - **Never two films at once:** `window.SiteStage` (a `performance.now()` time) says until when the stage is taken. The pager's print takes it, its own "I got it" bin takes it for 4.2 s (the broom's ending; Undo: 1.2 s), a receipt on its way to the bin takes it (`receipt-away.js`), and the pager and the stamp's film (`stamps.js`, after its file is in) wait for it. The pager also waits while a window, a receipt or the stamp's film covers the page, looking every 400 ms.
 - **Only the stamp film's own `div` counts as that film:** prices (`<flow-number>`) have a shadow root too.
 - **The stamp's sound is played by whoever brings the stamper down** (`receipt.js`, `paper.js`), never by the shared `press()`, or it is heard twice.
-- **Weight:** only a phone with a sent order downloads it (`paper.js` about 6 KB, `pager-show.js` about 9 KB), after `order-ready.js`, when the page is idle or 2.6 s on while a receipt is open. A card with a number also has the loyalty films fetched ahead.
+- **Weight:** only a phone with a sent order downloads it (`paper.js` about 6 KB, `pager-show.js` about 9 KB), after `order-ready.js`, once the page has loaded and is idle (asked for sooner, they held a returning guest's page back 2 s on slow 3G), or 2.6 s on while a receipt is open. Until then the card is plain. A card with a number also has the loyalty films fetched ahead.
 - Guard: `tests/unit/site-pager.test.ts`, `tests/unit/site-order-ready.test.ts`. How it looks and sounds is checked in a browser; not checked on a phone.
 
 ## The order receipt: rules to keep (Dec 22)
