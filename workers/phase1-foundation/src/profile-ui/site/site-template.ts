@@ -64,8 +64,10 @@ function roleCss(template: SiteTemplate, language: SiteTemplateLanguage): string
   const latin = Boolean(template.latin);
   if (language === "ar") {
     let css = `html[dir=rtl] :is(${smallLabelSelectors}){font-family:${arabicSans}}`;
+    // Names and prices come last, so they win over the heading rule; a plain template adds the receipt's table label and total.
+    const names = template.arabicPlain ? `${nameAndPriceSelectors},.cf-big,.cf-total strong` : nameAndPriceSelectors;
     if (template.arabic) css += `html[dir=rtl] :is(${headingSelectors}){font-family:${arabicHeading}}html[dir=rtl] :is(.footer-word text,${buttonSelectors}){font-family:${arabicHeading}}`
-      + `html[dir=rtl] :is(${nameAndPriceSelectors}){font-family:${arabicHeading}}`;
+      + `html[dir=rtl] :is(${names}){font-family:${template.arabicPlain ? arabicSans : arabicHeading}}`;
     return css;
   }
   let css = `html:not([dir=rtl]) :is(${smallLabelSelectors}){font-family:${sans}}`;

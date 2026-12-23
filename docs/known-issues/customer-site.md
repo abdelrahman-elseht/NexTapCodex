@@ -322,3 +322,10 @@ Parent: [known issues index](INDEX.md). Covers the customer page served from `wo
 - Fix (`site-rtl.css` and two rules in `flow-number.js` that do nothing without it): no layout containment on Arabic pages, a joiner before the digits gives the number their baseline, the digits are lowered .2em in the window and the number raised by the same `translate`, and the `.cur` raise is gone. A sentence with a price keeps the amount and currency together with a non-breaking space (`cart.js`, offer details in `catalog.js`).
 - Keep: do not raise or lower "ج.م" on its own. A new Arabic face needs no setting; check that its digits stay whole.
 - Guard: `tests/unit/site-rtl-mirror.test.ts`. Chromium, all 37 templates (baselines within 0.66 px as computed, 0.2 px on the drawn dots of five faces); not on a phone, no WebKit.
+
+## Arabic "Candy pop": names and prices could not be read (Dec 23)
+
+- Symptom: on the Arabic page of the `candy` template, item names, prices, the table label and totals were blocks of ink.
+- Cause: the template's Arabic heading face is a very heavy display face, and every template used its heading face for names and prices too.
+- Fix: `"arabicPlain": true` on the template (`site-templates-data-2.ts`); `site-template.ts` then sets those roles, `.cf-big` and `.cf-total strong` in the Arabic body face. Headings, buttons, badges and the receipt's shop name keep the display face.
+- Guard: `tests/unit/site-template-fonts.test.ts`. Only the Arabic `candy` page renders differently.

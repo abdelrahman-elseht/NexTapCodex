@@ -107,6 +107,19 @@ describe("guest site template fonts", () => {
     }
   });
 
+  it("sets candy's Arabic names, prices, table label and totals in the body face and its headings in the display face", () => {
+    const family = (id: string, selector: string) => {
+      // the last rule that names the selector wins: the rules share one specificity
+      const rules = [...siteTemplateMarkup(id, "ar").style.matchAll(/html\[dir=rtl\] :is\(([^)]*)\)\{font-family:([^}]*)\}/g)];
+      return rules.filter((rule) => rule[1]!.split(",").includes(selector)).at(-1)?.[2]!.split(",")[0];
+    };
+    for (const selector of [".product-name", ".sheet-name", ".cart-price", ".flip-price", ".cart-sum-total", ".sheet-total-value", ".cf-name", ".cf-big", ".cf-total strong"]) {
+      expect(family("candy", selector), selector).toBe("'Tajawal'");
+      expect(family("grape", selector), `grape ${selector}`).toBe("'NexTapHeadAr'");
+    }
+    for (const selector of [".section-title", ".cart-heading", ".hero-title"]) expect(family("candy", selector), selector).toBe("'NexTapHeadAr'");
+  });
+
   it("carries no reference note in the catalog or in any rendered page", () => {
     const hasKey = (value: unknown, key: string): boolean => Array.isArray(value) ? value.some((item) => hasKey(item, key))
       : value !== null && typeof value === "object" && (key in value || Object.values(value).some((item) => hasKey(item, key)));
