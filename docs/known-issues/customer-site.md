@@ -307,3 +307,10 @@ Parent: [known issues index](INDEX.md). Covers the customer page served from `wo
 - **Sound needs a tap.** The file listens for one itself, only from the moment it is on the page (`order-ready.js` keeps its own sound and does not open this one). So an iPhone with no tap since then plays the film silently; the silent switch keeps it silent too.
 - **`stepOf` and `KNOCKS` stand in both `last-stamp.js` and `stamp-sound.js`:** change both, or the sound leaves the picture.
 - Guard: the download order in `tests/unit/site-stamp-film.test.ts` and `tests/unit/site-stamps.test.ts`. No unit test covers the sounds themselves. Not checked in a browser yet.
+
+## Arabic: the announcement tape ran out on the right (Dec 23)
+
+- Symptom: on Arabic pages the message loop was not endless: an empty stretch (up to 642 px at 360 px wide) followed the last copy. The dot also sat against each Arabic message, and with reduced motion the message sat at the left and a long one lost its start.
+- Cause: a track wider than the bar starts at the right edge of a right-to-left box, so `translateX(0 → -50%)` moved it away from that edge. The dot had a physical `margin-left` inside a right-to-left item.
+- Fix: `.tape{direction:ltr}` and `margin-inline-start` on the dot (`site.css`). The track takes the page's direction from the server (`site-profile-top.ts`), so with reduced motion an Arabic page's still message sits at the right, and the message may shrink, so a long one is cut at its own end.
+- Guard: `tests/unit/site-rtl-mirror.test.ts`. Chromium at 360, 390 and 768 px, short, demo and long messages; not on a phone.

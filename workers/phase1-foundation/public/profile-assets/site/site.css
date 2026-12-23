@@ -1744,6 +1744,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .tape {
     --tape-gap: 24px;
     position: absolute; left: 0; top: 0; width: 390px; height: 44px;
+    direction: ltr; /* the over-wide track starts at the left on Arabic pages too; each message keeps its own direction */
     overflow: hidden;
     background: var(--primary);
     color: var(--white);
@@ -1752,13 +1753,14 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .tape__track { display: flex; width: max-content; height: 100%; align-items: center; animation: tape-scroll 18.95s linear infinite; will-change: transform; }
   .tape__group { display: flex; align-items: center; flex-shrink: 0; gap: var(--tape-gap); padding-right: var(--tape-gap); margin: 0; list-style: none; }
   .tape__item { display: inline-flex; align-items: center; white-space: nowrap; font: 600 var(--fs-title)/1 'Open Sans', sans-serif; }
-  .tape__item::after { content: ""; width: 6px; height: 6px; margin-left: var(--tape-gap); border-radius: 50%; background: var(--accent); }
+  .tape__item::after { content: ""; width: 6px; height: 6px; margin-inline-start: var(--tape-gap); border-radius: 50%; background: var(--accent); }
   /* a tap holds the tape for 1.5 s, then it carries on from the same place; a mouse hover holds it while it is over the bar */
   .tape.is-tapped .tape__track, .tape.is-offscreen .tape__track { animation-play-state: paused; }
   @media (hover: hover) { .tape:hover .tape__track { animation-play-state: paused; } }
   @media (prefers-reduced-motion: reduce) {
     .tape__track { animation: none; width: auto; }
-    .tape__group { padding: 0 var(--space-4); }
+    .tape__group { padding: 0 var(--space-4); min-width: 0; flex-shrink: 1; } /* a long message is cut at its own end */
+    .tape__item { min-width: 0; }
     .tape__group[aria-hidden="true"] { display: none; }
     .tape__item::after { display: none; }
   }

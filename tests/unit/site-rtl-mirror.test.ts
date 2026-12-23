@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderSitePage } from "../../workers/phase1-foundation/src/profile-ui/site/render-site-page";
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
@@ -37,5 +39,17 @@ describe("site page RTL mirroring", () => {
     expect(en).toContain('data-index="2" aria-label="Cart" style="left:260px;"');
     expect(ar).toContain('data-index="2" aria-label="السلة" style="left:260px;"');
     expect(ar).toContain('data-index="0" aria-label="الرئيسية" aria-current="page" style="left:0;"');
+  });
+
+  // A track wider than the bar starts at the right edge of an RTL box, so the loop showed an empty stretch on the right.
+  it("keeps the announcement loop unbroken and each Arabic message readable", () => {
+    const css = readFileSync(resolve("workers/phase1-foundation/public/profile-assets/site/site.css"), "utf8");
+    expect(css).toMatch(/\.tape \{[^}]*direction: ltr;/);
+    // the dot keeps its gap from an Arabic message too (the item reads in its own direction)
+    expect(css).toMatch(/\.tape__item::after \{[^}]*margin-inline-start: var\(--tape-gap\)/);
+    // with reduced motion the still message sits at the page's start, and a long one is cut at its end, not its start
+    expect(ar).toContain('<div class="tape__track" dir="rtl">');
+    expect(en).toContain('<div class="tape__track" dir="ltr">');
+    expect(css).toMatch(/\.tape__group \{ padding: 0 var\(--space-4\); min-width: 0; flex-shrink: 1; \}/);
   });
 });
