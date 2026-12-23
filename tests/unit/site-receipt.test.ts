@@ -78,7 +78,7 @@ describe("the receipt's file", () => {
       summaryEl: { addEventListener: (_type: string, hear: typeof tap) => { tap = hear; }, querySelector: element },
       detailsEl: { querySelector: (query: string) => query === "#cart-phone" ? null : element() },
       ITEMS: [{}], SEGMENTS: [{ id: "dine_in" }], mode: 0, details: { name: "", address: "", building: "", tableNumber: "" }, GUEST_KEY: "guest",
-      missingDetails: () => [], SitePagerRequest: { endpoint: () => "/api/pager/made-up" }, SITE_RAW: {}, AT_TABLE: true,
+      missingDetails: () => [], say: () => undefined, SitePagerRequest: { endpoint: () => "/api/pager/made-up" }, SITE_RAW: {}, AT_TABLE: true,
       orderBody: () => ({ sig: "s", body: { idempotencyKey: "k" } }), orderAmounts: () => ({ deals: [], totalMinor: 100 }),
       fetch: () => { heard.push("order sent"); return new Promise(() => undefined); },
       ...(sound ? { SitePaperSound: (...args: unknown[]) => { heard.push(`sound(${args.length})`); } } : {}),

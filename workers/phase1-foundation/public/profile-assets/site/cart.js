@@ -101,12 +101,14 @@
     // fee, the tax, the delivery fee, then free delivery. Both give [name, amount] rows.
     const dealRows = (rows, free) => rows.deals.filter(d => d.kind === 'free_delivery' === free).map(d => [dealText(d), '-' + money(d.minor / 100)]);
     const feeRows = (label, fee) => fee ? [[SiteCopy.t(label), money(fee.minor / 100)]] : [];
-    // the line under Confirm after a reprice or the server's prices_changed (409): the new total, then Confirm again
-    const sayChanged = minor => {
-      const said = summaryEl.querySelector('.cart-status');
-      said.textContent = SiteCopy.t('Prices or items changed. New total {t}. Check your order and tap Confirm again.', { t: money(minor / 100) });
-      said.hidden = false;
+    // the line under Confirm, shown only while it has words (looked up each time: the summary may be rebuilt meanwhile)
+    const say = text => {
+      const status = summaryEl.querySelector('.cart-status');
+      status.textContent = text;
+      status.hidden = !text;
     };
+    // after a reprice or the server's prices_changed (409): the new total, then Confirm again
+    const sayChanged = minor => say(SiteCopy.t('Prices or items changed. New total {t}. Check your order and tap Confirm again.', { t: money(minor / 100) }));
     const saveCart = () => {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(SiteCartOrder.toStored(ITEMS, Date.now()))); } catch { /* storage is optional */ }
     };
@@ -438,6 +440,7 @@
       const count = ITEMS.reduce((s, it) => s + it.qty, 0);
       setFlow(badgeEl, count);
       badgeEl.hidden = count === 0;
+      repriced &&= hasItems;   // an emptied cart (also a sent order) forgets a reprice: the next item is not told of it
       if (!hasItems) paintEmpty();
       ITEMS.forEach((it, i) => {
         const row = itemsEl.querySelector(`.cart-item[data-index="${i}"]`);
@@ -682,12 +685,10 @@
       closeConfirmReceipt();
       lastBill = undefined;
       const modeId = SEGMENTS[mode].id, viaWA = modeId !== 'dine_in', t = SiteCopy.t;
-      const statusEl = summaryEl.querySelector('.cart-status');
       // nothing is shown when a line no longer matches the catalog, or when WhatsApp has no destination
       const problem = ITEMS.some(it => !SiteCartOrder.isValidLine(it, PRODUCTS)) ? CF.whatsapp.invalid
         : viaWA && !SiteCartOrder.isHandoffDestination(SITE_RAW.settings.whatsapp) ? CF.whatsapp.noDestination : '';
-      statusEl.textContent = problem;
-      statusEl.hidden = !problem;
+      say(problem);
       if (problem) return;
       if (viaWA || pagerSent) window.siteTap?.();   // one light tap for a confirmed order (catalog.js); none for the waiter fallback
       const now = new Date(), note = details.note.trim();
@@ -737,10 +738,9 @@
     const startNetworkWait = seconds => {
       stopWait();
       waiting = true;
-      const show = (text, off) => {   // looked up each time: the summary may be rebuilt meanwhile
-        const status = summaryEl.querySelector('.cart-status'), confirm = summaryEl.querySelector('.cart-confirm');
-        status.textContent = text;
-        status.hidden = !text;
+      const show = (text, off) => {
+        const confirm = summaryEl.querySelector('.cart-confirm');   // looked up each time, like the line
+        say(text);
         confirm.disabled = off;
         if (off) confirm.setAttribute('aria-disabled', 'true'); else syncConfirm();
       };
@@ -753,8 +753,7 @@
       window.SitePaperSound?.();   // inside the tap, before anything is awaited: an iPhone lets the printing be heard only then
       if (button.disabled) return;
       // 40 lines at most in one order (the order route's limit): more is refused here with a line, never cut (job 7 item 7)
-      const status40 = summaryEl.querySelector('.cart-status');
-      if (ITEMS.length > 40) { status40.textContent = SiteCopy.t('An order can have up to 40 different items. Remove some and send them as a second order.'); status40.hidden = false; return; }
+      if (ITEMS.length > 40) { say(SiteCopy.t('An order can have up to 40 different items. Remove some and send them as a second order.')); return; }
       const missing = missingDetails();
       if (missing.length) {
         rulesFor(mode).forEach(rule => showFieldError(rule, missing.includes(rule)));
@@ -773,20 +772,11 @@
       } catch { /* storage is optional */ }
       const isOnsite = SEGMENTS[mode].id === 'dine_in';
       if (isOnsite) {
-        const status = summaryEl.querySelector('.cart-status');
-        status.hidden = true;
-        status.textContent = '';
+        say('');
         const input = detailsEl.querySelector('#table-number');
         const error = detailsEl.querySelector('#table-number-error');
-        details.tableNumber = input.value.trim();   // trimmed like the Confirm check above, so "12 " is accepted
-        if (!/^\d{1,4}$/.test(details.tableNumber)) {
-          error.textContent = SiteCopy.t('Enter your table number');
-          error.hidden = false;
-          input.setAttribute('aria-invalid', 'true');
-          input.focus();
-          return;
-        }
-        error.hidden = true;
+        details.tableNumber = details.tableNumber.trim();   // the Confirm check above accepted "12 " too
+        error.hidden = true;   // the server's table range line, when no typing has cleared it
         input.removeAttribute('aria-invalid');
         // the optional WhatsApp number (phone.js, loyalty on): empty is fine; one that is filled in must look like a number
         const phoneInput = detailsEl.querySelector('#cart-phone');
@@ -825,8 +815,7 @@
               // order_limit: the server names the English line (Arabic comes from SiteCopy) and its minutes as n.
               // rate_limited (the network's shared limit): count the server's wait down here, no more requests
               if (reply.error === 'rate_limited') { startNetworkWait(Math.ceil(Number(reply.retryAfterSeconds)) || 60); return; }
-              status.textContent = SiteCopy.t(reply.message || 'Please wait a moment and try again', reply);
-              status.hidden = false;
+              say(SiteCopy.t(reply.message || 'Please wait a moment and try again', reply));
               return;
             }
             // The restaurant set how many tables it has: say the range under the table field and let the guest fix it.
@@ -882,27 +871,32 @@
       showConfirmReceipt();
     });
 
-    // Vaporize on remove: the row fades, blurs and collapses while plum dust drifts off it; then it is taken out.
-    // Particles sit on the body, so they keep going after the row is rebuilt. Reduced motion removes at once.
+    // plum dust drifting off a box: specks at fixed scattered spots (`seed` shifts them, box by box), one every `gap` ms.
+    // They sit on the body, so they keep going after the list is rebuilt.
+    const scatterDust = (el, count, seed, gap, spread, rise) => {
+      const box = el.getBoundingClientRect();
+      for (let p = 0; p < count; p++) {
+        const dust = document.createElement('span');
+        dust.className = 'cart-dust';
+        dust.setAttribute('aria-hidden', 'true');
+        const fx = ((p * 37 + seed * 11) % 97) / 97, fy = ((p * 71 + seed * 13) % 53) / 53;
+        dust.style.left = (box.left + fx * box.width) + 'px';
+        dust.style.top = (box.top + fy * box.height) + 'px';
+        dust.style.animationDelay = (seed * 90 + p * gap) + 'ms';
+        dust.style.setProperty('--dx', ((fx - 0.5) * spread) + 'px');
+        dust.style.setProperty('--dy', (-(rise + p)) + 'px');
+        dust.addEventListener('animationend', () => dust.remove());
+        document.body.appendChild(dust);
+      }
+    };
+    // Vaporize on remove: the row fades, blurs and collapses while dust drifts off it; then it is taken out.
+    // Reduced motion removes at once.
     const vaporizeRow = (row, done) => {
       if (reduceMotion.matches) { done(); return; }
       let finished = false;
       const finish = () => { if (!finished) { finished = true; done(); } };
       row.classList.add('is-vanishing');
-      const box = row.getBoundingClientRect();
-      for (let p = 0; p < 10; p++) {
-        const dust = document.createElement('span');
-        dust.className = 'cart-dust';
-        dust.setAttribute('aria-hidden', 'true');
-        const fx = ((p * 37) % 97) / 97, fy = ((p * 71) % 53) / 53;
-        dust.style.left = (box.left + fx * box.width) + 'px';
-        dust.style.top = (box.top + fy * box.height) + 'px';
-        dust.style.animationDelay = (p * 24) + 'ms';
-        dust.style.setProperty('--dx', ((fx - 0.5) * 24) + 'px');
-        dust.style.setProperty('--dy', (-(16 + (p % 21))) + 'px');
-        dust.addEventListener('animationend', () => dust.remove());
-        document.body.appendChild(dust);
-      }
+      scatterDust(row, 10, 0, 24, 24, 16);
       row.addEventListener('transitionend', function onEnd(ev) {
         if (ev.target !== row || ev.propertyName !== 'height') return;
         row.removeEventListener('transitionend', onEnd);
@@ -917,20 +911,7 @@
       if (reduceMotion.matches || els.length === 0) return;
       els.forEach((el, s) => {
         el.classList.add('is-vanishing-block');
-        const box = el.getBoundingClientRect();
-        for (let p = 0; p < 8; p++) {
-          const dust = document.createElement('span');
-          dust.className = 'cart-dust';
-          dust.setAttribute('aria-hidden', 'true');
-          const fx = ((p * 37 + s * 11) % 97) / 97, fy = ((p * 71 + s * 13) % 53) / 53;
-          dust.style.left = (box.left + fx * box.width) + 'px';
-          dust.style.top = (box.top + fy * box.height) + 'px';
-          dust.style.animationDelay = (s * 90 + p * 28) + 'ms';
-          dust.style.setProperty('--dx', ((fx - 0.5) * 28) + 'px');
-          dust.style.setProperty('--dy', (-(20 + (p % 23))) + 'px');
-          dust.addEventListener('animationend', () => dust.remove());
-          document.body.appendChild(dust);
-        }
+        scatterDust(el, 8, s, 28, 28, 20);
       });
       // paintOrder (run with the last row) hides them; the class is cleared after, so a restored cart shows them normally
       setTimeout(() => els.forEach(el => el.classList.remove('is-vanishing-block')), 600);

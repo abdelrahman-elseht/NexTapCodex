@@ -240,6 +240,8 @@ describe("menu-refresh.js on an open page", () => {
     expect(page.read<boolean>("run()")).toBe(false);
     // the summary's paint writes the note with the total it shows
     expect(cartJs).toContain("if (repriced) sayChanged(computed.totalMinor);");
+    // an emptied cart (also a sent order) forgets it, so a check that answered late never shows with the next item
+    expect(cartJs).toContain("repriced &&= hasItems;");
   });
 
   it("reads a bundle offer as sold out once another offer stands in its place", async () => {

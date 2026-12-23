@@ -111,7 +111,7 @@ describe("the network's order limit wait (rate_limited)", () => {
     expect(cart).toContain("SitePagerRequest.countdown(seconds, left => show(SiteCopy.t('Too many orders from this network. Try again in {s} s', { s: left }), true)");
     expect(cart).toContain("confirm.disabled = off;");
     expect(cart).toContain("finally { button.disabled = waiting; nextKey = crypto.randomUUID(); }");
-    expect(cart).toContain("status.textContent = SiteCopy.t(reply.message || 'Please wait a moment and try again', reply);");
+    expect(cart).toContain("say(SiteCopy.t(reply.message || 'Please wait a moment and try again', reply));");
   });
 });
 
@@ -122,7 +122,7 @@ describe("the cart against the server's price (Job 8 items 1, 2 and 4)", () => {
   it("refuses a cart over 40 lines with its line before any body or request is built", () => {
     const guard = send.indexOf("if (ITEMS.length > 40) {");
     expect(guard).toBeGreaterThan(0);
-    expect(send.slice(guard, send.indexOf("\n", guard))).toContain("SiteCopy.t('An order can have up to 40 different items. Remove some and send them as a second order.'); status40.hidden = false; return; }");
+    expect(send.slice(guard, send.indexOf("\n", guard))).toContain("say(SiteCopy.t('An order can have up to 40 different items. Remove some and send them as a second order.')); return; }");
     expect(guard).toBeLessThan(send.indexOf("orderBody("));
     expect(guard).toBeLessThan(send.indexOf("await fetch("));
   });
@@ -141,7 +141,7 @@ describe("the cart against the server's price (Job 8 items 1, 2 and 4)", () => {
     expect(conflict).toContain("else if (line) it.priceMinor = Math.round(100 * (it.price = line.lineMinor / line.quantity / 100 - optionDelta(it.options)));");
     expect(conflict).toContain("saveCart(); paintOrder();");
     // the same line as a reprice after a reload or a menu update (sayChanged), with the server's total
-    expect(cart).toContain("said.textContent = SiteCopy.t('Prices or items changed. New total {t}. Check your order and tap Confirm again.', { t: money(minor / 100) });");
+    expect(cart).toContain("const sayChanged = minor => say(SiteCopy.t('Prices or items changed. New total {t}. Check your order and tap Confirm again.', { t: money(minor / 100) }));");
     // nothing was sent: no receipt, no saved order
     expect(conflict).toMatch(/sayChanged\(agreed\);\s+return;\s+\}/);
   });
