@@ -119,13 +119,24 @@ export function makeActions({ page, cdp, out, rows, network, videoStart, screens
     return step(name, area, () => Promise.resolve(), { kind: "watch", minMs: ms, quietMs: 0, maxMs: ms + 200 });
   }
 
+  // Unmeasured: the receipt's film plays over the finished receipt and a tap during it only ends it, so a button is pressed once
+  // the film's own layers are gone.
+  async function filmOver() {
+    await page.waitForFunction(() => !document.querySelector(".cf-overlay :is(.cf-shell, .cf-gap, .cf-face, .cf-deck, .cf-air)"), null, { timeout: 15_000 }).catch(() => {});
+  }
+
   // Unmeasured clean-up: close any open window or receipt so the next step starts from a known state.
   async function closeAll() {
     for (let i = 0; i < 3; i += 1) {
       const open = await page.evaluate(() => [...document.querySelectorAll("dialog[open]")].map((d) => d.id)).catch(() => []);
       const receipt = await page.locator(".cf-overlay").isVisible().catch(() => false);
       if (!open.length && !receipt) return;
-      if (receipt) await page.locator("[data-cf-cancel]").first().tap({ timeout: 5000, force: true }).catch(() => {});
+      if (receipt) {
+        await filmOver();
+        // a sent order's receipt has no Cancel: its Done button closes it
+        const cancel = page.locator("[data-cf-cancel]");
+        await ((await cancel.count()) ? cancel : page.locator("button.cf-done")).first().tap({ timeout: 5000, force: true }).catch(() => {});
+      }
       else await page.keyboard.press("Escape").catch(() => {});
       await page.waitForTimeout(1500);
     }
@@ -138,5 +149,5 @@ export function makeActions({ page, cdp, out, rows, network, videoStart, screens
     await page.waitForTimeout(2500);
   }
 
-  return { step, missing, prep, tap, tapAt, swipe, scroll, type, watch, drag, closeAll, goTab, save };
+  return { step, missing, prep, tap, tapAt, swipe, scroll, type, watch, drag, filmOver, closeAll, goTab, save };
 }
