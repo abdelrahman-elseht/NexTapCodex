@@ -2,10 +2,8 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
-import { getOwnerDraftPage } from "../domain/owner-pages";
-import { publishPage } from "../domain/publication";
 import { cancelSchedule, listSchedules, publishSchedule, saveScheduleDraft } from "../domain/schedules";
-import { isScheduleLive, republishAfterScheduleCancel } from "../domain/schedule-republish";
+import { isScheduleLive, publishWeeklyHours, republishAfterScheduleCancel } from "../domain/schedule-republish";
 import { authorizeOwnerRoute, identifier, input, revision } from "./owner-route-helpers";
 
 type App = { Bindings: Env; Variables: AppVariables };
@@ -49,11 +47,10 @@ router.post(owner + "/schedules/:scheduleId/publish", async (context) => {
     pageId: context.req.param("pageId") ?? "", actorId: context.get("ownerActor")!.identityId,
     id: context.req.param("scheduleId") ?? "", publishedAt: new Date().toISOString() });
   if (result.kind === "weekly_hours") {
-    const page = await getOwnerDraftPage(context.env.DB, { businessId: context.req.param("businessId") ?? "",
-      pageId: context.req.param("pageId") ?? "" });
-    const publication = await publishPage(context.env, { businessId: page.businessId, pageId: page.pageId,
-      actorId: context.get("ownerActor")!.identityId, expectedDraftRevision: page.draftRevision,
-      operationId: `${body.operationId}:weekly-hours`, idempotencyKey: `${body.idempotencyKey}:weekly-hours`, source: "live" });
+    // publication is null when the page was never published: the hours are saved and wait for the first Publish.
+    const publication = await publishWeeklyHours(context.env, { businessId: context.req.param("businessId") ?? "",
+      pageId: context.req.param("pageId") ?? "", actorId: context.get("ownerActor")!.identityId, scheduleId: result.id,
+      operationId: body.operationId, idempotencyKey: body.idempotencyKey });
     return context.json({ schedule: result, publication });
   }
   return context.json(result);

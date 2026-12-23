@@ -278,7 +278,7 @@ router.post(owner + "/catalog/publish", async (context) => {
   // The guest page embeds its catalog in static HTML, so refresh the live page after publishing its catalog snapshot.
   await republishLivePage(context.env, { businessId: context.req.param("businessId") ?? "",
     pageId: context.req.param("pageId") ?? "", actorId: context.get("ownerActor")!.identityId,
-    idempotencyKey: crypto.randomUUID() }, "catalog-republish");
+    idempotencyKey: crypto.randomUUID() }, "catalog-republish", { ownerAsked: true });
   return context.json(result, result.referenceStatus === "pending" ? 202 : 200);
 });
 

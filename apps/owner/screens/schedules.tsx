@@ -135,7 +135,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
     setNotice("");
     setPublishState("publishing");
     try {
-      await ownerPost(
+      const result = await ownerPost<{ publication?: unknown }>(
         businessId,
         pageId,
         `/schedules/${encodeURIComponent(selected.id)}/publish`,
@@ -146,11 +146,14 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
           idempotencyKey: crypto.randomUUID(),
         },
       );
-      setPublishState(selected.kind === "weekly_hours" ? "published" : "sent");
-      // Publishing weekly hours also publishes the whole page (routes/domain.ts schedule publish), so the hours show at once.
+      setPublishState(selected.kind !== "weekly_hours" ? "sent" : result?.publication === null ? "offline" : "published");
+      // Publishing weekly hours republishes a live page, so the hours show at once; `publication: null` says the page was
+      // never published, and the saved hours wait for the owner's first Publish (routes/owner-schedules.ts).
       setNotice(
         selected.kind !== "weekly_hours"
           ? (locale === "en" ? "Schedule published." : "تم نشر الجدول.")
+          : result?.publication === null
+            ? (locale === "en" ? "Saved. Guests see these weekly hours once your page is published." : "تم الحفظ. تظهر ساعات العمل هذه للعملاء بعد نشر صفحتك.")
           : locale === "en"
             ? "Schedule published. Your page was published too, so the new weekly hours show now."
             : "تم نشر الجدول. نُشرت صفحتك أيضًا، فتظهر ساعات العمل الجديدة الآن.",
