@@ -175,7 +175,7 @@ describe("cart.js: the last order it keeps, and when it asks for the file", () =
     // leave: Open WhatsApp was tapped; go: the countdown is over (receipt.js, tests/unit/site-receipt.test.ts, calls neither on Cancel)
     const receipt = slice("    const showConfirmReceipt = ", "    // The network's shared order limit");
     expect(receipt).toContain("leave: keepLast,");
-    expect(receipt).toContain("go: () => { keepLast(); Promise.race([window.SiteOrderSending");
+    expect(receipt).toContain("go: () => { keepLast(); Promise.resolve(window.SiteOrderSending)");
     expect(receipt.match(/keepLast/g)).toHaveLength(2);
   });
 

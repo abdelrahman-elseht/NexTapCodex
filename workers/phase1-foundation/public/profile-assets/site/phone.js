@@ -21,15 +21,15 @@
   // Arabic-Indic digits are taken as the same number; spaces, brackets and dashes are allowed as typed
   const digits = v => String(v).replace(/[٠-٩۰-۹]/g, d => String(d.charCodeAt(0) & 15)).trim();
   const valid = v => /^\+?[\d ()-]{7,20}$/.test(digits(v));
-  const read = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
-  const write = (key, value) => { try { localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value)); } catch { /* storage is optional */ } };
+  const read = key => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
+  const write = (key, value) => { try { localStorage.setItem(key, value.trim ? value : JSON.stringify(value)); } catch { /* storage is optional */ } };
   const CARD_KEY = `nextap:card:${slug}`;
   const STAMPS_KEY = `nextap:stamps:${slug}`;
 
   // the count line at checkout: "You have 3 of 8 stamps", the reward when one is ready, and that staff add this order's
   // stamp (never automatic: without SMS anyone could type any number); nothing for a card with no stamp yet. No request:
   // it is the count kept on this phone.
-  const countText = card => (card && card.state === 'card' && card.stampsNeeded > 0
+  const countText = card => (card?.state === 'card' && card.stampsNeeded > 0
     ? words.count(card.stamps, card.stampsNeeded) + (card.rewardsReady > 0 ? ` · ${words.ready(ar ? card.rewardAr : card.rewardEn)}` : '') + `. ${words.add}`
     : '');
   // the notes under the number: with loyalty on, the owner's line (when there is one) and the privacy sentence; otherwise
@@ -48,13 +48,7 @@
   };
 
   // the same inset field as the cart's own (cart.js detailsHTML), with the loyalty notes under it; on-site it says optional
-  const fieldHTML = (value, count, optional = false) => `
-        <div class="cart-box cart-box-soft">
-          <div class="cart-box-left">
-            <svg class="ico ico-call" aria-hidden="true"><use href="#site-icon-call"/></svg>
-            <div class="cart-detail-text"><label class="cart-label" for="cart-phone">${esc(words.label)}${optional ? ` <span class="cart-small">${esc(copy('(optional)'))}</span>` : ''}</label><input class="cart-value cart-input" id="cart-phone" data-field="phone" type="tel" name="tel" autocomplete="tel" autocorrect="off" spellcheck="false" maxlength="40" enterkeyhint="done" value="${esc(value)}" placeholder="01x xxxx xxxx"><p class="wifi-error pay-note" id="cart-phone-error" role="alert" hidden>${esc(words.error)}</p>${noteLines(loyalty).map(line => `<p class="pay-note">${esc(line)}</p>`).join('')}<p class="pay-note" data-stamps${count ? '' : ' hidden'}>${esc(count)}</p></div>
-          </div>
-        </div>`;
+  const fieldHTML = (value, count, optional = false) => `<div class="cart-box cart-box-soft"><div class="cart-box-left"><svg class="ico ico-call" aria-hidden="true"><use href="#site-icon-call"/></svg><div class="cart-detail-text"><label class="cart-label" for="cart-phone">${esc(words.label)}${optional ? ` <span class="cart-small">${esc(copy('(optional)'))}</span>` : ''}</label><input class="cart-value cart-input" id="cart-phone" data-field="phone" type="tel" name="tel" autocomplete="tel" autocorrect="off" spellcheck="false" maxlength="40" enterkeyhint="done" value="${esc(value)}" placeholder="01x xxxx xxxx"><p class="wifi-error pay-note" id="cart-phone-error" role="alert" hidden>${esc(words.error)}</p>${noteLines(loyalty).map(line => `<p class="pay-note">${esc(line)}</p>`).join('')}<p class="pay-note" data-stamps${count ? '' : ' hidden'}>${esc(count)}</p></div></div></div>`;
 
   // The order for staff phones: the guest's number, what they ordered and where it goes (the WhatsApp message stays the
   // copy the shop answers). Pickup names the guest; delivery sends the street and area, the building / floor / apartment, its instructions (gate
@@ -63,20 +57,19 @@
   const clean = v => digits(v).replace(/[^\d+]/g, '');
   const orderBody = ({ mode, phone, name, detail, building, instructions, note, lines }) => {
     const request = globalThis.SitePagerRequest;
-    const extra = mode === 'delivery' ? request.line(instructions, 100) : '';
-    const place = mode === 'delivery' ? request.line(building, 100) : '';
+    const only = text => (mode === 'delivery' && request.line(text, 100)) || undefined;
     return {
       ...request.body({ customerName: mode === 'pickup' ? name : '', note, items: lines }),
       tableNumber: undefined, mode, phone: clean(phone), details: detail.replace(/\s+/g, ' ').trim().slice(0, 200),
-      ...(place ? { building: place } : {}), ...(extra ? { instructions: extra } : {}),
+      building: only(building), instructions: only(instructions),
     };
   };
 
   globalThis.SitePhone = ({ valid, clean, countText, noteLines, remember, fieldHTML, orderBody });
   if (!detailsEl || !rules || !slug || !esc || rules.delivery.some(rule => rule.key === 'phone')) return;
 
-  const guest = read('nextap:guest') || {};
-  let phone = typeof guest.phone === 'string' ? guest.phone.slice(0, 40) : '';
+  const saved = read('nextap:guest')?.phone;
+  let phone = typeof saved === 'string' ? saved.slice(0, 40) : '';
   const input = () => document.getElementById('cart-phone');
   // the cart checks this rule with the rest; it reads the field itself, so a number filled in from last time counts
   const rule = { key: 'phone', input: 'cart-phone', ok: () => valid(input()?.value || ''), message: words.error };
@@ -108,42 +101,59 @@
   });
 
   // stamps.js reads the count (only while the cart is open) and calls this when it changed
-  const showCount = () => {
+  globalThis.SitePhone.showCount = () => {
     const line = detailsEl.querySelector('[data-stamps]');
     const text = countText(read(STAMPS_KEY)?.card);
     if (line) { line.textContent = text; line.hidden = !text; }
   };
-  globalThis.SitePhone.showCount = showCount;
 
   // A WhatsApp receipt (delivery or pickup): the order goes to staff phones once, when the guest leaves for WhatsApp:
   // a tap on Open WhatsApp, or one second before the countdown opens it. Cancel (the receipt goes) sends nothing.
+  // Its total may be old (the café changed a price since the page loaded). The menu is checked as the receipt opens, and a
+  // new cart total closes it while nothing is sent. The countdown's send also tells the server the receipt's total, which
+  // refuses another (409, nothing saved). A send the page leaves at once, or stops waiting for, is never refused: WhatsApp
+  // has the order by then, so staff phones must too.
   const app = document.querySelector('.app');
+  let refused;   // the server refused a total once: from then on orders go as they were always sent, never refused again
   const watch = host => {
     const link = host.querySelector?.('a.cf-done');
     const mode = detailsEl.querySelector('#cart-address') ? 'delivery' : detailsEl.querySelector('#cart-pickup') ? 'pickup' : '';
     const number = input()?.value || '';
     const endpoint = globalThis.SitePagerRequest?.endpoint(data);
-    if (!link || !mode || !valid(number) || !endpoint) return;
-    const value = id => (document.getElementById(id)?.value || '').trim();
+    if (!link || !mode || !valid(number)) return;
+    const value = id => document.getElementById(id)?.value.trim() || '';
     const detail = mode === 'delivery' ? value('cart-address') : detailsEl.querySelector('.pickup-text')?.textContent || '';
     const lines = globalThis.SiteCartOrder?.fromStored(read(`nextap:cart:${data.catalog?.pageId}`), Date.now()) || [];
-    let sent = false;
-    const send = () => {
-      if (sent || !host.isConnected) return;
-      sent = true;
-      write('nextap:guest', { ...(read('nextap:guest') || {}), phone: number.trim() });
+    let sent, gone;   // gone: WhatsApp is opening, by the guest's tap or because the countdown stopped waiting
+    // as Cancel does, by the receipt's first button; a receipt already closed has none left to hear it
+    const close = () => host.querySelector('button')?.click();
+    // a line's price changed: the cart says so under Confirm already, with the new total (cart.js paintOrder)
+    globalThis.SiteMenuCheck?.(1).then(() => { sent || document.querySelector('.cart-desc.cart-status').hidden || close(); });
+    const send = expect => {
+      if (sent || !host.isConnected || !(sent = endpoint)) return;
+      remember(number, {});
       const body = orderBody({ mode, phone: number, name: value('cart-name'), detail, building: value('cart-building'), instructions: value('cart-instructions'), note: value('cart-note-text'), lines });
       // saved by the server: the order waits on this page until staff confirm it, as a table order does (cart.js SiteCartSent)
-      globalThis.SiteOrderSending = fetch(endpoint, { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
-        .then(response => response.json().then(reply => {
+      const post = expectTotalMinor => fetch(endpoint, { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, expectTotalMinor }) })
+        .then(response => response.json()).then(reply => {
+          if (reply.lines && !reply.accepted) {
+            // the guest is in WhatsApp already, or about to be: send it as it was always sent, under a fresh id
+            if (gone) { body.idempotencyKey = crypto.randomUUID(); return post(); }
+            if (link.isConnected) { close(); globalThis.SiteRefused(reply); refused = 1; }
+            return 1;
+          }
           remember(number, reply);   // the card token, and the kept count marked out of date
           globalThis.SiteCartSent?.(reply.orderId, body);   // only a saved order (202) has an id
-        }))
+        })
         .catch(() => {});
+      // the countdown opens WhatsApp once this settles: the answer, or this wait, longer when the answer can stop it
+      globalThis.SiteOrderSending = Promise.race([post(expect), new Promise(done => setTimeout(() => { gone = 1; done(); }, expect ? 9000 : 2500))]);
     };
-    link.addEventListener('click', e => { if (!e.defaultPrevented) send(); });
+    link.addEventListener('click', e => { if (!e.defaultPrevented) { gone = 1; send(); } });
     const count = host.querySelector('[data-cf-count]');
-    if (count) new MutationObserver(() => { if (count.getAttribute('value') === '1') send(); }).observe(count, { attributes: true, attributeFilter: ['value'] });
+    if (count) new MutationObserver(() => {
+      if (count.getAttribute('value') === '1') send(refused ? undefined : host.querySelector('.cf-total').textContent.match(/\d+\.\d\d/) * 100 + .5 | 0);
+    }).observe(count, { attributeFilter: ['value'] });
   };
   if (app) new MutationObserver(list => list.forEach(change => change.addedNodes.forEach(watch))).observe(app, { childList: true });
 })();

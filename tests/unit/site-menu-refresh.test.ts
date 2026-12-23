@@ -35,6 +35,7 @@ function openPage(initial = dataFor("aaaaaaaaaaaaaa"), served: { version: string
   const noted: Array<{ textContent: string; before: string }> = [];
   const removedNotes: unknown[] = [];
   const fetched: string[] = [];
+  const inits: unknown[] = [];
   const timers: Array<() => void> = [];
   const repainted: string[] = [];
   // the cart list's line names (cart.js itemsHTML writes each as it.name), and its rebuild watcher (menu-refresh.js mark)
@@ -61,8 +62,9 @@ function openPage(initial = dataFor("aaaaaaaaaaaaaa"), served: { version: string
     MutationObserver: class { constructor(fn: () => void) { cart.rebuilt.push(fn); } observe() { /* the stand-in list changes only when a test rebuilds it */ } },
     Date: PageDate,
     setTimeout: (fn: () => void) => { timers.push(fn); return 0; },
-    fetch: async (url: string) => {
+    fetch: async (url: string, init?: unknown) => {
       fetched.push(url);
+      inits.push(init);
       if (url === "/b/cafe/v") return { ok: true, text: async () => `${served.version}\n` };
       return { ok: true, text: async () => pageHtml(served.data) };
     },
@@ -97,7 +99,7 @@ function openPage(initial = dataFor("aaaaaaaaaaaaaa"), served: { version: string
   runInContext("window.Cart = { sync: () => hook('cart') };", context);
   const api = context as unknown as { SiteCartOrder: { isValidLine(line: unknown, products: unknown): boolean }; SiteCopy: { t(key: string): string } };
   const read = <T,>(code: string) => runInContext(code, context) as T;
-  return { cart, clock, listeners, calls, appended, noted, removedNotes, fetched, timers, repainted, served, context, api, read,
+  return { cart, clock, listeners, calls, appended, noted, removedNotes, fetched, inits, timers, repainted, served, context, api, read,
     products: () => read<Array<Record<string, unknown>>>("PRODUCTS"),
     openWindow: (id: string) => runInContext(`itemSheet.open = true; current = PRODUCTS.find((p) => p.id === '${id}');`, context),
     tap: (selector: string) => listeners.click?.forEach((handler) => handler({ target: { closest: (wanted: string) => (wanted.includes(selector) ? {} : null) } })),
@@ -114,6 +116,25 @@ describe("menu-refresh.js on an open page", () => {
     expect(page.fetched).toEqual(["/b/cafe/v"]);
     expect(page.repainted).toEqual([]);
     expect(page.noted).toEqual([]);
+  });
+
+  it("checks at once when phone.js asks at a WhatsApp Confirm, whatever the once-a-minute limit says, past the browser's own copy of the page", async () => {
+    const page = openPage();
+    loadScript(page);
+    await settle();
+    page.served.version = "bbbbbbbbbbbbbb";
+    page.served.data = dataFor("bbbbbbbbbbbbbb", { latte: 150 });
+    page.tap(".tab");   // under a minute since the last check: nothing is read
+    await settle();
+    expect(page.fetched).toEqual(["/b/cafe/v"]);
+    const check = (page.context as unknown as { SiteMenuCheck: (now: number) => Promise<void> }).SiteMenuCheck;
+    const first = check(1);
+    // a second caller while it is on its way waits for that one, and reads nothing twice
+    expect(check(1)).toBe(first);
+    await first;
+    expect(page.fetched).toEqual(["/b/cafe/v", "/b/cafe/v", "/b/cafe"]);
+    expect(page.inits.at(-1)).toEqual({ cache: "no-cache" });
+    expect(page.products().find((p) => p.id === "latte")).toMatchObject({ price: 1.5 });
   });
 
   it("fetches the page once when the version changed and patches prices and sold-out marks in place", async () => {
