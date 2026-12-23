@@ -1,6 +1,6 @@
 // Owns the guest site template's page parts: its tokens, its font faces and preloads (heading, label and body), the type scale,
 // trim line and the intro fit. site-templates.ts owns the catalog; site-template-css.ts the CSS every template shares.
-// A template page loads only its own fonts: the heading face (Latin; Arabic on an Arabic page) and its body family. It leaves
+// A template page loads only its own fonts: the heading face (Latin; Arabic on an Arabic page, when it has one) and its body family. It leaves
 // out the page's default font sheet (Open Sans, Poppins, Tajawal), whose family names the template's own faces take over.
 // Classic returns nothing, so its page stays as it was. Map: siteTemplateMarkup, then the face, role and intro builders.
 import { siteTemplate, type SiteTemplate } from "../../domain/site-templates";
