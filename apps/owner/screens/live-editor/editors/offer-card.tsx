@@ -11,7 +11,7 @@ export function endOfferWarning(offer: Pick<OfferSchedule, "state" | "startsAtUt
     return pick(locale, "It won’t start. You can’t turn it back on.", "مش هيبدأ، ومش هتقدر ترجّعه.");
   }
   if (offer.endsAtUtc && Date.parse(offer.endsAtUtc) <= now) return pick(locale, "You can’t turn it back on.", "مش هتقدر ترجّعه.");
-  return pick(locale, "Guests stop seeing it. You can’t turn it back on.", "الضيوف مش هيشوفوه تاني، ومش هتقدر ترجّعه.");
+  return pick(locale, "Guests stop seeing it. You can’t turn it back on.", "العملاء مش هيشوفوه تاني، ومش هتقدر ترجّعه.");
 }
 
 /** When a later offer starts, in the page's time zone; null unless it is published and still waiting. A page that was never
@@ -22,7 +22,7 @@ export function offerStartsLine(offer: Pick<OfferSchedule, "state" | "startsAtUt
   const date = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB",
     { day: "numeric", month: locale === "ar" ? "long" : "short", timeZone: page.timezone }).format(start);
   return page.neverPublished
-    ? pick(locale, `Starts on ${date}. Guests see it once your page is published.`, `هيبدأ يوم ${date}. الضيوف هيشوفوه لما صفحتك تتنشر.`)
+    ? pick(locale, `Starts on ${date}. Guests see it once your page is published.`, `هيبدأ يوم ${date}. العملاء هيشوفوه لما صفحتك تتنشر.`)
     : pick(locale, `Starts by itself on ${date}`, `هيبدأ لوحده يوم ${date}`);
 }
 

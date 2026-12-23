@@ -472,7 +472,7 @@ describe("the delete question", () => {
 
   it.each([
     ["en", "Delete Iced latte?", STILL_SEEN],
-    ["ar", "تحذف «لاتيه مثلج»؟", "الضيوف هيفضلوا شايفينه لحد ما تنشر. ومش هتقدر ترجّعه."],
+    ["ar", "تحذف «لاتيه مثلج»؟", "العملاء هيفضلوا شايفينه لحد ما تنشر. ومش هتقدر ترجّعه."],
   ] as const)("names the product and says guests keep seeing a published one (%s)", async (language, title, body) => {
     await openWith([tea()], { language });
     expect(question("tea")).toEqual({ title, body });

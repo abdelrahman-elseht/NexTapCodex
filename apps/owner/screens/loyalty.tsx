@@ -211,7 +211,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
       <PageHeader title={cashierOnly ? tr("Cashier phone", "هاتف الكاشير") : tr("Loyalty stamps", "أختام الولاء")} help={{ topic: "cashiers", locale }}
         description={cashierOnly ? tr("One counter phone where your cashier signs in with a PIN and gets the order alerts, apart from your own account. Loyalty stamps come with tier 4.",
           "هاتف واحد على الكاونتر يسجّل فيه الكاشير برقم سري ويستلم تنبيهات الطلبات، بعيدًا عن حسابك. أختام الولاء متوفرة في الباقة ٤.") : tr("Guests collect stamps by phone number at the counter. No SMS is sent; only the last 3 digits are shown to cashiers.",
-          "يجمع الضيوف الأختام برقم الهاتف عند الكاشير. لا تُرسل رسائل؛ يرى الكاشير آخر ٣ أرقام فقط.")} />
+          "يجمع العملاء الأختام برقم الهاتف عند الكاشير. لا تُرسل رسائل؛ يرى الكاشير آخر ٣ أرقام فقط.")} />
       {errorAt("top")}
       {!extras && <KeepWithinPlan businessId={businessId} pageId={pageId} locale={locale} onDone={() => void load()} />}
 
@@ -224,7 +224,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
           : tr("Still on. Press \"Save program\" below to turn stamps off.", "ما زالت مفعّلة. اضغط \"حفظ البرنامج\" بالأسفل لإيقافها.")}</p>}
         <div className="grid gap-3 sm:grid-cols-2">
           <div data-help="loyalty.stamps">{numberBox("stampsNeeded", ["Stamps for one free item", "أختام لكل هدية"], ["Use 2 to 20 stamps.", "من ٢ إلى ٢٠ ختمًا."], unitText("stamps", "ختم"),
-            ["A guest gets the free item after collecting this many stamps.", "يحصل الضيف على الهدية بعد جمع هذا العدد من الأختام."])}</div>
+            ["A guest gets the free item after collecting this many stamps.", "يحصل العميل على الهدية بعد جمع هذا العدد من الأختام."])}</div>
           {numberBox("cooldownMinutes", ["Wait between stamps on one card", "المدة بين ختمين لنفس البطاقة"],
             gapUnit === "d" ? ["Use 0 to 30 days.", "من ٠ إلى ٣٠ يومًا."] : gapUnit === "h" ? ["Use 0 to 720 hours (30 days).", "من ٠ إلى ٧٢٠ ساعة (٣٠ يومًا)."]
               : ["Use 0 to 43200 minutes (30 days).", "من ٠ إلى ٤٣٢٠٠ دقيقة (٣٠ يومًا)."], gapPicker,
@@ -252,13 +252,13 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
         </div>
         {(() => { const typedNeeded = wholeIn(draft.stampsNeeded, limits.stampsNeeded); return typedNeeded !== null && typedNeeded < program.stampsNeeded ? (
           <p className="text-sm text-muted-foreground">{tr(`Guests keep their stamps. Anyone who already has ${typedNeeded} or more gets the free item at their next stamp.`,
-            `يحتفظ الضيوف بأختامهم. من لديه ${typedNeeded} أختام أو أكثر يحصل على الهدية مع ختمه التالي.`)}</p>) : typedNeeded !== null && typedNeeded > program.stampsNeeded ? (
+            `يحتفظ العملاء بأختامهم. من لديه ${typedNeeded} أختام أو أكثر يحصل على الهدية مع ختمه التالي.`)}</p>) : typedNeeded !== null && typedNeeded > program.stampsNeeded ? (
           <p className="text-sm text-muted-foreground">{tr("Guests keep the free items they already earned. Only new stamps count toward the new number.",
-            "يحتفظ الضيوف بالهدايا التي كسبوها بالفعل. الأختام الجديدة فقط تُحسب للعدد الجديد.")}</p>) : null; })()}
+            "يحتفظ العملاء بالهدايا التي كسبوها بالفعل. الأختام الجديدة فقط تُحسب للعدد الجديد.")}</p>) : null; })()}
         <fieldset className="grid gap-2 text-sm">
-          <legend className="font-medium">{tr("Line under the guest's number at checkout", "السطر تحت رقم الضيف عند الطلب")}</legend>
+          <legend className="font-medium">{tr("Line under the guest's number at checkout", "السطر تحت رقم العميل عند الطلب")}</legend>
           <p className="text-muted-foreground">{tr("The number box shows when stamps are on. Under this line, guests always read: We only use your number for this order and your stamps.",
-            "يظهر مربع الرقم عند تفعيل الأختام. تحت هذا السطر يقرأ الضيف دائمًا: نستخدم رقمك لهذا الطلب وأختامك فقط.")}</p>
+            "يظهر مربع الرقم عند تفعيل الأختام. تحت هذا السطر يقرأ العميل دائمًا: نستخدم رقمك لهذا الطلب وأختامك فقط.")}</p>
           {(["default", "custom", "off"] as const).map((mode) => (
             <label key={mode} className="flex items-start gap-2">
               <input type="radio" name="loyalty-line" className="mt-1 size-4 shrink-0" checked={program.lineMode === mode} onChange={() => setProgram({ ...program, lineMode: mode })} />
@@ -283,9 +283,9 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
             <label key={choice} className="flex items-start gap-2">
               <input type="radio" name="loyalty-group" className="mt-1 size-4 shrink-0" checked={(program.groupStamps ?? "owner") === choice} onChange={() => setProgram({ ...program, groupStamps: choice })} />
               <span>{choice === "owner" ? tr("One stamp, for the guest who sends the order", "ختم واحد لمن يرسل الطلب")
-                : tr("A stamp for each guest who added their number", "ختم لكل ضيف أضاف رقمه")}
+                : tr("A stamp for each guest who added their number", "ختم لكل عميل أضاف رقمه")}
                 {choice === "members" && <span className="block text-muted-foreground">{tr("Staff see how many guests added a number and stamp only the ones they count at the table, never more than the items ordered. The wait between stamps and the cashier's daily limit still apply.",
-                  "يرى الموظفون عدد الضيوف الذين أضافوا أرقامهم ويختمون فقط لمن يرونهم على الطاولة، وليس أكثر من عدد الأصناف. المدة بين الختمين والحد اليومي للكاشير ما زالا يسريان.")}</span>}</span>
+                  "يرى الموظفون عدد العملاء الذين أضافوا أرقامهم ويختمون فقط لمن يرونهم على الطاولة، وليس أكثر من عدد الأصناف. المدة بين الختمين والحد اليومي للكاشير ما زالا يسريان.")}</span>}</span>
             </label>
           ))}
         </fieldset>
@@ -380,7 +380,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
       {summary && (
         <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Last 14 days", "آخر ١٤ يومًا")}>
           <h2 className="font-semibold">{tr("Last 14 days", "آخر ١٤ يومًا")}</h2>
-          <p className="text-sm text-muted-foreground">{tr(`${summary.cards} guest cards in total.`, `إجمالي بطاقات الضيوف: ${summary.cards}.`)}</p>
+          <p className="text-sm text-muted-foreground">{tr(`${summary.cards} guest cards in total.`, `إجمالي بطاقات العملاء: ${summary.cards}.`)}</p>
           {summary.days.length ? (
             <table className="w-full text-sm">
               <thead><tr className="text-start text-muted-foreground"><th className="text-start font-normal">{tr("Day", "اليوم")}</th><th className="text-start font-normal">{tr("Stamps", "الأختام")}</th><th className="text-start font-normal">{tr("Free items", "الهدايا")}</th><th className="text-start font-normal">{tr("Undone", "مُلغاة")}</th></tr></thead>
@@ -393,14 +393,14 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
         </section>
       )}
 
-      {!cashierOnly && <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Remove a guest", "حذف ضيف")}>
-        <h2 className="font-semibold">{tr("Remove a guest", "حذف ضيف")}</h2>
-        <p className="text-sm text-muted-foreground">{tr("When a guest asks, delete their card, stamps and history. This cannot be undone.", "عند طلب الضيف، احذف بطاقته وأختامه وسجله. لا يمكن التراجع.")}</p>
+      {!cashierOnly && <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Remove a guest", "حذف عميل")}>
+        <h2 className="font-semibold">{tr("Remove a guest", "حذف عميل")}</h2>
+        <p className="text-sm text-muted-foreground">{tr("When a guest asks, delete their card, stamps and history. This cannot be undone.", "عند طلب العميل، احذف بطاقته وأختامه وسجله. لا يمكن التراجع.")}</p>
         <div className="flex flex-wrap gap-2">
-          <Input className="max-w-56" type="tel" inputMode="tel" dir="ltr" value={guestPhone} onChange={(event) => { setGuestPhone(event.target.value); setConfirmRemove(false); }} aria-label={tr("Guest's phone number", "رقم هاتف الضيف")} />
+          <Input className="max-w-56" type="tel" inputMode="tel" dir="ltr" value={guestPhone} onChange={(event) => { setGuestPhone(event.target.value); setConfirmRemove(false); }} aria-label={tr("Guest's phone number", "رقم هاتف العميل")} />
           {confirmRemove ? (
             <Button type="button" variant="destructive" disabled={busy} onClick={() => void act(() => ownerPost(businessId, pageId, "/loyalty/remove-guest", { phone: guestPhone }),
-              tr("Guest removed.", "تم حذف الضيف."), "guest").then((ok) => { setConfirmRemove(false); if (ok) setGuestPhone(""); })}>{tr("Yes, delete the card", "نعم، احذف البطاقة")}</Button>
+              tr("Guest removed.", "تم حذف العميل."), "guest").then((ok) => { setConfirmRemove(false); if (ok) setGuestPhone(""); })}>{tr("Yes, delete the card", "نعم، احذف البطاقة")}</Button>
           ) : (
             <Button type="button" variant="outline" disabled={!guestPhone.trim()} onClick={() => setConfirmRemove(true)}>{tr("Remove", "حذف")}</Button>
           )}
@@ -408,10 +408,10 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
         {errorAt("guest")}
       </section>}
 
-      {!cashierOnly && program.enabled && <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Fix a guest's stamps", "تصحيح أختام ضيف")}>
-        <h2 className="font-semibold">{tr("Fix a guest's stamps", "تصحيح أختام ضيف")}</h2>
+      {!cashierOnly && program.enabled && <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Fix a guest's stamps", "تصحيح أختام عميل")}>
+        <h2 className="font-semibold">{tr("Fix a guest's stamps", "تصحيح أختام عميل")}</h2>
         <div className="flex flex-wrap gap-2">
-          <Input className="max-w-56" type="tel" inputMode="tel" dir="ltr" value={fixPhone} aria-label={tr("Guest's phone number", "رقم هاتف الضيف")}
+          <Input className="max-w-56" type="tel" inputMode="tel" dir="ltr" value={fixPhone} aria-label={tr("Guest's phone number", "رقم هاتف العميل")}
             onChange={(event) => { setFixPhone(event.target.value); setFixCard(null); setConfirmFix(false); }} />
           <Button type="button" variant="outline" disabled={busy || !fixPhone.trim()} onClick={() => void (async () => {
             setErrorAt(null); setNotice(null); setConfirmFix(false);

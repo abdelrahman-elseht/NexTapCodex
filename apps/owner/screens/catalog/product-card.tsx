@@ -127,7 +127,7 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
     <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
       <AlertDialogContent><AlertDialogHeader><AlertDialogTitle className="break-words">{text(locale, `Delete ${title}?`, `تحذف «${title}»؟`)}</AlertDialogTitle><AlertDialogDescription>{unseenByGuests
         ? text(locale, "You can’t get it back.", "مش هتقدر ترجّعه.")
-        : text(locale, "Guests still see it until you publish. You can’t get it back.", "الضيوف هيفضلوا شايفينه لحد ما تنشر. ومش هتقدر ترجّعه.")}</AlertDialogDescription></AlertDialogHeader>
+        : text(locale, "Guests still see it until you publish. You can’t get it back.", "العملاء هيفضلوا شايفينه لحد ما تنشر. ومش هتقدر ترجّعه.")}</AlertDialogDescription></AlertDialogHeader>
         <AlertDialogFooter><AlertDialogCancel>{text(locale, "Cancel", "إلغاء")}</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={onDelete}>{text(locale, "Delete", "حذف")}</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

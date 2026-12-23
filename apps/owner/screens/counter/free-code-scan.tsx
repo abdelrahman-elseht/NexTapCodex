@@ -61,7 +61,7 @@ export function FreeCodeScanner({ ar, onCode, onCancel, accept = freeCodeToken, 
 
   return (
     <section className="grid gap-3" aria-label={tr("Scan free-item code", "امسح كود الهدية")} data-testid="free-code-scanner">
-      <p className="text-sm font-medium">{tr("Point the camera at the code on the guest's phone.", "وجّه الكاميرا إلى الكود على هاتف الضيف.")}</p>
+      <p className="text-sm font-medium">{tr("Point the camera at the code on the guest's phone.", "وجّه الكاميرا إلى الكود على هاتف العميل.")}</p>
       {problem ? <p role="alert" className="text-sm text-destructive">{problem}</p> : (
         <video ref={video} className="aspect-square w-full rounded-xl bg-black object-cover" muted playsInline aria-hidden="true" />
       )}

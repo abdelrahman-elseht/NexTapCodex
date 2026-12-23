@@ -13,7 +13,7 @@ const ar: typeof en = {
   start: "ابدأ", notNow: "مش دلوقتي", done: "تمام", resume: "كمّل", stop: "وقّف", resumeTitle: "نكمّل: {title}؟",
   close: "اقفل الدرس", closeTour: "اقفل الجولة", showAll: "كل الخطوات", hideAll: "اخفي الخطوات",
   back: "رجوع", next: "التالي", goTo: "روح للزرار", stepOf: "خطوة {n} من {total}",
-  offline: "انشر صفحتك الأول، وبعدين الزباين يشوفوه",
+  offline: "انشر صفحتك الأول، وبعدين العملاء يشوفوه",
   later: "لسه، عندي تعديلات تانية", savedOnly: "اتحفظ. انت بس اللي شايفه",
 };
 export const hostWords: Record<Locale, typeof en> = { en, ar };

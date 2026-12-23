@@ -6,7 +6,7 @@ const openPages = { shot: { screen: "overview", ring: "nav.pages" } as const, ti
 const publish = {
   shot: { screen: "pages", ring: "pages.publish" } as const,
   title: { en: "Tap Done, then Publish", ar: "دوس «تم»، وبعدين «نشر»" },
-  line: { en: "Guests see the change after publishing.", ar: "الزباين بيشوفوا التغيير بعد النشر." },
+  line: { en: "Guests see the change after publishing.", ar: "العملاء بيشوفوا التغيير بعد النشر." },
 };
 
 export const pageDocs: HelpDoc[] = [
@@ -16,12 +16,12 @@ export const pageDocs: HelpDoc[] = [
     job: { en: "change something on my page", ar: "أغيّر حاجة في صفحتي" },
     words: { en: "edit page text photo cover logo opening hours offer discount menu publish design", ar: "تعديل الصفحة صورة غلاف لوجو مواعيد ساعات العمل عرض خصم المنيو نشر" },
     steps: [
-      { ...openPages, line: { en: "Your page looks as guests see it.", ar: "هتلاقي صفحتك زي ما الزباين بيشوفوها." } },
+      { ...openPages, line: { en: "Your page looks as guests see it.", ar: "هتلاقي صفحتك زي ما العملاء بيشوفوها." } },
       {
         title: { en: "Tap the thing you want to change", ar: "دوس على الحاجة اللي عايز تغيرها" },
-        tips: [{ en: "An offer can have a start and an end date, so it switches on and off by itself.", ar: "العرض ممكن يبقى له تاريخ بداية ونهاية، فيبدأ ويخلص لوحده.", need: { feature: "offers" } }],
+        tips: [{ en: "A new offer starts now and ends after 7 days. For other dates, set Starts and Ends on a product's offer, or use Planned changes.", ar: "العرض الجديد بيبدأ دلوقتي ويخلص بعد ٧ أيام. لو عايز مواعيد تانية، حدد «يبدأ» و«ينتهي» في عرض المنتج، أو استخدم «تغييرات مجدولة».", need: { feature: "offers" } }],
       },
-      { shot: { screen: "pages", ring: "pages.publish" }, title: { en: "Tap Publish", ar: "دوس «نشر»" }, line: { en: "Guests see the change after publishing.", ar: "الزباين بيشوفوا التغيير بعد النشر." } },
+      { shot: { screen: "pages", ring: "pages.publish" }, title: { en: "Tap Publish", ar: "دوس «نشر»" }, line: { en: "Guests see the change after publishing.", ar: "العملاء بيشوفوا التغيير بعد النشر." } },
     ],
   },
   {
@@ -31,7 +31,7 @@ export const pageDocs: HelpDoc[] = [
     steps: [
       openPages,
       { title: { en: "Tap the cart icon at the bottom of your page", ar: "دوس على علامة السلة تحت في صفحتك" } },
-      { title: { en: "Tap the box where guests choose how to get their order", ar: "دوس على المربع اللي الزبون بيختار منه طريقة الاستلام" } },
+      { title: { en: "Tap the box where guests choose how to get their order", ar: "دوس على المربع اللي العميل بيختار منه طريقة الاستلام" } },
       {
         title: { en: "Turn on On-site, Delivery or Pickup", ar: "شغّل «في المكان» أو «توصيل» أو «استلام»" },
         careful: [{ en: "Keep at least one order type on.", ar: "لازم نوع طلب واحد على الأقل يفضل شغال." }],
@@ -78,10 +78,10 @@ export const pageDocs: HelpDoc[] = [
       {
         title: { en: "In Button messages, type your own words", ar: "في «رسائل الأزرار»، اكتب كلامك" },
         line: { en: "Leave a box empty to keep the words shown in it.", ar: "سيب الخانة فاضية عشان الكلام اللي ظاهر فيها يفضل." },
-        careful: [{ en: "The messages are written in your page's language. Guests see them before they press send.", ar: "الرسايل بتتكتب بلغة صفحتك. الزبون بيشوفها قبل ما يبعت." }],
+        careful: [{ en: "The messages are written in your page's language. Guests see them before they press send.", ar: "الرسايل بتتكتب بلغة صفحتك. العميل بيشوفها قبل ما يبعت." }],
         tips: [
-          { en: "Under Book now on services, choose where the Book now button sends guests: WhatsApp, a call, SMS, email or a booking link. Each service can change this in its own card.", ar: "تحت «زر الحجز في الخدمات»، اختار زرار الحجز يودي الزبون فين: واتساب أو مكالمة أو رسالة أو إيميل أو لينك حجز. وكل خدمة تقدر تغيره من الكارت بتاعها." },
-          { en: "In the Book now message, tap a word under the box to add your business name or the service the guest picked.", ar: "في رسالة الحجز، دوس على كلمة تحت الخانة عشان تضيف اسم نشاطك أو الخدمة اللي الزبون اختارها." },
+          { en: "Under Book now on services, choose where the Book now button sends guests: WhatsApp, a call, SMS, email or a booking link. Each service can change this in its own card.", ar: "تحت «زر الحجز في الخدمات»، اختار زرار الحجز يودي العميل فين: واتساب أو مكالمة أو رسالة أو إيميل أو لينك حجز. وكل خدمة تقدر تغيره من الكارت بتاعها." },
+          { en: "In the Book now message, tap a word under the box to add your business name or the service the guest picked.", ar: "في رسالة الحجز، دوس على كلمة تحت الخانة عشان تضيف اسم نشاطك أو الخدمة اللي العميل اختارها." },
         ],
       },
       publish,

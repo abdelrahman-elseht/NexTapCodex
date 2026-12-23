@@ -26,7 +26,7 @@ export const menuDocs: HelpDoc[] = [
       {
         shot: { screen: "catalog", open: ["catalog.product.open"], ring: "catalog.product.sold-out" },
         title: { en: "Turn on Sold out today", ar: "شغّل «نفد اليوم»" },
-        line: { en: "Guests see it right away.", ar: "الزباين بيشوفوه على طول." },
+        line: { en: "Guests see it right away.", ar: "العملاء بيشوفوه على طول." },
         tips: [{ en: "It turns itself off at 4 in the morning the next day, so you don't have to remember.", ar: "بيرجع لوحده الساعة ٤ الفجر تاني يوم، فمش لازم تفتكر." }],
       },
     ],

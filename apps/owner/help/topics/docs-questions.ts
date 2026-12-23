@@ -5,8 +5,8 @@ import { ORDERS, STAMPS } from "./needs";
 export const questionDocs: HelpDoc[] = [
   {
     id: "old-price", screen: "catalog", need: { feature: "catalog" }, steps: [],
-    title: { en: "Why do guests still see the old price?", ar: "ليه الزباين لسه شايفين السعر القديم؟" },
-    words: { en: "old price not changed publish update", ar: "سعر قديم متغيرش نشر تحديث" },
+    title: { en: "Why do guests still see the old price?", ar: "ليه العملاء لسه شايفين السعر القديم؟" },
+    words: { en: "old price not changed publish update", ar: "سعر قديم متغيرش نشر تحديث زباين ضيوف" },
     answer: [
       { en: "A saved change is for you only until you publish it.", ar: "التعديل المحفوظ ليك انت بس لحد ما تنشره." },
       { en: "For products, tap Publish products in Products.", ar: "للمنتجات، دوس «نشر المنتجات» في «المنتجات».", need: { feature: "catalog" } },
@@ -15,8 +15,8 @@ export const questionDocs: HelpDoc[] = [
   },
   {
     id: "old-page", screen: "pages", steps: [],
-    title: { en: "Why do guests still see the old page?", ar: "ليه الزباين لسه شايفين الصفحة القديمة؟" },
-    words: { en: "old page not changed publish update", ar: "صفحة قديمة متغيرتش نشر تحديث" },
+    title: { en: "Why do guests still see the old page?", ar: "ليه العملاء لسه شايفين الصفحة القديمة؟" },
+    words: { en: "old page not changed publish update", ar: "صفحة قديمة متغيرتش نشر تحديث زباين ضيوف" },
     answer: [
       { en: "A saved change is for you only until you publish it.", ar: "التعديل المحفوظ ليك انت بس لحد ما تنشره." },
       { en: "For your page, tap Publish in Pages.", ar: "لصفحتك، دوس «نشر» في «الصفحات»." },
@@ -43,10 +43,10 @@ export const questionDocs: HelpDoc[] = [
   },
   {
     id: "no-stamp", screen: "loyalty", need: STAMPS, steps: [],
-    title: { en: "Why did the guest get no stamp?", ar: "ليه الزبون مخدش ختم؟" },
-    words: { en: "no stamp missing loyalty card minimum wait", ar: "مفيش ختم مخدش ولاء كارت حد ادني انتظار" },
+    title: { en: "Why did the guest get no stamp?", ar: "ليه العميل مخدش ختم؟" },
+    words: { en: "no stamp missing loyalty card minimum wait", ar: "مفيش ختم مخدش ولاء كارت حد ادني انتظار زبون ضيف" },
     answer: [
-      { en: "A stamp needs the guest's WhatsApp number, and one order gets one stamp.", ar: "الختم محتاج رقم واتساب الزبون، وكل طلب ليه ختم واحد." },
+      { en: "A stamp needs the guest's WhatsApp number, and one order gets one stamp.", ar: "الختم محتاج رقم واتساب العميل، وكل طلب ليه ختم واحد." },
       { en: "The order may be under your minimum, or too soon after the last stamp on that card. The screen says why.", ar: "ممكن الطلب أقل من الحد الأدنى، أو قريب من آخر ختم على نفس الكارت. الشاشة بتقولك السبب." },
     ],
   },

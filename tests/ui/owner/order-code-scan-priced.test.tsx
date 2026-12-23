@@ -47,7 +47,7 @@ describe("scanned order code: line count and name length", () => {
     const forty = await readOrderCode(nxo1(Array.from({ length: 40 }, () => ["Tea", 1, []])));
     expect(forty && typeof forty === "object" && "items" in forty ? forty.items : []).toHaveLength(40);
     expect(source).toContain("This code has ${count} items; only ${MAX_CODE_LINES} can be sent. Ask the guest to send a second order.");
-    expect(source).toContain("في هذا الكود ${count} صنفًا، ويمكن إرسال ${MAX_CODE_LINES} فقط. اطلب من الضيف أن يرسل طلبًا ثانيًا.");
+    expect(source).toContain("في هذا الكود ${count} صنفًا، ويمكن إرسال ${MAX_CODE_LINES} فقط. اطلب من العميل أن يرسل طلبًا ثانيًا.");
   });
 
   it("reads a name up to 80 letters whole, by letters, and options up to 60 (Job 8 item 5)", async () => {

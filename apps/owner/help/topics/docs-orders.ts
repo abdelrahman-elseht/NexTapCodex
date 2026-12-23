@@ -7,17 +7,17 @@ export const orderDocs: HelpDoc[] = [
   {
     id: "new-order", screen: "orders", need: ORDERS,
     title: { en: "A new order arrives", ar: "طلب جديد وصل" },
-    words: { en: "order new confirm ignore fake cashier guest table delivery", ar: "طلب اوردر جديد تأكيد تجاهل وهمي كاشير زبون طاولة ترابيزة توصيل" },
+    words: { en: "order new confirm ignore fake cashier guest table delivery", ar: "طلب اوردر جديد تأكيد تجاهل وهمي كاشير عميل زبون ضيف طاولة ترابيزة توصيل" },
     steps: [
       { title: { en: "The phone rings or shows a notification", ar: "الموبايل بيرن أو بيظهر إشعار" } },
       {
         title: { en: "Tap it", ar: "دوس عليه" },
         line: { en: "The order opens with each item on its own line.", ar: "الطلب بيتفتح وكل صنف في سطر." },
-        tips: [{ en: "Delivery orders show the address and the guest's number, with WhatsApp and Call buttons.", ar: "طلبات التوصيل بتعرض العنوان ورقم الزبون، وأزرار «واتساب» و«اتصال».", need: { setting: "delivery" } }],
+        tips: [{ en: "Delivery orders show the address and the guest's number, with WhatsApp and Call buttons.", ar: "طلبات التوصيل بتعرض العنوان ورقم العميل، وأزرار «واتساب» و«اتصال».", need: { setting: "delivery" } }],
       },
       {
         title: { en: "Tap Confirm order", ar: "دوس «تأكيد الطلب»" },
-        careful: [{ en: "Tap Ignore (fake order) only for a fake one: the guest's page then says it was not accepted.", ar: "«تجاهل (طلب وهمي)» للطلب الوهمي بس: صفحة الزبون هتقول إن الطلب متقبلش." }],
+        careful: [{ en: "Tap Ignore (fake order) only for a fake one: the guest's page then says it was not accepted.", ar: "«تجاهل (طلب وهمي)» للطلب الوهمي بس: صفحة العميل هتقول إن الطلب متقبلش." }],
       },
       { title: { en: "Prepare the order", ar: "جهّز الطلب" } },
     ],
@@ -45,18 +45,18 @@ export const orderDocs: HelpDoc[] = [
   },
   {
     id: "ready", screen: "orders", need: ORDERS,
-    title: { en: "Tell the guest the order is ready", ar: "قول للزبون إن طلبه جاهز" },
-    words: { en: "ready done notify guest cancel order whatsapp collect", ar: "جاهز خلص نبلغ الزبون الغاء الطلب كانسل واتساب استلام" },
+    title: { en: "Tell the guest the order is ready", ar: "قول للعميل إن طلبه جاهز" },
+    words: { en: "ready done notify guest cancel order whatsapp collect", ar: "جاهز خلص نبلغ العميل الزبون الضيف الغاء الطلب كانسل واتساب استلام" },
     steps: [
       { title: { en: "Find the order under Being made, or open it", ar: "هات الطلب من «قيد التحضير»، أو افتحه" } },
       {
-        title: { en: "Tap Ready, tell the guest", ar: "دوس «جاهز، نبّه الضيف»" },
-        line: { en: "Their phone rings if the page is open.", ar: "موبايل الزبون بيرن لو صفحته مفتوحة." },
+        title: { en: "Tap Ready, tell the guest", ar: "دوس «جاهز، نبّه العميل»" },
+        line: { en: "Their phone rings if the page is open.", ar: "موبايل العميل بيرن لو صفحته مفتوحة." },
         careful: [
           { en: "To cancel an order you confirmed, open it and tap Cancel order. Orders can be cancelled for 24 hours.", ar: "عشان تلغي طلب أكدته، افتحه ودوس «إلغاء الطلب». الإلغاء متاح لمدة ٢٤ ساعة." },
           { en: "Cancelling also takes back the order's stamp.", ar: "الإلغاء بيسحب ختم الطلب كمان.", need: STAMPS },
         ],
-        tips: [{ en: "The guest sees the minutes left when your items have a Ready in time.", ar: "الزبون بيشوف الدقايق الباقية لو أصنافك ليها «جاهز خلال»." }],
+        tips: [{ en: "The guest sees the minutes left when your items have a Ready in time.", ar: "العميل بيشوف الدقايق الباقية لو أصنافك ليها «جاهز خلال»." }],
       },
       {
         title: { en: "If the page is closed, the screen says so", ar: "لو الصفحة مقفولة، الشاشة هتقولك" },
@@ -153,17 +153,17 @@ export const orderDocs: HelpDoc[] = [
   {
     id: "stamp", screen: "loyalty", need: STAMPS, related: "no-stamp",
     title: { en: "Give a loyalty stamp", ar: "إدّي ختم ولاء" },
-    words: { en: "stamp loyalty card free reward points guest number undo", ar: "ختم اختام ولاء بطاقة كارت هدية مجاني نقط رقم الزبون الغاء" },
+    words: { en: "stamp loyalty card free reward points guest number undo", ar: "ختم اختام ولاء بطاقة كارت هدية مجاني نقط رقم العميل الزبون الضيف الغاء" },
     steps: [
       { title: { en: "Open the order", ar: "افتح الطلب" } },
       {
-        title: { en: "Check the WhatsApp number matches the guest's chat", ar: "اتأكد إن رقم واتساب هو نفس رقم شات الزبون" },
-        line: { en: "No number on a table order? Ask the guest and type it.", ar: "طلب طاولة من غير رقم؟ اسأل الزبون واكتبه." },
+        title: { en: "Check the WhatsApp number matches the guest's chat", ar: "اتأكد إن رقم واتساب هو نفس رقم شات العميل" },
+        line: { en: "No number on a table order? Ask the guest and type it.", ar: "طلب طاولة من غير رقم؟ اسأل العميل واكتبه." },
         tips: [{ en: "On the stamp card only the last 3 digits of the number are shown, to keep it private.", ar: "على كارت الأختام بيظهر آخر ٣ أرقام بس، حفاظًا على خصوصيته." }],
       },
       {
         title: { en: "Tap Confirm order", ar: "دوس «تأكيد الطلب»" },
-        line: { en: "It adds the stamp too, and the screen shows how many stamps the guest has.", ar: "بيضيف الختم كمان، والشاشة بتعرض الزبون معاه كام ختم." },
+        line: { en: "It adds the stamp too, and the screen shows how many stamps the guest has.", ar: "بيضيف الختم كمان، والشاشة بتعرض العميل معاه كام ختم." },
         careful: [
           { en: "One order gets one stamp. There is a wait between two stamps on the same card.", ar: "كل طلب ليه ختم واحد. وفيه وقت انتظار بين ختمين على نفس الكارت." },
           { en: "Wrong card? Tap Undo stamp. The order stays confirmed.", ar: "كارت غلط؟ دوس «إلغاء الختم». الطلب بيفضل متأكد." },
@@ -181,7 +181,7 @@ export const orderDocs: HelpDoc[] = [
       {
         shot: { screen: "loyalty", ring: "loyalty.on" },
         title: { en: "Tick Stamps are on", ar: "علّم على «الأختام مفعّلة»" },
-        careful: [{ en: "When stamps are on, your page asks guests for their WhatsApp number at checkout. Turning stamps off hides that box.", ar: "لما الأختام تشتغل، صفحتك بتطلب رقم واتساب الزبون وقت الطلب. وقفها بيخفي المربع." }],
+        careful: [{ en: "When stamps are on, your page asks guests for their WhatsApp number at checkout. Turning stamps off hides that box.", ar: "لما الأختام تشتغل، صفحتك بتطلب رقم واتساب العميل وقت الطلب. وقفها بيخفي المربع." }],
       },
       { shot: { screen: "loyalty", ring: "loyalty.stamps" }, title: { en: "Type how many stamps give one free item, from 2 to 20", ar: "اكتب كام ختم يدّي هدية، من ٢ لـ ٢٠" } },
       { shot: { screen: "loyalty", ring: "loyalty.reward" }, title: { en: "Write the free item in English and in Arabic", ar: "اكتب الهدية بالإنجليزي وبالعربي" } },
@@ -201,8 +201,8 @@ export const orderDocs: HelpDoc[] = [
         title: { en: "Then add your cashiers", ar: "وبعدين ضيف الكاشير" },
         need: { owner: true },
         tips: [
-          { en: "To fix a guest's stamps, or to delete a guest's card when they ask, use Fix a guest's stamps and Remove a guest on this screen.", ar: "عشان تصلّح أختام زبون أو تمسح كارته لو طلب، استخدم «تصحيح أختام ضيف» و«حذف ضيف» في نفس الشاشة." },
-          { en: "A team member can change the program and fix a guest's count if you give them that in People & access. Cashier PINs and removing a guest stay yours.", ar: "حد من فريقك يقدر يعدّل البرنامج ويصلّح الأختام لو إديته ده من «الأشخاص والصلاحيات». الأرقام السرية وحذف الزبون ليك انت بس." },
+          { en: "To fix a guest's stamps, or to delete a guest's card when they ask, use Fix a guest's stamps and Remove a guest on this screen.", ar: "عشان تصلّح أختام عميل أو تمسح كارته لو طلب، استخدم «تصحيح أختام عميل» و«حذف عميل» في نفس الشاشة." },
+          { en: "A team member can change the program and fix a guest's count if you give them that in People & access. Cashier PINs and removing a guest stay yours.", ar: "حد من فريقك يقدر يعدّل البرنامج ويصلّح الأختام لو إديته ده من «الأشخاص والصلاحيات». الأرقام السرية وحذف العميل ليك انت بس." },
         ],
       },
     ],

@@ -128,7 +128,7 @@ describe("ending an offer", () => {
     ["waiting for its start", "en", { state: "scheduled", startsAtUtc: FUTURE }, NEVER_STARTS],
     ["never published", "en", { state: "draft" }, NEVER_STARTS],
     ["past its end", "en", { endsAtUtc: PAST }, "You can’t turn it back on."],
-    ["running, in Arabic", "ar", {}, "الضيوف مش هيشوفوه تاني، ومش هتقدر ترجّعه."],
+    ["running, in Arabic", "ar", {}, "العملاء مش هيشوفوه تاني، ومش هتقدر ترجّعه."],
     ["waiting for its start, in Arabic", "ar", { state: "scheduled", startsAtUtc: FUTURE }, "مش هيبدأ، ومش هتقدر ترجّعه."],
   ] as const)("asks in the card first, with the truth about an offer %s", async (_name, language, patch, warning) => {
     await open([offer("Morning", patch)], language);
@@ -203,7 +203,7 @@ describe("ending an offer", () => {
 });
 
 describe("after saving an offer", () => {
-  const LINE = { en: "Guests don’t see it yet. Publish when you’re ready.", ar: "الضيوف لسه مش شايفينه. انشر لما تبقى جاهز." };
+  const LINE = { en: "Guests don’t see it yet. Publish when you’re ready.", ar: "العملاء لسه مش شايفينه. انشر لما تبقى جاهز." };
   const LINK = { en: "Show me the Publish button", ar: "وريني زرار النشر" };
   // 22:30 UTC on 29 December is already 30 December in Cairo.
   const LATER = "2999-12-29T22:30:00.000Z";
@@ -246,7 +246,7 @@ describe("after saving an offer", () => {
       expect(link(language)).toBeUndefined();
     });
 
-  it.each([["en", "Starts on 30 Dec. Guests see it once your page is published."], ["ar", "هيبدأ يوم 30 ديسمبر. الضيوف هيشوفوه لما صفحتك تتنشر."]] as const)(
+  it.each([["en", "Starts on 30 Dec. Guests see it once your page is published."], ["ar", "هيبدأ يوم 30 ديسمبر. العملاء هيشوفوه لما صفحتك تتنشر."]] as const)(
     "does not promise a later offer by itself on a page never published (%s)", async (language, starts) => {
       page = { publishedRevision: null, timezone: "Africa/Cairo" };
       await open([offer("Box", { state: "scheduled", startsAtUtc: LATER })], language);

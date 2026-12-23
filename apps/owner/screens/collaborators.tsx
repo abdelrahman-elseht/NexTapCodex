@@ -445,7 +445,7 @@ const capabilityNames: Record<string, { en: string; ar: string }> = {
   "schedule:manage": { en: "Manage schedules", ar: "إدارة الجداول" },
   // the program (on or off, stamps per free item, the free item) and fixing a guest's stamp count; cashier PINs, phones in
   // cashier mode and removing a guest's card stay the owner's (routes/owner-loyalty.ts)
-  "loyalty:manage": { en: "Change loyalty stamps and fix a guest's count", ar: "تعديل أختام الولاء وتصحيح أختام ضيف" },
+  "loyalty:manage": { en: "Change loyalty stamps and fix a guest's count", ar: "تعديل أختام الولاء وتصحيح أختام عميل" },
 };
 
 /** Ticking loyalty stamps also ticks "See this page" and "Edit the page": the loyalty screen sits behind page editing, and

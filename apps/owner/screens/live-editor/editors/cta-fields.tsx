@@ -100,8 +100,8 @@ export function CtaFields({ locale, model, kind, cta, onCta, message, onMessage,
   return (
     <div className="grid gap-4">
       <div className="grid gap-1.5">
-        <p className="text-sm font-medium">{pick(locale, "Book now sends the guest to", "زر الحجز يرسل الضيف إلى")}</p>
-        <Segmented label={pick(locale, "Book now sends the guest to", "زر الحجز يرسل الضيف إلى")}
+        <p className="text-sm font-medium">{pick(locale, "Book now sends the guest to", "زر الحجز يرسل العميل إلى")}</p>
+        <Segmented label={pick(locale, "Book now sends the guest to", "زر الحجز يرسل العميل إلى")}
           value={following ? "page" : to} options={options} onChange={choose} />
         {following && (
           <p className="text-xs text-muted-foreground">
@@ -146,7 +146,7 @@ export function CtaFields({ locale, model, kind, cta, onCta, message, onMessage,
             </div>
           </details>
           <div className="grid gap-1 rounded-lg bg-muted p-3 text-sm" aria-live="polite">
-            <p className="font-medium">{pick(locale, "The guest's message", "رسالة الضيف")}</p>
+            <p className="font-medium">{pick(locale, "The guest's message", "رسالة العميل")}</p>
             {to === "email" && (
               <p dir={dir} lang={language} className="break-words text-muted-foreground">
                 {exampleMessage(model, cta?.subject?.trim() || page?.subject?.trim() || "", sample) || pick(locale, "(no subject)", "(بدون عنوان)")}
@@ -158,7 +158,7 @@ export function CtaFields({ locale, model, kind, cta, onCta, message, onMessage,
       ) : (
         <p className="text-sm text-muted-foreground">
           {to === "call"
-            ? pick(locale, "The guest's phone opens a call. No message is sent.", "يفتح هاتف الضيف مكالمة، ولا تُرسل رسالة.")
+            ? pick(locale, "The guest's phone opens a call. No message is sent.", "يفتح هاتف العميل مكالمة، ولا تُرسل رسالة.")
             : pick(locale, "The link opens in a new tab. No message is sent.", "يفتح الرابط في نافذة جديدة، ولا تُرسل رسالة.")}
         </p>
       )}

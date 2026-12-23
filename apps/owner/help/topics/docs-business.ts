@@ -80,9 +80,9 @@ export const businessDocs: HelpDoc[] = [
   },
   {
     id: "wifi", screen: "wifi",
-    title: { en: "Share your guest Wi-Fi", ar: "شارك واي فاي الضيوف" },
-    job: { en: "set up guest Wi-Fi", ar: "أظبط واي فاي الضيوف" },
-    words: { en: "wifi wi-fi internet network password visitor form details", ar: "واي فاي انترنت نت شبكة باسورد كلمة السر بيانات الزوار" },
+    title: { en: "Share your guest Wi-Fi", ar: "شارك واي فاي العملاء" },
+    job: { en: "set up guest Wi-Fi", ar: "أظبط واي فاي العملاء" },
+    words: { en: "wifi wi-fi internet network password visitor form details", ar: "واي فاي انترنت نت شبكة باسورد كلمة السر بيانات الزوار العملاء الزباين الضيوف" },
     steps: [
       { shot: { screen: "overview", ring: "nav.wifi" }, title: { en: "Open Wi-Fi setup", ar: "افتح «إعداد Wi-Fi»" } },
       { shot: { screen: "wifi", ring: "wifi.network" }, title: { en: "Type the network name and password, or turn on Open network (no password)", ar: "اكتب اسم الشبكة وكلمة المرور، أو شغّل «شبكة مفتوحة (بلا كلمة مرور)»" } },
@@ -92,7 +92,7 @@ export const businessDocs: HelpDoc[] = [
         careful: [{ en: "Visitor details are deleted after the days you choose in Keep visitor data, from 1 to 7.", ar: "بيانات الزوار بتتمسح بعد الأيام اللي تختارها في «الاحتفاظ ببيانات الزوار»، من ١ لـ ٧." }],
         tips: [{ en: "People who fill in the form appear in Wi-Fi sign-ups.", ar: "اللي بيملا الفورم بيظهر في «تسجيلات الواي فاي»." }],
       },
-      { shot: { screen: "wifi", ring: "editor.done" }, title: { en: "Tap Done, then publish the page", ar: "دوس «تم»، وبعدين انشر الصفحة" }, line: { en: "Guests see the change after publishing.", ar: "الزباين بيشوفوا التغيير بعد النشر." } },
+      { shot: { screen: "wifi", ring: "editor.done" }, title: { en: "Tap Done, then open Pages and tap Publish", ar: "دوس «تم»، وبعدين افتح «الصفحات» ودوس «نشر»" }, line: { en: "Guests see the change after publishing.", ar: "العملاء بيشوفوا التغيير بعد النشر." } },
     ],
   },
   {
@@ -106,7 +106,7 @@ export const businessDocs: HelpDoc[] = [
       { title: { en: "Pick when it starts and when it ends", ar: "اختار يبدأ إمتى ويخلص إمتى" } },
       {
         title: { en: "Tap Publish schedule", ar: "دوس «نشر الجدول»" },
-        line: { en: "It goes live on its own at that time.", ar: "بيظهر لوحده في ميعاده." },
+        line: { en: "It goes live on its own, up to 5 minutes after that time.", ar: "بيظهر لوحده، وممكن يتأخر لحد ٥ دقايق عن ميعاده." },
         tips: [{ en: "Save draft keeps it without publishing. Cancel schedule takes it off the live page.", ar: "«حفظ المسودة» بيحفظه من غير نشر. «إلغاء الجدول» بيشيله من الصفحة المنشورة." }],
       },
     ],
@@ -126,7 +126,7 @@ export const businessDocs: HelpDoc[] = [
       {
         title: { en: "After they accept, tick what they can do, then tap Save page access", ar: "بعد ما يقبل، علّم على اللي يقدر يعمله، ودوس «حفظ صلاحيات الصفحة»" },
         careful: [{ en: "Always tick See this page.", ar: "لازم تعلّم على «رؤية هذه الصفحة»." }],
-        tips: [{ en: "Change loyalty stamps and fix a guest's count also needs Edit the page.", ar: "«تعديل أختام الولاء وتصحيح أختام ضيف» محتاج كمان «تعديل الصفحة».", need: { feature: "loyalty" } }],
+        tips: [{ en: "Change loyalty stamps and fix a guest's count also needs Edit the page.", ar: "«تعديل أختام الولاء وتصحيح أختام عميل» محتاج كمان «تعديل الصفحة».", need: { feature: "loyalty" } }],
       },
     ],
   },

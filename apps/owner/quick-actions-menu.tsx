@@ -64,7 +64,7 @@ const byScreen: Record<string, QuickAction[]> = {
   schedules: [press("new-schedule", "New schedule", "جدول جديد", CalendarPlus), toCatalog],
   media: [go("catalog", "Add an item photo", "إضافة صورة صنف", ImagePlus), go("pages", "Change cover or logo", "تغيير الغلاف أو الشعار", FileText)],
   analytics: [toShare, go("leads", "Open leads", "فتح العملاء المحتملين", Users)],
-  leads: [press("export-leads", "Export CSV", "تصدير CSV", Download), go("wifi", "Guest Wi-Fi form", "نموذج Wi-Fi للضيوف", Wifi)],
+  leads: [press("export-leads", "Export CSV", "تصدير CSV", Download), go("wifi", "Guest Wi-Fi form", "نموذج Wi-Fi للعملاء", Wifi)],
   wifi: [go("leads", "Open leads", "فتح العملاء المحتملين", Users)],
   "pager-devices": [
     press("connect-device", "Connect this device", "ربط هذا الجهاز", Smartphone),

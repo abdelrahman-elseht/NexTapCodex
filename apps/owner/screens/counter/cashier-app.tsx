@@ -45,11 +45,11 @@ function problem(answer: Answer<unknown>, ar: boolean, rewardName: string): stri
     loyalty_off: ["Loyalty stamps are off. The owner can turn them on.", "أختام الولاء متوقفة. يمكن للمالك تشغيلها."],
     invalid_phone: ["Check the phone number.", "راجع رقم الهاتف."],
     undo_unavailable: ["That stamp can no longer be undone.", "لم يعد ممكنًا إلغاء هذا الختم."],
-    stamp_too_old: ["This stamp was waiting more than a day, so it was not given. Stamp again if the guest is here.", "هذا الختم انتظر أكثر من يوم فلم يُسجَّل. اختم مرة أخرى لو الضيف موجود."],
+    stamp_too_old: ["This stamp was waiting more than a day, so it was not given. Stamp again if the guest is here.", "هذا الختم انتظر أكثر من يوم فلم يُسجَّل. اختم مرة أخرى لو العميل موجود."],
     already_redeemed: [`This ${rewardName} was already given.`, `تم تسليم ${rewardName} بالفعل.`],
     not_enough_stamps: ["Not enough stamps for a free item yet.", "الأختام لا تكفي لهدية بعد."],
     card_code_invalid: ["This code is not for this place, or it no longer works.", "هذا الكود ليس لهذا المكان، أو لم يعد صالحًا."],
-    card_not_found: ["No card found for this guest.", "لا توجد بطاقة لهذا الضيف."],
+    card_not_found: ["No card found for this guest.", "لا توجد بطاقة لهذا العميل."],
     offline: ["No connection, or your sign-in expired. Try again.", "لا يوجد اتصال، أو انتهى تسجيل الدخول. حاول مرة أخرى."],
   };
   const minimum = minimumRefusal(answer.error, answer.body, ar);
@@ -321,7 +321,7 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
             tap(); setMeetsMin(false); setFound({ phone, last3: data.card.last3, card: data.card }); setFirstName(data.card.firstName ?? orderName);
             setDone(tr("Stamp added.", "تمت إضافة الختم."));
           }, stampKey); }}>
-          <label htmlFor="guest-phone" className="text-sm font-medium">{tr("Guest's phone number", "رقم هاتف الضيف")}</label>
+          <label htmlFor="guest-phone" className="text-sm font-medium">{tr("Guest's phone number", "رقم هاتف العميل")}</label>
           <Input id="guest-phone" type="tel" inputMode="tel" autoComplete="off" dir="ltr" className="h-12 text-lg" value={phone}
             onChange={(event) => setPhone(typedDigits(event.target.value))} placeholder="01x xxxx xxxx" />
           {minBox}
@@ -339,7 +339,7 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
       ) : (
         <section className="grid gap-3 rounded-xl border bg-card p-4" aria-live="polite">
           <div className="flex items-baseline justify-between gap-2">
-            <h1 className="truncate text-lg font-semibold">{card?.firstName ?? tr("New guest", "ضيف جديد")}</h1>
+            <h1 className="truncate text-lg font-semibold">{card?.firstName ?? tr("New guest", "عميل جديد")}</h1>
             <span className="shrink-0 text-sm text-muted-foreground" dir="ltr">•••{found.last3}</span>
           </div>
           {card ? (
@@ -356,7 +356,7 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
           )}
           {confirming ? (
             <div className="grid gap-2 rounded-lg border p-3">
-              <p className="text-sm font-medium">{tr(`Give 1 ${reward} to ${card?.firstName ?? "this guest"}?`, `تسليم ${reward} إلى ${card?.firstName ?? "هذا الضيف"}؟`)}</p>
+              <p className="text-sm font-medium">{tr(`Give 1 ${reward} to ${card?.firstName ?? "this guest"}?`, `تسليم ${reward} إلى ${card?.firstName ?? "هذا العميل"}؟`)}</p>
               <div className="grid grid-cols-2 gap-2">
                 <Button type="button" variant="outline" onClick={() => setConfirming(false)}>{tr("Cancel", "إلغاء")}</Button>
                 <Button type="button" disabled={busy} onClick={() => void run<{ card: CardView }>(found.token ? "/redeem-token" : "/redeem",
@@ -408,7 +408,7 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
           ))}
           {done && <p role="status" className="text-sm text-[var(--text-success,inherit)]">{done}</p>}
           {card && !confirming && !byCode && <ShareCard ar={ar} phone={found.phone} card={card} reward={reward} place={state.pageTitle} freeLink={freeLink} />}
-          <Button type="button" variant="outline" onClick={reset}>{tr("Next guest", "الضيف التالي")}</Button>
+          <Button type="button" variant="outline" onClick={reset}>{tr("Next guest", "العميل التالي")}</Button>
         </section>
       )}
       {message && <p role="alert" className="text-sm text-destructive">{message}</p>}

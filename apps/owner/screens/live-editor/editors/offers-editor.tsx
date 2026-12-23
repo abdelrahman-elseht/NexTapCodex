@@ -300,7 +300,7 @@ export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel 
             options={OFFER_TAGS.map((tag) => ({ value: tag.id, label: locale === "en" ? tag.en : tag.ar }))}
             onToggle={toggleTag}
           />
-          <Field id="bundle-ready-in" label={pick(locale, "Ready in (optional)", "الجاهزية خلال (اختياري)")} hint={pick(locale, "Guests see roughly how long this offer takes to prepare. Leave empty to hide it.", "يرى الضيف المدة التقريبية لتجهيز العرض. اتركه فارغًا لإخفائها.")}><div className="flex items-center gap-2"><Input id="bundle-ready-in" inputMode="numeric" value={editing.readyMinutes} onChange={(event) => setEditing({ ...editing, readyMinutes: event.target.value.replace(/\D/g, "") })} className="min-h-11 w-24" /><span className="text-sm text-muted-foreground">{pick(locale, "minutes", "دقيقة")}</span></div></Field>
+          <Field id="bundle-ready-in" label={pick(locale, "Ready in (optional)", "الجاهزية خلال (اختياري)")} hint={pick(locale, "Guests see roughly how long this offer takes to prepare. Leave empty to hide it.", "يرى العميل المدة التقريبية لتجهيز العرض. اتركه فارغًا لإخفائها.")}><div className="flex items-center gap-2"><Input id="bundle-ready-in" inputMode="numeric" value={editing.readyMinutes} onChange={(event) => setEditing({ ...editing, readyMinutes: event.target.value.replace(/\D/g, "") })} className="min-h-11 w-24" /><span className="text-sm text-muted-foreground">{pick(locale, "minutes", "دقيقة")}</span></div></Field>
           <OptionGroupsEditor locale={locale} groups={editing.groups} setGroups={setGroups} items={catalog.products} includedByDefault />
           <Field id="offer-sticker-kind" label={pick(locale, "Sticker", "الشارة")}><select id="offer-sticker-kind" className="min-h-11 rounded-md border bg-background px-3" value={editing.badge} onChange={(event) => chooseBadge(event.target.value as OfferBadge)}><option value="discount">{pick(locale, "% OFF", "خصم %")}</option><option value="family">{pick(locale, "FAMILY DEAL", "عرض عائلي")}</option><option value="limited">{pick(locale, "LIMITED", "محدود")}</option><option value="new">{pick(locale, "NEW", "جديد")}</option><option value="combo">{pick(locale, "COMBO", "كومبو")}</option><option value="sticker">{pick(locale, "Sticker image", "صورة الشارة")}</option></select></Field>
           {isOfferStickerKind(editing.badge) && (
@@ -322,7 +322,7 @@ export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel 
     <div className="grid gap-3 px-4 py-4">
       {unseen && (
         <div ref={unseenLine} tabIndex={-1} role="status" className="grid justify-items-start gap-1 outline-none">
-          <p className="flex items-start gap-2 text-sm font-medium"><EyeOff aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><span>{pick(locale, "Guests don’t see it yet. Publish when you’re ready.", "الضيوف لسه مش شايفينه. انشر لما تبقى جاهز.")}</span></p>
+          <p className="flex items-start gap-2 text-sm font-medium"><EyeOff aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><span>{pick(locale, "Guests don’t see it yet. Publish when you’re ready.", "العملاء لسه مش شايفينه. انشر لما تبقى جاهز.")}</span></p>
           <Button type="button" variant="link" className="ms-4 h-auto min-h-11 whitespace-normal text-start font-semibold underline" onClick={onShowPublish}>{pick(locale, "Show me the Publish button", "وريني زرار النشر")}</Button>
         </div>
       )}

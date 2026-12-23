@@ -120,8 +120,8 @@ self.addEventListener("push", (event) => {
     const where = payload.m === "delivery" || payload.m === "pickup" ? words[payload.m] : `${words.table} ${String(payload.table ?? "")}`;
     event.waitUntil(self.registration.getNotifications().then((shown) => {
       for (const shownOne of shown) if (id && shownOne.data?.order?.id === id) shownOne.close();
-      return self.registration.showNotification(ar ? `${where}: ألغى الضيف الطلب` : `${where}: guest cancelled`, {
-        body: ar ? "ألغى الضيف هذا الطلب قبل تأكيده. لا تحضّره." : "The guest cancelled this order before it was confirmed. Don't make it.",
+      return self.registration.showNotification(ar ? `${where}: ألغى العميل الطلب` : `${where}: guest cancelled`, {
+        body: ar ? "ألغى العميل هذا الطلب قبل تأكيده. لا تحضّره." : "The guest cancelled this order before it was confirmed. Don't make it.",
         tag: `nextap-cancel-${id || Date.now()}`, data: { url: "/owner/" } });
     }));
     return;

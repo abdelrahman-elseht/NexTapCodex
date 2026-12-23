@@ -21,7 +21,7 @@ export function ReviewEditor({ ctx, model, index, onChange }: EditorProps) {
       <Field id="review-author" label={pick(locale, "Customer name", "اسم العميل")}>
         <Input id="review-author" className="h-11 text-base" value={item.author} onChange={(event) => patch({ author: event.target.value })} />
       </Field>
-      <Field id="review-note" label={pick(locale, "Note under name (optional)", "ملاحظة تحت الاسم (اختياري)")} hint={pick(locale, "For example: Regular since 2022.", "مثال: زبون منذ 2022.")} counter={{ value: item.note ?? "", max: TEXT_LIMITS.reviewNote.max }}>
+      <Field id="review-note" label={pick(locale, "Note under name (optional)", "ملاحظة تحت الاسم (اختياري)")} hint={pick(locale, "For example: Regular since 2022.", "مثال: عميل منذ 2022.")} counter={{ value: item.note ?? "", max: TEXT_LIMITS.reviewNote.max }}>
         <Input id="review-note" className="h-11 text-base" value={item.note ?? ""} onChange={(event) => patch({ note: event.target.value })} />
       </Field>
       <div className="grid gap-2">
