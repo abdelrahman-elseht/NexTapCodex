@@ -341,8 +341,9 @@ Parent: [known issues index](INDEX.md). Covers the customer page served from `wo
 
 - Symptom: on the Arabic page of the `candy` template, item names, prices, the table label and totals were blocks of ink.
 - Cause: the template's Arabic heading face is a very heavy display face, and every template used its heading face for names and prices too.
-- Fix: `"arabicPlain": true` on the template (`site-templates-data-*.ts`); `site-template.ts` then sets names, prices, the table label, totals, buttons, badges, photo chips and the café name (hero, footer wordmark, receipt) in the Arabic body face. Section headings keep the display face. The owner then asked for the buttons too, and `chefgreen` and `sweetshop` (their squeezed Arabic face) got the same flag.
-- Keep: the flag changes Arabic pages only. `bunday` and the other templates keep their display face.
+- Fix: `"arabicPlain": true` on the template (`site-templates-data-*.ts`); `site-template.ts` then sets names, prices, the table label, totals, buttons, badges, photo chips and the café name (hero, footer wordmark, receipt) in the Arabic body face. The owner then asked for the buttons too, and `chefgreen` and `sweetshop` (their squeezed Arabic face) got the same flag.
+- Later the same day (owner): candy's section headings ("موصى به في") were hard to read too. `candy` now has `"arabic": null` and no flag: the Arabic page declares, preloads and names no Arabic heading face, so every word, headings included, is the Arabic body face (bold for headings). `chefgreen` and `sweetshop` keep their heading face on headings; the owner has not decided on them.
+- Keep: both settings change Arabic pages only. `bunday` and the other templates keep their display face. Keep `candy-arabic.ee432c406a604bb7.woff2`, its `_headers` entry and its notice in `public/profile-assets/fonts/templates/`: pages published before this change still name the file.
 - Guard: `tests/unit/site-template-fonts.test.ts`.
 
 ## Loyalty: a free-delivery order lost its delivery fee twice from the stamp total (Dec 23)

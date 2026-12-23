@@ -127,7 +127,7 @@ export const siteTemplatesPart2: SiteTemplate[] = [
     },
     "touches": {"strip": "wave", "radiusCard": 16},
     "latin": {"file": "candy-latin.c35e07e0897b1a93.woff2", "sizeAdjust": 0.961, "ascent": 106.6, "descent": 39.1, "capRatio": 0.92},
-    "arabic": {"file": "candy-arabic.ee432c406a604bb7.woff2", "sizeAdjust": 1.073}, "arabicPlain": true,
+    "arabic": null,
     "intro": {"scale": 0.983, "digits": [-0.108, 0.139, 0.247]},
     "contrast": {
       "Text on main colour": 17.47, "Icons/labels on tiles": 17.47, "Headings on page": 12.23,
