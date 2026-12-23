@@ -107,19 +107,6 @@
       said.textContent = SiteCopy.t('Prices or items changed. New total {t}. Check your order and tap Confirm again.', { t: money(minor / 100) });
       said.hidden = false;
     };
-    // The server's answer to a stale total (409), for a table order here and for a WhatsApp one from phone.js: each line takes
-    // the server's price, a line it can no longer take leaves the cart, and the line under Confirm gives its new total.
-    // (The page's own menu is as it was; after a reload or a menu update the lines take its price, cart-order.js.)
-    const refused = window.SiteRefused = reply => {
-      // the reply's lines are the lines sent, in order: a sold-out line (out) was not sent
-      ITEMS.filter(it => !it.out).forEach((it, i) => {
-        const line = reply.lines?.[i];
-        if (line?.problem) ITEMS.splice(ITEMS.indexOf(it), 1);
-        else if (line) it.priceMinor = Math.round(100 * (it.price = line.lineMinor / line.quantity / 100 - optionDelta(it.options)));
-      });
-      saveCart(); paintOrder();
-      sayChanged(reply.totals?.totalMinor);
-    };
     const saveCart = () => {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(SiteCartOrder.toStored(ITEMS, Date.now()))); } catch { /* storage is optional */ }
     };
@@ -736,9 +723,8 @@
           return true;
         },
         leave: keepLast,
-        // the same tab goes to WhatsApp (a new tab would be blank on iOS Safari), once phone.js's send has its answer or its wait
-        // is over; true: the server refused the total, and nothing opens
-        go: () => { keepLast(); Promise.resolve(window.SiteOrderSending).then(stale => stale || (location.href = waUrl)); },
+        // the same tab goes to WhatsApp (a new tab would be blank on iOS Safari), after at most 1.5 s for phone.js's send
+        go: () => { keepLast(); Promise.race([window.SiteOrderSending, new Promise(done => setTimeout(done, 1500))]).finally(() => { location.href = waUrl; }); },
       };
       lastBill = { shop: o.shop, area: o.area, when: o.when, items: o.items, sums: o.sums, totalLabel: o.totalLabel, total: o.total };
       const opened = receipt = (window.SiteReceipt || plainSlip)(o);
@@ -849,12 +835,20 @@
             }
             // prices_changed: the owner repriced an item or marked one sold out since this page loaded (Job 8 items 1, 2).
             // Nothing was saved and no code was shown for this id, so the next Confirm takes a fresh one (the server's
-            // one-send-a-minute limit on an id would refuse the same id again). The cart takes the server's lines (refused) and
-            // asks to confirm again.
+            // one-send-a-minute limit on an id would refuse the same id again). Each line takes the server's price and a line it can
+            // no longer take leaves the cart; the line under Confirm gives the server's new total and asks to confirm again.
             if (response.status === 409) {
               lost = {};
-              refused(reply);
               agreed = reply.totals?.totalMinor;
+              // (the page's own menu is as it was; after a reload or a menu update the lines take its price, cart-order.js)
+              // the reply's lines are the lines sent, in order: a sold-out line (out) was not sent
+              ITEMS.filter(it => !it.out).forEach((it, i) => {
+                const line = reply.lines?.[i];
+                if (line?.problem) ITEMS.splice(ITEMS.indexOf(it), 1);
+                else if (line) it.priceMinor = Math.round(100 * (it.price = line.lineMinor / line.quantity / 100 - optionDelta(it.options)));
+              });
+              saveCart(); paintOrder();
+              sayChanged(agreed);
               return;
             }
             // Saved by the server: the order waits locked on this page until staff confirm it (sent-order.js), and the

@@ -118,7 +118,7 @@ describe("menu-refresh.js on an open page", () => {
     expect(page.noted).toEqual([]);
   });
 
-  it("checks at once when phone.js asks at a WhatsApp Confirm, whatever the once-a-minute limit says, past the browser's own copy of the page", async () => {
+  it("checks at once when phone.js asks at a WhatsApp Confirm, within the minute too, past the browser's own copy of the page", async () => {
     const page = openPage();
     loadScript(page);
     await settle();
@@ -127,11 +127,10 @@ describe("menu-refresh.js on an open page", () => {
     page.tap(".tab");   // under a minute since the last check: nothing is read
     await settle();
     expect(page.fetched).toEqual(["/b/cafe/v"]);
-    const check = (page.context as unknown as { SiteMenuCheck: (now: number) => Promise<void> }).SiteMenuCheck;
-    const first = check(1);
-    // a second caller while it is on its way waits for that one, and reads nothing twice
-    expect(check(1)).toBe(first);
-    await first;
+    const check = (page.context as unknown as { SiteMenuCheck: () => void }).SiteMenuCheck;
+    check();
+    check();   // one is on its way: nothing is read twice
+    await settle();
     expect(page.fetched).toEqual(["/b/cafe/v", "/b/cafe/v", "/b/cafe"]);
     expect(page.inits.at(-1)).toEqual({ cache: "no-cache" });
     expect(page.products().find((p) => p.id === "latte")).toMatchObject({ price: 1.5 });
