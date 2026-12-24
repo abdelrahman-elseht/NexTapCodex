@@ -70,9 +70,11 @@ describe("the cashier phone's requests", () => {
 
 describe("where Stop orders is", () => {
   const read = (path: string) => readFileSync(`apps/owner/${path}`, "utf8");
-  it("is first on Home for in-store pages, on Pager devices, and on a signed-in cashier's screen", () => {
+  it("is near the top of Home for in-store pages, on Pager devices, and on a signed-in cashier's screen", () => {
     const overview = read("screens/overview.tsx");
-    expect(overview.indexOf("{runsPager && <div")).toBeLessThan(overview.indexOf("<OnboardingHome "));
+    // docs/specs/ui-refactor/HOME_SCREEN.md: the switches follow today's card and come before the setup card and the tiles.
+    expect(overview.indexOf("<OrderStopsCard ")).toBeGreaterThan(overview.indexOf("<HomeToday "));
+    expect(overview.indexOf("<OrderStopsCard ")).toBeLessThan(overview.indexOf("<OnboardingHome "));
     expect(read("screens/pager-devices.tsx")).toContain("<OrderStopsCard ");
     // the cashier phone: only once someone signed in, on More, with a line on Orders while something is stopped
     expect(read("screens/counter/cashier-app.tsx")).toContain("const work = ready && state!.signedIn");

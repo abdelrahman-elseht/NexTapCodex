@@ -257,6 +257,8 @@ function OwnerWorkspace({
       />
     );
   };
+  // The orders being made: inside Home, and above Order history.
+  const made = activePage && idle && runsPager ? <ScreenBoundary ordersWaiting><Suspense fallback={null}><MadeOrders ar={locale === "ar"} pageId={pageId} base={ownerPath(businessId, pageId, "")} calls={orderCalls} /></Suspense></ScreenBoundary> : null;
   // One order covers the screen; what is under it stays as it was, and out of reach until the order is closed.
   const orderOpen = Boolean(activePage && readPagerOrder(location.hash));
   return (<>
@@ -305,7 +307,7 @@ function OwnerWorkspace({
         </div>
       </div>
       )}
-      {activePage && idle && runsPager && (screenKey === "overview" || screenKey === "order-history") && <ScreenBoundary ordersWaiting><Suspense fallback={null}><MadeOrders ar={locale === "ar"} pageId={pageId} base={ownerPath(businessId, pageId, "")} calls={orderCalls} /></Suspense></ScreenBoundary>}
+      {screenKey === "order-history" && made}
       {/* Lessons and page tours (help/); the host loads only when one is asked for or was left midway. */}
       {/* Extras: if one breaks it simply does not show; the screen under it stays. */}
       <ErrorBoundary resetKey={location.pathname} fallback={null}><HelpLauncher businessId={businessId} pageId={pageId} screen={screenKey} locale={locale} /></ErrorBoundary>
@@ -319,7 +321,7 @@ function OwnerWorkspace({
         <Route
           path="overview"
           element={
-            <Suspense fallback={<LoadingState />}><Overview businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} /></Suspense>
+            <Suspense fallback={<LoadingState />}><Overview businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} access={access} made={made} /></Suspense>
           }
         />
         <Route

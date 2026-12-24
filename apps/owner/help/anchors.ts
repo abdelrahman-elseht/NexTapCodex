@@ -7,7 +7,8 @@ export const SCREEN_ANCHORS = [
 ] as const;
 
 export const ANCHORS = [
-  /** The button that opens the side menu (apps/shared/app-shell.tsx); on wide screens the menu is already open. */
+  /** What opens the menu: More on a phone's bottom bar (bottom-bar.tsx), the side menu's button on wide screens
+   *  (apps/shared/app-shell.tsx). */
   "nav.menu",
   ...SCREEN_ANCHORS,
   "catalog.list",
@@ -75,7 +76,7 @@ export const ANCHORS = [
   "collaborators.email", "collaborators.people", "collaborators.access", "collaborators.access-save", "collaborators.invites",
   "collaborators.nobody", "collaborators.no-invites",
   // Parts that only a page tour names (help/topics/tours.ts).
-  "tour.how", "tour.quick", "tour.home.edit", "tour.home.copy", "tour.home.jobs",
+  "tour.how", "tour.quick", "tour.home.status", "tour.home.today", "tour.home.orders", "tour.home.copy", "tour.home.jobs",
   "tour.orders.save", "tour.orders.clear", "tour.orders.range", "tour.orders.list",
   "tour.loyalty.summary", "tour.loyalty.fix", "tour.pager.counter", "tour.pager.tables", "tour.pager.devices",
   "tour.share.branches", "tour.share.link",

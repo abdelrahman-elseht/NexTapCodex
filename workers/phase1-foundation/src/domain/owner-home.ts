@@ -16,8 +16,9 @@ export type HomeSummary = {
   unpublished: boolean;
   draftRevision: number;
   canPublish: boolean;
-  /** The page takes orders that ring a staff phone, and none is connected; null when that does not apply to this person or page. */
-  noPhone: boolean | null;
+  /** Whether a staff phone is connected to ring for orders: "none" only on a live page with something to order; null when
+   *  that does not apply to this person or page. */
+  staffPhone: "ready" | "none" | null;
   /** Today in the café's time: orders, those not yet answered, and the confirmed money; null without orders or the grant. */
   today: { orders: number; waiting: number; money: Record<string, number> } | null;
   soldOut: number;
@@ -64,10 +65,10 @@ export async function readOwnerHome(db: D1Database, book: { history(): Promise<S
   const live = Boolean(row.published) && row.availability !== "takedown";
   const takesOrders = row.operates === 1 && has("cashierRing");
 
-  let noPhone: boolean | null = null;
-  if (takesOrders && may("page:edit")) {
-    // Only asked for when no phone is connected: a page with nothing to order needs none.
-    noPhone = live && Number(row.phones) === 0 && (await readOrderStops(db, businessId, pageId, now)).orderTypes.length > 0;
+  let staffPhone: HomeSummary["staffPhone"] = null;
+  if (takesOrders && live && may("page:edit")) {
+    // The order types are read only when no phone is connected: a page with nothing to order needs none.
+    staffPhone = Number(row.phones) > 0 ? "ready" : (await readOrderStops(db, businessId, pageId, now)).orderTypes.length > 0 ? "none" : null;
   }
   let orders: HomeSummary["today"] = null;
   if (takesOrders && may("page:edit")) {
@@ -92,7 +93,7 @@ export async function readOwnerHome(db: D1Database, book: { history(): Promise<S
   return {
     live, takenDown: row.availability === "takedown",
     unpublished: live && (row.pageChanged === 1 || (has("catalog") && row.catalogChanged === 1)),
-    draftRevision: Number(row.draftRevision), canPublish: may("page:publish"), noPhone, today: orders,
+    draftRevision: Number(row.draftRevision), canPublish: may("page:publish"), staffPhone, today: orders,
     soldOut: Number(row.soldOut), planned, signups, locked,
   };
 }

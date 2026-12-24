@@ -6,7 +6,9 @@ import { Sheet, SheetContent, SheetTitle } from "@/apps/shared/components/ui/she
 import { cn } from "@/apps/shared/utils";
 import { copy, durations, stopButtonText, typeName, type Locale, type OrderStopType, type StopChange, type StopDuration, type StopType } from "./texts";
 
-type Props = { locale: Locale; types: OrderStopType[]; booking: boolean; busy: boolean; error: string; onStop: (change: StopChange) => void };
+type Props = { locale: Locale; types: OrderStopType[]; booking: boolean; busy: boolean; error: string; onStop: (change: StopChange) => void;
+  /** Chosen already when the sheet opens: Home's switch for one order type. */
+  initial?: StopType | undefined };
 
 export function StopSheet({ open, onClose, ...props }: Props & { open: boolean; onClose: () => void }) {
   return (
@@ -19,10 +21,10 @@ export function StopSheet({ open, onClose, ...props }: Props & { open: boolean; 
 }
 
 /** The sheet's content, a fresh choice each time it opens. */
-export function StopForm({ locale, types, booking, busy, error, onStop, onClose }: Props & { onClose: () => void }) {
+export function StopForm({ locale, types, booking, busy, error, initial, onStop, onClose }: Props & { onClose: () => void }) {
   const t = copy[locale];
   const only = types.length === 1 ? types[0]! : null;
-  const [type, setType] = useState<StopType | null>(only);
+  const [type, setType] = useState<StopType | null>(only ?? initial ?? null);
   const [duration, setDuration] = useState<StopDuration>("30_minutes");
   return (
     <form className="mx-auto grid w-full max-w-md gap-4 p-4" onSubmit={(event) => { event.preventDefault(); if (type) onStop({ action: "stop", type, duration }); }}>

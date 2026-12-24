@@ -2,24 +2,26 @@
 // live page offers, "Turn on" beside a stopped one, and "Stop orders" (stop-sheet.tsx). The state is read when the card
 // appears and after a change, never on a timer; a stop that ends while it is on screen turns to Open by the phone's clock.
 import { useEffect, useRef, useState } from "react";
+import { Check } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Badge } from "@/apps/shared/components/ui/badge";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Frame } from "../ui";
 import type { OrderStopsSource } from "./sources";
 import { StopSheet } from "./stop-sheet";
-import { cardView, copy, nextStopEnd, problemText, savedText, statusText, typeName,
-  type Locale, type OrderStopsAnswer, type StopChange, type StopsProblem } from "./texts";
+import { cardView, chipName, copy, nextStopEnd, problemText, savedText, statusText, typeName,
+  type Locale, type OrderStopsAnswer, type StopChange, type StopsProblem, type StopType } from "./texts";
 
-/** Without `publishHref` (the cashier phone) the card says the owner publishes. */
-type Props = { locale: Locale; source: OrderStopsSource; publishHref?: string | undefined };
+/** Without `publishHref` (the cashier phone) the card says the owner publishes. `switches` is Home's short form: one button
+ *  per order type, dark with a tick while open; pressing an open one opens the stop sheet, a stopped one turns on. */
+type Props = { locale: Locale; source: OrderStopsSource; publishHref?: string | undefined; variant?: "switches" | undefined };
 
-export function OrderStopsCard({ locale, source, publishHref }: Props) {
+export function OrderStopsCard({ locale, source, publishHref, variant }: Props) {
   // The source is a new object on every render of the screen; only its key says the place changed.
   const latest = useRef(source);
   latest.current = source;
   const [state, setState] = useState<{ key: string; answer?: OrderStopsAnswer; problem?: StopsProblem } | null>(null);
-  const [sheet, setSheet] = useState(false);
+  const [sheet, setSheet] = useState<StopType | boolean>(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<StopsProblem | null>(null);
   const [saved, setSaved] = useState<StopChange | null>(null);
@@ -67,6 +69,14 @@ export function OrderStopsCard({ locale, source, publishHref }: Props) {
   const t = copy[locale];
   if (!answer) {
     if (state.problem === "gone" || state.problem === "refused") return null;
+    if (variant === "switches") {
+      return (
+        <div data-testid="order-stops" data-variant="switches" className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <p role="alert">{problemText(state.problem ?? "failed", locale, false)}</p>
+          <Button type="button" variant="outline" size="touch" onClick={() => void read()}>{t.retry}</Button>
+        </div>
+      );
+    }
     return (
       <div data-testid="order-stops">
         <Frame title={t.title}>
@@ -80,6 +90,43 @@ export function OrderStopsCard({ locale, source, publishHref }: Props) {
   }
   const view = cardView(answer, Date.now());
   if (view.kind === "hidden") return null;
+  const stopSheet = view.kind === "lines" && view.canStop && (
+    <StopSheet open={sheet !== false} initial={typeof sheet === "string" ? sheet : undefined} onClose={() => { setSheet(false); setFailed(null); }} locale={locale}
+      types={answer.orderTypes} booking={answer.booking} busy={busy} error={failed ? problemText(failed, locale, true) : ""} onStop={(next) => void change(next)} />
+  );
+  if (variant === "switches") {
+    return (
+      <div data-testid="order-stops" data-variant="switches" className="grid gap-2">
+        {view.kind === "publish_first" ? (
+          <div className="grid justify-items-start gap-2 text-sm" data-testid="order-stops-publish-first">
+            <p className="text-muted-foreground">{publishHref ? t.publishFirst : t.ownerPublishes}</p>
+            {publishHref && <Button size="touch" variant="outline" nativeButton={false} render={<Link to={publishHref} />}>{t.publish}</Button>}
+          </div>
+        ) : (<>
+          <h2 className="text-sm text-muted-foreground">{t.taking}</h2>
+          <div className="grid auto-cols-fr grid-flow-col gap-2">
+            {view.lines.map(({ type, stop }) => {
+              const name = chipName(type, locale, answer.booking);
+              return (
+                <Button key={type} type="button" size="touch" variant={stop ? "outline" : "default"} className="h-auto min-h-11 min-w-0 gap-1 px-1.5 whitespace-normal"
+                  data-order-type={type} data-stopped={stop ? "yes" : "no"} disabled={busy || (!stop && !view.canStop)}
+                  aria-label={stop ? t.chipStopped(name, statusText(stop, locale, answer.timezone)) : t.chipOpen(name)}
+                  onClick={() => { setFailed(null); if (stop) void change({ action: "resume", type }); else setSheet(type); }}>
+                  {!stop && <Check aria-hidden="true" />}{name}
+                </Button>
+              );
+            })}
+          </div>
+          {view.lines.filter((line) => line.stop).map(({ type, stop }) => (
+            <p key={type} className="text-sm text-destructive">{`${chipName(type, locale, answer.booking)}: ${statusText(stop, locale, answer.timezone)}`}</p>
+          ))}
+          <p role="status" className="sr-only">{busy ? t.saving : saved ? savedText(saved, locale, answer.booking) : ""}</p>
+          {failed && sheet === false && <p role="alert" className="text-sm text-destructive">{problemText(failed, locale, true)}</p>}
+          {stopSheet}
+        </>)}
+      </div>
+    );
+  }
   return (
     <div data-testid="order-stops">
       <Frame title={t.title}>
@@ -109,8 +156,7 @@ export function OrderStopsCard({ locale, source, publishHref }: Props) {
             {view.canStop && <>
               <Button type="button" variant="outline" size="touch" className="w-full" disabled={busy}
                 onClick={() => { setFailed(null); setSheet(true); }}>{t.stop}</Button>
-              <StopSheet open={sheet} onClose={() => { setSheet(false); setFailed(null); }} locale={locale} types={answer.orderTypes} booking={answer.booking}
-                busy={busy} error={failed ? problemText(failed, locale, true) : ""} onStop={(next) => void change(next)} />
+              {stopSheet}
             </>}
           </div>
         )}

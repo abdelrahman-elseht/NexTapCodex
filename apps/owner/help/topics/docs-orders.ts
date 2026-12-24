@@ -82,9 +82,9 @@ export const orderDocs: HelpDoc[] = [
     title: { en: "Stop orders for a while", ar: "وقف الطلبات شوية" },
     words: { en: "stop orders pause busy kitchen break turn on again delivery pickup", ar: "وقف الطلبات ايقاف مؤقت زحمة مطبخ راحة شغل تاني توصيل استلام" },
     steps: [
-      { title: { en: "Open Home or Pager devices", ar: "افتح «الرئيسية» أو «أجهزة الاستدعاء»" }, line: { en: "On the cashier phone, sign in with your PIN, then tap More and Stop orders.", ar: "على موبايل الكاشير، ادخل برقمك السري، وبعدين دوس «المزيد» و«إيقاف الطلبات»." } },
-      { title: { en: "Under Orders now, tap Stop orders", ar: "في «الطلبات دلوقتي»، دوس «وقف الطلبات»" }, line: { en: "Choose what stops and until when.", ar: "اختار إيه اللي هيقف ولحد إمتى." } },
-      { title: { en: "To take orders again, tap Turn on", ar: "عشان تستقبل الطلبات تاني، دوس «شغّل»" }, line: { en: "It is beside the stopped type.", ar: "هتلاقيه جنب النوع الواقف." } },
+      { title: { en: "Open Home", ar: "افتح «الرئيسية»" }, line: { en: "On the cashier phone, sign in with your PIN, then tap More and Stop orders.", ar: "على موبايل الكاشير، ادخل برقمك السري، وبعدين دوس «المزيد» و«إيقاف الطلبات»." } },
+      { title: { en: "Under Taking orders, tap the type to stop", ar: "تحت «استقبال الطلبات»، دوس على النوع اللي هيقف" }, line: { en: "Choose until when. On Pager devices and the cashier phone, tap Stop orders.", ar: "اختار لحد إمتى. في «أجهزة الاستدعاء» وموبايل الكاشير دوس «وقف الطلبات»." } },
+      { title: { en: "To take orders again, tap that type", ar: "عشان تستقبل الطلبات تاني، دوس على نفس النوع" }, line: { en: "On Pager devices and the cashier phone, tap Turn on beside it.", ar: "في «أجهزة الاستدعاء» وموبايل الكاشير دوس «شغّل» جنبه." } },
     ],
   },
   {
@@ -120,7 +120,7 @@ export const orderDocs: HelpDoc[] = [
     steps: [
       {
         shot: { screen: "overview", ring: "nav.order-history" },
-        title: { en: "Open Order history", ar: "افتح «سجل الطلبات»" },
+        title: { en: "Open Orders", ar: "افتح «الطلبات»" },
         line: { en: "Pick Today, 7 days, 30 days or All. Tap an order to see everything in it.", ar: "اختار «اليوم» أو «7 أيام» أو «30 يومًا» أو «الكل». دوس على أي طلب تشوف كل تفاصيله." },
         tips: [{ en: "The money counts confirmed orders, delivery fees included. Cancelled and ignored orders are not in it.", ar: "الفلوس بتتحسب من الطلبات المتأكدة، ومعاها رسوم التوصيل. الملغي والمتجاهل مش محسوبين." }],
       },

@@ -1,4 +1,4 @@
-// The page tours, one for every screen in the side menu: what each part is for, in the order the parts stand on the
+// The page tours, one for every screen in the menu: what each part is for, in the order the parts stand on the
 // screen. A part whose marker is not on screen (plan, permission, empty list, setting off) is left out (tour/engine.ts).
 // Look only: nothing on the page can be tapped. Kept apart from the lessons so the offer can load them alone.
 import type { Anchor } from "../anchors";
@@ -16,10 +16,12 @@ const STYLE = part("template.choices", w("Page style", "شكل الصفحة"),
 
 export const tours: readonly Topic[] = [
   tour("overview", w("Home", "الرئيسية"), [
-    part("nav.menu", w("Menu", "القايمة"), w("This button shows or hides the list of all screens.", "الزرار ده بيظهر أو يخبي قايمة كل الشاشات.")),
-    part("tour.home.edit", w("Edit your page", "تعديل صفحتك"), w("Opens Pages, where you change what guests see.", "بيفتح «الصفحات»، ومنها بتغيّر اللي العملاء بيشوفوه.")),
-    part("tour.home.copy", w("Editing link", "رابط التعديل"), w("Copies your page editor's link. It is not for guests.", "بينسخ لينك تعديل صفحتك. ده مش لينك العملاء.")),
+    part("tour.home.status", w("What needs you", "المطلوب منك"), w("The most urgent thing to fix, with its button.", "أهم حاجة محتاجة تتظبط، ومعاها زرارها.")),
+    part("tour.home.today", w("Today", "النهارده"), w("Today's money and orders. Tap to see them.", "فلوس وطلبات النهارده. دوس تشوفهم.")),
+    part("tour.home.orders", w("Taking orders", "استقبال الطلبات"), w("Dark means open. Tap one to stop or turn it on.", "الغامق يعني مفتوح. دوس عليه توقّفه أو تشغّله.")),
     part("tour.home.jobs", w("Your jobs", "شغلك"), w("Tap a job here to open its screen.", "دوس على أي حاجة هنا تفتح شاشتها.")),
+    part("nav.menu", w("Menu", "القايمة"), w("Every other screen is here.", "كل الشاشات التانية هنا.")),
+    part("tour.home.copy", w("Editing link", "رابط التعديل"), w("Copies your page editor's link. It is not for guests.", "بينسخ لينك تعديل صفحتك. ده مش لينك العملاء.")),
     part("tour.quick", w("Shortcuts", "اختصارات"), w("Shortcuts for the screen you are on.", "اختصارات للشاشة اللي انت فيها.")),
   ]),
   tour("order-history", w("Order history", "سجل الطلبات"), [
@@ -63,7 +65,7 @@ export const tours: readonly Topic[] = [
     part("tour.help.questions", w("Common questions", "أسئلة شائعة"), w("Answers for when something does not look right.", "إجابات لما حاجة تبان مش مظبوطة.")),
     part("tour.help.contact", w("Contact NexTap", "كلّم NexTap"), w("Still stuck? Message NexTap on WhatsApp.", "لسه محتار؟ ابعت لـ NexTap على واتساب.")),
   ]),
-  tour("pages", w("Pages", "الصفحات"), [
+  tour("pages", w("Your page", "صفحتك"), [
     part("pages.view", w("Edit or look", "تعديل أو عرض"), w("Customer view lets you check your changes first.", "«عرض العميل» بيوريك تعديلاتك قبل ما العملاء يشوفوها.")),
     part("pages.publish", w("Publish", "نشر"), w("Guests see your changes only after this.", "العملاء مش بيشوفوا تعديلاتك غير بعد ما تنشر.")),
     STYLE,
