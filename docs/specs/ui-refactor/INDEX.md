@@ -8,6 +8,8 @@ Boundary: A list of what exists, what is wrong and what is proposed. It approves
 - `inventory/`: what each screen holds today, element by element and state by state, with the findings and their proof. Use it as the "nothing may be lost" list of a slice.
   - [cashier](inventory/cashier.md), [waiter and pager](inventory/waiter-and-pager.md), [owner Home, orders, share, Wi-Fi, plan](inventory/ownerhome.md), [products](inventory/products.md), [page editor](inventory/editor.md), [loyalty, team, help, sign-in](inventory/loyaltyteam.md), [analytics](inventory/analytics.md), [staff app](inventory/staffapp.md), [button feedback and motion](inventory/feedback.md)
 
+- [Cashier page, spec](CASHIER.md): the chosen design, its rules and where every old element went.
+
 Reading the inventory: it describes staging of 2026-12-24. "Reviewer corrections" and "Reviewer notes" at the end of a file win over its text. Picture, spec and log names point to local working files that are not in the repository. All names and numbers in it are test data.
 
 Related: [Help, lessons and page tours](../HELP_AND_LESSONS_SPEC.md). Navigation: Parent [specifications index](../INDEX.md).

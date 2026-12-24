@@ -1,6 +1,6 @@
 # UI refactor: the full task list
 
-Status: **reading finished; section 0 fixed on 2026-12-24 except F-4; no design started.** Nothing here is approved as a design. The owner chooses each design from pictures first.
+Status: **reading finished; section 0 fixed on 2026-12-24 except F-4; cashier page style chosen (see [CASHIER.md](CASHIER.md)), no other design approved.** The owner chooses each design from pictures first.
 
 Read on: staging of 2026-12-24 (merge `985be2c2`), locally, at 390 px, and where noted 320 px and 1280 px, in English and Arabic.
 

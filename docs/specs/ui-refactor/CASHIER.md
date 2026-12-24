@@ -1,0 +1,55 @@
+# Cashier page, spec
+
+Status: **style chosen by the owner on 2026-12-24 (style 1, "first order open"); being built.** Element list and measurements: [inventory/cashier.md](inventory/cashier.md). Tasks: O-1 to O-24 in [TASKS.md](TASKS.md).
+
+## What the page is for
+
+Answer orders quickly, also when many come at once. Goal: one press per order (today 25 presses for 12 orders). Applies to the cashier phone (`apps/owner/screens/counter/cashier-app.tsx`). The owner's own phone in counter mode keeps its current ring and list in this slice.
+
+## Shape
+
+A bottom bar with three pages: **Orders**, **Stamps**, **More**. Stamps is absent when the plan has no loyalty (tier 3). Header: cashier's name, café and phone label, and the ring state.
+
+### Orders
+- Three tabs with counts: New, Making, Ready. The page opens on New, or on Making when nothing is new.
+- **New:** oldest first. The first order is open: table or type and name, how long ago, items with options, and one main button "Confirm order · total" (no total when the order has no prices). A quiet line above it says when Confirm also adds a stamp. Below it "Details" and "Ignore", as plain text buttons. The other orders are rows with items; pressing one opens it and closes the first. Only one is open.
+- After Confirm the next order opens in the same place, at once. A bar at the bottom says "Table 1 confirmed" with **Undo** for 5 seconds. The confirm is sent when the 5 seconds end, when another order is answered, or when the page is hidden or closed; Undo before that sends nothing and puts the order back. If sending fails, the order returns to New, says why, and offers Try again. Ignore works the same way.
+- **Making:** the one due first is open, with "Ready, tell the customer", then "Details" and "Cancel order" (asks first). Rows show items and time left; late ones say so.
+- **Ready:** the order, how long it has been ready, whether the customer was told, WhatsApp when there is a number and they were not, "Picked up" to close it, and Cancel within its time limit.
+- "Scan order" stays at the top of New.
+- A new order while one is open is added to the list and rings; it never replaces the open one or anything typed. A small line says a new order came.
+- Customer cancelled while it waited: the row says so and leaves when closed.
+- Every warning and field of today's card stays: repeat, flagged, group order with its stepper, loyalty number, prices, offers, address, building, instructions, note, call and WhatsApp, already answered by someone else.
+- Empty tabs say what will appear there.
+
+### Ring
+Full red screen with the order large: "Confirm order" is the main button, "Later" leaves it in New and stops the sound. Several orders: "N new orders" and one button, "See the orders". The tap that lets the phone play sound stays, with its reason.
+
+### Stamps
+Number, minimum-bill box, "Add stamp"; then Find card, Scan free-item code, How stamps work. Everything after a card is found stays as it is. A known customer with no name reads "Customer •••456", not "New guest".
+
+### More
+Stop orders (with its state), Alerts and ring, Language, Help, Change cashier (sign out), Leave cashier mode (manager PIN). Blocked alerts say how to allow them. While alerts are off, a line on Orders says orders will not ring, with one button.
+
+## Rules
+- Tokens and existing components only; buttons at least 44 px; nothing covers a button. White space and thin lines, no cards inside cards.
+- Movement: short, in place, off when the person asked for less motion. Rows leave and arrive smoothly; the button answers in its own place.
+- English and Arabic equal, right to left included; «العميل», formal Arabic, "customer" in English on this page.
+- Wide screens: list on one side, the open order on the other.
+- No server change in this slice. The window for orders that rang no phone (F-4) is a later slice and needs the owner's approval to keep order content.
+- Help topics, lessons and `data-help` anchors change with the page.
+
+## Where everything went
+
+| Today | New place |
+|---|---|
+| Alerts bar | Line on Orders while off; More, Alerts and ring |
+| Turn on ring, language | More; ring state in the header |
+| Scan a guest's order | Orders, New |
+| Orders now, Stop orders | More, Stop orders (state on the row; a line on Orders while something is stopped) |
+| Not confirmed pill and sheet, waiting sheet (See all, Bigger, Hide) | New tab |
+| Order card | The open order |
+| Being made list | Making and Ready tabs |
+| Close on a ready row | "Picked up" |
+| Stamp form, Find card, free-item code, How stamps work | Stamps |
+| Sign out, Help, Leave cashier mode | More |
