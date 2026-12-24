@@ -92,14 +92,19 @@ export const deleteCategory: Topic = {
 
 export const publishMenu: Topic = {
   id: "publish-products", title: w("Publish products", "نشر المنتجات"),
+  missing: {
+    when: "catalog.nothing-waiting",
+    title: w("Nothing is waiting", "مفيش حاجة مستنية"),
+    body: w("Change something first. Publish changes then shows at the bottom.", "غيّر حاجة الأول. بعدها «نشر التغييرات» هيظهر تحت."),
+  },
   done: {
     ...published,
     published: { title: w("Guests see your products now", "العملاء شايفين منتجاتك دلوقتي"), plain: w("Guests see your products now", "العملاء شايفين منتجاتك دلوقتي") },
   },
   steps: [
-    goProducts("catalog.publish"),
+    goProducts(),
     publishProducts({
-      say: w("Tap Publish products. Guests see your changes.", "دوس «نشر المنتجات». العملاء هيشوفوا تعديلاتك."),
+      say: w("Tap Publish changes, at the bottom.", "دوس «نشر التغييرات» تحت."),
       line: w("Now guests see your saved changes.", "دلوقتي العملاء بيشوفوا تعديلاتك المحفوظة."),
       careful: w("Changes you did not save are not sent.", "التعديلات اللي ما حفظتهاش مش هتتنشر."),
     }),

@@ -29,7 +29,7 @@ const TIER_1 = [...PAGE_LESSONS, ...OWNER_DOCS, "edit", "install", "undo", "peop
 const TIER_2 = ["change-price", "sold-out", "order-times", "order-types", "order-charges", "whatsapp-messages", "missing-item", "old-price",
   "add-product", "product-words", "product-photo", "hide-product", "delete-product", "move-product", "copy-product", "order-products",
   "product-choices", "sold-out-choice", "product-details", "add-category", "rename-category", "move-category", "delete-category",
-  "publish-products", "make-offer", "change-offer", "plan-offer", "end-offer"];
+  "publish-products", "make-offer", "change-offer", "plan-offer", "end-offer", "product-offer", "ready-time"];
 const TIER_3 = ["stats", "stop-orders", "new-order", "ring", "allow-notifications", "ready", "pager", "history", "cashiers", "cashier-mode", "change-pin", "cashier-off", "counter-phone-off", "pin", "cashier-prices", "no-ring", "order-waiting", "old-orders",
   "fake-order", "cancel-order", "counter-ring", "counter-sign-out", "counter-leave", "table-count"];
 const TIER_4 = ["stamp", "counter-stamp", "free-code", "undo-stamp", "new-guest", "counter-name", "loyalty-setup", "free-item", "minimum-order", "stamp-limits", "group-stamps", "fix-stamps", "remove-guest", "stamps-off",
