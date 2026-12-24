@@ -28,6 +28,8 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
   const [liveUrl, setLiveUrl] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [publishIssue, setPublishIssue] = useState<PublishIssue | null>(null);
+  // What the Publish button last did, for the lessons; an edit puts it back to idle.
+  const [publishState, setPublishState] = useState<"idle" | "publishing" | "published" | "failed">("idle");
   // The page was saved elsewhere (another phone or tab) after this one loaded it. The owner's own edit stays on screen until
   // they choose: keep theirs, or take the other version (job 7: the latest version used to replace their typing at once).
   const [conflict, setConflict] = useState<{ mine: ProfileModel; latest: Draft } | null>(null);
@@ -35,6 +37,10 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
   const revisionRef = useRef(0);
   const sequenceRef = useRef(0);
   const queueRef = useRef<Promise<void>>(Promise.resolve());
+  // Publish stops on these: how many saves failed, what the last failure said, and (without auto-save, whose saver keeps
+  // its own) the edit still only on this screen. `clash`: the owner has yet to choose between it and another phone's.
+  const failureRef = useRef<{ count: number; message: string }>({ count: 0, message: "" });
+  const unsavedRef = useRef<{ content: ProfileModel; clash: boolean } | null>(null);
   // Auto-save mode only: the debounced saver; `persistRef` is the latest `persist`, which the saver calls.
   const autosaverRef = useRef<Autosaver<ProfileModel> | null>(null);
   const persistRef = useRef<(sequence: number | null, content: ProfileModel, keepalive: boolean) => Promise<boolean>>(() => Promise.resolve(false));
@@ -53,6 +59,7 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
       throw new Error(pick(localeRef.current, "This page has no editable profile content.", "لا يحتوي هذا الملف على محتوى قابل للتحرير."));
     }
     revisionRef.current = next.draftRevision;
+    unsavedRef.current = null; // the screen shows the server's version again
     const loaded = normalizeProfileModel(section.content, next.direction);
     setDraft(next);
     setModel(loaded);
@@ -81,10 +88,22 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
     if (sequence !== null && sequence !== sequenceRef.current) return false;
     // Saving checks only the section being edited (the dialog does that). Completeness is checked at publish.
     setStatus("saving");
+    /** Says why the save failed, and remembers it for Publish. */
+    const failed = (message: string, clash = false) => {
+      failureRef.current = { count: failureRef.current.count + 1, message };
+      if (!autosaverRef.current) unsavedRef.current = { content, clash };
+      setNotice(message);
+    };
+    /** The edit was dropped and the server's version loaded: nothing is left to save, but a waiting Publish must stop. */
+    const dropped = (message: string) => {
+      failureRef.current = { count: failureRef.current.count + 1, message };
+      setNotice(message);
+    };
     try {
       const body = { expectedRevision: revisionRef.current, content };
       const result = await ownerPut<{ revision: number }>(businessId, pageId, "/sections/profile-view", body, { keepalive: keepalive && keepaliveFits(JSON.stringify(body)) });
       revisionRef.current = result.revision;
+      unsavedRef.current = null;
       setStatus("saved");
       setNotice("");
       onDraftChangedRef.current?.();
@@ -100,70 +119,93 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
             applyDraft(latest);
             onDraftChangedRef.current?.();
             setStatus("idle");
-            setNotice(pick(localeRef.current, "This page was changed on another phone or tab, so the latest version was loaded.",
+            dropped(pick(localeRef.current, "This page was changed on another phone or tab, so the latest version was loaded.",
               "تغيّرت هذه الصفحة على هاتف أو تبويب آخر، فتم تحميل أحدث نسخة."));
             return false;
           }
           if (!overLimit) {
             setStatus("error");
             setConflict({ mine: content, latest });
-            setNotice(pick(locale, "This page was changed on another phone or tab. Your last change isn't saved yet.",
-              "تغيّرت هذه الصفحة على هاتف أو تبويب آخر. آخر تعديل لك لم يُحفظ بعد."));
+            failed(pick(locale, "This page was changed on another phone or tab. Your last change isn't saved yet.",
+              "تغيّرت هذه الصفحة على هاتف أو تبويب آخر. آخر تعديل لك لم يُحفظ بعد."), true);
             return false;
           }
           applyDraft(latest);
           onDraftChangedRef.current?.();
           setStatus("idle");
-          setNotice(pick(locale, "You've reached the photo limit for your plan, so this photo wasn't added. Remove a photo first, or ask NexTap about a bigger plan.",
+          dropped(pick(locale, "You've reached the photo limit for your plan, so this photo wasn't added. Remove a photo first, or ask NexTap about a bigger plan.",
             "وصلت إلى حد الصور في باقتك، لذلك لم تُضف هذه الصورة. احذف صورة أولًا أو اسأل NexTap عن باقة أكبر."));
           // The refused photo was uploaded for this edit only; don't leave it stored and unused.
           void removeFreshUploads(businessId, pageId, unusedFreshUploads(JSON.stringify(content), JSON.stringify(latest)));
         } catch (reloadError) {
           setStatus("error");
-          setNotice(asError(reloadError).message);
+          failed(asError(reloadError).message);
         }
         return false;
       }
       setStatus("error");
-      setNotice(asError(error).message);
+      failed(asError(error).message);
       return false;
     }
   }, [businessId, pageId, locale, applyDraft]);
   persistRef.current = persist;
 
+  /** Queues a save. The queue waits for the answer, so the next save and Publish start from the revision it returns. */
+  const send = useCallback((content: ProfileModel): Promise<boolean> => {
+    sequenceRef.current += 1;
+    const sequence = sequenceRef.current;
+    const outcome = queueRef.current.then(() => persist(sequence, content));
+    queueRef.current = outcome.then(() => undefined);
+    return outcome;
+  }, [persist]);
+
   /** Shows the edit at once and saves it privately after earlier saves finish. */
-  const commit = useCallback((next: ProfileModel): Promise<void> => {
+  const commit = useCallback((next: ProfileModel): Promise<boolean> => {
+    setPublishState("idle");
     setConflict(null);
     setModel(next);
     const autosaver = autosaverRef.current;
-    if (autosaver) { autosaver.change(next); return autosaver.settled(); }
-    sequenceRef.current += 1;
-    const sequence = sequenceRef.current;
-    queueRef.current = queueRef.current.then(() => void persist(sequence, next));
-    return queueRef.current;
-  }, [persist]);
+    if (autosaver) { autosaver.change(next); return autosaver.settled().then(() => true); }
+    return send(next);
+  }, [send]);
 
   /** Saves what is waiting now and resolves when saving is done. In auto-save mode `keepalive` is for a hidden tab or a closing page. */
   const flush = useCallback((options?: { keepalive?: boolean }): Promise<void> => (autosaverRef.current ? autosaverRef.current.flush(options?.keepalive === true) : queueRef.current), []);
 
-  /** Resolves to true when the page went live (the onboarding wizard moves on only then). */
+  /** Resolves to true when the page went live (the onboarding wizard moves on only then). Never without the owner's last
+   *  change: it stops when a save it waited for failed, and tries an earlier failed one once more first. */
   const publish = useCallback(async (): Promise<boolean> => {
     setPublishing(true);
-    setNotice("");
     setLiveUrl(null);
     setPublishIssue(null);
+    setPublishState("publishing");
     try {
+      const before = failureRef.current.count;
       await flush();
+      const earlier = unsavedRef.current;
+      // After a clash only the owner may say which version to keep, so it is not sent again here.
+      if (failureRef.current.count === before && earlier && !earlier.clash) await send(earlier.content);
+      if (unsavedRef.current || failureRef.current.count !== before) {
+        const { message } = failureRef.current;
+        setNotice(message);
+        // The setup wizard shows only the publish issue, not the notice.
+        if (autosaverRef.current) setPublishIssue({ message, missingSections: [] });
+        setPublishState("failed");
+        return false;
+      }
+      setNotice("");
       setLiveUrl(await publishEverything(businessId, pageId, revisionRef.current));
       setNotice(pick(locale, "Your page is published.", "تم نشر صفحتك."));
+      setPublishState("published");
       return true;
     } catch (error) {
       setPublishIssue(publishIssueFrom(error, locale));
+      setPublishState("failed");
       return false;
     } finally {
       setPublishing(false);
     }
-  }, [businessId, pageId, locale, flush]);
+  }, [businessId, pageId, locale, flush, send]);
 
   /** Other endpoints that write the profile draft (order types, Wi-Fi network) return the new draft revision; adopt it so the next save is not fenced out. */
   const adoptDraftRevision = useCallback((revision: number) => {
@@ -191,5 +233,5 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
   /** The draft revision the server holds as far as this screen knows (after the load and each save). */
   const savedRevision = useCallback(() => revisionRef.current, []);
 
-  return { draft, model, loading, loadError, status, notice, liveUrl, dismissNotice, conflict: conflict !== null, keepMine, takeLatest, publishing, publishIssue, reload: load, commit, publish, adoptDraftRevision, flush, savedRevision };
+  return { draft, model, loading, loadError, status, notice, liveUrl, dismissNotice, conflict: conflict !== null, keepMine, takeLatest, publishing, publishState, publishIssue, reload: load, commit, publish, adoptDraftRevision, flush, savedRevision };
 }

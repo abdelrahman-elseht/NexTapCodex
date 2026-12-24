@@ -26,6 +26,7 @@ export function quickActionsTrigger(locale: "en" | "ar", floating: boolean) {
     <Button
       type="button"
       size="icon"
+      data-help="tour.quick"
       aria-label={en ? "Open quick actions" : "فتح الإجراءات السريعة"}
       className="fixed end-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 size-14 rounded-full shadow-lg md:hidden"
     />
@@ -34,6 +35,7 @@ export function quickActionsTrigger(locale: "en" | "ar", floating: boolean) {
       type="button"
       size="touch"
       variant="outline"
+      data-help="tour.quick"
       aria-label={en ? "Open quick actions" : "فتح الإجراءات السريعة"}
       className="hidden md:inline-flex"
     />

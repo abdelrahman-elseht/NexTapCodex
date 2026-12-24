@@ -1,0 +1,53 @@
+// Covers the staff schedule form: choosing "open or closed for dates" sends what its box shows (Closed) without the box
+// being touched, and never the words typed for another kind. No DOM: the panel runs over a stand-in for React's state.
+import type { ReactElement } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const react = vi.hoisted(() => ({ slots: [] as unknown[], index: 0 }));
+vi.mock("react", async (original) => ({
+  ...await original<typeof import("react")>(),
+  useState: (initial: unknown) => {
+    const at = react.index++;
+    if (react.slots.length <= at) react.slots[at] = initial;
+    return [react.slots[at], (next: unknown) => { react.slots[at] = next; }];
+  },
+  useEffect: () => undefined,
+}));
+vi.mock("@/apps/staff/features/staff-state", async (original) => ({
+  ...await original<typeof import("@/apps/staff/features/staff-state")>(),
+  useRequest: () => ({ state: { status: "success", data: [] }, reload: () => undefined }),
+}));
+const api = vi.hoisted(() => ({ saveSchedule: vi.fn() }));
+vi.mock("@/apps/staff/features/staff-api", async (original) => {
+  const real = await original<typeof import("@/apps/staff/features/staff-api")>();
+  return { ...real, staffApi: { ...real.staffApi, ...api } };
+});
+
+import { PageSchedules } from "@/apps/staff/features/screens/operations/schedules";
+
+type Element = ReactElement<Record<string, unknown>>;
+const inside = (node: unknown): Element[] => Array.isArray(node) ? node.flatMap(inside)
+  : node && typeof node === "object" && "props" in node ? [node as Element, ...inside((node as Element).props.children)] : [];
+function draw(): Element[] {
+  react.index = 0;
+  return inside(PageSchedules({ businessId: "b1", locale: "en" }));
+}
+const event = { preventDefault: () => undefined };
+const forms = () => draw().filter((element) => element.type === "form");
+const change = (element: (found: Element) => boolean, value: string, name = "onChange") => (draw().find(element)!.props[name] as (next: string) => void)(value);
+const chooseKind = (kind: string) => change((element) => typeof element.props.onValueChange === "function", kind, "onValueChange");
+
+beforeEach(() => { react.slots = []; api.saveSchedule.mockReset().mockResolvedValue({}); });
+
+describe("staff schedule form, open or closed for dates", () => {
+  it("saves Closed, as the box shows, though an announcement was typed before the kind was changed", async () => {
+    change((element) => element.props.label === "Page" && typeof element.props.onChange === "function", "p1");
+    (forms()[0]!.props.onSubmit as (submitted: unknown) => void)(event);
+    change((element) => typeof element.props.products === "object" && element.props.kind === "announcement", JSON.stringify({ message: { en: "Sale", ar: "" } }));
+    chooseKind("availability_override");
+    change((element) => element.props.id === "schedule-start", "2027-01-05T00:00");
+    change((element) => element.props.id === "schedule-end", "2027-01-06T00:00");
+    await (forms()[1]!.props.onSubmit as (submitted: unknown) => Promise<void>)(event);
+    expect(api.saveSchedule.mock.calls.map((call) => (call[3] as { draft: unknown }).draft)).toEqual([{ state: "closed" }]);
+  });
+});

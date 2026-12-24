@@ -18,7 +18,7 @@ export async function republishAfterTierChange(env: RepublishEnv, input: { busin
   for (const { id } of pages.results ?? []) {
     try {
       const published = await republishLivePage(env, { businessId: input.businessId, pageId: id, actorId: input.actorId,
-        idempotencyKey: `plan-tier:${input.businessId}:${input.revision}` }, `page:${id}`, "publication.plan_tier_republish");
+        idempotencyKey: `plan-tier:${input.businessId}:${input.revision}` }, `page:${id}`, { auditOperation: "publication.plan_tier_republish" });
       results.push({ pageId: id, republished: published !== null });
     } catch (error) {
       results.push({ pageId: id, republished: false, error: error instanceof DomainError ? error.code : "publish_failed" });

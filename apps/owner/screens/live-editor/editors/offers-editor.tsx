@@ -1,8 +1,10 @@
 // Owns bundle offers: title and description (with an optional Arabic copy of each), products, one fixed bundle price, owner-entered original price, sticker kind and text, card photo, list, and end actions.
 // Excludes per-product discounts (catalog-products-editor.tsx) and schedule persistence (offers-api.ts); a bundle without its own photo uses the first product's photo.
 // An offer's draft is replaced on every save, so the full product list is always sent. A product belongs to one offer at a time.
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
-import { Plus } from "lucide-react";
+// A save keeps the window open on the list: guests get a running offer only at the next publish, so the list says so and
+// offers to show the Publish button; a later offer's card says when it starts.
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { EyeOff, Plus } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { OwnerConflictError } from "@/apps/owner/api";
@@ -12,15 +14,26 @@ import { loadCatalog, type CatalogState } from "./catalog-api";
 import { Chips, Field } from "./controls";
 import { TEXT_LIMITS, offerDescriptionMax } from "../text-limits";
 import { EditorFooter } from "./editor-footer";
+import { OfferCard, offerStartsLine } from "./offer-card";
 import type { EditorContext } from "./photo-picker";
-import { endOffer, listOffers, offerWindowFor, saveOffer, type OfferBadge, type OfferSchedule } from "./offers-api";
+import { endOffer, listOffers, offerWindowFor, readOfferPage, saveOffer, type OfferBadge, type OfferPage, type OfferSchedule } from "./offers-api";
 import { currencyLabel } from "./currency";
+import { followDone } from "./done-result";
 import { PhotoPicker } from "./photo-picker";
 import { OptionGroupsEditor, optionDraftsFrom, optionsFrom, type OptionDraft } from "./option-groups-editor";
 import { OFFER_STICKER_TEXT_MAX, defaultOfferStickerText, isOfferStickerKind, parseOfferStickerText, type OfferStickerText } from "@/workers/phase1-foundation/src/domain/offer-stickers";
 import { decimalText } from "@/apps/owner/number-text";
 
-type Props = { ctx: EditorContext; onSaved: () => void; onCancel: () => void };
+type Props = {
+  ctx: EditorContext;
+  /** An offer ended: close and reload, as other editors do. */
+  onSaved: () => void;
+  /** An offer was saved and the window stays: reload the page behind it. */
+  onChanged: () => void;
+  /** Close the window and point at the editor's Publish button. */
+  onShowPublish: () => void;
+  onCancel: () => void;
+};
 type Editing = {
   offer: OfferSchedule | null; productIds: string[]; query: string; title: string; description: string; titleAr: string; descriptionAr: string; price: string;
   /** Original price as typed; empty means none, so no struck-through price or discount badge is shown. */
@@ -121,22 +134,33 @@ function readyMinutesOf(offer: OfferSchedule | null): string {
   return fact?.value.en?.match(/^\d+/)?.[0] ?? "";
 }
 
-export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
+export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel }: Props) {
   const { locale } = ctx;
   const unit = currencyLabel(ctx.currency, locale);
   const [catalog, setCatalog] = useState<CatalogState | null>(null);
   const [offers, setOffers] = useState<OfferSchedule[] | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Which card is asking before its offer ends (one at a time), and that answer's request.
+  const [asking, setAsking] = useState<{ id: string; error: string | null } | null>(null);
+  const [ending, setEnding] = useState(false);
+  const endRequest = useRef(false);
+  const [page, setPage] = useState<OfferPage>({ neverPublished: false, timezone: "Africa/Cairo" });
+  // True right after a running offer was saved, until the next change in this window.
+  const [unseen, setUnseen] = useState(false);
+  const unseenLine = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([loadCatalog(ctx), listOffers(ctx)])
-      .then(([value, list]) => { if (!cancelled) { setCatalog(value); setOffers(list); } })
+    Promise.all([loadCatalog(ctx), listOffers(ctx), readOfferPage(ctx)])
+      .then(([value, list, facts]) => { if (!cancelled) { setCatalog(value); setOffers(list); setPage(facts); } })
       .catch((reason: unknown) => { if (!cancelled) setError(asError(reason).message); });
     return () => { cancelled = true; };
     // Loads once per opened editor; the screen remounts it for each open.
   }, []);
+
+  // The Done button that had the focus is gone: the line takes it, and is read out.
+  useEffect(() => { if (unseen) unseenLine.current?.focus(); }, [unseen]);
 
   if (!catalog || !offers) return error ? <p role="alert" className="px-4 py-4 text-sm text-destructive">{error}</p> : <p role="status" className="px-4 py-4 text-sm text-muted-foreground">{pick(locale, "Loading offers", "جار تحميل العروض")}</p>;
 
@@ -149,6 +173,8 @@ export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
 
   function startEdit(offer: OfferSchedule | null) {
     setError(null);
+    setUnseen(false);
+    setAsking(null);
     const productIds = offer?.draft.productIds ?? [];
     const badge = offer?.draft.badge ?? "discount";
     setEditing({
@@ -188,33 +214,62 @@ export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
   }
 
   async function save() {
-    if (!editing) return;
+    if (!editing) return false;
+    const refuse = (message: string) => { setError(message); return false; };
     let draft: OfferSchedule["draft"];
     try {
       draft = bundleDraftFrom(editing, locale);
     } catch (reason) {
-      return setError(asError(reason).message);
+      return refuse(asError(reason).message);
     }
     // A product can be in one offer only. Saving used to take it out of the other offer silently, which left that offer's
     // title, description and price describing items it no longer had; now the owner chooses what to change.
-    const conflict = offerConflict(draft.productIds, offerWindowFor(editing.offer, undefined, new Date()), offers!, editing.offer?.id ?? null, productName, locale);
-    if (conflict) return setError(conflict);
+    const now = new Date();
+    const offerWindow = offerWindowFor(editing.offer, undefined, now);
+    const conflict = offerConflict(draft.productIds, offerWindow, offers!, editing.offer?.id ?? null, productName, locale);
+    if (conflict) return refuse(conflict);
     try {
       await saveOffer(ctx, editing.offer, draft);
-      onSaved();
     } catch (reason) {
-      setError(reason instanceof OwnerConflictError
+      return refuse(reason instanceof OwnerConflictError
         ? pick(locale, "Offers changed in another tab. Close and open them again.", "تغيرت العروض في تبويب آخر. أغلقها وافتحها مرة أخرى.")
         : asError(reason).message);
     }
+    try {
+      setOffers(await listOffers(ctx));
+    } catch {
+      // Saved, but the list cannot be shown as it is now: close, as before.
+      onSaved();
+      return true;
+    }
+    onChanged();
+    setEditing(null);
+    setUnseen(Date.parse(offerWindow.startsAtUtc) <= now.getTime());
+    return true;
+  }
+
+  /** A card asks, or stops asking; not while an offer is ending. */
+  function ask(id: string | null) {
+    if (endRequest.current) return;
+    setError(null);
+    setAsking(id === null ? null : { id, error: null });
   }
 
   async function end(offer: OfferSchedule) {
+    if (endRequest.current) return;
+    endRequest.current = true;
+    setEnding(true);
+    setAsking({ id: offer.id, error: null });
     try {
-      await endOffer(ctx, offer);
+      // The window closes once the offer has ended, so a lesson is told through the window's report.
+      const request = endOffer(ctx, offer);
+      followDone(request.then(() => true), "offers.end.confirm");
+      await request;
       onSaved();
     } catch (reason) {
-      setError(asError(reason).message);
+      endRequest.current = false;
+      setEnding(false);
+      setAsking({ id: offer.id, error: asError(reason).message });
     }
   }
 
@@ -226,7 +281,7 @@ export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
     });
     return (
       <>
-        <div className="min-h-0 flex-1 overflow-y-auto grid gap-4 px-4 py-4">
+        <div data-help="offers.form" className="min-h-0 flex-1 overflow-y-auto grid gap-4 px-4 py-4">
           <Field id="bundle-title" label={pick(locale, "Title", "العنوان")} counter={{ value: editing.title, max: TEXT_LIMITS.offerTitle.max }}><Input id="bundle-title" value={editing.title} maxLength={TEXT_LIMITS.offerTitle.max} onChange={(event) => setEditing({ ...editing, title: event.target.value })} className="min-h-11" /></Field>
           <Field id="bundle-description" label={pick(locale, "Description", "الوصف")} counter={{ value: editing.description, max: offerDescriptionMax(editing.title) }}><Input id="bundle-description" value={editing.description} maxLength={TEXT_LIMITS.offerDescription.max} onChange={(event) => setEditing({ ...editing, description: event.target.value })} className="min-h-11" /></Field>
           <Field id="bundle-title-ar" label={pick(locale, "Title (Arabic, optional)", "العنوان (عربي، اختياري)")} counter={{ value: editing.titleAr, max: TEXT_LIMITS.offerTitle.max }}><Input id="bundle-title-ar" dir="rtl" value={editing.titleAr} maxLength={TEXT_LIMITS.offerTitle.max} onChange={(event) => setEditing({ ...editing, titleAr: event.target.value })} className="min-h-11" /></Field>
@@ -235,6 +290,7 @@ export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
             <Input id="offer-search" type="search" value={editing.query} onChange={(event) => setEditing({ ...editing, query: event.target.value })} className="min-h-11" />
           </Field>
           <Chips
+            help="offers.products"
             label={pick(locale, "Products in this offer", "المنتجات في هذا العرض")}
             selected={editing.productIds}
             options={shown.map((product) => ({ value: product.id, label: productName(product.id) }))}
@@ -248,7 +304,7 @@ export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
             options={OFFER_TAGS.map((tag) => ({ value: tag.id, label: locale === "en" ? tag.en : tag.ar }))}
             onToggle={toggleTag}
           />
-          <Field id="bundle-ready-in" label={pick(locale, "Ready in (optional)", "الجاهزية خلال (اختياري)")} hint={pick(locale, "Guests see roughly how long this offer takes to prepare. Leave empty to hide it.", "يرى الضيف المدة التقريبية لتجهيز العرض. اتركه فارغًا لإخفائها.")}><div className="flex items-center gap-2"><Input id="bundle-ready-in" inputMode="numeric" value={editing.readyMinutes} onChange={(event) => setEditing({ ...editing, readyMinutes: event.target.value.replace(/\D/g, "") })} className="min-h-11 w-24" /><span className="text-sm text-muted-foreground">{pick(locale, "minutes", "دقيقة")}</span></div></Field>
+          <Field id="bundle-ready-in" label={pick(locale, "Ready in (optional)", "الجاهزية خلال (اختياري)")} hint={pick(locale, "Guests see roughly how long this offer takes to prepare. Leave empty to hide it.", "يرى العميل المدة التقريبية لتجهيز العرض. اتركه فارغًا لإخفائها.")}><div className="flex items-center gap-2"><Input id="bundle-ready-in" inputMode="numeric" value={editing.readyMinutes} onChange={(event) => setEditing({ ...editing, readyMinutes: event.target.value.replace(/\D/g, "") })} className="min-h-11 w-24" /><span className="text-sm text-muted-foreground">{pick(locale, "minutes", "دقيقة")}</span></div></Field>
           <OptionGroupsEditor locale={locale} groups={editing.groups} setGroups={setGroups} items={catalog.products} includedByDefault />
           <Field id="offer-sticker-kind" label={pick(locale, "Sticker", "الشارة")}><select id="offer-sticker-kind" className="min-h-11 rounded-md border bg-background px-3" value={editing.badge} onChange={(event) => chooseBadge(event.target.value as OfferBadge)}><option value="discount">{pick(locale, "% OFF", "خصم %")}</option><option value="family">{pick(locale, "FAMILY DEAL", "عرض عائلي")}</option><option value="limited">{pick(locale, "LIMITED", "محدود")}</option><option value="new">{pick(locale, "NEW", "جديد")}</option><option value="combo">{pick(locale, "COMBO", "كومبو")}</option><option value="sticker">{pick(locale, "Sticker image", "صورة الشارة")}</option></select></Field>
           {isOfferStickerKind(editing.badge) && (
@@ -261,28 +317,31 @@ export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
           <PhotoPicker ctx={ctx} slot="offer" label={pick(locale, "Offer photo (optional, otherwise the first product's photo)", "صورة العرض (اختياري، وإلا فصورة أول منتج)")} image={editing.imageAssetId ? { src: "", mediaAssetId: editing.imageAssetId, alt: pick(locale, "Offer", "العرض") } : null} alt={pick(locale, "Offer", "العرض")} onChange={(image) => setEditing({ ...editing, imageAssetId: image.mediaAssetId })} />
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         </div>
-        <EditorFooter locale={locale} error={null} canDelete={false} onCancel={() => setEditing(null)} onDone={() => void save()} onDelete={() => undefined} />
+        <EditorFooter locale={locale} error={null} canDelete={false} onCancel={() => setEditing(null)} onDone={save} onDelete={() => undefined} />
       </>
     );
   }
 
   return (
-    <div className="grid gap-3 px-4 py-4">
-      {offers.length === 0 && <p className="text-sm text-muted-foreground">{pick(locale, "No offers yet.", "لا توجد عروض بعد.")}</p>}
-      {offers.map((offer) => (
-        <div key={offer.id} className="grid gap-2 rounded-lg border p-3">
-          <div className="flex items-center justify-between gap-2 text-sm">
-            {/* the card leads with the offer's own title, as guests see it; the products follow */}
-            <span className="grid min-w-0"><span className="font-medium">{offer.draft.title || offer.draft.productIds.map(productName).join("، ")}</span>{offer.draft.title && <span className="truncate text-xs text-muted-foreground">{offer.draft.productIds.map(productName).join("، ")}</span>}</span>
-            <span className="tabular-nums">{summary(offer)}</span>
-          </div>
-          <div className="flex gap-2">
-            {offer.draft.discount.type === "price" && <Button type="button" variant="outline" className="min-h-11 flex-1" onClick={() => startEdit(offer)}>{pick(locale, "Edit", "تعديل")}</Button>}
-            <Button type="button" variant="ghost" className="min-h-11 flex-1" onClick={() => void end(offer)}>{pick(locale, "End offer", "إنهاء العرض")}</Button>
-          </div>
+    <div data-help="offers.list" className="grid gap-3 px-4 py-4">
+      {!catalog.products.length && <span data-help="offers.no-products" className="sr-only" />}
+      {unseen && (
+        <div ref={unseenLine} tabIndex={-1} role="status" className="grid justify-items-start gap-1 outline-none">
+          <p className="flex items-start gap-2 text-sm font-medium"><EyeOff aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><span>{pick(locale, "Guests don’t see it yet. Publish when you’re ready.", "العملاء لسه مش شايفينه. انشر لما تبقى جاهز.")}</span></p>
+          <Button type="button" variant="link" className="ms-4 h-auto min-h-11 whitespace-normal text-start font-semibold underline" onClick={onShowPublish}>{pick(locale, "Show me the Publish button", "وريني زرار النشر")}</Button>
         </div>
-      ))}
-      <Button type="button" variant="outline" className="min-h-11" onClick={() => startEdit(null)}>
+      )}
+      {offers.length === 0 && <p data-help="offers.none" className="text-sm text-muted-foreground">{pick(locale, "No offers yet.", "لا توجد عروض بعد.")}</p>}
+      {offers.map((offer) => {
+        const names = offer.draft.productIds.map(productName).join(pick(locale, ", ", "، "));
+        return (
+          <OfferCard key={offer.id} locale={locale} offer={offer} name={offer.draft.title || names} products={offer.draft.title ? names : ""} summary={summary(offer)}
+            starts={offerStartsLine(offer, page, locale)} asking={asking?.id === offer.id} ending={ending} error={asking?.id === offer.id ? asking.error : null}
+            onEdit={offer.draft.discount.type === "price" ? () => startEdit(offer) : undefined}
+            onAsk={() => ask(offer.id)} onKeep={() => ask(null)} onEnd={() => void end(offer)} />
+        );
+      })}
+      <Button type="button" variant="outline" data-help="offers.add" className="min-h-11" onClick={() => startEdit(null)}>
         <Plus aria-hidden="true" />
         {pick(locale, "Add offer", "إضافة عرض")}
       </Button>

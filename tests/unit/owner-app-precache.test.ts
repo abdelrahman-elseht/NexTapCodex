@@ -69,7 +69,7 @@ const built = withPrecache(swSource, files);
 const version = JSON.parse(/const PRECACHE = (\{.*\});/.exec(built)![1]!).version as string;
 
 describe("owner app precache list (build)", () => {
-  it("lists the entry, its imports, lazy screens and their CSS, and skips worker files and index.html", () => {
+  it("lists the entry, its imports, lazy screens and their CSS, and skips worker files, Help pictures and index.html", () => {
     const chunk = (fileName: string, extra: Partial<Record<string, unknown>> = {}) => ({ type: "chunk", fileName, isEntry: false, imports: [], dynamicImports: [], viteMetadata: { importedCss: new Set<string>() }, ...extra });
     const bundle = {
       a: chunk("assets/index-Ds7_WOAm.js", { isEntry: true, imports: ["assets/select-nd6WOvXh.js"], dynamicImports: ["assets/live-editor-screen-Bh-fwZ-2.js"], viteMetadata: { importedCss: new Set(["assets/index-Ds7_WOAm.css"]) } }),
@@ -78,6 +78,7 @@ describe("owner app precache list (build)", () => {
       d: { type: "asset", fileName: "assets/avif_enc-Co4TcJko.wasm" },
       e: { type: "asset", fileName: "assets/automatic-compression-worker-D3FaGKiq.js" },
       f: { type: "asset", fileName: "index.html" },
+      g: { type: "asset", fileName: "assets/change-price-1.en-Qw3rTy9_.webp" },
     } as unknown as OutputBundle;
     expect(precacheFiles(bundle)).toEqual(["/assets/index-Ds7_WOAm.css", "/assets/index-Ds7_WOAm.js", "/assets/live-editor-screen-Bh-fwZ-2.js",
       "/assets/live-editor-screen-CDDTOzez.css", "/assets/select-nd6WOvXh.js"]);

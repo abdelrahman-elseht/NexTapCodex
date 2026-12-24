@@ -3,7 +3,7 @@
 import { expect, test, type ConsoleMessage, type Locator, type Page, type Request, type Response } from "@playwright/test";
 import { mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { proxyLocalWorker } from "./local-worker";
+import { pickTemplateOnce, proxyLocalWorker } from "./local-worker";
 import { evidenceRoot, samplePhotoFolder } from "../fixtures/photo-samples/paths";
 import { PHOTO_SLOT_PIXELS, photoSlotByteCap, type PhotoSlot } from "../../workers/phase1-foundation/src/domain/media-slots";
 
@@ -25,6 +25,7 @@ test.use({ video: "on" });
 test.beforeEach(async ({ page }) => {
   mkdirSync(evidenceDir, { recursive: true });
   if (test.info().project.name === "desktop-chromium") await page.setViewportSize({ width: 1280, height: 800 });
+  await pickTemplateOnce(page, ownerIdentity);
   await proxyLocalWorker(page, ownerIdentity);
   // Routes registered later run first: Vite module URLs can contain "/owner/" (the cache dir is E:/nextap-tmp/vite/owner),
   // which proxyLocalWorker would otherwise send to the Worker, so they go straight to Vite.

@@ -13,6 +13,8 @@ export interface OwnerDraftPage {
   businessTypePresetId: string;
   draftRevision: number;
   publishedRevision: number | null;
+  /** The page's IANA time zone, which dates a later offer for the owner. */
+  timezone: string;
   sections: Array<{ kind: string; position: number; enabled: boolean; revision: number; content: unknown }>;
 }
 
@@ -67,11 +69,11 @@ export function validateOwnerSectionOrder(currentKinds: string[], requestedKinds
 }
 
 export async function getOwnerDraftPage(db: D1Database, input: { businessId: string; pageId: string }): Promise<OwnerDraftPage> {
-  const page = await db.prepare(`SELECT id,business_id,title,slug,language,business_type_preset_id,draft_revision,
+  const page = await db.prepare(`SELECT id,business_id,title,slug,language,business_type_preset_id,draft_revision,timezone,
     (SELECT version FROM page_publications WHERE id=published_publication_id) AS published_revision
     FROM business_pages WHERE id=? AND business_id=? AND deleted_at IS NULL`)
     .bind(input.pageId, input.businessId)
-    .first<{ id: string; business_id: string; title: string; slug: string; language: string; business_type_preset_id: string; draft_revision: number; published_revision: number | null }>();
+    .first<{ id: string; business_id: string; title: string; slug: string; language: string; business_type_preset_id: string; draft_revision: number; published_revision: number | null; timezone: string }>();
   if (!page) throw new DomainError("page_not_found", 404);
   const rows = await db.prepare(`SELECT section_kind,position,enabled,revision,content_json
     FROM page_sections WHERE page_id=? ORDER BY position,section_kind`).bind(input.pageId)
@@ -79,7 +81,7 @@ export async function getOwnerDraftPage(db: D1Database, input: { businessId: str
   return { pageId: page.id, businessId: page.business_id, title: page.title, slug: page.slug, language: page.language,
     businessTypePresetId: page.business_type_preset_id,
     direction: page.language === "ar" ? "rtl" : "ltr", draftRevision: page.draft_revision,
-    publishedRevision: page.published_revision,
+    publishedRevision: page.published_revision, timezone: page.timezone,
     sections: (rows.results ?? []).map((row) => ({ kind: row.section_kind, position: row.position,
       enabled: row.enabled === 1, revision: row.revision, content: JSON.parse(row.content_json) })) };
 }

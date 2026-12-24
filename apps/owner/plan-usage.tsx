@@ -8,6 +8,8 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { EmptyState, ErrorState, LoadingState } from "@/apps/shared/data-state";
 import type { ApiError } from "@/apps/shared";
 import { ownerBusinessPath, ownerRequest } from "@/apps/owner/api";
+import { contactUrl } from "@/apps/owner/contact";
+import { ShowPage } from "@/apps/owner/ui";
 import { OwnerPlanTemplate } from "@/apps/owner/plan-template";
 import { defaultFeatureTiers, featureName, type PlanFeature } from "@/apps/owner/plan-features";
 
@@ -73,8 +75,9 @@ export function OwnerPlanUsage({ businessId, locale }: { businessId: string; loc
         <div className="grid gap-0.5">
           <h1 className="text-xl font-semibold tracking-tight">{t.title}</h1>
           <p className="text-sm text-muted-foreground">{t.description}</p>
+          <ShowPage />
         </div>
-        <PlanContact businessId={businessId} t={t} locale={locale} />
+        <PlanContact t={t} locale={locale} />
       </div>
       {state.status === "loading" && <LoadingState />}
       {state.status === "error" && <ErrorState error={state.error} onRetry={() => setAttempt((value) => value + 1)} />}
@@ -83,11 +86,10 @@ export function OwnerPlanUsage({ businessId, locale }: { businessId: string; loc
   );
 }
 
-function PlanContact({ businessId, t, locale }: { businessId: string; t: PlanCopy; locale: "en" | "ar" }) {
-  const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(`Plan change request for business ${businessId}`)}`;
+function PlanContact({ t, locale }: { t: PlanCopy; locale: "en" | "ar" }) {
   return (
     <Sheet>
-      <SheetTrigger render={<Button variant="outline" />}>{t.contact}</SheetTrigger>
+      <SheetTrigger render={<Button variant="outline" data-help="tour.usage.contact" />}>{t.contact}</SheetTrigger>
       <SheetContent side={locale === "ar" ? "left" : "right"}>
         <SheetHeader className="pr-12">
           <SheetTitle>{t.contact}</SheetTitle>
@@ -95,7 +97,7 @@ function PlanContact({ businessId, t, locale }: { businessId: string; t: PlanCop
         </SheetHeader>
         <div className="flex flex-wrap gap-2 px-4">
           <Button variant="outline" nativeButton={false} render={<a href="mailto:support@nextap.com" />}>{t.email}</Button>
-          <Button variant="outline" nativeButton={false} render={<a href={whatsappUrl} />}>{t.whatsapp}</Button>
+          <Button variant="outline" nativeButton={false} render={<a href={contactUrl("plan", locale)} target="_blank" rel="noreferrer" />}>{t.whatsapp}</Button>
         </div>
       </SheetContent>
     </Sheet>
@@ -115,7 +117,7 @@ export function PlanDetails({ plan, businessId, locale }: { plan: PlanUsage; bus
     : [[t.catalog, entitlements.catalog, 2], [t.cart, entitlements.cart, 2]];
   return (
     <div className="grid gap-4 md:grid-cols-2">
-      <Card>
+      <Card data-help="tour.usage.plan">
         <CardHeader><CardTitle>{t.plan}</CardTitle><CardDescription>{t.tier} {plan.tier}</CardDescription></CardHeader>
         <CardContent className="grid gap-3">
           {plan.imageLimit === null ? (
@@ -128,7 +130,7 @@ export function PlanDetails({ plan, businessId, locale }: { plan: PlanUsage; bus
           )}
         </CardContent>
       </Card>
-      <Card>
+      <Card data-help="tour.usage.features">
         <CardHeader><CardTitle>{t.features}</CardTitle></CardHeader>
         <CardContent>
           <ul className="grid gap-2">

@@ -5,6 +5,7 @@ import { Trash2 } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { pick, type Locale } from "../copy";
 import { subscribeUploads, uploadsInFlight } from "../fresh-uploads";
+import { followDone } from "./done-result";
 
 export function EditorFooter({ locale, error, canDelete, onCancel, onDone, onDelete, deleteWarning }: {
   locale: Locale;
@@ -13,7 +14,8 @@ export function EditorFooter({ locale, error, canDelete, onCancel, onDone, onDel
   error: string | null;
   canDelete: boolean;
   onCancel: () => void;
-  onDone: () => void;
+  /** A save answers with whether it was taken, which the lessons are told; closing without saving answers nothing. */
+  onDone: () => void | Promise<boolean>;
   onDelete: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
@@ -48,7 +50,7 @@ export function EditorFooter({ locale, error, canDelete, onCancel, onDone, onDel
             <Button type="button" variant="outline" className="min-h-11" onClick={onCancel}>
               {pick(locale, "Cancel", "إلغاء")}
             </Button>
-            <Button type="button" className="min-h-11" disabled={Boolean(error) || uploading} onClick={onDone}>
+            <Button type="button" data-help="editor.done" className="min-h-11" disabled={Boolean(error) || uploading} onClick={() => { const answer = onDone(); if (answer) followDone(answer); }}>
               {pick(locale, "Done", "تم")}
             </Button>
           </div>

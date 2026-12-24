@@ -2,10 +2,8 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
-import { getOwnerDraftPage } from "../domain/owner-pages";
-import { publishPage } from "../domain/publication";
 import { cancelSchedule, listSchedules, publishSchedule, saveScheduleDraft } from "../domain/schedules";
-import { isScheduleLive, republishAfterScheduleCancel } from "../domain/schedule-republish";
+import { isScheduleLive, republishAfterScheduleCancel, showPublishedSchedule } from "../domain/schedule-republish";
 import { authorizeOwnerRoute, identifier, input, revision } from "./owner-route-helpers";
 
 type App = { Bindings: Env; Variables: AppVariables };
@@ -44,19 +42,16 @@ router.post(owner + "/schedules/:scheduleId/publish", async (context) => {
   const pagePublishDenied = await authorizeOwnerRoute(context, "page:publish", "schedule-page-publish");
   if (pagePublishDenied) return pagePublishDenied;
   const body = await input(context, z.object({ expectedRevision: revision, expectedGeneration: z.number().int().nonnegative(),
-    operationId: identifier, idempotencyKey: identifier }).strict());
-  const result = await publishSchedule(context.env.DB, { ...body, businessId: context.req.param("businessId") ?? "",
-    pageId: context.req.param("pageId") ?? "", actorId: context.get("ownerActor")!.identityId,
-    id: context.req.param("scheduleId") ?? "", publishedAt: new Date().toISOString() });
-  if (result.kind === "weekly_hours") {
-    const page = await getOwnerDraftPage(context.env.DB, { businessId: context.req.param("businessId") ?? "",
-      pageId: context.req.param("pageId") ?? "" });
-    const publication = await publishPage(context.env, { businessId: page.businessId, pageId: page.pageId,
-      actorId: context.get("ownerActor")!.identityId, expectedDraftRevision: page.draftRevision,
-      operationId: `${body.operationId}:weekly-hours`, idempotencyKey: `${body.idempotencyKey}:weekly-hours`, source: "live" });
-    return context.json({ schedule: result, publication });
-  }
-  return context.json(result);
+    operationId: identifier, idempotencyKey: identifier,
+    // The page editor's offers: they reach guests with the page's next Publish, not at once (Help spec, publish once).
+    withPagePublish: z.boolean().optional() }).strict());
+  const { withPagePublish, ...request } = body;
+  const businessId = context.req.param("businessId") ?? "";
+  const actorId = context.get("ownerActor")!.identityId;
+  const schedule = await publishSchedule(context.env.DB, { ...request, businessId, actorId,
+    pageId: context.req.param("pageId") ?? "", id: context.req.param("scheduleId") ?? "", publishedAt: new Date().toISOString() });
+  return context.json(await showPublishedSchedule(context.env, schedule, { businessId, actorId, withPagePublish,
+    operationId: body.operationId, idempotencyKey: body.idempotencyKey }));
 });
 
 router.post(owner + "/schedules/:scheduleId/cancel", async (context) => {

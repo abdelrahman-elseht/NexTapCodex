@@ -15,7 +15,8 @@ test("owner media library names each photo's use and deletes an unused photo", {
     { id: "unused-old", contentType: "image/jpeg", byteLength: 40_000, referencesCount: 0, width: 1200, height: 900 },
   ];
   let deleted = "";
-  await page.route("**/pages/page-test-001/media", (route) => route.request().method() === "GET"
+  // The screen's own address ends the same way as its data request, so only the data request is answered here.
+  await page.route("**/pages/page-test-001/media", (route) => route.request().method() === "GET" && !route.request().isNavigationRequest()
     ? route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ assets }) })
     : route.fallback());
   await page.route("**/pages/page-test-001/media/*", (route) => {

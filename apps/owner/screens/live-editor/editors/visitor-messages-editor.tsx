@@ -56,7 +56,7 @@ export function VisitorMessagesEditor({ ctx, model, onChange }: EditorProps) {
   );
 
   return (
-    <div className="grid gap-5">
+    <div data-help="editor.fields" className="grid gap-5">
       <p className="text-sm text-muted-foreground">
         {pick(locale, "Leave a box empty to use the wording shown in it.", "اترك الخانة فارغة لاستخدام النص الظاهر فيها.")}
       </p>

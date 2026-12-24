@@ -2,6 +2,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { COUNTED_IMAGE_SQL, assertImageLimit, getEntitlements } from "./entitlements";
 import { offerImageIds, offerProductIds, validateOfferProducts } from "./schedule-offers";
+import { livePageSchedules } from "./publication-schedules";
 import { readIdempotentResult, requestDigest } from "./operations";
 import { normalizeInstant, validateScheduleInput } from "./schedule-validation";
 
@@ -40,11 +41,13 @@ interface WorkRow {
   claimed_at: string | null;
 }
 
-export async function listSchedules(db: D1Database, scope: { businessId: string; pageId: string }): Promise<ScheduleRecord[]> {
+/** `onPage`: guests see it, as last published, on the live page (a running one may still wait for a Publish). */
+export async function listSchedules(db: D1Database, scope: { businessId: string; pageId: string }): Promise<Array<ScheduleRecord & { onPage: boolean }>> {
   await requirePage(db, scope.businessId, scope.pageId);
   const rows = await db.prepare("SELECT * FROM page_schedules WHERE page_id = ? ORDER BY created_at, id")
     .bind(scope.pageId).all<ScheduleRow>();
-  return (rows.results ?? []).map(mapSchedule);
+  const onPage = await livePageSchedules(db, scope.pageId);
+  return (rows.results ?? []).map((row) => ({ ...mapSchedule(row), onPage: onPage(row) }));
 }
 
 export async function saveScheduleDraft(db: D1Database, input: SaveScheduleInput): Promise<ScheduleRecord> {
@@ -287,6 +290,8 @@ export async function releaseScheduleWork(db: D1Database, items: Array<{ id: str
 
 export async function finishScheduleTransition(db: D1Database, input: {
   workId: string; generation: number; completedAt: string; success: boolean; errorCode?: string;
+  /** Finishing without a publication, for a page the owner never published: nothing happens once it has one. */
+  unpublishedPage?: boolean;
 }): Promise<boolean> {
   const work = await db.prepare("SELECT * FROM page_schedule_work WHERE id = ? AND generation = ? AND state = 'claimed'")
     .bind(input.workId, input.generation).first<WorkRow>();
@@ -294,20 +299,27 @@ export async function finishScheduleTransition(db: D1Database, input: {
   const state = input.success ? "completed" : "failed";
   const pageState = input.success && work.transition === "start" ? "active"
     : input.success && work.transition === "end" ? "completed" : null;
+  const stillUnpublished = input.unpublishedPage
+    ? "AND EXISTS (SELECT 1 FROM business_pages p WHERE p.id = page_schedule_work.page_id AND p.published_publication_id IS NULL)" : "";
+  // Everything after the work row happens only if that row was completed by this batch or an earlier one.
+  const done = "EXISTS (SELECT 1 FROM page_schedule_work WHERE id = ? AND generation = ? AND state = 'completed')";
   const statements = [
     db.prepare(`UPDATE page_schedule_work SET state = ?, last_error_code = ?, completed_at = ?
       WHERE id = ? AND generation = ? AND state = 'claimed' AND EXISTS
-        (SELECT 1 FROM page_schedules WHERE id = ? AND generation = ? AND state IN ('scheduled','active'))`)
+        (SELECT 1 FROM page_schedules WHERE id = ? AND generation = ? AND state IN ('scheduled','active')) ${stillUnpublished}`)
       .bind(state, input.success ? null : (input.errorCode ?? "transition_failed").slice(0, 100),
         input.success ? input.completedAt : null, input.workId, input.generation, work.schedule_id, input.generation),
   ];
-  if (pageState) statements.push(db.prepare(`UPDATE page_schedules SET state = ?, updated_at = ?
-    WHERE id = ? AND generation = ? AND state = 'scheduled'
-      AND NOT EXISTS (SELECT 1 FROM page_schedule_work WHERE schedule_id = ? AND generation = ? AND transition = 'start' AND state != 'completed')`)
-    .bind(pageState, input.completedAt, work.schedule_id, input.generation, work.schedule_id, input.generation));
-  // An offer that has ended no longer shows its photos, so they stop counting toward the page image limit.
-  if (input.success && work.transition === "end") statements.push(db.prepare(`DELETE FROM page_media_references
-    WHERE page_id = ? AND reference_key LIKE ?`).bind(work.page_id, offerReferencePrefix(work.schedule_id)));
+  if (pageState) statements.push(db.prepare(`UPDATE page_schedules SET state = ?, revision = revision + 1, updated_at = ?
+    WHERE id = ? AND generation = ? AND state IN (${pageState === "active" ? "'scheduled'" : "'scheduled','active'"}) AND ${done}`)
+    .bind(pageState, input.completedAt, work.schedule_id, input.generation, input.workId, input.generation));
+  if (pageState === "completed") statements.push(
+    // An ended schedule's start that never ran would otherwise stay due for ever.
+    db.prepare(`UPDATE page_schedule_work SET state = 'cancelled' WHERE schedule_id = ? AND generation = ?
+      AND state IN ('pending','claimed','failed') AND ${done}`).bind(work.schedule_id, input.generation, input.workId, input.generation),
+    // An offer that has ended no longer shows its photos, so they stop counting toward the page image limit.
+    db.prepare(`DELETE FROM page_media_references WHERE page_id = ? AND reference_key LIKE ? AND ${done}`)
+      .bind(work.page_id, offerReferencePrefix(work.schedule_id), input.workId, input.generation));
   const results = await db.batch(statements);
   return results[0]?.meta.changes === 1;
 }

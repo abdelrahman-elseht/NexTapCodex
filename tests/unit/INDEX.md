@@ -8,6 +8,8 @@ Important files: `profile-labels-cta.test.ts` (owner's renamed titles and button
 
 `owner-order-history.test.ts` covers pager orders kept on the staff phone: the service worker saves each order in IndexedDB (no test rings, a repeated push keeps the first copy, 60 days and 5,000 limits, the notification still shows when storage fails), the owner app lists, marks and clears one page's orders, and the CSV (BOM, local time, Arabic headers, formula-safe cells), counting orders since the last download, asking the browser to keep storage, telling iPhone, Android and computer (installed or tab, which browser) apart, and the once-a-day download reminder. `owner-late-read.test.ts` covers what the late-minutes read asks and keeps for the made-orders list ("I got it").
 
+`owner-arabic-customer-word.test.ts` fails when owner-app text outside onboarding uses الزباين or الضيوف instead of العملاء (Help search words excepted).
+
 `category-chip-photo.test.ts` covers the guest menu chip photo choice in `catalog-data.js`: the category's own photo, then a photo of any product in the category, then the lettered fallback.
 
 `site-wifi-qr.test.ts` covers the customer page's Wi-Fi join payload (escaping, open networks).
@@ -17,6 +19,10 @@ Important files: `profile-labels-cta.test.ts` (owner's renamed titles and button
 `order-book.test.ts` covers the page order book: the schema version kept in the object, the key counter seeded from the stored maximum, nightly totals per local day (written once, a missed night caught up), the nightly wake time around a clock change, and the object's alarm (totals, cleanup, sleep when empty). `order-limits.test.ts` covers the owner's order limits (defaults 3 and 2, the 1 to 20 and 0 to 30 bounds, fallback for invalid values) and the form's English and Arabic words. `late-order.test.ts` covers the late-order rule (before, at and after the minutes, answered, missing setting means 5, the 1 to 60 limits) and counter mode marking an order answered.
 
 `app-css-coverage.test.ts` checks the built staff and owner apps (`npm run build:apps` first, skipped without a build): every class in a source string that reached the app's built JavaScript has a rule in the CSS that app loads.
+
+`help-content.test.ts` covers Help's documents (both languages, real needs and lessons), who sees what by tier, role, store and settings (and when nothing could be read), no line naming a feature the tier lacks, search with Arabic spelling and typos, old addresses and the contact link. `help-engine.test.ts` covers the lesson and page-tour state machine (every step kind, skipping what is done, pausing, failure, a missing item, resume, "Not yet" on a publish step). `help-topics.test.ts` guards the lessons: every marker they name is on the owner app, both languages with the same placeholders, button names as the app shows them. `help-pictures.test.ts`: every promised picture is on disk in both languages at its recorded size, nothing else is, and a step without one shows no box.
+
+`site-waiter-help.test.ts` runs the waiter page's `waiter.js` and `waiter-help.js`: Help is fetched only on its tap, has the same topics in both languages with the page's own button names, and never opens over the scan window.
 
 Navigation: Parent [tests index](../INDEX.md).
 

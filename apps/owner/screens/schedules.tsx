@@ -1,6 +1,6 @@
 // Owner route screen; route behavior and markup are kept local to this module.
 // Owns owner workspace navigation and route composition; feature APIs and screens live in this module.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { EmptyState, LoadingState, ErrorState } from "@/apps/shared/data-state";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -11,11 +11,18 @@ import { labels, asError, PageHeader, Frame } from "../ui";
 import { utcToLocalInput, localInputToUtc, utcOffsetAt } from "@/apps/owner/schedule-time";
 import type { ContextProps, Schedule } from "../types";
 import { Input } from "@/apps/shared/components/ui/input";
-import { OwnerScheduleDraftFields, ownerScheduleDraft, readOwnerScheduleFields, type OwnerScheduleKind } from "@/apps/owner/schedule-editor";
+import { OwnerScheduleDraftFields, emptyScheduleDraft, ownerScheduleDraft, readOwnerScheduleFields, type OwnerScheduleKind } from "@/apps/owner/schedule-editor";
 import { ownerScheduleSaveEnvelope } from "@/apps/owner/schedule-envelope";
 import { validateOfferDraft } from "@/apps/shared/offer-fields";
-import { announcementOverlap, scheduleIsClosed, scheduleKindLabel, scheduleSaveProblem, scheduleStateLabel, scheduleWhenLabel } from "@/apps/owner/schedule-labels";
+import { announcementOverlap, scheduleIsClosed, scheduleKindLabel, schedulePublishOutcome, scheduleRefusalText, scheduleSaveProblem, scheduleStateLabel, scheduleWhenLabel } from "@/apps/owner/schedule-labels";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/apps/shared/components/ui/alert-dialog";
+
+/** The list; lessons read from its marker whether anything in it can still be changed. */
+function ScheduleList({ open, children }: { open: boolean; children: ReactNode }) {
+  return open
+    ? <div data-help="schedules.list" className="grid gap-3">{children}</div>
+    : <div data-help="schedules.empty" className="grid gap-3">{children}</div>;
+}
 
 export default function Schedules({ businessId, pageId, locale }: ContextProps) {
   const [items, setItems] = useState<Schedule[]>([]);
@@ -34,7 +41,12 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
   const [draft, setDraft] = useState<unknown>([]);
   const [products, setProducts] = useState<Array<{ id: string; title: string }>>([]);
   const [busy, setBusy] = useState(false);
+  // For the lessons: what Save draft and Publish schedule last did.
+  const [saveState, setSaveState] = useState("idle");
+  const [publishState, setPublishState] = useState("idle");
+  const [cancelState, setCancelState] = useState("idle"); // told to lessons (help/)
   const [notice, setNotice] = useState("");
+  const [formNotice, setFormNotice] = useState(""); // said beside the buttons: the top of a phone screen is out of view
   const [cancelId, setCancelId] = useState("");
   const [draftIdempotencyKey, setDraftIdempotencyKey] = useState("");
   async function load() {
@@ -47,6 +59,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
         "/schedules",
       );
       setItems(result.schedules);
+      return result.schedules;
     } catch (e) {
       setError(asError(e));
     } finally {
@@ -76,19 +89,19 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
     setSelectedUtcOffset(schedule?.selectedUtcOffset ?? "");
     setStartLocal(utcToLocalInput(schedule?.startsAtUtc, schedule?.timezone ?? "Africa/Cairo"));
     setEndLocal(utcToLocalInput(schedule?.endsAtUtc, schedule?.timezone ?? "Africa/Cairo"));
-    const nextDraft = schedule?.draft ?? (nextKind === "weekly_hours" ? [] : {});
-    setDraft(nextDraft);
-    setNotice("");
+    setDraft(schedule?.draft ?? emptyScheduleDraft(nextKind));
+    setNotice(""); setFormNotice("");
   }
   const startsAtUtc = localInputToUtc(startLocal, timezone);
   const endsAtUtc = localInputToUtc(endLocal, timezone);
   const saveProblem = scheduleSaveProblem({ kind, startsAtUtc, endsAtUtc, draft }, locale);
   const overlapWarning = kind === "announcement" ? announcementOverlap(items, { ...(selected ? { id: selected.id } : {}), startsAtUtc, endsAtUtc }, locale) : "";
   async function save() {
-    if (saveProblem) { setNotice(saveProblem); return; }
-    if (kind === "offer" && validateOfferDraft(draft).length) { setNotice(locale === "en" ? "Fix the offer fields before saving." : "أصلح حقول العرض قبل الحفظ."); return; }
+    if (saveProblem) { setFormNotice(saveProblem); return; }
+    if (kind === "offer" && validateOfferDraft(draft).length) { setFormNotice(locale === "en" ? "Fix the offer fields before saving." : "أصلح حقول العرض قبل الحفظ."); return; }
     setBusy(true);
-    setNotice("");
+    setNotice(""); setFormNotice("");
+    setSaveState("saving"); setPublishState("idle");
     const id = selected?.id ?? crypto.randomUUID();
     const idempotencyKey = draftIdempotencyKey || crypto.randomUUID();
     setDraftIdempotencyKey(idempotencyKey);
@@ -113,12 +126,14 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
       );
       setSelected(saved);
       setDraftIdempotencyKey("");
-      setNotice(
+      setSaveState("saved");
+      setFormNotice(
         locale === "en" ? "Schedule draft saved." : "تم حفظ مسودة الجدول.",
       );
       await load();
     } catch (e) {
-      setNotice(asError(e).message);
+      setFormNotice(scheduleRefusalText(e, locale));
+      setSaveState("failed");
     } finally {
       setBusy(false);
     }
@@ -126,9 +141,10 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
   async function publish() {
     if (!selected) return;
     setBusy(true);
-    setNotice("");
+    setNotice(""); setFormNotice("");
+    setPublishState("publishing");
     try {
-      await ownerPost(
+      const result = await ownerPost<{ publication?: unknown; state?: string; pagePublished?: boolean }>(
         businessId,
         pageId,
         `/schedules/${encodeURIComponent(selected.id)}/publish`,
@@ -139,17 +155,19 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
           idempotencyKey: crypto.randomUUID(),
         },
       );
-      // Publishing weekly hours also publishes the whole page (routes/domain.ts schedule publish), so the hours show at once.
-      setNotice(
-        selected.kind !== "weekly_hours"
-          ? (locale === "en" ? "Schedule published." : "تم نشر الجدول.")
-          : locale === "en"
-            ? "Schedule published. Your page was published too, so the new weekly hours show now."
-            : "تم نشر الجدول. نُشرت صفحتك أيضًا، فتظهر ساعات العمل الجديدة الآن.",
-      );
+      // Weekly hours answer the publication, null for a page never published; the others say whether the page is online.
+      const outcome = schedulePublishOutcome({ startsLater: result?.state === "scheduled",
+        pagePublished: selected.kind === "weekly_hours" ? result?.publication !== null : result?.pagePublished === true }, locale);
+      setPublishState(outcome.state);
+      setFormNotice(outcome.notice);
       await load();
     } catch (e) {
-      setNotice(asError(e).message);
+      setFormNotice(scheduleRefusalText(e, locale));
+      setPublishState("failed");
+      // The schedule may be saved as published although the page was not updated: take the list's new numbers, so that
+      // tapping again is not a conflict.
+      const fresh = (await load())?.find((item) => item.id === selected.id);
+      if (fresh) setSelected(fresh);
     } finally {
       setBusy(false);
     }
@@ -159,6 +177,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
     if (!schedule) return;
     setBusy(true);
     setNotice("");
+    setCancelState("saving");
     try {
       const result = await ownerPost<{ publication?: unknown }>(
         businessId,
@@ -171,6 +190,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
         },
       );
       setCancelId("");
+      setCancelState("saved");
       if (selected?.id === schedule.id) setSelected(null);
       setNotice(result?.publication
         ? (locale === "en" ? "Schedule cancelled. The live page no longer shows it." : "تم إلغاء الجدول ولم يعد يظهر في الصفحة المنشورة.")
@@ -178,21 +198,24 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
       await load();
     } catch (e) {
       setNotice(asError(e).message);
+      setCancelState("failed");
     } finally {
       setBusy(false);
     }
   }
+  const draftFields = <OwnerScheduleDraftFields kind={kind} value={draft} onChange={setDraft} locale={locale} allDay={allDay} products={products} disabled={busy} />;
   return (
     <div data-testid="owner-main" data-page="owner-schedules">
       <PageHeader
         title={labels[locale].schedules}
+        data-help="tour.schedules.about"
         description={
           locale === "en"
             ? "Plan changes to your page ahead of time, so they go live on their own."
             : "خطّط لتغييرات صفحتك مسبقاً لتظهر وحدها في وقتها."
         }
         actions={
-          <Button type="button" size="touch" data-quick-action="new-schedule" onClick={() => edit()}>
+          <Button type="button" size="touch" data-quick-action="new-schedule" data-help="schedules.new" onClick={() => edit()}>
             <Plus aria-hidden="true" />
             {locale === "en" ? "New schedule" : "جدول جديد"}
           </Button>
@@ -205,6 +228,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
       )}
       <Frame
         title={locale === "en" ? "Scheduled updates" : "التحديثات المجدولة"}
+        data-help="tour.schedules.list"
       >
         {loading ? (
           <LoadingState label={locale === "ar" ? "جارٍ تحميل الجداول" : "Loading schedules"} />
@@ -214,7 +238,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
             onRetry={() => void load()}
           />
         ) : !items.length ? (
-          <EmptyState
+          <div data-help="schedules.empty"><EmptyState
             title={
               locale === "en"
                 ? "No scheduled updates"
@@ -231,9 +255,9 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
                 {locale === "en" ? "New schedule" : "جدول جديد"}
               </Button>
             }
-          />
+          /></div>
         ) : (
-          <div className="grid gap-3">
+          <ScheduleList open={items.some((item) => !scheduleIsClosed(item.state))}>
             {items.map((item) => (
               <div
                 key={item.id}
@@ -247,7 +271,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
                     {scheduleWhenLabel(item, locale)}
                   </p>
                 </div>
-                <Badge variant="secondary">{scheduleStateLabel(item.state, locale)}</Badge>
+                <Badge variant="secondary">{scheduleStateLabel(item.state, locale, item.onPage)}</Badge>
                 <div className="flex flex-wrap gap-2">
                   {!scheduleIsClosed(item.state) && (
                     <Button
@@ -264,7 +288,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
                       type="button"
                       size="touch"
                       variant="ghost"
-                      onClick={() => setCancelId(item.id)}
+                      onClick={() => { setCancelState("idle"); setCancelId(item.id); }}
                     >
                       {locale === "en" ? "Cancel schedule" : "إلغاء الجدول"}
                     </Button>
@@ -272,7 +296,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
                 </div>
               </div>
             ))}
-          </div>
+          </ScheduleList>
         )}
       </Frame>
       {editorOpen && <Frame
@@ -286,9 +310,9 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
               : "جدول جديد"
         }
       >
-        <div className="grid gap-3">
+        <div data-help="schedules.form" data-help-state={saveState} className="grid gap-3">
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="grid gap-1 text-sm">
+            <div data-help="schedules.kind" className="grid gap-1 text-sm">
               <span>{locale === "en" ? "Schedule type" : "نوع الجدول"}</span>
               <DropdownMenu>
                 <DropdownMenuTrigger
@@ -315,10 +339,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
                       disabled={Boolean(selected && selected.kind !== item)}
                       onClick={() => {
                         setKind(item);
-                        if (!selected) {
-                          const initial = item === "weekly_hours" ? [] : {};
-                          setDraft(initial);
-                        }
+                        if (!selected) setDraft(emptyScheduleDraft(item));
                       }}
                     >
                       {scheduleKindLabel(item, locale)}
@@ -337,7 +358,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
             </label>
           </div>
           {kind !== "weekly_hours" && (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div data-help="schedules.times" className="grid gap-3 sm:grid-cols-2">
               <label className="grid gap-1 text-sm">
                 {locale === "en" ? "Starts" : "يبدأ"}
                 <Input
@@ -372,7 +393,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
             />
             {locale === "en" ? "All day" : "طوال اليوم"}
           </label>
-          <OwnerScheduleDraftFields kind={kind} value={draft} onChange={setDraft} locale={locale} allDay={allDay} products={products} disabled={busy} />
+          {kind === "offer" ? <div data-help="schedules.offer">{draftFields}</div> : draftFields}
           <p className="text-xs text-muted-foreground">
             {locale === "en"
               ? "Saving checks the times and time zone. Nothing changes on your page until you publish."
@@ -384,10 +405,12 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
           {overlapWarning && (
             <p className="text-sm text-amber-700 dark:text-amber-400" data-testid="schedule-overlap">{overlapWarning}</p>
           )}
+          {formNotice && <p role="status" aria-live="polite" className="text-sm">{formNotice}</p>}
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               size="touch"
+              data-help="schedules.save"
               disabled={busy || !timezone.trim() || Boolean(saveProblem) || (kind === "offer" && validateOfferDraft(draft).length > 0)}
               onClick={() => void save()}
             >
@@ -398,6 +421,8 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
                 type="button"
                 size="touch"
                 variant="outline"
+                data-help="schedules.publish"
+                data-help-state={publishState}
                 disabled={busy || scheduleIsClosed(selected.state)}
                 onClick={() => void publish()}
               >
@@ -410,7 +435,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
               variant="ghost"
               onClick={() => {
                 setSelected(null);
-                setNotice("");
+                setNotice(""); setFormNotice("");
                 setEditorOpen(false);
               }}
             >
@@ -443,6 +468,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
               {locale === "en" ? "Keep schedule" : "الاحتفاظ بالجدول"}
             </AlertDialogCancel>
             <AlertDialogAction
+              data-help="schedules.confirm"
               variant="destructive"
               disabled={busy}
               onClick={(event) => {
@@ -455,6 +481,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <span hidden data-help-report="schedules.confirm" data-help-state={cancelState} />
     </div>
   );
 }

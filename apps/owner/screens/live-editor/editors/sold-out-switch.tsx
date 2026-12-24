@@ -19,6 +19,10 @@ export function setSoldOut(businessId: string, pageId: string, productId: string
     { soldOut, idempotencyKey: crypto.randomUUID() });
 }
 
+/** What a lesson is told: live for guests; kept until the page is published (never published); kept, but the page could
+ *  not be updated. The last two are never called live. */
+export const soldOutState = (result: SoldOutResult) => (result.live ? "published" : result.publishError ? "saved" : "offline");
+
 /** The line under the switch after a change. */
 export function soldOutNote(result: SoldOutResult, locale: Locale): string {
   if (!result.live) {
@@ -39,18 +43,21 @@ export function SoldOutSwitch({ businessId, pageId, productId, until, locale, on
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [failed, setFailed] = useState(false);
+  const [state, setState] = useState<string>("idle");
 
   async function toggle(next: boolean) {
     if (busy) return;
-    setBusy(true); setSoldOutState(next); setNote(""); setFailed(false);
+    setBusy(true); setSoldOutState(next); setNote(""); setFailed(false); setState("saving");
     try {
       const result = await setSoldOut(businessId, pageId, productId, next);
       setSoldOutState(isSoldOutNow(result.soldOutUntilUtc));
       setNote(soldOutNote(result, locale));
+      setState(soldOutState(result));
       onChange?.(result.soldOutUntilUtc);
     } catch (reason) {
       setSoldOutState(!next);
       setFailed(true);
+      setState("failed");
       const code = (reason as { code?: unknown } | null)?.code;
       setNote(code === "catalog_product_not_found"
         ? pick(locale, "Save the item first, then mark it sold out.", "احفظ المنتج أولًا ثم اجعله نافدًا.")
@@ -61,7 +68,7 @@ export function SoldOutSwitch({ businessId, pageId, productId, until, locale, on
   }
 
   return (
-    <div className="grid gap-1" aria-busy={busy}>
+    <div className="grid gap-1" aria-busy={busy} data-help="catalog.product.sold-out" data-help-state={state}>
       <SwitchRow checked={soldOut} onCheckedChange={(next) => void toggle(next)} label={pick(locale, "Sold out today", "نفد اليوم")} />
       <p role={failed ? "alert" : "status"} className={failed ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>
         {note || pick(locale, "Guests see it as sold out and can't order it. It comes back by itself at 4 AM.", "يراه العملاء نافدًا ولا يمكنهم طلبه. يعود تلقائيًا الساعة 4 صباحًا.")}

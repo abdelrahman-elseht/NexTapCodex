@@ -1,0 +1,115 @@
+// The only names lessons use to find controls (`data-help="<anchor>"`). Screens keep a marker on the control that does the
+// same job; the guard test (tests/unit/help-topics.test.ts) fails when a topic names a marker no source carries.
+export const SCREEN_ANCHORS = [
+  "nav.overview", "nav.share", "nav.help", "nav.pages", "nav.catalog", "nav.schedules", "nav.media", "nav.analytics",
+  "nav.leads", "nav.wifi", "nav.requests", "nav.collaborators", "nav.usage", "nav.order-history", "nav.loyalty",
+  "nav.pager-devices",
+] as const;
+
+export const ANCHORS = [
+  /** The button that opens the side menu (apps/shared/app-shell.tsx); on wide screens the menu is already open. */
+  "nav.menu",
+  ...SCREEN_ANCHORS,
+  "catalog.list",
+  /** Each product; also carries `data-help-item=<product id>`. */
+  "catalog.product",
+  "catalog.product.open",
+  "catalog.product.price",
+  /** `data-help-state` = idle | saving | saved | failed. */
+  "catalog.product.save",
+  /** `data-help-state` = idle | publishing | published | sent | failed. */
+  "catalog.publish",
+  "catalog.empty",
+  "catalog.product.sold-out",
+  // The Products lessons (help/topics/menu-*.ts).
+  "catalog.add-product.code", "catalog.add-product.price", "catalog.add-product.en", "catalog.add-product.ar", "catalog.add-product.save",
+  /** Only while there is no category. */
+  "catalog.add-product.no-category",
+  "catalog.product.words", "catalog.product.category", "catalog.product.hidden", "catalog.product.details",
+  "catalog.product.options", "catalog.product.options.none", "catalog.product.choice.sold-out",
+  /** Duplicate, the Up/Down row and the delete question answer a lesson with saving | saved | failed (catalog/index.tsx). */
+  "catalog.product.actions", "catalog.product.duplicate", "catalog.product.delete", "catalog.product.delete.confirm",
+  "catalog.categories", "catalog.category.new.en", "catalog.category.new.ar", "catalog.category.new.add",
+  "catalog.category.delete.dialog", "catalog.category.delete.yes",
+  // The offer lessons (help/topics/offers.ts). The delete-like question of End offer answers with saving | saved | failed.
+  "offers.list", "offers.form", "offers.none", "offers.no-products", "offers.end.confirm",
+  "schedules.kind", "schedules.offer", "schedules.times",
+  // Markers below are used by the Help pictures (scripts/help-shots.mjs).
+  "share.qr", "share.actions", "share.share", "share.copy", "share.print", "share.png", "share.svg",
+  "pages.view", "pages.view.edit", "pages.view.customer", "pages.publish",
+  /** `editor.done` answers a lesson with saving | saved | failed, also after its window closed (editors/done-result.tsx). */
+  "editor.done", "editor.close", "editor.add",
+  /** The fields of the open editor window (each editor's own box). */
+  "editor.fields",
+  /** The Pages preview's box, the two buttons above it for words no part owns, and the special dates of the hours window. */
+  "pages.preview", "pages.labels", "pages.messages", "hours.special",
+  /** The one time choice of the page's style (plan-template.tsx): `template.set` says it was made before this visit. */
+  "template.choices", "template.use", "template.set",
+  /** The photo library screen. */
+  "media.screen",
+  "offers.add", "offers.card", "offers.products",
+  "hours.same", "hours.days",
+  "catalog.add-product", "catalog.category", "catalog.category.add", "catalog.categories.save",
+  /** `wifi.locked`: the screen says visitor Wi-Fi is not in the plan. */
+  "wifi.network", "wifi.ask", "wifi.section", "wifi.form", "wifi.locked",
+  /** `schedules.empty`: nothing that can still be changed. `schedules.confirm` says saving | saved | failed. */
+  "schedules.new", "schedules.save", "schedules.publish", "schedules.form", "schedules.list", "schedules.empty", "schedules.confirm",
+  "requests.slug", "requests.reason",
+  /** `leads.confirm` says saving | saved | failed. */
+  "leads.export", "leads.list", "leads.empty", "leads.confirm",
+  "order.types", "order.charges",
+  "collaborators.invite",
+  "requests.send",
+  "loyalty.program", "loyalty.on", "loyalty.stamps", "loyalty.reward", "loyalty.minimum", "loyalty.save",
+  "loyalty.cashiers", "loyalty.cashier", "loyalty.add-cashier", "loyalty.counter-mode",
+  /** `.ios`: an iPhone tab, which gets no notifications. `.blocked`: notifications are blocked. */
+  "counter.ios", "counter.blocked", "pager.ios", "pager.blocked",
+  "counter.alerts", "counter.ring", "counter.ring-on", "counter.phone", "counter.stamp", "counter.find", "counter.card",
+  "counter.new-guest", "counter.name", "counter.name-field", "counter.name-save",
+  "pager.connect", "pager.counter", "pager.test", "pager.connected", "pager.counter-on", "pager.tables", "pager.tables-save", "pager.limits",
+  // Cashiers, cashier mode and stamps (screens/loyalty.tsx). `loyalty.is-on`/`is-off`: whether the box is ticked.
+  "loyalty.is-on", "loyalty.is-off", "loyalty.wait", "loyalty.cap", "loyalty.group", "loyalty.new-name", "loyalty.new-role",
+  "loyalty.new-pin", "loyalty.staff", "loyalty.pin-input", "loyalty.pin-save", "loyalty.tables-input", "loyalty.tables-save", "loyalty.no-staff",
+  "loyalty.no-manager", "loyalty.no-phones", "loyalty.phones", "loyalty.remove-phone", "loyalty.remove", "loyalty.remove-confirm",
+  "loyalty.fix-phone", "loyalty.fix-find", "loyalty.fix-card", "loyalty.fix-confirm",
+  "collaborators.email", "collaborators.people", "collaborators.access", "collaborators.access-save", "collaborators.invites",
+  "collaborators.nobody", "collaborators.no-invites",
+  // Parts that only a page tour names (help/topics/tours.ts).
+  "tour.how", "tour.quick", "tour.home.edit", "tour.home.copy", "tour.home.jobs",
+  "tour.orders.save", "tour.orders.clear", "tour.orders.kept", "tour.orders.range", "tour.orders.list",
+  "tour.loyalty.summary", "tour.loyalty.fix", "tour.pager.counter", "tour.pager.tables", "tour.pager.devices",
+  "tour.share.branches", "tour.share.link",
+  "tour.help.search", "tour.help.screens", "tour.help.jobs", "tour.help.questions", "tour.help.contact",
+  "tour.schedules.about", "tour.schedules.list", "tour.media.about", "tour.media.library", "tour.media.delete",
+  "tour.stats.about", "tour.stats.locked", "tour.stats.taps", "tour.stats.hours", "tour.leads.filters", "tour.leads.list",
+  "tour.wifi.keep", "tour.requests.name", "tour.requests.status", "tour.team.people", "tour.team.invites",
+  "tour.usage.contact", "tour.usage.plan", "tour.usage.features",
+] as const;
+
+/** Markers on the rows of a list; each also carries `data-help-item=<id>`, so a step can wait for a new one. */
+export const ITEM_ANCHORS = ["catalog.product", "catalog.category", "loyalty.cashier", "offers.card"] as const;
+
+/** The Pages preview's tabs, in the bottom navigation's order. */
+export const PREVIEW_PANELS = ["home", "catalog", "cart"] as const;
+export type PreviewPanel = (typeof PREVIEW_PANELS)[number];
+
+/** The parts of the Pages preview, by the section names the editor bridge uses, with the tab each is on. They are not
+ *  `data-help` markers: tour/preview.ts finds them in the preview's own markup. */
+export const PAGE_SECTIONS = {
+  "profile-hero": "home", "add-contact": "home", "contact-actions": "home", update: "home", services: "home", "top-picks": "home",
+  reviews: "home", about: "home", gallery: "home", "social-links": "home", "opening-hours": "home", branches: "home", faq: "home",
+  "payment-options": "home", "profile-footer": "home", wifi: "home",
+  "catalog-products": "catalog", "catalog-categories": "catalog", "catalog-offers": "catalog",
+  "order-modes": "cart", "order-charges": "cart", "visitor-messages": "cart",
+} as const satisfies Record<string, PreviewPanel>;
+
+export type PageSection = keyof typeof PAGE_SECTIONS;
+/** The "+ Add" cards an owner can reach in the preview. The others are at the far end of rows that are swiped, where a
+ *  mouse drag opens a card instead: a lesson taps the section, then `editor.add` in its window. */
+export type AddCard = "social-links" | "faq" | "payment-options" | "catalog-categories";
+/** `page.<section>`: the part and its Edit pill. `toolbar`: the buttons of the part tapped last. `tab`: the preview's
+ *  bottom navigation. */
+export type PageAnchor = `page.${PageSection}` | `page.${AddCard}.add` | "page.toolbar" | `page.toolbar.${"up" | "down" | "hide"}` | `page.tab.${PreviewPanel}`;
+
+/** `field.<id>`: the editor window's field with that id (controls.tsx). `photo.<slot>`: a photo picker (photo-picker.tsx). */
+export type Anchor = (typeof ANCHORS)[number] | PageAnchor | `field.${string}` | `photo.${string}`;

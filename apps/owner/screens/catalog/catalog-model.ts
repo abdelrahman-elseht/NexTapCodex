@@ -85,6 +85,11 @@ export function duplicateProduct(product: CatalogProduct, ids = new Set<string>(
   };
 }
 
+/** The ids of the products a menu with these products does not show guests: hidden ones, and ones in no category. */
+export function notOnGuestMenu(products: CatalogProduct[]): string[] {
+  return products.filter((product) => !product.visible || !product.categoryIds?.length).map((product) => product.id);
+}
+
 /** The page's own language from its draft (the profile-view section's `language`), or undefined when the draft does not say. */
 export function pageLanguageOfDraft(draft: { sections?: Array<{ kind?: string; content?: { language?: unknown } }> } | null | undefined): Locale | undefined {
   const language = draft?.sections?.find((section) => section.kind === "profile-view")?.content?.language;
