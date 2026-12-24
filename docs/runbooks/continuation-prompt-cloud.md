@@ -96,3 +96,13 @@ STATE, 2026-12-23 EVENING (new session; read this first)
 - In it, asked for or approved by the owner today: the receipt's folds reach the first receipt; the paper comes out of the printer's slot at any order length; the cart shows dimmed behind it (no blur, 86%). A longer paper on tall screens was tried and turned down.
 - Not in it: branch `try-cart-price` (local worktree). `1ff0cc12` makes a cart line take today's price after a reprice, reviewed and good. The rest, delivery and pickup from a page that still shows old prices, is being built: a menu version check at the Confirm tap. Merge after staging.
 - Next: that, the scanned-order pager (group order test left), cheaper "Ring me", lean stamps, the loyalty gift trial.
+
+## Staging live, and what the owner's iPhone test asked for, 2026-12-24
+
+- Staging runs PR #47 (merge 36d86eac) since 2026-12-23 23:38 UTC; the owner published Test Café at 23:52 UTC. On the owner's iPhone a table order arrived, was confirmed and stamped (3 of 6).
+- On this branch, not on staging: both cart price fixes (0b96fee6; `menu-refresh.js` limit 1083 B, approved). 3,011 tests, the build and the nine `check:*` gates run pass. The next staging update needs a new pull request; ask the owner first.
+- `wip-pager` (2430074f, local): scanned-order pager merged with the price fixes, `cart.js` back under its limit. Group order passed in a browser (one order, one card, 395.81 EGP, cart empty after a reload). An item removed after the waiter's scan stays ordered and shows on the card, with no message. Cart regression check: running.
+- `try-receipt-confirm` (local, from `wip-pager`, being built): when staff confirm while the receipt is open, the stamp comes down again as CONFIRMED, the receipt goes to the bin by itself, then the pager prints, then the stamp film. `receipt.set('confirmed')` existed and nothing called it.
+- `try-default-timer` (local, from `wip-pager`, being built; approved): 15 minutes when no item of an order has a "Ready in" time, no extra minutes added, the owner can change it or turn it off. Takes migration 0056, so lean stamps becomes 0057 and the loyalty gift trial 0058.
+- Approved, not started: the empty cart's stamps look like the film's (gold seal, next place thicker, chest last), `stamps.js` limit from 2213 to at most 3100 B. Starts after `try-receipt-confirm`, which may change the same file.
+- Offered, no answer yet: keep a guest's stamp count on an iPhone longer than Safari keeps saved data. Never show a count for a number that was only typed.
