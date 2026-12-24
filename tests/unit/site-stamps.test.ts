@@ -34,7 +34,7 @@ function page(input: { lang?: "en" | "ar"; kept?: unknown; token?: string; open?
   const logo = { tag: "logo" };
   const root = { lang, dataset: (input.intro ? { intro: input.intro } : {}) as Record<string, string> };
   const document = { documentElement: root, hidden: Boolean(input.hidden), addEventListener: on, removeEventListener: off,
-    createElement: (tag: string) => (tag === "script" ? {} : host), querySelector: (s: string) => (s === "img.site-hero-logo" ? logo : s === ".cf-overlay" ? context.receipt ?? null : null),
+    createElement: (tag: string) => (tag === "script" ? {} : host), querySelector: (s: string) => (s === "img.site-hero-logo" ? logo : s === ".cf-overlay" ? context.receipt ?? null : s === ".pg-card .is-held" ? context.held ?? null : null),
     body: { append: (script: never) => { scripts.push(script); } },
     getElementById: (id: string) => ({ "cart-items": list, "page-cart": cart, "nextap-asset-map": { textContent: '{"/profile-assets/site/stamp-card.js":"/profile-assets/site/stamp-card.0123456789abcdef.js"}' } })[id] ?? null };
   const closed: number[] = [];
@@ -221,6 +221,38 @@ describe("a new stamp's film", () => {
     slow.context.SiteStage = 0;
     await slow.after(400);
     expect(slow.films).toHaveLength(1);
+  });
+
+  it("lets the order pager print a confirmed order first, on the open cart", async () => {
+    const p = page({ kept: keptCard(card(2)), open: true });
+    p.context.held = {};   // the order's paper, not printed yet
+    p.stamps({ card: card(3) }, NOW - MIN);
+    await settle();
+    await p.after(400);
+    expect(p.films).toEqual([]);
+    p.context.held = null;
+    p.context.SiteStage = 1000;   // it prints
+    await p.after(400);
+    expect(p.films).toEqual([]);
+    p.context.SiteStage = 0;
+    await p.after(400);
+    expect(p.films).toHaveLength(1);
+  });
+
+  it("is not lost when that print never starts, and does not wait for it on another tab of the site", async () => {
+    const stuck = page({ kept: keptCard(card(2)), open: true });
+    stuck.context.held = {};
+    stuck.stamps({ card: card(3) }, NOW - MIN);
+    await settle();
+    for (let i = 0; i < 11; i += 1) await stuck.after(400);
+    expect(stuck.films).toEqual([]);
+    await stuck.after(400);
+    expect(stuck.films).toHaveLength(1);
+    const away = page({ kept: keptCard(card(2)) });   // the cart is not open: the paper prints only once it is
+    away.context.held = {};
+    away.stamps({ card: card(3) }, NOW - MIN);
+    await settle();
+    expect(away.films).toHaveLength(1);
   });
 
   it("waits until the guest's receipt is closed, never playing over it", async () => {

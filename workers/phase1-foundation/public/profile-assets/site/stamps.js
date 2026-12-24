@@ -117,8 +117,12 @@
   });
   // The page is in view and its intro is over (lazy-loader.js: html[data-intro] is 'off' or missing), so nothing covers the film,
   // no receipt is open, and no other film has the stage (window.SiteStage: the order pager printing, or a receipt on its way to the bin).
+  // Nor while the pager's print of a confirmed order is still to come on the open cart (pager-show.js holds its paper, .is-held): the
+  // receipt goes to the bin, the order's paper prints, then the stamp (owner, Dec 24). That wait ends after 12 looks (5 s), print or not.
   const inView = () => new Promise(resolve => {
-    const look = () => document.hidden || (dataset.intro || 'off') !== 'off' || performance.now() < globalThis.SiteStage || document.querySelector('.cf-overlay') ? setTimeout(look, 400) : resolve();
+    let patience = 12;
+    const look = () => document.hidden || (dataset.intro || 'off') !== 'off' || performance.now() < globalThis.SiteStage || document.querySelector('.cf-overlay')
+      || (isOpen() && document.querySelector('.pg-card .is-held') && patience-- > 0) ? setTimeout(look, 400) : resolve();
     look();
   });
   // the English page sets its fonts on its texts, not on the body, where the film would look
