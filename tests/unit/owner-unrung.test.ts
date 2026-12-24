@@ -145,18 +145,27 @@ describe("saving a held order on the phone", () => {
 });
 
 describe("whether staff are in the middle of something", () => {
-  const doc = (parts: { focused?: boolean; video?: boolean; dialog?: boolean; typed?: string }) => ({
+  const doc = (parts: { focused?: boolean; video?: boolean; dialog?: boolean }) => ({
     activeElement: parts.focused ? { matches: () => true, closest: () => null } : null,
     querySelector: () => (parts.video ? {} : null),
-    querySelectorAll: (selector: string) => selector.startsWith("[role") ? (parts.dialog ? [{ closest: () => null, matches: () => false }] : [])
-      : parts.typed === undefined ? [] : [{ value: parts.typed, closest: () => null }],
+    querySelectorAll: () => (parts.dialog ? [{ closest: () => null, matches: () => false }] : []),
   }) as unknown as Document;
+  const typed = (value: string, before = "", isConnected = true) => new Map([[{ value, isConnected } as HTMLInputElement, before]]);
+  const none = new Map();
 
-  it("is after a tap, in a field, with a number typed, or with a dialog or the camera open", () => {
-    expect(busyNow(doc({}), 0, NOW)).toBe(false);
-    expect(busyNow(doc({}), NOW - TAP_QUIET_MS + 1, NOW)).toBe(true);
-    expect(busyNow(doc({ typed: "" }), 0, NOW)).toBe(false);
-    for (const parts of [{ focused: true }, { video: true }, { dialog: true }, { typed: "0101" }]) expect(busyNow(doc(parts), 0, NOW)).toBe(true);
+  it("is after a tap, in a field, or with a dialog or the camera open", () => {
+    expect(busyNow(doc({}), 0, NOW, none)).toBe(false);
+    expect(busyNow(doc({}), NOW - TAP_QUIET_MS + 1, NOW, none)).toBe(true);
+    for (const parts of [{ focused: true }, { video: true }, { dialog: true }]) expect(busyNow(doc(parts), 0, NOW, none)).toBe(true);
+  });
+
+  it("is with typing that is not saved, not with a field that only shows a value", () => {
+    expect(busyNow(doc({}), 0, NOW, typed("0101"))).toBe(true);
+    // a saved setting cleared away is a change too
+    expect(busyNow(doc({}), 0, NOW, typed("", "8"))).toBe(true);
+    // typed and taken back, or the field has left the screen
+    expect(busyNow(doc({}), 0, NOW, typed("", ""))).toBe(false);
+    expect(busyNow(doc({}), 0, NOW, typed("0101", "", false))).toBe(false);
   });
 });
 

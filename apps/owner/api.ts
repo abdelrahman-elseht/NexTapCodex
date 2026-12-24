@@ -4,6 +4,7 @@ import { noteCounterLocked } from "./counter-mode";
 import { noteOwnerAnswer } from "./session";
 import { hasOwnerErrorText, ownerErrorText } from "./error-text";
 import { batchingFetch, requestTally } from "./api-batch";
+import { SAVED_EVENT } from "./saved";
 
 export class OwnerAccessError extends Error {
   /** `code` carries the Worker error code, such as `catalog_not_entitled`, when screens need to tell denials apart. */
@@ -223,6 +224,7 @@ async function sendOwnerRequest<T>(
       const businesses = (response.data as { businesses?: unknown } | null)?.businesses;
       if (Array.isArray(businesses)) learnDiscoveryFences(businesses as Parameters<typeof learnDiscoveryFences>[0]);
     }
+    if ((init.method ?? "GET") !== "GET" && typeof window !== "undefined") window.dispatchEvent(new Event(SAVED_EVENT));
     return response.data;
   } catch (error) {
     if (error instanceof ApiRequestError && error.status === 403) {

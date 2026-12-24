@@ -46,7 +46,7 @@ The push reaches no phone (none connected, or every one fails). The Worker delet
 
 - Server: `order-book-unrung.ts`, `domain/order-held.ts`, `routes/order-live-staff.ts`. Apps: `apps/owner/unrung/`.
 - The staff connection says `hello` (whether a cashier phone is set up, and the unanswered orders), then `order` and `answered`. The cashier app answers `saved <id>`, the owner app `opened <id>`. A new order on a connection older than a minute closes it with code 4001, so the app signs in to it again before it gets content.
-- The window shows the oldest order. Staff are "in the middle of something" while a field is in use or filled in, a dialog or the camera is open, an answer is held for Undo, or for 4 seconds after a tap. A tap outside the window or Escape leaves the small line.
+- The window shows the oldest order. Staff are "in the middle of something" while a field is in use, something they typed (a number, a phone number, long text) is not yet saved, a dialog or the camera is open, an answer is held for Undo, or for 4 seconds after a tap. A tap outside the window or Escape leaves the small line.
 - An order saved this way stays in the cashier's New for 24 hours, not the 12 hours of a pushed one.
 - The owner app watches the page on screen only.
 - The customer cart script's size limit went from 11,778 to 11,870 bytes for the new words (2026-12-24; the owner approved it the same day).
