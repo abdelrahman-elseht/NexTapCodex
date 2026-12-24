@@ -1,6 +1,7 @@
 // Owner route screen for the pager devices of a page that runs in-store (a branch, or the main page with no branches): connect this browser, list, remove, and test ring;
 // below tier 4, when over the plan, it also shows the "Choose what to keep" card (../keep-within-plan.tsx).
 // Owns the pager device screen state and copy only; browser support checks and device API calls live in ../pager-devices.ts.
+import { dateClockTime } from "@/apps/shared/clock";
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/apps/shared/components/ui/badge";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -142,10 +143,7 @@ const copy: Record<"en" | "ar", typeof en> = {
 };
 
 function formatDate(value: string, locale: "en" | "ar") {
-  return new Date(value).toLocaleString(locale === "en" ? "en-GB" : "ar", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  return dateClockTime(value, locale, { dateStyle: "medium" });
 }
 
 function ringResult(delivered: number, locale: "en" | "ar") {

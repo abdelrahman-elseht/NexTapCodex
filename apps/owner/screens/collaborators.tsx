@@ -1,5 +1,6 @@
 // Owner route screen; route behavior and markup are kept local to this module.
 // Owns owner workspace navigation and route composition; feature APIs and screens live in this module.
+import { dateClockTime } from "@/apps/shared/clock";
 import { useEffect, useState, type FormEvent } from "react";
 import { Shield } from "lucide-react";
 import { EmptyState, LoadingState, ErrorState } from "@/apps/shared/data-state";
@@ -397,7 +398,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
                         ? locale === "en"
                           ? "Accepted"
                           : "تم القبول"
-                        : `${locale === "en" ? "Expires" : "تنتهي"} ${new Date(invitation.expiresAt).toLocaleString(locale === "en" ? "en-GB" : "ar-EG", { dateStyle: "medium", timeStyle: "short" })}`}
+                        : `${locale === "en" ? "Expires" : "تنتهي"} ${dateClockTime(invitation.expiresAt, locale === "ar" ? "ar" : "en", { dateStyle: "medium" })}`}
                   </p>
                   {!invitation.revokedAt && !invitation.redeemedAt && (
                     <div className="flex gap-2">

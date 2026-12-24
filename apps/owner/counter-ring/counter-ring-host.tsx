@@ -11,6 +11,7 @@ import { useRef, useState, type PointerEvent as ReactPointerEvent, type RefCallb
 import { useLocation, useNavigate } from "react-router-dom";
 import { Badge } from "@/apps/shared/components/ui/badge";
 import { Button } from "@/apps/shared/components/ui/button";
+import { clockTime } from "@/apps/shared/clock";
 import { isCounterPhone } from "../counter-mode";
 import { OrderKind, OrderLines } from "../screens/order-lines";
 import { readConfirm, stampedText, stampProblem, type ConfirmOutcome, type ConfirmReply, type StampOutcome } from "../screens/order-stamp";
@@ -180,7 +181,7 @@ function OwnerRing({ locale }: { locale: "en" | "ar" }) {
   useLateTick(everyOrder, minutesOf);
   const lateOf = (order: CounterOrder) => isLate(order, minutesOf(order.url));
   if (!state.wanted) return null;
-  const time = (at: number) => new Date(at).toLocaleTimeString(locale === "ar" ? "ar-EG" : "en-GB", { hour: "2-digit", minute: "2-digit" });
+  const time = (at: number) => clockTime(at, locale === "ar" ? "ar" : "en");
   const queue = queueOf(state.orders);
   // An order card is open on the page (it has Done, Ignore and Stamp): the queue steps aside so the card is fully visible.
   const cardOpen = location.hash.startsWith("#order=");

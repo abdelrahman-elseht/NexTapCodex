@@ -19,6 +19,7 @@ Parent: [apps index](../INDEX.md). This directory owns the owner Vite applicatio
 - `number-text.ts`: the one rule for every number box (amounts, percents, counts): Arabic-Indic and Persian digits, the decimal and thousands marks, "12,50" as 12.50 and "1,250" as 1250; unreadable text is never read as another number or as empty. A box keeps `plainDigits` of what was typed and reads it with `readHundredths`, `readWhole` or `readDecimal`.
 - `number-input.tsx`: a box for a value stored as a number that keeps the typed text and marks what it cannot read.
 - `history-first.ts`: hears browser back and forward before the router; `main.tsx` imports it first, `leave-guard.tsx` uses it.
+- `saved.ts`: the event `api.ts` sends after an accepted write; `unrung/busy.ts` then stops treating earlier typing as unsaved.
 - `leave-guard.tsx`: asks before a screen with unsaved typing is left (in-app move, browser back, reload, closing the tab); Products uses it.
 - `error-text.ts`: plain English/Arabic sentences for Worker error codes; `api.ts` puts them on every error, so screens never show a bare code or "(500)". It is in the main file (about 1.7 KB gzip with the other test-pass fixes).
 - `keep-within-plan.tsx`: the "Choose what to keep" card on Loyalty stamps / Cashier phone and Pager devices, shown to the owner only while a business below tier 4 is over its staff limits (one counter phone, cashier, manager and connected phone); Confirm removes the rest with `POST …/loyalty/keep-staff` (rules in the Worker's `domain/staff-plan-keep.ts`).
