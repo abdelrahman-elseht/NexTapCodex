@@ -53,7 +53,7 @@ function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?
   const seen = { said: [] as string[], posts: [] as string[], opens: 0, pings: 0, tunes: 0, vibrations: 0, stamps: [] as unknown[], notify: [] as Reply[], locks: 0, films: [] as string[] };
   let dialog: Host | null = null;
   // the open receipts, by the order id on each one's element (cart.js)
-  const receipts = new Map<string, { confirm: () => void }>();
+  const receipts = new Map<string, { confirm: () => void; querySelector?: (selector: string) => unknown }>();
   class Socket {
     readyState = 0; onmessage: Handler | null = null; onclose: (() => void) | null = null; onopen: (() => void) | null = null;
     constructor(readonly url: string, readonly order: string) {
@@ -80,7 +80,7 @@ function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?
   const set = (fn: () => void, ms = 0, every = 0) => { timers.set(++seq, { at: now + ms, every, fn }); return seq; };
   const clear = (id: number) => { timers.delete(id); };
   const documentStub = { documentElement: { lang: "en", dataset: {} }, title: "Cafe", visibilityState: "visible", head, body, addEventListener: listen,
-    createElement: (tag: string) => new Host(tag), getElementById: (id: string) => receipts.get(id) ?? list, querySelector: (selector: string) => selector === "dialog[open]" ? dialog : null };
+    createElement: (tag: string) => new Host(tag), getElementById: (id: string) => id === "cart-items" ? list : receipts.get(id) ?? null, querySelector: (selector: string) => selector === "dialog[open]" ? dialog : null };
   class Clock extends Date { constructor(value?: number) { super(value ?? now); } static override now() { return now; } }
   const sub = { toJSON: () => ({ endpoint: "https://fcm.googleapis.com/x", keys: {} }) };
   const notification = { permission: options.permission ?? "default", requestPermission: async () => (notification.permission = "granted") };
@@ -330,6 +330,19 @@ describe("the guest's page from the confirm to ready", () => {
     expect(p.card("Confirmed, being prepared")!.innerHTML).toContain("I got it");
     await p.pass(4 * MIN);
     expect(p.texts()).toEqual([]);
+  });
+
+  it("closes a receipt still open for an order staff cancel after confirming it, before it can say Confirmed", async () => {
+    let answer: Record<string, unknown> = { state: "confirmed", made: 0 };
+    const p = phone(() => answer), taps: string[] = [];
+    p.receipts.set(ID, { confirm: () => undefined, querySelector: (selector) => ({ click: () => taps.push(selector) }) });
+    await p.pass(MIN); await p.tell();
+    expect(p.card("Confirmed, being prepared")).toBeTruthy();
+    expect(taps).toEqual([]);
+    answer = { state: "cancelled", by: "staff" };
+    await p.tell();
+    expect(p.card("The restaurant cancelled this order")).toBeTruthy();
+    expect(taps).toEqual(["button.cf-done"]);
   });
 
   it("says staff cancelled a confirmed order, with a way to reach them, and asks nothing more", async () => {

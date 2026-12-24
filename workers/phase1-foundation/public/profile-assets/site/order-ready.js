@@ -325,6 +325,8 @@
         // its stamp goes back a moment later (held until then)
         if (!reply.held) { unstamp(); unwatch(id); }
         if (o.off) return;
+        // a receipt still open (the order code window was over it at the confirm) goes now, so it never says "Confirmed"
+        document.getElementById(id)?.querySelector('button.cf-done')?.click();
         set({ off: 1, ready: 0, made: Date.now() }); awake(); calm();
         nav.vibrate?.(400);
         return paint();
