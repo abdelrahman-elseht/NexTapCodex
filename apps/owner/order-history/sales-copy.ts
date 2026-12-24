@@ -22,6 +22,7 @@ const en = {
   unpriced: (n: number) => `${enCount(n, "order")} without a price, not in the money`,
   change: (percent: number, range: "7" | "30") => percent === 0 ? `You made about the same as in the ${range} days before.` : `You made ${Math.abs(percent)}% ${percent > 0 ? "more" : "less"} than in the ${range} days before.`,
   itemChange: (percent: number) => percent === 0 ? "the same as before" : `${Math.abs(percent)}% ${percent > 0 ? "more" : "less"} than before`,
+  confirmed: (n: number) => enCount(n, "confirmed order"),
   weekdays: (day: number, n: number) => enCount(n, DAYS.en.long[day]!),
   usual: (value: string, day: number) => `A usual ${DAYS.en.long[day]} brings ${value}.`,
   bestDay: (day: number) => `${DAYS.en.long[day]} is your best day.`,
@@ -74,6 +75,7 @@ const ar: SalesCopy = {
   orders: "الطلبات", sales: "المبيعات", view: "الطلبات أو المبيعات", rangeLabel: "الأيام", weekLabel: "يوم الأسبوع", all: "الكل",
   ranges: { today: "اليوم", "7": "7 أيام", "30": "30 يومًا", all: "الكل" },
   count: orders,
+  confirmed: (n) => arCount(n, ["طلب مؤكد واحد", "طلبان مؤكدان", "طلبات مؤكدة", "طلبًا مؤكدًا"]),
   average: (value) => `حوالي ${value} للطلب`,
   unpriced: (n) => `${orders(n)} بدون سعر، خارج المبلغ`,
   change: (percent, range) => {
