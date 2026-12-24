@@ -1,0 +1,13 @@
+# UI refactor of the main pages
+
+Purpose: The complete record behind the redesign of the owner app, the cashier phone, the waiter page and the NexTap staff app.
+
+Boundary: A list of what exists, what is wrong and what is proposed. It approves no design; the owner chooses each design from pictures, and each slice then gets its own folder in `docs/designs/`.
+
+- [TASKS.md](TASKS.md): every task with its level and proof, missing screens, misleading screens, lessons to update, the proposed order and the owner's open decisions. Start here.
+- `inventory/`: what each screen holds today, element by element and state by state, with the findings and their proof. Use it as the "nothing may be lost" list of a slice.
+  - [cashier](inventory/cashier.md), [waiter and pager](inventory/waiter-and-pager.md), [owner Home, orders, share, Wi-Fi, plan](inventory/ownerhome.md), [products](inventory/products.md), [page editor](inventory/editor.md), [loyalty, team, help, sign-in](inventory/loyaltyteam.md), [analytics](inventory/analytics.md), [staff app](inventory/staffapp.md), [button feedback and motion](inventory/feedback.md)
+
+Reading the inventory: it describes staging of 2026-12-24. "Reviewer corrections" and "Reviewer notes" at the end of a file win over its text. Picture, spec and log names point to local working files that are not in the repository. All names and numbers in it are test data.
+
+Related: [Help, lessons and page tours](../HELP_AND_LESSONS_SPEC.md). Navigation: Parent [specifications index](../INDEX.md).
