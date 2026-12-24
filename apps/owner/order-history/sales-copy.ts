@@ -109,7 +109,7 @@ const ar: SalesCopy = {
   byNumber: "حسب العدد", byMoney: "حسب المبلغ", order: "الترتيب",
   most: "الأكثر بيعًا", least: "الأقل بيعًا", never: "لم تُبَع في هذه الأيام", more: (n) => `و${n} أخرى`, showAll: "عرض الكل",
   together: "تُشترى معًا كثيرًا", inOrders: orders, bought: "يُشترى معه",
-  sold: (n) => `بيع ${n}`, whenItSells: "متى يُباع", mostOn: (day, from, to) => `أكثر بيعه يوم ${DAYS.ar.long[day]}، من ${from} إلى ${to}.`,
+  sold: (n) => `المباع: ${n}`, whenItSells: "متى يُباع", mostOn: (day, from, to) => `أكثر بيعه يوم ${DAYS.ar.long[day]}، من ${from} إلى ${to}.`,
   choices: "اختيارات العملاء", noSales: "لم يُبَع في هذه الأيام.",
   orderOffers: "عروض الطلب", mealOffers: "عروض الوجبات", used: (n) => `استُخدم ${times(n)}`, off: (value) => `خصم ${value}`,
   offerNote: "المبلغ بجانب عرض الطلب هو ما دفعته تلك الطلبات.", noOfferUse: "لم يُستخدم أي عرض في هذه الأيام.",
