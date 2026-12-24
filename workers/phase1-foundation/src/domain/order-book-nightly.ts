@@ -21,12 +21,14 @@ export async function writeDays(db: D1Database, pageId: string, rows: readonly H
   const days = past.map((row) => dayOf(Number(row.created_at))).sort();
   // the neighbour days too: an order saved under one of them (a changed time zone) stays there
   const from = shiftDay(days[0]!, -1), to = shiftDay(days[days.length - 1]!, 1);
-  const [saved, counted] = await Promise.all([readPacks(db, pageId, from, to), storedDays(db, pageId, from, to)]);
+  const broken = new Set<string>();
+  const [saved, counted] = await Promise.all([readPacks(db, pageId, from, to, broken), storedDays(db, pageId, from, to)]);
   const merged = mergeDays(saved, orders, dayOf);
   const at = new Date(now).toISOString(), oldest = oldestKeptDay(today);
   const written: DayTotals[] = [], statements = [];
   for (const day of [...new Set([...merged.keys(), ...blocked.keys()])].sort()) {
-    if (day >= today) continue;
+    // a pack that cannot be read is left as it is, with its totals: writing over it would lose what it holds
+    if (day >= today || broken.has(day)) continue;
     const before = counted.get(day), pack = saved.get(day);
     // A day with orders counted but no pack was counted before orders were saved: its totals stand.
     if (before && Number(before.orders) > 0 && !pack && day >= oldest) continue;
