@@ -1,0 +1,116 @@
+// The signed-in cashier's screen: Orders, Stamps and More behind the bottom bar, the header's ring state, and Help over
+// them. It keeps what was typed on each page while another is looked at. Held answers go out on every page change and on
+// sign out (orders/answers.ts). An order opened from its notification (#order=) opens in its tab.
+import { lazy, Suspense, useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { HelpLauncher, startLesson } from "../../help/launcher";
+import { useCounterRing } from "../../counter-ring/store";
+import { readPagerOrder, type PagerOrder } from "../pager-order";
+import { BottomBar, type Page } from "./bottom-bar";
+import { counterBase, counterCall, type CounterState, type Lock } from "./counter-api";
+import { canScanFreeCodes } from "./free-code-scan";
+import { CashierHeader } from "./header";
+import { MorePage, type StopsSection } from "./more-page";
+import { OrderCodeScan } from "./order-code-scan";
+import { answers } from "./orders/answers";
+import { OrdersPage, type OrdersView } from "./orders/orders-page";
+import { setStaff } from "./orders/session";
+import { onAskToShow } from "./orders/show";
+import { keyOf } from "./orders/tabs";
+import { useOrders } from "./orders/use-orders";
+import { StampsPage } from "./stamps-page";
+import { StatusLines } from "./status-lines";
+import { useAlerts } from "./use-alerts";
+import { useStamps } from "./use-stamps";
+import { useStops } from "./use-stops";
+
+const CashierHelp = lazy(() => import("../help/counter"));
+
+export type CashierWorkProps = {
+  ar: boolean; setLocale: (value: "en" | "ar") => void; lock: Extract<Lock, { locked: true; otherAccount?: undefined }>; state: CounterState;
+  /** The Help topic on screen ("" the list), or null when Help is closed. */ help: string | null;
+  onSignedOut: () => void; onLeave: () => void;
+};
+
+export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onLeave }: CashierWorkProps) {
+  const base = counterBase(lock), pageId = lock.pageId;
+  const locale = ar ? "ar" : "en";
+  const location = useLocation();
+  const navigate = useNavigate();
+  const ring = useCounterRing();
+  const [page, setPage] = useState<Page>("orders");
+  const [section, setSection] = useState<StopsSection | null>(null);
+  const [view, setView] = useState<OrdersView>({ tab: null, open: {} });
+  const [linked, setLinked] = useState<{ order: PagerOrder; at: number } | null>(null);
+  const [show, setShow] = useState<string | null>(null);
+  const loyalty = state.loyalty !== false;
+  const signedInId = state.signedIn?.id ?? "";
+
+  const { alerts, turnOn } = useAlerts(lock, state);
+  const stops = useStops(base, onSignedOut, `${page} ${section}`);
+  const orders = useOrders({ base, pageId, linked });
+  // only while it is still in that tab: an order whose answer moved it away is no longer on screen
+  const openEntry = view.tab ? orders.tabs[view.tab].find((entry) => entry.key === view.open[view.tab!]) : undefined;
+  const stamps = useStamps({ ar, base, state, order: openEntry?.order, onSignedOut });
+
+  const go = (next: Page, unfold: StopsSection | null = null) => {
+    if (next !== page) { void answers.flush(); stamps.setScanning(false); window.scrollTo?.(0, 0); }
+    setPage(next);
+    setSection(unfold);
+  };
+  const showOrder = (key: string) => { go("orders"); if (key) setShow(key); };
+
+  useEffect(() => { setStaff({ loyalty }); return () => { setStaff(null); void answers.flush(); }; }, [loyalty]);
+  useEffect(() => onAskToShow((key) => { setPage("orders"); if (key) setShow(key); else setView((last) => ({ tab: "new", open: last.open })); }), []);
+  // The order a notification opened; its details leave the address, so the same notification can open it again.
+  useEffect(() => {
+    const order = readPagerOrder(location.hash);
+    if (!order) return;
+    setLinked({ order, at: Date.now() });
+    setShow(keyOf(order));
+    setPage("orders");
+    navigate(location.pathname + location.search, { replace: true });
+  }, [location.hash]);
+  // the sign-in ended under a held answer: ask the phone who is signed in
+  useEffect(() => { if (orders.holding.failed.some((item) => item.problem === "signed_out")) onSignedOut(); },
+    [orders.holding.failed.filter((item) => item.problem === "signed_out").length]);
+
+  const signOut = async () => {
+    await answers.flush();
+    await counterCall(base + "/sign-out", {});
+    onSignedOut();
+  };
+  const tables = state.signedIn?.tables;
+  const place = { base, ar, pageTitle: state.pageTitle, loyalty, onSignedOut };
+  const helping = help !== null;
+
+  return (
+    <>
+      <style>{"html{scroll-padding-bottom:12rem}"}</style>
+      <CashierHeader ar={ar} name={state.signedIn?.name} place={state.pageTitle} label={state.label} tables={tables} alerts={alerts} onState={() => go("more", "alerts")} />
+      <main className="mx-auto w-full max-w-md px-4 pt-3 pb-6 min-[900px]:max-w-4xl">
+        {helping ? (
+          <Suspense fallback={<p className="text-sm text-muted-foreground">{ar ? "جارٍ التحميل…" : "Loading…"}</p>}>
+            <CashierHelp locale={locale} topicId={help}
+              can={{ stamps: loyalty && state.program.enabled, manager: state.cashiers.some((one) => one.id === signedInId && one.role === "manager"), camera: canScanFreeCodes() }}
+              onShow={(lesson) => { navigate("/owner/"); setPage(lesson.startsWith("counter-ring") || !loyalty ? "orders" : "stamps"); startLesson(lesson); }} />
+          </Suspense>
+        ) : page === "orders" ? (
+          <OrdersPage orders={orders} place={place} view={view} setView={setView} show={show} onShown={() => setShow(null)} again={linked?.at ?? 0}
+            notice={<StatusLines ar={ar} alerts={alerts} tables={tables} turnOn={turnOn} onAllow={() => go("more", "alerts")} stops={stops} onStops={() => go("more", "stops")} />}
+            scan={<OrderCodeScan ar={ar} base={base} onSignedOut={onSignedOut} />} />
+        ) : page === "stamps" && loyalty ? (
+          <div className="mx-auto max-w-md"><StampsPage ar={ar} state={state} stamps={stamps} /></div>
+        ) : (
+          <div className="mx-auto max-w-md">
+            <MorePage ar={ar} base={base} name={state.signedIn?.name ?? ""} alerts={alerts} turnOn={turnOn} stops={stops} open={section} onOpen={setSection}
+              setLocale={setLocale} onHelp={() => navigate("/owner/help")} onSignOut={signOut} onLeave={onLeave} onSignedOut={onSignedOut} />
+          </div>
+        )}
+      </main>
+      {!helping && <BottomBar ar={ar} page={page} onPage={(next) => go(next)} stamps={loyalty} orders={orders} onShow={showOrder}
+        onScreen={page === "orders" ? openEntry?.key : undefined} />}
+      <HelpLauncher businessId="counter" pageId={pageId} screen="counter" locale={locale} counter aside={ring.orders.length > 0 || (ring.wanted && !ring.armed) || helping} />
+    </>
+  );
+}

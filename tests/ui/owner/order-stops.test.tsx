@@ -74,8 +74,12 @@ describe("where Stop orders is", () => {
     const overview = read("screens/overview.tsx");
     expect(overview.indexOf("{runsPager && <div")).toBeLessThan(overview.indexOf("<OnboardingHome "));
     expect(read("screens/pager-devices.tsx")).toContain("<OrderStopsCard ");
-    const cashier = read("screens/counter/cashier-app.tsx");
-    expect(cashier.indexOf("<OrderStopsCard ")).toBeGreaterThan(cashier.indexOf("function StampPanel("));
+    // the cashier phone: only once someone signed in, on More, with a line on Orders while something is stopped
+    expect(read("screens/counter/cashier-app.tsx")).toContain("const work = ready && state!.signedIn");
+    expect(read("screens/counter/cashier-work.tsx")).toContain("<MorePage ");
+    expect(read("screens/counter/more-page.tsx")).toContain("<OrderStopsCard ");
+    expect(read("screens/counter/cashier-work.tsx")).toContain("<StatusLines ");
+    expect(read("screens/counter/status-lines.tsx")).toContain('testId="orders-stopped"');
   });
 
   it("is in How to use, in both languages, for pages that take orders", () => {

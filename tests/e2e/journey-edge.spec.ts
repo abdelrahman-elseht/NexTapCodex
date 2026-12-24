@@ -269,7 +269,7 @@ test("E7 keyboard only: the owner publishes the whole page and the cashier answe
     expect(ring.visible, `owner Publish shows a focus ring (${ring.detail})`).toBe(true);
     expect(publishStatus).toBeLessThan(300);
 
-    // cashier: the order card's Confirm order
+    // cashier: the ring, then the open order's Confirm order
     const staff = await createStaff(request, cafe);
     await setLoyalty(request, cafe);
     const sent = await request.post(`${WORKER}/api/pager/${cafe.slug}`, { data: { idempotencyKey: crypto.randomUUID(), mode: "dine_in", tableNumber: "6", customerName: "Keys", items: [{ name: "Espresso", quantity: 1 }] } });
@@ -279,11 +279,12 @@ test("E7 keyboard only: the owner publishes the whole page and the cashier answe
     const { context, page: counter } = await openCounterPhone(browser, cafe, lock.token, { ring: true });
     try {
       await signInCashier(counter, staff.cashierName, staff.cashierPin);
-      await expect(counter.getByRole("button", { name: "Sign out" })).toBeVisible({ timeout: 15_000 });
+      await expect(counter.getByTestId("cashier-bottom")).toBeVisible({ timeout: 15_000 });
       await deliverToCounter(counter, cafe, push!.payload);
       await armRing(counter);
       await expect(counter.getByRole("alertdialog")).toBeVisible({ timeout: 10_000 });
-      expect(await tabUntil(counter, (label) => /Got it|Open/.test(label), 20), "Tab reaches Got it").toBe(true);
+      await counter.waitForTimeout(500);
+      expect(await tabUntil(counter, (label) => /Later/.test(label), 20), "Tab reaches Later").toBe(true);
       const ringOne = await focusRing(counter);
       await counter.keyboard.press("Enter");
       expect(await tabUntil(counter, (label) => /Confirm order/.test(label), 60), "Tab reaches Confirm order").toBe(true);
@@ -292,8 +293,8 @@ test("E7 keyboard only: the owner publishes the whole page and the cashier answe
       const marked = counter.waitForResponse((response) => /\/counter\/orders\/[0-9a-f-]{36}$/.test(new URL(response.url()).pathname) && response.request().method() === "POST");
       await counter.keyboard.press("Enter");
       const status = (await marked).status();
-      record(SPEC, "e7-cashier-answer", { gotItRing: ringOne, confirmRing: ringTwo, status });
-      expect(ringOne.visible, `Got it shows a focus ring (${ringOne.detail})`).toBe(true);
+      record(SPEC, "e7-cashier-answer", { laterRing: ringOne, confirmRing: ringTwo, status });
+      expect(ringOne.visible, `Later shows a focus ring (${ringOne.detail})`).toBe(true);
       expect(ringTwo.visible, `Confirm order shows a focus ring (${ringTwo.detail})`).toBe(true);
       expect(status).toBeLessThan(300);
     } finally {
@@ -363,13 +364,17 @@ for (const size of SIZES) {
       await expect(counter.getByRole("region", { name: "Who is at the counter?" })).toBeVisible({ timeout: 30_000 });
       expect(await hasHorizontalScroll(counter), "cashier sign-in").toBe(false);
       await signInCashier(counter, staff.cashierName, staff.cashierPin);
-      await expect(counter.getByRole("button", { name: "Sign out" })).toBeVisible({ timeout: 15_000 });
-      expect(await hasHorizontalScroll(counter), "cashier stamp screen").toBe(false);
-      await shot(counter, SPEC, `e8-${size.name}-cashier`);
-      if (small) {
-        const bad = await smallTargets(counter, "body");
-        numbers.cashierSmallTargets = bad;
-        expect.soft(bad, "cashier tap targets at least 44 px").toEqual([]);
+      await expect(counter.getByTestId("cashier-bottom")).toBeVisible({ timeout: 15_000 });
+      for (const screen of ["orders", "stamps", "more"]) {
+        await counter.getByTestId(`nav-${screen}`).click();
+        await counter.waitForTimeout(400);
+        expect(await hasHorizontalScroll(counter), `cashier ${screen}`).toBe(false);
+        await shot(counter, SPEC, `e8-${size.name}-cashier-${screen}`);
+        if (small) {
+          const bad = await smallTargets(counter, "body");
+          numbers[`cashier_${screen}_smallTargets`] = bad;
+          expect.soft(bad, `cashier ${screen} tap targets at least 44 px`).toEqual([]);
+        }
       }
       record(SPEC, `e8-${size.name}`, numbers);
     } finally {

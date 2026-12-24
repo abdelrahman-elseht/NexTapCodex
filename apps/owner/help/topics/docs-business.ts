@@ -60,7 +60,7 @@ export const businessDocs: HelpDoc[] = [
       },
       {
         need: ORDERS,
-        title: { en: "Leave cashier mode: tap Leave cashier mode and type a manager PIN", ar: "عشان تخرج من وضع الكاشير: دوس «الخروج من وضع الكاشير» واكتب رقم المدير" },
+        title: { en: "Leave cashier mode: tap More, then Leave cashier mode, and type a manager PIN", ar: "عشان تخرج من وضع الكاشير: دوس «المزيد» وبعدين «الخروج من وضع الكاشير» واكتب رقم المدير" },
         line: { en: "The owner can also tap Turn off next to the phone, in Loyalty stamps.", ar: "والمالك يقدر كمان يدوس «إيقاف» جنب الموبايل من «أختام الولاء»." },
       },
       {

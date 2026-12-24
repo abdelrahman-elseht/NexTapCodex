@@ -64,7 +64,7 @@ export const ANCHORS = [
   "loyalty.cashiers", "loyalty.cashier", "loyalty.add-cashier", "loyalty.counter-mode",
   /** `.ios`: an iPhone tab, which gets no notifications. `.blocked`: notifications are blocked. */
   "counter.ios", "counter.blocked", "pager.ios", "pager.blocked",
-  "counter.alerts", "counter.ring", "counter.ring-on", "counter.phone", "counter.stamp", "counter.find", "counter.card",
+  "counter.nav-orders", "counter.nav-stamps", "counter.alerts", "counter.ring", "counter.ring-on", "counter.phone", "counter.stamp", "counter.find", "counter.card",
   "counter.new-guest", "counter.name", "counter.name-field", "counter.name-save",
   "pager.connect", "pager.counter", "pager.test", "pager.connected", "pager.counter-on", "pager.tables", "pager.tables-save", "pager.limits",
   // Cashiers, cashier mode and stamps (screens/loyalty.tsx). `loyalty.is-on`/`is-off`: whether the box is ticked.

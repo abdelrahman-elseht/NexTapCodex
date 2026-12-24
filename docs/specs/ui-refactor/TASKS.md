@@ -155,6 +155,8 @@ Keep: typed numbers survive a ring; orders stay for the next shift; oldest first
 | O-63 | The "keep" notice takes a third of the screen and the opened order pushes the list 2.7 screens down | Crowded | 2 | B | §8, §10 |
 | O-64 | "Check", "Ignored", "Stamped" are not explained; Clear history sits beside Download | Words | 2 | B | §10 |
 | O-65 | Each phone keeps only the orders it received, so the owner may see none, and the cashier phone has no page for old ones. Showing them everywhere means keeping orders on the server: bring the owner options and costs | Missing | 1 | C | order-history/store.ts |
+| O-66 | The delivery form never asks for a name, so staff see "Delivery" with none; the cashier's rows show the address instead. Ask the owner whether to add an optional name | Missing | 2 | C | site/phone.js |
+| O-67 | Links drawn as buttons (`buttonVariants` without `cn`) lose their outline, so WhatsApp and Call look like plain text. Fixed on the cashier page; other screens remain | Bug | 2 | C | shared button.tsx |
 
 ## 3 Products, photos, planned changes
 
@@ -358,7 +360,7 @@ After each slice: remake the pictures with `node scripts/help-shots.mjs` (about 
 
 The owner approved starting with step 1 and chose the cashier design; the order of the later steps was shown to them and can still change.
 
-State on 2026-12-24: step 1 done except F-4 (approved, built after the cashier page). Step 3 started: cashier page being built. All other steps not started.
+State on 2026-12-24: step 1 done except F-4 (approved, built after the cashier page). Step 3 started: cashier page built (not live). All other steps not started.
 
 | Step | What | Why here |
 |---|---|---|
@@ -383,6 +385,10 @@ Each step: pictures to choose from, spec, build, tests, real pictures in both la
 4. ~~No staff phone connected (F-4)~~ Decided 2026-12-24, see section 0.
 5. Help and app Arabic: formal or everyday?
 6. Should a waiter's "Done" be seen by the cashier and other waiters (O-50, O-53)?
+
+## Browser tests that already failed
+
+Same failure on the commit this branch started from (`24da8a90`), so not caused by this work. `tests/e2e/journey-edge.spec.ts`: E7 (the owner's Publish by keyboard gets no answer in 30 s), E8 at 320 px (small tap targets on Products and Loyalty), F1 (no priced service cards on the test cafe's page).
 
 ## Not checked
 

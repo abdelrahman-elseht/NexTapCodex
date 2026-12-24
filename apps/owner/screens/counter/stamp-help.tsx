@@ -21,17 +21,17 @@ export function StampHelp({ ar, cooldownMinutes, undoMinutes }: { ar: boolean; c
     "الهدية: اضغط \"سلّم\" عندما يطلبها العميل، وستطلب منك التأكيد أولًا.",
   ] : [
     "Confirm order adds the stamp by itself when the order has a number. Undo stamp is beside it, and the order stays confirmed.",
-    "Stamp only when the number matches the guest's WhatsApp chat, or the guest shows you their number.",
+    "Stamp only when the number matches the customer's WhatsApp chat, or the customer shows you their number.",
     `Wrong stamp? Tap "Undo last stamp" within ${waitText(undoMinutes, false)}. After that it can't be undone here, so tell the owner.`,
-    cooldownMinutes > 0 ? `One stamp per guest every ${waitText(cooldownMinutes, false)}, and a double tap gives one stamp.` : "A double tap gives one stamp.",
-    "No connection? Tap again when it's back. The guest still gets one stamp.",
-    "Stamps are kept on NexTap's server, not on this phone or the guest's. Clearing any phone loses nothing.",
-    "Free item: tap Give when the guest asks for it. It asks you to confirm first.",
+    cooldownMinutes > 0 ? `One stamp per customer every ${waitText(cooldownMinutes, false)}, and a double tap gives one stamp.` : "A double tap gives one stamp.",
+    "No connection? Tap again when it's back. The customer still gets one stamp.",
+    "Stamps are kept on NexTap's server, not on this phone or the customer's. Clearing any phone loses nothing.",
+    "Free item: tap Give when the customer asks for it. It asks you to confirm first.",
   ];
   return (
-    <details className="rounded-lg border p-3 text-sm">
-      <summary className="cursor-pointer font-medium">{ar ? "كيف تعمل الأختام" : "How stamps work"}</summary>
-      <ul className="mt-2 grid list-disc gap-1.5 ps-5 text-muted-foreground">{lines.map((line) => <li key={line}>{line}</li>)}</ul>
+    <details className="border-b text-sm">
+      <summary className="min-h-12 cursor-pointer content-center text-base font-medium">{ar ? "كيف تعمل الأختام" : "How stamps work"}</summary>
+      <ul className="grid list-disc gap-1.5 ps-5 pb-3 text-muted-foreground">{lines.map((line) => <li key={line}>{line}</li>)}</ul>
     </details>
   );
 }

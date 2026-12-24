@@ -107,6 +107,11 @@ export function markKeptOrder(orderId: string, state: KeptState): Promise<void> 
     : { state, ...(state === "ignored" || row.doneAt ? {} : { doneAt: Date.now() }) });
 }
 
+/** Confirmed on another phone, learned as the cashier screen asked: done from `at` (its arrival, so it never counts as
+ * freshly confirmed); `closed` when it is too old to show as being made. An order this phone already answered is left alone. */
+export const markKeptElsewhere = (orderId: string, at: number, closed: boolean): Promise<void> =>
+  changeKept(orderId, (row) => row.state ? null : { state: "done", doneAt: at, ...(closed ? { closedAt: Date.now() } : {}) });
+
 /** This phone marked the order ready. */
 export const markKeptReady = (orderId: string): Promise<void> => changeKept(orderId, () => ({ readyAt: Date.now() }));
 

@@ -1,4 +1,4 @@
-// Owns the waiter's scan of a guest's order code: the QR the guest's page shows when its order could not be sent (weak
+// Owns the waiter's scan of a customer's order code: the QR the guest's page shows when its order could not be sent (weak
 // internet) or while it waits (public/profile-assets/site/group-cart.js SiteWaiterCode). The code is "NXO2:" and the
 // order's JSON deflated (deflate-raw) in base45 (RFC 9285, the QR's alphanumeric letters, so the code is smaller), or
 // "NXO1:" from a browser without deflate (or an older page): base64url, deflated ('z') or plain JSON ('j'). The scan shows the
@@ -9,6 +9,7 @@
 // A flagged order goes only when the cashier taps "Send anyway" (`confirmFlagged: true`). A code over 40 lines is refused
 // with its count, never cut (Job 8 item 4); names are read up to 80 letters, options 60 (item 5).
 import { useState } from "react";
+import { ScanLine } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { counterCall } from "./counter-api";
 import { FreeCodeScanner, canScanFreeCodes } from "./free-code-scan";
@@ -98,12 +99,12 @@ export function OrderCodeScan({ ar, base, onSignedOut }: { ar: boolean; base: st
   const flagged = Boolean(view?.items.some((item) => item.x));
 
   const timeWords = (problem: "no_time" | "old" | "ahead") => problem === "ahead"
-    ? tr("This order code's time is ahead of this phone's clock. Check the date and time on the guest's phone and on this one.",
+    ? tr("This order code's time is ahead of this phone's clock. Check the date and time on the customer's phone and on this one.",
       "وقت كود الطلب هذا متقدم عن ساعة هذا الهاتف. راجع التاريخ والوقت على هاتف العميل وعلى هذا الهاتف.")
-    : problem === "no_time" ? tr("This order code has no time in it. Ask the guest to reload the page and order again.",
+    : problem === "no_time" ? tr("This order code has no time in it. Ask the customer to reload the page and order again.",
       "كود الطلب هذا لا يحمل وقتًا. اطلب من العميل أن يعيد تحميل الصفحة ويطلب مرة أخرى.")
-    : tr("This order code is more than 3 hours old. Ask the guest to order again.", "كود الطلب هذا قديم (أكثر من 3 ساعات). اطلب من العميل أن يطلب مرة أخرى.");
-  const tooMany = (count: number) => tr(`This code has ${count} items; only ${MAX_CODE_LINES} can be sent. Ask the guest to send a second order.`,
+    : tr("This order code is more than 3 hours old. Ask the customer to order again.", "كود الطلب هذا قديم (أكثر من 3 ساعات). اطلب من العميل أن يطلب مرة أخرى.");
+  const tooMany = (count: number) => tr(`This code has ${count} items; only ${MAX_CODE_LINES} can be sent. Ask the customer to send a second order.`,
     `في هذا الكود ${count} صنفًا، ويمكن إرسال ${MAX_CODE_LINES} فقط. اطلب من العميل أن يرسل طلبًا ثانيًا.`);
   // the server's priced view before Send: one request that writes and rings nothing
   const preview = async (scanned: ScannedOrder) => {
@@ -122,7 +123,7 @@ export function OrderCodeScan({ ar, base, onSignedOut }: { ar: boolean; base: st
     const answer = await counterCall<{ sent?: true; already?: true; cancelled?: true }>(`${base}/orders/scan`,
       { ...order, ...(flagged ? { confirmFlagged: true } : {}), ...(view?.prices ? { expectTotalMinor: view.prices.total } : {}) });
     setBusy(false);
-    if (answer.ok) { setOrder(null); setView(null); setNote(answer.data.cancelled ? tr("The guest cancelled this order. Nothing was sent.", "ألغى العميل هذا الطلب. لم يُرسل شيء.")
+    if (answer.ok) { setOrder(null); setView(null); setNote(answer.data.cancelled ? tr("The customer cancelled this order. Nothing was sent.", "ألغى العميل هذا الطلب. لم يُرسل شيء.")
       : answer.data.already ? tr("Already received. Nothing was sent twice.", "وصل الطلب من قبل. لم يُرسل مرتين.") : tr("Sent to the staff phones.", "أُرسل إلى هواتف الفريق.")); return; }
     if (answer.status === 401 || answer.error === "counter_required") { onSignedOut(); return; }
     // the menu changed since the card was drawn: the server's new prices and flags replace it, and the cashier looks again
@@ -143,7 +144,7 @@ export function OrderCodeScan({ ar, base, onSignedOut }: { ar: boolean; base: st
   if (scanning) {
     return <FreeCodeScanner ar={ar} onCancel={() => setScanning(false)} accept={(raw) => (/^NXO[12]:/.test(raw) ? raw : null)}
       wrong={tr("That is not an order code.", "هذا ليس كود طلب.")}
-      byHand={tr("take the order from the guest's screen", "خذ الطلب من شاشة العميل")}
+      byHand={tr("take the order from the customer's screen", "خذ الطلب من شاشة العميل")}
       onCode={(raw) => { setScanning(false); void readOrderCode(raw).then((read) => {
         if (typeof read === "string") { setOrder(null); setNote(timeWords(read)); return; }
         if (read && "tooMany" in read) { setOrder(null); setNote(tooMany(read.tooMany)); return; }
@@ -154,7 +155,7 @@ export function OrderCodeScan({ ar, base, onSignedOut }: { ar: boolean; base: st
   }
   if (order) {
     return (
-      <section className="grid gap-2 rounded-xl border bg-card p-4" aria-label={tr("Scanned order", "الطلب الممسوح")}>
+      <section className="grid gap-2 border-b pb-4" aria-label={tr("Scanned order", "الطلب الممسوح")}>
         <p className="text-lg font-semibold">{tr("Table", "طاولة")} {order.tableNumber}{order.customerName ? ` · ${order.customerName}` : ""}</p>
         {/* the server's prices, flags and total (the staff order card's lines); names only until they come */}
         {view ? <OrderLines order={view} locale={ar ? "ar" : "en"} /> : <>
@@ -163,19 +164,20 @@ export function OrderCodeScan({ ar, base, onSignedOut }: { ar: boolean; base: st
           {order.note && <p className="text-sm text-muted-foreground">{order.note}</p>}
           <p className="text-sm text-muted-foreground">{busy ? tr("Checking the prices on the menu…", "جارٍ التحقق من الأسعار في القائمة…")
             : tr("Prices could not be checked. Staff will see names only.", "تعذر التحقق من الأسعار. سيرى الفريق الأسماء فقط.")}</p></>}
-        {flagged && <p className="text-sm font-semibold text-amber-700">{tr("Some items are sold out or not on the menu, so they are not in the total. Check with the guest before you send.",
+        {flagged && <p className="text-sm font-semibold text-amber-700">{tr("Some items are sold out or not on the menu, so they are not in the total. Check with the customer before you send.",
           "بعض الأصناف نفدت أو ليست في القائمة، فهي خارج الإجمالي. راجع العميل قبل الإرسال.")}</p>}
         {/* why the last send failed (job 7: a 503 showed nothing, the note sat on the screen behind this one) */}
         {note && <p role="alert" className="text-sm font-medium text-destructive">{note}</p>}
-        <Button type="button" className="h-12 text-base" disabled={busy} onClick={() => void send()}>{flagged ? tr("Send anyway", "أرسل رغم ذلك") : tr("Send to the kitchen", "أرسل إلى المطبخ")}</Button>
-        <Button type="button" variant="outline" className="h-12 text-base" disabled={busy} onClick={() => { setOrder(null); setView(null); setNote(""); }}>{tr("Cancel", "إلغاء")}</Button>
+        <Button type="button" size="touch-lg" className="text-base" disabled={busy} onClick={() => void send()}>{flagged ? tr("Send anyway", "أرسل رغم ذلك") : tr("Send to the kitchen", "أرسل إلى المطبخ")}</Button>
+        <Button type="button" variant="outline" size="touch-lg" className="text-base" disabled={busy} onClick={() => { setOrder(null); setView(null); setNote(""); }}>{tr("Cancel", "إلغاء")}</Button>
       </section>
     );
   }
   return (
-    <div className="grid gap-2">
-      <Button type="button" variant="outline" className="h-12 text-base" onClick={() => { setNote(""); setScanning(true); }}>{tr("Scan a guest's order", "امسح طلب عميل")}</Button>
-      {note && <p role="status" className="text-sm text-muted-foreground">{note}</p>}
+    <div className="grid justify-items-end">
+      <Button type="button" variant="link" size="touch" className="gap-1.5 px-0 text-base" data-testid="scan-order" onClick={() => { setNote(""); setScanning(true); }}>
+        <ScanLine aria-hidden="true" className="size-4" />{tr("Scan order", "مسح طلب")}</Button>
+      {note && <p role="status" className="justify-self-start text-sm text-muted-foreground">{note}</p>}
     </div>
   );
 }

@@ -129,7 +129,8 @@ export function ringMessage(cafe: Cafe, push: PushOrder["payload"]): Json {
   const pr = push.pr && typeof push.pr === "object" ? push.pr as Record<string, number> : null;
   const order: Json = { table, name, items, note: typeof push.note === "string" ? push.note : "", truncated: 0, receivedAt: Date.now(),
     ...(orderId ? { id: orderId } : {}), ...(mode ? { mode } : {}),
-    ...(pr ? { prices: { subtotal: pr.s, service: pr.sv || 0, tax: pr.tx || 0, delivery: pr.df || 0, total: pr.t, currency: (push.pr as { c?: string }).c } } : {}) };
+    ...(pr ? { prices: { subtotal: pr.s, service: pr.sv || 0, tax: pr.tx || 0, delivery: pr.df || 0, total: pr.t, currency: (push.pr as { c?: string }).c } } : {}),
+    ...(push.s === 1 ? { stamp: true } : {}), ...(!mode && push.l === 1 ? { stampByPhone: true } : {}) };
   const bytes = Buffer.from(JSON.stringify(order), "utf8").toString("base64url");
   const url = `/owner/businesses/${cafe.businessId}/pages/${cafe.pageId}/pager-devices#order=${bytes}`;
   const where = mode ? (mode === "delivery" ? "Delivery" : "Pickup") : `Table ${table}`;

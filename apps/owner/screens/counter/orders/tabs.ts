@@ -1,0 +1,136 @@
+// Which of the cashier's three tabs an order is in: New (received and unanswered), Making (confirmed, not ready) or Ready
+// (ready, not picked up). Pure. It joins everything this phone knows: the ring's lists (counter-ring/store.ts), the order
+// history kept by the service worker (order-history/store.ts), what this screen did (session.ts), the held answers
+// (held-answer.ts) and an order opened from a notification link. An order is in exactly one tab, or none once it is closed,
+// ignored or past its time. Tested in tests/unit/cashier-order-tabs.test.ts.
+import { HANDLED_MS, type CounterOrder } from "../../../counter-ring/store";
+import { LIST_MS, type KeptOrder, type KeptState } from "../../../order-history/store";
+import { readPagerOrder, type PagerOrder } from "../../pager-order";
+import type { HoldAction, SendProblem } from "./held-answer";
+
+export type Tab = "new" | "making" | "ready";
+/** As order history keeps them (order-history/store.ts KeptOrder). */
+export type Marks = { state?: KeptState; byGuest?: boolean; doneAt?: number; readyAt?: number; gotAt?: number; closedAt?: number };
+export type Entry = {
+  /** The order's server id (orders from older apps and test rings have none). */ id: string | null;
+  key: string;
+  order: PagerOrder | null;
+  /** The notification it rang with, and where that notification leads. */ tag: string | null; url: string | null;
+  title: string; body: string; test: boolean;
+  /** When the order came. */ at: number;
+  answeredAt?: number | undefined;
+  /** In the list of orders that rang in this open app. */ ringing: boolean;
+  /** In the phone's order history. */ kept: boolean;
+  /** Opened from its notification: it stays on screen until answered or closed, whatever its state. */ linked: boolean;
+  marks: Marks;
+  hold: "held" | "sending" | "failed" | null; holdAction?: HoldAction; problem?: SendProblem;
+};
+
+/** A received order stays in Ready this long, as on the owner's list (order-history/made-orders.tsx). */
+export const RECEIVED_MS = 5 * 60_000;
+
+export const linesOf = (order: Pick<CounterOrder, "url">): PagerOrder | null => {
+  const at = order.url?.indexOf("#") ?? -1;
+  return order.url && at >= 0 ? readPagerOrder(order.url.slice(at)) : null;
+};
+
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const keyOf = (order: PagerOrder): string => order.id ?? `${order.receivedAt}|${order.mode ?? order.table}|${order.name}`;
+
+export type Known = {
+  ring: CounterOrder[]; handled: CounterOrder[]; history: KeptOrder[];
+  records: Array<{ key: string; order: PagerOrder; marks: Marks }>;
+  held: Array<{ id: string; action: HoldAction; hold: "held" | "sending" | "failed"; problem?: SendProblem; order: PagerOrder }>;
+  /** The order last opened from its notification, and when. */ linked: { order: PagerOrder; at: number } | null;
+};
+
+/** One entry per order, from every source that knows it. */
+export function collect({ ring, handled, history, records, held, linked }: Known): Entry[] {
+  const found = new Map<string, Entry>();
+  const entry = (key: string, order: PagerOrder | null, at: number): Entry => {
+    let one = found.get(key);
+    if (!one) {
+      one = { id: order?.id ?? null, key, order, tag: null, url: null, title: "", body: "", test: false, at, ringing: false, kept: false, linked: false, marks: {}, hold: null };
+      found.set(key, one);
+    }
+    if (!one.order && order) one.order = order;
+    return one;
+  };
+  // history first: it has the order as the push carried it, and when it came
+  for (const row of history) {
+    const one = entry(keyOf(row), row, row.receivedAt);
+    one.kept = true;
+    const { state, byGuest, doneAt, readyAt, gotAt, closedAt } = row;
+    one.marks = { ...(state ? { state } : {}), ...(byGuest ? { byGuest } : {}), ...(doneAt ? { doneAt } : {}), ...(readyAt ? { readyAt } : {}),
+      ...(gotAt ? { gotAt } : {}), ...(closedAt ? { closedAt } : {}) };
+  }
+  for (const [list, ringing] of [[ring, true], [handled, false]] as const) {
+    for (const order of list) {
+      const lines = linesOf(order);
+      const id = lines?.id ?? (order.test ? null : UUID.exec(order.tag)?.[0] ?? null);
+      const one = entry(lines ? keyOf(lines) : id ?? order.tag, lines, lines?.receivedAt || order.at);
+      one.id ??= id;
+      if (ringing) one.ringing = true;
+      one.tag = order.tag; one.url = order.url; one.title = order.title; one.body = order.body; one.test = order.test;
+      one.answeredAt ??= order.answeredAt;
+    }
+  }
+  // what this screen did counts where the history has nothing (no IndexedDB, or not written yet)
+  for (const record of records) {
+    const one = entry(record.key, record.order, record.order.receivedAt);
+    // a cancel heard here counts even when the history's mark has not caught up
+    one.marks = { ...record.marks, ...one.marks, ...(record.marks.state === "cancelled" ? { state: "cancelled" as const } : {}) };
+  }
+  for (const item of held) {
+    const one = entry(item.id, item.order, item.order.receivedAt);
+    one.hold = item.hold; one.holdAction = item.action;
+    if (item.problem) one.problem = item.problem;
+  }
+  if (linked) {
+    const { order, at } = linked;
+    const one = entry(keyOf(order), order, order.receivedAt || at);
+    one.linked = true;
+    // closed before this opening: it shows again (closing it after removes it)
+    if (one.marks.closedAt && one.marks.closedAt < at) { one.marks = { ...one.marks }; delete one.marks.closedAt; }
+    // opened from the customer's cancel notification
+    if (order.cancelled && !one.marks.state) one.marks = { ...one.marks, state: "cancelled", byGuest: true };
+  }
+  return [...found.values()];
+}
+
+export function tabOf(entry: Entry, now: number): Tab | null {
+  const { marks, linked } = entry;
+  if (marks.closedAt) return null;
+  if (entry.hold === "held" || entry.hold === "sending") return entry.holdAction === "done" ? "making" : null;
+  if (marks.state === "cancelled") return (marks.byGuest && now - entry.at < LIST_MS) || linked ? "new" : null;
+  if (marks.state === "ignored") return linked ? "new" : null;
+  if (marks.gotAt) return now - marks.gotAt < RECEIVED_MS || linked ? "ready" : null;
+  if (marks.readyAt) return now - marks.readyAt < LIST_MS || linked ? "ready" : null;
+  if (marks.state) return now - (marks.doneAt ?? entry.at) < LIST_MS || linked ? "making" : null;
+  // not answered: a failed send keeps it here until it goes through
+  if (entry.hold === "failed" || entry.test || linked) return "new";
+  if (entry.answeredAt !== undefined) return null;
+  return entry.ringing || now - entry.at < HANDLED_MS ? "new" : null;
+}
+
+const due = (entry: Entry) => (entry.marks.doneAt ?? Number.MAX_SAFE_INTEGER) + (entry.order?.readyInMinutes ?? 0) * 60_000;
+
+/** New: oldest first. Making: due first, those still being sent last. Ready: waiting longest first. */
+export function buildTabs(entries: Entry[], now: number): Record<Tab, Entry[]> {
+  const tabs: Record<Tab, Entry[]> = { new: [], making: [], ready: [] };
+  for (const entry of entries) {
+    const tab = tabOf(entry, now);
+    if (tab) tabs[tab].push(entry);
+  }
+  tabs.new.sort((a, b) => a.at - b.at);
+  tabs.making.sort((a, b) => due(a) - due(b) || a.at - b.at);
+  tabs.ready.sort((a, b) => (a.marks.gotAt ?? a.marks.readyAt ?? a.at) - (b.marks.gotAt ?? b.marks.readyAt ?? b.at));
+  return tabs;
+}
+
+/** An order that still waits for an answer (not one the customer cancelled or that was opened again from its link). */
+export const answerable = (entry: Entry): boolean => Boolean(entry.id && entry.order) && entry.marks.state !== "cancelled" && !entry.test;
+
+/** Minutes past the customer's countdown (negative: minutes left), or null when the order has none. */
+export const overdue = (entry: Entry, now: number): number | null => entry.order?.readyInMinutes && entry.marks.doneAt
+  ? -Math.ceil((entry.marks.doneAt + entry.order.readyInMinutes * 60_000 - now) / 60_000) : null;

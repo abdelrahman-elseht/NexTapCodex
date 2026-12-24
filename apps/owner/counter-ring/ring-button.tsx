@@ -1,4 +1,4 @@
-// Counter mode's ring switch for cashier mode's header: a phone locked to the cashier screen can't open Pager devices,
+// Counter mode's ring switch for the cashier screen (More, Alerts and ring): a phone locked to the cashier screen can't open Pager devices,
 // so the cashier can turn the ring on here. It only turns it on; turning it off stays on the owner's Pager devices screen,
 // so a stray tap at the counter can't silence orders.
 import { Button } from "@/apps/shared/components/ui/button";

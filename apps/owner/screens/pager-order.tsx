@@ -9,23 +9,21 @@
 // them, before Confirm or after. After a stamp, the WhatsApp button (counter/share-card.tsx) opens a chat to the guest's
 // number with the thank-you message typed in. A confirmed order also has Ready and Cancel (order-made.tsx). As it opens, the card asks
 // the Worker what has become of the order (another phone answered it, someone cancelled it) and then offers only the steps left;
-// while it asks, or offline, it keeps what the notification and this phone know.
+// while it asks, or offline, it keeps what the notification and this phone know. What it knows and does is order-card-state.ts,
+// shared with the cashier's open order; the parts both draw are order-card-parts.tsx.
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button, buttonVariants } from "@/apps/shared/components/ui/button";
 import { clipWords } from "../clip-words";
-import { callLink, latinDigits, whatsappLink } from "./guest-card-share";
-import { canStampAgain, orderStampKey, stampedText, stampProblem, type ConfirmOutcome, type MarkAlready, type Stamped, type StampOutcome } from "./order-stamp";
-import { CancelStep, ReadyStep, type MadeCalls, type OrderNow } from "./order-made";
-import { orderSteps } from "./order-steps";
-import { ShareCard } from "./counter/share-card";
+import { callLink, whatsappLink } from "./guest-card-share";
+import type { ConfirmOutcome, StampOutcome } from "./order-stamp";
+import { CancelStep, ReadyStep, type MadeCalls } from "./order-made";
+import { useOrderCard } from "./order-card-state";
+import { GroupStamps, LoyaltyNumberForm, OrderWarnings, StampResult, StampRetry } from "./order-card-parts";
+import { answeredState, markAnswered, markKeptOrder } from "./order-record";
 import { OrderLines, orderHeading } from "./order-lines";
-import { isLate, useLateMinutes, useLateTick } from "../counter-ring/late";
+import { isLate } from "../counter-ring/late";
 import { LateBadge } from "../counter-ring/late-badge";
-import { counterRingWanted } from "../counter-ring/flag";
-import { KEPT_CHANGED } from "../order-history/changed";
-import type { KeptMarks } from "../order-history/store";
-import { arCount } from "@/apps/shared/plural";
 
 /** A priced order's line (routes/pager.ts): `p` its price for the quantity in minor units, or `x` why the page no longer offers it. */
 export type PagerOrderItem = { n: string; q: number; o?: string[]; p?: number; x?: "gone" | "sold_out" | "option" | "not_on_menu" };
@@ -58,19 +56,8 @@ export type StampPagerOrder = (orderId: string, idempotencyKey: string, guest?: 
 /** The two steps after Confirm's stamp: undo it, or stamp the group guests staff counted. An error code when it failed. */
 export type OrderStampStep = (orderId: string, step: "undo-stamp" | "stamp-group", body: { eventId: string } | { group: number }) => Promise<{ ok: true; groupStamped?: number | undefined } | { ok: false; error: string }>;
 
-const newStampKey = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, "");
-
-/** Puts Done, Ignored, Stamped or a cancel on this phone's copy of the order; the history code loads only when it is used. */
-const markKeptOrder = (id: string, state: "done" | "ignored" | "stamped" | "cancelled" | "guest-cancelled") =>
-  void import("../order-history/store").then((history) => state === "guest-cancelled" ? history.markKeptFromWorker({ cancelled: [id] }) : history.markKeptOrder(id, state)).catch(() => undefined);
-
-/** Tells counter mode (when this phone uses it) that the order was answered, so its list stops showing Late. */
-const markAnswered = (id: string) => { if (counterRingWanted()) void import("../counter-ring/store").then((store) => store.markOrderAnswered(id)).catch(() => undefined); };
-
-/** Orders this phone already marked Done, Ignored, Stamped or Cancelled (order history keeps the mark) are answered even when the card is opened later. */
-const keptMarks = (id: string) => import("../order-history/store").then((history) => history.keptOrderMarks(id)).catch((): KeptMarks => ({}));
 /** Staff can mark an order ready or cancel it for a day, as the server does. */
-const MADE_FOR_MS = 24 * 3_600_000;
+export const MADE_FOR_MS = 24 * 3_600_000;
 
 const text = (value: unknown, max: number) => typeof value === "string" ? clipWords(value, max) : "";
 
@@ -149,8 +136,6 @@ export function usePagerOpenMessages() {
   }, [navigate]);
 }
 
-const byGuestCancel = (order: PagerOrder | null): MarkAlready | null => order?.cancelled ? { by: "", guestCancelled: true } : null;
-
 /** `pageUrl` is any address under the order's `/owner/businesses/<id>/pages/<id>` (the cashier screen passes its route base), so the
  * card reads that business's late-order minutes; it defaults to the current address. */
 export function PagerOrderCard({ locale, onMark, onStamp, onStep, made, pageUrl }: { locale: "en" | "ar"; onMark?: MarkPagerOrder; onStamp?: StampPagerOrder | undefined;
@@ -160,183 +145,38 @@ export function PagerOrderCard({ locale, onMark, onStamp, onStep, made, pageUrl 
   const [order, setOrder] = useState<PagerOrder | null>(() => readPagerOrder(location.hash));
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [already, setAlready] = useState<MarkAlready | null>(() => byGuestCancel(readPagerOrder(location.hash)));
-  // The order was confirmed here with a stamp asked: the card stays, to show the stamp and its Undo or why there is none.
-  const [confirmed, setConfirmed] = useState(false);
-  // This phone stamped the order before (order history opens it again): Confirm would only show that stamp.
-  const [keptStamped, setKeptStamped] = useState(false);
-  // This phone confirmed it before, or staff cancelled it after a confirm; readyAt: this phone marked it ready.
-  const [keptDone, setKeptDone] = useState(false);
-  const [keptIgnored, setKeptIgnored] = useState(false);
-  const [staffCancelled, setStaffCancelled] = useState(false);
-  // Cancelled with this card's own button: CancelStep then says what became of the stamp.
-  const [cancelledHere, setCancelledHere] = useState(false);
-  const [readyAt, setReadyAt] = useState<number | undefined>(undefined);
-  const [gotAt, setGotAt] = useState<number | undefined>(undefined);
-  useEffect(() => {
-    const next = readPagerOrder(location.hash);
-    setOrder(next); setFailed(false); setAlready(byGuestCancel(next)); setConfirmed(false);
-  }, [location.hash]);
-  // Late: the order is unanswered (not marked on this phone, not just answered here) and waited past the owner's minutes.
-  const [answeredAt, setAnsweredAt] = useState<number | undefined>(undefined);
-  useEffect(() => {
-    setAnsweredAt(undefined);
-    setKeptStamped(false); setKeptDone(false); setKeptIgnored(false); setStaffCancelled(false); setCancelledHere(false); setReadyAt(undefined); setGotAt(undefined);
-    const id = readPagerOrder(location.hash)?.id;
-    if (!id) return;
-    let current = true;
-    // What can also happen elsewhere: the guest's cancel, ready, received. It is painted on opening and on each new mark.
-    const paint = ({ byGuest, readyAt: at, gotAt: got }: KeptMarks) => {
-      if (!current) return;
-      setReadyAt(at); setGotAt(got);
-      if (byGuest || at || got) setAnsweredAt(Date.now());
-      if (byGuest) { setAlready({ by: "", guestCancelled: true }); setStampError(""); setConfirmMin(false); }
-    };
-    const repaint = () => void keptMarks(id).then(paint);
-    window.addEventListener(KEPT_CHANGED, repaint);
-    void keptMarks(id).then((marks) => {
-      paint(marks);
-      const { state, byGuest } = marks;
-      if (!current || !state) return;
-      setAnsweredAt(Date.now()); setKeptStamped(state === "stamped"); setKeptDone(state === "done"); setKeptIgnored(state === "ignored");
-      setStaffCancelled(state === "cancelled" && !byGuest);
-    });
-    return () => { current = false; window.removeEventListener(KEPT_CHANGED, repaint); };
-  }, [location.hash]);
-  const lateUrl = pageUrl ?? location.pathname;
-  const minutesOf = useLateMinutes([lateUrl]);
-  const lateOrder = order && !order.cancelled ? { at: order.receivedAt, answeredAt, url: lateUrl } : null;
-  useLateTick(lateOrder ? [lateOrder] : [], minutesOf);
-  const stampKey = useRef(newStampKey());
-  const [stamping, setStamping] = useState(false);
-  const [stamped, setStamped] = useState<Stamped | null>(null);
-  const [stampError, setStampError] = useState("");
-  // Stamp can still help after a refusal (order-stamp.ts canStampAgain); undone: staff took the stamp back and can type another number.
-  const [again, setAgain] = useState(false);
-  const [undone, setUndone] = useState(false);
-  // Group guests stamped so far (null: staff can still count them).
-  const [groupDone, setGroupDone] = useState<number | null>(null);
-  const [confirmMin, setConfirmMin] = useState(false);
-  // The number staff type for a table order; after its stamp it is the number the WhatsApp button opens.
-  const [guestPhone, setGuestPhone] = useState("");
-  // A group order: how many of the other guests' cards staff approve (none until they count who is at the table).
-  const [group, setGroup] = useState(0);
-  useEffect(() => {
-    setStamped(null); setStampError(""); setGuestPhone(""); setGroup(0); setAgain(false); setUndone(false); setGroupDone(null); setConfirmMin(false);
-    const id = readPagerOrder(location.hash)?.id;
-    stampKey.current = id ? orderStampKey(id) : newStampKey();
-  }, [location.hash]);
-  // What the Worker says has become of the order, asked on each opening (a second tap on its notification asks again). Nothing waits
-  // for it: an answer that comes after staff pressed a button here is dropped.
-  const [now, setNow] = useState<OrderNow | null>(null);
-  const acted = useRef(false);
-  useEffect(() => { setNow(null); }, [location.hash]);
-  useEffect(() => {
-    const id = readPagerOrder(location.hash)?.id;
-    if (!id || !made?.check) return;
-    let current = true;
-    acted.current = false;
-    void made.check(id).then((answer) => {
-      if (!current || acted.current || !answer) return;
-      setNow(answer);
-      if (answer.state === "waiting") return;
-      setAnsweredAt(Date.now()); markAnswered(id);
-      if (answer.state === "cancelled") { setStampError(""); setConfirmMin(false); setAgain(false); }
-      // this phone's history learns it too, as from a cancel push or the late-order read
-      if (answer.state === "ignored") markKeptOrder(id, "ignored");
-      else if (answer.cancelledBy === "staff") markKeptOrder(id, "cancelled");
-      else if (answer.cancelledBy || answer.ready || answer.received) void import("../order-history/store").then((history) => history.markKeptFromWorker({
-        ...(answer.cancelledBy ? { cancelled: [id] } : {}), ...(answer.ready ? { ready: [id] } : {}), ...(answer.received ? { received: [id] } : {}) })).catch(() => undefined);
-    }, () => undefined);
-    return () => { current = false; };
-  }, [location.hash, location.key]);
-  // Opened from counter mode's list or order history further down the page: bring the card into view.
-  const card = useRef<HTMLElement>(null);
-  useEffect(() => { if (order) card.current?.scrollIntoView?.({ block: "start" }); }, [order]);
-  if (!order) return null;
+  useEffect(() => { setOrder(readPagerOrder(location.hash)); setFailed(false); }, [location.hash]);
   const ar = locale === "ar";
+  const card = useOrderCard({ ar, order, opened: readPagerOrder(location.hash), resetKey: location.hash, checkKey: location.key, onStamp, onStep, made, lateUrl: pageUrl ?? location.pathname });
+  // Opened from counter mode's list or order history further down the page: bring the card into view.
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => { if (order) section.current?.scrollIntoView?.({ block: "start" }); }, [order]);
+  if (!order) return null;
   const close = () => { setOrder(null); navigate(`${location.pathname}${location.search}`, { replace: true }); };
   // Done frees the table's place under the 3-waiting limit; Ignore marks it fake, tells the guest's page it was not accepted, and flags that phone's next orders.
   const mark = async (action: "done" | "ignore") => {
     if (!order.id || !onMark || busy) return;
-    acted.current = true;
+    card.touch();
     setBusy(true); setFailed(false);
-    // Confirm stamps too when there is a number to stamp: the order's own, or the one staff typed.
-    const ask = action === "done" && onStamp && (order.stamp || (order.stampByPhone && typed)) ? guestOf(false) : undefined;
-    const answer = await onMark(order.id, action, ask).catch(() => false as const);
+    const answer = await onMark(order.id, action, action === "done" ? card.askStamp() : undefined).catch(() => false as const);
     setBusy(false);
     if (answer === false) { setFailed(true); return; }
-    // another phone's answer: a cancel stays a cancel on this phone too, never "Done"
-    markKeptOrder(order.id, answer.already?.guestCancelled ? "guest-cancelled" : answer.already?.staffCancelled ? "cancelled"
-      : action === "ignore" ? "ignored" : answer.stamp?.ok ? "stamped" : "done");
+    markKeptOrder(order.id, answeredState(action, answer));
     markAnswered(order.id);
-    setAnsweredAt(Date.now());
-    // First tap wins: a later phone is told who confirmed it instead of closing silently.
-    if (answer.already) setAlready(answer.already);
-    if (answer.stamp) { setConfirmed(true); showStamp(answer.stamp); }
+    card.noteAnswer(answer);
     if (!answer.already && !answer.stamp) close();
   };
-  const typed = latinDigits(guestPhone).replace(/[^\d+]/g, "");
-  const typing = order.stampByPhone || undone;
-  const guestOf = (meetsMinimum: boolean): StampGuest => ({ ...(typing ? { phone: typed, ...(order.name ? { firstName: order.name } : {}) } : {}), ...(group > 0 ? { group } : {}),
-    ...(meetsMinimum ? { meetsMinimum: true } : {}) });
-  const showStamp = (answer: StampOutcome) => {
-    if (answer.ok) { setStamped(answer); setUndone(false); setStampError(""); setGroupDone(group > 0 ? group : null); return; }
-    setAgain(canStampAgain(answer.error) && answer.error !== "minimum_confirm_required");
-    if (answer.error === "minimum_confirm_required") setConfirmMin(true);
-    setStampError(stampProblem(answer.error, ar, answer.nextStampAt));
-  };
-  // meetsMinimum: staff confirmed the bill reached the owner's minimum, after the Worker said this order has no total on file
-  const stamp = async (meetsMinimum = false) => {
-    if (!order.id || !onStamp || stamping) return;
-    if (typing && !/^\+?\d{7,15}$/.test(typed)) { setStampError(stampProblem("invalid_phone", ar)); return; }
-    acted.current = true;
-    setStamping(true); setStampError(""); setConfirmMin(false);
-    const answer = await onStamp(order.id, stampKey.current, guestOf(meetsMinimum)).catch(() => ({ ok: false as const, error: "offline" }));
-    setStamping(false);
-    // A dropped connection keeps the key, so a second tap still gives one stamp.
-    if (answer.ok || !["offline", "stamp_failed"].includes(answer.error)) stampKey.current = newStampKey();
-    if (answer.ok) { showStamp(answer); markKeptOrder(order.id, "stamped"); markAnswered(order.id); setAnsweredAt(Date.now()); return; }
-    // The guest cancelled it: the card says so and offers no stamp, as after Confirm (Dec 13)
-    if (answer.error === "order_cancelled") { setAlready({ by: "", guestCancelled: true }); return; }
-    showStamp(answer);
-  };
-  // Undo takes back everything this order stamped; the order stays confirmed, and staff can stamp another number.
-  const undo = async () => {
-    if (!order.id || !onStep || !stamped?.eventId || stamping) return;
-    setStamping(true); setStampError("");
-    const answer = await onStep(order.id, "undo-stamp", { eventId: stamped.eventId }).catch(() => ({ ok: false as const, error: "offline" }));
-    setStamping(false);
-    if (!answer.ok) { setStampError(stampProblem(answer.error, ar)); return; }
-    stampKey.current = newStampKey();
-    acted.current = true;
-    setStamped(null); setUndone(true); setConfirmed(true); setKeptStamped(false); setGroup(0); setGroupDone(null); setGuestPhone(typed || order.phone || "");
-    markKeptOrder(order.id, "done");
-  };
-  const stampGroup = async () => {
-    if (!order.id || !onStep || group === 0 || stamping) return;
-    setStamping(true); setStampError("");
-    const answer = await onStep(order.id, "stamp-group", { group }).catch(() => ({ ok: false as const, error: "offline" }));
-    setStamping(false);
-    if (answer.ok) setGroupDone(answer.groupStamped ?? group); else setStampError(stampProblem(answer.error, ar));
-  };
-  const canStamp = Boolean(onStamp && (order.stamp || order.stampByPhone));
-  // A guest-cancelled order offers no stamp (owner, Dec 13: staff tried to stamp one)
-  const { cancelled, isConfirmed, stampedBefore, status, main, ignore, offerStamp } = orderSteps({ ar, already, now, canStamp, ownNumber: Boolean(order.stamp),
-    kept: { done: keptDone, stamped: keptStamped, ignored: keptIgnored, staffCancelled, made: Boolean(readyAt || gotAt) },
-    here: { confirmed, stamped: Boolean(stamped), undone, stampError: Boolean(stampError), cancelled: cancelledHere } });
+  const { status, stampedBefore, stamped, cancelled, main, ignore, confirmed, canStamp, typed, isConfirmed, cancelledHere, lateOrder, lateMinutes, now, readyAt, gotAt } = card;
   const chat = order.phone ? whatsappLink(order.phone) : null;
   const call = order.phone ? callLink(order.phone) : null;
-  // the number the stamp went to: the one staff typed, else the order's own
-  const sharePhone = typed || order.phone || "";
   const time = new Date(order.receivedAt).toLocaleTimeString(ar ? "ar-EG" : "en-GB", { hour: "2-digit", minute: "2-digit" });
   return (
-    <section ref={card} aria-labelledby="pager-order-title" className="mb-5 grid scroll-mt-20 gap-3 rounded-lg border bg-card p-4">
+    <section ref={section} aria-labelledby="pager-order-title" className="mb-5 grid scroll-mt-20 gap-3 rounded-lg border bg-card p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="grid gap-0.5">
           <h2 id="pager-order-title" className="flex flex-wrap items-center gap-2 text-base font-semibold">
             {orderHeading(order, locale)}
-            {lateOrder && isLate(lateOrder, minutesOf(lateUrl)) && <LateBadge locale={locale} />}
+            {lateOrder && isLate(lateOrder, lateMinutes) && <LateBadge locale={locale} />}
           </h2>
           {order.receivedAt > 0 && <p className="text-xs text-muted-foreground">{ar ? `وصل الساعة ${time}` : `Received at ${time}`}</p>}
         </div>
@@ -350,43 +190,11 @@ export function PagerOrderCard({ locale, onMark, onStamp, onStep, made, pageUrl 
           {call && <a className={buttonVariants({ size: "sm", variant: "outline" })} href={call}>{ar ? "اتصال" : "Call"}</a>}
         </div>
       )}
-      {order.flagged && <p role="note" className="rounded-md bg-amber-100 p-2 text-sm text-amber-950">{ar ? "تحقق قبل التحضير: هذا الهاتف تجاهل الموظفون طلبًا منه أو تجاوز حد الطلبات اليوم." : "Check before you make it: staff ignored an order from this phone, or it kept hitting the order limit, today."}</p>}
-      {order.repeat && (
-        <p role="note" className="rounded-md bg-amber-100 p-2 text-sm text-amber-950">
-          {ar
-            ? `قد يكون طلبًا مكررًا: نفس الأصناف وصلت ${order.mode ? "من نفس الرقم" : "من هذه الطاولة"} خلال آخر 10 دقائق. تأكد قبل التحضير.`
-            : `Possible repeat: the same items came ${order.mode ? "from this number" : "from this table"} in the last 10 minutes. Check before making it.`}
-        </p>
-      )}
+      <OrderWarnings order={order} ar={ar} />
       {status && <p role="status" className="rounded-md bg-muted p-2 text-sm">{status}</p>}
       {stampedBefore && !stamped && !cancelled && main !== "show-stamp" && !confirmed && <p className="text-sm">{ar ? "تم ختم بطاقة الولاء لهذا الطلب بالفعل." : "The loyalty stamp for this order was already given."}</p>}
-      {canStamp && !cancelled && order.groupStamps && groupDone === null && (!stamped || onStep) && (stamped || !stampedBefore || order.stamp) ? (
-        // Each other guest's card is stamped only when staff count them here; the rest of the group gets nothing.
-        <div className="grid gap-1.5 rounded-md border border-amber-300 p-3">
-          <p className="text-sm font-medium">{ar ? `طلب جماعي: ${order.groupStamps} من العملاء الآخرين أضافوا أرقامهم.`
-            : `Group order: ${order.groupStamps} other ${order.groupStamps === 1 ? "guest" : "guests"} added a number.`}</p>
-          <p className="text-xs text-muted-foreground">{ar ? "اختم فقط للعملاء الموجودين على الطاولة، قبل التأكيد أو بعده. العدد يبدأ من صفر."
-            : "Stamp only the guests you can see at the table, before you confirm or after. It starts at zero."}</p>
-          <div className="flex items-center gap-3">
-            <Button type="button" size="sm" variant="outline" aria-label={ar ? "أقل" : "Fewer"} disabled={group === 0} onClick={() => setGroup(group - 1)}>−</Button>
-            <span className="min-w-28 text-center text-sm tabular-nums" aria-live="polite">{ar ? arCount(group, ["بطاقة إضافية واحدة", "بطاقتان إضافيتان", "بطاقات إضافية", "بطاقة إضافية"]) : `${group} more ${group === 1 ? "card" : "cards"}`}</span>
-            <Button type="button" size="sm" variant="outline" aria-label={ar ? "أكثر" : "More"} disabled={group >= order.groupStamps} onClick={() => setGroup(group + 1)}>+</Button>
-          </div>
-          {stamped && <Button type="button" size="sm" variant="secondary" className="justify-self-start" disabled={stamping || group === 0} onClick={() => void stampGroup()}>
-            {ar ? "ختم هذه البطاقات" : "Stamp these cards"}</Button>}
-        </div>
-      ) : null}
-      {canStamp && !cancelled && !stamped && !stampedBefore && typing && (
-        <form className="grid gap-1.5 rounded-md border p-3" onSubmit={(event) => { event.preventDefault(); void (isConfirmed ? stamp() : mark("done")); }}>
-          <label htmlFor="stamp-guest-phone" className="text-sm font-medium">{ar ? "بطاقة الولاء: رقم واتساب العميل" : "Loyalty card: guest's WhatsApp number"}</label>
-          <p className="text-xs text-muted-foreground">{undone ? (ar ? "تم إلغاء الختم، والطلب ما زال مؤكدًا. اكتب الرقم الصحيح لو أردت الختم." : "The stamp was taken back and the order is still confirmed. Type the right number to stamp it.")
-            : (ar ? "اسأل العميل عن رقمه على واتساب. لو كتبته قبل التأكيد، يضيف التأكيد الختم." : "Ask the guest for their WhatsApp number. Type it before you confirm, and Confirm adds the stamp.")}</p>
-          <input id="stamp-guest-phone" type="tel" inputMode="tel" autoComplete="off" dir="ltr" maxLength={20} value={guestPhone}
-            onChange={(event) => setGuestPhone(event.target.value)} placeholder="01xxxxxxxxx"
-            className="h-11 rounded-md border bg-background px-3 text-base tabular-nums" />
-          {isConfirmed && <Button type="submit" size="sm" variant="secondary" className="justify-self-start" disabled={stamping || !typed}>{ar ? "ختم بطاقة الولاء" : "Stamp loyalty card"}</Button>}
-        </form>
-      )}
+      <GroupStamps card={card} />
+      <LoyaltyNumberForm card={card} onConfirm={() => void mark("done")} />
       {order.id && onMark && main && (
         <div className="grid gap-1.5">
           {canStamp && (order.stamp || typed) && !stampedBefore && <p className="text-xs text-muted-foreground">{ar ? "التأكيد يضيف ختم الولاء لهذا الرقم أيضًا." : "Confirm also adds this number's loyalty stamp."}</p>}
@@ -396,32 +204,15 @@ export function PagerOrderCard({ locale, onMark, onStamp, onStep, made, pageUrl 
           </div>
         </div>
       )}
-      {confirmed && !already && !stamped && !undone && !cancelled && <p role="status" className="rounded-md bg-muted p-2 text-sm">{ar ? "تم تأكيد الطلب، بدون ختم." : "The order is confirmed, with no stamp."}</p>}
-      {stamped && !cancelled && (
-        <div className="grid gap-2 rounded-md border p-3" aria-live="polite">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-medium">{stampedText(stamped.card, ar)}{groupDone ? (ar ? ` · ${arCount(groupDone, ["بطاقة واحدة", "بطاقتان", "بطاقات", "بطاقة"])} من المجموعة` : ` · ${groupDone} group ${groupDone === 1 ? "card" : "cards"}`) : ""}</p>
-            {onStep && stamped.eventId && <Button type="button" size="sm" variant="outline" disabled={stamping} onClick={() => void undo()}>{ar ? "إلغاء الختم" : "Undo stamp"}</Button>}
-          </div>
-          <p className="text-xs text-muted-foreground">{ar ? "تم تأكيد الطلب." : "The order is confirmed."}</p>
-          {sharePhone && <ShareCard ar={ar} phone={sharePhone} card={{ ...stamped.card, firstName: stamped.card.firstName ?? (order.name || null) }}
-            reward={stamped.reward} place={stamped.place} link={stamped.link} freeLink={stamped.freeLink} />}
-        </div>
-      )}
-      {(again || offerStamp) && !stamped && !typing && !cancelled && (
-        <Button type="button" size="sm" variant="secondary" className="justify-self-start" disabled={stamping} onClick={() => void stamp()}>{ar ? "ختم بطاقة الولاء" : "Stamp loyalty card"}</Button>
-      )}
-      {stampError && <p role="alert" className="text-sm text-destructive">{stampError}</p>}
-      {confirmMin && !stamped && (
-        <Button type="button" size="sm" variant="secondary" className="justify-self-start" disabled={stamping} onClick={() => void stamp(true)}>
-          {ar ? "الفاتورة وصلت للحد الأدنى، اختم" : "The bill reached the minimum, stamp"}</Button>)}
+      <StampResult card={card} />
+      <StampRetry card={card} />
       {order.id && made && isConfirmed && Date.now() - order.receivedAt < MADE_FOR_MS && (
         <div className="grid gap-2 border-t pt-3">
           <ReadyStep key={order.id} ar={ar} order={order} ready={made.ready} readyAt={readyAt ?? (now?.ready ? 1 : undefined)} gotAt={gotAt ?? (now?.received ? 1 : undefined)} />
         </div>
       )}
       {order.id && made && (isConfirmed || cancelledHere) && Date.now() - order.receivedAt < MADE_FOR_MS && (
-        <CancelStep ar={ar} order={order} cancel={made.cancel} onCancelled={() => { acted.current = true; setStaffCancelled(true); setCancelledHere(true); setStamped(null); setStampError(""); setConfirmMin(false); setAgain(false); }} />
+        <CancelStep ar={ar} order={order} cancel={made.cancel} onCancelled={card.cancelledNow} />
       )}
       {failed && <p role="alert" className="text-sm text-destructive">{ar ? "لم يُحفظ. حاول مرة أخرى." : "Not saved. Try again."}</p>}
     </section>

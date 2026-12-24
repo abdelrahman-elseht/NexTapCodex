@@ -56,8 +56,9 @@ function Fact({ label, value, dir }: { label: string; value: string; dir?: "ltr"
   return <p className="break-words"><span className="font-semibold">{label}: </span><span dir={dir ?? "auto"}>{value}</span></p>;
 }
 
-/** The order's lines. `large` is for the full-screen ringing view; `max` shows only the first items (a list row); `onRed` is for lines drawn on the red ringing screen. */
-export function OrderLines({ order, locale, large = false, max, onRed = false }: { order: PagerOrder; locale: "en" | "ar"; large?: boolean; max?: number; onRed?: boolean }) {
+/** The order's lines. `large` is for the full-screen ringing view; `max` shows only the first items (a list row); `onRed` is for lines drawn on the red ringing screen.
+ * The cashier's open order reads a size up (`roomy`) and keeps the money for its button and Details (`money={false}`). */
+export function OrderLines({ order, locale, large = false, max, onRed = false, roomy = false, money: priced = true }: { order: PagerOrder; locale: "en" | "ar"; large?: boolean; max?: number; onRed?: boolean; roomy?: boolean; money?: boolean }) {
   const t = words[locale];
   const items = max ? order.items.slice(0, max) : order.items;
   const hidden = order.items.length - items.length + order.truncated;
@@ -65,7 +66,7 @@ export function OrderLines({ order, locale, large = false, max, onRed = false }:
   const prices = order.prices;
   const money = (minor: number) => orderMoney(minor, prices?.currency ?? "EGP", locale);
   return (
-    <div className={`grid min-w-0 gap-2 text-start ${large ? "text-xl" : "text-sm"}`}>
+    <div className={`grid min-w-0 gap-2 text-start ${large ? "text-xl" : roomy ? "text-lg" : "text-sm"}`}>
       {items.length ? (
         <ul className={`grid ${large ? "gap-3" : "gap-1.5"}`}>
           {items.map((item, index) => (
@@ -73,10 +74,10 @@ export function OrderLines({ order, locale, large = false, max, onRed = false }:
             // edge, with its quantity first and its options indented under it; an Arabic item stays right to left.
             <li key={index} dir="auto" className="min-w-0 break-words text-start">
               <p className="flex items-baseline gap-2 font-semibold"><span className="min-w-0 flex-1"><span className="tabular-nums" dir="ltr">{item.q}×</span> {item.n}</span>
-                {item.p !== undefined && prices ? <span className="shrink-0 tabular-nums">{money(item.p)}</span> : null}</p>
+                {item.p !== undefined && prices && priced ? <span className="shrink-0 tabular-nums">{money(item.p)}</span> : null}</p>
               {item.x ? <p className={`${onRed ? "font-bold" : "font-semibold text-amber-700"} ${large ? "text-base" : "text-xs"}`}>⚠ {t[item.x]}</p> : null}
               {item.o?.length ? (
-                <ul className={`grid ps-5 ${large ? "text-base" : "text-xs"}`}>
+                <ul className={`grid ps-5 ${large ? "text-base" : roomy ? "text-base" : "text-xs"}`}>
                   {item.o.map((option, at) => <li key={at} dir="auto" className="text-start"><Option text={option} /></li>)}
                 </ul>
               ) : null}
@@ -86,7 +87,7 @@ export function OrderLines({ order, locale, large = false, max, onRed = false }:
       ) : <p className="opacity-75">{t.none}</p>}
       {hidden > 0 && <p className={`opacity-75 ${large ? "text-base" : "text-xs"}`}>{t.more(hidden)}</p>}
       {extras && (
-        <div className={`grid gap-1 rounded-md border border-current/25 p-2 ${large ? "text-base" : "text-xs"}`}>
+        <div className={`grid gap-1 rounded-md border border-current/25 p-2 ${large ? "text-base" : roomy ? "text-sm" : "text-xs"}`}>
           {order.details && <Fact label={order.mode === "pickup" ? t.pickupTime : t.address} value={order.details} />}
           {order.building && <Fact label={t.building} value={order.building} />}
           {order.instructions && <Fact label={t.instructions} value={order.instructions} />}
@@ -94,7 +95,7 @@ export function OrderLines({ order, locale, large = false, max, onRed = false }:
           {order.note && <Fact label={t.note} value={order.note} />}
         </div>
       )}
-      {prices && (
+      {prices && priced && (
         <dl className={`grid grid-cols-[1fr_auto] gap-x-3 tabular-nums ${large ? "text-base" : "text-xs"}`}>
           <dt>{t.subtotal}</dt><dd>{money(prices.subtotal)}</dd>
           {prices.service ? <><dt>{t.service}</dt><dd>{money(prices.service)}</dd></> : null}

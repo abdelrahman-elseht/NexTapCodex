@@ -1,0 +1,109 @@
+// The parts of an opened order that its staff card (pager-order.tsx) and the cashier's open order (counter/orders/) draw the
+// same: the warnings, the group cards, the typed loyalty number, and what the stamp did with its Undo, WhatsApp message and
+// retry. Each decides by itself whether it shows, from order-card-state.ts. `cashier` says "customer" where the card says "guest".
+import { Button } from "@/apps/shared/components/ui/button";
+import { arCount } from "@/apps/shared/plural";
+import { stampedText, stampProblem } from "./order-stamp";
+import { ShareCard } from "./counter/share-card";
+import type { OrderCard } from "./order-card-state";
+import type { PagerOrder } from "./pager-order";
+import { customerWords } from "./order-words";
+
+type Part = { card: OrderCard; cashier?: boolean | undefined };
+const worded = (cashier: boolean | undefined) => cashier ? customerWords : (text: string) => text;
+
+/** "Check before you make it": a flagged phone, or the same items again. */
+export function OrderWarnings({ order, ar }: { order: PagerOrder; ar: boolean }) {
+  return (<>
+    {order.flagged && <p role="note" className="rounded-md bg-amber-100 p-2 text-sm text-amber-950">{ar ? "تحقق قبل التحضير: هذا الهاتف تجاهل الموظفون طلبًا منه أو تجاوز حد الطلبات اليوم." : "Check before you make it: staff ignored an order from this phone, or it kept hitting the order limit, today."}</p>}
+    {order.repeat && (
+      <p role="note" className="rounded-md bg-amber-100 p-2 text-sm text-amber-950">
+        {ar
+          ? `قد يكون طلبًا مكررًا: نفس الأصناف وصلت ${order.mode ? "من نفس الرقم" : "من هذه الطاولة"} خلال آخر 10 دقائق. تأكد قبل التحضير.`
+          : `Possible repeat: the same items came ${order.mode ? "from this number" : "from this table"} in the last 10 minutes. Check before making it.`}
+      </p>
+    )}
+  </>);
+}
+
+/** Each other guest's card is stamped only when staff count them here; the rest of the group gets nothing. */
+export function GroupStamps({ card, cashier }: Part) {
+  const { ar, order, canStamp, cancelled, groupDone, stamped, stampedBefore, hasSteps, group, setGroup, stamping } = card;
+  const say = worded(cashier);
+  return canStamp && !cancelled && order?.groupStamps && groupDone === null && (!stamped || hasSteps) && (stamped || !stampedBefore || order.stamp) ? (
+    <div className="grid gap-1.5 rounded-md border border-amber-300 p-3">
+      <p className="text-sm font-medium">{ar ? `طلب جماعي: ${order.groupStamps} من العملاء الآخرين أضافوا أرقامهم.`
+        : say(`Group order: ${order.groupStamps} other ${order.groupStamps === 1 ? "guest" : "guests"} added a number.`)}</p>
+      <p className="text-xs text-muted-foreground">{ar ? "اختم فقط للعملاء الموجودين على الطاولة، قبل التأكيد أو بعده. العدد يبدأ من صفر."
+        : say("Stamp only the guests you can see at the table, before you confirm or after. It starts at zero.")}</p>
+      <div className="flex items-center gap-3">
+        <Button type="button" size="sm" variant="outline" aria-label={ar ? "أقل" : "Fewer"} disabled={group === 0} onClick={() => setGroup(group - 1)}>−</Button>
+        <span className="min-w-28 text-center text-sm tabular-nums" aria-live="polite">{ar ? arCount(group, ["بطاقة إضافية واحدة", "بطاقتان إضافيتان", "بطاقات إضافية", "بطاقة إضافية"]) : `${group} more ${group === 1 ? "card" : "cards"}`}</span>
+        <Button type="button" size="sm" variant="outline" aria-label={ar ? "أكثر" : "More"} disabled={group >= order.groupStamps} onClick={() => setGroup(group + 1)}>+</Button>
+      </div>
+      {stamped && <Button type="button" size="sm" variant="secondary" className="justify-self-start" disabled={stamping || group === 0} onClick={() => void card.stampGroup()}>
+        {ar ? "ختم هذه البطاقات" : "Stamp these cards"}</Button>}
+    </div>
+  ) : null;
+}
+
+/** A table order with no number (or whose stamp was taken back), still without a stamp. */
+export const asksNumber = ({ canStamp, cancelled, stamped, stampedBefore, typing }: OrderCard): boolean => canStamp && !cancelled && !stamped && !stampedBefore && typing;
+
+/** A table order with no number: staff type the guest's WhatsApp number. `onConfirm` is what Enter does before Confirm.
+ * `made`: the cashier's Making and Ready tabs, where the order is confirmed already. */
+export function LoyaltyNumberForm({ card, cashier, made, onConfirm }: Part & { made?: boolean; onConfirm?: () => void }) {
+  const { ar, isConfirmed, undone, guestPhone, setGuestPhone, stamping, typed } = card;
+  const say = worded(cashier);
+  const after = made || isConfirmed;
+  return asksNumber(card) ? (
+    <form className="grid gap-1.5 rounded-md border p-3" onSubmit={(event) => { event.preventDefault(); if (after) void card.stamp(); else onConfirm?.(); }}>
+      <label htmlFor="stamp-guest-phone" className="text-sm font-medium">{ar ? "بطاقة الولاء: رقم واتساب العميل" : say("Loyalty card: guest's WhatsApp number")}</label>
+      <p className="text-xs text-muted-foreground">{undone ? (ar ? "تم إلغاء الختم، والطلب ما زال مؤكدًا. اكتب الرقم الصحيح لو أردت الختم." : "The stamp was taken back and the order is still confirmed. Type the right number to stamp it.")
+        : made ? (ar ? "اسأل العميل عن رقمه على واتساب، ثم اختم." : "Ask the customer for their WhatsApp number, then stamp their card.")
+        : (ar ? "اسأل العميل عن رقمه على واتساب. لو كتبته قبل التأكيد، يضيف التأكيد الختم." : say("Ask the guest for their WhatsApp number. Type it before you confirm, and Confirm adds the stamp."))}</p>
+      <input id="stamp-guest-phone" type="tel" inputMode="tel" autoComplete="off" dir="ltr" maxLength={20} value={guestPhone}
+        onChange={(event) => setGuestPhone(event.target.value)} placeholder="01xxxxxxxxx"
+        className="h-11 rounded-md border bg-background px-3 text-base tabular-nums" />
+      {after && <Button type="submit" size="sm" variant="secondary" className="justify-self-start" disabled={stamping || !typed}>{ar ? "ختم بطاقة الولاء" : "Stamp loyalty card"}</Button>}
+    </form>
+  ) : null;
+}
+
+/** What Confirm's stamp did: the count with Undo and the WhatsApp message, or that there was none. */
+export function StampResult({ card, cashier }: Part) {
+  const { ar, order, confirmed, already, stamped, undone, cancelled, groupDone, hasSteps, stamping, typed } = card;
+  const say = worded(cashier);
+  if (!order || cancelled) return null;
+  // the number the stamp went to: the one staff typed, else the order's own
+  const sharePhone = typed || order.phone || "";
+  return (<>
+    {confirmed && !already && !stamped && !undone && <p role="status" className="rounded-md bg-muted p-2 text-sm">{ar ? "تم تأكيد الطلب، بدون ختم." : "The order is confirmed, with no stamp."}</p>}
+    {stamped && (
+      <div className="grid gap-2 rounded-md border p-3" aria-live="polite">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-medium">{stampedText(stamped.card, ar)}{groupDone ? (ar ? ` · ${arCount(groupDone, ["بطاقة واحدة", "بطاقتان", "بطاقات", "بطاقة"])} من المجموعة` : ` · ${groupDone} group ${groupDone === 1 ? "card" : "cards"}`) : ""}</p>
+          {hasSteps && stamped.eventId && <Button type="button" size="sm" variant="outline" disabled={stamping} onClick={() => void card.undo()}>{ar ? "إلغاء الختم" : say("Undo stamp")}</Button>}
+        </div>
+        <p className="text-xs text-muted-foreground">{ar ? "تم تأكيد الطلب." : "The order is confirmed."}</p>
+        {sharePhone && <ShareCard ar={ar} phone={sharePhone} card={{ ...stamped.card, firstName: stamped.card.firstName ?? (order.name || null) }}
+          reward={stamped.reward} place={stamped.place} link={stamped.link} freeLink={stamped.freeLink} />}
+      </div>
+    )}
+  </>);
+}
+
+/** Why there is no stamp, and what can still be done about it. */
+export function StampRetry({ card, cashier }: Part) {
+  const { ar, again, offerStamp, stamped, typing, cancelled, stampError, confirmMin, stamping } = card;
+  const say = worded(cashier);
+  return (<>
+    {(again || offerStamp) && !stamped && !typing && !cancelled && (
+      <Button type="button" size="sm" variant="secondary" className="justify-self-start" disabled={stamping} onClick={() => void card.stamp()}>{ar ? "ختم بطاقة الولاء" : "Stamp loyalty card"}</Button>
+    )}
+    {stampError && <p role="alert" className="text-sm text-destructive">{say(stampProblem(stampError.code, ar, stampError.at))}</p>}
+    {confirmMin && !stamped && (
+      <Button type="button" size="sm" variant="secondary" className="justify-self-start" disabled={stamping} onClick={() => void card.stamp(true)}>
+        {ar ? "الفاتورة وصلت للحد الأدنى، اختم" : "The bill reached the minimum, stamp"}</Button>)}
+  </>);
+}

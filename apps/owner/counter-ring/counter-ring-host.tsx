@@ -5,7 +5,8 @@
 // shown big with one button to open it (its card has Done, Ignore and Stamp). While an order is open the queue shrinks
 // to a "Next order" button, and the next order slides in once the card closes. Nothing is dropped: Hide only folds the
 // queue into a small button that keeps the count. Orders staff opened and have not confirmed or ignored stay under "Not confirmed" (swipe or tap to answer). Loaded by
-// the workspace only on phones that turned counter mode on (flag.ts).
+// the workspace only on phones that turned counter mode on (flag.ts). This is the owner's own phone; a cashier phone gets
+// cashier-ring.tsx instead, where the waiting orders are the cashier screen's New tab.
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type RefCallback } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Badge } from "@/apps/shared/components/ui/badge";
@@ -17,9 +18,10 @@ import { readPagerOrder, type PagerOrder } from "../screens/pager-order";
 import { ringCopy } from "./copy";
 import { isLate, useLateMinutes, useLateTick } from "./late";
 import { LateBadge } from "./late-badge";
-import { armFromTap, dismissOrders, markOrderAnswered, queueOf, retrySound, silence, useCounterRing, type CounterOrder } from "./store";
+import { dismissOrders, markOrderAnswered, queueOf, retrySound, silence, useCounterRing, type CounterOrder } from "./store";
 import { ownerRequest } from "../api";
-import { counterCall } from "../screens/counter/counter-api";
+import CashierRing from "./cashier-ring";
+import { TapGate } from "./tap-gate";
 
 /** The order's details from its `#order=` link (null for a test ring or an order from an older app version). */
 const linesOf = (order: CounterOrder): PagerOrder | null => {
@@ -27,14 +29,14 @@ const linesOf = (order: CounterOrder): PagerOrder | null => {
   return order.url && at >= 0 ? readPagerOrder(order.url.slice(at)) : null;
 };
 
-/** Order history of the order's page, in the owner app (a cashier-mode phone has no history screen). */
+/** Order history of the order's page. */
 const historyOf = (order: CounterOrder | undefined): string | null => {
   const page = order?.url ? /^\/owner\/businesses\/[^/]+\/pages\/[^/#]+\//.exec(order.url)?.[0] : null;
-  return page && !isCounterPhone() ? `${page}order-history` : null;
+  return page ? `${page}order-history` : null;
 };
 
-/** Confirms or ignores an earlier order from the list, through the same route its order card uses (owner app or cashier
- * screen); Confirm stamps the guest's card too, as there. False when the server did not take it (another phone's answer counts). */
+/** Confirms or ignores an earlier order from the list, through the same route its order card uses; Confirm stamps the
+ * guest's card too, as there. False when the server did not take it (another phone's answer counts). */
 async function answerFromList(order: CounterOrder, action: "done" | "ignore"): Promise<false | ConfirmOutcome> {
   const lines = linesOf(order);
   const id = lines?.id;
@@ -42,9 +44,7 @@ async function answerFromList(order: CounterOrder, action: "done" | "ignore"): P
   const page = order.url ? /^\/owner\/businesses\/[^/]+\/pages\/([^/#]+)\//.exec(order.url) : null;
   if (!id || !page) return false;
   const deviceId = localStorage.getItem(`nextap.pager.deviceId.${decodeURIComponent(page[1]!)}`) ?? undefined;
-  const reply = isCounterPhone()
-    ? await counterCall<ConfirmReply>(`${page[0]}counter/orders/${encodeURIComponent(id)}`, { action, stamp }).then((answer) => answer.ok && answer.data)
-    : await ownerRequest<ConfirmReply | undefined>(`${page[0]}pager/orders/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ action, deviceId, stamp }) }).then((answer) => answer ?? {}, () => false as const);
+  const reply = await ownerRequest<ConfirmReply | undefined>(`${page[0]}pager/orders/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ action, deviceId, stamp }) }).then((answer) => answer ?? {}, () => false as const);
   if (reply === false) return false;
   markOrderAnswered(id);
   void import("../order-history/store").then((history) => reply.already?.guestCancelled ? history.markKeptFromWorker({ cancelled: [id] })
@@ -148,7 +148,12 @@ function Heading({ order, size, locale, late = false, onRed = false }: { order: 
   );
 }
 
+/** Counter mode on either phone: the cashier screen's ring, or the owner's. */
 export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
+  return isCounterPhone() ? <CashierRing locale={locale} /> : <OwnerRing locale={locale} />;
+}
+
+function OwnerRing({ locale }: { locale: "en" | "ar" }) {
   const state = useCounterRing();
   const navigate = useNavigate();
   const location = useLocation();
@@ -227,19 +232,7 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
     );
   }
 
-  // After the app opens (iPhone reloads it often), the phone can't play the ring until one tap. The whole screen asks for
-  // that tap (owner, Dec 14), so an order is never shown without sound; the tap rings for any order that came before it.
-  if (!state.armed) {
-    return (
-      <button type="button" dir={dir} data-testid="counter-tap-gate" onClick={() => void armFromTap()}
-        className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-amber-100 p-6 text-center text-amber-950 outline-none"
-        style={{ paddingTop: "max(1.5rem, env(safe-area-inset-top))", paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}>
-        <span className="text-3xl font-bold leading-tight">{t.tapAnywhere}</span>
-        {queue.length > 0 && <span className="text-xl font-semibold">{t.waiting(queue.length)}</span>}
-        <span className="max-w-sm text-base">{t.tapWhy}</span>
-      </button>
-    );
-  }
+  if (!state.armed) return <TapGate locale={locale} waiting={queue.length} />;
 
   // A small button at the bottom on the side away from the app's "+" button, so neither covers the other. While it shows, the
   // page gets room at its end so the button never covers an order card's last lines or its buttons (Job 7).

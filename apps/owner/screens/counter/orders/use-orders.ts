@@ -1,0 +1,74 @@
+// The cashier's three lists, live: joins the ring's lists, this phone's order history, the held answers and what was done
+// here (tabs.ts), and re-reads when any of them changes. An order known only from the history (the app was reopened) is
+// asked about once, so one already answered on another phone does not stay in New.
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCounterRing } from "../../../counter-ring/store";
+import { askWhenWaiting, useLateMinutes, useLateTick } from "../../../counter-ring/late";
+import { KEPT_CHANGED, listKeptSince, type KeptOrder } from "../../../order-history/store";
+import type { PagerOrder } from "../../pager-order";
+import { answers } from "./answers";
+import { checkCalls, followCheck } from "./requests";
+import { sessionState, subscribeSession } from "./session";
+import { buildTabs, collect, type Entry } from "./tabs";
+
+/** Ready and Cancel last a day; nothing older is listed. */
+const LOOK_BACK_MS = 24 * 3_600_000;
+const BACKGROUND_CHECKS = 30;
+const asked = new Set<string>();
+
+export function useOrders({ base, pageId, linked }: { base: string; pageId: string; linked: { order: PagerOrder; at: number } | null }) {
+  const ring = useCounterRing();
+  const holding = useSyncExternalStore(answers.subscribe, answers.get, answers.get);
+  const session = useSyncExternalStore(subscribeSession, sessionState, sessionState);
+  const [history, setHistory] = useState<KeptOrder[] | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  // Read again on each mark, as a new order rings (the service worker kept it), on return, and now and then for the quiet
+  // ones that ring nothing ("table orders only") and for the times shown.
+  useEffect(() => {
+    let current = true;
+    const read = () => void listKeptSince(pageId, Date.now() - LOOK_BACK_MS).then(
+      (rows) => { if (current) { setHistory(rows); setNow(Date.now()); } },
+      () => { if (current) { setHistory((rows) => rows ?? []); setNow(Date.now()); } });
+    const shown = () => { if (document.visibilityState === "visible") { void askWhenWaiting(base); read(); } };
+    read();
+    window.addEventListener(KEPT_CHANGED, read);
+    document.addEventListener("visibilitychange", shown);
+    const timer = setInterval(read, 20_000);
+    return () => { current = false; window.removeEventListener(KEPT_CHANGED, read); document.removeEventListener("visibilitychange", shown); clearInterval(timer); };
+  }, [base, pageId, ring.orders]);
+  useEffect(() => { void askWhenWaiting(base); }, [base]);
+
+  const entries = useMemo(() => collect({
+    ring: ring.orders, handled: ring.handled, history: history ?? [], records: [...session.records.values()], linked,
+    held: [...(holding.held ? [{ ...holding.held, hold: "held" as const }] : []), ...holding.sending.map((item) => ({ ...item, hold: "sending" as const })),
+      ...holding.failed.map((item) => ({ ...item, hold: "failed" as const }))].map(({ id, action, hold, payload, ...rest }) => ({ id, action, hold, order: payload.order,
+        ...("problem" in rest ? { problem: rest.problem } : {}) })),
+  }), [ring.orders, ring.handled, history, session.records, holding, linked]);
+  const tabs = useMemo(() => buildTabs(entries, Math.max(now, Date.now())), [entries, now]);
+
+  const minutesOf = useLateMinutes([base]);
+  useLateTick(tabs.new.map((entry) => ({ at: entry.at, url: base })), minutesOf);
+
+  // an answer that failed here but went through elsewhere is no longer a failure
+  useEffect(() => {
+    for (const entry of entries) if (entry.hold === "failed" && entry.marks.state) answers.drop(entry.id!);
+  }, [entries]);
+
+  useEffect(() => {
+    if (!history) return;
+    const stale = tabs.new.filter((entry: Entry) => entry.id && entry.kept && !entry.ringing && !entry.hold && !entry.marks.state && !asked.has(entry.id)).slice(0, BACKGROUND_CHECKS);
+    if (!stale.length) return;
+    stale.forEach((entry) => asked.add(entry.id!));
+    const calls = checkCalls(base);
+    void (async () => {
+      for (const entry of stale) {
+        const answer = await calls.check!(entry.id!).catch(() => null);
+        if (answer) followCheck(entry, answer);
+      }
+    })();
+  }, [history, tabs.new, base]);
+
+  return { ready: history !== null, entries, tabs, now: Math.max(now, Date.now()), lateMinutes: minutesOf(base), holding, session };
+}
+export type Orders = ReturnType<typeof useOrders>;

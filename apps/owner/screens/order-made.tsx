@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Button, buttonVariants } from "@/apps/shared/components/ui/button";
 import { whatsappLink } from "./guest-card-share";
 import type { PagerOrder } from "./pager-order";
+import { customerWords } from "./order-words";
 
 /** `told`: the guest's phone has a notification on its way. `open`: their page was on screen in the last minute, so it rings.
  * `received`: the guest already said they have it, so nothing was sent. */
@@ -69,8 +70,8 @@ export const minutesLeft = (order: Pick<PagerOrder, "readyInMinutes"> & { doneAt
   order.readyInMinutes && order.doneAt ? Math.ceil((order.doneAt + order.readyInMinutes * 60_000 - now) / 60_000) : null;
 
 /** The Ready button, then what reached the guest; "Received" once the guest has it. */
-export function ReadyStep({ ar, order, ready, readyAt, gotAt }: { ar: boolean; order: PagerOrder; ready: MadeCalls["ready"]; /** Marked before. */ readyAt?: number | undefined;
-  /** The guest said they have it. */ gotAt?: number | undefined }) {
+export function ReadyStep({ ar, order, ready, readyAt, gotAt, cashier }: { ar: boolean; order: PagerOrder; ready: MadeCalls["ready"]; /** Marked before. */ readyAt?: number | undefined;
+  /** The guest said they have it. */ gotAt?: number | undefined; /** The cashier's open order: a full-width button that says "customer". */ cashier?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<ReadyAnswer | null>(null);
   const press = async () => {
@@ -87,6 +88,7 @@ export function ReadyStep({ ar, order, ready, readyAt, gotAt }: { ar: boolean; o
     <div className="grid gap-2" aria-live="polite">
       {got ? <p className="text-sm font-medium">{ar ? "تم الاستلام." : "Received."}</p> : done ? <p className="text-sm font-medium">{readyText(done, ar, order)}</p>
         : readyAt ? <p className="text-sm font-medium">{ar ? "جاهز، لم يُستلم بعد." : "Ready, not collected yet."}</p>
+        : cashier ? <Button type="button" size="touch-lg" className="w-full text-base" data-testid="cashier-ready" disabled={busy} onClick={() => void press()}>{ar ? "جاهز، أخبر العميل" : "Ready, tell the customer"}</Button>
         : <Button type="button" className="justify-self-start" disabled={busy} onClick={() => void press()}>{ar ? "جاهز، نبّه العميل" : "Ready, tell the guest"}</Button>}
       {chat && <a className={buttonVariants({ size: "sm", variant: done && !done.open && !done.told ? "default" : "outline", className: "justify-self-start" })} href={chat} target="_blank" rel="noreferrer">
         {ar ? "إرسال \"طلبك جاهز\" على واتساب" : "Send \"your order is ready\" on WhatsApp"}</a>}
@@ -105,8 +107,16 @@ function cancelProblem(error: string, ar: boolean): string {
   return messages[error]?.[ar ? 1 : 0] ?? (ar ? "لم يتم الإلغاء. حاول مرة أخرى." : "Not cancelled. Try again.");
 }
 
+/** What became of the order's stamp after a cancel. */
+export const cancelledText = (answer: { stampsRemoved: number; stampsKept: number }, ar: boolean): string => answer.stampsKept > 0
+  ? (ar ? "تم إلغاء الطلب. لم يُسحب الختم لأن بطاقة العميل تغيّرت بعده. يمكن للمالك تعديل العدد من الولاء." : "Order cancelled. The stamp stays, because the guest's card changed after it. The owner can fix the count in Loyalty.")
+  : answer.stampsRemoved > 0 ? (ar ? "تم إلغاء الطلب وسحب ختمه." : "Order cancelled and its stamp taken back.") : ar ? "تم إلغاء الطلب." : "Order cancelled.";
+
 /** Cancel, a question first, then what became of the stamp. `onCancelled` lets the card drop its stamp buttons. */
-export function CancelStep({ ar, order, cancel, onCancelled }: { ar: boolean; order: PagerOrder; cancel: MadeCalls["cancel"]; onCancelled: () => void }) {
+export function CancelStep({ ar, order, cancel, onCancelled, cashier }: { ar: boolean; order: PagerOrder; cancel: MadeCalls["cancel"];
+  onCancelled: (answer: { stampsRemoved: number; stampsKept: number }) => void; cashier?: boolean }) {
+  const size = cashier ? "touch" : "sm";
+  const say = cashier ? customerWords : (value: string) => value;
   const [step, setStep] = useState<"idle" | "asking" | "sending">("idle");
   const [answer, setAnswer] = useState<CancelAnswer | null>(null);
   useEffect(() => { setStep("idle"); setAnswer(null); }, [order.id]);
@@ -117,26 +127,24 @@ export function CancelStep({ ar, order, cancel, onCancelled }: { ar: boolean; or
     setStep("idle"); setAnswer(result);
     if ("error" in result) return;
     void history().then((store) => store.markKeptOrder(order.id!, "cancelled")).catch(() => undefined);
-    onCancelled();
+    onCancelled(result);
   };
   if (answer && !("error" in answer)) return (
-    <p role="status" className="rounded-md bg-muted p-2 text-sm">{answer.stampsKept > 0
-      ? (ar ? "تم إلغاء الطلب. لم يُسحب الختم لأن بطاقة العميل تغيّرت بعده. يمكن للمالك تعديل العدد من الولاء." : "Order cancelled. The stamp stays, because the guest's card changed after it. The owner can fix the count in Loyalty.")
-      : answer.stampsRemoved > 0 ? (ar ? "تم إلغاء الطلب وسحب ختمه." : "Order cancelled and its stamp taken back.") : ar ? "تم إلغاء الطلب." : "Order cancelled."}</p>
+    <p role="status" className="rounded-md bg-muted p-2 text-sm">{say(cancelledText(answer, ar))}</p>
   );
   return (
     <div className="grid gap-2">
-      {step === "idle" ? <Button type="button" size="sm" variant="ghost" className="justify-self-start text-destructive" onClick={() => { setAnswer(null); setStep("asking"); }}>
+      {step === "idle" ? <Button type="button" size={size} variant={cashier ? "link" : "ghost"} className={cashier ? "px-0 text-base text-destructive" : "justify-self-start text-destructive"} onClick={() => { setAnswer(null); setStep("asking"); }}>
         {ar ? "إلغاء الطلب" : "Cancel order"}</Button> : (
         <div className="grid gap-2 rounded-md border border-destructive/40 p-3">
-          <p className="text-sm">{ar ? "إلغاء هذا الطلب المؤكد؟ سيرى العميل أنه أُلغي، ويُسحب ختم الولاء الخاص به." : "Cancel this confirmed order? The guest sees it was cancelled, and its loyalty stamp is taken back."}</p>
+          <p className="text-sm">{ar ? "إلغاء هذا الطلب المؤكد؟ سيرى العميل أنه أُلغي، ويُسحب ختم الولاء الخاص به." : say("Cancel this confirmed order? The guest sees it was cancelled, and its loyalty stamp is taken back.")}</p>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" variant="destructive" disabled={step === "sending"} onClick={() => void send()}>{ar ? "نعم، إلغاء الطلب" : "Yes, cancel order"}</Button>
-            <Button type="button" size="sm" variant="outline" disabled={step === "sending"} onClick={() => setStep("idle")}>{ar ? "إبقاء الطلب" : "Keep order"}</Button>
+            <Button type="button" size={size} variant="destructive" disabled={step === "sending"} onClick={() => void send()}>{ar ? "نعم، إلغاء الطلب" : "Yes, cancel order"}</Button>
+            <Button type="button" size={size} variant="outline" disabled={step === "sending"} onClick={() => setStep("idle")}>{ar ? "إبقاء الطلب" : "Keep order"}</Button>
           </div>
         </div>
       )}
-      {answer && <p role="alert" className="text-sm text-destructive">{cancelProblem(answer.error, ar)}</p>}
+      {answer && <p role="alert" className="text-sm text-destructive">{say(cancelProblem(answer.error, ar))}</p>}
     </div>
   );
 }

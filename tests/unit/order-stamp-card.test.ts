@@ -143,7 +143,7 @@ describe("stamp count after the owner changes the stamps needed", () => {
 describe("a guest-cancelled order on the staff card", () => {
   // The card's state comes from taps (no DOM here), so this reads the rule in its source (owner, Dec 13: staff could
   // still press Stamp on a cancelled order and were told "No connection")
-  const source = readFileSync(new URL("../../apps/owner/screens/pager-order.tsx", import.meta.url), "utf8");
+  const read = (name: string) => readFileSync(new URL(`../../apps/owner/screens/${name}`, import.meta.url), "utf8");
   it("offers no stamp once the order is known cancelled, and a cancelled answer shows the cancelled note", () => {
     const kept = { done: false, stamped: false, ignored: false, staffCancelled: false, made: false };
     const here = { confirmed: false, stamped: false, undone: false, stampError: false, cancelled: false };
@@ -154,7 +154,10 @@ describe("a guest-cancelled order on the staff card", () => {
     expect(orderSteps({ ...facts, now: { state: "cancelled", cancelledBy: "guest" } })).toMatchObject(guest);
     expect(orderSteps({ ...facts, kept: { ...kept, done: true, staffCancelled: true } })).toMatchObject({ cancelled: true, main: null, offerStamp: false });
     // the number box, the group cards and the stamp retry all go with it
-    for (const part of ["{canStamp && !cancelled && !stamped && ", "{canStamp && !cancelled && order.groupStamps", "!stamped && !typing && !cancelled && ("]) expect(source).toContain(part);
-    expect(source).toContain('if (answer.error === "order_cancelled") { setAlready({ by: "", guestCancelled: true }); return; }');
+    const parts = read("order-card-parts.tsx");
+    for (const part of ["canStamp && !cancelled && !stamped && !stampedBefore && typing", "canStamp && !cancelled && order?.groupStamps", "!stamped && !typing && !cancelled && ("]) expect(parts).toContain(part);
+    // and the card draws those three from there, not its own
+    for (const part of ["<GroupStamps card={card} />", "<LoyaltyNumberForm card={card}", "<StampRetry card={card} />"]) expect(read("pager-order.tsx")).toContain(part);
+    expect(read("order-card-state.ts")).toContain('if (answer.error === "order_cancelled") { setAlready({ by: "", guestCancelled: true }); return; }');
   });
 });

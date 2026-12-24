@@ -1,6 +1,6 @@
 // The cashier phone's own documents. Each one, with the few in docs-orders.ts that carry `counter`, is what Help in
 // cashier mode shows (help/counter.ts) and what the owner finds under Orders and cashiers. Facts follow
-// screens/counter/, pager-order.tsx, order-made.tsx and order-history/made-orders.tsx.
+// screens/counter/ and order-made.tsx (the cashier phone), pager-order.tsx and order-history/made-orders.tsx (the owner's phone).
 import type { HelpDoc } from "../types";
 import { counterName, counterRing, counterStamp } from "./counter";
 import { fromLesson } from "./from-lesson";
@@ -16,7 +16,8 @@ export const fakeOrderDoc: HelpDoc = {
     { title: w("Make sure it is fake", "اتأكد إنه فعلًا وهمي"), line: w("Look at the table, or call the number if it has one.", "بص على الطاولة، أو اتصل بالرقم لو موجود.") },
     {
       title: w("Tap Ignore (fake order)", "دوس «تجاهل (طلب وهمي)»"),
-      careful: [w("The guest's page says the order was not accepted. You cannot take this back.", "صفحة العميل هتقول إن الطلب متقبلش، ومينفعش ترجع فيها.")],
+      line: w("On the cashier phone the button says Ignore, and Undo at the bottom works for 5 seconds.", "على موبايل الكاشير الزرار اسمه «تجاهل»، و«تراجع» تحت متاح لمدة ٥ ثواني."),
+      careful: [w("The guest's page says the order was not accepted. Once sent, you cannot take this back.", "صفحة العميل هتقول إن الطلب متقبلش، وبعد ما يتبعت مينفعش ترجع فيها.")],
       tips: [w("For a day, new orders from that phone carry a warning to check them.", "لمدة يوم، طلبات نفس الموبايل بتيجي ومعاها تنبيه تراجعها.")],
     },
   ],
@@ -27,7 +28,10 @@ export const cancelOrderDoc: HelpDoc = {
   title: w("Cancel a confirmed order", "إلغاء طلب متأكد"),
   words: w("cancel order confirmed undo mistake refund stop", "الغاء طلب كانسل متأكد غلط رجوع وقف اوردر"),
   steps: [
-    { title: w("Find it under Being made and tap Open", "هات الطلب من «قيد التحضير» ودوس «فتح»") },
+    {
+      title: w("Open the order", "افتح الطلب"),
+      line: w("Cashier phone: it is in the Making or Ready tab. Your phone: under Being made, tap Open.", "موبايل الكاشير: في تبويب «قيد التحضير» أو «جاهز». موبايلك: في «قيد التحضير» دوس «فتح»."),
+    },
     { title: w("Tap Cancel order", "دوس «إلغاء الطلب»"), line: w("The app asks once more.", "التطبيق بيسألك تاني.") },
     {
       title: w("Tap Yes, cancel order", "دوس «نعم، إلغاء الطلب»"),
@@ -51,11 +55,11 @@ export const counterStampDocs: HelpDoc[] = [
   },
   {
     id: "free-code", screen: "orders", need: STAMPS, counter: { stamps: true, camera: true },
-    title: w("Scan a guest's free-item code", "امسح كود هدية العميل"),
+    title: w("Scan a customer's free-item code", "امسح كود هدية العميل"),
     words: w("scan code qr free item gift reward camera redeem", "امسح كود كيو ار هدية مجاني مكافأة كاميرا استلام"),
     steps: [
-      { title: w("Tap Scan free-item code", "دوس «امسح كود الهدية»") },
-      { title: w("Point the camera at the guest's code", "وجّه الكاميرا على كود العميل"), line: w("If the phone asks for the camera, tap Allow.", "لو الموبايل سأل عن الكاميرا، دوس سماح.") },
+      { title: w("Tap Stamps, then Scan free-item code", "دوس «الأختام»، وبعدين «امسح كود الهدية»") },
+      { title: w("Point the camera at the customer's code", "وجّه الكاميرا على كود العميل"), line: w("If the phone asks for the camera, tap Allow.", "لو الموبايل سأل عن الكاميرا، دوس سماح.") },
       {
         title: w("Tap Give with the item's name, then Give it", "دوس «سلّم» واسم الهدية، وبعدين «سلّم»"),
         careful: [w("Do it when you hand the item over. It cannot be taken back.", "اعملها وانت بتسلّم الهدية، ومينفعش ترجع فيها.")],
@@ -67,24 +71,24 @@ export const counterStampDocs: HelpDoc[] = [
     title: w("Undo a stamp", "إلغاء ختم"),
     words: w("undo stamp wrong mistake remove cancel", "الغاء ختم غلط رجوع مسح امسح"),
     steps: [
-      { title: w("Type their number and tap Find card", "اكتب رقمه ودوس «ابحث عن البطاقة»") },
+      { title: w("Tap Stamps, type their number and tap Find card", "دوس «الأختام»، اكتب رقمه ودوس «ابحث عن البطاقة»") },
       {
         title: w("Tap Undo last stamp", "دوس «إلغاء آخر ختم»"),
         line: w("Only the last stamp comes off. The card stays.", "آخر ختم بس اللي بيتشال، والبطاقة بتفضل."),
-        careful: [w("It works for a short time only. How stamps work, at the bottom, says how long.", "متاح لوقت قصير بس. «كيف تعمل الأختام» تحت بتقولك قد إيه.")],
-        tips: [w("Stamped from an order? Tap Undo stamp on the order card.", "لو الختم من طلب، دوس «إلغاء الختم» على كارت الطلب.")],
+        careful: [w("It works for a short time only. How stamps work, at the bottom of Stamps, says how long.", "متاح لوقت قصير بس. «كيف تعمل الأختام» تحت في «الأختام» بتقولك قد إيه.")],
+        tips: [w("Stamped from an order? Tap Undo stamp on the order (cashier phone: in Making).", "لو الختم من طلب، دوس «إلغاء الختم» على الطلب (موبايل الكاشير: في «قيد التحضير»).")],
       },
     ],
   },
   {
     id: "new-guest", screen: "orders", need: STAMPS, counter: { stamps: true },
-    title: w("Stamp a new guest", "ختم لعميل جديد"),
+    title: w("Stamp a new customer", "ختم لعميل جديد"),
     words: w("new guest first time card name register", "عميل جديد اول مرة بطاقة كارت اسم تسجيل ضيف"),
     steps: [
       {
-        title: w("Type their number and tap Add stamp", "اكتب رقمه ودوس «أضف ختمًا»"),
+        title: w("Tap Stamps, type their number and tap Add stamp", "دوس «الأختام»، اكتب رقمه ودوس «أضف ختمًا»"),
         line: w("That makes their card and gives the first stamp.", "كده البطاقة بتتعمل وفيها أول ختم."),
-        tips: [w("Or tap Find card first: New guest then shows, with First name and Add first stamp.", "أو دوس «ابحث عن البطاقة» الأول: هيظهر «عميل جديد» وفيه الاسم الأول و«أضف أول ختم».")],
+        tips: [w("Or tap Find card first: New customer then shows, with First name and Add first stamp.", "أو دوس «ابحث عن البطاقة» الأول: هيظهر «عميل جديد» وفيه الاسم الأول و«أضف أول ختم».")],
       },
       { title: w("To add a name, tap Add name", "عشان تضيف اسمه، دوس «إضافة اسم»") },
     ],
@@ -109,7 +113,7 @@ export const counterPhoneDocs: HelpDoc[] = [
     title: w("Sign out on the cashier phone", "تسجيل الخروج من موبايل الكاشير"),
     words: w("sign out log out end shift switch cashier another name", "تسجيل الخروج اخرج خلصت ورديتي شيفت كاشير تاني"),
     steps: [{
-      title: w("Tap Sign out at the bottom", "دوس «تسجيل الخروج» تحت"),
+      title: w("Tap More, then Change cashier", "دوس «المزيد»، وبعدين «تغيير الكاشير»"),
       line: w("The phone asks who is at the counter. It stays in cashier mode.", "الموبايل بيسأل مين على الكاشير، وبيفضل في وضع الكاشير."),
     }],
   },
@@ -118,7 +122,7 @@ export const counterPhoneDocs: HelpDoc[] = [
     title: w("Leave cashier mode", "الخروج من وضع الكاشير"),
     words: w("leave exit cashier mode manager owner app unlock", "خروج من وضع الكاشير مدير تطبيق المالك فتح"),
     steps: [
-      { title: w("Tap Leave cashier mode at the bottom", "دوس «الخروج من وضع الكاشير» تحت") },
+      { title: w("Tap More, then Leave cashier mode", "دوس «المزيد»، وبعدين «الخروج من وضع الكاشير»") },
       {
         title: w("Type a manager's PIN", "اكتب رقم المدير السري"),
         line: w("The phone opens the owner app again.", "الموبايل بيفتح تطبيق المالك تاني."),

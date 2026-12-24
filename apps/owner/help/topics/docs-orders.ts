@@ -40,7 +40,8 @@ export const orderDocs: HelpDoc[] = [
       },
       {
         title: { en: "Tap Confirm order", ar: "دوس «تأكيد الطلب»" },
-        careful: [{ en: "Tap Ignore (fake order) only for a fake one: the guest's page then says it was not accepted.", ar: "«تجاهل (طلب وهمي)» للطلب الوهمي بس: صفحة العميل هتقول إن الطلب متقبلش." }],
+        careful: [{ en: "Tap Ignore (fake order) only for a fake one: the guest's page then says it was not accepted.", ar: "«تجاهل (طلب وهمي)» للطلب الوهمي بس: صفحة العميل هتقول إن الطلب متقبلش." },
+          { en: "On the cashier phone the button says Ignore. After Confirm or Ignore, Undo at the bottom works for 5 seconds.", ar: "على موبايل الكاشير الزرار اسمه «تجاهل». بعد التأكيد أو التجاهل، «تراجع» تحت متاح لمدة ٥ ثواني." }],
       },
       { title: { en: "Prepare the order", ar: "جهّز الطلب" } },
     ],
@@ -52,10 +53,13 @@ export const orderDocs: HelpDoc[] = [
     title: { en: "Tell the guest the order is ready", ar: "قول للعميل إن طلبه جاهز" },
     words: { en: "ready done notify guest cancel order whatsapp collect", ar: "جاهز خلص نبلغ العميل الزبون الضيف الغاء الطلب كانسل واتساب استلام" },
     steps: [
-      { title: { en: "Find the order under Being made, or open it", ar: "هات الطلب من «قيد التحضير»، أو افتحه" } },
+      {
+        title: { en: "Find the order under Being made, or open it", ar: "هات الطلب من «قيد التحضير»، أو افتحه" },
+        line: { en: "On the cashier phone it is in the Making tab.", ar: "على موبايل الكاشير هتلاقيه في تبويب «قيد التحضير»." },
+      },
       {
         title: { en: "Tap Ready, tell the guest", ar: "دوس «جاهز، نبّه العميل»" },
-        line: { en: "Their phone rings if the page is open.", ar: "موبايل العميل بيرن لو صفحته مفتوحة." },
+        line: { en: "Their phone rings if the page is open. On the cashier phone the button reads Ready, tell the customer.", ar: "موبايل العميل بيرن لو صفحته مفتوحة. على موبايل الكاشير الزرار «جاهز، أخبر العميل»." },
         careful: [
           { en: "To cancel an order you confirmed, open it and tap Cancel order. Orders can be cancelled for 24 hours.", ar: "عشان تلغي طلب أكدته، افتحه ودوس «إلغاء الطلب». الإلغاء متاح لمدة ٢٤ ساعة." },
           { en: "Cancelling also takes back the order's stamp.", ar: "الإلغاء بيسحب ختم الطلب كمان.", need: STAMPS },
@@ -77,7 +81,7 @@ export const orderDocs: HelpDoc[] = [
     title: { en: "Stop orders for a while", ar: "وقف الطلبات شوية" },
     words: { en: "stop orders pause busy kitchen break turn on again delivery pickup", ar: "وقف الطلبات ايقاف مؤقت زحمة مطبخ راحة شغل تاني توصيل استلام" },
     steps: [
-      { title: { en: "Open Home or Pager devices", ar: "افتح «الرئيسية» أو «أجهزة الاستدعاء»" }, line: { en: "On the cashier phone, sign in with your PIN.", ar: "على موبايل الكاشير، ادخل برقمك السري." } },
+      { title: { en: "Open Home or Pager devices", ar: "افتح «الرئيسية» أو «أجهزة الاستدعاء»" }, line: { en: "On the cashier phone, sign in with your PIN, then tap More and Stop orders.", ar: "على موبايل الكاشير، ادخل برقمك السري، وبعدين دوس «المزيد» و«إيقاف الطلبات»." } },
       { title: { en: "Under Orders now, tap Stop orders", ar: "في «الطلبات دلوقتي»، دوس «وقف الطلبات»" }, line: { en: "Choose what stops and until when.", ar: "اختار إيه اللي هيقف ولحد إمتى." } },
       { title: { en: "To take orders again, tap Turn on", ar: "عشان تستقبل الطلبات تاني، دوس «شغّل»" }, line: { en: "It is beside the stopped type.", ar: "هتلاقيه جنب النوع الواقف." } },
     ],

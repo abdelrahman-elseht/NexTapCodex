@@ -95,7 +95,7 @@ describe("which phones get the Scan buttons", () => {
     const { renderToStaticMarkup } = await import("react-dom/server");
     const { made } = phone(null);
     const html = renderToStaticMarkup(createElement(OrderCodeScan, { ar: false, base: "/b", onSignedOut: () => undefined }));
-    expect(html).toContain("Scan a guest&#x27;s order");
+    expect(html).toContain("Scan order");
     expect(made).toEqual([]);
   });
 });

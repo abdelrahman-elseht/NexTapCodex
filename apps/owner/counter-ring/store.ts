@@ -114,6 +114,15 @@ export function dismissOrders(tags: string[]): void {
   void closeNotifications(gone);
 }
 
+/** Takes a listed order that has nothing to answer (a test ring, one from an older app) off both lists. */
+export function forgetOrder(tag: string): void {
+  dismissOrders([tag]);
+  const handled = state.handled.filter((order) => order.tag !== tag);
+  if (handled.length === state.handled.length) return;
+  saveHandled(handled);
+  update({ handled });
+}
+
 /** Staff confirmed or ignored this order (its server id ends the notification tag): it stops being Late. */
 export function markOrderAnswered(orderId: string, now = Date.now()): void {
   const answer = (list: CounterOrder[]) => list.map((order) => (order.tag.endsWith(`-${orderId}`) && order.answeredAt === undefined ? { ...order, answeredAt: now } : order));
