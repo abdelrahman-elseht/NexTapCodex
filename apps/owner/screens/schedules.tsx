@@ -1,6 +1,6 @@
 // Owner route screen; route behavior and markup are kept local to this module.
 // Owns owner workspace navigation and route composition; feature APIs and screens live in this module.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { EmptyState, LoadingState, ErrorState } from "@/apps/shared/data-state";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -8,6 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Badge } from "@/apps/shared/components/ui/badge";
 import { ownerGet, ownerPost, ownerPut } from "../api";
 import { labels, asError, PageHeader, Frame } from "../ui";
+import { PublishingLabel, publishUnconfirmed, publishUnconfirmedText, slowPublishText, useSlowPublish } from "../publish-feedback";
 import { utcToLocalInput, localInputToUtc, utcOffsetAt } from "@/apps/owner/schedule-time";
 import type { ContextProps, Schedule } from "../types";
 import { Input } from "@/apps/shared/components/ui/input";
@@ -35,6 +36,12 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
   const [products, setProducts] = useState<Array<{ id: string; title: string }>>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [publishing, setPublishing] = useState(false);
+  const slowPublish = useSlowPublish(publishing);
+  // The result shows at the top of the screen and the button is in the editor below, so a phone is scrolled up to it.
+  const [publishEnded, setPublishEnded] = useState(0);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (publishEnded) noticeRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" }); }, [publishEnded]);
   const [cancelId, setCancelId] = useState("");
   const [draftIdempotencyKey, setDraftIdempotencyKey] = useState("");
   async function load() {
@@ -126,6 +133,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
   async function publish() {
     if (!selected) return;
     setBusy(true);
+    setPublishing(true);
     setNotice("");
     try {
       await ownerPost(
@@ -149,9 +157,15 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
       );
       await load();
     } catch (e) {
-      setNotice(asError(e).message);
+      // With no answer it may have been published: say so and read the list again.
+      if (publishUnconfirmed(e)) {
+        setNotice(publishUnconfirmedText(locale));
+        await load();
+      } else setNotice(asError(e).message);
     } finally {
       setBusy(false);
+      setPublishing(false);
+      setPublishEnded((count) => count + 1);
     }
   }
   async function cancel() {
@@ -199,7 +213,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
         }
       />
       {notice && (
-        <p role="status" aria-live="polite" className="mb-3 text-sm">
+        <p ref={noticeRef} role="status" aria-live="polite" className="mb-3 text-sm">
           {notice}
         </p>
       )}
@@ -400,8 +414,9 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
                 variant="outline"
                 disabled={busy || scheduleIsClosed(selected.state)}
                 onClick={() => void publish()}
+                aria-busy={publishing}
               >
-                {locale === "en" ? "Publish schedule" : "نشر الجدول"}
+                {publishing ? <PublishingLabel locale={locale} /> : locale === "en" ? "Publish schedule" : "نشر الجدول"}
               </Button>
             )}
             <Button
@@ -417,6 +432,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
               {locale === "en" ? "Close editor" : "إغلاق المحرر"}
             </Button>
           </div>
+          {slowPublish && <p role="status" className="text-sm">{slowPublishText(locale)}</p>}
         </div>
       </Frame>}
       <AlertDialog
