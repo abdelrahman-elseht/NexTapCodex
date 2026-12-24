@@ -20,11 +20,13 @@ export interface AppShellProps {
   onSignOut?: () => void | Promise<void>;
   /** Controls at the end of the top bar, beside Actions (the owner app's language switch), so they stay on top on a phone. */
   headerEnd?: ReactNode;
+  /** The link at the bottom of the side menu, opened in a new tab (the owner app's WhatsApp contact); without it, "Help" by email. */
+  contact?: { href: string; label: string };
   children: ReactNode;
 }
 
 /** Responsive authenticated workspace chrome. Mobile uses the shipped sidebar Sheet. */
-export function AppShell({ applicationName, navigation, identity, actions = [], onSignOut, headerEnd, children }: AppShellProps) {
+export function AppShell({ applicationName, navigation, identity, actions = [], onSignOut, headerEnd, contact, children }: AppShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const isMobile = useIsMobile();
   const location = useLocation();
@@ -65,7 +67,7 @@ export function AppShell({ applicationName, navigation, identity, actions = [], 
         <SidebarFooter className="border-t p-3">
           {identity && <p className="truncate px-2 text-xs text-muted-foreground">{identity.displayName ?? identity.email ?? identity.role}</p>}
           {onSignOut && <Button type="button" variant="ghost" className="w-full justify-start" onClick={onSignOut}><LogOut aria-hidden="true" />{ar ? "تسجيل الخروج" : "Sign out"}</Button>}
-          <a href="mailto:support@nextap.com" className="flex min-h-11 items-center gap-2 px-2 text-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><LifeBuoy aria-hidden="true" />{ar ? "المساعدة" : "Help"}</a>
+          <a href={contact?.href ?? "mailto:support@nextap.com"} {...(contact && { target: "_blank", rel: "noreferrer" })} className="flex min-h-11 items-center gap-2 px-2 text-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><LifeBuoy aria-hidden="true" />{contact?.label ?? (ar ? "المساعدة" : "Help")}</a>
         </SidebarFooter>
       </Sidebar>
       <SidebarInset className="min-h-svh min-w-0">

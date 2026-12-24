@@ -20,6 +20,7 @@ import { AppUpdateBanner } from "./app-update";
 import { BusinessSwitcher, businessSwitcherTrigger } from "./business-switcher";
 import { isCounterPhone } from "./counter-mode";
 import { useCounterRingWanted } from "./counter-ring/flag";
+import { contactName, contactUrl } from "./contact";
 import { onOwnerSignedOut } from "./session";
 import { HelpLauncher } from "./help/launcher";
 import { whenIdleAfterLoad } from "@/apps/shared/when-idle";
@@ -262,6 +263,8 @@ function OwnerWorkspace({
       navigation={navigation}
       identity={null}
       actions={paletteActions}
+      // The bottom of the side menu opens the same WhatsApp chat as Help's contact button.
+      contact={{ href: contactUrl("help", locale), label: contactName[locale] }}
       // The language switch sits in the top bar on every screen (the live editor's own bar carries its own).
       headerEnd={liveEditorRoute ? null : (
         <Button type="button" variant="outline" size="sm" onClick={() => setLocale(locale === "en" ? "ar" : "en")} lang={locale === "en" ? "ar" : "en"}>
