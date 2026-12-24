@@ -8,7 +8,8 @@ Boundary: A design choice, not built. Tasks: section 3 of [TASKS.md](TASKS.md). 
 
 Refused first: one product opening in the list, a plain price list and a page per product, because the offer and the ready time could not be seen. Also shown and not chosen: one list switched between price, offer, ready time and sold out; and short words under each name.
 
-- Top: "Products", "?" for help, "+ Add". Under it a search box, then the products under one heading per category with its count, "+ Add here" and "Edit". (The category headings replaced the first drawing's tabs on 2026-12-25, with the pick below.)
+- Top: "Products", "?" for help, "+ Add". Under it a search box and category tabs that scroll sideways; the chosen tab is dark with white text.
+- Under "All", products sit below one heading per category with its count, "+ Add here" and "Edit". A single category's tab shows that one heading with its "Edit".
 - Each product: photo, name and its price in a box that can be typed in. Under them one strip: **Offer**, **Ready in**, **Sold out** (switch). An offer not set shows "+". An offer shows its value and "from Sun" while it waits, or "until Thu" while it runs.
 - Pressing **Offer** opens a sheet: No offer, % off or New price; what the customer pays; **Starts** and **Ends** (date and time); the **sticker** and its words; one line for title and text; "Save offer".
 - Pressing **Ready in** types the minutes in place; one button at the bottom saves.
