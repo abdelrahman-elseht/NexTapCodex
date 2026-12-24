@@ -166,7 +166,8 @@
   let ringing = 0, until = 0, asked = false;
   /* This file alone wakes the page's sound, in the first tap after the load and after each return (back): paper-sound.js and stamp-sound.js only
      open it. An iPhone can say 'running' and stay silent, its clock even standing still (WebKit 291892, 276016, 263627): suspend, then resume, and
-     a soundless sample, but never under a sound that is playing (a standing clock plays none). A swipe's touchend is no tap. */
+     a soundless sample, but never under a sound that is playing (a standing clock plays none). The minutes' tick does not count: it goes on
+     after the gap, the same clock. A swipe's touchend is no tap. */
   let stale = 1, mark;
   const unlock = () => {
     try {

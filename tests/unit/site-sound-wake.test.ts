@@ -30,7 +30,8 @@ function page(options: Options = {}) {
     }
     createBuffer(_channels: number, length: number) { const wave = new Float32Array(length); return { length, getChannelData: () => wave }; }
     createBufferSource() {
-      return { buffer: null as null | { length: number }, loop: false, connect: (to: object) => to, stop: () => undefined,
+      return { buffer: null as null | { length: number }, loop: false, connect: (to: object) => to,
+        stop() { if (this.loop) calls.push("tick stopped"); },
         start() { calls.push(this.buffer!.length === 1 ? "soundless" : this.loop ? "tick" : "sound"); } };
     }
     createGain() { const gain = { setValueAtTime() {}, setTargetAtTime() {}, cancelScheduledValues() {}, exponentialRampToValueAtTime() {} }; return { gain, connect: (to: object) => to }; }
@@ -142,15 +143,20 @@ describe("the page's sound is woken by a tap", () => {
     }
   });
 
-  it("leaves the clock's tick alone while its clock runs", async () => {
+  it("wakes it under the clock's tick too, once per return: the same tick goes on, and another sound still comes first", async () => {
     const p = page();
     await p.tap(); p.paper()("tick"); await p.pass(5000);
     p.paper().clock(0);
     expect(p.calls).toContain("tick");
     await p.away();
     await p.pass(1000);
+    expect(await p.tap()).toEqual(WOKEN);
+    expect(await p.tap()).not.toContain("suspend");   // one gap for one return
+    p.calls.length = 0; p.paper().clock(0); await p.pass(1000);
+    expect([p.calls, p.audio().state]).toEqual([[], "running"]);   // the pager asks again: no second clock, the first never stopped
+    await p.away(); p.paper()("tear"); await p.pass(100);
     expect(await p.tap()).not.toContain("suspend");
-    p.paper().clock(null);
+    await p.pass(10_000);
     expect(await p.tap()).toEqual(WOKEN);
   });
 

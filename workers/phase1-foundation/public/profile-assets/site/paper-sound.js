@@ -108,8 +108,9 @@
     return () => { off = 1; try { if (from) { from.stop(); busy = 0; aside(0); } } catch { /* it had ended */ } };
   };
   window.SitePaperSound.aside = aside;
-  // is anything heard, of these sounds or stamp-sound.js's? order-ready.js wakes the sound output only when not
-  window.SitePaperSound.on = () => clock || performance.now() < max(busy, window.SiteStampEnd || 0);
+  // is a sound of these, or of stamp-sound.js, being heard? order-ready.js wakes the sound output only when not. The clock's tick is not
+  // counted (owner, Dec 24): the wake may leave one tiny gap in it
+  window.SitePaperSound.on = () => performance.now() < max(busy, window.SiteStampEnd || 0);
   window.SitePaperSound.clock = since => {
     try {
       if (since == null) { if (clock) { const { audio, gain, from } = clock; clock = null; gain.cancelScheduledValues(audio.currentTime); gain.setTargetAtTime(0, audio.currentTime, 0.02); from.stop(audio.currentTime + 0.15); } return; }
