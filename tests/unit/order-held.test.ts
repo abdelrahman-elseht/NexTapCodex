@@ -2,16 +2,16 @@
 // order-book-unrung.ts, domain/order-held.ts): what is held and when it goes, the alarm, and what the staff's connections
 // are told and may say. The routes and real connections are in tests/integration/phase1-order-book-runtime.test.ts.
 import { DatabaseSync } from "node:sqlite";
-import type { D1Database } from "@cloudflare/workers-types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrateOrderBook, type OrderSql } from "../../workers/phase1-foundation/src/domain/order-book";
 import { HELD_FOR_MS } from "../../workers/phase1-foundation/src/domain/order-held";
 import { REAUTHORIZE, STAFF_FRESH_MS, UnrungOrders } from "../../workers/phase1-foundation/src/order-book-unrung";
+import { historyD1 } from "../fixtures/order-history-d1";
 import { fakeOrderBook } from "../fixtures/order-book-object-fake";
 
 const cairo = "Africa/Cairo";
 const NOON = Date.UTC(2026, 11, 14, 10);
-const days = { prepare: () => ({ bind: (...args: unknown[]) => ({ args }) }), batch: async (all: unknown[]) => all.map(() => ({ meta: {} })) } as unknown as D1Database;
+const days = historyD1().db;
 type Stub = {
   guard(pageId: string, input: object): Promise<{ ok: boolean; reason?: string; unrung?: boolean }>;
   hold(pageId: string, orderId: string, content: string): Promise<boolean>;

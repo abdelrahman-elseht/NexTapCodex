@@ -1,6 +1,7 @@
 // Owns the content of an order that rang no phone (docs/specs/ui-refactor/UNRUNG_ORDERS.md): what the push would have carried,
 // kept in the page's order book object until a cashier phone has saved it, the owner has opened it, or the order is answered
-// or cancelled, and 24 hours at most. The only place the server keeps order content: never D1, logs or addresses. The row
+// or cancelled, and 24 hours at most. Apart from the café's order history (domain/order-records.ts),
+// nothing else keeps order content; never logs or addresses. The row
 // outlives its content, so the staff's screens can still be told "answered". The object's connections are in order-book-unrung.ts.
 import type { DurableObjectNamespace } from "@cloudflare/workers-types";
 import type { OrderSql } from "./order-book-schema";

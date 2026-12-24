@@ -9,3 +9,5 @@ Important child folders: [phase1-d1](phase1-d1/INDEX.md), [phase2](phase2/INDEX.
 `cloudflare-workers-stub.ts` stands in for the `cloudflare:workers` module in Node tests. `griffin-model-rows.json` holds the rows the menu reader's vision model returned for 6 screenshots of a real café menu (35 items, with the mistakes a reader makes: app chrome, a NEW badge, an overlap repeat, a missing heading, split or compound sizes, one price slip) and `griffin-menu-truth-trimmed.json` the same 35 items as they should read (trimmed from a 215-item hand-made truth); `tests/unit/onboarding-menu-clean.test.ts` runs them. `griffin-menu-duplicate-rows-answer.txt` is the raw GLM answer of one Griffin page that merged two groups into one object (two `section` and two `rows` keys); `tests/unit/openrouter-tolerant.test.ts` reads it. `order-book-object-fake.ts` runs the real order-book Durable Object class on Node's SQLite, one object per name, with its alarms and rows written.
 
 Navigation: Parent [tests index](../INDEX.md).
+
+`order-history-d1.ts` is D1 over Node's SQLite with the order history's two migrations; it can cut a batch off halfway.

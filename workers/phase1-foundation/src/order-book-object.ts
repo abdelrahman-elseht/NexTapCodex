@@ -2,7 +2,8 @@
 // orders in its own SQLite (domain/order-book.ts has the rules). The staff Worker owns the class; the owner Worker binds
 // it by the staff Worker's script name, so both reach the same objects. The schema is migrated inside
 // blockConcurrencyWhile before any call, from the version kept in the object. Once orders exist the object wakes itself
-// each night after the page's local midnight: it writes yesterday's totals to D1 (page_order_days), then removes rows past
+// each night after the page's local midnight: it writes yesterday's totals and orders to D1 (page_order_days,
+// page_order_records), then removes rows past
 // retention, and stops waking when no row is left. Only the Worker entries (index.ts, demo-host.ts, app-host.ts) import
 // this file, because "cloudflare:workers" exists only in the Workers runtime. The class ships one release before the
 // routes use it, because Cloudflare cannot roll a Worker back across a class change: the release that switches orders to
@@ -22,6 +23,7 @@ import { HELD_FOR_MS } from "./domain/order-held";
 import { isStaffSocket, UnrungOrders, type StaffRole } from "./order-book-unrung";
 
 type ObjectEnv = { DB: D1Database };
+const NIGHTLY_RETRY_MS = 3_600_000;
 /** Live connections one order keeps: a second tab or a reconnect is fine; an older one closes for a newer one. */
 const LIVE_MAX = 3;
 /** A page pings every 75 seconds while it is on screen (site/order-ready.js), so one silent for longer is not being looked at. */
@@ -209,6 +211,7 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     await this.tell(book, args[0]);
   }
   async guestView(pageId: string, ...args: Parameters<OrderBookApi["guestView"]>) { return (await this.of(pageId)).guestView(...args); }
+  async history(pageId: string) { return (await this.of(pageId)).history(); }
   async dropClaim(pageId: string, ...args: Parameters<OrderBookApi["dropClaim"]>) {
     const book = await this.of(pageId);
     await book.dropClaim(...args);
@@ -226,18 +229,26 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
   async takeGroup(pageId: string, ...args: Parameters<OrderBookApi["takeGroup"]>) { return (await this.of(pageId)).takeGroup(...args); }
   async putBackGroup(pageId: string, ...args: Parameters<OrderBookApi["putBackGroup"]>) { return (await this.of(pageId)).putBackGroup(...args); }
 
-  /** The nightly run: yesterday's totals to D1, then the rows past retention go. A failed D1 write throws before the
-   * prune, so the runtime retries the alarm and no row is removed before its day is counted. The alarm may also come for a
-   * held order's 24 hours; its content goes first, and the nightly work is safe to repeat. */
+  /** The nightly run: the past days to D1, then the rows past retention go. A failed D1 write removes nothing and the object
+   * tries again in an hour (the runtime's own retries stop after six, which would leave names and numbers here). The alarm
+   * may also come for a held order's 24 hours; its content goes first, and the nightly work is safe to repeat. */
   async alarm(): Promise<void> {
     const pageId = (await this.sql.all<{ value: string }>("SELECT value FROM order_book_meta WHERE name='page'"))[0]?.value;
     if (!pageId) return;
     const book = await this.of(pageId);
     const now = Date.now();
-    await this.unrung.expire(now);
-    await book.nightly(this.env.DB, now);
-    await book.prune(now - guardRetentionMs);
     this.alarmSet = false;
+    await this.unrung.expire(now);
+    try {
+      await book.nightly(this.env.DB, now);
+    } catch (error) {
+      // the name only: an error's message can quote the values of a row
+      console.error(JSON.stringify({ code: "order_nightly_failed", error: error instanceof Error ? error.name : "unknown" }));
+      await this.ctx.storage.setAlarm(Math.min(now + NIGHTLY_RETRY_MS, await this.unrung.nextExpiry() ?? Infinity));
+      this.alarmSet = true;
+      return;
+    }
+    await book.prune(now - guardRetentionMs);
     const nightly = await book.hasRows() ? nextNightlyRun(now, await book.timeZone()) : null, expiry = await this.unrung.nextExpiry();
     if (nightly === null && expiry === null) return;
     await this.ctx.storage.setAlarm(Math.min(nightly ?? Infinity, expiry ?? Infinity));

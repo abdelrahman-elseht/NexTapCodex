@@ -4,10 +4,10 @@
 // cleanup, then sleep when no row is left). The rows sit in Node's SQLite as they do in the Durable Object's.
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { D1Database } from "@cloudflare/workers-types";
 import { dayIn, migrateOrderBook, nextNightlyRun, OrderBook, type OrderSql } from "../../workers/phase1-foundation/src/domain/order-book";
 import { guardRetentionMs } from "../../workers/phase1-foundation/src/domain/pager-order-guard";
 import { fakeOrderBook } from "../fixtures/order-book-object-fake";
+import { historyD1 } from "../fixtures/order-history-d1";
 
 function memorySql(): OrderSql & { file: DatabaseSync } {
   const file = new DatabaseSync(":memory:");
@@ -24,19 +24,6 @@ function memorySql(): OrderSql & { file: DatabaseSync } {
   };
 }
 
-/** A D1 stand-in that keeps page_order_days rows by (page, day), as the upsert would. */
-function daysTable() {
-  const rows = new Map<string, unknown[]>();
-  const db = {
-    prepare: () => ({ bind: (...args: unknown[]) => ({ args }) }),
-    batch: async (statements: Array<{ args: unknown[] }>) => {
-      for (const { args } of statements) rows.set(`${args[0]}|${args[1]}`, args);
-      return statements.map(() => ({ meta: {} }));
-    },
-  } as unknown as D1Database;
-  return { db, rows };
-}
-
 const cairo = "Africa/Cairo";
 // 2026-12-10 in Cairo (UTC+2): local 09:30 is 07:30Z.
 const at = (localHour: number, minutes = 0) => Date.UTC(2026, 11, 10, localHour - 2, minutes);
@@ -47,14 +34,14 @@ describe("order book schema and keys", () => {
   it("keeps the schema version and runs each migration once", async () => {
     const sql = memorySql();
     expect(await migrateOrderBook(sql)).toBe(0);
-    expect(await migrateOrderBook(sql)).toBe(6);
-    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "6" });
+    expect(await migrateOrderBook(sql)).toBe(7);
+    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "7" });
   });
 
   it("survives two first migrations at once (D1 has no object to queue them)", async () => {
     const sql = memorySql();
     await expect(Promise.all([migrateOrderBook(sql), migrateOrderBook(sql)])).resolves.toHaveLength(2);
-    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "6" });
+    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "7" });
   });
 
   it("keeps a priced order's total for the loyalty minimum and gives it back with the claim; an unpriced or older order gives null", async () => {
@@ -122,7 +109,7 @@ describe("nightly order totals", () => {
 
   it("writes each whole local day once, in the page's time zone, with counts only", async () => {
     const { book } = await busyDay();
-    const { db, rows } = daysTable();
+    const { db, days } = historyD1();
     const written = await book.nightly(db, Date.UTC(2026, 11, 10, 22, 15)); // Cairo 00:15 on the 11th
     expect(written).toHaveLength(1);
     const day = written[0]!;
@@ -132,31 +119,31 @@ describe("nightly order totals", () => {
     expect(day.byHour[9]).toBe(2);
     expect(day.byHour[13]).toBe(1);
     expect(day.byHour[23]).toBe(1);
-    expect([...rows.keys()]).toEqual(["page-1|2026-12-10"]);
+    expect(days()).toEqual(["page-1|2026-12-10"]);
   });
 
   it("counts a staff cancel as cancelled, not confirmed, and leaves it out of the median; the day still has the order", async () => {
     const { book } = await busyDay();
     // staff cancel the order confirmed after 6 minutes: the median is over the two left (2 and 4 minutes)
     expect(await book.staffCancel("d", "staff", 0, at(23, 58))).toMatchObject({ ok: true });
-    const [day] = await book.nightly(daysTable().db, Date.UTC(2026, 11, 10, 22, 15));
+    const [day] = await book.nightly(historyD1().db, Date.UTC(2026, 11, 10, 22, 15));
     expect(day).toMatchObject({ orders: 5, confirmed: 2, cancelled: 2, ignored: 1, pickup: 1, medianConfirmSeconds: 240 });
     expect(day!.byHour[23]).toBe(1);
   });
 
   it("counts nothing twice: a second run the same night writes nothing, the next night only the new day", async () => {
     const { book } = await busyDay();
-    const { db, rows } = daysTable();
+    const { db, days } = historyD1();
     await book.nightly(db, Date.UTC(2026, 11, 10, 22, 15));
     expect(await book.nightly(db, Date.UTC(2026, 11, 10, 23))).toEqual([]);
     const next = await book.nightly(db, Date.UTC(2026, 11, 11, 22, 15));
     expect(next.map((day) => [day.day, day.orders])).toEqual([["2026-12-11", 1]]);
-    expect(rows.size).toBe(2);
+    expect(days()).toHaveLength(2);
   });
 
   it("catches up every missed day when a night was skipped", async () => {
     const { book } = await busyDay();
-    const { db } = daysTable();
+    const { db } = historyD1();
     const written = await book.nightly(db, Date.UTC(2026, 11, 12, 22, 15));
     expect(written.map((day) => day.day)).toEqual(["2026-12-10", "2026-12-11"]);
   });
@@ -181,7 +168,7 @@ describe("the page's order-book object", () => {
   it("sets its nightly alarm on the first order, writes the totals, removes old rows and sleeps when none is left", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(at(10));
-    const { db, rows } = daysTable();
+    const { db, days } = historyD1();
     const fake = fakeOrderBook(db);
     const stub = fake.namespace.get(fake.namespace.idFromName("page-9")) as unknown as {
       guard(pageId: string, input: object): Promise<{ ok: boolean }>; alarm(): Promise<void> };
@@ -195,7 +182,7 @@ describe("the page's order-book object", () => {
     // The night run: totals for the 10th; the rows stay (younger than two days), so it wakes again the next night.
     vi.setSystemTime(Date.UTC(2026, 11, 10, 22, 15));
     await stub.alarm();
-    expect([...rows.keys()]).toEqual(["page-9|2026-12-10"]);
+    expect(days()).toEqual(["page-9|2026-12-10"]);
     expect(new Date(fake.alarms.get("page-9")!).toISOString()).toBe("2026-12-11T22:15:00.000Z");
 
     // Three nights on, the rows are past retention: they go, and the object stops waking.
@@ -207,7 +194,7 @@ describe("the page's order-book object", () => {
   });
 
   it("refuses a call for another page", async () => {
-    const fake = fakeOrderBook(daysTable().db);
+    const fake = fakeOrderBook(historyD1().db);
     const stub = fake.namespace.get("page-a") as unknown as { state(pageId: string, id: string): Promise<unknown> };
     await stub.state("page-a", "nothing");
     await expect(stub.state("page-b", "nothing")).rejects.toThrow("order_book_wrong_page");
@@ -263,7 +250,7 @@ describe("received: the guest's I got it", () => {
     expect(await orders.received(id(1), "", NOON + 9000)).toEqual({ got: id(1), later: true });
     expect(sql.file.prepare("SELECT COUNT(*) AS n, COUNT(guest_got_at) AS got FROM order_book").get()).toEqual({ n: 2, got: 1 });
     // a later order on that row is not a scanned one
-    await orders.nightly(daysTable().db, NOON + 3 * 86_400_000);
+    await orders.nightly(historyD1().db, NOON + 3 * 86_400_000);
     await confirmed(2, NOON + 3 * 86_400_000);
     await confirmed(3, NOON + 3 * 86_400_000);
     expect(sql.file.prepare("SELECT COUNT(scanned) AS n FROM order_book").get()).toEqual({ n: 0 });
@@ -296,7 +283,7 @@ describe("received: the guest's I got it", () => {
     const { sql, orders, confirmed, row } = await book();
     await confirmed(1);
     await orders.received(id(1), "d1", NOON + 5000);
-    await orders.nightly(daysTable().db, NOON + 3 * 86_400_000);
+    await orders.nightly(historyD1().db, NOON + 3 * 86_400_000);
     await confirmed(2, NOON + 3 * 86_400_000);
     expect(sql.file.prepare("SELECT COUNT(*) AS n FROM order_book").get()).toEqual({ n: 1 });
     expect(row(2).got).toBeNull();

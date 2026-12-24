@@ -2,7 +2,7 @@
 // the page's order-check Durable Object, domain/order-book.ts) (owner-approved 2026-12-12): one order per phone every few minutes and a
 // cap on waiting orders per table, both per-business owner settings (domain/order-limits.ts: default 2 minutes and 3
 // orders, migration 0036), and a flag on orders from a phone that staff ignored or that kept hitting the limits.
-// Stores no order content (see migration 0023). The Worker's rate limiters (routes/pager.ts) still run first.
+// The checks read no order content; the order's own row also holds its record (domain/order-records.ts). The Worker's rate limiters (routes/pager.ts) still run first.
 import type { D1Database } from "@cloudflare/workers-types";
 import { pruneOldest } from "./prune-oldest";
 

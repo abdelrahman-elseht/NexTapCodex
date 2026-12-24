@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { formatPagerPayload, pagerBackground, sendPager, type PagerMessage } from "../domain/pager-push";
 import { holdUnrung } from "../domain/order-held";
+import { orderRecord } from "../domain/order-records";
 import { verifiedOfferLines } from "../domain/order-deals";
 import { isBookingType } from "../domain/business-type-wording";
 import { closedOrder } from "../domain/order-closed";
@@ -40,7 +41,7 @@ const schema = z.object({
   idempotencyKey: z.string().uuid(),
   mode: z.enum(["dine_in", "delivery", "pickup"]).default("dine_in"),
   tableNumber: z.string().max(40).transform(canonicalTableNumber).pipe(z.string().min(1).max(12).regex(/^[A-Za-z0-9-]+$/)).optional(),
-  // The guest's name: one line, only passed on in the push (never stored; a loyalty card may keep the first name).
+  // The guest's name: one line, passed on in the push and kept on the order's record (domain/order-records.ts).
   // Required for table and pickup orders; the delivery form has no name field.
   customerName: z.string().trim().max(40).refine((value) => value === "" || oneLine.test(value)).optional(),
   // The guest's WhatsApp number: passed on in the push for staff to reach them, and used (as a keyed hash) for stamps.
@@ -212,10 +213,23 @@ router.post("/api/pager/:slug", async (c) => {
   // The guest's countdown after a confirm, from the menu already read for the prices. With no item time, or an unpriced order
   // (no menu read, so no time known), the café's default time.
   const readyIn = readyInMinutes(source ? orderPrepMinutes(source, order.items) : null, page.readyBuffer, page.defaultReady);
+  const group = members.length;
+  // What the order says, the same for the staff's push and for the record on its row (domain/order-records.ts).
+  const content = { ...(remote ? { mode: order.mode as "delivery" | "pickup" } : { tableNumber: order.tableNumber! }),
+    ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.details ? { details: order.details } : {}),
+    ...(order.mode === "delivery" && order.building ? { building: order.building } : {}),
+    ...(order.mode === "delivery" && order.instructions ? { instructions: order.instructions } : {}),
+    ...(claim ? { stamp: true } : {}), ...(group ? { groupStamps: group } : {}),
+    // A table order with no number, with loyalty on: staff can type the guest's number on its card to stamp it.
+    ...(!remote && !claim && page.loyaltyOn === 1 ? { stampByPhone: true } : {}), ...(order.note ? { note: order.note } : {}), ...(offers.length ? { offers } : {}),
+    ...(priced && totals ? { offerMinors: priced.offers.map((offer) => offer.minor), prices: totals } : {}),
+    items: priced ? priced.lines.map((line) => ({ name: line.name, quantity: line.quantity, ...(line.options ? { options: line.options } : {}),
+      ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}) }))
+      : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) };
   const orders = orderBook(c.env, page.pageId);
   const guard = await orders.guard({ readyInMinutes: readyIn, groupMembers: groupMembersJson(members), table: guardTable, device: await deviceKey(page.pageId, phoneId, ip), address: await addressKey(page.pageId, ip), newDevice,
     repeatKey: await repeatKey(page.pageId, guardTable, order.items), orderId, limits: { tableWaitingMax: page.tableWaitingMax, phoneGapMinutes: page.phoneGapMinutes },
-    claim, timeZone: page.timezone, stampTotalMinor: priced ? stampTotalMinor(priced) : null });
+    claim, timeZone: page.timezone, stampTotalMinor: priced ? stampTotalMinor(priced) : null, record: orderRecord({ ...content, readyInMinutes: readyIn }) });
   if (!guard.ok) {
     if (guard.reason === "known") return c.json({ accepted: true, orderId, already: true, ...(guard.unrung ? { unrung: true } : {}) }, 202);
     // The guest page shows `message` through its copy table (Arabic in site-copy.ts), with n in minutes.
@@ -224,19 +238,8 @@ router.post("/api/pager/:slug", async (c) => {
       429, { "Retry-After": String(guard.retryAfterSeconds) });
   }
   const cardToken = claim ? await orderCardToken(loyaltyCardSecret(c.env), page.businessId, claim.key) : null;
-  const group = members.length;
   const message: PagerMessage = { businessId: page.businessId, pageId: page.pageId, orderId: guard.orderId, ...(guard.flagged ? { flagged: true } : {}), ...(guard.repeat ? { repeat: true } : {}), ...(readyIn ? { readyInMinutes: readyIn } : {}),
-    ...(remote ? { mode: order.mode as "delivery" | "pickup" } : { tableNumber: order.tableNumber! }),
-    ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.details ? { details: order.details } : {}),
-    ...(order.mode === "delivery" && order.building ? { building: order.building } : {}),
-    ...(order.mode === "delivery" && order.instructions ? { instructions: order.instructions } : {}), ...(remote && page.ringRemote === 0 ? { counterQuiet: true } : {}),
-    ...(cardToken ? { stamp: true } : {}), ...(group ? { groupStamps: group } : {}),
-    // A table order with no number, with loyalty on: staff can type the guest's number on its card to stamp it.
-    ...(!remote && !cardToken && page.loyaltyOn === 1 ? { stampByPhone: true } : {}), ...(order.note ? { note: order.note } : {}), ...(offers.length ? { offers } : {}),
-    ...(priced && totals ? { offerMinors: priced.offers.map((offer) => offer.minor), prices: totals } : {}),
-    items: priced ? priced.lines.map((line) => ({ name: line.name, quantity: line.quantity, ...(line.options ? { options: line.options } : {}),
-      ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}) }))
-      : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) };
+    ...(remote && page.ringRemote === 0 ? { counterQuiet: true } : {}), ...content };
   const result = push ? await sendPager(c.env.DB, page.pageId, message, push, fetch, table, pagerBackground(() => c.executionCtx)) : { delivered: 0 };
   // orderId lets the guest's page ask whether staff confirmed it (POST /api/pager/:slug/status) and cancel it. A priced
   // order also returns the server's lines and totals, which the guest's receipt shows.
