@@ -21,6 +21,21 @@ The owner opens it to see what sells and when. Today Order history gives money a
 
 Times are written with AM and PM, ص and م (`apps/shared/clock.ts`). Both languages, RTL.
 
+## What to do: proposed, waiting for the owner's OK (2026-12-24)
+
+The owner found figures that lead to nothing (such as average order with and without a stamp card) worthless. Keep a part only when it answers "what will I do differently tomorrow, and what is it worth?". Pictures: `design/history/charts-4-what-to-do-{ar,en}.png` (`draw-useful.mjs`), made-up numbers. Each part is one amount, one sentence and one button, largest amount first.
+
+| Part | Worked out from | Button | Shows from |
+|---|---|---|---|
+| Orders never confirmed (still waiting when the day ended) | day rows, plus their money (new field) | See these orders | the first day |
+| Regulars who stopped (3 or more orders, then silent far longer than usual) | full orders with a phone number | Message them | 3 weeks |
+| An item often ordered alone, and what is most often added to it (the amount assumes 1 in 10 adds it, and says so) | full orders | Make this offer | 100 orders |
+| A weekday's quiet hours against the same hours on other days | day rows by hour | Make an offer for that day | 4 weeks |
+
+Too little data shows when the part will be ready, never a guess. Words never say one thing causes another. `ignored` means staff marked the order fake: it is not an unanswered or lost order.
+
+How "Message them" sends (one WhatsApp at a time by the owner, free, recommended; or WhatsApp's paid business service) is asked and not answered. Nothing sends by itself. Before any list goes live, every live page must be published again, because pages published earlier still show the old "only for this order" sentence.
+
 ## Data
 
 The day rows (`page_order_days`, [order-records.ts](../../../workers/phase1-foundation/src/domain/order-records.ts) `DaySummary`) already hold orders and money by hour, items with number, money and hours, counts per order type and the usual confirm time. They stay after 45 days.
