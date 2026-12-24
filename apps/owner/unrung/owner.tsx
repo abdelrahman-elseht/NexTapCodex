@@ -1,12 +1,13 @@
 // The owner app's side of orders that rang no phone: the owner is shown one when nobody answered it within 3 minutes, or at
 // once when the page has no cashier phone set up (docs/specs/ui-refactor/UNRUNG_ORDERS.md). Loaded by workspace.tsx for the
 // page on screen; mount it with that page as its key.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { currentRevision, ownerPath, ownerRequest } from "../api";
 import { queueOf, useCounterRing } from "../counter-ring/store";
 import { lockedTier, usePlanFeatures } from "../plan-features";
 import { pagerOrderHash, readPagerOrder } from "../screens/pager-order";
+import { keepOpened, openedOrders } from "./opened";
 import { ownerDueAt } from "./state";
 import { useUnrung } from "./use-unrung";
 import { UnrungLine, UnrungWindow, useUnrungWindow } from "./window";
@@ -21,7 +22,7 @@ export default function OwnerUnrung({ businessId, pageId, locale }: { businessId
   const location = useLocation();
   const plan = usePlanFeatures(businessId);
   const ring = useCounterRing();
-  const { unrung, opened } = useUnrung({
+  const { unrung } = useUnrung({
     path: () => `${ownerPath(businessId, pageId, "/pager/live")}?${new URLSearchParams(Object.entries(FENCES).map(([short, name]) => [short, currentRevision(name, businessId)]))}`,
     role: "owner", active: plan !== undefined && lockedTier(plan, "cashierRing") === null,
     // a changed grant or service is read again, so the next try carries the current fences
@@ -29,7 +30,10 @@ export default function OwnerUnrung({ businessId, pageId, locale }: { businessId
   });
   const [, setTick] = useState(0);
   const now = Date.now();
-  const known = unrung.waiting.filter((one) => !one.pending);
+  // an order whose card the owner opened does not come back: its card is on screen now, or was before
+  const [opened, setOpened] = useState(openedOrders);
+  const looking = readPagerOrder(location.hash)?.id;
+  const known = unrung.waiting.filter((one) => !one.pending && one.id !== looking && !opened.includes(one.id));
   const due = known.filter((one) => ownerDueAt(unrung, one) <= now);
   // one timer to the next order's 3 minutes; nothing is asked of the server
   const next = Math.min(...known.map((one) => ownerDueAt(unrung, one)).filter((at) => at > now));
@@ -40,14 +44,8 @@ export default function OwnerUnrung({ businessId, pageId, locale }: { businessId
   }, [next]);
   const view = useUnrungWindow(due.map((one) => one.id), ring.ringing && queueOf(ring.orders).length > 0);
 
-  // the owner looking at an order's card (from here, a notification or order history) has it: the server drops its content
-  const looked = useRef(new Set<string>());
-  useEffect(() => {
-    const id = readPagerOrder(location.hash)?.id;
-    if (!id || looked.current.has(id) || !unrung.waiting.some((one) => one.id === id)) return;
-    looked.current.add(id);
-    opened(id);
-  }, [location.hash, unrung.waiting, opened]);
+  const lookingAtOne = !!looking && unrung.waiting.some((one) => one.id === looking);
+  useEffect(() => { if (lookingAtOne) setOpened((list) => keepOpened(list, looking)); }, [lookingAtOne, looking]);
 
   const t = unrungWords(ar);
   const first = due[0];

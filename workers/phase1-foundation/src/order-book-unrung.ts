@@ -67,12 +67,13 @@ export class UnrungOrders {
     for (const socket of this.sockets()) send(socket, { type: "answered", id, ...(cancelled ? { cancelled: true } : {}) });
   }
 
-  /** The two things a staff app says: a cashier phone "saved <id>", the owner app "opened <id>". */
+  /** The one thing a staff app says: a cashier phone "saved <id>". The owner opening an order changes nothing here, so a
+   * cashier phone that connects later still gets it. */
   async said(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const { staff } = socket.deserializeAttachment() as StaffSocket;
-    const said = typeof message === "string" ? /^(saved|opened) ([0-9a-f-]{36})$/.exec(message) : null;
-    if (!said || said[1] !== (staff === "cashier" ? "saved" : "opened")) return close(socket, 1008);
-    await dropContent(this.sql, said[2]!);
+    const said = typeof message === "string" && staff === "cashier" ? /^saved ([0-9a-f-]{36})$/.exec(message) : null;
+    if (!said) return close(socket, 1008);
+    await dropContent(this.sql, said[1]!);
   }
 
   async expire(now: number): Promise<void> {

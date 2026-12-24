@@ -144,21 +144,20 @@ describe("the staff's connections", () => {
     expect([old.sent, old.closed]).toEqual([[], REAUTHORIZE]);
   });
 
-  it("drops the content when a cashier phone says saved or the owner opened it, and keeps the id", async () => {
+  it("drops the content when a cashier phone says saved, and keeps the id", async () => {
     const staff = connections();
     await migrateOrderBook(staff.sql);
-    const cashier = staff.open("cashier"), owner = staff.open("owner");
-    const saved = await staff.add(), opened = await staff.add();
-    await staff.unrung.said(cashier.socket, `saved ${saved}`);
-    await staff.unrung.said(owner.socket, `opened ${opened}`);
-    expect([staff.content(saved), staff.content(opened), await staff.unrung.has(saved)]).toEqual([null, null, true]);
+    const cashier = staff.open("cashier");
+    const orderId = await staff.add();
+    await staff.unrung.said(cashier.socket, `saved ${orderId}`);
+    expect([staff.content(orderId), await staff.unrung.has(orderId), cashier.closed]).toEqual([null, true, null]);
   });
 
   it("closes a connection that says anything else, or the other side's word, and keeps the content", async () => {
     const staff = connections();
     await migrateOrderBook(staff.sql);
     const orderId = await staff.add();
-    for (const [role, said] of [["owner", `saved ${orderId}`], ["cashier", `opened ${orderId}`], ["cashier", "saved all"], ["owner", new ArrayBuffer(1)]] as const) {
+    for (const [role, said] of [["owner", `saved ${orderId}`], ["owner", `opened ${orderId}`], ["cashier", `opened ${orderId}`], ["cashier", "saved all"], ["owner", new ArrayBuffer(1)]] as const) {
       const one = staff.open(role);
       await staff.unrung.said(one.socket, said);
       expect(one.closed).toBe(1008);

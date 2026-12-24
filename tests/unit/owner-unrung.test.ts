@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { busyNow, TAP_QUIET_MS } from "@/apps/owner/unrung/busy";
 import { keepHeldOrder } from "@/apps/owner/unrung/keep";
 import { connectLive, REAUTHORIZE, waitFor } from "@/apps/owner/unrung/live";
+import { keepOpened, OPENED_KEPT, openedOrders } from "@/apps/owner/unrung/opened";
 import { hello, NOTHING, ownerDueAt, OWNER_WAITS_MS, put, readStaffMessage, remove } from "@/apps/owner/unrung/state";
 import { unrungWords } from "@/apps/owner/unrung/words";
 import { buildTabs, collect } from "@/apps/owner/screens/counter/orders/tabs";
@@ -166,6 +167,28 @@ describe("whether staff are in the middle of something", () => {
     // typed and taken back, or the field has left the screen
     expect(busyNow(doc({}), 0, NOW, typed("", ""))).toBe(false);
     expect(busyNow(doc({}), 0, NOW, typed("0101", "", false))).toBe(false);
+  });
+});
+
+describe("orders the owner has opened", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  const storage = () => {
+    const kept = new Map<string, string>();
+    return { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => { kept.set(key, value); } };
+  };
+
+  it("are remembered for the next time the app opens, the newest ones only", () => {
+    vi.stubGlobal("localStorage", storage());
+    let list = keepOpened(openedOrders(), id(1));
+    expect(openedOrders()).toEqual([id(1)]);
+    expect(keepOpened(list, id(1))).toBe(list);
+    for (let n = 2; n <= OPENED_KEPT + 1; n += 1) list = keepOpened(list, id(n));
+    expect([openedOrders().length, openedOrders()[0], openedOrders().at(-1)]).toEqual([OPENED_KEPT, id(2), id(OPENED_KEPT + 1)]);
+  });
+
+  it("are still remembered while the app is open when the phone cannot store", () => {
+    vi.stubGlobal("localStorage", { getItem: () => { throw new Error("off"); }, setItem: () => { throw new Error("off"); } });
+    expect(keepOpened(openedOrders(), id(1))).toEqual([id(1)]);
   });
 });
 
