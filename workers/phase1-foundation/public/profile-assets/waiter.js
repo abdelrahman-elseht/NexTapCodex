@@ -370,10 +370,11 @@ ${bill(entry, view)}${warnings(view)}
 <div class="wp-pair"><button type="button" data-w="toggle">${esc(entry.done ? W.reopen : W.done)}</button><button type="button" data-w="remove">${esc(W.remove)}</button></div></div>`, false);
     const swarm = globalThis.GoldQrSwarm, canvas = dialog.querySelector('canvas');
     const size = Math.max(220, Math.min(320, window.innerWidth - 80));
-    // a café on its own colours draws the code in them (data-qr, dark on white); the template keeps NexTap's gold
-    const ink = document.body.dataset.qr?.split(',');
+    // a café on its own colours draws the code in them (data-qr, dark on white). The template draws a deep gold: on this
+    // white window the swarm's own pale gold could not be read by the cashier's reader worker (2026-12-24, modelled frames)
+    const own = document.body.dataset.qr?.split(','), ink = own || ['#76551D', '#8a6524', '#76551D'];
     if (swarm) {
-      qr = swarm.mountGoldQrSwarm(canvas, { value: entry.code, size, showLogo: true, shown: false, paper: '#ffffff', ...(ink && { gradient: { angle: Math.PI / 4, stops: ink.map((c, i) => [i / (ink.length - 1), c]) }, inkLogo: true }) });
+      qr = swarm.mountGoldQrSwarm(canvas, { value: entry.code, size, showLogo: true, shown: false, paper: '#ffffff', gradient: { angle: Math.PI / 4, stops: ink.map((c, i) => [i / (ink.length - 1), c]) }, inkLogo: !!own });
       // the swarm sets the width back after sizing for the screen's pixel ratio: sized again, or a phone shows only a
       // corner of the code (group-cart.js swarmAt)
       canvas.width = canvas.height = Math.round(size * Math.max(1, window.devicePixelRatio || 1));

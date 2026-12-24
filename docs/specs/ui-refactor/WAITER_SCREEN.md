@@ -30,10 +30,13 @@ Not drawn, and need their place in the build: the bill's lines (deals, service, 
 - The status line after a scan sits above "Scan order code".
 - "Remove" (O-52) takes the card off this phone only, and asks first, since there is no other copy.
 - Fixed on the way: the code for the cashier was cut off on phones with a screen ratio above 1. Checked in a browser with a code reader, not with a real camera.
+- The cashier's code on the template's own colours is a deep gold (#76551D to #8a6524), a separate commit on 2026-12-24 decided by the coordinating session. The library's pale gold on white read 0 of 24 modelled camera frames with the cashier app's reader worker, the deep gold 14 to 20. Cafés keep their own colours, which read 11 to 21 of 24. Fewer frames read as the order gets longer. A model of a camera, not a real one; Android's built-in reader was not tried.
 - Not checked: real phones, camera scans, iOS Safari, screen readers, the cashier's real scanner.
 
 ## Still open
 
+- A line carries at most 8 choices (`site/pager-request.js`, and the order route). A ninth free choice is left off the order without a word; a ninth paid one first gets "Prices or items changed", and the second Confirm sends the order without it. Older than this page; not fixed.
+- A choice over 60 letters ("Group: Choice") is cut, with no mark, on every screen and in the WhatsApp text.
 - "Done" still changes this phone only (O-50). Whether the cashier and other waiters see it is an open decision in [TASKS.md](TASKS.md) and needs server work.
 - O-51 (no alert for a new order) is not solved by this shape.
 
