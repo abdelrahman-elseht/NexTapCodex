@@ -1,8 +1,8 @@
 // Owns Order history's numbers in the app: what the Worker's history read answers (domain/order-history.ts), its orders in
 // the shape the cards and the CSV already take, the time ranges, a range's money and counts, and which of this phone's own
-// orders are older than anything the read lists. Pure but for loadHistory; the screen draws it.
+// orders are older than anything the read lists; also the whole of a very big order for its page. Pure but for the two reads.
 import { ownerGet } from "../api";
-import type { PagerOrder, PagerOrderItem } from "../screens/pager-order";
+import { cleanPagerOrder, type PagerOrder, type PagerOrderItem } from "../screens/pager-order";
 import type { KeptOrder, KeptState } from "./store";
 
 export type ServerOrder = {
@@ -17,6 +17,22 @@ export type HistoryAnswer = { today: string; keptDays: number; days?: ServerDay[
 
 export const loadHistory = (businessId: string, pageId: string, before?: string) =>
   ownerGet<HistoryAnswer>(businessId, pageId, `/pager/history${before ? `?before=${before}` : ""}`);
+
+/** All the lines of a very big order, which one notification cannot carry (the Worker's domain/pager-push.ts cuts them),
+ * from the orders the café keeps. For a cut order only. Null when the order is not there or has no more lines; throws when
+ * the read fails. */
+export async function wholeItems(businessId: string, pageId: string, order: Pick<PagerOrder, "id" | "items">): Promise<PagerOrderItem[] | null> {
+  if (!order.id) return null;
+  let answer = await loadHistory(businessId, pageId);
+  let found = answer.orders.find((one) => one.id === order.id);
+  // a busy café's first answer can stop at today while the order came yesterday
+  if (!found && answer.more) {
+    answer = await loadHistory(businessId, pageId, answer.more);
+    found = answer.orders.find((one) => one.id === order.id);
+  }
+  const items = cleanPagerOrder({ items: found?.sale?.items }).items;
+  return items.length > order.items.length ? items : null;
+}
 
 /** A listed order: the fields the order card and the CSV take, its local day, and whether it still waits for an answer. */
 export type HistoryRow = KeptOrder & { day: string; waiting?: true };
