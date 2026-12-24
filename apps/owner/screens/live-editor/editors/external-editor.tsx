@@ -6,7 +6,7 @@ import { CatalogCategoriesEditor } from "./catalog-categories-editor";
 import { CatalogProductsEditor } from "./catalog-products-editor";
 import { OffersEditor } from "./offers-editor";
 import { WifiFormEditor } from "./wifi-form-editor";
-import { OrderModesEditor } from "./order-modes-editor";
+import { OrderModesEditor, type OrderModesPatch } from "./order-modes-editor";
 import { CatalogImportEditor } from "./catalog-import-editor";
 import { Button } from "@/apps/shared/components/ui/button";
 import { useState } from "react";
@@ -24,12 +24,14 @@ type Props = {
   item: string | null;
   context: SelectContext | null;
   /** Receives the profile draft revision when the editor moved it (order types, Wi-Fi network). */
-  onDraftRevision: (revision: number) => void;
+  onDraftRevision: (revision: number, patch?: OrderModesPatch) => void;
+  /** Opens another part of the page from inside an editor (order times to the opening hours). */
+  onOpenSection?: (section: string) => void;
   onSaved: () => void;
   onCancel: () => void;
 };
 
-export function ExternalEditor({ section, ctx, item, context, onDraftRevision, onSaved, onCancel }: Props) {
+export function ExternalEditor({ section, ctx, item, context, onDraftRevision, onOpenSection, onSaved, onCancel }: Props) {
   const [importing, setImporting] = useState(false);
   if (section === "catalog-products" && importing) return <CatalogImportEditor ctx={ctx} onSaved={() => { setImporting(false); onSaved(); }} onCancel={() => setImporting(false)} />;
   switch (section) {
@@ -38,6 +40,6 @@ export function ExternalEditor({ section, ctx, item, context, onDraftRevision, o
     case "catalog-offers": return <OffersEditor ctx={ctx} onSaved={onSaved} onCancel={onCancel} />;
     case "catalog-import": return <CatalogImportEditor ctx={ctx} onSaved={onSaved} onCancel={onCancel} />;
     case "wifi": return <WifiFormEditor ctx={ctx} onDraftRevision={onDraftRevision} onSaved={onSaved} onCancel={onCancel} />;
-    case "order-modes": return <OrderModesEditor ctx={ctx} onDraftRevision={onDraftRevision} onSaved={onSaved} onCancel={onCancel} />;
+    case "order-modes": return <OrderModesEditor ctx={ctx} onDraftRevision={onDraftRevision} onSaved={onSaved} onCancel={onCancel} onOpenHours={onOpenSection && (() => onOpenSection("opening-hours"))} />;
   }
 }

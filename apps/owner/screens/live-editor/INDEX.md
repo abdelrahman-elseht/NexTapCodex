@@ -18,6 +18,7 @@ Route entry: `live-editor-screen.tsx` (default export, lazy-loaded from `apps/ow
 - `bridge-messages.ts`: parsing of bridge postMessage events (select item is a profile index or catalog id; optional context).
 - `text-limits.ts`: page-card character limits (services, top picks, locations, review note) with EN/AR limit sentences; mirrors the prototype card sizes at 390px.
 - `validation.ts`: per-section rules that gate Done. Saving checks only the section being edited; full completeness is checked at publish (`publish.ts`).
+- `order-times-notice.tsx`: the one notice before the Publish that starts ordering times, for this screen and the setup wizard; a failed check publishes nothing.
 - `publish.ts`: whole-page publish request; maps `profile_view_invalid` and its `missing` fields to sections the owner can open.
 - `copy.ts`: English and Arabic helper.
 - `editors/`: one editor body per section group; see [editors index](editors/INDEX.md).

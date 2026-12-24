@@ -24,6 +24,7 @@ import { SampleNote } from "./sample-note";
 import { OwnerPlanTemplate } from "@/apps/owner/plan-template";
 import { TopBar, type PreviewMode } from "./top-bar";
 import { useProfileDraft } from "./use-profile-draft";
+import { useOrderTimesNotice } from "./order-times-notice";
 import { pick } from "./copy";
 
 type DialogState = {
@@ -57,6 +58,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
   const [customerLoaded, setCustomerLoaded] = useState(false);
   const draft = useProfileDraft({ businessId, pageId, locale, onDraftChanged: () => reloadPreviews() });
   const { model, commit } = draft;
+  // Before the Publish that starts ordering times, one short notice.
+  const timesNotice = useOrderTimesNotice({ businessId, pageId, locale, flush: draft.flush, onChangeTimes: () => openSectionFromIssue("order-modes") });
   // Edit shows the page with Edit pills and example content; Customer view is the same draft rendered exactly as the
   // published page renders it (the Worker's ?view=customer), so it can be tapped through like a customer would.
   // Both frames start loading with the page, alongside the draft, and stay mounted: switching views only shows the
@@ -177,11 +180,11 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
         title={model?.businessName || labels[locale].pages}
         status={draft.status}
         mode={mode}
-        publishing={draft.publishing}
+        publishing={draft.publishing || timesNotice.checking}
         disabled={!model}
         onToggleLocale={onToggleLocale}
         onModeChange={setMode}
-        onPublish={() => void draft.publish()}
+        onPublish={() => void timesNotice.guard(() => void draft.publish())}
       />
       <div className="relative flex min-h-0 flex-1 justify-center md:pb-4">
         {draft.publishIssue && (
@@ -300,6 +303,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
               item={active.item}
               context={active.context}
               onDraftRevision={draft.adoptDraftRevision}
+              onOpenSection={openSectionFromIssue}
               onSaved={() => { closeDialog(); reloadPreviews(); }}
               onCancel={closeDialog}
             />
@@ -352,6 +356,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
           )}
         </MorphDialog>
       )}
+      {timesNotice.sheet}
     </div>
   );
 }

@@ -166,8 +166,10 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
   }, [businessId, pageId, locale, flush]);
 
   /** Other endpoints that write the profile draft (order types, Wi-Fi network) return the new draft revision; adopt it so the next save is not fenced out. */
-  const adoptDraftRevision = useCallback((revision: number) => {
+  const adoptDraftRevision = useCallback((revision: number, patch?: Partial<ProfileModel>) => {
     revisionRef.current = revision;
+    // What that endpoint wrote into the profile is taken into this screen's copy, or its next save would write the old value back.
+    if (patch) setModel((current) => current && { ...current, ...patch });
   }, []);
 
   const dismissNotice = useCallback(() => { setNotice(""); setLiveUrl(null); }, []);

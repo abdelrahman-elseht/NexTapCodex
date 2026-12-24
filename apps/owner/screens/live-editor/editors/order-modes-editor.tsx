@@ -1,89 +1,103 @@
-// Owns the order types editor: toggles for on-site, pickup and delivery, limited to the business type preset. Keeps at least one on.
-// Excludes order charges (order-charges-editor.tsx) and the preset itself. Saves through PUT /order-modes, which also moves the profile draft revision.
+// Owns "Order types and times": loading the page's order types and ordering times, holding the owner's changes and saving
+// both in one draft write (PUT /order-modes, which also moves the profile draft revision). At least one type stays on.
+// Excludes what is drawn (order-types-form.tsx), the working out (order-times-model.ts), order charges
+// (order-charges-editor.tsx) and the preset itself.
 import { useEffect, useState } from "react";
 import { OwnerConflictError, ownerGet, ownerPut } from "@/apps/owner/api";
 import { asError } from "@/apps/owner/ui";
+import { ownerStopsSource } from "@/apps/owner/order-stops/sources";
+import type { OwnerOrderModes } from "@/workers/phase1-foundation/src/domain/order-modes";
+import type { OrderStops } from "@/workers/phase1-foundation/src/domain/order-stops";
+import type { OrderTimes } from "@/workers/phase1-foundation/src/domain/order-times";
 import { pick } from "../copy";
-import { Chips } from "./controls";
+import type { ProfileModel } from "../profile-model";
 import { EditorFooter } from "./editor-footer";
+import { OrderTypesForm } from "./order-types-form";
+import { MAX_BUFFER, ORDER_MODES, timesToSave, typeTimes, type OrderMode, type TypeTimes } from "./order-times-model";
 import type { EditorContext } from "./photo-picker";
 
-type OrderMode = "onsite" | "pickup" | "delivery";
-type OrderModes = { draftRevision: number; presetOrderModes: OrderMode[]; orderModes: OrderMode[] };
+/** What the save moved in the draft, for the screen's copy of it (its next save writes the whole profile). */
+export type OrderModesPatch = Pick<ProfileModel, "orderModes" | "orderTimes">;
 
-const LABELS: Record<OrderMode, [string, string]> = {
-  onsite: ["On-site", "في المكان"],
-  pickup: ["Pickup", "استلام"],
-  delivery: ["Delivery", "توصيل"],
+type Props = {
+  ctx: EditorContext;
+  onDraftRevision: (revision: number, patch?: OrderModesPatch) => void;
+  onSaved: () => void;
+  onCancel: () => void;
+  /** The way to the opening hours, offered when the page has none. */
+  onOpenHours?: (() => void) | undefined;
 };
-const ORDER: OrderMode[] = ["onsite", "pickup", "delivery"];
 
-type Props = { ctx: EditorContext; onDraftRevision: (revision: number) => void; onSaved: () => void; onCancel: () => void };
-
-export function OrderModesEditor({ ctx, onDraftRevision, onSaved, onCancel }: Props) {
+export function OrderModesEditor({ ctx, onDraftRevision, onSaved, onCancel, onOpenHours }: Props) {
   const { locale } = ctx;
-  const [loaded, setLoaded] = useState<OrderModes | null>(null);
+  const [loaded, setLoaded] = useState<OwnerOrderModes | null>(null);
   const [selected, setSelected] = useState<OrderMode[]>([]);
+  const [forms, setForms] = useState<Partial<Record<OrderMode, TypeTimes>>>({});
+  const [stops, setStops] = useState<OrderStops>({});
+  const [lastOn, setLastOn] = useState<OrderMode | null>(null);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [now] = useState(() => new Date());
 
   useEffect(() => {
     let cancelled = false;
-    ownerGet<OrderModes>(ctx.businessId, ctx.pageId, "/order-modes")
+    ownerGet<OwnerOrderModes>(ctx.businessId, ctx.pageId, "/order-modes")
       .then((value) => {
         if (cancelled) return;
         setLoaded(value);
         setSelected(value.orderModes);
+        setForms(Object.fromEntries(ORDER_MODES.filter((mode) => value.presetOrderModes.includes(mode))
+          .map((mode) => [mode, typeTimes(value.orderTimes[mode])])));
       })
       .catch((reason: unknown) => { if (!cancelled) setError(asError(reason).message); });
+    // Only for the "Stopped" mark; a page that cannot stop orders (or a failed read) shows none.
+    ownerStopsSource(ctx.businessId, ctx.pageId).read().then((reply) => { if (!cancelled && "data" in reply) setStops(reply.data.stops ?? {}); }, () => undefined);
     return () => { cancelled = true; };
     // Loads once per opened editor; the screen remounts it for each open.
   }, []);
 
-  if (!loaded) return error ? <p role="alert" className="px-4 py-4 text-sm text-destructive">{error}</p> : <p role="status" className="px-4 py-4 text-sm text-muted-foreground">{pick(locale, "Loading order types", "جار تحميل أنواع الطلب")}</p>;
+  if (!loaded) {
+    return error
+      ? <p role="alert" className="px-4 py-4 text-sm text-destructive">{error}</p>
+      : <p role="status" className="px-4 py-4 text-sm text-muted-foreground">{pick(locale, "Loading order types", "جار تحميل أنواع الطلب")}</p>;
+  }
 
-  const offered = ORDER.filter((mode) => loaded.presetOrderModes.includes(mode));
-  const labelOf = (mode: OrderMode) => pick(locale, LABELS[mode][0], LABELS[mode][1]);
-  const unavailable = ORDER.filter((mode) => !loaded.presetOrderModes.includes(mode)).map(labelOf).join(", ");
+  const toSave: OrderTimes | null = timesToSave(loaded.orderTimes, forms);
 
-  function toggle(mode: OrderMode) {
-    if (selected.includes(mode) && selected.length === 1) {
-      setError(pick(locale, "Keep at least one order type on.", "أبقِ نوع طلب واحدًا على الأقل مفعّلًا."));
-      return;
-    }
-    setError(null);
-    setSelected(selected.includes(mode) ? selected.filter((entry) => entry !== mode) : ORDER.filter((entry) => entry === mode || selected.includes(entry)));
+  function turn(mode: OrderMode, on: boolean) {
+    if (!on && selected.length === 1 && selected[0] === mode) return setLastOn(mode);
+    setLastOn(null);
+    setSelected(ORDER_MODES.filter((entry) => entry === mode ? on : selected.includes(entry)));
   }
 
   async function save() {
-    if (selected.length === 0) return setError(pick(locale, "Choose at least one order type.", "اختر نوع طلب واحدًا على الأقل."));
+    if (!toSave || saving) return;
+    setSaving(true);
+    setError(null);
     try {
-      const result = await ownerPut<{ draftRevision: number }>(ctx.businessId, ctx.pageId, "/order-modes", { expectedRevision: loaded!.draftRevision, orderModes: selected });
-      onDraftRevision(result.draftRevision);
+      const result = await ownerPut<{ draftRevision: number; orderModes: OrderMode[]; orderTimes: OrderTimes }>(ctx.businessId, ctx.pageId, "/order-modes",
+        { expectedRevision: loaded!.draftRevision, orderModes: selected, orderTimes: toSave });
+      onDraftRevision(result.draftRevision, { orderModes: result.orderModes, orderTimes: result.orderTimes });
       onSaved();
     } catch (reason) {
       setError(reason instanceof OwnerConflictError
-        ? pick(locale, "The page changed in another tab. Close and open this again.", "تغيرت الصفحة في تبويب آخر. أغلق هذا ثم افتحه مرة أخرى.")
+        ? pick(locale, "The page changed in another tab. Close and open this again.", "الصفحة اتغيرت في تبويب تاني. اقفل ده وافتحه تاني.")
         : asError(reason).message);
+    } finally {
+      setSaving(false);
     }
   }
 
   return (
     <>
-      <div className="grid gap-3 px-4 py-4">
-        {offered.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{pick(locale, "This business type offers no order types.", "لا يقدم نوع النشاط هذا أنواع طلب.")}</p>
-        ) : (
-          <Chips
-            label={pick(locale, "Order types on this page", "أنواع الطلب في هذه الصفحة")}
-            selected={selected}
-            options={offered.map((mode) => ({ value: mode, label: labelOf(mode) }))}
-            onToggle={toggle}
-          />
-        )}
-        {unavailable && <p className="text-sm text-muted-foreground">{pick(locale, `${unavailable} is not offered for this type.`, `${unavailable} غير متاح لهذا النوع.`)}</p>}
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 max-[359px]:px-2">
+        <OrderTypesForm locale={locale} data={loaded} selected={selected} forms={forms} stops={stops} now={now} lastOn={lastOn} onTurn={turn}
+          onTimes={(mode, patch) => setForms((current) => ({ ...current, [mode]: { ...(current[mode] ?? typeTimes(undefined)), ...patch } }))}
+          onOpenHours={onOpenHours} />
+        {error && <p role="alert" className="pt-3 text-sm text-destructive">{error}</p>}
       </div>
-      <EditorFooter locale={locale} error={null} canDelete={false} onCancel={onCancel} onDone={() => void save()} onDelete={() => undefined} />
+      <EditorFooter locale={locale} canDelete={false} onCancel={onCancel} onDone={() => void save()} onDelete={() => undefined}
+        error={toSave ? null : pick(locale, `Minutes are a number from 0 to ${MAX_BUFFER}.`, `الدقايق رقم من 0 لـ ${MAX_BUFFER}.`)} />
     </>
   );
 }
