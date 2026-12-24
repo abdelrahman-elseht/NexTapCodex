@@ -2,6 +2,7 @@
 // override or offer at once instead of keeping it until some later publish; also used by "Sold out today".
 import { DomainError } from "./errors";
 import { publishPage, type PublicationResult } from "./publication";
+import { readPublishPage } from "./publication-reads";
 
 type PublicationEnv = Parameters<typeof publishPage>[0];
 
@@ -25,14 +26,13 @@ export async function republishAfterScheduleCancel(env: PublicationEnv, input: {
 export async function republishLivePage(env: PublicationEnv, input: {
   businessId: string; pageId: string; actorId: string; idempotencyKey: string;
 }, step: string, auditOperation?: "publication.activate" | "publication.plan_tier_republish"): Promise<PublicationResult | null> {
-  const page = await env.DB.prepare(`SELECT draft_revision, publication_version FROM business_pages
-    WHERE id = ? AND business_id = ? AND deleted_at IS NULL`)
-    .bind(input.pageId, input.businessId).first<{ draft_revision: number; publication_version: number }>();
+  // read once: publishPage takes the same row
+  const page = await readPublishPage(env.DB, input.businessId, input.pageId);
   if (!page) throw new DomainError("page_not_found", 404);
   if (page.publication_version < 1) return null;
   const key = `${input.idempotencyKey}:${step}`;
   return publishPage(env, { businessId: input.businessId, pageId: input.pageId, actorId: input.actorId,
     expectedDraftRevision: page.draft_revision, operationId: key, idempotencyKey: key, source: "live",
     // photos the live publication holds are not checked in R2 again (domain/publication.ts trustLivePhotos)
-    trustLivePhotos: true, ...(auditOperation ? { auditOperation } : {}) });
+    trustLivePhotos: true, ...(auditOperation ? { auditOperation } : {}) }, page);
 }

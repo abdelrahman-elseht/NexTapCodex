@@ -8,7 +8,7 @@
 // (routes/domain.ts) and the hosted R2 stand-in (public-static-serve.ts).
 //
 // Map: VERSION_CACHE_CONTROL, staticVersionKey, syncVersionFile.
-import type { R2Bucket } from "@cloudflare/workers-types";
+import type { R2Bucket, R2Object } from "@cloudflare/workers-types";
 import { pageVersionOf } from "../profile-ui/site/site-version";
 
 /** The browser asks the CDN every time (free); the CDN keeps the file a day and every publish or sold-out change purges it, so R2 is read about once per page per day ($0 inside the free reads). */
@@ -20,11 +20,12 @@ export const staticVersionKey = (pageKey: string) => `${pageKey}/v`;
  * Makes `<pageKey>/v` match the live page: the token its HTML carries, or no file when the page is not public or its HTML
  * has no token. Written after the page itself, so a guest who sees a new version always finds the new page behind it.
  * ok is false when another write replaced the file first; path is the address to purge (null when there never was one).
+ * head gives the stored file's facts, when the caller has already looked (public-static-host.ts).
  */
 export async function syncVersionFile(bucket: R2Bucket, pageKey: string, live: { publicationId: string; stops: string } | null,
-  readHtml: () => Promise<Uint8Array>): Promise<{ ok: boolean; path: string | null }> {
+  readHtml: () => Promise<Uint8Array>, head: (key: string) => Promise<R2Object | null> = (key) => bucket.head(key)): Promise<{ ok: boolean; path: string | null }> {
   const key = staticVersionKey(pageKey);
-  const current = await bucket.head(key);
+  const current = await head(key);
   if (live && current?.customMetadata?.publicationId === live.publicationId && (current.customMetadata.stops ?? "") === live.stops) return { ok: true, path: `/${key}` };
   const token = live ? pageVersionOf(new TextDecoder().decode(await readHtml())) : null;
   if (!live || !token) {

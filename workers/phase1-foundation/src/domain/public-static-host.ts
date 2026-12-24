@@ -7,11 +7,12 @@
 //
 // Map: STATIC_PAGE_CACHE_CONTROL, staticPageKey, staticFreePageKey, staticWaiterPageKey, mediaFileExtension, staticMediaKey, storedCopyMatches, putStatic, putStaticOnce, queueStaticPageStatement,
 // queueBusinessStaticPagesStatement, refreshStaticPage, refreshBusinessStaticPages, refreshQueuedStaticPages, storeSharedStaticFiles, purgePublicUrls.
-import type { D1Database, D1PreparedStatement, R2Bucket } from "@cloudflare/workers-types";
+import type { D1Database, D1PreparedStatement, R2Bucket, R2Object } from "@cloudflare/workers-types";
 import { sha256Hex } from "./digests";
 import { ORDER_PLAN_ON_PATH, stopsLine } from "./order-stops";
-import { languagePageOf, syncLanguagePages, type LanguagePage } from "./public-static-language";
-import { syncVersionFile } from "./public-static-version";
+import { languagePageKeys, languagePageOf, syncLanguagePages, type LanguagePage } from "./public-static-language";
+import { staticVersionKey, syncVersionFile } from "./public-static-version";
+import { forEachLimited } from "./publication-media/derivatives";
 import { freeItemPage } from "./loyalty-guest";
 import { publicProfileUrlForSlug } from "./public-page-url";
 import { renderFreeItemPage } from "../profile-ui/site/free-item-page";
@@ -91,20 +92,31 @@ const hasPagePolicy = (object: { httpMetadata?: { cacheControl?: string } } | nu
 /** `stops`: the version file's second line ("" for none, and always "" for a live page that does not follow order times). */
 interface PageState { slugs: string[]; live: { publicationId: string; htmlKey: string; sha256: string; bytes: number; languagePage: LanguagePage | null; stops: string } | null }
 
+/** File checks and reads of one sync that run at once: one under the Worker's six connections, as the products publish route
+ *  still holds one (the catalog reference it read for its etag). */
+const CHECK_CONCURRENCY = 5;
+
 async function readPageState(db: D1Database, pageId: string): Promise<PageState> {
-  const slugs = await db.prepare("SELECT slug FROM slug_registry WHERE page_id = ? ORDER BY slug").bind(pageId).all<{ slug: string }>();
+  // both are read together; of two that fail the slugs' is still the one reported
+  const slugsRead = (async () => db.prepare("SELECT slug FROM slug_registry WHERE page_id = ? ORDER BY slug").bind(pageId).all<{ slug: string }>())();
   // Same rule as the page route: an active business, an available page that is not deleted, and a live publication.
-  const live = await db.prepare(`SELECT pub.id AS publicationId, pub.html_key AS htmlKey, pub.html_sha256 AS sha256, pub.html_bytes AS bytes,
+  const liveRead = (async () => db.prepare(`SELECT pub.id AS publicationId, pub.html_key AS htmlKey, pub.html_sha256 AS sha256, pub.html_bytes AS bytes,
     pub.manifest_json AS manifestJson, os.stops_json AS stopsJson,
     CASE WHEN os.stops_json IS NOT NULL THEN json_extract(pub.snapshot_json, '${ORDER_PLAN_ON_PATH}') END AS followsTimes
     FROM business_pages p JOIN businesses b ON b.id = p.business_id JOIN page_publications pub ON pub.id = p.published_publication_id
     LEFT JOIN page_order_stops os ON os.page_id = p.id
     WHERE p.id = ? AND b.status = 'active' AND p.availability_state = 'available' AND p.deleted_at IS NULL`)
-    .bind(pageId).first<{ publicationId: string; htmlKey: string; sha256: string; bytes: number; manifestJson: string | null; stopsJson: string | null; followsTimes: number | null }>();
+    .bind(pageId).first<{ publicationId: string; htmlKey: string; sha256: string; bytes: number; manifestJson: string | null; stopsJson: string | null; followsTimes: number | null }>())();
+  await Promise.allSettled([slugsRead, liveRead]);
+  const slugs = await slugsRead;
+  const live = await liveRead;
   return { slugs: (slugs.results ?? []).map((row) => row.slug), live: live ? { publicationId: live.publicationId, htmlKey: live.htmlKey,
     sha256: live.sha256, bytes: live.bytes, languagePage: languagePageOf(live.manifestJson),
     stops: live.followsTimes === 1 ? stopsLine(live.stopsJson, Date.now()) : "" } : null };
 }
+
+/** The stored file's facts, as looked at by syncStaticPage. */
+type Head = (key: string) => Promise<R2Object | null>;
 
 /**
  * Makes `b/<slug>` and `b/<slug>/free` match D1 for every slug of the page: the live HTML when the page is public, nothing
@@ -127,10 +139,23 @@ async function syncStaticPage(env: StaticHostEnvironment, pageId: string, knownH
       }
       return html;
     };
+    // Every file of every slug is looked at, and each free page's facts read, before anything is written: no look depends on another,
+    // and no file is looked at after it was written. Each answer is taken where the look used to be, so a failed one stops the sync
+    // at the same write; writes keep their order, are conditional on the copy looked at, and D1 is read again at the end.
+    const files = new Map<string, Promise<R2Object | null>>();
+    const freePages = new Map<string, Promise<FreeItemPage | null>>();
+    const look = (key: string) => () => { const found = env.PUBLIC_OUTPUT.head(key); files.set(key, found); return found; };
+    const looks: Array<() => Promise<unknown>> = state.slugs.flatMap((slug) => [
+      ...[staticPageKey(slug), ...languagePageKeys(slug)].flatMap((key) => [look(key), look(staticVersionKey(key))]),
+      ...(state.live ? [() => { const facts = freeItemPage(env.DB, slug); freePages.set(slug, facts); return facts; }] : []),
+      look(staticFreePageKey(slug)), look(staticWaiterPageKey(slug)),
+    ]);
+    await forEachLimited(looks, CHECK_CONCURRENCY, async (read) => { await read().catch(() => {}); });
+    const head = (key: string) => files.get(key)!;
     let raced = false;
     for (const slug of state.slugs) {
       const key = staticPageKey(slug);
-      const current = await env.PUBLIC_OUTPUT.head(key);
+      const current = await head(key);
       if (!state.live) {
         if (current) await env.PUBLIC_OUTPUT.delete(key);
         continue;
@@ -146,22 +171,22 @@ async function syncStaticPage(env: StaticHostEnvironment, pageId: string, knownH
     // Each slug's version file follows its page (written after it), and is purged with it: the guest's cheap "did the menu change" check.
     const versionPaths: string[] = [];
     for (const slug of state.slugs) {
-      const synced = await syncVersionFile(env.PUBLIC_OUTPUT, staticPageKey(slug), state.live, async () => await liveHtml(state.live!));
+      const synced = await syncVersionFile(env.PUBLIC_OUTPUT, staticPageKey(slug), state.live, async () => await liveHtml(state.live!), head);
       if (!synced.ok) raced = true;
       if (synced.path) versionPaths.push(synced.path);
     }
     // Only the second-language addresses that exist now, or existed until this sync, are purged.
     const languagePaths: string[] = [];
     for (const slug of state.slugs) {
-      const synced = await syncLanguagePages(env.PUBLIC_OUTPUT, slug, state.live, { contentType: HTML, cacheControl: STATIC_PAGE_CACHE_CONTROL });
+      const synced = await syncLanguagePages(env.PUBLIC_OUTPUT, slug, state.live, { contentType: HTML, cacheControl: STATIC_PAGE_CACHE_CONTROL }, head);
       if (!synced.ok) raced = true;
       languagePaths.push(...synced.paths);
     }
     const live = state.live;
     for (const slug of state.slugs) {
-      const page = live ? await freeItemPage(env.DB, slug) : null;
-      if (!await syncFreePage(env, slug, page)) raced = true;
-      if (!await syncWaiterPage(env, slug, page, live && (async () => new TextDecoder().decode(await liveHtml(live))))) raced = true;
+      const page = live ? await freePages.get(slug)! : null;
+      if (!await syncFreePage(env, slug, page, head)) raced = true;
+      if (!await syncWaiterPage(env, slug, page, live && (async () => new TextDecoder().decode(await liveHtml(live))), head)) raced = true;
     }
     const after = await readPageState(env.DB, pageId);
     if (!raced && after.live?.publicationId === state.live?.publicationId && after.live?.stops === state.live?.stops && after.slugs.join() === state.slugs.join()) {
@@ -177,9 +202,9 @@ async function syncStaticPage(env: StaticHostEnvironment, pageId: string, knownH
  * removed when the page is not public. It is compared by the rendered bytes' SHA-256, so a deploy that changes the page
  * is picked up at the next sync of each page. False when another write replaced the copy first.
  */
-async function syncFreePage(env: StaticHostEnvironment, slug: string, page: FreeItemPage | null): Promise<boolean> {
+async function syncFreePage(env: StaticHostEnvironment, slug: string, page: FreeItemPage | null, head: Head): Promise<boolean> {
   const key = staticFreePageKey(slug);
-  const current = await env.PUBLIC_OUTPUT.head(key);
+  const current = await head(key);
   if (!page) {
     if (current) await env.PUBLIC_OUTPUT.delete(key);
     return true;
@@ -202,9 +227,9 @@ async function syncFreePage(env: StaticHostEnvironment, slug: string, page: Free
  * Compared by the rendered bytes' SHA-256 like the free page. False when another write replaced the copy first.
  */
 async function syncWaiterPage(env: StaticHostEnvironment, slug: string, page: FreeItemPage | null,
-  liveHtml: (() => Promise<string>) | null): Promise<boolean> {
+  liveHtml: (() => Promise<string>) | null, head: Head): Promise<boolean> {
   const key = staticWaiterPageKey(slug);
-  const current = await env.PUBLIC_OUTPUT.head(key);
+  const current = await head(key);
   const parts = page && liveHtml ? waiterPageParts(await liveHtml()) : null;
   if (!page || !parts?.waiter) {
     if (current) await env.PUBLIC_OUTPUT.delete(key);

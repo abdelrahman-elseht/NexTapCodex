@@ -2,7 +2,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 import type { SizeChart } from "./size-chart";
 import { DomainError } from "./errors";
 import { checkInPageLanguage, pageLanguages, type PageLanguageCode } from "./page-language";
-import { COUNTED_IMAGE_SQL, assertImageLimit, getBusinessEntitlements } from "./entitlements";
+import { COUNTED_IMAGE_SQL, assertImageLimit, getBusinessEntitlements, type PlanEntitlements } from "./entitlements";
 import { localizedText } from "./localized-text";
 import { CATALOG_DESCRIPTION_MAX_LENGTH, CATALOG_SNAPSHOT_MAX_BYTES, CATALOG_STATUS_LABEL_MAX_LENGTH } from "./catalog-limits";
 import { validateCatalogInputForLanguage } from "./catalog-validation";
@@ -88,16 +88,19 @@ type ProductRow = {
   status_labels_json: string; image_asset_id: string | null; custom_fields_json: string;
 };
 
-export async function getCatalog(db: D1Database, scope: { businessId: string; pageId: string }): Promise<Catalog | null> {
+/** What a publish has just read and need not read again: the business's plan, and that this page's menu is its own (no branch link). */
+export interface KnownCatalogFacts { plan?: PlanEntitlements; ownCatalog?: boolean }
+
+export async function getCatalog(db: D1Database, scope: { businessId: string; pageId: string }, known: KnownCatalogFacts = {}): Promise<Catalog | null> {
   // Independent reads go to D1 together (each sequential call is a network round trip); requireCatalog still decides.
   const [, target, effectivePageId] = await Promise.all([
-    requireCatalog(db, scope.businessId),
+    requireCatalog(db, scope.businessId, known.plan),
     // The revision fences writes to the requested branch, even while its content is linked.
     db.prepare(`SELECT pc.revision, pc.published_revision AS publishedRevision FROM page_catalogs pc
     JOIN business_pages bp ON bp.id = pc.page_id
     WHERE pc.page_id = ? AND bp.business_id = ? AND bp.deleted_at IS NULL`)
       .bind(scope.pageId, scope.businessId).first<{ revision: number; publishedRevision: number }>(),
-    getEffectiveCatalogPageId(db, scope.businessId, scope.pageId),
+    known.ownCatalog ? scope.pageId : getEffectiveCatalogPageId(db, scope.businessId, scope.pageId),
   ]);
   if (!target) return null;
   const [rows, categories, mappings] = await Promise.all([
@@ -172,9 +175,10 @@ export async function getCatalogSnapshotByRevision(
     ...(published.offers ? { offers: published.offers } : {}), tracking: published.tracking ?? { actions: [], productIds: [] } };
 }
 
-export async function getPublishedCatalog(db: D1Database, scope: { businessId: string; pageId: string }): Promise<PublishedCatalog | null> {
-  await requireCatalog(db, scope.businessId);
-  const effectivePageId = await getEffectiveCatalogPageId(db, scope.businessId, scope.pageId);
+export async function getPublishedCatalog(db: D1Database, scope: { businessId: string; pageId: string },
+  known: KnownCatalogFacts = {}): Promise<PublishedCatalog | null> {
+  await requireCatalog(db, scope.businessId, known.plan);
+  const effectivePageId = known.ownCatalog ? scope.pageId : await getEffectiveCatalogPageId(db, scope.businessId, scope.pageId);
   const row = await db.prepare(`SELECT cp.revision, cp.snapshot_json FROM catalog_publications cp
     JOIN business_pages bp ON bp.id = cp.page_id JOIN page_catalogs pc ON pc.page_id = cp.page_id
     WHERE cp.page_id = ? AND bp.business_id = ? AND bp.deleted_at IS NULL AND cp.revision = pc.published_revision`)
@@ -197,17 +201,21 @@ export async function publishCatalog(db: D1Database, input: {
 
 export async function prepareCatalogPublication(db: D1Database, input: {
   businessId: string; pageId: string; expectedRevision: number; actorId: string; publishedAt: string;
-}): Promise<PublishedCatalog> {
-  const effectivePageId = await getEffectiveCatalogPageId(db, input.businessId, input.pageId);
+}, known: KnownCatalogFacts = {}): Promise<PublishedCatalog> {
+  const effectivePageId = known.ownCatalog ? input.pageId : await getEffectiveCatalogPageId(db, input.businessId, input.pageId);
   if (effectivePageId !== input.pageId) {
-    const published = await prepareCatalogPublication(db, { ...input, pageId: effectivePageId });
+    const published = await prepareCatalogPublication(db, { ...input, pageId: effectivePageId }, known);
     return { ...published, pageId: input.pageId };
   }
-  await requireCatalog(db, input.businessId);
-  const draft = await getCatalog(db, input);
+  const plan = await requireCatalog(db, input.businessId, known.plan);
+  // the draft and the published snapshot are read together; the draft's answer is still judged first
+  const draftRead = getCatalog(db, input, { ...known, plan });
+  const publishedRead = getPublishedCatalog(db, input, { ...known, plan });
+  await Promise.allSettled([draftRead, publishedRead]);
+  const draft = await draftRead;
   if (!draft) throw new DomainError("page_not_found", 404);
   if (draft.revision !== input.expectedRevision) throw new DomainError("revision_conflict", 409);
-  const existing = await getPublishedCatalog(db, input);
+  const existing = await publishedRead;
   if (existing?.revision === input.expectedRevision) return existing;
   const snapshot = await catalogSnapshotFromDraft(db, draft, input);
   const encoded = JSON.stringify(snapshot);
@@ -460,8 +468,8 @@ async function assertCatalogIdsFree(db: D1Database, input: CatalogInput): Promis
   if (taken) throw new DomainError("catalog_id_taken", 409);
 }
 
-async function requireCatalog(db: D1Database, businessId: string) {
-  const entitlements = await getBusinessEntitlements(db, businessId);
+async function requireCatalog(db: D1Database, businessId: string, known?: PlanEntitlements) {
+  const entitlements = known ?? await getBusinessEntitlements(db, businessId);
   if (!entitlements.catalog) throw new DomainError("catalog_not_entitled", 403);
   return entitlements;
 }
