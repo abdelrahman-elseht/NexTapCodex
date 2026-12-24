@@ -1,29 +1,11 @@
-// Owner card for one pager order opened from its notification. Owns reading the order from the address's `#order=`
-// part (put there by public/pager-sw.js; never sent to a server) and its copy. The workspace shows it only after the
-// owner's sign-in and access to the page are confirmed. NexTap stores no order content; Done and Ignore mark the
-// order's limit row (domain/pager-order-guard.ts) through the route the caller passes. A delivery or pickup order shows the
-// guest's WhatsApp number from the notification. With loyalty on, Confirm also gives the guest's stamp in the same request
-// when its conditions are met (owner, Dec 22; the Worker's domain/loyalty-confirm.ts): the order always confirms, and the card
-// then says "Stamped: 4 of 5" with Undo, or in a few words why there was no stamp (order-stamp.ts). A table order with no
-// number lets staff type the guest's WhatsApp number, before Confirm or after. Group guests are stamped only when staff count
-// them, before Confirm or after. After a stamp, the WhatsApp button (counter/share-card.tsx) opens a chat to the guest's
-// number with the thank-you message typed in. A confirmed order also has Ready and Cancel (order-made.tsx). As it opens, the card asks
-// the Worker what has become of the order (another phone answered it, someone cancelled it) and then offers only the steps left;
-// while it asks, or offline, it keeps what the notification and this phone know. What it knows and does is order-card-state.ts,
-// shared with the cashier's open order; the parts both draw are order-card-parts.tsx.
-import { useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
-import { Button, buttonVariants } from "@/apps/shared/components/ui/button";
+// The pager order as a notification carries it: reading it from the address's `#order=` part (put there by
+// public/pager-sw.js; never sent to a server), keeping only the fields this app knows, writing it back for order history, and
+// moving an open app to the order a tapped notification sent. NexTap stores no order content. The owner's page for one order
+// is order-page.tsx; the cashier's is counter/orders/. A delivery or pickup order carries the guest's WhatsApp number.
+import { useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { clipWords } from "../clip-words";
-import { callLink, whatsappLink } from "./guest-card-share";
 import type { ConfirmOutcome, StampOutcome } from "./order-stamp";
-import { CancelStep, ReadyStep, type MadeCalls } from "./order-made";
-import { useOrderCard } from "./order-card-state";
-import { GroupStamps, LoyaltyNumberForm, OrderWarnings, StampResult, StampRetry } from "./order-card-parts";
-import { answeredState, markAnswered, markKeptOrder } from "./order-record";
-import { OrderLines, orderHeading } from "./order-lines";
-import { isLate } from "../counter-ring/late";
-import { LateBadge } from "../counter-ring/late-badge";
 
 /** A priced order's line (routes/pager.ts): `p` its price for the quantity in minor units, or `x` why the page no longer offers it. */
 export type PagerOrderItem = { n: string; q: number; o?: string[]; p?: number; x?: "gone" | "sold_out" | "option" | "not_on_menu" };
@@ -134,87 +116,4 @@ export function usePagerOpenMessages() {
     navigator.serviceWorker.addEventListener("message", onMessage);
     return () => navigator.serviceWorker.removeEventListener("message", onMessage);
   }, [navigate]);
-}
-
-/** `pageUrl` is any address under the order's `/owner/businesses/<id>/pages/<id>` (the cashier screen passes its route base), so the
- * card reads that business's late-order minutes; it defaults to the current address. */
-export function PagerOrderCard({ locale, onMark, onStamp, onStep, made, pageUrl }: { locale: "en" | "ar"; onMark?: MarkPagerOrder; onStamp?: StampPagerOrder | undefined;
-  onStep?: OrderStampStep | undefined; /** Ready and Cancel on a confirmed order, and the check as the card opens. */ made?: MadeCalls | undefined; pageUrl?: string }) {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const [order, setOrder] = useState<PagerOrder | null>(() => readPagerOrder(location.hash));
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => { setOrder(readPagerOrder(location.hash)); setFailed(false); }, [location.hash]);
-  const ar = locale === "ar";
-  const card = useOrderCard({ ar, order, opened: readPagerOrder(location.hash), resetKey: location.hash, checkKey: location.key, onStamp, onStep, made, lateUrl: pageUrl ?? location.pathname });
-  // Opened from counter mode's list or order history further down the page: bring the card into view.
-  const section = useRef<HTMLElement>(null);
-  useEffect(() => { if (order) section.current?.scrollIntoView?.({ block: "start" }); }, [order]);
-  if (!order) return null;
-  const close = () => { setOrder(null); navigate(`${location.pathname}${location.search}`, { replace: true }); };
-  // Done frees the table's place under the 3-waiting limit; Ignore marks it fake, tells the guest's page it was not accepted, and flags that phone's next orders.
-  const mark = async (action: "done" | "ignore") => {
-    if (!order.id || !onMark || busy) return;
-    card.touch();
-    setBusy(true); setFailed(false);
-    const answer = await onMark(order.id, action, action === "done" ? card.askStamp() : undefined).catch(() => false as const);
-    setBusy(false);
-    if (answer === false) { setFailed(true); return; }
-    markKeptOrder(order.id, answeredState(action, answer));
-    markAnswered(order.id);
-    card.noteAnswer(answer);
-    if (!answer.already && !answer.stamp) close();
-  };
-  const { status, stampedBefore, stamped, cancelled, main, ignore, confirmed, canStamp, typed, isConfirmed, cancelledHere, lateOrder, lateMinutes, now, readyAt, gotAt } = card;
-  const chat = order.phone ? whatsappLink(order.phone) : null;
-  const call = order.phone ? callLink(order.phone) : null;
-  const time = new Date(order.receivedAt).toLocaleTimeString(ar ? "ar-EG" : "en-GB", { hour: "2-digit", minute: "2-digit" });
-  return (
-    <section ref={section} aria-labelledby="pager-order-title" className="mb-5 grid scroll-mt-20 gap-3 rounded-lg border bg-card p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="grid gap-0.5">
-          <h2 id="pager-order-title" className="flex flex-wrap items-center gap-2 text-base font-semibold">
-            {orderHeading(order, locale)}
-            {lateOrder && isLate(lateOrder, lateMinutes) && <LateBadge locale={locale} />}
-          </h2>
-          {order.receivedAt > 0 && <p className="text-xs text-muted-foreground">{ar ? `وصل الساعة ${time}` : `Received at ${time}`}</p>}
-        </div>
-        <Button type="button" variant="ghost" size="sm" onClick={close}>{ar ? "إغلاق" : "Close"}</Button>
-      </div>
-      {(!order.cancelled || order.items.length > 0) && <OrderLines order={order} locale={locale} />}
-      {order.phone && (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span><span className="font-medium">{ar ? "رقم العميل: " : "Guest's number: "}</span><span dir="ltr">{order.phone}</span></span>
-          {chat && <a className={buttonVariants({ size: "sm", variant: "outline" })} href={chat} target="_blank" rel="noreferrer">{ar ? "واتساب" : "WhatsApp"}</a>}
-          {call && <a className={buttonVariants({ size: "sm", variant: "outline" })} href={call}>{ar ? "اتصال" : "Call"}</a>}
-        </div>
-      )}
-      <OrderWarnings order={order} ar={ar} />
-      {status && <p role="status" className="rounded-md bg-muted p-2 text-sm">{status}</p>}
-      {stampedBefore && !stamped && !cancelled && main !== "show-stamp" && !confirmed && <p className="text-sm">{ar ? "تم ختم بطاقة الولاء لهذا الطلب بالفعل." : "The loyalty stamp for this order was already given."}</p>}
-      <GroupStamps card={card} />
-      <LoyaltyNumberForm card={card} onConfirm={() => void mark("done")} />
-      {order.id && onMark && main && (
-        <div className="grid gap-1.5">
-          {canStamp && (order.stamp || typed) && !stampedBefore && <p className="text-xs text-muted-foreground">{ar ? "التأكيد يضيف ختم الولاء لهذا الرقم أيضًا." : "Confirm also adds this number's loyalty stamp."}</p>}
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" disabled={busy} onClick={() => void mark("done")}>{main === "show-stamp" ? (ar ? "عرض الختم" : "Show the stamp") : (ar ? "تأكيد الطلب" : "Confirm order")}</Button>
-            {ignore && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void mark("ignore")}>{ar ? "تجاهل (طلب وهمي)" : "Ignore (fake order)"}</Button>}
-          </div>
-        </div>
-      )}
-      <StampResult card={card} />
-      <StampRetry card={card} />
-      {order.id && made && isConfirmed && Date.now() - order.receivedAt < MADE_FOR_MS && (
-        <div className="grid gap-2 border-t pt-3">
-          <ReadyStep key={order.id} ar={ar} order={order} ready={made.ready} readyAt={readyAt ?? (now?.ready ? 1 : undefined)} gotAt={gotAt ?? (now?.received ? 1 : undefined)} />
-        </div>
-      )}
-      {order.id && made && (isConfirmed || cancelledHere) && Date.now() - order.receivedAt < MADE_FOR_MS && (
-        <CancelStep ar={ar} order={order} cancel={made.cancel} onCancelled={card.cancelledNow} />
-      )}
-      {failed && <p role="alert" className="text-sm text-destructive">{ar ? "لم يُحفظ. حاول مرة أخرى." : "Not saved. Try again."}</p>}
-    </section>
-  );
 }

@@ -1,4 +1,4 @@
-// Owns what the staff's order card (pager-order.tsx) and counter mode's list (counter-ring/counter-ring-host.tsx) know about an
+// Owns what the staff's order page (order-page.tsx) and counter mode's list (counter-ring/counter-ring-host.tsx) know about an
 // order's loyalty stamp: the Worker's answer to Confirm (routes/owner-loyalty.ts confirmAnswer), why there was no stamp in a
 // few words, and the outcome line. Excludes the stamping rules (the Worker's domain/loyalty-confirm.ts) and the requests
 // (workspace.tsx for the owner app, counter/cashier-app.tsx for the cashier screen).

@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { CancelStep, madeCalls, minutesLeft, readyMessage, ReadyStep, readyText } from "@/apps/owner/screens/order-made";
-import { PagerOrderCard, readPagerOrder, type PagerOrder } from "@/apps/owner/screens/pager-order";
+import { OrderPage } from "@/apps/owner/screens/order-page";
+import { readPagerOrder, type PagerOrder } from "@/apps/owner/screens/pager-order";
 import { orderSteps, type OrderFacts } from "@/apps/owner/screens/order-steps";
 import { afterMade, beingMade, listTitle } from "@/apps/owner/order-history/made-orders";
 import type { KeptOrder } from "@/apps/owner/order-history/store";
@@ -57,7 +58,7 @@ describe("Ready on the staff's order card", () => {
 
   it("offers neither on an order that is not confirmed yet", () => {
     const hash = `#order=${Buffer.from(JSON.stringify(order)).toString("base64url")}`;
-    const markup = renderToStaticMarkup(<MemoryRouter initialEntries={[`/owner/x${hash}`]}><PagerOrderCard locale="en" onMark={async () => false} made={{ ready: none, cancel: none }} /></MemoryRouter>);
+    const markup = renderToStaticMarkup(<MemoryRouter initialEntries={[`/owner/x${hash}`]}><OrderPage locale="en" onMark={async () => false} made={{ ready: none, cancel: none }} /></MemoryRouter>);
     expect(markup).toContain("Confirm order");
     expect(markup).not.toMatch(/tell the guest|Cancel order/);
   });
@@ -141,7 +142,7 @@ describe("an order card that asks what became of its order", () => {
 
 describe("a card opened from the guest's cancel notification", () => {
   const card = (one: object, locale: "en" | "ar" = "en") => renderToStaticMarkup(<MemoryRouter initialEntries={[`/owner/x#order=${Buffer.from(JSON.stringify(one)).toString("base64url")}`]}>
-    <PagerOrderCard locale={locale} onMark={async () => false} made={{ ready: none, cancel: none }} /></MemoryRouter>);
+    <OrderPage locale={locale} onMark={async () => false} made={{ ready: none, cancel: none }} /></MemoryRouter>);
 
   it("says the guest cancelled it and offers no step, with the order or without it", () => {
     for (const one of [{ ...order, cancelled: true }, { id, table: "4", items: [], receivedAt: 0, cancelled: true }]) {

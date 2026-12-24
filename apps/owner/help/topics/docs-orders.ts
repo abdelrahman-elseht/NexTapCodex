@@ -1,4 +1,4 @@
-// Orders, the cashier phone and loyalty stamps. Facts follow screens/pager-devices.tsx, pager-order.tsx, order-made.tsx,
+// Orders, the cashier phone and loyalty stamps. Facts follow screens/pager-devices.tsx, order-page.tsx, order-made.tsx,
 // screens/counter/, loyalty.tsx, counter-ring/copy.ts and order-history/.
 import type { HelpDoc } from "../types";
 import { cashierDocs, cashiersDoc, pagerDoc, ringDoc, tableDoc } from "./docs-cashiers";
@@ -40,8 +40,9 @@ export const orderDocs: HelpDoc[] = [
       },
       {
         title: { en: "Tap Confirm order", ar: "دوس «تأكيد الطلب»" },
-        careful: [{ en: "Tap Ignore (fake order) only for a fake one: the guest's page then says it was not accepted.", ar: "«تجاهل (طلب وهمي)» للطلب الوهمي بس: صفحة العميل هتقول إن الطلب متقبلش." },
-          { en: "On the cashier phone the button says Ignore. After Confirm or Ignore, Undo at the bottom works for 5 seconds.", ar: "على موبايل الكاشير الزرار اسمه «تجاهل». بعد التأكيد أو التجاهل، «تراجع» تحت متاح لمدة ٥ ثواني." }],
+        careful: [{ en: "Tap Ignore only for a fake order: the guest's page then says it was not accepted.", ar: "«تجاهل» للطلب الوهمي بس: صفحة العميل هتقول إن الطلب متقبلش." },
+          { en: "On the cashier phone, Undo at the bottom works for 5 seconds after Confirm or Ignore.", ar: "على موبايل الكاشير، «تراجع» تحت متاح لمدة ٥ ثواني بعد التأكيد أو التجاهل." }],
+        tips: [{ en: "On your phone the order stays open, with the bar at Making. Loyalty stamp and Bill open when you tap them.", ar: "على موبايلك الطلب بيفضل مفتوح والشريط على «قيد التحضير». «ختم الولاء» و«الحساب» بيتفتحوا لما تدوس عليهم." }],
       },
       { title: { en: "Prepare the order", ar: "جهّز الطلب" } },
     ],
@@ -59,7 +60,7 @@ export const orderDocs: HelpDoc[] = [
       },
       {
         title: { en: "Tap Ready, tell the guest", ar: "دوس «جاهز، نبّه العميل»" },
-        line: { en: "Their phone rings if the page is open. On the cashier phone the button reads Ready, tell the customer.", ar: "موبايل العميل بيرن لو صفحته مفتوحة. على موبايل الكاشير الزرار «جاهز، أخبر العميل»." },
+        line: { en: "Their phone rings if the page is open. On the cashier phone the button reads Ready, tell the customer. On your phone, Close then takes you back to your orders.", ar: "موبايل العميل بيرن لو صفحته مفتوحة. على موبايل الكاشير الزرار «جاهز، أخبر العميل». على موبايلك «إغلاق» بيرجعك للطلبات." },
         careful: [
           { en: "To cancel an order you confirmed, open it and tap Cancel order. Orders can be cancelled for 24 hours.", ar: "عشان تلغي طلب أكدته، افتحه ودوس «إلغاء الطلب». الإلغاء متاح لمدة ٢٤ ساعة." },
           { en: "Cancelling also takes back the order's stamp.", ar: "الإلغاء بيسحب ختم الطلب كمان.", need: STAMPS },
@@ -94,7 +95,7 @@ export const orderDocs: HelpDoc[] = [
       { title: { en: "Open the order", ar: "افتح الطلب" } },
       {
         title: { en: "Check the WhatsApp number matches the guest's chat", ar: "اتأكد إن رقم واتساب هو نفس رقم شات العميل" },
-        line: { en: "No number on a table order? Ask the guest and type it.", ar: "طلب طاولة من غير رقم؟ اسأل العميل واكتبه." },
+        line: { en: "No number on a table order? Ask the guest and type it. On your phone, tap Loyalty stamp first.", ar: "طلب طاولة من غير رقم؟ اسأل العميل واكتبه. على موبايلك دوس «ختم الولاء» الأول." },
         tips: [{ en: "On the stamp card only the last 3 digits of the number are shown, to keep it private.", ar: "على كارت الأختام بيظهر آخر ٣ أرقام بس، حفاظًا على خصوصيته." }],
       },
       {

@@ -32,3 +32,6 @@
 }
 @keyframes nx-row-out { from { grid-template-rows: 1fr; opacity: 1; } to { grid-template-rows: 0fr; opacity: 0; } }
 @keyframes nx-hold { to { transform: scaleX(0); } }
+
+/* One order's page (screens/order-page.tsx): counter mode's button sits at the bottom corner, so the order's buttons end above it. */
+body:has([data-testid="counter-pill"]) [data-testid="order-page-foot"] { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)) !important; }

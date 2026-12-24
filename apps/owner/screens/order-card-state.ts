@@ -1,6 +1,6 @@
 // What one opened order knows and can do, apart from how it is drawn: the marks this phone kept, the Worker's word as it
 // opens, the typed loyalty number, the group count, and the stamp steps after Confirm (stamp, undo, group cards). Used by the
-// owner's order card (pager-order.tsx) and the cashier's open order (counter/orders/); the parts they share are drawn by
+// owner's order page (order-page.tsx) and the cashier's open order (counter/orders/); the parts they share are drawn by
 // order-card-parts.tsx, and which steps are left is order-steps.ts.
 import { useEffect, useRef, useState } from "react";
 import { latinDigits } from "./guest-card-share";
@@ -50,6 +50,9 @@ export function useOrderCard({ ar, order, opened, resetKey, checkKey, onStamp, o
   const [keptStamped, setKeptStamped] = useState(false);
   // This phone confirmed it before, or staff cancelled it after a confirm; readyAt: this phone marked it ready.
   const [keptDone, setKeptDone] = useState(false);
+  // Confirmed with this screen's own button, when no stamp was asked (the order's page stays open).
+  const [sentDone, setSentDone] = useState(false);
+  const [doneAt, setDoneAt] = useState<number | undefined>(undefined);
   const [keptIgnored, setKeptIgnored] = useState(false);
   const [staffCancelled, setStaffCancelled] = useState(false);
   // Cancelled with this card's own button: CancelStep then says what became of the stamp.
@@ -79,16 +82,17 @@ export function useOrderCard({ ar, order, opened, resetKey, checkKey, onStamp, o
 
   useEffect(() => {
     setAlready(byGuestCancel(opened?.cancelled)); setConfirmed(restore?.confirmed ?? false); setAnsweredAt(undefined);
-    setKeptStamped(false); setKeptDone(false); setKeptIgnored(false); setStaffCancelled(false); setCancelledHere(false); setReadyAt(undefined); setGotAt(undefined);
+    setKeptStamped(false); setKeptDone(false); setSentDone(false); setDoneAt(undefined); setKeptIgnored(false); setStaffCancelled(false); setCancelledHere(false); setReadyAt(undefined); setGotAt(undefined);
     setStamped(restore?.stamped ?? null); setStampError(restore?.stampError ?? null); setGuestPhone(restore?.guestPhone ?? ""); setGroup(restore?.group ?? 0);
     setAgain(restore?.again ?? false); setUndone(restore?.undone ?? false); setGroupDone(restore?.groupDone ?? null); setConfirmMin(restore?.confirmMin ?? false);
     stampKey.current = restore?.stampKey ?? (id ? orderStampKey(id) : newStampKey());
     if (!id) return;
     let current = true;
     // What can also happen elsewhere: the guest's cancel, ready, received. It is painted on opening and on each new mark.
-    const paint = ({ byGuest, readyAt: at, gotAt: got }: KeptMarks) => {
+    const paint = ({ byGuest, doneAt: done, readyAt: at, gotAt: got }: KeptMarks) => {
       if (!current) return;
-      setReadyAt(at); setGotAt(got);
+      // an order this phone never kept has no time of its own: the one noted at Confirm stays
+      setDoneAt((noted) => done ?? noted); setReadyAt(at); setGotAt(got);
       if (byGuest || at || got) setAnsweredAt(Date.now());
       if (byGuest) { setAlready({ by: "", guestCancelled: true }); setStampError(null); setConfirmMin(false); }
     };
@@ -177,16 +181,17 @@ export function useOrderCard({ ar, order, opened, resetKey, checkKey, onStamp, o
   // A guest-cancelled order offers no stamp (owner, Dec 13: staff tried to stamp one)
   const steps = orderSteps({ ar, already, now, canStamp, ownNumber: Boolean(order?.stamp),
     kept: { done: keptDone, stamped: keptStamped, ignored: keptIgnored, staffCancelled, made: Boolean(readyAt || gotAt) },
-    here: { confirmed, stamped: Boolean(stamped), undone, stampError: Boolean(stampError), cancelled: cancelledHere } });
+    here: { confirmed: confirmed || sentDone, stamped: Boolean(stamped), undone, stampError: Boolean(stampError), cancelled: cancelledHere } });
 
   return {
     ...steps, ar, order, already, confirmed, stamped, stampError, again, undone, groupDone, confirmMin, guestPhone, setGuestPhone, group, setGroup,
-    stamping, stamp, undo, stampGroup, hasSteps: Boolean(onStep), typed, typing, canStamp, guestOf, askStamp, now, readyAt, gotAt, cancelledHere, lateOrder, lateMinutes: minutesOf(lateUrl),
+    stamping, stamp, undo, stampGroup, hasSteps: Boolean(onStep), typed, typing, canStamp, guestOf, askStamp, now, doneAt, readyAt, gotAt, cancelledHere, lateOrder, lateMinutes: minutesOf(lateUrl),
     /** A button on this card is at work: a late answer of the opening check is dropped. */
     touch: () => { acted.current = true; },
-    /** Confirm or Ignore went through: first tap wins, so a later phone is told who confirmed it. */
-    noteAnswer(answer: { already?: MarkAlready | undefined; stamp?: StampOutcome | undefined }) {
+    /** Confirm or Ignore went through: first tap wins, so a later phone is told who confirmed it. `confirm`: it was Confirm. */
+    noteAnswer(answer: { already?: MarkAlready | undefined; stamp?: StampOutcome | undefined }, confirm = false) {
       setAnsweredAt(Date.now());
+      if (confirm && !answer.already) { setSentDone(true); setDoneAt(Date.now()); }
       if (answer.already) setAlready(answer.already);
       if (answer.stamp) { setConfirmed(true); showStamp(answer.stamp); }
     },
