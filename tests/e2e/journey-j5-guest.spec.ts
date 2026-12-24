@@ -100,6 +100,7 @@ test("J5 delivery order shows the WhatsApp handoff with the right text and total
     await expect(page.locator("#cart-details")).toContainText(/address/i);
     await page.locator("#cart-address").fill("12 Abu El Feda Street, Zamalek");
     await page.locator("#cart-building").fill("Floor 2, apartment 4");
+    await page.locator("#cart-name").fill("Mona");
     await page.locator("#cart-phone").fill("01155500123");
     await page.locator("#cart-summary .cart-confirm").click();
     await page.locator("[data-cf-count]").waitFor({ state: "visible", timeout: 15_000 });

@@ -151,11 +151,11 @@ describe("phone.js helpers", () => {
     expect(html).toContain("data-stamps hidden");
   });
 
-  it("builds the staff order: no table, the number in plain digits, one line of details, the name only for pickup", () => {
+  it("builds the staff order: no table, the number in plain digits, one line of details, and the name", () => {
     const lines = [{ productId: "latte", name: "Latte", qty: 2, options: [{ name: "Milk", value: "Oat" }] }];
     const delivery = helpers.orderBody({ mode: "delivery", phone: "٠١٠١٢٣٤٥٦٧٨", name: "Ali", detail: "12 Nile St,\n  Maadi", building: "Building 1,\n floor 3", lines });
     // the street and area, and the building / floor / apartment, go apart so staff read each under its own label
-    expect(delivery).toMatchObject({ mode: "delivery", phone: "01012345678", details: "12 Nile St, Maadi", building: "Building 1, floor 3", customerName: "", items: [{ id: "latte", name: "Latte", quantity: 2, options: ["Milk: Oat"] }] });
+    expect(delivery).toMatchObject({ mode: "delivery", phone: "01012345678", details: "12 Nile St, Maadi", building: "Building 1, floor 3", customerName: "Ali", items: [{ id: "latte", name: "Latte", quantity: 2, options: ["Milk: Oat"] }] });
     expect(delivery.tableNumber).toBeUndefined();
     const pickup = helpers.orderBody({ mode: "pickup", phone: "01012345678", name: "Mona", detail: "7:30 PM", building: "Apt 4", lines });
     expect(pickup).toMatchObject({ customerName: "Mona", details: "7:30 PM" });

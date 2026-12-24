@@ -189,6 +189,7 @@
       delivery: [
         { key: 'address', input: 'cart-address', ok: v => v.trim().length >= 3, message: 'Enter your delivery address' },
         { key: 'building', input: 'cart-building', ok: v => v.trim().length > 0, message: 'Enter your building, floor and apartment' },
+        { key: 'name', input: 'cart-name', ok: v => v.trim().length > 0, message: 'Enter your name' },
       ],
       pickup: [
         { key: 'pickupAt', input: 'cart-pickup', ok: v => (BOOKING && !v) || (v.length > 0 && !pickupPassed(v)), message: 'Choose a pickup time',
@@ -247,7 +248,7 @@
         <div class="cart-head"><span class="slot"><svg class="ico ico-moped" aria-hidden="true"><use href="#site-icon-moped"/></svg></span><p class="cart-card-title">${esc(T.deliveryTitle)}</p></div>
         ${field('address', 'location')}
         ${field('building', 'building')}
-        ${field('name', 'user').replace('</label>', ` <span class="cart-small">${SiteCopy.t('(optional)')}</span></label>`)}
+        ${field('name', 'user')}
         ${field('instructions', 'note')}
       </section>`;
       return `

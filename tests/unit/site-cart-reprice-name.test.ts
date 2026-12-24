@@ -35,12 +35,14 @@ describe("open cart re-prices at a happy hour edge", () => {
   });
 });
 
-describe("optional name on the delivery form", () => {
-  it("the delivery card has a name field marked optional, and delivery still needs only the address and building", () => {
+describe("name on the delivery form", () => {
+  it("the delivery card has a name field, and delivery needs it with the address and building", () => {
     const delivery = cart.slice(cart.indexOf("T.deliveryTitle"), cart.indexOf("T.pickupTitle"));
-    expect(delivery).toContain("${field('name', 'user').replace('</label>', ` <span class=\"cart-small\">${SiteCopy.t('(optional)')}</span></label>`)}");
-    const required = cart.slice(cart.indexOf("delivery: ["), cart.indexOf("pickup: ["));
-    expect(required).not.toContain("key: 'name'");
+    expect(delivery).toContain("${field('name', 'user')}");
+    expect(delivery).not.toContain("(optional)");
+    const rules = cart.slice(cart.indexOf("const REQUIRED = {"));
+    const required = rules.slice(rules.indexOf("delivery: ["), rules.indexOf("pickup: ["));
+    expect(required).toContain("key: 'name'");
   });
 
   it("a written name is kept for every order type, and the WhatsApp text of a delivery carries it", () => {

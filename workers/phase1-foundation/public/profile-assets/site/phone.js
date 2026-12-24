@@ -57,7 +57,7 @@
         </div>`;
 
   // The order for staff phones: the guest's number, what they ordered and where it goes (the WhatsApp message stays the
-  // copy the shop answers). Pickup names the guest; delivery sends the street and area, the building / floor / apartment, its instructions (gate
+  // copy the shop answers). Both name the guest; delivery sends the street and area, the building / floor / apartment, its instructions (gate
   // code, landmark) and the order's special instructions each in their own field, so staff read them apart.
   // the number as the order carries it: digits and a leading +
   const clean = v => digits(v).replace(/[^\d+]/g, '');
@@ -66,7 +66,7 @@
     const extra = mode === 'delivery' ? request.line(instructions, 100) : '';
     const place = mode === 'delivery' ? request.line(building, 100) : '';
     return {
-      ...request.body({ customerName: mode === 'pickup' ? name : '', note, items: lines }),
+      ...request.body({ customerName: name, note, items: lines }),
       tableNumber: undefined, mode, phone: clean(phone), details: detail.replace(/\s+/g, ' ').trim().slice(0, 200),
       ...(place ? { building: place } : {}), ...(extra ? { instructions: extra } : {}),
     };

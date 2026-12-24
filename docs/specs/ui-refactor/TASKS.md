@@ -155,7 +155,7 @@ Keep: typed numbers survive a ring; orders stay for the next shift; oldest first
 | O-63 | The "keep" notice takes a third of the screen and the opened order pushes the list 2.7 screens down | Crowded | 2 | B | §8, §10 |
 | O-64 | "Check", "Ignored", "Stamped" are not explained; Clear history sits beside Download | Words | 2 | B | §10 |
 | O-65 | Each phone keeps only the orders it received, so the owner may see none, and the cashier phone has no page for old ones. Showing them everywhere means keeping orders on the server: bring the owner options and costs | Missing | 1 | C | order-history/store.ts |
-| O-66 | The delivery form never asks for a name, so staff see "Delivery" with none; the cashier's rows show the address instead. Ask the owner whether to add an optional name | Missing | 2 | C | site/phone.js |
+| O-66 | The delivery form asked for a name (optional) but the order sent to staff phones dropped it. **Done 2026-12-24:** the name is required and reaches staff; an order from an older saved page without one is still taken | Bug | 1 | B | site/phone.js, site/cart.js |
 | O-67 | Links drawn as buttons (`buttonVariants` without `cn`) lose their outline, so WhatsApp and Call look like plain text. Fixed on the cashier page; other screens remain | Bug | 2 | C | shared button.tsx |
 
 ## 3 Products, photos, planned changes
