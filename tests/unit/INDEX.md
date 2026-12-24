@@ -8,6 +8,8 @@ Important files: `profile-labels-cta.test.ts` (owner's renamed titles and button
 
 `owner-order-history.test.ts` covers pager orders kept on the staff phone: the service worker saves each order in IndexedDB (no test rings, a repeated push keeps the first copy, 60 days and 5,000 limits, the notification still shows when storage fails), the owner app lists, marks and clears one page's orders, and the CSV (BOM, local time, Arabic headers, formula-safe cells), counting orders since the last download, asking the browser to keep storage, telling iPhone, Android and computer (installed or tab, which browser) apart, and the once-a-day download reminder. `owner-late-read.test.ts` covers what the late-minutes read asks and keeps for the made-orders list ("I got it").
 
+`site-sound-wake.test.ts` covers the guest page's one sound output (`order-ready.js`, `paper-sound.js`, `stamp-sound.js` on a stand-in `AudioContext`): woken by the first tap after the load and after each return, never under a playing sound.
+
 `category-chip-photo.test.ts` covers the guest menu chip photo choice in `catalog-data.js`: the category's own photo, then a photo of any product in the category, then the lettered fallback.
 
 `site-wifi-qr.test.ts` covers the customer page's Wi-Fi join payload (escaping, open networks).

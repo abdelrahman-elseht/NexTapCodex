@@ -107,6 +107,8 @@
     return () => { off = 1; try { if (from) { from.stop(); busy = 0; aside(0); } } catch { /* it had ended */ } };
   };
   window.SitePaperSound.aside = aside;
+  // is anything heard, of these sounds or stamp-sound.js's? order-ready.js wakes the sound output only when not
+  window.SitePaperSound.on = () => clock || performance.now() < max(busy, window.SiteStampEnd || 0);
   window.SitePaperSound.clock = since => {
     try {
       if (since == null) { if (clock) { const { audio, gain, from } = clock; clock = null; gain.cancelScheduledValues(audio.currentTime); gain.setTargetAtTime(0, audio.currentTime, 0.02); from.stop(audio.currentTime + 0.15); } return; }
