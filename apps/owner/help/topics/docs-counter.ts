@@ -1,6 +1,6 @@
 // The cashier phone's own documents. Each one, with the few in docs-orders.ts that carry `counter`, is what Help in
 // cashier mode shows (help/counter.ts) and what the owner finds under Orders and cashiers. Facts follow
-// screens/counter/ and order-made.tsx (the cashier phone), pager-order.tsx and order-history/made-orders.tsx (the owner's phone).
+// screens/counter/ and order-made.tsx (the cashier phone), order-page.tsx and order-history/made-orders.tsx (the owner's phone).
 import type { HelpDoc } from "../types";
 import { counterName, counterRing, counterStamp } from "./counter";
 import { fromLesson } from "./from-lesson";
@@ -15,8 +15,8 @@ export const fakeOrderDoc: HelpDoc = {
     { title: w("Open the order", "افتح الطلب") },
     { title: w("Make sure it is fake", "اتأكد إنه فعلًا وهمي"), line: w("Look at the table, or call the number if it has one.", "بص على الطاولة، أو اتصل بالرقم لو موجود.") },
     {
-      title: w("Tap Ignore (fake order)", "دوس «تجاهل (طلب وهمي)»"),
-      line: w("On the cashier phone the button says Ignore, and Undo at the bottom works for 5 seconds.", "على موبايل الكاشير الزرار اسمه «تجاهل»، و«تراجع» تحت متاح لمدة ٥ ثواني."),
+      title: w("Tap Ignore", "دوس «تجاهل»"),
+      line: w("It is the small text under Confirm order. On the cashier phone, Undo at the bottom works for 5 seconds.", "هتلاقيه كلمة صغيرة تحت «تأكيد الطلب». على موبايل الكاشير، «تراجع» تحت متاح لمدة ٥ ثواني."),
       careful: [w("The guest's page says the order was not accepted. Once sent, you cannot take this back.", "صفحة العميل هتقول إن الطلب متقبلش، وبعد ما يتبعت مينفعش ترجع فيها.")],
       tips: [w("For a day, new orders from that phone carry a warning to check them.", "لمدة يوم، طلبات نفس الموبايل بتيجي ومعاها تنبيه تراجعها.")],
     },

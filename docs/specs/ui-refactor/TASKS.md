@@ -118,11 +118,11 @@ Keep: typed numbers survive a ring; orders stay for the next shift; oldest first
 
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
-| O-30 | The order opens on top of the Pager devices settings. Give an order its own screen | Purpose | 1 | B | pictures oa1 to oa12 |
-| O-31 | One main button per step: Confirm, then Ready. Today "Send on WhatsApp" and "Ready" are both black | Competing | 1 | B | oa1 |
-| O-32 | Without loyalty the card closes on Confirm, taking Ready and Cancel with it, and says nothing | Missing | 1 | B, C | P-F26, P-F29 |
-| O-33 | Confirm also adds the stamp; make that visible before the press | Feedback | 2 | B | P-F27 |
-| O-34 | Orders older than 24 h hide Ready and Cancel with no reason | Missing | 2 | B | P-F28 |
+| O-30 | Done, not live. The order opens on top of the Pager devices settings. Give an order its own screen | Purpose | 1 | B | pictures oa1 to oa12 |
+| O-31 | Done, not live. One main button per step: Confirm, then Ready. Today "Send on WhatsApp" and "Ready" are both black | Competing | 1 | B | oa1 |
+| O-32 | Done, not live. Without loyalty the card closes on Confirm, taking Ready and Cancel with it, and says nothing | Missing | 1 | B, C | P-F26, P-F29 |
+| O-33 | Done, not live. Confirm also adds the stamp; make that visible before the press | Feedback | 2 | B | P-F27 |
+| O-34 | Done, not live. Orders older than 24 h hide Ready and Cancel with no reason | Missing | 2 | B | P-F28 |
 | O-35 | With counter mode off, a new order changes nothing on the owner's page; with it on, the ring covers the screen, even while typing | Missing | 1 | B | ownerhome §7 |
 | O-36 | Pager devices has four separate Saves plus limits, tables, ready times and stop orders on one page | Crowded | 1 | B | feedback part 5 |
 | O-37 | Turning cashier mode off asks nothing and opens the full app | Missing | 1 | B | Help spec list |

@@ -1,6 +1,6 @@
 // Shows one pager order so a cashier reads it at a glance on a phone: where it goes (table, delivery or pickup) and the
 // guest's name, then one item per line with its quantity, each option on its own line under the item, and the address,
-// delivery instructions and note set apart. Used by the order card (pager-order.tsx), counter mode (../counter-ring/)
+// delivery instructions and note set apart. Used by the order page (order-page.tsx), counter mode (../counter-ring/)
 // and order history. Item and option lines each take their own text direction (English left to right on an Arabic screen).
 // A priced order (the server priced it from the published menu) also shows each line's price, the lines the page no
 // longer offers (left out of the total), the offers with their amounts and the totals staff charge.
@@ -58,7 +58,8 @@ function Fact({ label, value, dir }: { label: string; value: string; dir?: "ltr"
 
 /** The order's lines. `large` is for the full-screen ringing view; `max` shows only the first items (a list row); `onRed` is for lines drawn on the red ringing screen.
  * The cashier's open order reads a size up (`roomy`) and keeps the money for its button and Details (`money={false}`). */
-export function OrderLines({ order, locale, large = false, max, onRed = false, roomy = false, money: priced = true }: { order: PagerOrder; locale: "en" | "ar"; large?: boolean; max?: number; onRed?: boolean; roomy?: boolean; money?: boolean }) {
+export function OrderLines({ order, locale, large = false, max, onRed = false, roomy = false, money: priced = true, page = false }: { order: PagerOrder; locale: "en" | "ar"; large?: boolean; max?: number; onRed?: boolean; roomy?: boolean; money?: boolean;
+  /** The order's own page: the note first behind a side bar, then the address and offers as plain lines, no box. */ page?: boolean }) {
   const t = words[locale];
   const items = max ? order.items.slice(0, max) : order.items;
   const hidden = order.items.length - items.length + order.truncated;
@@ -86,7 +87,16 @@ export function OrderLines({ order, locale, large = false, max, onRed = false, r
         </ul>
       ) : <p className="opacity-75">{t.none}</p>}
       {hidden > 0 && <p className={`opacity-75 ${large ? "text-base" : "text-xs"}`}>{t.more(hidden)}</p>}
-      {extras && (
+      {extras && page && (
+        <div className="grid gap-3 text-base">
+          {order.note && <p className="border-s-4 border-current ps-3 break-words"><span className="sr-only">{t.note}: </span><span dir="auto">{order.note}</span></p>}
+          {order.details && <Fact label={order.mode === "pickup" ? t.pickupTime : t.address} value={order.details} />}
+          {order.building && <Fact label={t.building} value={order.building} />}
+          {order.instructions && <Fact label={t.instructions} value={order.instructions} />}
+          {order.offers?.length ? <Fact label={t.offers} value={offerText(order, locale)} /> : null}
+        </div>
+      )}
+      {extras && !page && (
         <div className={`grid gap-1 rounded-md border border-current/25 p-2 ${large ? "text-base" : roomy ? "text-sm" : "text-xs"}`}>
           {order.details && <Fact label={order.mode === "pickup" ? t.pickupTime : t.address} value={order.details} />}
           {order.building && <Fact label={t.building} value={order.building} />}
@@ -95,15 +105,38 @@ export function OrderLines({ order, locale, large = false, max, onRed = false, r
           {order.note && <Fact label={t.note} value={order.note} />}
         </div>
       )}
-      {prices && priced && (
-        <dl className={`grid grid-cols-[1fr_auto] gap-x-3 tabular-nums ${large ? "text-base" : "text-xs"}`}>
-          <dt>{t.subtotal}</dt><dd>{money(prices.subtotal)}</dd>
-          {prices.service ? <><dt>{t.service}</dt><dd>{money(prices.service)}</dd></> : null}
-          {prices.tax ? <><dt>{t.tax}</dt><dd>{money(prices.tax)}</dd></> : null}
-          {prices.delivery ? <><dt>{t.deliveryFee}</dt><dd>{money(prices.delivery)}</dd></> : null}
-          <dt className={`font-bold ${large ? "text-xl" : "text-sm"}`}>{t.total}</dt><dd className={`font-bold ${large ? "text-xl" : "text-sm"}`}>{money(prices.total)}</dd>
-        </dl>
-      )}
+      {prices && priced && <Totals prices={prices} locale={locale} large={large} />}
+    </div>
+  );
+}
+
+function Totals({ prices, locale, large = false }: { prices: NonNullable<PagerOrder["prices"]>; locale: "en" | "ar"; large?: boolean }) {
+  const t = words[locale];
+  const money = (minor: number) => orderMoney(minor, prices.currency, locale);
+  return (
+    <dl className={`grid grid-cols-[1fr_auto] gap-x-3 tabular-nums ${large ? "text-base" : "text-xs"}`}>
+      <dt>{t.subtotal}</dt><dd>{money(prices.subtotal)}</dd>
+      {prices.service ? <><dt>{t.service}</dt><dd>{money(prices.service)}</dd></> : null}
+      {prices.tax ? <><dt>{t.tax}</dt><dd>{money(prices.tax)}</dd></> : null}
+      {prices.delivery ? <><dt>{t.deliveryFee}</dt><dd>{money(prices.delivery)}</dd></> : null}
+      <dt className={`font-bold ${large ? "text-xl" : "text-sm"}`}>{t.total}</dt><dd className={`font-bold ${large ? "text-xl" : "text-sm"}`}>{money(prices.total)}</dd>
+    </dl>
+  );
+}
+
+/** A priced order's bill, inside the order page's "Bill" line: each line with its price, then the totals staff charge. */
+export function OrderBill({ order, locale }: { order: PagerOrder; locale: "en" | "ar" }) {
+  const prices = order.prices;
+  if (!prices) return null;
+  return (
+    <div className="grid gap-2">
+      <ul className="grid gap-1 text-sm">
+        {order.items.map((item, index) => item.p === undefined ? null : (
+          <li key={index} className="flex items-baseline gap-3"><span dir="auto" className="min-w-0 flex-1 break-words text-start">{item.q}× {item.n}</span>
+            <span className="shrink-0 tabular-nums">{orderMoney(item.p, prices.currency, locale)}</span></li>
+        ))}
+      </ul>
+      <Totals prices={prices} locale={locale} />
     </div>
   );
 }

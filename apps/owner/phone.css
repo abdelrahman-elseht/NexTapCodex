@@ -33,14 +33,18 @@
 @keyframes nx-row-out { from { grid-template-rows: 1fr; opacity: 1; } to { grid-template-rows: 0fr; opacity: 0; } }
 @keyframes nx-hold { to { transform: scaleX(0); } }
 
+/* One order's page (screens/order-page.tsx): counter mode's button sits at the bottom corner, so the order's buttons end above it. */
+body:has([data-testid="counter-pill"]) [data-testid="order-page-foot"] { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)) !important; }
+
 /* The phone's bottom bar (bottom-bar.tsx). --nx-bar is its height while it is on screen (none while typing or on wider
- * screens): what is pinned to the bottom of the screen sits above it, so the bar covers no button. */
+ * screens): what is pinned to the bottom of the screen sits above it, so the bar covers no button. One order's page covers
+ * the bar, so nothing moves up for it there. */
 @media (max-width: 767.98px) {
-  html:has([data-owner-bar]) { --nx-bar: calc(4.25rem + env(safe-area-inset-bottom)); }
-  html:has([data-owner-bar]) [data-testid="counter-pill"] { bottom: calc(var(--nx-bar) + 0.5rem); margin-bottom: 0 !important; }
-  html:has([data-owner-bar]) [data-testid="counter-sheet"] { bottom: calc(var(--nx-bar) + 0.5rem); margin-bottom: 0 !important; }
+  html:has([data-owner-bar]):not(:has([data-testid="order-page"])) { --nx-bar: calc(4.25rem + env(safe-area-inset-bottom)); }
+  html:has([data-owner-bar]):not(:has([data-testid="order-page"])) [data-testid="counter-pill"] { bottom: calc(var(--nx-bar) + 0.5rem); margin-bottom: 0 !important; }
+  html:has([data-owner-bar]):not(:has([data-testid="order-page"])) [data-testid="counter-sheet"] { bottom: calc(var(--nx-bar) + 0.5rem); margin-bottom: 0 !important; }
   /* A screen's own pinned Cancel and Done (Wi-Fi setup); inside a window the window covers the bar, so it stays put. */
-  html:has([data-owner-bar]) [data-testid="owner-main"] [data-editor-footer]:not(dialog *) { bottom: var(--nx-bar); margin-bottom: 0 !important; padding-bottom: 0.75rem; }
+  html:has([data-owner-bar]):not(:has([data-testid="order-page"])) [data-testid="owner-main"] [data-editor-footer]:not(dialog *) { bottom: var(--nx-bar); margin-bottom: 0 !important; padding-bottom: 0.75rem; }
   /* While a lesson or tour runs, its bar is at the very bottom and the menu sits on top of it, so it can be pointed at. */
   html[data-help-bar] [data-owner-bar] { bottom: var(--nx-help-bar); padding-bottom: 0.375rem; }
 }

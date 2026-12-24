@@ -12,7 +12,8 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { ownerPath, ownerRequest, ownerRequestErrorCode } from "./api";
 import { labels, pathFor, asError, LocalDemoOwnerNotice } from "./ui";
 import type { DiscoveryBusiness } from "./types";
-import { PagerOrderCard, usePagerOpenMessages } from "./screens/pager-order";
+import { readPagerOrder, usePagerOpenMessages } from "./screens/pager-order";
+import { OrderPage } from "./screens/order-page";
 import { readConfirm, type ConfirmReply } from "./screens/order-stamp";
 import { madeCalls } from "./screens/order-made";
 import { readOrderStamp, type OrderStampAnswer } from "./screens/guest-card-share";
@@ -256,7 +257,10 @@ function OwnerWorkspace({
       />
     );
   };
-  return (
+  // One order covers the screen; what is under it stays as it was, and out of reach until the order is closed.
+  const orderOpen = Boolean(activePage && readPagerOrder(location.hash));
+  return (<>
+    <div className="contents" inert={orderOpen}>
     <AppShell
       applicationName="NexTap Owner"
       navigation={navigation}
@@ -301,19 +305,6 @@ function OwnerWorkspace({
         </div>
       </div>
       )}
-      {/* A pager order opened from its notification; shown only once sign-in and access to this page are confirmed. */}
-      {activePage && <ScreenBoundary ordersWaiting><PagerOrderCard locale={locale} onMark={(orderId, action, stamp) => ownerRequest<ConfirmReply | undefined>(ownerPath(businessId, pageId, `/pager/orders/${encodeURIComponent(orderId)}`),
-        // This phone's pager id lets other phones see who confirmed it (pager-devices.ts keeps it under this key).
-        { method: "POST", body: JSON.stringify({ action, deviceId: localStorage.getItem(`nextap.pager.deviceId.${pageId}`) ?? undefined, stamp }) })
-        .then((reply) => readConfirm(reply, locale === "ar", activePage.title), () => false as const)}
-        onStamp={(orderId, idempotencyKey, guest) => ownerRequest<OrderStampAnswer>(ownerPath(businessId, pageId, `/loyalty/orders/${encodeURIComponent(orderId)}/stamp`),
-          { method: "POST", body: JSON.stringify({ idempotencyKey, ...guest }) }).then((answer) => readOrderStamp(answer, locale === "ar", activePage.title),
-          // a refusal keeps its code (order_cancelled, already_stamped); only a failed request is offline (Dec 13)
-          (error: unknown) => ({ ok: false as const, error: ownerRequestErrorCode(error) }))}
-        onStep={(orderId, step, body) => ownerRequest<{ groupStamped?: number }>(ownerPath(businessId, pageId, `/loyalty/orders/${encodeURIComponent(orderId)}/${step}`),
-          { method: "POST", body: JSON.stringify(body) }).then((answer) => ({ ok: true as const, groupStamped: answer.groupStamped }),
-          (error: unknown) => ({ ok: false as const, error: ownerRequestErrorCode(error) }))}
-        made={orderCalls} /></ScreenBoundary>}
       {activePage && idle && runsPager && (screenKey === "overview" || screenKey === "order-history") && <ScreenBoundary ordersWaiting><Suspense fallback={null}><MadeOrders ar={locale === "ar"} pageId={pageId} base={ownerPath(businessId, pageId, "")} calls={orderCalls} /></Suspense></ScreenBoundary>}
       {/* Lessons and page tours (help/); the host loads only when one is asked for or was left midway. */}
       {/* Extras: if one breaks it simply does not show; the screen under it stays. */}
@@ -452,5 +443,19 @@ function OwnerWorkspace({
       </ScreenBoundary>
       </div>
     </AppShell>
-  );
+    </div>
+    {/* A pager order opened from its notification; shown only once sign-in and access to this page are confirmed. */}
+    {activePage && <ScreenBoundary ordersWaiting><OrderPage locale={locale} onMark={(orderId, action, stamp) => ownerRequest<ConfirmReply | undefined>(ownerPath(businessId, pageId, `/pager/orders/${encodeURIComponent(orderId)}`),
+        // This phone's pager id lets other phones see who confirmed it (pager-devices.ts keeps it under this key).
+        { method: "POST", body: JSON.stringify({ action, deviceId: localStorage.getItem(`nextap.pager.deviceId.${pageId}`) ?? undefined, stamp }) })
+        .then((reply) => readConfirm(reply, locale === "ar", activePage.title), () => false as const)}
+        onStamp={(orderId, idempotencyKey, guest) => ownerRequest<OrderStampAnswer>(ownerPath(businessId, pageId, `/loyalty/orders/${encodeURIComponent(orderId)}/stamp`),
+          { method: "POST", body: JSON.stringify({ idempotencyKey, ...guest }) }).then((answer) => readOrderStamp(answer, locale === "ar", activePage.title),
+          // a refusal keeps its code (order_cancelled, already_stamped); only a failed request is offline (Dec 13)
+          (error: unknown) => ({ ok: false as const, error: ownerRequestErrorCode(error) }))}
+        onStep={(orderId, step, body) => ownerRequest<{ groupStamped?: number }>(ownerPath(businessId, pageId, `/loyalty/orders/${encodeURIComponent(orderId)}/${step}`),
+          { method: "POST", body: JSON.stringify(body) }).then((answer) => ({ ok: true as const, groupStamped: answer.groupStamped }),
+          (error: unknown) => ({ ok: false as const, error: ownerRequestErrorCode(error) }))}
+        made={orderCalls} /></ScreenBoundary>}
+  </>);
 }

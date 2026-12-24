@@ -159,11 +159,11 @@ export function keptOrderMarks(orderId: string): Promise<KeptMarks> {
     store.get(orderId).onsuccess = (event) => {
       const row = (event.target as IDBRequest<Record<string, unknown> | undefined>).result ?? {}, state = stateOf(row.state);
       finish({ ...(state ? { state } : {}), ...(row.byGuest === true ? { byGuest: true as const } : {}),
-        ...(typeof row.readyAt === "number" ? { readyAt: row.readyAt } : {}), ...(typeof row.gotAt === "number" ? { gotAt: row.gotAt } : {}) });
+        ...(typeof row.doneAt === "number" ? { doneAt: row.doneAt } : {}), ...(typeof row.readyAt === "number" ? { readyAt: row.readyAt } : {}), ...(typeof row.gotAt === "number" ? { gotAt: row.gotAt } : {}) });
     };
   });
 }
-export type KeptMarks = { state?: KeptState; byGuest?: true; readyAt?: number; gotAt?: number };
+export type KeptMarks = { state?: KeptState; byGuest?: true; doneAt?: number; readyAt?: number; gotAt?: number };
 
 /** Deletes this page's kept orders on this phone and returns how many went. */
 export function clearKeptOrders(pageId: string): Promise<number> {
