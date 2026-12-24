@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { createContext, runInContext } from "node:vm";
+import { createContext, runInContext, runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
 // The order receipt: cart.js works out what is on it and receipt.js draws it. No test here lays out or draws anything: how it looks
@@ -8,6 +8,89 @@ const site = new URL("../../workers/phase1-foundation/public/profile-assets/site
 const read = (name: string) => readFileSync(new URL(name, site), "utf8");
 const cart = read("cart.js"), receipt = read("receipt.js"), sheet = read("site.css");
 const slice = (from: string, to: string) => cart.slice(cart.indexOf(from), cart.indexOf(to, cart.indexOf(from)));
+
+// The Confirm listener of cart.js on a made-up table order, its request never answered unless `fetch` says otherwise. The receipt it
+// opens is the real plain slip on a stood-in element: what is written to it, and what staff's confirm then does, is what is read.
+const tapConfirm = (parts: Record<string, unknown> = {}, heard: string[] = []) => {
+  const sentOrders: unknown[][] = [], timers: Array<[() => void, number]> = [];
+  const stamp = { textContent: "", nextSibling: { textContent: "" } }, attributes: Record<string, unknown> = {};
+  const slip = { style: {} as Record<string, string>, innerHTML: "", removed: false, confirm: undefined as undefined | (() => void),
+    setAttribute: (name: string, value: unknown) => { attributes[name] = String(value); }, addEventListener: () => undefined, focus: () => undefined,
+    querySelector: () => stamp, remove() { slip.removed = true; } };
+  let tap: (event: unknown) => Promise<void> = async () => undefined;
+  const element = () => ({ hidden: false, textContent: "", value: "7", removeAttribute: () => undefined, setAttribute: () => undefined });
+  const context: Record<string, unknown> = {
+    JSON, Object, String, Number, Math, crypto, localStorage: { getItem: () => null, setItem: () => undefined }, setTimeout: (run: () => void, ms: number) => timers.push([run, ms]),
+    summaryEl: { addEventListener: (_type: string, hear: typeof tap) => { tap = hear; }, querySelector: element },
+    detailsEl: { querySelector: (query: string) => query === "#cart-phone" ? null : element() },
+    ITEMS: [{}], SEGMENTS: [{ id: "dine_in" }, { id: "delivery" }], mode: 0, details: { name: "", address: "", building: "", tableNumber: "" }, GUEST_KEY: "guest",
+    missingDetails: () => [], say: () => undefined, SitePagerRequest: { endpoint: () => "/api/pager/made-up" }, SITE_RAW: {}, AT_TABLE: true,
+    orderBody: () => ({ sig: "s", body: { idempotencyKey: "k" } }), orderAmounts: () => ({ deals: [], totalMinor: 100 }),
+    fetch: () => { heard.push("order sent"); return new Promise(() => undefined); },
+    document: { createElement: () => slip }, esc: String, app: { append: () => undefined }, keepSentOrder: (...args: unknown[]) => { sentOrders.push(args); },
+    ...parts,
+  };
+  context.window = context;
+  createContext(context);
+  runInContext(`let agreed, lost, waiting = false, nextKey, codeBody, receipt = null;\n${slice("    const plainSlip", "    let receipt = null;")}
+    const showConfirmReceipt = pagerSent => { if (!window.problem) receipt = plainSlip({ app, state: pagerSent ? 'sent' : 'notSent', stamps: { sent: 'Sent', notSent: 'Not sent', confirmed: 'Confirmed' }, note: 'Show this to your waiter' }); };
+    ${slice("    summaryEl.addEventListener('click', async e => {", "    // Vaporize on remove")}`, context);
+  const button = { disabled: false };
+  const done = tap({ target: { closest: (query: string) => query === ".cart-confirm" ? button : null } });
+  // sent-order.js's own line for a confirmed order, on a page where the slip is found by the id it was given
+  const staffConfirm = (orderId: string) => {
+    const line = read("sent-order.js").match(/if \(reply\.state === 'confirmed'\) document\.getElementById\(c\.id\).*;/)![0];
+    runInNewContext(line, { c: { id: orderId }, reply: { state: "confirmed" }, document: { getElementById: (id: string) => attributes.id === id ? slip : null } });
+  };
+  return { done, heard, slip, stamp, attributes, sentOrders, timers, staffConfirm };
+};
+
+// Staff's confirm finds the open receipt by its order's id: a send that failed has one too, the id its order code carries.
+describe("the id the receipt takes from the Confirm tap", () => {
+  const answer = (status: number, reply: unknown) => ({ fetch: async () => ({ status, json: async () => reply }) });
+  const offline = { fetch: async () => { throw new TypeError("offline"); } };
+
+  it("is the order's own after a send that failed, so staff's confirm of the scanned order stamps it and closes it", async () => {
+    const t = tapConfirm(offline);
+    await t.done;
+    expect(t.slip.innerHTML).toContain('<b class="cf-stamp" role="status">Not sent</b>Show this to your waiter<b class="cf-total">');
+    expect(t.attributes.id).toBe("k");
+    // kept as not sent
+    expect(t.sentOrders).toEqual([[undefined, { idempotencyKey: "k", expectTotalMinor: 100 }]]);
+    t.stamp.textContent = "Not sent"; t.stamp.nextSibling.textContent = "Show this to your waiter";
+    t.staffConfirm("another order");
+    expect(t.stamp.textContent).toBe("Not sent");
+    t.staffConfirm("k");
+    expect([t.stamp.textContent, t.stamp.nextSibling.textContent]).toEqual(["Confirmed", ""]);
+    expect(t.timers.map(([, ms]) => ms)).toEqual([2000]);
+    t.timers[0]![0]();
+    expect(t.slip.removed).toBe(true);
+  });
+
+  it("is the server's for a sent order, and the order's own when the answer is cut short, refused, or there is no pager", async () => {
+    for (const [parts, id] of [
+      [answer(202, { orderId: "server" }), "server"], [answer(202, {}), "k"], [answer(503, {}), "k"], [{ SitePagerRequest: { endpoint: () => null } }, "k"],
+    ] as const) {
+      const t = tapConfirm(parts);
+      await t.done;
+      expect(t.attributes.id).toBe(id);
+    }
+  });
+
+  it("is not set when there is no order: no staff or waiter page, an error before the order is built, delivery, or no receipt", async () => {
+    for (const parts of [
+      { AT_TABLE: false, SitePagerRequest: { endpoint: () => null } }, { orderBody: () => { throw new Error("no body"); } }, { mode: 1 },
+    ]) {
+      const t = tapConfirm(parts);
+      await t.done;
+      expect(t.slip.innerHTML).toContain("cf-stamp");   // the receipt still opened
+      expect(t.attributes).not.toHaveProperty("id");
+    }
+    // a line that left the catalog opens no receipt at all
+    const none = tapConfirm({ ...offline, problem: true });
+    await expect(none.done).resolves.toBeUndefined();
+  });
+});
 
 describe("the receipt's file", () => {
   // cart.js's own lines on a page whose script elements are only recorded
@@ -68,26 +151,9 @@ describe("the receipt's file", () => {
     expect(p.added.map((script) => script.src)).toEqual(PAPER);
   });
 
-  // the Confirm listener of cart.js on a made-up table order, its request never answered
   const confirm = (sound: boolean) => {
     const heard: string[] = [];
-    let tap: (event: unknown) => Promise<void> = async () => undefined;
-    const element = () => ({ hidden: false, textContent: "", value: "7", removeAttribute: () => undefined, setAttribute: () => undefined });
-    const context: Record<string, unknown> = {
-      JSON, Object, String, Number, Math, localStorage: { getItem: () => null, setItem: () => undefined },
-      summaryEl: { addEventListener: (_type: string, hear: typeof tap) => { tap = hear; }, querySelector: element },
-      detailsEl: { querySelector: (query: string) => query === "#cart-phone" ? null : element() },
-      ITEMS: [{}], SEGMENTS: [{ id: "dine_in" }], mode: 0, details: { name: "", address: "", building: "", tableNumber: "" }, GUEST_KEY: "guest",
-      missingDetails: () => [], SitePagerRequest: { endpoint: () => "/api/pager/made-up" }, SITE_RAW: {}, AT_TABLE: true,
-      orderBody: () => ({ sig: "s", body: { idempotencyKey: "k" } }), orderAmounts: () => ({ deals: [], totalMinor: 100 }),
-      fetch: () => { heard.push("order sent"); return new Promise(() => undefined); },
-      ...(sound ? { SitePaperSound: (...args: unknown[]) => { heard.push(`sound(${args.length})`); } } : {}),
-    };
-    context.window = context;
-    createContext(context);
-    runInContext(`let agreed, lost, waiting = false, nextKey;\n${slice("    summaryEl.addEventListener('click', async e => {", "    // Vaporize on remove")}`, context);
-    const button = { disabled: false };
-    void tap({ target: { closest: (query: string) => query === ".cart-confirm" ? button : null } });
+    tapConfirm(sound ? { SitePaperSound: (...args: unknown[]) => { heard.push(`sound(${args.length})`); } } : {}, heard);
     return heard;   // read at once: only what the listener did inside the tap itself
   };
 
@@ -100,7 +166,84 @@ describe("the receipt's file", () => {
     expect(cart).toContain("(window.SiteReceipt || plainSlip)(o);");
     const slip = slice("    const plainSlip", "    let receipt = null;");
     for (const hook of ["cf-overlay", "cf-stamp", "cf-total", 'class="cf-done nx-code"', "data-cf-code"]) expect(slip).toContain(hook);
-    expect(slip).not.toContain("setTimeout");
+    expect(slip.replace(/host\.confirm = .*\n/, "")).not.toContain("setTimeout");   // no countdown of its own
+  });
+});
+
+describe("a receipt that opens before its paper is drawn", () => {
+  // the whole of receipt.js on a stood-in page: timers and idle moments run only when the test says so
+  const page = (asked: string[] = []) => {
+    const timers: Array<() => void> = [], idle: Array<() => void> = [];
+    const drain = (queue: Array<() => void>) => { let n = 0; while (queue.length && n++ < 500) queue.shift()!(); };
+    const brush: object = new Proxy({} as Record<string, unknown>, {
+      get: (kept, name: string) => kept[name] ?? (name === "createImageData" ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) })
+        : name === "measureText" ? () => ({ width: 1 }) : () => brush),
+    });
+    const element = () => {
+      const found = new Map<string, ReturnType<typeof element>>(), grains: Array<ReturnType<typeof element>> = [];
+      const el: Record<string, unknown> & { width: number; style: Record<string, string> } = {
+        width: 300, height: 150, style: {}, offsetWidth: 342, offsetHeight: 40, scrollHeight: 300, getContext: () => brush,
+        setAttribute: () => undefined, removeAttribute: () => undefined, addEventListener: () => undefined, append: () => undefined,
+        insertAdjacentHTML: () => undefined, focus: () => undefined, remove: () => undefined, animate: () => undefined,
+        querySelector: (query: string) => found.get(query) ?? found.set(query, element()).get(query),
+        querySelectorAll: (query: string) => {
+          if (query === ".cf-grain" && !grains.length) grains.push(element(), element());
+          return query === ".cf-grain" ? grains : query === "canvas" ? grains : [];
+        },
+      };
+      return el;
+    };
+    const context: Record<string, unknown> = {
+      Math, Object, Array, Float32Array, performance: { now: () => 0 }, matchMedia: () => ({ matches: true }), devicePixelRatio: 2,
+      getComputedStyle: () => ({ direction: "ltr", getPropertyValue: () => "" }), MutationObserver: class { observe() {} disconnect() {} },
+      setTimeout: (run: () => void) => timers.push(run), clearTimeout: () => undefined, clearInterval: () => undefined,
+      requestAnimationFrame: (run: () => void) => timers.push(run), requestIdleCallback: (run: () => void) => idle.push(run),
+      SiteEscape: { html: String },
+      document: {
+        createElement: element, head: element(), body: element(), documentElement: {}, addEventListener: () => undefined, removeEventListener: () => undefined,
+        querySelector: (query: string) => asked.find((found) => query === found) ?? null, querySelectorAll: () => [],
+      },
+    };
+    context.window = context;
+    context.self = context;
+    createContext(context);
+    runInContext(receipt, context);
+    const open = () => {
+      const app = element();
+      let host: ReturnType<typeof element> | undefined;
+      app.append = (el: ReturnType<typeof element>) => { host = el; };
+      const made = (context.SiteReceipt as (o: unknown) => { close: () => void })({ app, state: "sent", stamps: { sent: "Sent" }, label: "Receipt", shop: "Cafe", items: [], guest: [], sums: [] });
+      const grains = (host!.querySelectorAll as (query: string) => Array<ReturnType<typeof element>>)(".cf-grain");
+      return { ...made, widths: () => grains.map((grain) => grain.width), heights: () => grains.map((grain) => grain.style.height) };
+    };
+    return { open, idle, later: () => drain(timers), draw: () => drain(idle) };
+  };
+
+  it("gets its folds as soon as the sheet is done, on the sizes it already has", () => {
+    const p = page(), shown = p.open();
+    p.later();
+    expect(shown.widths()).toEqual([300, 300]);   // plain paper so far
+    const heights = shown.heights();
+    p.draw();
+    p.later();
+    expect(shown.widths()).toEqual([513, 513]);
+    expect(shown.heights()).toEqual(heights);
+  });
+
+  it("is left alone when it has been closed by then", () => {
+    const p = page(), shown = p.open();
+    p.later();
+    shown.close();
+    p.draw();
+    p.later();
+    expect(shown.widths()).toEqual([0, 0]);
+  });
+
+  it("is drawn for as the file arrives when the details or summary were touched first, and not otherwise", () => {
+    const touched = "script[src*=receipt-away]";
+    expect(page().idle).toHaveLength(0);
+    expect(page([touched]).idle).toHaveLength(1);
+    expect(page([touched, ".cf-overlay"]).idle).toHaveLength(0);   // a plain slip is open: its look stays
   });
 });
 
@@ -135,6 +278,23 @@ describe("what the receipt must keep", () => {
     };
     expect(countdown(2)).toEqual(["closed"]);
     expect(countdown(Infinity)).toEqual(["sent to staff", "WhatsApp"]);
+  });
+
+  // Spare height on a tall screen goes above the banner. An auto margin under .cf-window centred a short receipt, and the
+  // paper then came out of nothing, far above the printer.
+  it("rests the paper on the printer, whatever the order's length", () => {
+    const rule = (name: string) => new RegExp(`\\n\\.${name}\\{([^}]*)\\}`).exec(receipt)![1];
+    expect(rule("cf-banner")).toContain("margin:auto 0 0");
+    expect(rule("cf-window")).not.toMatch(/(?:^|;)margin/);
+  });
+
+  // The opening between the two buttons is painted --night, so the dark behind the dock must be that colour: anything lighter
+  // there shows the opening as a patch.
+  it("shows the cart dimmed behind it, unblurred, with night behind the buttons", () => {
+    const overlay = /\n\.cf-overlay,\.cf-overlay-off\{([^}]*)\}/.exec(receipt)![1];
+    expect(overlay).toMatch(/background:radial-gradient\([^;]*var\(--night\) 60%,#0000\),color-mix\(in srgb,var\(--tone\) 86%,#0000\)/);
+    expect(receipt).toContain("fill:var(--night)");
+    expect(receipt).not.toContain("backdrop-filter");
   });
 
   it("moves only transform and opacity", () => {
@@ -252,5 +412,109 @@ describe("how the receipt leaves", () => {
     const silent = thrown({ sound: false });
     expect(silent.away.go()).toBe(true);   // closed before the ball was ready: the path that asks for the sound itself
     expect(silent.host.className).toBe("cf-overlay-off");
+  });
+});
+
+// Staff confirm the order while its receipt is still open (owner): the stamp says so and the receipt closes by itself.
+describe("staff's confirm on an open receipt", () => {
+  // receipt.js's own lines for closing and for the confirm, on a stood-in receipt whose timers run only when the test says so
+  const open = ({ calm = false, seal = true, film = false } = {}) => {
+    const done: string[] = [], timers: Array<{ run: (arg: unknown) => void; ms: number; arg: unknown }> = [];
+    const state = { dialog: false, hidden: false };
+    const parts: Record<string, { textContent: string; scrollTop: number }> = {};
+    const context: Record<string, unknown> = {
+      calm: { matches: calm }, seal, stop: () => undefined, beside: { disconnect: () => undefined }, key: null, back: { focus: () => done.push("focus back") },
+      o: { stamps: { confirmed: "Confirmed" } }, q: (query: string) => parts[query] ??= { textContent: "Sent", scrollTop: 40 },
+      host: { querySelectorAll: () => [], remove: () => done.push("closed") },
+      document: { removeEventListener: () => undefined, get hidden() { return state.hidden; }, querySelector: (query: string) => query === "dialog[open]" && state.dialog ? {} : null },
+      setTimeout: (run: (arg: unknown) => void, ms = 0, arg?: unknown) => timers.push({ run, ms, arg }),
+      player: () => ({ play: () => undefined, playing: ["the stamp"] }), press: (_host: unknown, _q: unknown, _play: unknown, _hit: number, landed: () => void) => { done.push("stamp down"); context.land = landed; },
+      inkIn: (word: string) => done.push(`ink ${word}`),
+    };
+    context.window = context;
+    createContext(context);
+    const away = receipt.slice(receipt.indexOf("    const away = () =>"), receipt.indexOf("\n", receipt.indexOf("    const away = () =>")));
+    const close = receipt.slice(receipt.indexOf("    const close = () => {"), receipt.indexOf("    // \"Your order is ready\" (order-ready.js) can come over"));
+    const confirm = receipt.slice(receipt.indexOf("    // Staff confirmed this order"), receipt.indexOf("    host.focus({ preventScroll: true });\n    if (viaWA)"));
+    runInContext(`let closed = false, leaving, playing = ${film ? "['the print film']" : "[]"}, landing = 0;
+      const landed = () => { landing && landing(); landing = 0; }, over = () => { playing = []; landed(); }, run = list => { playing = list; };
+      ${away}\n${close}\n${confirm}; Object.assign(globalThis, { close, finish: over });`, context);
+    const host = context.host as { confirm: (() => void) | null };
+    /** Runs the next waiting timer and says how long it waited. */
+    const next = () => { const timer = timers.shift()!; timer.run(timer.arg); return timer.ms; };
+    return { done, timers, state, next, confirm: () => host.confirm?.(), close: context.close as () => void, finish: context.finish as () => void, land: () => (context.land as () => void)(),
+      word: (query: string) => parts[query]?.textContent };
+  };
+
+  it("brings the stamp down with the word, in the stamp and above the paper, and closes by itself as Done does", () => {
+    const r = open();
+    r.confirm();
+    expect([r.word(".cf-stamp"), r.word(".cf-banner"), r.done]).toEqual(["Confirmed", "Confirmed", ["stamp down"]]);
+    r.land();
+    r.finish();   // the stamp has lifted away
+    expect(r.done).toEqual(["stamp down", "ink confirmed"]);
+    // about 1.2 s after the ink lands, at 920 ms of the film
+    expect(r.next()).toBe(2100);
+    expect(r.done).toEqual(["stamp down", "ink confirmed", "closed", "focus back"]);
+    r.confirm();   // said once
+    expect(r.timers).toEqual([]);
+  });
+
+  it("waits for the print film, a window on top and a hidden page, and again before it closes", () => {
+    const r = open({ film: true });
+    r.state.dialog = true;
+    r.confirm();
+    expect([r.done, r.next()]).toEqual([[], 200]);
+    r.finish();   // the film is over, the order code window is still open
+    r.next();
+    expect([r.done, r.word(".cf-stamp")]).toEqual([[], undefined]);
+    r.state.dialog = false; r.state.hidden = true;
+    r.next();
+    expect(r.done).toEqual([]);
+    r.state.hidden = false;
+    r.next();
+    expect(r.done).toEqual(["stamp down"]);
+    r.land(); r.finish();
+    r.state.dialog = true;   // the guest opened the order code as the stamp came down
+    expect(r.next()).toBe(2100);
+    r.next();
+    expect(r.done).not.toContain("closed");
+    r.state.dialog = false;
+    r.next();
+    expect(r.done.slice(-2)).toEqual(["closed", "focus back"]);
+  });
+
+  it("closes once, at once, when the guest taps Done during the stamp", () => {
+    const r = open();
+    r.confirm();
+    r.close();
+    expect(r.done).toEqual(["stamp down", "ink confirmed", "closed", "focus back"]);
+    r.next();
+    expect([r.done.filter((what) => what === "closed"), r.timers]).toEqual([["closed"], []]);
+  });
+
+  it("changes the word and closes without a film under reduced motion, or before the stamp is made", () => {
+    for (const r of [open({ calm: true }), open({ seal: false })]) {
+      r.confirm();
+      expect([r.word(".cf-stamp"), r.done]).toEqual(["Confirmed", ["ink confirmed"]]);
+      expect(r.next()).toBe(2100);
+      expect(r.done).toContain("closed");
+    }
+  });
+
+  it("does nothing to a receipt that was closed before it came", () => {
+    const r = open();
+    r.close();
+    r.confirm();
+    expect([r.done, r.timers]).toEqual([["closed", "focus back"], []]);
+  });
+
+  it("reaches the plain slip too: the word changes and it closes by itself", () => {
+    const line = / {6}host\.confirm = .*\n/.exec(slice("    const plainSlip", "    let receipt = null;"))![0];
+    const heard: unknown[] = [], stamp = { textContent: "Sent", nextSibling: { textContent: "Show this to your waiter" } };
+    const host = { querySelector: () => stamp } as { querySelector: () => typeof stamp; confirm?: () => void };
+    runInContext(`${line}; host.confirm();`, createContext({ host, o: { stamps: { confirmed: "Confirmed" } }, close: () => heard.push("closed"),
+      setTimeout: (run: () => void, ms: number) => { heard.push(ms); run(); } }));
+    expect([stamp.textContent, stamp.nextSibling.textContent, heard]).toEqual(["Confirmed", "", [2000, "closed"]]);
   });
 });

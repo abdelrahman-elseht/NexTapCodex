@@ -8,7 +8,7 @@ import { siteBodyProfileRawMarkup } from "./site-body-profile-raw";
 import { sitePreloaderMarkup } from "./site-body-preloader";
 import { sitePageColor } from "./site-page-color";
 import { sitePalette, type SitePalette } from "./site-palette";
-import { siteTemplateMarkup } from "./site-template";
+import { sitePriceStyle, siteTemplateMarkup } from "./site-template";
 import { appFitScript, renderSiteProfileBody } from "./site-body-profile";
 import { tapBeaconScript } from "./site-tap-beacon";
 import type { BusinessProfileViewModel } from "../profile-view-model";
@@ -282,7 +282,7 @@ export function renderSitePage(input: BusinessProfileViewModel, options: { edito
     htmlAttrs: sampleCatalog ? ' data-edit-sample-catalog="true"' : "",
     palette,
     templateVars: template.vars,
-    templateStyle: template.style, templateFonts: template.fontStyle,
+    templateStyle: template.style + sitePriceStyle(options.siteTemplateId, siteData.currency), templateFonts: template.fontStyle,
   });
 }
 

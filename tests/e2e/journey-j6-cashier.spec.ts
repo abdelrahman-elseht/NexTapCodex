@@ -242,6 +242,6 @@ test.fixme("J6 ring sound plays on the counter phone", async () => {
 });
 
 test.fixme("J6 scanning the guest's order code with the cashier camera", async () => {
-  // The cashier screen reads codes with the camera only (order-code-scan.tsx needs BarcodeDetector and a camera); it has no typed-code field.
+  // The cashier screen reads codes with the camera only (order-code-scan.tsx; this run has no camera); it has no typed-code field.
   // The same codes are checked through the counter route above and through the waiter page's paste box in journey-j7-waiter.spec.ts.
 });

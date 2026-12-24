@@ -143,6 +143,7 @@ export function OrderCodeScan({ ar, base, onSignedOut }: { ar: boolean; base: st
   if (scanning) {
     return <FreeCodeScanner ar={ar} onCancel={() => setScanning(false)} accept={(raw) => (/^NXO[12]:/.test(raw) ? raw : null)}
       wrong={tr("That is not an order code.", "هذا ليس كود طلب.")}
+      byHand={tr("take the order from the guest's screen", "خذ الطلب من شاشة الضيف")}
       onCode={(raw) => { setScanning(false); void readOrderCode(raw).then((read) => {
         if (typeof read === "string") { setOrder(null); setNote(timeWords(read)); return; }
         if (read && "tooMany" in read) { setOrder(null); setNote(tooMany(read.tooMany)); return; }

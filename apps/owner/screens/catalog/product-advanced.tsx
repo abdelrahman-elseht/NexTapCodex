@@ -1,9 +1,12 @@
-// Owns editing product option groups, tags (shared picker), and includes within the catalog product form.
+// Owns editing product option groups, tags (shared picker), includes and free facts within the catalog product form.
+// The item's "Ready in" fact is edited by its own field (live-editor/editors/prep-time-field.tsx), so it is not listed here.
+import { useState } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Checkbox } from "@/apps/shared/components/ui/checkbox";
 import { Input } from "@/apps/shared/components/ui/input";
 import { ProductTagsPicker } from "@/apps/owner/screens/live-editor/editors/product-tags-picker";
 import { productTagsFrom, withProductTags } from "@/apps/owner/screens/live-editor/editors/product-tags";
+import { isPrepFact } from "@/workers/phase1-foundation/src/domain/prep-time";
 import { choiceLabel, isPricedChoice, parseCatalogPriceMinor, type CatalogProduct, type Locale, type Localized, type OptionChoice } from "./catalog-model";
 
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
@@ -12,6 +15,10 @@ const val = (item: unknown, locale: Locale) => typeof item === "string" ? item :
 
 export function ProductAdvanced({ product, locale, onChange }: Props) {
   const details = product.details ?? {};
+  // A fact typed by hand as "Ready in" moves to its field only once the owner leaves it, never while they type.
+  const [typingIn, setTypingIn] = useState<number | null>(null);
+  const prepAt = (details.facts ?? []).findIndex(isPrepFact);
+  const inField = prepAt >= 0 && prepAt !== typingIn && Object.values(details.facts![prepAt]!.value).some((value) => value?.trim()) ? prepAt : -1;
   return <>
     <section data-help="catalog.product.details" className="grid gap-2 sm:col-span-2" aria-label={text(locale, "Product details", "تفاصيل المنتج")}>
       <h3 className="font-medium">{text(locale, "Product details", "تفاصيل المنتج")}</h3>
@@ -19,8 +26,9 @@ export function ProductAdvanced({ product, locale, onChange }: Props) {
       <label className="grid gap-1 text-sm">{text(locale, "Includes (one per line, up to 12)", "يشمل (سطر لكل عنصر، حتى 12)")}
         <textarea className="min-h-20 rounded-md border bg-background px-3 py-2 text-sm" value={(details.includes ?? []).map((item) => val(item, locale)).join("\n")} onChange={(event) => onChange({ details: { ...details, includes: event.target.value.split("\n").slice(0, 12).map((line) => ({ [locale]: line })) } })} />
       </label>
-      {(details.facts ?? []).map((fact, index) => <div className="grid gap-2 sm:grid-cols-2" key={index}>{(["label", "value"] as const).map((key) => <label className="grid gap-1 text-sm" key={key}>{text(locale, key === "label" ? "Fact label" : "Fact value", key === "label" ? "عنوان المعلومة" : "قيمة المعلومة")}<Input maxLength={40} value={val(fact[key], locale)} onChange={(event) => onChange({ details: { ...details, facts: details.facts?.map((item, at) => at === index ? { ...item, [key]: { ...item[key], [locale]: event.target.value } } : item) } })} /></label>)}<Button type="button" variant="outline" onClick={() => onChange({ details: { ...details, facts: details.facts?.filter((_, at) => at !== index) } })}>{text(locale, "Remove fact", "حذف المعلومة")}</Button></div>)}
+      {(details.facts ?? []).map((fact, index) => index === inField ? null : <div className="grid gap-2 sm:grid-cols-2" key={index} onFocus={() => setTypingIn(index)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setTypingIn(null); }}>{(["label", "value"] as const).map((key) => <label className="grid gap-1 text-sm" key={key}>{text(locale, key === "label" ? "Fact label" : "Fact value", key === "label" ? "عنوان المعلومة" : "قيمة المعلومة")}<Input maxLength={40} value={val(fact[key], locale)} onChange={(event) => onChange({ details: { ...details, facts: details.facts?.map((item, at) => at === index ? { ...item, [key]: { ...item[key], [locale]: event.target.value } } : item) } })} /></label>)}<Button type="button" variant="outline" onClick={() => onChange({ details: { ...details, facts: details.facts?.filter((_, at) => at !== index) } })}>{text(locale, "Remove fact", "حذف المعلومة")}</Button></div>)}
       {(details.facts?.length ?? 0) < 6 && <Button type="button" variant="outline" onClick={() => onChange({ details: { ...details, facts: [...(details.facts ?? []), { label: { [locale]: "" }, value: { [locale]: "" } }] } })}>{text(locale, "Add fact", "إضافة معلومة")}</Button>}
+      {inField >= 0 && (details.facts?.length ?? 0) >= 6 && <p className="text-xs text-muted-foreground">{text(locale, "6 facts at most, counting Ready in.", "٦ معلومات بالكثير، ومنها «جاهز خلال».")}</p>}
     </section>
     <section data-help="catalog.product.options" className="grid gap-2 sm:col-span-2" aria-label={text(locale, "Option groups", "مجموعات الخيارات")}><h3 className="font-medium">{text(locale, "Options", "الخيارات")}</h3>
       {/* Read by a lesson only: this product has no choices yet. */}

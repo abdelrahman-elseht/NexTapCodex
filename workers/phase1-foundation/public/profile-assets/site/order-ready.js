@@ -6,7 +6,7 @@
    comes to the front of the page, wherever the guest is, until they tap "I got it" (owner, Dec 22: the same button whether a waiter
    brings it or they collect it). The button is there before Ready too, for staff who forget it. Undo stays for five seconds.
    The card leaves only by that tap (or OK on a cancel), or two hours after Ready with nothing recorded. A guest who comes back sees it at once.
-   Trial: the tap records "received", a state of its own after ready. It is kept in 'nextap:got:<slug>' from the tap (Undo takes it out)
+   The tap records "received", a state of its own after ready. It is kept in 'nextap:got:<slug>' from the tap (Undo takes it out)
    until the café's order book answers, and sent once the five seconds are over: "got <id>" over a connection the page already has open,
    else one request. No answer: again on the next visit, back on the page or back online, for a day; a page that goes sends it with a
    request that outlives it. The same list tells this phone's other tabs to drop their card without ringing. Cancel wins: the card says so.
@@ -325,6 +325,8 @@
         // its stamp goes back a moment later (held until then)
         if (!reply.held) { unstamp(); unwatch(id); }
         if (o.off) return;
+        // a receipt still open (the order code window was over it at the confirm) goes now, so it never says "Confirmed"
+        document.getElementById(id)?.querySelector('button.cf-done')?.click();
         set({ off: 1, ready: 0, made: Date.now() }); awake(); calm();
         nav.vibrate?.(400);
         return paint();

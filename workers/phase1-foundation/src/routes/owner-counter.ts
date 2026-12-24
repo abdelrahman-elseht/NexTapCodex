@@ -185,11 +185,11 @@ router.post(counter + "/orders/scan", async (context) => {
   const lock = context.get("counterLock")!;
   const env = context.env;
   // the published page's prices come in the same read (PRICING_PATHS, as routes/pager.ts reads them)
-  const page = await env.DB.prepare(`SELECT ps.table_count AS tableCount,lp.enabled AS loyaltyOn,p.timezone AS timezone,p.language AS language,bcs.ready_buffer_minutes AS readyBuffer,
+  const page = await env.DB.prepare(`SELECT ps.table_count AS tableCount,lp.enabled AS loyaltyOn,p.timezone AS timezone,p.language AS language,bcs.ready_buffer_minutes AS readyBuffer,bcs.default_ready_minutes AS defaultReady,
       (SELECT json_extract(pp.snapshot_json,${PRICING_PATHS.map((path) => `'${path}'`).join(",")}) FROM page_publications pp WHERE pp.id=p.published_publication_id) AS pricing
     FROM business_pages p LEFT JOIN page_pager_settings ps ON ps.page_id=p.id LEFT JOIN loyalty_programs lp ON lp.business_id=p.business_id
       LEFT JOIN business_counter_settings bcs ON bcs.business_id=p.business_id WHERE p.id=? AND p.business_id=?`)
-    .bind(lock.pageId, lock.businessId).first<{ tableCount: number | null; loyaltyOn: number | null; timezone: string | null; language: string | null; readyBuffer: number | null; pricing: string | null }>();
+    .bind(lock.pageId, lock.businessId).first<{ tableCount: number | null; loyaltyOn: number | null; timezone: string | null; language: string | null; readyBuffer: number | null; defaultReady: number | null; pricing: string | null }>();
   if (!page) return context.notFound();
   const table = tableNumberWithin(order.tableNumber, page.tableCount ?? null);
   if (page.tableCount != null && table === null) return context.json({ error: "table_out_of_range", tableCount: page.tableCount }, 422);
@@ -209,7 +209,7 @@ router.post(counter + "/orders/scan", async (context) => {
   // With a number and loyalty on, the order's claim for the one-tap stamp goes on the order's own row.
   const stamp = phone && page.loyaltyOn === 1 ? await orderClaim(env, { businessId: lock.businessId, phone, name: order.customerName ?? "" }) : null;
   // the guest's countdown after a confirm, as on an order the guest sent
-  const readyIn = source ? readyInMinutes(orderPrepMinutes(source, codeItemIds(source, order.items, when)), page.readyBuffer) : null;
+  const readyIn = readyInMinutes(source ? orderPrepMinutes(source, codeItemIds(source, order.items, when)) : null, page.readyBuffer, page.defaultReady);
   const orders = orderBook(env, lock.pageId);
   const taken = await orders.takeScanned({ readyInMinutes: readyIn, table: order.tableNumber, orderId, device: await deviceKey(lock.pageId, `staff:${lock.id}`, ""), claim: stamp, timeZone: page.timezone,
     stampTotalMinor: priced ? stampTotalMinor(priced) : null });

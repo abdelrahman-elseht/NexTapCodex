@@ -277,7 +277,7 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     expect(cancel.book).toBeLessThanOrEqual(2);
   });
 
-  it("I got it costs one D1 read and one order book row by request, and the staff list's marks no more D1 than the late read it rides on (trial)", async () => {
+  it("I got it costs one D1 read and one order book row by request, and the staff list's marks no more D1 than the late read it rides on", async () => {
     const phone = crypto.randomUUID(), orderId = crypto.randomUUID();
     const from = { "content-type": "application/json", "cf-connecting-ip": "192.0.2.250", cookie: `nx_pager=${phone}` };
     const at = (path: string, body: unknown) => app.request(path, { method: "POST", body: JSON.stringify(body), headers: from }, env);
@@ -298,7 +298,7 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     expect([ownerAsked.read, ownerAsked.written, ownerAsked.calls, ownerAsked.book]).toEqual([ownerLate.read, 0, ownerLate.calls, 0]);
   });
 
-  it("records I got it for an order a waiter scanned in, from a phone that never sent one, and writes it once (trial)", async () => {
+  it("records I got it for an order a waiter scanned in, from a phone that never sent one, and writes it once", async () => {
     const orderId = crypto.randomUUID();
     const scanned = await staff(counter + "/orders/scan", { orderId, tableNumber: "34", customerName: "Sara", items: [{ name: "Tea", quantity: 1 }] });
     expect(scanned.status, await scanned.clone().text()).toBe(201);
@@ -311,6 +311,40 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     const tap = await measure(bare), again = await measure(bare);
     expect([await tap.value.json(), tap.written, tap.book, again.book]).toEqual([{ got: orderId }, 0, 1, 0]);
     expect(book.query("cost-branch", "SELECT scanned,guest_got_at IS NOT NULL AS got FROM order_book WHERE id=?", orderId)).toEqual([{ scanned: 1, got: 1 }]);
+  });
+
+  it("an unsent order's page hears of a waiter's scan by the status check alone: one D1 read, no write, and only by its id", async () => {
+    const orderId = crypto.randomUUID();
+    const from = { "content-type": "application/json", "cf-connecting-ip": "192.0.2.252" };
+    // the guest's phone never reached the café, so it has no order cookie
+    const post = (path: string, body: unknown, headers: Record<string, string> = from) => app.request(`/api/pager/cost-branch${path}`, { method: "POST", body: JSON.stringify(body), headers }, env);
+    const missing = await measure(() => post("/status", { orderId }));
+    expect([missing.value.status, missing.read, missing.written, missing.book]).toEqual([404, 1, 0, 0]);
+    const items = [{ name: "Tea", quantity: 1 }];
+    expect((await staff(counter + "/orders/scan", { orderId, tableNumber: "35", customerName: "Sara", items })).status).toBe(201);
+    const found = await measure(() => post("/status", { orderId }));
+    expect([await found.value.json(), found.read, found.written, found.book]).toEqual([{ state: "waiting" }, 1, 0, 0]);
+    line("unsent order's ask, not there yet", missing);
+    line("unsent order's ask, after the scan", found);
+    if (process.env.COST_REPORT) await writeFile(process.env.COST_REPORT, report.join("\n") + "\n");
+    // the guest's own Confirm with the same id, after the scan: one order, and nobody is rung again
+    const again = await post("", { idempotencyKey: orderId, customerName: "Sara", tableNumber: "35", items });
+    expect([again.status, await again.json()]).toEqual([202, { accepted: true, orderId, already: true }]);
+    expect(book.query("cost-branch", "SELECT COUNT(*) AS n FROM order_book WHERE id=?", orderId)).toEqual([{ n: 1 }]);
+    // another guest's id answers nothing about it
+    expect((await post("/status", { orderId: crypto.randomUUID() })).status).toBe(404);
+    // "Ring me" from that phone: a scanned order takes it, as it takes "I got it"
+    const sub = { endpoint: "https://fcm.googleapis.com/scanned", keys: { p256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4", auth: "BTBZMqHH6r4Tts7J_aSIgg" } };
+    const notify = { orderId, sub, path: "/b/cost-branch", lang: "en" };
+    expect(await (await post("/notify", notify)).json()).toEqual({ saved: true });
+    // and the guest's cancel closes it, so a second scan says so
+    expect(await (await post("/cancel", { orderId })).json()).toEqual({ state: "cancelled" });
+    expect(await (await staff(counter + "/orders/scan", { orderId, tableNumber: "35", items })).json()).toEqual({ already: true, cancelled: true });
+    // an order a phone sent itself still takes a subscription from that phone only
+    const sent = crypto.randomUUID(), phone = crypto.randomUUID();
+    expect((await post("", { idempotencyKey: sent, customerName: "Sara", tableNumber: "36", items }, { ...from, cookie: `nx_pager=${phone}` })).status).toBe(202);
+    expect((await post("/notify", { ...notify, orderId: sent })).status).toBe(404);
+    expect((await post("/notify", { ...notify, orderId: sent }, { ...from, cookie: `nx_pager=${crypto.randomUUID()}` })).status).toBe(404);
   });
 
   it("prices an order from the published menu with one more row read, no more calls and no writes", async () => {

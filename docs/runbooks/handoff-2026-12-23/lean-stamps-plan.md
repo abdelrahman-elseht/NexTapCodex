@@ -1,4 +1,4 @@
-<!-- Plan by a planning agent, 2026-12-23. Not reviewed line by line, no code yet, SQL never run. Owner's open choice: 2 rows a stamp (recommended) or 1. -->
+<!-- Plan by a planning agent, 2026-12-23. Not reviewed line by line, no code yet, SQL never run. The owner chose 2 rows a stamp (2026-12-23). -->
 
 # Lean stamps: plan (read-only; nothing changed, no test run)
 

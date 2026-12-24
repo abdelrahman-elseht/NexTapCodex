@@ -30,7 +30,8 @@ router.get("/api/pager/:slug/live", async (c) => {
     { headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": orderId } }) as unknown as Response;
 });
 
-// The guest tapped "Notify me": the phone that sent the order (its cookie) leaves its push subscription on it until it is ready.
+// The guest tapped "Notify me": the phone that sent the order (its cookie) leaves its push subscription on it until it is ready. A
+// phone with no order cookie can only have a scanned order, which takes it from whoever holds its id (domain/order-book-made.ts).
 router.post("/api/pager/:slug/notify", async (c) => {
   c.header("cache-control", "private, no-store");
   const slug = c.req.param("slug"), phone = guestPhone(c);
@@ -38,14 +39,14 @@ router.post("/api/pager/:slug/notify", async (c) => {
   let body: { orderId?: unknown; sub?: unknown; path?: unknown; lang?: unknown } | null = null;
   try { body = raw.length <= 2048 ? JSON.parse(raw) : null; } catch { /* refused below */ }
   const push = body && typeof body === "object" ? guestPushJson(body) : null;
-  if (!push || !phone || typeof body!.orderId !== "string" || !ORDER_ID.test(body!.orderId) || slug.length > 120) return c.json({ error: "invalid_request" }, 400);
+  if (!push || typeof body!.orderId !== "string" || !ORDER_ID.test(body!.orderId) || slug.length > 120) return c.json({ error: "invalid_request" }, 400);
   if (await guestCheckLimited(c, slug)) return limited(c);
   const pageId = await pageOfSlug(c.env.DB, slug);
-  const saved = pageId && await orderBook(c.env, pageId).savePush(body!.orderId, await deviceKey(pageId, phone, ""), push);
+  const saved = pageId && await orderBook(c.env, pageId).savePush(body!.orderId, phone ? await deviceKey(pageId, phone, "") : "", push);
   return saved ? c.json({ saved: true }) : c.json({ error: "not_found" }, 404);
 });
 
-// "I got it" (trial), from a page with no open connection to say it over (order-book-object.ts takes "got <order id>"); limited
+// "I got it", from a page with no open connection to say it over (order-book-object.ts takes "got <order id>"); limited
 // like the status checks. A phone with no order cookie can only have a scanned order (it never sent one), so none is asked for.
 // 200 with the ReceivedAnswer (domain/order-book-made.ts) says whether the phone may forget the tap; any other status keeps it.
 router.post("/api/pager/:slug/got", async (c) => {

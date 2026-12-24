@@ -34,7 +34,7 @@ export type GuardInput = {
   timeZone?: string | null;
   /** The server's priced total without the delivery fee (minor units), for the loyalty minimum; null when not priced. */
   stampTotalMinor?: number | null;
-  /** The guest's countdown from the confirm, in minutes (domain/late-order.ts readyInMinutes); null when no item has a time. */
+  /** The guest's countdown from the confirm, in minutes (domain/late-order.ts readyInMinutes); null when no item has a time and the café's default is off. */
   readyInMinutes?: number | null;
 };
 /** What the guest's page is told: an order staff ignored reads 'ignored' (owner, 2026-12-14: the guest sees it and may call). */

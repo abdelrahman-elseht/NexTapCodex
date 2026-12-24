@@ -30,5 +30,15 @@ export const READY_BUFFER_MIN = 0;
 export const READY_BUFFER_MAX = 60;
 export const readyBufferOrDefault = (value: unknown): number =>
   typeof value === "number" && Number.isInteger(value) && value >= READY_BUFFER_MIN && value <= READY_BUFFER_MAX ? value : READY_BUFFER_DEFAULT;
-/** Minutes from the confirm to "should be ready"; null when no item has a "Ready in" time, so the guest gets no countdown. */
-export const readyInMinutes = (longestItem: number | null, buffer: unknown): number | null => longestItem ? longestItem + readyBufferOrDefault(buffer) : null;
+/** The countdown when no item has a "Ready in" time (owner, Dec 24): the whole time of the order, so the extra minutes are not added.
+ * 15 unless the owner saved another, 1 to 120; 0 is the owner's off. */
+export const DEFAULT_READY_MINUTES = 15;
+export const DEFAULT_READY_MIN = 1;
+export const DEFAULT_READY_MAX = 120;
+export const DEFAULT_READY_OFF = 0;
+export const defaultReadyOrDefault = (value: unknown): number =>
+  typeof value === "number" && Number.isInteger(value) && value >= DEFAULT_READY_OFF && value <= DEFAULT_READY_MAX ? value : DEFAULT_READY_MINUTES;
+/** Minutes from the confirm to "should be ready": the longest item time plus the owner's minutes, or the default time when no item
+ * has one; null when that default is off, so the guest gets no countdown. */
+export const readyInMinutes = (longestItem: number | null, buffer: unknown, untimed: unknown): number | null =>
+  longestItem ? longestItem + readyBufferOrDefault(buffer) : defaultReadyOrDefault(untimed) || null;

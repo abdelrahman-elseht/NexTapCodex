@@ -13,6 +13,7 @@ import { SoldOutSwitch, isSoldOutNow } from "../live-editor/editors/sold-out-swi
 import { decimalText } from "@/apps/owner/number-text";
 import { PhotoPicker } from "../live-editor/editors/photo-picker";
 import { SaveChanges, type SaveState } from "./save-changes";
+import { PrepTimeField, prepProblem, withTypedPrep } from "../live-editor/editors/prep-time-field";
 
 type Props = {
   businessId: string; pageId: string; product: CatalogProduct; index: number; count: number; categories: CatalogCategory[];
@@ -31,6 +32,8 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [price, setPriceInput] = useState(product.priceMinor == null ? "" : (product.priceMinor / 100).toFixed(2));
   const [priceError, setPriceError] = useState("");
+  // only a typed zero stays here (and blocks Save): every other keystroke goes straight into the draft
+  const [prepTyped, setPrepTyped] = useState<string | null>(null);
   // The switch answers later than it was pressed: it changes the product as it is by then, not as it was.
   const latest = useRef(product);
   latest.current = product;
@@ -45,6 +48,11 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
     if (minor === undefined) { setPriceError(text(locale, "Price must be at least 0, with up to two decimal places.", "يجب ألا يقل السعر عن 0 وألا يتجاوز منزلتين عشريتين.")); return; }
     setPriceError("");
     set({ priceMinor: minor, priceVisible: true });
+  }
+  function setPrep(typed: string) {
+    const blocked = prepProblem(typed, locale);
+    setPrepTyped(blocked ? typed : null);
+    if (!blocked) set({ details: withTypedPrep(product.details ?? {}, typed) });
   }
   function updateCustom(field: CustomField, value: unknown) {
     const values = { ...(product.customFields ?? {}) };
@@ -100,6 +108,9 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
           <SelectContent><SelectItem value="none">{text(locale, "No category", "بلا فئة")}</SelectItem>{categories.map((category) => <SelectItem key={category.id} value={category.id}>{category.title[locale] || category.title.en || category.id}</SelectItem>)}</SelectContent>
         </Select>
       </label>
+      <div className="sm:col-span-2">
+        <PrepTimeField id={`${product.id}-ready-in`} locale={locale} details={product.details} typed={prepTyped} onType={setPrep} />
+      </div>
       <label data-help="catalog.product.hidden" className="flex items-center gap-2 text-sm"><Checkbox checked={!product.visible} onCheckedChange={(checked) => set({ visible: !checked })} />{text(locale, "Hidden from customers", "مخفي عن العملاء")}</label>
       {/* Sold out today replaced the Availability list, whose labels guests never saw; old saved labels are kept and ignored. */}
       <SoldOutSwitch businessId={businessId} pageId={pageId} productId={product.id} until={product.soldOutUntilUtc} locale={locale}
@@ -117,7 +128,7 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
         </label>;
       })}
       <div className="sm:col-span-2">
-        <SaveChanges state={save} locale={locale} disabled={saving || Boolean(titleError || priceError)} onSave={onSave} />
+        <SaveChanges state={save} locale={locale} disabled={saving || Boolean(titleError || priceError || prepTyped !== null)} onSave={onSave} />
       </div>
       <div data-help="catalog.product.actions" className="flex flex-wrap items-center gap-2 sm:col-span-2">
         <Button type="button" variant="outline" data-help="catalog.product.duplicate" disabled={saving} onClick={onDuplicate}>{text(locale, "Duplicate", "تكرار")}</Button>

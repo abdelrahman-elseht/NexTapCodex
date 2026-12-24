@@ -60,7 +60,10 @@ export const orderDocs: HelpDoc[] = [
           { en: "To cancel an order you confirmed, open it and tap Cancel order. Orders can be cancelled for 24 hours.", ar: "عشان تلغي طلب أكدته، افتحه ودوس «إلغاء الطلب». الإلغاء متاح لمدة ٢٤ ساعة." },
           { en: "Cancelling also takes back the order's stamp.", ar: "الإلغاء بيسحب ختم الطلب كمان.", need: STAMPS },
         ],
-        tips: [{ en: "The guest sees the minutes left when your items have a Ready in time.", ar: "العميل بيشوف الدقايق الباقية لو أصنافك ليها «جاهز خلال»." }],
+        tips: [
+          { en: "The guest sees the minutes left. If no item in the order has a Ready in time, your one time is used (15 minutes unless you change it).", ar: "العميل بيشوف الدقايق الباقية. ولو مفيش صنف في الطلب له «جاهز خلال» بيتحسب وقتك الثابت (١٥ دقيقة لو مغيرتوش)." },
+          { en: "To set an item's time, open it in Products and type the minutes in Ready in.", ar: "عشان تحدد وقت صنف، افتحه من المنتجات واكتب الدقايق في «جاهز خلال»." },
+        ],
       },
       {
         title: { en: "If the page is closed, the screen says so", ar: "لو الصفحة مقفولة، الشاشة هتقولك" },

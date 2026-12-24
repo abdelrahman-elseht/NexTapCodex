@@ -60,13 +60,51 @@ Branches: everything below is on `claude/happy-albattani-myxtis` (backup, pushed
 OWNER'S DECISIONS (2026-12-23)
 - Staging: yes, the whole work branch, with its three additive D1 migrations (0053 to 0055), once the Arabic and scanner work and one full test run pass. release/staging is an ancestor of the work branch (0268f0ab); a push to it deploys.
 - Pager for an order a waiter scanned: yes (`scanned-pager.md`). It does not hold staging up.
+- "Ring me" also for a scanned order (whoever holds the order's random id may save the notification, as for "I got it"): yes, on condition of no extra cost (2026-12-23). Keep it to the writes a normal order's "Ring me" already makes, no new D1 write; code on `wip-pager` (afd42ea), merge after its browser test.
+- Cheaper "Ring me" for every order (asked by the owner 2026-12-23: as near $0 as possible, nothing broken). After the scanned-order pager is merged (same files), design first, no code yet. Today one save = 1 Worker request, 1 order book request, 1 D1 read, 1 order book row. Idea: (a) send the subscription over the live connection already open, as "got <order id>" goes, with `POST /notify` kept as the fallback; (b) a phone that already allowed notifications sends it with the order, inside the write that already happens. Never hold it only in memory or on the connection: it is needed exactly when the page is closed. Size limits are tight (cart.js, order-ready.js).
 - Loyalty gift built by the owner: yes to option B as a separate trial, merge only on a later yes. Maximum discount optional. One use, held while an order waits, cart and QR exclude each other. "Use it now" button with "Or show this code to staff. It's saved for your next order." An order with a gift earns a stamp on what is paid; a free item includes paid extras; no check before WhatsApp opens.
 - Stamp cost: cut the writes to about one row a stamp before the gift is coded (`lean-stamps.md`). Every real stamp is recorded, so no buffering in memory. Told to the owner: today about $25 a month over the allowance if every order is stamped (500 cafes x 600 orders a day), $0 after.
-- Agents: three at once at most; no repeated tests. Plan: Opus, high. Code: Sonnet, high. Tests and browser: Haiku, high. The orchestrator writes no code.
+- Agents: three at once at most; no repeated tests. Each agent gets at most about half an hour of work (two or three tasks), then a new agent takes the next ones, so no context grows too big (owner, 2026-12-23). Plan: Opus, high. Code: Sonnet, high. Tests and browser: Haiku, high. The orchestrator writes no code.
 
 NEXT, IN ORDER
 1. Finish and merge the two patches; send the owner the pictures.
 2. All `check:*` gates and one full `npm test`; push to `claude/quirky-rubin-tz2em6`; then staging; report what was and was not tested.
-3. Scanned-order pager. 4. Lean stamps: the plan is ready (`lean-stamps-plan.md`: 2 rows a stamp, not 1; migration 0056, the gift's becomes 0057); review it, get the owner's choice of 2 or 1, code, measure. 5. Loyalty gift trial (order book schema 5 is taken by Received: use 6).
+3. Scanned-order pager. 4. Lean stamps: the plan is ready (`lean-stamps-plan.md`: 2 rows a stamp, not 1; migration 0056, the gift's becomes 0057); review it, code, measure. The owner chose 2 rows (2026-12-23). 5. Loyalty gift trial (order book schema 5 is taken by Received: use 6).
 6. Still to report to the owner: screen fit, speed, help. Known and left: the staff order card shows an offer above a subtotal before discounts, so its rows do not add up (total is right).
 7. Owner to check on real phones: sounds, camera scans, Arabic wording.
+
+MOVED TO A NEW SESSION (2026-12-23, afternoon)
+- The owner asked for a fresh session. The earlier one stopped its agents and works on nothing any more; its local trees, pictures and test notes stay behind, so retake the pictures.
+- Scanner patch: the code and its unit test are written. Seen in Chromium with BarcodeDetector removed and a fake camera, by the agent, not reviewed: gift code, order code, wrong codes, second scan, camera refused, reader not loaded, group cart and waiter page. Left: how long a dense order code takes to read in a hand that moves a little (one still frame reads in 27 of 40 positions) and what staff see when it does not; related tests and gates; review.
+- Arabic patch: the code and tests are written (`site-price-level.ts`, `catalog.js`). Left: check it on every template by drawn ink, after pictures, related tests and gates; review. English must not change by a pixel.
+- Scanned-order pager: nothing written. Its brief also asks for the word "trial" to go from the Received code and docs.
+- Browser tests here: three Vitest browser files want chromium_headless_shell-1255 and the machine has 1243. A folder `chromium_headless_shell-1255/chrome-headless-shell-linux64/` with a small script `chrome-headless-shell` that runs the installed one, a file `DEPENDENCIES_VALIDATED` beside it, and `PLAYWRIGHT_BROWSERS_PATH` set to its parent, makes them pass. Those three failing without it is not a fault.
+- Pieces still to report to the owner, each on the remote, old bases: screen fit ad09815e (`claude/responsive-layout-ux3rsj`), speed 411947b8 (`j10-perf`), help e9d0d622 (`j10-help-topics`).
+
+STATE, 2026-12-23 EVENING (new session; read this first)
+- Merged and checked: Arabic prices and "ج.م" level on all 37 templates (not 16); candy, chefgreen and sweetshop have no Arabic heading face (`"arabic": null`, owner), with 4px more between the two heading lines; the staff QR scan without BarcodeDetector. All `check:*` gates and the full `npm test` pass (2995 tests, 358 files). Not run: the whole Playwright E2E set (only journey-j6), no real iPhone.
+- Published guest pages are stored HTML: a template change reaches a café at its next publish or live republish (sold out, catalog, tier), never by a deploy.
+- Order code: merged with the owner's yes (error level M, half-pixel dot gap when dense, logo 90%, only for values starting `NXO`). Not read in 10 s, 30 tries with a modelled hand: 8 lines 0 (4 before), 28 lines 4 (22 before). No real iPhone yet.
+- release/staging takes changes only by a pull request with the `Tests` check; the owner merges it. PR #46 (work branch to main) is open and must not be merged.
+- Scanned-order pager: local branch `wip-pager` (afd42ea), reviewed. Browser test passed for online, reload, page shown again, blocked send, never scanned, edited cart, two orders, staff cancel, no timer. Open: "Ring me", stamp, Arabic, flicker, group order. Old and left: an open receipt covers "Your order is ready".
+- Waiting for the owner: the two heading lines also touch in Arabic on 19 other templates (records, riot, night, sky, neon, cobalt, crimson, garden, grape, softserve, fiesta, paprika, chocorange, satori, cookieblue, sprout, freshprep, streetyellow, tangerine).
+- To check: after a simulated price rise with the item in the cart, the cart line kept its old amount and the total fell to the delivery fee (seen before and after this work, in a simulation).
+
+### Receipt and cart, 2026-12-23 late
+
+- Pull request #47 (`claude/happy-albattani-myxtis` to `release/staging`) is open. The owner merges it, never an agent. Tell the owner when it is ready.
+- In it, asked for or approved by the owner today: the receipt's folds reach the first receipt; the paper comes out of the printer's slot at any order length; the cart shows dimmed behind it (no blur, 86%). A longer paper on tall screens was tried and turned down.
+- Not in it: branch `try-cart-price` (local worktree). `1ff0cc12` makes a cart line take today's price after a reprice, reviewed and good. The rest, delivery and pickup from a page that still shows old prices, is being built: a menu version check at the Confirm tap. Merge after staging.
+- Next: that, the scanned-order pager (group order test left), cheaper "Ring me", lean stamps, the loyalty gift trial.
+
+## Staging live, and what the owner's iPhone test asked for, 2026-12-24
+
+- Staging runs PR #47 (merge 36d86eac) since 2026-12-23 23:38 UTC; the owner published Test Café at 23:52 UTC. On the owner's iPhone a table order arrived, was confirmed and stamped (3 of 6).
+- **On this branch, all merged, not on staging:** both cart price fixes, the scanned-order pager, the receipt that confirms and closes itself (a scanned order's too), the film's stamps in the empty cart (`stamps.js` limit 3013 B, approved up to 3100), the default ready time (15 minutes, owner can change it or turn it off; migration 0056) and a "Ready in" minutes field per item in Products and the page editor. The build, the nine `check:*` gates and the full `npm test` pass (3,079 tests, 360 files). Not run: `check:dependencies`, the whole Playwright E2E set, a real iPhone, WebKit.
+- **Next staging update:** needs a new pull request to `release/staging`; ask the owner first, and only the owner merges. Migration 0056 must be applied before the new Workers (the release run does it). A cafe must publish again to get the new guest page.
+- After staff confirm, the order is always: CONFIRMED on the receipt, the receipt to the bin, the order's paper prints, "New stamp!". With the guest on another tab of the site the stamp comes first.
+- One order opens WhatsApp once (8 of 8 runs with the request answered). A test that aborts that request sees 2 or 3: Chromium repeats the aborted navigation.
+- Known and left: a receipt whose send failed says NOT SENT until staff confirm, even once a waiter scanned it (`receipt.js` would need 11 B over its limit). `cart.js` has no byte free. An item removed after the scan stays ordered, with no message. An order's countdown stops at 240 minutes though an item takes up to 999.
+- Cheaper "Ring me": designed, not built; recommended to the owner to leave it. Today at most $0.15 per 100,000 orders at list price; sending the subscription in a header with the order (`X-Push-Token`, never in the strict body) makes it about $0.001 and needs about 230 B in `pager-request.js`.
+- Then: lean stamps (migration 0057), then the loyalty gift trial (0058, never merged without a later yes).
+- Offered, no answer yet: keep a guest's stamp count on an iPhone longer than Safari keeps saved data; the heading spacing of 19 templates. Never show a count for a number that was only typed.

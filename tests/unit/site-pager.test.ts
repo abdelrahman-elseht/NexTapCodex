@@ -44,7 +44,7 @@ describe("the bill kept with a sent order", () => {
     runInContext(`let lastBill, codeBody = null, receipt = null; const SENT_KEY = "nextap:sent:cafe";
 ${slice(cart, "    const dealText = ", "    const saveCart = ")}
 ${slice(cart, "    const keepSentOrder = ", "    window.SiteCartSent = ")}
-${slice(cart, "    const closeConfirmReceipt = ", "    // The network's shared order limit")}
+${slice(cart, "    // the delivery address as the details card shows it", "    // The network's shared order limit")}
 Object.assign(globalThis, { showConfirmReceipt, keepSentOrder, bill: () => lastBill });`, context);
     const run = context as unknown as { showConfirmReceipt: (sent?: boolean, paid?: number | null) => void; keepSentOrder: (id: string, body: object) => void; bill: () => unknown };
     run.showConfirmReceipt(true, paid);
@@ -243,7 +243,7 @@ describe("the pager's files", () => {
     const heard: string[] = [], done: Array<() => void> = [];
     // the stamper itself is drawn on a canvas, which this page has not: a stand-in takes its place
     expect(receipt).toContain("tool = seal, ");
-    const context = run(receipt.replace("tool = seal, ", "tool = { style: {} }, "), { self: {}, setTimeout: () => 0, matchMedia: () => ({ matches: false }), SitePaperSound: (name: string) => heard.push(name), SiteEscape: { html: String } });
+    const context = run(receipt.replace("tool = seal, ", "tool = { style: {} }, "), { self: {}, document: { querySelector: () => null }, setTimeout: () => 0, matchMedia: () => ({ matches: false }), SitePaperSound: (name: string) => heard.push(name), SiteEscape: { html: String } });
     const kit = (context.SiteReceipt as { kit: { press: (host: object, q: () => object, play: () => object, hit: number, landed: () => void) => void } }).kit;
     const element = { offsetLeft: 0, offsetTop: 0, offsetWidth: 0, scrollHeight: 0, scrollTop: 0, style: {}, append: () => undefined, insertAdjacentHTML: () => undefined };
     let landed = 0;
