@@ -102,6 +102,7 @@ test("E2 the owner's save fails mid-way: the form keeps what was typed, nothing 
   await page.route("**/owner/businesses/**/catalog", (route) => (down && route.request().method() === "PUT" ? route.abort("internetdisconnected") : route.fallback()));
   const main = page.getByTestId("owner-main");
   await expect(main).toHaveAttribute("data-page", "owner-catalog", { timeout: 30_000 });
+  await main.getByRole("button", { name: "Add", exact: true }).click();
   const form = main.getByRole("form", { name: "Add product" });
   await form.getByLabel("Product code").fill("OFFLINE-1");
   await form.getByLabel("English title").fill("Saved after the outage");
