@@ -315,6 +315,32 @@ describe("waiter scan page: one order open, the rest a line each", () => {
   });
 });
 
+describe("waiter scan page: already with the cashier", () => {
+  const order = { i: ID, t: "4", l: [["Tea", 1, []]] };
+  const unknown = "Not known if the cashier has it. Check with them.";
+
+  it("says so for a marked code, and never calls an unmarked one not sent", async () => {
+    const marked = page();
+    await marked.take(code({ ...order, r: 1, a: now() }));
+    expect(marked.open()).toContain("Already with the cashier.");
+    expect(marked.open()).not.toContain(unknown);
+    const plain = page();
+    await plain.take(code({ ...order, a: now() }));   // also every code from an older saved page
+    expect(plain.open()).toContain(unknown);
+    expect(plain.open()).not.toMatch(/Already with|not sent/i);
+  });
+
+  it("takes the mark from a later code of the same order, and never takes it back", async () => {
+    const view = page();
+    await view.take(code({ ...order, a: now() }));
+    expect(await view.take(code({ ...order, r: 1, a: now() }))).toBe("This order is already in your list.");
+    expect(view.open()).toContain("Already with the cashier.");
+    await view.take(code({ ...order, a: now() }));
+    expect(view.open()).toContain("Already with the cashier.");
+    expect(JSON.parse(view.stored()!)).toMatchObject([{ got: true }]);
+  });
+});
+
 describe("waiter scan page: rendered from the live page", () => {
   const facts: FreeItemPage = { businessName: "Cafe <One>", language: "en", logo: null, cover: null, mediaBasePath: undefined, primary: "#123456", secondary: null };
   const live = (data: unknown, map?: Record<string, string>) => `<html><body><script type="application/json" id="nextap-site-data">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`

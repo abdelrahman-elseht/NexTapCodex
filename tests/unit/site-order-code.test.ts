@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 // receipt or the waiting order's card, puts the same drawing back without playing its animation again.
 const script = readFileSync(new URL("../../workers/phase1-foundation/public/profile-assets/site/group-cart.js", import.meta.url), "utf8");
 
-function page(deflate = false) {
+function page(deflate = false, kept?: unknown) {
   let styles = 0;
   const mounts: { value: string; ratio: number }[] = [];
   const plays: string[] = [];
@@ -27,6 +27,8 @@ function page(deflate = false) {
     },
     addEventListener: () => undefined,
     __nextapSiteData: { catalog: { pageId: "page-1" } },
+    // the orders this phone has sent (cart.js keepSentOrder)
+    localStorage: { getItem: (key: string) => (key.startsWith("nextap:sent:") && kept !== undefined ? JSON.stringify(kept) : null), setItem: () => undefined },
     SiteEscape: { html: (value: string) => value },
     SiteCopy: { t: (text: string) => text },
     SiteCartOrder: {},
@@ -161,5 +163,44 @@ describe("order code: drawn ahead and kept", () => {
     expect(cart).toContain("cartPage.addEventListener('input', codeAhead);");
     expect(cart).toContain("window.SiteGroup?.('ready'); codeAhead();");
     expect(cart).toContain("window.SiteWaiterCode(orderBody(table, phoneText).body, 'ready');");
+  });
+});
+
+// The waiter page says "Already with the cashier" from this mark, so it must only be there when a staff phone rang.
+describe("order code: the received mark", () => {
+  const id = body("Latte").idempotencyKey;
+  const marked = async (kept?: unknown, order: object = body("Latte")) => {
+    const view = page(false, kept);
+    view.code(order);
+    await settle();
+    return JSON.parse(Buffer.from(view.mounts[0]!.value.slice(6), "base64url").toString()) as { r?: number };
+  };
+
+  it("is there only after the send's own answer said a phone rang", async () => {
+    expect((await marked([{ id, unrung: false }])).r).toBe(1);
+    expect((await marked([{ id, unrung: true }])).r).toBeUndefined();   // the café has it, but no phone rang
+    expect((await marked([{ id }])).r).toBeUndefined();   // kept by an older page, or found out later: not known
+    expect((await marked([{ id: "another", unrung: false }])).r).toBeUndefined();
+    expect((await marked()).r).toBeUndefined();   // never sent
+    expect((await marked({ id })).r).toBeUndefined();   // one order kept alone, as an older cart.js read it
+  });
+
+  it("is kept false by the cart only for a new 202 that rang a phone", () => {
+    const cart = readFileSync(new URL("../../workers/phase1-foundation/public/profile-assets/site/cart.js", import.meta.url), "utf8");
+    const rule = new Function("reply", `let unrung; ${/unrung = !!reply\.unrung [^;]*;/.exec(cart)![0]} return unrung;`) as (reply: object) => boolean | undefined;
+    expect(rule({ accepted: true })).toBe(false);
+    expect(rule({ accepted: true, unrung: true })).toBe(true);
+    expect(rule({ accepted: true, already: true, unrung: true })).toBe(true);
+    // "already received" says nothing about a phone (the closed café's retry, routes/pager.ts), and an answer cut short says nothing
+    expect(rule({ accepted: true, already: true })).toBeUndefined();
+    expect(rule({})).toBeUndefined();
+  });
+
+  it("does not change what the cashier's scan reads", async () => {
+    const view = page(true, [{ id, unrung: false }]);
+    view.code(body("Latte"));
+    await settle();
+    const { readOrderCode } = await import("../../apps/owner/screens/counter/order-code-scan");
+    expect(await readOrderCode(view.mounts[0]!.value)).toEqual({ orderId: id, tableNumber: "4", items: [{ name: "Latte", quantity: 1 }], orderedAt: expect.any(Number) });
   });
 });

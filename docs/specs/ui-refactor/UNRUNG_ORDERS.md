@@ -49,7 +49,7 @@ The push reaches no phone (none connected, or every one fails). The Worker delet
 - The window shows the oldest order. Staff are "in the middle of something" while a field is in use or filled in, a dialog or the camera is open, an answer is held for Undo, or for 4 seconds after a tap. A tap outside the window or Escape leaves the small line.
 - An order saved this way stays in the cashier's New for 24 hours, not the 12 hours of a pushed one.
 - The owner app watches the page on screen only.
-- The customer cart script's size limit went from 11,778 to 11,870 bytes for the new words (2026-12-24, decided by the project's coordinating assistant, not by the owner; easy to change back).
+- The customer cart script's size limit went from 11,778 to 11,870 bytes for the new words (2026-12-24; the owner approved it the same day).
 
 ## Known limits
 
