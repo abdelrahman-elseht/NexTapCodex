@@ -10,7 +10,7 @@ The owner sees it each time the app opens. Today it is about two screens long, r
 
 A mix of three drawings: what needs the owner, today and the order switches, and a tile for every job.
 
-1. Top: menu button, business name, language.
+1. Top: business name and language. The bottom bar of [MENUS.md](MENUS.md) replaces the menu button (the Home pictures were drawn before that choice).
 2. What needs the owner: the most urgent problem with one large button that fixes it (for example "No staff phone can ring", "Connect a phone"). With nothing wrong: "All set", and no button.
 3. When changes wait: their count and "Publish".
 4. Today: money, orders and orders waiting. Pressing it opens Order history ([SALES_SCREEN.md](SALES_SCREEN.md)).
@@ -21,7 +21,7 @@ A mix of three drawings: what needs the owner, today and the order switches, and
 
 - The new-page checklist and the "Finish setting up" card, for new pages.
 - The list of orders being made and the export reminder.
-- "Copy the editing link" (one link, for the team, not for customers) moves to the menu.
+- "Copy the editing link" (one link, for the team, not for customers) moves to More ([MENUS.md](MENUS.md)).
 - A page without table or in-store orders hides the rows and tiles that do not apply, as today.
 
 ## For the build
@@ -32,4 +32,4 @@ A mix of three drawings: what needs the owner, today and the order switches, and
 - A team member sees only what they can use (H-5).
 - Lessons, Help and `data-help` anchors change with the page.
 
-The menus (side menu, round + button, Actions) are a separate choice, not made yet.
+The menus are chosen: [MENUS.md](MENUS.md).
