@@ -1,7 +1,8 @@
 // The pager order as a notification carries it: reading it from the address's `#order=` part (put there by
-// public/pager-sw.js; never sent to a server), keeping only the fields this app knows, writing it back for order history, and
-// moving an open app to the order a tapped notification sent. NexTap stores no order content. The owner's page for one order
-// is order-page.tsx; the cashier's is counter/orders/. A delivery or pickup order carries the guest's WhatsApp number.
+// public/pager-sw.js, or by order history from what the Worker or this phone kept; the part is never sent to a server),
+// keeping only the fields this app knows, writing it back for order history, and moving an open app to the order a tapped
+// notification sent. The owner's page for one order is order-page.tsx; the cashier's is counter/orders/. A delivery or
+// pickup order carries the guest's WhatsApp number. How long the server keeps an order: docs/DATA_MODEL.md.
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { clipWords } from "../clip-words";
@@ -43,9 +44,10 @@ export const MADE_FOR_MS = 24 * 3_600_000;
 
 const text = (value: unknown, max: number) => typeof value === "string" ? clipWords(value, max) : "";
 
-/** Reads `#order=<base64url JSON>`; anything that does not look like an order is ignored. */
+/** Reads `#order=<base64url JSON>`; anything that does not look like an order is ignored. The length limit covers the largest
+ *  order history can open: 40 lines of 8 choices in Arabic, which is far more than one notification holds. */
 export function readPagerOrder(hash: string): PagerOrder | null {
-  const match = /^#order=([A-Za-z0-9_-]{1,12000})$/.exec(hash);
+  const match = /^#order=([A-Za-z0-9_-]{1,100000})$/.exec(hash);
   if (!match) return null;
   try {
     const base64 = match[1]!.replace(/-/g, "+").replace(/_/g, "/");

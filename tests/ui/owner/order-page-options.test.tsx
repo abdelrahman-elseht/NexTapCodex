@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { OrderPage } from "@/apps/owner/screens/order-page";
-import { pagerOrderHash, cleanPagerOrder } from "@/apps/owner/screens/pager-order";
+import { cleanPagerOrder, pagerOrderHash, readPagerOrder } from "@/apps/owner/screens/pager-order";
 import { formatPagerPayload } from "../../../workers/phase1-foundation/src/domain/pager-push";
 
 const items = [
@@ -26,5 +26,11 @@ describe("an order's choices on its page", () => {
       for (const option of item.options) expect(html).toContain(option.slice(option.indexOf(": ") + 2));
     }
     for (const price of ["310.00", "95.00", "70.00", "475.00"]) expect(html).toContain(price);
+  });
+
+  it("opens the largest order history can hand it, far bigger than a notification", () => {
+    const long = (length: number) => "ق".repeat(length);
+    const order = cleanPagerOrder({ table: "4", items: Array.from({ length: 40 }, () => ({ n: long(80), q: 2, o: Array.from({ length: 8 }, () => long(60)), p: 100 })), note: long(100) });
+    expect(readPagerOrder(pagerOrderHash(order))?.items).toHaveLength(40);
   });
 });
