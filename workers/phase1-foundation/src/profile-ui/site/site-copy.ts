@@ -198,8 +198,6 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Request sent. Staff will be with you soon.": "تم إرسال الطلب. سيأتيك أحد الموظفين قريبًا.",
   "Order sent. Please tell your waiter too.": "تم إرسال طلبك. من فضلك أخبر النادل أيضًا.",
   "Please wait a moment and try again": "يرجى الانتظار قليلًا ثم المحاولة مرة أخرى",
-  "We only use your number for this order and your stamps.": "نستخدم رقمك لهذا الطلب وأختامك فقط.",
-  "For your order only": "لطلبك فقط",
   "Too many orders from this network. Try again in {s} s": "طلبات كثيرة من هذه الشبكة. حاول مرة أخرى بعد {s} ث",
   "This table already has orders waiting. Please ask a staff member.": "هذه الطاولة لديها طلبات قيد الانتظار. من فضلك اسأل أحد الموظفين.",
   "You just sent an order. You can send another in {n} min.": "لقد أرسلت طلبًا للتو. يمكنك إرسال طلب آخر بعد {n} دقيقة.",

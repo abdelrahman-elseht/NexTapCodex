@@ -41,7 +41,7 @@ describe("loyalty settings input", () => {
   it("lets the owner choose the checkout line: the program's own, their own text in English and Arabic (80 characters each), or none", () => {
     const screen = readFileSync("apps/owner/screens/loyalty.tsx", "utf8");
     for (const label of ["Line under the guest's number at checkout", "السطر تحت رقم العميل عند الطلب", "From my program", "من برنامجي", "My own text", "نص من عندي",
-      "No line", "بدون سطر", "Line (English)", "Line (Arabic)", "السطر (بالعربية)", "نستخدم رقمك لهذا الطلب وأختامك فقط."]) {
+      "No line", "بدون سطر", "Line (English)", "Line (Arabic)", "السطر (بالعربية)"]) {
       expect(screen).toContain(label);
     }
     expect(screen.match(/maxLength=\{80\}/g)).toHaveLength(2);

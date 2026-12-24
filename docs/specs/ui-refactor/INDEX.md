@@ -17,6 +17,7 @@ Boundary: A list of what exists, what is wrong and what is proposed. It approves
 - [Home, spec](HOME_SCREEN.md): the owner's chosen mix for Home; not built.
 - [Menus, spec](MENUS.md): the owner's chosen bottom bar, and where every old menu entry goes; not built.
 - [Sales page, spec](SALES_SCREEN.md): the owner's chosen charts and sections; built, not deployed.
+- [Page editor, spec](PAGE_EDITOR_SCREEN.md): the owner's chosen first screen; contacts and links screens proposed; not built.
 - [Orders that ring no phone, spec](UNRUNG_ORDERS.md): approved and built (2026-12-24, not live).
 - [Onboarding, decisions so far](ONBOARDING.md): paused.
 
