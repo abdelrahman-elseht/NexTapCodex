@@ -23,16 +23,18 @@ export function readRevision(header: string | undefined): number | null {
   return Number.isSafeInteger(value) ? value : null;
 }
 
-export async function authorizeOwnerRoute(context: OwnerContext, capability: string, fenceScope?: string, pageId?: string): Promise<Response | null> {
+/** `read` gives the revision fences: the request's headers, or for a WebSocket, which can send none, its address. */
+export async function authorizeOwnerRoute(context: OwnerContext, capability: string, fenceScope?: string, pageId?: string,
+  read: (name: string) => string | undefined = (name) => context.req.header(name)): Promise<Response | null> {
   const actor = context.get("ownerActor");
   if (!actor) return context.json({ error: "unauthorized" }, 401);
   if (actor.isLocalDemoOwner && (context.req.param("businessId") !== localOwnerDemo.businessId ||
     (pageId ?? context.req.param("pageId")) !== localOwnerDemo.pageId)) return context.json({ error: "forbidden" }, 403);
-  const expectedGrantRevision = readRevision(context.req.header("x-owner-grant-revision"));
-  const expectedServiceRevision = readRevision(context.req.header("x-owner-service-revision"));
-  const expectedAssignmentRevision = readRevision(context.req.header("x-owner-assignment-revision"));
-  const expectedModuleRevision = readRevision(context.req.header(fenceScope ? `x-owner-${fenceScope}-module-revision` : "x-owner-module-revision"));
-  const pageGrantHeader = (fenceScope ? context.req.header(`x-owner-${fenceScope}-page-grant-revision`) : undefined) ?? context.req.header("x-owner-page-grant-revision");
+  const expectedGrantRevision = readRevision(read("x-owner-grant-revision"));
+  const expectedServiceRevision = readRevision(read("x-owner-service-revision"));
+  const expectedAssignmentRevision = readRevision(read("x-owner-assignment-revision"));
+  const expectedModuleRevision = readRevision(read(fenceScope ? `x-owner-${fenceScope}-module-revision` : "x-owner-module-revision"));
+  const pageGrantHeader = (fenceScope ? read(`x-owner-${fenceScope}-page-grant-revision`) : undefined) ?? read("x-owner-page-grant-revision");
   const pageGrantRevision = pageGrantHeader === undefined ? undefined : readRevision(pageGrantHeader);
   if (expectedGrantRevision === null || expectedServiceRevision === null || expectedAssignmentRevision === null || expectedModuleRevision === null || pageGrantRevision === null) return context.json({ error: "authorization_revision_required" }, 400);
   const result = await authorizeOwnerPage(context.env.DB, { actor, businessId: context.req.param("businessId") ?? "",

@@ -1,0 +1,55 @@
+// What the staff's live connection says about orders that rang no phone (docs/specs/ui-refactor/UNRUNG_ORDERS.md), and the
+// list of those still waiting, as this app knows it. Pure; tested in tests/unit/owner-unrung.test.ts. The messages are
+// written by the Worker's order book (workers/phase1-foundation/src/order-book-unrung.ts).
+import type { PagerOrder } from "../screens/pager-order";
+
+/** `since` is when the order came, on this phone's clock. `pending`: its content arrived and is being saved. */
+export type Waiting = { id: string; since: number; order: PagerOrder | null; pending?: boolean; failed?: boolean };
+export type Unrung = { /** Whether the page has a cashier phone set up (the owner waits for it first). */ cashierPhone: boolean; waiting: Waiting[] };
+export const NOTHING: Unrung = { cashierPhone: true, waiting: [] };
+
+export type StaffMessage =
+  | { type: "hello"; cashierPhone: boolean; open: Array<{ id: string; age: number }> }
+  | { type: "order"; id: string; age: number; order: Record<string, unknown> }
+  | { type: "answered"; id: string; cancelled: boolean };
+
+const ORDER_ID = /^[0-9a-f-]{36}$/;
+const isId = (value: unknown): value is string => typeof value === "string" && ORDER_ID.test(value);
+const ageOf = (value: unknown) => (typeof value === "number" && value >= 0 ? value : 0);
+
+/** A message of the live connection, or null for anything else (the "pong", a newer Worker's message). */
+export function readStaffMessage(data: unknown): StaffMessage | null {
+  if (typeof data !== "string" || !data.startsWith("{")) return null;
+  let raw: Record<string, unknown>;
+  try { raw = JSON.parse(data) as Record<string, unknown>; } catch { return null; }
+  if (raw.type === "hello" && Array.isArray(raw.open)) {
+    return { type: "hello", cashierPhone: raw.cashierPhone !== false,
+      open: (raw.open as Array<{ id?: unknown; age?: unknown }>).flatMap((entry) => (isId(entry?.id) ? [{ id: entry.id, age: ageOf(entry.age) }] : [])) };
+  }
+  if (!isId(raw.id)) return null;
+  if (raw.type === "order" && raw.order && typeof raw.order === "object") return { type: "order", id: raw.id, age: ageOf(raw.age), order: raw.order as Record<string, unknown> };
+  return raw.type === "answered" ? { type: "answered", id: raw.id, cancelled: raw.cancelled === true } : null;
+}
+
+const oldestFirst = (list: Waiting[]) => [...list].sort((a, b) => a.since - b.since);
+
+/** The server's list of unanswered orders, on each connect. `gone` names those answered while this app was not connected. */
+export function hello(state: Unrung, message: Extract<StaffMessage, { type: "hello" }>, now: number): { state: Unrung; gone: string[] } {
+  const known = new Map(state.waiting.map((one) => [one.id, one]));
+  const waiting = message.open.map((entry) => known.get(entry.id) ?? { id: entry.id, since: now - entry.age, order: null });
+  const open = new Set(message.open.map((entry) => entry.id));
+  return { state: { cashierPhone: message.cashierPhone, waiting: oldestFirst(waiting) }, gone: state.waiting.filter((one) => !open.has(one.id)).map((one) => one.id) };
+}
+
+/** Adds an order, or changes what is known of it; it keeps the time it was first heard of. */
+export function put(state: Unrung, id: string, since: number, change: Partial<Waiting>): Unrung {
+  const found = state.waiting.find((one) => one.id === id);
+  const next = { ...(found ?? { id, since, order: null }), ...change };
+  return { ...state, waiting: oldestFirst(found ? state.waiting.map((one) => (one.id === id ? next : one)) : [...state.waiting, next]) };
+}
+
+export const remove = (state: Unrung, id: string): Unrung => ({ ...state, waiting: state.waiting.filter((one) => one.id !== id) });
+
+/** How long the cashier has before the owner is shown an order nobody answered. */
+export const OWNER_WAITS_MS = 3 * 60_000;
+export const ownerDueAt = (state: Unrung, one: Waiting): number => one.since + (state.cashierPhone ? OWNER_WAITS_MS : 0);

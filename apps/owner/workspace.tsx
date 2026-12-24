@@ -29,6 +29,7 @@ import { whenIdleAfterLoad } from "@/apps/shared/when-idle";
 // Shown in place of everything when the Worker says this phone is signed out.
 const OwnerSignIn = lazy(() => import("./screens/sign-in"));
 const MadeOrders = lazy(() => import("./order-history/made-orders"));
+const UnrungOrders = lazy(() => import("./unrung/owner"));
 const CashierApp = lazy(() => import("./screens/counter/cashier-app"));
 const StaffSetup = lazy(() => import("./screens/counter/staff-setup"));
 const LoyaltySettings = lazy(() => import("./screens/loyalty"));
@@ -278,6 +279,8 @@ function OwnerWorkspace({
       )}
     >
       {isLocalDemoOwner && <LocalDemoOwnerNotice locale={locale} />}
+      {/* Orders that rang no phone (unrung/): a window, or its small line at the top while the owner is busy. */}
+      {activePage && idle && runsPager && <ScreenBoundary ordersWaiting><Suspense fallback={null}><UnrungOrders key={`${businessId}/${pageId}`} businessId={businessId} pageId={pageId} locale={locale} /></Suspense></ScreenBoundary>}
       {!liveEditorRoute && (
       <div
         className="mb-5 flex flex-wrap items-center justify-between gap-3"

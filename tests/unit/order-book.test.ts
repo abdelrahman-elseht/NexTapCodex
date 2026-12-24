@@ -47,14 +47,14 @@ describe("order book schema and keys", () => {
   it("keeps the schema version and runs each migration once", async () => {
     const sql = memorySql();
     expect(await migrateOrderBook(sql)).toBe(0);
-    expect(await migrateOrderBook(sql)).toBe(5);
-    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "5" });
+    expect(await migrateOrderBook(sql)).toBe(6);
+    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "6" });
   });
 
   it("survives two first migrations at once (D1 has no object to queue them)", async () => {
     const sql = memorySql();
     await expect(Promise.all([migrateOrderBook(sql), migrateOrderBook(sql)])).resolves.toHaveLength(2);
-    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "5" });
+    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "6" });
   });
 
   it("keeps a priced order's total for the loyalty minimum and gives it back with the claim; an unpriced or older order gives null", async () => {

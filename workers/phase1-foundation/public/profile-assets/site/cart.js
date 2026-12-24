@@ -602,12 +602,12 @@
     cartPage.addEventListener('input', codeAhead);
     // the order that just went, for Order again: its lines without sold-out ones (not sent), over the one before it
     const keepLast = () => { try { if (ITEMS.length) localStorage.setItem(LAST_KEY, JSON.stringify(SiteCartOrder.toStored(ITEMS.filter(it => !it.out), Date.now()))); } catch { /* storage is optional */ } };
-    const keepSentOrder = (id, body, bill) => {
+    const keepSentOrder = (id, body, bill, unrung) => {
       // no pager: the waiter took it from this phone's code, so it went too
       if (id || !SitePagerRequest.endpoint(SITE_RAW)) keepLast();
       if (!id) return;
       lost = {};   // it went (also by a waiter's scan of its code): the same items again are a new order
-      const keep = bill => localStorage.setItem(SENT_KEY, JSON.stringify([...[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), bill, body: { ...body, idempotencyKey: undefined } }]));
+      const keep = bill => localStorage.setItem(SENT_KEY, JSON.stringify([...[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), bill, unrung: unrung || undefined, body: { ...body, idempotencyKey: undefined } }]));
       // a full phone keeps the order without its receipt's lines
       try { try { keep(bill || lastBill); } catch { keep(); } } catch { /* storage is optional */ }
       ITEMS.length = 0; saveCart(); paintOrder(); sentOrders(); window.SiteGroupCart?.done(id);
@@ -627,6 +627,7 @@
         title: SiteCopy.t('Show this to your waiter'),
         text: SiteCopy.t('This receipt lists everything you ordered. Show it to the waiter or any staff member so they know what to bring.'),
         thanks: SiteCopy.t('Request sent. Staff will be with you soon.'),
+        unrung: SiteCopy.t('Order sent. Please tell your waiter too.'),   // sent, but no staff phone rang
       },
       whatsapp: {
         title: SiteCopy.t('What happens next'),
@@ -678,7 +679,7 @@
     // the delivery address as the details card shows it: its first two values (address, building / floor / apartment)
     const addressText = () => [details.address, details.building].map(v => v.trim()).filter(Boolean).join(SiteCopy.t(', '));
     // paid: the server's total for a sent table order (its 202 answer), shown in place of this page's own sum
-    const showConfirmReceipt = (pagerSent = false, paid) => {
+    const showConfirmReceipt = (pagerSent = false, paid, unrung = false) => {
       receipt?.close();
       lastBill = undefined;
       const modeId = SEGMENTS[mode].id, viaWA = modeId !== 'dine_in', t = SiteCopy.t;
@@ -709,7 +710,7 @@
         sums: [[t('Subtotal'), money(r2(lines.reduce((s, v) => s + v, 0)))], ...dealRows(rows, false), ...feeRows('Service fees', rows.service),
           rows.tax && [t('Taxes'), minor(rows.tax.minor), `(${rows.tax.percent}%)`], ...feeRows('Delivery Fees', rows.deliveryFee), ...dealRows(rows, true)].filter(Boolean),
         totalLabel: t('Total'), total: minor(paid ?? computed.totalMinor), title: text.title, text: viaWA ? text.steps : pagerSent && text.text,
-        note: pagerSent ? CF.onsite.thanks : CF.onsite.title, aside: !viaWA && !pagerSent && text.text,
+        note: pagerSent ? (unrung ? CF.onsite.unrung : CF.onsite.thanks) : CF.onsite.title, aside: !viaWA && !pagerSent && text.text,
         done: CF.doneLabel, code: t('Order code'), onCode: !viaWA && codeBody && (() => { codeBody.unsent = !pagerSent && lastBill; window.SiteWaiterCode?.(codeBody); }),
         wa: waUrl, before: text.countdownBefore, after: text.countdownAfter, cancel: text.cancelLabel, open: text.openLabel, seconds: CF.redirectSeconds,
         // A pickup time can pass while the receipt counts down: then nothing is sent, and the cart asks for a later time.
@@ -786,7 +787,7 @@
           return;
         }
         button.disabled = true;
-        let saved, body, paid;   // saved: the id of an order the server took; paid: its total by the server
+        let saved, body, paid, unrung;   // saved: the id of an order the server took; paid: its total by the server; unrung: no staff phone rang
         try {
           // an unsent code is kept: ask first. The café has it: its card is up and the cart changed, so this tap sends nothing
           // (nothing kept: nothing is awaited, and the order leaves inside this tap as before)
@@ -853,6 +854,7 @@
               lost = {};   // not saved: the same order keeps its id, so a waiter's scan of its code and a later tap stay one order
               saved = reply.orderId || body.idempotencyKey;   // an answer cut short still names this order: one id, one card (job 7 item 9)
               paid = reply.totals?.totalMinor;
+              unrung = reply.unrung === true;
               if (phoneText) SitePhone.remember(phoneText, reply);   // the number for next time, and the private card token
             }
           }
@@ -863,9 +865,9 @@
         // so a waiter's scan of an order that did arrive adds nothing twice, and one that did not (weak internet) reaches staff
         codeBody = body;
         if (window.SiteWaiterCode?.ahead) window.SiteWaiterCode(body, 'ready');   // drawn ahead in idle time, never opened
-        showConfirmReceipt(saved, paid);
+        showConfirmReceipt(saved, paid, unrung);
         if (body) receipt?.host.setAttribute('id', saved || body.idempotencyKey);   // staff's confirm finds it by its id, sent or not (sent-order.js)
-        keepSentOrder(saved, body);
+        keepSentOrder(saved, body, undefined, unrung);
         return;
       }
       codeBody = null;

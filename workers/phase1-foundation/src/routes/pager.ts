@@ -5,7 +5,8 @@ import { Hono, type Context } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
-import { pagerBackground, sendPager } from "../domain/pager-push";
+import { formatPagerPayload, pagerBackground, sendPager, type PagerMessage } from "../domain/pager-push";
+import { holdUnrung } from "../domain/order-held";
 import { verifiedOfferLines } from "../domain/order-deals";
 import { isBookingType } from "../domain/business-type-wording";
 import { closedOrder } from "../domain/order-closed";
@@ -182,8 +183,12 @@ router.post("/api/pager/:slug", async (c) => {
   if (priced && totals && order.expectTotalMinor !== undefined && (priced.totalMinor !== order.expectTotalMinor || priced.lines.some((line) => line.problem))) {
     return c.json({ error: "prices_changed", lines: priced.lines, totals }, 409);
   }
-  if (!c.env.VAPID_PUBLIC_KEY || !c.env.VAPID_PRIVATE_KEY || !c.env.VAPID_SUBJECT) {
-    console.error("pager_not_configured"); return c.json({ error: "staff_unavailable" }, 503);
+  const push = c.env.VAPID_PUBLIC_KEY && c.env.VAPID_PRIVATE_KEY && c.env.VAPID_SUBJECT
+    ? { publicKey: c.env.VAPID_PUBLIC_KEY, privateKey: c.env.VAPID_PRIVATE_KEY, subject: c.env.VAPID_SUBJECT } : null;
+  // With no way to ring, the order can still wait in the page's order book; without that object nothing is written.
+  if (!push) {
+    console.error("pager_not_configured");
+    if (!c.env.ORDER_BOOK) return c.json({ error: "staff_unavailable" }, 503);
   }
   // One order per phone every few minutes and a cap on waiting orders per table, both the owner's per-business settings
   // (default 2 minutes and 3 orders; domain/order-limits.ts, domain/pager-order-guard.ts). The phone is known by a random
@@ -212,7 +217,7 @@ router.post("/api/pager/:slug", async (c) => {
     repeatKey: await repeatKey(page.pageId, guardTable, order.items), orderId, limits: { tableWaitingMax: page.tableWaitingMax, phoneGapMinutes: page.phoneGapMinutes },
     claim, timeZone: page.timezone, stampTotalMinor: priced ? stampTotalMinor(priced) : null });
   if (!guard.ok) {
-    if (guard.reason === "known") return c.json({ accepted: true, orderId, already: true }, 202);
+    if (guard.reason === "known") return c.json({ accepted: true, orderId, already: true, ...(guard.unrung ? { unrung: true } : {}) }, 202);
     // The guest page shows `message` through its copy table (Arabic in site-copy.ts), with n in minutes.
     const message = guard.reason === "table" ? "This table already has orders waiting. Please ask a staff member." : "You just sent an order. You can send another in {n} min.";
     return c.json({ error: "order_limit", reason: guard.reason, retryAfterSeconds: guard.retryAfterSeconds, n: Math.ceil(guard.retryAfterSeconds / 60), message },
@@ -220,7 +225,7 @@ router.post("/api/pager/:slug", async (c) => {
   }
   const cardToken = claim ? await orderCardToken(loyaltyCardSecret(c.env), page.businessId, claim.key) : null;
   const group = members.length;
-  const result = await sendPager(c.env.DB, page.pageId, { businessId: page.businessId, pageId: page.pageId, orderId: guard.orderId, ...(guard.flagged ? { flagged: true } : {}), ...(guard.repeat ? { repeat: true } : {}), ...(readyIn ? { readyInMinutes: readyIn } : {}),
+  const message: PagerMessage = { businessId: page.businessId, pageId: page.pageId, orderId: guard.orderId, ...(guard.flagged ? { flagged: true } : {}), ...(guard.repeat ? { repeat: true } : {}), ...(readyIn ? { readyInMinutes: readyIn } : {}),
     ...(remote ? { mode: order.mode as "delivery" | "pickup" } : { tableNumber: order.tableNumber! }),
     ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.details ? { details: order.details } : {}),
     ...(order.mode === "delivery" && order.building ? { building: order.building } : {}),
@@ -231,11 +236,16 @@ router.post("/api/pager/:slug", async (c) => {
     ...(priced && totals ? { offerMinors: priced.offers.map((offer) => offer.minor), prices: totals } : {}),
     items: priced ? priced.lines.map((line) => ({ name: line.name, quantity: line.quantity, ...(line.options ? { options: line.options } : {}),
       ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}) }))
-      : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },
-  { publicKey: c.env.VAPID_PUBLIC_KEY, privateKey: c.env.VAPID_PRIVATE_KEY, subject: c.env.VAPID_SUBJECT }, fetch, table, pagerBackground(() => c.executionCtx));
+      : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) };
+  const result = push ? await sendPager(c.env.DB, page.pageId, message, push, fetch, table, pagerBackground(() => c.executionCtx)) : { delivered: 0 };
   // orderId lets the guest's page ask whether staff confirmed it (POST /api/pager/:slug/status) and cancel it. A priced
   // order also returns the server's lines and totals, which the guest's receipt shows.
-  if (result.delivered) return c.json({ accepted: true, orderId: guard.orderId, ...(cardToken ? { cardToken } : {}), ...(priced && totals ? { lines: priced.lines, totals } : {}) }, 202);
+  const accepted = { accepted: true, orderId: guard.orderId, ...(cardToken ? { cardToken } : {}), ...(priced && totals ? { lines: priced.lines, totals } : {}) };
+  if (result.delivered) return c.json(accepted, 202);
+  // No phone was rung: the order stays waiting and its content is held for the staff's screens (domain/order-held.ts).
+  const held = await holdUnrung(c.env, page.pageId, guard.orderId, new TextDecoder().decode(formatPagerPayload(message)))
+    .catch(() => { console.error("order_hold_failed"); return false; });
+  if (held) return c.json({ ...accepted, unrung: true }, 202);
   await orders.release(guard.orderId);
   return c.json({ error: "staff_unavailable" }, 503);
 });
@@ -253,8 +263,9 @@ async function orderRetry(c: Context<App>, input: { slug: string; ip: string; or
   const pageId = await pageOfSlug(c.env.DB, input.slug);
   if (!pageId) return refused();
   const by = input.phone ? { device: await deviceKey(pageId, input.phone, input.ip) } : { address: await addressKey(pageId, input.ip) };
-  if (!(await orderBook(c.env, pageId).sentBy(input.orderId, by))) return refused();
-  return c.json({ accepted: true, orderId: input.orderId, already: true }, 202);
+  const sent = await orderBook(c.env, pageId).sentBy(input.orderId, by);
+  if (!sent) return refused();
+  return c.json({ accepted: true, orderId: input.orderId, already: true, ...(sent === "unrung" ? { unrung: true } : {}) }, 202);
 }
 
 const orderRef = z.object({ orderId: z.string().regex(/^[0-9a-f-]{36}$/) }).strict();

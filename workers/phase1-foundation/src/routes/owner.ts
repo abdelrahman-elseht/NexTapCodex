@@ -27,6 +27,7 @@ import loyaltyRoutes from "./owner-loyalty";
 import counterRoutes from "./owner-counter";
 import mediaRoutes from "./owner-media";
 import orderHoursRoutes from "./owner-order-hours";
+import orderLiveStaffRoutes from "./order-live-staff";
 import { input, identifier, revision, authorizeOwnerRoute, authorizeOwnerPreview, isBusinessOwner } from "./owner-route-helpers";
 import { chooseOwnerPalette, listProfilePalettes } from "../domain/palettes";
 import { chooseOwnerSiteTemplate } from "../domain/site-template-choice";
@@ -69,6 +70,7 @@ router.route("/", mediaRoutes);
 router.route("/", telegramRoutes);
 router.route("/", onboardingRoutes);
 router.route("/", orderHoursRoutes);
+router.route("/", orderLiveStaffRoutes);
 
 router.get("/owner/businesses/:businessId/plan-usage", async (context) => {
   context.header("cache-control", "private, no-store");

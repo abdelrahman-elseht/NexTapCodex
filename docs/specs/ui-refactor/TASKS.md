@@ -1,6 +1,6 @@
 # UI refactor: the full task list
 
-Status: **reading finished; section 0 fixed on 2026-12-24 except F-4; cashier page style chosen (see [CASHIER.md](CASHIER.md)), no other design approved.** The owner chooses each design from pictures first.
+Status: **reading finished; section 0 fixed on 2026-12-24 (F-4 last); cashier page style chosen (see [CASHIER.md](CASHIER.md)), no other design approved.** The owner chooses each design from pictures first.
 
 Read on: staging of 2026-12-24 (merge `985be2c2`), locally, at 390 px, and where noted 320 px and 1280 px, in English and Arabic.
 
@@ -26,7 +26,7 @@ From the owner:
 
 ## 0 Fix first
 
-Small, separate from any design. All done on 2026-12-24 except F-4, whose direction the owner chose (below). The table keeps the fault as it was found.
+Small, separate from any design. All done on 2026-12-24; F-4 last, after the cashier page (below). The table keeps the fault as it was found.
 
 | ID | Task | Level | Proof | Ref | State |
 |---|---|---|---|---|---|
@@ -34,7 +34,7 @@ Small, separate from any design. All done on 2026-12-24 except F-4, whose direct
 | F-19 | A price typed with a comma is 100 times too high: "12,50" becomes 1250, because `decimalText` drops the comma. "2.5" minutes becomes 25 | 1 | B | products R8 | Done |
 | F-2 | Tax 140 shows an error, but Done closes and stores 14, the last valid number typed on the way | 1 | B | E-F11 | Done |
 | F-3 | Done closes the editor window before the save answers; a failure shows only at the top | 1 | B | E-F1 | Done |
-| F-4 | No staff phone connected: the customer reads "Not sent. Show this to your waiter", the owner is told nothing and nothing is kept | 1 | B | ownerhome §9 | **Open** |
+| F-4 | No staff phone connected: the customer reads "Not sent. Show this to your waiter", the owner is told nothing and nothing is kept | 1 | B | ownerhome §9 | Done, not live ([spec](UNRUNG_ORDERS.md)) |
 | F-5 | An order card opened from its notification still offers Confirm and Ignore after another phone answered or the customer cancelled | 1 | B | P-F25 | Done |
 | F-6 | Orders cancelled by staff are stored as "confirmed" in the daily totals. Fix before any screen shows that number | 1 | C | analytics S1 | Done |
 | F-7 | NexTap staff Analytics reads a table nothing writes, so it always shows zero | 1 | B, C | A3-F1 | Done |
@@ -360,7 +360,7 @@ After each slice: remake the pictures with `node scripts/help-shots.mjs` (about 
 
 The owner approved starting with step 1 and chose the cashier design; the order of the later steps was shown to them and can still change.
 
-State on 2026-12-24: step 1 done except F-4 (approved, built after the cashier page). Step 3 started: cashier page built (not live). All other steps not started.
+State on 2026-12-24: step 1 done (F-4 built after the cashier page, not live). Step 3 started: cashier page built (not live). All other steps not started.
 
 | Step | What | Why here |
 |---|---|---|

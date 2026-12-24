@@ -58,7 +58,8 @@ export interface OrderBookApi {
   takeScanned(input: { table: string; device: string; orderId: string; now?: number; claim?: OrderClaim | null; timeZone?: string | null; stampTotalMinor?: number | null;
     readyInMinutes?: number | null }): Promise<"taken" | "already" | "cancelled">;
   release(orderId: string): Promise<void>;
-  sentBy(orderId: string, by: { device: string } | { address: string }): Promise<boolean>;
+  /** "unrung": the order book object also says the order rang no phone and is still unanswered. */
+  sentBy(orderId: string, by: { device: string } | { address: string }): Promise<boolean | "unrung">;
   mark(orderId: string, action: "done" | "ignore", by?: string, now?: number): Promise<MarkResult>;
   state(orderId: string): Promise<GuestOrderState | null>;
   cancel(orderId: string, now?: number): Promise<CancelResult>;

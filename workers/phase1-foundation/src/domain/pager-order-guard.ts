@@ -34,7 +34,8 @@ export type GuardResult =
   | { ok: false; reason: "device" | "table"; retryAfterSeconds: number }
   // the guest's phone names its order (its idempotency key): an id already taken is the same order sent twice
   // (a double tap, a retry, or the waiter scanning the guest's order code), answered as already received
-  | { ok: false; reason: "known" };
+  // unrung: that order rang no phone and is still unanswered (domain/order-held.ts)
+  | { ok: false; reason: "known"; unrung?: boolean };
 
 /** A table number as the guard counts it: "a3" and "A3" are the same table. */
 export const tableKey = (tableNumber: string) => tableNumber.trim().toUpperCase().slice(0, 12);

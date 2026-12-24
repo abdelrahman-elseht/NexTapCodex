@@ -4,7 +4,8 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { HelpLauncher, startLesson } from "../../help/launcher";
-import { useCounterRing } from "../../counter-ring/store";
+import { queueOf, useCounterRing } from "../../counter-ring/store";
+import { useCashierUnrung } from "../../unrung/cashier";
 import { readPagerOrder, type PagerOrder } from "../pager-order";
 import { BottomBar, type Page } from "./bottom-bar";
 import { counterBase, counterCall, type CounterState, type Lock } from "./counter-api";
@@ -83,6 +84,9 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
   const tables = state.signedIn?.tables;
   const place = { base, ar, pageTitle: state.pageTitle, loyalty, onSignedOut };
   const helping = help !== null;
+  // orders that rang no phone (docs/specs/ui-refactor/UNRUNG_ORDERS.md)
+  const unrung = useCashierUnrung({ ar, base, orders, alerts, turnOn, hold: helping || (ring.ringing && queueOf(ring.orders).length > 0),
+    onAllow: () => go("more", "alerts"), onSee: () => { go("orders"); setView((last) => ({ tab: "new", open: last.open })); } });
 
   return (
     <>
@@ -109,7 +113,8 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
         )}
       </main>
       {!helping && <BottomBar ar={ar} page={page} onPage={(next) => go(next)} stamps={loyalty} orders={orders} onShow={showOrder}
-        onScreen={page === "orders" ? openEntry?.key : undefined} />}
+        onScreen={page === "orders" ? openEntry?.key : undefined} above={unrung.line} />}
+      {unrung.window}
       <HelpLauncher businessId="counter" pageId={pageId} screen="counter" locale={locale} counter aside={ring.orders.length > 0 || (ring.wanted && !ring.armed) || helping} />
     </>
   );

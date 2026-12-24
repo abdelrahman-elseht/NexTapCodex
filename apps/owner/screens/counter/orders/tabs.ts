@@ -21,11 +21,14 @@ export type Entry = {
   answeredAt?: number | undefined;
   /** In the list of orders that rang in this open app. */ ringing: boolean;
   /** In the phone's order history. */ kept: boolean;
+  /** Rang no phone, so it may be hours old when this phone first sees it. */ unrung?: boolean;
   /** Opened from its notification: it stays on screen until answered or closed, whatever its state. */ linked: boolean;
   marks: Marks;
   hold: "held" | "sending" | "failed" | null; holdAction?: HoldAction; problem?: SendProblem;
 };
 
+/** The server holds an order that rang no phone this long; unanswered, it stays in New as long. */
+const UNRUNG_MS = 24 * 3_600_000;
 /** A received order stays in Ready this long, as on the owner's list (order-history/made-orders.tsx). */
 export const RECEIVED_MS = 5 * 60_000;
 
@@ -60,6 +63,7 @@ export function collect({ ring, handled, history, records, held, linked }: Known
   for (const row of history) {
     const one = entry(keyOf(row), row, row.receivedAt);
     one.kept = true;
+    if (row.unrung) one.unrung = true;
     const { state, byGuest, doneAt, readyAt, gotAt, closedAt } = row;
     one.marks = { ...(state ? { state } : {}), ...(byGuest ? { byGuest } : {}), ...(doneAt ? { doneAt } : {}), ...(readyAt ? { readyAt } : {}),
       ...(gotAt ? { gotAt } : {}), ...(closedAt ? { closedAt } : {}) };
@@ -110,7 +114,7 @@ export function tabOf(entry: Entry, now: number): Tab | null {
   // not answered: a failed send keeps it here until it goes through
   if (entry.hold === "failed" || entry.test || linked) return "new";
   if (entry.answeredAt !== undefined) return null;
-  return entry.ringing || now - entry.at < HANDLED_MS ? "new" : null;
+  return entry.ringing || now - entry.at < (entry.unrung ? UNRUNG_MS : HANDLED_MS) ? "new" : null;
 }
 
 const due = (entry: Entry) => (entry.marks.doneAt ?? Number.MAX_SAFE_INTEGER) + (entry.order?.readyInMinutes ?? 0) * 60_000;

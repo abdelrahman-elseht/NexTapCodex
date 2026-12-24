@@ -42,6 +42,9 @@ const MIGRATIONS: readonly (readonly string[])[] = [
   // 5: guest_got_at: the guest tapped "I got it", whether or not staff marked the order ready (ready_at is staff's alone).
   // scanned: 1 on an order a waiter's scan brought in, whose device_key is the staff phone's, not the guest's.
   ["ALTER TABLE order_book ADD COLUMN guest_got_at INTEGER", "ALTER TABLE order_book ADD COLUMN scanned INTEGER"],
+  // 6: an order that rang no phone (domain/order-held.ts): what the push would have carried, apart from the order's row, until a
+  // phone has it (content NULL from then) or it is answered, 24 hours at most. Only the Durable Object writes it.
+  ["CREATE TABLE IF NOT EXISTS order_held (id TEXT PRIMARY KEY, at INTEGER NOT NULL, content TEXT)"],
 ];
 export const ORDER_BOOK_SCHEMA_VERSION = MIGRATIONS.length;
 

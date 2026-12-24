@@ -98,6 +98,14 @@ export function silence(): void {
   update({ ringing: false, blocked: false });
 }
 
+/** The window about orders that rang no phone (../unrung/) rings while it is open, where this phone's sound is on and
+ * unlocked. It never stops a new order's own ring. */
+export function soundForUnrung(on: boolean): void {
+  if (state.ringing) return;
+  if (!on) ringer.stop();
+  else if (state.wanted && state.armed) void ringer.start();
+}
+
 /** Moves orders from the new list to the handled list and closes their notifications, so the phone's notification list
  * matches and a later catch-up never counts them as new again. */
 export function dismissOrders(tags: string[]): void {

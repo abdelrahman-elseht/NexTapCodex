@@ -1,0 +1,15 @@
+# Orders that rang no phone
+
+The staff apps' side of [docs/specs/ui-refactor/UNRUNG_ORDERS.md](../../../docs/specs/ui-refactor/UNRUNG_ORDERS.md). The Worker's side is in `workers/phase1-foundation/src/` (`order-book-unrung.ts`, `domain/order-held.ts`, `routes/order-live-staff.ts`).
+
+| File | Owns |
+| --- | --- |
+| `state.ts` | The live connection's messages and the list of waiting orders (pure); the owner's 3-minute wait |
+| `live.ts` | The one WebSocket: open only while the app is on screen, growing waits, no polling |
+| `keep.ts` | Hands a held order to `public/pager-sw.js`, which saves it in order history like a push |
+| `use-unrung.ts` | Joins the three above; sends "saved" (cashier) and "opened" (owner) |
+| `busy.ts` | Whether staff are in the middle of something, so the window waits |
+| `window.tsx` | The one window, the small line, when each shows, and the ring while it is open |
+| `words.ts` | Their words in English and Arabic |
+| `cashier.tsx` | The cashier phone's wiring (`screens/counter/cashier-work.tsx`) |
+| `owner.tsx` | The owner app's wiring (`workspace.tsx`) |

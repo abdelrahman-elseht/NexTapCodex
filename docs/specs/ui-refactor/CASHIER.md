@@ -36,7 +36,7 @@ Stop orders (with its state), Alerts and ring, Language, Help, Change cashier (s
 - Movement: short, in place, off when the person asked for less motion. Rows leave and arrive smoothly; the button answers in its own place.
 - English and Arabic equal, right to left included; «العميل», formal Arabic, "customer" in English on this page.
 - Wide screens: list on one side, the open order on the other.
-- No server change in this slice. The window for orders that rang no phone (F-4) is a later slice and needs the owner's approval to keep order content.
+- No server change in this slice. The window for orders that rang no phone (F-4) was a later slice, approved and built after it: [UNRUNG_ORDERS.md](UNRUNG_ORDERS.md).
 - Help topics, lessons and `data-help` anchors change with the page.
 
 ## Where everything went

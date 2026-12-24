@@ -56,7 +56,7 @@ describe("the id the receipt takes from the Confirm tap", () => {
     expect(t.slip.innerHTML).toContain('<b class="cf-stamp" role="status">Not sent</b>Show this to your waiter<b class="cf-total">');
     expect(t.attributes.id).toBe("k");
     // kept as not sent
-    expect(t.sentOrders).toEqual([[undefined, { idempotencyKey: "k", expectTotalMinor: 100 }]]);
+    expect(t.sentOrders).toEqual([[undefined, { idempotencyKey: "k", expectTotalMinor: 100 }, undefined, undefined]]);
     t.stamp.textContent = "Not sent"; t.stamp.nextSibling.textContent = "Show this to your waiter";
     t.staffConfirm("another order");
     expect(t.stamp.textContent).toBe("Not sent");

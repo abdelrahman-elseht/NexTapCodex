@@ -287,7 +287,7 @@ describe("cart.js's part in it", () => {
     expect(cart).toContain("body.idempotencyKey = lost.sig === sig ? lost.key : window.SiteWaiterCode?.id?.(sig) || nextKey;");
     expect(cart).toContain("const sig = JSON.stringify([tableNumber, body.items]);");
     expect(cart).toContain("|| localStorage.getItem(`nextap:code:${SITE_RAW.publicPageSlug}`)) window.SiteGroup?.();");
-    expect(cart).toContain("const keepSentOrder = (id, body, bill) => {");
+    expect(cart).toContain("const keepSentOrder = (id, body, bill, unrung) => {");
     expect(cart).toContain("keep(bill || lastBill)");
     expect(cart).toContain("window.SiteGroupCart?.done(id);");
     // before a Confirm sends anything it asks, and stops when the café already had the coded order

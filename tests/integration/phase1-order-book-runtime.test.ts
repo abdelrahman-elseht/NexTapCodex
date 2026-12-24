@@ -33,6 +33,8 @@ export default app;`;
 
 let miniflare: Miniflare;
 const pushes: string[] = [];
+/** What the push services answer: 201 takes the message; 500 is a phone that cannot be rung. */
+let pushStatus = 201;
 beforeAll(async () => {
   const bundle = await build({ stdin: { contents: entry, resolveDir: resolve("."), loader: "ts" }, bundle: true, write: false, format: "esm", platform: "neutral", mainFields: ["module", "main"],
     conditions: ["workerd", "worker", "browser"], external: ["cloudflare:*", "node:*"], target: "es2022", logLevel: "error" });
@@ -43,7 +45,7 @@ beforeAll(async () => {
       .map((name, index) => [name, { namespace_id: String(index + 1), simple: { limit: 1000, period: 60 } }])),
     bindings: { APP_ENV: "local", LOCAL_TEST_AUTH: "true", SUPABASE_ENABLED: "false", DIAGNOSTICS_ENABLED: "false", OWNER_ACCESS_ISSUER: "https://owner.cloudflareaccess.com", OWNER_ACCESS_AUD: "owner-audience",
       VAPID_PUBLIC_KEY: "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8", VAPID_PRIVATE_KEY: "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw", VAPID_SUBJECT: "mailto:pager@example.test" },
-    outboundService: (request: { url: string }) => { pushes.push(request.url); return new Response(null, { status: 201 }) as never; } }));
+    outboundService: (request: { url: string }) => { pushes.push(request.url); return new Response(null, { status: pushStatus }) as never; } }));
   const db = await miniflare.getD1Database("DB");
   for (const name of (await readdir(migrations)).filter((file) => file.endsWith(".sql")).sort()) {
     const statements = (await readFile(join(migrations, name), "utf8")).replace(/^\s*--.*$/gm, "").split(";").map((part) => part.trim()).filter((part) => part && !/^PRAGMA\s+foreign_keys/i.test(part));
@@ -263,5 +265,120 @@ describe("rows each order writes, as Cloudflare counts them", () => {
   it("keeps a row whose day the nightly totals do not have yet, or that is not two days old", async () => {
     expect((await rows("uncounted", [guard(1, at), guard(2, at + 3 * DAY)])).left).toHaveLength(2);
     expect((await rows("young", [guard(1, at), ["nightly", at + DAY], guard(2, at + 2 * DAY - 60_000)])).left).toHaveLength(2);
+  });
+});
+
+describe("the staff's live connection for an order that rang no phone", () => {
+  const base = "/owner/businesses/live-business/pages/live-page";
+  const origin = { origin: "http://cafe.test" };
+  const guest = (table: string) => ({ "content-type": "application/json", "cf-connecting-ip": `198.51.100.${table}` });
+  const order = (table: string, id = crypto.randomUUID()) => ({ idempotencyKey: id, customerName: "Sara", tableNumber: table, note: "no sugar", items: [{ id: "latte", name: "Latte", quantity: 2 }] });
+  const sendOrder = async (table: string, body = order(table)) => {
+    const sent = await post("/api/pager/live", body, guest(table));
+    return { id: body.idempotencyKey, body, status: sent.status, answer: await sent.json() as Record<string, unknown>, cookie: sent.headers.get("set-cookie")?.split(";")[0] ?? "" };
+  };
+  async function connect(path: string, headers: Record<string, string>) {
+    const answer = await miniflare.dispatchFetch(`http://cafe.test${path}`, { headers: { Upgrade: "websocket", ...headers } });
+    const socket = answer.webSocket as unknown as Socket | null;
+    const heard: Array<Record<string, unknown>> = [];
+    socket?.addEventListener("message", (event) => { if (event.data !== "pong") heard.push(JSON.parse(event.data) as Record<string, unknown>); });
+    socket?.accept();
+    const next = async (count: number) => { for (let i = 0; i < 200 && heard.length < count; i += 1) await new Promise((resolve) => setTimeout(resolve, 10)); return heard[count - 1] ?? null; };
+    return { status: answer.status, socket: socket!, heard, next, settle: () => new Promise((resolve) => setTimeout(resolve, 100)) };
+  }
+  const fences = "?g=1&s=1&a=1&m=1&pg=0";
+  let cashier: Record<string, string> = {};
+  const asCashier = () => ({ ...owner, ...cashier, ...origin });
+  const asOwner = () => ({ ...owner, ...origin });
+
+  beforeAll(async () => {
+    const made = await post(`${base}/loyalty/cashiers`, { name: "Mona", role: "cashier", pin: "1234" }, owner);
+    expect(made.status, await made.clone().text()).toBe(201);
+    const { id } = await made.json() as { id: string };
+    expect((await post(`${base}/loyalty/cashiers`, { name: "Omar", role: "manager", pin: "9876" }, owner)).status).toBe(201);
+    const locked = await post(`${base}/loyalty/counter-phones`, { label: "Till" }, owner);
+    expect(locked.status).toBe(201);
+    cashier = { cookie: /nextap_counter=[^;]+/.exec(locked.headers.get("set-cookie")!)![0] };
+    expect((await post(`${base}/counter/sign-in`, { cashierId: id, pin: "1234" }, { ...owner, ...cashier })).status).toBe(200);
+  });
+  afterAll(() => { pushStatus = 201; });
+
+  it("stores nothing for an order that rang a phone, and says nothing to an open staff app", async () => {
+    pushStatus = 201;
+    const till = await connect(`${base}/counter/live`, asCashier());
+    expect(till.status).toBe(101);
+    expect(await till.next(1)).toEqual({ type: "hello", cashierPhone: true, open: [] });
+    const sent = await sendOrder("21");
+    expect([sent.status, sent.answer.unrung]).toEqual([202, undefined]);
+    await till.settle();
+    expect(till.heard).toHaveLength(1);
+    const again = await connect(`${base}/pager/live${fences}`, asOwner());
+    expect(await again.next(1)).toEqual({ type: "hello", cashierPhone: true, open: [] });
+    till.socket.close(); again.socket.close();
+  });
+
+  it("holds an unrung order, gives it to the staff apps until a cashier phone saved it, and says when it is answered", async () => {
+    pushStatus = 500;
+    const till = await connect(`${base}/counter/live`, asCashier());
+    await till.next(1);
+    const sent = await sendOrder("22");
+    expect([sent.status, sent.answer.accepted, sent.answer.unrung]).toEqual([202, true, true]);
+    const message = await till.next(2) as { type: string; id: string; order: Record<string, unknown> };
+    expect([message.type, message.id]).toEqual(["order", sent.id]);
+    expect(message.order).toMatchObject({ o: sent.id, b: "live-business", p: "live-page", table: "22", name: "Sara", note: "no sugar", items: [{ n: "Latte", q: 2 }] });
+    // the same order sent again is still one order, and still unrung
+    expect((await sendOrder("22", sent.body)).answer).toMatchObject({ already: true, unrung: true });
+    // before any phone saved it, a second connection gets the content too
+    const owners = await connect(`${base}/pager/live${fences}`, asOwner());
+    expect(await owners.next(2)).toMatchObject({ type: "order", id: sent.id });
+    till.socket.send(`saved ${sent.id}`);
+    await till.settle();
+    const later = await connect(`${base}/pager/live${fences}`, asOwner());
+    expect(await later.next(1)).toMatchObject({ type: "hello", open: [{ id: sent.id }] });
+    await later.settle();
+    expect(later.heard).toHaveLength(1);
+    expect((await post(`${base}/counter/orders/${sent.id}`, { action: "done" }, asCashier())).status).toBeLessThan(300);
+    expect(await till.next(3)).toEqual({ type: "answered", id: sent.id });
+    expect(await later.next(2)).toEqual({ type: "answered", id: sent.id });
+    const after = await connect(`${base}/counter/live`, asCashier());
+    expect(await after.next(1)).toEqual({ type: "hello", cashierPhone: true, open: [] });
+    for (const one of [till, owners, later, after]) one.socket.close();
+  });
+
+  it("drops the content when the owner opens it, and tells the staff when the customer cancels", async () => {
+    pushStatus = 500;
+    const owners = await connect(`${base}/pager/live${fences}`, asOwner());
+    await owners.next(1);
+    const sent = await sendOrder("23");
+    await owners.next(2);
+    owners.socket.send(`opened ${sent.id}`);
+    await owners.settle();
+    const till = await connect(`${base}/counter/live`, asCashier());
+    expect(await till.next(1)).toMatchObject({ open: [{ id: sent.id }] });
+    await till.settle();
+    expect(till.heard).toHaveLength(1);
+    expect((await post("/api/pager/live/cancel", { orderId: sent.id }, { ...guest("23"), cookie: sent.cookie })).status).toBe(200);
+    expect(await till.next(2)).toEqual({ type: "answered", id: sent.id, cancelled: true });
+    owners.socket.close(); till.socket.close();
+  });
+
+  it("refuses another site, another business or page, a phone that signed out, and a plain request", async () => {
+    const status = async (path: string, headers: Record<string, string>) => (await connect(path, headers)).status;
+    expect(await status(`${base}/counter/live`, { ...owner, ...cashier })).toBe(403);
+    expect(await status(`${base}/counter/live`, { ...owner, ...cashier, origin: "https://evil.example" })).toBe(403);
+    expect(await status(`${base}/pager/live${fences}`, { ...owner, origin: "https://evil.example" })).toBe(403);
+    expect((await miniflare.dispatchFetch(`http://cafe.test${base}/counter/live`, { headers: asCashier() })).status).toBe(426);
+    // no cashier cookie, another business, another page
+    expect(await status(`${base}/counter/live`, asOwner())).toBe(403);
+    expect(await status("/owner/businesses/other-business/pages/live-page/counter/live", asCashier())).not.toBe(101);
+    expect(await status("/owner/businesses/live-business/pages/other-page/counter/live", asCashier())).not.toBe(101);
+    expect(await status(`/owner/businesses/other-business/pages/live-page/pager/live${fences}`, asOwner())).not.toBe(101);
+    expect(await status(`/owner/businesses/live-business/pages/other-page/pager/live${fences}`, asOwner())).not.toBe(101);
+    // somebody else's sign-in, and stale fences
+    const stranger = { "x-local-test-owner": "stranger", "x-local-test-owner-email": "stranger@example.test", ...origin };
+    expect(await status(`${base}/pager/live${fences}`, stranger)).not.toBe(101);
+    expect(await status(`${base}/pager/live?g=9&s=1&a=1&m=1&pg=0`, asOwner())).toBe(403);
+    expect((await post(`${base}/counter/sign-out`, {}, { ...owner, ...cashier })).status).toBeLessThan(300);
+    expect(await status(`${base}/counter/live`, asCashier())).toBe(401);
   });
 });

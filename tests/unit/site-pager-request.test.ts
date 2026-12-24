@@ -151,7 +151,7 @@ describe("the cart against the server's price (Job 8 items 1, 2 and 4)", () => {
 
   it("shows the server's total on the receipt of a sent order", () => {
     expect(send).toContain("paid = reply.totals?.totalMinor;");
-    expect(send).toContain("showConfirmReceipt(saved, paid);");
+    expect(send).toContain("showConfirmReceipt(saved, paid, unrung);");
     expect(cart).toContain("total: minor(paid ?? computed.totalMinor)");
   });
 

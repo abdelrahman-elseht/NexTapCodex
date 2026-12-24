@@ -1,7 +1,7 @@
 /* The owner app's one service worker: pager notifications, plus keeping the app's hashed files on the phone. */
 /* global self, URL, TextEncoder, btoa, caches, fetch, Request, Response, MessageChannel, setTimeout, clearTimeout, IDBKeyRange */
 /* Map: PRECACHE (filled at build) · install/activate/message (app files, update) · fetch (cache-first for listed files; offline misses return an old cached file or 504;
-   an owner page opened with no connection gets this version's saved app page) · push (asks an open app in counter mode to ring first; keeps the order in this phone's history; a guest's cancel marks it there) · notificationclick. Pushes reach the registration, not a worker version, so an update keeps the pager. */
+   an owner page opened with no connection gets this version's saved app page) · push (asks an open app in counter mode to ring first; keeps the order in this phone's history; a guest's cancel marks it there) · held order (one that rang no phone, handed over by the open app, kept the same way) · notificationclick. Pushes reach the registration, not a worker version, so an update keeps the pager. */
 
 // The build (apps/owner/precache-plugin.ts) replaces this line with the app's hashed JS/CSS files. In `vite dev` it stays
 // empty, so nothing is cached and every request goes to the network as before.
@@ -52,6 +52,9 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("message", (event) => {
   // Sent by the app's "Update" button; only then does a waiting new version take over (the app reloads itself).
   if (event.data && event.data.type === "nextap-owner-app-update") self.skipWaiting();
+  // An order that rang no phone, handed over by the open app (unrung/keep.ts): kept in this phone's history the same way as
+  // a pushed one. No notification: the app is on screen and shows it.
+  if (event.data && event.data.type === "nextap-held-order" && event.ports?.[0]) event.waitUntil(keepHeld(event.data.payload ?? {}).then((reply) => event.ports[0].postMessage(reply)));
 });
 
 self.addEventListener("fetch", (event) => {
@@ -96,6 +99,60 @@ function clipWords(value, max) {
   return `${(space > 0 ? room.slice(0, space) : room).join("").replace(/[\s,;:،]+$/u, "")}…`;
 }
 
+const safeId = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(value);
+
+/** One order as this phone keeps and shows it, from what a push carries (also what the server holds for an order that rang no phone). */
+function readOrder(payload) {
+  const isTest = payload.kind === "test";
+  const table = String(payload.table ?? "");
+  const name = typeof payload.name === "string" ? payload.name : "";
+  const items = Array.isArray(payload.items) ? payload.items : [];
+  // Delivery and pickup orders (`m`) carry the guest's WhatsApp number (`ph`), the address or pickup time (`ad`), and `s` when
+  // staff can stamp the order with one tap. The number stays in the notification and the order card only.
+  const mode = payload.m === "delivery" || payload.m === "pickup" ? payload.m : "";
+  const phone = typeof payload.ph === "string" && /^\d{7,15}$/.test(payload.ph) ? payload.ph : "";
+  // `f`: this guest phone had an order ignored by staff, or kept hitting the order limits, in the last day.
+  const flagged = !isTest && payload.f === 1;
+  const repeat = !isTest && payload.r === 1;
+  const note = typeof payload.note === "string" ? payload.note : "";
+  // `of`: the checkout offers on the order, one line each; on a priced order `om` holds their amounts in the same order and
+  // `pr` the server's totals (routes/pager.ts, domain/order-pricing.ts), so staff charge the server's total
+  const offerList = Array.isArray(payload.of) ? payload.of.slice(0, 5) : [];
+  const offers = offerList.filter((line) => typeof line === "string" && line);
+  const minor = (value) => Number.isSafeInteger(value) && value >= 0 && value < 1e9;
+  const offerMinors = offers.length === offerList.length && Array.isArray(payload.om) && payload.om.slice(0, 5).length === offerList.length && payload.om.slice(0, 5).every(minor) ? payload.om.slice(0, 5) : null;
+  const pr = payload.pr && typeof payload.pr === "object" ? payload.pr : null;
+  const prices = pr && minor(pr.s) && minor(pr.t) && ["sv", "tx", "df"].every((key) => pr[key] === undefined || minor(pr[key])) && typeof pr.c === "string" && /^[A-Z]{3}$/.test(pr.c)
+    ? { subtotal: pr.s, service: pr.sv || 0, tax: pr.tx || 0, delivery: pr.df || 0, total: pr.t, currency: pr.c } : null;
+  const orderId = typeof payload.o === "string" && /^[0-9a-f-]{36}$/.test(payload.o) ? payload.o : "";
+  const order = isTest ? null : { table, name, items: items.slice(0, 40), note, truncated: Number(payload.truncated) || 0, receivedAt: Math.min(Date.now(), Number(payload.at) || Date.now()),
+    ...(orderId ? { id: orderId } : {}), ...(flagged ? { flagged: true } : {}), ...(repeat ? { repeat: true } : {}), ...(offers.length ? { offers } : {}),
+    ...(offerMinors ? { offerMinors } : {}), ...(prices ? { prices } : {}),
+    ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(typeof payload.ad === "string" && payload.ad ? { details: payload.ad } : {}),
+    ...(mode === "delivery" && typeof payload.bu === "string" && payload.bu ? { building: clipWords(payload.bu, 100) } : {}),
+    ...(mode === "delivery" && typeof payload.di === "string" && payload.di ? { instructions: payload.di } : {}), ...(payload.s === 1 ? { stamp: true } : {}), ...(!mode && payload.l === 1 ? { stampByPhone: true } : {}),
+    // `g`: a group order; its stamp also stamps this many other guests' cards (their names never come to staff)
+    ...(!mode && Number.isInteger(payload.g) && payload.g > 0 && payload.g < 10 ? { groupStamps: payload.g } : {}),
+    // `ri`: the minutes of the guest's countdown after a confirm
+    ...(Number.isInteger(payload.ri) && payload.ri > 0 && payload.ri <= 240 ? { readyInMinutes: payload.ri } : {}) };
+  return { order, orderId, mode, flagged, repeat, note, offers, prices, table, name };
+}
+
+/** The history's record of an order: keyed by its id, so the same order is kept once, with the business and page it belongs to. */
+const historyRecord = (order, orderId, payload) => ({ ...order, k: orderId || `${order.receivedAt}-${Math.random().toString(36).slice(2)}`,
+  b: safeId(payload.b) ? payload.b : "", p: safeId(payload.p) ? payload.p : "" });
+
+/** An order that rang no phone: kept like a pushed one. `kept` is true only when it is in this phone's history; `cancelled`
+ * when the guest had cancelled it before. */
+async function keepHeld(payload) {
+  const { order, orderId } = readOrder(payload);
+  if (!orderId || !order) return { kept: false };
+  // `unrung`: it may be hours old, so the cashier's New keeps it longer than a pushed one (orders/tabs.ts)
+  const record = { ...historyRecord(order, orderId, payload), unrung: true };
+  const cancelled = await keepOrder(record);
+  return cancelled === undefined ? { kept: false } : { kept: true, cancelled: cancelled || calledOff.has(orderId), order, b: record.b, p: record.p };
+}
+
 // Orders whose cancel push this worker got: the order's own push may still be on its way, or about to show.
 const calledOff = new Set();
 
@@ -103,9 +160,6 @@ self.addEventListener("push", (event) => {
   let payload = {};
   try { payload = event.data ? event.data.json() : {}; } catch { payload = {}; }
   const isTest = payload.kind === "test";
-  const table = String(payload.table ?? "");
-  const name = typeof payload.name === "string" ? payload.name : "";
-  const items = Array.isArray(payload.items) ? payload.items : [];
   // Words follow the phone's language: Arabic phones get Arabic, every other phone English.
   const ar = String(self.navigator?.language ?? "").toLowerCase().startsWith("ar");
   const words = ar ? { test: "اختبار الرنين", table: "طاولة", order: "طلب جديد", flag: "تحقق: قد يكون طلبًا مزعجًا", repeat: "قد يكون طلبًا مكررًا", delivery: "توصيل", pickup: "استلام", note: "ملاحظة",
@@ -115,9 +169,8 @@ self.addEventListener("push", (event) => {
   // One item per line, so the notification reads as a list on the lock screen. A priced order's line the page no longer
   // offers (`x`) says why; it is left out of the total.
   // Names (up to the server's 80 letters) show whole; an option list, address or building too long for a lock screen is cut at a word with "…".
-  const summary = items.map((item) => `${item.q ?? 1} × ${item.n ?? ""}${Array.isArray(item.o) && item.o.length ? ` (${clipWords(item.o.join(", "), 120)})` : ""}${["gone", "sold_out", "option", "not_on_menu"].includes(item.x) ? ` ⚠ ${words[item.x]}` : ""}`).join("\n");
+  const summary = (Array.isArray(payload.items) ? payload.items : []).map((item) => `${item.q ?? 1} × ${item.n ?? ""}${Array.isArray(item.o) && item.o.length ? ` (${clipWords(item.o.join(", "), 120)})` : ""}${["gone", "sold_out", "option", "not_on_menu"].includes(item.x) ? ` ⚠ ${words[item.x]}` : ""}`).join("\n");
   // A tap opens this order on the page that sent it. Ids are checked so the address stays inside the owner app.
-  const safeId = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(value);
   const pagePath = safeId(payload.b) && safeId(payload.p)
     ? `/owner/businesses/${payload.b}/pages/${payload.p}/pager-devices` : "/owner/";
   // The guest cancelled a waiting order (routes/pager.ts /cancel): close that order's notification and say so. A tap opens the
@@ -142,41 +195,14 @@ self.addEventListener("push", (event) => {
     })]));
     return;
   }
-  // Delivery and pickup orders (`m`) carry the guest's WhatsApp number (`ph`), the address or pickup time (`ad`), and `s` when
-  // staff can stamp the order with one tap. The number stays in the notification and the order card only.
-  const mode = payload.m === "delivery" || payload.m === "pickup" ? payload.m : "";
-  const phone = typeof payload.ph === "string" && /^\d{7,15}$/.test(payload.ph) ? payload.ph : "";
-  // `f`: this guest phone had an order ignored by staff, or kept hitting the order limits, in the last day.
-  const flagged = !isTest && payload.f === 1;
-  const repeat = !isTest && payload.r === 1;
-  const note = typeof payload.note === "string" ? payload.note : "";
-  // `of`: the checkout offers on the order, one line each; on a priced order `om` holds their amounts in the same order and
-  // `pr` the server's totals (routes/pager.ts, domain/order-pricing.ts), so staff charge the server's total
-  const offerList = Array.isArray(payload.of) ? payload.of.slice(0, 5) : [];
-  const offers = offerList.filter((line) => typeof line === "string" && line);
-  const minor = (value) => Number.isSafeInteger(value) && value >= 0 && value < 1e9;
-  const offerMinors = offers.length === offerList.length && Array.isArray(payload.om) && payload.om.slice(0, 5).length === offerList.length && payload.om.slice(0, 5).every(minor) ? payload.om.slice(0, 5) : null;
-  const pr = payload.pr && typeof payload.pr === "object" ? payload.pr : null;
-  const prices = pr && minor(pr.s) && minor(pr.t) && ["sv", "tx", "df"].every((key) => pr[key] === undefined || minor(pr[key])) && typeof pr.c === "string" && /^[A-Z]{3}$/.test(pr.c)
-    ? { subtotal: pr.s, service: pr.sv || 0, tax: pr.tx || 0, delivery: pr.df || 0, total: pr.t, currency: pr.c } : null;
+  const { order, orderId, mode, flagged, repeat, note, offers, prices, table, name } = readOrder(payload);
+  // `q`: the owner set counter mode to ring for table orders only, and this is a delivery or pickup order. It still comes
+  // as a normal notification and is kept in order history; an open app in counter mode does not ring or list it.
+  const quiet = !isTest && payload.q === 1;
   // A delivery's address (street and area, then building / floor / apartment) or a pickup's time, so the lock screen shows where it goes.
   const place = mode ? [payload.ad, mode === "delivery" ? payload.bu : ""].filter((part) => typeof part === "string" && part).join(" · ") : "";
   const total = prices ? `${words.total}: ${(prices.total / 100).toFixed(2)} ${prices.currency}` : "";
   const body = isTest ? words.test : [flagged ? words.flag : "", repeat ? words.repeat : "", clipWords(place, 300), total, summary, ...offers, note ? `${words.note}: ${note}` : ""].filter(Boolean).join("\n");
-  // `q`: the owner set counter mode to ring for table orders only, and this is a delivery or pickup order. It still comes
-  // as a normal notification and is kept in order history; an open app in counter mode does not ring or list it.
-  const quiet = !isTest && payload.q === 1;
-  const orderId = typeof payload.o === "string" && /^[0-9a-f-]{36}$/.test(payload.o) ? payload.o : "";
-  const order = isTest ? null : { table, name, items: items.slice(0, 40), note, truncated: Number(payload.truncated) || 0, receivedAt: Math.min(Date.now(), Number(payload.at) || Date.now()),
-    ...(orderId ? { id: orderId } : {}), ...(flagged ? { flagged: true } : {}), ...(repeat ? { repeat: true } : {}), ...(offers.length ? { offers } : {}),
-    ...(offerMinors ? { offerMinors } : {}), ...(prices ? { prices } : {}),
-    ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(typeof payload.ad === "string" && payload.ad ? { details: payload.ad } : {}),
-    ...(mode === "delivery" && typeof payload.bu === "string" && payload.bu ? { building: clipWords(payload.bu, 100) } : {}),
-    ...(mode === "delivery" && typeof payload.di === "string" && payload.di ? { instructions: payload.di } : {}), ...(payload.s === 1 ? { stamp: true } : {}), ...(!mode && payload.l === 1 ? { stampByPhone: true } : {}),
-    // `g`: a group order; its stamp also stamps this many other guests' cards (their names never come to staff)
-    ...(!mode && Number.isInteger(payload.g) && payload.g > 0 && payload.g < 10 ? { groupStamps: payload.g } : {}),
-    // `ri`: the minutes of the guest's countdown after a confirm
-    ...(Number.isInteger(payload.ri) && payload.ri > 0 && payload.ri <= 240 ? { readyInMinutes: payload.ri } : {}) };
   const where = mode ? words[mode] : `${words.table} ${table}`;
   const title = isTest ? words.test : `${flagged ? "⚠ " : ""}${where}${name ? ` · ${name}` : ""}`;
   // One notification per order: two orders from the same table, or ten that arrive in the same millisecond, must not
@@ -190,8 +216,7 @@ self.addEventListener("push", (event) => {
   data.test = isTest;
   if (quiet) data.quiet = true;
   // Order history (apps/owner/order-history/): this phone keeps the order for itself; nothing goes to a server.
-  const kept = order ? keepOrder({ ...order, k: orderId || `${order.receivedAt}-${Math.random().toString(36).slice(2)}`,
-    b: safeId(payload.b) ? payload.b : "", p: safeId(payload.p) ? payload.p : "" }) : null;
+  const kept = order ? keepOrder(historyRecord(order, orderId, payload)) : null;
   event.waitUntil((async () => {
     // The guest's cancel got here first (pushes can arrive out of order): say so, and never ring or offer Confirm for it.
     // A store that does not answer soon never holds the order back.
@@ -228,7 +253,7 @@ const ORDER_MAX = 5000;
 function inOrders(work) {
   return new Promise((done) => {
     let result = false;
-    // `work` calls found() with what the caller should get back (true when it names nothing)
+    // `work` calls found() with what the caller should get back (true when it names nothing); false when it never does
     const open = self.indexedDB?.open("nextap-orders", 1);
     if (!open) { done(); return; }
     open.onupgradeneeded = () => open.result.createObjectStore("orders", { keyPath: "k" }).createIndex("at", "receivedAt");
@@ -236,7 +261,9 @@ function inOrders(work) {
     open.onsuccess = () => {
       try {
         const tx = open.result.transaction("orders", "readwrite");
-        tx.oncomplete = tx.onerror = tx.onabort = () => { open.result.close(); done(result); };
+        tx.oncomplete = () => { open.result.close(); done(result); };
+        // a failed store gives back nothing, so a caller can tell that from "kept"
+        tx.onerror = tx.onabort = () => { open.result.close(); done(); };
         work(tx.objectStore("orders"), (value = true) => { result = value; });
       } catch { done(); }
     };

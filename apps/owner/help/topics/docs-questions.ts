@@ -42,6 +42,17 @@ export const questionDocs: HelpDoc[] = [
     ],
   },
   {
+    id: "order-waiting", screen: "orders", need: ORDERS, steps: [], counter: {}, related: "no-ring",
+    title: { en: "What if an order rings no phone?", ar: "لو الطلب مرنّش على أي موبايل؟" },
+    words: { en: "orders are waiting window no phone rang missed alert unanswered", ar: "طلبات في الانتظار نافذة شاشة مرنش مجاش تنبيه طلب فات محدش رد" },
+    answer: [
+      { en: "The app shows a window: how many orders are waiting and why nothing rang. Tap See the orders.", ar: "التطبيق بيظهر نافذة: كام طلب في الانتظار وليه مفيش موبايل رن. دوس «عرض الطلبات»." },
+      { en: "The cashier phone shows it first. The owner sees it after 3 minutes with no answer, or at once with no cashier phone.", ar: "بتظهر على موبايل الكاشير الأول. المالك بيشوفها بعد ٣ دقايق من غير رد، أو على طول لو مفيش موبايل كاشير." },
+      { en: "It shows only while the app is open on screen, so keep it open at the counter.", ar: "مش بتظهر غير والتطبيق مفتوح على الشاشة، فسيبه مفتوح على الكاونتر." },
+      { en: "Then turn on alerts, or connect a phone, so the next order rings.", ar: "وبعدين شغّل التنبيهات أو وصّل موبايل، عشان الطلب الجاي يرن." },
+    ],
+  },
+  {
     id: "no-stamp", screen: "loyalty", need: STAMPS, steps: [],
     title: { en: "Why did the guest get no stamp?", ar: "ليه العميل مخدش ختم؟" },
     words: { en: "no stamp missing loyalty card minimum wait", ar: "مفيش ختم مخدش ولاء كارت حد ادني انتظار زبون ضيف" },

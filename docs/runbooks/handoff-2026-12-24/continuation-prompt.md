@@ -38,7 +38,7 @@ You continue the UI/UX refactor of NexTap, repository `abdelrahman-elseht/nextap
 ## State
 
 Done and pushed, **not live**:
-- Step 1, bugs: 20 of 21. F-4 is left.
+- Step 1, bugs: all 21 fixed (F-4 last).
 - Cashier page, style 1: tabs New, Making, Ready; one open order; five seconds to Undo Confirm or Ignore; pages Orders, Stamps, More. 12 orders take 12 presses (25 before). Code in `apps/owner/screens/counter/` and `apps/owner/counter-ring/cashier-ring.tsx`.
 - Delivery: the customer's name is now required and reaches the staff phones. An order from an older saved page without a name is still taken.
 
@@ -46,12 +46,7 @@ The owner app, the staff app and the Worker must be deployed together.
 
 ## Do next
 
-**1. Finish F-4, orders that ring no phone.** Approved by the owner on 2026-12-24: at the lowest cost and with no regression. `UNRUNG_ORDERS.md` is the spec.
-- Start from the unfinished server part: `git apply docs/runbooks/handoff-2026-12-24/unrung-orders-server.patch`. It was never tested or fully reviewed. It has the order book table `order_held`, holding and expiry (`domain/order-held.ts`), staff connections (`order-book-unrung.ts`), the two routes (`routes/order-live-staff.ts`) and the change in `routes/pager.ts`.
-- Known: one type error, `src/order-book-object.ts` about line 139 (`orderId` may be undefined).
-- Check with care: a normal order must store and request nothing new; the nightly alarm still runs when a held order's expiry comes first or later; a held order whose row the nightly run removes; another business, another page, a signed-out phone and a foreign Origin get nothing.
-- Missing: every test, the cashier app's connection and saving into the phone's order history, the window (cashier first; the owner after 3 minutes, or at once with no cashier phone), the small line while the cashier is busy, the customer page's words, Help in both languages, `docs/DATA_MODEL.md` (it says order details are never stored) and the other documents.
-- Do not push the server part without its screens. Delete the patch and update this folder when it is in the code.
+**1. F-4, orders that ring no phone: done on 2026-12-24** (not live). What was built and its limits: `UNRUNG_ORDERS.md`.
 
 **2. The one-order screen, the waiter page, connected phones and order history** (section 2 of `TASKS.md`): pictures to choose from, then build. For order history (O-65), bring options with costs: each phone keeps only the orders it received, so the owner may see none.
 

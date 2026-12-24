@@ -35,10 +35,11 @@ export function noticeText(notice: ShownNotice, ar: boolean): string {
 const serious = (notice: ShownNotice) => notice.kind === "no_stamp" || notice.kind === "guest_cancelled" || notice.kind === "staff_cancelled"
   || (notice.kind === "ready" && !notice.answer.open && !notice.answer.told);
 
-export function BottomBar({ ar, page, onPage, stamps, orders, onScreen, onShow }: {
+export function BottomBar({ ar, page, onPage, stamps, orders, onScreen, onShow, above }: {
   ar: boolean; page: Page; onPage: (page: Page) => void; /** Absent on a plan without loyalty. */ stamps: boolean; orders: Orders;
   /** The order open on screen: a line asking to look at it is done with. */ onScreen: string | undefined;
   /** Opens an order named by a line here. */ onShow: (key: string) => void;
+  /** The line about orders that rang no phone (unrung/), when it shows. */ above?: React.ReactNode;
 }) {
   const tr = (en: string, arabic: string) => (ar ? arabic : en);
   const locale = ar ? "ar" : "en";
@@ -71,7 +72,7 @@ export function BottomBar({ ar, page, onPage, stamps, orders, onScreen, onShow }
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const notices = session.notices.slice(-2);
-  const showing = Boolean(held || came || failed.length || notices.length);
+  const showing = Boolean(above || held || came || failed.length || notices.length);
   const reasons = [...new Set(failed.map((item) => problemText(item.problem, ar)))];
   const nav = [
     { id: "orders" as const, label: tr("Orders", "الطلبات"), Icon: ClipboardList, help: "counter.nav-orders" },
@@ -82,6 +83,7 @@ export function BottomBar({ ar, page, onPage, stamps, orders, onScreen, onShow }
     <div className="sticky bottom-0 z-40 mt-auto border-t bg-background" style={{ paddingBottom: "env(safe-area-inset-bottom)" }} data-testid="cashier-bottom">
       <div className={cn("mx-auto grid max-w-md gap-1.5 px-3 min-[900px]:max-w-4xl", showing && "border-b py-2")}>
         <p role="status" aria-live="polite" className="sr-only">{came ? newCame(came, ar) : ""}{held ? ` ${placeName(held.payload.order, locale)} ${held.action === "done" ? tr("confirmed", "تم تأكيده") : tr("ignored", "تم تجاهله")}` : ""}</p>
+        {above}
         {came > 0 && <p className="nx-rise text-center text-sm font-medium" data-testid="new-came" aria-hidden="true">{newCame(came, ar)}</p>}
         {notices.map((notice) => (
           <div key={notice.n} className={cn("nx-rise flex items-center gap-2 text-sm", serious(notice) && "font-medium")} role={serious(notice) ? "alert" : "status"} data-testid="cashier-notice">
@@ -100,7 +102,7 @@ export function BottomBar({ ar, page, onPage, stamps, orders, onScreen, onShow }
           </div>
         )}
         {held && (
-          <div key={held.id} className="nx-rise relative flex min-h-12 items-center justify-between gap-3 overflow-hidden rounded-lg bg-foreground ps-3 pe-1 text-background" data-testid="undo-bar">
+          <div key={held.id} className="nx-rise relative flex min-h-12 items-center justify-between gap-3 overflow-hidden rounded-lg bg-foreground ps-3 pe-1 text-background" data-testid="undo-bar" data-busy="">
             <span className="min-w-0 py-2 text-sm font-medium break-words">
               {held.action === "done" ? tr(`${placeName(held.payload.order, locale)} confirmed`, `تم تأكيد ${placeName(held.payload.order, locale)}`)
                 : tr(`${placeName(held.payload.order, locale)} ignored`, `تم تجاهل ${placeName(held.payload.order, locale)}`)}

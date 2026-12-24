@@ -196,6 +196,7 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Sent": "تم الإرسال",
   "Not sent": "لم يُرسل",
   "Request sent. Staff will be with you soon.": "تم إرسال الطلب. سيأتيك أحد الموظفين قريبًا.",
+  "Order sent. Please tell your waiter too.": "تم إرسال طلبك. من فضلك أخبر النادل أيضًا.",
   "Please wait a moment and try again": "يرجى الانتظار قليلًا ثم المحاولة مرة أخرى",
   "We only use your number for this order and your stamps.": "نستخدم رقمك لهذا الطلب وأختامك فقط.",
   "For your order only": "لطلبك فقط",

@@ -12,11 +12,14 @@
 // sends what the status route would answer, on connecting and after each change staff make; the one thing it reads from the page is
 // "got <order id>" (the guest has their order). The page's "ping" is answered by the runtime without waking the object, and its time says whether the page is really there: a locked
 // iPhone's connection stays open for a while with nobody looking at it.
+// An order that rang no phone is also held here for the staff's screens, over their own connections (order-book-unrung.ts).
 import { DurableObject } from "cloudflare:workers";
 import type { D1Database } from "@cloudflare/workers-types";
 import { migrateOrderBook, nextNightlyRun, OrderBook, type OrderBookApi, type OrderSql } from "./domain/order-book";
 import { guestStatus } from "./domain/loyalty-win";
 import { guardRetentionMs } from "./domain/pager-order-guard";
+import { HELD_FOR_MS } from "./domain/order-held";
+import { isStaffSocket, UnrungOrders, type StaffRole } from "./order-book-unrung";
 
 type ObjectEnv = { DB: D1Database };
 /** Live connections one order keeps: a second tab or a reconnect is fine; an older one closes for a newer one. */
@@ -46,18 +49,27 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
   private readonly sql: OrderSql;
   private book: OrderBook | null = null;
   private alarmSet = false;
+  private readonly unrung: UnrungOrders;
 
   constructor(ctx: DurableObjectState, env: ObjectEnv) {
     super(ctx, env);
     this.sql = storageSql(ctx.storage.sql);
+    this.unrung = new UnrungOrders(ctx, this.sql);
     void ctx.blockConcurrencyWhile(async () => { await migrateOrderBook(this.sql); });
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
   /** Opens an order's live connection. routes/pager-ready.ts checked and limited the request, and names the page, the order (as the
-   * WebSocket protocol, which must be answered) and the phone. */
+   * WebSocket protocol, which must be answered) and the phone. A staff app's connection ("/staff") comes from
+   * routes/order-live-staff.ts. */
   override async fetch(request: Request): Promise<Response> {
-    const query = new URL(request.url).searchParams;
+    const url = new URL(request.url), query = url.searchParams;
+    if (url.pathname === "/staff") {
+      const page = query.get("page"), role = query.get("role");
+      if (request.headers.get("Upgrade") !== "websocket" || !page || (role !== "cashier" && role !== "owner")) return new Response(null, { status: 400 });
+      await this.of(page);
+      return this.unrung.connect(role satisfies StaffRole, query.get("cashierPhone") === "1");
+    }
     const pageId = query.get("page") ?? "", orderId = request.headers.get("Sec-WebSocket-Protocol") ?? "", device = query.get("device");
     if (request.headers.get("Upgrade") !== "websocket" || !pageId || !orderId) return new Response(null, { status: 400 });
     const view = await (await this.of(pageId)).guestView(orderId, device);
@@ -91,6 +103,7 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
    * any of its connections.
    * Anyone else is told nothing: staff read it when they open their list, and the phone's other tabs hear it on the phone. */
   override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    if (isStaffSocket(socket.deserializeAttachment())) return this.unrung.said(socket, message);
     const guest = socket.deserializeAttachment() as LiveGuest, said = (guest.said ?? 0) + 1;
     const orderId = typeof message === "string" ? /^got ([0-9a-f-]{36})$/.exec(message)?.[1] : undefined;
     if (!orderId || said > SAID_MAX) return this.close(socket, 1008);
@@ -123,7 +136,17 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     const book = await this.of(pageId);
     const result = await book.guard(...args);
     await this.wake(book);
+    if (!result.ok && result.reason === "known" && args[0].orderId && await this.unrung.has(args[0].orderId)) return { ...result, unrung: true };
     return result;
+  }
+  /** Holds the content of an order that rang no phone (domain/order-held.ts); the alarm comes no later than its 24 hours. */
+  async hold(pageId: string, orderId: string, content: string): Promise<boolean> {
+    const book = await this.of(pageId), now = Date.now();
+    if (!await this.unrung.add(orderId, content, now)) return false;
+    await this.wake(book);
+    const alarm = await this.ctx.storage.getAlarm();
+    if (alarm === null || alarm > now + HELD_FOR_MS) await this.ctx.storage.setAlarm(now + HELD_FOR_MS);
+    return true;
   }
   async takeScanned(pageId: string, ...args: Parameters<OrderBookApi["takeScanned"]>) {
     const book = await this.of(pageId);
@@ -131,21 +154,34 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     if (result === "taken") await this.wake(book);
     return result;
   }
-  async release(pageId: string, ...args: Parameters<OrderBookApi["release"]>) { return (await this.of(pageId)).release(...args); }
-  async sentBy(pageId: string, ...args: Parameters<OrderBookApi["sentBy"]>) { return (await this.of(pageId)).sentBy(...args); }
+  async release(pageId: string, ...args: Parameters<OrderBookApi["release"]>) {
+    await (await this.of(pageId)).release(...args);
+    // the order "never happened", so it is not held either
+    await this.unrung.answered(args[0]);
+  }
+  async sentBy(pageId: string, ...args: Parameters<OrderBookApi["sentBy"]>) {
+    const sent = await (await this.of(pageId)).sentBy(...args);
+    return sent && await this.unrung.has(args[0]) ? "unrung" as const : sent;
+  }
   async mark(pageId: string, ...args: Parameters<OrderBookApi["mark"]>) {
     const book = await this.of(pageId);
     const result = await book.mark(...args);
+    if (result.ok) await this.unrung.answered(args[0]);
     if (result.ok && !("already" in result)) await this.tell(book, args[0]);
     return result;
   }
   async state(pageId: string, ...args: Parameters<OrderBookApi["state"]>) { return (await this.of(pageId)).state(...args); }
-  async cancel(pageId: string, ...args: Parameters<OrderBookApi["cancel"]>) { return (await this.of(pageId)).cancel(...args); }
+  async cancel(pageId: string, ...args: Parameters<OrderBookApi["cancel"]>) {
+    const result = await (await this.of(pageId)).cancel(...args);
+    if ("cancelled" in result) await this.unrung.answered(args[0], true);
+    return result;
+  }
   async claimByPhone(pageId: string, ...args: Parameters<OrderBookApi["claimByPhone"]>) { return (await this.of(pageId)).claimByPhone(...args); }
   async takeClaim(pageId: string, ...args: Parameters<OrderBookApi["takeClaim"]>) { return (await this.of(pageId)).takeClaim(...args); }
   async confirm(pageId: string, ...args: Parameters<OrderBookApi["confirm"]>) {
     const book = await this.of(pageId);
     const result = await book.confirm(...args);
+    if (result.mark.ok) await this.unrung.answered(args[0]);
     if (result.mark.ok && !("already" in result.mark)) await this.tell(book, args[0]);
     return result;
   }
@@ -184,21 +220,27 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
   async finishStamp(pageId: string, ...args: Parameters<OrderBookApi["finishStamp"]>) {
     const book = await this.of(pageId);
     await book.finishStamp(...args);
+    await this.unrung.answered(args[0]);
     await this.tell(book, args[0]);
   }
   async takeGroup(pageId: string, ...args: Parameters<OrderBookApi["takeGroup"]>) { return (await this.of(pageId)).takeGroup(...args); }
   async putBackGroup(pageId: string, ...args: Parameters<OrderBookApi["putBackGroup"]>) { return (await this.of(pageId)).putBackGroup(...args); }
 
   /** The nightly run: yesterday's totals to D1, then the rows past retention go. A failed D1 write throws before the
-   * prune, so the runtime retries the alarm and no row is removed before its day is counted. */
+   * prune, so the runtime retries the alarm and no row is removed before its day is counted. The alarm may also come for a
+   * held order's 24 hours; its content goes first, and the nightly work is safe to repeat. */
   async alarm(): Promise<void> {
     const pageId = (await this.sql.all<{ value: string }>("SELECT value FROM order_book_meta WHERE name='page'"))[0]?.value;
     if (!pageId) return;
     const book = await this.of(pageId);
     const now = Date.now();
+    await this.unrung.expire(now);
     await book.nightly(this.env.DB, now);
     await book.prune(now - guardRetentionMs);
     this.alarmSet = false;
-    if (await book.hasRows()) { await this.ctx.storage.setAlarm(nextNightlyRun(now, await book.timeZone())); this.alarmSet = true; }
+    const nightly = await book.hasRows() ? nextNightlyRun(now, await book.timeZone()) : null, expiry = await this.unrung.nextExpiry();
+    if (nightly === null && expiry === null) return;
+    await this.ctx.storage.setAlarm(Math.min(nightly ?? Infinity, expiry ?? Infinity));
+    this.alarmSet = true;
   }
 }

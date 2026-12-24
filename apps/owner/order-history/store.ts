@@ -12,7 +12,7 @@ export type KeptState = (typeof STATES)[number];
 /** doneAt: when this phone confirmed it; readyAt: when it was marked ready (on this phone, or learned from the Worker); gotAt: when
  * this phone learned the guest has it; closedAt: staff closed it on the list of orders being made. byGuest: a "cancelled" the guest
  * did, while it waited (staff's own cancel, and rows kept before this field, have none). */
-export type KeptOrder = PagerOrder & { key: string; pageId: string; state?: KeptState; byGuest?: true; doneAt?: number; readyAt?: number; gotAt?: number; closedAt?: number };
+export type KeptOrder = PagerOrder & { key: string; pageId: string; state?: KeptState; byGuest?: true; /** It rang no phone (unrung/). */ unrung?: true; doneAt?: number; readyAt?: number; gotAt?: number; closedAt?: number };
 /** How long the list of orders being made keeps an order: from its confirm, and once ready from then, as the guest's card does. */
 export const LIST_MS = 2 * 3_600_000;
 /** Still on the list with something to happen: confirmed here, in time, and the guest has not said they have it. */
@@ -26,7 +26,7 @@ const changed = () => { globalThis.window?.dispatchEvent?.(new Event(KEPT_CHANGE
 
 const keptOrder = (row: Record<string, unknown>, pageId: string): KeptOrder => {
   const state = stateOf(row.state);
-  return { ...cleanPagerOrder(row), key: row.k as string, pageId, ...(state ? { state } : {}), ...(row.byGuest === true ? { byGuest: true as const } : {}),
+  return { ...cleanPagerOrder(row), key: row.k as string, pageId, ...(state ? { state } : {}), ...(row.byGuest === true ? { byGuest: true as const } : {}), ...(row.unrung === true ? { unrung: true as const } : {}),
     ...(typeof row.doneAt === "number" ? { doneAt: row.doneAt } : {}), ...(typeof row.readyAt === "number" ? { readyAt: row.readyAt } : {}),
     ...(typeof row.gotAt === "number" ? { gotAt: row.gotAt } : {}), ...(typeof row.closedAt === "number" ? { closedAt: row.closedAt } : {}) };
 };

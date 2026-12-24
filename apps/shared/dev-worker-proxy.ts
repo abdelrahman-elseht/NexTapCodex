@@ -1,6 +1,6 @@
 /** Local-only Vite proxy settings for Worker-owned routes; production builds do not consume them. */
 
-import type { IncomingMessage, ServerResponse } from "node:http";
+import type { ClientRequest, IncomingMessage, ServerResponse } from "node:http";
 import type { ProxyOptions } from "vite";
 import { sitePageColor } from "../../workers/phase1-foundation/src/profile-ui/site/site-page-color";
 
@@ -70,13 +70,17 @@ export function createLocalWorkerProxy(
         target: origin,
         changeOrigin: false,
         secure: false,
-        // the guest page's live connection (routes/pager-ready.ts)
-        ws: route === "/api",
+        // the live connections: the guest page's (routes/pager-ready.ts) and the staff apps' (routes/order-live-staff.ts)
+        ws: route === "/api" || route === "/owner",
         configure: (proxy) => {
           proxy.on("error", answerPageLoadsWhileWorkerRestarts);
-          if (localHeaders) proxy.on("proxyReq", (request) => {
-            for (const [name, value] of Object.entries(localHeaders)) request.setHeader(name, value);
-          });
+          const identify = (request: ClientRequest) => {
+            for (const [name, value] of Object.entries(localHeaders ?? {})) request.setHeader(name, value);
+          };
+          if (localHeaders) {
+            proxy.on("proxyReq", identify);
+            proxy.on("proxyReqWs", identify);
+          }
         },
       };
       if (route === "/owner") {

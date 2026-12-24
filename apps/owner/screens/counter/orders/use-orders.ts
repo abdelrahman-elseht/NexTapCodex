@@ -16,6 +16,9 @@ const LOOK_BACK_MS = 24 * 3_600_000;
 const BACKGROUND_CHECKS = 30;
 const asked = new Set<string>();
 
+/** Asks about this order again at the next read: the Worker says it was answered elsewhere (unrung/). */
+export const recheck = (orderId: string): void => { asked.delete(orderId); };
+
 export function useOrders({ base, pageId, linked }: { base: string; pageId: string; linked: { order: PagerOrder; at: number } | null }) {
   const ring = useCounterRing();
   const holding = useSyncExternalStore(answers.subscribe, answers.get, answers.get);

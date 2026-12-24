@@ -135,6 +135,13 @@ function loadWorker(indexedDB: unknown, bodies: string[] = []) {
       await work;
       return new URL(opened.pop()!);
     },
+    /** An order that rang no phone, handed over by the open app; resolves what the worker answers. */
+    held: async (payload: unknown) => {
+      let reply: unknown, work: Promise<unknown> = Promise.resolve();
+      handlers.message!({ data: { type: "nextap-held-order", payload }, ports: [{ postMessage: (answer: unknown) => { reply = answer; } }], waitUntil: (promise: Promise<unknown>) => { work = promise; } });
+      await work;
+      return reply as { kept: boolean; cancelled?: boolean; order?: Row; b?: string; p?: string };
+    },
     push: async (payload: unknown) => {
       let work: Promise<unknown> = Promise.resolve();
       handlers.push!({ data: { json: () => payload }, waitUntil: (promise: Promise<unknown>) => { work = promise; } });
@@ -160,6 +167,25 @@ describe("pager orders kept on the phone by the service worker", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({ k: id(1), id: id(1), b: "biz1", p: "page1", table: "4", name: "Mona", note: "No sugar" });
     expect(rows[1]).toMatchObject({ k: id(2), p: "page2", mode: "delivery", phone: "01012345678", details: "12 Nile St", stamp: true });
+  });
+
+  it("keeps an order that rang no phone like a pushed one, once, and shows no notification", async () => {
+    const idb = fakeIndexedDb();
+    const sw = loadWorker(idb);
+    const reply = await sw.held(tableOrder);
+    expect(reply).toMatchObject({ kept: true, cancelled: false, b: "biz1", p: "page1", order: { id: id(1), table: "4", name: "Mona" } });
+    expect(await sw.held(tableOrder)).toMatchObject({ kept: true, cancelled: false });
+    expect(idb.rows()).toHaveLength(1);
+    expect(idb.rows()[0]).toMatchObject({ k: id(1), p: "page1", note: "No sugar", unrung: true });
+    expect(sw.notifications).toEqual([]);
+  });
+
+  it("says a held order was cancelled before, and never says kept when the phone could not save it", async () => {
+    const sw = loadWorker(fakeIndexedDb());
+    await sw.push({ kind: "cancel", o: id(1), b: "biz1", p: "page1", table: "4" });
+    expect(await sw.held(tableOrder)).toMatchObject({ kept: true, cancelled: true });
+    expect(await loadWorker(undefined).held(tableOrder)).toEqual({ kept: false });
+    expect(await loadWorker(fakeIndexedDb()).held({ table: "4" })).toEqual({ kept: false });
   });
 
   it("puts a delivery's address and a pickup's time in the notification, never on a table order", async () => {

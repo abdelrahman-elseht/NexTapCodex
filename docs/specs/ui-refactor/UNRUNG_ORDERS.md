@@ -1,6 +1,6 @@
 # Orders that ring no phone, spec
 
-Status: **approved by the owner on 2026-12-24; built after the cashier page** ([CASHIER.md](CASHIER.md)), because both change the same screens. Task F-4 in [TASKS.md](TASKS.md).
+Status: **approved by the owner on 2026-12-24; built the same day after the cashier page** ([CASHIER.md](CASHIER.md)), because both change the same screens; not live. Task F-4 in [TASKS.md](TASKS.md).
 
 ## Today
 
@@ -42,10 +42,20 @@ The push reaches no phone (none connected, or every one fails). The Worker delet
 - An older app or customer page with a newer Worker, and the reverse, still work: an old page treats the 202 as sent.
 - Release order: the Worker that owns the order book first, then the owner Worker and the apps.
 
+## How it was built
+
+- Server: `order-book-unrung.ts`, `domain/order-held.ts`, `routes/order-live-staff.ts`. Apps: `apps/owner/unrung/`.
+- The staff connection says `hello` (whether a cashier phone is set up, and the unanswered orders), then `order` and `answered`. The cashier app answers `saved <id>`, the owner app `opened <id>`. A new order on a connection older than a minute closes it with code 4001, so the app signs in to it again before it gets content.
+- The window shows the oldest order. Staff are "in the middle of something" while a field is in use or filled in, a dialog or the camera is open, an answer is held for Undo, or for 4 seconds after a tap. A tap outside the window or Escape leaves the small line.
+- An order saved this way stays in the cashier's New for 24 hours, not the 12 hours of a pushed one.
+- The owner app watches the page on screen only.
+- The customer cart script's size limit went from 11,778 to 11,870 bytes for the new words (2026-12-24, decided by the project's coordinating assistant, not by the owner; easy to change back).
+
 ## Known limits
 
 - With every app closed nobody at the café is alerted; the customer's message is the safety net.
 - A push service that accepts the message for a phone that is switched off counts as delivered, as today.
+- An order the owner opened before a cashier phone connected is not shown on the cashier phone: its content went with the owner's opening. The customer was told to tell the waiter.
 
 ## Proof wanted
 
