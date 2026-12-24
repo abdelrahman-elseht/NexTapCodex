@@ -11,6 +11,7 @@ import { DEFAULT_READY_MAX, DEFAULT_READY_OFF, LATE_MINUTES_MAX, LATE_MINUTES_MI
 import { authorizeBranch } from "./owner-pager";
 import { tierHasFeature } from "../domain/entitlements";
 import { askedMarks } from "./order-made";
+import { phoneSections } from "../domain/order-waiting";
 import { authorizeOwnerRoute, input } from "./owner-route-helpers";
 import orderLimitsRouter from "./owner-order-limits";
 import orderStopsRouter from "./owner-order-stops";
@@ -27,9 +28,11 @@ router.get(lateOrders, async (context) => {
     .bind(context.req.param("businessId") ?? "").first<{ planTier: string | null }>();
   if (!business) return context.notFound();
   context.header("cache-control", "private, no-store");
-  // the page is this business's: authorizeOwnerRoute checked it above
+  // the page is this business's: authorizeOwnerRoute checked it above. `device`: this phone's pager subscription, for its section
+  const pageId = context.req.param("pageId") ?? "";
   return context.json({ minutes: await getLateMinutes(context.env.DB, context.req.param("businessId") ?? ""),
-    badge: tierHasFeature(business.planTier, "staffExtras"), ...await askedMarks(context, context.req.param("pageId") ?? "") });
+    badge: tierHasFeature(business.planTier, "staffExtras"),
+    ...await askedMarks(context, pageId, () => phoneSections(context.env.DB, pageId, business.planTier, { device: context.req.query("device") })) });
 });
 
 // The wait is per business; any branch's owner app with page:edit can set it (a cashier phone is locked out of owner routes).

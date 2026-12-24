@@ -84,6 +84,25 @@ export function pagerRecipients<T extends PagerTarget>(rows: readonly T[], table
   return { first, fallback: rows.filter((row) => !first.includes(row)) };
 }
 
+/** One phone's section and what the page's phones cover between them: `mine` null is every table, `covered` null means some
+ * phone takes every table. */
+export type Sections = { mine: number[] | null; covered: number[] | null };
+
+/** The sections for the phone whose saved tables are `mine`, among the phones an order can ring. */
+export function sectionsOf(phones: ReadonlyArray<PagerTarget>, mine: string | null): Sections {
+  const own = storedTables(mine);
+  if (own === null) return { mine: null, covered: null };
+  const lists = phones.map((phone) => storedTables(phone.tables));
+  return { mine: own, covered: lists.includes(null) ? null : [...new Set([...own, ...lists.flatMap((list) => list ?? [])])] };
+}
+
+/** Whether pagerRecipients rings this phone first for an order of this table: its own tables, delivery, pickup and lettered
+ * tables (they ring every phone), and a table no phone covers. */
+export function ringsTable(table: string, { mine, covered }: Sections): boolean {
+  const value = tableNumberWithin(table, null);
+  return mine === null || value === null || mine.includes(value) || (covered !== null && !covered.includes(value));
+}
+
 /** For the owner screen: tables no section covers (they ring every phone) and tables in more than one section. */
 export function sectionSummary(sections: ReadonlyArray<string | null>, tableCount: number | null): { uncovered: number[]; shared: number[]; split: boolean } {
   const lists = sections.map(storedTables);

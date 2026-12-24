@@ -13,6 +13,13 @@ export async function listPagerSubscriptions(db: D1Database, pageId: string): Pr
   return rows.results ?? [];
 }
 
+/** The phones an order can ring (as domain/pager-push.ts reads them: a cashier phone whose lock ended is gone), with their sections. */
+export async function ringingPhones(db: D1Database, pageId: string): Promise<Array<{ id: string; tables: string | null }>> {
+  const rows = await db.prepare(`SELECT s.id,s.tables FROM pager_push_subscriptions s LEFT JOIN counter_locks l ON l.id=s.counter_lock_id
+    WHERE s.page_id=? AND (s.counter_lock_id IS NULL OR l.revoked_at IS NULL)`).bind(pageId).all<{ id: string; tables: string | null }>();
+  return rows.results ?? [];
+}
+
 export async function pagerTableCount(db: D1Database, pageId: string): Promise<number | null> {
   const row = await db.prepare("SELECT table_count AS tableCount FROM page_pager_settings WHERE page_id=?").bind(pageId).first<{ tableCount: number }>();
   return row?.tableCount ?? null;

@@ -66,7 +66,8 @@ export function fakeOrderBook(db: D1Database): FakeOrderBook {
           // live connections: none here (phase1-order-book-runtime.test.ts opens real ones in workerd)
           setWebSocketAutoResponse: () => undefined, getWebSockets: () => [],
         };
-        object = new OrderBookObject(ctx as never, { DB: db });
+        // the Worker's secret reaches its objects too; the kept order contents need it
+        object = new OrderBookObject(ctx as never, { DB: db, VAPID_PRIVATE_KEY: "a test Worker secret of 32 characters" });
         objects.set(id, object);
       }
       const target = object;

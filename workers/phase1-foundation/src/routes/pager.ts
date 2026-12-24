@@ -5,7 +5,7 @@ import { Hono, type Context } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
-import { pagerBackground, sendPager } from "../domain/pager-push";
+import { formatPagerPayload, pagerBackground, sendPager, type PagerMessage } from "../domain/pager-push";
 import { verifiedOfferLines } from "../domain/order-deals";
 import { isBookingType } from "../domain/business-type-wording";
 import { closedOrder } from "../domain/order-closed";
@@ -14,7 +14,8 @@ import { readyInMinutes } from "../domain/late-order";
 import { operatingPageCondition } from "../domain/operating-pages";
 import { canonicalTableNumber, tableNumberWithin } from "../domain/pager-tables";
 import { addressKey, deviceKey, pageOfSlug, repeatKey } from "../domain/pager-order-guard";
-import { orderBook, type OrderClaim } from "../domain/order-book";
+import { orderBook, type OrderClaim, type TakenOrder } from "../domain/order-book";
+import { finishWork, ringOrder } from "../domain/order-ring";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
 import { guestCard, isCardToken, groupMembersJson, MAX_GROUP_MEMBERS, orderCardToken, type GroupMemberClaim } from "../domain/loyalty-guest";
 import { guestStatus, isWinCode } from "../domain/loyalty-win";
@@ -39,7 +40,7 @@ const schema = z.object({
   idempotencyKey: z.string().uuid(),
   mode: z.enum(["dine_in", "delivery", "pickup"]).default("dine_in"),
   tableNumber: z.string().max(40).transform(canonicalTableNumber).pipe(z.string().min(1).max(12).regex(/^[A-Za-z0-9-]+$/)).optional(),
-  // The guest's name: one line, only passed on in the push (never stored; a loyalty card may keep the first name).
+  // The guest's name: one line, passed on in the push (kept only in a waiting order's sealed contents; a loyalty card may keep the first name).
   // Required for table and pickup orders; the delivery form has no name field.
   customerName: z.string().trim().max(40).refine((value) => value === "" || oneLine.test(value)).optional(),
   // The guest's WhatsApp number: passed on in the push for staff to reach them, and used (as a keyed hash) for stamps.
@@ -109,10 +110,16 @@ router.post("/api/pager/:slug", async (c) => {
   // the same id again, cart.js), answered by orderRetry below without using this phone's, address's or page's orders.
   const orderPhone = getCookie(c, deviceCookie) ?? "";
   const hasPhone = /^[0-9a-f-]{36}$/.test(orderPhone);
-  if (!(await c.env.PAGER_DEDUPE_LIMITER.limit({ key: order.idempotencyKey })).success) return orderRetry(c, { slug, ip, orderId: order.idempotencyKey.toLowerCase(), phone: hasPhone ? orderPhone : null });
-  const limited = (hasPhone && !(await c.env.PAGER_PHONE_LIMITER.limit({ key: `${orderPhone}:${slug}` })).success)
+  let repeat: "waiting" | null = null;
+  if (!(await c.env.PAGER_DEDUPE_LIMITER.limit({ key: order.idempotencyKey })).success) {
+    const retry = await orderRetry(c, { slug, ip, orderId: order.idempotencyKey.toLowerCase(), phone: hasPhone ? orderPhone : null });
+    if (retry instanceof Response) return retry;
+    repeat = retry;
+  }
+  // The sender's own waiting order ringing again wrote nothing new and has its own limits (orderRetry), so it uses none here.
+  const limited = repeat !== "waiting" && ((hasPhone && !(await c.env.PAGER_PHONE_LIMITER.limit({ key: `${orderPhone}:${slug}` })).success)
     || !(await c.env.PAGER_ORDER_IP_LIMITER.limit({ key: `${ip}:${slug}` })).success
-    || !(await c.env.PAGER_ORDER_PAGE_LIMITER.limit({ key: slug })).success;
+    || !(await c.env.PAGER_ORDER_PAGE_LIMITER.limit({ key: slug })).success);
   if (limited) return c.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });
   // The local and hosted demo's own page (APP_ENV local, LOCAL_DEMO_PAGE_SLUG) takes orders from /local/preview/site before
   // it is ever published, as that preview is its customer page; every other page must be published.
@@ -150,15 +157,16 @@ router.post("/api/pager/:slug", async (c) => {
   if (!demoPage && !tierHasFeature(page.planTier, "staffExtras")) { page.tableWaitingMax = null; page.phoneGapMinutes = null; }
   const now = new Date(), timeZone = page.timezone ?? "Africa/Cairo", language = page.language === "ar" ? "ar" : "en";
   // A new order of a type that is closed or stopped now is refused (domain/order-closed.ts). A new guest page adds
-  // ?t=1&l=<its language>&at=<pickup time>. An order the book already has (a retry, or one a waiter scanned in) is
-  // answered "already received" instead: the book is asked only when refusing. Without `l`, the message is in the language
+  // ?t=1&l=<its language>&at=<pickup time>. An order the book already has (a retry, or one a waiter scanned in) is not
+  // refused: answered "already received", or rung again while it still waits. The book is asked only when refusing. Without `l`, the message is in the language
   // the published page shows its guests.
   const asked = c.req.query("l") ?? page.shownLanguage;
   const closed = closedOrder({ planJson: page.orderPlan, stopsJson: page.stops, mode: order.mode, now: now.getTime(), newPage: c.req.query("t") === "1",
     pickupAt: c.req.query("at"), language: asked === "ar" || asked === "en" ? asked : language, booking: isBookingType(page.presetId) });
   if (closed) {
     const orderId = order.idempotencyKey.toLowerCase();
-    return await orderBook(c.env, page.pageId).state(orderId) ? c.json({ accepted: true, orderId, already: true }, 202) : c.json(closed, 429);
+    const state = await orderBook(c.env, page.pageId).state(orderId);
+    if (state !== "waiting") return state ? c.json({ accepted: true, orderId, already: true }, 202) : c.json(closed, 429);
   }
   // Staff get the server's price: each line from the published page, the offers it allows now on the café's clock, and
   // the totals. Without item ids or a published page the order goes as before, with the names and offers the guest sent.
@@ -185,15 +193,13 @@ router.post("/api/pager/:slug", async (c) => {
   if (!c.env.VAPID_PUBLIC_KEY || !c.env.VAPID_PRIVATE_KEY || !c.env.VAPID_SUBJECT) {
     console.error("pager_not_configured"); return c.json({ error: "staff_unavailable" }, 503);
   }
+  const vapid = { publicKey: c.env.VAPID_PUBLIC_KEY, privateKey: c.env.VAPID_PRIVATE_KEY, subject: c.env.VAPID_SUBJECT };
   // One order per phone every few minutes and a cap on waiting orders per table, both the owner's per-business settings
   // (default 2 minutes and 3 orders; domain/order-limits.ts, domain/pager-order-guard.ts). The phone is known by a random
   // id in an HttpOnly cookie that only this route reads; a phone without one gets one now.
   let phoneId = getCookie(c, deviceCookie) ?? "";
   const newDevice = !/^[0-9a-f-]{36}$/.test(phoneId);
-  if (newDevice) {
-    phoneId = crypto.randomUUID();
-    setCookie(c, deviceCookie, phoneId, { path: "/api/pager", httpOnly: true, secure: true, sameSite: "Strict", maxAge: 30 * 86_400 });
-  }
+  if (newDevice) phoneId = crypto.randomUUID();
   const guardTable = remote ? await remoteKey(order.mode as "delivery" | "pickup", page.pageId, phone!) : order.tableNumber!;
   // The order's id is the guest phone's idempotency key, so the same order sent twice (or scanned by a waiter after it
   // arrived) is one order: the second copy writes nothing and rings no one.
@@ -208,53 +214,74 @@ router.post("/api/pager/:slug", async (c) => {
   // (no menu read, so no time known), the café's default time.
   const readyIn = readyInMinutes(source ? orderPrepMinutes(source, order.items) : null, page.readyBuffer, page.defaultReady);
   const orders = orderBook(c.env, page.pageId);
-  const guard = await orders.guard({ readyInMinutes: readyIn, groupMembers: groupMembersJson(members), table: guardTable, device: await deviceKey(page.pageId, phoneId, ip), address: await addressKey(page.pageId, ip), newDevice,
-    repeatKey: await repeatKey(page.pageId, guardTable, order.items), orderId, limits: { tableWaitingMax: page.tableWaitingMax, phoneGapMinutes: page.phoneGapMinutes },
-    claim, timeZone: page.timezone, stampTotalMinor: priced ? stampTotalMinor(priced) : null });
-  if (!guard.ok) {
-    if (guard.reason === "known") return c.json({ accepted: true, orderId, already: true }, 202);
-    // The guest page shows `message` through its copy table (Arabic in site-copy.ts), with n in minutes.
-    const message = guard.reason === "table" ? "This table already has orders waiting. Please ask a staff member." : "You just sent an order. You can send another in {n} min.";
-    return c.json({ error: "order_limit", reason: guard.reason, retryAfterSeconds: guard.retryAfterSeconds, n: Math.ceil(guard.retryAfterSeconds / 60), message },
-      429, { "Retry-After": String(guard.retryAfterSeconds) });
-  }
-  const cardToken = claim ? await orderCardToken(loyaltyCardSecret(c.env), page.businessId, claim.key) : null;
+  const background = pagerBackground(() => c.executionCtx);
+  // The order as staff get it: rung now, and kept by the order book, sealed, until they answer it (domain/order-content.ts).
   const group = members.length;
-  const result = await sendPager(c.env.DB, page.pageId, { businessId: page.businessId, pageId: page.pageId, orderId: guard.orderId, ...(guard.flagged ? { flagged: true } : {}), ...(guard.repeat ? { repeat: true } : {}), ...(readyIn ? { readyInMinutes: readyIn } : {}),
+  const message: PagerMessage = { businessId: page.businessId, pageId: page.pageId, orderId, ...(readyIn ? { readyInMinutes: readyIn } : {}),
     ...(remote ? { mode: order.mode as "delivery" | "pickup" } : { tableNumber: order.tableNumber! }),
     ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.details ? { details: order.details } : {}),
     ...(order.mode === "delivery" && order.building ? { building: order.building } : {}),
     ...(order.mode === "delivery" && order.instructions ? { instructions: order.instructions } : {}), ...(remote && page.ringRemote === 0 ? { counterQuiet: true } : {}),
-    ...(cardToken ? { stamp: true } : {}), ...(group ? { groupStamps: group } : {}),
+    ...(claim ? { stamp: true } : {}), ...(group ? { groupStamps: group } : {}),
     // A table order with no number, with loyalty on: staff can type the guest's number on its card to stamp it.
-    ...(!remote && !cardToken && page.loyaltyOn === 1 ? { stampByPhone: true } : {}), ...(order.note ? { note: order.note } : {}), ...(offers.length ? { offers } : {}),
+    ...(!remote && !claim && page.loyaltyOn === 1 ? { stampByPhone: true } : {}), ...(order.note ? { note: order.note } : {}), ...(offers.length ? { offers } : {}),
     ...(priced && totals ? { offerMinors: priced.offers.map((offer) => offer.minor), prices: totals } : {}),
     items: priced ? priced.lines.map((line) => ({ name: line.name, quantity: line.quantity, ...(line.options ? { options: line.options } : {}),
       ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}) }))
-      : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },
-  { publicKey: c.env.VAPID_PUBLIC_KEY, privateKey: c.env.VAPID_PRIVATE_KEY, subject: c.env.VAPID_SUBJECT }, fetch, table, pagerBackground(() => c.executionCtx));
-  // orderId lets the guest's page ask whether staff confirmed it (POST /api/pager/:slug/status) and cancel it. A priced
-  // order also returns the server's lines and totals, which the guest's receipt shows.
-  if (result.delivered) return c.json({ accepted: true, orderId: guard.orderId, ...(cardToken ? { cardToken } : {}), ...(priced && totals ? { lines: priced.lines, totals } : {}) }, 202);
-  await orders.release(guard.orderId);
-  return c.json({ error: "staff_unavailable" }, 503);
+      : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) };
+  // From the order-book write to the end of the ring is one piece of work, which a guest who disconnects does not stop.
+  return finishWork(background, (async () => {
+    const taken: TakenOrder = { readyInMinutes: readyIn, groupMembers: groupMembersJson(members), table: guardTable, device: await deviceKey(page.pageId, phoneId, ip), address: await addressKey(page.pageId, ip),
+      repeatKey: await repeatKey(page.pageId, guardTable, order.items), orderId, claim, timeZone: page.timezone, stampTotalMinor: priced ? stampTotalMinor(priced) : null,
+      push: formatPagerPayload(message, Infinity) };
+    const guard = await orders.guard({ ...taken, newDevice, limits: { tableWaitingMax: page.tableWaitingMax, phoneGapMinutes: page.phoneGapMinutes } });
+    // A new cookie goes to a phone whose order the book did not have. One sending a known order again without a cookie is
+    // known by its address (the first answer was lost): a fresh cookie would make it a stranger to its own order next time.
+    if (newDevice && (guard.ok || guard.reason !== "known")) setCookie(c, deviceCookie, phoneId, { path: "/api/pager", httpOnly: true, secure: true, sameSite: "Strict", maxAge: 30 * 86_400 });
+    // `first`: this request wrote the order. `ring`: it was there, is the sender's and still waits, so it rings once more.
+    const first = guard.ok, ring = guard.ok ? guard : guard.reason === "known" ? guard.ring : undefined;
+    if (!guard.ok && !ring) {
+      if (guard.reason === "known") return c.json({ accepted: true, orderId, already: true }, 202);
+      // The guest page shows `message` through its copy table (Arabic in site-copy.ts), with n in minutes.
+      const message = guard.reason === "table" ? "This table already has orders waiting. Please ask a staff member." : "You just sent an order. You can send another in {n} min.";
+      return c.json({ error: "order_limit", reason: guard.reason, retryAfterSeconds: guard.retryAfterSeconds, n: Math.ceil(guard.retryAfterSeconds / 60), message },
+        429, { "Retry-After": String(guard.retryAfterSeconds) });
+    }
+    // closed or stopped, and the waiting order it repeats went meanwhile: nothing new is taken
+    if (closed && first) { await orders.release(orderId); return c.json(closed, 429); }
+    let cardToken: string | null = null;
+    const sent = await ringOrder(orders, taken, first, async () => {
+      cardToken = claim ? await orderCardToken(loyaltyCardSecret(c.env), page.businessId, claim.key) : null;
+      return sendPager(c.env.DB, page.pageId, { ...message, ...(ring!.flagged ? { flagged: true } : {}), ...(ring!.repeat ? { repeat: true } : {}), ...("at" in ring! ? { at: ring.at } : {}) },
+        vapid, fetch, table, background);
+    });
+    // orderId lets the guest's page ask whether staff confirmed it (POST /api/pager/:slug/status) and cancel it. A priced
+    // order also returns the server's lines and totals, which the guest's receipt shows.
+    if (sent) return c.json({ accepted: true, orderId, ...(cardToken ? { cardToken } : {}), ...(priced && totals ? { lines: priced.lines, totals } : {}) }, 202);
+    return c.json({ error: "staff_unavailable" }, 503);
+  })());
 });
 
 /**
- * The same order id again within the dedupe limit's minute. When the page's order book took that order from this phone (its
- * cookie) or, for a phone with no cookie (the first answer and its cookie were lost), from this address, the phone gets the
- * order's answer again: 202 with its id, as the order book answers a later copy ("known"). Nothing is written and no one
- * rings. Anyone else's copy of the id, an order still on its way, or one that never went through answers 429 as before.
- * Retries count only on their own key ("replay:", 6 a minute per order id), so a flood of one id stays a few reads.
+ * The same order id again within the dedupe limit's minute. Retries count only on their own key ("replay:", 6 a minute per
+ * order id), so a flood of one id stays a few reads and rings. The sender is the phone that sent the order (its cookie) or,
+ * for a phone with no cookie (the first answer and its cookie were lost), its address.
+ * - Their order, still waiting: "waiting", and the request goes on to ring it again (a few times at most, order-book-send.ts).
+ * - Their order, answered or closed: 202 with its id, as the order book answers a later copy. Nothing is written or rung.
+ * - No such order (the first try reached no phone and removed it, or has not written it yet): null, and the request goes on
+ *   as a new order, under the order limits, so a guest told "not sent" can send again at once.
+ * - Someone else's order: 429.
  */
-async function orderRetry(c: Context<App>, input: { slug: string; ip: string; orderId: string; phone: string | null }): Promise<Response> {
+async function orderRetry(c: Context<App>, input: { slug: string; ip: string; orderId: string; phone: string | null }): Promise<Response | "waiting" | null> {
   const refused = () => c.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });
   if (!(await c.env.PAGER_PHONE_LIMITER!.limit({ key: `replay:${input.orderId}` })).success) return refused();
   const pageId = await pageOfSlug(c.env.DB, input.slug);
   if (!pageId) return refused();
   const by = input.phone ? { device: await deviceKey(pageId, input.phone, input.ip) } : { address: await addressKey(pageId, input.ip) };
-  if (!(await orderBook(c.env, pageId).sentBy(input.orderId, by))) return refused();
-  return c.json({ accepted: true, orderId: input.orderId, already: true }, 202);
+  const found = await orderBook(c.env, pageId).known(input.orderId, by);
+  if (found === "other") return refused();
+  if (found === "answered") return c.json({ accepted: true, orderId: input.orderId, already: true }, 202);
+  return found === "waiting" ? "waiting" : null;
 }
 
 const orderRef = z.object({ orderId: z.string().regex(/^[0-9a-f-]{36}$/) }).strict();

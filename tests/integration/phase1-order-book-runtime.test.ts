@@ -24,7 +24,7 @@ export class Meter extends DurableObject {
     const exec = (query, args) => { const cursor = this.ctx.storage.sql.exec(query, ...args.map((value) => value ?? null)); const rows = cursor.toArray(); written += cursor.rowsWritten; return { rows, changed: cursor.rowsWritten }; };
     const sql = { all: async (query, ...args) => exec(query, args).rows, run: async (query, ...args) => exec(query, args).changed };
     await migrateOrderBook(sql);
-    const book = new OrderBook(sql, "p"), out = [];
+    const book = new OrderBook(sql, "p", "a Worker secret of 32 characters"), out = [];
     for (const [method, ...args] of calls) { written = 0; await (method === "nightly" ? book.nightly({ batch: async () => [], prepare: () => ({ bind: () => ({}) }) }, ...args) : book[method](...args)); out.push(written); }
     return { out, left: exec("SELECT * FROM order_book ORDER BY k", []).rows };
   }
@@ -258,6 +258,30 @@ describe("rows each order writes, as Cloudflare counts them", () => {
     // and it is the row a new order writes, with nothing of the old one
     const plain = await rows("plain", [guard(2, at + 2 * DAY + 60_000)]);
     expect(taken.left).toEqual(plain.left);
+  });
+
+  const push = new TextEncoder().encode(JSON.stringify({ note: "n".repeat(4000) }));
+  const kept = (n: number, now: number) => ["guard", { ...(guard(n, now)[1] as object), push }];
+  const hour = 3_600_000, start = Math.ceil(at / hour) * hour;
+
+  it("keeps the order's contents for one key row in an hour, and empties them in the write that answers it", async () => {
+    const { out, left } = await rows("kept", [kept(1, start), ["mark", id(1), "done", "Mona", start + 1], kept(2, start + 2), ["mark", id(2), "ignore", "", start + 3],
+      kept(3, start + 4), ["cancel", id(3), start + 5], kept(4, start + 6), ["confirm", id(4), "Mona", 0, "now", start + 7], kept(5, start + 8), ["finishStamp", id(5), "Mona", start + 9]]);
+    // the first order of the hour also makes the hour's key (the first ever: the row and its name's index)
+    expect(out).toEqual([4, 1, 2, 1, 2, 1, 2, 1, 2, 1]);
+    expect(left.map((row) => row.contents)).toEqual([null, null, null, null, null]);
+  });
+
+  it("writes nothing for orders nobody answers: 50 over three hours cost three key writes, and the nightly run one", async () => {
+    const times = Array.from({ length: 50 }, (_, i) => start + i * 216_000);
+    const calls = (order: (n: number, now: number) => unknown) => [...times.map((now, i) => order(i + 1, now)),
+      ["marks", start + 3 * hour, { have: [], mine: null, covered: null }, start + 3 * hour], ["nightly", start + DAY]];
+    const plain = await rows("fifty-bare", calls(guard)), sealed = await rows("fifty-kept", calls(kept));
+    const extra = sealed.out.map((written, i) => written - plain.out[i]!);
+    // the first order of each hour (0, 17 and 34), and the nightly run that drops the last key
+    expect(extra.flatMap((more, i) => more ? [[i, more]] : [])).toEqual([[0, 2], [17, 1], [34, 1], [51, 1]]);
+    expect(sealed.out.slice(1, 17)).toEqual(Array(16).fill(2));
+    expect(sealed.left.every((row) => typeof row.contents === "string")).toBe(true);
   });
 
   it("keeps a row whose day the nightly totals do not have yet, or that is not two days old", async () => {

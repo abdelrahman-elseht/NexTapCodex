@@ -22,7 +22,7 @@ Not restored, on purpose:
 
 ## Open orders: the order book
 
-Since release 2 a page's guest orders live in its order book Durable Object (`order-book-object.ts`, `domain/order-book.ts`), not in D1. The object keeps only keys and states (no order content) for 2 days, then prunes them.
+Since release 2 a page's guest orders live in its order book Durable Object (`order-book-object.ts`, `domain/order-book.ts`), not in D1. The object keeps keys and states for 2 days, then prunes them; the contents of an order nobody answered are sealed on its row under an hour key that goes within hours. A point-in-time restore of the object brings such a row and its old key back, but contents past 60 minutes are never returned.
 
 - A D1 restore never touches it. Orders waiting at the counter stay waiting, staff can still confirm or ignore them, and a guest's cancel still works. There is nothing to export or re-import, so no new code is needed for this.
 - The older plan line "rebuild the order-check objects from D1's orders" no longer applies: D1 has no orders to rebuild from.

@@ -17,11 +17,13 @@ import { DomainError } from "../domain/errors";
 import { authenticateOwner } from "../security/identity";
 import { input, type OwnerContext } from "./owner-route-helpers";
 import { deviceKey } from "../domain/pager-order-guard";
-import { orderBook } from "../domain/order-book";
-import { pagerBackground, pagerPublicKeyCacheBust, sendPager } from "../domain/pager-push";
+import { orderBook, type TakenOrder } from "../domain/order-book";
+import { finishWork, ringOrder } from "../domain/order-ring";
+import { formatPagerPayload, pagerBackground, pagerPublicKeyCacheBust, sendPager, type PagerMessage } from "../domain/pager-push";
 import { tableNumberWithin } from "../domain/pager-tables";
 import { orderClaim } from "./pager";
 import { askedMarks, cancelAnswer, readyAnswer } from "./order-made";
+import { phoneSections } from "../domain/order-waiting";
 import { claimOrderByPhone, MAX_GROUP_MEMBERS, stampGroupLater, stampOrder } from "../domain/loyalty-guest";
 import { cardLink, confirmAnswer, confirmStampInput, orderStampAnswer, stampGroupInput, undoStampInput } from "./owner-loyalty";
 import { orderStampKey, undoOrderStamp } from "../domain/loyalty-confirm";
@@ -145,8 +147,9 @@ router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}/cancel", async (context) 
 
 // The waiter scanned a guest's order code (the QR on the guest's phone when its order could not be sent, or while it
 // waits): the order reaches the staff phones as if the guest had sent it. The code is the guest's, so every field is
-// checked as the guest route checks it, and the first copy of the order id wins: an order that already arrived (or was
-// scanned) answers { already: true } and writes and rings nothing; one the guest cancelled adds cancelled: true.
+// checked as the guest route checks it, and the first copy of the order id wins: an order still waiting rings the phones
+// once more (at most 6 times an order, domain/order-book-send.ts); one staff answered answers { already: true } and writes
+// and rings nothing; one the guest cancelled adds cancelled: true. { sent: true } only when a push service took the alert.
 // Prices (Job 8 item 3): the code carries names only (the QR stays small), so the server prices it from the published page
 // by name (domain/order-code-pricing.ts, then order-pricing.ts priceOrder) and staff get line prices, the total and the
 // flags, as from the guest route. `preview: true` answers 200 { lines, totals, offers } and writes and rings nothing (the
@@ -204,6 +207,7 @@ router.post(counter + "/orders/scan", async (context) => {
   if (priced && priced.lines.some((line) => line.problem) && !order.confirmFlagged) return context.json({ error: "order_flagged", ...view }, 409);
   if (priced && order.expectTotalMinor !== undefined && priced.totalMinor !== order.expectTotalMinor) return context.json({ error: "prices_changed", ...view }, 409);
   if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY || !env.VAPID_SUBJECT) return context.json({ error: "staff_unavailable" }, 503);
+  const vapid = { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT };
   const phone = order.phone ? normalizePhone(order.phone) : null;
   const orderId = order.orderId.toLowerCase();
   // With a number and loyalty on, the order's claim for the one-tap stamp goes on the order's own row.
@@ -211,22 +215,29 @@ router.post(counter + "/orders/scan", async (context) => {
   // the guest's countdown after a confirm, as on an order the guest sent
   const readyIn = readyInMinutes(source ? orderPrepMinutes(source, codeItemIds(source, order.items, when)) : null, page.readyBuffer, page.defaultReady);
   const orders = orderBook(env, lock.pageId);
-  const taken = await orders.takeScanned({ readyInMinutes: readyIn, table: order.tableNumber, orderId, device: await deviceKey(lock.pageId, `staff:${lock.id}`, ""), claim: stamp, timeZone: page.timezone,
-    stampTotalMinor: priced ? stampTotalMinor(priced) : null });
-  // A code the guest cancelled stops working: nothing is written or rung, and the waiter is told why.
-  if (taken !== "taken") return context.json(taken === "cancelled" ? { already: true, cancelled: true } : { already: true });
-  const result = await sendPager(env.DB, lock.pageId, { businessId: lock.businessId, pageId: lock.pageId, orderId, tableNumber: order.tableNumber, ...(readyIn ? { readyInMinutes: readyIn } : {}),
+  const background = pagerBackground(() => context.executionCtx);
+  // the same push as a priced guest order (routes/pager.ts): line prices or flags, the offers with amounts, the totals
+  const message: PagerMessage = { businessId: lock.businessId, pageId: lock.pageId, orderId, tableNumber: order.tableNumber, ...(readyIn ? { readyInMinutes: readyIn } : {}),
     ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.note ? { note: order.note } : {}),
     ...(stamp ? { stamp: true } : !phone && page.loyaltyOn === 1 ? { stampByPhone: true } : {}),
-    // the same push as a priced guest order (routes/pager.ts): line prices or flags, the offers with amounts, the totals
     ...(priced && totals ? { ...(priced.offers.length ? { offers: priced.offers.map((offer) => offer.label), offerMinors: priced.offers.map((offer) => offer.minor) } : {}), prices: totals } : {}),
     items: priced ? priced.lines.map((line) => ({ name: line.name, quantity: line.quantity, ...(line.options ? { options: line.options } : {}),
       ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}) }))
-      : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },
-  { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT }, fetch, table, pagerBackground(() => context.executionCtx));
-  if (result.delivered) return context.json({ sent: true, ...view }, 201);
-  await orders.release(orderId);
-  return context.json({ error: "staff_unavailable" }, 503);
+      : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) };
+  // as on a guest's order: one piece of work from the order-book write to the end of the ring (domain/order-ring.ts)
+  return finishWork(background, (async () => {
+    const written: TakenOrder = { readyInMinutes: readyIn, table: order.tableNumber, orderId, device: await deviceKey(lock.pageId, `staff:${lock.id}`, ""), claim: stamp, timeZone: page.timezone,
+      stampTotalMinor: priced ? stampTotalMinor(priced) : null, scanned: 1, push: formatPagerPayload(message, Infinity) };
+    const taken = await orders.takeScanned(written);
+    // A code the guest cancelled stops working: nothing is written or rung, and the waiter is told why.
+    if (taken === "cancelled" || taken === "already") return context.json(taken === "cancelled" ? { already: true, cancelled: true } : { already: true });
+    // `again`: the order was there and nobody answered it, so the scan rings it once more, with the order's own time
+    const first = taken === "taken";
+    const sent = await ringOrder(orders, written, first, () => sendPager(env.DB, lock.pageId, { ...message, ...(typeof taken === "object" ? { at: taken.again } : {}) },
+      vapid, fetch, table, background));
+    if (sent) return context.json({ sent: true, ...view }, 201);
+    return context.json({ error: "staff_unavailable" }, 503);
+  })());
 });
 
 // One-tap stamp from an order card: the order's own phone number (domain/loyalty-guest.ts), by the signed-in cashier.
@@ -323,7 +334,9 @@ router.get(counter + "/late-orders", async (context) => {
   if (denied) return denied;
   context.header("cache-control", "private, no-store");
   const lock = context.get("counterLock")!;
-  return context.json({ minutes: await getLateMinutes(context.env.DB, lock.businessId), ...await askedMarks(context, lock.pageId) });
+  // waiting orders go only to a signed-in cashier's phone, for their tables
+  const sections = () => lock.cashierId ? phoneSections(context.env.DB, lock.pageId, context.get("counterPlanTier"), { tables: lock.cashierTables ?? null }) : Promise.resolve(null);
+  return context.json({ minutes: await getLateMinutes(context.env.DB, lock.businessId), ...await askedMarks(context, lock.pageId, sections) });
 });
 
 router.post(counter + "/sign-in", async (context) => {

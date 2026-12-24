@@ -18,7 +18,8 @@ import { migrateOrderBook, nextNightlyRun, OrderBook, type OrderBookApi, type Or
 import { guestStatus } from "./domain/loyalty-win";
 import { guardRetentionMs } from "./domain/pager-order-guard";
 
-type ObjectEnv = { DB: D1Database };
+/** VAPID_PRIVATE_KEY: part of the key of a waiting order's kept contents (domain/order-content.ts). */
+type ObjectEnv = { DB: D1Database; VAPID_PRIVATE_KEY?: string | undefined };
 /** Live connections one order keeps: a second tab or a reconnect is fine; an older one closes for a newer one. */
 const LIVE_MAX = 3;
 /** A page pings every 75 seconds while it is on screen (site/order-ready.js), so one silent for longer is not being looked at. */
@@ -108,7 +109,7 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     const kept = (await this.sql.all<{ value: string }>("SELECT value FROM order_book_meta WHERE name='page'"))[0]?.value;
     if (kept && kept !== pageId) throw new Error("order_book_wrong_page");
     if (!kept) await this.sql.run("INSERT INTO order_book_meta (name,value) VALUES ('page',?)", pageId);
-    this.book = new OrderBook(this.sql, pageId);
+    this.book = new OrderBook(this.sql, pageId, this.env.VAPID_PRIVATE_KEY);
     return this.book;
   }
 
@@ -131,8 +132,19 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     if (result === "taken") await this.wake(book);
     return result;
   }
+  async delivered(pageId: string, ...args: Parameters<OrderBookApi["delivered"]>) {
+    const book = await this.of(pageId);
+    await book.delivered(...args);
+    await this.wake(book);
+  }
   async release(pageId: string, ...args: Parameters<OrderBookApi["release"]>) { return (await this.of(pageId)).release(...args); }
-  async sentBy(pageId: string, ...args: Parameters<OrderBookApi["sentBy"]>) { return (await this.of(pageId)).sentBy(...args); }
+  async known(pageId: string, ...args: Parameters<OrderBookApi["known"]>) { return (await this.of(pageId)).known(...args); }
+  /** Remove after the release with the kept order contents: only an owner Worker of the release before still asks this
+   * (its guest route's retry), while a deploy has the two Workers apart. */
+  async sentBy(pageId: string, orderId: string, by: Parameters<OrderBookApi["known"]>[1]) {
+    const found = await (await this.of(pageId)).known(orderId, by);
+    return found === "waiting" || found === "answered";
+  }
   async mark(pageId: string, ...args: Parameters<OrderBookApi["mark"]>) {
     const book = await this.of(pageId);
     const result = await book.mark(...args);

@@ -314,8 +314,10 @@ describe("ordering times on the guest order route", () => {
     const orderId = crypto.randomUUID();
     const scan = await call("/counter/orders/scan", { orderId, tableNumber: "4", items: [{ name: "Latte", quantity: 1 }], orderedAt: Date.now() }, cookie);
     expect(scan.status, await scan.clone().text()).toBe(201);
-    // the guest's phone then gets through: it is the same order, already received
-    expect((await order({ key: orderId })).body).toEqual({ accepted: true, orderId, already: true });
+    // the guest's phone then gets through while ordering is closed: not refused, the same waiting order rings once more
+    const rung = pushes.mock.calls.length;
+    expect((await order({ key: orderId })).body).toEqual({ accepted: true, orderId });
+    expect(pushes.mock.calls.length).toBe(rung + 1);
   });
 
   it("costs no extra D1 query: the plan and the stops come with the order's own page read", async () => {

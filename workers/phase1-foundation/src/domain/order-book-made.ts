@@ -45,15 +45,21 @@ export async function received(sql: OrderSql, pageId: string, orderId: string, d
 }
 
 export type OrderMarks = { ready: string[]; received: string[]; cancelled: string[] };
+export type MarkRow = { id: string; ready: number | null; got: number | null; off: number; staff: number | null };
+
+/** The marks among rows already read: cancelled by their guest, or ready or received and not cancelled by staff. */
+export function marksFrom(rows: readonly MarkRow[]): OrderMarks {
+  const marked = rows.filter((row) => (row.ready !== null || row.got !== null || Number(row.off) === 1) && row.staff === null);
+  const made = marked.filter((row) => Number(row.off) !== 1);
+  return { ready: made.filter((row) => !row.got).map((row) => row.id), received: made.filter((row) => row.got).map((row) => row.id),
+    cancelled: marked.filter((row) => Number(row.off) === 1).map((row) => row.id) };
+}
 
 /** For a staff phone that opens the screen its list is on: one call for the whole list, inside the late-minutes read. Reads the rows since `sinceMs` by their
  * time-ordered key, so its cost is the number of orders in that window. */
 export async function marks(sql: OrderSql, pageId: string, sinceMs: number): Promise<OrderMarks> {
-  const rows = await sql.all<{ id: string; got: number | null; off: number }>(`SELECT id,guest_got_at AS got,guest_cancelled AS off FROM order_book WHERE k>=? AND page_id=?
-    AND (ready_at IS NOT NULL OR guest_got_at IS NOT NULL OR guest_cancelled=1) AND staff_cancelled_at IS NULL`, sinceMs * 1000, pageId);
-  const made = rows.filter((row) => Number(row.off) !== 1);
-  return { ready: made.filter((row) => !row.got).map((row) => row.id), received: made.filter((row) => row.got).map((row) => row.id),
-    cancelled: rows.filter((row) => Number(row.off) === 1).map((row) => row.id) };
+  return marksFrom(await sql.all<MarkRow>(`SELECT id,ready_at AS ready,guest_got_at AS got,guest_cancelled AS off,staff_cancelled_at AS staff FROM order_book WHERE k>=? AND page_id=?
+    AND (ready_at IS NOT NULL OR guest_got_at IS NOT NULL OR guest_cancelled=1) AND staff_cancelled_at IS NULL`, sinceMs * 1000, pageId));
 }
 
 /** Keeps the guest's subscription on its order until it is ready. From the phone that sent the order (its device key); an order a

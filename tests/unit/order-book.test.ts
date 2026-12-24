@@ -47,14 +47,14 @@ describe("order book schema and keys", () => {
   it("keeps the schema version and runs each migration once", async () => {
     const sql = memorySql();
     expect(await migrateOrderBook(sql)).toBe(0);
-    expect(await migrateOrderBook(sql)).toBe(5);
-    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "5" });
+    expect(await migrateOrderBook(sql)).toBe(6);
+    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "6" });
   });
 
   it("survives two first migrations at once (D1 has no object to queue them)", async () => {
     const sql = memorySql();
     await expect(Promise.all([migrateOrderBook(sql), migrateOrderBook(sql)])).resolves.toHaveLength(2);
-    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "5" });
+    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "6" });
   });
 
   it("keeps a priced order's total for the loyalty minimum and gives it back with the claim; an unpriced or older order gives null", async () => {
@@ -82,6 +82,27 @@ describe("order book schema and keys", () => {
     sql.file.prepare("INSERT INTO order_book (k,id,page_id,table_key,device_key,state,created_at,claim_key,claim_last3) VALUES (1,'old','p','1','d','waiting',?,'key','678')").run(Date.now());
     expect(await migrateOrderBook(sql)).toBe(1);
     expect(await new OrderBook(sql, "p").takeClaim("old", 0, new Date().toISOString())).toEqual({ claim: { key: "key", last3: "678", firstName: null }, totalMinor: null });
+  });
+
+  it("adds the contents column to a book with orders in it, and the release before still writes and answers them", async () => {
+    const sql = memorySql();
+    // a book as the release before left it (version 5) with a waiting order
+    await sql.run("CREATE TABLE order_book_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)");
+    await sql.run(`CREATE TABLE order_book (k INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, page_id TEXT NOT NULL, table_key TEXT NOT NULL,
+      device_key TEXT NOT NULL, state TEXT NOT NULL, created_at INTEGER NOT NULL, repeat_key TEXT, ip_key TEXT, closed_by TEXT, closed_at INTEGER,
+      guest_cancelled INTEGER NOT NULL DEFAULT 0, group_members TEXT, claim_key TEXT, claim_last3 TEXT, claim_first_name TEXT, claim_stamped_at TEXT,
+      stamp_total_minor INTEGER, stamp_note TEXT, ready_in_minutes INTEGER, ready_at INTEGER, guest_push TEXT, staff_cancelled_at INTEGER, staff_cancelled_by TEXT,
+      guest_got_at INTEGER, scanned INTEGER)`);
+    await sql.run("INSERT INTO order_book_meta (name,value) VALUES ('schema_version','5')");
+    const before = Date.now() - 60_000;
+    await sql.run("INSERT INTO order_book (k,id,page_id,table_key,device_key,state,created_at) VALUES (?,'old','p','1','d','waiting',?)", before * 1000, before);
+    expect(await migrateOrderBook(sql)).toBe(5);
+    const book = new OrderBook(sql, "p");
+    expect((await book.marks(Date.now(), { have: [], mine: null, covered: null })).waiting).toEqual([{ id: "old", at: before, table: "1", order: null }]);
+    // the statements of the release before name their columns, so they still run on the migrated book
+    await sql.run("INSERT INTO order_book (k,id,page_id,table_key,device_key,state,created_at) VALUES (?,'older-worker','p','2','d','waiting',?)", Date.now() * 1000 + 1, Date.now());
+    expect(await book.mark("older-worker", "done")).toEqual({ ok: true });
+    expect(await migrateOrderBook(sql)).toBe(6);
   });
 
   it("seeds the key counter from the largest stored key, so a restart never reuses one", async () => {
@@ -292,5 +313,57 @@ describe("received: the guest's I got it", () => {
     expect(sql.file.prepare("SELECT COUNT(*) AS n FROM order_book").get()).toEqual({ n: 1 });
     expect(row(2).got).toBeNull();
     expect(await orders.ready(id(2), NOON + 3 * 86_400_000 + 9000)).toMatchObject({ ok: true, push: null });
+  });
+});
+
+describe("orders still waiting, as a staff phone reads them", () => {
+  const everything = { mine: null, covered: null };
+  const secret = "a Worker secret of 32 characters";
+  const push = (name: string) => new TextEncoder().encode(JSON.stringify({ name }));
+  const id = (n: number) => `order-${String(n).padStart(3, "0")}`;
+  const contents = (sql: { file: DatabaseSync }) => sql.file.prepare("SELECT id,contents FROM order_book ORDER BY k").all() as Array<{ id: string; contents: string | null }>;
+  const hour = 3_600_000, start = Date.UTC(2026, 11, 24, 10);
+
+  it("lists at most 50, oldest first, without the ids the phone has", async () => {
+    const sql = memorySql();
+    await migrateOrderBook(sql);
+    const book = new OrderBook(sql, "p", secret);
+    for (let n = 0; n < 55; n += 1) await book.guard({ table: String(n), device: `d${n}`, orderId: id(n), now: start + n, push: push(id(n)) });
+    const waiting = async (have: string[]) => (await book.marks(start, { ...everything, have }, start + 60_000)).waiting!;
+    expect((await waiting([])).map((order) => order.id)).toEqual(Array.from({ length: 50 }, (_, n) => id(n)));
+    expect((await waiting([id(0), id(1)])).map((order) => order.id)).toEqual(Array.from({ length: 50 }, (_, n) => id(n + 2)));
+    expect((await waiting([]))[0]).toEqual({ id: id(0), at: start, table: "0", order: { name: id(0) } });
+  });
+
+  it("leaves nothing of the old order on a row a new one takes over", async () => {
+    const sql = memorySql();
+    await migrateOrderBook(sql);
+    const book = new OrderBook(sql, "p", secret), then = Date.now() - 3 * 86_400_000;
+    await book.guard({ table: "1", device: "a", orderId: "old", now: then, push: push("old") });
+    await book.nightly(daysTable().db, then + 2 * 86_400_000);
+    await book.guard({ table: "2", device: "b", orderId: "new", now: Date.now() });
+    expect(contents(sql)).toEqual([{ id: "new", contents: null }]);
+  });
+
+  it("writes nothing for an order nobody answers, and never returns it after an hour", async () => {
+    const sql = memorySql();
+    await migrateOrderBook(sql);
+    const book = new OrderBook(sql, "p", secret);
+    await book.takeScanned({ table: "1", device: "a", orderId: "late", now: start, push: push("late") });
+    const sealed = contents(sql);
+    await book.guard({ table: "2", device: "b", orderId: "next", now: start + 61 * 60_000, push: push("next") });
+    expect((await book.marks(start, { ...everything, have: [] }, start + 61 * 60_000)).waiting!.map((order) => order.id)).toEqual(["next"]);
+    expect(contents(sql)[0]).toEqual(sealed[0]);
+  });
+
+  it("seals with one key for two first orders of an hour on D1, where no object queues them", async () => {
+    const sql = memorySql();
+    await migrateOrderBook(sql);
+    const books = [new OrderBook(sql, "p", secret), new OrderBook(sql, "p", secret)];
+    await books[0]!.guard({ table: "1", device: "a", orderId: "a", now: start - 1, push: push("a") });
+    await Promise.all(books.map((book, n) => book.guard({ table: String(n + 2), device: `d${n}`, orderId: `b${n}`, now: start + n, push: push(`b${n}`) })));
+    const read = await new OrderBook(sql, "p", secret).marks(start, { ...everything, have: [] }, start + 2);
+    expect(read.waiting!.map((order) => order.order?.name)).toEqual(["a", "b0", "b1"]);
+    expect(new Set(contents(sql).map((row) => row.contents!.slice(2).split(".")[0]))).toEqual(new Set([String(start / hour - 1), String(start / hour)]));
   });
 });
