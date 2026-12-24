@@ -82,7 +82,8 @@ describe("stop orders", () => {
   it("stores a stop on a page without the rule, says so, and leaves its version file byte for byte, with no publish", async () => {
     await publishPage("first");
     const version = await file("b/main/v");
-    expect((await call(stopsPath)).body).toEqual({ stops: {}, timezone: expect.any(String), pageFollowsTimes: false });
+    expect((await call(stopsPath)).body).toEqual({ stops: {}, timezone: expect.any(String), pageFollowsTimes: false,
+      orderTypes: ["dine_in", "delivery", "pickup"], booking: false, canStop: true });
 
     const before = Date.now();
     const set = await call(stopsPath, stop("delivery", "30_minutes"));
@@ -150,6 +151,16 @@ describe("stop orders", () => {
     expect((await call(stopsPath)).body.stops).toEqual({});
   });
 
+  it("names the order types of the live page's cart, not the draft's", async () => {
+    const draftModes = (modes: string[]) => env.DB.prepare(`UPDATE page_sections SET content_json=json_set(content_json,'$.orderModes',json(?))
+      WHERE page_id='np' AND section_kind='profile-view'`).bind(JSON.stringify(modes)).run();
+    expect((await call(stopsPath)).body.orderTypes).toEqual([]);   // nothing published: no cart to order from
+    await draftModes(["onsite", "pickup"]);
+    await publishPage("first");
+    await draftModes(["delivery"]);
+    expect((await call(stopsPath)).body.orderTypes).toEqual(["dine_in", "pickup"]);
+  });
+
   it("keeps both of two stops sent at once", async () => {
     await Promise.all([call(stopsPath, stop("delivery")), call(stopsPath, stop("pickup"))]);
     expect(Object.keys((await call(stopsPath)).body.stops)).toEqual(["delivery", "pickup"]);
@@ -169,6 +180,7 @@ describe("stop orders", () => {
 
     expect((await call(stopsPath, stop("delivery"))).status).toBe(200);
     await env.DB.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='nb'").run();
+    expect((await call(stopsPath)).body.canStop).toBe(false);
     const low = await call(stopsPath, stop("pickup"));
     expect(low).toMatchObject({ status: 403, body: { error: "feature_not_entitled" } });
     expect((await call(stopsPath, { action: "resume", type: "all" })).body.stops).toEqual({});

@@ -200,6 +200,16 @@ const parts: PartPairs[] = [
         tips: [["It turns itself off at 4 in the morning the next day, so you don't have to remember.", "يتوقف وحده الساعة ٤ صباح اليوم التالي، فلا داعي لتذكّره."]],
       },
       {
+        id: "stop-orders",
+        needs: ["orders"],
+        title: ["Stop orders for a while", "وقف الطلبات شوية"],
+        steps: [
+          ["Open Home or Pager devices. On the cashier phone, sign in with your PIN.", "افتح الرئيسية أو أجهزة الاستدعاء. على هاتف الكاشير، ادخل برقمك السري."],
+          ["Under Orders now, tap Stop orders. Choose what stops and until when.", "في الطلبات دلوقتي، اضغط وقف الطلبات. اختار إيه اللي هيقف ولحد إمتى."],
+          ["To take orders again, tap Turn on beside the stopped type.", "علشان تستقبل الطلبات تاني، اضغط شغّل جنب النوع الواقف."],
+        ],
+      },
+      {
         id: "edit",
         title: ["Change your menu, prices and offers", "تغيير القائمة والأسعار والعروض"],
         steps: [

@@ -1,0 +1,114 @@
+// The pure part of "Stop orders" on the owner app's screens: which lines the card shows, when a stop has ended, the
+// café's clock and every English and Arabic word. Excludes requests (sources.ts) and what is drawn (order-stops-card.tsx,
+// stop-sheet.tsx). "Open" here only means not stopped, not that the café is open by its hours.
+import type { OrderStops, OrderStopType, StopDuration } from "@/workers/phase1-foundation/src/domain/order-stops";
+
+export type Locale = "en" | "ar";
+export type { OrderStopType, StopDuration };
+export type StopType = OrderStopType | "all";
+export type Stop = { from: number; until: number | null };
+/** routes/owner-order-stops.ts, both the owner's and the cashier's. */
+export type OrderStopsAnswer = { stops: OrderStops; timezone: string; pageFollowsTimes: boolean; orderTypes: OrderStopType[];
+  booking: boolean; canStop: boolean };
+export type StopChange = { action: "stop"; type: StopType; duration: StopDuration } | { action: "resume"; type: StopType };
+/** Why a read or a change did not go through. `gone`: this screen may not use it, so the card is not shown. */
+export type StopsProblem = "offline" | "conflict" | "refused" | "gone" | "failed";
+
+/** The stop still running at `now`, or null: one whose time has passed is open again. */
+export function runningStop(stops: OrderStops, type: OrderStopType, now: number): Stop | null {
+  const stop = stops[type];
+  return stop && (stop.until === null || stop.until > now) ? stop : null;
+}
+
+export type CardView = { kind: "hidden" } | { kind: "publish_first" }
+  | { kind: "lines"; canStop: boolean; lines: Array<{ type: OrderStopType; stop: Stop | null }> };
+
+/** What the card shows. Below the tier with live orders it stays away, except to turn on a type that is still stopped. A page
+ *  that does not follow order times yet would take orders through a stop, so it gets no stop, only the way to publish. */
+export function cardView(answer: OrderStopsAnswer, now: number): CardView {
+  const lines = answer.orderTypes.map((type) => ({ type, stop: runningStop(answer.stops, type, now) }));
+  if (!lines.length) return { kind: "hidden" };
+  if (!answer.pageFollowsTimes) return answer.canStop ? { kind: "publish_first" } : { kind: "hidden" };
+  if (!answer.canStop && !lines.some((line) => line.stop)) return { kind: "hidden" };
+  return { kind: "lines", canStop: answer.canStop, lines };
+}
+
+/** The next time a running stop ends, so the screen can turn it to Open by the clock; null when none will. */
+export function nextStopEnd(stops: OrderStops, now: number): number | null {
+  const ends = Object.values(stops).map((stop) => stop.until).filter((until): until is number => until !== null && until > now);
+  return ends.length ? Math.min(...ends) : null;
+}
+
+/** A time on the café's clock, whatever the phone's time zone is. */
+export function cafeClock(at: number, locale: Locale, timezone: string): string {
+  const format = (timeZone: string) => new Intl.DateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-US", { timeZone, hour: "numeric", minute: "2-digit" }).format(at);
+  try { return format(timezone); } catch { return format("Africa/Cairo"); }
+}
+
+export function statusText(stop: Stop | null, locale: Locale, timezone: string): string {
+  const en = locale === "en";
+  if (!stop) return en ? "Open" : "مفتوح";
+  if (stop.until === null) return en ? "Stopped until you turn it on" : "واقف لحد ما تشغّله";
+  const at = cafeClock(stop.until, locale, timezone);
+  return en ? `Stopped until ${at}` : `واقف لحد ${at}`;
+}
+
+type Names = { en: string; ar: string; stopEn: string; stopAr: string };
+const types: Record<StopType, Names> = {
+  all: { en: "All orders", ar: "كل الطلبات", stopEn: "Stop all orders", stopAr: "وقف كل الطلبات" },
+  dine_in: { en: "On-site", ar: "الطلب داخل المكان", stopEn: "Stop on-site orders", stopAr: "وقف الطلب داخل المكان" },
+  delivery: { en: "Delivery", ar: "التوصيل", stopEn: "Stop delivery", stopAr: "وقف التوصيل" },
+  pickup: { en: "Pickup", ar: "الاستلام", stopEn: "Stop pickup", stopAr: "وقف الاستلام" },
+};
+// A salon's or clinic's page sends its booking request through pickup (domain/business-type-wording.ts).
+const bookingNames: Names = { en: "Booking requests", ar: "الحجز", stopEn: "Stop booking requests", stopAr: "وقف الحجز" };
+const namesOf = (type: StopType, booking: boolean) => booking && type === "pickup" ? bookingNames : types[type];
+
+export const typeName = (type: StopType, locale: Locale, booking: boolean) => namesOf(type, booking)[locale];
+
+/** The sheet's button says what it will do; with nothing chosen it says to choose. */
+export function stopButtonText(type: StopType | null, locale: Locale, booking: boolean): string {
+  if (!type) return locale === "en" ? "Choose what to stop" : "اختار إيه اللي هيقف";
+  const names = namesOf(type, booking);
+  return locale === "en" ? names.stopEn : names.stopAr;
+}
+
+export const durations: ReadonlyArray<{ id: StopDuration; en: string; ar: string }> = [
+  { id: "30_minutes", en: "30 minutes", ar: "30 دقيقة" },
+  { id: "today", en: "Rest of today", ar: "باقي النهارده" },
+  { id: "until_on", en: "Until I turn it on", ar: "لحد ما أشغّلها" },
+];
+
+/** After a change, read out by screen readers. */
+export function savedText(change: StopChange, locale: Locale, booking: boolean): string {
+  const name = typeName(change.type, locale, booking);
+  if (change.action === "stop") return locale === "en" ? `${name}: stopped.` : `${name}: اتوقف.`;
+  return locale === "en" ? `${name}: turned on.` : `${name}: اتشغّل.`;
+}
+
+export function problemText(problem: StopsProblem, locale: Locale, saving: boolean): string {
+  const en = locale === "en";
+  if (problem === "offline") {
+    if (saving) return en ? "No internet connection. Not saved. Try again." : "مفيش إنترنت. ما اتحفظش. جرّب تاني.";
+    return en ? "No internet connection. Orders could not be read." : "مفيش إنترنت. ما قدرناش نقرا حالة الطلبات.";
+  }
+  if (!saving) return en ? "Orders could not be read." : "ما قدرناش نقرا حالة الطلبات.";
+  return en ? "Not saved. Try again." : "ما اتحفظش. جرّب تاني.";
+}
+
+export const copy = {
+  en: {
+    title: "Orders now", stop: "Stop orders", turnOn: "Turn on", saving: "Saving…", what: "What stops?", howLong: "Until when?",
+    cancel: "Cancel", retry: "Try again",
+    publishFirst: "Publish your page once. After that you can stop orders.", publish: "Open your page and publish",
+    ownerPublishes: "The owner needs to publish the page once from their phone. Then orders can be stopped.",
+    turnOnName: (name: string) => `Turn on: ${name}`,
+  },
+  ar: {
+    title: "الطلبات دلوقتي", stop: "وقف الطلبات", turnOn: "شغّل", saving: "جارٍ الحفظ…", what: "إيه اللي هيقف؟", howLong: "لحد إمتى؟",
+    cancel: "إلغاء", retry: "حاول مرة أخرى",
+    publishFirst: "انشر صفحتك مرة واحدة، وبعدها تقدر توقف الطلبات.", publish: "افتح صفحتك وانشرها",
+    ownerPublishes: "صاحب المكان لازم ينشر الصفحة مرة من موبايله، وبعدها تقدروا توقفوا الطلبات.",
+    turnOnName: (name: string) => `شغّل: ${name}`,
+  },
+};

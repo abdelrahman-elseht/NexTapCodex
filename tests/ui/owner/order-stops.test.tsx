@@ -1,0 +1,87 @@
+// Covers "Stop orders" on the owner app's screens (apps/owner/order-stops/): the sheet's choices in both languages, the two
+// requests a card can send, and where the card is placed. Which lines show: tests/unit/order-stops-card.test.ts.
+import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { counterStopsSource } from "@/apps/owner/order-stops/sources";
+import { StopForm } from "@/apps/owner/order-stops/stop-sheet";
+import { helpParts } from "@/apps/owner/help/content";
+import type { OrderStopType } from "@/apps/owner/order-stops/texts";
+
+vi.mock("@/apps/shared/components/ui/sheet", () => ({ Sheet: () => null, SheetContent: () => null,
+  SheetTitle: (props: { children: unknown }) => createElement("h2", null, props.children as string) }));
+
+const form = (locale: "en" | "ar", types: OrderStopType[]) => renderToStaticMarkup(createElement(StopForm,
+  { locale, types, booking: false, busy: false, error: "", onStop: () => undefined, onClose: () => undefined }));
+const chosen = (html: string) => [...html.matchAll(/<input[^>]*checked=""[^>]*>/g)].map((match) => /value="([^"]+)"/.exec(match[0])![1]);
+const submit = (html: string) => /<button[^>]*type="submit"[^>]*>(.*?)<\/button>/.exec(html)!;
+
+describe("the Stop orders sheet", () => {
+  it("leaves what stops empty when there is more than one type, so one tap cannot stop them all", () => {
+    const html = form("en", ["dine_in", "delivery"]);
+    expect(chosen(html)).toEqual(["30_minutes"]);
+    expect(submit(html)[0]).toContain('disabled=""');
+    expect(submit(html)[1]).toBe("Choose what to stop");
+    for (const label of ["What stops?", "All orders", "On-site", "Delivery", "Until when?", "30 minutes", "Rest of today", "Until I turn it on"]) expect(html).toContain(label);
+    expect(html).not.toContain("Pickup");
+    const arabic = form("ar", ["dine_in", "delivery", "pickup"]);
+    for (const label of ["إيه اللي هيقف؟", "كل الطلبات", "الطلب داخل المكان", "التوصيل", "الاستلام", "لحد إمتى؟", "30 دقيقة", "باقي النهارده", "لحد ما أشغّلها"]) expect(arabic).toContain(label);
+  });
+
+  it("asks nothing about the type when the page offers one, and the button names it", () => {
+    const html = form("ar", ["delivery"]);
+    expect(html).not.toContain('name="stop-type"');
+    expect(submit(html)[1]).toBe("وقف التوصيل");
+    expect(submit(html)[0]).not.toContain('disabled=""');
+  });
+});
+
+describe("the cashier phone's requests", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const answering = (status: number, body: unknown) => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify(body), { status }));
+    vi.stubGlobal("fetch", fetch);
+    return fetch;
+  };
+
+  it("reads with GET, changes with PUT, and goes back to sign-in when the session is gone", async () => {
+    const out = vi.fn();
+    const source = counterStopsSource("/c", out);
+    const fetch = answering(200, { stops: {} });
+    await source.read();
+    await source.change({ action: "resume", type: "all" });
+    expect(fetch.mock.calls.map((call) => { const [path, init] = call as unknown as [string, RequestInit]; return [path, init.method]; }))
+      .toEqual([["/c/order-stops", "GET"], ["/c/order-stops", "PUT"]]);
+    answering(401, { error: "cashier_sign_in_required" });
+    await source.change({ action: "resume", type: "all" });
+    expect(out).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells a lost connection from a change made at the same moment", async () => {
+    const source = counterStopsSource("/c", () => undefined);
+    answering(409, { error: "order_stops_changed" });
+    expect(await source.change({ action: "resume", type: "all" })).toEqual({ problem: "conflict" });
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    expect(await source.change({ action: "resume", type: "all" })).toEqual({ problem: "offline" });
+  });
+});
+
+describe("where Stop orders is", () => {
+  const read = (path: string) => readFileSync(`apps/owner/${path}`, "utf8");
+  it("is first on Home for in-store pages, on Pager devices, and on a signed-in cashier's screen", () => {
+    const overview = read("screens/overview.tsx");
+    expect(overview.indexOf("{runsPager && <div")).toBeLessThan(overview.indexOf("<OnboardingHome "));
+    expect(read("screens/pager-devices.tsx")).toContain("<OrderStopsCard ");
+    const cashier = read("screens/counter/cashier-app.tsx");
+    expect(cashier.indexOf("<OrderStopsCard ")).toBeGreaterThan(cashier.indexOf("function StampPanel("));
+  });
+
+  it("is in How to use, in both languages, for pages that take orders", () => {
+    for (const locale of ["en", "ar"] as const) {
+      const ids = (orders: boolean) => helpParts(locale, () => orders).flatMap((part) => part.topics.map((topic) => topic.id));
+      expect(ids(true)).toContain("stop-orders");
+      expect(ids(false)).not.toContain("stop-orders");
+    }
+  });
+});

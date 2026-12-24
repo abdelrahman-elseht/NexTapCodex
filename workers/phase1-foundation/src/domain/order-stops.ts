@@ -7,6 +7,8 @@
 // Map: ORDER_STOP_TYPES, STOP_DURATIONS, ORDER_PLAN_ON_PATH, activeStops, stopsLine, stopsAfterStop, stopsAfterResume,
 // readOrderStops, writeOrderStops, clearOrderStops.
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
+import { siteCartSettings } from "../profile-ui/site/site-cart-settings";
+import type { BusinessProfileViewModel } from "../profile-ui/profile-view-model";
 import { soldOutResetAt } from "./catalog-sold-out";
 import { DomainError } from "./errors";
 
@@ -58,16 +60,30 @@ export function stopsAfterResume(stops: OrderStops, type: OrderStopType | "all")
   return next;
 }
 
-export interface OrderStopsState { stops: OrderStops; timezone: string; pageFollowsTimes: boolean }
+export interface OrderStopsState {
+  stops: OrderStops; timezone: string; pageFollowsTimes: boolean;
+  /** The order types the live page offers in its cart, none before the first publish; `booking` when pickup is a booking request. */
+  orderTypes: OrderStopType[]; booking: boolean;
+}
 
-/** The running stops, the café's time zone and whether the live page reads stops, in one query. */
+function offeredTypes(profileJson: string | null): Pick<OrderStopsState, "orderTypes" | "booking"> {
+  if (!profileJson) return { orderTypes: [], booking: false };
+  const profile = JSON.parse(profileJson) as BusinessProfileViewModel;
+  // the same rule the guest's cart uses (delivery and pickup need WhatsApp)
+  const cart = siteCartSettings({ ...profile, contact: profile.contact ?? {} });
+  return { orderTypes: cart.orderModes.map((mode) => mode.id), booking: cart.booking === 1 };
+}
+
+/** The running stops, the café's time zone, what the live page offers and whether it reads stops, in one query. */
 export async function readOrderStops(db: D1Database, businessId: string, pageId: string, now: Date): Promise<OrderStopsState> {
-  const row = await db.prepare(`SELECT p.timezone, s.stops_json AS stopsJson, json_extract(pp.snapshot_json,'${ORDER_PLAN_ON_PATH}') AS followsTimes
+  const row = await db.prepare(`SELECT p.timezone, s.stops_json AS stopsJson, json_extract(pp.snapshot_json,'${ORDER_PLAN_ON_PATH}') AS followsTimes,
+    json_extract(pp.snapshot_json,'$.profile') AS profileJson
     FROM business_pages p LEFT JOIN page_order_stops s ON s.page_id=p.id LEFT JOIN page_publications pp ON pp.id=p.published_publication_id
     WHERE p.id=? AND p.business_id=? AND p.deleted_at IS NULL`).bind(pageId, businessId)
-    .first<{ timezone: string | null; stopsJson: string | null; followsTimes: number | null }>();
+    .first<{ timezone: string | null; stopsJson: string | null; followsTimes: number | null; profileJson: string | null }>();
   if (!row) throw new DomainError("page_not_found", 404);
-  return { stops: activeStops(row.stopsJson, now.getTime()), timezone: row.timezone ?? "Africa/Cairo", pageFollowsTimes: row.followsTimes === 1 };
+  return { stops: activeStops(row.stopsJson, now.getTime()), timezone: row.timezone ?? "Africa/Cairo", pageFollowsTimes: row.followsTimes === 1,
+    ...offeredTypes(row.profileJson) };
 }
 
 export interface StopChangeInput {

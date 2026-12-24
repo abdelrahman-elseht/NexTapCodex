@@ -15,7 +15,7 @@ import {
   AlertDialogTitle,
 } from "@/apps/shared/components/ui/alert-dialog";
 import { EmptyState, LoadingState, ErrorState } from "@/apps/shared/data-state";
-import { asError, PageHeader, Frame } from "../ui";
+import { asError, pathFor, PageHeader, Frame } from "../ui";
 import { tap, TapHit } from "../haptic";
 import {
   connectThisDevice,
@@ -41,6 +41,8 @@ import { FeatureLock, lockedTier, usePlanFeatures } from "../plan-features";
 import { ringCopy } from "../counter-ring/copy";
 import { KeepWithinPlan } from "../keep-within-plan";
 import { useTakesTableOrders } from "../table-orders";
+import { OrderStopsCard } from "../order-stops/order-stops-card";
+import { ownerStopsSource } from "../order-stops/sources";
 
 type Notice = { text: string; error: boolean };
 type Busy = "connect" | "remove" | "test" | "tables" | "device" | null;
@@ -365,6 +367,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
         </p>
       )}
       <div className="grid gap-4">
+        <OrderStopsCard locale={locale} source={ownerStopsSource(businessId, pageId)} publishHref={pathFor(businessId, pageId, "pages")} />
         {!planLoading && staffLock !== null && <KeepWithinPlan businessId={businessId} pageId={pageId} locale={locale} onDone={() => void fetchDevices()} />}
         <Frame title={t.thisBrowser}>
           <div className="grid justify-items-start gap-3">
