@@ -428,7 +428,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
             </Button>
           }
         >
-          {renderDevices()}
+          <div data-help="tour.pager.devices">{renderDevices()}</div>
         </Frame>
       </div>
       <AlertDialog

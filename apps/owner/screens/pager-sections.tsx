@@ -86,7 +86,7 @@ export function TableCountForm({ locale, tableCount, busy, state, onSave }: {
     void onSave(text ? Number(text) : null);
   };
   return (
-    <form className="grid gap-2" onSubmit={(event) => { event.preventDefault(); submit(); }}>
+    <form className="grid gap-2" data-help="tour.pager.tables" onSubmit={(event) => { event.preventDefault(); submit(); }}>
       <label htmlFor="pager-table-count" className="text-sm font-medium">{t.tableCount}</label>
       <div className="flex flex-wrap items-center gap-2">
         <Input id="pager-table-count" data-help="pager.tables" className="w-28" inputMode="numeric" autoComplete="off" placeholder={t.noLimit} value={value}

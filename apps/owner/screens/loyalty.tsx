@@ -387,7 +387,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
       </section>
 
       {summary && (
-        <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Last 14 days", "آخر ١٤ يومًا")}>
+        <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Last 14 days", "آخر ١٤ يومًا")} data-help="tour.loyalty.summary">
           <h2 className="font-semibold">{tr("Last 14 days", "آخر ١٤ يومًا")}</h2>
           <p className="text-sm text-muted-foreground">{tr(`${summary.cards} guest cards in total.`, `إجمالي بطاقات العملاء: ${summary.cards}.`)}</p>
           {summary.days.length ? (
@@ -417,7 +417,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
         {errorAt("guest")}
       </section>}
 
-      {!cashierOnly && program.enabled && <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Fix a guest's stamps", "تصحيح أختام عميل")} data-help-report="loyalty.fix-confirm" data-help-state={helpState.fix}>
+      {!cashierOnly && program.enabled && <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Fix a guest's stamps", "تصحيح أختام عميل")} data-help="tour.loyalty.fix" data-help-report="loyalty.fix-confirm" data-help-state={helpState.fix}>
         <h2 className="font-semibold">{tr("Fix a guest's stamps", "تصحيح أختام عميل")}</h2>
         <div className="flex flex-wrap gap-2">
           <Input data-help="loyalty.fix-phone" className="max-w-56" type="tel" inputMode="tel" dir="ltr" value={fixPhone} aria-label={tr("Guest's phone number", "رقم هاتف العميل")}

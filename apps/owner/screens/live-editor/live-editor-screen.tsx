@@ -3,7 +3,7 @@
 // Excludes rendering the public page (the Worker renders it) and per-section field markup (editors/ owns it).
 import { useEffect, useRef, useState } from "react";
 import { EmptyState, ErrorState, LoadingState } from "@/apps/shared/data-state";
-import { labels } from "@/apps/owner/ui";
+import { labels, ShowPage } from "@/apps/owner/ui";
 import type { ContextProps } from "@/apps/owner/types";
 import type { BridgeMessage, PreviewRect, SelectContext } from "./bridge-messages";
 import type { EditorContext } from "./editors/photo-picker";
@@ -256,6 +256,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
                 <Button type="button" variant="outline" size="sm" data-help="pages.messages" className="min-h-11" onClick={() => openSectionFromIssue("visitor-messages")}>
                   {sectionTitle("visitor-messages", locale, false)}
                 </Button>
+                <ShowPage />
               </div>
             )}
             <div

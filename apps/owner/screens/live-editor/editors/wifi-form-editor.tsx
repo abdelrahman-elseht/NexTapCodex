@@ -159,13 +159,15 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
           <div data-help="wifi.ask">
             <SwitchRow checked={form.enabled} onCheckedChange={(enabled) => setField({ enabled })} label={pick(locale, "Ask visitors for details", "طلب بيانات الزوار")} />
           </div>
-          <Field id="wifi-retention" label={pick(locale, "Keep visitor data", "الاحتفاظ ببيانات الزوار")}
-            hint={pick(locale, "Visitor details are deleted automatically after this many days.", "تُحذف بيانات الزوار تلقائيًا بعد هذا العدد من الأيام.")}>
-            <div className="flex items-center gap-2">
-              <Input id="wifi-retention" inputMode="numeric" value={String(form.retentionDays)} onChange={(event) => setField({ retentionDays: Number(event.target.value.replace(/\D/g, "")) || 0 })} className="min-h-11 w-24" />
-              <span className="text-sm text-muted-foreground">{pick(locale, "days", "يوم")}</span>
-            </div>
-          </Field>
+          <div data-help="tour.wifi.keep">
+            <Field id="wifi-retention" label={pick(locale, "Keep visitor data", "الاحتفاظ ببيانات الزوار")}
+              hint={pick(locale, "Visitor details are deleted automatically after this many days.", "تُحذف بيانات الزوار تلقائيًا بعد هذا العدد من الأيام.")}>
+              <div className="flex items-center gap-2">
+                <Input id="wifi-retention" inputMode="numeric" value={String(form.retentionDays)} onChange={(event) => setField({ retentionDays: Number(event.target.value.replace(/\D/g, "")) || 0 })} className="min-h-11 w-24" />
+                <span className="text-sm text-muted-foreground">{pick(locale, "days", "يوم")}</span>
+              </div>
+            </Field>
+          </div>
           {form.fields.map((field, index) => (
             <div key={field.name} className="grid gap-2 rounded-lg border p-3">
               <div className="flex items-center gap-2">

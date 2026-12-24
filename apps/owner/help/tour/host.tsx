@@ -2,6 +2,8 @@
 // bubble and the bar, moves focus and remembers a lesson left midway. It never presses, types or saves anything.
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useNavigate } from "react-router-dom";
+import { pathFor } from "../../ui";
 import type { Locale } from "../types";
 import { topics as all } from "../topics";
 import { findAnchor, focusControl, HELP_ROOT, reveal, topDialog } from "./dom";
@@ -90,12 +92,22 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
   onKey.current = (event) => { if (event.key === "Escape" && !event.defaultPrevented) escape(); };
   const finishField = useOwnerActions({ active: state.status !== "idle", item, dispatch, remeasure, onEscape: escape });
 
+  const navigate = useNavigate();
+  const sent = useRef<{ request: HelpRequest; from: string } | null>(null);
   useEffect(() => {
     if (!request) return;
-    dispatch({ type: "open", topicId: request.id });
+    const id = request.id || `tour-${screen}`;
+    // A tour of another screen goes there first; if the app lands somewhere else, the request is dropped.
+    const wanted = request.tour ? topics[id]?.steps[0]?.screen : undefined;
+    if (wanted && wanted !== screen) {
+      if (sent.current?.request !== request) { sent.current = { request, from: screen }; navigate(pathFor(businessId, pageId, wanted)); }
+      else if (sent.current.from !== screen) onHandled();
+      return;
+    }
+    dispatch({ type: "open", topicId: id });
     if (request.tour) dispatch({ type: "start" });
     onHandled();
-  }, [request]);
+  }, [request, screen]);
 
   useEffect(() => {
     if (state.status === "ready" || topic?.tour) return;
@@ -135,7 +147,8 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
   useLayoutEffect(() => {
     const page = document.documentElement;
     if (running && size.bar && !aside) {
-      page.setAttribute("data-help-bar", "");
+      // The tour's part about the floating + button lifts it above the bar (tour.css).
+      page.setAttribute("data-help-bar", now?.anchor === "tour.quick" ? "quick" : "");
       page.style.setProperty("--nx-help-bar", `${size.bar}px`);
     } else page.removeAttribute("data-help-bar");
   });
@@ -198,14 +211,17 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
     }
   }, [state.status, aside]);
 
-  if (aside || state.status === "idle" || !topic || !now || !text) return null;
+  // A tour counts and lists only the parts on the screen; until one is there, nothing is drawn.
+  const shown = topic?.tour && now ? { ...topic, steps: now.parts.map((index) => topic.steps[index]!) } : topic;
+  const current = topic?.tour && now ? now.parts.indexOf(state.step) : state.step;
+  if (aside || state.status === "idle" || !topic || !shown || !now || !text || current < 0) return null;
   const hole = target ? holeFor(target, area) : null;
+  const total = shown.steps.length;
   const bubbleOf = (at: typeof spot) => <Bubble key={`${state.step}-${now.anchor}`} text={text} place={at} bubbleRef={bubble} locale={locale}
     onGoTo={() => { bringIntoView(); if (element.current) focusControl(element.current, frameOf.current); }}
     onNext={now.next ? () => dispatch({ type: "next" }) : undefined}
     onLater={now.later ? later : undefined}
-    tour={topic.tour ? { first: state.step === 0, last: state.step === total - 1, onBack: () => dispatch({ type: "back" }), onNext: () => dispatch({ type: "next" }) } : undefined} />;
-  const total = topic.steps.length;
+    tour={topic.tour ? { first: current === 0, last: current === total - 1, onBack: () => dispatch({ type: "back" }), onNext: () => dispatch({ type: "next" }) } : undefined} />;
   const offered = topic.missing?.offer ? topics[topic.missing.offer] : undefined;
 
   return createPortal(
@@ -221,8 +237,8 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
       </>}
       {loose && !expanded && bubbleOf(loose)}
       {running && (expanded
-        ? <FullList topic={topic} current={state.step} locale={locale} barRef={bar} onCollapse={() => setExpanded(false)} onClose={stop} />
-        : <Bar topic={topic} current={state.step} short={now.short[locale]} locale={locale} thin={measure.keyboard} lift={lift} barRef={bar} onExpand={() => setExpanded(true)} onClose={stop} />)}
+        ? <FullList topic={shown} current={current} locale={locale} barRef={bar} onCollapse={() => setExpanded(false)} onClose={stop} />
+        : <Bar topic={shown} current={current} short={now.short[locale]} locale={locale} thin={measure.keyboard} lift={lift} barRef={bar} onExpand={() => setExpanded(true)} onClose={stop} />)}
       {state.status === "ready" && <Sheet title={topic.title[locale]} steps={topic.steps} current={-1} locale={locale}
         primary={{ label: words.start, onClick: () => dispatch({ type: "start" }) }} secondary={{ label: words.notNow, onClick: stop }} />}
       {state.status === "done" && <Sheet icon={state.outcome === "later" ? "unseen" : "seen"} title={endingTitle(topic, state.outcome, state.value, locale)}

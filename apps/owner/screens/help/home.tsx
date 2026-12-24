@@ -6,6 +6,7 @@ import { ChevronUp, Search, X } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { lockedTier } from "../../plan-features";
+import { ShowPage } from "../../ui";
 import { CASHIER_PHONE, JOB_ORDER, SCREEN_NAMES, SCREEN_ORDER } from "../../help/content";
 import { startLesson } from "../../help/launcher";
 import { screenPicture } from "../../help/pictures";
@@ -65,14 +66,14 @@ export function HelpHome({ docs, context, locale, base, onBack, headingRef }: Ho
     <ul className="grid">{list.map((doc) => <Row key={doc.id} to={`${base}/${doc.id}`}>{((wanted && doc.job) || doc.title)[locale]}</Row>)}</ul>
   );
   const want = (list: readonly HelpDoc[], more: boolean) => list.length > 0 && (
-    <section className="grid gap-1">
+    <section className="grid gap-1" data-help="tour.help.jobs">
       <h2 className="text-lg font-semibold">{words.want}</h2>
       {rows(list, true)}
       {more && <Button type="button" variant="ghost" size="touch" onClick={() => open("all", "jobs")}>{words.allJobs}</Button>}
     </section>
   );
   const asked = (list: readonly HelpDoc[], heading: string) => list.length > 0 && (
-    <section className="grid gap-1">
+    <section className="grid gap-1" data-help="tour.help.questions">
       <h2 className="text-sm font-semibold text-muted-foreground">{heading}</h2>
       {rows(list)}
     </section>
@@ -97,8 +98,9 @@ export function HelpHome({ docs, context, locale, base, onBack, headingRef }: Ho
     <div className="mx-auto grid max-w-xl gap-5">
       {inside && <BackButton locale={locale} onClick={onBack} />}
       <h1 ref={headingRef} tabIndex={-1} className={`text-2xl font-bold tracking-tight focus:outline-none ${picked && !query ? "sr-only" : ""}`}>{heading}</h1>
+      {!inside && !query && <ShowPage />}
       {!all && (
-        <div role="search" className="relative">
+        <div role="search" className="relative" data-help="tour.help.search">
           <Search aria-hidden="true" className="pointer-events-none absolute inset-y-0 start-3 my-auto size-4 text-muted-foreground" />
           <Input type="search" className="min-h-13 bg-muted ps-10 pe-12 text-base [&::-webkit-search-cancel-button]:appearance-none" value={query}
             placeholder={words.search} aria-label={words.search} onChange={(event) => type(event.target.value)} />
@@ -124,14 +126,14 @@ export function HelpHome({ docs, context, locale, base, onBack, headingRef }: Ho
               {want(topics.filter((doc) => doc.screen === picked), false)}
               {asked(questions.filter((doc) => doc.screen === picked), words.questions)}
             </> : <>
-              <section className="grid gap-2">
+              <section className="grid gap-2" data-help="tour.help.screens">
                 {pictures(featured)}
                 {screens.length > featured.length && <Button type="button" variant="ghost" size="touch" onClick={() => open("all", "screens")}>{words.allScreens}</Button>}
               </section>
               {want(jobs, topics.length > jobs.length)}
               {asked(questions, words.questions)}
             </>}
-      <Contact locale={locale} />
+      <div data-help="tour.help.contact"><Contact locale={locale} /></div>
     </div>
   );
 }

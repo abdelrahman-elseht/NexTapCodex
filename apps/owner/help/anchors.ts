@@ -72,6 +72,16 @@ export const ANCHORS = [
   "loyalty.fix-phone", "loyalty.fix-find", "loyalty.fix-card", "loyalty.fix-confirm",
   "collaborators.email", "collaborators.people", "collaborators.access", "collaborators.access-save", "collaborators.invites",
   "collaborators.nobody", "collaborators.no-invites",
+  // Parts that only a page tour names (help/topics/tours.ts).
+  "tour.how", "tour.quick", "tour.home.edit", "tour.home.copy", "tour.home.jobs",
+  "tour.orders.save", "tour.orders.clear", "tour.orders.kept", "tour.orders.range", "tour.orders.list",
+  "tour.loyalty.summary", "tour.loyalty.fix", "tour.pager.counter", "tour.pager.tables", "tour.pager.devices",
+  "tour.share.branches", "tour.share.link",
+  "tour.help.search", "tour.help.screens", "tour.help.jobs", "tour.help.questions", "tour.help.contact",
+  "tour.schedules.about", "tour.schedules.list", "tour.media.about", "tour.media.library", "tour.media.delete",
+  "tour.stats.about", "tour.stats.locked", "tour.stats.taps", "tour.stats.hours", "tour.leads.filters", "tour.leads.list",
+  "tour.wifi.keep", "tour.requests.name", "tour.requests.status", "tour.team.people", "tour.team.invites",
+  "tour.usage.contact", "tour.usage.plan", "tour.usage.features",
 ] as const;
 
 /** Markers on the rows of a list; each also carries `data-help-item=<id>`, so a step can wait for a new one. */

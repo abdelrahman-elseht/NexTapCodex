@@ -221,6 +221,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
           title={
             locale === "en" ? "Current collaborators" : "المتعاونون الحاليون"
           }
+          data-help="tour.team.people"
         >
           {loading ? (
             <LoadingState label={locale === "ar" ? "جارٍ تحميل المشاركين" : "Loading collaborators"} />
@@ -364,7 +365,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
             </div>
           )}
         </Frame>
-        <Frame title={locale === "en" ? "Invitations" : "الدعوات"}>
+        <Frame title={locale === "en" ? "Invitations" : "الدعوات"} data-help="tour.team.invites">
           {loading ? (
             <Skeleton className="h-10 w-full" />
           ) : !invitations.length ? (

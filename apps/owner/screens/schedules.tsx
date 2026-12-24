@@ -208,6 +208,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
     <div data-testid="owner-main" data-page="owner-schedules">
       <PageHeader
         title={labels[locale].schedules}
+        data-help="tour.schedules.about"
         description={
           locale === "en"
             ? "Plan changes to your page ahead of time, so they go live on their own."
@@ -227,6 +228,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
       )}
       <Frame
         title={locale === "en" ? "Scheduled updates" : "التحديثات المجدولة"}
+        data-help="tour.schedules.list"
       >
         {loading ? (
           <LoadingState label={locale === "ar" ? "جارٍ تحميل الجداول" : "Loading schedules"} />

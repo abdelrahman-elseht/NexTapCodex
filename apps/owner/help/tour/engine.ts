@@ -45,6 +45,8 @@ export interface State {
   before: readonly string[] | null;
   /** A `tap` step with `next` was tapped and waits for the owner's Next. */
   waiting: boolean;
+  /** A page tour: the owner pressed Next or Back, so the tour no longer starts again from the first part there is. */
+  moved?: boolean;
   /** `offline`: published, but the page itself never was, so guests see nothing yet. `later`: the owner said "Not yet". */
   outcome: "saved" | "published" | "sent" | "offline" | "later" | null;
   /** Lessons to return to after one offered for a missing thing. */
@@ -110,7 +112,20 @@ function at(state: State, topic: Topic, step: number): State {
 function advance(state: State, topic: Topic): State {
   const next = state.step + 1;
   if (next < topic.steps.length) return at(state, topic, next);
-  return topic.tour ? { ...initialState, world: state.world } : { ...state, status: "done", filled: null, jump: null };
+  return { ...state, status: "done", filled: null, jump: null };
+}
+
+/** A tour's parts this owner has now: the steps whose marker is on screen. Plan, permission, an empty list or a
+ *  setting leave theirs out, and the count shows only these. */
+export const partsOf = (topic: Topic, world: World) => topic.steps.flatMap((step, index) => (has(world, step.anchor) ? [index] : []));
+
+/** A tour stands on the first part there is until the owner moves, and leaves a part that went away. */
+function settleTour(state: State, topic: Topic): State {
+  const screen = topic.steps[state.step]!.screen;
+  const parts = screen && state.world.screen !== screen ? [] : partsOf(topic, state.world);
+  if (!parts.length || (state.moved && parts.includes(state.step))) return state;
+  const step = state.moved ? parts.find((index) => index > state.step) ?? parts[parts.length - 1]! : parts[0]!;
+  return step === state.step ? state : at(state, topic, step);
 }
 
 /** Applies everything the page already answers: skips satisfied steps, goes back when the needed thing is gone, pauses
@@ -118,7 +133,8 @@ function advance(state: State, topic: Topic): State {
 function settle(start: State, topics: Topics): State {
   let state = start;
   const topic = state.topicId ? topics[state.topicId] : undefined;
-  if (!topic || state.status !== "running" || topic.tour) return state;
+  if (!topic || state.status !== "running") return state;
+  if (topic.tour) return settleTour(state, topic);
   const world = state.world;
   // A job that removed the last thing (the last counter phone, the last waiting invitation) is done, not missing.
   if (topic.missing && has(world, topic.missing.when) && !answers(stateOf(world, topic.steps[state.step]), state.seen)) return { ...state, status: "missing" };
@@ -169,6 +185,8 @@ export function reduce(state: State, event: Event, topics: Topics): State {
   const running = state.status === "running";
   switch (event.type) {
     case "world":
+      // Leaving its screen ends a tour: it has nothing to keep.
+      if (topic?.tour && step?.screen && event.world.screen !== step.screen) return { ...initialState, world: event.world };
       return settle({ ...state, world: event.world }, topics);
     case "open":
       return topics[event.topicId] ? { ...initialState, world: state.world, status: "ready", topicId: event.topicId } : state;
@@ -193,13 +211,19 @@ export function reduce(state: State, event: Event, topics: Topics): State {
       if (!running || !topic || step?.kind !== "fill" || step.anchor !== event.anchor) return state;
       return settle({ ...state, value: event.value, filled: { step: state.step, item: state.world.item, value: event.value } }, topics);
     case "next":
+      if (running && topic?.tour) {
+        const after = partsOf(topic, state.world).find((index) => index > state.step);
+        return after === undefined ? { ...initialState, world: state.world } : { ...at(state, topic, after), moved: true };
+      }
       if (!running || !topic || (step?.kind !== "read" && !state.waiting) || unfinished(state, topic)) return state;
       return settle(advance(state, topic), topics);
     case "later":
       // The step stays where it is, unticked.
       return running && canWait(state, step) ? { ...state, status: "done", outcome: "later", filled: null, jump: null } : state;
-    case "back":
-      return running && topic?.tour && state.step > 0 ? at(state, topic, state.step - 1) : state;
+    case "back": {
+      const before = running && topic?.tour ? partsOf(topic, state.world).filter((index) => index < state.step).pop() : undefined;
+      return before === undefined ? state : { ...at(state, topic!, before), moved: true };
+    }
     case "accept": {
       const offer = state.status === "missing" ? topic?.missing?.offer : undefined;
       if (!offer || !topics[offer]) return state;
@@ -236,6 +260,7 @@ export function view(state: State, topics: Topics) {
   const failed = now === "failed" ? step.failed : undefined;
   return {
     topic, step,
+    parts: topic.tour ? partsOf(topic, world) : [],
     anchor: loading ? null : hidden ? hidden.anchor : step.anchor,
     say: after ?? failed ?? (busy ? busy.say : hidden ? hidden.say : step.say),
     note: after || failed ? undefined : busy ? busy.note : step.note && (state.value === null && step.noteNoValue ? step.noteNoValue : step.note),

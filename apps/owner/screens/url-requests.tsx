@@ -89,7 +89,7 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
           title={locale === "en" ? "Ask for a new link" : "اطلب رابطاً جديداً"}
         >
           <form className="grid gap-3" onSubmit={submit}>
-            <label className="grid gap-1 text-sm">
+            <label data-help="tour.requests.name" className="grid gap-1 text-sm">
               {locale === "en" ? "New link name" : "اسم الرابط الجديد"}
               <Input
                 data-help="requests.slug"
@@ -134,7 +134,7 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
             )}
           </form>
         </Frame>
-        <Frame title={locale === "en" ? "Request status" : "حالة الطلب"}>
+        <Frame title={locale === "en" ? "Request status" : "حالة الطلب"} data-help="tour.requests.status">
           {loading ? (
             <LoadingState label={locale === "ar" ? "جارٍ تحميل طلبات الروابط" : "Loading URL requests"} />
           ) : error ? (

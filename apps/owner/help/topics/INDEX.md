@@ -3,6 +3,7 @@
 Parent: [Help](../INDEX.md). One topic's steps are the single source for its document, live lesson and pictures.
 
 - `index.ts`: every lesson by id (a page tour's id is `tour-<screen>`); the lesson host loads only this. A lesson file exports lessons only.
+- `tours.ts`: one page tour per side-menu screen, 3 to 7 parts in the order they stand, one short sentence each on what the part is for. A new screen in the side menu needs a tour here (`tests/unit/help-tours.test.ts`).
 - `steps.ts`: the steps and endings the lessons share (go to a screen, save, close, publish, planned changes, "nothing to work on"). `from-lesson.ts`: a document's steps from its lesson, plus extra lines, tips or per-phone rows. `needs.ts`: shared needs.
 - Products: `menu.ts` (`change-price`), `menu-items.ts` (one item: add, words, photo, hide, sold out, delete, move, copy, order), `menu-details.ts` (facts and tags, choices, one choice sold out), `menu-categories.ts` (add, rename, order, delete, publish products). Offers: `offers.ts` (make, change, end, plan).
 - Guest page: `page-details.ts` (name, photos, hours, contact, payments, words), `page-lists.ts` (add a gallery photo, service, question, branch), `page-look.ts` (move or hide, style, guest view, publish, delete a photo), `page-orders.ts` (order types, charges and currency).

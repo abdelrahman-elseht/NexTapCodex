@@ -10,7 +10,7 @@ import { findAnchor, topDialog } from "@/apps/owner/help/tour/dom";
 import { fieldFinished } from "@/apps/owner/help/tour/listen";
 import { Bar, Bubble, ContinueCard, Sheet } from "@/apps/owner/help/tour/pieces";
 import { blockers, holeFor, place, scrollDelta, type Box } from "@/apps/owner/help/tour/place";
-import { markTourOffered, readResume, saveResume, tourOffered } from "@/apps/owner/help/tour/storage";
+import { markTourOffered, offeredTours, readResume, saveResume } from "@/apps/owner/help/tour/storage";
 import { endingTitle, shownValue } from "@/apps/owner/help/tour/words";
 
 const area = { top: 56, bottom: 780, width: 390 };
@@ -142,16 +142,24 @@ describe("remembered on the phone", () => {
     return saved;
   };
 
-  it("keeps the place per business and page, and the tours offered, with nothing else", () => {
+  it("keeps the place per business and page, and the tours offered for the phone, with nothing else", () => {
     const saved = phone();
     saveResume("b1", "p1", { topicId: "change-price", step: 2, checkpoint: 0 });
-    markTourOffered("b1", "p1", "catalog");
+    expect(markTourOffered("catalog")).toBe(true);
+    markTourOffered("catalog");
     expect(readResume("b1", "p1")).toEqual({ topicId: "change-price", step: 2, checkpoint: 0 });
     expect(readResume("b1", "p2")).toBeNull();
-    expect(tourOffered("b1", "p1", "catalog")).toBe(true);
+    expect(offeredTours()).toEqual(["catalog"]);
     saveResume("b1", "p1", null);
     expect(readResume("b1", "p1")).toBeNull();
-    expect([...saved.values()]).toEqual(['{"v":1,"toursOffered":["catalog"]}']);
+    expect([...saved.values()]).toEqual(['["catalog"]']);
+  });
+
+  it("offers no tour when the phone cannot remember the answer", () => {
+    const refuse = () => { throw new Error("blocked"); };
+    vi.stubGlobal("window", { localStorage: { getItem: refuse, setItem: refuse, removeItem: refuse } });
+    expect(offeredTours()).toBeNull();
+    expect(markTourOffered("catalog")).toBe(false);
   });
 
   it("forgets what another version or a broken write left", () => {

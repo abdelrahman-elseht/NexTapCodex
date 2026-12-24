@@ -2,7 +2,7 @@
 
 Parent: [owner app](../INDEX.md). Spec: [HELP_AND_LESSONS_SPEC.md](../../../docs/specs/HELP_AND_LESSONS_SPEC.md). A lesson shows where to tap on the real screens; it never taps, types, saves or publishes.
 
-- `launcher.tsx`: the only part in the app's first download. `startLesson(topicId)`, `startTour(screenId)`, the `#lesson=<id>` address and a lesson left midway load the host.
+- `launcher.tsx`: the only part in the app's first download. `startLesson(topicId)`, `startTour(screenId)` (no id: the screen on view), the `#lesson=<id>`, `#tour=<screen>` and `#tour` addresses and a lesson left midway load the host; once the app is up it loads the tour offer (`tour/offer.tsx`), except on the cashier phone.
 - `key.ts`: the storage key, shared by the launcher and the host.
 - `anchors.ts`: the typed list of `data-help` markers lessons may use.
 - `types.ts`: the shape of a lesson and its steps (step kinds `tap`, `fill`, `see`, `done`, `read`), and of a topic as a document (`HelpDoc`).
@@ -22,4 +22,6 @@ Markers on screens: `data-help="<anchor>"`, plus `data-help-item` on the rows of
 - `catalog.product.sold-out`: saving, published (live), saved (kept, the page could not be updated), offline (the page was never published), failed.
 - A control that closes, disappears or says nothing itself is answered by another element with `data-help-report="<anchor>"`: `editor.done`, `page.toolbar` and `offers.end.confirm` (`DoneReport`), `template.use` (`plan-template.tsx`), `catalog.product.duplicate`, `.actions` and `.delete.confirm` (Products), `loyalty.pin-save`, `loyalty.tables-save`, `loyalty.phones`, `loyalty.fix-confirm`, `loyalty.remove-confirm`, `collaborators.access-save`, `schedules.confirm`, `leads.confirm`.
 
-The Pages preview's parts are `page.*` anchors, not markers ([tour](tour/INDEX.md)). The side menu's markers come from `apps/shared/app-shell.tsx` (`nav.menu`, `nav.<screen>`). `tests/unit/help-topics.test.ts` fails when a lesson or a picture names a missing marker.
+The Pages preview's parts are `page.*` anchors, not markers ([tour](tour/INDEX.md)). Page tour parts use any marker, and `tour.*` where none fitted. The permanent "Show me this page" button is `ShowPage` in `apps/owner/ui.tsx`: `PageHeader` puts it beside "How to do this"; Home of Help, Pages and Plan & usage place it themselves.
+
+The side menu's markers come from `apps/shared/app-shell.tsx` (`nav.menu`, `nav.<screen>`). `tests/unit/help-topics.test.ts` fails when a lesson or a picture names a missing marker.

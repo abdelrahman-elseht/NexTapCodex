@@ -4,7 +4,10 @@ import type {
   ReactNode
 } from "react";
 import { Link } from "react-router-dom";
-import { CircleHelp } from "lucide-react";
+import { CircleHelp, Focus } from "lucide-react";
+import { useLocale } from "@/apps/shared/locale";
+import type { Anchor } from "./help/anchors";
+import { startTour } from "./help/launcher";
 import {
   Card,
   CardContent,
@@ -92,12 +95,24 @@ export function pathFor(businessId: string, pageId: string, route: string) {
   return `/owner/businesses/${encodeURIComponent(businessId)}/pages/${encodeURIComponent(pageId)}/${route}`;
 }
 
+const textLink = "inline-flex min-h-11 w-fit items-center gap-1 text-sm font-medium text-primary";
+
+/** The permanent way back to a screen's page tour (help/). */
+export function ShowPage() {
+  const en = useLocale() === "en";
+  return <button type="button" className={textLink} onClick={() => startTour()}>
+    <Focus aria-hidden="true" className="size-4" />
+    {en ? "Show me this page" : "وريني الصفحة دي"}
+  </button>;
+}
 export function PageHeader({
   title,
   description,
   actions,
   help,
+  "data-help": mark,
 }: {
+  "data-help"?: Anchor | undefined;
   title: string;
   description: string;
   actions?: ReactNode;
@@ -107,14 +122,20 @@ export function PageHeader({
   return (
     <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
       <div className="grid gap-0.5">
-        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-        <p className="text-sm text-muted-foreground">{description}</p>
-        {help && (
-          <Link to={`../help?for=${help.topic}`} relative="path" className="inline-flex min-h-11 w-fit items-center gap-1 text-sm font-medium text-primary">
-            <CircleHelp aria-hidden="true" className="size-4" />
-            {help.locale === "en" ? "How to do this" : "كيف أفعل هذا"}
-          </Link>
-        )}
+        <div className="grid gap-0.5" data-help={mark}>
+          <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+          <p className="text-sm text-muted-foreground">{description}</p>
+        </div>
+        {/* A locked or still loading screen has no description, and no tour button. */}
+        {description && <div className="flex flex-wrap gap-x-4">
+          {help && (
+            <Link to={`../help?for=${help.topic}`} relative="path" data-help="tour.how" className={textLink}>
+              <CircleHelp aria-hidden="true" className="size-4" />
+              {help.locale === "en" ? "How to do this" : "كيف أفعل هذا"}
+            </Link>
+          )}
+          <ShowPage />
+        </div>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>
@@ -124,13 +145,15 @@ export function Frame({
   title,
   children,
   action,
+  "data-help": mark,
 }: {
   title: string;
   children: ReactNode;
   action?: ReactNode;
+  "data-help"?: Anchor;
 }) {
   return (
-    <Card>
+    <Card data-help={mark}>
       <CardHeader className="flex flex-row items-center justify-between gap-3">
         <CardTitle className="text-base">{title}</CardTitle>
         {action}

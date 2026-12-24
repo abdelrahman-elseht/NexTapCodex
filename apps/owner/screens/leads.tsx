@@ -116,7 +116,7 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
           </Button>
         }
       />
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5" data-help="tour.leads.filters">
         <label className="grid gap-1 text-sm">
           {locale === "en" ? "Search text" : "بحث نصي"}
           <Input
@@ -222,7 +222,7 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
           {notice}
         </p>
       )}
-      <Frame title={locale === "en" ? "Recent leads" : "العملاء الأحدث"}>
+      <Frame title={locale === "en" ? "Recent leads" : "العملاء الأحدث"} data-help="tour.leads.list">
         {loading ? (
           <LoadingState label={locale === "ar" ? "جارٍ تحميل العملاء المحتملين" : "Loading leads"} />
         ) : error ? (

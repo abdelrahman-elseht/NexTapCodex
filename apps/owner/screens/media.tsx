@@ -59,6 +59,7 @@ export default function Media({ businessId, pageId, locale }: ContextProps) {
     <div data-testid="owner-main" data-page="owner-media" data-help="media.screen">
       <PageHeader
         title={labels[locale].media}
+        data-help="tour.media.about"
         description={en
           ? "Add a photo from where it goes (an item, the cover, the logo) so it gets the right crop. Here you can see your photos and delete the ones you don't use."
           : "أضف الصورة من مكانها (صنف، الغلاف، الشعار) لتأخذ القص المناسب. هنا ترى صورك وتحذف غير المستخدمة."}
@@ -68,7 +69,7 @@ export default function Media({ businessId, pageId, locale }: ContextProps) {
           {notice}
         </p>
       )}
-      <Frame title={en ? "Photo library" : "مكتبة الصور"}>
+      <Frame title={en ? "Photo library" : "مكتبة الصور"} data-help="tour.media.library">
         {loading ? (
           <LoadingState label={en ? "Loading photos" : "جارٍ تحميل الصور"} />
         ) : error ? (
@@ -94,7 +95,7 @@ export default function Media({ businessId, pageId, locale }: ContextProps) {
                   <span className="truncate text-sm font-medium">{mediaUse(asset, locale)}</span>
                   <span className="text-xs text-muted-foreground">{mediaDetails(asset, locale)}</span>
                   {asset.referencesCount === 0 && (
-                    <Button type="button" size="sm" variant="outline" className="justify-self-start" disabled={Boolean(deleting)}
+                    <Button type="button" size="sm" variant="outline" className="justify-self-start" data-help="tour.media.delete" disabled={Boolean(deleting)}
                       onClick={() => void remove(asset, index)}>
                       <Trash2 aria-hidden="true" />
                       {deleting === asset.id ? (en ? "Deleting…" : "جارٍ الحذف…") : (en ? "Delete" : "حذف")}

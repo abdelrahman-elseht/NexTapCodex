@@ -121,7 +121,7 @@ export default function ShareScreen({ businessId, pageId, locale, pages }: { bus
         description={en ? "Your page's link and QR code to share, print or download. Each branch has its own." : "رابط صفحتك ورمز QR للمشاركة أو الطباعة أو التنزيل. لكل فرع رمزه الخاص."}
       />
       {otherPages.length > 0 && (
-        <nav aria-label={en ? "Branches" : "الفروع"} className="mb-4 flex flex-wrap gap-2">
+        <nav data-help="tour.share.branches" aria-label={en ? "Branches" : "الفروع"} className="mb-4 flex flex-wrap gap-2">
           {otherPages.map((page) => (
             <Button key={page.pageId} size="touch" variant={page.pageId === pageId ? "default" : "outline"} nativeButton={false}
               aria-current={page.pageId === pageId ? "page" : undefined}
@@ -145,7 +145,7 @@ export default function ShareScreen({ businessId, pageId, locale, pages }: { bus
                 </div>}
             </div>
             <div className="grid min-w-0 gap-3">
-              {address ? <p dir="ltr" className="break-all rounded-md bg-muted px-3 py-2 text-sm">{address}</p>
+              {address ? <p dir="ltr" data-help="tour.share.link" className="break-all rounded-md bg-muted px-3 py-2 text-sm">{address}</p>
                 : <p className="text-sm text-muted-foreground">{en ? "This environment has no public page address set up yet, so there is no link or code to share." : "لا يوجد عنوان عام للصفحات في هذه البيئة بعد، لذلك لا يوجد رابط أو رمز للمشاركة."}</p>}
               {address && !details.page.live && (
                 <p className="text-sm text-amber-700 dark:text-amber-400">{en ? "This page isn't live yet. The link and code will open it once it's published." : "هذه الصفحة غير منشورة بعد. سيفتحها الرابط والرمز بعد نشرها."}</p>

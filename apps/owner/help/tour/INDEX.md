@@ -8,7 +8,10 @@ Parent: [Help](../INDEX.md). Everything here except `engine.ts` needs a browser 
 - `preview.ts`: the parts of the Pages preview (a same-origin iframe) by the markup its editor bridge already reads: which are there, the tab they are on, where they are on the owner's screen, the owner's taps in the frame across reloads. It only listens and reads; the page guests get is untouched.
 - `dom.ts`: finds markers and the page's own dialogs. Inside the editor window (a native modal) Help moves into the window, which ends above the lesson bar. `place.ts`: hole, blocked areas, bubble and scrolling geometry (over a list taller than the screen the bubble sits on the dimmed top bar when it fits).
 - `pieces.tsx`, `tour.css`, `words.ts`: bubble, bar, sheets, Continue card. Plain CSS so none of it lands in the app's first stylesheet. In a sheet or a bubble the words (and steps) scroll; the buttons stay in view with large text.
-- `storage.ts`: the lesson left midway and the page tours offered, per business and page, in `localStorage`.
+- `storage.ts`: in `localStorage`, the lesson left midway (per business and page) and the screens whose tour was offered (one list for the whole phone).
+- `offer.tsx`, `offer.css`: the offer of a screen's tour, its own lazy chunk. Once per screen on this phone and once per app opening; only with 2 or more parts present; never while a lesson or tour, a window, an order that rings or waits, a save, a failure, loading or typing has the floor; none when storage is off, and none on the cashier phone.
+
+Page tours ([`../topics/tours.ts`](../topics/INDEX.md)) use `read` steps only. The engine walks just the parts that are on the screen (`partsOf`), so the count is this owner's count; a part that goes away is left, and leaving the screen ends the tour. While the part about the floating + button is lit (`data-help-bar="quick"`), the button moves above the bar.
 
 What the bubble does beyond lighting the step's control:
 

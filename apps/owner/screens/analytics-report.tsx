@@ -52,9 +52,9 @@ export function AnalyticsReportView({ rows, locale, countedThrough }: { rows: Re
     </div>;
   }
   if (rows.length === 0) {
-    return <p role="status" className="text-sm text-muted-foreground">{copy(locale, "No taps yet. Every button and menu item on your page is counted, and the numbers show here.", "لا ضغطات بعد. كل زر وصنف في صفحتك يُحسب، وتظهر الأرقام هنا.")}</p>;
+    return <p role="status" data-help="tour.stats.taps" className="text-sm text-muted-foreground">{copy(locale, "No taps yet. Every button and menu item on your page is counted, and the numbers show here.", "لا ضغطات بعد. كل زر وصنف في صفحتك يُحسب، وتظهر الأرقام هنا.")}</p>;
   }
-  return <div role="status" className="grid gap-2">
+  return <div role="status" className="grid gap-2" data-help="tour.stats.taps">
     <ul data-testid="owner-analytics-rows" className="grid gap-1 text-sm">
       {rows.map((row) => <li key={row.key} className="flex items-center justify-between gap-3 border-b py-2 last:border-b-0">
         <span className="min-w-0 truncate">{row.name}</span>
@@ -67,7 +67,7 @@ export function AnalyticsReportView({ rows, locale, countedThrough }: { rows: Re
 
 /** Shown when the business's tier has no analytics pack. */
 export function NotInPlan({ tier, locale }: { tier: number; locale: Locale }) {
-  return <div role="status" data-testid="owner-analytics-not-in-plan" className="grid gap-1 text-sm">
+  return <div role="status" data-testid="owner-analytics-not-in-plan" data-help="tour.stats.locked" className="grid gap-1 text-sm">
     <p className="font-medium">{copy(locale, `Tap counts come with tier ${tier}`, `عدّ الضغطات متاح من الباقة ${tier}`)}</p>
     <p className="text-muted-foreground">{copy(locale, "Tier 3 and 4 count every button and menu item on your page. Ask NexTap to change your plan.", "الباقتان 3 و4 تعدّان كل زر وصنف في صفحتك. اطلب من NexTap تغيير باقتك.")}</p>
   </div>;

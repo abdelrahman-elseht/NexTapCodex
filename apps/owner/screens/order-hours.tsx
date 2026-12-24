@@ -57,14 +57,14 @@ export function OrderHoursView({ report, locale }: { report: OrderHoursReport; l
   }
   const summary = report.summary;
   if (!summary || summary.orders === 0) {
-    return <p role="status" data-testid="owner-order-hours-empty" className="text-sm text-muted-foreground">
+    return <p role="status" data-testid="owner-order-hours-empty" data-help="tour.stats.hours" className="text-sm text-muted-foreground">
       {copy(locale, "No orders counted in the last 7 days. Orders are added up each night, so today's show tomorrow morning.",
         "لا طلبات محسوبة في آخر 7 أيام. تُجمع الطلبات كل ليلة، فتظهر طلبات اليوم صباح الغد.")}
     </p>;
   }
   const most = Math.max(...summary.byHour);
   const latest = latestLine(report, locale);
-  return <div role="status" data-testid="owner-order-hours" className="grid gap-3 text-sm">
+  return <div role="status" data-testid="owner-order-hours" data-help="tour.stats.hours" className="grid gap-3 text-sm">
     {latest ? <p data-testid="owner-order-hours-latest" className="font-medium">{latest}</p> : null}
     <div className="grid gap-1">
       <p className="text-muted-foreground">{copy(locale, "Last 7 days", "آخر 7 أيام")}</p>

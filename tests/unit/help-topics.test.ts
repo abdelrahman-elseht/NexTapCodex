@@ -12,7 +12,8 @@ import { navGroups } from "@/apps/owner/workspace";
 function sources(dir: string): string {
   return readdirSync(dir).map((name) => {
     const path = join(dir, name);
-    if (statSync(path).isDirectory()) return ["node_modules", "public", "help"].includes(name) ? "" : sources(path);
+    // Not the Help data folder; the Help screens (screens/help) carry tour markers like any other screen.
+    if (statSync(path).isDirectory()) return ["node_modules", "public"].includes(name) || path === join("apps/owner", "help") ? "" : sources(path);
     return /\.tsx?$/.test(name) ? readFileSync(path, "utf8") : "";
   }).join("\n");
 }
