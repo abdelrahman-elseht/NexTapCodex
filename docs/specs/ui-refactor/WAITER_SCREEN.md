@@ -1,6 +1,6 @@
 # Waiter page, spec
 
-Status: **shape chosen by the owner on 2026-12-24 (one order open, the rest one line each, with "To cashier" as the only button on the order). The page is built, not live; "Already with the cashier" is not built yet.** Tasks O-50 to O-58 in [TASKS.md](TASKS.md); element list in [inventory/waiter-and-pager.md](inventory/waiter-and-pager.md).
+Status: **shape chosen by the owner on 2026-12-24 (one order open, the rest one line each, with "To cashier" as the only button on the order). The page is built, not live.** Tasks O-50 to O-58 in [TASKS.md](TASKS.md); element list in [inventory/waiter-and-pager.md](inventory/waiter-and-pager.md).
 
 ## What the page is for
 
@@ -39,12 +39,16 @@ Not drawn, and need their place in the build: the bill's lines (deals, service, 
 
 ## Already with the cashier
 
-The owner asked on 2026-12-24 for the cheapest way to tell the waiter that a scanned order had already arrived, using requests already made, with no refresh and nothing broken. The method below was picked for that ask by the coordinating session; the owner was told and can change it. Not built.
+The owner asked on 2026-12-24 for the cheapest way to tell the waiter that a scanned order had already arrived, using requests already made, with no refresh and nothing broken. The method below was picked for that ask by the coordinating session; the owner was told and can change it.
 
-- When the guest's phone gets the server's 202 answer, the order code it draws carries a small "received" mark. No new request.
-- After the scan the open order shows one small line: "Already with the cashier". Without the mark it says this is not known and to check with the cashier, never "not sent".
-- A 202 with `unrung: true` ([orders that ring no phone](UNRUNG_ORDERS.md)) means no phone rang, so that code must not claim the cashier has it.
+Built on 2026-12-24, not live:
 
-Build notes, from reading the code, not run: pass the mark to `SiteWaiterCode` as a separate argument, not in the order body the server checks; include it in the code's cache key (`site/group-cart.js`, `waiterCode`); keep the code under its 900-character cap; check the cart script's byte limit; test codes with and without the mark, from older saved pages, and in the cashier app's scan. Built with the waiter page.
+- The order code carries `r: 1` when this phone's kept copy of the sent order says `unrung: false` (`site/group-cart.js`, `waiterCode`). `cart.js` keeps that only for a new 202 answer that rang a phone. No new request.
+- Not marked: `unrung: true`, no answer, an "already received" answer, an order found later through `/status`, and a code from an older saved page. The mark is dropped rather than push a code over its 900-character cap.
+- The open order shows "Already with the cashier.", or "Not known if the cashier has it. Check with them." It never says "not sent". A later code of the same order can add the mark, and none takes it away.
+- The cashier app's scan ignores `r`.
+- The owner approved the size limits on 2026-12-24: `group-cart.js` 8,850 to 8,910 bytes, and `cart.js` to 11,870.
+
+Limit: a 202 means a staff phone rang, not always the cashier's. Below tier 4 one phone rings: the cashier's if one is set up, else the first connected.
 
 Help lessons on the page change with it.

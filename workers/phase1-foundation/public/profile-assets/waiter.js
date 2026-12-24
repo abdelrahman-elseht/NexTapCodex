@@ -3,7 +3,8 @@
    never on a guest page. A waiter scans the order code a guest's cart shows for a table order (group-cart.js waiterCode:
    "NXO2:" + base45 of deflate-raw JSON, or "NXO1:" + base64url, 'z' deflated or 'j' plain; the JSON is
    { i: order id, t: table, n: name, p: number, o: note, l: [[item name, quantity, ["Group: Choice", ...]], ...],
-   a: the order's minute, ms / 60000; a code with none, older than 3 hours or from the future is refused }).
+   a: the order's minute, ms / 60000; a code with none, older than 3 hours or from the future is refused,
+   r: 1 when the order had already arrived: the open order says so, and says it is not known without it }).
    Time-based offers are priced at that minute, as the guest's cart did, not at the scan (Dec 15).
    The order is priced on this phone from the live page's own menu (the embedded site data, mapped by catalog-data.js)
    with the cart's own offers and charges (cart-order.js SiteCartOrder.amounts, dine-in), so the code never carries a
@@ -32,7 +33,7 @@
     table: 'طاولة {t}', open: 'مفتوحة', doneHere: 'تمت · على هذا الهاتف', done: 'تم', reopen: 'إعادة فتح', show: 'إلى الكاشير',
     whatsapp: 'أرسل على واتساب', showText: 'دع الكاشير يمسح هذا الكود.', remove: 'حذف', removeAsk: 'تحذف هذا الطلب من هذا الهاتف؟ لا توجد نسخة أخرى منه.',
     removeYes: 'حذف الطلب', keepIt: 'الإبقاء عليه', removed: 'حُذف الطلب.', movedDone: 'نُقل الطلب إلى «تمت».', reopened: 'أُعيد فتح الطلب.',
-    bill: 'الفاتورة', orderedAt: 'طُلب الساعة {t}', now: 'الآن', mins: '{n} د', hours: '{n} س',
+    bill: 'الفاتورة', got: 'وصل الطلب إلى الكاشير.', notKnown: 'لا نعرف إن كان الطلب وصل إلى الكاشير. تأكد منه.', orderedAt: 'طُلب الساعة {t}', now: 'الآن', mins: '{n} د', hours: '{n} س',
     missing: 'بعض الأصناف غير موجودة في المنيو الآن، فالإجمالي غير مكتمل.', notOnMenu: 'غير موجود في المنيو',
     soldOut: 'نفد', soldNote: 'بعض الأصناف نفدت الآن، وهي خارج الإجمالي. راجع العميل.', check: 'راجع هذا الطلب',
     items: 'الأصناف', service: 'الخدمة', tax: 'الضريبة', total: 'الإجمالي', empty: 'لا توجد طلبات مفتوحة. اطلب من العميل كود الطلب.',
@@ -51,7 +52,7 @@
     table: 'Table {t}', open: 'Open', doneHere: 'Done · on this phone', done: 'Done', reopen: 'Reopen', show: 'To cashier',
     whatsapp: 'Send on WhatsApp', showText: 'Let the cashier scan this code.', remove: 'Remove', removeAsk: 'Remove this order from this phone? There is no other copy.',
     removeYes: 'Remove order', keepIt: 'Keep it', removed: 'Order removed.', movedDone: 'Order moved to Done.', reopened: 'Order reopened.',
-    bill: 'The bill', orderedAt: 'Ordered at {t}', now: 'now', mins: '{n} min', hours: '{n} h',
+    bill: 'The bill', got: 'Already with the cashier.', notKnown: 'Not known if the cashier has it. Check with them.', orderedAt: 'Ordered at {t}', now: 'now', mins: '{n} min', hours: '{n} h',
     missing: 'Some items are not on the menu now, so the total is incomplete.', notOnMenu: 'Not on the menu',
     soldOut: 'Sold out', soldNote: 'Some items are sold out now, so they are left out of the total. Check with the guest.', check: 'Check this order',
     items: 'Items', service: 'Service', tax: 'Tax', total: 'Total', empty: 'No open orders. Ask the guest for their order code.',
@@ -115,7 +116,8 @@
       // the same numbers; job 7: a guest phone a day off read as "more than 3 hours old")
       const ot = Number(value.a) * 6e4, age = Date.now() - ot;
       if (!(age <= 108e5 && age >= -9e5)) return { refused: age < -9e5 ? W.ahead : age > 108e5 ? W.old : W.noTime };
-      return { i, t, n: str(value.n, 40), p: str(value.p, 40), o: str(value.o, 100), l, code, ot };
+      // r: the guest's phone had the café's answer and a staff phone rang (site/group-cart.js). No r means not known, never not sent
+      return { i, t, n: str(value.n, 40), p: str(value.p, 40), o: str(value.o, 100), l, code, ot, got: value.r === 1 };
     } catch { return null; }
   };
 
@@ -207,6 +209,7 @@
 ${entry.p ? `<p class="wp-sub"><bdi dir="ltr">${esc(entry.p)}</bdi></p>` : ''}
 <ul class="wp-items">${view.lines.map((line) => `<li>${times(line.qty)} <span>${esc(line.name)}${line.options.length ? `<small>${esc(line.options.join(' · '))}</small>` : ''}${flag(line) ? `<em>${esc(flag(line))}</em>` : ''}</span></li>`).join('')}</ul>
 ${note(entry)}${warnings(view)}
+<p class="wp-sub">${esc(entry.got ? W.got : W.notKnown)}</p>
 <button class="wp-go" type="button" data-w="show">${esc(W.show)}</button></article>`;
   };
   // every other order: one line that opens it (an open one), or opens its window (a done one, with Reopen beside it)
@@ -238,7 +241,8 @@ ${note(entry)}${warnings(view)}
   globalThis.setInterval?.(() => document.querySelectorAll('[data-w-age]').forEach((el) => { el.textContent = age(Number(el.dataset.wAge)); }), 3e4);
   const add = (entry) => {
     const known = orders.find((other) => other.i === entry.i);
-    if (known) { openId = known.i; paint(); return W.already; }
+    // a later code of the same order may say the cashier has it; an earlier one never takes that back
+    if (known) { if (entry.got && !known.got) { known.got = true; save(); } openId = known.i; paint(); return W.already; }
     orders.push({ ...entry, at: Date.now(), done: false });
     openId = entry.i;
     save();

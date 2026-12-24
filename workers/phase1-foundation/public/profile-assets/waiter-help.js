@@ -38,6 +38,7 @@
       ] },
       { title: 'سلّم الطلب للكاشير', steps: [
         ['المسح مش بيبعت الطلب. انت اللي بتسلّمه للكاشير.'],
+        [`اقرا السطر اللي فوق «${b.show}».`, `«${b.got}» يعني الطلب وصل لوحده.`, `«${b.notKnown}» مش معناها إنه ما اتبعتش.`],
         [`دوس «${b.show}» على الطلب.`, 'الكاشير يمسح الكود من شاشتك.'],
         [`أو دوس «${b.whatsapp}»، وبعدين دوس إرسال في واتساب.`, `أول مرة، اكتب رقم الكاشير ودوس «${b.save}». تغيّره من «${b.change}» تحت الطلبات.`],
       ] },
@@ -75,6 +76,7 @@
       ] },
       { title: 'Hand it to the cashier', steps: [
         ['Scanning does not send the order. You hand it to the cashier.'],
+        [`Read the line above ${b.show}.`, `“${b.got}” means the order arrived by itself.`, `“${b.notKnown}” does not mean it was not sent.`],
         [`Tap ${b.show} on the order.`, 'The cashier scans the code from your screen.'],
         [`Or tap ${b.whatsapp}, then press send in WhatsApp.`, `The first time, type the cashier's number and tap ${b.save}. To change it, tap ${b.change} under the orders.`],
       ] },
