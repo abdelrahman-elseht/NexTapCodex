@@ -1,4 +1,4 @@
-// Owns what the owner app's one late-minutes read asks for and keeps (apps/owner/counter-ring/late.ts, trial "I got it"): it carries
+// Owns what the owner app's one late-minutes read asks for and keeps (apps/owner/counter-ring/late.ts, "I got it"): it carries
 // the age of the oldest order the phone's list still waits on, asks nothing extra, and is not repeated by a screen that opens again at once.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
