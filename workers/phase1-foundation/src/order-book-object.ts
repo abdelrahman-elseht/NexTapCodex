@@ -131,8 +131,13 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     if (result === "taken") await this.wake(book);
     return result;
   }
+  async delivered(pageId: string, ...args: Parameters<OrderBookApi["delivered"]>) {
+    const book = await this.of(pageId);
+    await book.delivered(...args);
+    await this.wake(book);
+  }
   async release(pageId: string, ...args: Parameters<OrderBookApi["release"]>) { return (await this.of(pageId)).release(...args); }
-  async sentBy(pageId: string, ...args: Parameters<OrderBookApi["sentBy"]>) { return (await this.of(pageId)).sentBy(...args); }
+  async known(pageId: string, ...args: Parameters<OrderBookApi["known"]>) { return (await this.of(pageId)).known(...args); }
   async mark(pageId: string, ...args: Parameters<OrderBookApi["mark"]>) {
     const book = await this.of(pageId);
     const result = await book.mark(...args);

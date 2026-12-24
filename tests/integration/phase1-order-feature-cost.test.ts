@@ -171,6 +171,11 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     const scanned = await measure(() => staff(counter + "/orders/scan", code));
     if (scanned.value.status !== 201) throw new Error(`scan ${scanned.value.status} ${await scanned.value.text()}`);
     line("waiter scan, new order", scanned);
+    // the same code while the order still waits rings it again (one written book row); after the confirm, nothing
+    const rung = await measure(() => staff(counter + "/orders/scan", code));
+    expect(await rung.value.json()).toMatchObject({ sent: true });
+    line("waiter scan, still waiting, rings again", rung);
+    await staff(`${counter}/orders/${code.orderId}`, { action: "done" });
     const again = await measure(() => staff(counter + "/orders/scan", code));
     expect(await again.value.json()).toEqual({ already: true });
     line("waiter scan, already received", again);
@@ -327,9 +332,9 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     line("unsent order's ask, not there yet", missing);
     line("unsent order's ask, after the scan", found);
     if (process.env.COST_REPORT) await writeFile(process.env.COST_REPORT, report.join("\n") + "\n");
-    // the guest's own Confirm with the same id, after the scan: one order, and nobody is rung again
+    // the guest's own Confirm with the same id, after the scan: one order, and as it still waits the staff are rung again
     const again = await post("", { idempotencyKey: orderId, customerName: "Sara", tableNumber: "35", items });
-    expect([again.status, await again.json()]).toEqual([202, { accepted: true, orderId, already: true }]);
+    expect([again.status, await again.json()]).toEqual([202, { accepted: true, orderId }]);
     expect(book.query("cost-branch", "SELECT COUNT(*) AS n FROM order_book WHERE id=?", orderId)).toEqual([{ n: 1 }]);
     // another guest's id answers nothing about it
     expect((await post("/status", { orderId: crypto.randomUUID() })).status).toBe(404);

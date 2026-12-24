@@ -111,7 +111,8 @@ describe("guest pager submission", () => {
     const later: Promise<unknown>[] = [];
     const ctx = { waitUntil: (work: Promise<unknown>) => { later.push(work); }, passThroughOnException: () => {}, props: {} };
     const response = await app.request(submitUrl, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10" }, body: JSON.stringify(goodBody) }, env, ctx as never);
-    expect(response.status).toBe(202); expect(s2Calls).toBe(1); expect(later).toHaveLength(1);
+    // waitUntil holds the whole order (write and ring) and, after the answer, the retry
+    expect(response.status).toBe(202); expect(s2Calls).toBe(1); expect(later).toHaveLength(2);
     await Promise.all(later);
     expect(s2Calls).toBe(2); expect(fetchMock.mock.calls.filter(([input]) => String(input).endsWith("/s1"))).toHaveLength(1);
   });
@@ -137,18 +138,16 @@ describe("guest pager submission", () => {
     expect(await env.DB.prepare("SELECT id FROM pager_push_subscriptions WHERE id=?").bind(`dead-${status}`).first()).toBeNull();
   });
 
-  // A refused dedupe is a retry of an order id seen this minute: it reads the slug's page and that page's order book
-  // (phase1-pager-phone-limit.test.ts answers the phone that sent it); an id no order took answers 429 as before.
-  it("returns 429 to a repeated order id that no order took, with one read of the slug", async () => {
+  // A refused dedupe is an order id seen this minute. One no order holds (its first try reached no phone, or it never was
+  // taken) is a new try under the order limits, so a guest told "not sent" can send again; another phone's order stays 429
+  // (phase1-order-sent.test.ts has the rest).
+  it("takes a repeated order id that no order holds as a new try, and refuses another phone's copy of one taken", async () => {
+    await addSubscription("s1");
     deniedLimiter = "dedupe";
-    const queries: string[] = [], DB = env.DB;
-    env = { ...env, DB: new Proxy(DB, { get: (target, name) => name === "prepare"
-      ? (query: string) => { queries.push(query); return target.prepare(query); }
-      : (Reflect.get(target, name) as unknown) }) };
-    const response = await submit();
-    expect(response.status).toBe(429); expect(response.headers.get("Retry-After")).toBe("60");
-    expect(queries.filter((query) => !/order_book/.test(query))).toEqual(["SELECT page_id AS pageId FROM slug_registry WHERE slug=?"]);
-    expect(queries.some((query) => /FROM order_book WHERE id=/.test(query))).toBe(true);
+    expect((await submit()).status).toBe(202);
+    const other = await submit();
+    expect(other.status).toBe(429); expect(other.headers.get("Retry-After")).toBe("60");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it.each(["phone", "ip", "page"] as const)("returns 429 for the %s limiter before any D1 read", async (limiter) => {
@@ -840,7 +839,8 @@ describe("guest pager submission", () => {
       expect(await scan(next)).toBe("cancelled");
       expect(await scan(orderId)).toBe("already");
       expect(await scan("cccccccc-cccc-4ccc-8ccc-cccccccccccc")).toBe("taken");
-      expect(await scan("cccccccc-cccc-4ccc-8ccc-cccccccccccc")).toBe("already");
+      // still waiting: it rings once more (domain/order-book-send.ts)
+      expect(await scan("cccccccc-cccc-4ccc-8ccc-cccccccccccc")).toEqual({ again: expect.any(Number) });
       expect(await (await guest("status", next)).json()).toEqual({ state: "cancelled" });
     });
 
