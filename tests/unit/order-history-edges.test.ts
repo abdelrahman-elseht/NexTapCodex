@@ -193,7 +193,7 @@ describe("busy days and long orders", () => {
     const many = Array.from({ length: 6_000 }, (_, index) => row(`order-${String(index).padStart(5, "0")}`, at(10, 8) + index * 1000, sent(`Guest number ${index}`)));
     const [day] = await writeDays(d1.db, "page-1", many, { now: night(10), ...local });
     expect(day).toMatchObject({ orders: 6_000, confirmed: 6_000, sales: { total: { EGP: 54_000_000 } } });
-    expect(day!.items).toEqual([["Latte", 12_000, 54_000_000, expect.any(Object)]]);
+    expect(day!.items).toEqual([["Latte", 12_000, 54_000_000, expect.any(Object), expect.any(Object)]]);
     const parts = d1.file.prepare("SELECT part,orders,length(data) AS bytes FROM page_order_records ORDER BY part").all() as Array<{ part: number; orders: number; bytes: number }>;
     expect(parts.length).toBeGreaterThan(1);
     expect(parts.reduce((sum, part) => sum + part.orders, 0)).toBe(6_000);

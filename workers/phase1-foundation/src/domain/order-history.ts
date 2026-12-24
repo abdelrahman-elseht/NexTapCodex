@@ -5,7 +5,8 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { dayIn, hourIn } from "./order-book";
 import { allStoredDays, packedDays, readPacks, type StoredDay } from "./order-history-store";
-import { mergeDays, ORDER_RECORD_DAYS, oldestKeptDay, shiftDay, summarise, type DaySales, type SavedOrder } from "./order-records";
+import { summarise, type DaySales } from "./order-day-summary";
+import { mergeDays, ORDER_RECORD_DAYS, oldestKeptDay, shiftDay, type SavedOrder } from "./order-records";
 
 /** `money`: confirmed orders' totals by currency; `unpriced`: confirmed orders with no price. */
 export type HistoryDay = { day: string; orders: number; confirmed: number; cancelled: number; ignored: number; money: Record<string, number>; unpriced: number };

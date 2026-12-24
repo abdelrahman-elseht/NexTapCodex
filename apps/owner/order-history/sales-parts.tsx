@@ -1,0 +1,191 @@
+// Owns the parts the Sales page's rows open: Items and one item, Offers, Lost orders and How people order. Each takes the
+// days already chosen on the page, so nothing here reads. Regular customers is sales-regulars.tsx.
+import { useState } from "react";
+import { Button } from "@/apps/shared/components/ui/button";
+import { Answer, Bars, HourScale, Line, slotEnd } from "./sales-charts";
+import { activeSteps, neverSold, SLOT_HOURS, type Item, type MenuItem, type Summary } from "./sales";
+import { amounts, hour, salesCopy, type Locale } from "./sales-copy";
+import { money } from "./sales-money";
+
+export type PartProps = { sum: Summary; currency: string; locale: Locale };
+const heading = "mt-6 mb-1 text-base font-semibold";
+const LEAST = 3, MOST = 5, NEVER = 10;
+
+export function ItemsPart({ sum, currency, locale, menu, showNever, onItem }: PartProps & { menu: readonly MenuItem[]; showNever: boolean; onItem: (key: string) => void }) {
+  const t = salesCopy[locale];
+  const [by, setBy] = useState<"quantity" | "minor">("quantity");
+  const [all, setAll] = useState(false);
+  const ranked = [...sum.items.values()].sort((a, b) => b[by] - a[by] || b.quantity - a.quantity || a.name.localeCompare(b.name));
+  const most = all ? ranked : ranked.slice(0, MOST);
+  const least = all ? [] : ranked.slice(MOST).reverse().slice(0, LEAST);
+  const never = showNever ? neverSold(menu, sum, locale) : [];
+  const row = (item: Item) => (
+    <Line key={item.key} name={item.name} onPress={() => onItem(item.key)} under={by === "quantity" ? money(item.minor, currency, locale) : t.sold(item.quantity)}
+      value={by === "quantity" ? item.quantity : money(item.minor, currency, locale)} />
+  );
+  const best = [...sum.items.values()].sort((a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name))[0];
+  return (
+    <>
+      {best && <Answer>{t.sells(best.name)}</Answer>}
+      <div className="grid grid-cols-2 gap-2" role="group" aria-label={t.order}>
+        {(["quantity", "minor"] as const).map((key) => (
+          <Button key={key} type="button" className="h-11" variant={by === key ? "default" : "secondary"} aria-pressed={by === key} onClick={() => setBy(key)}>{key === "quantity" ? t.byNumber : t.byMoney}</Button>
+        ))}
+      </div>
+      {ranked.length === 0 ? <p className="py-6 text-sm text-muted-foreground">{t.noSales}</p> : (
+        <>
+          <h3 className={heading}>{t.most}</h3>
+          <ul>{most.map(row)}</ul>
+          {!all && ranked.length > MOST + LEAST && <Button type="button" variant="outline" className="mt-3 h-11 w-full" onClick={() => setAll(true)}>{t.showAll}</Button>}
+        </>
+      )}
+      {(least.length > 0 || never.length > 0) && ranked.length > 0 && (
+        <>
+          <h3 className={heading}>{t.least}</h3>
+          <ul>
+            {least.map(row)}
+            {(all ? never : never.slice(0, NEVER)).map((name) => <Line key={`never-${name}`} name={name} under={t.never} value={0} />)}
+          </ul>
+          {!all && never.length > NEVER && <Button type="button" variant="ghost" className="mt-1 h-11 w-full" onClick={() => setAll(true)}>{t.more(never.length - NEVER)}</Button>}
+        </>
+      )}
+      {sum.pairs.length > 0 && (
+        <>
+          <h3 className={heading}>{t.together}</h3>
+          <ul>
+            {sum.pairs.slice(0, MOST).map((pair) => (
+              <Line key={`${pair.first} ${pair.second}`} name={`${sum.items.get(pair.first)?.name} + ${sum.items.get(pair.second)?.name}`} value={t.inOrders(pair.orders)} />
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
+
+export function ItemPart({ sum, currency, locale, itemKey, changed }: PartProps & { itemKey: string; changed: number | null }) {
+  const t = salesCopy[locale];
+  const [chosen, setChosen] = useState<string | null>(null);
+  const item = sum.items.get(itemKey);
+  if (!item) return <p className="py-6 text-sm text-muted-foreground">{t.noSales}</p>;
+  const hours = activeSteps(item.hours);
+  const busiest = item.when.indexOf(Math.max(...item.when));
+  const from = (busiest % 12) * SLOT_HOURS;
+  const partners = sum.pairs.flatMap((pair) => pair.first === itemKey ? [{ key: pair.second, orders: pair.orders }] : pair.second === itemKey ? [{ key: pair.first, orders: pair.orders }] : []).slice(0, MOST);
+  const pressed = chosen === null ? null : Number(chosen);
+  return (
+    <>
+      <Answer>{t.mostOn(Math.floor(busiest / 12), hour(from, locale), hour(slotEnd(from), locale))}</Answer>
+      <p className="text-3xl font-semibold tracking-tight tabular-nums">{money(item.minor, currency, locale)}</p>
+      <p className="text-sm text-muted-foreground">{t.sold(item.quantity)}{changed === null ? "" : ` · ${t.itemChange(changed)}`}</p>
+      {hours.length > 0 && (
+        <>
+          <h3 className={heading}>{t.whenItSells}</h3>
+          <Bars label={t.whenItSells} chosen={chosen} onChoose={setChosen}
+            bars={hours.map((at) => ({ key: String(at), value: item.hours[at]!, label: `${hour(at, locale)}: ${t.sold(item.hours[at]!)}` }))} />
+          <HourScale hours={hours} locale={locale} />
+          <p className="mt-2 text-sm text-muted-foreground" aria-live="polite">
+            {pressed === null ? "" : `${hour(pressed, locale)} · ${t.sold(item.hours[pressed]!)}`}
+          </p>
+        </>
+      )}
+      {item.options.length > 0 && (
+        <>
+          <h3 className={heading}>{t.choices}</h3>
+          <ul>{item.options.map((option) => <Line key={option.label} name={option.label} value={option.quantity} valueUnder={option.minor > 0 ? `+ ${money(option.minor, currency, locale)}` : undefined} />)}</ul>
+        </>
+      )}
+      {partners.length > 0 && (
+        <>
+          <h3 className={heading}>{t.bought}</h3>
+          <ul>{partners.map((partner) => <Line key={partner.key} name={sum.items.get(partner.key)?.name} value={partner.orders} />)}</ul>
+        </>
+      )}
+    </>
+  );
+}
+
+export function OffersPart({ sum, currency, locale }: PartProps) {
+  const t = salesCopy[locale];
+  const meals = [...sum.items.values()].filter((item) => item.meal).sort((a, b) => b.minor - a.minor);
+  if (!sum.offers.length && !meals.length) return <p className="py-6 text-sm text-muted-foreground">{t.noOfferUse}</p>;
+  return (
+    <>
+      <Answer>{sum.offers[0] ? t.offerMost(sum.offers[0].name) : t.mealMost(meals[0]!.name)}</Answer>
+      {sum.offers.length > 0 && (
+        <>
+          <h3 className={heading}>{t.orderOffers}</h3>
+          <ul>{sum.offers.map((offer) => <Line key={offer.key} name={offer.name} under={t.used(offer.orders)} value={amounts(offer.money, currency, locale)}
+            valueUnder={offer.offMinor > 0 ? t.off(money(offer.offMinor, currency, locale)) : undefined} />)}</ul>
+          <p className="mt-2 text-sm text-muted-foreground">{t.offerNote}</p>
+        </>
+      )}
+      {meals.length > 0 && (
+        <>
+          <h3 className={heading}>{t.mealOffers}</h3>
+          <ul>{meals.map((meal) => <Line key={meal.key} name={meal.name} under={t.sold(meal.quantity)} value={money(meal.minor, currency, locale)} />)}</ul>
+        </>
+      )}
+    </>
+  );
+}
+
+export function LostPart({ sum, currency, locale }: PartProps) {
+  const t = salesCopy[locale];
+  const rows = [
+    { key: "cancelled", name: t.cancelled, ...sum.lost.cancelled, note: "" },
+    { key: "ignored", name: t.ignored, ...sum.lost.ignored, note: sum.lost.ignoredHour === null ? "" : t.mostNear(hour(sum.lost.ignoredHour, locale)) },
+    { key: "waiting", name: t.waiting, ...sum.lost.waiting, note: "" },
+  ].filter((row) => row.orders > 0);
+  if (!rows.length) return <p className="py-6 text-sm text-muted-foreground">{t.none}</p>;
+  const worth: Record<string, number> = {};
+  for (const row of rows) for (const [code, minor] of Object.entries(row.money)) worth[code] = (worth[code] ?? 0) + minor;
+  const orders = rows.reduce((total, row) => total + row.orders, 0);
+  return (
+    <>
+      <Answer>{Object.values(worth).some(Boolean) ? t.lostWorth(orders, amounts(worth, currency, locale)) : t.lostLine(orders)}</Answer>
+      <ul>{rows.map((row) => <Line key={row.key} name={row.name} under={[t.count(row.orders), row.note].filter(Boolean).join(", ")} value={amounts(row.money, currency, locale)} />)}</ul>
+    </>
+  );
+}
+
+/** Whole percents of the three order types that add up to 100. */
+export function shares(counts: readonly number[]): number[] {
+  const total = counts.reduce((a, b) => a + b, 0);
+  if (!total) return counts.map(() => 0);
+  const exact = counts.map((count) => count / total * 100), whole = exact.map(Math.floor);
+  const order = exact.map((value, index) => ({ index, rest: value - whole[index]! })).sort((a, b) => b.rest - a.rest);
+  for (let left = 100 - whole.reduce((a, b) => a + b, 0), at = 0; left > 0; left -= 1, at += 1) whole[order[at]!.index]! += 1;
+  return whole;
+}
+
+/** The order type with most confirmed orders. */
+export const mostKind = (sum: Summary) => (["dine_in", "delivery", "pickup"] as const).reduce((best, kind) => sum.modes[kind].orders > sum.modes[best].orders ? kind : best);
+
+export function HowPart({ sum, currency, locale }: PartProps) {
+  const t = salesCopy[locale];
+  const kinds = [{ key: "dine_in", name: t.tables, shade: "bg-foreground" }, { key: "delivery", name: t.delivery, shade: "bg-foreground/50" },
+    { key: "pickup", name: t.pickup, shade: "bg-foreground/20" }] as const;
+  const percent = shares(kinds.map((kind) => sum.modes[kind.key].orders));
+  const average = (kind: (typeof kinds)[number]["key"]) => {
+    const { priced, money: paid } = sum.modes[kind];
+    return priced ? t.average(amounts(Object.fromEntries(Object.entries(paid).map(([code, minor]) => [code, Math.round(minor / priced)])), currency, locale)) : "";
+  };
+  const busiest = sum.tables.slice(0, 3).map(([table]) => t.table(table)).join(locale === "ar" ? "، " : ", ");
+  if (!percent.some(Boolean)) return <p className="py-6 text-sm text-muted-foreground">{t.none}</p>;
+  return (
+    <>
+      <Answer>{t.mostKind[mostKind(sum)]}</Answer>
+      <div className="flex h-4 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={t.share(percent[0]!, percent[1]!, percent[2]!)}>
+        {kinds.map((kind, index) => percent[index]! > 0 && <span key={kind.key} className={kind.shade} style={{ width: `${percent[index]}%` }} />)}
+      </div>
+      <ul className="mt-3">
+        {kinds.map((kind) => sum.modes[kind.key].orders > 0 && (
+          <Line key={kind.key} name={kind.name} value={sum.modes[kind.key].orders}
+            under={[average(kind.key), kind.key === "dine_in" && busiest ? t.busiest(busiest) : ""].filter(Boolean).join(" · ")} />
+        ))}
+        {sum.confirmSeconds !== null && <Line name={t.confirmTime} under={t.usually} value={t.minutes(sum.confirmSeconds)} />}
+      </ul>
+    </>
+  );
+}

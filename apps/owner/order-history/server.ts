@@ -28,7 +28,8 @@ export function fromServer(order: ServerOrder, pageId: string): HistoryRow {
     key: order.id, id: order.id, pageId, day: order.day, receivedAt: order.at, truncated: 0, table: sale?.table ?? "", name: who.name ?? "", note: who.note ?? "", items: (sale?.items ?? []) as PagerOrderItem[],
     ...(sale?.mode ? { mode: sale.mode } : {}), ...(who.phone ? { phone: who.phone } : {}), ...(who.details ? { details: who.details } : {}), ...(who.building ? { building: who.building } : {}),
     ...(who.instructions ? { instructions: who.instructions } : {}), ...(sale?.offers ? { offers: sale.offers } : {}), ...(sale?.offerMinors ? { offerMinors: sale.offerMinors } : {}),
-    ...(sale?.prices ? { prices: sale.prices } : {}), ...(sale?.stamp ? { stamp: true } : {}), ...(sale?.stampByPhone ? { stampByPhone: true } : {}),
+    // no line has a price: the order has none, not EGP 0 (the Worker's pricesOf)
+    ...(sale?.prices && !(sale.items.length && sale.items.every((line) => line.x)) ? { prices: sale.prices } : {}), ...(sale?.stamp ? { stamp: true } : {}), ...(sale?.stampByPhone ? { stampByPhone: true } : {}),
     ...(sale?.groupStamps ? { groupStamps: sale.groupStamps } : {}), ...(sale?.readyInMinutes ? { readyInMinutes: sale.readyInMinutes } : {}),
     ...(sale?.flagged ? { flagged: true } : {}), ...(sale?.repeat ? { repeat: true } : {}), ...(state ? { state } : { waiting: true as const }),
     ...(order.by === "guest" ? { byGuest: true as const } : {}), ...(order.doneAt ? { doneAt: order.doneAt } : {}),
@@ -69,9 +70,4 @@ export function olderOnPhone(kept: readonly KeptOrder[], since: string | null | 
   });
 }
 
-/** An amount with no ".00" when it is whole ("EGP 915"). */
-export function money(minor: number, currency: string, locale: "en" | "ar"): string {
-  const digits = minor % 100 ? 2 : 0;
-  try { return new Intl.NumberFormat(locale === "ar" ? "ar-EG" : "en-US", { style: "currency", currency, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(minor / 100); }
-  catch { return `${(minor / 100).toFixed(digits)} ${currency}`; }
-}
+export { money } from "./sales-money";

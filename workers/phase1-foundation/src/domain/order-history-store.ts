@@ -2,7 +2,8 @@
 // migration 0058). Every statement names the page. The rules over them are order-records.ts, order-book-nightly.ts and
 // order-history.ts. A pack holds customers' names and numbers: nothing here logs a row or an error's message.
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
-import { oldestKeptDay, packOrders, shiftDay, unpackOrders, type DaySummary, type SavedOrder } from "./order-records";
+import type { DaySummary } from "./order-day-summary";
+import { oldestKeptDay, packOrders, shiftDay, unpackOrders, type SavedOrder } from "./order-records";
 
 /** A day's totals as they are stored. */
 export type StoredDay = { day: string; orders: number; confirmed: number; cancelled: number; ignored: number; blocked: number; sales: string | null };
@@ -17,6 +18,15 @@ export async function storedDays(db: D1Database, pageId: string, from: string, t
 /** Every day the page has totals for, oldest first: what "All" adds up. One small row a day. */
 export async function allStoredDays(db: D1Database, pageId: string): Promise<StoredDay[]> {
   return (await db.prepare(`${STORED_DAY} ORDER BY day`).bind(pageId).all<StoredDay>()).results ?? [];
+}
+
+/** A day's totals with the parts the Sales page reads. */
+export type StoredSalesDay = StoredDay & { byHour: string; confirmSeconds: number | null; items: string | null };
+
+/** The days from `from` on (every day without it), oldest first: the Sales page's one read of the totals. */
+export async function storedSalesDays(db: D1Database, pageId: string, from: string | null): Promise<StoredSalesDay[]> {
+  return (await db.prepare(`SELECT day,orders,confirmed,cancelled,ignored,blocked,sales_json AS sales,by_hour AS byHour,median_confirm_seconds AS confirmSeconds,
+      items_json AS items FROM page_order_days WHERE page_id=? AND day>=? ORDER BY day`).bind(pageId, from ?? "").all<StoredSalesDay>()).results ?? [];
 }
 
 /** The days that have a pack, newest first, from `from` up to before `before`, with their order counts. */

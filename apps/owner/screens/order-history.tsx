@@ -1,9 +1,10 @@
-// Owner route screen "Order history" (docs/specs/ui-refactor/HISTORY_SCREEN.md): a time range, its sales money and counts,
+// Owner route screen "Order history" (docs/specs/ui-refactor/HISTORY_SCREEN.md), with a switch to Sales (sales.tsx). The
+// orders view: a time range, its sales money and counts,
 // the café's orders (one opens in place), and the download. Numbers and orders come from ../order-history/server.ts; this
 // phone's own list (../order-history/store.ts) covers older orders and a read that fails. Owns the CSV download/share and
 // clearing this phone's copy.
 import { clockTime } from "@/apps/shared/clock";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/apps/shared/components/ui/button";
 import {
@@ -30,6 +31,9 @@ import {
 import { MADE_FOR_MS, pagerOrderHash } from "./pager-order";
 import { OrderLines, orderHeading } from "./order-lines";
 import { callLink, whatsappLink } from "./guest-card-share";
+import type { SalesCache } from "./sales";
+
+const Sales = lazy(() => import("./sales"));
 
 const PAGE = 30;
 /** A push or a mark reads the list again at most this often. */
@@ -39,6 +43,7 @@ const copy = {
   en: {
     title: "Order history",
     description: "Your sales and orders.",
+    view: "Orders or sales", orders: "Orders", sales: "Sales",
     ranges: { today: "Today", "7": "7 days", "30": "30 days", all: "All" } as Record<Range, string>,
     counts: (orders: number, cancelled: number, ignored: number, waiting: number, unpriced: number) => [enCount(orders, "order"),
       cancelled && `${cancelled} cancelled`, ignored && `${ignored} ignored`, waiting && `${waiting} not confirmed`, unpriced && `${unpriced} without a price`].filter(Boolean).join(" · "),
@@ -57,6 +62,7 @@ const copy = {
   ar: {
     title: "سجل الطلبات",
     description: "المبيعات والطلبات.",
+    view: "الطلبات أو المبيعات", orders: "الطلبات", sales: "المبيعات",
     ranges: { today: "اليوم", "7": "7 أيام", "30": "30 يومًا", all: "الكل" } as Record<Range, string>,
     counts: (orders: number, cancelled: number, ignored: number, waiting: number, unpriced: number) => [arCount(orders, ["طلب واحد", "طلبان", "طلبات", "طلبًا"]),
       cancelled && `ملغي: ${cancelled}`, ignored && `تم تجاهله: ${ignored}`, waiting && `لم يُؤكَّد: ${waiting}`, unpriced && `بدون سعر: ${unpriced}`].filter(Boolean).join(" · "),
@@ -81,7 +87,34 @@ const loaded = (answer: HistoryAnswer, pageId: string): Loaded => ({ today: answ
 /** Whether every order of a range starting at `from` is loaded. */
 const covered = (more: string | null, from: string) => more === null || (from !== "" && more <= from);
 
-export default function OrderHistory({ businessId, pageId, locale }: ContextProps) {
+/** The page's two views. "Sales" is in the address (#sales), so the phone's Back button returns to the orders. */
+export default function OrderHistory(props: ContextProps) {
+  const t = copy[props.locale];
+  const { hash, state } = useLocation();
+  const navigate = useNavigate();
+  const sales = hash === "#sales" || hash.startsWith("#sales/");
+  const cache: SalesCache = useRef(new Map());
+  const show = (next: boolean) => {
+    if (next === sales) return;
+    if (next) navigate({ hash: "sales" }, { state: { fromOrders: true } });
+    else if ((state as { fromOrders?: boolean } | null)?.fromOrders) navigate(-1);
+    else navigate({ hash: "" }, { replace: true });
+  };
+  return (
+    <div data-testid="owner-main" data-page="owner-order-history">
+      <PageHeader title={t.title} description={t.description} help={{ topic: sales ? "sales" : "history", locale: props.locale }} />
+      {!hash.startsWith("#sales/") && (
+        <div className="mb-3 grid grid-cols-2 gap-2" role="group" aria-label={t.view} data-help="tour.orders.view">
+          <Button type="button" className="h-11" variant={sales ? "secondary" : "default"} aria-pressed={!sales} onClick={() => show(false)}>{t.orders}</Button>
+          <Button type="button" className="h-11" variant={sales ? "default" : "secondary"} aria-pressed={sales} onClick={() => show(true)}>{t.sales}</Button>
+        </div>
+      )}
+      {sales ? <Suspense fallback={<LoadingState />}><Sales key={props.pageId} {...props} cache={cache} /></Suspense> : <Orders {...props} />}
+    </div>
+  );
+}
+
+function Orders({ businessId, pageId, locale }: ContextProps) {
   const t = copy[locale];
   const [data, setData] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
@@ -204,8 +237,7 @@ export default function OrderHistory({ businessId, pageId, locale }: ContextProp
   const olderAt = complete ? listed.length : rows.length;
 
   return (
-    <div data-testid="owner-main" data-page="owner-order-history">
-      <PageHeader title={t.title} description={t.description} help={{ topic: "history", locale }} />
+    <>
       {failed && (
         <div role="alert" className="mb-4 grid justify-items-start gap-2">
           <p className="text-sm text-destructive">{kept.length ? t.failedPhone : t.failed}</p>
@@ -269,7 +301,7 @@ export default function OrderHistory({ businessId, pageId, locale }: ContextProp
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   );
 }
 

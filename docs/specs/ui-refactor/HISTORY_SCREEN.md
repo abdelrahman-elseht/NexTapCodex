@@ -2,7 +2,7 @@
 
 Purpose: What the owner chose for Order history (O-60 to O-65): where the numbers come from, the shape of the page and what is kept.
 
-Boundary: Built on 2026-12-24, not deployed. The page is `apps/owner/screens/order-history.tsx` with `apps/owner/order-history/`; the server side is `domain/order-records.ts`, `order-book-nightly.ts`, `order-history-store.ts`, `order-history.ts` and `routes/owner-order-history.ts`. The view of best sellers and busy times is not designed and not built.
+Boundary: Built on 2026-12-24, not deployed. The page is `apps/owner/screens/order-history.tsx` with `apps/owner/order-history/`; the server side is `domain/order-records.ts`, `order-book-nightly.ts`, `order-history-store.ts`, `order-history.ts` and `routes/owner-order-history.ts`. Its second view, Sales, is in [SALES_SCREEN.md](SALES_SCREEN.md).
 
 ## Chosen on 2026-12-24
 
@@ -23,7 +23,7 @@ The old note about losing orders (`keep-notice.tsx`) is removed on purpose.
 
 ## What counts as sales
 
-Confirmed orders only (a stamp confirms too). The amount is what the customer pays: items with their paid extras, offers taken off, service, tax and delivery fee. Cancelled, ignored and unanswered orders are not counted. An order with no server price is counted as an order and said as "without a price". Lines the menu no longer offers are not counted as sold.
+Confirmed orders only (a stamp confirms too). The amount is what the customer pays: items with their paid extras, offers taken off, service, tax and delivery fee. Cancelled, ignored and unanswered orders are not counted. An order with no server price, or whose every line has no price (gone, sold out, a choice no longer on the menu), is counted as an order and said as "without a price", never as EGP 0. Lines the menu no longer offers are not counted as sold.
 
 ## How it is kept
 
@@ -46,4 +46,4 @@ Apply migration 0058 first, then the staff Worker (it owns the order book), then
 
 ## Sales view
 
-Chosen, not built: [SALES_SCREEN.md](SALES_SCREEN.md).
+Built, not deployed: [SALES_SCREEN.md](SALES_SCREEN.md).

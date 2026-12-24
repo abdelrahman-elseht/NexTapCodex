@@ -1,0 +1,274 @@
+// Owner screen "Sales", the second view of Order history (docs/specs/ui-refactor/SALES_SCREEN.md): a range and a week day,
+// money, orders and the change, money by day, the week's busy times, and rows that each open their own part. The open part
+// is in the address (#sales/items), so the phone's Back button closes it. Numbers come from ../order-history/sales.ts; one
+// read holds every range but "All", which is read when it is first pressed.
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { Button } from "@/apps/shared/components/ui/button";
+import { EmptyState, LoadingState } from "@/apps/shared/data-state";
+import type { ContextProps } from "../types";
+import { bestWeekday, busiestSquare, cell, activeSteps, change, daysIn, itemMoneyBefore, loadSales, moneyBars, moneyBefore, moneySum, salesFrom, SALES_RANGES, soldIn, summarise,
+  SLOT_HOURS, WEEK, type SalesData, type SalesRange, type ServerSalesDay, type Summary } from "../order-history/sales";
+import { amounts, dayNames, hour, longDate, monthName, salesCopy, type Locale, type SalesCopy } from "../order-history/sales-copy";
+import { money } from "../order-history/sales-money";
+import { Answer, Bars, HourScale, Line, slotEnd, WeekGrid } from "../order-history/sales-charts";
+import { HowPart, ItemPart, ItemsPart, LostPart, mostKind, OffersPart } from "../order-history/sales-parts";
+import RegularsPart from "../order-history/sales-regulars";
+
+/** A read this young is used again when the page is shown again. */
+const FRESH_MS = 60_000;
+const DATES = 8, TOP = 3, SOLD = 8;
+export type SalesCache = MutableRefObject<Map<string, { at: number; data: SalesData }>>;
+
+export default function Sales({ businessId, pageId, locale, cache }: ContextProps & { cache: SalesCache }) {
+  const t = salesCopy[locale];
+  const [range, setRange] = useState<SalesRange>("30");
+  const [weekday, setWeekday] = useState<number | null>(null);
+  const all = range === "all";
+  const key = `${pageId}${all ? "|all" : ""}`;
+  const [loaded, setLoaded] = useState<{ key: string; data: SalesData } | null>(() => cache.current.has(key) ? { key, data: cache.current.get(key)!.data } : null);
+  const [failed, setFailed] = useState(false);
+  const wanted = useRef(key);
+  wanted.current = key;
+
+  const read = useCallback(async (force = false) => {
+    const kept = cache.current.get(key);
+    if (kept) setLoaded({ key, data: kept.data });
+    if (!force && kept && Date.now() - kept.at < FRESH_MS) return;
+    setFailed(false);
+    try {
+      const data = await loadSales(businessId, pageId, all);
+      cache.current.set(key, { at: Date.now(), data });
+      if (wanted.current === key) setLoaded({ key, data });
+    } catch { if (wanted.current === key) setFailed(true); }
+  }, [businessId, pageId, all, key, cache]);
+  useEffect(() => { setFailed(false); void read(); }, [read]);
+  useEffect(() => {
+    const seen = () => { if (document.visibilityState === "visible") void read(); };
+    document.addEventListener("visibilitychange", seen);
+    return () => document.removeEventListener("visibilitychange", seen);
+  }, [read]);
+
+  const { hash, state } = useLocation();
+  const navigate = useNavigate();
+  const [, part = "", ...rest] = hash.slice(1).split("/");
+  let itemKey = "";
+  try { itemKey = decodeURIComponent(rest.join("/")); } catch { /* a broken address shows the list */ }
+  const open = (next: string) => navigate({ hash: `sales/${next}` }, { state: { fromSales: true } });
+  const back = (to: string) => (state as { fromSales?: boolean } | null)?.fromSales ? navigate(-1) : navigate({ hash: to }, { replace: true });
+  useEffect(() => { window.scrollTo?.(0, 0); }, [part, itemKey]);
+
+  // another branch's numbers are never shown while this one loads
+  const data = loaded && loaded.key.split("|")[0] === pageId ? loaded.data : null;
+  const stale = loaded?.key !== key;
+  const days = useMemo(() => data ? daysIn(data, range, weekday) : [], [data, range, weekday]);
+  const sum = useMemo(() => summarise(days, data?.today ?? ""), [days, data]);
+  const currency = useMemo(() => data?.days.flatMap((day) => Object.keys(day.sales?.total ?? {}))[0] ?? "EGP", [data]);
+
+  const error = failed && (
+    <div role="alert" className="my-3 grid justify-items-start gap-2">
+      <p className="text-sm text-destructive">{t.failed}</p>
+      <Button type="button" variant="outline" onClick={() => void read(true)}>{t.retry}</Button>
+    </div>
+  );
+  if (!data) return error || <LoadingState />;
+
+  if (part) {
+    const title = part === "item" ? sum.items.get(itemKey)?.name ?? t.items
+      : ({ items: t.items, offers: t.offers, lost: t.lost, how: t.how, regulars: t.regulars } as Record<string, string>)[part] ?? t.sales;
+    const before = part === "item" ? itemMoneyBefore(data, range, weekday, itemKey) : null;
+    const itemNow = sum.items.get(itemKey)?.minor ?? 0;
+    return (
+      <section data-sales-part={part}>
+        <button type="button" className="min-h-11 text-sm text-muted-foreground" onClick={() => back(part === "item" ? "sales/items" : "sales")}>
+          <span aria-hidden="true" className="inline-block rtl:-scale-x-100">‹</span> {part === "item" ? t.items : t.sales}
+        </button>
+        <h2 className="mb-3 text-2xl font-semibold tracking-tight" dir="auto">{title}</h2>
+        {error}
+        {part === "items" && <ItemsPart sum={sum} currency={currency} locale={locale} menu={data.menu} showNever={range !== "today"} onItem={(next) => open(`item/${encodeURIComponent(next)}`)} />}
+        {part === "item" && <ItemPart sum={sum} currency={currency} locale={locale} itemKey={itemKey} changed={before && before > 0 ? Math.round((itemNow - before) / before * 100) : null} />}
+        {part === "offers" && <OffersPart sum={sum} currency={currency} locale={locale} />}
+        {part === "lost" && <LostPart sum={sum} currency={currency} locale={locale} />}
+        {part === "how" && <HowPart sum={sum} currency={currency} locale={locale} />}
+        {part === "regulars" && <RegularsPart businessId={businessId} pageId={pageId} from={salesFrom(range, data.today)} weekday={weekday} currency={currency} locale={locale} />}
+      </section>
+    );
+  }
+
+  if (!data.since && !data.days.some((day) => day.orders > 0)) return <>{error}<EmptyState title={t.empty} description={t.emptyBody} /></>;
+
+  const changed = change(sum.money, moneyBefore(data, range, weekday));
+  const average = sum.priced ? amounts(Object.fromEntries(Object.entries(sum.money).map(([code, minor]) => [code, Math.round(minor / sum.priced)])), currency, locale) : "";
+  const some = days.some((day) => day.orders > 0);
+  // today is not over, so it is left out of the usual day when there are earlier ones
+  const withOrders = days.filter((day) => day.confirmed > 0);
+  const whole = withOrders.filter((day) => day.day < data.today);
+  const usualDays = whole.length ? whole : withOrders;
+  const usual = usualDays.length ? Math.round(usualDays.reduce((total, day) => total + moneySum(day.sales?.total ?? {}), 0) / usualDays.length) : 0;
+
+  return (
+    <section data-sales-part="">
+      <div className="grid grid-cols-4 gap-2" role="group" aria-label={t.rangeLabel}>
+        {SALES_RANGES.map((each) => (
+          <Button key={each} type="button" className="h-11 px-1" variant={range === each ? "default" : "secondary"} aria-pressed={range === each} onClick={() => setRange(each)}>{t.ranges[each]}</Button>
+        ))}
+      </div>
+      <div className="mt-2 grid grid-cols-[1.3fr_repeat(7,minmax(0,1fr))] gap-1" role="group" aria-label={t.weekLabel}>
+        {[null, ...WEEK].map((day) => (
+          <Button key={day ?? "all"} type="button" className="h-11 min-w-0 px-0 text-xs" variant={weekday === day ? "default" : "secondary"} aria-pressed={weekday === day} onClick={() => setWeekday(day)}>
+            {day === null ? t.all : dayNames[locale].button[day]}
+          </Button>
+        ))}
+      </div>
+      {error}
+      {stale ? (!failed && <div className="mt-4"><LoadingState /></div>) : !some ? (
+        <p className="py-6 text-sm text-muted-foreground">{weekday === null ? t.emptyRange : t.emptyWeekday(weekday)}</p>
+      ) : (
+        <>
+          <div className="mt-5">
+            <p className="text-4xl font-semibold tracking-tight tabular-nums">{amounts(sum.money, currency, locale)}</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {[weekday === null ? "" : t.weekdays(weekday, days.filter((day) => day.orders > 0).length), t.count(sum.orders), weekday === null && average ? t.average(average) : ""].filter(Boolean).join(" · ")}
+            </p>
+            {weekday !== null && usual > 0 && <p className="text-sm text-muted-foreground">{t.usual(money(usual, currency, locale), weekday)}</p>}
+            {changed !== null && (range === "7" || range === "30") && <p className="text-sm text-muted-foreground">{t.change(changed, range)}</p>}
+            {sum.unpriced > 0 && <p className="text-sm text-muted-foreground">{t.unpriced(sum.unpriced)}</p>}
+          </div>
+          {/* a new range or day starts with nothing pressed */}
+          {weekday === null && range !== "today"
+            ? <WholeWeek key={range} data={data} range={range} days={days} sum={sum} currency={currency} locale={locale} />
+            : <OneDay key={`${range} ${weekday}`} data={data} weekday={weekday} days={days} sum={sum} currency={currency} locale={locale} />}
+          <Rows sum={sum} t={t} onOpen={open} />
+        </>
+      )}
+    </section>
+  );
+}
+
+type Shown = { data: SalesData; days: ServerSalesDay[]; sum: Summary; currency: string; locale: Locale };
+const heading = "mt-6 mb-2 text-base font-semibold";
+
+/** Money by day and the week's busy times. */
+function WholeWeek({ data, range, days, sum, currency, locale }: Shown & { range: SalesRange }) {
+  const t = salesCopy[locale];
+  const [bar, setBar] = useState<string | null>(null);
+  const [square, setSquare] = useState<string | null>(null);
+  const { unit, bars } = moneyBars(data, range);
+  const best = bestWeekday(days, data.today), busiest = busiestSquare(days);
+  const name = (key: string, from: string) => unit === "month" ? monthName(key, locale) : unit === "week" ? t.weekOf(longDate(from, locale)) : longDate(from, locale);
+  const pressed = bars.find((each) => each.key === bar);
+  const slots = activeSteps(sum.byHour, SLOT_HOURS);
+  const [chosenDay, chosenHour] = square ? square.split("-").map(Number) as [number, number] : [null, null];
+  const chosen = chosenDay === null ? null : cell(days, chosenDay, chosenHour!);
+  const sold = chosenDay === null ? [] : soldIn(summarise(days.filter((day) => new Date(`${day.day}T00:00:00Z`).getUTCDay() === chosenDay), data.today), chosenHour!).slice(0, SOLD);
+  const sameDays = chosenDay === null ? 0 : days.filter((day) => day.orders > 0 && new Date(`${day.day}T00:00:00Z`).getUTCDay() === chosenDay).length;
+  return (
+    <>
+      {bars.length > 1 && (
+        <div>
+          <h3 className={heading}>{t.moneyBy[unit]}</h3>
+          {best !== null && <Answer>{t.bestDay(best)}</Answer>}
+          <Bars label={t.moneyBy[unit]} chosen={bar} onChoose={setBar}
+            bars={bars.map((each) => ({ key: each.key, value: each.money, label: `${name(each.key, each.from)}: ${money(each.money, currency, locale)}, ${t.count(each.orders)}` }))} />
+          <p className="mt-2 min-h-5 text-sm text-muted-foreground" aria-live="polite">
+            {pressed ? `${name(pressed.key, pressed.from)} · ${money(pressed.money, currency, locale)} · ${t.count(pressed.orders)}` : ""}
+          </p>
+        </div>
+      )}
+      {slots.length > 0 && (
+        <div>
+          <h3 className={heading}>{t.busy}</h3>
+          {busiest && <Answer>{t.busiestSquare(busiest.weekday, hour(busiest.hour, locale), hour(slotEnd(busiest.hour), locale))}</Answer>}
+          <p className="mb-2 text-sm text-muted-foreground">{t.busyHint}</p>
+          <WeekGrid label={t.busy} locale={locale} slots={slots} chosen={square} onChoose={(key) => setSquare(square === key ? null : key)}
+            count={(day, at) => cell(days, day, at).orders}
+            name={(day, at, orders) => `${t.square(day, hour(at, locale), hour(slotEnd(at), locale))}: ${t.count(orders)}`} />
+          {chosen && (
+            <div className="mt-4" aria-live="polite" data-sales-square>
+              <h4 className="text-lg font-semibold">{t.square(chosenDay!, hour(chosenHour!, locale), hour(slotEnd(chosenHour!), locale))}</h4>
+              <p className="text-sm text-muted-foreground">{[t.weekdays(chosenDay!, sameDays), t.count(chosen.orders), amounts(chosen.money, currency, locale)].join(" · ")}</p>
+              {sold.length ? (
+                <>
+                  <h3 className={heading}>{t.soldThen}</h3>
+                  <ul>{sold.map((item) => <Line key={item.key} name={item.name} value={item.quantity} valueUnder={money(item.minor, currency, locale)} />)}</ul>
+                </>
+              ) : <p className="py-3 text-sm text-muted-foreground">{t.nothingSold}</p>}
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** One week day (its dates, hours and top items), or today. */
+function OneDay({ data, weekday, days, sum, currency, locale }: Shown & { weekday: number | null }) {
+  const t = salesCopy[locale];
+  const [date, setDate] = useState<string | null>(null);
+  const [bar, setBar] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
+  const dates = days.filter((day) => day.orders > 0).reverse();
+  const hours = activeSteps(sum.byHour);
+  const top = [...sum.items.values()].sort((a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name)).slice(0, TOP);
+  const pressed = bar === null ? null : Number(bar);
+  return (
+    <>
+      {weekday !== null && (
+        <>
+          <h3 className={heading}>{t.each(weekday)}</h3>
+          <ul>
+            {(all ? dates : dates.slice(0, DATES)).map((day) => (
+              <Line key={day.day} name={longDate(day.day, locale)} under={t.count(day.confirmed)} value={amounts(day.sales?.total ?? {}, currency, locale)}
+                open={date === day.day} onPress={() => setDate(date === day.day ? null : day.day)}>
+                {date === day.day && (
+                  <ul className="ps-3 pb-2 text-sm">
+                    {[...summarise([day], data.today).items.values()].sort((a, b) => b.quantity - a.quantity).slice(0, TOP)
+                      .map((item) => <li key={item.key} className="flex justify-between gap-3 py-1"><span dir="auto">{item.name}</span><span className="tabular-nums">{item.quantity}</span></li>)}
+                  </ul>
+                )}
+              </Line>
+            ))}
+          </ul>
+          {!all && dates.length > DATES && <Button type="button" variant="outline" className="mt-3 h-11 w-full" onClick={() => setAll(true)}>{t.showAll}</Button>}
+        </>
+      )}
+      {hours.length > 0 && (
+        <>
+          <h3 className={heading}>{weekday === null ? t.hoursToday : t.hoursOn(weekday)}</h3>
+          <Answer>{t.busiestHour(hour(sum.byHour.indexOf(Math.max(...sum.byHour)), locale))}</Answer>
+          <Bars label={weekday === null ? t.hoursToday : t.hoursOn(weekday)} chosen={bar} onChoose={setBar}
+            bars={hours.map((at) => ({ key: String(at), value: sum.byHour[at]!, label: `${hour(at, locale)}: ${t.count(sum.byHour[at]!)}` }))} />
+          <HourScale hours={hours} locale={locale} />
+          <p className="mt-1 min-h-5 text-sm text-muted-foreground" aria-live="polite">
+            {pressed === null ? "" : `${hour(pressed, locale)} · ${t.count(sum.byHour[pressed]!)} · ${amounts(sum.moneyByHour[pressed]!, currency, locale)}`}
+          </p>
+        </>
+      )}
+      {top.length > 0 && (
+        <>
+          <h3 className={heading}>{weekday === null ? t.topToday : t.topOn(weekday)}</h3>
+          <Answer>{t.sells(top[0]!.name)}</Answer>
+          <ul>{top.map((item) => <Line key={item.key} name={item.name} value={item.quantity} />)}</ul>
+        </>
+      )}
+    </>
+  );
+}
+
+function Rows({ sum, t, onOpen }: { sum: Summary; t: SalesCopy; onOpen: (part: string) => void }) {
+  const first = [...sum.items.values()].sort((a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name))[0];
+  const offer = sum.offers[0];
+  const lost = sum.lost.cancelled.orders + sum.lost.ignored.orders + sum.lost.waiting.orders;
+  const rows: Array<[string, string, string]> = [
+    ["items", t.items, first ? t.sells(first.name) : t.noItems],
+    ["offers", t.offers, offer ? t.offerMost(offer.name) : t.noOffers],
+    ["lost", t.lost, lost ? t.lostLine(lost) : t.none],
+    ["how", t.how, sum.orders ? t.mostKind[mostKind(sum)] : t.none],
+    ["regulars", t.regulars, t.regularsLine],
+  ];
+  return (
+    <ul className="mt-6 border-t">
+      {rows.map(([part, name, under]) => <Line key={part} name={name} under={under} onPress={() => onOpen(part)} />)}
+    </ul>
+  );
+}

@@ -130,6 +130,28 @@ export const orderDocs: HelpDoc[] = [
       { title: { en: "Open the file in Excel or Google Sheets", ar: "افتح الملف في إكسل أو جوجل شيتس" } },
     ],
   },
+  {
+    id: "sales", screen: "orders", need: ORDERS,
+    title: { en: "See what sells and when", ar: "شوف إيه بيتباع وإمتى" },
+    words: { en: "sales best sellers busy times items offers lost cancelled regular customers report", ar: "المبيعات الأكثر مبيعا أوقات الزحام الأصناف العروض الملغي العملاء الدائمين تقرير" },
+    steps: [
+      {
+        shot: { screen: "overview", ring: "nav.order-history" },
+        title: { en: "Open Order history, then tap Sales", ar: "افتح «سجل الطلبات» ودوس «المبيعات»" },
+        line: { en: "Pick the days, then All or one week day.", ar: "اختار الأيام، وبعدين «الكل» أو يوم واحد من الأسبوع." },
+        tips: [{ en: "The money counts confirmed orders, delivery fees included.", ar: "الفلوس بتتحسب من الطلبات المتأكدة، ومعاها رسوم التوصيل." }],
+      },
+      {
+        title: { en: "Tap a square in Busy times", ar: "دوس على مربع في «أوقات الزحام»" },
+        line: { en: "It shows the orders, the money and what sold then.", ar: "هتشوف الطلبات والفلوس وإيه اتباع وقتها." },
+      },
+      {
+        title: { en: "Tap a row at the bottom for more", ar: "دوس على سطر من اللي تحت للتفاصيل" },
+        line: { en: "Items, Offers, Lost orders, How people order and Regular customers.", ar: "«الأصناف» و«العروض» و«الطلبات الضائعة» و«طريقة الطلب» و«العملاء الدائمون»." },
+        tips: [{ en: "Regular customers counts orders that came with a phone number.", ar: "«العملاء الدائمون» بيحسب الطلبات اللي جت برقم تليفون." }],
+      },
+    ],
+  },
   cashiersDoc,
   ...cashierDocs,
   loyaltySetupDoc,
