@@ -17,10 +17,12 @@ export type ServerSalesDay = { day: string; orders: number; confirmed: number; c
 export type MenuItem = [id: string, en: string, ar: string];
 export type SalesData = { today: string; hour: number; since: string | null; days: ServerSalesDay[]; menu: MenuItem[] };
 export type Regular = { name: string; phone: string; orders: number; money: Money };
+/** `failed`: days whose saved orders could not be read. */
+export type Regulars = { count: number; customers: Regular[]; failed?: string[] };
 
 export const loadSales = (businessId: string, pageId: string, all: boolean) => ownerGet<SalesData>(businessId, pageId, `/pager/sales${all ? "?all=1" : ""}`);
 export const loadRegulars = (businessId: string, pageId: string, from: string, weekday: number | null) =>
-  ownerGet<{ count: number; customers: Regular[] }>(businessId, pageId,
+  ownerGet<Regulars>(businessId, pageId,
     `/pager/sales/regulars${from || weekday !== null ? `?${new URLSearchParams({ ...(from ? { from } : {}), ...(weekday === null ? {} : { weekday: String(weekday) }) })}` : ""}`);
 
 export type SalesRange = "today" | "7" | "30" | "all";

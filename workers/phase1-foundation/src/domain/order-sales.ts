@@ -19,7 +19,9 @@ export type SalesDay = { day: string; orders: number; confirmed: number; cancell
   sales: DaySales | null; items: DayItem[] };
 export type SalesAnswer = { today: string; hour: number; days: SalesDay[] };
 export type Regular = { name: string; phone: string; orders: number; money: Money };
-export type RegularsAnswer = { count: number; customers: Regular[] };
+export type RegularsAnswer = { count: number; customers: Regular[];
+  /** Days whose saved orders could not be read, so the list may be short. Absent when every day was read. */
+  failed?: string[] };
 
 type Book = { history(): Promise<SavedOrder[]> };
 
@@ -48,10 +50,11 @@ export async function readSales(db: D1Database, book: Book, pageId: string, inpu
   if (live.length) {
     const dates = live.map((order) => dayOf(order.at)).sort();
     // the neighbour days too: an order saved under one of them (a changed time zone) stays there
-    const saved = await readPacks(db, pageId, shiftDay(dates[0]!, -1), shiftDay(dates[dates.length - 1]!, 1));
+    const broken = new Set<string>();
+    const saved = await readPacks(db, pageId, shiftDay(dates[0]!, -1), shiftDay(dates[dates.length - 1]!, 1), broken);
     for (const [day, list] of mergeDays(saved, live, dayOf)) {
-      // counted before orders were saved: the stored totals are whole, the rows may not be
-      if ((days.has(day) && !saved.has(day)) || (from !== null && day < from)) continue;
+      // counted before orders were saved, or its pack cannot be read: the stored totals are whole, the rows may not be
+      if ((days.has(day) && (!saved.has(day) || broken.has(day))) || (from !== null && day < from)) continue;
       const summary = summarise(list, (at) => hourIn(at, zone));
       days.set(day, { day, orders: summary.orders, confirmed: summary.confirmed, cancelled: summary.cancelled, ignored: summary.ignored, byHour: summary.byHour,
         confirmSeconds: summary.medianConfirmSeconds, sales: summary.sales, items: summary.items });
@@ -69,10 +72,12 @@ export async function readRegulars(db: D1Database, book: Book, pageId: string, i
   const today = dayOf(now), oldest = oldestKeptDay(today);
   const from = input.from && input.from > oldest ? input.from : oldest;
   const live = await book.history();
-  const saved = await readPacks(db, pageId, from, shiftDay(today, 1));
+  const broken = new Set<string>();
+  const saved = await readPacks(db, pageId, from, shiftDay(today, 1), broken);
+  const asked = (day: string) => day >= from && (input.weekday === undefined || new Date(`${day}T00:00:00Z`).getUTCDay() === input.weekday);
   const people = new Map<string, Regular & { last: number }>();
   for (const [day, list] of new Map([...saved, ...mergeDays(saved, live, dayOf)])) {
-    if (day < from || (input.weekday !== undefined && new Date(`${day}T00:00:00Z`).getUTCDay() !== input.weekday)) continue;
+    if (!asked(day)) continue;
     for (const order of list) {
       const phone = order.who?.phone;
       if (!phone || order.state !== "confirmed") continue;
@@ -87,5 +92,7 @@ export async function readRegulars(db: D1Database, book: Book, pageId: string, i
   }
   const paid = (person: Regular) => Object.values(person.money).reduce((sum, minor) => sum + minor, 0);
   const regulars = [...people.values()].filter((person) => person.orders >= REGULAR_ORDERS).sort((a, b) => b.orders - a.orders || paid(b) - paid(a) || a.phone.localeCompare(b.phone));
-  return { count: regulars.length, customers: regulars.slice(0, REGULARS_MAX).map(({ name, phone, orders, money }) => ({ name, phone, orders, money })) };
+  const failed = [...broken].filter(asked).sort();
+  return { count: regulars.length, customers: regulars.slice(0, REGULARS_MAX).map(({ name, phone, orders, money }) => ({ name, phone, orders, money })),
+    ...(failed.length ? { failed } : {}) };
 }

@@ -3,7 +3,7 @@
 // with the edge cases: midnight, a cancel after the day was saved, renamed and deleted items, offers, options, days with no
 // money, very busy days, another branch. Order rows sit in Node's SQLite, D1 has the real tables. No real customers.
 import { DatabaseSync } from "node:sqlite";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { migrateOrderBook, OrderBook, type OrderSql } from "../../workers/phase1-foundation/src/domain/order-book";
 import { priceOrder, pricingSource } from "../../workers/phase1-foundation/src/domain/order-pricing";
 import { orderRecord, type SentOrder, type SoldDetail } from "../../workers/phase1-foundation/src/domain/order-records";
@@ -298,5 +298,26 @@ describe("the page's own adding up", () => {
     expect([hourName(0, "en"), hourName(12, "en"), hourName(20, "ar"), hourName(26, "en")]).toEqual(["12 AM", "12 PM", "8 م", "2 AM"]);
     expect(shares([1, 1, 1]).reduce((a, b) => a + b, 0)).toBe(100);
     expect(shares([0, 0, 0])).toEqual([0, 0, 0]);
+  });
+});
+
+describe("a saved day that cannot be read", () => {
+  it("keeps that day's stored totals in Sales and names it under regular customers", async () => {
+    const { book, d1, send, read } = await cafe();
+    const from = (phone: string) => order([latte()], { customerName: "Guest", phone });
+    await send("a", at(10, 9), from("0100"));
+    for (const id of ["b", "c", "d"]) await send(id, at(11, 9, id.charCodeAt(0) - 97), from("0100"));
+    await book.nightly(d1.db, night(10));
+    await book.nightly(d1.db, night(11));
+    d1.file.prepare("UPDATE page_order_records SET data=? WHERE day=?").run(new Uint8Array([1, 2, 3]), "2026-12-10");
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const day = (await read(at(14, 9))).days.find((entry) => entry.day === "2026-12-10");
+    expect([day?.confirmed, day?.sales?.total]).toEqual([1, { EGP: 7_000 }]);
+    // the book's rows gone: only the saved days are left to count from
+    const saved = (from?: string) => readRegulars(d1.db, { history: async () => [] }, "page-1", { timeZone: CAIRO, now: at(14, 9), from });
+    const answer = await saved();
+    expect([answer.failed, answer.customers.map((person) => person.orders)]).toEqual([["2026-12-10"], [3]]);
+    expect((await saved("2026-12-11")).failed).toBeUndefined();
+    log.mockRestore();
   });
 });

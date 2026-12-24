@@ -6,8 +6,8 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { LoadingState } from "@/apps/shared/data-state";
 import { callLink, whatsappLink } from "../screens/guest-card-share";
 import { Answer, Line } from "./sales-charts";
-import { amounts, salesCopy, type Locale } from "./sales-copy";
-import { loadRegulars, type Regular } from "./sales";
+import { amounts, longDate, salesCopy, type Locale } from "./sales-copy";
+import { loadRegulars, type Regulars } from "./sales";
 
 /** The same number as the Worker's REGULAR_ORDERS. */
 const AT_LEAST = 3;
@@ -16,7 +16,7 @@ export default function RegularsPart({ businessId, pageId, from, weekday, curren
   businessId: string; pageId: string; from: string; weekday: number | null; currency: string; locale: Locale;
 }) {
   const t = salesCopy[locale];
-  const [answer, setAnswer] = useState<{ count: number; customers: Regular[] } | null>(null);
+  const [answer, setAnswer] = useState<Regulars | null>(null);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const read = useCallback(() => {
@@ -31,6 +31,7 @@ export default function RegularsPart({ businessId, pageId, from, weekday, curren
     <>
       {answer && answer.count > 0 && <Answer>{t.comeBack(answer.count)}</Answer>}
       <p className="mb-3 text-sm text-muted-foreground">{t.regularsNote(AT_LEAST)}</p>
+      {answer?.failed && <p role="alert" className="mb-3 text-sm text-destructive">{t.daysMissing(answer.failed.map((day) => longDate(day, locale)).join(locale === "ar" ? "، " : ", "))}</p>}
       {failed ? (
         <div role="alert" className="grid justify-items-start gap-2">
           <p className="text-sm text-destructive">{t.failed}</p>
