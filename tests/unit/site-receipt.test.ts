@@ -42,7 +42,7 @@ const tapConfirm = (parts: Record<string, unknown> = {}, heard: string[] = []) =
     const line = read("sent-order.js").match(/if \(reply\.state === 'confirmed'\) document\.getElementById\(c\.id\).*;/)![0];
     runInNewContext(line, { c: { id: orderId }, reply: { state: "confirmed" }, document: { getElementById: (id: string) => attributes.id === id ? slip : null } });
   };
-  return { done, heard, slip, stamp, attributes, sentOrders, timers, staffConfirm };
+  return { context, done, heard, slip, stamp, attributes, sentOrders, timers, staffConfirm };
 };
 
 // Staff's confirm finds the open receipt by its order's id: a send that failed has one too, the id its order code carries.
@@ -89,6 +89,35 @@ describe("the id the receipt takes from the Confirm tap", () => {
     // a line that left the catalog opens no receipt at all
     const none = tapConfirm({ ...offline, problem: true });
     await expect(none.done).resolves.toBeUndefined();
+  });
+});
+
+// The order route's answers about ordering times (domain/order-closed.ts) on the table sender.
+describe("a table order and a type that is closed or stopped", () => {
+  const closed = { error: "order_limit", closed: 1, reason: "hours", opensAt: 1, message: "Table orders open at 9:00 AM. Your cart is kept." };
+  const tap = async (status: number, reply: unknown) => {
+    const said: string[] = [], asked: unknown[] = [], checks: unknown[] = [];
+    const pager = createContext({ crypto, document: { documentElement: { lang: "ar" } } });
+    runInContext(read("pager-request.js"), pager);
+    const t = tapConfirm({ say: (text: string) => said.push(text), SiteCopy: { t: (text: string) => text }, SiteMenuCheck: (soon?: unknown) => checks.push(soon),
+      SitePagerRequest: (pager as unknown as { SitePagerRequest: object }).SitePagerRequest, SITE_RAW: { publicPageSlug: "cafe" },
+      fetch: async (url: string) => { asked.push(url); return { status, json: async () => reply }; } });
+    await t.done;
+    return { ...t, said, asked, checks, lost: () => runInContext("JSON.stringify(lost)", t.context) as string };
+  };
+
+  it("says why under Confirm, opens no receipt, keeps the cart, forgets the order's id and reads the stops again", async () => {
+    const t = await tap(429, closed);
+    expect(t.asked).toEqual(["/api/pager/cafe?t=1&l=ar"]);
+    expect(t.said).toEqual(["", closed.message]);
+    expect([t.slip.innerHTML, t.sentOrders, t.checks, t.lost()]).toEqual(["", [], [undefined], "{}"]);
+  });
+
+  it("keeps the id after the network's shared limit, and takes an order the book already has as sent", async () => {
+    const limited = await tap(429, { error: "order_limit", message: "You just sent an order. You can send another in {n} min.", n: 2 });
+    expect([limited.checks, limited.lost()]).toEqual([[], '{"sig":"s","key":"k"}']);
+    const already = await tap(202, { accepted: true, orderId: "o1", already: true });
+    expect([already.attributes.id, already.sentOrders.map(([id]) => id), already.checks]).toEqual(["o1", ["o1"], []]);
   });
 });
 

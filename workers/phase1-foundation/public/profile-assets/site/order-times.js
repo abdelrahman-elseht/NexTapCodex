@@ -38,9 +38,9 @@
    and when it opens and its tap goes nowhere; a line under the order types says the same and which types are open; a
    closed type's button is dimmed. Nothing else in the cart changes: not its lines, its fields or an open receipt. It
    judges by what menu-refresh.js leaves: SiteVersion [stops line, the version file answer's headers, when it was read] and
-   SiteNext (the page read again after a publish). The clock is corrected by that answer's Date, unless it has none or
-   an Age (a cache's aged answer). Nothing is blocked before the version file was read once, or on any error. cart.js owns the button: this file writes over its text and
-   gives it back (step 8 may replace that with cart.js's required list).
+   SiteNext (the page read again after a publish). The clock is corrected by that answer's Date, when it has a readable one (a
+   cached answer's Date is current too). Nothing is blocked before the version file was read once, or on any error. cart.js owns the button: this file writes over its text and
+   gives it back. An order the server refuses all the same is answered by the two senders (cart.js, phone.js).
    Tested in tests/unit/site-order-times.test.ts. */
 (function () {
   'use strict';
@@ -138,7 +138,7 @@
     if (!chosen) return;
     const [line2, headers, at] = globalThis.SiteVersion || [];
     const date = Date.parse(headers?.get('date'));
-    if (date && !headers.get('age')) skew = date - at;
+    if (date) skew = date - at;   // Cloudflare sends the current Date on a cached file too (with its Age)
     const now = Date.now() + skew;
     const plan = at && (globalThis.SiteNext || data).settings.times;
     let stops = null;

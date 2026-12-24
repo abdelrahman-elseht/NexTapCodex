@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
-import { clearOrderStops, writeOrderStops, type OrderStopType } from "../../workers/phase1-foundation/src/domain/order-stops";
+import { clearOrderStops, ORDER_STOP_TYPES, writeOrderStops, type OrderStopType } from "../../workers/phase1-foundation/src/domain/order-stops";
 import { compileOrderPlan } from "../../workers/phase1-foundation/src/domain/order-times";
 import { pagerPublicKeyCacheBust } from "../../workers/phase1-foundation/src/domain/pager-push";
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
@@ -114,7 +114,7 @@ describe("ordering times on the guest order route", () => {
     await setSnapshot({ profile: { orderPlan: plan, ...options.extra } });
   }
   const stopInput = (type: OrderStopType | "all") => ({ businessId: "cafe", pageId: "branch", type, now: new Date(), actor: { id: "test", details: {} }, also: [] });
-  const stop = (type: OrderStopType | "all", duration: "30_minutes" | "until_on" = "until_on") => writeOrderStops(raw, { ...stopInput(type), duration, timezone: "Africa/Cairo" });
+  const stop = (type: OrderStopType | "all", duration: "30_minutes" | "until_on" = "until_on") => writeOrderStops(raw, { ...stopInput(type), duration, timezone: "Africa/Cairo", offered: ORDER_STOP_TYPES });
 
   /** A new guest phone's order: a table order, or a delivery or pickup one; `query` is what a new page adds to the address. */
   async function order(input: Sent = {}) {
@@ -140,13 +140,13 @@ describe("ordering times on the guest order route", () => {
     const refused = await order();
     expect(refused.status).toBe(429);
     expect(refused.body).toEqual({ error: "order_limit", closed: 1, reason: "hours", opensAt: cairo("2027-01-13T09:00"),
-      message: "Table ordering opens tomorrow at 9:00 AM. Your cart is kept." });
+      message: "Table orders open tomorrow at 9:00 AM. Your cart is kept." });
     expect([rows(), pushes.mock.calls.length]).toEqual([before, rung]);
     // a new page asks for its own language; an old page gets the page's
     expect((await order({ query: "?t=1&l=ar" })).body.message).toBe("الطلب داخل المكان يفتح غدًا الساعة 9:00 ص. طلبك محفوظ في السلة.");
     await publish({ extra: { language: "ar" } });
     expect((await order()).body.message).toBe("الطلب داخل المكان يفتح غدًا الساعة 9:00 ص. طلبك محفوظ في السلة.");
-    expect((await order({ query: "?t=1&l=en" })).body.message).toBe("Table ordering opens tomorrow at 9:00 AM. Your cart is kept.");
+    expect((await order({ query: "?t=1&l=en" })).body.message).toBe("Table orders open tomorrow at 9:00 AM. Your cart is kept.");
   });
 
   it("keeps last night's hours open after midnight", async () => {
@@ -154,7 +154,7 @@ describe("ordering times on the guest order route", () => {
     at(cairo("2027-01-13T01:00"));
     expect((await order()).status).toBe(202);
     at(cairo("2027-01-13T02:10"));
-    expect((await order()).body).toMatchObject({ reason: "hours", opensAt: cairo("2027-01-13T18:00"), message: "Table ordering opens at 6:00 PM. Your cart is kept." });
+    expect((await order()).body).toMatchObject({ reason: "hours", opensAt: cairo("2027-01-13T18:00"), message: "Table orders open at 6:00 PM. Your cart is kept." });
   });
 
   it("gives the opening on the clock after Egypt moves to daylight saving", async () => {
@@ -172,7 +172,7 @@ describe("ordering times on the guest order route", () => {
     expect((await order({ mode: "delivery" })).status).toBe(202);
     expect((await order({ mode: "pickup" })).status).toBe(202);
     const delivery = await order({ mode: "delivery", query: "?t=1&l=en" });
-    expect([delivery.status, delivery.body.reason, delivery.body.message]).toEqual([429, "hours", "Delivery opens tomorrow at 9:00 AM. Your cart is kept."]);
+    expect([delivery.status, delivery.body.reason, delivery.body.message]).toEqual([429, "hours", "Your order did not reach the shop. Delivery opens tomorrow at 9:00 AM. Your cart is kept."]);
 
     await publish({ times: { delivery: { kind: "always" } } });
     expect((await order({ mode: "delivery", query: "?t=1&l=en" })).status).toBe(202);
@@ -187,12 +187,23 @@ describe("ordering times on the guest order route", () => {
     at(noon);   // open now, pickup after closing
     const late = await order({ mode: "pickup", query: "?t=1&l=en&at=2027-01-12T23%3A30" });
     expect(late.status).toBe(429);
-    expect(late.body).toEqual({ error: "order_limit", closed: 1, reason: "pickup", opensAt: null, message: "Pickup is closed at that time. Choose another time." });
-    expect((await order({ mode: "pickup", query: "?t=1&l=ar&at=2027-01-12T23:30" })).body.message).toBe("الاستلام مغلق في هذا الوقت. اختر وقتًا آخر.");
+    expect(late.body).toEqual({ error: "order_limit", closed: 1, reason: "pickup", opensAt: null, message: "Your order did not reach the shop. Pickup is closed at that time. Choose another time." });
+    expect((await order({ mode: "pickup", query: "?t=1&l=ar&at=2027-01-12T23:30" })).body.message).toBe("طلبك لم يصل إلى المحل. الاستلام مغلق في هذا الوقت. اختر وقتًا آخر.");
     // anything that is not a time is no time
     for (const bad of ["tonight", "2027-02-30T03:00", "2027-01-12T24:00", "2027-01-12T23:30Z", "2027-01-12"]) {
       expect((await order({ mode: "pickup", query: `?t=1&l=en&at=${bad}` })).status, bad).toBe(202);
     }
+  });
+
+  it("calls a booking page's pickup a booking, as its cart does", async () => {
+    await publish({ extra: { presentation: { preset: { id: "salon" } } } });
+    at(noon);
+    const late = (l: string) => order({ mode: "pickup", query: `?t=1&l=${l}&at=2027-01-12T23:30` });
+    expect((await late("en")).body.message).toBe("Your order did not reach the shop. Booking is closed at that time. Choose another time.");
+    expect((await late("ar")).body.message).toBe("طلبك لم يصل إلى المحل. الحجز مغلق في هذا الوقت. اختر وقتًا آخر.");
+    await stop("pickup");
+    at(noon + 120_000);
+    expect((await late("en")).body.message).toBe("Your order did not reach the shop. Booking is paused for now");
   });
 
   it("answers a retry of an accepted order after closing, and after a stop, with its first answer", async () => {
@@ -214,7 +225,7 @@ describe("ordering times on the guest order route", () => {
     at(noon);
     await stop("dine_in", "30_minutes");
     const table = await order();   // a table order meets a stop at once
-    expect(table.body).toEqual({ error: "order_limit", closed: 1, reason: "stopped", opensAt: noon + 30 * 60_000, message: "Table ordering is paused until 12:30 PM" });
+    expect(table.body).toEqual({ error: "order_limit", closed: 1, reason: "stopped", opensAt: noon + 30 * 60_000, message: "Table orders are paused until 12:30 PM" });
     expect((await order({ mode: "delivery", query: "?t=1&l=en" })).status).toBe(202);   // another type
     at(noon + 30 * 60_000);
     expect((await order()).status).toBe(202);
@@ -231,7 +242,7 @@ describe("ordering times on the guest order route", () => {
     expect((await order({ mode: "delivery", query: "?t=1&l=en" })).status).toBe(202);
     expect((await order({ mode: "pickup", query: "?t=1&l=en&at=2027-01-12T13:00" })).status).toBe(202);
     at(noon + 120_000);
-    expect((await order({ mode: "delivery", query: "?t=1&l=en" })).body).toMatchObject({ reason: "stopped", message: "Delivery is paused for now" });
+    expect((await order({ mode: "delivery", query: "?t=1&l=en" })).body).toMatchObject({ reason: "stopped", message: "Your order did not reach the shop. Delivery is paused for now" });
     expect((await order({ mode: "pickup", query: "?t=1&l=en&at=2027-01-12T13:00" })).body).toMatchObject({ reason: "stopped", opensAt: null });
   });
 

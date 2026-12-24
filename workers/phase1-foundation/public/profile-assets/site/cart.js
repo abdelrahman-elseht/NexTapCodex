@@ -25,7 +25,7 @@
     const money = n => `${n.toFixed(2)}${GAP}${CURRENCY}`;
     const esc = SiteEscape.html;
     const MAX_QTY = 99;   // a line never holds more (owner, Dec 11; the order form takes up to 99); past it a line keeps 99 and shows a note
-    let capNoteKey = null;   // key of the line whose row shows the "Max 99 per item" note (set by the last add, merge or edit)
+    let capNoteKey;   // key of the line whose row shows the "Max 99 per item" note (set by the last add, merge or edit)
     // The customer's own entries for the details card (not kept after a reload). Labels and placeholders in EN and AR.
     // Name and address are remembered in this browser only ('nextap:guest', shared with the Wi-Fi form), never on the
     // server, so what the guest typed once is filled in next time; the phone's own autofill covers the first time.
@@ -114,7 +114,7 @@
     };
     const flowMoney = v => `<flow-number data-money value="${r2(v)}"></flow-number> ${esc(CURRENCY)}`;
     const mountFlows = root => root.querySelectorAll('flow-number[data-money]').forEach(f => { f.format = NF_MONEY; });
-    const setFlow = (root, v) => { const f = root && root.querySelector('flow-number'); if (f) f.setAttribute('value', String(v)); };
+    const setFlow = (root, v) => root?.querySelector('flow-number')?.setAttribute('value', v);
 
     // a photo address inside CSS url(''): quotes, brackets, backslashes and spaces are percent-encoded, as the HTML
     // escape is undone before the CSS is read
@@ -126,7 +126,7 @@
     const friendLines = () => {
       const map = new Map();
       let g = null;
-      try { g = JSON.parse(localStorage.getItem(`nextap:group:${SITE_RAW.catalog.pageId}`) || 'null'); } catch { /* storage is optional */ }
+      try { g = JSON.parse(localStorage.getItem(`nextap:group:${SITE_RAW.catalog.pageId}`)); } catch { /* storage is optional */ }
       if (!g || !(Date.now() - g.at < 6 * 3600e3) || !g.from) return map;
       for (const [id, f] of Object.entries(g.from)) {
         const name = (Array.isArray(g.members) && g.members.find(m => m.id === id)?.name) || SiteCopy.t('A friend');
@@ -208,14 +208,14 @@
       const input = document.getElementById(rule.input);
       if (error && show && rule.messageOf) error.textContent = SiteCopy.t(rule.messageOf(details[rule.key] || ''));
       if (error) error.hidden = !show;
-      if (input) { if (show) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid'); }
+      if (show) input?.setAttribute('aria-invalid', 'true'); else input?.removeAttribute('aria-invalid');
     };
     const syncConfirm = () => {
       const button = summaryEl.querySelector('.cart-confirm');
       const hint = summaryEl.querySelector('.cart-confirm-hint');
       if (!button) return;
       const incomplete = missingDetails().length > 0;
-      button.setAttribute('aria-disabled', String(incomplete));
+      button.setAttribute('aria-disabled', incomplete);
       if (hint) hint.hidden = !incomplete;
     };
 
@@ -434,7 +434,7 @@
       if (hasItems !== orderShown) { orderShown = hasItems; placeSegPill(); }   // the pill was measured while hidden
       const count = ITEMS.reduce((s, it) => s + it.qty, 0);
       setFlow(badgeEl, count);
-      badgeEl.hidden = count === 0;
+      badgeEl.hidden = !count;
       repriced &&= hasItems;   // an emptied cart (also a sent order) forgets a reprice: the next item is not told of it
       if (!hasItems) paintEmpty();
       ITEMS.forEach((it, i) => {
@@ -722,8 +722,9 @@
           return true;
         },
         leave: keepLast,
-        // the same tab goes to WhatsApp (a new tab would be blank on iOS Safari), after at most 1.5 s for phone.js's send
-        go: () => { keepLast(); Promise.race([window.SiteOrderSending, new Promise(done => setTimeout(done, 1500))]).finally(() => { location.href = waUrl; }); },
+        // the same tab goes to WhatsApp (a new tab would be blank on iOS Safari), after at most 1.5 s for phone.js's send;
+        // not when that send was answered "closed"
+        go: () => { keepLast(); Promise.race([window.SiteOrderSending, new Promise(done => setTimeout(done, 1500))]).then(refused => { if (!refused) location.href = waUrl; }); },
       };
       lastBill = { shop: o.shop, area: o.area, when: o.when, items: o.items, sums: o.sums, totalLabel: o.totalLabel, total: o.total };
       const opened = receipt = (window.SiteReceipt || plainSlip)(o);
@@ -811,13 +812,16 @@
               // order_limit: the server names the English line (Arabic comes from SiteCopy) and its minutes as n.
               // rate_limited (the network's shared limit): count the server's wait down here, no more requests
               if (reply.error === 'rate_limited') { startNetworkWait(Math.ceil(Number(reply.retryAfterSeconds)) || 60); return; }
+              // closed or stopped (domain/order-closed.ts): nothing was saved, so the next Confirm takes a fresh id, and
+              // the page reads the running stops at once
+              if (reply.closed) { lost = {}; window.SiteMenuCheck?.(); }
               say(SiteCopy.t(reply.message || 'Please wait a moment and try again', reply));
               return;
             }
             // The restaurant set how many tables it has: say the range under the table field and let the guest fix it.
             if (response.status === 422) {
-              if (reply.error === 'table_out_of_range' && Number(reply.tableCount) > 0) {
-                error.textContent = SiteCopy.t('Table numbers here go from 1 to {max}', { max: Number(reply.tableCount) });
+              if (reply.error === 'table_out_of_range' && reply.tableCount > 0) {
+                error.textContent = SiteCopy.t('Table numbers here go from 1 to {max}', { max: reply.tableCount });
                 error.hidden = false;
                 input.setAttribute('aria-invalid', 'true');
                 input.focus();
