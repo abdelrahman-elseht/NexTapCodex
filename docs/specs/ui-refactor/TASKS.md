@@ -59,7 +59,7 @@ F-6: days already written cannot be corrected (order rows are kept 2 days). An o
 F-4, what is known: the server has the whole order, writes it, finds no phone, deletes it and answers `staff_unavailable`; nothing is logged. It could keep the order for the 2 days other orders are kept, without a database change.
 
 F-4, owner's choice (2026-12-24): keep the order. A window tells the cashier first; the owner gets it when nobody answered within 3 minutes or no cashier phone is set up. One window for any number of orders, and it waits while the cashier is in the middle of something. The customer reads that the order was sent and is asked to tell the waiter too.
-Still to approve before building: today the server keeps no order content (items, name, number, address; `docs/DATA_MODEL.md`), so showing the order needs that rule changed for orders that rang no phone, and one new column in the order book (`order-book-schema.ts` applies it by itself; no D1 migration in production, where the order book is a Durable Object). Proposed: delete the content when the order is answered, and after 24 hours at most. Without it, the window can only say which table and when.
+Approved 2026-12-24: the server may hold such an order's content until a phone picks it up, 24 hours at most, and the open screens hear of it over a sleeping live connection, with no repeated checks. Spec: [UNRUNG_ORDERS.md](UNRUNG_ORDERS.md); built after the cashier page.
 
 ## 1 Shared parts
 
@@ -377,7 +377,7 @@ Each step: pictures to choose from, spec, build, tests, real pictures in both la
 1. Is the proposed order right?
 2. Which missing screens (X-1 to X-14) do we add?
 3. Do we start saving daily sales totals (a database change)? The earlier it starts, the more history there is.
-4. ~~No staff phone connected (F-4)~~ Decided 2026-12-24, see section 0. Open: may the server keep the order's content until it is answered?
+4. ~~No staff phone connected (F-4)~~ Decided 2026-12-24, see section 0.
 5. Help and app Arabic: formal or everyday?
 6. Should a waiter's "Done" be seen by the cashier and other waiters (O-50, O-53)?
 

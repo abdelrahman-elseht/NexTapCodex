@@ -1,0 +1,52 @@
+# Orders that ring no phone, spec
+
+Status: **approved by the owner on 2026-12-24; built after the cashier page** ([CASHIER.md](CASHIER.md)), because both change the same screens. Task F-4 in [TASKS.md](TASKS.md).
+
+## Today
+
+The push reaches no phone (none connected, or every one fails). The Worker deletes the order's row and answers 503 `staff_unavailable`. The customer reads "Not sent. Show this to your waiter". Nobody at the café learns of it.
+
+## What the owner approved
+
+1. The order is kept and the customer reads that it was sent, and to tell the waiter too.
+2. A window tells the cashier first. The owner's app shows it when nobody answered within 3 minutes, or when no cashier phone is set up.
+3. One window for any number of orders. It waits while the cashier is in the middle of something; a small line shows meanwhile.
+4. Lowest cost: no repeated checks. The open screen keeps one sleeping live connection, as the customer's page does.
+5. The server may hold the order's content until a phone picks it up, 24 hours at most.
+
+## How
+
+**Server**
+- Push delivered: nothing changes and nothing is stored. This is every normal order.
+- No push delivered, or push not configured: the order's row stays `waiting` and the page's order book holds the same content the push would have carried. The answer is 202 with `unrung: true`.
+- Order book: one new schema entry (entries only add), content in a place of its own. It goes when a cashier phone says it saved it, when the owner opens the order, when anyone answers or the customer cancels, and after 24 hours. The object's alarm becomes the earlier of the nightly run and the oldest content's 24 hours; the nightly run is already safe to repeat.
+- Live connection for staff: one route on the owner side and one for the cashier phone, behind the same sign-in and page checks as their other order reads, with an `Origin` check. Accepted with the Hibernation API, tagged apart from customers' sockets. On connecting it sends what is held; later only a new held order and "answered".
+- Without the order book object (tests, a Worker with no binding) today's 503 stays.
+- No order content in logs, D1, analytics or backups.
+
+**Cashier and owner apps**
+- Connect only while the app is on screen, signed in and on a plan and page that takes orders. Reconnect with growing waits. Never poll.
+- A held order is written to this phone's order history by the same code path as a push, once per order id, and joins New. The cashier app then says it is saved.
+- The owner's app keeps the 3-minute wait itself and drops the order when "answered" comes.
+- Window: "N orders are waiting", why nothing rang, the oldest one, "See the orders", and "Turn on alerts" (cashier) or "Connect a phone" (owner). It rings when sound is allowed.
+
+**Customer page**
+- Same receipt, stamp and motion. Only the words change for a table order: "Order sent. Please tell your waiter too." and, on the waiting card, "Please tell your waiter too." until staff answer. Delivery and pickup already hand the order to WhatsApp; check their words stay true.
+- No animation is dropped or re-timed.
+
+## Must not break
+
+- A normal order: same requests, same stored rows, same answers, same speed.
+- The same order sent twice is one order. Limits per table and phone, spam flags, stamps, group stamps, nightly totals and busiest hours keep their rules.
+- Two phones answering at once: the first wins, as now.
+- An older app or customer page with a newer Worker, and the reverse, still work: an old page treats the 202 as sent.
+- Release order: the Worker that owns the order book first, then the owner Worker and the apps.
+
+## Known limits
+
+- With every app closed nobody at the café is alerted; the customer's message is the safety net.
+- A push service that accepts the message for a phone that is switched off counts as delivered, as today.
+
+## Proof wanted
+
+Unit and integration tests for each rule above, one test that a normal order stores no content and makes no extra call, expiry at 24 hours, access refused to another business, another page, a signed-out phone and a foreign origin, and a browser run of the whole path in both languages: no phone, order, window, confirm, customer's page updates.
