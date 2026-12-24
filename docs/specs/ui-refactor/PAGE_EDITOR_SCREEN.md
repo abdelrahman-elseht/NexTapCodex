@@ -13,7 +13,7 @@ Map: [State](#state-of-each-choice) · [Why](#why) · [First screen](#first-scre
 | As many numbers, links and payment numbers as wanted, more icons, saved contact with notes, announcement, footer text and links, more quick buttons | Asked for by the owner |
 | Quick buttons: 5 to a row; each row, the last one too, fills the full width | Chosen by the owner |
 | All icons listed in groups under the add box | Asked for by the owner |
-| Orange Cash works like Vodafone Cash, with the code `*7115*7*number*amount#` | Given by the owner; not tried on a real line |
+| Orange Cash code and window | **Open**: waits for the owner's test on a real Orange line |
 | Arabic digits turn into English digits as they are typed | Asked for by the owner |
 | Adding should be easier still | Asked for by the owner; the one box below answers it |
 | How the other screens look | **Proposed, not approved** |
@@ -52,9 +52,12 @@ Proposed where one value is needed: orders go to the first WhatsApp number, and 
 
 ## Orange Cash
 
-Chosen by the owner: the same window as Vodafone Cash. The customer types the amount, the page writes the full code `*7115*7*<wallet number>*<amount>#`, and the customer opens the dialer or copies it. Never ask for a PIN.
+**Open, not decided.** Two codes are to be tried on a real Orange line:
 
-Orange's [own page](https://www.orange.eg/en/services/orange-financial-services) (read 2026-12-25) shows another way, `#7115#` with a menu. Before going live, dial the full code on a real Orange line and try "Open dialer" on an iPhone and an Android.
+1. `*7115*7*<wallet number>*<amount>#`, the Vodafone Cash shape. The owner's source is an AI search answer that built it from the Vodafone code. Use it only if the test works; then the window is the same as Vodafone Cash.
+2. Otherwise `#7115#`, from Orange's [own page](https://www.orange.eg/en/services/orange-financial-services) (read 2026-12-25). It opens a menu, so the window gives the wallet number to copy and a button that dials the code.
+
+Keep the code as one value that is easy to change. Never ask for a PIN. Try "Open dialer" on an iPhone and an Android.
 
 ## Today and new
 
