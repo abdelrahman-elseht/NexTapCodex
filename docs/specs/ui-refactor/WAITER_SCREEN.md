@@ -35,8 +35,8 @@ Not drawn, and need their place in the build: the bill's lines (deals, service, 
 
 ## Still open
 
-- A line carries at most 8 choices (`site/pager-request.js`, and the order route). A ninth free choice is left off the order without a word; a ninth paid one first gets "Prices or items changed", and the second Confirm sends the order without it. Older than this page; not fixed.
-- A choice over 60 letters ("Group: Choice") is cut, with no mark, on every screen and in the WhatsApp text.
+- A line carries at most 8 choices (`site/pager-request.js`, and the order route). A 9th was left off the order without a word. Since 2026-12-24 Confirm stops instead, with "Choose up to 8: <item>" (`site/cart.js`, no size raise, no request). The item window still lets the 9th be picked. Carrying more than 8 would change the order route, both staff apps, the push size and the code, and is not done.
+- A choice over 60 letters ("Group: Choice") is cut. The order's priced lines (cashier, owner, staff, history) and the waiter page end it with "…". An order with no published prices, and a scan by an older app, still show it unmarked.
 - "Done" still changes this phone only (O-50). Whether the cashier and other waiters see it is an open decision in [TASKS.md](TASKS.md) and needs server work.
 - O-51 (no alert for a new order) is not solved by this shape.
 

@@ -138,6 +138,22 @@ describe("server order price", () => {
     expect(priced.lines.map((entry) => entry.lineMinor)).toEqual([6700, 8500, 2500, 4000]);
   });
 
+  it("ends a choice the request had to cut with …, and still matches one cut at a space", () => {
+    const full = "A very long option group title that goes on and on: and an even longer choice name that passes sixty";
+    const sent = Array.from(full).slice(0, 60).join("");
+    const priced = priceOrder(sourceOf({ deals: [] }), [{ id: "long", name: "x", quantity: 1, options: [sent] }, { id: "latte", name: "x", quantity: 1, options: ["Size: Large"] }],
+      { mode: "pickup", now: NOW, timeZone: "UTC", language: "en" })!;
+    expect(priced.lines.map((entry) => entry.options)).toEqual([[`${Array.from(sent).slice(0, 59).join("").trimEnd()}…`], ["Size: Large"]]);
+    expect(Array.from(priced.lines[0]!.options![0]!).length).toBeLessThanOrEqual(60);
+    // the 60th letter is a space: the order routes trim it off what the guest sends
+    const spaced = product("spaced", 1000, { options: [g("Bread", "خبز", [v("x".repeat(52) + " y and more", "ا", 100)])] });
+    const wire = Array.from(`Bread: ${"x".repeat(52)} y and more`).slice(0, 60).join("");
+    expect(wire.endsWith(" ")).toBe(true);
+    const found = priceOrder(sourceOf({ deals: [], products: [spaced] as never, offers: [], liveOffers: null }), [{ id: "spaced", name: "x", quantity: 1, options: [wire.trim()] }],
+      { mode: "pickup", now: NOW, timeZone: "UTC", language: "en" })!;
+    expect(found.lines[0]).toMatchObject({ lineMinor: 1100, options: [`${wire.trim()}…`] });
+  });
+
   it("runs the checkout offers on the café's clock, not the server's", () => {
     // 09:30 in Cairo is 07:30 UTC: a 9-to-10 happy hour is on in Cairo and off on a UTC clock
     const at = new Date("2026-12-16T07:30:00Z");

@@ -204,3 +204,21 @@ describe("order code: the received mark", () => {
     expect(await readOrderCode(view.mounts[0]!.value)).toEqual({ orderId: id, tableNumber: "4", items: [{ name: "Latte", quantity: 1 }], orderedAt: expect.any(Number) });
   });
 });
+
+// An order line carries 8 choices (pager-request.js and the order route): a 9th was dropped without a word.
+describe("a ninth choice", () => {
+  it("is refused at Confirm, naming the item, before anything is sent", () => {
+    const cart = readFileSync(new URL("../../workers/phase1-foundation/public/profile-assets/site/cart.js", import.meta.url), "utf8");
+    const line = /const it = ITEMS\.find\(it => it\.options\[8\]\);[^\n]*/.exec(cart)![0];
+    const confirm = new Function("ITEMS", "say", "SiteCopy", `${line} return "goes on";`) as (items: object[], say: (text: string) => void, copy: object) => string | undefined;
+    const run = (choices: number) => {
+      const said: string[] = [];
+      const items = [{ name: "Tea", options: [] }, { name: "Bowl", options: Array.from({ length: choices }, () => ({})) }];
+      return [confirm(items, (text) => { said.push(text); }, { t: (key: string, values: { max: number }) => key.replace("{max}", String(values.max)) }), said];
+    };
+    expect(run(8)).toEqual(["goes on", []]);
+    expect(run(9)).toEqual([undefined, ["Choose up to 8: Bowl"]]);
+    // the check comes before the order is built
+    expect(cart.indexOf(line)).toBeLessThan(cart.indexOf("const order = orderBody(details.tableNumber"));
+  });
+});
