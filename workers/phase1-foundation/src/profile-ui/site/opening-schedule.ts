@@ -7,7 +7,7 @@
 import type { BusinessProfileViewModel } from "../profile-view-model";
 import { weekdayOf } from "./opening-hours-groups";
 
-/** tz: IANA time zone; w: [weekday (0 Sunday), start minute, end minute]; x: [from, to, [[start, end]]], YYYY-MM-DD. */
+/** tz: IANA time zone; w: [weekday (0 Sunday), start minute, end minute]; x: [from, to, [[start, end]]], YYYY-MM-DD, the most specific first. */
 export interface OpeningScheduleData {
   tz: string;
   w: Array<[number, number, number]>;
@@ -65,17 +65,24 @@ function weekFromRows(rows: BusinessProfileViewModel["openingHours"]): OpeningSc
   return week;
 }
 
-/** Special dates still to come (or today), at most 60, in date order. A malformed entry is left out. */
+const daysBetween = (from: string, to: string) => Date.parse(to) - Date.parse(from);
+
+/** Special dates still to come (or today), at most 60: the nearest are kept. The most specific comes first, since
+ *  open-status.js takes the first entry that covers a date: the shortest range, and between equal ranges the one the owner
+ *  added last (a day off inside Ramadan hours closes that day). A malformed entry is left out. */
 function specialDates(entries: BusinessProfileViewModel["openingExceptions"], today: string): OpeningScheduleData["x"] {
   if (!Array.isArray(entries)) return [];
-  return entries.flatMap((entry): OpeningScheduleData["x"] => {
+  const lastAddedFirst = entries.flatMap((entry): OpeningScheduleData["x"] => {
     if (!entry || typeof entry.from !== "string" || !isoDate.test(entry.from)) return [];
     const to = typeof entry.to === "string" && isoDate.test(entry.to) && entry.to >= entry.from ? entry.to : entry.from;
     if (to < today || !Array.isArray(entry.hours)) return [];
     const hours = entry.hours.filter((range) => range && isMinute(range.startMinute, DAY - 1) && isMinute(range.endMinute))
       .map((range): [number, number] => [range.startMinute, range.endMinute]);
     return [[entry.from, to, hours]];
-  }).sort((a, b) => a[0].localeCompare(b[0])).slice(0, MAX_SPECIAL_DATES);
+  }).reverse();
+  const nearest = new Set([...lastAddedFirst].sort((a, b) => a[0].localeCompare(b[0])).slice(0, MAX_SPECIAL_DATES));
+  // The sort is stable, so ranges of the same length stay in last-added-first order.
+  return lastAddedFirst.filter((row) => nearest.has(row)).sort((a, b) => daysBetween(a[0], a[1]) - daysBetween(b[0], b[1]));
 }
 
 /** now: the render time; special dates that ended more than a day before it (any time zone) are dropped. */

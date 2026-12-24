@@ -2,7 +2,8 @@
    guest's phone from the café's hours, with no server call. The hours ride on the hero's status line as data-hours
    (built by src/profile-ui/site/opening-schedule.ts): tz, the café's time zone; w, weekly [weekday (0 Sunday), start
    minute, end minute], an end at or before the start closing after midnight; x, special dates [from, to, [[start, end]]],
-   no hours meaning closed all day. The line is checked again every 30 seconds and when the tab comes back, so a page
+   no hours meaning closed all day; the first entry that
+   covers a date wins, so they come the most specific first. The line is checked again every 30 seconds and when the tab comes back, so a page
    left open across closing time turns to Closed by itself. Tested in tests/unit/site-open-status.test.ts. */
 (function () {
   'use strict';
