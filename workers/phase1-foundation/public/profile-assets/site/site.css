@@ -989,28 +989,32 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* ---------- Discount: round gold sticker, struck old price, gold new price, savings line ---------- */
   .deal-badge {
     position: absolute; left: var(--space-2); top: var(--space-2); z-index: 2; pointer-events: none;
-    width: 44px; height: 44px; border-radius: 50%;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    /* a circle that grows with its words (an owner types up to 16 characters), so they never leave the sticker */
+    min-width: 44px; max-width: calc(100% - 2 * var(--space-2)); aspect-ratio: 1; padding: 10px; border-radius: 50%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; text-align: center;
     background: var(--accent); color: var(--primary);
     transform: rotate(-12deg);
     box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
-    outline: 1.5px dashed var(--primary); outline-offset: -5px;
+    outline: 1.5px dashed var(--primary); outline-offset: -4px;
     font: 600 8px/1 'Poppins', sans-serif; letter-spacing: 0.05em;
   }
+  .deal-badge span { max-width: 5.2em; line-height: 1.1; overflow-wrap: anywhere; text-wrap: balance; }
   .deal-badge b { font: 600 14px/1 'Poppins', sans-serif; letter-spacing: 0; }
-  .offer-deal-badge { left: auto; right: var(--space-3); top: var(--space-3); width: 52px; height: 52px; }
+  .offer-deal-badge { left: auto; right: var(--space-3); top: var(--space-3); min-width: 52px; }
 
   /* other badge kinds (picked on the badge page): family, limited, new, combo. Sticker stays round. */
   .deal-kind { position: absolute; left: var(--space-2); top: var(--space-2); z-index: 2; pointer-events: none; }
+  .b-family, .b-limited, .b-new { max-width: calc(100% - 2 * var(--space-2) - 4px); overflow-wrap: anywhere; text-align: center; }
   .deal-kind.custom-sticker { width: 56px; height: 56px; object-fit: contain; }
   .b-family { padding: 5px 9px; border-radius: var(--radius-inner); background: var(--primary); border: 1.5px solid var(--accent); text-align: center; color: var(--white); font: 600 8px/1.2 'Poppins', sans-serif; letter-spacing: 0.08em; }
   .b-family b { display: block; color: var(--accent); font: 600 13px/1.1 'Poppins', sans-serif; letter-spacing: 0; }
   .b-limited { top: 12px; padding: var(--space-1) var(--space-2); border: 2px solid var(--accent); border-radius: var(--radius-xs); color: var(--accent); background: rgb(var(--tint-deep) / 45%); transform: rotate(-6deg); font: 600 9px/1 'Poppins', sans-serif; letter-spacing: 0.14em; }
   .b-new { display: flex; border-radius: var(--radius-sm); overflow: hidden; font: 600 8px/1 'Open Sans', sans-serif; }
   .b-new span { padding: var(--space-1) var(--space-15); }
+  .b-new .o { display: flex; align-items: center; white-space: nowrap; }
   .b-new .n { background: var(--white); color: var(--primary); }
   .b-new .o { background: var(--accent); color: var(--primary); font-family: 'Poppins', sans-serif; }
-  .b-combo { left: auto; right: -36px; top: 22px; width: 140px; padding: var(--space-1) 0; text-align: center; transform: rotate(45deg); background: var(--primary); color: var(--accent); font: 600 9px/1 'Open Sans', sans-serif; letter-spacing: 0.1em; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+  .b-combo { left: auto; right: -44px; top: 32px; width: 170px; padding: 3px 38px; overflow-wrap: anywhere; text-wrap: balance; text-align: center; transform: rotate(45deg); background: var(--primary); color: var(--accent); font: 600 9px/1.2 'Open Sans', sans-serif; letter-spacing: 0.1em; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
   .offer-deal-badge b { font-size: 17px; }
   /* product card: new price sits top-right like the plain price, in gold; the old price is struck through under the name */
   .product-price.deal-now { color: var(--accent); font: 600 var(--fs-body)/1.2 'Poppins', sans-serif; }
