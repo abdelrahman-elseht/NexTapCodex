@@ -138,6 +138,12 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
   }
   async release(pageId: string, ...args: Parameters<OrderBookApi["release"]>) { return (await this.of(pageId)).release(...args); }
   async known(pageId: string, ...args: Parameters<OrderBookApi["known"]>) { return (await this.of(pageId)).known(...args); }
+  /** Remove after the release with the kept order contents: only an owner Worker of the release before still asks this
+   * (its guest route's retry), while a deploy has the two Workers apart. */
+  async sentBy(pageId: string, orderId: string, by: Parameters<OrderBookApi["known"]>[1]) {
+    const found = await (await this.of(pageId)).known(orderId, by);
+    return found === "waiting" || found === "answered";
+  }
   async mark(pageId: string, ...args: Parameters<OrderBookApi["mark"]>) {
     const book = await this.of(pageId);
     const result = await book.mark(...args);

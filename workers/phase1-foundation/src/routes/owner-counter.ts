@@ -19,10 +19,12 @@ import { input, type OwnerContext } from "./owner-route-helpers";
 import { deviceKey } from "../domain/pager-order-guard";
 import { orderBook, type TakenOrder } from "../domain/order-book";
 import { finishWork, ringOrder } from "../domain/order-ring";
-import { pagerBackground, pagerPublicKeyCacheBust, sendPager } from "../domain/pager-push";
+import { pagerBackground, pagerPublicKeyCacheBust, sendPager, type PagerMessage } from "../domain/pager-push";
 import { tableNumberWithin } from "../domain/pager-tables";
 import { orderClaim } from "./pager";
 import { askedMarks, cancelAnswer, readyAnswer } from "./order-made";
+import { phoneSections } from "../domain/order-waiting";
+import { sealOrder } from "../domain/order-content";
 import { claimOrderByPhone, MAX_GROUP_MEMBERS, stampGroupLater, stampOrder } from "../domain/loyalty-guest";
 import { cardLink, confirmAnswer, confirmStampInput, orderStampAnswer, stampGroupInput, undoStampInput } from "./owner-loyalty";
 import { orderStampKey, undoOrderStamp } from "../domain/loyalty-confirm";
@@ -215,24 +217,24 @@ router.post(counter + "/orders/scan", async (context) => {
   const readyIn = readyInMinutes(source ? orderPrepMinutes(source, codeItemIds(source, order.items, when)) : null, page.readyBuffer, page.defaultReady);
   const orders = orderBook(env, lock.pageId);
   const background = pagerBackground(() => context.executionCtx);
+  // the same push as a priced guest order (routes/pager.ts): line prices or flags, the offers with amounts, the totals
+  const message: PagerMessage = { businessId: lock.businessId, pageId: lock.pageId, orderId, tableNumber: order.tableNumber, ...(readyIn ? { readyInMinutes: readyIn } : {}),
+    ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.note ? { note: order.note } : {}),
+    ...(stamp ? { stamp: true } : !phone && page.loyaltyOn === 1 ? { stampByPhone: true } : {}),
+    ...(priced && totals ? { ...(priced.offers.length ? { offers: priced.offers.map((offer) => offer.label), offerMinors: priced.offers.map((offer) => offer.minor) } : {}), prices: totals } : {}),
+    items: priced ? priced.lines.map((line) => ({ name: line.name, quantity: line.quantity, ...(line.options ? { options: line.options } : {}),
+      ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}) }))
+      : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) };
   // as on a guest's order: one piece of work from the order-book write to the end of the ring (domain/order-ring.ts)
   return finishWork(background, (async () => {
     const written: TakenOrder = { readyInMinutes: readyIn, table: order.tableNumber, orderId, device: await deviceKey(lock.pageId, `staff:${lock.id}`, ""), claim: stamp, timeZone: page.timezone,
-      stampTotalMinor: priced ? stampTotalMinor(priced) : null, scanned: 1 };
+      stampTotalMinor: priced ? stampTotalMinor(priced) : null, scanned: 1, contents: await sealOrder(env, lock.pageId, orderId, message) };
     const taken = await orders.takeScanned(written);
     // A code the guest cancelled stops working: nothing is written or rung, and the waiter is told why.
     if (taken === "cancelled" || taken === "already") return context.json(taken === "cancelled" ? { already: true, cancelled: true } : { already: true });
     // `again`: the order was there and nobody answered it, so the scan rings it once more, with the order's own time
     const first = taken === "taken";
-    const sent = await ringOrder(orders, written, first, () => sendPager(env.DB, lock.pageId, { businessId: lock.businessId, pageId: lock.pageId, orderId, tableNumber: order.tableNumber, ...(readyIn ? { readyInMinutes: readyIn } : {}),
-      ...(typeof taken === "object" ? { at: taken.again } : {}),
-      ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.note ? { note: order.note } : {}),
-      ...(stamp ? { stamp: true } : !phone && page.loyaltyOn === 1 ? { stampByPhone: true } : {}),
-      // the same push as a priced guest order (routes/pager.ts): line prices or flags, the offers with amounts, the totals
-      ...(priced && totals ? { ...(priced.offers.length ? { offers: priced.offers.map((offer) => offer.label), offerMinors: priced.offers.map((offer) => offer.minor) } : {}), prices: totals } : {}),
-      items: priced ? priced.lines.map((line) => ({ name: line.name, quantity: line.quantity, ...(line.options ? { options: line.options } : {}),
-        ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}) }))
-        : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },
+    const sent = await ringOrder(orders, written, first, () => sendPager(env.DB, lock.pageId, { ...message, ...(typeof taken === "object" ? { at: taken.again } : {}) },
       vapid, fetch, table, background));
     if (sent) return context.json({ sent: true, ...view }, 201);
     return context.json({ error: "staff_unavailable" }, 503);
@@ -333,7 +335,9 @@ router.get(counter + "/late-orders", async (context) => {
   if (denied) return denied;
   context.header("cache-control", "private, no-store");
   const lock = context.get("counterLock")!;
-  return context.json({ minutes: await getLateMinutes(context.env.DB, lock.businessId), ...await askedMarks(context, lock.pageId) });
+  // waiting orders go only to a signed-in cashier's phone, for their tables
+  const sections = () => lock.cashierId ? phoneSections(context.env.DB, lock.pageId, context.get("counterPlanTier"), { tables: lock.cashierTables ?? null }) : Promise.resolve(null);
+  return context.json({ minutes: await getLateMinutes(context.env.DB, lock.businessId), ...await askedMarks(context, lock.pageId, sections) });
 });
 
 router.post(counter + "/sign-in", async (context) => {

@@ -260,6 +260,17 @@ describe("rows each order writes, as Cloudflare counts them", () => {
     expect(taken.left).toEqual(plain.left);
   });
 
+  it("keeps the order's contents on its row for no row more, and empties them in the write that answers it", async () => {
+    const kept = (n: number) => ["guard", { ...(guard(n, at)[1] as object), contents: "s".repeat(4000) }];
+    const { out } = await rows("kept", [kept(1), ["mark", id(1), "done", "Mona", at + 1], kept(2), ["mark", id(2), "ignore", "", at + 2], kept(3), ["cancel", id(3), at + 3],
+      kept(4), ["confirm", id(4), "Mona", 0, "now", at + 4], kept(5), ["finishStamp", id(5), "Mona", at + 5]]);
+    expect(out).toEqual([2, 1, 2, 1, 2, 1, 2, 1, 2, 1]);
+    // unanswered for an hour: the next order that reaches the book empties it, one row written
+    const late = await rows("late", [kept(1), ["guard", { ...(guard(2, at + 3_600_000)[1] as object) }], ["guard", { ...(guard(3, at + 3_660_000)[1] as object) }]]);
+    expect(late.out).toEqual([2, 3, 2]);
+    expect(late.left.map((row) => row.contents)).toEqual([null, null, null]);
+  });
+
   it("keeps a row whose day the nightly totals do not have yet, or that is not two days old", async () => {
     expect((await rows("uncounted", [guard(1, at), guard(2, at + 3 * DAY)])).left).toHaveLength(2);
     expect((await rows("young", [guard(1, at), ["nightly", at + DAY], guard(2, at + 2 * DAY - 60_000)])).left).toHaveLength(2);

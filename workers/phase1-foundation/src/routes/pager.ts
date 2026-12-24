@@ -5,7 +5,8 @@ import { Hono, type Context } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
-import { pagerBackground, sendPager } from "../domain/pager-push";
+import { pagerBackground, sendPager, type PagerMessage } from "../domain/pager-push";
+import { sealOrder } from "../domain/order-content";
 import { verifiedOfferLines } from "../domain/order-deals";
 import { isBookingType } from "../domain/business-type-wording";
 import { closedOrder } from "../domain/order-closed";
@@ -40,7 +41,7 @@ const schema = z.object({
   idempotencyKey: z.string().uuid(),
   mode: z.enum(["dine_in", "delivery", "pickup"]).default("dine_in"),
   tableNumber: z.string().max(40).transform(canonicalTableNumber).pipe(z.string().min(1).max(12).regex(/^[A-Za-z0-9-]+$/)).optional(),
-  // The guest's name: one line, only passed on in the push (never stored; a loyalty card may keep the first name).
+  // The guest's name: one line, passed on in the push (kept only in a waiting order's sealed contents; a loyalty card may keep the first name).
   // Required for table and pickup orders; the delivery form has no name field.
   customerName: z.string().trim().max(40).refine((value) => value === "" || oneLine.test(value)).optional(),
   // The guest's WhatsApp number: passed on in the push for staff to reach them, and used (as a keyed hash) for stamps.
@@ -215,10 +216,25 @@ router.post("/api/pager/:slug", async (c) => {
   const readyIn = readyInMinutes(source ? orderPrepMinutes(source, order.items) : null, page.readyBuffer, page.defaultReady);
   const orders = orderBook(c.env, page.pageId);
   const background = pagerBackground(() => c.executionCtx);
+  // The order as staff get it: rung now, and kept sealed on its row until they answer it (domain/order-content.ts).
+  const group = members.length;
+  const message: PagerMessage = { businessId: page.businessId, pageId: page.pageId, orderId, ...(readyIn ? { readyInMinutes: readyIn } : {}),
+    ...(remote ? { mode: order.mode as "delivery" | "pickup" } : { tableNumber: order.tableNumber! }),
+    ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.details ? { details: order.details } : {}),
+    ...(order.mode === "delivery" && order.building ? { building: order.building } : {}),
+    ...(order.mode === "delivery" && order.instructions ? { instructions: order.instructions } : {}), ...(remote && page.ringRemote === 0 ? { counterQuiet: true } : {}),
+    ...(claim ? { stamp: true } : {}), ...(group ? { groupStamps: group } : {}),
+    // A table order with no number, with loyalty on: staff can type the guest's number on its card to stamp it.
+    ...(!remote && !claim && page.loyaltyOn === 1 ? { stampByPhone: true } : {}), ...(order.note ? { note: order.note } : {}), ...(offers.length ? { offers } : {}),
+    ...(priced && totals ? { offerMinors: priced.offers.map((offer) => offer.minor), prices: totals } : {}),
+    items: priced ? priced.lines.map((line) => ({ name: line.name, quantity: line.quantity, ...(line.options ? { options: line.options } : {}),
+      ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}) }))
+      : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) };
   // From the order-book write to the end of the ring is one piece of work, which a guest who disconnects does not stop.
   return finishWork(background, (async () => {
     const taken: TakenOrder = { readyInMinutes: readyIn, groupMembers: groupMembersJson(members), table: guardTable, device: await deviceKey(page.pageId, phoneId, ip), address: await addressKey(page.pageId, ip),
-      repeatKey: await repeatKey(page.pageId, guardTable, order.items), orderId, claim, timeZone: page.timezone, stampTotalMinor: priced ? stampTotalMinor(priced) : null };
+      repeatKey: await repeatKey(page.pageId, guardTable, order.items), orderId, claim, timeZone: page.timezone, stampTotalMinor: priced ? stampTotalMinor(priced) : null,
+      contents: await sealOrder(c.env, page.pageId, orderId, message) };
     const guard = await orders.guard({ ...taken, newDevice, limits: { tableWaitingMax: page.tableWaitingMax, phoneGapMinutes: page.phoneGapMinutes } });
     // A new cookie goes to a phone whose order the book did not have. One sending a known order again without a cookie is
     // known by its address (the first answer was lost): a fresh cookie would make it a stranger to its own order next time.
@@ -237,21 +253,8 @@ router.post("/api/pager/:slug", async (c) => {
     let cardToken: string | null = null;
     const sent = await ringOrder(orders, taken, first, async () => {
       cardToken = claim ? await orderCardToken(loyaltyCardSecret(c.env), page.businessId, claim.key) : null;
-      const group = members.length;
-      return sendPager(c.env.DB, page.pageId, { businessId: page.businessId, pageId: page.pageId, orderId, ...(ring!.flagged ? { flagged: true } : {}), ...(ring!.repeat ? { repeat: true } : {}), ...(readyIn ? { readyInMinutes: readyIn } : {}),
-        ...("at" in ring! ? { at: ring.at } : {}),
-      ...(remote ? { mode: order.mode as "delivery" | "pickup" } : { tableNumber: order.tableNumber! }),
-      ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.details ? { details: order.details } : {}),
-      ...(order.mode === "delivery" && order.building ? { building: order.building } : {}),
-      ...(order.mode === "delivery" && order.instructions ? { instructions: order.instructions } : {}), ...(remote && page.ringRemote === 0 ? { counterQuiet: true } : {}),
-      ...(cardToken ? { stamp: true } : {}), ...(group ? { groupStamps: group } : {}),
-      // A table order with no number, with loyalty on: staff can type the guest's number on its card to stamp it.
-      ...(!remote && !cardToken && page.loyaltyOn === 1 ? { stampByPhone: true } : {}), ...(order.note ? { note: order.note } : {}), ...(offers.length ? { offers } : {}),
-      ...(priced && totals ? { offerMinors: priced.offers.map((offer) => offer.minor), prices: totals } : {}),
-      items: priced ? priced.lines.map((line) => ({ name: line.name, quantity: line.quantity, ...(line.options ? { options: line.options } : {}),
-        ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}) }))
-        : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },
-      vapid, fetch, table, background);
+      return sendPager(c.env.DB, page.pageId, { ...message, ...(ring!.flagged ? { flagged: true } : {}), ...(ring!.repeat ? { repeat: true } : {}), ...("at" in ring! ? { at: ring.at } : {}) },
+        vapid, fetch, table, background);
     });
     // orderId lets the guest's page ask whether staff confirmed it (POST /api/pager/:slug/status) and cancel it. A priced
     // order also returns the server's lines and totals, which the guest's receipt shows.

@@ -35,7 +35,9 @@ const orderRef = (message: PagerMessage) => ({ ...(message.orderId ? { o: messag
   ...(message.prices ? { pr: { s: message.prices.subtotalMinor, ...(message.prices.serviceMinor ? { sv: message.prices.serviceMinor } : {}),
     ...(message.prices.taxMinor ? { tx: message.prices.taxMinor } : {}), ...(message.prices.deliveryFeeMinor ? { df: message.prices.deliveryFeeMinor } : {}),
     t: message.prices.totalMinor, c: message.prices.currency } } : {}) });
-export function formatPagerPayload(message: PagerMessage): Uint8Array {
+/** The push's JSON. An order over `maxBytes` loses its last lines and says how many (`truncated`); domain/order-content.ts
+ * passes no limit, to keep the whole order. */
+export function formatPagerPayload(message: PagerMessage, maxBytes = 3993): Uint8Array {
   const items = [...(message.items ?? [])];
   const base = { v: 1, kind: message.kind ?? "pager", ...pageRef(message), ...orderRef(message), ...(message.kind === "test" ? {} : { at: message.at ?? Date.now(), table: message.tableNumber ?? "", ...(message.customerName ? { name: message.customerName } : {}), items: [] as Array<{ n: string; q: number; o?: string[]; p?: number; x?: string }> }), ...(message.note ? { note: message.note } : {}) };
   if (message.kind === "cancel") return new TextEncoder().encode(JSON.stringify({ v: 1, kind: "cancel", ...pageRef(message), ...(message.orderId ? { o: message.orderId } : {}),
@@ -49,7 +51,7 @@ export function formatPagerPayload(message: PagerMessage): Uint8Array {
     if (remain && visible.length) { const last = visible[visible.length - 1]!; visible[visible.length - 1] = { ...last, n: `${last.n} +${remain} more items` }; }
     const candidate = { ...base, items: visible, ...(remain ? { truncated: remain } : {}) };
     const encoded = new TextEncoder().encode(JSON.stringify(candidate));
-    if (encoded.length <= 3993) return encoded;
+    if (encoded.length <= maxBytes) return encoded;
   }
   return new TextEncoder().encode(JSON.stringify({ v: 1, kind: "pager", ...pageRef(message), ...orderRef(message), at: message.at ?? Date.now(), table: message.tableNumber, ...(message.customerName ? { name: message.customerName } : {}), items: [], ...(message.note ? { note: message.note } : {}) }));
 }

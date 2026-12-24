@@ -6,6 +6,8 @@ import type { AppVariables, Env } from "../env";
 import { pushGuest, type GuestPushKind } from "../domain/guest-pager";
 import { orderBook } from "../domain/order-book";
 import type { OrderMarks } from "../domain/order-book-made";
+import { waitingAnswer, type WaitingOrder } from "../domain/order-waiting";
+import type { Sections } from "../domain/pager-tables";
 import { cancelConfirmedOrder } from "../domain/order-staff-cancel";
 import { pagerBackground } from "../domain/pager-push";
 
@@ -17,12 +19,22 @@ const push = (env: Env, json: string | null, kind: GuestPushKind, orderId: strin
 /** The read goes back to the oldest order the phone still waits on, with room for its push, and four hours at most. */
 const MARKS_SLACK_MS = 10 * 60_000, MARKS_MAX_MS = 4 * 3_600_000;
 
+/** The most ids of whole copies a phone names. */
+const HAVE_MAX = 50;
+
 /** For a late-minutes read that also asks about this phone's open orders (`?age=`: how long ago, in ms, its oldest one came):
- * `orders`, the ids marked ready and not received yet, those the guest has and those the guest cancelled. Nothing without `age`, so no order book call. */
-export async function askedMarks(context: StaffContext, pageId: string): Promise<{ orders?: OrderMarks }> {
-  const age = Number(context.req.query("age") ?? 0);
-  if (!(age > 0)) return {};
-  return { orders: await orderBook(context.env, pageId).marks(Date.now() - Math.min(age + MARKS_SLACK_MS, MARKS_MAX_MS)) };
+ * `orders`, the ids marked ready and not received yet, those the guest has and those the guest cancelled. With `?have=` (the ids
+ * this phone has a whole copy of, empty for none) also `orders.waiting`: the orders nobody answered that this phone lacks, for
+ * the tables `sections` allows it (domain/order-waiting.ts). Nothing without either, so no order book call. */
+export async function askedMarks(context: StaffContext, pageId: string, sections: () => Promise<Sections | null>): Promise<{ orders?: OrderMarks & { waiting?: WaitingOrder[] } }> {
+  const age = Number(context.req.query("age") ?? 0), have = context.req.query("have");
+  // an app from before sends no `have` and gets no waiting list
+  const seen = have === undefined ? null : await sections();
+  if (!(age > 0) && !seen) return {};
+  const since = age > 0 ? Date.now() - Math.min(age + MARKS_SLACK_MS, MARKS_MAX_MS) : Date.now();
+  const { waiting, ...marks } = await orderBook(context.env, pageId).marks(since, seen ? { ...seen, have: have!.split(",", HAVE_MAX) } : undefined);
+  // no `waiting` from an order book object of the release before: the app behaves as before
+  return { orders: { ...marks, ...(waiting ? { waiting: await waitingAnswer(context.env, pageId, waiting) } : {}) } };
 }
 
 /** 200 { ready, told, open }: `told`, the guest's phone has a notification on its way; `open`, their page was on screen in the last

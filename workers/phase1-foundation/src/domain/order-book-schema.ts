@@ -42,6 +42,8 @@ const MIGRATIONS: readonly (readonly string[])[] = [
   // 5: guest_got_at: the guest tapped "I got it", whether or not staff marked the order ready (ready_at is staff's alone).
   // scanned: 1 on an order a waiter's scan brought in, whose device_key is the staff phone's, not the guest's.
   ["ALTER TABLE order_book ADD COLUMN guest_got_at INTEGER", "ALTER TABLE order_book ADD COLUMN scanned INTEGER"],
+  // 6: the whole order, encrypted, while nobody has answered it (owner, Dec 24; domain/order-book-waiting.ts). NULL once answered or past its time.
+  ["ALTER TABLE order_book ADD COLUMN contents TEXT"],
 ];
 export const ORDER_BOOK_SCHEMA_VERSION = MIGRATIONS.length;
 

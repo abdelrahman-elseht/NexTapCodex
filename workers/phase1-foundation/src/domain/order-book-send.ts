@@ -4,6 +4,7 @@
 // success writes nothing (a normal order costs no extra write); a first try that fails removes its row, and a row that is still
 // there afterwards has been taken by another try or answered by staff.
 import type { OrderSql } from "./order-book-schema";
+import { KEPT_MS } from "./order-book-waiting";
 
 /** Who may make a waiting order ring again: the phone that sent it, its address (a phone whose cookie never arrived), or
  * staff, whose scan carries the order itself. An order a waiter scanned in has no sending phone on its row: its guest is
@@ -28,7 +29,9 @@ export async function known(sql: OrderSql, pageId: string, orderId: string, by: 
 
 /** What the later request brings for the order's own row, so the row matches what staff are shown: the order's loyalty claim
  * (the guest may have added their number), its priced total and group guests. What a request lacks stays as it was. */
-export type Brought = { claim?: { key: string; last3: string; firstName: string | null } | null; stampTotalMinor?: number | null; groupMembers?: string | null };
+export type Brought = { claim?: { key: string; last3: string; firstName: string | null } | null; stampTotalMinor?: number | null; groupMembers?: string | null;
+  /** The later request's sealed order (domain/order-content.ts), kept in place of the first one's while the order is young enough. */
+  contents?: string | null; now?: number };
 
 /** Takes one of the order's later rings, in one write: the order's own time, or null when it does not ring again (answered or
  * closed, someone else's, or rung as often as it may). */
@@ -39,9 +42,11 @@ export async function ringAgain(sql: OrderSql, pageId: string, orderId: string, 
     ...(brought.claim?.firstName ? [["claim_first_name", brought.claim.firstName]] as Array<[string, string]> : []),
     ...(brought.stampTotalMinor != null ? [["stamp_total_minor", brought.stampTotalMinor]] as Array<[string, number]> : []),
     ...(brought.groupMembers ? [["group_members", brought.groupMembers]] as Array<[string, string]> : [])];
-  const row = (await sql.all<{ at: number }>(`UPDATE order_book SET closed_by=CAST(COALESCE(closed_by,0) AS INTEGER)+1${set.map(([column]) => `,${column}=?`).join("")}
+  // the two digits in front are the first ring's flags (domain/order-book-waiting.ts storedContents)
+  const kept = brought.contents ? ",contents=CASE WHEN created_at>? THEN COALESCE(substr(contents,1,2),'00')||? END" : "";
+  const row = (await sql.all<{ at: number }>(`UPDATE order_book SET closed_by=CAST(COALESCE(closed_by,0) AS INTEGER)+1${set.map(([column]) => `,${column}=?`).join("")}${kept}
     WHERE id=? AND page_id=? AND state='waiting' AND CAST(COALESCE(closed_by,0) AS INTEGER)<${RINGS_AGAIN_MAX}${only} RETURNING created_at AS at`,
-  ...set.map(([, value]) => value), orderId, pageId, ...key))[0];
+  ...set.map(([, value]) => value), ...(kept ? [(brought.now ?? Date.now()) - KEPT_MS, brought.contents] : []), orderId, pageId, ...key))[0];
   return row ? { at: Number(row.at) } : null;
 }
 

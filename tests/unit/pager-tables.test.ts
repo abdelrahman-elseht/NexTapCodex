@@ -1,6 +1,6 @@
 // Owns the pager table rules (lists, ranges, sections and which phones ring); excludes storage and delivery.
 import { describe, expect, it } from "vitest";
-import { canonicalTableNumber, clipStoredTables, formatTableList, pagerRecipients, parseTableList, sectionSummary, tableNumberWithin } from "../../workers/phase1-foundation/src/domain/pager-tables";
+import { canonicalTableNumber, clipStoredTables, formatTableList, pagerRecipients, parseTableList, ringsTable, sectionsOf, sectionSummary, tableNumberWithin } from "../../workers/phase1-foundation/src/domain/pager-tables";
 
 describe("pager tables", () => {
   it("reads owner lists in English or Arabic digits", () => {
@@ -42,5 +42,19 @@ describe("pager tables", () => {
     expect(sectionSummary(["1-5", "5-7"], 9)).toEqual({ uncovered: [8, 9], shared: [5], split: true });
     expect(sectionSummary([null, null], 9)).toEqual({ uncovered: [], shared: [], split: false });
     expect(sectionSummary(["1-5", null], 9)).toEqual({ uncovered: [], shared: [], split: true });
+  });
+});
+
+describe("the waiting orders a phone is given", () => {
+  it("are those of the tables whose alert rings it first", () => {
+    for (const sections of [["1-3", "7-9"], ["1-3", null], ["2", "2-4", "8"], [null, null]]) {
+      const phones = sections.map((tables) => ({ tables }));
+      for (const phone of phones) {
+        for (const table of ["1", "2", "4", "8", "12", "D:abc", "P:abc", "A3"]) {
+          const rung = pagerRecipients(phones, tableNumberWithin(table, null)).first.includes(phone);
+          expect(ringsTable(table, sectionsOf(phones, phone.tables)), `${JSON.stringify(sections)} ${phone.tables} ${table}`).toBe(rung);
+        }
+      }
+    }
   });
 });
