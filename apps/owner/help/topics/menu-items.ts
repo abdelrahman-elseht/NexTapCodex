@@ -8,7 +8,7 @@ const lesson = (id: string, title: Topic["title"], steps: Topic["steps"], more: 
 export const addProduct = lesson("add-product", w("Add a product", "إضافة منتج"), [
   goProducts("catalog.add-product"),
   {
-    kind: "fill", anchor: "catalog.add-product.code", screen: "catalog",
+    kind: "fill", anchor: "catalog.add-product.code", screen: "catalog", shot: { value: "T1" },
     title: w("Type a short code", "اكتب رمز قصير"), short: w("Product code", "رمز المنتج"),
     say: w("Type a short code, like T1, then tap Done.", "اكتب رمز قصير، زي T1، وبعدين دوس «تم» في الكيبورد."),
     line: w("It is your own code for the item. Each item needs a different one.", "ده رمزك انت للصنف. كل صنف ليه رمز مختلف."),
@@ -21,12 +21,12 @@ export const addProduct = lesson("add-product", w("Add a product", "إضافة �
       careful: w("If you leave the price empty, guests see no price.", "لو سبت السعر فاضي، مفيش سعر هيظهر."),
     }),
   {
-    kind: "fill", anchor: "catalog.add-product.en", screen: "catalog",
+    kind: "fill", anchor: "catalog.add-product.en", screen: "catalog", shot: { value: "Mango juice" },
     title: w("Type the English name", "اكتب الاسم بالإنجليزي"), short: w("English name", "الاسم بالإنجليزي"),
     say: w("Type the name in English, then tap Done.", "اكتب الاسم بالإنجليزي، وبعدين دوس «تم» في الكيبورد."),
   },
   {
-    kind: "fill", anchor: "catalog.add-product.ar", screen: "catalog",
+    kind: "fill", anchor: "catalog.add-product.ar", screen: "catalog", shot: { value: "عصير مانجو" },
     title: w("Type the Arabic name", "اكتب الاسم بالعربي"), short: w("Arabic name", "الاسم بالعربي"),
     say: w("Type the name in Arabic, then tap Done.", "اكتب الاسم بالعربي، وبعدين دوس «تم» في الكيبورد."),
   },

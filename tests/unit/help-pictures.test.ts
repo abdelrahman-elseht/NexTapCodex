@@ -6,9 +6,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { SCREEN_PICTURES } from "@/apps/owner/help/content";
 import { picture } from "@/apps/owner/help/pictures";
-import { promisedShots, screenShotName } from "@/apps/owner/help/pictures/names";
+import { lessonShotName, promisedShots, screenShotName } from "@/apps/owner/help/pictures/names";
 import { PICTURE_SIZES } from "@/apps/owner/help/pictures/record";
 import { helpDocs } from "@/apps/owner/help/topics/docs";
+import type { Step } from "@/apps/owner/help/types";
 import { HelpTopicPage } from "@/apps/owner/screens/help/topic";
 
 const folder = new URL("../../apps/owner/help/pictures/", import.meta.url);
@@ -29,11 +30,21 @@ function sizeOf(file: string): [number, number] {
 
 describe("help pictures", () => {
   it("has a record and both files for every promised picture, and nothing nobody asks for", () => {
-    expect(promised).toContain("change-price-5");
+    expect(promised).toContain("catalog_catalog-publish");
     expect(Object.keys(PICTURE_SIZES).sort()).toEqual(promised);
     expect(readdirSync(folder).filter((name) => name.endsWith(".webp")).sort())
       .toEqual(promised.flatMap((name) => [`${name}.ar.webp`, `${name}.en.webp`]).sort());
     expect(promised.filter((name) => !picture(name))).toEqual([]);
+  });
+
+  it("gives steps that look the same one picture, and keeps apart the same button in different windows", () => {
+    const step = (screen: string, anchor: string, kind = "tap") => ({ screen, anchor, kind }) as Step;
+    const name = (...steps: Step[]) => lessonShotName(steps, steps.length - 1);
+    expect(name(step("catalog", "nav.pages"))).toBe(name(step("loyalty", "nav.pages")));
+    const done = (window: string) => name(step("pages", window, "see"), step("pages", "editor.done"));
+    expect(done("page.faq")).toBe(done("page.gallery"));
+    const fields = (window: string) => name(step("pages", window, "see"), step("pages", "editor.fields", "see"));
+    expect(fields("page.faq")).not.toBe(fields("page.gallery"));
   });
 
   it("records each file's real width and height, so the page keeps its place while it loads", () => {

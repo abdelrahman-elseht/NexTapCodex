@@ -20,8 +20,8 @@ export interface Step {
   /** The control that is lit. */
   anchor: Anchor;
   /** Help pictures only (scripts/help-shots.mjs): the control to ring when it is not `anchor` (one row of a lit list),
-   *  and what is typed into a `fill` step before its picture. */
-  shot?: { ring?: Anchor; value?: string };
+   *  and what is typed into a `fill` step before its picture (`Words`: each language's pictures type their own). */
+  shot?: { ring?: Anchor; value?: string | Words };
   /** `tap`: the control that counts, when it differs from the lit one (any item of a lit list). */
   on?: Anchor;
   /** `see`: the marker whose arrival completes the step. A step whose marker is already there is skipped. */

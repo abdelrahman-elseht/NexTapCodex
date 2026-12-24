@@ -31,7 +31,7 @@ export const makeOffer: Topic = {
       say: w("Tap Add offer.", "دوس «إضافة عرض»."),
     },
     {
-      kind: "fill", anchor: "field.bundle-title", screen: "pages", shot: { ring: "field.bundle-title" },
+      kind: "fill", anchor: "field.bundle-title", screen: "pages", shot: { ring: "field.bundle-title", value: w("Breakfast deal", "عرض الفطار") },
       title: w("Name the offer", "سمّي العرض"), short: w("Title", "العنوان"),
       say: w("Type a title for the offer, then tap Done.", "اكتب عنوان للعرض، وبعدين دوس «تم» في الكيبورد."),
     },
@@ -43,7 +43,7 @@ export const makeOffer: Topic = {
       line: w("Guests buy these together for one price.", "العملاء بيشتروا دول مع بعض بسعر واحد."),
     },
     {
-      kind: "fill", anchor: "field.bundle-price", screen: "pages",
+      kind: "fill", anchor: "field.bundle-price", screen: "pages", shot: { value: "60" },
       title: w("Type the offer price", "اكتب سعر العرض"), short: w("Price", "السعر"),
       say: w("Type one price for them all, then tap Done.", "اكتب سعر واحد ليهم كلهم، وبعدين دوس «تم» في الكيبورد."),
     },

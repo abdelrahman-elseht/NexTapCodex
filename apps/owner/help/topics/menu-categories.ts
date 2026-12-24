@@ -22,12 +22,12 @@ export const addCategory: Topic = {
   steps: [
     goProducts("catalog.categories"),
     {
-      kind: "fill", anchor: "catalog.category.new.en", screen: "catalog",
+      kind: "fill", anchor: "catalog.category.new.en", screen: "catalog", shot: { value: "Juices" },
       title: w("Type the English name", "اكتب الاسم بالإنجليزي"), short: w("English name", "الاسم بالإنجليزي"),
       say: w("Type the category name in English, then tap Done.", "اكتب اسم الفئة بالإنجليزي، وبعدين دوس «تم» في الكيبورد."),
     },
     {
-      kind: "fill", anchor: "catalog.category.new.ar", screen: "catalog",
+      kind: "fill", anchor: "catalog.category.new.ar", screen: "catalog", shot: { value: "عصاير" },
       title: w("Type the Arabic name", "اكتب الاسم بالعربي"), short: w("Arabic name", "الاسم بالعربي"),
       say: w("Type the category name in Arabic, then tap Done.", "اكتب اسم الفئة بالعربي، وبعدين دوس «تم» في الكيبورد."),
     },

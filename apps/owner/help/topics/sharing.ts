@@ -39,16 +39,16 @@ export const shareQr: Topic = {
 };
 
 const WHY = { en: "Your current link keeps working until NexTap approves the new one.", ar: "اللينك الحالي بيفضل شغال لحد ما NexTap توافق على الجديد." };
-const field = (anchor: "requests.slug" | "requests.reason", name: Step["title"], say: Step["say"]): Step =>
-  step("fill", anchor, name, say, { screen: "requests" });
+const field = (anchor: "requests.slug" | "requests.reason", value: NonNullable<NonNullable<Step["shot"]>["value"]>, name: Step["title"], say: Step["say"]): Step =>
+  step("fill", anchor, name, say, { screen: "requests", shot: { value } });
 
 export const pageLink: Topic = {
   id: "page-link",
   title: { en: "Ask for a new page link", ar: "اطلب لينك جديد لصفحتك" },
   steps: [
     goTo("requests", "requests.send", w("Change page link", "تغيير رابط الصفحة")),
-    field("requests.slug", { en: "New link name", ar: "اسم الرابط الجديد" }, { en: "Type the new link name, then close the keyboard.", ar: "اكتب اسم الرابط الجديد، وبعدين اقفل الكيبورد." }),
-    field("requests.reason", { en: "The reason", ar: "السبب" }, { en: "Type the reason, then close the keyboard.", ar: "اكتب السبب، وبعدين اقفل الكيبورد." }),
+    field("requests.slug", "northside-cairo", { en: "New link name", ar: "اسم الرابط الجديد" }, { en: "Type the new link name, then close the keyboard.", ar: "اكتب اسم الرابط الجديد، وبعدين اقفل الكيبورد." }),
+    field("requests.reason", w("We moved to a new name", "غيرنا اسم المكان"), { en: "The reason", ar: "السبب" }, { en: "Type the reason, then close the keyboard.", ar: "اكتب السبب، وبعدين اقفل الكيبورد." }),
     done("requests.send", "requests", w("Send the request", "ابعت الطلب"), w("Tap Send request.", "دوس «إرسال الطلب»."), {
       short: w("Send", "ابعت"),
       fine: WHY,
