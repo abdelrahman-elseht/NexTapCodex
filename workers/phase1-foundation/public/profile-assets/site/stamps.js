@@ -9,7 +9,7 @@
    first too, so nobody walks to the cashier with a dead code; offline, or after 4 s, it shows the code it has.
    A code on screen closes when a read, or an order's answer, says it no longer works.
    SiteStamps({}) (an answer with no card) reads it at once: for a page told that a stamp was taken back.
-   Under the empty cart: how many stamps are left with dots like a paper card, or the ready reward and how to claim it.
+   Under the empty cart: how many stamps are left, with the card's places drawn as the film's stamps, or the ready reward and how to claim it.
    A new stamp plays its film once: at once for an order sent on this visit, otherwise when the guest next opens the cart (kept as
    `news` until then). show() is the one place that starts it: stamp-card.js (every new stamp) is downloaded only then, and
    last-stamp.js (the chest, with the free item's one-time code) only when the stamp completed the card.
@@ -56,17 +56,41 @@
     return { added: added + (old?.added || 0), won: !!(own?.won || old?.won || (isCard(was) && card.rewardsReady > was.rewardsReady)) };
   };
 
+  // The places, drawn as the film draws them (stamp-card.js seal and chestMark): a stamp is a gold seal, its scalloped edge a ring
+  // of dots, round enamel in the café's primary with the N; then the next place in a thicker ring, the others, and the chest last.
+  const N = 'M28 4C30 2 31 2 33 2S40 4 40 9V24C40 27 36 31 32 31S27 30 25 28L14 17M13 28C12 30 10 30 8 30S1 27 1 24V9C1 5 4 1 10 1Q14 1 15 4L27 15';
+  const mix = (colour, share, other) => `color-mix(in srgb,var(--${colour}) ${share}%,${other})`;
+  const stops = list => list.map((colour, i) => `<stop offset="${esc([0, .34, .5, .65, .82, 1][i])}" style="stop-color:${esc(colour)}"/>`).join('');
+  const circle = (r, style, more = '') => `<circle cx="20" cy="20" r="${esc(r)}" style="${esc(style)}" ${more}/>`;
+  const places = (n, of) => {
+    const gold = (share, other) => mix('accent', share, other), edge = `fill:none;stroke:${gold(55, '#000')}`, foil = 'url(#nxst-foil)';
+    // the empty places' gold turns toward the primary when the accent is pale, so they are still seen on the card (stamp-card.js palette)
+    const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+    const light = [.3, .59, .11].reduce((sum, k, i) => sum + k * parseInt(accent.substr(2 * i + 1, 2), 16) / 255, 0);
+    const line = mix('primary', Math.max(0, light * 192 - 132) || 0, gold(80, '#000'));
+    const ring = width => circle(17, `fill:${gold(12, 'transparent')};stroke:${line}`, ` stroke-width="${width}"`);
+    const stamp = circle(17, `fill:${foil};stroke:${foil}`, ' stroke-width="6" stroke-linecap="round" stroke-dasharray="0 3.815"') + circle(17, edge, ' stroke-width=".5"')
+      + circle(14.8, `${edge};fill:url(#nxst-enamel)`, ' stroke-width=".5"')
+      + `<path d="${esc(N)}" transform="translate(11.4 13.3) scale(.417)" style="fill:none;stroke:${esc(foil)}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
+    const chest = ring(1.3) + `<path d="M-5.4-.6V4.6H5.4V-.6ZM-5.4-.6C-5.4-5.8 5.4-5.8 5.4-.6" transform="translate(20 20) scale(1.7)" style="fill:none;stroke:${esc(line)}" stroke-linejoin="round"/>` + circle(2.2, `fill:${line}`);
+    return '<svg width="0" height="0" style="position:absolute"><linearGradient id="nxst-foil" x2="1" y2="1">'
+      + stops([gold(55, '#000'), gold(55, '#fff'), 'var(--accent)', gold(30, '#fff'), gold(86, '#000'), gold(55, '#fff')])
+      + '</linearGradient><radialGradient id="nxst-enamel" cx=".38" cy=".32" r=".75">'
+      + `<stop style="stop-color:${esc(mix('primary', 84, '#fff'))}"/><stop offset=".45" style="stop-color:var(--primary)"/><stop offset="1" style="stop-color:${esc(mix('primary', 38, '#000'))}"/></radialGradient></svg>`
+      + Array.from({ length: of }, (_, i) => '<svg viewBox="0 0 40 40" width="100%">' + (i < n ? stamp : i === of - 1 ? chest : ring(i === n ? 2.2 : 1.3)) + '</svg>').join('');
+  };
+
   const cardHTML = kept => {
     const card = kept?.card;
     if (!data.loyalty || !isCard(card)) return '';
     const { stamps, stampsNeeded: of, rewardsReady: ready } = card, left = of - stamps, reward = rewardOf(card);
-    const dots = (n, fill) => `<i style="width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--primary)${esc(fill)}"></i>`.repeat(n);
-    // a ready reward with nothing toward the next one shows no row of empty dots
+    // up to 6 places in one row, 7 to 10 in rows of 5, more in rows of 7; on a narrow phone they only get smaller
+    const row = `display:grid;grid-template-columns:repeat(${of < 7 ? of : of < 11 ? 5 : 7},minmax(0,${of < 7 ? 46 : 44}px));gap:var(--space-2)`;
+    // a ready reward with nothing toward the next one shows no row of empty places
     return '<section class="cart-card cart-empty"><p class="cart-card-title">' + esc(ready ? w.ready + (reward && ': ' + reward) : w.left(left, reward)) + '</p>'
       + (ready ? '<p class="cart-desc">' + w.claim + '</p>' : '')
       + (ready && kept.code ? '<button class="cart-group cart-code" type="button">' + w.code + '</button>' : '')
-      + (stamps || !ready ? '<div aria-hidden="true" style="display:flex;flex-wrap:wrap;gap:var(--space-15)">'
-        + dots(stamps, ';background:var(--primary)') + dots(left, '') + '</div>'
+      + (stamps || !ready ? `<div aria-hidden="true" style="${esc(row)}">` + places(stamps, of) + '</div>'
         + '<p class="cart-desc">' + esc(SiteCopy.t(w.stamps, { n: stamps, of })) + '</p>' : '') + '</section>';
   };
   // One host after the empty cart's own card and Order again (empty-cart.js puts itself before it); cart.js drops it with the
