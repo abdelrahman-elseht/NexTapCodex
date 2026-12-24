@@ -27,5 +27,6 @@ Not drawn, and need their place in the build: the bill's lines (deals, service, 
 - "Remove" does not exist today (O-52). It takes the card off this phone only; ask before it, since there is no other copy.
 - "Done" still changes this phone only (O-50). Whether the cashier and other waiters see it is an open decision in [TASKS.md](TASKS.md) and needs server work.
 - O-51 (no alert for a new order) is not solved by this shape.
+- Not decided: a small status line on the order, "Already with the cashier", when the scanned order had already arrived. Leave room for it; how to check is not chosen.
 
 Help lessons on the page change with it.
