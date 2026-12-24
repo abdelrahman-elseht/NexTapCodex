@@ -3,6 +3,7 @@
 // a failed purge leaves the reconciliation row and the cron repairs it (scheduled-work.ts).
 import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
 import { activateCatalogPublication, catalogImageIds, prepareCatalogPublication } from "./catalog";
+import type { PlanEntitlements } from "./entitlements";
 import { CATALOG_SNAPSHOT_MAX_BYTES } from "./catalog-limits";
 import { sha256Hex } from "./digests";
 import { DomainError } from "./errors";
@@ -21,14 +22,20 @@ export interface CatalogArtifactResult {
 
 export async function publishCatalogArtifact(env: CatalogPublicationEnvironment, input: {
   businessId: string; pageId: string; expectedRevision: number; actorId: string; publishedAt: string;
+  /** The business's plan when the caller has just read it. */
+  plan?: PlanEntitlements;
 }): Promise<CatalogArtifactResult> {
   const linked = await env.DB.prepare("SELECT 1 AS linked FROM branch_catalog_links WHERE page_id=?")
     .bind(input.pageId).first<{ linked: number }>();
   if (linked) throw new DomainError("linked_catalog_is_read_only", 409);
-  const candidate = await prepareCatalogPublication(env.DB, input);
+  // no link, so the menu is the page's own; the menu and the photo sources are read together
+  const candidateRead = prepareCatalogPublication(env.DB, input, { ownCatalog: true, ...(input.plan ? { plan: input.plan } : {}) });
+  const mediaRead = loadPublicationMedia(env.DB, input.pageId, input.businessId, []);
+  await Promise.allSettled([candidateRead, mediaRead]);
+  const candidate = await candidateRead;
   // Product photos are published as public derivatives exactly as page publication makes them. The stored snapshot keeps
   // private ids (page publication transforms it); only the public artifact references public ids.
-  const sourceRows = await loadPublicationMedia(env.DB, input.pageId, input.businessId, []);
+  const sourceRows = await mediaRead;
   const imageIds = new Set(catalogImageIds(candidate));
   for (const asset of sourceRows) {
     if (imageIds.has(asset.id) && asset.companionAssetId) imageIds.add(asset.companionAssetId);

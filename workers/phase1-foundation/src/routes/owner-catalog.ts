@@ -31,9 +31,9 @@ async function withImageContentTypes<T extends { imageAssetId?: string | null }>
     ? { ...product, imageContentType: types.get(product.imageAssetId) } : product));
 }
 
-async function requireCatalogEntitlement(context: OwnerContext): Promise<void> {
+async function requireCatalogEntitlement(context: OwnerContext) {
   const entitlements = await getBusinessEntitlements(context.env.DB, context.req.param("businessId") ?? "");
-  if (!entitlements.catalog) throw new DomainError("catalog_not_entitled", 403);
+  if (entitlements.catalog) return entitlements; else throw new DomainError("catalog_not_entitled", 403);
 }
 
 router.post(owner + "/slug-change-requests", async (context) => {
@@ -269,12 +269,12 @@ router.put(owner + "/catalog/branch-mode", async (context) => {
 router.post(owner + "/catalog/publish", async (context) => {
   const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
   if (denied) return denied;
-  await requireCatalogEntitlement(context);
+  const plan = await requireCatalogEntitlement(context);
   const pagePublishDenied = await authorizeOwnerRoute(context, "page:publish", "page-publish");
   if (pagePublishDenied) return pagePublishDenied;
   const body = await input(context, z.object({ expectedRevision: revision }).strict());
   const businessId = context.req.param("businessId") ?? "", pageId = context.req.param("pageId") ?? "", actorId = context.get("ownerActor")!.identityId;
-  const result = await publishCatalogArtifact(context.env, { businessId, pageId, ...body, actorId, publishedAt: new Date().toISOString() });
+  const result = await publishCatalogArtifact(context.env, { businessId, pageId, ...body, actorId, publishedAt: new Date().toISOString(), plan });
   // The guest page embeds its catalog in static HTML, so refresh the live page after publishing its catalog snapshot.
   const republished = await republishLivePage(context.env, { businessId, pageId, actorId, idempotencyKey: crypto.randomUUID() }, "catalog-republish");
   // What guests see now: nothing yet (page never published), the new page, or the new page once the cron finishes the static

@@ -39,11 +39,16 @@ interface BusinessBrandSettingsRow {
 
 export async function getBusinessBrandSettings(db: D1Database, businessId: string): Promise<BusinessBrandSettings> {
   assertBusinessId(businessId);
-  await ensureBusinessBrandSettings(db, businessId);
-  const row = await db.prepare(`SELECT business_id, revision, palette_id, logo_media_asset_id,
+  await initBusinessBrandSettings(db, businessId);
+  // the two reads wait for that write, not for each other; a missing business is still what is reported first
+  const found = requireBusiness(db, businessId);
+  const read = (async () => db.prepare(`SELECT business_id, revision, palette_id, logo_media_asset_id,
       cover_media_asset_id, qr_style_json, updated_at, owner_palette_chosen_at, site_template_id, owner_template_chosen_at
       FROM business_brand_settings WHERE business_id = ?`)
-    .bind(businessId).first<BusinessBrandSettingsRow>();
+    .bind(businessId).first<BusinessBrandSettingsRow>())();
+  await Promise.allSettled([found, read]);
+  await found;
+  const row = await read;
   if (!row) throw new DomainError("business_not_found", 404);
   const storedPaletteId = row.palette_id;
   const palette = storedPaletteId ? await getProfilePalette(db, storedPaletteId) : null;
@@ -152,10 +157,18 @@ export function assertSupportedIanaTimezone(value: unknown): asserts value is st
 }
 
 async function ensureBusinessBrandSettings(db: D1Database, businessId: string): Promise<void> {
+  await initBusinessBrandSettings(db, businessId);
+  await requireBusiness(db, businessId);
+}
+
+async function initBusinessBrandSettings(db: D1Database, businessId: string): Promise<void> {
   const initialized = await db.prepare(`INSERT OR IGNORE INTO business_brand_settings (business_id, updated_at)
     SELECT id, ? FROM businesses WHERE id = ?`)
     .bind(new Date().toISOString(), businessId).run();
   if (!initialized.success) throw new DomainError("brand_settings_init_failed", 503);
+}
+
+async function requireBusiness(db: D1Database, businessId: string): Promise<void> {
   const business = await db.prepare("SELECT 1 AS found FROM businesses WHERE id = ?").bind(businessId).first();
   if (!business) throw new DomainError("business_not_found", 404);
 }
