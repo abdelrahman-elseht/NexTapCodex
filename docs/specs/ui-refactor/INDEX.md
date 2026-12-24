@@ -10,6 +10,7 @@ Boundary: A list of what exists, what is wrong and what is proposed. It approves
 
 - [Cashier page, spec](CASHIER.md): the chosen design, its rules and where every old element went.
 - [Orders that ring no phone, spec](UNRUNG_ORDERS.md): approved, built after the cashier page.
+- [Onboarding, decisions so far](ONBOARDING.md): paused.
 
 Reading the inventory: it describes staging of 2026-12-24. "Reviewer corrections" and "Reviewer notes" at the end of a file win over its text. Picture, spec and log names point to local working files that are not in the repository. All names and numbers in it are test data.
 

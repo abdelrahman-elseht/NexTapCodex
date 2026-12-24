@@ -4,7 +4,7 @@ Status: **reading finished; section 0 fixed on 2026-12-24 except F-4; cashier pa
 
 Read on: staging of 2026-12-24 (merge `985be2c2`), locally, at 390 px, and where noted 320 px and 1280 px, in English and Arabic.
 
-Map: [Rules](#rules-for-every-page) · [0 Fix first](#0-fix-first) · [1 Shared parts](#1-shared-parts) · [2 Orders](#2-orders-cashier-order-card-waiter-pager-history) · [3 Products](#3-products-photos-planned-changes) · [4 Page editor](#4-page-editor) · [5 Home and menus](#5-home-menus-share-wi-fi-plan) · [6 Loyalty, team, sign-in, help](#6-loyalty-team-sign-in-help) · [7 Numbers](#7-numbers-analytics) · [8 Staff app](#8-nextap-staff-app) · [Missing screens](#missing-screens) · [Misleading](#misleading-screens-and-words) · [Lessons](#lessons-that-change-with-each-slice) · [Proposed order](#proposed-order) · [Decisions](#decisions-for-the-owner) · [Not checked](#not-checked)
+Map: [Rules](#rules-for-every-page) · [0 Fix first](#0-fix-first) · [1 Shared parts](#1-shared-parts) · [2 Orders](#2-orders-cashier-order-card-waiter-pager-history) · [3 Products](#3-products-photos-planned-changes) · [4 Page editor](#4-page-editor) · [5 Home and menus](#5-home-menus-share-wi-fi-plan) · [6 Loyalty, team, sign-in, help](#6-loyalty-team-sign-in-help) · [7 Numbers](#7-numbers-analytics) · [8 Staff app](#8-nextap-staff-app) · [Missing screens](#missing-screens) · [Misleading](#misleading-screens-and-words) · [Lessons](#lessons-that-change-with-each-slice) · [Order of work](#order-of-work) · [Decisions](#decisions-for-the-owner) · [Not checked](#not-checked)
 
 **Level:** 1 = can lose money, orders or trust, or stops the work. 2 = slows or confuses people often. 3 = polish.
 **Proof:** B = seen in the browser. C = read in code only.
@@ -154,6 +154,7 @@ Keep: typed numbers survive a ring; orders stay for the next shift; oldest first
 | O-62 | History is on this phone only (60 days, 5,000 orders); no reminder before changing phone | Missing | 1 | B | §10 |
 | O-63 | The "keep" notice takes a third of the screen and the opened order pushes the list 2.7 screens down | Crowded | 2 | B | §8, §10 |
 | O-64 | "Check", "Ignored", "Stamped" are not explained; Clear history sits beside Download | Words | 2 | B | §10 |
+| O-65 | Each phone keeps only the orders it received, so the owner may see none, and the cashier phone has no page for old ones. Showing them everywhere means keeping orders on the server: bring the owner options and costs | Missing | 1 | C | order-history/store.ts |
 
 ## 3 Products, photos, planned changes
 
@@ -353,9 +354,11 @@ F-13, F-14, O-18, O-19, O-20, H-4, H-5, H-6, E-5, E-12, E-14, P-13, L-7, T-2, G-
 
 After each slice: remake the pictures with `node scripts/help-shots.mjs` (about 8 minutes).
 
-## Proposed order
+## Order of work
 
-A proposal, not approved.
+The owner approved starting with step 1 and chose the cashier design; the order of the later steps was shown to them and can still change.
+
+State on 2026-12-24: step 1 done except F-4 (approved, built after the cashier page). Step 3 started: cashier page being built. All other steps not started.
 
 | Step | What | Why here |
 |---|---|---|
@@ -368,13 +371,13 @@ A proposal, not approved.
 | 7 | **Loyalty, team, sign-in** | Weekly work |
 | 8 | **Numbers** | First version from stored data; money after the owner's decision |
 | 9 | **NexTap staff app** | Used by NexTap only |
-| 10 | **Onboarding** (paused) | Reuses the finished parts; choices A to P are waiting |
+| 10 | **Onboarding** (paused, [decisions so far](ONBOARDING.md)) | Reuses the finished parts; choices A to P are waiting |
 
 Each step: pictures to choose from, spec, build, tests, real pictures in both languages, lessons, documents, commit.
 
 ## Decisions for the owner
 
-1. Is the proposed order right?
+1. Order of the later steps: keep it?
 2. Which missing screens (X-1 to X-14) do we add?
 3. Do we start saving daily sales totals (a database change)? The earlier it starts, the more history there is.
 4. ~~No staff phone connected (F-4)~~ Decided 2026-12-24, see section 0.
