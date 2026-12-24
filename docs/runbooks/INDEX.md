@@ -6,4 +6,6 @@ Boundary: Procedures do not provision resources or contain credentials; environm
 
 Important files: `RESTORE_ONE_CAFE.md` (restore one café's data on staging from a backup, through the Staging workflow; open orders, phones, stamps and nightly totals after it); `PHASE_4_5_OWNER_SERVICE_RECOVERY.md`; `CLAUDE_ORCHESTRATOR_HANDOFF.md` (the entry point for a new cloud Claude session: owner rules, roles and the testing split, decisions in force, current state, gates, cost guardrails, next steps); `continuation-prompt-cloud.md` (history: the 2026-12-17 cloud brief for the guest-page speed rounds); `ONBOARDING_RUN3_HANDOFF.md` (owner wizard: run-3 findings P1–P15 incl. a UX review , prepare-ahead plan and performance waste, owner AI decisions of 2026-12-21, how to run and measure, next steps); `FINISH_PLAN.md` (agreed audit, debate outcome and ordered slices from the j10 branches to production).
 
+Newest handoff: [handoff-2026-12-24](handoff-2026-12-24/INDEX.md), the UI/UX refactor of the main pages, with a prompt to continue it.
+
 Navigation: Parent [docs index](../INDEX.md); related issue records are in [docs/known-issues](../known-issues/INDEX.md).

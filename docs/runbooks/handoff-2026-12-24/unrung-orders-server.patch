@@ -1,0 +1,517 @@
+diff --git a/workers/phase1-foundation/src/domain/order-book-schema.ts b/workers/phase1-foundation/src/domain/order-book-schema.ts
+index f8de400a..2d9909a9 100644
+--- a/workers/phase1-foundation/src/domain/order-book-schema.ts
++++ b/workers/phase1-foundation/src/domain/order-book-schema.ts
+@@ -42,6 +42,9 @@ const MIGRATIONS: readonly (readonly string[])[] = [
+   // 5: guest_got_at: the guest tapped "I got it", whether or not staff marked the order ready (ready_at is staff's alone).
+   // scanned: 1 on an order a waiter's scan brought in, whose device_key is the staff phone's, not the guest's.
+   ["ALTER TABLE order_book ADD COLUMN guest_got_at INTEGER", "ALTER TABLE order_book ADD COLUMN scanned INTEGER"],
++  // 6: an order that rang no phone (domain/order-held.ts): what the push would have carried, apart from the order's row, until a
++  // phone has it (content NULL from then) or it is answered, 24 hours at most. Only the Durable Object writes it.
++  ["CREATE TABLE IF NOT EXISTS order_held (id TEXT PRIMARY KEY, at INTEGER NOT NULL, content TEXT)"],
+ ];
+ export const ORDER_BOOK_SCHEMA_VERSION = MIGRATIONS.length;
+ 
+diff --git a/workers/phase1-foundation/src/domain/order-book.ts b/workers/phase1-foundation/src/domain/order-book.ts
+index 42d5be64..51ae2a6d 100644
+--- a/workers/phase1-foundation/src/domain/order-book.ts
++++ b/workers/phase1-foundation/src/domain/order-book.ts
+@@ -58,7 +58,8 @@ export interface OrderBookApi {
+   takeScanned(input: { table: string; device: string; orderId: string; now?: number; claim?: OrderClaim | null; timeZone?: string | null; stampTotalMinor?: number | null;
+     readyInMinutes?: number | null }): Promise<"taken" | "already" | "cancelled">;
+   release(orderId: string): Promise<void>;
+-  sentBy(orderId: string, by: { device: string } | { address: string }): Promise<boolean>;
++  /** "unrung": the order book object also says the order rang no phone and is still unanswered. */
++  sentBy(orderId: string, by: { device: string } | { address: string }): Promise<boolean | "unrung">;
+   mark(orderId: string, action: "done" | "ignore", by?: string, now?: number): Promise<MarkResult>;
+   state(orderId: string): Promise<GuestOrderState | null>;
+   cancel(orderId: string, now?: number): Promise<CancelResult>;
+diff --git a/workers/phase1-foundation/src/domain/order-held.ts b/workers/phase1-foundation/src/domain/order-held.ts
+new file mode 100644
+index 00000000..f8b232ad
+--- /dev/null
++++ b/workers/phase1-foundation/src/domain/order-held.ts
+@@ -0,0 +1,37 @@
++// Owns the content of an order that rang no phone (docs/specs/ui-refactor/UNRUNG_ORDERS.md): what the push would have carried,
++// kept in the page's order book object until a cashier phone has saved it, the owner has opened it, or the order is answered
++// or cancelled, and 24 hours at most. The only place the server keeps order content: never D1, logs or addresses. The row
++// outlives its content, so the staff's screens can still be told "answered". The object's connections are in order-book-unrung.ts.
++import type { DurableObjectNamespace } from "@cloudflare/workers-types";
++import type { OrderSql } from "./order-book-schema";
++
++export const HELD_FOR_MS = 24 * 60 * 60_000;
++export type HeldOrder = { id: string; at: number; content: string | null };
++
++/** Holds a still-waiting order's content; false when the order no longer waits. The same order again keeps the first copy. */
++export async function holdOrder(sql: OrderSql, id: string, content: string, now: number): Promise<boolean> {
++  await sql.run("INSERT OR IGNORE INTO order_held (id,at,content) SELECT id,?,? FROM order_book WHERE id=? AND state='waiting'", now, content, id);
++  return isHeld(sql, id);
++}
++export const isHeld = async (sql: OrderSql, id: string) => (await sql.all("SELECT 1 AS x FROM order_held WHERE id=?", id)).length > 0;
++export const anyHeld = async (sql: OrderSql) => (await sql.all("SELECT 1 AS x FROM order_held LIMIT 1")).length > 0;
++/** The unanswered orders that rang no phone, oldest first. */
++export const openHeld = (sql: OrderSql, now: number) => sql.all<HeldOrder>("SELECT id,at,content FROM order_held WHERE at>? ORDER BY at", now - HELD_FOR_MS);
++/** A phone has the order now: the content goes, the id stays until the order is answered. */
++export const dropContent = async (sql: OrderSql, id: string) => { await sql.run("UPDATE order_held SET content=NULL WHERE id=? AND content IS NOT NULL", id); };
++/** The order was answered or cancelled. True when it was one that rang no phone. */
++export const closeHeld = async (sql: OrderSql, id: string) => (await sql.run("DELETE FROM order_held WHERE id=?", id)) > 0;
++export const expireHeld = async (sql: OrderSql, now: number) => { await sql.run("DELETE FROM order_held WHERE at<=?", now - HELD_FOR_MS); };
++/** When the oldest held order's 24 hours end; null when none is held. */
++export async function nextExpiry(sql: OrderSql): Promise<number | null> {
++  const oldest = (await sql.all<{ at: number | null }>("SELECT MIN(at) AS at FROM order_held"))[0]?.at;
++  return oldest === null || oldest === undefined ? null : Number(oldest) + HELD_FOR_MS;
++}
++
++/** Asks the page's order book to hold an order that rang no phone. False without the order book object, or when the order
++ * no longer waits: the caller then answers as for any order that could not reach staff. */
++export async function holdUnrung(env: { ORDER_BOOK?: DurableObjectNamespace | undefined }, pageId: string, orderId: string, content: string): Promise<boolean> {
++  if (!env.ORDER_BOOK) return false;
++  const book = env.ORDER_BOOK.get(env.ORDER_BOOK.idFromName(pageId)) as unknown as { hold(pageId: string, orderId: string, content: string): Promise<boolean> };
++  return book.hold(pageId, orderId, content);
++}
+diff --git a/workers/phase1-foundation/src/domain/pager-order-guard.ts b/workers/phase1-foundation/src/domain/pager-order-guard.ts
+index f0ea76de..cdc6dc21 100644
+--- a/workers/phase1-foundation/src/domain/pager-order-guard.ts
++++ b/workers/phase1-foundation/src/domain/pager-order-guard.ts
+@@ -34,7 +34,8 @@ export type GuardResult =
+   | { ok: false; reason: "device" | "table"; retryAfterSeconds: number }
+   // the guest's phone names its order (its idempotency key): an id already taken is the same order sent twice
+   // (a double tap, a retry, or the waiter scanning the guest's order code), answered as already received
+-  | { ok: false; reason: "known" };
++  // unrung: that order rang no phone and is still unanswered (domain/order-held.ts)
++  | { ok: false; reason: "known"; unrung?: boolean };
+ 
+ /** A table number as the guard counts it: "a3" and "A3" are the same table. */
+ export const tableKey = (tableNumber: string) => tableNumber.trim().toUpperCase().slice(0, 12);
+diff --git a/workers/phase1-foundation/src/order-book-object.ts b/workers/phase1-foundation/src/order-book-object.ts
+index 79a7e4b6..fa702bca 100644
+--- a/workers/phase1-foundation/src/order-book-object.ts
++++ b/workers/phase1-foundation/src/order-book-object.ts
+@@ -12,11 +12,14 @@
+ // sends what the status route would answer, on connecting and after each change staff make; the one thing it reads from the page is
+ // "got <order id>" (the guest has their order). The page's "ping" is answered by the runtime without waking the object, and its time says whether the page is really there: a locked
+ // iPhone's connection stays open for a while with nobody looking at it.
++// An order that rang no phone is also held here for the staff's screens, over their own connections (order-book-unrung.ts).
+ import { DurableObject } from "cloudflare:workers";
+ import type { D1Database } from "@cloudflare/workers-types";
+ import { migrateOrderBook, nextNightlyRun, OrderBook, type OrderBookApi, type OrderSql } from "./domain/order-book";
+ import { guestStatus } from "./domain/loyalty-win";
+ import { guardRetentionMs } from "./domain/pager-order-guard";
++import { HELD_FOR_MS } from "./domain/order-held";
++import { isStaffSocket, UnrungOrders, type StaffRole } from "./order-book-unrung";
+ 
+ type ObjectEnv = { DB: D1Database };
+ /** Live connections one order keeps: a second tab or a reconnect is fine; an older one closes for a newer one. */
+@@ -46,18 +49,27 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
+   private readonly sql: OrderSql;
+   private book: OrderBook | null = null;
+   private alarmSet = false;
++  private readonly unrung: UnrungOrders;
+ 
+   constructor(ctx: DurableObjectState, env: ObjectEnv) {
+     super(ctx, env);
+     this.sql = storageSql(ctx.storage.sql);
++    this.unrung = new UnrungOrders(ctx, this.sql);
+     void ctx.blockConcurrencyWhile(async () => { await migrateOrderBook(this.sql); });
+     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+   }
+ 
+   /** Opens an order's live connection. routes/pager-ready.ts checked and limited the request, and names the page, the order (as the
+-   * WebSocket protocol, which must be answered) and the phone. */
++   * WebSocket protocol, which must be answered) and the phone. A staff app's connection ("/staff") comes from
++   * routes/order-live-staff.ts. */
+   override async fetch(request: Request): Promise<Response> {
+-    const query = new URL(request.url).searchParams;
++    const url = new URL(request.url), query = url.searchParams;
++    if (url.pathname === "/staff") {
++      const page = query.get("page"), role = query.get("role");
++      if (request.headers.get("Upgrade") !== "websocket" || !page || (role !== "cashier" && role !== "owner")) return new Response(null, { status: 400 });
++      await this.of(page);
++      return this.unrung.connect(role satisfies StaffRole, query.get("cashierPhone") === "1");
++    }
+     const pageId = query.get("page") ?? "", orderId = request.headers.get("Sec-WebSocket-Protocol") ?? "", device = query.get("device");
+     if (request.headers.get("Upgrade") !== "websocket" || !pageId || !orderId) return new Response(null, { status: 400 });
+     const view = await (await this.of(pageId)).guestView(orderId, device);
+@@ -91,6 +103,7 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
+    * any of its connections.
+    * Anyone else is told nothing: staff read it when they open their list, and the phone's other tabs hear it on the phone. */
+   override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
++    if (isStaffSocket(socket.deserializeAttachment())) return this.unrung.said(socket, message);
+     const guest = socket.deserializeAttachment() as LiveGuest, said = (guest.said ?? 0) + 1;
+     const orderId = typeof message === "string" ? /^got ([0-9a-f-]{36})$/.exec(message)?.[1] : undefined;
+     if (!orderId || said > SAID_MAX) return this.close(socket, 1008);
+@@ -123,8 +136,18 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
+     const book = await this.of(pageId);
+     const result = await book.guard(...args);
+     await this.wake(book);
++    if (!result.ok && result.reason === "known" && await this.unrung.has(args[0].orderId)) return { ...result, unrung: true };
+     return result;
+   }
++  /** Holds the content of an order that rang no phone (domain/order-held.ts); the alarm comes no later than its 24 hours. */
++  async hold(pageId: string, orderId: string, content: string): Promise<boolean> {
++    const book = await this.of(pageId), now = Date.now();
++    if (!await this.unrung.add(orderId, content, now)) return false;
++    await this.wake(book);
++    const alarm = await this.ctx.storage.getAlarm();
++    if (alarm === null || alarm > now + HELD_FOR_MS) await this.ctx.storage.setAlarm(now + HELD_FOR_MS);
++    return true;
++  }
+   async takeScanned(pageId: string, ...args: Parameters<OrderBookApi["takeScanned"]>) {
+     const book = await this.of(pageId);
+     const result = await book.takeScanned(...args);
+@@ -132,20 +155,29 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
+     return result;
+   }
+   async release(pageId: string, ...args: Parameters<OrderBookApi["release"]>) { return (await this.of(pageId)).release(...args); }
+-  async sentBy(pageId: string, ...args: Parameters<OrderBookApi["sentBy"]>) { return (await this.of(pageId)).sentBy(...args); }
++  async sentBy(pageId: string, ...args: Parameters<OrderBookApi["sentBy"]>) {
++    const sent = await (await this.of(pageId)).sentBy(...args);
++    return sent && await this.unrung.has(args[0]) ? "unrung" as const : sent;
++  }
+   async mark(pageId: string, ...args: Parameters<OrderBookApi["mark"]>) {
+     const book = await this.of(pageId);
+     const result = await book.mark(...args);
++    if (result.ok) await this.unrung.answered(args[0]);
+     if (result.ok && !("already" in result)) await this.tell(book, args[0]);
+     return result;
+   }
+   async state(pageId: string, ...args: Parameters<OrderBookApi["state"]>) { return (await this.of(pageId)).state(...args); }
+-  async cancel(pageId: string, ...args: Parameters<OrderBookApi["cancel"]>) { return (await this.of(pageId)).cancel(...args); }
++  async cancel(pageId: string, ...args: Parameters<OrderBookApi["cancel"]>) {
++    const result = await (await this.of(pageId)).cancel(...args);
++    if ("cancelled" in result) await this.unrung.answered(args[0]);
++    return result;
++  }
+   async claimByPhone(pageId: string, ...args: Parameters<OrderBookApi["claimByPhone"]>) { return (await this.of(pageId)).claimByPhone(...args); }
+   async takeClaim(pageId: string, ...args: Parameters<OrderBookApi["takeClaim"]>) { return (await this.of(pageId)).takeClaim(...args); }
+   async confirm(pageId: string, ...args: Parameters<OrderBookApi["confirm"]>) {
+     const book = await this.of(pageId);
+     const result = await book.confirm(...args);
++    if (result.mark.ok) await this.unrung.answered(args[0]);
+     if (result.mark.ok && !("already" in result.mark)) await this.tell(book, args[0]);
+     return result;
+   }
+@@ -184,21 +216,27 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
+   async finishStamp(pageId: string, ...args: Parameters<OrderBookApi["finishStamp"]>) {
+     const book = await this.of(pageId);
+     await book.finishStamp(...args);
++    await this.unrung.answered(args[0]);
+     await this.tell(book, args[0]);
+   }
+   async takeGroup(pageId: string, ...args: Parameters<OrderBookApi["takeGroup"]>) { return (await this.of(pageId)).takeGroup(...args); }
+   async putBackGroup(pageId: string, ...args: Parameters<OrderBookApi["putBackGroup"]>) { return (await this.of(pageId)).putBackGroup(...args); }
+ 
+   /** The nightly run: yesterday's totals to D1, then the rows past retention go. A failed D1 write throws before the
+-   * prune, so the runtime retries the alarm and no row is removed before its day is counted. */
++   * prune, so the runtime retries the alarm and no row is removed before its day is counted. The alarm may also come for a
++   * held order's 24 hours; its content goes first, and the nightly work is safe to repeat. */
+   async alarm(): Promise<void> {
+     const pageId = (await this.sql.all<{ value: string }>("SELECT value FROM order_book_meta WHERE name='page'"))[0]?.value;
+     if (!pageId) return;
+     const book = await this.of(pageId);
+     const now = Date.now();
++    await this.unrung.expire(now);
+     await book.nightly(this.env.DB, now);
+     await book.prune(now - guardRetentionMs);
+     this.alarmSet = false;
+-    if (await book.hasRows()) { await this.ctx.storage.setAlarm(nextNightlyRun(now, await book.timeZone())); this.alarmSet = true; }
++    const nightly = await book.hasRows() ? nextNightlyRun(now, await book.timeZone()) : null, expiry = await this.unrung.nextExpiry();
++    if (nightly === null && expiry === null) return;
++    await this.ctx.storage.setAlarm(Math.min(nightly ?? Infinity, expiry ?? Infinity));
++    this.alarmSet = true;
+   }
+ }
+diff --git a/workers/phase1-foundation/src/order-book-unrung.ts b/workers/phase1-foundation/src/order-book-unrung.ts
+new file mode 100644
+index 00000000..33f4dc44
+--- /dev/null
++++ b/workers/phase1-foundation/src/order-book-unrung.ts
+@@ -0,0 +1,74 @@
++// Owns the order book object's side of an order that rang no phone (docs/specs/ui-refactor/UNRUNG_ORDERS.md): the held content
++// (domain/order-held.ts) and the staff's live connections. They are tagged apart from guests' (tagged by order id), so neither
++// is counted or told as the other. routes/order-live-staff.ts checked who is connecting. Hibernation API: a waiting connection
++// costs nothing, and the app's "ping" is answered by the runtime (order-book-object.ts).
++import { anyHeld, closeHeld, dropContent, expireHeld, holdOrder, isHeld, nextExpiry, openHeld, type HeldOrder } from "./domain/order-held";
++import type { OrderSql } from "./domain/order-book-schema";
++
++export type StaffRole = "cashier" | "owner";
++type StaffSocket = { staff: StaffRole; at: number };
++const STAFF_TAG = "staff";
++/** Staff connections one page keeps; the oldest closes for a newer one. */
++export const STAFF_MAX = 10;
++/** New content is sent only on a connection opened this recently; an older one is closed with REAUTHORIZE, and opening again
++ * passes the sign-in and page checks again (a phone signed out since then gets nothing). */
++export const STAFF_FRESH_MS = 60_000;
++export const REAUTHORIZE = 4001;
++
++export const isStaffSocket = (attachment: unknown): attachment is StaffSocket => typeof attachment === "object" && attachment !== null && "staff" in attachment;
++const close = (socket: WebSocket, code: number) => { try { socket.close(code); } catch { /* already closed */ } };
++const send = (socket: WebSocket, message: unknown) => { try { socket.send(JSON.stringify(message)); } catch { /* it just closed: the app connects again */ } };
++const orderMessage = (held: HeldOrder, now: number) => ({ type: "order", id: held.id, age: Math.max(0, now - Number(held.at)), order: JSON.parse(held.content!) as unknown });
++
++export class UnrungOrders {
++  /** Whether any order is held, read once; a normal order then costs no statement here. Null: read it again. */
++  private any: boolean | null = null;
++  constructor(private readonly ctx: DurableObjectState, private readonly sql: OrderSql) {}
++
++  private sockets(): WebSocket[] { return this.ctx.getWebSockets(STAFF_TAG); }
++
++  async has(orderId: string): Promise<boolean> {
++    return (this.any ??= await anyHeld(this.sql)) && isHeld(this.sql, orderId);
++  }
++
++  /** A staff app's connection: it is told which unrung orders are unanswered, then sent those whose content is still here. */
++  async connect(role: StaffRole, cashierPhone: boolean, now = Date.now()): Promise<Response> {
++    const open = this.sockets();
++    for (const old of open.slice(0, Math.max(0, open.length - STAFF_MAX + 1))) close(old, 4000);
++    const pair = new WebSocketPair();
++    this.ctx.acceptWebSocket(pair[1], [STAFF_TAG]);
++    pair[1].serializeAttachment({ staff: role, at: now } satisfies StaffSocket);
++    const held = await openHeld(this.sql, now);
++    send(pair[1], { type: "hello", cashierPhone, open: held.map((order) => order.id) });
++    for (const order of held) if (order.content !== null) send(pair[1], orderMessage(order, now));
++    return new Response(null, { status: 101, webSocket: pair[0] });
++  }
++
++  async add(orderId: string, content: string, now = Date.now()): Promise<boolean> {
++    if (!await holdOrder(this.sql, orderId, content, now)) return false;
++    this.any = true;
++    for (const socket of this.sockets()) {
++      if (now - (socket.deserializeAttachment() as StaffSocket).at > STAFF_FRESH_MS) close(socket, REAUTHORIZE);
++      else send(socket, orderMessage({ id: orderId, at: now, content }, now));
++    }
++    return true;
++  }
++
++  /** The order was confirmed, ignored, stamped or cancelled: its content goes and the staff's screens drop it. */
++  async answered(orderId: string): Promise<void> {
++    if (!(this.any ??= await anyHeld(this.sql)) || !await closeHeld(this.sql, orderId)) return;
++    this.any = null;
++    for (const socket of this.sockets()) send(socket, { type: "answered", id: orderId });
++  }
++
++  /** The two things a staff app says: a cashier phone "saved <id>", the owner app "opened <id>". */
++  async said(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
++    const { staff } = socket.deserializeAttachment() as StaffSocket;
++    const said = typeof message === "string" ? /^(saved|opened) ([0-9a-f-]{36})$/.exec(message) : null;
++    if (!said || said[1] !== (staff === "cashier" ? "saved" : "opened")) return close(socket, 1008);
++    await dropContent(this.sql, said[2]!);
++  }
++
++  async expire(now: number): Promise<void> { await expireHeld(this.sql, now); this.any = null; }
++  nextExpiry(): Promise<number | null> { return nextExpiry(this.sql); }
++}
+diff --git a/workers/phase1-foundation/src/routes/order-live-staff.ts b/workers/phase1-foundation/src/routes/order-live-staff.ts
+new file mode 100644
+index 00000000..1b99cda4
+--- /dev/null
++++ b/workers/phase1-foundation/src/routes/order-live-staff.ts
+@@ -0,0 +1,47 @@
++// Owns the staff's live connection for orders that rang no phone (docs/specs/ui-refactor/UNRUNG_ORDERS.md): one WebSocket from
++// the cashier's phone or from the owner app, behind the same sign-in and page checks as their other order reads and with the
++// app's own Origin, handed to the page's order book object (order-book-unrung.ts). Without the object it answers 501.
++import { Hono, type Context } from "hono";
++import type { AppVariables, Env } from "../env";
++import { hasOwnOrigin } from "../security/request-guards";
++import { requireCounter } from "./owner-counter";
++import { branchAccess } from "./owner-pager";
++import type { StaffRole } from "../order-book-unrung";
++
++type App = { Bindings: Env; Variables: AppVariables };
++const page = "/owner/businesses/:businessId/pages/:pageId";
++const router = new Hono<App>();
++/** A WebSocket can send no headers of its own, so the owner app names its revision fences (small numbers) in the address. */
++const fenceNames = { "x-owner-grant-revision": "g", "x-owner-service-revision": "s", "x-owner-assignment-revision": "a",
++  "x-owner-module-revision": "m", "x-owner-page-grant-revision": "pg" } as Record<string, string>;
++
++function refused(context: Context<App>): Response | null {
++  if (context.req.header("Upgrade") !== "websocket") return context.json({ error: "websocket_required" }, 426);
++  return hasOwnOrigin(context.req.raw) ? null : context.json({ error: "cross_site_request" }, 403);
++}
++
++async function open(context: Context<App>, pageId: string, role: StaffRole, cashierPhone: boolean): Promise<Response> {
++  const book = context.env.ORDER_BOOK;
++  if (!book) return context.json({ error: "live_unavailable" }, 501);
++  const query = new URLSearchParams({ page: pageId, role, cashierPhone: cashierPhone ? "1" : "0" });
++  return await book.get(book.idFromName(pageId)).fetch(`https://order-book/staff?${query}`, { headers: { Upgrade: "websocket" } }) as unknown as Response;
++}
++
++router.get(page + "/counter/live", async (context) => {
++  const denied = refused(context) ?? await requireCounter(context, "ring");
++  if (denied) return denied;
++  return open(context, context.get("counterLock")!.pageId, "cashier", true);
++});
++
++router.get(page + "/pager/live", async (context) => {
++  const early = refused(context);
++  if (early) return early;
++  const access = await branchAccess(context, "cashierRing", (name) => context.req.query(fenceNames[name] ?? ""));
++  if ("denied" in access) return access.denied;
++  const pageId = context.req.param("pageId") ?? "";
++  // With no cashier phone set up the owner is shown a new order at once, not after the cashier's three minutes.
++  const cashier = await context.env.DB.prepare("SELECT 1 AS x FROM counter_locks WHERE page_id=? AND revoked_at IS NULL LIMIT 1").bind(pageId).first();
++  return open(context, pageId, "owner", !!cashier);
++});
++
++export default router;
+diff --git a/workers/phase1-foundation/src/routes/owner-pager.ts b/workers/phase1-foundation/src/routes/owner-pager.ts
+index b3944270..22f0bab6 100644
+--- a/workers/phase1-foundation/src/routes/owner-pager.ts
++++ b/workers/phase1-foundation/src/routes/owner-pager.ts
+@@ -24,8 +24,8 @@ export const subscriptionInput = z.object({
+ /** Owner routes for in-store operations (pager, loyalty): page:edit on an operating page, and, when a feature is named,
+  *  a business tier that includes it (403 `feature_not_entitled` with the tier it needs; domain/entitlements.ts). The tier
+  *  comes in the same query as the page. */
+-export async function branchAccess(context: Context<App>, feature?: PlanFeature): Promise<{ denied: Response } | { planTier: string | null }> {
+-  const denied = await authorizeOwnerRoute(context, "page:edit");
++export async function branchAccess(context: Context<App>, feature?: PlanFeature, fences?: (name: string) => string | undefined): Promise<{ denied: Response } | { planTier: string | null }> {
++  const denied = await authorizeOwnerRoute(context, "page:edit", undefined, undefined, fences);
+   if (denied) return { denied };
+   const page = await context.env.DB.prepare(`SELECT b.plan_tier AS planTier FROM business_pages p JOIN businesses b ON b.id=p.business_id
+     WHERE p.id=? AND p.business_id=? AND ${operatingPageCondition("p")} AND p.deleted_at IS NULL AND p.archived_at IS NULL`)
+diff --git a/workers/phase1-foundation/src/routes/owner-route-helpers.ts b/workers/phase1-foundation/src/routes/owner-route-helpers.ts
+index 9e78cefb..f925ac4c 100644
+--- a/workers/phase1-foundation/src/routes/owner-route-helpers.ts
++++ b/workers/phase1-foundation/src/routes/owner-route-helpers.ts
+@@ -23,16 +23,18 @@ export function readRevision(header: string | undefined): number | null {
+   return Number.isSafeInteger(value) ? value : null;
+ }
+ 
+-export async function authorizeOwnerRoute(context: OwnerContext, capability: string, fenceScope?: string, pageId?: string): Promise<Response | null> {
++/** `read` gives the revision fences: the request's headers, or for a WebSocket, which can send none, its address. */
++export async function authorizeOwnerRoute(context: OwnerContext, capability: string, fenceScope?: string, pageId?: string,
++  read: (name: string) => string | undefined = (name) => context.req.header(name)): Promise<Response | null> {
+   const actor = context.get("ownerActor");
+   if (!actor) return context.json({ error: "unauthorized" }, 401);
+   if (actor.isLocalDemoOwner && (context.req.param("businessId") !== localOwnerDemo.businessId ||
+     (pageId ?? context.req.param("pageId")) !== localOwnerDemo.pageId)) return context.json({ error: "forbidden" }, 403);
+-  const expectedGrantRevision = readRevision(context.req.header("x-owner-grant-revision"));
+-  const expectedServiceRevision = readRevision(context.req.header("x-owner-service-revision"));
+-  const expectedAssignmentRevision = readRevision(context.req.header("x-owner-assignment-revision"));
+-  const expectedModuleRevision = readRevision(context.req.header(fenceScope ? `x-owner-${fenceScope}-module-revision` : "x-owner-module-revision"));
+-  const pageGrantHeader = (fenceScope ? context.req.header(`x-owner-${fenceScope}-page-grant-revision`) : undefined) ?? context.req.header("x-owner-page-grant-revision");
++  const expectedGrantRevision = readRevision(read("x-owner-grant-revision"));
++  const expectedServiceRevision = readRevision(read("x-owner-service-revision"));
++  const expectedAssignmentRevision = readRevision(read("x-owner-assignment-revision"));
++  const expectedModuleRevision = readRevision(read(fenceScope ? `x-owner-${fenceScope}-module-revision` : "x-owner-module-revision"));
++  const pageGrantHeader = (fenceScope ? read(`x-owner-${fenceScope}-page-grant-revision`) : undefined) ?? read("x-owner-page-grant-revision");
+   const pageGrantRevision = pageGrantHeader === undefined ? undefined : readRevision(pageGrantHeader);
+   if (expectedGrantRevision === null || expectedServiceRevision === null || expectedAssignmentRevision === null || expectedModuleRevision === null || pageGrantRevision === null) return context.json({ error: "authorization_revision_required" }, 400);
+   const result = await authorizeOwnerPage(context.env.DB, { actor, businessId: context.req.param("businessId") ?? "",
+diff --git a/workers/phase1-foundation/src/routes/owner.ts b/workers/phase1-foundation/src/routes/owner.ts
+index ee490def..2f38dc15 100644
+--- a/workers/phase1-foundation/src/routes/owner.ts
++++ b/workers/phase1-foundation/src/routes/owner.ts
+@@ -27,6 +27,7 @@ import loyaltyRoutes from "./owner-loyalty";
+ import counterRoutes from "./owner-counter";
+ import mediaRoutes from "./owner-media";
+ import orderHoursRoutes from "./owner-order-hours";
++import orderLiveStaffRoutes from "./order-live-staff";
+ import { input, identifier, revision, authorizeOwnerRoute, authorizeOwnerPreview, isBusinessOwner } from "./owner-route-helpers";
+ import { chooseOwnerPalette, listProfilePalettes } from "../domain/palettes";
+ import { chooseOwnerSiteTemplate } from "../domain/site-template-choice";
+@@ -69,6 +70,7 @@ router.route("/", mediaRoutes);
+ router.route("/", telegramRoutes);
+ router.route("/", onboardingRoutes);
+ router.route("/", orderHoursRoutes);
++router.route("/", orderLiveStaffRoutes);
+ 
+ router.get("/owner/businesses/:businessId/plan-usage", async (context) => {
+   context.header("cache-control", "private, no-store");
+diff --git a/workers/phase1-foundation/src/routes/pager.ts b/workers/phase1-foundation/src/routes/pager.ts
+index bdab46e9..751c3568 100644
+--- a/workers/phase1-foundation/src/routes/pager.ts
++++ b/workers/phase1-foundation/src/routes/pager.ts
+@@ -5,7 +5,8 @@ import { Hono, type Context } from "hono";
+ import { getCookie, setCookie } from "hono/cookie";
+ import { z } from "zod";
+ import type { AppVariables, Env } from "../env";
+-import { pagerBackground, sendPager } from "../domain/pager-push";
++import { formatPagerPayload, pagerBackground, sendPager, type PagerMessage } from "../domain/pager-push";
++import { holdUnrung } from "../domain/order-held";
+ import { verifiedOfferLines } from "../domain/order-deals";
+ import { isBookingType } from "../domain/business-type-wording";
+ import { closedOrder } from "../domain/order-closed";
+@@ -182,8 +183,12 @@ router.post("/api/pager/:slug", async (c) => {
+   if (priced && totals && order.expectTotalMinor !== undefined && (priced.totalMinor !== order.expectTotalMinor || priced.lines.some((line) => line.problem))) {
+     return c.json({ error: "prices_changed", lines: priced.lines, totals }, 409);
+   }
+-  if (!c.env.VAPID_PUBLIC_KEY || !c.env.VAPID_PRIVATE_KEY || !c.env.VAPID_SUBJECT) {
+-    console.error("pager_not_configured"); return c.json({ error: "staff_unavailable" }, 503);
++  const push = c.env.VAPID_PUBLIC_KEY && c.env.VAPID_PRIVATE_KEY && c.env.VAPID_SUBJECT
++    ? { publicKey: c.env.VAPID_PUBLIC_KEY, privateKey: c.env.VAPID_PRIVATE_KEY, subject: c.env.VAPID_SUBJECT } : null;
++  // With no way to ring, the order can still wait in the page's order book; without that object nothing is written.
++  if (!push) {
++    console.error("pager_not_configured");
++    if (!c.env.ORDER_BOOK) return c.json({ error: "staff_unavailable" }, 503);
+   }
+   // One order per phone every few minutes and a cap on waiting orders per table, both the owner's per-business settings
+   // (default 2 minutes and 3 orders; domain/order-limits.ts, domain/pager-order-guard.ts). The phone is known by a random
+@@ -212,7 +217,7 @@ router.post("/api/pager/:slug", async (c) => {
+     repeatKey: await repeatKey(page.pageId, guardTable, order.items), orderId, limits: { tableWaitingMax: page.tableWaitingMax, phoneGapMinutes: page.phoneGapMinutes },
+     claim, timeZone: page.timezone, stampTotalMinor: priced ? stampTotalMinor(priced) : null });
+   if (!guard.ok) {
+-    if (guard.reason === "known") return c.json({ accepted: true, orderId, already: true }, 202);
++    if (guard.reason === "known") return c.json({ accepted: true, orderId, already: true, ...(guard.unrung ? { unrung: true } : {}) }, 202);
+     // The guest page shows `message` through its copy table (Arabic in site-copy.ts), with n in minutes.
+     const message = guard.reason === "table" ? "This table already has orders waiting. Please ask a staff member." : "You just sent an order. You can send another in {n} min.";
+     return c.json({ error: "order_limit", reason: guard.reason, retryAfterSeconds: guard.retryAfterSeconds, n: Math.ceil(guard.retryAfterSeconds / 60), message },
+@@ -220,7 +225,7 @@ router.post("/api/pager/:slug", async (c) => {
+   }
+   const cardToken = claim ? await orderCardToken(loyaltyCardSecret(c.env), page.businessId, claim.key) : null;
+   const group = members.length;
+-  const result = await sendPager(c.env.DB, page.pageId, { businessId: page.businessId, pageId: page.pageId, orderId: guard.orderId, ...(guard.flagged ? { flagged: true } : {}), ...(guard.repeat ? { repeat: true } : {}), ...(readyIn ? { readyInMinutes: readyIn } : {}),
++  const message: PagerMessage = { businessId: page.businessId, pageId: page.pageId, orderId: guard.orderId, ...(guard.flagged ? { flagged: true } : {}), ...(guard.repeat ? { repeat: true } : {}), ...(readyIn ? { readyInMinutes: readyIn } : {}),
+     ...(remote ? { mode: order.mode as "delivery" | "pickup" } : { tableNumber: order.tableNumber! }),
+     ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.details ? { details: order.details } : {}),
+     ...(order.mode === "delivery" && order.building ? { building: order.building } : {}),
+@@ -231,11 +236,16 @@ router.post("/api/pager/:slug", async (c) => {
+     ...(priced && totals ? { offerMinors: priced.offers.map((offer) => offer.minor), prices: totals } : {}),
+     items: priced ? priced.lines.map((line) => ({ name: line.name, quantity: line.quantity, ...(line.options ? { options: line.options } : {}),
+       ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}) }))
+-      : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },
+-  { publicKey: c.env.VAPID_PUBLIC_KEY, privateKey: c.env.VAPID_PRIVATE_KEY, subject: c.env.VAPID_SUBJECT }, fetch, table, pagerBackground(() => c.executionCtx));
++      : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) };
++  const result = push ? await sendPager(c.env.DB, page.pageId, message, push, fetch, table, pagerBackground(() => c.executionCtx)) : { delivered: 0 };
+   // orderId lets the guest's page ask whether staff confirmed it (POST /api/pager/:slug/status) and cancel it. A priced
+   // order also returns the server's lines and totals, which the guest's receipt shows.
+-  if (result.delivered) return c.json({ accepted: true, orderId: guard.orderId, ...(cardToken ? { cardToken } : {}), ...(priced && totals ? { lines: priced.lines, totals } : {}) }, 202);
++  const accepted = { accepted: true, orderId: guard.orderId, ...(cardToken ? { cardToken } : {}), ...(priced && totals ? { lines: priced.lines, totals } : {}) };
++  if (result.delivered) return c.json(accepted, 202);
++  // No phone was rung: the order stays waiting and its content is held for the staff's screens (domain/order-held.ts).
++  const held = await holdUnrung(c.env, page.pageId, guard.orderId, new TextDecoder().decode(formatPagerPayload(message)))
++    .catch(() => { console.error("order_hold_failed"); return false; });
++  if (held) return c.json({ ...accepted, unrung: true }, 202);
+   await orders.release(guard.orderId);
+   return c.json({ error: "staff_unavailable" }, 503);
+ });
+@@ -253,8 +263,9 @@ async function orderRetry(c: Context<App>, input: { slug: string; ip: string; or
+   const pageId = await pageOfSlug(c.env.DB, input.slug);
+   if (!pageId) return refused();
+   const by = input.phone ? { device: await deviceKey(pageId, input.phone, input.ip) } : { address: await addressKey(pageId, input.ip) };
+-  if (!(await orderBook(c.env, pageId).sentBy(input.orderId, by))) return refused();
+-  return c.json({ accepted: true, orderId: input.orderId, already: true }, 202);
++  const sent = await orderBook(c.env, pageId).sentBy(input.orderId, by);
++  if (!sent) return refused();
++  return c.json({ accepted: true, orderId: input.orderId, already: true, ...(sent === "unrung" ? { unrung: true } : {}) }, 202);
+ }
+ 
+ const orderRef = z.object({ orderId: z.string().regex(/^[0-9a-f-]{36}$/) }).strict();
+diff --git a/workers/phase1-foundation/src/security/request-guards.ts b/workers/phase1-foundation/src/security/request-guards.ts
+index b8e1d053..1238fb1d 100644
+--- a/workers/phase1-foundation/src/security/request-guards.ts
++++ b/workers/phase1-foundation/src/security/request-guards.ts
+@@ -16,6 +16,13 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+ /** True when a write to the staff or owner app comes from another site's page. Browsers send Sec-Fetch-Site on every
+  * request; an older one without it still sends Origin on a cross-site write. A request with neither (a script, a test)
+  * carries no visitor's cookie by accident, so it is let through to the usual sign-in checks. */
++/** A WebSocket opening is a GET, which the cross-site write guard lets through: staff connections require the app's own Origin. */
++export function hasOwnOrigin(request: Request): boolean {
++  const origin = request.headers.get("origin");
++  if (!origin) return false;
++  try { return new URL(origin).host === new URL(request.url).host; } catch { return false; }
++}
++
+ export function isCrossSiteWrite(request: Request): boolean {
+   if (SAFE_METHODS.has(request.method)) return false;
+   const site = request.headers.get("sec-fetch-site");
