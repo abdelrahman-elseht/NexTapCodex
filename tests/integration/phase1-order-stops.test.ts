@@ -159,6 +159,9 @@ describe("stop orders", () => {
     await publishPage("first");
     await draftModes(["delivery"]);
     expect((await call(stopsPath)).body.orderTypes).toEqual(["dine_in", "pickup"]);
+    // "All orders" stores no stop for delivery, which the live page does not offer
+    expect(Object.keys((await call(stopsPath, stop("all"))).body.stops)).toEqual(["dine_in", "pickup"]);
+    expect(Object.keys((await call(stopsPath)).body.stops)).toEqual(["dine_in", "pickup"]);
   });
 
   it("keeps both of two stops sent at once", async () => {

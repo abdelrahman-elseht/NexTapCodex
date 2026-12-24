@@ -1,4 +1,4 @@
-// Owns "Stop orders": the owner or the cashier stops one order type, or all of them, for 30 minutes, for the rest of today
+// Owns "Stop orders": the owner or the cashier stops one order type, or all the live page offers, for 30 minutes, for the rest of today
 // (until 04:00 café time, like "Sold out today") or until turned on again. Stored in page_order_stops (migration 0057), with
 // the server's own times; a stop ends by comparing `until` with the clock, so no job clears it, and an ended one is dropped
 // at the next write. Guests learn of it from the second line of the page's version file (public-static-version.ts), which
@@ -23,6 +23,7 @@ export type OrderStops = Partial<Record<OrderStopType, { from: number; until: nu
 /** In a publication's snapshot: 1 when that published page follows order times, so its script reads stops. */
 export const ORDER_PLAN_ON_PATH = "$.profile.orderPlan.on";
 
+/** Turning on "all" clears every stored type, offered or not. */
 const typesOf = (type: OrderStopType | "all"): readonly OrderStopType[] => type === "all" ? ORDER_STOP_TYPES : [type];
 
 /** The stored stops still running at `now`; anything unreadable is no stop. */
@@ -45,12 +46,14 @@ export function stopsLine(json: string | null | undefined, now: number): string 
   return Object.keys(active).length ? JSON.stringify(active) : "";
 }
 
-/** The stops after one more. A type already stopped keeps its `from`, so a longer stop does not restart it. */
-export function stopsAfterStop(stops: OrderStops, type: OrderStopType | "all", duration: StopDuration, now: Date, timezone: string): OrderStops {
+/** The stops after one more. "all" means the types the live page offers: a stop on a hidden type could stay for good.
+ *  A type already stopped keeps its `from`, so a longer stop does not restart it. */
+export function stopsAfterStop(stops: OrderStops, type: OrderStopType | "all", duration: StopDuration, now: Date, timezone: string,
+  offered: readonly OrderStopType[] = ORDER_STOP_TYPES): OrderStops {
   const at = now.getTime();
   const until = duration === "30_minutes" ? at + 30 * 60_000 : duration === "today" ? Date.parse(soldOutResetAt(now, timezone)) : null;
   const next = { ...stops };
-  for (const each of typesOf(type)) next[each] = { from: stops[each]?.from ?? at, until };
+  for (const each of type === "all" ? offered : [type]) next[each] = { from: stops[each]?.from ?? at, until };
   return next;
 }
 
@@ -94,9 +97,10 @@ export interface StopChangeInput {
   also: D1PreparedStatement[];
 }
 
-export function writeOrderStops(db: D1Database, input: StopChangeInput & { duration: StopDuration; timezone: string }): Promise<OrderStops> {
+export function writeOrderStops(db: D1Database,
+  input: StopChangeInput & { duration: StopDuration; timezone: string; offered: readonly OrderStopType[] }): Promise<OrderStops> {
   return save(db, input, "page.order_stops.stop", { duration: input.duration },
-    (stops) => stopsAfterStop(stops, input.type, input.duration, input.now, input.timezone));
+    (stops) => stopsAfterStop(stops, input.type, input.duration, input.now, input.timezone, input.offered));
 }
 
 export function clearOrderStops(db: D1Database, input: StopChangeInput): Promise<OrderStops> {

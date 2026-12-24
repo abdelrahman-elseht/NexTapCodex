@@ -37,7 +37,7 @@ async function apply(context: OwnerContext, body: z.infer<typeof change>, actor:
   const state = await readOrderStops(db, businessId, pageId, now);
   const target = { businessId, pageId, type: body.type, now, actor, also: [queueStaticPageStatement(db, pageId, now.toISOString())] };
   const stops = body.action === "stop"
-    ? await writeOrderStops(db, { ...target, duration: body.duration, timezone: state.timezone })
+    ? await writeOrderStops(db, { ...target, duration: body.duration, timezone: state.timezone, offered: state.orderTypes })
     : await clearOrderStops(db, target);
   await refreshStaticPage(context.env, pageId);
   context.header("cache-control", "private, no-store");

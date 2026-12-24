@@ -34,6 +34,12 @@ describe("which stops run", () => {
     expect(stopsAfterResume(all, "all")).toEqual({});
   });
 
+  it("stops with \"all\" only what the page offers, and turning on \"all\" clears a hidden type too", () => {
+    const hidden = stopsAfterStop({}, "delivery", "until_on", now, "Africa/Cairo");
+    expect(Object.keys(stopsAfterStop({}, "all", "until_on", now, "Africa/Cairo", ["dine_in", "pickup"]))).toEqual(["dine_in", "pickup"]);
+    expect(stopsAfterResume(hidden, "all")).toEqual({});
+  });
+
   it("keeps when a running stop started when it is made longer", () => {
     const first = stopsAfterStop({}, "pickup", "30_minutes", now, "Africa/Cairo");
     const longer = stopsAfterStop(first, "pickup", "until_on", new Date("2026-12-24T10:20:00Z"), "Africa/Cairo");
