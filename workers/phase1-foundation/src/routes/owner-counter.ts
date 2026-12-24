@@ -30,6 +30,7 @@ import { getLateMinutes } from "../domain/late-order-settings";
 import { orderCodeProblem } from "../domain/order-code-age";
 import { orderPrepMinutes, pricingSource, PRICING_PATHS, stampTotalMinor } from "../domain/order-pricing";
 import { codeItemIds, priceOrderCode } from "../domain/order-code-pricing";
+import { orderRecord } from "../domain/order-records";
 import { readyInMinutes } from "../domain/late-order";
 
 type App = { Bindings: Env; Variables: AppVariables };
@@ -211,20 +212,22 @@ router.post(counter + "/orders/scan", async (context) => {
   const stamp = phone && page.loyaltyOn === 1 ? await orderClaim(env, { businessId: lock.businessId, phone, name: order.customerName ?? "" }) : null;
   // the guest's countdown after a confirm, as on an order the guest sent
   const readyIn = readyInMinutes(source ? orderPrepMinutes(source, codeItemIds(source, order.items, when)) : null, page.readyBuffer, page.defaultReady);
-  const orders = orderBook(env, lock.pageId);
-  const taken = await orders.takeScanned({ readyInMinutes: readyIn, table: order.tableNumber, orderId, device: await deviceKey(lock.pageId, `staff:${lock.id}`, ""), claim: stamp, timeZone: page.timezone,
-    stampTotalMinor: priced ? stampTotalMinor(priced) : null });
-  // A code the guest cancelled stops working: nothing is written or rung, and the waiter is told why.
-  if (taken !== "taken") return context.json(taken === "cancelled" ? { already: true, cancelled: true } : { already: true });
-  const result = await sendPager(env.DB, lock.pageId, { businessId: lock.businessId, pageId: lock.pageId, orderId, tableNumber: order.tableNumber, ...(readyIn ? { readyInMinutes: readyIn } : {}),
+  // What the scanned order says, the same for the staff's push and for the record on its row (domain/order-records.ts).
+  const content = { tableNumber: order.tableNumber,
     ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.note ? { note: order.note } : {}),
     ...(stamp ? { stamp: true } : !phone && page.loyaltyOn === 1 ? { stampByPhone: true } : {}),
     // the same push as a priced guest order (routes/pager.ts): line prices or flags, the offers with amounts, the totals
     ...(priced && totals ? { ...(priced.offers.length ? { offers: priced.offers.map((offer) => offer.label), offerMinors: priced.offers.map((offer) => offer.minor) } : {}), prices: totals } : {}),
     items: priced ? priced.lines.map((line) => ({ name: line.name, quantity: line.quantity, ...(line.options ? { options: line.options } : {}),
       ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}) }))
-      : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },
-  { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT }, fetch, table, pagerBackground(() => context.executionCtx));
+      : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) };
+  const orders = orderBook(env, lock.pageId);
+  const taken = await orders.takeScanned({ readyInMinutes: readyIn, table: order.tableNumber, orderId, device: await deviceKey(lock.pageId, `staff:${lock.id}`, ""), claim: stamp, timeZone: page.timezone,
+    stampTotalMinor: priced ? stampTotalMinor(priced) : null, record: orderRecord({ ...content, readyInMinutes: readyIn }) });
+  // A code the guest cancelled stops working: nothing is written or rung, and the waiter is told why.
+  if (taken !== "taken") return context.json(taken === "cancelled" ? { already: true, cancelled: true } : { already: true });
+  const result = await sendPager(env.DB, lock.pageId, { businessId: lock.businessId, pageId: lock.pageId, orderId, ...(readyIn ? { readyInMinutes: readyIn } : {}), ...content },
+    { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT }, fetch, table, pagerBackground(() => context.executionCtx));
   if (result.delivered) return context.json({ sent: true, ...view }, 201);
   await orders.release(orderId);
   return context.json({ error: "staff_unavailable" }, 503);

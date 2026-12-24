@@ -76,7 +76,7 @@ export const ANCHORS = [
   "collaborators.nobody", "collaborators.no-invites",
   // Parts that only a page tour names (help/topics/tours.ts).
   "tour.how", "tour.quick", "tour.home.edit", "tour.home.copy", "tour.home.jobs",
-  "tour.orders.save", "tour.orders.clear", "tour.orders.kept", "tour.orders.range", "tour.orders.list",
+  "tour.orders.save", "tour.orders.clear", "tour.orders.range", "tour.orders.list",
   "tour.loyalty.summary", "tour.loyalty.fix", "tour.pager.counter", "tour.pager.tables", "tour.pager.devices",
   "tour.share.branches", "tour.share.link",
   "tour.help.search", "tour.help.screens", "tour.help.jobs", "tour.help.questions", "tour.help.contact",

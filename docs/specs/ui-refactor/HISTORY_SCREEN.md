@@ -1,39 +1,49 @@
 # Order history page
 
-Purpose: What the owner chose for Order history (O-60 to O-65): where the numbers come from and the shape of the page.
+Purpose: What the owner chose for Order history (O-60 to O-65): where the numbers come from, the shape of the page and what is kept.
 
-Boundary: A choice, not built. Today's page: `apps/owner/screens/order-history.tsx` and `apps/owner/order-history/`; its elements are in [the owner inventory](inventory/ownerhome.md), section 10, and nothing there may be lost.
+Boundary: Built on 2026-12-24, not deployed. The page is `apps/owner/screens/order-history.tsx` with `apps/owner/order-history/`; the server side is `domain/order-records.ts`, `order-book-nightly.ts`, `order-history-store.ts`, `order-history.ts` and `routes/owner-order-history.ts`. The view of best sellers and busy times is not designed and not built.
 
-## Chosen on 2026-12-24: the list stays on each phone, the server keeps daily sales money
+## Chosen on 2026-12-24
 
-- The order list stays on the phone that received the order. NexTap stores no guest name, number or items for it.
-- The server adds each day's sales money to the counts it already saves, so every owner phone sees the day's money and counts.
-- Keeping every order on the server was shown and not chosen.
-- Money starts the day it is built; past days cannot be recovered.
+The owner first picked daily sales money with the list on each phone, then the same day picked "everything, full orders": every order with its items, options, name and number, on the server, so any of the owner's phones sees them. Full orders are kept 45 days. No customer or owner wording says that NexTap stores them, and no wording denies it.
 
-## Page, as drawn with the choice
+## Page
 
-- Title, then Today, 7 days, 30 days, All. The chosen one is dark with white text.
-- The money large, one line under it: whole café, orders, cancelled, ignored.
-- "Orders on this phone": one quiet line each (table or order type and name, items, amount, time). Cancelled and ignored ones are grey and say so.
-- A short line "Saved only on this phone. Download to keep a copy.", then one large button, "Download orders".
-- On a phone that received none: the totals, then "This phone got none of them" and that the list stays on the phones that rang.
+- Today, 7 days, 30 days, All. The chosen one is dark with white text.
+- The money large, one line under it (orders, cancelled, ignored, not confirmed, without a price), then "From confirmed orders, delivery fees included."
+- One quiet line per order: where and who, items, amount and time. Cancelled and ignored ones are grey and say so.
+- A pressed line opens in place: items with options, note, address, offers, total, WhatsApp Chat and Call, and "Open order" for 24 hours. One at a time.
+- One large button, "Download orders", for the chosen range; Share where the phone can share files.
+- "Clear this phone's copy" at the end, in red, only on a phone that has orders of its own.
+- Orders a phone kept from before the server had any are listed after the others, under "Older orders on this phone".
+- A read that fails shows the phone's own list and "Try again".
 
-## Proposed, not yet answered
+The old note about losing orders (`keep-notice.tsx`) is removed on purpose.
 
-- A pressed line opens in place (items, note, total, "Open order" to the [one-order screen](ORDER_SCREEN.md)), one at a time.
-- "Clear history on this phone" as red text at the end of the list, away from Download.
+## What counts as sales
 
-## Build notes, from reading the code, not run
+Confirmed orders only (a stamp confirms too). The amount is what the customer pays: items with their paid extras, offers taken off, service, tax and delivery fee. Cancelled, ignored and unanswered orders are not counted. An order with no server price is counted as an order and said as "without a price". Lines the menu no longer offers are not counted as sold.
 
-- Keep the order's total on its existing order book row (`domain/order-book.ts`) and add the money to the nightly `page_order_days` row, so an order needs no extra write. Today's total is read when the page opens.
-- The total that row is given today leaves out the delivery fee (`stampTotalMinor`), and an order with no server price has none: decide what sales money includes and say it on the page.
-- This needs a database migration. None is written or applied.
+## How it is kept
+
+- The order's record is one more column on its row in the page's order book (object schema version 7), written with the order: no extra request and no extra row.
+- The nightly run packs each past local day's orders (gzip, about 66 bytes an order in a test of 600 made-up orders) into `page_order_records` (migration `0058_order_history.sql`), and adds money, sold items and their hours to `page_order_days`. One batch, so a failed run writes nothing and is tried again an hour later. A day is rebuilt from its saved orders and the rows together, so a repeated or late run counts nothing twice.
+- Today's orders are read from the order book when the page opens.
+- Full orders are deleted after 45 days (`ORDER_RECORD_DAYS`, the one setting; the 03 UTC cron run, `scheduled-work.ts`). Daily totals, sold items and hours name nobody and stay, so best sellers and busy times can be shown for older days.
+- A nightly database backup, kept 30 days, and D1 Time Travel can still hold a deleted order for up to 30 more days.
+- Read only with `page:edit` on that page of that business. A cashier phone cannot read it. Nothing logs a name or a number.
+
+## Deploy order
+
+Apply migration 0058 first, then the staff Worker (it owns the order book), then the owner Worker with the owner app.
+
+## Known limits
+
+- A confirm made after midnight is lost from history only if the nightly run also fails for about two days.
+- Orders taken before this is live have no saved items: they count, and only the phones that got them can list them.
+- A day already counted before this is live has no money.
 
 ## Not decided
 
-Saving customers and their orders, to show best sellers: the owner asked what it would cost; it is being priced separately. One database change may cover both, so this page's build waits for that answer.
-
-## Not drawn, must still have a place
-
-The advice and warnings of today's keep notice (iPhone browser tab, storage blocked, last download, whether the phone agreed to keep the orders), Share, delivery and pickup lines with Chat and Call, "Show more", the empty and failed states, and the clear question. Today's range buttons also show in the wrong order (7 days, 30 days, Today, All): fix with this page. Help lessons change with it.
+The view of best sellers and busy times: picture options go to the owner first.

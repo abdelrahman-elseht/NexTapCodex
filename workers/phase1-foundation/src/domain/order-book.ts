@@ -1,22 +1,26 @@
 // Owns one page's guest orders as staff and the guest see them: the order limits and spam flags, the order's loyalty
 // claim (the order's phone, for the one-tap stamp) and its group guests' claims, confirm and fake marks, the guest's
-// status and cancel, and the page's nightly order totals. Phase 3 cost plan: the rows live in a Durable Object per page
+// status and cancel, the page's order history rows and its nightly order totals (order-book-nightly.ts). Phase 3 cost plan: the rows live in a Durable Object per page
 // (order-book-object.ts, owned by the staff Worker), so an order writes no D1 row; the claim rides on the order's own row.
 // The same class runs on D1 when the Worker has no ORDER_BOOK binding (the tests), where one table holds every page.
-// Stores no order content: no item, name or number, only keys (domain/pager-order-guard.ts) and the claim's keyed phone
-// hash. Rules and their windows stay in domain/pager-order-guard.ts; the stamp itself in loyalty-order-stamp.ts.
+// A row also carries the order's record (domain/order-records.ts: items, prices, name and number), for the café's history.
+// The limits and flags read only keys (domain/pager-order-guard.ts) and the claim's keyed phone hash, never the record.
+// Rules and their windows stay in domain/pager-order-guard.ts; the stamp itself in loyalty-order-stamp.ts.
 import type { D1Database, DurableObjectNamespace } from "@cloudflare/workers-types";
 import { d1OrderSql, migrateOrderBook, type OrderSql } from "./order-book-schema";
 import { orderLimitsOrDefault } from "./order-limits";
 import type { StampNote } from "./loyalty-win";
 import * as made from "./order-book-made";
 import { writeRow } from "./order-book-row";
+import { writeDays, type DayTotals } from "./order-book-nightly";
+import { HISTORY_COLUMNS, recordText, savedOrder, type HistoryRow, type OrderRecord, type SavedOrder } from "./order-records";
 import {
   addressFlagWindowMs, flagAfterBlocked, flagAfterCancelled, flagAfterIgnored, flagWindowMs, guestCancelWindowMs, repeatWindowMs,
   tableKey, waitingWindowMs, type GuardResult, type MarkResult,
 } from "./pager-order-guard";
 
 export { d1OrderSql, migrateOrderBook, ORDER_BOOK_SCHEMA_VERSION, type OrderSql } from "./order-book-schema";
+export type { DayTotals } from "./order-book-nightly";
 
 /** The order's phone, for the one-tap stamp: the keyed phone hash (domain/loyalty-keys.ts), its last 3 digits, first name. */
 export type OrderClaim = { key: string; last3: string; firstName: string | null };
@@ -36,6 +40,8 @@ export type GuardInput = {
   stampTotalMinor?: number | null;
   /** The guest's countdown from the confirm, in minutes (domain/late-order.ts readyInMinutes); null when no item has a time and the café's default is off. */
   readyInMinutes?: number | null;
+  /** What was ordered and by whom, for the café's history. */
+  record?: OrderRecord | null;
 };
 /** What the guest's page is told: an order staff ignored reads 'ignored' (owner, 2026-12-14: the guest sees it and may call). */
 export type GuestOrderState = "waiting" | "confirmed" | "cancelled" | "ignored";
@@ -49,14 +55,12 @@ export type ConfirmResult = { mark: MarkResult; taken: TakeClaimResult | { refus
  * it, how long ago it was ready (`ready`, ms). `by: "staff"`: staff cancelled it after confirming. `held`: its stamp still stands though
  * there is no count to show; an order that had one and has neither lost it (Undo, a staff cancel). */
 export type GuestOrderView = { state: GuestOrderState; soon?: true; note?: StampNote; made?: number; in?: number; ready?: number; by?: "staff"; held?: true };
-export type DayTotals = { day: string; orders: number; confirmed: number; cancelled: number; ignored: number; blocked: number; dineIn: number;
-  delivery: number; pickup: number; stamped: number; byHour: number[]; medianConfirmSeconds: number | null };
 
 /** What every caller of one page's orders uses: the object's RPC stub and the class below have the same methods. */
 export interface OrderBookApi {
   guard(input: GuardInput): Promise<GuardResult>;
   takeScanned(input: { table: string; device: string; orderId: string; now?: number; claim?: OrderClaim | null; timeZone?: string | null; stampTotalMinor?: number | null;
-    readyInMinutes?: number | null }): Promise<"taken" | "already" | "cancelled">;
+    readyInMinutes?: number | null; record?: OrderRecord | null }): Promise<"taken" | "already" | "cancelled">;
   release(orderId: string): Promise<void>;
   /** "unrung": the order book object also says the order rang no phone and is still unanswered. */
   sentBy(orderId: string, by: { device: string } | { address: string }): Promise<boolean | "unrung">;
@@ -81,6 +85,8 @@ export interface OrderBookApi {
   savePush(orderId: string, device: string, push: string): Promise<boolean>;
   staffCancel(orderId: string, by: string, sinceMs: number, now?: number): Promise<made.StaffCancelResult>;
   stampRemoved(orderId: string): Promise<void>;
+  /** Every order still on a row (the last two days), for the owner's history. */
+  history(): Promise<SavedOrder[]>;
 }
 
 type Row = { table_key: string; device_key: string; state: string; created_at: number; repeat_key: string | null; ip_key: string | null; guest_cancelled: number };
@@ -117,12 +123,13 @@ export class OrderBook implements OrderBookApi {
   }
 
   private async insert(now: number, values: { id: string; table: string; device: string; state: "waiting" | "blocked"; repeatKey?: string | null;
-    address?: string | null; groupMembers?: string | null; claim?: OrderClaim | null; stampTotalMinor?: number | null; readyInMinutes?: number | null; scanned?: 1 }): Promise<void> {
+    address?: string | null; groupMembers?: string | null; claim?: OrderClaim | null; stampTotalMinor?: number | null; readyInMinutes?: number | null; scanned?: 1;
+    record?: OrderRecord | null }): Promise<void> {
     const claim = values.claim ?? null;
     const total = Number.isSafeInteger(values.stampTotalMinor) && values.stampTotalMinor! >= 0 ? values.stampTotalMinor! : null;
     await writeRow(this.sql, { k: await this.nextKey(now), id: values.id, page_id: this.pageId, table_key: values.table, device_key: values.device, state: values.state, created_at: now,
       repeat_key: values.repeatKey ?? null, ip_key: values.address ?? null, group_members: values.groupMembers ?? null, claim_key: claim?.key ?? null, claim_last3: claim?.last3 ?? null,
-      claim_first_name: claim?.firstName ?? null, stamp_total_minor: total, ready_in_minutes: made.readyMinutesOrNull(values.readyInMinutes), scanned: values.scanned ?? null },
+      claim_first_name: claim?.firstName ?? null, stamp_total_minor: total, ready_in_minutes: made.readyMinutesOrNull(values.readyInMinutes), scanned: values.scanned ?? null, record: recordText(values.id, values.record) },
     async (createdAt) => dayIn(createdAt, await this.timeZone()) <= await this.checkpoint());
   }
 
@@ -159,12 +166,13 @@ export class OrderBook implements OrderBookApi {
       if (fromAddress && guestCancelled) addressCancelled += 1;
     }
     if (lastDevice === null && tableWaiting < tableWaitingMax) {
-      await this.insert(now, { id: orderId, table, device: input.device, state: "waiting", repeatKey: input.repeatKey ?? null, address,
-        groupMembers: input.groupMembers ?? null, claim: input.claim ?? null, stampTotalMinor: input.stampTotalMinor ?? null,
-        readyInMinutes: input.readyInMinutes ?? null });
-      await this.keepZone(input.timeZone);
       const flagged = ignored >= flagAfterIgnored || blocked >= flagAfterBlocked || addressIgnored >= flagAfterIgnored || addressBlocked >= flagAfterBlocked
         || cancelled >= flagAfterCancelled || addressCancelled >= flagAfterCancelled;
+      const record = input.record && { ...input.record, sale: { ...input.record.sale, ...(flagged ? { flagged: true as const } : {}), ...(repeats > 0 ? { repeat: true as const } : {}) } };
+      await this.insert(now, { id: orderId, table, device: input.device, state: "waiting", repeatKey: input.repeatKey ?? null, address,
+        groupMembers: input.groupMembers ?? null, claim: input.claim ?? null, stampTotalMinor: input.stampTotalMinor ?? null,
+        readyInMinutes: input.readyInMinutes ?? null, record: record ?? null });
+      await this.keepZone(input.timeZone);
       return { ok: true, orderId, flagged, repeat: repeats > 0 };
     }
     // Only when the order was refused, and at most once a minute per phone, so a script hammering the page writes little.
@@ -176,11 +184,11 @@ export class OrderBook implements OrderBookApi {
   /** A guest's order brought in by a waiter's scan: no limits, the first copy of an id wins ('already', or 'cancelled'
    * when the guest cancelled it). The claim, when the order carries a number, goes on the same row. */
   async takeScanned(input: { table: string; device: string; orderId: string; now?: number; claim?: OrderClaim | null; timeZone?: string | null; stampTotalMinor?: number | null;
-    readyInMinutes?: number | null }): Promise<"taken" | "already" | "cancelled"> {
+    readyInMinutes?: number | null; record?: OrderRecord | null }): Promise<"taken" | "already" | "cancelled"> {
     const found = await this.sql.all<{ cancelled: number }>("SELECT guest_cancelled AS cancelled FROM order_book WHERE id=?", input.orderId);
     if (found.length) return Number(found[0]!.cancelled) === 1 ? "cancelled" : "already";
     await this.insert(input.now ?? Date.now(), { id: input.orderId, table: tableKey(input.table), device: input.device, state: "waiting", claim: input.claim ?? null,
-      stampTotalMinor: input.stampTotalMinor ?? null, readyInMinutes: input.readyInMinutes ?? null, scanned: 1 });
+      stampTotalMinor: input.stampTotalMinor ?? null, readyInMinutes: input.readyInMinutes ?? null, scanned: 1, record: input.record ?? null });
     await this.keepZone(input.timeZone);
     return "taken";
   }
@@ -345,6 +353,10 @@ export class OrderBook implements OrderBookApi {
   staffCancel(orderId: string, by: string, sinceMs: number, now = Date.now()) { return made.staffCancel(this.sql, this.pageId, orderId, by, sinceMs, now); }
   stampRemoved(orderId: string) { return made.stampRemoved(this.sql, this.pageId, orderId); }
 
+  async history(): Promise<SavedOrder[]> {
+    return (await this.sql.all<HistoryRow>(`SELECT ${HISTORY_COLUMNS} FROM order_book WHERE page_id=? AND state<>'blocked'`, this.pageId)).map(savedOrder);
+  }
+
   /** The page's time zone as orders last gave it. */
   async timeZone(): Promise<string> {
     if (this.zone === null) this.zone = (await this.sql.all<{ value: string }>("SELECT value FROM order_book_meta WHERE name=?", `zone:${this.pageId}`))[0]?.value ?? "";
@@ -357,53 +369,16 @@ export class OrderBook implements OrderBookApi {
   }
 
   /**
-   * The nightly totals: every whole local day (the page's time zone) after the saved checkpoint that has rows, written to
-   * D1's page_order_days (one row per page a day), then the checkpoint. A day is counted again from its rows on a second
-   * run, never added to, so running twice counts nothing twice. Stamps count on the order's day as they stand at the run.
-   * Returns the days written.
+   * The nightly write (order-book-nightly.ts): every whole local day (the page's time zone) the rows change, to D1's daily
+   * totals and day packs, then the checkpoint. Running twice counts nothing twice. Returns the days written.
    */
   async nightly(db: D1Database, now = Date.now()): Promise<DayTotals[]> {
     const zone = await this.timeZone();
     const today = dayIn(now, zone);
     const checkpoint = await this.checkpoint();
-    const rows = await this.sql.all<{ state: string; table_key: string; created_at: number; closed_at: number | null; guest_cancelled: number; staff: number | null; stamped: string | null }>(
-      "SELECT state,table_key,created_at,closed_at,guest_cancelled,staff_cancelled_at AS staff,claim_stamped_at AS stamped FROM order_book WHERE page_id=?", this.pageId);
-    const days = new Map<string, DayTotals & { waits: number[] }>();
-    for (const row of rows) {
-      const at = Number(row.created_at);
-      const day = dayIn(at, zone);
-      if (day >= today || day <= checkpoint) continue;
-      let totals = days.get(day);
-      if (!totals) {
-        totals = { day, orders: 0, confirmed: 0, cancelled: 0, ignored: 0, blocked: 0, dineIn: 0, delivery: 0, pickup: 0, stamped: 0,
-          byHour: new Array<number>(24).fill(0), medianConfirmSeconds: null, waits: [] };
-        days.set(day, totals);
-      }
-      if (row.state === "blocked") { totals.blocked += 1; continue; }
-      totals.orders += 1;
-      totals.byHour[hourIn(at, zone)]! += 1;
-      if (row.table_key.startsWith("D:")) totals.delivery += 1; else if (row.table_key.startsWith("P:")) totals.pickup += 1; else totals.dineIn += 1;
-      if (row.state === "ignored") totals.ignored += 1;
-      // cancelled by the guest, or by staff after a confirm: not confirmed, and not in the median
-      else if (row.state === "done" && (Number(row.guest_cancelled) === 1 || row.staff)) totals.cancelled += 1;
-      else if (row.state === "done") { totals.confirmed += 1; if (row.closed_at != null) totals.waits.push(Number(row.closed_at) - at); }
-      if (row.stamped) totals.stamped += 1;
-    }
-    const written = [...days.values()].sort((a, b) => a.day.localeCompare(b.day)).map(({ waits, ...totals }) => {
-      waits.sort((a, b) => a - b);
-      return { ...totals, medianConfirmSeconds: waits.length ? Math.round(waits[Math.floor(waits.length / 2)]! / 1000) : null };
-    });
-    if (written.length) {
-      const at = new Date(now).toISOString();
-      await db.batch(written.map((t) => db.prepare(`INSERT INTO page_order_days (page_id,day,orders,confirmed,cancelled,ignored,blocked,dine_in,delivery,pickup,stamped,
-          by_hour,median_confirm_seconds,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-        ON CONFLICT(page_id,day) DO UPDATE SET orders=excluded.orders,confirmed=excluded.confirmed,cancelled=excluded.cancelled,ignored=excluded.ignored,
-          blocked=excluded.blocked,dine_in=excluded.dine_in,delivery=excluded.delivery,pickup=excluded.pickup,stamped=excluded.stamped,by_hour=excluded.by_hour,
-          median_confirm_seconds=excluded.median_confirm_seconds,updated_at=excluded.updated_at`)
-        .bind(this.pageId, t.day, t.orders, t.confirmed, t.cancelled, t.ignored, t.blocked, t.dineIn, t.delivery, t.pickup, t.stamped,
-          JSON.stringify(t.byHour), t.medianConfirmSeconds, at)));
-    }
-    // The checkpoint is yesterday once every day before today is written, so a later run starts after it.
+    const rows = await this.sql.all<HistoryRow>(`SELECT ${HISTORY_COLUMNS} FROM order_book WHERE page_id=?`, this.pageId);
+    const written = await writeDays(db, this.pageId, rows, { now, dayOf: (at) => dayIn(at, zone), hourOf: (at) => hourIn(at, zone) });
+    // The checkpoint is yesterday once every day before today is written, so a later order may take over an older row.
     const yesterday = dayIn(now - 86_400_000, zone) < today ? dayIn(now - 86_400_000, zone) : "";
     if (yesterday && yesterday > checkpoint) {
       await this.sql.run("INSERT INTO order_book_meta (name,value) VALUES (?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value", `rolled_up:${this.pageId}`, yesterday);

@@ -25,7 +25,7 @@ export class Meter extends DurableObject {
     const sql = { all: async (query, ...args) => exec(query, args).rows, run: async (query, ...args) => exec(query, args).changed };
     await migrateOrderBook(sql);
     const book = new OrderBook(sql, "p"), out = [];
-    for (const [method, ...args] of calls) { written = 0; await (method === "nightly" ? book.nightly({ batch: async () => [], prepare: () => ({ bind: () => ({}) }) }, ...args) : book[method](...args)); out.push(written); }
+    for (const [method, ...args] of calls) { written = 0; await (method === "nightly" ? book.nightly({ batch: async () => [], prepare: () => ({ bind: () => ({ all: async () => ({ results: [] }) }) }) }, ...args) : book[method](...args)); out.push(written); }
     return { out, left: exec("SELECT * FROM order_book ORDER BY k", []).rows };
   }
 }
