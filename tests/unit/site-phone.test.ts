@@ -146,7 +146,6 @@ describe("phone.js helpers", () => {
   it("escapes what the guest typed in the field", () => {
     const html = helpers.fieldHTML('0101"><img src=x>', "");
     expect(html).toContain('value="0101&quot;&gt;&lt;img src=x&gt;"');
-    expect(html).toContain("For your order only");
     expect(html).toContain('type="tel"');
     expect(html).toContain("data-stamps hidden");
   });
@@ -177,21 +176,23 @@ describe("phone.js helpers", () => {
 describe("phone.js notes under the number", () => {
   const line = { en: "Collect 8 stamps, get a free coffee", ar: "اجمع 8 أختام واحصل على قهوة مجانية" };
 
-  it("shows the owner's line then the privacy sentence with loyalty on, in English and Arabic", () => {
+  it("shows the owner's line with loyalty on, in English and Arabic", () => {
     const { helpers } = harness({ rules: false, loyalty: { line } });
-    expect(helpers.noteLines({ line })).toEqual(["Collect 8 stamps, get a free coffee", "We only use your number for this order and your stamps."]);
-    const html = helpers.fieldHTML("", "");
-    expect(html).toContain("Collect 8 stamps, get a free coffee");
-    expect(html).toContain("We only use your number for this order and your stamps.");
+    expect(helpers.noteLines({ line })).toEqual(["Collect 8 stamps, get a free coffee"]);
+    expect(helpers.fieldHTML("", "")).toContain("Collect 8 stamps, get a free coffee");
     const arabic = harness({ rules: false, lang: "ar", loyalty: { line } }).helpers;
-    expect(arabic.noteLines({ line })).toEqual([line.ar, "نستخدم رقمك لهذا الطلب وأختامك فقط."]);
+    expect(arabic.noteLines({ line })).toEqual([line.ar]);
   });
 
-  it("shows only the privacy sentence when the owner turned the line off, and 'For your order only' when loyalty is off", () => {
-    const { helpers } = harness({ rules: false });
-    expect(helpers.noteLines({ line: null })).toEqual(["We only use your number for this order and your stamps."]);
-    expect(helpers.noteLines(null)).toEqual(["For your order only"]);
-    expect(harness({ rules: false, lang: "ar" }).helpers.noteLines(null)).toEqual(["لطلبك فقط"]);
+  it("shows no note when the owner turned the line off or loyalty is off, and says nothing about the number", () => {
+    for (const lang of ["en", "ar"]) {
+      const { helpers } = harness({ rules: false, lang });
+      expect(helpers.noteLines({ line: null })).toEqual([]);
+      expect(helpers.noteLines(null)).toEqual([]);
+      const html = helpers.fieldHTML("", "");
+      expect(html).not.toContain("only");
+      expect(html).not.toContain("فقط");
+    }
   });
 
   it("escapes an owner's line", () => {

@@ -282,8 +282,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
             "يحتفظ العملاء بالهدايا التي كسبوها بالفعل. الأختام الجديدة فقط تُحسب للعدد الجديد.")}</p>) : null; })()}
         <fieldset className="grid gap-2 text-sm">
           <legend className="font-medium">{tr("Line under the guest's number at checkout", "السطر تحت رقم العميل عند الطلب")}</legend>
-          <p className="text-muted-foreground">{tr("The number box shows when stamps are on. Under this line, guests always read: We only use your number for this order and your stamps.",
-            "يظهر مربع الرقم عند تفعيل الأختام. تحت هذا السطر يقرأ العميل دائمًا: نستخدم رقمك لهذا الطلب وأختامك فقط.")}</p>
+          <p className="text-muted-foreground">{tr("The number box shows when stamps are on.", "يظهر مربع الرقم عند تفعيل الأختام.")}</p>
           {(["default", "custom", "off"] as const).map((mode) => (
             <label key={mode} className="flex items-start gap-2">
               <input type="radio" name="loyalty-line" className="mt-1 size-4 shrink-0" checked={program.lineMode === mode} onChange={() => setProgram({ ...program, lineMode: mode })} />

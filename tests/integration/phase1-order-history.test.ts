@@ -86,6 +86,29 @@ describe("owner order history route", () => {
     expect([401, 403]).toContain(await ask(path("cafe", "cafe-branch"), { cookie: "nextap_counter=" + "a".repeat(64) }));
   });
 
+  it("gives the owner the branch's sales, menu names and regular customers, and nobody else", async () => {
+    const sales = path("cafe", "cafe-branch").replace("history", "sales");
+    await orderBook(env, "cafe-branch").mark("cafe-branch-order", "done", "Mona");
+    const response = await app.request(sales, { headers: ownerHeaders }, env);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    const body = await response.json() as { today: string; since: string | null; menu: unknown[]; days: Array<{ confirmed: number; items: Array<[string, number]> }> };
+    expect(body.days.map((day) => [day.confirmed, day.items.map((item) => item[0])])).toEqual([[1, ["Latte"]]]);
+    expect(body.menu).toEqual([]);
+    expect(JSON.stringify(body)).not.toMatch(/guest/i);
+    expect((await app.request(`${sales}?all=1`, { headers: ownerHeaders }, env)).status).toBe(200);
+    const regulars = await app.request(`${sales}/regulars?weekday=2`, { headers: ownerHeaders }, env);
+    expect(await regulars.json()).toEqual({ count: 0, customers: [] });
+    expect((await app.request(`${sales}/regulars?weekday=7`, { headers: ownerHeaders }, env)).status).toBe(400);
+    expect((await app.request(`${sales}/regulars?from=soon`, { headers: ownerHeaders }, env)).status).toBe(400);
+    for (const url of [sales, `${sales}/regulars`]) {
+      expect((await app.request(url.replace("/businesses/cafe/pages/cafe-branch", "/businesses/other/pages/other-branch"), { headers: ownerHeaders }, env)).status).toBe(403);
+      expect((await app.request(url.replace("cafe-branch", "other-branch"), { headers: ownerHeaders }, env)).status).toBeGreaterThanOrEqual(403);
+      expect([401, 403]).toContain((await app.request(url, {}, env)).status);
+      expect([401, 403]).toContain((await app.request(url, { headers: { cookie: "nextap_counter=" + "a".repeat(64) } }, env)).status);
+    }
+  });
+
   it("removes only what is past keeping, on the real database, and keeps a deleted page unreadable", async () => {
     const book = orderBook(env, "cafe-branch") as unknown as { nightly(db: Env["DB"], now: number): Promise<unknown[]> };
     const tomorrow = Date.now() + 26 * 3_600_000;
