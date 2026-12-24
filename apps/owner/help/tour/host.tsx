@@ -12,7 +12,7 @@ import { useOwnerActions } from "./listen";
 import { blockers, GAP, holeFor, place, type Area } from "./place";
 import { tappedPart } from "./preview";
 import { Bar, Bubble, ContinueCard, FullList, Sheet } from "./pieces";
-import { readResume, saveResume } from "./storage";
+import { readResume, saveResume, takeTour } from "./storage";
 import { usePageWatch } from "./watch";
 import { endingTitle, fill, hostWords, shownValue } from "./words";
 import "./tour.css";
@@ -105,7 +105,10 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
       return;
     }
     dispatch({ type: "open", topicId: id });
-    if (request.tour) dispatch({ type: "start" });
+    if (request.tour) {
+      dispatch({ type: "start" });
+      if (topics[id]) takeTour(screen);
+    }
     onHandled();
   }, [request, screen]);
 

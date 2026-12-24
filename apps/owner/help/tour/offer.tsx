@@ -8,7 +8,7 @@ import type { Locale } from "../types";
 import { tours } from "../topics/tours";
 import { readWorld, topDialog } from "./dom";
 import { partsOf } from "./engine";
-import { markTourOffered, offeredTours } from "./storage";
+import { markTourOffered, offeredTours, tourTaken } from "./storage";
 import "./offer.css";
 
 export interface OfferProps { businessId: string; pageId: string; screen: string; locale: Locale }
@@ -26,7 +26,7 @@ const TAKEN = [
 /** How many parts the tour has here now, or 0 while the screen is not free for the offer. */
 export function offerParts(root: Document, screen: string, width: number): number {
   const tour = tours.find((one) => one.id === `tour-${screen}`);
-  if (!tour || root.querySelector(TAKEN) || topDialog(root, width) || root.location.hash.startsWith("#order=")) return 0;
+  if (!tour || tourTaken(screen) || root.querySelector(TAKEN) || topDialog(root, width) || root.location.hash.startsWith("#order=")) return 0;
   if (root.activeElement?.matches("input,textarea,select")) return 0;
   const world = readWorld(root, screen, null, width);
   return world.preview === "loading" ? 0 : partsOf(tour, world).length;

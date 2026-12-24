@@ -32,6 +32,14 @@ export function saveResume(businessId: string, pageId: string, resume: Resume | 
 /** Screens whose tour was offered on this phone, for every business on it: an owner is not asked twice. */
 const OFFERED = "nextap.help.v1.tours-offered";
 
+/** Screens whose tour was opened since the app started: nothing is offered there any more, whoever started it. */
+const taken = new Set<string>();
+export const tourTaken = (screen: string) => taken.has(screen);
+export function takeTour(screen: string) {
+  taken.add(screen);
+  markTourOffered(screen);
+}
+
 /** The list, or null when the phone cannot remember (private mode, blocked or unreadable storage): then nothing is offered. */
 export function offeredTours(): string[] | null {
   try {

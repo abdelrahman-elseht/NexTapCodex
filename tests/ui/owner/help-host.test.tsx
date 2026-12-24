@@ -10,7 +10,7 @@ import { findAnchor, topDialog } from "@/apps/owner/help/tour/dom";
 import { fieldFinished } from "@/apps/owner/help/tour/listen";
 import { Bar, Bubble, ContinueCard, Sheet } from "@/apps/owner/help/tour/pieces";
 import { blockers, holeFor, place, scrollDelta, type Box } from "@/apps/owner/help/tour/place";
-import { markTourOffered, offeredTours, readResume, saveResume } from "@/apps/owner/help/tour/storage";
+import { markTourOffered, offeredTours, readResume, saveResume, takeTour, tourTaken } from "@/apps/owner/help/tour/storage";
 import { endingTitle, shownValue } from "@/apps/owner/help/tour/words";
 
 const area = { top: 56, bottom: 780, width: 390 };
@@ -153,6 +153,14 @@ describe("remembered on the phone", () => {
     saveResume("b1", "p1", null);
     expect(readResume("b1", "p1")).toBeNull();
     expect([...saved.values()]).toEqual(['["catalog"]']);
+  });
+
+  it("offers no tour on a screen whose tour was already opened, however it was opened", () => {
+    phone();
+    expect(tourTaken("loyalty")).toBe(false);
+    takeTour("loyalty");
+    expect(tourTaken("loyalty")).toBe(true);
+    expect(offeredTours()).toEqual(["loyalty"]);
   });
 
   it("offers no tour when the phone cannot remember the answer", () => {
