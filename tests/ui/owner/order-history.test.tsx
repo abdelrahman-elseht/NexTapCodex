@@ -1,80 +1,86 @@
-// Covers one row of the owner's on-phone order history: table, delivery and pickup orders, marks and the guest's details.
+// Covers Order history's row (closed and opened, English and Arabic), and its numbers: the server's order in the card's
+// shape, a range's money and counts, the phone's older orders and whole amounts without ".00". No real customers.
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
-import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 import { OrderRow } from "@/apps/owner/screens/order-history";
+import { fromServer, money, olderOnPhone, rangeStart, totals, type HistoryRow, type ServerDay, type ServerOrder } from "@/apps/owner/order-history/server";
+import { buildOrderCsv } from "@/apps/owner/order-history/csv";
 import type { KeptOrder } from "@/apps/owner/order-history/store";
-import { KeepNotice, noticeText } from "@/apps/owner/order-history/keep-notice";
 
 const at = new Date(2026, 11, 12, 9, 30).getTime();
-const order = (extra: Partial<KeptOrder>): KeptOrder => ({ key: "k", pageId: "p", table: "4", name: "Mona", items: [{ q: 2, n: "Latte", o: ["Oat"] }], note: "", truncated: 0, receivedAt: at, ...extra });
+const server = (extra: Partial<ServerOrder> = {}): ServerOrder => ({ id: "o1", at, day: "2026-12-12", state: "confirmed", kind: "dine_in",
+  sale: { table: "4", items: [{ n: "Latte", q: 2, o: ["Size: Large", "Milk: Oat"], p: 9000 }], prices: { subtotal: 9000, service: 0, tax: 0, delivery: 0, total: 9000, currency: "EGP" } },
+  who: { name: "Mona", note: "No sugar" }, ...extra });
 
-const render = (row: ReactElement) => renderToStaticMarkup(<MemoryRouter>{row}</MemoryRouter>);
+const render = (order: HistoryRow, locale: "en" | "ar", open = false) =>
+  renderToStaticMarkup(<MemoryRouter><ul><OrderRow order={order} locale={locale} open={open} onToggle={() => undefined} /></ul></MemoryRouter>);
 
 describe("owner order history row", () => {
-  it("shows a table order with its time, items and Done mark", () => {
-    const html = render(<OrderRow order={order({ state: "done", note: "No sugar" })} locale="en" />);
+  it("is one quiet line: where, who, what, how much and when", () => {
+    const html = render(fromServer(server(), "p"), "en");
     expect(html).toContain("Table 4 · Mona");
-    expect(html).toContain("2026-12-12 09:30");
-    expect(html).toContain("2× Latte — Oat");
-    expect(html).toContain("Done");
-    expect(html).toContain("No sugar");
+    expect(html).toContain("<bdi>2 Latte</bdi>");
+    expect(html).toContain("EGP\u00a090</span>");
+    expect(html).toContain("09:30");
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain("No sugar");
   });
 
-  it("shows a delivery order's number and address, a Check mark, and Arabic words", () => {
-    const html = render(<OrderRow order={order({ table: "", mode: "delivery", phone: "201012345678", details: "12 Nile St", flagged: true, state: "stamped" })} locale="ar" />);
+  it("opens in place with options, note and total, and offers the order's page only while it can still be used", () => {
+    const html = render(fromServer(server(), "p"), "en", true);
+    for (const part of ["Large", "Oat", "No sugar", "Total"]) expect(html).toContain(part);
+    expect(html).not.toContain("Open order");
+    expect(render(fromServer(server({ at: Date.now() - 60_000 }), "p"), "en", true)).toContain("Open order");
+  });
+
+  it("says in grey why an order is not a sale", () => {
+    const cancelled = render(fromServer(server({ state: "cancelled", by: "guest" }), "p"), "en");
+    expect(cancelled).toContain("Cancelled by guest");
+    expect(cancelled).toContain("text-muted-foreground");
+    expect(render(fromServer(server({ state: "ignored" }), "p"), "en")).toContain("Ignored");
+    expect(render(fromServer(server({ state: "waiting" }), "p"), "en")).toContain("Not confirmed");
+  });
+
+  it("shows a delivery order's number, address and a warning in Arabic", () => {
+    const html = render(fromServer(server({ kind: "delivery", sale: { table: "", mode: "delivery", items: [{ n: "Latte", q: 1 }], flagged: true },
+      who: { name: "Mona", phone: "201012345678", details: "12 Nile St", building: "Apt 4", instructions: "Gate code 55" } }), "p"), "ar", true);
     expect(html).toContain("توصيل · Mona");
     expect(html).toContain('واتساب: <span dir="ltr">201012345678</span>');
-    expect(html).toContain('عنوان التوصيل: <span dir="auto">12 Nile St</span>');
-    expect(html).toContain("مختوم");
-    expect(html).toContain("تحقق");
-    expect(html).toContain(">فتح<");
+    for (const part of ["12 Nile St", "Apt 4", "Gate code 55", "تحقق", "محادثة", "اتصال"]) expect(html).toContain(part);
   });
 
-  it("shows delivery instructions apart from the address, and an Open button to bring the order's card back", () => {
-    const html = render(<OrderRow order={order({ table: "", mode: "delivery", phone: "201012345678", details: "12 Nile St", building: "Apt 4", instructions: "Gate code 55", note: "No sugar" })} locale="en" />);
-    // each part under its own label, in the delivery form's order
-    const parts = ["Delivery address: <span dir=\"auto\">12 Nile St", "Building / floor / apartment: <span dir=\"auto\">Apt 4", "Delivery instructions: <span dir=\"auto\">Gate code 55", "Note: <span dir=\"auto\">No sugar"];
-    for (const part of parts) expect(html).toContain(part);
-    expect(parts.map((part) => html.indexOf(part))).toEqual(parts.map((part) => html.indexOf(part)).sort((a, b) => a - b));
-    expect(html).toContain(">Open<");
+  it("goes into the download with the same columns a phone's order has", () => {
+    const csv = buildOrderCsv([fromServer(server({ state: "cancelled", by: "guest" }), "p"), fromServer(server({ id: "o2", stamped: true }), "p")], "en");
+    expect(csv).toContain("2× Latte — Size: Large, Milk: Oat");
+    expect(csv).toContain("Cancelled by guest");
+    expect(csv).toContain("Stamped");
   });
 });
 
-describe("order history safety note", () => {
-  const iphoneApp = { device: "iphone", installed: true, browser: "Safari" } as const;
-  it("always says the orders live only on this phone, how they can be lost, and the last download", () => {
-    const html = renderToStaticMarkup(<KeepNotice locale="en" keep="kept" lastExport="2026-12-11 22:10" where={iphoneApp} />);
-    expect(html).toContain("Saved only on this phone");
-    expect(html).toContain("removed from the Home Screen");
-    expect(html).toContain("Download the CSV regularly");
-    expect(html).toContain("Last downloaded on this phone: 2026-12-11 22:10.");
-    expect(html).toContain("You can undo that by removing the app from the Home Screen");
-    expect(html).not.toContain("role=\"alert\"");
+describe("order history numbers", () => {
+  const day = (name: string, extra: Partial<ServerDay> = {}): ServerDay => ({ day: name, orders: 5, confirmed: 2, cancelled: 1, ignored: 1, money: { EGP: 1000 }, unpriced: 1, ...extra });
+
+  it("adds up a range's money and counts, with the unanswered ones said", () => {
+    const days = [day("2026-12-12"), day("2026-12-06"), day("2026-12-05"), day("2026-10-01", { money: {} })];
+    expect(totals(days, rangeStart("today", "2026-12-12"))).toEqual({ orders: 5, cancelled: 1, ignored: 1, waiting: 1, unpriced: 1, money: { EGP: 1000 } });
+    expect(totals(days, rangeStart("7", "2026-12-12"))).toMatchObject({ orders: 10, money: { EGP: 2000 } });
+    expect(totals(days, rangeStart("30", "2026-12-12"))).toMatchObject({ orders: 15, money: { EGP: 3000 } });
+    expect(totals(days, rangeStart("all", "2026-12-12"))).toMatchObject({ orders: 20, money: { EGP: 3000 } });
   });
 
-  it("matches the device and browser in use", () => {
-    const tab = noticeText("en", { device: "iphone", installed: false, browser: "Safari" }, "kept");
-    expect(tab.warning).toContain("Safari tab");
-    expect(tab.body).toContain("about a week");
-    const samsung = noticeText("en", { device: "android", installed: true, browser: "Samsung Internet" }, "kept");
-    expect(samsung.warning).toBeNull();
-    expect(samsung.body).toContain("Samsung Internet's site data");
-    expect(samsung.body).toContain("share one list");
-    expect(samsung.keep).toContain("Samsung Internet's site settings");
-    const computer = noticeText("en", { device: "computer", installed: false, browser: "Firefox" }, "not_kept");
-    expect(computer.title).toBe("Saved only on this computer");
-    expect(computer.body).toContain("private window");
-    expect(computer.keep).toContain("This computer didn't promise");
-    expect(noticeText("en", null, null)).toMatchObject({ warning: null, keep: null, title: "Saved only on this phone" });
+  it("keeps this phone's older orders in view, and never an order twice", () => {
+    const kept = (id: string, receivedAt: number): KeptOrder => ({ key: id, id, pageId: "p", table: "1", name: "", items: [], note: "", truncated: 0, receivedAt });
+    const before = new Date(2026, 10, 1, 12).getTime();
+    const phone = [kept("o1", at), kept("newer", at), kept("old", before), kept("moved-zone", before)];
+    const listed = [fromServer(server(), "p"), fromServer(server({ id: "moved-zone" }), "p")];
+    expect(olderOnPhone(phone, "2026-12-01", listed).map((order) => [order.id, order.day])).toEqual([["old", "2026-11-01"]]);
+    expect(olderOnPhone(phone, null, []).map((order) => order.id)).toEqual(["o1", "newer", "old", "moved-zone"]);
   });
 
-  it("warns in an iPhone Safari tab and says when nothing was downloaded yet, in Arabic", () => {
-    const html = renderToStaticMarkup(<KeepNotice locale="ar" keep="not_kept" lastExport={null} where={{ device: "iphone", installed: false, browser: "Safari" }} />);
-    expect(html).toContain("تبويب Safari");
-    expect(html).toContain("لم يتم التنزيل على هذا الهاتف بعد.");
-    expect(html).toContain("محفوظة على هذا الهاتف فقط");
-    expect(noticeText("ar", { device: "computer", installed: false, browser: "Chrome" }, "kept").title).toBe("محفوظة على هذا الكمبيوتر فقط");
+  it("drops .00 from a whole amount only", () => {
+    expect(money(91500, "EGP", "en")).toBe("EGP\u00a0915");
+    expect(money(91550, "EGP", "en")).toBe("EGP\u00a0915.50");
+    expect(money(91500, "EGP", "ar")).toContain("٩١٥");
   });
 });

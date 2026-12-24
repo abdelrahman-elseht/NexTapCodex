@@ -53,7 +53,7 @@ async function keepOrders(page: Page, pageId: string, pushes: Array<Record<strin
   }, { pageId, orders: pushes });
 }
 
-test("J8 order history lists the received orders and the CSV file holds the same rows; the keep-your-orders notice follows the download", async ({ page, request }) => {
+test("J8 order history lists the received orders once each and the CSV file holds the same rows", async ({ page, request }) => {
   test.slow();
   const { cafe, sink } = await createLiveCafe(request, { name: `History Cafe ${uid()}`, menu: 6 });
   try {
@@ -66,13 +66,13 @@ test("J8 order history lists the received orders and the CSV file holds the same
     await page.reload();
     const main = page.getByTestId("owner-main");
     for (const guest of guests) await expect(main).toContainText(guest.name, { timeout: 15_000 });
-    const notice = page.locator('section[aria-labelledby="keep-notice-title"]');
-    await expect(notice).toBeVisible();
-    await expect(notice).toContainText(/Not downloaded on this/);
-    await shot(page, SPEC, "01-order-history-and-notice");
+    // the café's list and the phone's own copy hold the same three orders: each shows once
+    await expect(main).toContainText("3 orders");
+    await expect(main.getByRole("button", { name: /Aya/ })).toHaveCount(1);
+    await shot(page, SPEC, "01-order-history");
 
-    // The app counts a download as "last downloaded" only when it holds every order since the previous one; the default "Today" range does not on a first download, so pick "All kept".
-    await page.getByRole("button", { name: "All kept" }).click();
+    // The app counts a download as "last downloaded" only when it holds every order since the previous one; the default "Today" range does not on a first download, so pick "All".
+    await page.getByRole("button", { name: "All", exact: true }).click();
     const downloading = page.waitForEvent("download");
     await page.locator('[data-quick-action="export-csv"]').click();
     const download = await downloading;
@@ -92,7 +92,7 @@ test("J8 order history lists the received orders and the CSV file holds the same
     }
     const formula = body.find((cells) => cells.includes("Carla"))!.find((cell) => cell.includes("SUM(1+1)"));
     expect(formula, "a note that starts with = is quoted with a leading apostrophe").toBe("'=SUM(1+1)");
-    await expect(notice).toContainText(/Last downloaded on this/, { timeout: 10_000 });
+    await expect(main).toContainText(/Last downloaded on this/, { timeout: 10_000 });
     await shot(page, SPEC, "02-after-download");
     record(SPEC, "order-history-csv", { orders: guests.length, csvRows: body.length, file });
   } finally {

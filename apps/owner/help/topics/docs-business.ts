@@ -72,9 +72,8 @@ export const businessDocs: HelpDoc[] = [
           { device: "computer", how: { en: "Click the icon at the left end of the address bar, then set Notifications to Block. To remove the installed app, open it, open its menu, then Uninstall.", ar: "دوس على العلامة في أول شريط العنوان، وخلي الإشعارات حظر. عشان تمسح التطبيق، افتحه، وافتح قايمته، وبعدين إلغاء التثبيت." } },
           { device: "mac", how: { en: "Safari, then Settings, Websites, Notifications, then Deny for the site. A Dock app is turned off in System Settings, then Notifications.", ar: "سفاري، وبعدين الإعدادات، المواقع، الإشعارات، ورفض للموقع. تطبيق Dock بيتوقف من إعدادات النظام، وبعدين الإشعارات." } },
         ],
-        careful: [{ en: "Download the order CSV before you remove the app. Removing it can delete the order history kept on that phone.", ar: "نزّل ملف CSV للطلبات قبل ما تمسح التطبيق. مسحه ممكن يضيّع سجل الطلبات اللي على الموبايل.", need: ORDERS }],
         tips: [
-          { en: "The app also asks the browser to keep the order history when the phone runs low on space. To undo it, clear this site's data in the browser's settings, which also deletes the order history on that phone.", ar: "التطبيق كمان بيطلب من المتصفح يحتفظ بسجل الطلبات لما مساحة الموبايل تقل. عشان ترجع فيها، امسح بيانات الموقع من إعدادات المتصفح، وده بيمسح سجل الطلبات كمان.", need: ORDERS },
+          { en: "The app also asks the browser to keep its data when the phone runs low on space. To undo it, clear this site's data in the browser's settings.", ar: "التطبيق كمان بيطلب من المتصفح يحتفظ ببياناته لما مساحة الموبايل تقل. عشان ترجع فيها، امسح بيانات الموقع من إعدادات المتصفح.", need: ORDERS },
           { en: "The camera is asked for only when you scan a code on a staff phone.", ar: "الكاميرا بتتطلب بس لما تمسح كود على موبايل موظف.", need: { feature: "waiterScan" } },
           { en: "Photos you add are picked by you each time and are not a lasting permission.", ar: "الصور اللي بتضيفها انت اللي بتختارها كل مرة ومش إذن دايم." },
         ],
