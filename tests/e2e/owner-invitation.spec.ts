@@ -17,14 +17,16 @@ test("invitation waits for an explicit redemption attempt and a missing Access s
   await page.goto(`${appOrigin}/owner/invitations/${invitationToken}`);
   const redeem = page.getByRole("button", { name: "Redeem invitation" });
   await expect(redeem).toBeVisible();
-  await expect(page.getByText(/sign in through your business’s Cloudflare Access owner link/i)).toBeVisible();
+  await expect(page.getByText(/we will email a sign-in code to the address that received this invitation/i)).toBeVisible();
   expect(redemptionRequests).toBe(0);
 
   await redeem.click();
   await expect.poll(() => redemptionRequests).toBe(1);
   expect(submittedToken).toBe(invitationToken);
-  await expect(page.getByText(/This invitation could not be redeemed/i)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Redeem invitation" })).toBeEnabled();
+  // No session: the owner is asked to sign in by emailed code, still on the invitation's address so they can redeem after.
+  await expect(page.getByTestId("owner-sign-in")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Email me a code" })).toBeVisible();
+  await expect(page).toHaveURL(`${appOrigin}/owner/invitations/${invitationToken}`);
   await expect(page.getByRole("button", { name: "Open workspace" })).toHaveCount(0);
   await expect(page.getByTestId("owner-discovery")).toHaveCount(0);
 });

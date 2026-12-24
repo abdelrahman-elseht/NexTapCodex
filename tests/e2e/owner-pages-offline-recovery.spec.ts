@@ -1,5 +1,6 @@
 import { expect, test, type Route } from "@playwright/test";
-import { proxyLocalWorker } from "./local-worker";
+import { pickTemplateOnce, proxyLocalWorker } from "./local-worker";
+import { routePreview } from "./site-templates-helpers";
 
 const ownerOrigin = "http://127.0.0.1:4194";
 const workerOrigin = "http://127.0.0.1:8787";
@@ -13,18 +14,34 @@ const identityHeaders = {
   "x-owner-page-grant-revision": "0",
 };
 
+// The Pages screen is the live editor: the owner taps the About part of their own page, changes it in its window and presses
+// Done, which saves the profile-view draft.
 test("owner page editor retains edits after an offline save and reloads the persisted revision only on request", {
   tag: "@domain:owner-pages @risk:high @env:local @mutation:write",
 }, async ({ page }) => {
+  await pickTemplateOnce(page, identityHeaders);
   await proxyLocalWorker(page, identityHeaders);
+  await routePreview(page);
   await page.goto(`${ownerOrigin}/owner/businesses/biz-test-001/pages/page-test-001/pages`);
 
   const editor = page.getByTestId("owner-main");
   await expect(editor).toHaveAttribute("data-page", "owner-pages");
-  await editor.getByRole("button", { name: "about", exact: true }).click();
-  const headingField = page.getByLabel("About heading");
-  const bodyField = page.getByLabel("Description");
-  await expect(headingField).toBeVisible();
+  const preview = page.frameLocator('[data-testid="live-editor-preview"]');
+  const aboutWindow = page.getByRole("dialog");
+  const headingField = aboutWindow.getByLabel("Heading (optional)");
+  const bodyField = aboutWindow.getByLabel("Description");
+  const done = aboutWindow.getByRole("button", { name: "Done", exact: true });
+  const cancel = aboutWindow.getByRole("button", { name: "Cancel", exact: true });
+  // Taps before the saved page and the preview's Edit marks are there are dropped.
+  async function ready() {
+    await expect(page.getByText("Saved privately")).toBeVisible();
+    await expect(preview.locator(".nextap-editor-pill").first()).toBeAttached();
+  }
+  async function openAbout() {
+    await preview.locator('[data-edit-section="about"]').click();
+    await expect(headingField).toBeVisible();
+  }
+  await ready();
 
   const read = await page.request.get(
     `${workerOrigin}/owner/businesses/biz-test-001/pages/page-test-001/draft`,
@@ -33,38 +50,45 @@ test("owner page editor retains edits after an offline save and reloads the pers
   expect(read.status()).toBe(200);
   const latest = await read.json() as {
     draftRevision: number;
-    sections: Array<{ kind: string; content: { heading?: string; body?: string } }>;
+    sections: Array<{ kind: string; content: { about?: { heading?: string; body?: string } } }>;
   };
-  const persisted = latest.sections.find((section) => section.kind === "about");
-  expect(persisted).toBeDefined();
+  const persisted = latest.sections.find((section) => section.kind === "profile-view")?.content.about;
+  expect(persisted?.body).toBeTruthy();
 
   const localEdits = { heading: "Offline owner edits", body: "Keep these edits until I choose to reload." };
+  await openAbout();
   await headingField.fill(localEdits.heading);
   await bodyField.fill(localEdits.body);
 
+  let droppedSaves = 0;
   const dropDraftSave = async (route: Route) => {
-    const request = route.request();
-    if (request.method() === "PUT" && new URL(request.url()).pathname.endsWith("/sections/about")) {
+    if (route.request().method() === "PUT") {
+      droppedSaves += 1;
       await route.abort("failed");
       return;
     }
-    await route.continue();
+    await route.fallback();
   };
-  await page.route("**/owner/businesses/biz-test-001/pages/page-test-001/sections/about", dropDraftSave);
-  await page.getByRole("button", { name: "Save draft" }).click();
+  await page.route("**/owner/businesses/biz-test-001/pages/page-test-001/sections/profile-view", dropDraftSave);
+  await done.click();
 
-  const status = page.getByRole("status");
-  await expect(status).toBeVisible();
+  await expect(editor.getByRole("status").filter({ hasText: "Couldn't reach NexTap" })).toBeVisible();
+  await expect(editor.getByText("Not saved yet", { exact: true })).toBeVisible();
+  expect(droppedSaves).toBe(1);
+  // The edit is still there, and can be sent again.
+  await openAbout();
   await expect(headingField).toHaveValue(localEdits.heading);
   await expect(bodyField).toHaveValue(localEdits.body);
-  await expect(page.getByRole("button", { name: "Save draft" })).toBeEnabled();
+  await expect(done).toBeEnabled();
+  await cancel.click();
 
-  await page.unroute("**/owner/businesses/biz-test-001/pages/page-test-001/sections/about", dropDraftSave);
+  await page.unroute("**/owner/businesses/biz-test-001/pages/page-test-001/sections/profile-view", dropDraftSave);
   await page.reload();
   await expect(editor).toHaveAttribute("data-page", "owner-pages");
-  await editor.getByRole("button", { name: "about", exact: true }).click();
-  await expect(headingField).toHaveValue(persisted!.content.heading ?? "");
-  await expect(bodyField).toHaveValue(persisted!.content.body ?? "");
+  await ready();
+  await openAbout();
+  await expect(headingField).toHaveValue(persisted!.heading ?? "");
+  await expect(bodyField).toHaveValue(persisted!.body ?? "");
 
   const refreshed = await page.request.get(
     `${workerOrigin}/owner/businesses/biz-test-001/pages/page-test-001/draft`,
@@ -73,5 +97,5 @@ test("owner page editor retains edits after an offline save and reloads the pers
   expect(refreshed.status()).toBe(200);
   const recovered = await refreshed.json() as typeof latest;
   expect(recovered).toMatchObject({ draftRevision: latest.draftRevision });
-  expect(recovered.sections.find((section) => section.kind === "about")?.content).toEqual(persisted!.content);
+  expect(recovered.sections.find((section) => section.kind === "profile-view")?.content.about).toEqual(persisted);
 });
