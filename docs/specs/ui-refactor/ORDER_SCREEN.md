@@ -56,4 +56,4 @@ The list of what the old card held is in [inventory/waiter-and-pager.md](invento
 ## Known limits, older than this page
 
 - The customer page sends at most 8 choices per item (`site/pager-request.js`).
-- A notification holds about 4,000 bytes. A very large order loses its last lines, and the page says how many.
+- A notification holds about 4,000 bytes, so a very large order arrives without its last lines. As this page opens on such an order, it reads them from the order history, once; an order that arrived whole asks for nothing. Without internet, when the read is refused or fails, or when the order is no longer on the server, the page keeps what arrived and says how many lines are missing. The cashier's screens still show only what arrived.

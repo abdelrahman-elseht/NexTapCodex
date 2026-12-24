@@ -7,7 +7,8 @@
 // stamp line says "Stamped: 4 of 5" with Undo, or in a few words why there was no stamp. A table order with no number lets
 // staff type the guest's WhatsApp number, before Confirm or after; group guests are stamped only when staff count them. As it
 // opens, the page asks the Worker what has become of the order (another phone answered it, someone cancelled it) and offers
-// only the steps left; while it asks, or offline, it keeps what the notification and this phone know. What it knows and does
+// only the steps left; while it asks, or offline, it keeps what the notification and this phone know. A very big order comes
+// cut short from its notification: only then the page reads the rest, once, and keeps the "more items" line if it cannot. What it knows and does
 // is order-card-state.ts, shared with the cashier's open order; the parts both draw are order-card-parts.tsx.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -22,7 +23,7 @@ import { OrderBill, OrderLines, orderHeading, orderMoney } from "./order-lines";
 import { CancelStep, minutesLeft, readyMessage, readyProblem, readyText, useReady, type MadeCalls } from "./order-made";
 import { answeredState, markAnswered, markKeptOrder } from "./order-record";
 import { stampedText } from "./order-stamp";
-import { MADE_FOR_MS, readPagerOrder, type MarkPagerOrder, type OrderStampStep, type PagerOrder, type StampPagerOrder } from "./pager-order";
+import { MADE_FOR_MS, readPagerOrder, type MarkPagerOrder, type OrderStampStep, type PagerOrder, type PagerOrderItem, type StampPagerOrder } from "./pager-order";
 
 /** A second tap of a double tap would land on the button that took the first one's place. */
 const SETTLE_MS = 500;
@@ -30,6 +31,8 @@ const STEPS = ["new", "making", "ready"] as const;
 
 type Props = { locale: "en" | "ar"; onMark?: MarkPagerOrder; onStamp?: StampPagerOrder | undefined; onStep?: OrderStampStep | undefined;
   /** Ready and Cancel on a confirmed order, and the check as the page opens. */ made?: MadeCalls | undefined;
+  /** All the lines of an order whose notification was cut short (order-history/server.ts wholeItems). */
+  whole?: ((order: PagerOrder) => Promise<PagerOrderItem[] | null>) | undefined;
   /** Any address under the order's `/owner/businesses/<id>/pages/<id>`, for that business's late-order minutes; the current one. */ pageUrl?: string };
 
 export function OrderPage(props: Props) {
@@ -39,7 +42,7 @@ export function OrderPage(props: Props) {
   return order ? <OpenOrder key={hash} order={order} {...props} /> : null;
 }
 
-function OpenOrder({ order, locale, onMark, onStamp, onStep, made, pageUrl }: Props & { order: PagerOrder }) {
+function OpenOrder({ order, locale, onMark, onStamp, onStep, made, whole, pageUrl }: Props & { order: PagerOrder }) {
   const location = useLocation();
   const navigate = useNavigate();
   const ar = locale === "ar";
@@ -47,6 +50,15 @@ function OpenOrder({ order, locale, onMark, onStamp, onStep, made, pageUrl }: Pr
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const ready = useReady(order, made?.ready);
+  const [rest, setRest] = useState<PagerOrderItem[] | null>(null);
+  const askedRest = useRef(false);
+  useEffect(() => {
+    if (!order.truncated || !whole || askedRest.current) return;
+    askedRest.current = true;
+    void whole(order).then(setRest, () => undefined);
+  }, []);
+  // what the screen lists: the whole order once it is read, else what the notification carried
+  const lines = useMemo(() => rest ? { ...order, items: rest, truncated: 0 } : order, [order, rest]);
   const { status, stampedBefore, stamped, cancelled, main, ignore, canStamp, typed, isConfirmed, cancelledHere, lateOrder, lateMinutes, now, doneAt, readyAt, gotAt } = card;
 
   // "‹ Orders": back to the screen it was opened on. A notification lands on Pager devices, which holds no orders, so from
@@ -149,7 +161,7 @@ function OpenOrder({ order, locale, onMark, onStamp, onStep, made, pageUrl }: Pr
             </div>
           )}
           <div className="grid gap-2 empty:hidden"><OrderWarnings order={order} ar={ar} /></div>
-          {(!order.cancelled || order.items.length > 0) && <OrderLines order={order} locale={locale} roomy money={false} page />}
+          {(!order.cancelled || lines.items.length > 0) && <OrderLines order={lines} locale={locale} roomy money={false} page />}
           {order.phone && (
             <div className="flex flex-wrap items-center gap-2 text-base">
               <p className="me-auto"><span className="sr-only">{ar ? "رقم العميل: " : "Guest's number: "}</span><span dir="ltr">{order.phone}</span></p>
@@ -171,7 +183,7 @@ function OpenOrder({ order, locale, onMark, onStamp, onStep, made, pageUrl }: Pr
               )}
               {order.prices && (
                 <Line name="bill" label={ar ? "الحساب" : "Bill"} value={<bdi className="tabular-nums">{total}</bdi>} open={open === "bill"} onToggle={() => toggle("bill")}>
-                  <OrderBill order={order} locale={locale} />
+                  <OrderBill order={lines} locale={locale} />
                 </Line>
               )}
             </div>
