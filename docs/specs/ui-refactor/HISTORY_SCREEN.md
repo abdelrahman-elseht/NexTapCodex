@@ -44,6 +44,6 @@ Apply migration 0058 first, then the staff Worker (it owns the order book), then
 - Orders taken before this is live have no saved items: they count, and only the phones that got them can list them.
 - A day already counted before this is live has no money.
 
-## Not decided
+## Sales view
 
-The view of best sellers and busy times: picture options go to the owner first.
+Chosen, not built: [SALES_SCREEN.md](SALES_SCREEN.md).
