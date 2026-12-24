@@ -69,7 +69,7 @@ OWNER'S DECISIONS (2026-12-23)
 NEXT, IN ORDER
 1. Finish and merge the two patches; send the owner the pictures.
 2. All `check:*` gates and one full `npm test`; push to `claude/quirky-rubin-tz2em6`; then staging; report what was and was not tested.
-3. Scanned-order pager. 4. Lean stamps: the plan is ready (`lean-stamps-plan.md`: 2 rows a stamp, not 1; migration 0056, the gift's becomes 0057); review it, code, measure. The owner chose 2 rows (2026-12-23). 5. Loyalty gift trial (order book schema 5 is taken by Received: use 6).
+3. Scanned-order pager. 4. Lean stamps: the plan is ready (`lean-stamps-plan.md`: 2 rows a stamp, not 1; migration 0058, the gift's becomes 0059); review it, code, measure. The owner chose 2 rows (2026-12-23). 5. Loyalty gift trial (order book schema 5 is taken by Received: use 6).
 6. Still to report to the owner: screen fit, speed, help. Known and left: the staff order card shows an offer above a subtotal before discounts, so its rows do not add up (total is right).
 7. Owner to check on real phones: sounds, camera scans, Arabic wording.
 
@@ -106,5 +106,5 @@ STATE, 2026-12-23 EVENING (new session; read this first)
 - One order opens WhatsApp once (8 of 8 runs with the request answered). A test that aborts that request sees 2 or 3: Chromium repeats the aborted navigation.
 - Known and left: a receipt whose send failed says NOT SENT until staff confirm, even once a waiter scanned it (`receipt.js` would need 11 B over its limit). `cart.js` has no byte free. An item removed after the scan stays ordered, with no message. An order's countdown stops at 240 minutes though an item takes up to 999.
 - Cheaper "Ring me": designed, not built; recommended to the owner to leave it. Today at most $0.15 per 100,000 orders at list price; sending the subscription in a header with the order (`X-Push-Token`, never in the strict body) makes it about $0.001 and needs about 230 B in `pager-request.js`.
-- Then: lean stamps (migration 0057), then the loyalty gift trial (0058, never merged without a later yes).
+- Then: lean stamps (migration 0058), then the loyalty gift trial (0059, never merged without a later yes).
 - Offered, no answer yet: keep a guest's stamp count on an iPhone longer than Safari keeps saved data; the heading spacing of 19 templates. Never show a count for a number that was only typed.

@@ -1,7 +1,8 @@
 // Owns the owner's late-order setting routes (minutes before an unanswered order shows "Late" on the cashier screen):
 // read and save for a branch's owner app (the read also carries which orders are ready or received, order-made.ts), with the guest's countdown settings (ready-buffer: the extra minutes, and the time for an order with no item time). The cashier phone reads the same value from routes/owner-counter.ts. Rule and
 // limits: domain/late-order.ts. Mounted in routes/domain.ts; it also mounts the owner's order limits
-// (routes/owner-order-limits.ts), which share the per-business table business_counter_settings.
+// (routes/owner-order-limits.ts), which share the per-business table business_counter_settings, and "Stop orders"
+// (routes/owner-order-stops.ts).
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
@@ -12,6 +13,7 @@ import { tierHasFeature } from "../domain/entitlements";
 import { askedMarks } from "./order-made";
 import { authorizeOwnerRoute, input } from "./owner-route-helpers";
 import orderLimitsRouter from "./owner-order-limits";
+import orderStopsRouter from "./owner-order-stops";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const router = new Hono<App>();
@@ -62,5 +64,6 @@ router.put(readyBuffer, async (context) => {
 });
 
 router.route("/", orderLimitsRouter);
+router.route("/", orderStopsRouter);
 
 export default router;

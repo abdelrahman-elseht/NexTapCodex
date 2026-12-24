@@ -2,6 +2,8 @@
 // `b/<slug>/ar/v` beside a second-language page. It holds one short token (the menu version the page's HTML carries,
 // profile-ui/site/site-version.ts). A guest with the page open reads it through the CDN, with no Worker and no database, and
 // loads the page again only when it differs (public/profile-assets/site/menu-refresh.js).
+// A second line holds the running "Stop orders" as JSON (order-stops.ts), written only when there are any and only for a live
+// page that follows order times: an older page's script compares the whole file with its version, so it keeps one line.
 // Excludes the pages themselves and purging (public-static-host.ts, public-static-language.ts), and the local stand-in route
 // (routes/domain.ts) and the hosted R2 stand-in (public-static-serve.ts).
 //
@@ -19,20 +21,20 @@ export const staticVersionKey = (pageKey: string) => `${pageKey}/v`;
  * has no token. Written after the page itself, so a guest who sees a new version always finds the new page behind it.
  * ok is false when another write replaced the file first; path is the address to purge (null when there never was one).
  */
-export async function syncVersionFile(bucket: R2Bucket, pageKey: string, live: { publicationId: string } | null,
+export async function syncVersionFile(bucket: R2Bucket, pageKey: string, live: { publicationId: string; stops: string } | null,
   readHtml: () => Promise<Uint8Array>): Promise<{ ok: boolean; path: string | null }> {
   const key = staticVersionKey(pageKey);
   const current = await bucket.head(key);
-  if (live && current?.customMetadata?.publicationId === live.publicationId) return { ok: true, path: `/${key}` };
+  if (live && current?.customMetadata?.publicationId === live.publicationId && (current.customMetadata.stops ?? "") === live.stops) return { ok: true, path: `/${key}` };
   const token = live ? pageVersionOf(new TextDecoder().decode(await readHtml())) : null;
   if (!live || !token) {
     if (current) await bucket.delete(key);
     return { ok: true, path: current ? `/${key}` : null };
   }
-  const written = await bucket.put(key, new TextEncoder().encode(token), {
+  const written = await bucket.put(key, new TextEncoder().encode(live.stops ? `${token}\n${live.stops}` : token), {
     onlyIf: current ? { etagMatches: current.etag } : { etagDoesNotMatch: "*" },
     httpMetadata: { contentType: "text/plain; charset=utf-8", cacheControl: VERSION_CACHE_CONTROL },
-    customMetadata: { publicationId: live.publicationId },
+    customMetadata: { publicationId: live.publicationId, ...(live.stops ? { stops: live.stops } : {}) },
   });
   return { ok: Boolean(written), path: `/${key}` };
 }
