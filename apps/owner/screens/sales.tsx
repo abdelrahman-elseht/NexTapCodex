@@ -7,7 +7,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/apps/shared/components/ui/button";
 import { EmptyState, LoadingState } from "@/apps/shared/data-state";
 import type { ContextProps } from "../types";
-import { bestWeekday, busiestSquare, cell, activeSteps, change, daysIn, itemMoneyBefore, loadSales, moneyBars, moneyBefore, moneySum, salesFrom, SALES_RANGES, soldIn, summarise,
+import { arabicNames, bestWeekday, busiestSquare, cell, activeSteps, change, daysIn, itemMoneyBefore, loadSales, moneyBars, moneyBefore, moneySum, salesFrom, SALES_RANGES, soldIn, summarise,
   SLOT_HOURS, WEEK, type SalesData, type SalesRange, type ServerSalesDay, type Summary } from "../order-history/sales";
 import { amounts, dayNames, hour, longDate, monthName, salesCopy, type Locale, type SalesCopy } from "../order-history/sales-copy";
 import { money } from "../order-history/sales-money";
@@ -59,7 +59,8 @@ export default function Sales({ businessId, pageId, locale, cache }: ContextProp
   useEffect(() => { window.scrollTo?.(0, 0); }, [part, itemKey]);
 
   // another branch's numbers are never shown while this one loads
-  const data = loaded && loaded.key.split("|")[0] === pageId ? loaded.data : null;
+  const answer = loaded && loaded.key.split("|")[0] === pageId ? loaded.data : null;
+  const data = useMemo(() => answer && locale === "ar" ? arabicNames(answer) : answer, [answer, locale]);
   const stale = loaded?.key !== key;
   const days = useMemo(() => data ? daysIn(data, range, weekday) : [], [data, range, weekday]);
   const sum = useMemo(() => summarise(days, data?.today ?? ""), [days, data]);
@@ -100,10 +101,12 @@ export default function Sales({ businessId, pageId, locale, cache }: ContextProp
   const changed = change(sum.money, moneyBefore(data, range, weekday));
   const average = sum.priced ? amounts(Object.fromEntries(Object.entries(sum.money).map(([code, minor]) => [code, Math.round(minor / sum.priced)])), currency, locale) : "";
   const some = days.some((day) => day.orders > 0);
-  // today is not over, so it is left out of the usual day when there are earlier ones
-  const withOrders = days.filter((day) => day.confirmed > 0);
-  const whole = withOrders.filter((day) => day.day < data.today);
-  const usualDays = whole.length ? whole : withOrders;
+  // the days the headline counts and the list shows: any day an order came, one with none confirmed included
+  const counted = days.filter((day) => day.orders > 0);
+  // today is not over, so it is left out of the usual day when there are earlier ones; a day with no money on record too
+  const withMoney = counted.filter((day) => day.sales);
+  const whole = withMoney.filter((day) => day.day < data.today);
+  const usualDays = whole.length ? whole : withMoney;
   const usual = usualDays.length ? Math.round(usualDays.reduce((total, day) => total + moneySum(day.sales?.total ?? {}), 0) / usualDays.length) : 0;
 
   return (
@@ -128,7 +131,7 @@ export default function Sales({ businessId, pageId, locale, cache }: ContextProp
           <div className="mt-5">
             <p className="text-4xl font-semibold tracking-tight tabular-nums">{amounts(sum.money, currency, locale)}</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              {[weekday === null ? "" : t.weekdays(weekday, days.filter((day) => day.orders > 0).length), t.count(sum.orders), weekday === null && average ? t.average(average) : ""].filter(Boolean).join(" · ")}
+              {[weekday === null ? "" : t.weekdays(weekday, counted.length), t.confirmed(sum.orders), weekday === null && average ? t.average(average) : ""].filter(Boolean).join(" · ")}
             </p>
             {weekday !== null && usual > 0 && <p className="text-sm text-muted-foreground">{t.usual(money(usual, currency, locale), weekday)}</p>}
             {changed !== null && (range === "7" || range === "30") && <p className="text-sm text-muted-foreground">{t.change(changed, range)}</p>}
@@ -218,7 +221,7 @@ function OneDay({ data, weekday, days, sum, currency, locale }: Shown & { weekda
           <h3 className={heading}>{t.each(weekday)}</h3>
           <ul>
             {(all ? dates : dates.slice(0, DATES)).map((day) => (
-              <Line key={day.day} name={longDate(day.day, locale)} under={t.count(day.confirmed)} value={amounts(day.sales?.total ?? {}, currency, locale)}
+              <Line key={day.day} name={longDate(day.day, locale)} under={t.confirmed(day.confirmed)} value={amounts(day.sales?.total ?? {}, currency, locale)}
                 open={date === day.day} onPress={() => setDate(date === day.day ? null : day.day)}>
                 {date === day.day && (
                   <ul className="ps-3 pb-2 text-sm">

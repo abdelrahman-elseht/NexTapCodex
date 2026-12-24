@@ -26,15 +26,16 @@ router.get("/owner/businesses/:businessId/pages/:pageId/pager/history", async (c
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** The published menu's items, so Sales can name what never sold. A choice hidden from guests is not offered. */
-function menuItems(products: string | null): Array<[id: string, en: string, ar: string]> {
+/** The published menu's items, so Sales can name what never sold and show Arabic names. `1` marks one hidden from guests:
+ * it is named, never listed as not sold. */
+function menuItems(products: string | null): Array<[id: string, en: string, ar: string, hidden?: 1]> {
   try {
     const list = products ? JSON.parse(products) as Array<{ id?: unknown; title?: { en?: string; ar?: string } | string; productCode?: string; visible?: boolean }> : [];
-    return list.flatMap((product): Array<[string, string, string]> => {
-      if (typeof product.id !== "string" || product.visible === false) return [];
+    return list.flatMap((product): Array<[string, string, string, 1?]> => {
+      if (typeof product.id !== "string") return [];
       const title = typeof product.title === "string" ? { en: product.title, ar: product.title } : product.title ?? {};
       const en = title.en?.trim() || title.ar?.trim() || product.productCode || "", ar = title.ar?.trim() || en;
-      return en ? [[product.id, en, ar]] : [];
+      return en ? [product.visible === false ? [product.id, en, ar, 1] : [product.id, en, ar]] : [];
     });
   } catch {
     return [];

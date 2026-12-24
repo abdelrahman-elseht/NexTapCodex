@@ -14,7 +14,8 @@ type ItemExtra = { id?: string; meal?: 1; members?: string[]; money: Record<stri
 export type ServerItem = [name: string, quantity: number, minor: number, hours: Record<string, number>, extra?: ItemExtra];
 export type ServerSalesDay = { day: string; orders: number; confirmed: number; cancelled: number; ignored: number; byHour: number[]; confirmSeconds: number | null;
   sales: ServerSales | null; items: ServerItem[] };
-export type MenuItem = [id: string, en: string, ar: string];
+/** `1`: hidden from guests. */
+export type MenuItem = [id: string, en: string, ar: string, hidden?: 1];
 export type SalesData = { today: string; hour: number; since: string | null; days: ServerSalesDay[]; menu: MenuItem[] };
 export type Regular = { name: string; phone: string; orders: number; money: Money };
 /** `failed`: days whose saved orders could not be read. */
@@ -266,6 +267,19 @@ export function moneyBars(data: SalesData, range: SalesRange): { unit: "day" | "
   return { unit, bars: [...bars.values()] };
 }
 
+/** For an Arabic page: every item still on the menu under its Arabic name, a meal offer with no title of its own under its
+ * items' Arabic names. A deleted item keeps the name it sold under. Orders keep the name in the guest's language. */
+export function arabicNames(data: SalesData): SalesData {
+  const menu = new Map(data.menu.map(([id, en, ar]) => [id, { en, ar }]));
+  const named = ([name, quantity, minor, hours, extra]: ServerItem): ServerItem => {
+    let shown = extra?.id ? menu.get(extra.id)?.ar ?? name : name;
+    const members = extra?.meal ? (extra.members ?? []).map((id) => menu.get(id)) : [];
+    if (members.length && members.every((member) => member !== undefined) && name === members.map((member) => member!.en).join(" + ")) shown = members.map((member) => member!.ar).join(" + ");
+    return extra ? [shown, quantity, minor, hours, extra] : [shown, quantity, minor, hours];
+  };
+  return { ...data, days: data.days.map((day) => ({ ...day, items: day.items.map(named) })) };
+}
+
 /** Menu items with no sale in these days: not by id, not by name, and not inside a meal offer that sold. */
 export function neverSold(menu: readonly MenuItem[], sum: Summary, locale: "en" | "ar"): string[] {
   const ids = new Set<string>(), names = new Set<string>();
@@ -274,5 +288,5 @@ export function neverSold(menu: readonly MenuItem[], sum: Summary, locale: "en" 
     names.add(item.name);
     for (const id of item.members) ids.add(id);
   }
-  return menu.filter(([id, en, ar]) => !ids.has(id) && !names.has(en) && !names.has(ar)).map(([, en, ar]) => locale === "ar" ? ar : en);
+  return menu.filter(([id, en, ar, hidden]) => !hidden && !ids.has(id) && !names.has(en) && !names.has(ar)).map(([, en, ar]) => locale === "ar" ? ar : en);
 }

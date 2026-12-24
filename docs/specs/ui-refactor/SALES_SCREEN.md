@@ -28,7 +28,7 @@ Times are written with AM and PM, ص and م (`apps/shared/clock.ts`). Both langu
 - Each part says its answer first in one plain sentence ("Thursday is your best day.", "Latte sells most."), then the numbers; the detail opens on a press. The owner's test (2026-12-24): a café owner understands it without being told.
 - With a week day chosen (or Today), dates, hour bars and top items take the place of money by day and the week grid.
 - The change is shown for 7 and 30 days only, when sales reach back that far; the earlier period's last day is counted up to the current hour.
-- "Orders" counts confirmed orders. A cancelled or unanswered order is under Lost orders; one still waiting today is not lost yet. An order staff ignored as fake is not lost money: it is only counted, in one line under Lost orders.
+- "Orders" counts confirmed orders, and the headline says "confirmed orders". With a week day chosen, the days counted and listed are those an order came in, so a day with none confirmed shows 0. On the Arabic page an item still on the menu has its Arabic name, a deleted one keeps the name it sold under; choices and order offers keep the words of the guest's order. A cancelled or unanswered order is under Lost orders; one still waiting today is not lost yet. An order staff ignored as fake is not lost money: it is only counted, in one line under Lost orders.
 - The grid's hours start after the longest quiet stretch, in two-hour rows. A square's day is the calendar day, so 1 AM after Thursday evening is Friday.
 - Money by day shows weeks past 45 days and months past half a year.
 - An item is followed by its menu id, so a rename keeps one row under the newest name. A meal offer is followed by its name.

@@ -10,7 +10,7 @@ import { orderRecord, type SentOrder, type SoldDetail } from "../../workers/phas
 import { readRegulars, readSales } from "../../workers/phase1-foundation/src/domain/order-sales";
 import { readHistory } from "../../workers/phase1-foundation/src/domain/order-history";
 import { fromServer, type ServerOrder } from "../../apps/owner/order-history/server";
-import { activeSteps, bestWeekday, busiestSquare, cell, change, daysIn, itemMoneyBefore, moneyBars, moneyBefore, neverSold, soldIn, summarise, type SalesData } from "../../apps/owner/order-history/sales";
+import { activeSteps, arabicNames, bestWeekday, busiestSquare, cell, change, daysIn, itemMoneyBefore, moneyBars, moneyBefore, neverSold, soldIn, summarise, type SalesData } from "../../apps/owner/order-history/sales";
 import { shares } from "../../apps/owner/order-history/sales-parts";
 import { hourName } from "../../apps/shared/clock";
 import { historyD1 } from "../fixtures/order-history-d1";
@@ -321,5 +321,19 @@ describe("a saved day that cannot be read", () => {
     expect([answer.failed, answer.customers.map((person) => person.orders)]).toEqual([["2026-12-10"], [3]]);
     expect((await saved("2026-12-11")).failed).toBeUndefined();
     log.mockRestore();
+  });
+});
+
+describe("item names on the Arabic page", () => {
+  it("uses the menu's Arabic name, keeps the sold name of a deleted item and never lists a hidden one as not sold", async () => {
+    const { send, read } = await cafe();
+    await send("a", at(10, 9), order([latte(), cake(), { name: "Latte + Cheesecake", members: ["latte", "cake"], minor: 12_000 }]));
+    const data = { ...await read(at(10, 12)), menu: [["latte", "Latte", "لاتيه"], ["tea", "Tea", "شاي", 1]] as SalesData["menu"] };
+    const sum = sumOf(arabicNames(data));
+    expect([sum.items.get("i:latte")?.name, sum.items.get("i:cake")?.name]).toEqual(["لاتيه", "Cheesecake"]);
+    expect([...sum.items.values()].find((item) => item.meal)?.name).toBe("Latte + Cheesecake");
+    const both = sumOf(arabicNames({ ...data, menu: [["latte", "Latte", "لاتيه"], ["cake", "Cheesecake", "تشيز كيك"]] }));
+    expect([...both.items.values()].find((item) => item.meal)?.name).toBe("لاتيه + تشيز كيك");
+    expect(neverSold(data.menu, sum, "ar")).toEqual([]);
   });
 });
