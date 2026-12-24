@@ -9,12 +9,13 @@ Boundary: A list of what exists, what is wrong and what is proposed. It approves
   - [cashier](inventory/cashier.md), [waiter and pager](inventory/waiter-and-pager.md), [owner Home, orders, share, Wi-Fi, plan](inventory/ownerhome.md), [products](inventory/products.md), [page editor](inventory/editor.md), [loyalty, team, help, sign-in](inventory/loyaltyteam.md), [analytics](inventory/analytics.md), [staff app](inventory/staffapp.md), [button feedback and motion](inventory/feedback.md)
 
 - [Cashier page, spec](CASHIER.md): the chosen design, its rules and where every old element went.
-- [One-order screen, spec](ORDER_SCREEN.md): the owner's chosen style; not built.
+- [One-order screen, spec](ORDER_SCREEN.md): the chosen design and where every old element went; built, not live.
 - [Waiter page, spec](WAITER_SCREEN.md): the owner's chosen shape and how it was built; not live.
 - [Connected phones page, spec](PHONES_SCREEN.md): the owner's chosen shape; not built.
 - [Products page, spec](PRODUCTS_SCREEN.md): the owner's chosen shape of the list; not built.
 - [Order history page, spec](HISTORY_SCREEN.md): the owner's choice (full orders on the server for 45 days, daily sales money); built, not deployed.
 - [Home, spec](HOME_SCREEN.md): the owner's chosen mix for Home; not built.
+- [Menus, spec](MENUS.md): the owner's chosen bottom bar, and where every old menu entry goes; not built.
 - [Sales page, spec](SALES_SCREEN.md): the owner's chosen charts and sections; built, not deployed.
 - [Orders that ring no phone, spec](UNRUNG_ORDERS.md): approved and built (2026-12-24, not live).
 - [Onboarding, decisions so far](ONBOARDING.md): paused.

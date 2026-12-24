@@ -1,5 +1,5 @@
 // Writes what became of an order on this phone: the mark in order history (loaded only when used) and counter mode's note
-// that it was answered, so it stops being Late. Shared by the order card (pager-order.tsx, through order-card-state.ts) and
+// that it was answered, so it stops being Late. Shared by the order page (order-page.tsx, through order-card-state.ts) and
 // the cashier's held answers (counter/orders/answers.ts).
 import { counterRingWanted } from "../counter-ring/flag";
 import type { OrderNow } from "./order-made";

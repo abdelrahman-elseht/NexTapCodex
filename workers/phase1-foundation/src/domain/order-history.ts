@@ -13,7 +13,9 @@ export type HistoryDay = { day: string; orders: number; confirmed: number; cance
 export type HistoryOrder = SavedOrder & { day: string };
 /** `days` and `since` come with the first read only. `since`: the oldest day that has full orders, null when none has.
  * `more`: ask again with `before` set to it for older orders; null: none are left. */
-export type HistoryAnswer = { today: string; keptDays: number; days?: HistoryDay[]; since?: string | null; orders: HistoryOrder[]; more: string | null };
+export type HistoryAnswer = { today: string; keptDays: number; days?: HistoryDay[]; since?: string | null; orders: HistoryOrder[]; more: string | null;
+  /** Days whose saved orders could not be read; their totals still count. Absent when every day was read. */
+  failed?: string[] };
 /** A read brings whole days until it has at least this many orders. */
 export const HISTORY_CHUNK = 60;
 
@@ -44,7 +46,8 @@ export async function readHistory(db: D1Database, book: { history(): Promise<Sav
     total += Number(packed.orders);
     from = packed.day;
   }
-  const saved = from === null ? new Map<string, SavedOrder[]>() : await readPacks(db, pageId, from, shiftDay(end, -1));
+  const broken = new Set<string>();
+  const saved = from === null ? new Map<string, SavedOrder[]>() : await readPacks(db, pageId, from, shiftDay(end, -1), broken);
   const merged = mergeDays(saved, live, dayOf);
   const all = new Map([...saved, ...merged]);
   const orders = [...all].filter(([day]) => day >= oldest)
@@ -52,12 +55,13 @@ export async function readHistory(db: D1Database, book: { history(): Promise<Sav
     // an order from before history was saved has no record: it counts, and there is nothing to show of it
     .filter((order) => order.sale)
     .sort((a, b) => b.day.localeCompare(a.day) || b.at - a.at || b.id.localeCompare(a.id));
-  const answer: HistoryAnswer = { today, keptDays: ORDER_RECORD_DAYS, orders, more: more ? from : null };
+  const failed = [...broken].filter((day) => day >= oldest).sort();
+  const answer: HistoryAnswer = { today, keptDays: ORDER_RECORD_DAYS, orders, more: more ? from : null, ...(failed.length ? { failed } : {}) };
   if (!first) return answer;
   const days = new Map((await allStoredDays(db, pageId)).map((row) => [row.day, storedDay(row)]));
   for (const [day, list] of merged) {
-    // counted before orders were saved: the stored counts are whole, the rows may not be
-    if (days.has(day) && !saved.has(day)) continue;
+    // counted before orders were saved, or its pack cannot be read: the stored counts are whole, the rows may not be
+    if (days.has(day) && (!saved.has(day) || broken.has(day))) continue;
     const summary = summarise(list, (at) => hourIn(at, zone));
     days.set(day, { day, orders: summary.orders, confirmed: summary.confirmed, cancelled: summary.cancelled, ignored: summary.ignored,
       money: summary.sales.total, unpriced: summary.sales.unpriced });

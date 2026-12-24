@@ -1,4 +1,4 @@
-// What a staff order card says and still offers (pager-order.tsx), from what the buttons pressed on it answered, what this
+// What a staff order card says and still offers (order-page.tsx), from what the buttons pressed on it answered, what this
 // phone kept about the order, and what the Worker said of it as the card opened. Pure; the card draws it.
 import type { OrderNow } from "./order-made";
 import type { MarkAlready } from "./order-stamp";

@@ -328,6 +328,43 @@ describe("what is counted as sales", () => {
   });
 });
 
+describe("a day whose pack cannot be read", () => {
+  const spoil = (d1: ReturnType<typeof historyD1>, day: string) => d1.file.prepare("UPDATE page_order_records SET data=? WHERE day=?").run(new Uint8Array([1, 2, 3]), day);
+  const pack = (d1: ReturnType<typeof historyD1>, day: string) => d1.file.prepare("SELECT data FROM page_order_records WHERE day=?").get(day);
+
+  it("is left out and named, while the other days and its totals still show, and the log holds no order detail", async () => {
+    const { book, d1, send, read } = await cafe();
+    await send("a", at(10, 12), sent("Secret Name")); await book.mark("a", "done", "Mona", at(10, 12, 1));
+    await send("b", at(11, 12)); await book.mark("b", "done", "Mona", at(11, 12, 1));
+    await book.nightly(d1.db, night(11));
+    await book.prune(at(14, 0));
+    spoil(d1, "2026-12-10");
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const answer = await read(at(14, 9));
+    expect(ids(answer)).toEqual(["b"]);
+    expect(answer.failed).toEqual(["2026-12-10"]);
+    expect(dayOf(answer, "2026-12-10")).toMatchObject({ orders: 1, money: { EGP: 9_000 } });
+    expect(log.mock.calls).toEqual([[JSON.stringify({ code: "order_pack_unreadable", pageId: "page-1", day: "2026-12-10", part: 0, cause: "TypeError" })]]);
+  });
+
+  it("does not stop the nightly run, which writes the other days and never writes over the broken one", async () => {
+    const { book, d1, send, read } = await cafe();
+    await send("a", at(10, 12));
+    await book.nightly(d1.db, night(10));
+    spoil(d1, "2026-12-10");
+    const before = pack(d1, "2026-12-10");
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    // confirmed after its day was saved, and a new day since
+    await book.mark("a", "done", "Mona", at(11, 8));
+    await send("b", at(11, 12));
+    expect((await book.nightly(d1.db, night(11))).map((day) => day.day)).toEqual(["2026-12-11"]);
+    expect(pack(d1, "2026-12-10")).toEqual(before);
+    const answer = await read(at(12, 9));
+    expect(dayOf(answer, "2026-12-10")).toMatchObject({ orders: 1 });
+    expect(ids(answer)).toContain("b");
+  });
+});
+
 describe("several branches", () => {
   it("reads only its own page's orders from the shared tables", async () => {
     const d1 = historyD1();

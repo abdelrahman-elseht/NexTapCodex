@@ -54,7 +54,7 @@ Refused: opening the whole product card empty, and choosing several photos first
 
 - One large button at the bottom is always the next step: save what was typed, then "Publish changes". None when nothing is waiting.
 - Products customers cannot see (no category, a missing name) are grouped at the top under "Customers don't see these".
-- The round quick actions button is hidden on this page. On phones it is today the only way to quick actions; "Schedule an offer" stays in the side menu.
+- On phones the round quick actions button is gone and the bottom bar replaces the side menu ([MENUS.md](MENUS.md)); "Publish" sits above the bar.
 
 ## Where each thing on today's list goes
 

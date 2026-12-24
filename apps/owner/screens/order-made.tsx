@@ -1,4 +1,4 @@
-// Owns what staff do with an order after Confirm, on its card (pager-order.tsx) and in the list of orders being made
+// Owns what staff do with an order after Confirm, on its card (order-page.tsx) and in the list of orders being made
 // (order-history/made-orders.tsx): Ready, which tells the guest, and Cancel, which also takes the order's stamp back (owner, Dec 20 and 22). After
 // Ready staff read what really reached the guest, and a guest with a number has a WhatsApp button with the words typed in; staff
 // press send there. The rules are the Worker's (routes/order-made.ts); each screen passes its own requests (madeCalls).
@@ -69,19 +69,27 @@ export function readyText(answer: { told: boolean; open: boolean }, ar: boolean,
 export const minutesLeft = (order: Pick<PagerOrder, "readyInMinutes"> & { doneAt?: number }, now: number): number | null =>
   order.readyInMinutes && order.doneAt ? Math.ceil((order.doneAt + order.readyInMinutes * 60_000 - now) / 60_000) : null;
 
-/** The Ready button, then what reached the guest; "Received" once the guest has it. */
-export function ReadyStep({ ar, order, ready, readyAt, gotAt, cashier }: { ar: boolean; order: PagerOrder; ready: MadeCalls["ready"]; /** Marked before. */ readyAt?: number | undefined;
-  /** The guest said they have it. */ gotAt?: number | undefined; /** The cashier's open order: a full-width button that says "customer". */ cashier?: boolean }) {
+/** Ready for one order: the request, its answer, and the mark on this phone. */
+export function useReady(order: Pick<PagerOrder, "id">, ready: MadeCalls["ready"] | undefined) {
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<ReadyAnswer | null>(null);
   const press = async () => {
-    if (!order.id || busy) return;
+    if (!order.id || !ready || busy) return;
     setBusy(true);
     const result = await ready(order.id).catch(() => ({ error: "offline" }));
     setBusy(false); setAnswer(result);
     if (!("error" in result)) void history().then((store) => result.received ? store.markKeptFromWorker({ received: [order.id!] }) : store.markKeptReady(order.id!)).catch(() => undefined);
   };
-  const done = answer && !("error" in answer) ? answer : null;
+  return { busy, press, done: answer && !("error" in answer) ? answer : null, error: answer && "error" in answer ? answer.error : null };
+}
+
+export const readyProblem = (error: string, ar: boolean): string => error === "order_not_confirmed"
+  ? (ar ? "هذا الطلب غير مؤكد أو ملغي." : "This order is not confirmed, or it was cancelled.") : ar ? "لم يُحفظ. حاول مرة أخرى." : "Not saved. Try again.";
+
+/** The Ready button, then what reached the guest; "Received" once the guest has it. */
+export function ReadyStep({ ar, order, ready, readyAt, gotAt, cashier }: { ar: boolean; order: PagerOrder; ready: MadeCalls["ready"]; /** Marked before. */ readyAt?: number | undefined;
+  /** The guest said they have it. */ gotAt?: number | undefined; /** The cashier's open order: a full-width button that says "customer". */ cashier?: boolean }) {
+  const { busy, press, done, error } = useReady(order, ready);
   const got = Boolean(gotAt || done?.received);
   const chat = !got && (done || readyAt) && order.phone ? whatsappLink(order.phone, readyMessage(ar, order)) : null;
   return (
@@ -92,8 +100,7 @@ export function ReadyStep({ ar, order, ready, readyAt, gotAt, cashier }: { ar: b
         : <Button type="button" className="justify-self-start" disabled={busy} onClick={() => void press()}>{ar ? "جاهز، نبّه العميل" : "Ready, tell the guest"}</Button>}
       {chat && <a className={buttonVariants({ size: "sm", variant: done && !done.open && !done.told ? "default" : "outline", className: "justify-self-start" })} href={chat} target="_blank" rel="noreferrer">
         {ar ? "إرسال \"طلبك جاهز\" على واتساب" : "Send \"your order is ready\" on WhatsApp"}</a>}
-      {answer && "error" in answer && <p role="alert" className="text-sm text-destructive">{answer.error === "order_not_confirmed"
-        ? (ar ? "هذا الطلب غير مؤكد أو ملغي." : "This order is not confirmed, or it was cancelled.") : ar ? "لم يُحفظ. حاول مرة أخرى." : "Not saved. Try again."}</p>}
+      {error && <p role="alert" className="text-sm text-destructive">{readyProblem(error, ar)}</p>}
     </div>
   );
 }
@@ -113,9 +120,9 @@ export const cancelledText = (answer: { stampsRemoved: number; stampsKept: numbe
   : answer.stampsRemoved > 0 ? (ar ? "تم إلغاء الطلب وسحب ختمه." : "Order cancelled and its stamp taken back.") : ar ? "تم إلغاء الطلب." : "Order cancelled.";
 
 /** Cancel, a question first, then what became of the stamp. `onCancelled` lets the card drop its stamp buttons. */
-export function CancelStep({ ar, order, cancel, onCancelled, cashier }: { ar: boolean; order: PagerOrder; cancel: MadeCalls["cancel"];
-  onCancelled: (answer: { stampsRemoved: number; stampsKept: number }) => void; cashier?: boolean }) {
-  const size = cashier ? "touch" : "sm";
+export function CancelStep({ ar, order, cancel, onCancelled, cashier, page }: { ar: boolean; order: PagerOrder; cancel: MadeCalls["cancel"];
+  onCancelled: (answer: { stampsRemoved: number; stampsKept: number }) => void; cashier?: boolean; /** The order's own page: the same plain red text as the cashier's. */ page?: boolean }) {
+  const size = cashier || page ? "touch" : "sm";
   const say = cashier ? customerWords : (value: string) => value;
   const [step, setStep] = useState<"idle" | "asking" | "sending">("idle");
   const [answer, setAnswer] = useState<CancelAnswer | null>(null);
@@ -134,7 +141,7 @@ export function CancelStep({ ar, order, cancel, onCancelled, cashier }: { ar: bo
   );
   return (
     <div className="grid gap-2">
-      {step === "idle" ? <Button type="button" size={size} variant={cashier ? "link" : "ghost"} className={cashier ? "px-0 text-base text-destructive" : "justify-self-start text-destructive"} onClick={() => { setAnswer(null); setStep("asking"); }}>
+      {step === "idle" ? <Button type="button" size={size} variant={cashier || page ? "link" : "ghost"} className={cashier || page ? "justify-self-start px-0 text-base text-destructive" : "justify-self-start text-destructive"} onClick={() => { setAnswer(null); setStep("asking"); }}>
         {ar ? "إلغاء الطلب" : "Cancel order"}</Button> : (
         <div className="grid gap-2 rounded-md border border-destructive/40 p-3">
           <p className="text-sm">{ar ? "إلغاء هذا الطلب المؤكد؟ سيرى العميل أنه أُلغي، ويُسحب ختم الولاء الخاص به." : say("Cancel this confirmed order? The guest sees it was cancelled, and its loyalty stamp is taken back.")}</p>

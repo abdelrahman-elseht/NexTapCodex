@@ -3,7 +3,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PagerOrderCard } from "@/apps/owner/screens/pager-order";
+import { OrderPage } from "@/apps/owner/screens/order-page";
 
 const origin = "https://owner.nextap.example";
 const hash = (order: object) => `#order=${Buffer.from(JSON.stringify(order)).toString("base64url")}`;
@@ -165,7 +165,7 @@ describe("counter mode screen", () => {
   ] as const)("shows the matching repeat note alongside the spam note on the order card in %s", (locale, tableNote, phoneNote) => {
     const renderCard = (details: object) => renderToStaticMarkup(
       <MemoryRouter initialEntries={[`/owner/x${hash({ table: "4", items: [], flagged: true, ...details })}`]}>
-        <PagerOrderCard locale={locale} />
+        <OrderPage locale={locale} />
       </MemoryRouter>,
     );
     const table = renderCard({ repeat: true });
