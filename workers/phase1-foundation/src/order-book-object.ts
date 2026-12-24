@@ -212,6 +212,7 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
   }
   async guestView(pageId: string, ...args: Parameters<OrderBookApi["guestView"]>) { return (await this.of(pageId)).guestView(...args); }
   async history(pageId: string) { return (await this.of(pageId)).history(); }
+  async lines(pageId: string, ...args: Parameters<OrderBookApi["lines"]>) { return (await this.of(pageId)).lines(...args); }
   async dropClaim(pageId: string, ...args: Parameters<OrderBookApi["dropClaim"]>) {
     const book = await this.of(pageId);
     await book.dropClaim(...args);
