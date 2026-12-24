@@ -4,7 +4,8 @@
    minute, end minute], an end at or before the start closing after midnight; x, special dates [from, to, [[start, end]]],
    no hours meaning closed all day; the first entry that
    covers a date wins, so they come the most specific first. The line is checked again every 30 seconds and when the tab comes back, so a page
-   left open across closing time turns to Closed by itself. Tested in tests/unit/site-open-status.test.ts. */
+   left open across closing time turns to Closed by itself. order-times.js (ordering times) reads state() and localNow().
+   Tested in tests/unit/site-open-status.test.ts. */
 (function () {
   'use strict';
   const DAY = 1440;
@@ -33,7 +34,7 @@
   function state(data, ms) {
     const now = localNow(ms, data.tz);
     const ranges = [];
-    for (let k = -1; k <= 8; k++) {
+    for (let k = -2; k <= 8; k++) {
       const date = isoDay(now, k);
       const special = (data.x || []).find((entry) => entry[0] <= date && date <= entry[1]);
       const hours = special ? special[2] : (data.w || []).filter((entry) => entry[0] === (now.wd + k + 7) % 7).map((entry) => [entry[1], entry[2]]);
@@ -72,7 +73,7 @@
     return { status: c.closed, detail, line: `${c.closed} · ${detail}` };
   }
 
-  self.SiteOpenStatus = { state, words };
+  globalThis.SiteOpenStatus = { state, words, localNow };
   if (typeof document === 'undefined') return;
   const hero = document.querySelector('[data-hours]');
   if (!hero) return;
