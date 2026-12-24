@@ -332,11 +332,12 @@ function OwnerWorkspace({
       <ErrorBoundary resetKey={location.pathname} fallback={null}><HelpLauncher businessId={businessId} pageId={pageId} screen={screenKey} locale={locale} /></ErrorBoundary>
       {showExportReminder && <ErrorBoundary resetKey={location.pathname} fallback={null}><Suspense fallback={null}><ExportReminder pageId={pageId} locale={locale} /></Suspense></ErrorBoundary>}
       {/* Not on Wi-Fi setup: its pinned Cancel and Done footer (EditorFooter) sits where the floating button would cover it.
-          Not on Help either: it would cover "Show me in the app". */}
-      {!liveEditorRoute && screenKey !== "wifi" && screenKey !== "help" && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} floating />}
+          Not on Help either: it would cover "Show me in the app". Not on Products: it would cover the Sold out switches and
+          the bottom button. */}
+      {!liveEditorRoute && screenKey !== "wifi" && screenKey !== "help" && screenKey !== "catalog" && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} floating />}
       {/* Keyed by screen so each screen rises in once when it opens (apps/owner/phone.css); the live editor keeps one key.
           On a phone the screen ends with room for the floating quick actions button, so it covers no last line (Dec 15). */}
-      <div key={screenKey} className={liveEditorRoute ? undefined : `nx-screen ${SCREEN_END_ROOM}`}>
+      <div key={screenKey} className={liveEditorRoute ? undefined : screenKey === "catalog" ? "nx-screen" : `nx-screen ${SCREEN_END_ROOM}`}>
       <ScreenBoundary resetKey={location.pathname} menu>
       <Routes>
         <Route index element={<Navigate to="overview" replace />} />

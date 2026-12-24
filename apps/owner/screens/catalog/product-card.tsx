@@ -1,4 +1,5 @@
-// Owns one expandable catalog product editor and emits immutable draft updates.
+// Owns one product's own page, opened by pressing its photo or name on the list: every field, Save changes, copy, delete
+// and move. Emits immutable draft updates.
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/apps/shared/components/ui/badge";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -7,14 +8,15 @@ import { Input } from "@/apps/shared/components/ui/input";
 import { Textarea } from "@/apps/shared/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/apps/shared/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/apps/shared/components/ui/alert-dialog";
-import { parseCatalogPriceMinor, type CatalogCategory, type CatalogProduct, type CustomField, type Locale, type OptionGroup } from "./catalog-model";
+import { type CatalogCategory, type CatalogProduct, type CustomField, type Locale, type OptionGroup } from "./catalog-model";
 import { ProductAdvanced } from "./product-advanced";
 import { SoldOutSwitch, isSoldOutNow } from "../live-editor/editors/sold-out-switch";
 import { plainDigits, readDecimal } from "@/apps/owner/number-text";
 import { NumberInput } from "@/apps/owner/number-input";
 import { PhotoPicker } from "../live-editor/editors/photo-picker";
 import { SaveChanges, type SaveState } from "./save-changes";
-import { PrepTimeField, prepProblem, withTypedPrep } from "../live-editor/editors/prep-time-field";
+import { PrepTimeField } from "../live-editor/editors/prep-time-field";
+import { prepBoxProblem, priceBoxProblem, priceText, typedPrep, typedPrice, type Boxes } from "./boxes";
 
 type Props = {
   businessId: string; pageId: string; product: CatalogProduct; index: number; count: number; categories: CatalogCategory[];
@@ -28,15 +30,21 @@ type Props = {
   unseenByGuests?: boolean;
   /** A number box of this product holds something that is not a number: no save may send the older one. */
   onBadNumber?: (productId: string, bad: boolean) => void;
+  /** What is typed in the price and Ready in boxes, shared with the list. Left out, the page keeps its own. */
+  boxes?: Boxes | undefined; onBoxes?: (patch: Boxes) => void;
+  /** What deleting also does to the product's offer, said in the question. */
+  offerNote?: string | undefined;
 };
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
 
-export function ProductCard({ businessId, pageId, product, index, count, categories, fields, optionGroups, locale, errors, saving, onChange, onSave, onDuplicate, onDelete, onMove, save, onEdit, unseenByGuests, onBadNumber }: Props) {
+export function ProductCard({ businessId, pageId, product, index, count, categories, fields, optionGroups, locale, errors, saving, onChange, onSave, onDuplicate, onDelete, onMove, save, onEdit, unseenByGuests, onBadNumber, boxes, onBoxes, offerNote }: Props) {
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [price, setPriceInput] = useState(product.priceMinor == null ? "" : (product.priceMinor / 100).toFixed(2));
-  const [priceError, setPriceError] = useState("");
-  // only a typed zero stays here (and blocks Save): every other keystroke goes straight into the draft
-  const [prepTyped, setPrepTyped] = useState<string | null>(null);
+  const [own, setOwn] = useState<Boxes>({});
+  const typed = boxes ?? own;
+  const setBoxes = onBoxes ?? ((patch: Boxes) => setOwn((now) => ({ ...now, ...patch })));
+  const price = priceText(product, typed), priceError = priceBoxProblem(typed, locale);
+  // only a time that cannot be saved stays in the box (and blocks Save): the rest goes straight into the draft
+  const prepTyped = prepBoxProblem(typed, locale) ? typed.prep! : null;
   const [badBoxes, setBadBoxes] = useState<string[]>([]);
   const markBox = (box: string, bad: boolean) => setBadBoxes((now) => bad === now.includes(box) ? now : bad ? [...now, box] : now.filter((entry) => entry !== box));
   const badNumber = Boolean(priceError) || prepTyped !== null || badBoxes.length > 0;
@@ -50,22 +58,17 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
   const title = product.title[locale] || product.title.en || product.title.ar || product.productCode;
   const titleError = errors[`${product.id}:title.en`] || errors[`${product.id}:title.ar`];
   const set = (patch: Partial<CatalogProduct>) => { onEdit?.(); onChange({ ...product, ...patch }); };
-  // Opened by a refused save, it stays open while the owner types the fix.
-  const opened = useRef(false);
-  if (titleError || errors[`${product.id}:numbers`]) opened.current = true;
   function setPrice(input: string) {
-    setPriceInput(input);
+    setBoxes({ price: input });
     onEdit?.();
-    if (!input.trim()) { setPriceError(""); set({ priceMinor: null, priceVisible: false }); return; }
-    const minor = parseCatalogPriceMinor(input);
-    if (minor === undefined) { setPriceError(text(locale, "Price must be at least 0, with up to two decimal places.", "يجب ألا يقل السعر عن 0 وألا يتجاوز منزلتين عشريتين.")); return; }
-    setPriceError("");
-    set({ priceMinor: minor, priceVisible: true });
+    const patch = typedPrice(input);
+    if (patch) set(patch);
   }
-  function setPrep(typed: string) {
-    const blocked = prepProblem(typed, locale);
-    setPrepTyped(blocked ? typed : null);
-    if (!blocked) set({ details: withTypedPrep(product.details ?? {}, typed) });
+  function setPrep(input: string) {
+    setBoxes({ prep: input });
+    onEdit?.();
+    const patch = typedPrep(product, input, locale);
+    if (patch) set(patch);
   }
   function updateCustom(field: CustomField, value: unknown) {
     const values = { ...(product.customFields ?? {}) };
@@ -73,11 +76,10 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
     else values[field.fieldKey] = value;
     set({ customFields: values });
   }
-  // A product whose title blocks the save opens by itself, so the red field is in view (browser test 2026-12-21: Save categories did nothing visible on an Arabic page).
-  return <details role="group" aria-label={product.productCode} className="rounded-md border" data-testid={`product-${product.productCode}`} data-help="catalog.product" data-help-item={product.id} open={opened.current ? true : undefined}>
+  return <div role="group" aria-label={product.productCode} className="grid gap-3" data-testid={`product-${product.productCode}`} data-help="catalog.product" data-help-item={product.id}>
     {/* The name has its own line; a lesson reads it from this first child. */}
-    <summary data-help="catalog.product.open" className="grid cursor-pointer justify-items-start gap-1 p-3">
-      <span className="w-full min-w-0 break-words font-medium">{title}</span>
+    <div data-help="catalog.product.open" className="grid justify-items-start gap-1">
+      <span className="w-full min-w-0 break-words text-lg font-semibold">{title}</span>
       <span className="text-sm text-muted-foreground">
         {product.priceMinor == null ? text(locale, "No price", "بلا سعر") : (product.priceMinor / 100).toFixed(2)}
         {isSoldOutNow(product.soldOutUntilUtc) && <> · <span className="text-destructive">{text(locale, "Sold out today", "نفد اليوم")}</span></>}
@@ -87,8 +89,8 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
         {titleError && <Badge variant="destructive">{text(locale, "Needs a title", "محتاج عنوان")}</Badge>}
         {!product.categoryIds?.length && <Badge variant="destructive">{text(locale, "Not shown: no category", "لا يظهر: بلا فئة")}</Badge>}
       </span>}
-    </summary>
-    <div className="grid gap-3 border-t p-3 sm:grid-cols-2">
+    </div>
+    <div className="grid gap-3 sm:grid-cols-2">
       <p className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere] sm:col-span-2">{text(locale, "Product code", "رمز المنتج")}: <bdi>{product.productCode}</bdi></p>
       <div className="sm:col-span-2">
         <PhotoPicker ctx={{ businessId, pageId, locale }} slot="catalog" label={text(locale, "Photo", "الصورة")} alt={title}
@@ -149,14 +151,15 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
         <Button type="button" variant="destructive" data-help="catalog.product.delete" aria-haspopup="dialog" disabled={saving} onClick={() => setConfirmDelete(true)}>{text(locale, "Delete", "حذف")}</Button>
         <Button type="button" variant="outline" aria-label={locale === "ar" ? "تحريك لأعلى" : "Move up"} disabled={index === 0 || saving} onClick={() => onMove(-1)}>{text(locale, "Up", "لأعلى")}</Button>
         <Button type="button" variant="outline" aria-label={locale === "ar" ? "تحريك لأسفل" : "Move down"} disabled={index === count - 1 || saving} onClick={() => onMove(1)}>{text(locale, "Down", "لأسفل")}</Button>
+        {count > 1 && <span className="text-sm text-muted-foreground">{text(locale, `Place ${index + 1} of ${count}`, `الترتيب ${index + 1} من ${count}`)}</span>}
       </div>
     </div>
     <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
       <AlertDialogContent><AlertDialogHeader><AlertDialogTitle className="break-words">{text(locale, `Delete ${title}?`, `تحذف «${title}»؟`)}</AlertDialogTitle><AlertDialogDescription>{unseenByGuests
         ? text(locale, "You can’t get it back.", "مش هتقدر ترجّعه.")
-        : text(locale, "Guests still see it until you publish. You can’t get it back.", "العملاء هيفضلوا شايفينه لحد ما تنشر. ومش هتقدر ترجّعه.")}</AlertDialogDescription></AlertDialogHeader>
+        : text(locale, "Guests still see it until you publish. You can’t get it back.", "العملاء هيفضلوا شايفينه لحد ما تنشر. ومش هتقدر ترجّعه.")}{offerNote && ` ${offerNote}`}</AlertDialogDescription></AlertDialogHeader>
         <AlertDialogFooter data-help="catalog.product.delete.confirm"><AlertDialogCancel>{text(locale, "Cancel", "إلغاء")}</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={onDelete}>{text(locale, "Delete", "حذف")}</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  </details>;
+  </div>;
 }

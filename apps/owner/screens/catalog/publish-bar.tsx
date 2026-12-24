@@ -1,0 +1,58 @@
+// Owns the one large button at the bottom of the Products page, which is always the next step: save what was typed, then
+// publish what waits. Nothing is shown when nothing waits. The result of a publish is said above it.
+import type { ReactNode } from "react";
+import { Loader2, RotateCw } from "lucide-react";
+import { Button } from "@/apps/shared/components/ui/button";
+import { cn } from "@/apps/shared/utils";
+import { PublishingLabel } from "../../publish-feedback";
+import type { SaveState } from "./save-changes";
+import type { Locale } from "./catalog-model";
+
+const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
+
+/** "Espresso, Flat white and 3 more". */
+export function waitingLine(names: string[], locale: Locale): string {
+  if (!names.length) return text(locale, "Saved changes are waiting to be published.", "تعديلات محفوظة في انتظار النشر.");
+  const shown = names.slice(0, 3).join(text(locale, ", ", "، "));
+  const more = names.length - 3;
+  return text(locale, `Waiting to be published: ${shown}${more > 0 ? ` and ${more} more` : ""}.`, `في انتظار النشر: ${shown}${more > 0 ? ` و${more} غيرها` : ""}.`);
+}
+
+type Props = {
+  locale: Locale;
+  /** What the last publish answered. */
+  status: ReactNode;
+  statusShown: boolean;
+  /** Null: nothing typed waits to be saved. */
+  save: { state: SaveState | undefined; disabled: boolean; problem: string; onSave: () => void } | null;
+  /** Null: nothing saved waits to be published. */
+  publish: { state: string; busy: boolean; disabled: boolean; waiting: string; onPublish: () => void } | null;
+};
+
+export function PublishBar({ locale, status, statusShown, save, publish }: Props) {
+  const shown = statusShown || save !== null || publish !== null;
+  const saving = save?.state?.status === "saving", failed = save?.state?.status === "failed";
+  return <div className={shown ? "sticky bottom-0 z-30 -mx-4 -mb-4 mt-4 border-t bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:-mx-6 sm:-mb-6 sm:px-6" : undefined} data-testid="catalog-bar">
+    {status}
+    {save ? <div className="grid gap-1.5">
+      <p aria-live="polite" className={cn("text-center text-sm", failed || save.problem ? "text-destructive" : "text-muted-foreground")}>
+        {save.problem || (save.state?.status === "failed" ? `${text(locale, "Not saved.", "متحفظش.")} ${save.state.reason}` : text(locale, "Not saved yet.", "لسه متحفظش."))}
+      </p>
+      <Button type="button" size="touch-lg" variant={failed ? "outline" : "default"} data-help="catalog.product.save" data-help-state={save.state?.status ?? "idle"}
+        className={cn("w-full text-base font-semibold", failed && "border-destructive text-destructive hover:text-destructive")}
+        disabled={save.disabled || saving} focusableWhenDisabled={saving} aria-label={saving ? text(locale, "Saving…", "جارٍ الحفظ…") : undefined} onClick={save.onSave}>
+        {saving ? <Loader2 aria-hidden="true" className="size-5 motion-safe:animate-spin" />
+          : failed ? <><RotateCw aria-hidden="true" />{text(locale, "Not saved. Try again", "متحفظش. حاول تاني")}</>
+            : text(locale, "Save changes", "حفظ التغييرات")}
+      </Button>
+    </div> : publish && <div className="grid gap-1.5">
+      <p className="text-center text-sm text-muted-foreground">{publish.waiting}</p>
+      <Button type="button" size="touch-lg" className="w-full text-base font-semibold" data-help="catalog.publish" data-help-state={publish.state}
+        disabled={publish.disabled} aria-busy={publish.busy} onClick={publish.onPublish}>
+        {publish.busy ? <PublishingLabel locale={locale} /> : text(locale, "Publish changes", "نشر التغييرات")}
+      </Button>
+    </div>}
+    {/* Read by a screen reader, and by the lesson that would otherwise wait for a Publish button. */}
+    {!save && !publish && <span className="sr-only" data-help="catalog.nothing-waiting">{text(locale, "Nothing waits to be published.", "لا يوجد ما ينتظر النشر.")}</span>}
+  </div>;
+}
