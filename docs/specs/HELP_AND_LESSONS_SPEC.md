@@ -133,6 +133,8 @@ Each is done only when its checks pass, the orchestrator has read the diff, and 
 | 10 | Page tours for every screen, offer once | Guard test: every navigation screen has one |
 | 11 | Full check | `check:all`, build, bundle budget, end-to-end run, accessibility, 3G opening of Help, INDEX files, this status line |
 
+Status 2026-12-24: slices 1 to 10 are built. Slice 11: every step of `check:all`, the build and budgets pass; end to end, nothing fails that did not fail before this work, and seven old owner specs were brought up to date. Still open: the "Show me this page" row on Pages takes 52 px from the preview (icon proposed, waits for the owner's yes; `owner-photo-crop` desktop fails until then); real iPhone and Android, screen reader, reduced motion and 3G opening of Help are not checked.
+
 Owner review: after slice 4 (real screenshots of the first lesson and Help), then after slice 10. Slices 5 to 7 may run side by side because each owns its own topic file and screens.
 
 ## 10. For the later new UI
@@ -157,6 +159,19 @@ Keep each `data-help` marker on the control that does the same job, and `data-he
 | Offers | End offer asks nothing before it ends | Done 2026-12-23: option 1, the card asks first |
 | Products | Add product clears what was typed while its save ran | Later |
 | Products | Long form in one column; Save changes far below the price | Redesign list |
+| Products | At 200% text the page scrolls sideways; Save works while a photo is still uploading | Redesign list |
+| Pages | On phones the Page template card takes more than half the screen even after the template is chosen, and leaves the preview little room; at 320x640 the preview is pushed off the screen. Before a template is chosen the preview is almost empty on any size | Redesign list |
+| Pages | The preview's Edit pill covers the part's toolbar, and the contact and Wi-Fi pills overlap; on a computer, dragging the preview opens a card; the screen may open slightly scrolled | Redesign list |
+| Pages, offers | An offer made here ends by itself after 7 days and nothing says so: show its end date | Redesign list |
+| Pages | The name window's lesson bubble hides the "Business name" label at 390 wide | Redesign list |
+| Loyalty | Settings that travel with any publish are not marked (also palette, template, logo and cover, Wi-Fi form) | Redesign list |
+| Pager devices | Turn off cashier mode asks nothing and opens the full owner app | Redesign list |
+| Cashier phone | It loads its state again when its address changes, so offline shows "No connection" | Redesign list |
+| People & access | "1 kinds of access on this page"; Order history has "1 orders" the same way | Redesign list |
+| Waiter page | A refused camera wipes typed text; one invalid `font` line in `waiter-page.ts`; Arabic says «الضيف» where the owner app says «العميل» | Redesign list |
+| Setup (onboarding work) | The Home setup card says «للزباين»; the word agreed for the owner app is «العملاء» | Redesign list |
+| Loyalty | "Program saved." hid that the page changes only on publish; the only manager could be turned off with no word | Done 2026-12-24: both lines, owner's yes on pictures |
+| Side menu | A second "Help" opened an email | Done 2026-12-24: Contact NexTap, on WhatsApp |
 
 ## 13. Publish once (owner decision 2026-12-23)
 
