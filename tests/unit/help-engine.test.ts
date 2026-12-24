@@ -25,9 +25,9 @@ const atSave = () => run(started(), list, open(), fill);
 const atPublish = () => run(atSave(), open({ "catalog.product.save": "saving" }), open({ "catalog.product.save": "saved" }));
 
 describe("change a price", () => {
-  it("lights the menu button while the menu is closed, then Products, and moves on when the list appears", () => {
+  it("lights the menu (More on a phone) while Products is not on screen, then Products, and moves on when the list appears", () => {
     let state = started();
-    expect(view(state, topics)).toMatchObject({ anchor: "nav.menu", say: { en: "Tap the menu button." } });
+    expect(view(state, topics)).toMatchObject({ anchor: "nav.menu", say: { en: "Tap More." } });
     state = run(state, world("overview", ["nav.menu", "nav.catalog"]));
     expect(view(state, topics)).toMatchObject({ anchor: "nav.catalog", say: { en: "Tap Products." } });
     state = run(state, world("catalog", []));

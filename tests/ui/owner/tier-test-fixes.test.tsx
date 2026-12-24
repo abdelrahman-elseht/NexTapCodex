@@ -7,7 +7,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { OwnerAccessError, OwnerConflictError } from "@/apps/owner/api";
 import { StaffSetupProblem, staffSetupFailure } from "@/apps/owner/screens/counter/staff-setup";
-import { SCREEN_END_ROOM } from "@/apps/owner/quick-actions";
+import { BAR_ROOM } from "@/apps/owner/bottom-bar";
 import { DeviceSection } from "@/apps/owner/screens/pager-sections";
 import type { PlanFeatureState } from "@/apps/owner/plan-features";
 
@@ -81,10 +81,10 @@ describe("phone rename on a locked tier", () => {
   });
 });
 
-describe("room under the quick-actions button", () => {
+describe("room under the phone's bottom bar", () => {
   it("leaves room at the end of every phone screen and none on wide screens", () => {
-    expect(SCREEN_END_ROOM).toContain("pb-[calc(5rem+env(safe-area-inset-bottom))]");
-    expect(SCREEN_END_ROOM).toContain("md:pb-0");
-    expect(readFileSync("apps/owner/workspace.tsx", "utf8")).toContain("`nx-screen ${SCREEN_END_ROOM}`");
+    expect(BAR_ROOM).toContain("pb-[var(--nx-bar,0px)]");
+    expect(BAR_ROOM).toContain("md:pb-0");
+    expect(readFileSync("apps/owner/workspace.tsx", "utf8")).toContain("`nx-screen ${BAR_ROOM}`");
   });
 });

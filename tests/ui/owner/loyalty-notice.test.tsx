@@ -85,15 +85,15 @@ describe("what a guest action answered", () => {
 const box = (label: string) => find((element) => element.type === "label" && words(element).startsWith(label));
 const change = (label: string, value: string) => (inside(box(label).props.children).find((element) => element.props.onChange)!.props.onChange as (event: unknown) => void)({ target: { value } });
 const save = () => tap((element) => element.props["data-help"] === "loyalty.save");
-const pagesLink = () => inside(find((element) => element.props["aria-label"] === "Program")).filter((element) => words(element) === "Go to Pages" && element.props.to);
+const pagesLink = () => inside(find((element) => element.props["aria-label"] === "Program")).filter((element) => words(element) === "Go to Your page" && element.props.to);
 
 describe("what Save program answers", () => {
-  const onPage = "Saved. Stamping uses it now. Your page changes when you publish.Go to Pages";
+  const onPage = "Saved. Stamping uses it now. Your page changes when you publish.Go to Your page";
 
   it("says stamps are off and that customers keep theirs, not that stamping uses it", async () => {
     (find((element) => element.props.type === "checkbox").props.onChange as (event: unknown) => void)({ target: { checked: false } });
     await save();
-    expect(said("Program")).toEqual(["Saved. Stamps are off now. Customers keep the stamps they have. Your page changes when you publish.Go to Pages"]);
+    expect(said("Program")).toEqual(["Saved. Stamps are off now. Customers keep the stamps they have. Your page changes when you publish.Go to Your page"]);
   });
 
   it.each<[string, () => void]>([
@@ -101,7 +101,7 @@ describe("what Save program answers", () => {
     ["another free item", () => change("Free item (English)", "Cake")],
     ["no line", () => (inside(draw()).filter((element) => element.props.name === "loyalty-line")[2]!.props.onChange as () => void)()],
     ["a stamp for each guest", () => (inside(draw()).filter((element) => element.props.name === "loyalty-group")[1]!.props.onChange as () => void)()],
-  ])("says the page waits for Publish after %s, with the way to Pages", async (_name, edit) => {
+  ])("says the page waits for Publish after %s, with the way to Your page", async (_name, edit) => {
     edit();
     await save();
     expect(said("Program")).toContain(onPage);
