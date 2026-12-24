@@ -8,7 +8,7 @@ Boundary: A design choice, not built. Tasks: section 3 of [TASKS.md](TASKS.md). 
 
 Refused first: one product opening in the list, a plain price list and a page per product, because the offer and the ready time could not be seen. Also shown and not chosen: one list switched between price, offer, ready time and sold out; and short words under each name.
 
-- Top: "Products", "?" for help, "+ Add". Under it a search box and category tabs that scroll sideways; the chosen tab is dark with white text.
+- Top: "Products", "?" for help, "+ Add". Under it a search box, then the products under one heading per category with its count, "+ Add here" and "Edit". (The category headings replaced the first drawing's tabs on 2026-12-25, with the pick below.)
 - Each product: photo, name and its price in a box that can be typed in. Under them one strip: **Offer**, **Ready in**, **Sold out** (switch). An offer not set shows "+". An offer shows its value and "from Sun" while it waits, or "until Thu" while it runs.
 - Pressing **Offer** opens a sheet: No offer, % off or New price; what the customer pays; **Starts** and **Ends** (date and time); the **sticker** and its words; one line for title and text; "Save offer".
 - Pressing **Ready in** types the minutes in place; one button at the bottom saves.
@@ -25,6 +25,17 @@ A mix of two drawings: the card with "Edit" on each group, and one button that a
 - The group window (from Add or Edit): group name; "Must the customer pick?"; "How many can they pick?" with "Up to"; each choice with its added price and remove; "+ Type a choice" and "+ From your menu"; "Done".
 - Menu items are picked from a list with photos. Each takes its menu price, is free, or has another price.
 - Not drawn, and nothing on today's product may be lost: Arabic names per choice and group, sold out and photo per choice, and the rest of the product's fields.
+
+## Adding a product and categories (chosen 2026-12-25)
+
+Refused: opening the whole product card empty, and choosing several photos first.
+
+- "+ Add" (or "+ Add here", which fills the category) opens a short window over the list: photo, name in English and Arabic, price, category chips with "+ New".
+- "+ Add options, extras or items" in that window asks the same "What are you adding?" as the product card and uses the same group window and menu item list. Added groups show as one line each with "Edit".
+- "Add and next" saves and empties the window for the next product; "Add and close" saves and returns to the list.
+- The product code, required today, is filled in automatically and can be changed on the product card.
+- "Edit" on a heading opens that category: both names, photo, move up, move down, delete. "+ New category" sits under the last heading.
+- Deleting a category that has products first asks which category they move to (today it only refuses).
 
 ## The offer sticker (chosen in the offer sheet)
 
@@ -53,8 +64,9 @@ A mix of two drawings: the card with "Edit" on each group, and one button that a
 | Offer (only in the page editor today) | On the block, and still in the page editor |
 | Photo, names, descriptions, choices | On the product card |
 | Category, hidden, details, tags, facts, includes, code, custom fields, duplicate, delete, up and down | From the product card (place not drawn yet) |
-| Add product form | "+ Add" (its page is not drawn yet) |
-| Categories, suggested fields | Their own page (not drawn yet) |
+| Add product form | The "+ Add" window |
+| Categories | The headings in the list, their "Edit" and "+ New category" |
+| Suggested fields | Place not drawn yet |
 | Publish products and its result lines | The bottom button and the line above it |
 | How to do this, Show me this page | "?" |
 
