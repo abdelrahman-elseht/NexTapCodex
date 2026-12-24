@@ -28,3 +28,5 @@ export interface OrderRuleResult {
 type OrderRule = (plan: OrderPlan | null | undefined, stops: OrderStops | null | undefined, mode: OrderType, nowMs: number, pickupWall?: string) => OrderRuleResult;
 
 export const siteOrderRule = (globalThis as unknown as { SiteOrderRule: OrderRule }).SiteOrderRule;
+/** open-status.js words(): a rule answer's `state` as the guest reads it, `detail` being "opens 9:00 AM" or "until 5:00 PM". */
+export const siteHoursWords = (globalThis as unknown as { SiteOpenStatus: { words(state: OrderRuleResult["state"], language: "en" | "ar"): { detail: string } } }).SiteOpenStatus.words;

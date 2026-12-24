@@ -81,7 +81,7 @@ describe("stop orders", () => {
 
   it("stores a stop on a page without the rule, says so, and leaves its version file byte for byte, with no publish", async () => {
     await publishPage("first");
-    // every publish now carries an order plan, so make this one as a publish from before it left the page
+    // a publication made before ordering times carries no plan
     await env.DB.prepare("UPDATE page_publications SET snapshot_json=json_remove(snapshot_json,'$.profile.orderPlan')").run();
     const version = await file("b/main/v");
     expect((await call(stopsPath)).body).toEqual({ stops: {}, timezone: expect.any(String), pageFollowsTimes: false,
