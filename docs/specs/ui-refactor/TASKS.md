@@ -362,7 +362,7 @@ After each slice: remake the pictures with `node scripts/help-shots.mjs` (about 
 
 The owner approved starting with step 1 and chose the cashier design; the order of the later steps was shown to them and can still change.
 
-State on 2026-12-24: step 1 done (F-4 built after the cashier page, not live). Step 3 started: cashier page and waiter page built (not live), one-order screen, connected phones and order history styles chosen (not built). Step 4 started: the Products list built (not live; the page behind a product, add and categories not chosen). All other steps not started.
+State on 2026-12-24: step 1 done (F-4 built after the cashier page, not live). Step 3 started: cashier page and waiter page built (not live), one-order screen, connected phones and order history styles chosen (not built). Step 4 started: the Products list built (not live; the product card, add window and category editing chosen, not built). All other steps not started.
 
 | Step | What | Why here |
 |---|---|---|

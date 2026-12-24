@@ -2,7 +2,7 @@
 
 Purpose: The shape the owner chose for the list on the Products page, where prices, offers, ready times and sold out are changed (P-3, P-4, P-8, P-9).
 
-Boundary: The list is built (2026-12-24, not deployed): `apps/owner/screens/catalog/`. The page behind a product, the add page and the categories page are not chosen yet, so today’s fields are kept there. Tasks: section 3 of [TASKS.md](TASKS.md). What the page held before: [products](inventory/products.md); nothing there may be lost.
+Boundary: The list is built (2026-12-24, not deployed): `apps/owner/screens/catalog/`. Chosen below and not built yet: the category headings under "All" (they come with category editing), the product card, the add window, category editing, and the sticker’s own words and picture in the offer sheet (it offers the built-in styles). Until then the product’s own page, the add form and the categories panel keep today’s fields. Tasks: section 3 of [TASKS.md](TASKS.md). What the page held before: [products](inventory/products.md); nothing there may be lost.
 
 ## Chosen on 2026-12-24: everything on every product
 

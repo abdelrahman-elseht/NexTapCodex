@@ -9,6 +9,7 @@ import { Input } from "@/apps/shared/components/ui/input";
 import { Sheet, SheetContent, SheetTitle } from "@/apps/shared/components/ui/sheet";
 import { cn } from "@/apps/shared/utils";
 import { plainDigits } from "@/apps/owner/number-text";
+import { clockTime } from "@/apps/shared/clock";
 import { pathFor } from "../../ui";
 import { Chips, Field, Segmented } from "../live-editor/editors/controls";
 import { OFFER_BADGES, offerAmountProblem, type OfferChoice } from "../live-editor/editors/offer-fields";
@@ -34,7 +35,7 @@ function Line({ label, value, open, onToggle, help, children }: { label: string;
 function whenShown(value: string | undefined, locale: Locale): string | null {
   const at = value ? new Date(value) : null;
   if (!at || Number.isNaN(at.getTime())) return null;
-  return `${shortDay(at.toISOString(), locale, Date.now())}, ${new Intl.DateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { hour: "2-digit", minute: "2-digit" }).format(at)}`;
+  return `${shortDay(at.toISOString(), locale, Date.now())}${locale === "ar" ? "،" : ","} ${clockTime(at, locale)}`;
 }
 
 export type OfferSheetProps = {
