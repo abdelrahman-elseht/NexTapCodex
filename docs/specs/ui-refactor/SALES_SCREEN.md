@@ -17,7 +17,7 @@ The owner opens it to see what sells and when. Today Order history gives money a
    - **Offers:** each order offer with times used, money of those orders and money off; each meal offer with number sold and money.
    - **Lost orders:** cancelled and not answered, count and money.
    - **How people order:** tables, delivery, pickup; busiest tables; usual time to confirm.
-   - **Regular customers:** delivery and pickup orders grouped by phone number, 3 orders or more in the range, at most 45 days back. A table order has no phone, so it is left out.
+   - **Regular customers:** orders with a phone number grouped by it, 3 orders or more in the range, at most 45 days back. Delivery and pickup always have one; a table order has one when the guest left a WhatsApp number (loyalty on). A number staff type later at stamping is not on the order.
 
 Times are written with AM and PM, ص and م (`apps/shared/clock.ts`). Both languages, RTL.
 

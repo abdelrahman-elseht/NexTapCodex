@@ -13,7 +13,7 @@ export type ServerOrder = {
   who?: { name?: string; phone?: string; details?: string; building?: string; instructions?: string; note?: string };
 };
 export type ServerDay = { day: string; orders: number; confirmed: number; cancelled: number; ignored: number; money: Record<string, number>; unpriced: number };
-export type HistoryAnswer = { today: string; keptDays: number; days?: ServerDay[]; since?: string | null; orders: ServerOrder[]; more: string | null };
+export type HistoryAnswer = { today: string; keptDays: number; days?: ServerDay[]; since?: string | null; orders: ServerOrder[]; more: string | null; failed?: string[] };
 
 export const loadHistory = (businessId: string, pageId: string, before?: string) =>
   ownerGet<HistoryAnswer>(businessId, pageId, `/pager/history${before ? `?before=${before}` : ""}`);
