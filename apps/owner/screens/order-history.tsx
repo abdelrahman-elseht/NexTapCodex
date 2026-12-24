@@ -2,6 +2,7 @@
 // the café's orders (one opens in place), and the download. Numbers and orders come from ../order-history/server.ts; this
 // phone's own list (../order-history/store.ts) covers older orders and a read that fails. Owns the CSV download/share and
 // clearing this phone's copy.
+import { clockTime } from "@/apps/shared/clock";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -276,7 +277,7 @@ export default function OrderHistory({ businessId, pageId, locale }: ContextProp
 export function OrderRow({ order, locale, open, onToggle, heading = null }: { order: HistoryRow; locale: "en" | "ar"; open: boolean; onToggle: () => void; heading?: string | null }) {
   const t = copy[locale];
   const navigate = useNavigate();
-  const time = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-US", { hour: "numeric", minute: "2-digit", hour12: true }).format(order.receivedAt);
+  const time = clockTime(order.receivedAt, locale === "ar" ? "ar" : "en");
   const off = order.state === "cancelled" || order.state === "ignored";
   const word = order.byGuest ? t.state.byGuest : order.state === "cancelled" ? t.state.cancelled : order.state === "ignored" ? t.state.ignored : order.waiting ? t.state.waiting : null;
   const what = order.items.map((item) => `${item.q} ${item.n}`).join(locale === "ar" ? "، " : ", ");
