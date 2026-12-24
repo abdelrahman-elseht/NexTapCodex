@@ -172,12 +172,13 @@ describe("the page's sound is woken by a tap", () => {
     }
   });
 
-  it("opens the sound on a page without order-ready.js, as before", async () => {
+  it("opens the sound on a page without order-ready.js, with a soundless sample from the receipt's tap", async () => {
     for (const files of [["paper"], ["stamp"], ["paper", "stamp"]] as const) {
       const p = page({ files: [...files] });
       if (files[0] === "paper") p.paper()(); else await p.tap();
       await p.pass(100);
       expect(p.audio().state, files.join()).toBe("running");
+      expect(p.calls.includes("soundless"), files.join()).toBe(files[0] === "paper");
       expect(p.calls).not.toContain("suspend");
     }
   });

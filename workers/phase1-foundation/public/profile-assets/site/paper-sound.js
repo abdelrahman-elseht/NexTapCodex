@@ -96,7 +96,8 @@
   let clock, busy = 0;
   const aside = s => { busy = max(busy, performance.now() + s * 1e3); if (clock) { const { audio, gain } = clock, t = audio.currentTime; gain.cancelScheduledValues(t); gain.setTargetAtTime(0, t, 0.02); gain.setTargetAtTime(1, t + (busy - performance.now()) / 1e3 + 0.2, 0.15); } };
   window.SitePaperSound = (name, later = 0) => {
-    if (!name) { try { if (navigator.userActivation?.isActive !== false) sound().resume().catch(() => {}); } catch { /* no sound here */ } ready(); return () => {}; }
+    // with no name, in a tap: a soundless sample too, for a first order's page (order-ready.js, which wakes the sound, comes after the send)
+    if (!name) { try { if (navigator.userActivation?.isActive !== false) { const audio = sound(), from = audio.createBufferSource(); from.buffer = audio.createBuffer(1, 1, RATE); from.connect(audio.destination); from.start(); audio.resume().catch(() => {}); } } catch { /* no sound here */ } ready(); return () => {}; }
     if (!made[name]) { if (name === 'ring') return; if (/print|stamp|skid|sweep/.test(name)) return () => {}; }   // not worked out yet: a light sound isn't worth a late film, and the ring has its own plain tune
     let from, off;
     try {
