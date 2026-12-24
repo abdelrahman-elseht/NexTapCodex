@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { describe, expect, it } from "vitest";
+import { closedOrder, type ClosedOrderInput } from "../../workers/phase1-foundation/src/domain/order-closed";
 
 const site = new URL("../../workers/phase1-foundation/public/profile-assets/site/", import.meta.url);
 const source = (name: string) => readFileSync(new URL(name, site), "utf8");
@@ -38,8 +39,9 @@ function openCart(options: Options = {}) {
   }
   const modes = options.modes ?? ["dine_in", "delivery", "pickup"];
   let chosen: Mode = options.chosen ?? "delivery";
-  const confirm = element(), hint = element(), pickup = { value: "" };
+  const confirm = element(), hint = element(), status = element(), pickup = { value: "" };
   hint.hidden = true;
+  status.hidden = true;
   const segments = modes.map((mode, index) => Object.assign(element(), { mode, dataset: { mode: String(index) } }));
   let line: (ReturnType<typeof element> & { isConnected?: boolean; className?: string }) | null = null;
   const observers: Array<() => void> = [];
@@ -55,7 +57,7 @@ function openCart(options: Options = {}) {
     querySelectorAll: () => segments,
   };
   const summary = {
-    querySelector: (selector: string) => (selector === ".cart-confirm" ? confirm : hint),
+    querySelector: (selector: string) => (selector === ".cart-confirm" ? confirm : selector === ".cart-status" ? status : hint),
     addEventListener: (_type: string, fn: (event: unknown) => void) => listen("click", fn),
   };
   const details = {
@@ -90,6 +92,9 @@ function openCart(options: Options = {}) {
   const redraw = () => observers.forEach((fn) => fn());
   return {
     clock, confirm, hint, segments, data, context, asked, listeners,
+    /** The line under Confirm: what the guest reads there, and cart.js's and phone.js's way of writing it. */
+    under: () => (status.hidden ? "" : status.textContent),
+    say: (text: string) => { status.textContent = text; status.hidden = !text; redraw(); },
     checked: () => checked,
     note: () => (line && !line.hidden ? line.textContent : ""),
     /** The 15 seconds' check. */
@@ -230,6 +235,82 @@ describe("order-times.js in the cart: Stop orders", () => {
     cart.read({ stops: stop("pickup", cairo("02:00"), null) });
     expect(cart.confirm.textContent).toBe("Booking is paused for now");
     expect(cart.segments[2]!.style.opacity).toBe(".45");
+  });
+});
+
+describe("order-times.js in the cart: the server's refusal under Confirm", () => {
+  /** The server's own words for a stopped type, or for hours that are over. */
+  const refusal = (mode: Mode, language: "en" | "ar" = "en", stopped = true) => closedOrder({
+    planJson: JSON.stringify(NINE_TO_ELEVEN), stopsJson: stopped ? stop(mode, 0, null) : null, mode, now: cairo("08:00"),
+    newPage: true, language,
+  } satisfies ClosedOrderInput)!.message;
+  /** The server refused, then the page read the running stop. */
+  const refused = (mode: Mode, lang: "en" | "ar" = "en") => {
+    const cart = openCart({ now: cairo("12:00"), chosen: mode, lang });
+    cart.say(refusal(mode, lang));
+    cart.read({ stops: stop(mode, cairo("11:59"), null) });
+    return cart;
+  };
+
+  it.each(["en", "ar"] as const)("stays while the type is closed and goes when it can be sent again (%s)", (lang) => {
+    for (const mode of ["dine_in", "delivery", "pickup"] as const) {
+      const cart = refused(mode, lang);
+      cart.tick(cairo("12:05"));
+      expect(cart.under()).toBe(refusal(mode, lang));
+      cart.read({ stops: "" });
+      expect(cart.under()).toBe("");
+      expect(cart.confirm.attributes["aria-disabled"]).toBe("false");
+    }
+  });
+
+  it.each(["en", "ar"] as const)("goes when another type is chosen, a closed one too (%s)", (lang) => {
+    const cart = refused("delivery", lang);
+    cart.choose("dine_in");
+    expect(cart.under()).toBe("");
+
+    const both = openCart({ now: cairo("08:00"), lang });   // every type is shut by the hours, but a pickup by its time
+    both.say(refusal("delivery", lang, false));
+    expect(both.under()).not.toBe("");
+    both.choose("dine_in");
+    expect(both.under()).toBe("");
+  });
+
+  it("goes when the opening hour comes, or an open pickup time is taken", () => {
+    const cart = openCart({ now: cairo("08:59") });
+    cart.say(refusal("delivery", "en", false));
+    cart.tick(cairo("09:00"));
+    expect(cart.under()).toBe("");
+
+    const pickup = openCart({ now: cairo("12:00"), chosen: "pickup" });
+    pickup.pickAt("2026-12-17T07:00");
+    pickup.say("Your order did not reach the shop. Pickup is closed at that time. Choose another time.");
+    pickup.pickAt("2026-12-17T10:00");
+    expect(pickup.under()).toBe("");
+  });
+
+  it("stays while the page does not know the type is closed", () => {
+    const cart = openCart({ now: cairo("12:00") });
+    cart.say(refusal("delivery"));
+    cart.tick(cairo("12:05"));
+    expect(cart.under()).toBe(refusal("delivery"));
+  });
+
+  it.each([
+    "Too many orders from this network. Try again in 30 s", "Prices or items changed. New total EGP 90. Check your order and tap Confirm again.",
+    "This table already has orders waiting. Please ask a staff member.", "You just sent an order. You can send another in 1 min.",
+    "An order can have up to 40 different items. Remove some and send them as a second order.", "Please wait a moment and try again",
+    "Review changed items or contact the business directly.",
+    "طلبات كثيرة من هذه الشبكة. حاول مرة أخرى بعد 30 ث", "تغيّرت الأسعار أو الأصناف. الإجمالي الجديد 90. راجع طلبك ثم اضغط تأكيد مرة أخرى.",
+    "هذه الطاولة لديها طلبات قيد الانتظار. من فضلك اسأل أحد الموظفين.", "لقد أرسلت طلبًا للتو. يمكنك إرسال طلب آخر بعد 1 دقيقة.",
+    "يمكن أن يضم الطلب حتى ٤٠ صنفًا مختلفًا. احذف بعضها وأرسلها في طلب ثانٍ.", "يرجى الانتظار قليلًا ثم المحاولة مرة أخرى",
+    "راجع العناصر التي تغيرت، أو تواصل مع النشاط التجاري مباشرة.",
+  ])("leaves any other line alone: %s", (message) => {
+    const cart = openCart({ now: cairo("12:00") });
+    cart.read({ stops: stop("delivery", cairo("11:00"), null) });
+    cart.say(message);
+    cart.read({ stops: "" });
+    cart.choose("dine_in");
+    expect(cart.under()).toBe(message);
   });
 });
 

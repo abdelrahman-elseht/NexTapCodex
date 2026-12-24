@@ -36,7 +36,8 @@
    Guest page (the second block; catalog-data.js loads this file beside menu-refresh.js on the first tap of an item or the
    cart tab of a page whose data has settings.times). When the chosen type cannot be sent, the cart's send button says why
    and when it opens and its tap goes nowhere; a line under the order types says the same and which types are open; a
-   closed type's button is dimmed. Nothing else in the cart changes: not its lines, its fields or an open receipt. It
+   closed type's button is dimmed. A refusal the server left under Confirm is hidden once the type can be sent again or
+   another is chosen. Nothing else in the cart changes: not its lines, its fields or an open receipt. It
    judges by what menu-refresh.js leaves: SiteVersion [stops line, the version file answer's headers, when it was read] and
    SiteNext (the page read again after a publish). The clock is corrected by that answer's Date, when it has a readable one (a
    cached answer's Date is current too). Nothing is blocked before the version file was read once, or on any error. cart.js owns the button: this file writes over its text and
@@ -115,8 +116,9 @@
   };
   const line = Object.assign(doc.createElement('p'), { className: 'cart-desc' });
   line.setAttribute('role', 'status');
-  // why: what keeps the chosen type from being sent ('' for nothing); shown and own: this file's button text and the cart's
-  let why = '', shown, own, skew = 0;
+  // why: what keeps the chosen type from being sent ('' for nothing); had: that type's button; shown and own: this file's
+  // button text and the cart's
+  let why = '', had, shown, own, skew = 0;
 
   // why a type cannot be sent, in open-status.js's words for the time
   const reason = (id, result) => {
@@ -141,8 +143,8 @@
     if (date) skew = date - at;   // Cloudflare sends the current Date on a cached file too (with its Age)
     const now = Date.now() + skew;
     const plan = at && (globalThis.SiteNext || data).settings.times;
-    let stops = null;
-    try { stops = JSON.parse(line2 || 'null'); } catch { /* unreadable: no stop */ }
+    let stops;
+    try { stops = JSON.parse(line2); } catch { /* none, or unreadable: no stop */ }
     const rule = (id, pickupWall) => (id === 'dine_in' && !globalThis.SitePagerRequest?.endpoint(data)
       ? { ok: true, state: { open: true } }   // the order only shows a code to a waiter
       : globalThis.SiteOrderRule(plan, stops, id, now, pickupWall));
@@ -156,6 +158,13 @@
       button.style.opacity = text ? '.45' : '';
       if (text) button.setAttribute('aria-label', text); else button.removeAttribute('aria-label');
       if (picked) {
+        // The server's refusal under Confirm (domain/order-closed.ts) goes once it is out of date: this type can be sent
+        // again, or another one is chosen. It is known by its first words, which no other line there begins with.
+        if (why && !text || had && had !== button) {
+          const said = summary.querySelector('.cart-status');
+          if (/^(Your|Table|طلبك|الطلب)/.test(said?.textContent)) said.hidden = true;
+        }
+        had = button;
         why = text;
         if (text) note = text + (result.why === 'hours' && result.state.at !== null ? t('. Your cart is kept.', '. طلبك محفوظ في السلة.') : '');
         else if (!result.state.open && id !== 'pickup') note = t('We just closed. Send your order in the next 5 minutes.', 'أغلقنا الآن. أرسل طلبك خلال 5 دقائق.');
