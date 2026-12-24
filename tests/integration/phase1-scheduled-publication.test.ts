@@ -207,6 +207,8 @@ describe("migrated scheduled publication lifecycle", () => {
       prune("loyalty_reward_claims"), ...(new Date(at).getUTCHours() === 3
         ? ["DELETE FROM loyalty_daily WHERE local_day<?", "DELETE FROM loyalty_flags WHERE local_day<?"] : []),
       prune("pager_order_guard"),
+      // full orders past 45 days (domain/order-history-store.ts), in the 03 UTC run only
+      ...(new Date(at).getUTCHours() === 3 ? ["DELETE FROM page_order_records WHERE day<?"] : []),
       // the Telegram bot's housekeeping (bot/links.ts pruneTelegramState): old update ids, expired link codes, idle sessions
       "DELETE FROM telegram_updates WHERE received_at<?", "DELETE FROM telegram_link_codes WHERE expires_at<?",
       "DELETE FROM telegram_bot_sessions WHERE updated_at<?"];

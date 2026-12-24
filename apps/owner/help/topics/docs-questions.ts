@@ -74,7 +74,7 @@ export const questionDocs: HelpDoc[] = [
     id: "old-orders", screen: "orders", need: ORDERS, steps: [],
     title: { en: "Where did my old orders go?", ar: "الطلبات القديمة راحت فين؟" },
     words: { en: "old orders missing lost history", ar: "طلبات قديمة اختفت ضاعت السجل" },
-    answer: [{ en: "Orders are kept only on the phone that received them, for 60 days. NexTap keeps no copy, so download the CSV regularly.", ar: "الطلبات محفوظة على الموبايل اللي استقبلها بس، لمدة ٦٠ يوم. NexTap مش بيحتفظ بنسخة، فنزّل ملف CSV باستمرار." }],
+    answer: [{ en: "Open Order history and tap All. The list shows the last 45 days, and the money above it counts older days too.", ar: "افتح «سجل الطلبات» ودوس «الكل». القايمة بتعرض آخر 45 يوم، والفلوس اللي فوقها بتحسب الأيام الأقدم كمان." }],
   },
   {
     id: "missing-button", screen: "overview", steps: [],

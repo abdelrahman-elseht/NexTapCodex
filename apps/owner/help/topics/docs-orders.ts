@@ -121,12 +121,12 @@ export const orderDocs: HelpDoc[] = [
       {
         shot: { screen: "overview", ring: "nav.order-history" },
         title: { en: "Open Order history", ar: "افتح «سجل الطلبات»" },
-        careful: [{ en: "Orders are kept only on this phone, for 60 days. NexTap does not keep a copy.", ar: "الطلبات محفوظة على الموبايل ده بس لمدة ٦٠ يوم. NexTap مش بيحتفظ بنسخة." }],
+        line: { en: "Pick Today, 7 days, 30 days or All. Tap an order to see everything in it.", ar: "اختار «اليوم» أو «7 أيام» أو «30 يومًا» أو «الكل». دوس على أي طلب تشوف كل تفاصيله." },
+        tips: [{ en: "The money counts confirmed orders, delivery fees included. Cancelled and ignored orders are not in it.", ar: "الفلوس بتتحسب من الطلبات المتأكدة، ومعاها رسوم التوصيل. الملغي والمتجاهل مش محسوبين." }],
       },
       {
-        title: { en: "Tap Download CSV or Share CSV to keep a copy", ar: "دوس «تنزيل CSV» أو «مشاركة CSV» تحتفظ بنسخة" },
-        careful: [{ en: "They are lost if you delete the app, clear the browser's website data, or lose or reset the phone.", ar: "بتضيع لو مسحت التطبيق، أو مسحت بيانات المواقع من المتصفح، أو الموبايل ضاع أو اتعمله فورمات." }],
-        tips: [{ en: "Download the CSV once a week and keep it somewhere safe.", ar: "نزّل ملف CSV مرة في الأسبوع واحفظه في مكان أمان." }],
+        title: { en: "Tap Download orders to get them as a file", ar: "دوس «تنزيل الطلبات» تاخدهم في ملف" },
+        tips: [{ en: "The list shows the last 45 days. For older orders, keep the files you download.", ar: "القايمة بتعرض آخر 45 يوم. للطلبات الأقدم، احتفظ بالملفات اللي نزّلتها." }],
       },
       { title: { en: "Open the file in Excel or Google Sheets", ar: "افتح الملف في إكسل أو جوجل شيتس" } },
     ],

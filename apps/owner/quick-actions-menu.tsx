@@ -73,7 +73,7 @@ const byScreen: Record<string, QuickAction[]> = {
     go("order-history", "Order history", "سجل الطلبات", ReceiptText),
   ],
   "order-history": [
-    press("export-csv", "Download CSV", "تنزيل CSV", Download),
+    press("export-csv", "Download orders", "تنزيل الطلبات", Download),
     press("today", "Show today", "عرض اليوم", Sun),
     toPager,
   ],
