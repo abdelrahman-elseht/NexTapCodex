@@ -164,7 +164,23 @@
 
   // --- the ring: a short tune made in memory. A browser lets a page play only after a tap on it ---
   let ringing = 0, until = 0, asked = false;
-  const unlock = () => { try { const audio = window.SiteAudio ||= new (window.AudioContext || window.webkitAudioContext)(); if (audio.state !== 'running') audio.resume(); } catch { /* no sound here */ } };
+  /* This file alone wakes the page's sound, in the first tap after the load and after each return (back): paper-sound.js and stamp-sound.js only
+     open it. An iPhone can say 'running' and stay silent, its clock even standing still (WebKit 291892, 276016, 263627): suspend, then resume, and
+     a soundless sample, but never under a sound that is playing (a standing clock plays none). The minutes' tick does not count: it goes on
+     after the gap, the same clock. A swipe's touchend is no tap. */
+  let stale = 1, mark;
+  const unlock = () => {
+    try {
+      const audio = window.SiteAudio ||= new (window.AudioContext || window.webkitAudioContext)();
+      const on = () => audio.resume().catch(() => {});
+      if (stale && nav.userActivation?.isActive !== false && (!ringing && !window.SitePaperSound?.on() || audio.currentTime === mark)) {
+        stale = 0;
+        audio.suspend().then(on, on);
+        const s = audio.createBufferSource(); s.buffer = audio.createBuffer(1, 1, 24e3); s.connect(audio.destination); s.start();
+      }
+      on();   // in the tap itself, not after the suspend
+    } catch { /* no sound here */ }
+  };
   for (const type of ['touchend', 'click']) document.addEventListener(type, unlock, { capture: true, passive: true });
   const look = (host, o) => window.SitePagerShow?.(host, o);
   const tune = () => {
@@ -374,6 +390,7 @@
   // back on the page (another app, the lock screen): a connection that heard nothing for a while is opened again
   let shown = Date.now();
   const back = () => {
+    stale = 1; mark = window.SiteAudio?.currentTime;
     awake();
     if (frozenNow()) for (const line of lines.values()) stop(line);
     if (!visible()) return flush(1);   // the last moment a phone may give the page
