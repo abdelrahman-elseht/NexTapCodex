@@ -90,7 +90,7 @@ export function FreeCodeScanner({ ar, onCode, onCancel, accept = freeCodeToken, 
       )}
       {wrongCode && !problem && <p role="status" className="text-sm text-muted-foreground">{wrong ?? tr("That is not a free-item code.", "هذا ليس كود هدية.")}</p>}
       {slow && !wrongCode && !problem && <p role="status" className="text-sm text-muted-foreground">{tr(`Not reading yet? Let the code fill most of the picture and turn up the guest's screen brightness, or ${orElse}.`,
-        `لم تتم القراءة بعد؟ قرّب الهاتف حتى يملأ الكود معظم الصورة وارفع سطوع شاشة الضيف، أو ${orElse}.`)}</p>}
+        `لم تتم القراءة بعد؟ قرّب الهاتف حتى يملأ الكود معظم الصورة وارفع سطوع شاشة العميل، أو ${orElse}.`)}</p>}
       <Button type="button" variant="outline" className="h-12 text-base" onClick={onCancel}>{tr("Cancel", "إلغاء")}</Button>
     </section>
   );

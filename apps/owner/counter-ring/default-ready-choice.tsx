@@ -8,7 +8,7 @@ import { Input } from "@/apps/shared/components/ui/input";
 import { DEFAULT_READY_MAX, DEFAULT_READY_MIN, DEFAULT_READY_MINUTES, DEFAULT_READY_OFF } from "@/workers/phase1-foundation/src/domain/late-order";
 
 const copy = {
-  ar: { title: "وقت التجهيز لو الأصناف من غير وقت", help: "يُستخدم لما مفيش ولا صنف في الطلب له «جاهز خلال». ده الوقت كله، من غير الدقائق الإضافية.", on: "اعرض عدّاد للطلبات دي", off: "العدّاد متوقف للطلبات دي. لا يرى الضيف ولا الفريق أي وقت.", unit: "دقيقة", save: "حفظ", saved: "تم الحفظ", invalid: "اكتب رقمًا من 1 إلى 120.", failed: "لم يُحفظ. حاول مرة أخرى." },
+  ar: { title: "وقت التجهيز لو الأصناف من غير وقت", help: "يُستخدم لما مفيش ولا صنف في الطلب له «جاهز خلال». ده الوقت كله، من غير الدقائق الإضافية.", on: "اعرض عدّاد للطلبات دي", off: "العدّاد متوقف للطلبات دي. لا يرى العميل ولا الفريق أي وقت.", unit: "دقيقة", save: "حفظ", saved: "تم الحفظ", invalid: "اكتب رقمًا من 1 إلى 120.", failed: "لم يُحفظ. حاول مرة أخرى." },
   en: { title: "Time when no item has a ‘Ready in’", help: "Used when nothing in the order has a ‘Ready in’ time. It is the whole time: the extra minutes are not added.", on: "Show a countdown for these orders", off: "Off: guests and staff see no countdown for these orders.", unit: "minutes", save: "Save", saved: "Saved", invalid: "Type a number from 1 to 120.", failed: "Not saved. Try again." },
 };
 
