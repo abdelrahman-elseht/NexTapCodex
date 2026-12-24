@@ -1,8 +1,9 @@
-// Owns the update banner editor: label, age, and message shown at the top of the profile.
+// Owns the update banner editor: label, age, and message shown at the top of the profile, and whether it changes today's hours.
 // Excludes saving (the dialog footer). Empty fields clear the banner text but keep the section in place.
 import { Input } from "@/apps/shared/components/ui/input";
 import { pick } from "../copy";
 import { AutoTextarea, Field } from "./controls";
+import { TodayHoursQuestion } from "./today-hours-question";
 import type { EditorProps } from "./types";
 
 export function UpdateEditor({ ctx, model, onChange }: EditorProps) {
@@ -20,6 +21,7 @@ export function UpdateEditor({ ctx, model, onChange }: EditorProps) {
       <Field id="update-message" label={pick(locale, "Message", "الرسالة")}>
         <AutoTextarea id="update-message" rows={3} value={update.message} onChange={(event) => set({ message: event.target.value })} />
       </Field>
+      <TodayHoursQuestion locale={locale} model={model} onChange={onChange} />
     </div>
   );
 }

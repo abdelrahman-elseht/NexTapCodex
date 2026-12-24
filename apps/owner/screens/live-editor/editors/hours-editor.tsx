@@ -10,6 +10,8 @@ import { DAY_NAMES, MAX_SPECIAL_DATES, newSpecialRow, rowsFrom, specialRowsFrom,
 import type { EditorProps } from "./types";
 
 const inputClass = "h-11 text-base";
+// on a 320 px phone the usual padding cuts AM/PM off
+const timeClass = `${inputClass} max-[359px]:px-1`;
 
 /** Every time zone this browser knows, with the current one first when it is not in the list. */
 function timezoneChoices(current: string): string[] {
@@ -30,11 +32,11 @@ export function TimePair({ locale, label, start, end, onChange }: { locale: Loca
       <div className="grid grid-cols-2 gap-2">
         <label className="grid gap-1 text-xs text-muted-foreground">
           {pick(locale, "Opens", "يفتح")}
-          <Input type="time" step={900} dir="ltr" aria-label={`${label} ${pick(locale, "opens", "يفتح")}`} className={inputClass} value={start} onChange={(event) => onChange({ start: event.target.value })} />
+          <Input type="time" step={900} dir="ltr" aria-label={`${label} ${pick(locale, "opens", "يفتح")}`} className={timeClass} value={start} onChange={(event) => onChange({ start: event.target.value })} />
         </label>
         <label className="grid gap-1 text-xs text-muted-foreground">
           {pick(locale, "Closes", "يغلق")}
-          <Input type="time" step={900} dir="ltr" aria-label={`${label} ${pick(locale, "closes", "يغلق")}`} className={inputClass} value={end} onChange={(event) => onChange({ end: event.target.value })} />
+          <Input type="time" step={900} dir="ltr" aria-label={`${label} ${pick(locale, "closes", "يغلق")}`} className={timeClass} value={end} onChange={(event) => onChange({ end: event.target.value })} />
         </label>
       </div>
       {note && <p className="text-xs text-muted-foreground">{note}</p>}

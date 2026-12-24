@@ -216,6 +216,7 @@ const parts: PartPairs[] = [
           ["Open Pages to edit your page as guests see it.", "افتح الصفحات لتعديل صفحتك كما يراها الضيوف."],
           ["Tap the thing you want to change.", "اضغط على ما تريد تغييره."],
           ["Tap Publish. Guests see the change after publishing.", "اضغط نشر. يرى الضيوف التغيير بعد النشر."],
+          ["Closed or different hours today? Tap the update banner, answer Does this change today's hours?, then Publish.", "مقفول أو مواعيدك مختلفة النهارده؟ اضغط شريط التحديث، وجاوب على «ده بيغيّر مواعيد النهارده؟»، وبعدين انشر."],
         ],
         tips: [["An offer can have a start and an end date, so it switches on and off by itself.", "يمكن للعرض أن يكون له تاريخ بداية ونهاية، فيبدأ وينتهي وحده.", ["catalog"]]],
       },
