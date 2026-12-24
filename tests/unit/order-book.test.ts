@@ -98,7 +98,7 @@ describe("order book schema and keys", () => {
     await sql.run("INSERT INTO order_book (k,id,page_id,table_key,device_key,state,created_at) VALUES (?,'old','p','1','d','waiting',?)", before * 1000, before);
     expect(await migrateOrderBook(sql)).toBe(5);
     const book = new OrderBook(sql, "p");
-    expect((await book.marks(Date.now(), { have: [], mine: null, covered: null })).waiting).toEqual([{ id: "old", at: before, table: "1", contents: null }]);
+    expect((await book.marks(Date.now(), { have: [], mine: null, covered: null })).waiting).toEqual([{ id: "old", at: before, table: "1", order: null }]);
     // the statements of the release before name their columns, so they still run on the migrated book
     await sql.run("INSERT INTO order_book (k,id,page_id,table_key,device_key,state,created_at) VALUES (?,'older-worker','p','2','d','waiting',?)", Date.now() * 1000 + 1, Date.now());
     expect(await book.mark("older-worker", "done")).toEqual({ ok: true });
@@ -318,44 +318,52 @@ describe("received: the guest's I got it", () => {
 
 describe("orders still waiting, as a staff phone reads them", () => {
   const everything = { mine: null, covered: null };
+  const secret = "a Worker secret of 32 characters";
+  const push = (name: string) => new TextEncoder().encode(JSON.stringify({ name }));
   const id = (n: number) => `order-${String(n).padStart(3, "0")}`;
-  const contents = (sql: { file: DatabaseSync }) => sql.file.prepare("SELECT id,contents FROM order_book ORDER BY k").all();
+  const contents = (sql: { file: DatabaseSync }) => sql.file.prepare("SELECT id,contents FROM order_book ORDER BY k").all() as Array<{ id: string; contents: string | null }>;
+  const hour = 3_600_000, start = Date.UTC(2026, 11, 24, 10);
 
   it("lists at most 50, oldest first, without the ids the phone has", async () => {
     const sql = memorySql();
     await migrateOrderBook(sql);
-    const book = new OrderBook(sql, "p"), now = Date.now();
-    for (let n = 0; n < 55; n += 1) await book.guard({ table: String(n), device: `d${n}`, orderId: id(n), now: now - 60_000 + n, contents: "sealed" });
-    const waiting = async (have: string[]) => (await book.marks(now, { ...everything, have }, now)).waiting!;
+    const book = new OrderBook(sql, "p", secret);
+    for (let n = 0; n < 55; n += 1) await book.guard({ table: String(n), device: `d${n}`, orderId: id(n), now: start + n, push: push(id(n)) });
+    const waiting = async (have: string[]) => (await book.marks(start, { ...everything, have }, start + 60_000)).waiting!;
     expect((await waiting([])).map((order) => order.id)).toEqual(Array.from({ length: 50 }, (_, n) => id(n)));
     expect((await waiting([id(0), id(1)])).map((order) => order.id)).toEqual(Array.from({ length: 50 }, (_, n) => id(n + 2)));
-    expect((await waiting([]))[0]).toEqual({ id: id(0), at: now - 60_000, table: "0", contents: "00sealed" });
+    expect((await waiting([]))[0]).toEqual({ id: id(0), at: start, table: "0", order: { name: id(0) } });
   });
 
   it("leaves nothing of the old order on a row a new one takes over", async () => {
     const sql = memorySql();
     await migrateOrderBook(sql);
-    const book = new OrderBook(sql, "p"), then = Date.now() - 3 * 86_400_000;
-    await book.guard({ table: "1", device: "a", orderId: "old", now: then, contents: "old-sealed" });
-    await book.nightly(daysTable().db, then + 86_400_000 - 3_600_000);
-    // the nightly run emptied it; put it back, as a run that could not empty it would leave it
-    await sql.run("UPDATE order_book SET contents='00old-sealed' WHERE id='old'");
+    const book = new OrderBook(sql, "p", secret), then = Date.now() - 3 * 86_400_000;
+    await book.guard({ table: "1", device: "a", orderId: "old", now: then, push: push("old") });
     await book.nightly(daysTable().db, then + 2 * 86_400_000);
-    await sql.run("UPDATE order_book SET contents='00old-sealed' WHERE id='old'");
     await book.guard({ table: "2", device: "b", orderId: "new", now: Date.now() });
     expect(contents(sql)).toEqual([{ id: "new", contents: null }]);
   });
 
-  it("empties unanswered contents past an hour with the next order, and never returns them", async () => {
+  it("writes nothing for an order nobody answers, and never returns it after an hour", async () => {
     const sql = memorySql();
     await migrateOrderBook(sql);
-    const book = new OrderBook(sql, "p"), now = Date.now();
-    await book.takeScanned({ table: "1", device: "a", orderId: "late", now: now - 3 * 3_600_000, contents: "late-sealed" });
-    await book.takeScanned({ table: "2", device: "b", orderId: "young", now: now - 59 * 60_000, contents: "young-sealed" });
-    expect((await book.marks(now, { ...everything, have: [] }, now)).waiting!.map((order) => order.id)).toEqual(["young"]);
-    // the read looks one hour past the limit; what is older waits for the next order or the nightly run
-    expect(contents(sql)).toEqual([{ id: "late", contents: "00late-sealed" }, { id: "young", contents: "00young-sealed" }]);
-    await book.guard({ table: "3", device: "c", orderId: "next", now });
-    expect(contents(sql)).toEqual([{ id: "late", contents: null }, { id: "young", contents: "00young-sealed" }, { id: "next", contents: null }]);
+    const book = new OrderBook(sql, "p", secret);
+    await book.takeScanned({ table: "1", device: "a", orderId: "late", now: start, push: push("late") });
+    const sealed = contents(sql);
+    await book.guard({ table: "2", device: "b", orderId: "next", now: start + 61 * 60_000, push: push("next") });
+    expect((await book.marks(start, { ...everything, have: [] }, start + 61 * 60_000)).waiting!.map((order) => order.id)).toEqual(["next"]);
+    expect(contents(sql)[0]).toEqual(sealed[0]);
+  });
+
+  it("seals with one key for two first orders of an hour on D1, where no object queues them", async () => {
+    const sql = memorySql();
+    await migrateOrderBook(sql);
+    const books = [new OrderBook(sql, "p", secret), new OrderBook(sql, "p", secret)];
+    await books[0]!.guard({ table: "1", device: "a", orderId: "a", now: start - 1, push: push("a") });
+    await Promise.all(books.map((book, n) => book.guard({ table: String(n + 2), device: `d${n}`, orderId: `b${n}`, now: start + n, push: push(`b${n}`) })));
+    const read = await new OrderBook(sql, "p", secret).marks(start, { ...everything, have: [] }, start + 2);
+    expect(read.waiting!.map((order) => order.order?.name)).toEqual(["a", "b0", "b1"]);
+    expect(new Set(contents(sql).map((row) => row.contents!.slice(2).split(".")[0]))).toEqual(new Set([String(start / hour - 1), String(start / hour)]));
   });
 });

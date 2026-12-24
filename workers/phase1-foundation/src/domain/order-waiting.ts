@@ -1,10 +1,9 @@
 // Owns who may be given the orders still waiting, and what each is given as: a signed-in cashier or an owner app phone, only
-// the tables its alerts cover, and the order as its push carried it when its contents are still kept (order-content.ts).
+// the tables its alerts cover, and the order as its push carried it when its contents can still be opened (order-content.ts).
 // Used by routes/order-made.ts inside the late-orders read; the rows are order-book-waiting.ts.
 import type { D1Database } from "@cloudflare/workers-types";
 import { tierHasFeature } from "./entitlements";
 import type { WaitingRow } from "./order-book-waiting";
-import { openOrder, type SealEnv } from "./order-content";
 import { ringingPhones } from "./pager-subscriptions";
 import { sectionsOf, type Sections } from "./pager-tables";
 
@@ -32,13 +31,10 @@ export type WaitingOrder = { id: string; at: number; table?: string; m?: "delive
 
 /** Each waiting row as the staff app reads it. `payload` is the push's JSON, uncut, with the order's own time; absent when the
  * contents are gone or cannot be opened. */
-export async function waitingAnswer(env: SealEnv, pageId: string, rows: readonly WaitingRow[]): Promise<WaitingOrder[]> {
-  return Promise.all(rows.map(async ({ id, at, table, contents }) => {
-    const opened = contents ? await openOrder(env, pageId, id, contents.slice(2)) : null;
+export function waitingAnswer(rows: readonly WaitingRow[]): WaitingOrder[] {
+  return rows.map(({ id, at, table, order }) => {
     // a delivery or pickup order's table key is D: or P: and a hash (routes/pager.ts remoteKey)
     const where = /^D:/.test(table) ? { m: "delivery" as const } : /^P:/.test(table) ? { m: "pickup" as const } : { table };
-    if (!opened) return { id, at, ...where };
-    const flags = { ...(contents![0] === "1" ? { f: 1 } : {}), ...(contents![1] === "1" ? { r: 1 } : {}) };
-    return { id, at, ...where, payload: { ...opened, at, ...flags } };
-  }));
+    return { id, at, ...where, ...(order ? { payload: { ...order, at } } : {}) };
+  });
 }

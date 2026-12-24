@@ -4,8 +4,8 @@
 // (order-book-object.ts, owned by the staff Worker), so an order writes no D1 row; the claim rides on the order's own row.
 // The same class runs on D1 when the Worker has no ORDER_BOOK binding (the tests), where one table holds every page.
 // Stores no readable order content: no item, name or number, only keys (domain/pager-order-guard.ts), the claim's keyed phone
-// hash and, while nobody has answered the order, the whole order encrypted (domain/order-book-waiting.ts). Every write that
-// answers an order empties it. Rules and their windows stay in domain/pager-order-guard.ts; the stamp itself in loyalty-order-stamp.ts.
+// hash and, while nobody has answered the order, the whole order encrypted (domain/order-content.ts, order-book-waiting.ts).
+// Every write that answers an order empties it. Rules and their windows stay in domain/pager-order-guard.ts; the stamp itself in loyalty-order-stamp.ts.
 import type { D1Database, DurableObjectNamespace } from "@cloudflare/workers-types";
 import { d1OrderSql, migrateOrderBook, type OrderSql } from "./order-book-schema";
 import { orderLimitsOrDefault } from "./order-limits";
@@ -13,6 +13,7 @@ import type { StampNote } from "./loyalty-win";
 import * as made from "./order-book-made";
 import * as sends from "./order-book-send";
 import * as waiting from "./order-book-waiting";
+import { KeptContents } from "./order-content";
 import { dayIn, hourIn } from "./order-book-time";
 import { writeRow } from "./order-book-row";
 import {
@@ -41,8 +42,8 @@ export type GuardInput = {
   stampTotalMinor?: number | null;
   /** The guest's countdown from the confirm, in minutes (domain/late-order.ts readyInMinutes); null when no item has a time and the café's default is off. */
   readyInMinutes?: number | null;
-  /** The whole order, encrypted (domain/order-content.ts), for the order's own row. */
-  contents?: string | null;
+  /** The whole order as its push carries it, uncut: the book seals it for the order's own row (domain/order-content.ts). */
+  push?: Uint8Array | null;
 };
 /** An order as a later try writes it again, when the first try's failure removed it while the later one was ringing. */
 export type TakenOrder = Omit<GuardInput, "orderId" | "limits" | "newDevice" | "newId" | "now"> & { orderId: string; scanned?: 1 };
@@ -65,7 +66,7 @@ export type DayTotals = { day: string; orders: number; confirmed: number; cancel
 export interface OrderBookApi {
   guard(input: GuardInput): Promise<GuardResult>;
   takeScanned(input: { table: string; device: string; orderId: string; now?: number; claim?: OrderClaim | null; timeZone?: string | null; stampTotalMinor?: number | null;
-    readyInMinutes?: number | null; contents?: string | null }): Promise<"taken" | "already" | "cancelled" | { again: number }>;
+    readyInMinutes?: number | null; push?: Uint8Array | null }): Promise<"taken" | "already" | "cancelled" | { again: number }>;
   release(orderId: string, first?: boolean): Promise<boolean>;
   delivered(order: TakenOrder): Promise<void>;
   known(orderId: string, by: { device: string } | { address: string }): Promise<sends.Known>;
@@ -92,7 +93,7 @@ export interface OrderBookApi {
   stampRemoved(orderId: string): Promise<void>;
 }
 
-type Row = waiting.HeldRow & { id: string; table_key: string; device_key: string; state: string; repeat_key: string | null; ip_key: string | null; guest_cancelled: number };
+type Row = { id: string; table_key: string; device_key: string; state: string; created_at: number; repeat_key: string | null; ip_key: string | null; guest_cancelled: number };
 const blockedLogGapMs = 60_000;
 /** A confirmed order whose claim is taken but has no note yet is being stamped for at most this long. */
 const stampingMs = 10_000;
@@ -107,7 +108,12 @@ export class OrderBook implements OrderBookApi {
   private lastKey: number | null = null;
   private zone: string | null = null;
 
-  constructor(private readonly sql: OrderSql, readonly pageId: string) {}
+  private readonly kept: KeptContents;
+
+  /** `secret`: the Worker secret in the key of the kept contents; without it none are kept. */
+  constructor(private readonly sql: OrderSql, readonly pageId: string, secret?: string) {
+    this.kept = new KeptContents(sql, pageId, secret);
+  }
 
   /** The next time-ordered key, never below the largest one stored (seeded once, then counted in memory). */
   private async nextKey(now: number): Promise<number> {
@@ -143,18 +149,18 @@ export class OrderBook implements OrderBookApi {
     const newId = input.newId ?? (() => crypto.randomUUID());
     const orderId = input.orderId ?? newId();
     const address = input.address ?? null;
+    // sealed first: nothing but storage runs between the checks below and the write
+    const contents = await this.kept.seal(orderId, input.push, now);
     const there = (await this.sql.all("SELECT 1 AS x FROM order_book WHERE id=?", orderId)).length > 0;
-    const again = there ? await sends.ringAgain(this.sql, this.pageId, orderId, input.newDevice && address ? { address } : { device: input.device }, { ...input, now }) : null;
+    const again = there ? await sends.ringAgain(this.sql, this.pageId, orderId, input.newDevice && address ? { address } : { device: input.device }, { ...input, contents, now }) : null;
     if (there && !again) return { ok: false, reason: "known" };
     const table = tableKey(input.table);
     const { tableWaitingMax, phoneGapMinutes } = orderLimitsOrDefault(input.limits);
     const deviceGapMs = phoneGapMinutes * 60_000;
     const byAddress = input.newDevice ? address : null;
     const deviceSince = now - deviceGapMs, waitingSince = now - waitingWindowMs, repeatSince = now - repeatWindowMs, addressSince = now - addressFlagWindowMs;
-    const rows = await this.sql.all<Row>(`SELECT id,table_key,device_key,state,created_at,repeat_key,ip_key,guest_cancelled,k,contents IS NOT NULL AS kept FROM order_book
+    const rows = await this.sql.all<Row>(`SELECT id,table_key,device_key,state,created_at,repeat_key,ip_key,guest_cancelled FROM order_book
       WHERE page_id=? AND created_at>?`, this.pageId, now - flagWindowMs);
-    // the rows are read anyway: unanswered contents past their time go with this order
-    await waiting.forgetExpired(this.sql, this.pageId, rows, now);
     let lastDevice: number | null = null, oldestWaiting: number | null = null, lastBlocked: number | null = null;
     let tableWaiting = 0, ignored = 0, blocked = 0, repeats = 0, addressIgnored = 0, addressBlocked = 0, cancelled = 0, addressCancelled = 0;
     for (const row of rows) {
@@ -179,7 +185,7 @@ export class OrderBook implements OrderBookApi {
     if (lastDevice === null && tableWaiting < tableWaitingMax) {
       await this.insert(now, { id: orderId, table, device: input.device, state: "waiting", repeatKey: input.repeatKey ?? null, address,
         groupMembers: input.groupMembers ?? null, claim: input.claim ?? null, stampTotalMinor: input.stampTotalMinor ?? null,
-        readyInMinutes: input.readyInMinutes ?? null, contents: waiting.storedContents(input.contents, flagged, repeats > 0) });
+        readyInMinutes: input.readyInMinutes ?? null, contents: waiting.storedContents(contents, flagged, repeats > 0) });
       await this.keepZone(input.timeZone);
       return { ok: true, orderId, flagged, repeat: repeats > 0 };
     }
@@ -192,16 +198,18 @@ export class OrderBook implements OrderBookApi {
   /** A guest's order brought in by a waiter's scan: no limits, the first copy of an id wins ('already', 'cancelled' when
    * the guest cancelled it, or `again` with the order's time when it still waits and so rings once more). The claim, when the order carries a number, goes on the same row. */
   async takeScanned(input: { table: string; device: string; orderId: string; now?: number; claim?: OrderClaim | null; timeZone?: string | null; stampTotalMinor?: number | null;
-    readyInMinutes?: number | null; contents?: string | null }): Promise<"taken" | "already" | "cancelled" | { again: number }> {
+    readyInMinutes?: number | null; push?: Uint8Array | null }): Promise<"taken" | "already" | "cancelled" | { again: number }> {
+    const now = input.now ?? Date.now();
+    const contents = await this.kept.seal(input.orderId, input.push, now);
     const found = await this.sql.all<{ cancelled: number }>("SELECT guest_cancelled AS cancelled FROM order_book WHERE id=?", input.orderId);
     if (found.length) {
       if (Number(found[0]!.cancelled) === 1) return "cancelled";
-      const again = await sends.ringAgain(this.sql, this.pageId, input.orderId, "staff", input);
+      const again = await sends.ringAgain(this.sql, this.pageId, input.orderId, "staff", { ...input, contents, now });
       return again ? { again: again.at } : "already";
     }
-    await this.insert(input.now ?? Date.now(), { id: input.orderId, table: tableKey(input.table), device: input.device, state: "waiting", claim: input.claim ?? null,
+    await this.insert(now, { id: input.orderId, table: tableKey(input.table), device: input.device, state: "waiting", claim: input.claim ?? null,
       stampTotalMinor: input.stampTotalMinor ?? null, readyInMinutes: input.readyInMinutes ?? null, scanned: 1,
-      contents: waiting.storedContents(input.contents) });
+      contents: waiting.storedContents(contents) });
     await this.keepZone(input.timeZone);
     return "taken";
   }
@@ -211,10 +219,11 @@ export class OrderBook implements OrderBookApi {
 
   /** A later try's ring was accepted: the order stays, written again if the first try's failure removed it meanwhile. */
   async delivered(order: TakenOrder, now = Date.now()): Promise<void> {
+    const contents = await this.kept.seal(order.orderId, order.push, now);
     if (await sends.taken(this.sql, this.pageId, order.orderId, now)) return;
     await this.insert(now, { id: order.orderId, table: tableKey(order.table), device: order.device, state: "waiting", repeatKey: order.repeatKey ?? null, address: order.address ?? null,
       groupMembers: order.groupMembers ?? null, claim: order.claim ?? null, stampTotalMinor: order.stampTotalMinor ?? null, readyInMinutes: order.readyInMinutes ?? null,
-      contents: waiting.storedContents(order.contents), ...(order.scanned ? { scanned: order.scanned } : {}) });
+      contents: waiting.storedContents(contents), ...(order.scanned ? { scanned: order.scanned } : {}) });
     await this.keepZone(order.timeZone);
     await sends.taken(this.sql, this.pageId, order.orderId, now);
   }
@@ -363,7 +372,7 @@ export class OrderBook implements OrderBookApi {
   ready(orderId: string, now = Date.now()) { return made.ready(this.sql, this.pageId, orderId, now); }
   received(orderId: string, device: string, now = Date.now()) { return made.received(this.sql, this.pageId, orderId, device, now); }
   marks(sinceMs: number, ask?: waiting.Ask, now = Date.now()): Promise<waiting.MarksAndWaiting> {
-    return ask ? waiting.marksAndWaiting(this.sql, this.pageId, sinceMs, ask, now) : made.marks(this.sql, this.pageId, sinceMs);
+    return ask ? waiting.marksAndWaiting(this.sql, this.pageId, sinceMs, ask, now, (id, sealed) => this.kept.open(id, sealed)) : made.marks(this.sql, this.pageId, sinceMs);
   }
   savePush(orderId: string, device: string, push: string) { return made.savePush(this.sql, this.pageId, orderId, device, push); }
   staffCancel(orderId: string, by: string, sinceMs: number, now = Date.now()) { return made.staffCancel(this.sql, this.pageId, orderId, by, sinceMs, now); }
@@ -390,7 +399,7 @@ export class OrderBook implements OrderBookApi {
     const zone = await this.timeZone();
     const today = dayIn(now, zone);
     const checkpoint = await this.checkpoint();
-    await waiting.forgetAll(this.sql, this.pageId, now);
+    await this.kept.dropOldKeys(now);
     const rows = await this.sql.all<{ state: string; table_key: string; created_at: number; closed_at: number | null; guest_cancelled: number; stamped: string | null }>(
       "SELECT state,table_key,created_at,closed_at,guest_cancelled,claim_stamped_at AS stamped FROM order_book WHERE page_id=?", this.pageId);
     const days = new Map<string, DayTotals & { waits: number[] }>();
@@ -456,7 +465,7 @@ function parseList(json: string | null | undefined): unknown[] {
 }
 
 const migrated = new WeakSet<D1Database>();
-type OrderBookEnv = { DB: D1Database; ORDER_BOOK?: DurableObjectNamespace | undefined };
+type OrderBookEnv = { DB: D1Database; ORDER_BOOK?: DurableObjectNamespace | undefined; VAPID_PRIVATE_KEY?: string | undefined };
 
 /** The RPC methods of order-book-object.ts, each taking the page id first. */
 type OrderBookRpc = { [K in keyof OrderBookApi]: (pageId: string, ...args: Parameters<OrderBookApi[K]>) => ReturnType<OrderBookApi[K]> };
@@ -474,7 +483,7 @@ export function orderBook(env: OrderBookEnv, pageId: string): OrderBookApi {
     });
   }
   const sql = d1OrderSql(env.DB);
-  const book = new OrderBook(sql, pageId);
+  const book = new OrderBook(sql, pageId, env.VAPID_PRIVATE_KEY);
   const ready = migrated.has(env.DB) ? Promise.resolve() : migrateOrderBook(sql).then(() => { migrated.add(env.DB); });
   return new Proxy(book, {
     get: (target, name: string) => {

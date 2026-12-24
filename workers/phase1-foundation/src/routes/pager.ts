@@ -5,8 +5,7 @@ import { Hono, type Context } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
-import { pagerBackground, sendPager, type PagerMessage } from "../domain/pager-push";
-import { sealOrder } from "../domain/order-content";
+import { formatPagerPayload, pagerBackground, sendPager, type PagerMessage } from "../domain/pager-push";
 import { verifiedOfferLines } from "../domain/order-deals";
 import { isBookingType } from "../domain/business-type-wording";
 import { closedOrder } from "../domain/order-closed";
@@ -216,7 +215,7 @@ router.post("/api/pager/:slug", async (c) => {
   const readyIn = readyInMinutes(source ? orderPrepMinutes(source, order.items) : null, page.readyBuffer, page.defaultReady);
   const orders = orderBook(c.env, page.pageId);
   const background = pagerBackground(() => c.executionCtx);
-  // The order as staff get it: rung now, and kept sealed on its row until they answer it (domain/order-content.ts).
+  // The order as staff get it: rung now, and kept by the order book, sealed, until they answer it (domain/order-content.ts).
   const group = members.length;
   const message: PagerMessage = { businessId: page.businessId, pageId: page.pageId, orderId, ...(readyIn ? { readyInMinutes: readyIn } : {}),
     ...(remote ? { mode: order.mode as "delivery" | "pickup" } : { tableNumber: order.tableNumber! }),
@@ -234,7 +233,7 @@ router.post("/api/pager/:slug", async (c) => {
   return finishWork(background, (async () => {
     const taken: TakenOrder = { readyInMinutes: readyIn, groupMembers: groupMembersJson(members), table: guardTable, device: await deviceKey(page.pageId, phoneId, ip), address: await addressKey(page.pageId, ip),
       repeatKey: await repeatKey(page.pageId, guardTable, order.items), orderId, claim, timeZone: page.timezone, stampTotalMinor: priced ? stampTotalMinor(priced) : null,
-      contents: await sealOrder(c.env, page.pageId, orderId, message) };
+      push: formatPagerPayload(message, Infinity) };
     const guard = await orders.guard({ ...taken, newDevice, limits: { tableWaitingMax: page.tableWaitingMax, phoneGapMinutes: page.phoneGapMinutes } });
     // A new cookie goes to a phone whose order the book did not have. One sending a known order again without a cookie is
     // known by its address (the first answer was lost): a fresh cookie would make it a stranger to its own order next time.

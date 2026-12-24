@@ -24,7 +24,7 @@ export class Meter extends DurableObject {
     const exec = (query, args) => { const cursor = this.ctx.storage.sql.exec(query, ...args.map((value) => value ?? null)); const rows = cursor.toArray(); written += cursor.rowsWritten; return { rows, changed: cursor.rowsWritten }; };
     const sql = { all: async (query, ...args) => exec(query, args).rows, run: async (query, ...args) => exec(query, args).changed };
     await migrateOrderBook(sql);
-    const book = new OrderBook(sql, "p"), out = [];
+    const book = new OrderBook(sql, "p", "a Worker secret of 32 characters"), out = [];
     for (const [method, ...args] of calls) { written = 0; await (method === "nightly" ? book.nightly({ batch: async () => [], prepare: () => ({ bind: () => ({}) }) }, ...args) : book[method](...args)); out.push(written); }
     return { out, left: exec("SELECT * FROM order_book ORDER BY k", []).rows };
   }
@@ -260,15 +260,28 @@ describe("rows each order writes, as Cloudflare counts them", () => {
     expect(taken.left).toEqual(plain.left);
   });
 
-  it("keeps the order's contents on its row for no row more, and empties them in the write that answers it", async () => {
-    const kept = (n: number) => ["guard", { ...(guard(n, at)[1] as object), contents: "s".repeat(4000) }];
-    const { out } = await rows("kept", [kept(1), ["mark", id(1), "done", "Mona", at + 1], kept(2), ["mark", id(2), "ignore", "", at + 2], kept(3), ["cancel", id(3), at + 3],
-      kept(4), ["confirm", id(4), "Mona", 0, "now", at + 4], kept(5), ["finishStamp", id(5), "Mona", at + 5]]);
-    expect(out).toEqual([2, 1, 2, 1, 2, 1, 2, 1, 2, 1]);
-    // unanswered for an hour: the next order that reaches the book empties it, one row written
-    const late = await rows("late", [kept(1), ["guard", { ...(guard(2, at + 3_600_000)[1] as object) }], ["guard", { ...(guard(3, at + 3_660_000)[1] as object) }]]);
-    expect(late.out).toEqual([2, 3, 2]);
-    expect(late.left.map((row) => row.contents)).toEqual([null, null, null]);
+  const push = new TextEncoder().encode(JSON.stringify({ note: "n".repeat(4000) }));
+  const kept = (n: number, now: number) => ["guard", { ...(guard(n, now)[1] as object), push }];
+  const hour = 3_600_000, start = Math.ceil(at / hour) * hour;
+
+  it("keeps the order's contents for one key row in an hour, and empties them in the write that answers it", async () => {
+    const { out, left } = await rows("kept", [kept(1, start), ["mark", id(1), "done", "Mona", start + 1], kept(2, start + 2), ["mark", id(2), "ignore", "", start + 3],
+      kept(3, start + 4), ["cancel", id(3), start + 5], kept(4, start + 6), ["confirm", id(4), "Mona", 0, "now", start + 7], kept(5, start + 8), ["finishStamp", id(5), "Mona", start + 9]]);
+    // the first order of the hour also makes the hour's key (the first ever: the row and its name's index)
+    expect(out).toEqual([4, 1, 2, 1, 2, 1, 2, 1, 2, 1]);
+    expect(left.map((row) => row.contents)).toEqual([null, null, null, null, null]);
+  });
+
+  it("writes nothing for orders nobody answers: 50 over three hours cost three key writes, and the nightly run one", async () => {
+    const times = Array.from({ length: 50 }, (_, i) => start + i * 216_000);
+    const calls = (order: (n: number, now: number) => unknown) => [...times.map((now, i) => order(i + 1, now)),
+      ["marks", start + 3 * hour, { have: [], mine: null, covered: null }, start + 3 * hour], ["nightly", start + DAY]];
+    const plain = await rows("fifty-bare", calls(guard)), sealed = await rows("fifty-kept", calls(kept));
+    const extra = sealed.out.map((written, i) => written - plain.out[i]!);
+    // the first order of each hour (0, 17 and 34), and the nightly run that drops the last key
+    expect(extra.flatMap((more, i) => more ? [[i, more]] : [])).toEqual([[0, 2], [17, 1], [34, 1], [51, 1]]);
+    expect(sealed.out.slice(1, 17)).toEqual(Array(16).fill(2));
+    expect(sealed.left.every((row) => typeof row.contents === "string")).toBe(true);
   });
 
   it("keeps a row whose day the nightly totals do not have yet, or that is not two days old", async () => {

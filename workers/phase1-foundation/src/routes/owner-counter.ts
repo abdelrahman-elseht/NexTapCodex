@@ -19,12 +19,11 @@ import { input, type OwnerContext } from "./owner-route-helpers";
 import { deviceKey } from "../domain/pager-order-guard";
 import { orderBook, type TakenOrder } from "../domain/order-book";
 import { finishWork, ringOrder } from "../domain/order-ring";
-import { pagerBackground, pagerPublicKeyCacheBust, sendPager, type PagerMessage } from "../domain/pager-push";
+import { formatPagerPayload, pagerBackground, pagerPublicKeyCacheBust, sendPager, type PagerMessage } from "../domain/pager-push";
 import { tableNumberWithin } from "../domain/pager-tables";
 import { orderClaim } from "./pager";
 import { askedMarks, cancelAnswer, readyAnswer } from "./order-made";
 import { phoneSections } from "../domain/order-waiting";
-import { sealOrder } from "../domain/order-content";
 import { claimOrderByPhone, MAX_GROUP_MEMBERS, stampGroupLater, stampOrder } from "../domain/loyalty-guest";
 import { cardLink, confirmAnswer, confirmStampInput, orderStampAnswer, stampGroupInput, undoStampInput } from "./owner-loyalty";
 import { orderStampKey, undoOrderStamp } from "../domain/loyalty-confirm";
@@ -228,7 +227,7 @@ router.post(counter + "/orders/scan", async (context) => {
   // as on a guest's order: one piece of work from the order-book write to the end of the ring (domain/order-ring.ts)
   return finishWork(background, (async () => {
     const written: TakenOrder = { readyInMinutes: readyIn, table: order.tableNumber, orderId, device: await deviceKey(lock.pageId, `staff:${lock.id}`, ""), claim: stamp, timeZone: page.timezone,
-      stampTotalMinor: priced ? stampTotalMinor(priced) : null, scanned: 1, contents: await sealOrder(env, lock.pageId, orderId, message) };
+      stampTotalMinor: priced ? stampTotalMinor(priced) : null, scanned: 1, push: formatPagerPayload(message, Infinity) };
     const taken = await orders.takeScanned(written);
     // A code the guest cancelled stops working: nothing is written or rung, and the waiter is told why.
     if (taken === "cancelled" || taken === "already") return context.json(taken === "cancelled" ? { already: true, cancelled: true } : { already: true });

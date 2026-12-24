@@ -34,7 +34,7 @@ export async function askedMarks(context: StaffContext, pageId: string, sections
   const since = age > 0 ? Date.now() - Math.min(age + MARKS_SLACK_MS, MARKS_MAX_MS) : Date.now();
   const { waiting, ...marks } = await orderBook(context.env, pageId).marks(since, seen ? { ...seen, have: have!.split(",", HAVE_MAX) } : undefined);
   // no `waiting` from an order book object of the release before: the app behaves as before
-  return { orders: { ...marks, ...(waiting ? { waiting: await waitingAnswer(context.env, pageId, waiting) } : {}) } };
+  return { orders: { ...marks, ...(waiting ? { waiting: waitingAnswer(waiting) } : {}) } };
 }
 
 /** 200 { ready, told, open }: `told`, the guest's phone has a notification on its way; `open`, their page was on screen in the last

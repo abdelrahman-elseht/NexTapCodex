@@ -11,7 +11,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 const src = resolve("workers/phase1-foundation/src");
 const migrations = resolve("infra/cloudflare/d1/migrations");
-// The test reaches into the object's own storage: to read the rows as they are, to make an order older, and to run its alarm.
+// The test reaches into the object's own storage: to read the rows as they are, to make an order older, to run its alarm and
+// to restart it (the memory goes, the storage stays).
 const entry = `
 import app from "${src}/index.ts";
 import { OrderBookObject as Book } from "${src}/order-book-object.ts";
@@ -20,6 +21,7 @@ export class OrderBookObject extends Book {
     const host = new URL(request.url).hostname;
     if (host === "rows") { const { query, args } = await request.json(); return Response.json(this.ctx.storage.sql.exec(query, ...args).toArray()); }
     if (host === "alarm") { await this.alarm(); return new Response(); }
+    if (host === "restart") this.ctx.abort("restart");
     return super.fetch(request);
   }
 }
@@ -88,9 +90,16 @@ async function addPhone(id: string, tables: string | null): Promise<void> {
 }
 const call = (path: string, body?: unknown, headers: Record<string, string> = owner) => miniflare.dispatchFetch(`http://cafe.test${path}`,
   { method: body === undefined ? "GET" : "POST", headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-async function reach(host: string, body?: unknown) {
-  const namespace = await miniflare.getDurableObjectNamespace("ORDER_BOOK") as unknown as { get(id: unknown): { fetch(url: string, init: unknown): Promise<Response> }; idFromName(name: string): unknown };
-  return namespace.get(namespace.idFromName("kept-page")).fetch(`http://${host}/`, { method: "POST", body: JSON.stringify(body ?? {}) });
+type Keys = { h: number; k: string; ph?: number; pk?: string };
+type Stub = { fetch(url: string, init: unknown): Promise<Response>; guard(page: string, input: unknown): Promise<unknown>;
+  marks(page: string, since: number, ask: unknown, now: number): Promise<{ waiting: Array<{ id: string; order: Record<string, unknown> | null }> }> };
+/** The page's object itself, by a new stub each time (a restarted object leaves the old one broken). */
+async function object(page = "kept-page"): Promise<Stub> {
+  const namespace = await miniflare.getDurableObjectNamespace("ORDER_BOOK") as unknown as { get(id: unknown): Stub; idFromName(name: string): unknown };
+  return namespace.get(namespace.idFromName(page));
+}
+async function reach(host: string, body?: unknown, page = "kept-page") {
+  return (await object(page)).fetch(`http://${host}/`, { method: "POST", body: JSON.stringify(body ?? {}) });
 }
 const sql = async <T = Record<string, unknown>>(query: string, ...args: unknown[]) => await (await reach("rows", { query, args })).json() as T[];
 const contentsOf = async (id: string) => (await sql<{ contents: string | null }>("SELECT contents FROM order_book WHERE id=?", id))[0]?.contents ?? null;
@@ -188,24 +197,17 @@ describe("an unanswered order's kept contents", () => {
     expect(entry!.payload).toMatchObject({ note: "second", o: first.id });
   });
 
-  it("returns nothing 60 minutes on, and the next read, order or nightly run empties the row", async () => {
+  it("returns nothing 60 minutes on, and writes nothing for an order nobody answers", async () => {
     const order = await send();
     await age(order.id, 59 * 60_000);
     expect(await ids(waiting())).toEqual([order.id]);
     await age(order.id, 2 * 60_000);
+    const before = await contentsOf(order.id);
     expect(await waiting()).toEqual([]);
-    expect(await contentsOf(order.id)).toBeNull();
-
-    const second = await send({ tableNumber: "6" });
-    await age(second.id, 61 * 60_000);
-    const next = await send({ tableNumber: "7" });
-    expect(await contentsOf(second.id)).toBeNull();
-    expect(await contentsOf(next.id)).toEqual(expect.any(String));
-
-    await age(next.id, 5 * 3_600_000);
+    await send({ tableNumber: "7" });
     await reach("alarm");
-    expect(await contentsOf(next.id)).toBeNull();
-    expect(await sql("SELECT id FROM order_book WHERE contents IS NOT NULL")).toEqual([]);
+    expect(await contentsOf(order.id)).toBe(before);
+    expect((await waiting()).map((entry) => entry.table)).toEqual(["7"]);
   });
 
   it("gives nothing for contents that were changed, or moved from another order", async () => {
@@ -261,5 +263,98 @@ describe("an unanswered order's kept contents", () => {
     const namespace = await miniflare.getDurableObjectNamespace("ORDER_BOOK") as unknown as { get(id: unknown): { sentBy(page: string, id: string, by: unknown): Promise<boolean> }; idFromName(name: string): unknown };
     const stub = namespace.get(namespace.idFromName("kept-page"));
     expect([await stub.sentBy("kept-page", order.id, { device: row!.device_key }), await stub.sentBy("kept-page", order.id, { device: "0".repeat(32) })]).toEqual([true, false]);
+  });
+});
+
+// The book's own calls with a chosen clock, each test on a page of its own.
+describe("the hour's key", () => {
+  const HOUR = 3_600_000, start = Date.UTC(2026, 11, 24, 10);
+  const push = (name: string) => new TextEncoder().encode(JSON.stringify({ name }));
+  /** An order at `at`, from its own phone and table. */
+  const order = async (page: string, name: string, at: number) =>
+    (await object(page)).guard(page, { orderId: name, table: name, device: name, now: at, push: push(name) });
+  const read = async (page: string, at: number) => (await (await object(page)).marks(page, at, { have: [], mine: null, covered: null }, at)).waiting
+    .map((entry) => [entry.id, entry.order?.name ?? null]);
+  const rows = async <T,>(page: string, query: string) => await (await reach("rows", { query, args: [] }, page)).json() as T[];
+  const keys = async (page: string) => (await rows<{ value: string }>(page, `SELECT value FROM order_book_meta WHERE name='keys:${page}'`))
+    .map((row) => JSON.parse(row.value) as Keys)[0];
+  const stored = async (page: string, id: string) => (await rows<{ contents: string }>(page, `SELECT contents FROM order_book WHERE id='${id}'`))[0]!.contents;
+  const hourOf = async (page: string, id: string) => Number((await stored(page, id)).slice(2).split(".")[0]);
+  /** What someone holding the row, the meta row and the Worker secret can do: derive each stored key and try it. */
+  function openWith(meta: Keys, contents: string, page: string, id: string): string[] {
+    const body = Buffer.from(contents.split(".")[1]!, "base64url");
+    return [meta.k, meta.pk].flatMap((hourKey) => {
+      if (!hourKey) return [];
+      const key = Buffer.from(hkdfSync("sha256", "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw", Buffer.from(hourKey, "base64url"), "nextap order contents v2", 32));
+      const decipher = createDecipheriv("aes-256-gcm", key, body.subarray(0, 12));
+      decipher.setAAD(Buffer.from(`${page}\n${id}`));
+      decipher.setAuthTag(body.subarray(-16));
+      try { return [Buffer.concat([decipher.update(body.subarray(12, -16)), decipher.final()]).toString()]; } catch { return []; }
+    });
+  }
+
+  it("is destroyed two hours on, so the old bytes, the meta row and the Worker secret open nothing", async () => {
+    await order("hours-gone", "a", start + 10 * 60_000);
+    const sealed = await stored("hours-gone", "a"), first = (await keys("hours-gone"))!;
+    expect(openWith(first, sealed, "hours-gone", "a")).toEqual(['{"name":"a"}']);
+    await order("hours-gone", "b", start + HOUR + 5 * 60_000);
+    expect(openWith((await keys("hours-gone"))!, sealed, "hours-gone", "a")).toEqual(['{"name":"a"}']);
+    await order("hours-gone", "c", start + 2 * HOUR + 5 * 60_000);
+    const last = (await keys("hours-gone"))!;
+    expect([last.pk === first.k, last.k === first.k]).toEqual([false, false]);
+    expect(openWith(last, sealed, "hours-gone", "a")).toEqual([]);
+    // nothing was written for the order nobody answered
+    expect(await stored("hours-gone", "a")).toBe(sealed);
+    // an hour with no order between leaves no previous key at all
+    await order("hours-gone", "d", start + 5 * HOUR);
+    expect(Object.keys((await keys("hours-gone"))!)).toEqual(["h", "k"]);
+  });
+
+  it("opens an order for its 60 minutes across the hour's change, with or without a later order", async () => {
+    await order("hours-change", "a", start + 59 * 60_000);
+    expect(await read("hours-change", start + HOUR + 58 * 60_000)).toEqual([["a", "a"]]);
+    await order("hours-change", "b", start + HOUR + 60_000);
+    expect(await read("hours-change", start + HOUR + 55 * 60_000)).toEqual([["a", "a"], ["b", "b"]]);
+    expect(await read("hours-change", start + 2 * HOUR)).toEqual([["b", "b"]]);
+  });
+
+  it("is not rolled back by a clock that goes back", async () => {
+    await order("hours-back", "a", start + 3 * HOUR);
+    const newest = await keys("hours-back");
+    await order("hours-back", "b", start + HOUR);
+    expect(await keys("hours-back")).toEqual(newest);
+    expect(await hourOf("hours-back", "b")).toBe(newest!.h);
+    expect(await read("hours-back", start + HOUR + 60_000)).toEqual([["a", "a"], ["b", "b"]]);
+  });
+
+  it("is read again, not made again, by an object that restarted", async () => {
+    await order("hours-restart", "a", start);
+    const before = (await keys("hours-restart"))!;
+    await expect(reach("restart", undefined, "hours-restart")).rejects.toThrow("restart");
+    const after = await read("hours-restart", start + 60_000);
+    expect(after).toEqual([["a", "a"]]);
+    expect(JSON.stringify(after)).not.toContain(before.k);
+    await expect(reach("restart", undefined, "hours-restart")).rejects.toThrow("restart");
+    await order("hours-restart", "b", start + 2 * 60_000);
+    expect(await keys("hours-restart")).toEqual(before);
+    expect(await read("hours-restart", start + 3 * 60_000)).toEqual([["a", "a"], ["b", "b"]]);
+  });
+
+  it("is one for two orders arriving together as the hour changes", async () => {
+    await order("hours-two", "a", start + 59 * 60_000);
+    const first = (await keys("hours-two"))!;
+    await Promise.all([order("hours-two", "b", start + HOUR), order("hours-two", "c", start + HOUR)]);
+    const now = (await keys("hours-two"))!;
+    expect([now.pk, await hourOf("hours-two", "b"), await hourOf("hours-two", "c")]).toEqual([first.k, now.h, now.h]);
+    expect(await read("hours-two", start + HOUR + 60_000)).toEqual([["a", "a"], ["b", "b"], ["c", "c"]]);
+  });
+
+  it("is dropped by the nightly run once its hour is past", async () => {
+    await order("hours-night", "a", Date.now() - 5 * HOUR);
+    await reach("alarm", undefined, "hours-night");
+    expect(await keys("hours-night")).toBeUndefined();
+    await order("hours-night", "b", Date.now());
+    await reach("alarm", undefined, "hours-night");
+    expect(await keys("hours-night")).toBeDefined();
   });
 });
