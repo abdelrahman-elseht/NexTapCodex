@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/apps/shared/components/ui/select";
-import { plainDigits, priceProblem } from "@/apps/owner/number-text";
+import { plainBox, priceProblem } from "@/apps/owner/number-text";
 import { Frame } from "../../ui";
 import type { CatalogCategory, Locale } from "./catalog-model";
 
@@ -19,7 +19,7 @@ export function AddProductForm({ locale, value, categories, saving, state, onCha
   return <Frame title={text(locale, "Add product", "إضافة منتج")}>
     <form aria-label={text(locale, "Add product", "إضافة منتج")} data-help="catalog.add-product" className="grid gap-3 sm:grid-cols-2" onSubmit={onSubmit}>
       <label className="grid gap-1 text-sm">{text(locale, "Product code", "رمز المنتج")}<Input data-help="catalog.add-product.code" required maxLength={80} value={value.code} onChange={(event) => onChange({ ...value, code: event.target.value })} /></label>
-      <label className="grid gap-1 text-sm">{text(locale, "Price (optional)", "السعر (اختياري)")}<Input data-help="catalog.add-product.price" inputMode="decimal" value={value.price} aria-invalid={Boolean(problem)} onChange={(event) => onChange({ ...value, price: plainDigits(event.target.value) })} />{problem && <span className="text-destructive">{problem}</span>}</label>
+      <label className="grid gap-1 text-sm">{text(locale, "Price (optional)", "السعر (اختياري)")}<Input data-help="catalog.add-product.price" inputMode="decimal" value={value.price} aria-invalid={Boolean(problem)} onChange={(event) => onChange({ ...value, price: plainBox(event.target) })} />{problem && <span className="text-destructive">{problem}</span>}</label>
       <label className="grid gap-1 text-sm">{text(locale, "English title", "العنوان بالإنجليزية")}<Input data-help="catalog.add-product.en" required maxLength={200} value={value.titleEn} onChange={(event) => onChange({ ...value, titleEn: event.target.value })} /></label>
       <label className="grid gap-1 text-sm">{text(locale, "Arabic title", "العنوان بالعربية")}<Input data-help="catalog.add-product.ar" required maxLength={200} dir="rtl" value={value.titleAr} onChange={(event) => onChange({ ...value, titleAr: event.target.value })} /></label>
       {categories.length ? <label className="grid gap-1 text-sm sm:col-span-2">{text(locale, "Category", "الفئة")}

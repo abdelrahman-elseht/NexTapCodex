@@ -3,7 +3,7 @@
 // Excludes how text is read (number-text.ts).
 import { useEffect, useState, type ComponentProps } from "react";
 import { Input } from "@/apps/shared/components/ui/input";
-import { plainDigits } from "./number-text";
+import { plainBox } from "./number-text";
 
 type Props = Omit<ComponentProps<typeof Input>, "value" | "onChange" | "type"> & {
   /** The stored number as the box shows it. */
@@ -25,7 +25,7 @@ export function NumberInput({ value, read, onValue, error, onBad, onBlur, ...pro
   return <>
     <Input inputMode="decimal" {...props} value={typed ?? value} aria-invalid={bad}
       onChange={(event) => {
-        const next = plainDigits(event.target.value);
+        const next = plainBox(event.target);
         setTyped(next);
         const number = read(next);
         if (number !== undefined) onValue(number);

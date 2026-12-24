@@ -2,7 +2,7 @@
 // text is read as, typed key by key and pasted. Excludes each box's own range and message.
 import { describe, expect, it } from "vitest";
 import { parseDefaultReady } from "@/apps/owner/counter-ring/default-ready-choice";
-import { plainDigits, readDecimal, readHundredths, readWhole } from "@/apps/owner/number-text";
+import { plainBox, plainDigits, readDecimal, readHundredths, readWhole } from "@/apps/owner/number-text";
 import { minutes } from "@/apps/owner/screens/live-editor/editors/order-times-model";
 import { wholeIn } from "@/apps/owner/screens/loyalty";
 import { minorFromTyped } from "@/apps/owner/screens/loyalty-minimum";
@@ -56,5 +56,26 @@ describe("the other amount and count boxes use the same rule", () => {
     for (const read of [parseDefaultReady, (text: string) => wholeIn(text, [1, 240]), minutes]) {
       expect([typed("١٥"), typed("۱۵"), typed("1.5")].map(read)).toEqual([15, 15, null]);
     }
+  });
+});
+
+describe("a box rewritten while it is typed in", () => {
+  const box = (value: string, caret: number) => {
+    const input = { value, selectionStart: caret as number | null, selectionEnd: caret as number | null,
+      setSelectionRange(start: number | null, end: number | null) { this.selectionStart = start; this.selectionEnd = end; } };
+    return input;
+  };
+
+  it.each([["٤٥", 2, "45", 2], ["1٤5", 2, "145", 2], ["12٫5", 3, "12.5", 3], ["۱۲", 1, "12", 1], ["١٬٢٥٠", 2, "1,250", 2], ["\u200f٤٥", 2, "45", 1]])(
+    "turns %j with the cursor at %i into %j, cursor at %i", (typed, caret, plain, after) => {
+      const input = box(typed, caret);
+      expect(plainBox(input)).toBe(plain);
+      expect([input.value, input.selectionStart, input.selectionEnd]).toEqual([plain, after, after]);
+    });
+
+  it("leaves a plain box and its cursor alone", () => {
+    const input = box("12.50", 1);
+    expect(plainBox(input)).toBe("12.50");
+    expect(input.selectionStart).toBe(1);
   });
 });

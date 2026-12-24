@@ -1,5 +1,6 @@
 // The one rule for the owner app's number boxes. While typing, a box keeps what was typed: digits of an Arabic (٠-٩) or
-// Persian (۰-۹) keyboard become 0-9 and ٫ becomes a dot (plainDigits), and no other character is dropped. The text becomes
+// Persian (۰-۹) keyboard become 0-9, ٫ becomes a dot and ٬ before three digits becomes a comma (plainDigits), and no other
+// character is dropped (plainBox does the same to a box in place, keeping the cursor). The text becomes
 // a number only when it is read: "12.50", "12,50" and "12،50" are 12.5; "1,250" and "1٬250" are 1250; "1,250.50" is
 // 1250.5. Text that is not clearly one number reads as undefined, so the box shows its own error: never a different
 // number, and never the empty value that means "none".
@@ -9,7 +10,19 @@ export const plainDigits = (value: string) =>
     .replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660))
     .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
-    .replace(/٫/g, ".");
+    .replace(/٫/g, ".")
+    .replace(/٬(?=\d{3}(?!\d))/g, ",");
+
+/** What a box being typed in should now hold, written into it at once with the cursor left where it was: a controlled box
+ *  whose value is set later jumps the cursor to the end. */
+export function plainBox(box: Pick<HTMLInputElement, "value" | "selectionStart" | "selectionEnd" | "setSelectionRange">): string {
+  const typed = box.value, plain = plainDigits(typed);
+  if (plain === typed) return plain;
+  const start = box.selectionStart, end = box.selectionEnd;
+  box.value = plain;
+  if (start !== null && end !== null) box.setSelectionRange(plainDigits(typed.slice(0, start)).length, plainDigits(typed.slice(0, end)).length);
+  return plain;
+}
 
 /** The typed number written plainly ("1250.5"), "" for an empty box, undefined when it is not clearly one number. */
 function plainNumber(input: string): string | undefined {

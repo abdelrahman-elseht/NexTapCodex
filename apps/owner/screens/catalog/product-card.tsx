@@ -11,7 +11,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { type CatalogCategory, type CatalogProduct, type CustomField, type Locale, type OptionGroup } from "./catalog-model";
 import { ProductAdvanced } from "./product-advanced";
 import { SoldOutSwitch, isSoldOutNow } from "../live-editor/editors/sold-out-switch";
-import { plainDigits, readDecimal } from "@/apps/owner/number-text";
+import { plainBox, readDecimal } from "@/apps/owner/number-text";
 import { NumberInput } from "@/apps/owner/number-input";
 import { PhotoPicker } from "../live-editor/editors/photo-picker";
 import { SaveChanges, type SaveState } from "./save-changes";
@@ -114,7 +114,7 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
         </label>
       </div>
       <label className="grid gap-1 text-sm">{text(locale, "Price (optional)", "السعر (اختياري)")}
-        <Input data-help="catalog.product.price" inputMode="decimal" value={price} aria-invalid={Boolean(priceError || errors[`${product.id}:priceMinor`])} aria-describedby={priceError || errors[`${product.id}:priceMinor`] ? `${product.id}-price-error` : undefined} onChange={(event) => setPrice(plainDigits(event.target.value))} />
+        <Input data-help="catalog.product.price" inputMode="decimal" value={price} aria-invalid={Boolean(priceError || errors[`${product.id}:priceMinor`])} aria-describedby={priceError || errors[`${product.id}:priceMinor`] ? `${product.id}-price-error` : undefined} onChange={(event) => setPrice(plainBox(event.target))} />
         {(priceError || errors[`${product.id}:priceMinor`]) && <span id={`${product.id}-price-error`} className="text-destructive">{priceError || errors[`${product.id}:priceMinor`]}</span>}
       </label>
       <label data-help="catalog.product.category" className="grid gap-1 text-sm">{text(locale, "Category", "الفئة")}

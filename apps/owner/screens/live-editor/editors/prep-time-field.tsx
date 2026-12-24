@@ -4,7 +4,7 @@
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import type { CatalogDetails } from "@/apps/owner/screens/catalog/catalog-model";
-import { plainDigits, readWhole } from "@/apps/owner/number-text";
+import { plainBox, readWhole } from "@/apps/owner/number-text";
 import { PREP_MINUTES_MAX, hasPrepRoom, prepMinutesOf, prepWordsOf, withPrepMinutes } from "@/workers/phase1-foundation/src/domain/prep-time";
 import { pick, type Locale } from "../copy";
 
@@ -34,7 +34,7 @@ export function PrepTimeField({ id, locale, details, typed, onType }: {
       <div className="flex items-center gap-2">
         <Input id={id} inputMode="numeric" autoComplete="off" disabled={!room} value={value}
           aria-invalid={Boolean(problem)} aria-describedby={`${id}-help`}
-          onChange={(event) => onType(plainDigits(event.target.value))}
+          onChange={(event) => onType(plainBox(event.target))}
           className="h-11 w-24 text-base tabular-nums" />
         <span className="text-sm text-muted-foreground">{pick(locale, "minutes", "دقيقة")}</span>
       </div>

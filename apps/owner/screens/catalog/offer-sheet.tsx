@@ -8,7 +8,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { Sheet, SheetContent, SheetTitle } from "@/apps/shared/components/ui/sheet";
 import { cn } from "@/apps/shared/utils";
-import { plainDigits } from "@/apps/owner/number-text";
+import { plainBox } from "@/apps/owner/number-text";
 import { clockTime } from "@/apps/shared/clock";
 import { pathFor } from "../../ui";
 import { Chips, Field, Segmented } from "../live-editor/editors/controls";
@@ -84,7 +84,7 @@ export function OfferSheet({ businessId, pageId, locale, currency, product, offe
             <Field id="offer-amount" label={amountLabel} {...(problem ? { error: problem } : {})}>
               <div className="flex items-center gap-2">
                 <Input id="offer-amount" data-help="catalog.offer.amount" inputMode="decimal" autoComplete="off" value={choice.amount} aria-invalid={Boolean(problem || tooHigh)}
-                  onChange={(event) => set({ amount: plainDigits(event.target.value) })} className="h-12 text-lg font-semibold tabular-nums" />
+                  onChange={(event) => set({ amount: plainBox(event.target) })} className="h-12 text-lg font-semibold tabular-nums" />
                 <span className="text-sm text-muted-foreground">{choice.mode === "percent" ? "%" : currency}</span>
               </div>
             </Field>

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ImageIcon } from "lucide-react";
 import { Input } from "@/apps/shared/components/ui/input";
 import { cn } from "@/apps/shared/utils";
-import { plainDigits } from "@/apps/owner/number-text";
+import { plainBox } from "@/apps/owner/number-text";
 import { Switch } from "../live-editor/editors/controls";
 import { useSoldOut } from "../live-editor/editors/sold-out-switch";
 import { imageUrl } from "../live-editor/editors/photo-picker";
@@ -70,7 +70,7 @@ export function ProductRow({ businessId, pageId, locale, product, boxes, currenc
       </button>
       <Input data-help="catalog.product.price" inputMode="decimal" autoComplete="off" value={priceText(product, boxes)} placeholder={text(locale, "Price", "السعر")}
         aria-label={text(locale, `Price of ${title} (${currency})`, `سعر ${title} (${currency})`)} aria-invalid={Boolean(priceError)}
-        onChange={(event) => { const typed = plainDigits(event.target.value); onBoxes({ price: typed }); const patch = typedPrice(typed); if (patch) onChange(patch); }}
+        onChange={(event) => { const typed = plainBox(event.target); onBoxes({ price: typed }); const patch = typedPrice(typed); if (patch) onChange(patch); }}
         // Left as a usable price, the box shows it the usual way again.
         onBlur={() => { if (!priceError && boxes?.price !== undefined) onBoxes({ price: undefined }); }}
         className="h-12 w-28 shrink-0 text-center text-base tabular-nums" />
@@ -83,7 +83,7 @@ export function ProductRow({ businessId, pageId, locale, product, boxes, currenc
       {typingPrep && room ? <label className={cn(cell, "border-2 border-foreground bg-background")}>
         <span className={cellLabel}>{text(locale, "Ready in (minutes)", "جاهز خلال (دقيقة)")}</span>
         <input data-help="catalog.product.ready.input" autoFocus inputMode="numeric" autoComplete="off" value={prepText(product, boxes)} aria-invalid={Boolean(prepError)}
-          onChange={(event) => { const typed = plainDigits(event.target.value); onBoxes({ prep: typed }); const patch = typedPrep(product, typed, locale); if (patch) onChange(patch); }}
+          onChange={(event) => { const typed = plainBox(event.target); onBoxes({ prep: typed }); const patch = typedPrep(product, typed, locale); if (patch) onChange(patch); }}
           onBlur={() => { setTypingPrep(false); if (!prepError && boxes?.prep !== undefined) onBoxes({ prep: undefined }); }}
           onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
           className="w-full min-w-0 bg-transparent text-base font-semibold tabular-nums outline-none" />
