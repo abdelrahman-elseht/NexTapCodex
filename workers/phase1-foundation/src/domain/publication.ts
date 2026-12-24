@@ -1,4 +1,3 @@
-import { operatingPageCondition } from "./operating-pages";
 import type { D1Database, Fetcher, R2Bucket } from "@cloudflare/workers-types";
 import type { BusinessProfileViewModel } from "../profile-ui/profile-view-model";
 import { getProfileTemplate } from "../profile-templates";
@@ -7,18 +6,20 @@ import { readIdempotentResult, requestDigest } from "./operations";
 import { sha256Hex } from "./digests";
 import { getCatalogSnapshotByRevision } from "./catalog";
 import { applySoldOut, loadSoldOut } from "./catalog-sold-out";
-import { derivativeObjectKey, liveMediaKey, publicDerivativeStatements, writeAndVerify, writePublicDerivatives } from "./publication-media/derivatives";
+import { derivativeObjectKey, publicDerivativeStatements, writeAndVerify, writePublicDerivatives } from "./publication-media/derivatives";
 import { applyScheduleEffectsToSnapshot, liveOffersOf } from "./schedule-effects";
 import { loadPublicationSchedules, type ScheduledTransition } from "./publication-schedules";
 import { getEntitlements, tierHasFeature } from "./entitlements";
 import { getProgram } from "./loyalty";
 import { pageLoyalty } from "./loyalty-page-line";
+import { compileOrderPlan } from "./order-times";
 import { analyticsActionsFor } from "./profile-tracking";
 import { getBusinessBrandSettings } from "./staff-brand";
 import { validatePublishableProfile } from "./profile-validation";
 import { withProfileDraftDefaults } from "../profile-ui/profile-draft-defaults";
-import { resolveProfilePresentation } from "./profile-presentation";
+import { classicPaletteColors, presentationOf } from "./profile-presentation";
 import { resolveQuickActionsPerRow } from "./profile-quick-actions";
+import { liveMediaIds, livePublicationMedia, loadProfileContent, readPublishPage, type PageRow } from "./publication-reads";
 import { assetsSource, storeSiteAssets } from "./publication-site-assets";
 import { guestFirstProfile, languagePageManifest, renderPublicationPages, storeLanguagePage } from "./publication-pages";
 import { mediaFileExtension, queueStaticPageStatement, refreshStaticPage, storeSharedStaticFiles, type StaticHostEnvironment } from "./public-static-host";
@@ -67,6 +68,11 @@ export interface PublishPageInput {
    */
   trustLivePhotos?: boolean;
   auditOperation?: "publication.activate" | "publication.plan_tier_republish";
+  /**
+   * The owner's own Publish (routes/owner.ts, and nothing else): turns on ordering times for the page (order-times.ts).
+   * Every other publish keeps what the live publication decided, and compiles the plan again from the current hours.
+   */
+  ownerPublish?: boolean;
 }
 
 export interface PublicationResult {
@@ -80,28 +86,13 @@ export interface PublicationResult {
   manifestSha256: string;
   manifestBytes: number;
   replayed: boolean;
+  /** False when the static host's copies could not be written or purged in this request (the cron finishes them), so guests
+   *  may get the old page for a few minutes. Absent on a replayed publish. */
+  staticSynced?: boolean;
 }
 
-interface PageRow {
-  id: string;
-  business_id: string;
-  slug: string;
-  page_kind: string;
-  /** 1 when the page runs in-store operations such as the guest pager (see operating-pages). */
-  operates: number;
-  template_id: string;
-  plan_tier: string;
-  draft_revision: number;
-  publication_version: number;
-  published_publication_id: string | null;
-  /** The live publication's record of the schedules on the page; null without one. */
-  shown_schedules: string | null;
-  has_menu: number;
-  business_type_preset_id: string;
-  timezone: string | null;
-}
-
-export async function publishPage(env: PublicationEnvironment, input: PublishPageInput): Promise<PublicationResult> {
+/** `known`: this page's row when the caller has just read it (readPublishPage), so it is not read twice. */
+export async function publishPage(env: PublicationEnvironment, input: PublishPageInput, known?: PageRow): Promise<PublicationResult> {
   validateOperation(input);
   const request = {
     businessId: input.businessId,
@@ -114,38 +105,72 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   );
   if (prior) return { ...prior, replayed: true };
 
-  const page = await loadPage(env.DB, input);
+  const page = known ?? await readPublishPage(env.DB, input.businessId, input.pageId);
+  if (!page?.publishable) throw new DomainError("page_not_found", 404);
   if (page.draft_revision !== input.expectedDraftRevision) throw new DomainError("revision_conflict", 409);
   // Only the owner's own Publish puts a page online for the first time.
   if (input.source === "live" && !page.published_publication_id) throw new DomainError("page_not_published", 409);
   const readAt = new Date().toISOString();
   const template = getProfileTemplate(page.template_id);
   if (!template) throw new DomainError("unknown_template", 422);
-  const brand = await getBusinessBrandSettings(env.DB, page.business_id);
-  const brandAssetIds = [brand.logoAssetId, brand.coverAssetId].filter((id): id is string => id !== null);
-  const content = await loadProfileContent(env.DB, page.id, input.source === "live");
-  const media = await loadPublicationMedia(env.DB, page.id, page.business_id, brandAssetIds,
-    input.source === "live" ? liveMediaIds(content.json) : []);
-  const mediaBySourceId = new Map(media.map((asset) => [asset.id, asset]));
-  const entitlement = getEntitlements(page.plan_tier);
-  const catalogRevisionRow = entitlement.catalog ? await env.DB.prepare("SELECT published_revision FROM page_catalogs WHERE page_id = ?")
-    .bind(page.id).first<{ published_revision: number }>() : null;
-  const catalogRevision = entitlement.catalog ? catalogRevisionRow?.published_revision ?? 0 : 0;
-  const catalog = catalogRevision > 0
-    ? await getCatalogSnapshotByRevision(env.DB, { businessId: page.business_id, pageId: page.id, revision: catalogRevision })
-    : null;
-  if (catalogRevision > 0 && !catalog) throw new DomainError("published_catalog_snapshot_missing", 409);
-  const effects = await loadPublicationSchedules(env.DB, { pageId: page.id,
+  // Reads that do not need each other's answer start together. Each is taken below in its old place, so of two that fail the same one
+  // is reported. A Worker has six connections, and the products route still holds one: these are four chains of one read at a time
+  // (the brand's opens a second one for a moment), so a new read joins a chain (after an await) and does not start one of its own.
+  const brandRead = getBusinessBrandSettings(env.DB, page.business_id);
+  const contentRead = loadProfileContent(env.DB, page.id, input.source === "live");
+  const mediaRead = (async () => {
+    const [brand, content] = [await brandRead, await contentRead];
+    const brandAssetIds = [brand.logoAssetId, brand.coverAssetId].filter((id): id is string => id !== null);
+    return loadPublicationMedia(env.DB, page.id, page.business_id, brandAssetIds, input.source === "live" ? liveMediaIds(content.json) : []);
+  })();
+  const paletteRead = (async () => classicPaletteColors(env.DB, await brandRead))();
+  const revisionRead = (async () => {
+    if (!getEntitlements(page.plan_tier).catalog) return 0;
+    const row = await env.DB.prepare("SELECT published_revision FROM page_catalogs WHERE page_id = ?")
+      .bind(page.id).first<{ published_revision: number }>();
+    return row?.published_revision ?? 0;
+  })();
+  const catalogRead = (async () => {
+    const revision = await revisionRead;
+    return revision > 0 ? getCatalogSnapshotByRevision(env.DB, { businessId: page.business_id, pageId: page.id, revision }) : null;
+  })();
+  const soldOutRead = (async () => await catalogRead ? loadSoldOut(env.DB, page.id, new Date()) : new Map<string, string>())();
+  // The schedules this publish puts on the page (publication-schedules.ts): one read, and a planned start's own row after it.
+  const effectsRead = loadPublicationSchedules(env.DB, { pageId: page.id,
     shownJson: input.source === "live" && !input.ownerAsked ? page.shown_schedules : null,
     transition: input.scheduledTransition, changedScheduleId: input.changedScheduleId });
+  const livePhotosRead = (async () => {
+    await effectsRead;
+    return input.source === "live" && input.trustLivePhotos ? livePublicationMedia(env.DB, page.id) : undefined;
+  })();
+  const wifiRead = (async () => {
+    await Promise.allSettled([livePhotosRead]); // its turn in the chain only: a failure there is its own
+    return env.DB.prepare(`SELECT f.id,f.enabled,f.fields_json,a.assigned FROM wifi_forms f
+      LEFT JOIN page_feature_assignments a ON a.page_id=f.page_id AND a.feature_id='wifi_leads' WHERE f.page_id=?`)
+      .bind(page.id).first<{ id: string; enabled: number; fields_json: string; assigned: number | null }>();
+  })();
+  const programRead = (async () => {
+    await wifiRead;
+    return tierHasFeature(page.plan_tier, "loyalty") ? getProgram(env.DB, page.business_id) : null;
+  })();
+  await Promise.allSettled([brandRead, contentRead, mediaRead, paletteRead, revisionRead, catalogRead, soldOutRead,
+    effectsRead, livePhotosRead, wifiRead, programRead]);
+
+  const brand = await brandRead;
+  const content = await contentRead;
+  const media = await mediaRead;
+  const mediaBySourceId = new Map(media.map((asset) => [asset.id, asset]));
+  const entitlement = getEntitlements(page.plan_tier);
+  const catalogRevision = await revisionRead;
+  const catalog = await catalogRead;
+  if (catalogRevision > 0 && !catalog) throw new DomainError("published_catalog_snapshot_missing", 409);
+  const effects = await effectsRead;
   // A live bundle offer's own photo and sticker live on the offer schedule, not in the page's media references.
   await addOfferPublicationMedia(env.DB, { pageId: page.id, businessId: page.business_id }, effects, media, mediaBySourceId);
   const profile = applyBusinessBrandSettings(
     loadProfile(content, new Set(mediaBySourceId.keys()), "/media"), brand,
   );
-  const wifiForm = await env.DB.prepare(`SELECT f.id,f.enabled,f.fields_json,a.assigned FROM wifi_forms f
-    LEFT JOIN page_feature_assignments a ON a.page_id=f.page_id AND a.feature_id='wifi_leads' WHERE f.page_id=?`)
-    .bind(page.id).first<{ id: string; enabled: number; fields_json: string; assigned: number | null }>();
+  const wifiForm = await wifiRead;
   if (profile.wifi) {
     const fields = wifiForm?.enabled === 1 && wifiForm.assigned === 1
       ? JSON.parse(wifiForm.fields_json) as NonNullable<BusinessProfileViewModel["wifi"]>["fields"] : [];
@@ -159,20 +184,24 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   });
   if (effective.catalog) effective.catalog = transformOfferMedia(effective.catalog, mediaBySourceId);
   // Items the branch marked sold out today; each carries when it turns orderable again, which the page checks by itself.
-  if (effective.catalog) effective.catalog = applySoldOut(effective.catalog, await loadSoldOut(env.DB, page.id, new Date()));
+  if (effective.catalog) effective.catalog = applySoldOut(effective.catalog, await soldOutRead);
   effective.profile.catalogEnabled = entitlement.catalog;
   // The analytics pack (T3/T4): every button marked and the tap counter on the page; other tiers get neither.
   effective.profile.analyticsPageId = page.id;
   // Checkout offers run on the café's clock (the same zone the server checks them in, routes/pager.ts), not the guest's phone.
   effective.profile.pageTimeZone = page.timezone ?? "Africa/Cairo";
+  // When guests' orders can be sent: the same plan goes into the snapshot (the order route) and the page data (the phone).
+  const orderHoursOn = input.ownerPublish === true || page.order_hours_on === 1;
+  effective.profile.orderPlan = compileOrderPlan(effective.profile, { now: new Date(), on: orderHoursOn }).plan;
   effective.profile.analyticsActions = analyticsActionsFor(page.plan_tier, effective.profile);
   effective.profile.analyticsEnabled = tierHasFeature(page.plan_tier, "analyticsPack");
   effective.profile.waiterScan = tierHasFeature(page.plan_tier, "waiterScan");
   // The page carries the loyalty line as it is now; a later change on the Loyalty screen reaches the page at the next publish.
   // Loyalty is tier 4: below it the page carries no loyalty line and asks for no stamps.
-  effective.profile.loyalty = tierHasFeature(page.plan_tier, "loyalty") ? pageLoyalty(await getProgram(env.DB, page.business_id)) : null;
-  const presentation = await resolveProfilePresentation(env.DB, { businessTypePresetId: page.business_type_preset_id,
-    orderModes: (effective.profile as { orderModes?: unknown }).orderModes }, brand);
+  const program = await programRead;
+  effective.profile.loyalty = program ? pageLoyalty(program) : null;
+  const presentation = presentationOf({ businessTypePresetId: page.business_type_preset_id,
+    orderModes: (effective.profile as { orderModes?: unknown }).orderModes }, brand, await paletteRead);
   effective.profile.presentation = presentation;
   const version = page.publication_version + 1;
   const manifestPrefix = `publications/${page.business_id}/${page.id}/v${version}`;
@@ -195,6 +224,7 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     hasMenu: page.has_menu === 1,
     draftRevision: page.draft_revision,
     catalogRevision,
+    ...(orderHoursOn ? { orderHoursOn: 1 } : {}),
     brand: {
       businessId: brand.businessId, revision: brand.revision, paletteId: brand.paletteId,
       logoAssetId: brand.logoAssetId, coverAssetId: brand.coverAssetId, updatedAt: brand.updatedAt,
@@ -267,7 +297,7 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   }
   // A live republish that trusts the live photos (trustLivePhotos) skips their R2 checks; the owner's own Publish and timed
   // schedule publishes still check every photo (owner, Dec 19).
-  await writePublicDerivatives(env, media, input.source === "live" && input.trustLivePhotos ? await livePublicationMedia(env.DB, page.id) : undefined);
+  await writePublicDerivatives(env, media, await livePhotosRead);
   const manifestBytes = new TextEncoder().encode(JSON.stringify(manifest));
   const manifestSha = await sha256Hex(manifestBytes);
   const manifestKey = `${manifestPrefix}/${manifestSha}.json`;
@@ -281,44 +311,8 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     input.source === "live" ? null : content.json, readAt);
   // The static host's b/<slug> copies follow the new pointer, and only this page's URLs are purged. A failure here leaves the
   // queue row that activation wrote, and the cron finishes it; the publication itself is already live in D1.
-  await refreshStaticPage(env, page.id, { sha256, bytes });
-  return { ...response, replayed: false };
-}
-
-async function loadPage(db: D1Database, input: PublishPageInput): Promise<PageRow> {
-  const page = await db.prepare(`SELECT p.id, p.business_id, p.slug, p.page_kind, p.template_id, p.draft_revision, p.publication_version,
-    p.published_publication_id, p.has_menu, p.business_type_preset_id, p.timezone, b.plan_tier,
-    (SELECT json_extract(pp.snapshot_json, '$.scheduleEffects') FROM page_publications pp WHERE pp.id = p.published_publication_id) AS shown_schedules,
-    CASE WHEN ${operatingPageCondition("p")} THEN 1 ELSE 0 END AS operates
-    FROM business_pages p JOIN businesses b ON b.id = p.business_id
-    WHERE p.id = ? AND p.business_id = ? AND p.deleted_at IS NULL AND p.availability_state != 'takedown' AND b.status = 'active'`)
-    .bind(input.pageId, input.businessId).first<PageRow>();
-  if (!page) throw new DomainError("page_not_found", 404);
-  return page;
-}
-
-/** The photos of the page's live publication (one D1 read by the publication's key), as liveMediaKey values. */
-async function livePublicationMedia(db: D1Database, pageId: string): Promise<Set<string>> {
-  const rows = await db.prepare(`SELECT pm.media_asset_id AS id, pm.sha256, pm.byte_length AS bytes FROM business_pages p
-    JOIN publication_media pm ON pm.publication_id = p.published_publication_id WHERE p.id = ?`)
-    .bind(pageId).all<{ id: string; sha256: string; bytes: number }>();
-  return new Set((rows.results ?? []).map((row) => liveMediaKey(row.id, row.sha256, Number(row.bytes))));
-}
-
-/** The profile content to publish: the draft, or with live the content last published by the owner (a page published
- *  before that copy was kept has none, and its draft is used as before). */
-async function loadProfileContent(db: D1Database, pageId: string, live: boolean): Promise<{ json: string; language: "en" | "ar" }> {
-  const row = await db.prepare(`SELECT CASE WHEN ? = 1 THEN COALESCE(s.published_content_json, s.content_json) ELSE s.content_json END AS json,
-    p.language FROM page_sections s JOIN business_pages p ON p.id=s.page_id
-    WHERE s.page_id = ? AND s.section_kind = 'profile-view' AND s.enabled = 1`)
-    .bind(live ? 1 : 0, pageId).first<{ json: string; language: "en" | "ar" }>();
-  if (!row) throw new DomainError("profile_view_missing", 422);
-  return row;
-}
-
-/** The photos the live content uses, so a republish of it finds them though the draft dropped them. */
-function liveMediaIds(json: string): string[] {
-  try { return collectMediaIds(JSON.parse(json)); } catch { return []; }
+  const staticSynced = await refreshStaticPage(env, page.id, { sha256, bytes });
+  return { ...response, replayed: false, staticSynced };
 }
 
 function loadProfile(row: { json: string; language: "en" | "ar" }, mediaIds: ReadonlySet<string>, mediaBasePath: string): BusinessProfileViewModel {

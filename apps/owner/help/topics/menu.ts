@@ -24,7 +24,7 @@ export const changePrice: Topic = {
   ],
   done: {
     published: { title: w("Guests see {value} now", "العملاء شايفين {value} دلوقتي"), plain: w("Guests see it now", "العملاء شايفينه دلوقتي") },
-    sent: { title: w("Guests will see {value} in a moment", "العملاء هيشوفوا {value} بعد لحظة"), plain: w("Guests will see it in a moment", "العملاء هيشوفوه بعد لحظة") },
+    sent: { title: w("Guests will see {value} in a few minutes", "العملاء هيشوفوا {value} بعد كام دقيقة"), plain: w("Guests will see it in a few minutes", "العملاء هيشوفوه بعد كام دقيقة") },
     saved: { title: w("Saved. Only you see {value}", "اتحفظ. انت بس شايف {value}"), plain: w("Saved. Only you see it", "اتحفظ. انت بس اللي شايفه") },
   },
   missing: { ...noProducts, body: w("Add one first, then change its price.", "ضيف منتج الأول، وبعدين غير سعره.") },

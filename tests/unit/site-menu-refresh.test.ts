@@ -118,6 +118,42 @@ describe("menu-refresh.js on an open page", () => {
     expect(page.noted).toEqual([]);
   });
 
+  // The second line is the running "Stop orders" (domain/public-static-version.ts): only the first one is the version, so a
+  // stop never makes the page load again. A page published before order times gets one line only, so its older reader is safe.
+  it("reads only the first line of a two-line version file as the version, and hands the stops to order-times.js", async () => {
+    const stops = '{"delivery":{"from":1,"until":null}}';
+    const page = openPage(dataFor("aaaaaaaaaaaaaa"), { version: `aaaaaaaaaaaaaa\n${stops}`, data: dataFor("aaaaaaaaaaaaaa") });
+    const told: unknown[] = [];
+    (page.context as unknown as { SiteOrderTimes: () => void }).SiteOrderTimes = () => told.push(page.read("SiteVersion[0]"));
+    loadScript(page);
+    await settle();
+    page.clock.now += 60_000;
+    page.tap(".tab");
+    await settle();
+    expect(page.fetched).toEqual(["/b/cafe/v", "/b/cafe/v"]);
+    expect(told).toEqual([stops, stops]);
+    expect(page.repainted).toEqual([]);
+    // lifted: the second line is gone
+    page.served.version = "aaaaaaaaaaaaaa";
+    page.clock.now += 60_000;
+    page.tap(".tab");
+    await settle();
+    expect(told.at(-1)).toBeUndefined();
+  });
+
+  it("keeps order-times.js's ask after a tap on the blocked button to the minute rule", async () => {
+    const page = openPage();
+    loadScript(page);
+    await settle();
+    page.read("SiteMenuCheck(1)");
+    await settle();
+    expect(page.fetched).toEqual(["/b/cafe/v"]);
+    page.clock.now += 60_000;
+    page.read("SiteMenuCheck(1)");
+    await settle();
+    expect(page.fetched).toEqual(["/b/cafe/v", "/b/cafe/v"]);
+  });
+
   it("checks at once when phone.js asks at a WhatsApp Confirm, within the minute too, past the browser's own copy of the page", async () => {
     const page = openPage();
     loadScript(page);
@@ -321,6 +357,12 @@ describe("the loader hook at the end of catalog-data.js", () => {
     page.tap("[data-md-trigger]");
     page.tap("[data-md-trigger]");
     expect(page.appended.map((node) => node.src)).toEqual(["/profile-assets/site/menu-refresh.0123456789abcdef.js"]);
+  });
+
+  it("loads order-times.js with it only on a page that has order times", () => {
+    const page = openPage({ ...dataFor("aaaaaaaaaaaaaa"), settings: { times: { on: 1 } } } as ReturnType<typeof dataFor>);
+    page.tap(".tab");
+    expect(page.appended.map((node) => node.src)).toEqual(["/profile-assets/site/menu-refresh.0123456789abcdef.js", "/profile-assets/site/order-times.js"]);
   });
 
   it("loads nothing on a page without a menu version (a preview or demo)", () => {

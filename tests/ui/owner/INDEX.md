@@ -13,6 +13,9 @@ It excludes Worker route/domain acceptance, shared runtime tests, and cross-role
 - `quick-actions-typing.test.ts`: the floating + button hides while a text field, text area or select has focus and returns on blur.
 - `order-text.test.tsx`: long item names wrap whole on the staff order card; a scanned line not on the menu says so (English and Arabic).
 - `quick-actions.test.ts`: the + quick actions follow the screen (own entries per screen, none for the screen itself, pager screens hidden off in-store pages, every pressed control marked on a screen) and the Media library names each photo by the spot it was cropped for.
+- `update-editor.test.tsx`: the announcement editor's "Does this change today's hours?" in both languages and the special date today already has.
+- `order-types-times.test.tsx`: the "Order types and times" window in both languages and the notice before the Publish that starts ordering times.
+- `order-stops.test.tsx`: the Stop orders sheet (nothing chosen for what stops unless the page has one type), the cashier phone's two requests, and where the card is.
 - `schedule-time.test.ts`: schedule date pickers in the page's time zone (Cairo winter and summer, a clock-change day, bad input).
 - `category-photo.test.tsx`: the category chip photo field (picker on each category, EN and AR copy, product-photo library with one crop, remove, save payload).
 - `owner-api.test.ts`: owner API fences, including the business revision for people changes and the one retry after `stale_revision`.

@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { Eye, Pencil } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
+import { PublishingLabel, publishingText } from "../../publish-feedback";
 import { pick, type Locale } from "./copy";
 import type { SaveStatus } from "./use-profile-draft";
 
@@ -80,9 +81,11 @@ export function TopBar({ locale, title, status, mode, publishing, publishState =
       {ringPublish && <div aria-hidden="true" data-testid="publish-ring-catcher" className="fixed inset-0 z-[59]" onClick={onRingDone} />}
       <Button ref={publish} type="button" data-help="pages.publish" data-help-state={publishState} data-ring={ringPublish || undefined}
         className={cn("min-h-11 shrink-0 motion-reduce:transition-none", ringPublish && "relative z-[60] shadow-[0_0_0_6px_var(--background),0_0_0_200vmax_rgb(0_0_0/0.55)]")}
-        aria-label={pick(locale, "Publish whole page", "نشر الصفحة كاملة")} onClick={() => { onRingDone?.(); onPublish(); }} disabled={disabled || publishing}>
-        <span className="sm:hidden">{pick(locale, "Publish", "نشر")}</span>
-        <span className="hidden sm:inline">{pick(locale, "Publish whole page", "نشر الصفحة كاملة")}</span>
+        aria-label={publishing ? publishingText(locale) : pick(locale, "Publish whole page", "نشر الصفحة كاملة")} onClick={() => { onRingDone?.(); onPublish(); }} disabled={disabled || publishing} aria-busy={publishing}>
+        {publishing ? <PublishingLabel locale={locale} /> : <>
+          <span className="sm:hidden">{pick(locale, "Publish", "نشر")}</span>
+          <span className="hidden sm:inline">{pick(locale, "Publish whole page", "نشر الصفحة كاملة")}</span>
+        </>}
       </Button>
     </header>
   );

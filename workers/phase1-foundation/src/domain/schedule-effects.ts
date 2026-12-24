@@ -27,7 +27,9 @@ export function applyScheduleEffectsToSnapshot(input: {
     }
     if (effect.kind === "availability_override") {
       const openStatus = overrideStatus(effect.payload, profile.language);
-      profile = { ...profile, openStatus, openOverride: openStatus === "Open" || openStatus === "مفتوح" ? "open" : "closed" };
+      profile = { ...profile, openStatus, openOverride: openStatus === "Open" || openStatus === "مفتوح" ? "open" : "closed",
+        // When it ends, for the ordering times plan (order-times.ts); null for a stored schedule with no end.
+        openOverrideEndsAtUtc: effect.endsAtUtc || null };
     }
     if (effect.kind === "announcement") profile = { ...profile, update: announcementUpdate(effect.payload, profile.language) };
   }

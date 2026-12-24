@@ -84,7 +84,7 @@ describe("content-hashed site files on a published page", () => {
     // (window.SitePhone, SiteSentOrder, SiteEmptyCart, SiteGroup, SiteWaiterCode). Every such name must be in the list, or a published page
     // asks the static host for a plain name it does not have.
     // stamps.js, asked for the same way, loads the two films and their sounds itself: load('stamp-card'), load('last-stamp') and load('stamp-sound').
-    // menu-refresh.js is outside it too: catalog-data.js loads it on the first tap of an item or the cart tab, from this same map.
+    // menu-refresh.js and order-times.js are outside it too: catalog-data.js loads them on the first tap of an item or the cart tab, from this same map.
     expect(loader).toContain("window.SitePhone = () => loadScript('phone')");
     const byName = [...new Set([...loader.matchAll(/loadScript\('([a-z-]+)'\)/g)].map((match) => `/profile-assets/site/${match[1]}.js`))];
     expect(byName).toEqual(expect.arrayContaining(["/profile-assets/site/phone.js", "/profile-assets/site/sent-order.js", "/profile-assets/site/empty-cart.js", "/profile-assets/site/stamps.js", "/profile-assets/site/group-cart.js"]));
@@ -95,7 +95,7 @@ describe("content-hashed site files on a published page", () => {
     const own = [...readFileSync(new URL("profile-assets/site/cart.js", `${publicRoot.href}/`), "utf8").matchAll(/lateFile\('([^']+)'/g)].map((match) => match[1] ?? "");
     // for a phone with a sent order it also adds the order pager, after the receipt, its sounds and the ball: paper.js and pager-show.js
     expect(own).toEqual(["order-ready", "receipt", "paper-sound", "crumple", "paper", "pager-show", "receipt", "paper-sound", "crumple", "receipt-away"].map((name) => `/profile-assets/site/${name}.js`));
-    expect([...LAZY_SITE_ASSET_PATHS].sort()).toEqual([...new Set([...own, "/profile-assets/site/site-overlay.css", "/profile-assets/profile-cart-routing.js", "/profile-assets/site/menu-refresh.js", ...named, ...byName, ...films])].sort());
+    expect([...LAZY_SITE_ASSET_PATHS].sort()).toEqual([...new Set([...own, "/profile-assets/site/site-overlay.css", "/profile-assets/profile-cart-routing.js", "/profile-assets/site/menu-refresh.js", "/profile-assets/site/order-times.js", ...named, ...byName, ...films])].sort());
     const { html } = await fingerprintSitePage(renderSitePage(northsideDemoProfileAr), fromPublicFolder);
     const map = JSON.parse(/<script type="application\/json" id="nextap-asset-map">([^<]*)<\/script><\/body>/.exec(html)?.[1] ?? "{}") as Record<string, string>;
     expect(Object.keys(map).sort()).toEqual([...LAZY_SITE_ASSET_PATHS].sort());

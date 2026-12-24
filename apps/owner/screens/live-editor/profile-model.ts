@@ -4,6 +4,7 @@
 import type { OrderDeal } from "@/workers/phase1-foundation/src/domain/order-deals";
 import type { ProfileCta } from "@/workers/phase1-foundation/src/domain/profile-cta";
 import type { ProfileLabels } from "@/workers/phase1-foundation/src/domain/profile-labels";
+import type { OrderTimes } from "@/workers/phase1-foundation/src/domain/order-times";
 
 export type ProfileImage = {
   src: string;
@@ -90,6 +91,9 @@ export type ProfileModel = {
   orderDeals?: OrderDeal[] | undefined;
   /** True when the owner unticked "whole-order discounts add up": only the biggest one applies. */
   orderDealsBestOnly?: boolean | undefined;
+  /** The order types on the page and when each takes orders: written by the order types window (PUT /order-modes). */
+  orderModes?: Array<"onsite" | "pickup" | "delivery"> | undefined;
+  orderTimes?: OrderTimes | undefined;
   /** Shows the Arabic/English button on the page (off when unset). The other language's text sits beside each field as
    * `i18n: { en?: {...}, ar?: {...} }` (translations/translation-fields.ts; Worker: domain/profile-translations.ts). */
   languageSwitch?: boolean | undefined;

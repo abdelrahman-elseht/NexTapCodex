@@ -143,11 +143,12 @@
     const audio = window.SiteAudio, wave = made[keyOf(name, place)];
     if (audio?.state !== 'running' || !wave) return;
     try {
-      const box = audio.createBuffer(1, wave.length, RATE), from = audio.createBufferSource(), level = audio.createGain(); box.getChannelData(0).set(wave); from.buffer = box; from.connect(level).connect(name === 'swirl' ? round(audio, wait) : audio.destination); from.start(wait ? audio.currentTime + wait : 0);
+      const box = audio.createBuffer(1, wave.length, RATE), from = audio.createBufferSource(), level = audio.createGain(); box.getChannelData(0).set(wave); from.buffer = box; from.connect(level).connect(name === 'swirl' ? round(audio, wait) : audio.destination); from.start(wait ? audio.currentTime + wait : 0); window.SiteStampEnd = max(window.SiteStampEnd || 0, performance.now() + (wave.length / RATE + (wait || 0)) * 1e3);
       return () => { try { level.gain.setTargetAtTime(0, audio.currentTime, 0.03); from.stop(audio.currentTime + 0.2); } catch { /* it had ended */ } };
     } catch { /* no sound here */ }
   };
-  // The page's sound: made where a tap allows it, one for the whole page. The same line stands in order-ready.js; whichever comes first.
+  // The page's sound: made where a tap allows it, one for the whole page. Where order-ready.js is on the page it also wakes it (its own tap
+  // listeners run too, and only it ever suspends); this one only opens it, so a page without that file has sound.
   const open = () => { try { const a = window.SiteAudio ||= new (window.AudioContext || window.webkitAudioContext)(); if (a.state !== 'running') a.resume().catch(() => {}); } catch { /* no sound here */ } };
   for (const type of ['touchend', 'click']) document.addEventListener(type, open, { capture: true, passive: true });
   if (navigator.userActivation?.hasBeenActive) open();   // Android: a tap earlier on the page is enough; an iPhone waits for the next one

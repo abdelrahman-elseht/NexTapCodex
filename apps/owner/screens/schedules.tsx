@@ -8,6 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Badge } from "@/apps/shared/components/ui/badge";
 import { ownerGet, ownerPost, ownerPut } from "../api";
 import { labels, asError, PageHeader, Frame } from "../ui";
+import { PublishingLabel, publishUnconfirmed, publishUnconfirmedText, slowPublishText, useSlowPublish } from "../publish-feedback";
 import { utcToLocalInput, localInputToUtc, utcOffsetAt } from "@/apps/owner/schedule-time";
 import type { ContextProps, Schedule } from "../types";
 import { Input } from "@/apps/shared/components/ui/input";
@@ -22,6 +23,11 @@ function ScheduleList({ open, children }: { open: boolean; children: ReactNode }
   return open
     ? <div data-help="schedules.list" className="grid gap-3">{children}</div>
     : <div data-help="schedules.empty" className="grid gap-3">{children}</div>;
+}
+
+/** Brings a publish's result into view; React calls it when it becomes the notice's ref. */
+function scrollToResult(node: HTMLParagraphElement | null) {
+  node?.scrollIntoView?.({ block: "center", behavior: "smooth" });
 }
 
 export default function Schedules({ businessId, pageId, locale }: ContextProps) {
@@ -46,7 +52,11 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
   const [publishState, setPublishState] = useState("idle");
   const [cancelState, setCancelState] = useState("idle"); // told to lessons (help/)
   const [notice, setNotice] = useState("");
+  const [publishing, setPublishing] = useState(false);
+  const slowPublish = useSlowPublish(publishing);
   const [formNotice, setFormNotice] = useState(""); // said beside the buttons: the top of a phone screen is out of view
+  // A publish ends after the list was read again, so the screen is scrolled to what it says.
+  const [showResult, setShowResult] = useState(false);
   const [cancelId, setCancelId] = useState("");
   const [draftIdempotencyKey, setDraftIdempotencyKey] = useState("");
   async function load() {
@@ -90,7 +100,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
     setStartLocal(utcToLocalInput(schedule?.startsAtUtc, schedule?.timezone ?? "Africa/Cairo"));
     setEndLocal(utcToLocalInput(schedule?.endsAtUtc, schedule?.timezone ?? "Africa/Cairo"));
     setDraft(schedule?.draft ?? emptyScheduleDraft(nextKind));
-    setNotice(""); setFormNotice("");
+    setNotice(""); setFormNotice(""); setShowResult(false);
   }
   const startsAtUtc = localInputToUtc(startLocal, timezone);
   const endsAtUtc = localInputToUtc(endLocal, timezone);
@@ -100,7 +110,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
     if (saveProblem) { setFormNotice(saveProblem); return; }
     if (kind === "offer" && validateOfferDraft(draft).length) { setFormNotice(locale === "en" ? "Fix the offer fields before saving." : "أصلح حقول العرض قبل الحفظ."); return; }
     setBusy(true);
-    setNotice(""); setFormNotice("");
+    setNotice(""); setFormNotice(""); setShowResult(false);
     setSaveState("saving"); setPublishState("idle");
     const id = selected?.id ?? crypto.randomUUID();
     const idempotencyKey = draftIdempotencyKey || crypto.randomUUID();
@@ -141,6 +151,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
   async function publish() {
     if (!selected) return;
     setBusy(true);
+    setPublishing(true); setShowResult(false);
     setNotice(""); setFormNotice("");
     setPublishState("publishing");
     try {
@@ -162,7 +173,8 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
       setFormNotice(outcome.notice);
       await load();
     } catch (e) {
-      setFormNotice(scheduleRefusalText(e, locale));
+      // With no answer it may have been published, so that is said instead of a failure.
+      setFormNotice(publishUnconfirmed(e) ? publishUnconfirmedText(locale) : scheduleRefusalText(e, locale));
       setPublishState("failed");
       // The schedule may be saved as published although the page was not updated: take the list's new numbers, so that
       // tapping again is not a conflict.
@@ -170,6 +182,8 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
       if (fresh) setSelected(fresh);
     } finally {
       setBusy(false);
+      setPublishing(false);
+      setShowResult(true);
     }
   }
   async function cancel() {
@@ -204,6 +218,8 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
     }
   }
   const draftFields = <OwnerScheduleDraftFields kind={kind} value={draft} onChange={setDraft} locale={locale} allDay={allDay} products={products} disabled={busy} />;
+  // With the editor closed there are no buttons to say it beside, so it is said at the top. Never in both places.
+  const topNotice = notice || (editorOpen ? "" : formNotice);
   return (
     <div data-testid="owner-main" data-page="owner-schedules">
       <PageHeader
@@ -221,9 +237,9 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
           </Button>
         }
       />
-      {notice && (
-        <p role="status" aria-live="polite" className="mb-3 text-sm">
-          {notice}
+      {topNotice && (
+        <p ref={showResult ? scrollToResult : undefined} role="status" aria-live="polite" className="mb-3 text-sm">
+          {topNotice}
         </p>
       )}
       <Frame
@@ -405,7 +421,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
           {overlapWarning && (
             <p className="text-sm text-amber-700 dark:text-amber-400" data-testid="schedule-overlap">{overlapWarning}</p>
           )}
-          {formNotice && <p role="status" aria-live="polite" className="text-sm">{formNotice}</p>}
+          {formNotice && <p ref={showResult ? scrollToResult : undefined} role="status" aria-live="polite" className="text-sm">{formNotice}</p>}
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
@@ -425,8 +441,9 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
                 data-help-state={publishState}
                 disabled={busy || scheduleIsClosed(selected.state)}
                 onClick={() => void publish()}
+                aria-busy={publishing}
               >
-                {locale === "en" ? "Publish schedule" : "نشر الجدول"}
+                {publishing ? <PublishingLabel locale={locale} /> : locale === "en" ? "Publish schedule" : "نشر الجدول"}
               </Button>
             )}
             <Button
@@ -442,6 +459,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
               {locale === "en" ? "Close editor" : "إغلاق المحرر"}
             </Button>
           </div>
+          {slowPublish && <p role="status" className="text-sm">{slowPublishText(locale)}</p>}
         </div>
       </Frame>}
       <AlertDialog

@@ -12,7 +12,7 @@ export const orderTypes: Topic = {
       { en: "Tap Edit on the box where guests choose pickup or delivery.", ar: "دوس «تعديل» على المربع اللي العميل بيختار منه طريقة الاستلام." }),
       line: { en: "It is under the cart icon, at the bottom of your page.", ar: "هتلاقيه في السلة، تحت في صفحتك." } },
     look("order.types", { en: "Turn types on or off", ar: "شغّل أو وقّف الأنواع" },
-      { en: "Turn On-site, Pickup or Delivery on or off, then tap Next.", ar: "شغّل أو وقّف «في المكان» أو «استلام» أو «توصيل»، وبعدين دوس «التالي»." },
+      { en: "Choose when each type takes orders, or Off, then tap Next.", ar: "اختار كل نوع بياخد طلبات إمتى، أو «مقفول»، وبعدين دوس «التالي»." },
       { careful: { en: "Keep at least one on. Some business types offer only some of them.", ar: "لازم واحد على الأقل يفضل شغال. بعض أنواع النشاط فيها بعضهم بس." } }),
     saveWindow,
     publishPage(),

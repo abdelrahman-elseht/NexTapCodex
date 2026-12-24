@@ -14,10 +14,10 @@ export type CounterState = { program: Program; label: string | null; pageTitle: 
 export type Lock = { locked: false } | { locked: true; otherAccount: true } | { locked: true; otherAccount?: undefined; businessId: string; pageId: string; label: string | null };
 export type Answer<T> = { ok: true; data: T } | { ok: false; status: number; error: string; body: Record<string, unknown> };
 
-export async function counterCall<T>(path: string, body?: unknown): Promise<Answer<T>> {
+export async function counterCall<T>(path: string, body?: unknown, method = "POST"): Promise<Answer<T>> {
   let response: Response;
   try {
-    response = await fetch(path, { method: body === undefined ? "GET" : "POST", credentials: "same-origin",
+    response = await fetch(path, { method: body === undefined ? "GET" : method, credentials: "same-origin",
       headers: body === undefined ? {} : { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   } catch {
     return { ok: false, status: 0, error: "offline", body: {} };

@@ -73,6 +73,16 @@ export const orderDocs: HelpDoc[] = [
   },
   cancelOrderDoc,
   {
+    id: "stop-orders", screen: "orders", need: ORDERS, counter: {},
+    title: { en: "Stop orders for a while", ar: "وقف الطلبات شوية" },
+    words: { en: "stop orders pause busy kitchen break turn on again delivery pickup", ar: "وقف الطلبات ايقاف مؤقت زحمة مطبخ راحة شغل تاني توصيل استلام" },
+    steps: [
+      { title: { en: "Open Home or Pager devices", ar: "افتح «الرئيسية» أو «أجهزة الاستدعاء»" }, line: { en: "On the cashier phone, sign in with your PIN.", ar: "على موبايل الكاشير، ادخل برقمك السري." } },
+      { title: { en: "Under Orders now, tap Stop orders", ar: "في «الطلبات دلوقتي»، دوس «وقف الطلبات»" }, line: { en: "Choose what stops and until when.", ar: "اختار إيه اللي هيقف ولحد إمتى." } },
+      { title: { en: "To take orders again, tap Turn on", ar: "عشان تستقبل الطلبات تاني، دوس «شغّل»" }, line: { en: "It is beside the stopped type.", ar: "هتلاقيه جنب النوع الواقف." } },
+    ],
+  },
+  {
     id: "stamp", screen: "loyalty", need: STAMPS, related: "no-stamp", counter: { stamps: true },
     title: { en: "Give a loyalty stamp", ar: "إدّي ختم ولاء" },
     words: { en: "stamp loyalty card free reward points guest number undo", ar: "ختم اختام ولاء بطاقة كارت هدية مجاني نقط رقم العميل الزبون الضيف الغاء" },

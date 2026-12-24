@@ -14,15 +14,21 @@ import { ProductCard } from "./product-card";
 import { keepTypedSince, sendDraft, useProductSaves } from "./save-changes";
 import { SuggestedFields, type FieldSuggestion } from "./suggested-fields";
 import { decimalText } from "@/apps/owner/number-text";
+import { createSingleRun, PublishingLabel } from "../../publish-feedback";
+import { catalogPublishOutcome, CatalogPublishStatus, type CatalogPublishAnswer, type CatalogPublishOutcome } from "./publish-status";
 
 type CatalogResponse = CatalogDraft & { revision: number; publishedRevision?: number };
 type Definitions = { customFields: CustomField[]; optionGroups: OptionGroup[] };
-/** "published" only once the Worker confirms the new menu is live; "sent" while it is still pending; "offline" when the
- *  page itself was never published, so guests see nothing yet. */
+/** "published" only once the Worker confirms the guest page shows the new menu; "sent" while the guest copies still wait;
+ *  "offline" when the page itself was never published, so guests see nothing yet. */
 type PublishState = "idle" | "publishing" | "published" | "sent" | "offline" | "failed";
 type PageDraft = { publishedRevision?: number | null };
+/** What the lessons read from the Publish button for each way a publish ends (publish-status.tsx). */
+const publishStates = { live: "published", delayed: "sent", not_published: "offline", failed: "failed", unconfirmed: "failed" } as const;
 const emptyDefinitions: Definitions = { customFields: [], optionGroups: [] };
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
+/** What a publish would send, to tell whether the screen holds newer changes. "Sold out today" saves by itself, so it is left out. */
+const draftContent = (catalog: CatalogDraft) => JSON.stringify([catalog.categories, catalog.products], (key, value: unknown) => key === "soldOutUntilUtc" ? undefined : value);
 
 /** The menu comes with tier 2; on tier 1 the screen says so instead of loading what the Worker refuses. */
 export default function Catalog(props: ContextProps) {
@@ -44,6 +50,10 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const [added, setAdded] = useState("idle");
   const [listed, setListed] = useState({ of: "catalog.product.duplicate", state: "idle" });
   const [notice, setNotice] = useState("");
+  const [publishing, setPublishing] = useState(false);
+  const [publishOutcome, setPublishOutcome] = useState<CatalogPublishOutcome | null>(null);
+  const [publishOnce] = useState(createSingleRun);
+  const savedContent = useRef("");
   const noticeRef = useRef<HTMLParagraphElement>(null);
   const [blockedSave, setBlockedSave] = useState(0);
   useEffect(() => { if (blockedSave) noticeRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" }); }, [blockedSave]);
@@ -51,7 +61,6 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const saves = useProductSaves();
   // The answer belongs to the catalog it was pressed on: any change after it reads as idle again.
   const [publication, setPublication] = useState<{ state: PublishState; of: CatalogResponse | null }>({ state: "idle", of: null });
-  const publishing = useRef(false);
   const unpublishedPage = useRef(false);
   // For the delete question: the draft as the server has it, and the products guests certainly do not see. One that is
   // not listed may be on their menu.
@@ -61,7 +70,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const publishState = publication.state === "publishing" || publication.of === catalog ? publication.state : "idle";
 
   async function load() {
-    setLoading(true); setError(null); saves.reset(); unanswered.current.clear();
+    setLoading(true); setError(null); setPublishOutcome(null); saves.reset(); unanswered.current.clear();
     try {
       const [value, defs, page, presetList] = await Promise.all([
         ownerGet<CatalogResponse>(businessId, pageId, "/catalog"),
@@ -69,6 +78,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
         ownerGet<PageDraft & { businessTypePresetId?: string; sections?: Array<{ kind?: string; content?: { language?: unknown } }> }>(businessId, pageId, "/draft"),
         ownerBusinessRequest<{ presets: Array<{ id: string; fieldSuggestions: FieldSuggestion[] }> }>(businessId, "/business-type-presets"),
       ]);
+      savedContent.current = draftContent(value);
       setCatalog(value); setDefinitions(defs); setPageLanguage(pageLanguageOfDraft(page));
       unpublishedPage.current = page.publishedRevision === null;
       storedProducts.current = value.products;
@@ -82,21 +92,20 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   useEffect(() => { void load(); }, [businessId, pageId]);
 
   async function publish() {
-    if (!catalog || publishing.current) return;
-    publishing.current = true; setPublication({ state: "publishing", of: catalog });
-    let outcome: PublishState = "failed";
-    try {
-      const result = await ownerPost<{ referenceStatus?: "active" | "pending" }>(businessId, pageId, "/catalog/publish", { expectedRevision: catalog.revision });
-      // Asked again only for a page that was never published, which may have been published since this screen opened.
-      if (unpublishedPage.current) unpublishedPage.current = await ownerGet<PageDraft>(businessId, pageId, "/draft").then((page) => page.publishedRevision === null, () => true);
-      const offline = unpublishedPage.current;
-      outcome = offline ? "offline" : result?.referenceStatus === "active" ? "published" : "sent";
-      if (!offline) saves.draftPublished();
-      unseen.current = new Set(notOnGuestMenu(storedProducts.current));
-      setNotice(offline ? text(locale, "Products sent for publishing. Publish your page first, then guests see it.", "تم إرسال المنتجات للنشر. انشر صفحتك أولًا ثم يراها العملاء.")
-        : text(locale, "Products sent for publishing.", "تم إرسال المنتجات للنشر."));
-    } catch (reason) { setNotice(asError(reason).message); }
-    finally { publishing.current = false; setPublication({ state: outcome, of: catalog }); }
+    if (!catalog) return;
+    // One request at a time: a second tap sends nothing.
+    await publishOnce(async () => {
+      setPublishing(true); setNotice(""); setPublishOutcome(null); setPublication({ state: "publishing", of: catalog });
+      const outcome = await catalogPublishOutcome(() => ownerPost<CatalogPublishAnswer>(businessId, pageId, "/catalog/publish", { expectedRevision: catalog.revision }), savedContent.current);
+      if (outcome.kind !== "failed") {
+        // With no answer the menu may be live, so only a product no publish would show still counts as unseen.
+        const missing = notOnGuestMenu(storedProducts.current);
+        if (outcome.kind !== "unconfirmed") unpublishedPage.current = outcome.kind === "not_published";
+        unseen.current = new Set(outcome.kind === "unconfirmed" ? missing.filter((id) => unseen.current.has(id)) : missing);
+        if (!unpublishedPage.current) saves.draftPublished();
+      }
+      setPublishOutcome(outcome); setPublishing(false); setPublication({ state: publishStates[outcome.kind], of: catalog });
+    });
   }
 
   /** `refused`: a product's own Save button, which says the outcome itself, so the page's notice stays empty. */
@@ -113,7 +122,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
     }
     const invalidCustomField = validateOwnerCatalog(next, definitions, locale);
     if (invalidCustomField) { if (refused) setNotice(""); say(invalidCustomField); return false; }
-    setSaving(true); setNotice("");
+    setSaving(true); setNotice(""); setPublishOutcome(null);
     const sentFrom = catalog!;
     try {
       const result = await sendDraft<CatalogResponse>({
@@ -125,6 +134,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
       // A product this save adds is on no published menu yet.
       for (const product of result.products) if (!sentFrom.products.some((before) => before.id === product.id)) unseen.current.add(product.id);
       storedProducts.current = result.products;
+      savedContent.current = draftContent(result);
       setCatalog((now) => keepTypedSince(result, sentFrom, now)); saves.draftSaved();
       if (refused) setValidationErrors({}); else setNotice(text(locale, "Catalog draft saved.", "تم حفظ مسودة الكتالوج."));
       return true;
@@ -169,8 +179,9 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
 
   const products = catalog?.products ?? [];
   return <div data-testid="owner-main" data-page="owner-catalog">
-    <PageHeader title={labels[locale].catalog} help={{ topic: "sold-out", locale }} description={text(locale, "Add and change what you sell. Tap Publish products so customers see your changes.", "أضف ما تبيعه وغيّره. اضغط نشر المنتجات ليرى العملاء تغييراتك.")} actions={<Button type="button" data-help="catalog.publish" data-help-state={publishState} onClick={() => void publish()} disabled={!catalog}>{text(locale, "Publish products", "نشر المنتجات")}</Button>} />
+    <PageHeader title={labels[locale].catalog} help={{ topic: "sold-out", locale }} description={text(locale, "Add and change what you sell. Tap Publish products so customers see your changes.", "أضف ما تبيعه وغيّره. اضغط نشر المنتجات ليرى العملاء تغييراتك.")} actions={<Button type="button" size="touch" data-help="catalog.publish" data-help-state={publishState} onClick={() => void publish()} disabled={!catalog || saving || publishing} aria-busy={publishing}>{publishing ? <PublishingLabel locale={locale} /> : text(locale, "Publish products", "نشر المنتجات")}</Button>} />
     <span hidden data-help-report={listed.of} data-help-state={listed.state} />
+    <CatalogPublishStatus businessId={businessId} pageId={pageId} locale={locale} publishing={publishing} outcome={publishOutcome} newerChanges={publishOutcome !== null && "sent" in publishOutcome && catalog !== null && draftContent(catalog) !== publishOutcome.sent} />
     {notice && <p ref={noticeRef} role="status" className="mb-3 text-sm">{notice}</p>}
     {loading ? <LoadingState label={locale === "ar" ? "جارٍ تحميل الكتالوج" : "Loading catalog"} /> : error ? <ErrorState error={{ code: "catalog_load_failed", message: error.message }} onRetry={() => void load()} /> : <div className="grid gap-4">
       <Frame title={`${text(locale, "Products", "المنتجات")} · ${products.length}`}>

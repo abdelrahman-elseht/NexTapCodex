@@ -1,7 +1,7 @@
 /* The owner app's one service worker: pager notifications, plus keeping the app's hashed files on the phone. */
 /* global self, URL, TextEncoder, btoa, caches, fetch, Request, Response, MessageChannel, setTimeout, clearTimeout, IDBKeyRange */
 /* Map: PRECACHE (filled at build) · install/activate/message (app files, update) · fetch (cache-first for listed files; offline misses return an old cached file or 504;
-   an owner page opened with no connection gets this version's saved app page) · push (asks an open app in counter mode to ring first; keeps the order in this phone's history) · notificationclick. Pushes reach the registration, not a worker version, so an update keeps the pager. */
+   an owner page opened with no connection gets this version's saved app page) · push (asks an open app in counter mode to ring first; keeps the order in this phone's history; a guest's cancel marks it there) · notificationclick. Pushes reach the registration, not a worker version, so an update keeps the pager. */
 
 // The build (apps/owner/precache-plugin.ts) replaces this line with the app's hashed JS/CSS files. In `vite dev` it stays
 // empty, so nothing is cached and every request goes to the network as before.
@@ -96,6 +96,9 @@ function clipWords(value, max) {
   return `${(space > 0 ? room.slice(0, space) : room).join("").replace(/[\s,;:،]+$/u, "")}…`;
 }
 
+// Orders whose cancel push this worker got: the order's own push may still be on its way, or about to show.
+const calledOff = new Set();
+
 self.addEventListener("push", (event) => {
   let payload = {};
   try { payload = event.data ? event.data.json() : {}; } catch { payload = {}; }
@@ -115,15 +118,19 @@ self.addEventListener("push", (event) => {
   const summary = items.map((item) => `${item.q ?? 1} × ${item.n ?? ""}${Array.isArray(item.o) && item.o.length ? ` (${clipWords(item.o.join(", "), 120)})` : ""}${["gone", "sold_out", "option", "not_on_menu"].includes(item.x) ? ` ⚠ ${words[item.x]}` : ""}`).join("\n");
   // The guest cancelled a waiting order (routes/pager.ts /cancel): close that order's notification and say so.
   // The tag does not start with "pager-", so counter mode neither rings for it nor lists it.
+  const sayCancelled = (id, where) => self.registration.showNotification(ar ? `${where}: ألغى العميل الطلب` : `${where}: guest cancelled`, {
+    body: ar ? "ألغى العميل هذا الطلب قبل تأكيده. لا تحضّره." : "The guest cancelled this order before it was confirmed. Don't make it.",
+    tag: `nextap-cancel-${id || Date.now()}`, data: { url: "/owner/" } });
   if (payload.kind === "cancel") {
     const id = typeof payload.o === "string" && /^[0-9a-f-]{36}$/.test(payload.o) ? payload.o : "";
     const where = payload.m === "delivery" || payload.m === "pickup" ? words[payload.m] : `${words.table} ${String(payload.table ?? "")}`;
-    event.waitUntil(self.registration.getNotifications().then((shown) => {
+    if (id) calledOff.add(id);
+    // the kept order is marked and open screens are told, so their cards and the ring change at once
+    const marked = id ? keepCancelled(id, payload).then(() => tellOpenApps({ type: "nextap-order-marks", cancelled: [id] })).catch(() => undefined) : null;
+    event.waitUntil(Promise.all([marked, self.registration.getNotifications().then((shown) => {
       for (const shownOne of shown) if (id && shownOne.data?.order?.id === id) shownOne.close();
-      return self.registration.showNotification(ar ? `${where}: ألغى العميل الطلب` : `${where}: guest cancelled`, {
-        body: ar ? "ألغى العميل هذا الطلب قبل تأكيده. لا تحضّره." : "The guest cancelled this order before it was confirmed. Don't make it.",
-        tag: `nextap-cancel-${id || Date.now()}`, data: { url: "/owner/" } });
-    }));
+      return sayCancelled(id, where);
+    })]));
     return;
   }
   // Delivery and pickup orders (`m`) carry the guest's WhatsApp number (`ph`), the address or pickup time (`ad`), and `s` when
@@ -181,6 +188,10 @@ self.addEventListener("push", (event) => {
   const kept = order ? keepOrder({ ...order, k: orderId || `${order.receivedAt}-${Math.random().toString(36).slice(2)}`,
     b: safeId(payload.b) ? payload.b : "", p: safeId(payload.p) ? payload.p : "" }) : null;
   event.waitUntil((async () => {
+    // The guest's cancel got here first (pushes can arrive out of order): say so, and never ring or offer Confirm for it.
+    // A store that does not answer soon never holds the order back.
+    const cancelledBefore = kept ? await Promise.race([kept, new Promise((done) => setTimeout(() => done(false), 1000))]) : false;
+    if (orderId && (calledOff.has(orderId) || cancelledBefore)) { await sayCancelled(orderId, where); await kept; return; }
     // An owner app open on screen with counter mode on rings on a loop itself; then this notification is silent so the
     // phone never plays two sounds. It is still shown: iPhone needs a notification for every push.
     let ringing = false;
@@ -198,16 +209,20 @@ self.addEventListener("push", (event) => {
       requireInteraction: true,
       data,
     });
+    // cancelled while this one was on its way to the screen
+    if (orderId && calledOff.has(orderId)) for (const shownOne of await self.registration.getNotifications()) if (shownOne.tag === tag) shownOne.close();
     await kept;
   })());
 });
 
 // Kept in IndexedDB on this phone only, for ORDER_DAYS days and at most ORDER_MAX orders (oldest go first). Never rejects,
 // so a full or blocked store can't stop the notification. The app reads it in order-history/store.ts (same names).
+// `byGuest`: the guest cancelled it while it waited. `stub`: that news came before the order, which replaces the stub.
 const ORDER_DAYS = 60;
 const ORDER_MAX = 5000;
-function keepOrder(record) {
+function inOrders(work) {
   return new Promise((done) => {
+    let result = false;
     const open = self.indexedDB?.open("nextap-orders", 1);
     if (!open) { done(); return; }
     open.onupgradeneeded = () => open.result.createObjectStore("orders", { keyPath: "k" }).createIndex("at", "receivedAt");
@@ -215,23 +230,47 @@ function keepOrder(record) {
     open.onsuccess = () => {
       try {
         const tx = open.result.transaction("orders", "readwrite");
-        const store = tx.objectStore("orders");
-        tx.oncomplete = tx.onerror = tx.onabort = () => { open.result.close(); done(); };
-        // A repeated push of the same order keeps the first copy and its Done/Stamped mark.
-        store.add(record).onerror = (event) => { event.preventDefault(); event.stopPropagation(); };
-        const old = store.index("at");
-        old.openKeyCursor(IDBKeyRange.upperBound(Date.now() - ORDER_DAYS * 864e5)).onsuccess = (event) => {
-          const cursor = event.target.result;
-          if (cursor) { store.delete(cursor.primaryKey); cursor.continue(); }
-        };
-        store.count().onsuccess = (event) => {
-          let extra = event.target.result - ORDER_MAX;
-          if (extra > 0) old.openKeyCursor().onsuccess = (next) => {
-            const cursor = next.target.result;
-            if (cursor && extra-- > 0) { store.delete(cursor.primaryKey); cursor.continue(); }
-          };
-        };
+        tx.oncomplete = tx.onerror = tx.onabort = () => { open.result.close(); done(result); };
+        work(tx.objectStore("orders"), () => { result = true; });
       } catch { done(); }
+    };
+  });
+}
+
+/** Resolves true when the guest had cancelled this order before it got here. */
+function keepOrder(record) {
+  return inOrders((store, cancelled) => {
+    store.get(record.k).onsuccess = (read) => {
+      const row = read.target.result;
+      if (row?.byGuest) {
+        cancelled();
+        if (row.stub) store.put({ ...record, state: "cancelled", byGuest: true });
+      }
+      // A repeated push of the same order keeps the first copy and its Done/Stamped mark.
+      else store.add(record).onerror = (event) => { event.preventDefault(); event.stopPropagation(); };
+      const old = store.index("at");
+      old.openKeyCursor(IDBKeyRange.upperBound(Date.now() - ORDER_DAYS * 864e5)).onsuccess = (event) => {
+        const cursor = event.target.result;
+        if (cursor) { store.delete(cursor.primaryKey); cursor.continue(); }
+      };
+      store.count().onsuccess = (event) => {
+        let extra = event.target.result - ORDER_MAX;
+        if (extra > 0) old.openKeyCursor().onsuccess = (next) => {
+          const cursor = next.target.result;
+          if (cursor && extra-- > 0) { store.delete(cursor.primaryKey); cursor.continue(); }
+        };
+      };
+    };
+  });
+}
+
+/** Marks a kept order as cancelled by the guest. An order this phone already answered keeps its answer. */
+function keepCancelled(orderId, payload) {
+  return inOrders((store) => {
+    store.get(orderId).onsuccess = (read) => {
+      const row = read.target.result;
+      if (!row) store.put({ k: orderId, id: orderId, b: String(payload.b ?? ""), p: String(payload.p ?? ""), receivedAt: Date.now(), state: "cancelled", byGuest: true, stub: true });
+      else if (!row.state && !row.readyAt && !row.gotAt) store.put({ ...row, state: "cancelled", byGuest: true });
     };
   });
 }
@@ -259,6 +298,13 @@ async function askOpenAppToRing(message) {
       try { client.postMessage(message, [channel.port2]); } catch { settle(false); }
     }
   });
+}
+
+async function tellOpenApps(message) {
+  const root = new URL("/owner/", self.location.origin).href;
+  for (const client of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) {
+    if (typeof client.url === "string" && client.url.startsWith(root)) client.postMessage(message);
+  }
 }
 
 // The order travels only inside the notification: it is put in the address after `#`, which never reaches a server,

@@ -1,6 +1,7 @@
 // Owns publish-time profile completeness and accepted rating formats; draft edits stay partial.
 import { DomainError } from "./errors";
 import { validateProfileGallery } from "./profile-gallery";
+import { parseOrderTimes } from "./order-times";
 
 export function validateProfileRatings(value: unknown): void {
   if (!value || typeof value !== "object" || Array.isArray(value)) return;
@@ -40,6 +41,7 @@ export function validateProfileContentFields(value: unknown): void {
   if (noteInvalid) throw new DomainError("invalid_profile_review_note", 422);
   validateProfileGallery(value);
   validateProfileBranchLinks(value);
+  parseOrderTimes((value as { orderTimes?: unknown }).orderTimes);
 }
 
 /** A branch card opens its map link or another link the owner chose; that other link must be a full https address. */

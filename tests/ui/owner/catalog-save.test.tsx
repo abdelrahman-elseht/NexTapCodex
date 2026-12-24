@@ -215,8 +215,8 @@ describe("Save changes changes in place", () => {
 
 describe("Publish products outcome", () => {
   it.each([
-    ["confirmed live (200)", () => Promise.resolve({ referenceStatus: "active" }), "published"],
-    ["accepted but pending (202)", () => Promise.resolve({ referenceStatus: "pending" }), "sent"],
+    ["confirmed live (200)", () => Promise.resolve({ referenceStatus: "active", guestPage: "live" }), "published"],
+    ["accepted but pending (202)", () => Promise.resolve({ referenceStatus: "pending", guestPage: "delayed" }), "sent"],
     ["refused", () => Promise.reject(new Error("No.")), "failed"],
   ] as const)("is publishing while the request runs and, when %s, ends as %s until the next change", async (_name, answer, outcome) => {
     await open([product("tea")]);
@@ -233,7 +233,7 @@ describe("Publish products outcome", () => {
 
   it("keeps the answer of the publish that went through when a second press is refused", async () => {
     await open([product("tea")]);
-    api.ownerPost.mockResolvedValueOnce({ referenceStatus: "active" }).mockRejectedValueOnce(new Error("No."));
+    api.ownerPost.mockResolvedValueOnce({ referenceStatus: "active", guestPage: "live" }).mockRejectedValueOnce(new Error("No."));
     const button = publishButton();
     press(button); press(button);
     await wait(0);
@@ -336,7 +336,7 @@ it("keeps what was typed while a save ran, on any product or category, and saves
 
 it("sends one publish request for a double press", async () => {
   await open([product("tea")]);
-  api.ownerPost.mockResolvedValue({ referenceStatus: "active" });
+  api.ownerPost.mockResolvedValue({ referenceStatus: "active", guestPage: "live" });
   const button = publishButton();
   press(button); press(button);
   await wait(0);
@@ -345,9 +345,9 @@ it("sends one publish request for a double press", async () => {
 });
 
 it.each([
-  ["has never been published", null, "offline", "Products sent for publishing. Publish your page first, then guests see it.", "Saved. Only you see it until you publish"],
-  ["was published since the screen opened", 1, "published", "Products sent for publishing.", "Saved. "],
-] as const)("tells the truth about guests when the page %s", async (_name, atPublish, state, notice, line) => {
+  ["has never been published", null, "not_published", "offline", "Saved. Only you see it until you publish"],
+  ["was published since the screen opened", 1, "live", "published", "Saved. "],
+] as const)("tells the truth about guests when the page %s", async (_name, atPublish, guestPage, state, line) => {
   let publishedRevision: number | null = null;
   const usual = api.ownerGet.getMockImplementation()!;
   api.ownerGet.mockImplementation((business: string, page: string, path: string) =>
@@ -355,11 +355,13 @@ it.each([
   await open([product("tea")]);
   await save("tea");
   publishedRevision = atPublish;
-  api.ownerPost.mockResolvedValue({ referenceStatus: "active" });
+  api.ownerPost.mockResolvedValue({ referenceStatus: "active", guestPage });
   press(publishButton());
   await wait(0);
   expect(publishButton().props["data-help-state"]).toBe(state);
-  expect(pageNotice()).toBe(notice);
+  // One message for one publish: the panel under the button says what guests see (publish-status.tsx), the page notice nothing.
+  expect(draw().find((element) => typeof element.type === "function" && element.type.name === "CatalogPublishStatus")!.props.outcome).toMatchObject({ kind: guestPage });
+  expect(pageNotice()).toBe("");
   expect(view("tea").line).toBe(line);
 });
 

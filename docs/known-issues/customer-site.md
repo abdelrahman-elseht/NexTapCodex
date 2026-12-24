@@ -371,3 +371,20 @@ Parent: [known issues index](INDEX.md). Covers the customer page served from `wo
 - **Left:** a saved line keeps no option prices, so after a reload a paid option's new price is painted and totalled without the line under Confirm (a page left open does show it). The line under Confirm comes back on a page's next load only if another price changes.
 - **Delivery and pickup on a page that has not seen the change (narrowed, not closed).** The receipt and the WhatsApp text carried the old total (163.20) while the server took the order at its own price (197.40): `phone.js` sends no `expectTotalMinor`, and an open page checks the menu at most once a minute. A WhatsApp receipt now asks for a check as it opens (`SiteMenuCheck`; the page is fetched past the browser's copy), and a changed cart price closes it with the line under Confirm while nothing has been sent. The send itself is unchanged. Guards: `tests/unit/site-phone.test.ts`, `tests/unit/site-menu-refresh.test.ts`.
 - **Still open:** a tap or countdown that beats the check, or a check that fails, sends the old total in the message while the order is taken at today's price. A change that moves no cart line's price (a fee, the tax, an order offer, an item sold out) does not close the receipt.
+
+## A day off inside longer special hours was ignored: the page said open (Dec 24)
+
+- **Symptom:** with special hours over a range (Ramadan) and "Closed today" added for a day inside it, the hero line and the Opening hours band still said open on that day.
+- **Cause:** `opening-schedule.ts` sorted special dates by start date and `open-status.js` takes the first entry that covers a date, so the earlier, longer range always won.
+- **Fix:** the most specific entry comes first: the shortest range, and between equal ranges the one the owner added last. The limit of 60 still drops the farthest dates. The hero line, the band and the owner's preview read the same data.
+- **Published pages:** they keep their stored data until the next publish, so a page published before this fix stays wrong until then.
+- Guard: `tests/unit/site-open-status.test.ts`.
+
+## iPhone: page sounds silent until a volume button is pressed (Dec 24, not proven on a real iPhone)
+
+- **Symptom:** on an iPhone that is not on silent, with the volume up, the receipt and page sounds are not heard until a volume button is pressed.
+- **Likely cause (read from the code and public WebKit reports, never reproduced here):** after the page was away, iOS can leave the sound output saying `running` while it is silent, its clock even standing still (WebKit 291892, 276016, 263627, 283419), or `interrupted`. The page only called `resume()`, and only when the state was not `running`.
+- **Change:** `order-ready.js` alone wakes the output. In the first tap after the load and after each return (`visibilitychange`, `pageshow`) it suspends and resumes it and starts one soundless sample. A swipe's `touchend` is no tap. `paper-sound.js` and `stamp-sound.js` only open the output.
+- **Rules to keep:** never suspend under a paper, bin, stamp or ring sound that is playing (`SitePaperSound.on()`, which also reads `SiteStampEnd`; the ring) unless the output's clock has not moved since the return; a new sound file must be counted there. The minutes' tick does not count (owner, Dec 24): a guest who waits with the minutes on screen and comes back is the main case. The wake may leave one tiny gap in the tick, at most once per return; the same looping sound goes on after it, so there is no second clock and its rhythm is as before. Never set `audioSession` `playback` for ordinary sounds: they follow the silent switch and do not stop the guest's music. The 150 ms rule of `paper-sound.js` stays.
+- **Not covered:** a page without `order-ready.js` (no order yet) is not woken after a return; `paper-sound.js` only adds the soundless sample to its open in the Confirm tap. How long the gap in the tick is on a real iPhone is not measured.
+- **Guard:** `tests/unit/site-sound-wake.test.ts`.

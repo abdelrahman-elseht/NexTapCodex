@@ -30,8 +30,9 @@ export function siteAssetContentType(path: string): string {
  *  for only when needed: phone.js (window.SitePhone), sent-order.js with order-ready.js (SiteSentOrder), empty-cart.js (SiteEmptyCart),
  *  stamps.js (SiteStamps) and group-cart.js (SiteGroup, SiteWaiterCode); receipt.js, which cart.js adds on the first touch in the cart, with paper-sound.js, crumple.js and receipt-away.js on the
  *  first touch of the order's details or summary; the order pager's paper.js and pager-show.js, which cart.js adds for a phone with a sent order; stamps.js asks for
- *  the films stamp-card.js and last-stamp.js, and for their sounds, stamp-sound.js), and menu-refresh.js, which catalog-data.js loads on the
- *  first tap of an item or the cart tab (it keeps the open page's menu current). The page lists their hashed names in #nextap-asset-map.
+ *  the films stamp-card.js and last-stamp.js, and for their sounds, stamp-sound.js), and menu-refresh.js with order-times.js, which catalog-data.js loads
+ *  on the first tap of an item or the cart tab (menu-refresh.js keeps the open page's menu current; order-times.js, only on
+ *  a page with order times, says when an order cannot be sent). The page lists their hashed names in #nextap-asset-map.
  *  tests/unit/publication-site-assets.test.ts keeps this list equal to the loader's. */
 export const LAZY_SITE_ASSET_PATHS = [
   "/profile-assets/site/site-overlay.css",
@@ -43,7 +44,7 @@ export const LAZY_SITE_ASSET_PATHS = [
   "/profile-assets/site/stamp-card.js", "/profile-assets/site/last-stamp.js", "/profile-assets/site/receipt.js",
   "/profile-assets/site/paper-sound.js", "/profile-assets/site/crumple.js", "/profile-assets/site/receipt-away.js",
   "/profile-assets/site/stamp-sound.js", "/profile-assets/site/paper.js", "/profile-assets/site/pager-show.js",
-  "/profile-assets/site/menu-refresh.js",
+  "/profile-assets/site/menu-refresh.js", "/profile-assets/site/order-times.js",
 ] as const;
 
 export interface SiteAssetFile {

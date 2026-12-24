@@ -50,7 +50,7 @@ export function EditorFooter({ locale, error, canDelete, onCancel, onDone, onDel
             <Button type="button" variant="outline" className="min-h-11" onClick={onCancel}>
               {pick(locale, "Cancel", "إلغاء")}
             </Button>
-            <Button type="button" data-help="editor.done" className="min-h-11" disabled={Boolean(error) || uploading} onClick={() => { const answer = onDone(); if (answer) followDone(answer); }}>
+            <Button type="button" data-help="editor.done" className="min-h-11 min-w-11" disabled={Boolean(error) || uploading} onClick={() => { const answer = onDone(); if (answer) followDone(answer); }}>
               {pick(locale, "Done", "تم")}
             </Button>
           </div>

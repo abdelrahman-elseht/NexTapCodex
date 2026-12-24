@@ -5,7 +5,8 @@ import { siteCopy } from "../../workers/phase1-foundation/src/profile-ui/site/si
 
 // Exercises the browser request encoder without a DOM or transport.
 const script = new URL("../../workers/phase1-foundation/public/profile-assets/site/pager-request.js", import.meta.url);
-const context = createContext({ crypto: { randomUUID: () => "2f1a9be1-3344-4aec-a944-5a6ce991b12a" } });
+const page = { documentElement: { lang: "en" } };
+const context = createContext({ crypto: { randomUUID: () => "2f1a9be1-3344-4aec-a944-5a6ce991b12a" }, document: page });
 runInContext(readFileSync(script, "utf8"), context);
 const pagerRequest = (context as unknown as {
   SitePagerRequest: { body(input: unknown): unknown; endpoint(siteData: unknown): string | null };
@@ -13,8 +14,10 @@ const pagerRequest = (context as unknown as {
 
 describe("public pager request builder", () => {
   it("targets only a public slug embedded in site data", () => {
-    expect(pagerRequest.endpoint({ publicPageSlug: "branch-one" })).toBe("/api/pager/branch-one");
-    expect(pagerRequest.endpoint({ publicPageSlug: "a/b" })).toBe("/api/pager/a%2Fb");
+    // t=1: the page understands a "closed" refusal; l: the language it shows now
+    expect(pagerRequest.endpoint({ publicPageSlug: "branch-one" })).toBe("/api/pager/branch-one?t=1&l=en");
+    page.documentElement.lang = "ar";
+    expect(pagerRequest.endpoint({ publicPageSlug: "a/b" })).toBe("/api/pager/a%2Fb?t=1&l=ar");
     expect(pagerRequest.endpoint({ publicPageSlug: null })).toBeNull();
     expect(pagerRequest.endpoint({})).toBeNull();
   });

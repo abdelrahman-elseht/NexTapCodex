@@ -3,8 +3,8 @@
 // a publication's manifest names and keeps the copies in step with the live publication.
 // Also keeps each second-language page's `/v` version file. Excludes the page's own copy, the free and waiter pages and purging (public-static-host.ts calls this and purges).
 //
-// Map: staticLanguagePageKey, LanguagePage, languagePageOf, syncLanguagePages.
-import type { R2Bucket } from "@cloudflare/workers-types";
+// Map: staticLanguagePageKey, languagePageKeys, LanguagePage, languagePageOf, syncLanguagePages.
+import type { R2Bucket, R2Object } from "@cloudflare/workers-types";
 import { sha256Hex } from "./digests";
 import { syncVersionFile } from "./public-static-version";
 
@@ -13,6 +13,9 @@ const PAGE_LANGUAGES: readonly PageLanguage[] = ["en", "ar"];
 
 /** The same page in its second language. */
 export const staticLanguagePageKey = (slug: string, language: PageLanguage) => `b/${slug}/${language}`;
+
+/** Both addresses a slug's second-language page can have. */
+export const languagePageKeys = (slug: string) => PAGE_LANGUAGES.map((language) => staticLanguagePageKey(slug, language));
 
 export interface LanguagePage { language: PageLanguage; key: string; sha256: string; byteLength: number }
 
@@ -33,19 +36,20 @@ export function languagePageOf(manifestJson: string | null): LanguagePage | null
 export async function syncLanguagePages(
   bucket: R2Bucket,
   slug: string,
-  live: { publicationId: string; languagePage: LanguagePage | null } | null,
+  live: { publicationId: string; stops: string; languagePage: LanguagePage | null } | null,
   httpMetadata: { contentType: string; cacheControl: string },
+  head: (key: string) => Promise<R2Object | null> = (key) => bucket.head(key),
 ): Promise<{ ok: boolean; paths: string[] }> {
   let ok = true;
   const paths: string[] = [];
   for (const language of PAGE_LANGUAGES) {
     const key = staticLanguagePageKey(slug, language);
-    const current = await bucket.head(key);
+    const current = await head(key);
     const want = live?.languagePage?.language === language ? live.languagePage : null;
     if (current || want) paths.push(`/${key}`);
     if (!want || !live) {
       if (current) await bucket.delete(key);
-      const gone = await syncVersionFile(bucket, key, null, async () => new Uint8Array());
+      const gone = await syncVersionFile(bucket, key, null, async () => new Uint8Array(), head);
       if (gone.path) paths.push(gone.path);
       continue;
     }
@@ -67,7 +71,7 @@ export async function syncLanguagePages(
       if (!written) ok = false;
     }
     // The page's `/v` file follows it (public-static-version.ts), written after the page.
-    const version = await syncVersionFile(bucket, key, live, read);
+    const version = await syncVersionFile(bucket, key, live, read, head);
     if (!version.ok) ok = false;
     if (version.path) paths.push(version.path);
   }

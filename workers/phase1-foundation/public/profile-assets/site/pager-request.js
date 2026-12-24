@@ -1,5 +1,5 @@
 /* Builds the public guest pager request body. Also counts a wait down. Excludes transport and cart persistence. Exposes window.SitePagerRequest. */
-(() => {
+{
   const limit = (value, max) => Array.from(String(value ?? '').trim()).slice(0, max).join('');
   const line = (value, max) => limit(String(value ?? '').replace(/[\s\u0000-\u001f\u007f]+/g, ' '), max);
   // Every line is kept: a cart over 40 lines (the order route's limit) is never cut short here without a word (Job 8 item 4).
@@ -22,18 +22,20 @@
       ...(item.options?.length ? { options: item.options.slice(0, 8).map((option) => limit(`${option.name}: ${option.value}`, 60)) } : {}),
     })).filter((item) => item.name),
   });
-  const endpoint = (siteData) => siteData?.publicPageSlug
-    ? `/api/pager/${encodeURIComponent(siteData.publicPageSlug)}`
-    : null;
-
-  // A wait counted down on this phone with no request: show(left) now and once a second, then done() when it reaches 0.
-  // Returns a function that stops it.
-  const countdown = (left, show, done) => {
-    const tick = () => (left > 0 ? show(left--) : (clearInterval(timer), done()));
-    const timer = setInterval(tick, 1000);
-    tick();
-    return () => clearInterval(timer);
+  // a script block, not a function, and the two below written into the object: the smallest form (the file's byte limit)
+  globalThis.SitePagerRequest = {
+    body, line,
+    // the order's address; t=1: this page understands a "closed" refusal; l: the language of its words
+    endpoint: (siteData) => siteData?.publicPageSlug
+      ? `/api/pager/${encodeURIComponent(siteData.publicPageSlug)}?t=1&l=${document.documentElement.lang}`
+      : null,
+    // A wait counted down on this phone with no request: show(left) now and once a second, then done() when it reaches 0.
+    // Returns a function that stops it.
+    countdown: (left, show, done) => {
+      const tick = () => (left > 0 ? show(left--) : (clearInterval(timer), done()));
+      const timer = setInterval(tick, 1000);
+      tick();
+      return () => clearInterval(timer);
+    },
   };
-
-  globalThis.SitePagerRequest = Object.freeze({ body, endpoint, line, countdown });
-})();
+}

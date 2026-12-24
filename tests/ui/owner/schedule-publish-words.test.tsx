@@ -20,6 +20,7 @@ const api = vi.hoisted(() => ({ ownerGet: vi.fn(), ownerPost: vi.fn(), ownerPut:
 vi.mock("@/apps/owner/api", async (original) => ({ ...await original<typeof import("@/apps/owner/api")>(), ...api }));
 
 import Schedules from "@/apps/owner/screens/schedules";
+import { ApiRequestError } from "@/apps/shared/api-client";
 
 type Element = ReactElement<Record<string, unknown>>;
 let locale: "en" | "ar";
@@ -101,12 +102,24 @@ describe("a Publish schedule that fails", () => {
     // Saved as published, but the page was not updated: the list now holds the next generation.
     api.ownerPost.mockImplementationOnce(() => {
       api.ownerGet.mockImplementation(listed({ ...saved("announcement"), generation: 1, state: "active" }));
-      return Promise.reject(new Error("The page could not be updated."));
+      // A refusal the Worker named; an error without one means no answer came (publish-feedback.tsx).
+      return Promise.reject(new ApiRequestError({ code: "publication_activation_conflict", message: "The page could not be updated." }, 409));
     }).mockResolvedValue({ state: "active", pagePublished: true });
     await openAndPublish("announcement");
     expect(shown()).toEqual({ notice: "The page could not be updated.", state: "failed" });
     await tapPublish();
     expect(api.ownerPost.mock.calls.map((call) => (call[3] as { expectedGeneration: number }).expectedGeneration)).toEqual([0, 1]);
     expect(shown()).toEqual({ notice: NOW[0], state: "published" });
+  });
+
+  it("does not say it failed when no answer comes, and reads the list again", async () => {
+    api.ownerPost.mockImplementationOnce(() => {
+      api.ownerGet.mockImplementation(listed({ ...saved("announcement"), generation: 1, state: "active" }));
+      return Promise.reject(new Error("Couldn't reach NexTap."));
+    }).mockResolvedValue({ state: "active", pagePublished: true });
+    await openAndPublish("announcement");
+    expect(shown()).toEqual({ notice: "We couldn't confirm that it was published; it may have worked. Check your page, or publish again.", state: "failed" });
+    await tapPublish();
+    expect(api.ownerPost.mock.calls[1]![3]).toMatchObject({ expectedGeneration: 1 });
   });
 });

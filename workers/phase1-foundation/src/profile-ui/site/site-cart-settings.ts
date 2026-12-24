@@ -32,6 +32,9 @@ export function siteCartSettings(model: BusinessProfileViewModel): SiteCartSetti
   const handoff = /^https:\/\/(?:wa\.me|api\.whatsapp\.com)\//.test(whatsapp);
   const modes = ORDER_MODE_ORDER.filter((id) => offered.includes(id));
   const booking = isBookingType(model.presentation?.preset.id);
+  // The order plan without its publish time: two publishes of an unchanged page keep the same bytes and menu version.
+  const plan = model.orderPlan;
+  const times = plan ? { on: plan.on, tz: plan.tz, m: plan.m, ...(plan.o ? { o: plan.o } : {}) } : null;
   const sendable = handoff ? modes : modes.filter((id) => id === "dine_in");
   return {
     orderModes: (sendable.length ? sendable : modes).map((id) => ({ id, label: booking && id === "pickup" ? BOOKING_LABEL : ORDER_MODE_LABELS[id] })),
@@ -40,5 +43,6 @@ export function siteCartSettings(model: BusinessProfileViewModel): SiteCartSetti
     whatsapp,
     // the receipt's area is the first branch's address (the view model has no page-level address)
     business: { name: model.businessName, area: model.branches?.[0]?.address ?? "" },
+    ...(times ? { times } : {}),
   };
 }

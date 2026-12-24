@@ -3,6 +3,7 @@
 // and the callers of republishLivePage. A page the owner never published is left offline by all of them.
 import { DomainError } from "./errors";
 import { publishPage, type PublicationResult } from "./publication";
+import { readPublishPage } from "./publication-reads";
 import type { ScheduleRecord } from "./schedules";
 
 type PublicationEnv = Parameters<typeof publishPage>[0];
@@ -33,13 +34,15 @@ export async function republishAfterScheduleCancel(env: PublicationEnv, input: {
 export async function republishLivePage(env: PublicationEnv, input: {
   businessId: string; pageId: string; actorId: string; idempotencyKey: string;
 }, step: string, options: { auditOperation?: "publication.activate" | "publication.plan_tier_republish"; ownerAsked?: boolean } = {}): Promise<PublicationResult | null> {
-  const page = await publicationState(env.DB, input);
+  // read once: publishPage takes the same row
+  const page = await readPublishPage(env.DB, input.businessId, input.pageId);
+  if (!page) throw new DomainError("page_not_found", 404);
   if (page.published_publication_id === null) return null;
   const key = `${input.idempotencyKey}:${step}`;
   return publishPage(env, { businessId: input.businessId, pageId: input.pageId, actorId: input.actorId,
     expectedDraftRevision: page.draft_revision, operationId: key, idempotencyKey: key, source: "live",
     // photos the live publication holds are not checked in R2 again (domain/publication.ts trustLivePhotos)
-    trustLivePhotos: true, ...options });
+    trustLivePhotos: true, ...options }, page);
 }
 
 /** What publishing a schedule does to the page, and what the publish route answers. One that runs already is put on a live
@@ -50,21 +53,15 @@ export async function showPublishedSchedule(env: PublicationEnv, schedule: Sched
   businessId: string; actorId: string; operationId: string; idempotencyKey: string; withPagePublish?: boolean | undefined;
 }) {
   const scope = { businessId: input.businessId, pageId: schedule.pageId };
-  const page = await publicationState(env.DB, scope);
+  // read once: publishPage takes the same row
+  const page = await readPublishPage(env.DB, scope.businessId, scope.pageId);
+  if (!page) throw new DomainError("page_not_found", 404);
   const pagePublished = page.published_publication_id !== null;
   const publication = pagePublished && schedule.state === "active" && !input.withPagePublish
     ? await publishPage(env, { ...scope, actorId: input.actorId, expectedDraftRevision: page.draft_revision,
       operationId: `${input.operationId}:show-schedule`, idempotencyKey: `${input.idempotencyKey}:show-schedule`,
-      source: "live", changedScheduleId: schedule.id })
+      source: "live", changedScheduleId: schedule.id }, page)
     : null;
   // Weekly hours always run already, so `publication: null` there says the page was never published.
   return schedule.kind === "weekly_hours" ? { schedule, publication } : { ...schedule, pagePublished };
-}
-
-async function publicationState(db: PublicationEnv["DB"], scope: { businessId: string; pageId: string }) {
-  const page = await db.prepare(`SELECT draft_revision, published_publication_id FROM business_pages
-    WHERE id = ? AND business_id = ? AND deleted_at IS NULL`)
-    .bind(scope.pageId, scope.businessId).first<{ draft_revision: number; published_publication_id: string | null }>();
-  if (!page) throw new DomainError("page_not_found", 404);
-  return page;
 }

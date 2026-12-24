@@ -3,8 +3,9 @@
    static file the CDN answers: no Worker, no database); only when it differs is the page fetched again, and its data patched into
    catalog.js's PRODUCTS in place, so cards, an open item window and the cart repaint from the same objects. At most one check a
    minute; triggers are an item or the cart tab being tapped, and the tab becoming visible again; phone.js also asks for one as a
-   WhatsApp receipt opens, whatever the minute (window.SiteMenuCheck). Excludes the version file
-   (domain/public-static-version.ts) and the data mapping (catalog-data.js). */
+   WhatsApp receipt opens, whatever the minute (window.SiteMenuCheck). Only the file's first line is the version; the second
+   is the running "Stop orders", handed with the server's clock to order-times.js (window.SiteVersion). Excludes the version
+   file (domain/public-static-version.ts), the data mapping (catalog-data.js) and what a stop does (order-times.js). */
 (() => {
   const path = location.pathname.replace(/\/$/, '');
   let known = globalThis.__nextapSiteData.v, last = 0, busy;
@@ -37,18 +38,28 @@
     if (name.textContent !== text) name.textContent = text;
   });
 
+  const tell = () => globalThis.SiteOrderTimes?.();   // order-times.js, once it is in
+
   async function check() {
     if (busy || Date.now() - last < 6e4) return;
     busy = true;
     last = Date.now();
     try {
       const version = await fetch(`${path}/v`);
-      if (!version.ok || (await version.text()).trim() === known) return;
+      if (!version.ok) return;
+      // the first line is the menu version, the second the running "Stop orders"
+      const [token, stops] = (await version.text()).trim().split('\n');
+      // for order-times.js: the stops, and the answer's clock beside this phone's
+      globalThis.SiteVersion = [stops, version.headers, Date.now()];
+      tell();
+      if (token === known) return;
       // no-cache: a page loaded under a minute ago would else answer from the browser's own copy, with the old prices
       const page = /id="nextap-site-data">([^<]*)</.exec(await (await fetch(path, { cache: 'no-cache' })).text());
       const next = page && JSON.parse(page[1]);
       if (!next || next.v === known) return;
       known = next.v;
+      globalThis.SiteNext = next;   // order times published meanwhile
+      tell();
       const changed = patch(SiteCatalogData.map(next, Date.now()));
       if (!changed.length) return;
       changed.forEach((p) => {
@@ -73,8 +84,8 @@
     } catch { /* offline or a missing file: the page stays as it is until the next check */ } finally { busy = false; }
   }
 
-  // phone.js, as a WhatsApp receipt opens: check at once, whatever the minute
-  globalThis.SiteMenuCheck = () => { last = 0; check(); };
+  // phone.js, as a WhatsApp receipt opens: check at once, whatever the minute (order-times.js, soon: within the minute rule)
+  globalThis.SiteMenuCheck = (soon) => { if (!soon) last = 0; check(); };
   document.addEventListener('click', (event) => { if (event.target.closest?.('[data-md-trigger], .tab[data-index="2"]')) check(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
   const list = document.getElementById('cart-items');

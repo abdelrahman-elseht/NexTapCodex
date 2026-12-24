@@ -69,7 +69,7 @@ OWNER'S DECISIONS (2026-12-23)
 NEXT, IN ORDER
 1. Finish and merge the two patches; send the owner the pictures.
 2. All `check:*` gates and one full `npm test`; push to `claude/quirky-rubin-tz2em6`; then staging; report what was and was not tested.
-3. Scanned-order pager. 4. Lean stamps: the plan is ready (`lean-stamps-plan.md`: 2 rows a stamp, not 1; migration 0056, the gift's becomes 0057); review it, code, measure. The owner chose 2 rows (2026-12-23). 5. Loyalty gift trial (order book schema 5 is taken by Received: use 6).
+3. Scanned-order pager. 4. Lean stamps: the plan is ready (`lean-stamps-plan.md`: 2 rows a stamp, not 1; migration 0058, the gift's becomes 0059); review it, code, measure. The owner chose 2 rows (2026-12-23). 5. Loyalty gift trial (order book schema 5 is taken by Received: use 6).
 6. Still to report to the owner: screen fit, speed, help. Known and left: the staff order card shows an offer above a subtotal before discounts, so its rows do not add up (total is right).
 7. Owner to check on real phones: sounds, camera scans, Arabic wording.
 
@@ -106,5 +106,27 @@ STATE, 2026-12-23 EVENING (new session; read this first)
 - One order opens WhatsApp once (8 of 8 runs with the request answered). A test that aborts that request sees 2 or 3: Chromium repeats the aborted navigation.
 - Known and left: a receipt whose send failed says NOT SENT until staff confirm, even once a waiter scanned it (`receipt.js` would need 11 B over its limit). `cart.js` has no byte free. An item removed after the scan stays ordered, with no message. An order's countdown stops at 240 minutes though an item takes up to 999.
 - Cheaper "Ring me": designed, not built; recommended to the owner to leave it. Today at most $0.15 per 100,000 orders at list price; sending the subscription in a header with the order (`X-Push-Token`, never in the strict body) makes it about $0.001 and needs about 230 B in `pager-request.js`.
-- Then: lean stamps (migration 0057), then the loyalty gift trial (0058, never merged without a later yes).
+- Then: lean stamps (migration 0058), then the loyalty gift trial (0059, never merged without a later yes).
 - Offered, no answer yet: keep a guest's stamp count on an iPhone longer than Safari keeps saved data; the heading spacing of 19 templates. Never show a count for a number that was only typed.
+
+## Order times, faster publishing, iPhone sound, 2026-12-24 (read this first)
+
+- Staging runs PR #48 (merge bf3da347) since 02:57 UTC. The owner's yes to merge was for #48 only: ask again for the next one.
+- **Built, reviewed and joined after it, not on staging:** order times; publish feedback on Products and the page editor; faster publishing; the iPhone sound wake.
+- **Order times, the owner's decisions:** each order type follows the opening hours, or has its own times, is always on, or off; buffers up to 120 minutes; 5 minutes' grace after closing. "Closed today" and a stop close every type, even "always on"; "different hours today" leaves a type with its own times alone. Pickup is judged by its pickup time only. The cashier's phone may stop and turn on orders. Only the owner's own Publish starts the rule, after one notice. A waiter's scan is never refused. Limits raised with the owner's yes: `order-times.js` 2150 B (now 2146), `menu-refresh.js` 1170 B.
+- **Migration 0057 before the new Workers** (the staging release run does it). A cafe publishes once to get it; an older page takes orders as before.
+- **Checks on the joined version:** the build, the `check:*` gates in `check:all`, 3,294 tests in 376 files, the J5, J6 and J7 browser journeys on the mobile project (16 pass, 4 skipped by design), and browser runs of the times window, announcement, stops, refusals and publishing. Not run: `check:dependencies`, the other Playwright specs, WebKit, a real iPhone.
+- **Faster publishing:** reads that do not need each other run together; writes and their order are as before. Local model: 68 to 43 waits warm, 122 to 96 on the first publish after an update. Never measured on Cloudflare. Not approved: skipping photo checks. Not asked yet: the cron storing site files after an update.
+- **Known and left:** WhatsApp still opens if the guest taps "Open WhatsApp" on the receipt, or the refusal comes more than 1.5 s after the countdown; a stop lifted before the page read it leaves the refusal line until the next tap; "Add opening hours" in the times window drops unsaved changes there; a planned announcement cannot close the day (needs a `closed` flag on it).
+- **Owner to test:** the sound on a real iPhone (first tap after unlocking or coming back, silent mode stays quiet, the guest's music goes on).
+- Next: lean stamps (migration 0058), then the loyalty gift trial (0059, never merged without a later yes); screen fit, speed and help results to report.
+
+STATE, 2026-12-24 (read this first; it replaces older "next" lists)
+- Owner's yes (2026-12-24): merge the finished, visible work to staging now, so the design refactor starts from it with another agent. That is the version with order types and times, Stop orders, publish feedback and faster publish, the iPhone sound fix, the guest's cancel and "I got it" on open staff screens, and the owner's Help work (PR #49) joined in. Full `npm test` on the joined version: 399 files, 3,722 tests pass. Migration 0057 goes first (the release does it). A cafe must publish once to get the guest page.
+- NOT in that merge, still on local branches of this session's machine (they are lost with it unless pushed):
+  - `try-sent` 4dbb0d11, joined as bfaa50e6: the guest is told "sent" only when a push service took the alert; a waiting order sent again rings again (7 at most); alerts live 30 minutes; only refused alerts are logged.
+  - `try-keep` 7f001954 + ad87ff23: an unanswered order's contents kept encrypted on its order book row (order book schema 6), opened for 60 minutes, hourly key; `late-orders?have=&device=` returns `orders.waiting`. On top, in progress: one extra ring at 5 to 10 minutes with no row written.
+  - `try-desk`, in progress: the staff app shows waiting orders whose alert never came, one order once, unanswered orders stay in front. This is the only remaining part with something to see: `apps/owner/order-history`, `counter-ring`, `screens/pager-order.tsx`, `screens/counter/cashier-app.tsx`. The guest page's look does not change any more.
+- HARD COST RULE (owner): all of the lost-order work together under $1 a month at 500 cafes x 600 orders a day each, list price, no plan allowance counted. Estimate now $0.85 to $0.90; over $1: stop and ask.
+- After that: price a live line for an open cashier screen before any code; lean stamps (0058); loyalty gift trial (0059, needs a later yes); report screen fit, speed and help numbers. Ask before any further staging merge. PR #46 must not be merged.
+- Not checked: a real iPhone (sound after unlock, late alerts, cancel and received on the cashier phone).

@@ -83,7 +83,7 @@ test("owner discovers an assigned page, edits and publishes its catalog, and rel
     );
     await page.getByRole("button", { name: "Publish products" }).click();
     expect((await publishResponse).ok()).toBeTruthy();
-    await expect(page.getByRole("status").filter({ hasText: "Products sent for publishing." })).toBeVisible();
+    await expect(page.getByTestId("catalog-publish-status")).toContainText("Published. Your customers see it now.");
 
     const publicCatalog = await page.request.get(publicCatalogUrl);
     expect(publicCatalog.ok()).toBeTruthy();

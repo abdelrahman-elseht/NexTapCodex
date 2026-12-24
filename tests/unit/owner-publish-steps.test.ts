@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiRequestError } from "@/apps/shared/api-client";
 
 const mocks = vi.hoisted(() => ({ ownerGet: vi.fn(), ownerPost: vi.fn() }));
-vi.mock("@/apps/owner/api", () => ({ ownerGet: mocks.ownerGet, ownerPost: mocks.ownerPost, ownerErrorMissingFields: (error: { missing?: string[] }) => error.missing ?? [], OwnerAccessError: class extends Error { constructor(readonly status: number, message: string, readonly code: string) { super(message); } } }));
+vi.mock("@/apps/owner/api", () => ({ ownerGet: mocks.ownerGet, ownerPost: mocks.ownerPost, ownerErrorMissingFields: (error: { missing?: string[] }) => error.missing ?? [], OwnerAccessError: class extends Error { constructor(readonly status: number, message: string, readonly code: string) { super(message); } }, OwnerConflictError: class extends Error { constructor(readonly code: string) { super("changed"); } } }));
 vi.mock("@/apps/owner/ui", () => ({ asError: (error: unknown) => (error instanceof Error ? error : new Error("Request failed. Try again.")) }));
 
 import { OwnerAccessError } from "@/apps/owner/api";
@@ -28,7 +28,7 @@ describe("publishEverything", () => {
 
   it("stops before the page when the catalog step fails and says nothing was published", async () => {
     answerReads({ revision: 4, publishedRevision: 3, products: [{}] });
-    mocks.ownerPost.mockRejectedValueOnce(new Error("catalog exploded"));
+    mocks.ownerPost.mockRejectedValueOnce(new ApiRequestError({ code: "catalog_artifact_write_failed", message: "catalog exploded" }, 502));
 
     const error = await publishEverything(BUSINESS, PAGE, 7).catch((reason: unknown) => reason);
 
@@ -42,7 +42,7 @@ describe("publishEverything", () => {
 
   it("says the catalog was published when the page step fails after it", async () => {
     answerReads({ revision: 4, publishedRevision: 3, products: [{}] });
-    mocks.ownerPost.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error("Page is not ready."));
+    mocks.ownerPost.mockResolvedValueOnce({}).mockRejectedValueOnce(new ApiRequestError({ code: "publication_artifact_integrity_failed", message: "Page is not ready." }, 502));
 
     const error = await publishEverything(BUSINESS, PAGE, 7).catch((reason: unknown) => reason);
 
@@ -50,6 +50,30 @@ describe("publishEverything", () => {
     expect(mocks.ownerPost.mock.calls.map((call) => call[2])).toEqual(["/catalog/publish", "/publish"]);
     expect(publishIssueFrom(error, "en").message).toBe("The catalog was published, but the page was not. Page is not ready.");
     expect(publishIssueFrom(error, "ar").message).toBe("نُشر الكتالوج، لكن الصفحة لم تُنشر. Page is not ready.");
+  });
+
+  it.each([
+    ["catalog", [], "We couldn't confirm that it was published; it may have worked. Check your page, or publish again."],
+    ["page", [{}], "The catalog was published. We couldn't confirm that it was published; it may have worked. Check your page, or publish again."],
+  ])("does not say nothing was published when the connection drops at the %s step", async (step, before, message) => {
+    answerReads({ revision: 4, publishedRevision: 3, products: [{}] });
+    for (const answer of before) mocks.ownerPost.mockResolvedValueOnce(answer);
+    mocks.ownerPost.mockRejectedValueOnce(new Error("Couldn't reach NexTap."));
+
+    const error = await publishEverything(BUSINESS, PAGE, 7).catch((reason: unknown) => reason);
+
+    expect(error).toMatchObject({ step, sent: true });
+    expect(publishIssueFrom(error, "en").message).toBe(message);
+    expect(publishIssueFrom(error, "ar").message).toContain("معرفناش نتأكد إنه اتنشر");
+  });
+
+  it("says nothing was published when the catalog could not even be read", async () => {
+    answerReads(new Error("Couldn't reach NexTap."));
+
+    const error = await publishEverything(BUSINESS, PAGE, 7).catch((reason: unknown) => reason);
+
+    expect(mocks.ownerPost).not.toHaveBeenCalled();
+    expect(publishIssueFrom(error, "en").message).toBe("Nothing was published. The catalog could not be published. Check the products and try again.");
   });
 
   it("publishes only the page when the catalog draft is already published", async () => {

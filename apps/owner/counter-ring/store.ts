@@ -4,9 +4,11 @@
 // app was hidden (another app in front, screen off) is still in the phone's notification list; when the app is shown
 // again it rings for those (catchUp). Orders staff opened or hid are kept as "handled" on this phone for a while, so
 // they can be opened again (to stamp, for example) and are never counted as new after the app is closed and reopened.
+// An order its guest cancelled (order-history/store.ts, told by a push or the late-minutes read) stops ringing and waiting.
 // No polling, no server calls. The ring starts in the same task that receives the order (ringer.ts keeps it loaded and
 // warm), so it sounds at the moment the notification appears.
 import { useSyncExternalStore } from "react";
+import { KEPT_CHANGED } from "../order-history/changed";
 import { counterRingWanted, setCounterRingWanted } from "./flag";
 import { Ringer } from "./ringer";
 import { ScreenAwake, type WakeState } from "./wake-lock";
@@ -120,6 +122,22 @@ export function markOrderAnswered(orderId: string, now = Date.now()): void {
   update({ orders: answer(state.orders), handled });
 }
 
+/** The order's server id ends its notification tag. */
+const idOf = (order: CounterOrder) => order.tag.slice(-36);
+
+/** The guest cancelled a listed order: it leaves the new list and "Not confirmed", is never Late, and the ring stops when no
+ * other order waits. */
+async function dropCancelled(): Promise<void> {
+  const waiting = [...state.orders, ...state.handled].filter((order) => order.answeredAt === undefined && !order.test);
+  if (!waiting.length) return;
+  let off: Set<string>;
+  try { off = new Set(await (await import("../order-history/store")).keptByGuest(waiting.map(idOf))); } catch { return; }
+  if (!off.size) return;
+  off.forEach((id) => markOrderAnswered(id));
+  const listed = state.orders.filter((order) => off.has(idOf(order))).map((order) => order.tag);
+  if (listed.length) dismissOrders(listed);
+}
+
 /** After a refused start, a tap here plays the ring (the tap is what the browser asks for). */
 export async function retrySound(): Promise<void> {
   const sound = await ringer.unlock();
@@ -184,6 +202,7 @@ export async function receiveOrder(order: CounterOrder, answer: (reply: "ringing
   if (!state.armed) {
     const ringing = ringWithoutTap();
     update({ orders: listed(order) });
+    void dropCancelled();
     const started = await Promise.race([ringing, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ANSWER_WITHIN_MS))]);
     // Refused: on iPhone the notification of an app that is open on screen makes no sound either, so this order has
     // not been heard. It rings as soon as a tap unlocks sound (armFromTap).
@@ -194,6 +213,7 @@ export async function receiveOrder(order: CounterOrder, answer: (reply: "ringing
   // Sound first, then the list: the ring starts before the screen redraws for this order.
   const ringing = ring();
   update({ orders: listed(order) });
+  void dropCancelled();
   // If the sound has not started in time, the notification keeps its own sound: two sounds beat a missed order.
   const started = await Promise.race([ringing, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ANSWER_WITHIN_MS))]);
   answer(started ? "ringing" : "off");
@@ -218,6 +238,7 @@ export function ordersFromNotifications(list: ShownNotification[], origin: strin
 /** Lists orders that arrived while the app was hidden once it is on screen again, and rings for them when sound is on. */
 export async function catchUp(): Promise<void> {
   if (!state.wanted || typeof document === "undefined" || document.visibilityState !== "visible") return;
+  await dropCancelled();
   let shown: ShownNotification[] = [];
   try {
     const registration = await navigator.serviceWorker?.getRegistration("/owner/");
@@ -227,6 +248,8 @@ export async function catchUp(): Promise<void> {
   const missed = ordersFromNotifications(shown, window.location.origin).filter((order) => !known.has(order.tag));
   if (!missed.length) return;
   update({ orders: [...missed.sort((a, b) => b.at - a.at), ...state.orders].slice(0, MAX_ORDERS) });
+  await dropCancelled();
+  if (!state.orders.length) return;
   // Before the tap that unlocks sound the ring is tried once (allowed on some phones); refused, they are listed only and
   // the order bar asks for that tap.
   if (state.armed) await ring(); else await ringWithoutTap();
@@ -277,6 +300,8 @@ async function ringUnheard(): Promise<boolean> {
   if (!state.armed || state.ringing || !waiting.some((order) => still.has(order.tag))) return false;
   return ring();
 }
+
+if (typeof window !== "undefined") window.addEventListener?.(KEPT_CHANGED, () => { void dropCancelled(); });
 
 if (typeof document !== "undefined") {
   // The ring is built and loaded now, not when the first order comes.

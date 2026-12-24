@@ -1,6 +1,6 @@
 // Owns what staff do with an order they confirmed, from the owner app (owner-pager.ts) and a cashier phone (owner-counter.ts), which check
 // who is asking first: mark it ready, which tells the guest, cancel it, which takes back its stamps (domain/order-staff-cancel.ts), or
-// read which of the recent ones are ready or received by the guest (inside the late-minutes read, owner-late-orders.ts and -counter).
+// read which of the recent ones are ready, received by the guest or cancelled by them (inside the late-minutes read, owner-late-orders.ts and -counter).
 import type { Context } from "hono";
 import type { AppVariables, Env } from "../env";
 import { pushGuest, type GuestPushKind } from "../domain/guest-pager";
@@ -18,7 +18,7 @@ const push = (env: Env, json: string | null, kind: GuestPushKind, orderId: strin
 const MARKS_SLACK_MS = 10 * 60_000, MARKS_MAX_MS = 4 * 3_600_000;
 
 /** For a late-minutes read that also asks about this phone's open orders (`?age=`: how long ago, in ms, its oldest one came):
- * `orders`, the ids marked ready and not received yet, and those the guest has. Nothing without `age`, so no order book call. */
+ * `orders`, the ids marked ready and not received yet, those the guest has and those the guest cancelled. Nothing without `age`, so no order book call. */
 export async function askedMarks(context: StaffContext, pageId: string): Promise<{ orders?: OrderMarks }> {
   const age = Number(context.req.query("age") ?? 0);
   if (!(age > 0)) return {};

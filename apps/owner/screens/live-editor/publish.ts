@@ -3,6 +3,7 @@
 import { ownerErrorMissingFields, ownerGet, ownerPost, OwnerAccessError } from "@/apps/owner/api";
 import { ApiRequestError } from "@/apps/shared/api-client";
 import { asError } from "@/apps/owner/ui";
+import { publishUnconfirmed, publishUnconfirmedText } from "@/apps/owner/publish-feedback";
 import { pick, type Locale } from "./copy";
 import { DomainError } from "@/workers/phase1-foundation/src/domain/errors";
 import { validatePublishableProfile } from "@/workers/phase1-foundation/src/domain/profile-validation";
@@ -33,7 +34,8 @@ export function publishDraft(businessId: string, pageId: string, expectedDraftRe
 
 /** A publish that stopped at one step. The catalog publishes first because the page publication reads the published catalog. */
 export class PublishStepError extends Error {
-  constructor(readonly step: "catalog" | "page", readonly cause: unknown, readonly catalogPublished: boolean) {
+  /** `sent`: the publish request itself failed, not a check before it, so without an answer it may still have worked. */
+  constructor(readonly step: "catalog" | "page", readonly cause: unknown, readonly catalogPublished: boolean, readonly sent = false) {
     super(asError(cause).message);
   }
 }
@@ -93,14 +95,14 @@ export async function publishEverything(businessId: string, pageId: string, expe
     try {
       await ownerPost(businessId, pageId, "/catalog/publish", { expectedRevision: catalogRevision });
     } catch (error) {
-      throw new PublishStepError("catalog", error, false);
+      throw new PublishStepError("catalog", error, false, true);
     }
   }
   try {
     const published = await publishDraft(businessId, pageId, expectedDraftRevision);
     return published?.publicUrl ?? null;
   } catch (error) {
-    throw new PublishStepError("page", error, catalogRevision !== null);
+    throw new PublishStepError("page", error, catalogRevision !== null, true);
   }
 }
 
@@ -119,6 +121,10 @@ export function publishIssueFrom(error: unknown, locale: Locale): PublishIssue {
 }
 
 function publishStepIssue(error: PublishStepError, locale: Locale): PublishIssue {
+  if (error.sent && publishUnconfirmed(error.cause)) {
+    const catalogDone = error.catalogPublished ? `${pick(locale, "The catalog was published.", "نُشر الكتالوج.")} ` : "";
+    return { message: `${catalogDone}${publishUnconfirmedText(locale)}`, missingSections: [] };
+  }
   if (error.step === "catalog") {
     return { message: pick(locale, "Nothing was published. The catalog could not be published. Check the products and try again.",
       "لم يُنشر شيء. تعذر نشر الكتالوج. تحقق من المنتجات وحاول مرة أخرى."), missingSections: [] };

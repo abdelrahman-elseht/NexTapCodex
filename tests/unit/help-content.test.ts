@@ -26,11 +26,11 @@ const PAGE_LESSONS = ["page-name", "page-logo", "page-cover", "page-hours", "pag
 const OWNER_DOCS = ["planned-changes", "planned-edit", "planned-cancel", "share-link", "share", "page-link", "wifi", "wifi-details", "signups", "signup-delete",
   "my-plan", "switch-page", "language", "sign-out", "app-update"];
 const TIER_1 = [...PAGE_LESSONS, ...OWNER_DOCS, "edit", "install", "undo", "people", "member-access", "invite-again", "missing-button", "old-page"];
-const TIER_2 = ["change-price", "sold-out", "order-types", "order-charges", "whatsapp-messages", "missing-item", "old-price",
+const TIER_2 = ["change-price", "sold-out", "order-times", "order-types", "order-charges", "whatsapp-messages", "missing-item", "old-price",
   "add-product", "product-words", "product-photo", "hide-product", "delete-product", "move-product", "copy-product", "order-products",
   "product-choices", "sold-out-choice", "product-details", "add-category", "rename-category", "move-category", "delete-category",
   "publish-products", "make-offer", "change-offer", "plan-offer", "end-offer"];
-const TIER_3 = ["stats", "new-order", "ring", "allow-notifications", "ready", "pager", "history", "cashiers", "cashier-mode", "change-pin", "cashier-off", "counter-phone-off", "pin", "cashier-prices", "no-ring", "old-orders",
+const TIER_3 = ["stats", "stop-orders", "new-order", "ring", "allow-notifications", "ready", "pager", "history", "cashiers", "cashier-mode", "change-pin", "cashier-off", "counter-phone-off", "pin", "cashier-prices", "no-ring", "old-orders",
   "fake-order", "cancel-order", "counter-ring", "counter-sign-out", "counter-leave"];
 const TIER_4 = ["stamp", "counter-stamp", "free-code", "undo-stamp", "new-guest", "counter-name", "loyalty-setup", "free-item", "minimum-order", "stamp-limits", "group-stamps", "fix-stamps", "remove-guest", "stamps-off",
   "waiter-tables", "table-count", "no-stamp"];

@@ -3,6 +3,7 @@
 // Owns the input shape and the script-safe encoding. Excludes loading from D1/R2 (slice 3) and demo content (site-data-fixture.ts).
 import type { OrderCharges } from "../../domain/order-charges";
 import type { OrderDeal } from "../../domain/order-deals";
+import type { OrderPlan } from "../../domain/order-rule";
 import type { SitePageData } from "./site-page-data";
 import type { CatalogOptionGroup, CatalogOptionValue, CatalogProductDetails, PublishedCatalog, PublishedOffer } from "../../domain/catalog";
 import type { LiveOffers } from "../profile-view-model";
@@ -143,6 +144,8 @@ export interface SiteCartSettings {
   whatsapp: string;
   /** Shop name and area printed on the receipt. */
   business: { name: string; area: string };
+  /** When each order type can be sent (domain/order-rule.ts); absent on previews, demos and pages published before it. */
+  times?: OrderPlan;
 }
 
 export function renderSiteDataScript(data: SiteData): string {

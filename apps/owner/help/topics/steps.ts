@@ -64,7 +64,7 @@ export const saving = { busy: { say: WAIT, note: w("Saving now", "بيتحفظ �
 export const savingDraft = { busy: { say: WAIT, note: UNSEEN, short: SAVING, unseen: true as const }, failed: NOT_SAVED };
 export const publishing = {
   busy: { say: WAIT, note: UNSEEN, short: w("Publishing…", "بيتنشر…"), unseen: true as const },
-  failed: w("Not published. Read why, then try again.", "متنشرش. اقرا السبب وحاول تاني."),
+  failed: w("Read what the screen says, then try again.", "اقرا الرسالة اللي على الشاشة وحاول تاني."),
 };
 
 // A note saying someone does not see it yet goes with `unseen`, which crosses out its eye.
@@ -141,7 +141,7 @@ export const worksNow = (title: Words) => ({ published: ending(title), sent: end
 /** The ending of a job that reaches guests by Publish. */
 export const published: NonNullable<Topic["done"]> = {
   published: ending(w("Guests see it now", "العملاء شايفينه دلوقتي")),
-  sent: ending(w("Guests will see it in a moment", "العملاء هيشوفوه بعد لحظة")),
+  sent: ending(w("Guests will see it in a few minutes", "العملاء هيشوفوه بعد كام دقيقة")),
   saved: ending(w("Saved. Only you see it", "اتحفظ. انت بس اللي شايفه")),
 };
 
@@ -149,7 +149,7 @@ export const published: NonNullable<Topic["done"]> = {
 export const changed: NonNullable<Topic["done"]> = {
   ...published,
   published: ending(w("Published. Guests see your change", "اتنشر. العملاء بيشوفوا تعديلك")),
-  sent: ending(w("Guests will see your change in a moment", "العملاء هيشوفوا تعديلك بعد لحظة")),
+  sent: ending(w("Guests will see your change in a few minutes", "العملاء هيشوفوا تعديلك بعد كام دقيقة")),
 };
 
 /** How a planned change ends. Weekly hours and anything starting now show at once; a page not online yet ends with the
