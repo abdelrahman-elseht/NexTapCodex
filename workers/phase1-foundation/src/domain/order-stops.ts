@@ -2,7 +2,8 @@
 // (until 04:00 café time, like "Sold out today") or until turned on again. Stored in page_order_stops (migration 0057), with
 // the server's own times; a stop ends by comparing `until` with the clock, so no job clears it, and an ended one is dropped
 // at the next write. Guests learn of it from the second line of the page's version file (public-static-version.ts), which
-// only a page that follows order times gets. Excludes the routes (routes/owner-order-stops.ts) and refusing an order.
+// only a page that follows order times gets. Excludes the routes (routes/owner-order-stops.ts) and refusing an order
+// (domain/order-closed.ts).
 //
 // Map: ORDER_STOP_TYPES, STOP_DURATIONS, ORDER_PLAN_ON_PATH, activeStops, stopsLine, stopsAfterStop, stopsAfterResume,
 // readOrderStops, writeOrderStops, clearOrderStops.

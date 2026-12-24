@@ -347,7 +347,7 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     expect((await post("/notify", { ...notify, orderId: sent }, { ...from, cookie: `nx_pager=${crypto.randomUUID()}` })).status).toBe(404);
   });
 
-  it("prices an order from the published menu with one more row read, no more calls and no writes", async () => {
+  it("prices an order from the published menu with at most one more row read, no more calls and no writes", async () => {
     // owner decision 2026-12-16 (about $0.36 a month): the published page's prices come in the order's own page read
     const catalog = { categories: [{ id: "c1" }], products: Array.from({ length: 60 }, (_, i) => ({ id: `p${i}`, title: { en: `Item ${i}`, ar: `صنف ${i}` }, priceMinor: 2500 + i, categoryIds: ["c1"],
       options: [{ title: { en: "Size" }, values: [{ label: { en: "Large" }, priceMinorDelta: 500 }] }] })) };
