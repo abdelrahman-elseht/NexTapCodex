@@ -664,7 +664,7 @@
       const host = document.createElement('div'), close = () => host.remove(), button = (word, more = '') => `<button class="nx-code" type="button"${more}>${esc(word)}</button>`;
       host.className = 'cf-overlay'; host.tabIndex = -1; host.setAttribute('role', 'dialog');
       host.style.cssText = 'position:absolute;inset:0;z-index:60;display:grid;place-items:center;background:var(--scrim)';
-      host.innerHTML = `<div class="cart-card" style="display:grid;gap:12px;margin:32px;padding:20px;text-align:center"><b class="cf-stamp" role="status">${esc(o.stamps[o.state])}</b>${esc(o.wa ? o.text : o.note)}<b class="cf-total">${esc(o.big)} · ${esc(o.total)}</b>${o.onCode ? button(o.code, ' data-cf-code') : ''}${o.wa ? `<a class="cf-done nx-code" href="${esc(o.wa)}" target="_blank" rel="noopener">${esc(o.open)}</a>` : ''}${button(o.wa ? o.cancel : o.done)}</div>`;
+      host.innerHTML = `<div class="cart-card cart-desc" style="display:grid;gap:12px;margin:32px;padding:20px;text-align:center"><b class="cf-stamp" role="status">${esc(o.stamps[o.state])}</b>${esc(o.wa ? o.text : o.note)}<b class="cf-total">${esc(o.big)} · ${esc(o.total)}</b>${o.onCode ? button(o.code, ' data-cf-code') : ''}${o.wa ? `<a class="cf-done nx-code" href="${esc(o.wa)}" target="_blank" rel="noopener">${esc(o.open)}</a>` : ''}${button(o.wa ? o.cancel : o.done)}</div>`;
       host.addEventListener('click', e => {   // on the way down, before phone.js hears the link
         const on = e.target.closest('a,button');
         if (on?.href) { if (o.gone()) e.preventDefault(); else o.leave(); }
