@@ -92,9 +92,9 @@
     document.body.append(Object.assign(document.createElement('script'), { src: JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}')[path] || path, onload: resolve, onerror: reject }));
   });
   // The page is in view and its intro is over (lazy-loader.js: html[data-intro] is 'off' or missing), so nothing covers the film,
-  // and no other film has the stage (window.SiteStage: the order pager printing, or a receipt on its way to the bin).
+  // no receipt is open, and no other film has the stage (window.SiteStage: the order pager printing, or a receipt on its way to the bin).
   const inView = () => new Promise(resolve => {
-    const look = () => document.hidden || (dataset.intro || 'off') !== 'off' || performance.now() < globalThis.SiteStage ? setTimeout(look, 400) : resolve();
+    const look = () => document.hidden || (dataset.intro || 'off') !== 'off' || performance.now() < globalThis.SiteStage || document.querySelector('.cf-overlay') ? setTimeout(look, 400) : resolve();
     look();
   });
   // the English page sets its fonts on its texts, not on the body, where the film would look

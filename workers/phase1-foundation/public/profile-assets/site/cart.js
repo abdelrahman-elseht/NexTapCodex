@@ -664,7 +664,7 @@
       const host = document.createElement('div'), close = () => host.remove(), button = (word, more = '') => `<button class="nx-code" type="button"${more}>${esc(word)}</button>`;
       host.className = 'cf-overlay'; host.tabIndex = -1; host.setAttribute('role', 'dialog');
       host.style.cssText = 'position:absolute;inset:0;z-index:60;display:grid;place-items:center;background:var(--scrim)';
-      host.innerHTML = `<div class="cart-card" style="display:grid;gap:12px;margin:32px;padding:20px;text-align:center"><b class="cf-stamp">${esc(o.stamps[o.state])}</b>${esc(o.wa ? o.text : o.note)}<b class="cf-total">${esc(o.big)} · ${esc(o.total)}</b>${o.onCode ? button(o.code, ' data-cf-code') : ''}${o.wa ? `<a class="cf-done nx-code" href="${esc(o.wa)}" target="_blank" rel="noopener">${esc(o.open)}</a>` : ''}${button(o.wa ? o.cancel : o.done)}</div>`;
+      host.innerHTML = `<div class="cart-card" style="display:grid;gap:12px;margin:32px;padding:20px;text-align:center"><b class="cf-stamp" role="status">${esc(o.stamps[o.state])}</b>${esc(o.wa ? o.text : o.note)}<b class="cf-total">${esc(o.big)} · ${esc(o.total)}</b>${o.onCode ? button(o.code, ' data-cf-code') : ''}${o.wa ? `<a class="cf-done nx-code" href="${esc(o.wa)}" target="_blank" rel="noopener">${esc(o.open)}</a>` : ''}${button(o.wa ? o.cancel : o.done)}</div>`;
       host.addEventListener('click', e => {   // on the way down, before phone.js hears the link
         const on = e.target.closest('a,button');
         if (on?.href) { if (o.gone()) e.preventDefault(); else o.leave(); }
@@ -672,6 +672,8 @@
         else if (on || e.target === host) close();
       }, true);
       host.onkeydown = e => { if (e.key === 'Escape') close(); };
+      // staff confirmed its order (sent-order.js): the word changes, is read, and it closes, as the full receipt does
+      host.confirm = () => { host.querySelector('.cf-stamp').textContent = o.stamps.confirmed; setTimeout(close, 2000); };
       o.app.append(host); host.focus();
       return { host, close };
     };
@@ -864,6 +866,7 @@
         codeBody = body;
         if (window.SiteWaiterCode?.ahead) window.SiteWaiterCode(body, 'ready');   // drawn ahead in idle time, never opened
         showConfirmReceipt(sent, paid);
+        receipt?.host.setAttribute('id', saved);   // staff's confirm finds its receipt by the order's id (sent-order.js)
         keepSentOrder(saved, body);
         return;
       }

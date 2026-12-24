@@ -100,7 +100,7 @@ describe("the receipt's file", () => {
     expect(cart).toContain("(window.SiteReceipt || plainSlip)(o);");
     const slip = slice("    const plainSlip", "    let receipt = null;");
     for (const hook of ["cf-overlay", "cf-stamp", "cf-total", 'class="cf-done nx-code"', "data-cf-code"]) expect(slip).toContain(hook);
-    expect(slip).not.toContain("setTimeout");
+    expect(slip.replace(/host\.confirm = .*\n/, "")).not.toContain("setTimeout");   // no countdown of its own
   });
 });
 
@@ -346,5 +346,114 @@ describe("how the receipt leaves", () => {
     const silent = thrown({ sound: false });
     expect(silent.away.go()).toBe(true);   // closed before the ball was ready: the path that asks for the sound itself
     expect(silent.host.className).toBe("cf-overlay-off");
+  });
+});
+
+// Staff confirm the order while its receipt is still open (owner): the stamp says so and the receipt closes by itself.
+describe("staff's confirm on an open receipt", () => {
+  // receipt.js's own lines for closing and for the confirm, on a stood-in receipt whose timers run only when the test says so
+  const open = ({ calm = false, seal = true, film = false } = {}) => {
+    const done: string[] = [], timers: Array<{ run: (arg: unknown) => void; ms: number; arg: unknown }> = [];
+    const state = { dialog: false, hidden: false };
+    const parts: Record<string, { textContent: string; scrollTop: number }> = {};
+    const context: Record<string, unknown> = {
+      calm: { matches: calm }, seal, stop: () => undefined, beside: { disconnect: () => undefined }, key: null, back: { focus: () => done.push("focus back") },
+      o: { stamps: { confirmed: "Confirmed" } }, q: (query: string) => parts[query] ??= { textContent: "Sent", scrollTop: 40 },
+      host: { querySelectorAll: () => [], remove: () => done.push("closed") },
+      document: { removeEventListener: () => undefined, get hidden() { return state.hidden; }, querySelector: (query: string) => query === "dialog[open]" && state.dialog ? {} : null },
+      setTimeout: (run: (arg: unknown) => void, ms = 0, arg?: unknown) => timers.push({ run, ms, arg }),
+      player: () => ({ play: () => undefined, playing: ["the stamp"] }), press: (_host: unknown, _q: unknown, _play: unknown, _hit: number, landed: () => void) => { done.push("stamp down"); context.land = landed; },
+      inkIn: (word: string) => done.push(`ink ${word}`),
+    };
+    context.window = context;
+    createContext(context);
+    const away = receipt.slice(receipt.indexOf("    const away = () =>"), receipt.indexOf("\n", receipt.indexOf("    const away = () =>")));
+    const close = receipt.slice(receipt.indexOf("    const close = () => {"), receipt.indexOf("    // \"Your order is ready\" (order-ready.js) can come over"));
+    const confirm = receipt.slice(receipt.indexOf("    // Staff confirmed this order"), receipt.indexOf("    host.focus({ preventScroll: true });\n    if (viaWA)"));
+    runInContext(`let closed = false, leaving, playing = ${film ? "['the print film']" : "[]"}, landing = 0;
+      const landed = () => { landing && landing(); landing = 0; }, over = () => { playing = []; landed(); }, run = list => { playing = list; };
+      ${away}\n${close}\n${confirm}; Object.assign(globalThis, { close, finish: over });`, context);
+    const host = context.host as { confirm: (() => void) | null };
+    /** Runs the next waiting timer and says how long it waited. */
+    const next = () => { const timer = timers.shift()!; timer.run(timer.arg); return timer.ms; };
+    return { done, timers, state, next, confirm: () => host.confirm?.(), close: context.close as () => void, finish: context.finish as () => void, land: () => (context.land as () => void)(),
+      word: (query: string) => parts[query]?.textContent };
+  };
+
+  it("brings the stamp down with the word, in the stamp and above the paper, and closes by itself as Done does", () => {
+    const r = open();
+    r.confirm();
+    expect([r.word(".cf-stamp"), r.word(".cf-banner"), r.done]).toEqual(["Confirmed", "Confirmed", ["stamp down"]]);
+    r.land();
+    r.finish();   // the stamp has lifted away
+    expect(r.done).toEqual(["stamp down", "ink confirmed"]);
+    // about 1.2 s after the ink lands, at 920 ms of the film
+    expect(r.next()).toBe(2100);
+    expect(r.done).toEqual(["stamp down", "ink confirmed", "closed", "focus back"]);
+    r.confirm();   // said once
+    expect(r.timers).toEqual([]);
+  });
+
+  it("waits for the print film, a window on top and a hidden page, and again before it closes", () => {
+    const r = open({ film: true });
+    r.state.dialog = true;
+    r.confirm();
+    expect([r.done, r.next()]).toEqual([[], 200]);
+    r.finish();   // the film is over, the order code window is still open
+    r.next();
+    expect([r.done, r.word(".cf-stamp")]).toEqual([[], undefined]);
+    r.state.dialog = false; r.state.hidden = true;
+    r.next();
+    expect(r.done).toEqual([]);
+    r.state.hidden = false;
+    r.next();
+    expect(r.done).toEqual(["stamp down"]);
+    r.land(); r.finish();
+    r.state.dialog = true;   // the guest opened the order code as the stamp came down
+    expect(r.next()).toBe(2100);
+    r.next();
+    expect(r.done).not.toContain("closed");
+    r.state.dialog = false;
+    r.next();
+    expect(r.done.slice(-2)).toEqual(["closed", "focus back"]);
+  });
+
+  it("closes once, at once, when the guest taps Done during the stamp", () => {
+    const r = open();
+    r.confirm();
+    r.close();
+    expect(r.done).toEqual(["stamp down", "ink confirmed", "closed", "focus back"]);
+    r.next();
+    expect([r.done.filter((what) => what === "closed"), r.timers]).toEqual([["closed"], []]);
+  });
+
+  it("changes the word and closes without a film under reduced motion, or before the stamp is made", () => {
+    for (const r of [open({ calm: true }), open({ seal: false })]) {
+      r.confirm();
+      expect([r.word(".cf-stamp"), r.done]).toEqual(["Confirmed", ["ink confirmed"]]);
+      expect(r.next()).toBe(2100);
+      expect(r.done).toContain("closed");
+    }
+  });
+
+  it("does nothing to a receipt that was closed before it came", () => {
+    const r = open();
+    r.close();
+    r.confirm();
+    expect([r.done, r.timers]).toEqual([["closed", "focus back"], []]);
+  });
+
+  it("reaches the plain slip too: the word changes and it closes by itself", () => {
+    const line = / {6}host\.confirm = .*\n/.exec(slice("    const plainSlip", "    let receipt = null;"))![0];
+    const heard: unknown[] = [], stamp = { textContent: "Sent" };
+    const host = { querySelector: () => stamp } as { querySelector: () => typeof stamp; confirm?: () => void };
+    runInContext(`${line}; host.confirm();`, createContext({ host, o: { stamps: { confirmed: "Confirmed" } }, close: () => heard.push("closed"),
+      setTimeout: (run: () => void, ms: number) => { heard.push(ms); run(); } }));
+    expect([stamp.textContent, heard]).toEqual(["Confirmed", [2000, "closed"]]);
+  });
+
+  it("is found by the order's id, which cart.js puts on the receipt's element", () => {
+    expect(cart).toContain("receipt?.host.setAttribute('id', saved);");
+    expect(read("sent-order.js")).toContain("if (reply.state === 'confirmed') document.getElementById(c.id)?.confirm?.();");
   });
 });

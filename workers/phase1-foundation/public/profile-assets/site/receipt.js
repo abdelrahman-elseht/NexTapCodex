@@ -282,7 +282,7 @@ ${o.text ? `<p class="cf-steps"><b>${esc(o.title)}</b> <span class="cf-hint">${e
 <footer class="cf-foot"><canvas class="cf-grain"></canvas><p class="cf-total cf-sum"><span>${esc(o.totalLabel)}</span> <strong>${esc(o.total)}</strong></p>${o.onCode ? `<button class="nx-code" type="button" data-cf-code><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M3 3h8v8H3zm2 2v4h4V5zm8-2h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zm8-2h3v3h-3zm5 0h3v3h-3zm-5 5h3v3h-3zm5 0h3v3h-3z"/></svg><span>${esc(o.code)}</span></button>` : ''}</footer></article>`;
 
   /**
-   * Opens a receipt in o.app and returns { host, set(state, note), skip(), close() }.
+   * Opens a receipt in o.app and returns { host, skip(), close() }. host.confirm(): staff confirmed its order.
    * o: state ('sent' | 'notSent' | 'pending' | 'confirmed'), stamps (the word for each), label, shop, area, when, logo, big, line,
    * items [{ qty, name, sub, amt }], guest [[label, value]] (above the items, under the ink: name, place, notes),
    * sums [[label, value]], totalLabel, total, title and text (what to do with it), note (above the paper) and aside (under note).
@@ -375,6 +375,23 @@ ${o.text ? `<p class="cf-steps"><b>${esc(o.title)}</b> <span class="cf-hint">${e
         later([texture, () => inkIn(o.state), hand]);
       }
     } catch { over(); }
+    // Staff confirmed this order: sent-order.js calls confirm() on the receipt whose element has its id (from cart.js). Once the
+    // guest can see the receipt, with its film over and no window on it, the stamp comes down again with that word, stays to be
+    // read (about 1.2 s after the ink lands), and the receipt closes as Done does.
+    const whenSeen = run => { if (closed) return; if (playing.length || document.hidden || document.querySelector('dialog[open]')) setTimeout(whenSeen, 200, run); else run(); };
+    host.confirm = () => { host.confirm = null; whenSeen(() => {
+      q('.cf-banner').textContent = q('.cf-stamp').textContent = o.stamps.confirmed;
+      try {
+        landing = () => inkIn('confirmed');
+        if (calm.matches || !seal) landed();
+        else {
+          const { play, playing: list } = player();
+          q('.cf-content').scrollTop = 0;   // the ink's place is at the top
+          press(host, q, play, 800, () => { landed(); window.SitePaperSound?.('stamp'); }); run(list);
+        }
+      } catch { over(); }
+      setTimeout(whenSeen, 2100, close);
+    }); };
     host.focus({ preventScroll: true });
     if (viaWA) {
       const count = q('[data-cf-count]');
@@ -390,23 +407,7 @@ ${o.text ? `<p class="cf-steps"><b>${esc(o.title)}</b> <span class="cf-hint">${e
         }, 1000);
       }, COUNT_FROM);
     }
-    return {
-      host, skip: over, close,
-      /** The order moved on while the receipt is open: the stamp comes down again, with the new word. */
-      set: (state, note) => {
-        if (closed) return;
-        over(); stop();
-        q('.cf-stamp').textContent = o.stamps[state]; if (note) q('.cf-banner').textContent = note;
-        try {
-          if (calm.matches) return inkIn(state);
-          const { play, playing: list } = player();
-          landing = () => inkIn(state);
-          q('.cf-content').scrollTop = 0;   // the ink's place is at the top
-          if (!seal) return landed();
-          press(host, q, play, 800, () => { landed(); window.SitePaperSound?.('stamp'); }); run(list);
-        } catch { over(); }
-      },
-    };
+    return { host, skip: over, close };
   }, { ahead, kit: { dress, bill, PULLS, feed, press, player, paintPaper, paintInk, FACE, PACE, get seal() { return seal; }, get sheet() { return sheet; } } });
   // A touch on the details or summary came before this file did (cart.js asked for receipt-away.js with it): the drawing starts
   // now. Not under an open plain slip, which the receipt's style would change.

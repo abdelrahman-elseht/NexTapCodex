@@ -52,6 +52,8 @@ function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?
   const listen = (type: string, handler: Handler) => { (listeners[type] ??= []).push(handler); };
   const seen = { said: [] as string[], posts: [] as string[], opens: 0, pings: 0, tunes: 0, vibrations: 0, stamps: [] as unknown[], notify: [] as Reply[], locks: 0, films: [] as string[] };
   let dialog: Host | null = null;
+  // the open receipts, by the order id on each one's element (cart.js)
+  const receipts = new Map<string, { confirm: () => void }>();
   class Socket {
     readyState = 0; onmessage: Handler | null = null; onclose: (() => void) | null = null; onopen: (() => void) | null = null;
     constructor(readonly url: string, readonly order: string) {
@@ -78,7 +80,7 @@ function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?
   const set = (fn: () => void, ms = 0, every = 0) => { timers.set(++seq, { at: now + ms, every, fn }); return seq; };
   const clear = (id: number) => { timers.delete(id); };
   const documentStub = { documentElement: { lang: "en", dataset: {} }, title: "Cafe", visibilityState: "visible", head, body, addEventListener: listen,
-    createElement: (tag: string) => new Host(tag), getElementById: () => list, querySelector: (selector: string) => selector === "dialog[open]" ? dialog : null };
+    createElement: (tag: string) => new Host(tag), getElementById: (id: string) => receipts.get(id) ?? list, querySelector: (selector: string) => selector === "dialog[open]" ? dialog : null };
   class Clock extends Date { constructor(value?: number) { super(value ?? now); } static override now() { return now; } }
   const sub = { toJSON: () => ({ endpoint: "https://fcm.googleapis.com/x", keys: {} }) };
   const notification = { permission: options.permission ?? "default", requestPermission: async () => (notification.permission = "granted") };
@@ -147,7 +149,7 @@ function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?
   const show = async (visible: boolean) => { documentStub.visibilityState = visible ? "visible" : "hidden"; for (const handler of listeners.visibilitychange ?? []) handler({}); await settle(); };
   const texts = () => [...cart.children, ...body.children, ...(dialog?.children ?? [])].map((host) => host.innerHTML).filter(Boolean);
   const card = (text: string) => [...cart.children, ...body.children, ...(dialog?.children ?? [])].find((host) => host.innerHTML.includes(text));
-  return { pass, show, texts, card, seen, store, head, body, shown, title: () => documentStub.title, checks: () => seen.posts.filter((path) => path === "status").length,
+  return { pass, show, texts, card, seen, store, head, body, shown, receipts, title: () => documentStub.title, checks: () => seen.posts.filter((path) => path === "status").length,
     /** The network drops the connection without a word. */ drop: () => { for (const socket of sockets) socket.dead = true; },
     /** No network at all, then back. */ offline: () => { options.socket = false; options.online = false; options.post = 0; for (const socket of sockets) socket.close(); },
     online: async () => { options.socket = true; options.online = true; options.post = 200; for (const handler of listeners.online ?? []) handler({}); await pass(200); },
@@ -433,6 +435,18 @@ describe("the guest's page from the confirm to ready", () => {
       return p.seen.opens + p.checks();
     }));
     expect({ before: await requests(true), now: await requests(false) }).toEqual({ before: [4, 2, 3], now: [1, 1, 3] });
+  });
+
+  it("tells the open receipt of the confirmed order, once, and no other order's", async () => {
+    for (const without of [false, true]) {
+      const p = phone(usual, { without }), heard: string[] = [];
+      for (const [id, name] of [[ID, "own"], ["00000000-0000-4000-8000-000000000002", "another"]] as const) p.receipts.set(id, { confirm: () => heard.push(name) });
+      await p.tap();
+      await p.pass(80_000);
+      expect(heard).toEqual([]);
+      await p.pass(41_000); await p.tell();
+      expect(heard, String(without)).toEqual(["own"]);
+    }
   });
 
   it("without this file, sent-order.js still says the order is confirmed, as before", async () => {

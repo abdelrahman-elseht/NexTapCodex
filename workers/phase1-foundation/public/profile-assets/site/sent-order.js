@@ -101,6 +101,8 @@
     const forget = () => save(list().filter(o => o.id !== c.id));
     const close = () => { forget(); clearTimeout(timer); host.remove(); cards = cards.filter(x => x !== c); };
     const answer = (status, reply) => {
+      // this order's receipt, if the guest still has it open, says so and closes by itself (receipt.js)
+      if (reply.state === 'confirmed') document.getElementById(c.id)?.confirm?.();
       if (status === 404 || window.SiteOrderReady?.take(order(), reply)) return close();
       if (reply.state === 'cancelled') { done = true; forget(); clearTimeout(timer); host.querySelectorAll('.so-actions,.so-quiet,.so-check').forEach(e => e.remove()); host.querySelector('.cart-status').textContent = w.dropped; setTimeout(close, 3000); return; }
       // confirmed, with the stamp still being written: ask once more in a moment for the count
