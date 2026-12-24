@@ -73,6 +73,9 @@ export interface PublicationResult {
   manifestSha256: string;
   manifestBytes: number;
   replayed: boolean;
+  /** False when the static host's copies could not be written or purged in this request (the cron finishes them), so guests
+   *  may get the old page for a few minutes. Absent on a replayed publish. */
+  staticSynced?: boolean;
 }
 
 interface PageRow {
@@ -283,8 +286,8 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     input.source === "live" ? null : content.json);
   // The static host's b/<slug> copies follow the new pointer, and only this page's URLs are purged. A failure here leaves the
   // queue row that activation wrote, and the cron finishes it; the publication itself is already live in D1.
-  await refreshStaticPage(env, page.id, { sha256, bytes });
-  return { ...response, replayed: false };
+  const staticSynced = await refreshStaticPage(env, page.id, { sha256, bytes });
+  return { ...response, replayed: false, staticSynced };
 }
 
 async function loadPage(db: D1Database, input: PublishPageInput): Promise<PageRow> {

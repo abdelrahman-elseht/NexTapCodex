@@ -3,6 +3,7 @@
 import { Eye, Pencil } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
+import { PublishingLabel, publishingText } from "../../publish-feedback";
 import { pick, type Locale } from "./copy";
 import type { SaveStatus } from "./use-profile-draft";
 
@@ -61,9 +62,11 @@ export function TopBar({ locale, title, status, mode, publishing, disabled, onTo
           </Button>
         ))}
       </div>
-      <Button type="button" className="min-h-11 shrink-0" aria-label={pick(locale, "Publish whole page", "نشر الصفحة كاملة")} onClick={onPublish} disabled={disabled || publishing}>
-        <span className="sm:hidden">{pick(locale, "Publish", "نشر")}</span>
-        <span className="hidden sm:inline">{pick(locale, "Publish whole page", "نشر الصفحة كاملة")}</span>
+      <Button type="button" className="min-h-11 shrink-0" aria-label={publishing ? publishingText(locale) : pick(locale, "Publish whole page", "نشر الصفحة كاملة")} onClick={onPublish} disabled={disabled || publishing} aria-busy={publishing}>
+        {publishing ? <PublishingLabel locale={locale} /> : <>
+          <span className="sm:hidden">{pick(locale, "Publish", "نشر")}</span>
+          <span className="hidden sm:inline">{pick(locale, "Publish whole page", "نشر الصفحة كاملة")}</span>
+        </>}
       </Button>
     </header>
   );

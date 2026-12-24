@@ -12,6 +12,7 @@ import { assertCatalogProductCount } from "../domain/catalog-validation";
 import { applyOfferEffectsToCatalog, loadLiveOfferEffects } from "../domain/schedule-effects";
 import { loadSoldOut, applySoldOut, setProductSoldOut, withSoldOut } from "../domain/catalog-sold-out";
 import { republishLivePage } from "../domain/schedule-republish";
+import { publicPageUrl } from "../domain/public-page-url";
 import { assertSlugRequestable, normalizeSlug } from "../domain/pages";
 import { DomainError } from "../domain/errors";
 import { addCatalogItem, editCatalogItem, type CatalogItemChange } from "../domain/catalog-item-edit";
@@ -272,14 +273,14 @@ router.post(owner + "/catalog/publish", async (context) => {
   const pagePublishDenied = await authorizeOwnerRoute(context, "page:publish", "page-publish");
   if (pagePublishDenied) return pagePublishDenied;
   const body = await input(context, z.object({ expectedRevision: revision }).strict());
-  const result = await publishCatalogArtifact(context.env, { businessId: context.req.param("businessId") ?? "",
-    pageId: context.req.param("pageId") ?? "", ...body, actorId: context.get("ownerActor")!.identityId,
-    publishedAt: new Date().toISOString() });
+  const businessId = context.req.param("businessId") ?? "", pageId = context.req.param("pageId") ?? "", actorId = context.get("ownerActor")!.identityId;
+  const result = await publishCatalogArtifact(context.env, { businessId, pageId, ...body, actorId, publishedAt: new Date().toISOString() });
   // The guest page embeds its catalog in static HTML, so refresh the live page after publishing its catalog snapshot.
-  await republishLivePage(context.env, { businessId: context.req.param("businessId") ?? "",
-    pageId: context.req.param("pageId") ?? "", actorId: context.get("ownerActor")!.identityId,
-    idempotencyKey: crypto.randomUUID() }, "catalog-republish");
-  return context.json(result, result.referenceStatus === "pending" ? 202 : 200);
+  const republished = await republishLivePage(context.env, { businessId, pageId, actorId, idempotencyKey: crypto.randomUUID() }, "catalog-republish");
+  // What guests see now: nothing yet (page never published), the new page, or the new page once the cron finishes the static
+  // host's copies. referenceStatus is only about the catalogs/<pageId>/current.json pointer, which the guest page does not read.
+  const guestPage = republished === null ? "not_published" : republished.staticSynced === false ? "delayed" : "live";
+  return context.json({ ...result, guestPage, publicUrl: republished ? await publicPageUrl(context.env, businessId, pageId) : null }, result.referenceStatus === "pending" ? 202 : 200);
 });
 
 router.post(owner + "/catalog/rollback", async (context) => {

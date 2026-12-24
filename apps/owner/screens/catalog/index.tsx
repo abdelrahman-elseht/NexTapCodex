@@ -13,11 +13,15 @@ import { addSuggestedFieldRequest, duplicateProduct, parseCatalogPriceMinor, reo
 import { ProductCard } from "./product-card";
 import { SuggestedFields, type FieldSuggestion } from "./suggested-fields";
 import { decimalText } from "@/apps/owner/number-text";
+import { createSingleRun, PublishingLabel } from "../../publish-feedback";
+import { catalogPublishOutcome, CatalogPublishStatus, type CatalogPublishAnswer, type CatalogPublishOutcome } from "./publish-status";
 
 type CatalogResponse = CatalogDraft & { revision: number };
 type Definitions = { customFields: CustomField[]; optionGroups: OptionGroup[] };
 const emptyDefinitions: Definitions = { customFields: [], optionGroups: [] };
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
+/** What a publish would send, to tell whether the screen holds newer changes. "Sold out today" saves by itself, so it is left out. */
+const draftContent = (catalog: CatalogDraft) => JSON.stringify([catalog.categories, catalog.products], (key, value: unknown) => key === "soldOutUntilUtc" ? undefined : value);
 
 /** The menu comes with tier 2; on tier 1 the screen says so instead of loading what the Worker refuses. */
 export default function Catalog(props: ContextProps) {
@@ -35,13 +39,17 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
+  const [publishing, setPublishing] = useState(false);
+  const [publishOutcome, setPublishOutcome] = useState<CatalogPublishOutcome | null>(null);
+  const [publishOnce] = useState(createSingleRun);
+  const savedContent = useRef("");
   const noticeRef = useRef<HTMLParagraphElement>(null);
   const [blockedSave, setBlockedSave] = useState(0);
   useEffect(() => { if (blockedSave) noticeRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" }); }, [blockedSave]);
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
 
   async function load() {
-    setLoading(true); setError(null);
+    setLoading(true); setError(null); setPublishOutcome(null);
     try {
       const [value, defs, page, presetList] = await Promise.all([
         ownerGet<CatalogResponse>(businessId, pageId, "/catalog"),
@@ -49,6 +57,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
         ownerGet<{ businessTypePresetId?: string; sections?: Array<{ kind?: string; content?: { language?: unknown } }> }>(businessId, pageId, "/draft"),
         ownerBusinessRequest<{ presets: Array<{ id: string; fieldSuggestions: FieldSuggestion[] }> }>(businessId, "/business-type-presets"),
       ]);
+      savedContent.current = draftContent(value);
       setCatalog(value); setDefinitions(defs); setPageLanguage(pageLanguageOfDraft(page));
       setSuggestions(presetList.presets.find((preset) => preset.id === page.businessTypePresetId)?.fieldSuggestions ?? []);
     } catch (reason) { setError(asError(reason)); }
@@ -58,8 +67,11 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
 
   async function publish() {
     if (!catalog) return;
-    try { await ownerPost(businessId, pageId, "/catalog/publish", { expectedRevision: catalog.revision }); setNotice(text(locale, "Products sent for publishing.", "تم إرسال المنتجات للنشر.")); }
-    catch (reason) { setNotice(asError(reason).message); }
+    await publishOnce(async () => {
+      setPublishing(true); setNotice(""); setPublishOutcome(null);
+      setPublishOutcome(await catalogPublishOutcome(() => ownerPost<CatalogPublishAnswer>(businessId, pageId, "/catalog/publish", { expectedRevision: catalog.revision }), savedContent.current));
+      setPublishing(false);
+    });
   }
 
   async function saveDraft(next: CatalogResponse, focusProductId?: string): Promise<boolean> {
@@ -70,9 +82,10 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
     if (blocked) { setNotice(text(locale, `Nothing was saved: ${blocked} product(s) need a fix first. They are open and marked in red.`, `متحفظش حاجة: ${blocked} منتج محتاج تعديل الأول. مفتوحين ومعلّمين بالأحمر.`)); setBlockedSave((count) => count + 1); return false; }
     const invalidCustomField = validateOwnerCatalog(next, definitions, locale);
     if (invalidCustomField) { setNotice(invalidCustomField); return false; }
-    setSaving(true); setNotice("");
+    setSaving(true); setNotice(""); setPublishOutcome(null);
     try {
       const result = await saveCatalogDraftRequest<CatalogResponse>((path, body) => ownerPut(businessId, pageId, path, body), catalog?.revision ?? 0, next);
+      savedContent.current = draftContent(result);
       setCatalog(result); setNotice(text(locale, "Catalog draft saved.", "تم حفظ مسودة الكتالوج."));
       if (focusProductId) setValidationErrors({});
       return true;
@@ -109,7 +122,8 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
 
   const products = catalog?.products ?? [];
   return <div data-testid="owner-main" data-page="owner-catalog">
-    <PageHeader title={labels[locale].catalog} help={{ topic: "sold-out", locale }} description={text(locale, "Add and change what you sell. Tap Publish products so customers see your changes.", "أضف ما تبيعه وغيّره. اضغط نشر المنتجات ليرى العملاء تغييراتك.")} actions={<Button type="button" onClick={() => void publish()} disabled={!catalog}>{text(locale, "Publish products", "نشر المنتجات")}</Button>} />
+    <PageHeader title={labels[locale].catalog} help={{ topic: "sold-out", locale }} description={text(locale, "Add and change what you sell. Tap Publish products so customers see your changes.", "أضف ما تبيعه وغيّره. اضغط نشر المنتجات ليرى العملاء تغييراتك.")} actions={<Button type="button" size="touch" onClick={() => void publish()} disabled={!catalog || saving || publishing} aria-busy={publishing}>{publishing ? <PublishingLabel locale={locale} /> : text(locale, "Publish products", "نشر المنتجات")}</Button>} />
+    <CatalogPublishStatus businessId={businessId} pageId={pageId} locale={locale} publishing={publishing} outcome={publishOutcome} newerChanges={publishOutcome !== null && "sent" in publishOutcome && catalog !== null && draftContent(catalog) !== publishOutcome.sent} />
     {notice && <p ref={noticeRef} role="status" className="mb-3 text-sm">{notice}</p>}
     {loading ? <LoadingState label={locale === "ar" ? "جارٍ تحميل الكتالوج" : "Loading catalog"} /> : error ? <ErrorState error={{ code: "catalog_load_failed", message: error.message }} onRetry={() => void load()} /> : <div className="grid gap-4">
       <Frame title={`${text(locale, "Products", "المنتجات")} · ${products.length}`}>

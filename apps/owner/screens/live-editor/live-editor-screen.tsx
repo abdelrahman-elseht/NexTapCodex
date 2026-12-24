@@ -25,6 +25,7 @@ import { OwnerPlanTemplate } from "@/apps/owner/plan-template";
 import { TopBar, type PreviewMode } from "./top-bar";
 import { useProfileDraft } from "./use-profile-draft";
 import { pick } from "./copy";
+import { slowPublishText, useSlowPublish } from "@/apps/owner/publish-feedback";
 
 type DialogState = {
   open: boolean;
@@ -56,6 +57,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
   const [editLoaded, setEditLoaded] = useState(false);
   const [customerLoaded, setCustomerLoaded] = useState(false);
   const draft = useProfileDraft({ businessId, pageId, locale, onDraftChanged: () => reloadPreviews() });
+  const slowPublish = useSlowPublish(draft.publishing);
   const { model, commit } = draft;
   // Edit shows the page with Edit pills and example content; Customer view is the same draft rendered exactly as the
   // published page renders it (the Worker's ?view=customer), so it can be tapped through like a customer would.
@@ -184,6 +186,9 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
         onPublish={() => void draft.publish()}
       />
       <div className="relative flex min-h-0 flex-1 justify-center md:pb-4">
+        {slowPublish && (
+          <p role="status" className="absolute inset-x-3 top-2 z-10 rounded-lg bg-background/95 px-3 py-2 text-sm shadow ring-1 ring-foreground/10">{slowPublishText(locale)}</p>
+        )}
         {draft.publishIssue && (
           <div role="alert" className="absolute inset-x-3 top-2 z-10 grid gap-2 rounded-lg bg-background p-3 text-sm shadow ring-1 ring-foreground/10">
             <p>{draft.publishIssue.message}</p>

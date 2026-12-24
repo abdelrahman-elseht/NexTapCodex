@@ -1,0 +1,54 @@
+// Owns the lines under the Products header while publishing and after it: what is true for guests now, with a link there.
+// Also turns the publish answer, or its failure, into what is shown. Excludes sending it (index.tsx) and the busy label (../../publish-feedback.tsx).
+import { Link } from "react-router-dom";
+import { publishingText, publishUnconfirmed, publishUnconfirmedText, slowPublishText, useSlowPublish } from "../../publish-feedback";
+import { asError, pathFor } from "../../ui";
+import type { Locale } from "./catalog-model";
+
+/** `sent` is the saved menu that was published, so later changes can be pointed out. */
+export type CatalogPublishOutcome =
+  | { kind: "live" | "delayed" | "not_published"; url: string | null; sent: string }
+  | { kind: "failed"; reason: string }
+  | { kind: "unconfirmed" };
+
+/** What POST /catalog/publish adds about the guest page (routes/owner-catalog.ts); it answers after the page is written. */
+export type CatalogPublishAnswer = { guestPage?: "live" | "delayed" | "not_published"; publicUrl?: string | null };
+
+export async function catalogPublishOutcome(send: () => Promise<CatalogPublishAnswer>, sent: string): Promise<CatalogPublishOutcome> {
+  try {
+    const answer = await send();
+    // an answer that does not say is not taken as "guests see it now"
+    return { kind: answer?.guestPage ?? "delayed", url: answer?.publicUrl ?? null, sent };
+  } catch (error) {
+    return publishUnconfirmed(error) ? { kind: "unconfirmed" } : { kind: "failed", reason: asError(error).message };
+  }
+}
+
+const linkClass = "inline-flex min-h-11 w-fit items-center font-medium underline underline-offset-4";
+
+export function CatalogPublishStatus({ businessId, pageId, locale, publishing, outcome, newerChanges }: {
+  businessId: string; pageId: string; locale: Locale; publishing: boolean; outcome: CatalogPublishOutcome | null; newerChanges: boolean;
+}) {
+  const slow = useSlowPublish(publishing);
+  const t = (en: string, ar: string) => locale === "en" ? en : ar;
+  const shown = slow || outcome !== null;
+  // The live region stays in the page while empty, so a screen reader announces what appears in it (no role="status": the
+  // screen's notice line above it is the one status).
+  return <div aria-live="polite" data-testid="catalog-publish-status" className={shown ? "-mt-3 mb-4 grid gap-1 rounded-lg border p-3 text-sm" : "sr-only"}>
+    {publishing && <p className="sr-only">{publishingText(locale)}</p>}
+    {slow && <p>{slowPublishText(locale)}</p>}
+    {outcome?.kind === "live" && <p className="font-medium">{t("Published. Your customers see it now.", "اتنشر. زباينك شايفينه دلوقتي.")}</p>}
+    {outcome?.kind === "delayed" && <p className="font-medium">{t("Published. Your customers may see it in a few minutes.", "اتنشر. ممكن ياخد كام دقيقة لحد ما يظهر لزباينك.")}</p>}
+    {outcome?.kind === "not_published" && <>
+      <p className="font-medium">{t("Products saved for your page. Customers can't see them until you publish the page.", "المنتجات اتحفظت لصفحتك. زباينك مش هيشوفوها غير لما تنشر الصفحة.")}</p>
+      <Link className={linkClass} to={pathFor(businessId, pageId, "pages")}>{t("Publish your page", "انشر الصفحة")}</Link>
+    </>}
+    {outcome?.kind === "failed" && <p className="text-destructive">{t(`Not published. ${outcome.reason} Customers see no change, and your saved products are safe.`, `متنشرش. ${outcome.reason} مفيش حاجة اتغيرت عند زباينك، ومنتجاتك المحفوظة زي ما هي.`)}</p>}
+    {outcome?.kind === "unconfirmed" && <>
+      <p>{publishUnconfirmedText(locale)}</p>
+      <Link className={linkClass} to={pathFor(businessId, pageId, "share")}>{t("Get your page link", "هات لينك صفحتك")}</Link>
+    </>}
+    {newerChanges && <p>{t("Your newest changes are not included. Save them, then publish again.", "آخر تعديلاتك مش داخلة. احفظها وانشر تاني.")}</p>}
+    {(outcome?.kind === "live" || outcome?.kind === "delayed") && outcome.url && <a className={linkClass} href={outcome.url} target="_blank" rel="noopener noreferrer">{t("Open the live page", "افتح الصفحة المنشورة")}</a>}
+  </div>;
+}
