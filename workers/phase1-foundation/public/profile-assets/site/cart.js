@@ -342,10 +342,11 @@
     };
     setInterval(refreshPickup, 30000);
     document.addEventListener('visibilitychange', refreshPickup);
-    // the whole pickup row opens the picker (the input covers the row; showPicker covers browsers where it does not open on tap)
+    // a tap anywhere on an inset field puts the cursor in its input; the whole pickup row opens the picker (the input covers
+    // the row; showPicker covers browsers where it does not open on tap)
     detailsEl.addEventListener('click', e => {
-      const input = e.target.closest('.cart-box')?.querySelector('.pickup-input');
-      if (!input) return;
+      const fieldBox = e.target.closest('.cart-box'), input = fieldBox?.querySelector('.pickup-input');
+      if (!input) { if (!e.target.closest('input')) fieldBox?.querySelector('input')?.focus(); return; }
       input.min = pickupMin();
       // a pickup row half under the navbar moves up into view as its picker opens
       const row = input.parentElement;
@@ -371,12 +372,6 @@
 
     document.getElementById('cart-note').innerHTML = noteHTML;
     document.getElementById('cart-note-text').addEventListener('input', e => { details.note = e.target.value; });
-    // a tap anywhere on an inset field puts the cursor in its input (the pickup row opens its picker, above)
-    detailsEl.addEventListener('click', e => {
-      const fieldBox = e.target.closest('.cart-box');
-      if (!fieldBox || fieldBox.querySelector('.pickup-input') || e.target.closest('input')) return;
-      fieldBox.querySelector('input')?.focus();
-    });
     receiveEl.innerHTML = receiveHTML(mode);
     detailsEl.innerHTML = detailsHTML(mode);
 
@@ -673,18 +668,17 @@
       }, true);
       host.onkeydown = e => { if (e.key === 'Escape') close(); };
       // staff confirmed its order (sent-order.js): the word changes, is read, and it closes, as the full receipt does
-      host.confirm = () => { host.querySelector('.cf-stamp').textContent = o.stamps.confirmed; setTimeout(close, 2000); };
+      host.confirm = () => { const stamp = host.querySelector('.cf-stamp'); stamp.textContent = o.stamps.confirmed; stamp.nextSibling.textContent = ''; setTimeout(close, 2000); };
       o.app.append(host); host.focus();
       return { host, close };
     };
     let receipt = null;
     const cfWhen = new Intl.DateTimeFormat(language === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-    const closeConfirmReceipt = () => receipt?.close();
     // the delivery address as the details card shows it: its first two values (address, building / floor / apartment)
     const addressText = () => [details.address, details.building].map(v => v.trim()).filter(Boolean).join(SiteCopy.t(', '));
     // paid: the server's total for a sent table order (its 202 answer), shown in place of this page's own sum
     const showConfirmReceipt = (pagerSent = false, paid) => {
-      closeConfirmReceipt();
+      receipt?.close();
       lastBill = undefined;
       const modeId = SEGMENTS[mode].id, viaWA = modeId !== 'dine_in', t = SiteCopy.t;
       // nothing is shown when a line no longer matches the catalog, or when WhatsApp has no destination
@@ -750,8 +744,8 @@
     };
     summaryEl.addEventListener('click', async e => {
       if (e.target.closest('.cart-group')) { window.SiteGroup?.(true); return; }
-      if (!e.target.closest('.cart-confirm')) return;
       const button = e.target.closest('.cart-confirm');
+      if (!button) return;
       window.SitePaperSound?.();   // inside the tap, before anything is awaited: an iPhone lets the printing be heard only then
       if (button.disabled) return;
       // 40 lines at most in one order (the order route's limit): more is refused here with a line, never cut (job 7 item 7)
@@ -790,7 +784,7 @@
           return;
         }
         button.disabled = true;
-        let sent = false, saved, body, paid;   // saved: the id of an order the server took; paid: its total by the server
+        let saved, body, paid;   // saved: the id of an order the server took; paid: its total by the server
         try {
           // an unsent code is kept: ask first. The café has it: its card is up and the cart changed, so this tap sends nothing
           // (nothing kept: nothing is awaited, and the order leaves inside this tap as before)
@@ -850,8 +844,7 @@
             }
             // Saved by the server: the order waits locked on this page until staff confirm it (sent-order.js), and the
             // cart empties for a next round. Not saved: the cart stays as it was, and Confirm sends it again.
-            sent = response.status === 202;
-            if (sent) {
+            if (response.status === 202) {
               lost = {};   // not saved: the same order keeps its id, so a waiter's scan of its code and a later tap stay one order
               saved = reply.orderId || body.idempotencyKey;   // an answer cut short still names this order: one id, one card (job 7 item 9)
               paid = reply.totals?.totalMinor;
@@ -865,8 +858,8 @@
         // so a waiter's scan of an order that did arrive adds nothing twice, and one that did not (weak internet) reaches staff
         codeBody = body;
         if (window.SiteWaiterCode?.ahead) window.SiteWaiterCode(body, 'ready');   // drawn ahead in idle time, never opened
-        showConfirmReceipt(sent, paid);
-        receipt?.host.setAttribute('id', saved);   // staff's confirm finds its receipt by the order's id (sent-order.js)
+        showConfirmReceipt(saved, paid);
+        if (body) receipt?.host.setAttribute('id', saved || body.idempotencyKey);   // staff's confirm finds it by its id, sent or not (sent-order.js)
         keepSentOrder(saved, body);
         return;
       }

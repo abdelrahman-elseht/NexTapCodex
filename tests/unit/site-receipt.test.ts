@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { createContext, runInContext } from "node:vm";
+import { createContext, runInContext, runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
 // The order receipt: cart.js works out what is on it and receipt.js draws it. No test here lays out or draws anything: how it looks
@@ -8,6 +8,89 @@ const site = new URL("../../workers/phase1-foundation/public/profile-assets/site
 const read = (name: string) => readFileSync(new URL(name, site), "utf8");
 const cart = read("cart.js"), receipt = read("receipt.js"), sheet = read("site.css");
 const slice = (from: string, to: string) => cart.slice(cart.indexOf(from), cart.indexOf(to, cart.indexOf(from)));
+
+// The Confirm listener of cart.js on a made-up table order, its request never answered unless `fetch` says otherwise. The receipt it
+// opens is the real plain slip on a stood-in element: what is written to it, and what staff's confirm then does, is what is read.
+const tapConfirm = (parts: Record<string, unknown> = {}, heard: string[] = []) => {
+  const sentOrders: unknown[][] = [], timers: Array<[() => void, number]> = [];
+  const stamp = { textContent: "", nextSibling: { textContent: "" } }, attributes: Record<string, unknown> = {};
+  const slip = { style: {} as Record<string, string>, innerHTML: "", removed: false, confirm: undefined as undefined | (() => void),
+    setAttribute: (name: string, value: unknown) => { attributes[name] = String(value); }, addEventListener: () => undefined, focus: () => undefined,
+    querySelector: () => stamp, remove() { slip.removed = true; } };
+  let tap: (event: unknown) => Promise<void> = async () => undefined;
+  const element = () => ({ hidden: false, textContent: "", value: "7", removeAttribute: () => undefined, setAttribute: () => undefined });
+  const context: Record<string, unknown> = {
+    JSON, Object, String, Number, Math, crypto, localStorage: { getItem: () => null, setItem: () => undefined }, setTimeout: (run: () => void, ms: number) => timers.push([run, ms]),
+    summaryEl: { addEventListener: (_type: string, hear: typeof tap) => { tap = hear; }, querySelector: element },
+    detailsEl: { querySelector: (query: string) => query === "#cart-phone" ? null : element() },
+    ITEMS: [{}], SEGMENTS: [{ id: "dine_in" }, { id: "delivery" }], mode: 0, details: { name: "", address: "", building: "", tableNumber: "" }, GUEST_KEY: "guest",
+    missingDetails: () => [], say: () => undefined, SitePagerRequest: { endpoint: () => "/api/pager/made-up" }, SITE_RAW: {}, AT_TABLE: true,
+    orderBody: () => ({ sig: "s", body: { idempotencyKey: "k" } }), orderAmounts: () => ({ deals: [], totalMinor: 100 }),
+    fetch: () => { heard.push("order sent"); return new Promise(() => undefined); },
+    document: { createElement: () => slip }, esc: String, app: { append: () => undefined }, keepSentOrder: (...args: unknown[]) => { sentOrders.push(args); },
+    ...parts,
+  };
+  context.window = context;
+  createContext(context);
+  runInContext(`let agreed, lost, waiting = false, nextKey, codeBody, receipt = null;\n${slice("    const plainSlip", "    let receipt = null;")}
+    const showConfirmReceipt = pagerSent => { if (!window.problem) receipt = plainSlip({ app, state: pagerSent ? 'sent' : 'notSent', stamps: { sent: 'Sent', notSent: 'Not sent', confirmed: 'Confirmed' }, note: 'Show this to your waiter' }); };
+    ${slice("    summaryEl.addEventListener('click', async e => {", "    // Vaporize on remove")}`, context);
+  const button = { disabled: false };
+  const done = tap({ target: { closest: (query: string) => query === ".cart-confirm" ? button : null } });
+  // sent-order.js's own line for a confirmed order, on a page where the slip is found by the id it was given
+  const staffConfirm = (orderId: string) => {
+    const line = read("sent-order.js").match(/if \(reply\.state === 'confirmed'\) document\.getElementById\(c\.id\).*;/)![0];
+    runInNewContext(line, { c: { id: orderId }, reply: { state: "confirmed" }, document: { getElementById: (id: string) => attributes.id === id ? slip : null } });
+  };
+  return { done, heard, slip, stamp, attributes, sentOrders, timers, staffConfirm };
+};
+
+// Staff's confirm finds the open receipt by its order's id: a send that failed has one too, the id its order code carries.
+describe("the id the receipt takes from the Confirm tap", () => {
+  const answer = (status: number, reply: unknown) => ({ fetch: async () => ({ status, json: async () => reply }) });
+  const offline = { fetch: async () => { throw new TypeError("offline"); } };
+
+  it("is the order's own after a send that failed, so staff's confirm of the scanned order stamps it and closes it", async () => {
+    const t = tapConfirm(offline);
+    await t.done;
+    expect(t.slip.innerHTML).toContain('<b class="cf-stamp" role="status">Not sent</b>Show this to your waiter<b class="cf-total">');
+    expect(t.attributes.id).toBe("k");
+    // kept as not sent
+    expect(t.sentOrders).toEqual([[undefined, { idempotencyKey: "k", expectTotalMinor: 100 }]]);
+    t.stamp.textContent = "Not sent"; t.stamp.nextSibling.textContent = "Show this to your waiter";
+    t.staffConfirm("another order");
+    expect(t.stamp.textContent).toBe("Not sent");
+    t.staffConfirm("k");
+    expect([t.stamp.textContent, t.stamp.nextSibling.textContent]).toEqual(["Confirmed", ""]);
+    expect(t.timers.map(([, ms]) => ms)).toEqual([2000]);
+    t.timers[0]![0]();
+    expect(t.slip.removed).toBe(true);
+  });
+
+  it("is the server's for a sent order, and the order's own when the answer is cut short, refused, or there is no pager", async () => {
+    for (const [parts, id] of [
+      [answer(202, { orderId: "server" }), "server"], [answer(202, {}), "k"], [answer(503, {}), "k"], [{ SitePagerRequest: { endpoint: () => null } }, "k"],
+    ] as const) {
+      const t = tapConfirm(parts);
+      await t.done;
+      expect(t.attributes.id).toBe(id);
+    }
+  });
+
+  it("is not set when there is no order: no staff or waiter page, an error before the order is built, delivery, or no receipt", async () => {
+    for (const parts of [
+      { AT_TABLE: false, SitePagerRequest: { endpoint: () => null } }, { orderBody: () => { throw new Error("no body"); } }, { mode: 1 },
+    ]) {
+      const t = tapConfirm(parts);
+      await t.done;
+      expect(t.slip.innerHTML).toContain("cf-stamp");   // the receipt still opened
+      expect(t.attributes).not.toHaveProperty("id");
+    }
+    // a line that left the catalog opens no receipt at all
+    const none = tapConfirm({ ...offline, problem: true });
+    await expect(none.done).resolves.toBeUndefined();
+  });
+});
 
 describe("the receipt's file", () => {
   // cart.js's own lines on a page whose script elements are only recorded
@@ -68,26 +151,9 @@ describe("the receipt's file", () => {
     expect(p.added.map((script) => script.src)).toEqual(PAPER);
   });
 
-  // the Confirm listener of cart.js on a made-up table order, its request never answered
   const confirm = (sound: boolean) => {
     const heard: string[] = [];
-    let tap: (event: unknown) => Promise<void> = async () => undefined;
-    const element = () => ({ hidden: false, textContent: "", value: "7", removeAttribute: () => undefined, setAttribute: () => undefined });
-    const context: Record<string, unknown> = {
-      JSON, Object, String, Number, Math, localStorage: { getItem: () => null, setItem: () => undefined },
-      summaryEl: { addEventListener: (_type: string, hear: typeof tap) => { tap = hear; }, querySelector: element },
-      detailsEl: { querySelector: (query: string) => query === "#cart-phone" ? null : element() },
-      ITEMS: [{}], SEGMENTS: [{ id: "dine_in" }], mode: 0, details: { name: "", address: "", building: "", tableNumber: "" }, GUEST_KEY: "guest",
-      missingDetails: () => [], say: () => undefined, SitePagerRequest: { endpoint: () => "/api/pager/made-up" }, SITE_RAW: {}, AT_TABLE: true,
-      orderBody: () => ({ sig: "s", body: { idempotencyKey: "k" } }), orderAmounts: () => ({ deals: [], totalMinor: 100 }),
-      fetch: () => { heard.push("order sent"); return new Promise(() => undefined); },
-      ...(sound ? { SitePaperSound: (...args: unknown[]) => { heard.push(`sound(${args.length})`); } } : {}),
-    };
-    context.window = context;
-    createContext(context);
-    runInContext(`let agreed, lost, waiting = false, nextKey;\n${slice("    summaryEl.addEventListener('click', async e => {", "    // Vaporize on remove")}`, context);
-    const button = { disabled: false };
-    void tap({ target: { closest: (query: string) => query === ".cart-confirm" ? button : null } });
+    tapConfirm(sound ? { SitePaperSound: (...args: unknown[]) => { heard.push(`sound(${args.length})`); } } : {}, heard);
     return heard;   // read at once: only what the listener did inside the tap itself
   };
 
@@ -445,15 +511,10 @@ describe("staff's confirm on an open receipt", () => {
 
   it("reaches the plain slip too: the word changes and it closes by itself", () => {
     const line = / {6}host\.confirm = .*\n/.exec(slice("    const plainSlip", "    let receipt = null;"))![0];
-    const heard: unknown[] = [], stamp = { textContent: "Sent" };
+    const heard: unknown[] = [], stamp = { textContent: "Sent", nextSibling: { textContent: "Show this to your waiter" } };
     const host = { querySelector: () => stamp } as { querySelector: () => typeof stamp; confirm?: () => void };
     runInContext(`${line}; host.confirm();`, createContext({ host, o: { stamps: { confirmed: "Confirmed" } }, close: () => heard.push("closed"),
       setTimeout: (run: () => void, ms: number) => { heard.push(ms); run(); } }));
-    expect([stamp.textContent, heard]).toEqual(["Confirmed", [2000, "closed"]]);
-  });
-
-  it("is found by the order's id, which cart.js puts on the receipt's element", () => {
-    expect(cart).toContain("receipt?.host.setAttribute('id', saved);");
-    expect(read("sent-order.js")).toContain("if (reply.state === 'confirmed') document.getElementById(c.id)?.confirm?.();");
+    expect([stamp.textContent, stamp.nextSibling.textContent, heard]).toEqual(["Confirmed", "", [2000, "closed"]]);
   });
 });

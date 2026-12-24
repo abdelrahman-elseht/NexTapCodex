@@ -44,7 +44,7 @@ describe("the bill kept with a sent order", () => {
     runInContext(`let lastBill, codeBody = null, receipt = null; const SENT_KEY = "nextap:sent:cafe";
 ${slice(cart, "    const dealText = ", "    const saveCart = ")}
 ${slice(cart, "    const keepSentOrder = ", "    window.SiteCartSent = ")}
-${slice(cart, "    const closeConfirmReceipt = ", "    // The network's shared order limit")}
+${slice(cart, "    // the delivery address as the details card shows it", "    // The network's shared order limit")}
 Object.assign(globalThis, { showConfirmReceipt, keepSentOrder, bill: () => lastBill });`, context);
     const run = context as unknown as { showConfirmReceipt: (sent?: boolean, paid?: number | null) => void; keepSentOrder: (id: string, body: object) => void; bill: () => unknown };
     run.showConfirmReceipt(true, paid);
