@@ -136,7 +136,7 @@
   // A name or option as the code carries it, cut by letters as the guest's cart cuts it (site/pager-request.js: names 80,
   // options 60), so a long menu name is matched cut the same way (job 7 item 8: a name past the cut never matched and the
   // whole code was refused). A guest page from before Job 8 item 5 cut names at 60, so a name also matches cut there.
-  const asSent = (value, max) => str(String(value ?? ''), max);
+  const asSent = (value, max) => str(String(value ?? ''), max).trim();
   const displayItemName = (name, item) => {
     if (!item.names.some((value) => [...String(value).trim()].length > 80 && asSent(value, 80) === name)) return name;
     const letters = [...name];
@@ -150,18 +150,21 @@
     const item = catalog().find((m) => m.names.some((n) => asSent(n, 80) === name || asSent(n, 60) === name));
     if (!item) return { name, qty, options, missing: true };
     let price = item.price, out = item.soldOut;
+    const shown = [];
     for (const option of options) {
-      let choice = null;
+      let choice = null, full = '';
       for (const g of item.options) {
-        choice = g.choices.find((c) => [g.label, g.alt].some((gl) => gl && [c.label, c.alt].some((cl) => cl && asSent(`${gl}: ${cl}`, 60) === option)));
+        choice = g.choices.find((c) => [g.label, g.alt].some((gl) => gl && [c.label, c.alt].some((cl) => cl && asSent(full = `${gl}: ${cl}`, 60) === option)));
         if (choice) break;
       }
       if (!choice) return { name, qty, options, missing: true };
       price += Math.round((choice.price || 0) * 100);
       out ||= !!choice.soldOut;
+      // a choice the guest's request had to cut ends with "…", as a long item name does
+      shown.push([...full.trim()].length > 60 ? `${[...option].slice(0, 59).join('').trimEnd()}…` : option);
     }
     // the item or a choice sold out now (the live page's flag): kept on the card with a warning, left out of the total (job 7 item 5)
-    return { name: displayItemName(name, item), qty, options, productId: item.id, priceMinor: price, ...(out ? { soldOut: true } : {}) };
+    return { name: displayItemName(name, item), qty, options: shown, productId: item.id, priceMinor: price, ...(out ? { soldOut: true } : {}) };
   };
   // The order's time on the café's clock (charges.tz), as the guest's cart checked its offers (cart.js cafeNow)
   const cafeTime = (ms, tz) => {

@@ -68,7 +68,10 @@ const text = (value: Text, language: "en" | "ar", other = false): string => {
   return value?.[order[0]!]?.trim() || value?.[order[1]!]?.trim() || "";
 };
 /** What the guest's request keeps of an option line: 60 characters (pager-request.js limit). */
-const cut = (value: string) => Array.from(value.trim()).slice(0, 60).join("");
+// trimmed again after the cut: the order routes trim what they take, so a choice whose 60th character is a space still matches
+const cut = (value: string) => Array.from(value.trim()).slice(0, 60).join("").trim();
+/** What staff read for a choice the order had to cut: it ends with "…", still within 60. */
+const marked = (option: string) => `${Array.from(option).slice(0, 59).join("").trimEnd()}…`;
 const CHARGE_KEYS = { dine_in: "onsite", delivery: "delivery", pickup: "pickup" } as const;
 
 /** calculateOrderCharges of profile-cart-routing.js: service, then tax over subtotal and service, both rounded half up. */
@@ -170,7 +173,8 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
     let deltaMinor = 0;
     const optionMinors: number[] = [];
     let problem: PricedLine["problem"];
-    for (const option of item.options ?? []) {
+    const labels = [...(item.options ?? [])];
+    for (const [index, option] of labels.entries()) {
       let match: { delta: number; soldOut: boolean } | null = null;
       // the groups as the guest page reads them (site-data.ts optionGroups, then catalog-data.js mapGroup)
       for (const group of optionGroups(bundle ? bundle.options : product!.options) as Group[]) {
@@ -180,7 +184,9 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
           const linkedOk = linked ? orderable(linked) : false;
           // a choice that is another item shows that item's name (catalog-data.js linkedItem), in either language
           const names = [false, true].map((other) => `${text(group.title, language, other)}: ${(linked && text(linked.title, language, other)) || text(record ? record.label : choice as Text, language, other)}`);
-          if (!names.some((candidate) => cut(candidate) === option.trim())) continue;
+          const full = names.find((candidate) => cut(candidate) === option.trim());
+          if (full === undefined) continue;
+          if (Array.from(full.trim()).length > 60) labels[index] = marked(option);
           match = { delta: record && Number.isSafeInteger(record.priceMinorDelta) ? record.priceMinorDelta! : linkedOk ? priceOf(linked!)! : 0,
             soldOut: Boolean(record) && (record!.soldOut === true || (typeof record!.productId === "string" && !linkedOk)) };
           break;
@@ -197,7 +203,7 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
     // 20 x 20.05 at 50% is 200.50, not 20 x 10.03
     const major = Math.round(((bundle ? bundle.priceMinor : exactPriceOf(product!)) / 100 + deltaMinor / 100) * item.quantity * 100) / 100;
     const unitMinor = major * 100 / item.quantity;
-    lines.push({ ...base, name, lineMinor: Math.round(unitMinor * item.quantity) });
+    lines.push({ ...base, ...(labels.length ? { options: labels } : {}), name, lineMinor: Math.round(unitMinor * item.quantity) });
     if (optionMinors.length) sold[sold.length - 1] = { ...sold[sold.length - 1], optionMinors };
     priced.push({ productId: item.id!, priceMinor: unitMinor, qty: item.quantity });
   }

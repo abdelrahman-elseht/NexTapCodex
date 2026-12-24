@@ -751,6 +751,8 @@
       if (!button) return;
       window.SitePaperSound?.();   // inside the tap, before anything is awaited: an iPhone lets the printing be heard only then
       if (button.disabled) return;
+      // an order line carries 8 choices at most (pager-request.js, the order route): a 9th is never dropped without a word
+      const it = ITEMS.find(it => it.options[8]); if (it) return say(SiteCopy.t('Choose up to {max}', { max: 8 }) + ': ' + it.name);
       // 40 lines at most in one order (the order route's limit): more is refused here with a line, never cut (job 7 item 7)
       if (ITEMS.length > 40) { say(SiteCopy.t('An order can have up to 40 different items. Remove some and send them as a second order.')); return; }
       const missing = missingDetails();
