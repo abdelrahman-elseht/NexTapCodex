@@ -18,7 +18,7 @@ Important files: `profile-labels-cta.test.ts` (owner's renamed titles and button
 
 `order-times.test.ts` covers compiling the owner's ordering times into the order plan (`domain/order-times.ts`), checked through the rule at real times: buffers, shifts, midnight, 24-hour days, own times and always on, closed and other-hours special dates, live open or closed schedules, and the validation of the stored choice.
 
-`site-order-rule.test.ts` covers when a guest's order can be sent (`site/order-times.js` through `domain/order-rule.ts`, and as the page's classic scripts): hours, the 5 minutes after closing, after midnight and split shifts, stops, live open or closed schedules, pickup by its pickup time, and both daylight saving nights in Cairo.
+`site-order-rule.test.ts` covers when a guest's order can be sent (`site/order-times.js` through `domain/order-rule.ts`, and as the page's classic scripts): hours, the 5 minutes after closing, after midnight and split shifts, stops, live open or closed schedules, pickup by its pickup time, and both daylight saving nights in Cairo. `site-order-times.test.ts` covers what the cart shows and lets through for it (the guest part of `order-times.js`, on a stand-in cart with a fixed clock): the texts in both languages, opening by itself, a stop starting, ending and lifted, pickup time, a wrong phone clock, and keeping out of the way (no plan, unreadable data, a send under way).
 
 `app-css-coverage.test.ts` checks the built staff and owner apps (`npm run build:apps` first, skipped without a build): every class in a source string that reached the app's built JavaScript has a rule in the CSS that app loads.
 

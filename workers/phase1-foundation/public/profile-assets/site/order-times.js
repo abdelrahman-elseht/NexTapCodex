@@ -1,6 +1,6 @@
 /* When a guest's order can be sent: the one rule for the guest page, the Worker and the owner app. A classic script on
    the page, and a side-effect import elsewhere (typed: src/domain/order-rule.ts). open-status.js must run first: its
-   state() is the only hours logic. No DOM here; guest behaviour is not in this file yet.
+   state() is the only hours logic. The rule (SiteOrderRule) touches no DOM; the guest page's behaviour follows it.
 
    SiteOrderRule(plan, stops, mode, nowMs, pickupWall) -> { ok, why, state, from, last }
 
@@ -31,7 +31,17 @@
 
    Order: stop, then the live schedule, then the type's windows. Pickup is judged by its pickup time (the closing minute
    counts, no grace), and with no time (a booking) is accepted; a stop blocks it either way.
-   Tested in tests/unit/site-order-rule.test.ts. */
+   Tested in tests/unit/site-order-rule.test.ts.
+
+   Guest page (the second block; catalog-data.js loads this file beside menu-refresh.js on the first tap of an item or the
+   cart tab of a page whose data has settings.times). When the chosen type cannot be sent, the cart's send button says why
+   and when it opens and its tap goes nowhere; a line under the order types says the same and which types are open; a
+   closed type's button is dimmed. Nothing else in the cart changes: not its lines, its fields or an open receipt. It
+   judges by what menu-refresh.js leaves: SiteVersion [stops line, the version file answer's headers, when it was read] and
+   SiteNext (the page read again after a publish). The clock is corrected by that answer's Date, unless it has none or
+   an Age (a cache's aged answer). Nothing is blocked before the version file was read once, or on any error. cart.js owns the button: this file writes over its text and
+   gives it back (step 8 may replace that with cart.js's required list).
+   Tested in tests/unit/site-order-times.test.ts. */
 (function () {
   'use strict';
   const MINUTE = 60000, DAY = 1440 * MINUTE, GRACE = 5 * MINUTE;
@@ -86,4 +96,114 @@
     if (before.open) return result(true, null, say(current), null, instant(before.at) + GRACE);
     return result(false, 'hours', say(current), instant(current.at));
   };
+})();
+
+(function () {
+  'use strict';
+  const data = globalThis.__nextapSiteData;
+  const doc = globalThis.document;
+  const summary = doc?.getElementById('cart-summary');
+  if (!summary || !data?.settings.times) return;
+  const receive = doc.getElementById('cart-receive');
+  const details = doc.getElementById('cart-details');
+  const ar = doc.documentElement.lang === 'ar';
+  const t = (en, arabic) => (ar ? arabic : en);
+  const names = {
+    dine_in: t('Table orders', 'الطلب داخل المكان'),
+    delivery: t('Delivery', 'التوصيل'),
+    pickup: data.settings.booking ? t('Booking', 'الحجز') : t('Pickup', 'الاستلام'),
+  };
+  const line = Object.assign(doc.createElement('p'), { className: 'cart-desc' });
+  line.setAttribute('role', 'status');
+  // why: what keeps the chosen type from being sent ('' for nothing); shown and own: this file's button text and the cart's
+  let why = '', shown, own, skew = 0;
+
+  // why a type cannot be sent, in open-status.js's words for the time
+  const reason = (id, result) => {
+    if (result.ok) return '';
+    const name = names[id], many = id === 'dine_in';
+    if (result.why === 'pickup') return name + t(' is closed at that time. Choose another time.', ' مغلق في هذا الوقت. اختر وقتًا آخر.');
+    const state = result.state;
+    const { detail } = globalThis.SiteOpenStatus.words(state, ar ? 'ar' : 'en');
+    const is = many ? ' are' : ' is';
+    if (state.open) return name + t(`${is} paused `, ' متوقف مؤقتًا ') + detail;   // only a stop: until its end
+    if (state.at === null) {
+      return name + (result.why === 'stopped' ? t(`${is} paused for now`, ' متوقف مؤقتًا') : t(`${is} closed now`, ' مغلق الآن'));
+    }
+    return `${name} ${many ? detail.replace('opens', 'open') : detail}`;
+  };
+
+  function judge() {
+    const chosen = receive.querySelector('[aria-pressed="true"]');
+    if (!chosen) return;
+    const [line2, headers, at] = globalThis.SiteVersion || [];
+    const date = Date.parse(headers?.get('date'));
+    if (date && !headers.get('age')) skew = date - at;
+    const now = Date.now() + skew;
+    const plan = at && (globalThis.SiteNext || data).settings.times;
+    let stops = null;
+    try { stops = JSON.parse(line2 || 'null'); } catch { /* unreadable: no stop */ }
+    const rule = (id, pickupWall) => (id === 'dine_in' && !globalThis.SitePagerRequest?.endpoint(data)
+      ? { ok: true, state: { open: true } }   // the order only shows a code to a waiter
+      : globalThis.SiteOrderRule(plan, stops, id, now, pickupWall));
+    const open = [];
+    let note = '';
+    for (const button of receive.querySelectorAll('.cart-seg')) {
+      const { id } = data.settings.orderModes[button.dataset.mode];
+      const picked = button === chosen;
+      const result = rule(id, picked ? doc.getElementById('cart-pickup')?.value : undefined);
+      const text = reason(id, result);
+      button.style.opacity = text ? '.45' : '';
+      if (text) button.setAttribute('aria-label', text); else button.removeAttribute('aria-label');
+      if (picked) {
+        why = text;
+        if (text) note = text + (result.why === 'hours' && result.state.at !== null ? t('. Your cart is kept.', '. طلبك محفوظ في السلة.') : '');
+        else if (!result.state.open && id !== 'pickup') note = t('We just closed. Send your order in the next 5 minutes.', 'أغلقنا الآن. أرسل طلبك خلال 5 دقائق.');
+      } else if (!text) {
+        // pickup is "open now" only if a pickup at this minute would be
+        const clock = id === 'pickup' && plan ? globalThis.SiteOpenStatus.localNow(now, plan.tz) : null;
+        const atNow = clock ? rule(id, new Date(Date.UTC(clock.y, clock.m - 1, clock.d, 0, clock.min)).toISOString().slice(0, 16)) : result;
+        if (atNow.ok && atNow.state.open) open.push(names[id]);
+      }
+    }
+    if (why && open.length) note = note.replace(/\.?$/, '. ') + t('Open now: ', 'متاح الآن: ') + open.join(t(', ', '، '));
+    if (!line.isConnected) receive.querySelector('.cart-seg-row').after(line);
+    if (line.textContent !== note) line.textContent = note;
+    line.hidden = !note;
+  }
+
+  // Every write is made only when it changes something: the observer below sees it.
+  function paint() {
+    try { judge(); } catch { why = ''; /* an error never keeps an order from being sent */ }
+    const confirm = summary.querySelector('.cart-confirm');
+    if (!confirm || confirm.disabled) return;   // a send is under way (or the cart's network wait): left alone
+    if (why) {
+      const short = why.split('. ')[0];   // the button holds the first sentence, the line under the types all of it
+      if (confirm.textContent !== short) { own = confirm.textContent; confirm.textContent = shown = short; }
+      if (confirm.getAttribute('aria-disabled') !== 'true') confirm.setAttribute('aria-disabled', 'true');
+      const hint = summary.querySelector('.cart-confirm-hint');
+      if (hint && !hint.hidden) hint.hidden = true;
+    } else if (shown && confirm.textContent === shown) {
+      confirm.textContent = own;
+      details.dispatchEvent(new Event('input', { bubbles: true }));   // cart.js checks Confirm again, as for phone.js
+    }
+  }
+
+  // before cart.js's own listener on the same element
+  summary.addEventListener('click', (event) => {
+    if (!event.target.closest('.cart-confirm')) return;
+    paint();
+    if (!why) return;
+    event.stopPropagation();
+    globalThis.SiteMenuCheck?.(1);   // lifted meanwhile? (at most once a minute)
+  }, true);
+  const watch = new MutationObserver(paint);
+  watch.observe(receive, { childList: true, subtree: true, attributeFilter: ['aria-pressed'] });
+  watch.observe(summary, { childList: true, subtree: true, attributeFilter: ['aria-disabled', 'hidden', 'disabled'] });
+  details.addEventListener('input', paint);
+  setInterval(paint, 15000);
+  doc.addEventListener('visibilitychange', paint);
+  addEventListener('pageshow', paint);
+  globalThis.SiteOrderTimes = paint;
+  paint();
 })();

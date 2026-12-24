@@ -8,7 +8,7 @@
     "catalog.js": 13271,
     "decode.js": 417,
     "open-status.js": 1413,
-    "order-times.js": 668,
+    "order-times.js": 2096,
     "lazy-loader.js": 1953,
     "editor-cart-sample.js": 275,
     "editor-marks.js": 727,
@@ -38,7 +38,7 @@
     "stamp-card.js": 8640,
     "last-stamp.js": 7755,
     "stamp-sound.js": 3773,
-    "menu-refresh.js": 1083,
+    "menu-refresh.js": 1159,
     "paper.js": 6064,
     "pager-show.js": 9054
   },
