@@ -76,8 +76,8 @@
   window.SiteSentOrder = () => loadScript('sent-order').then(() => globalThis.SiteSentOrder(), () => {});
   // empty-cart.js: Order again under an empty cart; cart.js asks only when this phone keeps a last order.
   window.SiteEmptyCart = () => loadScript('empty-cart').then(() => globalThis.SiteEmptyCart(), () => {});
-  // stamps.js: the stamp count this phone keeps, and a new stamp's animation; cart.js asks only when there is a count, and
-  // sent-order.js when staff confirmed an order with a stamp.
+  // stamps.js: the stamp count this phone keeps, and a new stamp's animation; cart.js asks only when there is a count or a card token,
+  // and sent-order.js when staff confirmed an order with a stamp.
   window.SiteStamps = (reply, at) => loadScript('stamps').then(() => globalThis.SiteStamps(reply, at), () => {});
   // group-cart.js: friends' carts sent to one phone by QR; cart.js asks for it on a tap, or when a friend's code opened the page.
   window.SiteGroup = (open) => loadScript('group-cart').then(() => globalThis.SiteGroup(open), () => {});

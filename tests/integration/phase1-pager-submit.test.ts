@@ -589,6 +589,46 @@ describe("guest pager submission", () => {
     });
   });
 
+  describe("the guest's countdown", () => {
+    const product = (id: string, minutes?: number) => ({ id, title: { en: id }, priceMinor: 1000, categoryIds: ["c1"],
+      ...(minutes ? { details: { facts: [{ label: { en: "Ready in" }, value: { en: `${minutes} min` } }] } } : {}) });
+    const save = (body: unknown) => app.request("/owner/businesses/pager-business/pages/pager-branch/ready-buffer", { method: "PUT", headers: ownerHeaders, body: JSON.stringify(body) }, env);
+    // Sends the order, confirms it as staff, and reads the number staff got (the push) and the one the guest's page is told.
+    const counted = async (ids: (string | null)[]) => {
+      const items = ids.map((id) => ({ ...(id ? { id } : {}), name: id ?? "Tea", quantity: 1 }));
+      const response = await submit({ ...goodBody, idempotencyKey: crypto.randomUUID(), tableNumber: String(1 + Math.floor(Math.random() * 1e9)), items });
+      expect(response.status).toBe(202);
+      const { orderId } = await response.json() as { orderId: string };
+      const push = await import("../../workers/phase1-foundation/src/domain/pager-push");
+      const staff = vi.mocked(push.sendPager).mock.calls.at(-1)![2].readyInMinutes;
+      expect((await app.request(`${ownerBase}/orders/${orderId}`, { method: "POST", headers: ownerHeaders, body: JSON.stringify({ action: "done" }) }, env)).status).toBe(204);
+      const status = await app.request(`${submitUrl}/status`, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10" }, body: JSON.stringify({ orderId }) }, env);
+      return { staff, guest: (await status.json() as { in?: number }).in };
+    };
+
+    beforeEach(async () => {
+      await addSubscription("s1");
+      await env.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='pager-pub'")
+        .bind(JSON.stringify({ catalog: { categories: [{ id: "c1" }], products: [product("tea"), product("pizza", 25)] } })).run();
+    });
+
+    it("gives an order with no item time the café's default, to the guest and the staff, without the extra minutes", async () => {
+      expect(await counted(["tea"])).toEqual({ staff: 15, guest: 15 });
+      // an order whose menu was not read for pricing (a line with no item id) has no known time either
+      expect(await counted([null])).toEqual({ staff: 15, guest: 15 });
+      expect(await counted(["tea", "pizza"])).toEqual({ staff: 30, guest: 30 });
+      expect((await save({ defaultMinutes: 40 })).status).toBe(200);
+      expect(await counted(["tea"])).toEqual({ staff: 40, guest: 40 });
+      expect(await counted(["tea", "pizza"])).toEqual({ staff: 30, guest: 30 });
+    });
+
+    it("gives no countdown to an order with no item time once the owner turns the default off", async () => {
+      expect((await save({ defaultMinutes: 0 })).status).toBe(200);
+      expect(await counted(["tea"])).toEqual({ staff: undefined, guest: undefined });
+      expect(await counted(["pizza"])).toEqual({ staff: 30, guest: 30 });
+    });
+  });
+
   describe("order limits and spam flags", () => {
     const phoneA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
     const order = (table: string, deviceId: string | undefined, ip = "192.0.2.10") => app.request(submitUrl, { method: "POST",
@@ -780,7 +820,7 @@ describe("guest pager submission", () => {
       await env.DB.prepare("UPDATE pager_push_subscriptions SET label='Ahmed' WHERE id='s1'").run();
       const first = await app.request(`${ownerBase}/orders/${orderId}`, { method: "POST", headers: ownerHeaders, body: JSON.stringify({ action: "done", deviceId: "s1" }) }, env);
       expect(first.status).toBe(204);
-      expect(await (await guest("status")).json()).toEqual({ state: "confirmed", made: expect.any(Number) });
+      expect(await (await guest("status")).json()).toEqual({ state: "confirmed", made: expect.any(Number), in: 15 });
       const second = await ownerMark(orderId, "done");
       expect(second.status).toBe(200);
       expect(await second.json()).toEqual({ already: { by: "Ahmed", guestCancelled: false } });

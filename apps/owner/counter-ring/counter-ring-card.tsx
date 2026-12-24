@@ -29,7 +29,7 @@ export function CounterRingCard({ locale, connected }: { locale: "en" | "ar"; co
   };
 
   return (
-    <div className="grid justify-items-start gap-3 text-sm" data-testid="counter-ring">
+    <div className="grid justify-items-start gap-3 text-sm" data-testid="counter-ring" data-help="tour.pager.counter">
       <p>{t.about}</p>
       {subscribed === false && <p className="text-muted-foreground">{t.needsDevice}</p>}
       <p role="status" className="font-medium">{state.wanted ? t.on : t.off}</p>
@@ -39,12 +39,12 @@ export function CounterRingCard({ locale, connected }: { locale: "en" | "ar"; co
       {state.armed && (state.wake === "unsupported" || state.wake === "failed") && <p>{t.awakeNo}</p>}
       <div className="flex flex-wrap gap-2">
         {!state.wanted && (
-          <Button type="button" className="relative" onClick={() => void start()}>
+          <Button type="button" data-help="pager.counter" className="relative" onClick={() => void start()}>
             {t.turnOn}
             <TapHit />
           </Button>
         )}
-        {state.wanted && <Button type="button" variant="outline" onClick={() => turnCounterRingOff()}>{t.turnOff}</Button>}
+        {state.wanted && <Button type="button" data-help="pager.counter-on" variant="outline" onClick={() => turnCounterRingOff()}>{t.turnOff}</Button>}
       </div>
       <p className="text-xs text-muted-foreground">{t.limits}</p>
     </div>

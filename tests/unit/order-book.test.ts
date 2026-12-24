@@ -47,14 +47,14 @@ describe("order book schema and keys", () => {
   it("keeps the schema version and runs each migration once", async () => {
     const sql = memorySql();
     expect(await migrateOrderBook(sql)).toBe(0);
-    expect(await migrateOrderBook(sql)).toBe(4);
-    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "4" });
+    expect(await migrateOrderBook(sql)).toBe(5);
+    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "5" });
   });
 
   it("survives two first migrations at once (D1 has no object to queue them)", async () => {
     const sql = memorySql();
     await expect(Promise.all([migrateOrderBook(sql), migrateOrderBook(sql)])).resolves.toHaveLength(2);
-    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "4" });
+    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "5" });
   });
 
   it("keeps a priced order's total for the loyalty minimum and gives it back with the claim; an unpriced or older order gives null", async () => {
@@ -202,5 +202,95 @@ describe("the page's order-book object", () => {
     const stub = fake.namespace.get("page-a") as unknown as { state(pageId: string, id: string): Promise<unknown> };
     await stub.state("page-a", "nothing");
     await expect(stub.state("page-b", "nothing")).rejects.toThrow("order_book_wrong_page");
+  });
+});
+
+describe("received: the guest's I got it", () => {
+  const NOON = at(12), id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  async function book() {
+    const sql = memorySql();
+    await migrateOrderBook(sql);
+    const orders = new OrderBook(sql, "p");
+    const send = async (n: number, now = NOON) => { expect((await orders.guard({ table: String(n), device: `d${n}`, orderId: id(n), now })).ok).toBe(true); };
+    const confirmed = async (n: number, now = NOON) => { await send(n, now); await orders.mark(id(n), "done", "Mona", now + 1000); };
+    const row = (n: number) => sql.file.prepare("SELECT ready_at AS ready,guest_got_at AS got,guest_cancelled AS off,staff_cancelled_at AS staff FROM order_book WHERE id=?").get(id(n)) as Record<string, number | null>;
+    return { sql, orders, send, confirmed, row };
+  }
+
+  it("is written once, by the first send, and never writes ready_at", async () => {
+    const { orders, confirmed, row } = await book();
+    await confirmed(1);
+    expect(await orders.received(id(1), "d1", NOON + 5000)).toEqual({ got: id(1) });
+    expect(await orders.received(id(1), "d1", NOON + 9000)).toEqual({ got: id(1) });
+    expect(row(1)).toMatchObject({ ready: null, got: NOON + 5000 });
+  });
+
+  it("takes only a confirmed, uncancelled order from the phone that sent it", async () => {
+    const { orders, send, confirmed, row } = await book();
+    await confirmed(1); await send(2); await confirmed(3); await send(4);
+    await orders.staffCancel(id(3), "Mona", 0, NOON + 2000);
+    await orders.cancel(id(4), NOON + 2000);
+    // refusals that may pass say `later`, so the phone keeps the tap: another phone, no cookie, not confirmed yet
+    expect(await orders.received(id(1), "another phone")).toEqual({ got: id(1), later: true });
+    expect(await orders.received(id(1), "")).toEqual({ got: id(1), later: true });
+    expect(await orders.received(id(2), "d2")).toEqual({ got: id(2), later: true });
+    // cancel won: the sending phone is told, another phone is told nothing
+    expect(await orders.received(id(3), "d3")).toEqual({ got: id(3), state: "cancelled", by: "staff" });
+    expect(await orders.received(id(3), "another phone")).toEqual({ got: id(3), later: true });
+    expect(await orders.received(id(4), "d4")).toEqual({ got: id(4), state: "cancelled" });
+    for (const n of [1, 2, 3, 4]) expect(row(n).got, String(n)).toBeNull();
+  });
+
+  it("records a scanned order once for whoever holds its id, and nothing for an id it does not know", async () => {
+    const { sql, orders, confirmed, row } = await book();
+    expect(await orders.takeScanned({ table: "5", device: "staff phone", orderId: id(5), now: NOON })).toBe("taken");
+    await confirmed(1);
+    await orders.mark(id(5), "done", "Mona", NOON + 1000);
+    // the guest never sent it, so its phone has no order cookie
+    expect(await orders.received(id(5), "", NOON + 5000)).toEqual({ got: id(5) });
+    expect(await orders.received(id(5), "any phone", NOON + 9000)).toEqual({ got: id(5) });
+    expect(row(5).got).toBe(NOON + 5000);
+    expect(await orders.received(id(9), "d1", NOON + 9000)).toEqual({ got: id(9) });
+    expect(await orders.received(id(1), "", NOON + 9000)).toEqual({ got: id(1), later: true });
+    expect(sql.file.prepare("SELECT COUNT(*) AS n, COUNT(guest_got_at) AS got FROM order_book").get()).toEqual({ n: 2, got: 1 });
+    // a later order on that row is not a scanned one
+    await orders.nightly(daysTable().db, NOON + 3 * 86_400_000);
+    await confirmed(2, NOON + 3 * 86_400_000);
+    await confirmed(3, NOON + 3 * 86_400_000);
+    expect(sql.file.prepare("SELECT COUNT(scanned) AS n FROM order_book").get()).toEqual({ n: 0 });
+  });
+
+  it("closes an order staff never marked ready: a later Ready writes and pushes nothing, in either order", async () => {
+    const { orders, confirmed, row } = await book();
+    await confirmed(1); await confirmed(2);
+    await orders.savePush(id(1), "d1", '{"sub":1}'); await orders.savePush(id(2), "d2", '{"sub":2}');
+    await orders.received(id(1), "d1", NOON + 5000);
+    expect(await orders.ready(id(1), NOON + 6000)).toEqual({ ok: true, push: null, table: expect.any(String), already: true, received: true });
+    expect(row(1)).toMatchObject({ ready: null, got: NOON + 5000 });
+    // Ready first: the push goes, and received is still recorded beside it
+    expect(await orders.ready(id(2), NOON + 5000)).toMatchObject({ ok: true, push: '{"sub":2}' });
+    await orders.received(id(2), "d2", NOON + 6000);
+    expect(row(2)).toMatchObject({ ready: NOON + 5000, got: NOON + 6000 });
+  });
+
+  it("tells a staff list which orders are ready and which received, leaving cancelled ones out", async () => {
+    const { orders, confirmed } = await book();
+    for (const n of [1, 2, 3, 4]) await confirmed(n, NOON + n);
+    await orders.ready(id(1)); await orders.ready(id(2)); await orders.ready(id(4));
+    await orders.received(id(2), "d2"); await orders.received(id(3), "d3");
+    await orders.staffCancel(id(4), "Mona", 0);
+    expect(await orders.marks(NOON)).toEqual({ ready: [id(1)], received: [id(2), id(3)], cancelled: [] });
+    expect(await orders.marks(NOON + 3600_000)).toEqual({ ready: [], received: [], cancelled: [] });
+  });
+
+  it("leaves nothing on a row a later order takes over", async () => {
+    const { sql, orders, confirmed, row } = await book();
+    await confirmed(1);
+    await orders.received(id(1), "d1", NOON + 5000);
+    await orders.nightly(daysTable().db, NOON + 3 * 86_400_000);
+    await confirmed(2, NOON + 3 * 86_400_000);
+    expect(sql.file.prepare("SELECT COUNT(*) AS n FROM order_book").get()).toEqual({ n: 1 });
+    expect(row(2).got).toBeNull();
+    expect(await orders.ready(id(2), NOON + 3 * 86_400_000 + 9000)).toMatchObject({ ok: true, push: null });
   });
 });

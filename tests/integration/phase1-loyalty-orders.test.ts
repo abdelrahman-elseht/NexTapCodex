@@ -250,6 +250,30 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(JSON.parse(audit!.meta)).toEqual({ by: "owner", before: { minOrderMinor: 15_000 }, after: { minOrderMinor: 0 } });
   });
 
+  it("counts a priced order towards the minimum without its delivery fee, charged or given free", async () => {
+    await lockedPhone({ cooldownMinutes: 0, minOrderMinor: 11_000 });
+    const snapshot = { catalog: { categories: [{ id: "c1" }], products: [
+      { id: "meal", title: { en: "Meal" }, priceMinor: 10_000, categoryIds: ["c1"] }, { id: "bowl", title: { en: "Bowl" }, priceMinor: 9_000, categoryIds: ["c1"] }] },
+    profile: { orderCharges: { onsite: { taxPercent: 10 }, delivery: { taxPercent: 10, deliveryFeeMinor: 2_500 } },
+      orderDeals: [{ id: "free", kind: "free_delivery", on: true, minSubtotalMinor: 10_000 }] } };
+    await DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='loyal-pub'").bind(JSON.stringify(snapshot)).run();
+    /** Sends one priced item and taps the owner app's stamp on that order. */
+    const stamp = async (id: string, body: Record<string, unknown>, key: string, typed: Record<string, string> = {}) => {
+      expect((await order({ items: [{ id, name: id, quantity: 1 }], ...body })).status).toBe(202);
+      return call(`${settings}/orders/${await orderIdOf()}/stamp`, { body: { idempotencyKey: key, ...typed } });
+    };
+    const delivery = { mode: "delivery", phone: "01012345678", details: "12 Nile St" };
+    // free delivery, exactly the minimum: the guest pays 110.00 and no fee, so nothing more is taken off
+    expect((await stamp("meal", delivery, "free-0001")).status).toBe(201);
+    // a paid fee never counts: 99.00 plus the 25.00 fee is over the minimum, the order without it is not
+    await DB.prepare("UPDATE order_book SET created_at=created_at-1000").run();
+    const paid = await stamp("bowl", delivery, "paid-0001");
+    expect(await json(paid)).toEqual({ error: "below_minimum", minimumMinor: 11_000, totalMinor: 9_900 });
+    // a table order has no fee: its total counts as it is
+    await DB.prepare("UPDATE order_book SET created_at=created_at-1000").run();
+    expect((await stamp("meal", { tableNumber: "4", customerName: "Sara" }, "table-0001", { phone: "01012345678" })).status).toBe(201);
+  });
+
   it("gives counter guests a private card link without a stored row, and removing the guest empties it", async () => {
     const { cookie, mona } = await lockedPhone();
     await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });

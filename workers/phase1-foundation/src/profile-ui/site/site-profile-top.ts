@@ -125,7 +125,9 @@ function updateBanner(model: BusinessProfileViewModel, ed: EditorMarks): string 
   return [
     `<section class="update" aria-label="${escapeHtml(copy("Today's update"))}"${sectionAttrs(ed, "update", true)}>`,
     '<div class="tape">',
-    '<div class="tape__track" dir="ltr">', // the loop moves left in both languages; the message inside keeps its own direction
+    // The loop moves left in both languages (.tape is left to right). The track takes the page's direction, so with reduced
+    // motion the still message sits at the page's start.
+    `<div class="tape__track" dir="${model.language === "ar" ? "rtl" : "ltr"}">`,
     // dir="auto": the owner's message keeps its own direction, so an English sentence in the Arabic page keeps its full stop at the end.
     `<ul class="tape__group"><li class="tape__item" dir="auto">${escapeHtml(update.message)}</li></ul>`,
     "</div></div>",

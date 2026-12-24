@@ -1,4 +1,4 @@
-/* global BarcodeDetector, Blob, createImageBitmap, DecompressionStream, Response, TextDecoder, Worker, atob, clearTimeout, document, localStorage, navigator, requestAnimationFrame, setTimeout, window */
+/* global BarcodeDetector, Blob, createImageBitmap, DecompressionStream, Response, TextDecoder, Worker, atob, clearTimeout, document, localStorage, navigator, requestAnimationFrame, setTimeout, window, SiteWaiterHelp */
 /* The waiter scan page (/b/<slug>/waiter, tier 2 and up; rendered by src/profile-ui/site/waiter-page.ts). Loads only there,
    never on a guest page. A waiter scans the order code a guest's cart shows for a table order (group-cart.js waiterCode:
    "NXO2:" + base45 of deflate-raw JSON, or "NXO1:" + base64url, 'z' deflated or 'j' plain; the JSON is
@@ -15,7 +15,8 @@
    This page sends nothing to the server, so its totals come from the menu loaded with it and can be stale after a price
    change or a sold-out mark (Job 8). The priced checkpoint is the cashier's scan of the code (routes/owner-counter.ts
    POST counter/orders/scan): the server prices it from the published menu, shows the cashier its prices and flags before
-   Send, and staff get the server's total. A code over 40 lines is refused with its count, never cut (Job 8 item 4). */
+   Send, and staff get the server's total. A code over 40 lines is refused with its count, never cut (Job 8 item 4).
+   Help is waiter-help.js, fetched only when the waiter taps the header's Help button. */
 (() => {
   const ar = document.documentElement.lang === 'ar';
   const W = ar ? {
@@ -33,6 +34,7 @@
     cashier: 'رقم واتساب الكاشير', save: 'حفظ', change: 'تغيير رقم الكاشير', badNumber: 'اكتب رقمًا صحيحًا.',
     note: 'ملاحظة', order: 'طلب طاولة {t}', name: 'الاسم', phone: 'الرقم', offer: 'عرض',
     paste: 'أو الصق نص الكود (من تطبيق الكاميرا مثلًا)', add: 'إضافة الطلب', photo: 'التقط صورة للكود',
+    help: 'مساعدة', noHelp: 'المساعدة ما فتحتش. راجع النت وحاول تاني.',
   } : {
     camera: 'Point the camera at the order code.', noCamera: 'The camera cannot open here. Allow the camera for this page and try again.',
     old: 'This order code is more than 3 hours old, so it was not added. Ask the guest to order again.',
@@ -48,6 +50,7 @@
     cashier: "Cashier's WhatsApp number", save: 'Save', change: 'Change cashier number', badNumber: 'Type a valid number.',
     note: 'Note', order: 'Table {t} order', name: 'Name', phone: 'Number', offer: 'Offer',
     paste: "Or paste the code's text (from the phone's camera app, for example)", add: 'Add order', photo: 'Take a photo of the code',
+    help: 'Help', noHelp: 'Help did not open. Check the connection and try again.',
   };
   const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fill = (text, t) => text.replace('{t}', t);
@@ -330,6 +333,19 @@ ${missing ? `<p class="miss">${esc(W.missing)}</p>` : ''}${soldOut ? `<p class="
     window.open(globalThis.profileCartRouting.whatsappHandoffUrl(`https://wa.me/${number}`, text), '_blank', 'noopener');
   };
 
+  // ---- Help ----
+  let helpLoading = false;
+  const help = (button) => {
+    if (globalThis.SiteWaiterHelp) return SiteWaiterHelp(button, W);
+    if (helpLoading) return;
+    helpLoading = true;
+    const script = document.createElement('script');
+    script.src = '/profile-assets/waiter-help.js';
+    script.onload = () => { helpLoading = false; SiteWaiterHelp(button, W); };
+    script.onerror = () => { helpLoading = false; script.remove(); say(W.noHelp); };
+    document.head.append(script);
+  };
+
   document.addEventListener('click', (event) => {
     const button = event.target.closest('[data-w]');
     if (!button) return;
@@ -338,11 +354,19 @@ ${missing ? `<p class="miss">${esc(W.missing)}</p>` : ''}${soldOut ? `<p class="
     else if (action === 'typed') paste(dialog.querySelector('[data-w-code]').value).then(result, () => result(null));
     else if (action === 'close') dialog.close();
     else if (action === 'cashier') askCashier();
+    else if (action === 'help') help(button);
     else if (entry && action === 'toggle') { entry.done = !entry.done; save(); paint(); }
     else if (entry && action === 'show') showCode(entry);
     else if (entry && action === 'whatsapp') whatsapp(entry);
   });
   document.addEventListener('change', (event) => { const file = event.target.closest?.('[data-w-photo]')?.files?.[0]; if (file) photo(file); });
   document.querySelector('main').insertAdjacentHTML('beforeend', `<button class="gap" type="button" data-w="cashier">${esc(W.change)}</button>`);
+  // The header's quiet Help button. Its look is set here, not in the page's <style>: a published page written before this
+  // button keeps its old <style> until its next publish.
+  const brand = document.querySelector('.brand');
+  brand.insertAdjacentHTML('beforeend', `<button type="button" data-w="help" aria-haspopup="dialog">${esc(W.help)}</button>`);
+  Object.assign(brand.querySelector('[data-w="help"]')?.style || {}, { width: 'auto', flex: 'none', marginInlineStart: 'auto',
+    minHeight: '44px', padding: '0 16px', borderRadius: '22px', background: 'transparent', color: '#fff',
+    borderColor: 'rgb(255 255 255 / .6)', fontFamily: 'inherit', fontSize: '15px', fontWeight: '600' });
   paint();
 })();

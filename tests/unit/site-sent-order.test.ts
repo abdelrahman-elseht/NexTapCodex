@@ -26,7 +26,7 @@ function page(stored: unknown, states: Record<string, string>, ahead = true, rea
       createElement: () => {
         const card = { innerHTML: "", removed: false, className: "", status: { textContent: "" }, tap: ((): void => undefined) as (action: string) => void,
           addEventListener: (_type: string, handler: (e: unknown) => void) => { card.tap = (action) => handler({ target: { closest: () => ({ dataset: { sent: action } }) } }); },
-          querySelector: (selector: string) => (selector === ".cart-status" ? card.status : null), remove() { card.removed = true; } };
+          querySelector: (selector: string) => (selector === ".cart-status" ? card.status : null), querySelectorAll: () => [], contains: () => false, remove() { card.removed = true; } };
         cards.push(card);
         return card;
       },
@@ -115,7 +115,7 @@ describe("sent orders: every unconfirmed order stays on the page", () => {
     expect(card.innerHTML).toContain("tel:+201000000000");
     for (const gone of ['data-sent="check"', 'data-sent="drop"', 'data-sent="hide"', 'data-sent="code"']) expect(card.innerHTML).not.toContain(gone);
     expect(view.kept().map(o => o.id)).toEqual([id(2)]);
-    expect(view.cards[1]!.innerHTML).toContain("Sent, waiting for the restaurant to confirm");
+    expect(view.cards[1]!.innerHTML).toContain("Waiting for the restaurant to confirm");
   });
 
   it("reads an order an older page kept as one object, and drops orders not confirmed in an hour", () => {
@@ -229,7 +229,7 @@ describe("sent orders: every unconfirmed order stays on the page", () => {
     // nothing reaches the server: no cancel, and no new order
     expect(view.posts.filter(p => !p.startsWith("status"))).toEqual([]);
   });
-  it("shows WhatsApp and call on every card, new or late, with Cancel or Remove as the same outlined pill", async () => {
+  it("shows WhatsApp and call on every card, new or late, with Cancel or Remove as the same quiet line", async () => {
     const now = Date.now();
     const view = page([order(1, now - 11 * 60e3), order(2, now - 60e3)], {}, true, true);
     view.mount();
@@ -238,7 +238,7 @@ describe("sent orders: every unconfirmed order stays on the page", () => {
       expect(card.innerHTML).toContain('href="https://wa.me/201000000000');
       expect(card.innerHTML).toContain('href="tel:+201000000000"');
     }
-    expect(view.cards[0]!.innerHTML).toContain('<button class="so-btn so-alt so-drop" type="button" data-sent="hide">');
-    expect(view.cards[1]!.innerHTML).toContain('<button class="so-btn so-alt so-drop" type="button" data-sent="drop">');
+    expect(view.cards[0]!.innerHTML).toContain('<button class="so-quiet text-link" type="button" data-sent="hide">');
+    expect(view.cards[1]!.innerHTML).toContain('<button class="so-quiet text-link" type="button" data-sent="drop">');
   });
 });

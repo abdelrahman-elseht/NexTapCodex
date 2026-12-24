@@ -70,6 +70,8 @@ export function OwnerPlanTemplate({ businessId, locale }: { businessId: string; 
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string>();
+  // Chosen on this visit: a lesson then tells it from a style that was already set.
+  const [chosen, setChosen] = useState(false);
   const opener = useRef<HTMLButtonElement | null>(null);
   const touchStartX = useRef<number | null>(null);
   const previewBox = useRef<HTMLDivElement>(null);
@@ -88,6 +90,7 @@ export function OwnerPlanTemplate({ businessId, locale }: { businessId: string; 
       setOptions({ canChooseTemplate: false, brand: { ...options.brand, ...brand, ownerTemplateChosenAt: brand.ownerTemplateChosenAt ?? new Date().toISOString() } });
       setGroup(selected.group);
       setSelected(null);
+      setChosen(true);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : t.saveFailed);
       if (failure instanceof OwnerConflictError) setAttempt((value) => value + 1);
@@ -118,9 +121,11 @@ export function OwnerPlanTemplate({ businessId, locale }: { businessId: string; 
   const step = (direction: number) => { if (!selected) return; const next = neighbourTemplate(selected.id, direction); if (next) selectTemplate(next); };
   return <Card>
     <CardHeader><CardTitle role="heading" aria-level={2}>{t.title}</CardTitle></CardHeader>
-    <CardContent className="grid gap-3">
+    <CardContent data-help="template.choices" className="grid gap-3">
       {failed ? <div className="flex items-center gap-3 text-sm"><p>{t.failed}</p><Button type="button" variant="outline" size="sm" onClick={() => setAttempt((value) => value + 1)}>{t.retry}</Button></div> : !options ? null : <>
-        {!options.canChooseTemplate && <p role="status" className="text-sm text-muted-foreground">{templateContactNote(locale)}</p>}
+        {!options.canChooseTemplate && (chosen
+          ? <p role="status" data-help-report="template.use" data-help-state="saved" className="text-sm text-muted-foreground">{templateContactNote(locale)}</p>
+          : <p role="status" data-help="template.set" className="text-sm text-muted-foreground">{templateContactNote(locale)}</p>)}
         {options.canChooseTemplate && <><h3 className="text-sm font-semibold">{t.heading}</h3><p className="text-sm text-muted-foreground">{t.hint}</p></>}
         <GroupTabs locale={locale} active={group} onChange={setGroup} idPrefix="picker" />
         <Swatches group={group} selected={current} idPrefix="picker" onSelect={(template, button) => { opener.current = button; selectTemplate(template); }} />
@@ -134,7 +139,7 @@ export function OwnerPlanTemplate({ businessId, locale }: { businessId: string; 
       <div className="grid shrink-0 gap-1 border-t" onTouchStart={(event) => { touchStartX.current = event.touches[0]?.clientX ?? null; }} onTouchEnd={(event) => { if (touchStartX.current === null) return; const endX = event.changedTouches[0]?.clientX ?? touchStartX.current; const delta = endX - touchStartX.current; if (Math.abs(delta) > 40) step((delta < 0 ? 1 : -1) * (locale === "ar" ? -1 : 1)); touchStartX.current = null; }}>
         <GroupTabs locale={locale} active={group} onChange={(value) => { setGroup(value); const first = siteTemplates.find((item) => item.group === value); if (first) selectTemplate(first); }} idPrefix="dialog" />
         <div className="overflow-x-auto px-3 py-2"><Swatches group={group} selected={selected.id} idPrefix="dialog" onSelect={selectTemplate} horizontal /></div>
-      </div><div className="shrink-0 border-t p-3">{error && <Alert variant="destructive" className="mb-2 text-start">{error}</Alert>}{options?.canChooseTemplate ? <Button type="button" size="touch" disabled={saving} onClick={() => void choose()}>{saving ? t.saving : t.use}</Button> : <p role="status" className="text-sm text-muted-foreground">{templateContactNote(locale)}</p>}</div></>}
+      </div><div className="shrink-0 border-t p-3">{error && <Alert variant="destructive" className="mb-2 text-start">{error}</Alert>}{options?.canChooseTemplate ? <Button type="button" size="touch" data-help="template.use" disabled={saving} onClick={() => void choose()}>{saving ? t.saving : t.use}</Button> : <p role="status" className="text-sm text-muted-foreground">{templateContactNote(locale)}</p>}</div></>}
     </MorphDialog>
   </Card>;
 }

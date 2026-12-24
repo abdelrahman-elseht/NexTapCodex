@@ -12,6 +12,8 @@ const FLOW_CSS = ':host{display:inline-flex;align-items:center;font-variant-nume
   + '.snap .reel{transition:none}'
   + '.w{display:inline-flex;align-items:flex-start}'
   + '.sym{display:inline-block;height:1em;line-height:1em}'
+  + '.reel,.sym{translate:0 var(--flow-dip)}'
+  + '.w::before{content:var(--flow-base)}'
   + '@media (prefers-reduced-motion:reduce){.reel{transition:none}}';
 const FLOW_SHEET = new CSSStyleSheet();
 FLOW_SHEET.replaceSync(FLOW_CSS);

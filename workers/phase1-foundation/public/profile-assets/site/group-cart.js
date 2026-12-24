@@ -7,8 +7,10 @@
    owner's group stamp setting can stamp each friend who gave a number. Staff see one order, as before.
    Keys: 'nextap:cart:<pageId>' (the cart, cart.js's format) and 'nextap:group:<pageId>' ({ at, ids, members, from }, 6 hours),
    'nextap:friend' (this phone's own friend id, so a newer code from it replaces its earlier items).
-   Loaded by lazy-loader.js (window.SiteGroup) on the cart's button, or when a code opened the page or a group is kept,
-   and while the cart shows the button (SiteGroup('ready'), in idle time), so this phone's code is built before the tap. */
+   It also draws the waiter's order code (SiteWaiterCode), and finds out what became of an order whose code was shown
+   because its send failed (further down).
+   Loaded by lazy-loader.js (window.SiteGroup) on the cart's button, or when a code opened the page, a group or an unsent
+   order code is kept, and while the cart shows the button (SiteGroup('ready'), in idle time), so this phone's code is built before the tap. */
 (() => {
   const data = globalThis.__nextapSiteData;
   const pageId = data?.catalog?.pageId;
@@ -405,6 +407,73 @@
     code.then(c => (c ? place(c) : failed()), failed);
   };
 
+  // --- an order shown as a code because its send failed (cart.js marks it `unsent`, with its receipt's lines) ---
+  // A scan puts it in the café's order book without this phone hearing, so it is kept in 'nextap:code:<slug>' (the last 4,
+  // a day at most) and the status route is asked on moments the page already has: opened or reloaded, back online, back on
+  // the page, and before a Confirm (cart.js, so nothing the café has is sent again). Never on a timer, no write. Known there: what the code held leaves the cart, and the order
+  // goes on as one this phone sent (cart.js SiteCartSent). Not known: nothing changes, and the same table and items keep
+  // this id (SiteWaiterCode.id), so it is never a second order. The random id, held only by this phone and the café, is what
+  // shows the order is this guest's, as for an order the phone sent.
+  const slug = data?.publicPageSlug, CODES = `nextap:code:${slug}`;
+  const OLD = 3 * HOUR, ASKS = 30;   // a code is taken for 3 hours (domain/order-code-age.ts); the "not here" answers one gets
+  const unsent = () => [].concat(read(CODES) || []).filter(o => o?.body && Date.now() - o.at < 24 * HOUR);
+  const keepUnsent = list => { if (list.length) write(CODES, list.slice(-4)); else try { localStorage.removeItem(CODES); } catch { /* storage is optional */ } };
+  const forget = id => { if (read(CODES)) keepUnsent(unsent().filter(o => o.id !== id)); };
+  // already a card on this phone (sent, confirmed or tapped "I got it"): its own files follow it
+  const known = id => ['sent', 'made', 'got'].some(k => JSON.stringify(read(`nextap:${k}:${slug}`))?.includes(id));
+  const codeId = sig => unsent().find(o => JSON.stringify([o.body.tableNumber, o.body.items]) === sig)?.id;
+  const codeShown = body => {
+    const { unsent: bill, idempotencyKey: id, ...sent } = body;
+    if (slug && bill && !known(id)) keepUnsent([...unsent().filter(o => o.id !== id), { id, at: Date.now(), bill, body: sent, lines: read(CART)?.lines || [], n: 0 }]);
+  };
+  const same = l => JSON.stringify([l.productId, l.options?.map(o => o.value)]);
+  // the café has it: the coded lines leave the cart (what the guest added since stays), and SiteCartSent does the rest
+  const cafeHas = o => {
+    if (!unsent().some(k => k.id === o.id)) return;   // answered meanwhile, in this tab or another
+    const owed = {}, took = [], left = [];
+    for (const l of o.lines) owed[same(l)] = (owed[same(l)] || 0) + l.quantity;
+    for (const l of read(CART)?.lines || []) {
+      const key = same(l), n = Math.min(l.quantity, owed[key] || 0);
+      if (n) { owed[key] -= n; took.push({ ...l, quantity: n }); }
+      if (l.quantity > n) left.push({ ...l, quantity: l.quantity - n });
+    }
+    const put = lines => { write(CART, { updatedAt: Date.now(), lines }); window.Cart?.sync(); };
+    forget(o.id);
+    put(took);
+    window.SiteCartSent(o.id, o.body, o.bill);
+    if (left.length) put(left);
+    return true;
+  };
+  // one run at a time; true when an order was handed over
+  const sweep = async () => {
+    let handed;
+    keepUnsent(unsent());   // the day-old ones go
+    try {
+      for (const o of unsent()) {
+        if (known(o.id)) { forget(o.id); continue; }
+        if (o.n >= ASKS) continue;
+        // given up after 6 s: a Confirm waits for this
+        const r = await fetch(`/api/pager/${encodeURIComponent(slug)}/status`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ orderId: o.id }), signal: AbortSignal.timeout?.(6e3) });
+        if (r.ok && (await r.json()).state) handed = cafeHas(o) || handed;
+        // not there: once no waiter can take the code any more, that is the last word
+        else if (r.status === 404) keepUnsent(unsent().flatMap(k => (k.id !== o.id ? k : Date.now() - k.at > OLD ? [] : { ...k, n: k.n + 1 })));
+      }
+    } catch { /* no network: the next moment asks */ }
+    return handed;
+  };
+  let askedAt = 0, asking;
+  const ask = now => {
+    if (!asking && read(CODES) && (now || Date.now() - askedAt >= 15e3)) { askedAt = Date.now(); asking = sweep().finally(() => { asking = null; }); }
+    return asking;
+  };
+  if (slug) {
+    const back = () => { if (document.visibilityState === 'visible') ask(); };
+    document.addEventListener('visibilitychange', back);
+    addEventListener('pageshow', back);
+    addEventListener('online', () => setTimeout(ask, 2e3, true));   // a moment for the network to be usable
+    ask(true);
+  }
+
   // This phone's own code, built ahead (owner, Dec 13: opening it felt slow): while the cart shows "Ordering with
   // friends?", idle time after each cart change builds the code and its drawing, and keeps them. Opening the window puts
   // the kept drawing in at once; only a changed cart, name or number builds a new one (or one older than 2 hours, as a
@@ -520,7 +589,8 @@
       const list = group().members.filter(m => m.phone).slice(0, MAX_MEMBERS).map(m => ({ phone: m.phone, ...(m.name ? { name: m.name } : {}) }));
       return list.length ? { members: list } : {};
     },
-    done: () => { try { localStorage.removeItem(GROUP); } catch { /* storage is optional */ } },
+    // an order went: the friends it carried are done with, and it is no longer an unsent code
+    done: id => { forget(id); try { localStorage.removeItem(GROUP); } catch { /* storage is optional */ } },
   });
   // SiteWaiterCode(body) opens the window with the order's code; SiteWaiterCode(body, 'ready') only draws it ahead
   globalThis.SiteWaiterCode = Object.assign((body, ready) => {
@@ -533,10 +603,11 @@
     }
     // ahead: the window itself is built too (its style is added now, not on the tap, so the tap restyles no page)
     if (ready) return (globalThis.requestIdleCallback || setTimeout)(() => { ui(); waiterCode(body); });
+    codeShown(body);
     ui();
     waiterCode(body, true);
     show();
-  }, { ahead: true });
+  }, { ahead: true, id: codeId, ask: () => ask(true) });
   // SiteGroup(true) opens the window, SiteGroup('ready') builds this phone's code ahead, SiteGroup() reads a code in the address
   const ready = () => { try { ownCode().code?.catch(() => { mine = null; }); } catch { mine = null; } };
   globalThis.SiteGroup = Object.assign(show => (pageId && esc && order ? (show === 'ready' ? ready() : show ? open() : fromAddress()) : undefined), { apply, encode, decode, toCode: l => toCode(l), fromCode: c => fromCode(c), inkOnly, merge });

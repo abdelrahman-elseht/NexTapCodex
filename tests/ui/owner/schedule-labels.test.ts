@@ -7,6 +7,11 @@ describe("owner schedule wording", () => {
     expect(scheduleKindLabel("announcement", "ar")).toBe("إعلان");
     expect(scheduleStateLabel("active", "en")).toBe("Live");
     expect(scheduleStateLabel("cancelled", "ar")).toBe("ملغى");
+    // Running but not on the live page (never published, or waiting for the page's Publish) is not called Live.
+    expect(scheduleStateLabel("active", "en", false)).toBe("Waiting for Publish");
+    expect(scheduleStateLabel("active", "ar", false)).toBe("في انتظار النشر");
+    expect(scheduleStateLabel("active", "en", true)).toBe("Live");
+    expect(scheduleStateLabel("scheduled", "en", false)).toBe("Scheduled");
   });
 
   it("treats cancelled and ended schedules as closed, so they offer no Edit", () => {

@@ -1,5 +1,5 @@
 // Owns the guest's side of "your order is ready" (owner, Dec 20 and 22): the live connection its page keeps to the page's order book, the push
-// subscription of a guest who asked to be notified, and the public key that subscribing needs. What staff do is in order-made.ts, the
+// subscription of a guest who asked to be notified, the public key that subscribing needs, and their "I got it". What staff do is in order-made.ts, the
 // page's part in site/order-ready.js. Without the live connection the page asks the status route (pager.ts), which says the same.
 import { Hono, type Context } from "hono";
 import type { AppVariables, Env } from "../env";
@@ -7,7 +7,7 @@ import { guestPushJson } from "../domain/guest-pager";
 import { orderBook } from "../domain/order-book";
 import { unb64 } from "../domain/pager-crypto";
 import { deviceKey, pageOfSlug } from "../domain/pager-order-guard";
-import { guestCheckLimited, guestPhone } from "./pager";
+import { guestCheckLimited, guestOrderRequest, guestPhone } from "./pager";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const router = new Hono<App>();
@@ -30,7 +30,8 @@ router.get("/api/pager/:slug/live", async (c) => {
     { headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": orderId } }) as unknown as Response;
 });
 
-// The guest tapped "Notify me": the phone that sent the order (its cookie) leaves its push subscription on it until it is ready.
+// The guest tapped "Notify me": the phone that sent the order (its cookie) leaves its push subscription on it until it is ready. A
+// phone with no order cookie can only have a scanned order, which takes it from whoever holds its id (domain/order-book-made.ts).
 router.post("/api/pager/:slug/notify", async (c) => {
   c.header("cache-control", "private, no-store");
   const slug = c.req.param("slug"), phone = guestPhone(c);
@@ -38,11 +39,24 @@ router.post("/api/pager/:slug/notify", async (c) => {
   let body: { orderId?: unknown; sub?: unknown; path?: unknown; lang?: unknown } | null = null;
   try { body = raw.length <= 2048 ? JSON.parse(raw) : null; } catch { /* refused below */ }
   const push = body && typeof body === "object" ? guestPushJson(body) : null;
-  if (!push || !phone || typeof body!.orderId !== "string" || !ORDER_ID.test(body!.orderId) || slug.length > 120) return c.json({ error: "invalid_request" }, 400);
+  if (!push || typeof body!.orderId !== "string" || !ORDER_ID.test(body!.orderId) || slug.length > 120) return c.json({ error: "invalid_request" }, 400);
   if (await guestCheckLimited(c, slug)) return limited(c);
   const pageId = await pageOfSlug(c.env.DB, slug);
-  const saved = pageId && await orderBook(c.env, pageId).savePush(body!.orderId, await deviceKey(pageId, phone, ""), push);
+  const saved = pageId && await orderBook(c.env, pageId).savePush(body!.orderId, phone ? await deviceKey(pageId, phone, "") : "", push);
   return saved ? c.json({ saved: true }) : c.json({ error: "not_found" }, 404);
+});
+
+// "I got it", from a page with no open connection to say it over (order-book-object.ts takes "got <order id>"); limited
+// like the status checks. A phone with no order cookie can only have a scanned order (it never sent one), so none is asked for.
+// 200 with the ReceivedAnswer (domain/order-book-made.ts) says whether the phone may forget the tap; any other status keeps it.
+router.post("/api/pager/:slug/got", async (c) => {
+  c.header("cache-control", "private, no-store");
+  const request = await guestOrderRequest(c), phone = guestPhone(c);
+  if (request === "limited") return limited(c);
+  if (request === "invalid") return c.json({ error: "invalid_request" }, 400);
+  const pageId = await pageOfSlug(c.env.DB, request.slug);
+  if (!pageId) return c.json({ error: "not_found" }, 404);
+  return c.json(await orderBook(c.env, pageId).received(request.orderId, phone ? await deviceKey(pageId, phone, "") : ""));
 });
 
 // The server's public Web Push key as its 65 bytes, which the browser takes as they are. Asked for only when a guest wants the notification.

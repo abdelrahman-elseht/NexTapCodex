@@ -42,25 +42,17 @@ test("owner discovers an assigned page, edits and publishes its catalog, and rel
   try {
     // Invitation redemption follows an existing Access session; this local journey never sends or claims an OTP.
     await page.goto(`${ownerOrigin}/owner/invitations/synthetic-journey-invitation`);
-    await expect(page.getByText(/sign in through your business’s Cloudflare Access owner link/i)).toBeVisible();
+    await expect(page.getByText(/we will email a sign-in code to the address that received this invitation/i)).toBeVisible();
     await expect(page.getByRole("button", { name: /one-time code|send code|send otp/i })).toHaveCount(0);
     await expect(page.locator("body")).not.toContainText(/one-time code|OTP|code was sent/i);
 
     await proxyLocalWorker(page, identityHeaders);
     await page.goto(`${ownerOrigin}/`);
-    const discovery = page.getByTestId("owner-discovery");
-    await expect(discovery).toBeVisible();
-    await expect(page.getByRole("button", { name: "Choose business" })).toBeVisible();
-    await page.getByRole("button", { name: "Choose business" }).click();
-    await page.getByRole("menuitem", { name: /Synthetic Local Business/ }).click();
-    await page.getByRole("button", { name: "Choose page" }).click();
-    await page.getByRole("menuitem", { name: /Synthetic Profile/ }).click();
-    await page.getByRole("button", { name: "Open workspace" }).click();
+    // This owner has one business with one page, so discovery opens it without asking (owner-access covers the chooser).
     await expect(page).toHaveURL(/\/owner\/businesses\/biz-test-001\/pages\/page-test-001\/overview$/);
     await expect(page.getByTestId("owner-main")).toHaveAttribute("data-page", "owner-overview", { timeout: 20_000 });
 
-    await page.getByRole("button", { name: "Open quick actions" }).click();
-    await page.getByRole("menuitem", { name: "Manage catalog" }).click();
+    await page.getByTestId("owner-main").getByRole("link", { name: "Products", exact: true }).click();
     const catalogPage = page.getByTestId("owner-main");
     await expect(catalogPage).toHaveAttribute("data-page", "owner-catalog");
     // The seeded catalog already contains `synthetic-item`; exercise its supported
@@ -84,14 +76,14 @@ test("owner discovers an assigned page, edits and publishes its catalog, and rel
     );
     await product.getByRole("button", { name: "Save changes" }).click();
     expect((await saveResponse).ok()).toBeTruthy();
-    await expect(page.getByRole("status")).toContainText("Catalog draft saved");
+    await expect(product.locator('[data-help="catalog.product.save"]')).toHaveAttribute("data-help-state", "saved");
 
     const publishResponse = page.waitForResponse((response) =>
       new URL(response.url()).pathname.endsWith("/catalog/publish") && response.request().method() === "POST",
     );
     await page.getByRole("button", { name: "Publish products" }).click();
     expect((await publishResponse).ok()).toBeTruthy();
-    await expect(page.getByRole("status")).toContainText("Catalog publication submitted");
+    await expect(page.getByTestId("catalog-publish-status")).toContainText("Published. Your customers see it now.");
 
     const publicCatalog = await page.request.get(publicCatalogUrl);
     expect(publicCatalog.ok()).toBeTruthy();

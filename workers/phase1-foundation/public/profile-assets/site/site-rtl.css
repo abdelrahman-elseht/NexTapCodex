@@ -71,10 +71,12 @@ html[dir="rtl"] .pay-input[type="url"] { direction: ltr; text-align: right; }
 /* The Vodafone dial code is left-to-right text: it stays in its order and keeps the Arabic alignment. */
 html[dir="rtl"] #vf-code { direction: ltr; text-align: right; unicode-bidi: isolate; }
 
-/* Rolling numbers keep left-to-right digit order inside Arabic text (otherwise 3.60 reads as 06.3). */
-html[dir=rtl] flow-number{direction:ltr;unicode-bidi:isolate}
+/* Rolling numbers keep left-to-right digit order inside Arabic text (otherwise 3.60 reads as 06.3). Arabic faces set digits high
+   in a 1em line: they are lowered into the rolling window (--flow-dip) and the number raised by as much, the same way, so the two cancel exactly. Layout containment would
+   put the baseline at the box's bottom; without it, a joiner before the digits (--flow-base) gives the number their baseline in
+   any face. A count that stands alone is centred instead. */
+html[dir=rtl] flow-number{direction:ltr;unicode-bidi:isolate;contain:style;line-height:1em;--flow-base:"\200C";--flow-dip:.2em;--flow-drop:0;translate:0 -.2em}
+html[dir=rtl] :is(.cart-badge,.cart-qty-num,.qty-num)>flow-number{translate:none}
 html[dir="rtl"] .sheet-more { padding: 0 28px 0 0; background: linear-gradient(270deg, transparent, var(--white) 24px); }
 /* The About highlight fills along the text: from the right in Arabic, so the first line lights first (owner 2026-12-15). */
 html[dir="rtl"] .about-hl span { background-position: 100% 0; }
-/* Tajawal sets ج.م low beside the digits: raised to sit with the number (owner 2026-12-15; English EGP is unchanged). */
-html[dir="rtl"] .cur { vertical-align: .32em; }

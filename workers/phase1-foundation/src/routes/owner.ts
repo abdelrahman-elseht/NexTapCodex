@@ -292,7 +292,7 @@ router.post(owner + "/publish", async (context) => {
     operationId: identifier, idempotencyKey: identifier }).strict());
   const result = await publishPage(context.env, { businessId: context.req.param("businessId") ?? "",
     pageId: context.req.param("pageId") ?? "", actorId: context.get("ownerActor")!.identityId,
-    ...body });
+    ...body, ownerPublish: true });
   return context.json({ ...result, publicUrl: await publicPageUrl(context.env, context.req.param("businessId") ?? "", context.req.param("pageId") ?? "") });
 });
 

@@ -162,7 +162,7 @@ export function MorphDialog({ open, origin, title, locale, onRequestClose, onClo
         <div ref={contentRef} className="md-content flex min-h-0 flex-1 flex-col">
           <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
             <h2 id={titleId} className="text-base font-semibold tracking-tight">{title}</h2>
-            <Button type="button" variant="ghost" size="touch-icon" onClick={onRequestClose} aria-label={pick(locale, "Close", "إغلاق")}>
+            <Button type="button" variant="ghost" size="touch-icon" data-help="editor.close" onClick={onRequestClose} aria-label={pick(locale, "Close", "إغلاق")}>
               <X aria-hidden="true" />
             </Button>
           </div>

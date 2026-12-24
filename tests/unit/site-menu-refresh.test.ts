@@ -24,12 +24,18 @@ const pageHtml = (data: unknown) => `<html><body><script type="application/json"
 type Listener = (event: unknown) => void;
 function openPage(initial = dataFor("aaaaaaaaaaaaaa"), served: { version: string; data: ReturnType<typeof dataFor> } = { version: "aaaaaaaaaaaaaa", data: initial }) {
   const clock = { now: Date.parse("2026-12-16T10:00:00Z") };
+  // the page's Date: Date.now() and a bare new Date() are the test's clock, never today's; a date from a value or text is unchanged
+  class PageDate extends Date {
+    constructor(...parts: unknown[]) { super(...((parts.length ? parts : [clock.now]) as [number])); }
+    static override now() { return clock.now; }
+  }
   const listeners: Record<string, Listener[]> = { click: [], visibilitychange: [] };
   const calls: string[] = [];
   const appended: Array<{ src?: string }> = [];
   const noted: Array<{ textContent: string; before: string }> = [];
   const removedNotes: unknown[] = [];
   const fetched: string[] = [];
+  const inits: unknown[] = [];
   const timers: Array<() => void> = [];
   const repainted: string[] = [];
   // the cart list's line names (cart.js itemsHTML writes each as it.name), and its rebuild watcher (menu-refresh.js mark)
@@ -54,10 +60,11 @@ function openPage(initial = dataFor("aaaaaaaaaaaaaa"), served: { version: string
   const context = createContext({
     document, location: { pathname: "/b/cafe/" }, profileCartRouting: {},
     MutationObserver: class { constructor(fn: () => void) { cart.rebuilt.push(fn); } observe() { /* the stand-in list changes only when a test rebuilds it */ } },
-    Date: Object.assign(Object.create(Date), { now: () => clock.now, parse: Date.parse }),
+    Date: PageDate,
     setTimeout: (fn: () => void) => { timers.push(fn); return 0; },
-    fetch: async (url: string) => {
+    fetch: async (url: string, init?: unknown) => {
       fetched.push(url);
+      inits.push(init);
       if (url === "/b/cafe/v") return { ok: true, text: async () => `${served.version}\n` };
       return { ok: true, text: async () => pageHtml(served.data) };
     },
@@ -92,7 +99,7 @@ function openPage(initial = dataFor("aaaaaaaaaaaaaa"), served: { version: string
   runInContext("window.Cart = { sync: () => hook('cart') };", context);
   const api = context as unknown as { SiteCartOrder: { isValidLine(line: unknown, products: unknown): boolean }; SiteCopy: { t(key: string): string } };
   const read = <T,>(code: string) => runInContext(code, context) as T;
-  return { cart, clock, listeners, calls, appended, noted, removedNotes, fetched, timers, repainted, served, context, api, read,
+  return { cart, clock, listeners, calls, appended, noted, removedNotes, fetched, inits, timers, repainted, served, context, api, read,
     products: () => read<Array<Record<string, unknown>>>("PRODUCTS"),
     openWindow: (id: string) => runInContext(`itemSheet.open = true; current = PRODUCTS.find((p) => p.id === '${id}');`, context),
     tap: (selector: string) => listeners.click?.forEach((handler) => handler({ target: { closest: (wanted: string) => (wanted.includes(selector) ? {} : null) } })),
@@ -111,12 +118,66 @@ describe("menu-refresh.js on an open page", () => {
     expect(page.noted).toEqual([]);
   });
 
+  // The second line is the running "Stop orders" (domain/public-static-version.ts): only the first one is the version, so a
+  // stop never makes the page load again. A page published before order times gets one line only, so its older reader is safe.
+  it("reads only the first line of a two-line version file as the version, and hands the stops to order-times.js", async () => {
+    const stops = '{"delivery":{"from":1,"until":null}}';
+    const page = openPage(dataFor("aaaaaaaaaaaaaa"), { version: `aaaaaaaaaaaaaa\n${stops}`, data: dataFor("aaaaaaaaaaaaaa") });
+    const told: unknown[] = [];
+    (page.context as unknown as { SiteOrderTimes: () => void }).SiteOrderTimes = () => told.push(page.read("SiteVersion[0]"));
+    loadScript(page);
+    await settle();
+    page.clock.now += 60_000;
+    page.tap(".tab");
+    await settle();
+    expect(page.fetched).toEqual(["/b/cafe/v", "/b/cafe/v"]);
+    expect(told).toEqual([stops, stops]);
+    expect(page.repainted).toEqual([]);
+    // lifted: the second line is gone
+    page.served.version = "aaaaaaaaaaaaaa";
+    page.clock.now += 60_000;
+    page.tap(".tab");
+    await settle();
+    expect(told.at(-1)).toBeUndefined();
+  });
+
+  it("keeps order-times.js's ask after a tap on the blocked button to the minute rule", async () => {
+    const page = openPage();
+    loadScript(page);
+    await settle();
+    page.read("SiteMenuCheck(1)");
+    await settle();
+    expect(page.fetched).toEqual(["/b/cafe/v"]);
+    page.clock.now += 60_000;
+    page.read("SiteMenuCheck(1)");
+    await settle();
+    expect(page.fetched).toEqual(["/b/cafe/v", "/b/cafe/v"]);
+  });
+
+  it("checks at once when phone.js asks at a WhatsApp Confirm, within the minute too, past the browser's own copy of the page", async () => {
+    const page = openPage();
+    loadScript(page);
+    await settle();
+    page.served.version = "bbbbbbbbbbbbbb";
+    page.served.data = dataFor("bbbbbbbbbbbbbb", { latte: 150 });
+    page.tap(".tab");   // under a minute since the last check: nothing is read
+    await settle();
+    expect(page.fetched).toEqual(["/b/cafe/v"]);
+    const check = (page.context as unknown as { SiteMenuCheck: () => void }).SiteMenuCheck;
+    check();
+    check();   // one is on its way: nothing is read twice
+    await settle();
+    expect(page.fetched).toEqual(["/b/cafe/v", "/b/cafe/v", "/b/cafe"]);
+    expect(page.inits.at(-1)).toEqual({ cache: "no-cache" });
+    expect(page.products().find((p) => p.id === "latte")).toMatchObject({ price: 1.5 });
+  });
+
   it("fetches the page once when the version changed and patches prices and sold-out marks in place", async () => {
     const page = openPage(dataFor("aaaaaaaaaaaaaa"), { version: "bbbbbbbbbbbbbb", data: dataFor("bbbbbbbbbbbbbb", { latte: 150, soldOut: true }) });
     const latte = page.products().find((p) => p.id === "latte")!;
     const tea = page.products().find((p) => p.id === "tea")!;
     // a cart line for the latte, valid before and dropped by the existing invalid-line rule after
-    const line = { productId: "latte", priceMinor: 100, options: [{ name: "Size", value: "Small" }] };
+    const line = { productId: "latte", name: "Latte", priceMinor: 100, options: [{ name: "Size", value: "Small" }] };
     expect(page.api.SiteCartOrder.isValidLine(line, page.products())).toBe(true);
     loadScript(page);
     await settle();
@@ -167,7 +228,7 @@ describe("menu-refresh.js on an open page", () => {
     // out of the total (validItems), and out of the order sent and of the waiter code (both are this body); the saved cart keeps the plain name
     const at = new Date(page.clock.now);
     const total = () => page.read<number>("SiteCartOrder.amounts(ITEMS.filter((it) => SiteCartOrder.isValidLine(it, PRODUCTS)), {}, 'pickup', at).totalMinor");
-    Object.assign(page.context, { Date, at });
+    Object.assign(page.context, { at });
     expect(total()).toBe(50);
     // the order summary (cart.js paintOrder) hides each line the total leaves out, so its listed amounts add up to the total
     const paint = cartJs.slice(cartJs.indexOf("const valid = SiteCartOrder.isValidLine(it, PRODUCTS);"), cartJs.indexOf("setFlow(srow.querySelector('.cart-sum-price'), lineOf(it));"));
@@ -186,6 +247,53 @@ describe("menu-refresh.js on an open page", () => {
     expect(page.cart.names.map((name) => name.textContent)).toEqual(["Latte", "Tea"]);
     expect(total()).toBe(150);
     expect(page.read<{ items: Array<{ name: string }> }>("SitePagerRequest.body({ tableNumber: '3', items: ITEMS })").items.map((item) => item.name)).toEqual(["Latte", "Tea"]);
+  });
+
+  it("re-prices a restored cart line, saves it and flags it once; a paid option's new price flags an open page too", () => {
+    const page = openPage();
+    const cartJs = source("cart.js");
+    const restore = cartJs.slice(cartJs.indexOf("    const readSaved = () =>"), cartJs.indexOf("    restore();\n", cartJs.indexOf("    const restore = () =>")));
+    const stored: Record<string, string> = {};
+    Object.assign(page.context, { localStorage: { getItem: (k: string) => stored[k] ?? null, removeItem: (k: string) => { delete stored[k]; } },
+      keep: (value: string) => { stored.cart = value; } });
+    runInContext(`
+      const STORAGE_KEY = 'cart';
+      const ITEMS = [];
+      const saveCart = () => keep(JSON.stringify(SiteCartOrder.toStored(ITEMS, Date.now())));
+      ${restore}
+      const run = () => { repriced = false; restore(); return repriced; };
+    `, page.context);
+    page.read("keep(JSON.stringify(SiteCartOrder.toStored([{ productId: 'latte', name: 'Latte', qty: 2, options: [{ name: 'Size', value: 'Large' }], priceMinor: 90 }], Date.now())))");
+    // reload: the saved price was 0.90, the menu says 1.00
+    expect(page.read<boolean>("run()")).toBe(true);
+    expect(page.read<object>("ITEMS[0]")).toMatchObject({ price: 1, priceMinor: 100 });
+    expect(JSON.parse(stored.cart!).lines[0].priceMinor).toBe(100);
+    // nothing changed since: no note
+    expect(page.read<boolean>("run()")).toBe(false);
+    // a paid choice repriced while the page is open (menu-refresh.js patches it, then Cart.sync)
+    page.read("PRODUCTS.find((p) => p.id === 'latte').options[0].choices[0].price = 3");
+    expect(page.read<boolean>("run()")).toBe(true);
+    expect(page.read<boolean>("run()")).toBe(false);
+    // the summary's paint writes the note with the total it shows
+    expect(cartJs).toContain("if (repriced) sayChanged(computed.totalMinor);");
+    // an emptied cart (also a sent order) forgets it, so a check that answered late never shows with the next item
+    expect(cartJs).toContain("repriced &&= hasItems;");
+  });
+
+  it("reads a bundle offer as sold out once another offer stands in its place", async () => {
+    const withOffer = (v: string, title: string, priceMinor: number) => {
+      const data = dataFor(v);
+      return { ...data, catalog: { ...data.catalog, offers: [{ title, priceMinor, productIds: ["latte", "tea"], endsAtUtc: "2999-01-01T00:00:00Z" }] } };
+    };
+    for (const [title, soldOut, price] of [["Morning pair", undefined, 2], ["Evening box", true, 1.4]] as const) {
+      const page = openPage(withOffer("aaaaaaaaaaaaaa", "Morning pair", 140), { version: "bbbbbbbbbbbbbb", data: withOffer("bbbbbbbbbbbbbb", title, 200) });
+      // catalog.js adds each offer to PRODUCTS under its place
+      page.read("PRODUCTS.push({ id: '__bundle_offer_0', name: 'Morning pair', price: 1.4, options: [], node: null })");
+      loadScript(page);
+      await settle();
+      const bundle = page.products().find((p) => p.id === "__bundle_offer_0")!;
+      expect([bundle.soldOut, bundle.price]).toEqual([soldOut, price]);
+    }
   });
 
   it("greys a choice and an item that went sold out in the open item window, and shows the Arabic note on an Arabic page", async () => {
@@ -249,6 +357,12 @@ describe("the loader hook at the end of catalog-data.js", () => {
     page.tap("[data-md-trigger]");
     page.tap("[data-md-trigger]");
     expect(page.appended.map((node) => node.src)).toEqual(["/profile-assets/site/menu-refresh.0123456789abcdef.js"]);
+  });
+
+  it("loads order-times.js with it only on a page that has order times", () => {
+    const page = openPage({ ...dataFor("aaaaaaaaaaaaaa"), settings: { times: { on: 1 } } } as ReturnType<typeof dataFor>);
+    page.tap(".tab");
+    expect(page.appended.map((node) => node.src)).toEqual(["/profile-assets/site/menu-refresh.0123456789abcdef.js", "/profile-assets/site/order-times.js"]);
   });
 
   it("loads nothing on a page without a menu version (a preview or demo)", () => {

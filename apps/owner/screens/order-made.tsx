@@ -7,8 +7,9 @@ import { Button, buttonVariants } from "@/apps/shared/components/ui/button";
 import { whatsappLink } from "./guest-card-share";
 import type { PagerOrder } from "./pager-order";
 
-/** `told`: the guest's phone has a notification on its way. `open`: their page was on screen in the last minute, so it rings. */
-export type ReadyAnswer = { told: boolean; open: boolean } | { error: string };
+/** `told`: the guest's phone has a notification on its way. `open`: their page was on screen in the last minute, so it rings.
+ * `received`: the guest already said they have it, so nothing was sent. */
+export type ReadyAnswer = { told: boolean; open: boolean; received?: boolean } | { error: string };
 export type CancelAnswer = { stampsRemoved: number; stampsKept: number } | { error: string };
 export type MadeCalls = { ready: (orderId: string) => Promise<ReadyAnswer>; cancel: (orderId: string) => Promise<CancelAnswer> };
 
@@ -18,8 +19,8 @@ export function madeCalls(base: string, post: (path: string, body: object) => Pr
   return {
     ready: async (orderId) => {
       const answer = await post(at(orderId), { action: "ready" });
-      const data = "data" in answer ? answer.data as { told?: unknown; open?: unknown } | undefined : undefined;
-      return "error" in answer ? answer : { told: data?.told === true, open: data?.open === true };
+      const data = "data" in answer ? answer.data as { told?: unknown; open?: unknown; received?: unknown } | undefined : undefined;
+      return "error" in answer ? answer : { told: data?.told === true, open: data?.open === true, ...(data?.received === true ? { received: true } : {}) };
     },
     cancel: async (orderId) => {
       const answer = await post(`${at(orderId)}/cancel`, {});
@@ -40,9 +41,9 @@ export function readyMessage(ar: boolean, order: Pick<PagerOrder, "mode" | "name
 
 /** What reached the guest, in words staff can act on. */
 export function readyText(answer: { told: boolean; open: boolean }, ar: boolean, order: Pick<PagerOrder, "mode" | "phone">): string {
-  if (answer.open) return ar ? "جاهز. صفحة الضيف مفتوحة وترن الآن." : "Ready. The guest's page is open and ringing.";
-  if (answer.told) return ar ? "جاهز. أُرسل إشعار إلى هاتف الضيف." : "Ready. A notification was sent to the guest's phone.";
-  const closed = ar ? "جاهز، لكن صفحة الضيف مغلقة الآن، فلم يصله تنبيه. سيراه عندما يفتحها." : "Ready, but the guest's page is closed, so no alert reached them. They'll see it when they open it.";
+  if (answer.open) return ar ? "جاهز. صفحة العميل مفتوحة وترن الآن." : "Ready. The guest's page is open and ringing.";
+  if (answer.told) return ar ? "جاهز. أُرسل إشعار إلى هاتف العميل." : "Ready. A notification was sent to the guest's phone.";
+  const closed = ar ? "جاهز، لكن صفحة العميل مغلقة الآن، فلم يصله تنبيه. سيراه عندما يفتحها." : "Ready, but the guest's page is closed, so no alert reached them. They'll see it when they open it.";
   return `${closed} ${order.phone ? (ar ? "أرسل له على واتساب." : "Send them a WhatsApp.") : (ar ? "نادِ اسمه أو أوصل الطلب إلى طاولته." : "Call their name or take it to their table.")}`;
 }
 
@@ -50,8 +51,9 @@ export function readyText(answer: { told: boolean; open: boolean }, ar: boolean,
 export const minutesLeft = (order: Pick<PagerOrder, "readyInMinutes"> & { doneAt?: number }, now: number): number | null =>
   order.readyInMinutes && order.doneAt ? Math.ceil((order.doneAt + order.readyInMinutes * 60_000 - now) / 60_000) : null;
 
-/** The Ready button, then what reached the guest. */
-export function ReadyStep({ ar, order, ready, readyAt }: { ar: boolean; order: PagerOrder; ready: MadeCalls["ready"]; /** Marked before, on this phone. */ readyAt?: number | undefined }) {
+/** The Ready button, then what reached the guest; "Received" once the guest has it. */
+export function ReadyStep({ ar, order, ready, readyAt, gotAt }: { ar: boolean; order: PagerOrder; ready: MadeCalls["ready"]; /** Marked before. */ readyAt?: number | undefined;
+  /** The guest said they have it. */ gotAt?: number | undefined }) {
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<ReadyAnswer | null>(null);
   const press = async () => {
@@ -59,14 +61,16 @@ export function ReadyStep({ ar, order, ready, readyAt }: { ar: boolean; order: P
     setBusy(true);
     const result = await ready(order.id).catch(() => ({ error: "offline" }));
     setBusy(false); setAnswer(result);
-    if (!("error" in result)) void history().then((store) => store.markKeptReady(order.id!)).catch(() => undefined);
+    if (!("error" in result)) void history().then((store) => result.received ? store.markKeptFromWorker({ received: [order.id!] }) : store.markKeptReady(order.id!)).catch(() => undefined);
   };
   const done = answer && !("error" in answer) ? answer : null;
-  const chat = (done || readyAt) && order.phone ? whatsappLink(order.phone, readyMessage(ar, order)) : null;
+  const got = Boolean(gotAt || done?.received);
+  const chat = !got && (done || readyAt) && order.phone ? whatsappLink(order.phone, readyMessage(ar, order)) : null;
   return (
     <div className="grid gap-2" aria-live="polite">
-      {done ? <p className="text-sm font-medium">{readyText(done, ar, order)}</p> : readyAt ? <p className="text-sm font-medium">{ar ? "تم تعليم الطلب كجاهز." : "Marked ready."}</p>
-        : <Button type="button" className="justify-self-start" disabled={busy} onClick={() => void press()}>{ar ? "جاهز، نبّه الضيف" : "Ready, tell the guest"}</Button>}
+      {got ? <p className="text-sm font-medium">{ar ? "تم الاستلام." : "Received."}</p> : done ? <p className="text-sm font-medium">{readyText(done, ar, order)}</p>
+        : readyAt ? <p className="text-sm font-medium">{ar ? "جاهز، لم يُستلم بعد." : "Ready, not collected yet."}</p>
+        : <Button type="button" className="justify-self-start" disabled={busy} onClick={() => void press()}>{ar ? "جاهز، نبّه العميل" : "Ready, tell the guest"}</Button>}
       {chat && <a className={buttonVariants({ size: "sm", variant: done && !done.open && !done.told ? "default" : "outline", className: "justify-self-start" })} href={chat} target="_blank" rel="noreferrer">
         {ar ? "إرسال \"طلبك جاهز\" على واتساب" : "Send \"your order is ready\" on WhatsApp"}</a>}
       {answer && "error" in answer && <p role="alert" className="text-sm text-destructive">{answer.error === "order_not_confirmed"
@@ -78,7 +82,7 @@ export function ReadyStep({ ar, order, ready, readyAt }: { ar: boolean; order: P
 function cancelProblem(error: string, ar: boolean): string {
   const messages: Record<string, [string, string]> = {
     order_not_confirmed: ["Only a confirmed order can be cancelled here. Use Ignore for one you did not confirm.", "يمكن إلغاء الطلب المؤكد فقط من هنا. استخدم تجاهل لطلب لم تؤكده."],
-    order_cancelled: ["The guest already cancelled this order.", "ألغى الضيف هذا الطلب بالفعل."],
+    order_cancelled: ["The guest already cancelled this order.", "ألغى العميل هذا الطلب بالفعل."],
     order_not_found: ["This order can no longer be cancelled. Orders can be cancelled for 24 hours.", "لم يعد ممكنًا إلغاء هذا الطلب. يمكن إلغاء الطلبات خلال 24 ساعة."],
   };
   return messages[error]?.[ar ? 1 : 0] ?? (ar ? "لم يتم الإلغاء. حاول مرة أخرى." : "Not cancelled. Try again.");
@@ -100,7 +104,7 @@ export function CancelStep({ ar, order, cancel, onCancelled }: { ar: boolean; or
   };
   if (answer && !("error" in answer)) return (
     <p role="status" className="rounded-md bg-muted p-2 text-sm">{answer.stampsKept > 0
-      ? (ar ? "تم إلغاء الطلب. لم يُسحب الختم لأن بطاقة الضيف تغيّرت بعده. يمكن للمالك تعديل العدد من الولاء." : "Order cancelled. The stamp stays, because the guest's card changed after it. The owner can fix the count in Loyalty.")
+      ? (ar ? "تم إلغاء الطلب. لم يُسحب الختم لأن بطاقة العميل تغيّرت بعده. يمكن للمالك تعديل العدد من الولاء." : "Order cancelled. The stamp stays, because the guest's card changed after it. The owner can fix the count in Loyalty.")
       : answer.stampsRemoved > 0 ? (ar ? "تم إلغاء الطلب وسحب ختمه." : "Order cancelled and its stamp taken back.") : ar ? "تم إلغاء الطلب." : "Order cancelled."}</p>
   );
   return (
@@ -108,7 +112,7 @@ export function CancelStep({ ar, order, cancel, onCancelled }: { ar: boolean; or
       {step === "idle" ? <Button type="button" size="sm" variant="ghost" className="justify-self-start text-destructive" onClick={() => { setAnswer(null); setStep("asking"); }}>
         {ar ? "إلغاء الطلب" : "Cancel order"}</Button> : (
         <div className="grid gap-2 rounded-md border border-destructive/40 p-3">
-          <p className="text-sm">{ar ? "إلغاء هذا الطلب المؤكد؟ سيرى الضيف أنه أُلغي، ويُسحب ختم الولاء الخاص به." : "Cancel this confirmed order? The guest sees it was cancelled, and its loyalty stamp is taken back."}</p>
+          <p className="text-sm">{ar ? "إلغاء هذا الطلب المؤكد؟ سيرى العميل أنه أُلغي، ويُسحب ختم الولاء الخاص به." : "Cancel this confirmed order? The guest sees it was cancelled, and its loyalty stamp is taken back."}</p>
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" variant="destructive" disabled={step === "sending"} onClick={() => void send()}>{ar ? "نعم، إلغاء الطلب" : "Yes, cancel order"}</Button>
             <Button type="button" size="sm" variant="outline" disabled={step === "sending"} onClick={() => setStep("idle")}>{ar ? "إبقاء الطلب" : "Keep order"}</Button>

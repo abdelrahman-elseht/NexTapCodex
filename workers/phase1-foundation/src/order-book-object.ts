@@ -9,8 +9,8 @@
 // it can then be rolled back to the one before.
 // The guest's live connection (owner, Dec 20 and 22): a guest page that sent an order may keep one WebSocket open here
 // (routes/pager-ready.ts), accepted with the Hibernation API, so a waiting connection costs nothing while the object sleeps. The object
-// sends what the status route would answer, on connecting and after each change staff make; it reads nothing the page sends. The
-// page's "ping" is answered by the runtime without waking the object, and its time says whether the page is really there: a locked
+// sends what the status route would answer, on connecting and after each change staff make; the one thing it reads from the page is
+// "got <order id>" (the guest has their order). The page's "ping" is answered by the runtime without waking the object, and its time says whether the page is really there: a locked
 // iPhone's connection stays open for a while with nobody looking at it.
 import { DurableObject } from "cloudflare:workers";
 import type { D1Database } from "@cloudflare/workers-types";
@@ -23,7 +23,9 @@ type ObjectEnv = { DB: D1Database };
 const LIVE_MAX = 3;
 /** A page pings every 75 seconds while it is on screen (site/order-ready.js), so one silent for longer is not being looked at. */
 const PAGE_OPEN_MS = 95_000;
-type LiveGuest = { pageId: string; orderId: string; device: string | null; at: number };
+/** "got" messages one connection may send: a page has at most a few orders. */
+const SAID_MAX = 5;
+type LiveGuest = { pageId: string; orderId: string; device: string | null; at: number; said?: number };
 
 /** SQLite takes no undefined; an absent value is stored as NULL, as d1OrderSql does. */
 const bindable = (value: unknown) => value === undefined ? null : value;
@@ -84,6 +86,18 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
   }
 
   private close(socket: WebSocket, code: number): void { try { socket.close(code); } catch { /* already closed */ } }
+  /** "got <order id>", the one thing a page says (site/order-ready.js), answered as the POST route answers. The phone is the one the
+   * connection was opened from (none: only a scanned order can be taken, order-book-made.ts received), so a page may say it over
+   * any of its connections.
+   * Anyone else is told nothing: staff read it when they open their list, and the phone's other tabs hear it on the phone. */
+  override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const guest = socket.deserializeAttachment() as LiveGuest, said = (guest.said ?? 0) + 1;
+    const orderId = typeof message === "string" ? /^got ([0-9a-f-]{36})$/.exec(message)?.[1] : undefined;
+    if (!orderId || said > SAID_MAX) return this.close(socket, 1008);
+    socket.serializeAttachment({ ...guest, said } satisfies LiveGuest);
+    const answer = await (await this.of(guest.pageId)).received(orderId, guest.device ?? "");
+    try { socket.send(JSON.stringify(answer)); } catch { /* it just closed: the page says it again by request */ }
+  }
   override async webSocketClose(socket: WebSocket): Promise<void> { this.close(socket, 1000); }
   override async webSocketError(socket: WebSocket): Promise<void> { this.close(socket, 1011); }
 
@@ -143,6 +157,8 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     if (!result.already) await this.tell(book, args[0]);
     return { ...result, open };
   }
+  async received(pageId: string, ...args: Parameters<OrderBookApi["received"]>) { return (await this.of(pageId)).received(...args); }
+  async marks(pageId: string, ...args: Parameters<OrderBookApi["marks"]>) { return (await this.of(pageId)).marks(...args); }
   async savePush(pageId: string, ...args: Parameters<OrderBookApi["savePush"]>) { return (await this.of(pageId)).savePush(...args); }
   async staffCancel(pageId: string, ...args: Parameters<OrderBookApi["staffCancel"]>) {
     const book = await this.of(pageId);

@@ -89,6 +89,13 @@ describe("owner schedule draft editor", () => {
     expect(ownerScheduleDraft(reloadedOverride.kind, readOwnerScheduleFields(reloadedOverride.kind, reloadedOverride.draft))).toEqual({ state: "open" });
   });
 
+  it("drops a whole-day schedule's kept wall times once All day is turned off", () => {
+    const sent = ownerScheduleSaveEnvelope({ kind: "availability_override", expectedRevision: 1, expectedGeneration: 0, timezone: "Africa/Cairo",
+      allDay: false, selectedUtcOffset: "+02:00", startsAtUtc: "2027-01-05T08:00:00.000Z", endsAtUtc: "2027-01-05T12:00:00.000Z",
+      draft: { state: "closed" }, idempotencyKey: "k", existing: { allDay: true, localStart: "00:00", localEnd: "00:00" } });
+    expect(sent).toMatchObject({ localStart: null, localEnd: null });
+  });
+
   it("hydrates override and bilingual announcement values", () => {
     expect(readOwnerScheduleFields("availability_override", { state: "open" }).override).toBe("open");
     const announcement = readOwnerScheduleFields("announcement", { message: { en: "Holiday hours", ar: "ساعات العطلة" } });

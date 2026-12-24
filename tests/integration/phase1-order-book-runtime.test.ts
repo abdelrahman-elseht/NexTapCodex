@@ -155,6 +155,60 @@ describe("the guest's live connection in the Workers runtime", () => {
     page.socket.close();
   });
 
+  const got = (id: string, cookie: string) => post("/api/pager/live/got", { orderId: id }, { "content-type": "application/json", "cf-connecting-ip": "192.0.2.9", cookie });
+  const marks = async (path = "/owner/businesses/live-business/pages/live-page/late-orders?age=60000") => await (await miniflare.dispatchFetch(`http://cafe.test${path}`, { headers: owner })).json() as { orders?: { ready: string[]; received: string[]; cancelled: string[] } };
+
+  it("gives the staff list the orders their guests cancelled, apart from ready, received and staff's own cancel", async () => {
+    const waiting = await send("8"), called = await send("9");
+    expect((await post("/api/pager/live/cancel", { orderId: called.id }, { "content-type": "application/json", "cf-connecting-ip": "192.0.2.9", cookie: called.cookie })).status).toBe(200);
+    await post(`${orders}/${waiting.id}`, { action: "done" }, owner);
+    await post(`${orders}/${waiting.id}/cancel`, {}, owner);
+    const said = (await marks()).orders!;
+    expect(said.cancelled).toContain(called.id);
+    expect([...said.ready, ...said.received, ...said.cancelled]).not.toContain(waiting.id);
+    expect([...said.ready, ...said.received]).not.toContain(called.id);
+  });
+
+  it("takes I got it over the connection or by request, once, and a later Ready rings nobody", async () => {
+    const first = await send("6"), second = await send("7");
+    for (const order of [first, second]) await post(`${orders}/${order.id}`, { action: "done" }, owner);
+    const page = await live(first);
+    await page.next(1);
+    pushes.length = 0;
+    page.socket.send(`got ${first.id}`);
+    expect(JSON.parse((await page.next(2))!)).toEqual({ got: first.id });
+    page.socket.send(`got ${first.id}`);
+    expect(JSON.parse((await page.next(3))!)).toEqual({ got: first.id });
+    expect((await marks()).orders!.received).toContain(first.id);
+    // another phone's order, said over this connection: answered "later", and not marked
+    page.socket.send(`got ${second.id}`);
+    expect(JSON.parse((await page.next(4))!)).toEqual({ got: second.id, later: true });
+    expect((await marks()).orders!.received).not.toContain(second.id);
+    expect(await (await got(second.id, first.cookie)).json()).toEqual({ got: second.id, later: true });
+    expect((await marks()).orders!.received).not.toContain(second.id);
+    expect(await (await got(second.id, second.cookie)).json()).toEqual({ got: second.id });
+    expect((await marks()).orders!.received).toContain(second.id);
+    const unknown = crypto.randomUUID();
+    expect(await (await got(unknown, "")).json()).toEqual({ got: unknown });
+    expect(await (await post(`${orders}/${second.id}`, { action: "ready" }, owner)).json()).toEqual({ ready: true, told: false, open: false, already: true, received: true });
+    expect(pushes).toEqual([]);
+    // no order book call, and no ids, without the age of an order the phone waits on
+    expect((await marks("/owner/businesses/live-business/pages/live-page/late-orders")).orders).toBeUndefined();
+    page.socket.send("got everything");
+    for (let i = 0; i < 100 && !page.closed(); i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(page.closed()).toBe(1008);
+  });
+
+  it("answers a few got messages on one connection and then closes it", async () => {
+    const order = await send("8");
+    await post(`${orders}/${order.id}`, { action: "done" }, owner);
+    const page = await live(order);
+    await page.next(1);
+    for (let i = 0; i < 6; i += 1) page.socket.send(`got ${order.id}`);
+    for (let i = 0; i < 100 && !page.closed(); i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+    expect([page.heard.length, page.closed()]).toEqual([6, 1008]);
+  });
+
   it("refuses what is not an order's connection, and keeps three for one order", async () => {
     const order = await send("3");
     expect((await miniflare.dispatchFetch("http://cafe.test/api/pager/live/live")).status).toBe(426);
@@ -185,6 +239,16 @@ describe("rows each order writes, as Cloudflare counts them", () => {
     const [sent, confirmed, ready, again, , , removed] = out;
     expect({ sent, confirmed, ready, again, removed }).toEqual({ sent: 2, confirmed: 1, ready: 1, again: 0, removed: 1 });
     // two days on, a new order takes over that row: it writes 2 and nothing is left to remove
+    // received is one row more, once; a second send, or staff's Ready after it, writes nothing
+    const received = await rows("received", [guard(1, at), ["mark", id(1), "done", "Mona", at + 60_000], ["ready", id(1), at + 900_000],
+      ["received", id(1), "d1", at + 950_000], ["received", id(1), "d1", at + 960_000], ["received", id(1), "another", at + 970_000]]);
+    expect(received.out.slice(2)).toEqual([1, 1, 0, 0]);
+    // a waiter's scan marks its row in the same insert: as many rows as a guest's send, and one more for received, once
+    const scanned = await rows("scanned", [["takeScanned", { table: "1", device: "staff", orderId: id(1), now: at }], ["mark", id(1), "done", "Mona", at + 60_000],
+      ["received", id(1), "", at + 90_000], ["received", id(1), "", at + 95_000]]);
+    expect(scanned.out).toEqual([2, 1, 1, 0]);
+    const unready = await rows("unready", [guard(1, at), ["mark", id(1), "done", "Mona", at + 60_000], ["received", id(1), "d1", at + 90_000], ["ready", id(1), at + 900_000]]);
+    expect(unready.out.slice(2)).toEqual([1, 0]);
     const taken = await rows("taken", [guard(1, at), ["mark", id(1), "done", "Mona", at + 60_000], ["ready", id(1), at + 900_000], ["staffCancel", id(1), "Mona", 0, at + 950_000],
       ["nightly", at + DAY], ["nightly", at + 2 * DAY], guard(2, at + 2 * DAY + 60_000)]);
     expect(taken.out.at(-1)).toBe(2);

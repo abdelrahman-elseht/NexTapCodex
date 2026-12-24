@@ -22,7 +22,7 @@ function harness(options: { mode?: "delivery" | "pickup" | "dine_in"; rules?: bo
   answers?: Array<{ status: number; body?: unknown }>; now?: number } = {}) {
   const mode = options.mode ?? "delivery";
   const store = new Map(Object.entries(options.store ?? {}));
-  const observers: Array<{ callback: (changes: unknown[]) => void; target: unknown }> = [];
+  const observers: Array<{ callback: (changes: unknown[]) => void; target: unknown; init?: unknown }> = [];
   const requests: Array<{ url: string; body: Record<string, unknown>; keepalive?: boolean | undefined }> = [];
   const answers = [...(options.answers ?? [])];
   const inputs = new Map<string, { id: string; value: string }>();
@@ -57,6 +57,14 @@ function harness(options: { mode?: "delivery" | "pickup" | "dine_in"; rules?: bo
     },
   };
   const app = {};
+  // the cart's summary card and its line under Confirm (cart.js paintOrder shows it when a price changed)
+  let line = { hidden: true, textContent: "" };
+  const summary = { querySelector: (selector: string) => (selector === ".cart-status" ? line : null) };
+  const sayChanged = (rebuilt = false) => {
+    if (rebuilt) line = { hidden: true, textContent: "" };   // a repaint of the lines makes the summary's rows anew
+    line.hidden = false;
+    observers.filter((o) => o.target === summary).forEach((o) => o.callback([]));
+  };
   let cartChecks = 0;   // the cart's own input handler, registered before phone.js runs
   (detailListeners.input ??= []).push(() => { cartChecks += 1; });
   if (mode === "delivery") {
@@ -67,11 +75,11 @@ function harness(options: { mode?: "delivery" | "pickup" | "dine_in"; rules?: bo
   const context: Record<string, unknown> = {
     document: {
       documentElement: { lang: options.lang ?? "en" },
-      getElementById: (id: string) => (id === "cart-details" ? detailsEl : inputs.get(id) ?? null),
+      getElementById: (id: string) => (id === "cart-details" ? detailsEl : id === "cart-summary" ? summary : inputs.get(id) ?? null),
       querySelector: (selector: string) => (selector === ".app" ? app : null),
     },
     localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) },
-    MutationObserver: class { constructor(public callback: (changes: unknown[]) => void) {} observe(target: unknown) { observers.push({ callback: this.callback, target }); } },
+    MutationObserver: class { constructor(public callback: (changes: unknown[]) => void) {} observe(target: unknown, init?: unknown) { observers.push({ callback: this.callback, target, init }); } },
     Event: class { constructor(public type: string) {} },
     fetch: (url: string, init: { body: string; keepalive?: boolean | undefined }) => {
       requests.push({ url, body: JSON.parse(init.body) as Record<string, unknown>, keepalive: init.keepalive });
@@ -96,15 +104,19 @@ function harness(options: { mode?: "delivery" | "pickup" | "dine_in"; rules?: bo
     const linkListeners: Listener[] = [];
     const countObservers = () => observers.filter((o) => o.target === count);
     const count = { value: "5", getAttribute: () => count.value };
-    const host = { isConnected: true, querySelector: (s: string) => (s === "a.cf-done" ? { addEventListener: (_t: string, fn: Listener) => linkListeners.push(fn) } : s === "[data-cf-count]" ? count : null) };
+    let closes = 0;
+    // Cancel is the receipt's first button: it takes the receipt away
+    const cancel = { click: () => { closes += 1; host.isConnected = false; } };
+    const host = { isConnected: true, querySelector: (s: string): unknown => (s === "a.cf-done" ? { addEventListener: (_t: string, fn: Listener) => linkListeners.push(fn) } : s === "[data-cf-count]" ? count : s === "button" ? cancel : null) };
     observers.filter((o) => o.target === app).forEach((o) => o.callback([{ addedNodes: [host] }]));
     return {
       host,
+      closes: () => closes,
       tap: (defaultPrevented = false) => linkListeners.forEach((fn) => fn({ target: null, defaultPrevented })),
       tick: (value: string) => { count.value = value; countObservers().forEach((o) => o.callback([])); },
     };
   };
-  return { context, store, rules, cartChecks: () => cartChecks, detailsEl, inputs, requests, observers, flush, receipt, html: () => phoneHTML, stamps: () => stampsLine,
+  return { context, sayChanged, summary, line: () => line, store, rules, cartChecks: () => cartChecks, detailsEl, inputs, requests, observers, flush, receipt, html: () => phoneHTML, stamps: () => stampsLine,
     helpers: context.SitePhone as { valid: (v: string) => boolean; countText: (c: unknown) => string; showCount: () => void;
       fieldHTML: (value: string, count: string, optional?: boolean) => string; orderBody: (o: Record<string, unknown>) => Record<string, unknown>;
       clean: (v: string) => string; noteLines: (program: { line: { en: string; ar: string } | null } | null) => string[];
@@ -273,7 +285,7 @@ describe("phone.js on checkout", () => {
     r.tap();
     await h.flush();
     expect(h.requests).toHaveLength(1);
-    expect(h.requests[0]).toMatchObject({ url: "/api/pager/cafe", keepalive: true,
+    expect(h.requests[0]).toMatchObject({ url: "/api/pager/cafe?t=1&l=en", keepalive: true,
       body: { mode: "delivery", phone: "01012345678", details: "12 Nile St", building: "Apt 4", instructions: "Gate code 55", note: "No onions, please", items: [{ name: "Latte", quantity: 1 }] } });
     expect(h.store.get("nextap:card:cafe")).toBe("T".repeat(43));
     expect(JSON.parse(h.store.get("nextap:guest")!)).toMatchObject({ phone: "010 1234 5678" });
@@ -298,6 +310,66 @@ describe("phone.js on checkout", () => {
     refused.receipt().tap();
     await refused.context.SiteOrderSending;
     expect(none).toEqual([]);
+  });
+
+  // the page's menu check (menu-refresh.js), counted; a changed price then shows the cart's line (sayChanged)
+  const checkedGuest = (options: Parameters<typeof harness>[0] = {}) => {
+    const h = harness(options);
+    const asked: unknown[] = [];
+    h.context.SiteMenuCheck = () => asked.push(1);
+    h.inputs.set("cart-phone", { id: "cart-phone", value: "01012345678" });
+    return { ...h, asked };
+  };
+
+  it("checks the menu as a WhatsApp receipt opens, and closes it unsent when a price changed, on a rebuilt summary too", async () => {
+    for (const rebuilt of [false, true]) {
+      const h = checkedGuest();
+      const receipt = h.receipt();
+      expect(h.asked).toHaveLength(1);
+      expect(h.observers.find((o) => o.target === h.summary)?.init).toEqual({ subtree: true, attributeFilter: ["hidden"] });
+      h.sayChanged(rebuilt);
+      expect(receipt.closes(), `rebuilt ${rebuilt}`).toBe(1);
+      receipt.tick("1");   // closed before the countdown reached 1: nothing is sent
+      await h.flush();
+      expect(h.requests).toEqual([]);
+    }
+  });
+
+  it("leaves the receipt alone once the order is on its way (a tap, or the countdown at 1), with or without staff phones", async () => {
+    for (const withStaffPhones of [true, false]) {
+      for (const leave of ["tap", "count"]) {
+        const h = checkedGuest();
+        if (!withStaffPhones) h.context.SitePagerRequest = { endpoint: () => null };
+        const receipt = h.receipt();
+        if (leave === "tap") receipt.tap(); else receipt.tick("1");
+        h.sayChanged();
+        await h.flush();
+        expect(receipt.closes(), `${leave}, staff phones ${withStaffPhones}`).toBe(0);
+        expect(h.requests).toHaveLength(withStaffPhones ? 1 : 0);
+      }
+    }
+  });
+
+  it("closes it too after a tap that was stopped, and on a page without staff phones, but not while no price has changed", () => {
+    const stopped = checkedGuest();
+    const first = stopped.receipt();
+    first.tap(true);
+    stopped.observers.filter((o) => o.target === stopped.summary).forEach((o) => o.callback([]));   // another row hid or showed
+    expect(first.closes()).toBe(0);
+    stopped.sayChanged();
+    expect(first.closes()).toBe(1);
+
+    const whatsappOnly = checkedGuest({ mode: "pickup" });
+    whatsappOnly.context.SitePagerRequest = { endpoint: () => null };
+    const second = whatsappOnly.receipt();
+    whatsappOnly.sayChanged();
+    expect(second.closes()).toBe(1);
+  });
+
+  it("asks for no menu check at a table", () => {
+    const h = checkedGuest({ mode: "dine_in" });
+    h.receipt();
+    expect(h.asked).toEqual([]);
   });
 
   it("sends at once on a tap on Open WhatsApp, and never after Cancel or a stopped tap", async () => {
@@ -357,6 +429,71 @@ describe("phone.js on checkout", () => {
   });
 });
 
+// The order route's answers about ordering times (domain/order-closed.ts) on a delivery or pickup receipt. cart.js's `go`
+// opens WhatsApp unless SiteOrderSending resolves to true.
+describe("phone.js and a type that is closed or stopped", () => {
+  const cart = JSON.stringify({ lines: [{ name: "Latte", qty: 1, options: [] }] });
+  const closed = { error: "order_limit", closed: 1, reason: "stopped", opensAt: null, message: "Your order did not reach the shop. Delivery is paused for now" };
+  const send = async (options: Parameters<typeof harness>[0] = {}, pickupAt?: string) => {
+    const h = harness({ store: { "nextap:cart:p1": cart }, ...options });
+    const kept: unknown[] = [], checks: unknown[] = [];
+    h.context.SiteCartSent = (id: unknown) => { if (id) kept.push(id); };   // no id: cart.js keeps nothing
+    h.context.SiteMenuCheck = (soon?: unknown) => checks.push(soon);
+    h.inputs.set("cart-phone", { id: "cart-phone", value: "01012345678" });
+    if (pickupAt !== undefined) h.inputs.set("cart-pickup", { id: "cart-pickup", value: pickupAt });
+    const receipt = h.receipt();
+    checks.length = 0;   // the menu check as the receipt opens
+    receipt.tick("1");
+    const refused = await h.context.SiteOrderSending;
+    return { ...h, opened: receipt, kept, checks, refused };
+  };
+
+  it("adds the page's language, and the pickup time when one was chosen", async () => {
+    expect((await send({ lang: "ar" })).requests[0]?.url).toBe("/api/pager/cafe?t=1&l=ar");
+    expect((await send({ mode: "pickup" }, "2027-01-12T19:30")).requests[0]?.url).toBe("/api/pager/cafe?t=1&l=en&at=2027-01-12T19:30");
+    // a booking with no preferred time
+    expect((await send({ mode: "pickup" }, "")).requests[0]?.url).toBe("/api/pager/cafe?t=1&l=en");
+  });
+
+  it("closes the receipt, says why under Confirm, keeps the cart, reads the stops again and keeps WhatsApp shut", async () => {
+    for (const mode of ["delivery", "pickup"] as const) {
+      const h = await send({ mode, answers: [{ status: 429, body: closed }] });
+      expect(h.refused, mode).toBe(true);
+      expect(h.opened.closes()).toBe(1);
+      expect(h.line()).toEqual({ hidden: false, textContent: closed.message });
+      expect(h.checks).toEqual([undefined]);   // at once, not held to one a minute
+      expect(h.kept).toEqual([]);
+      expect(h.store.get("nextap:cart:p1")).toBe(cart);
+    }
+  });
+
+  it("takes an order the book already has as sent", async () => {
+    const h = await send({ answers: [{ status: 202, body: { accepted: true, orderId: "o1", already: true } }] });
+    expect([h.refused, h.kept, h.opened.closes(), h.line().hidden]).toEqual([undefined, ["o1"], 0, true]);
+  });
+
+  it("lets WhatsApp open when there is no answer, and on any other refusal", async () => {
+    for (const answers of [[{ status: 503, body: { error: "staff_unavailable" } }], [{ status: 429, body: { error: "rate_limited" } }]]) {
+      const h = await send({ answers });
+      expect([h.refused, h.opened.closes(), h.line().hidden]).toEqual([undefined, 0, true]);
+    }
+    const offline = harness({ store: { "nextap:cart:p1": cart } });
+    offline.context.fetch = () => Promise.reject(new TypeError("offline"));
+    offline.inputs.get("cart-phone")!.value = "01012345678";
+    const receipt = offline.receipt();
+    receipt.tap();
+    expect(await offline.context.SiteOrderSending).toBeUndefined();
+    expect([receipt.closes(), offline.line().hidden]).toEqual([0, true]);
+  });
+
+  it("forgets an earlier refusal as the next receipt opens", async () => {
+    const h = await send({ answers: [{ status: 429, body: closed }] });
+    expect(h.context.SiteOrderSending).toBeInstanceOf(Promise);
+    h.receipt();
+    expect(h.context.SiteOrderSending).toBe(0);
+  });
+});
+
 describe("the cart without phone.js", () => {
   const cart = read("cart.js");
 
@@ -380,8 +517,29 @@ describe("the cart without phone.js", () => {
     expect(cart).toContain("keepSentOrder(saved, body);");
     expect(cart).toContain("if (!id) return;");
     // added to the list of waiting orders, so an earlier one stays until staff confirm it
-    expect(cart).toContain("[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), body: { ...body, idempotencyKey: undefined } }]");
-    expect(cart).toContain("Promise.race([window.SiteOrderSending, new Promise(done => setTimeout(done, 1500))]).finally(() => { location.href = waUrl; });");
+    expect(cart).toContain("[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), bill, body: { ...body, idempotencyKey: undefined } }]");
+  });
+
+  it("opens WhatsApp once after that answer or 1.5 s, and never for an order refused as closed or stopped", async () => {
+    const go = /^ +go: (\(\) => \{.*\}),$/m.exec(cart)![1]!;
+    const run = async (sending: unknown) => {
+      const opened: string[] = [];
+      const context = createContext({ Promise, keepLast: () => undefined, waUrl: "https://wa.me/1", setTimeout,
+        location: { set href(url: string) { opened.push(url); } }, window: { SiteOrderSending: sending } });
+      runInContext(`(${go})()`, context);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return opened;
+    };
+    expect(await run(Promise.resolve(true))).toEqual([]);
+    expect(await run(Promise.resolve(undefined))).toEqual(["https://wa.me/1"]);
+    expect(await run(undefined)).toEqual(["https://wa.me/1"]);
+    const late: Array<() => void> = [];
+    const context = createContext({ Promise, keepLast: () => undefined, waUrl: "https://wa.me/1", setTimeout: (done: () => void, ms: number) => { expect(ms).toBe(1500); late.push(done); },
+      location: { href: "" }, window: { SiteOrderSending: new Promise(() => undefined) } });
+    runInContext(`(${go})()`, context);
+    late[0]!();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(runInContext("location.href", context)).toBe("https://wa.me/1");
   });
 
   it("asks for no number by itself: until phone.js is in, or if it never loads, Confirm needs only the cart's own fields", () => {

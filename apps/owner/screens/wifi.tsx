@@ -2,6 +2,7 @@
 // Excludes the editor itself (live-editor/editors/wifi-form-editor.tsx) and visitor leads (leads.tsx).
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { DoneReport } from "./live-editor/editors/done-result";
 import { WifiFormEditor } from "./live-editor/editors/wifi-form-editor";
 import { labels, PageHeader } from "../ui";
 import type { ContextProps } from "../types";
@@ -17,10 +18,10 @@ export default function WifiSettings({ businessId, pageId, locale }: ContextProp
         title={labels[locale].wifi}
         description={en
           ? "Set the guest network and the details visitors fill in before they see the password."
-          : "اضبط شبكة الضيوف والبيانات التي يملؤها الزائر قبل أن يرى كلمة المرور."}
+          : "اضبط شبكة العملاء والبيانات التي يملؤها الزائر قبل أن يرى كلمة المرور."}
       />
       {notice && <p role="status" className="mb-3 text-sm">{notice}</p>}
-      <section aria-label={en ? "Guest Wi-Fi" : "واي فاي الضيوف"} className="rounded-xl border bg-card">
+      <section aria-label={en ? "Guest Wi-Fi" : "واي فاي العملاء"} className="rounded-xl border bg-card">
           <WifiFormEditor
             key={version}
             ctx={{ businessId, pageId, locale }}
@@ -32,6 +33,7 @@ export default function WifiSettings({ businessId, pageId, locale }: ContextProp
             onCancel={() => { setNotice(""); setVersion((value) => value + 1); }}
           />
       </section>
+      <DoneReport />
       <p className="mt-3 text-sm text-muted-foreground">
         {en ? "Visitors who fill in the form appear in " : "الزوار الذين يملؤون النموذج يظهرون في "}
         <Link className="underline" to="../leads" relative="path">{labels[locale].leads}</Link>.

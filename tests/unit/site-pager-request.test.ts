@@ -5,7 +5,8 @@ import { siteCopy } from "../../workers/phase1-foundation/src/profile-ui/site/si
 
 // Exercises the browser request encoder without a DOM or transport.
 const script = new URL("../../workers/phase1-foundation/public/profile-assets/site/pager-request.js", import.meta.url);
-const context = createContext({ crypto: { randomUUID: () => "2f1a9be1-3344-4aec-a944-5a6ce991b12a" } });
+const page = { documentElement: { lang: "en" } };
+const context = createContext({ crypto: { randomUUID: () => "2f1a9be1-3344-4aec-a944-5a6ce991b12a" }, document: page });
 runInContext(readFileSync(script, "utf8"), context);
 const pagerRequest = (context as unknown as {
   SitePagerRequest: { body(input: unknown): unknown; endpoint(siteData: unknown): string | null };
@@ -13,8 +14,10 @@ const pagerRequest = (context as unknown as {
 
 describe("public pager request builder", () => {
   it("targets only a public slug embedded in site data", () => {
-    expect(pagerRequest.endpoint({ publicPageSlug: "branch-one" })).toBe("/api/pager/branch-one");
-    expect(pagerRequest.endpoint({ publicPageSlug: "a/b" })).toBe("/api/pager/a%2Fb");
+    // t=1: the page understands a "closed" refusal; l: the language it shows now
+    expect(pagerRequest.endpoint({ publicPageSlug: "branch-one" })).toBe("/api/pager/branch-one?t=1&l=en");
+    page.documentElement.lang = "ar";
+    expect(pagerRequest.endpoint({ publicPageSlug: "a/b" })).toBe("/api/pager/a%2Fb?t=1&l=ar");
     expect(pagerRequest.endpoint({ publicPageSlug: null })).toBeNull();
     expect(pagerRequest.endpoint({})).toBeNull();
   });
@@ -111,7 +114,7 @@ describe("the network's order limit wait (rate_limited)", () => {
     expect(cart).toContain("SitePagerRequest.countdown(seconds, left => show(SiteCopy.t('Too many orders from this network. Try again in {s} s', { s: left }), true)");
     expect(cart).toContain("confirm.disabled = off;");
     expect(cart).toContain("finally { button.disabled = waiting; nextKey = crypto.randomUUID(); }");
-    expect(cart).toContain("status.textContent = SiteCopy.t(reply.message || 'Please wait a moment and try again', reply);");
+    expect(cart).toContain("say(SiteCopy.t(reply.message || 'Please wait a moment and try again', reply));");
   });
 });
 
@@ -122,7 +125,7 @@ describe("the cart against the server's price (Job 8 items 1, 2 and 4)", () => {
   it("refuses a cart over 40 lines with its line before any body or request is built", () => {
     const guard = send.indexOf("if (ITEMS.length > 40) {");
     expect(guard).toBeGreaterThan(0);
-    expect(send.slice(guard, send.indexOf("\n", guard))).toContain("SiteCopy.t('An order can have up to 40 different items. Remove some and send them as a second order.'); status40.hidden = false; return; }");
+    expect(send.slice(guard, send.indexOf("\n", guard))).toContain("say(SiteCopy.t('An order can have up to 40 different items. Remove some and send them as a second order.')); return; }");
     expect(guard).toBeLessThan(send.indexOf("orderBody("));
     expect(guard).toBeLessThan(send.indexOf("await fetch("));
   });
@@ -138,16 +141,17 @@ describe("the cart against the server's price (Job 8 items 1, 2 and 4)", () => {
     expect(conflict).toContain("agreed = reply.totals?.totalMinor;");
     expect(conflict).toContain("ITEMS.filter(it => !it.out).forEach((it, i) => {");
     expect(conflict).toContain("if (line?.problem) ITEMS.splice(ITEMS.indexOf(it), 1);");
-    expect(conflict).toContain("else if (line) it.price = line.lineMinor / line.quantity / 100 - optionDelta(it.options);");
+    expect(conflict).toContain("else if (line) it.priceMinor = Math.round(100 * (it.price = line.lineMinor / line.quantity / 100 - optionDelta(it.options)));");
     expect(conflict).toContain("saveCart(); paintOrder();");
-    expect(conflict).toContain("SiteCopy.t('Prices or items changed. New total {t}. Check your order and tap Confirm again.', { t: money(agreed / 100) })");
+    // the same line as a reprice after a reload or a menu update (sayChanged), with the server's total
+    expect(cart).toContain("const sayChanged = minor => say(SiteCopy.t('Prices or items changed. New total {t}. Check your order and tap Confirm again.', { t: money(minor / 100) }));");
     // nothing was sent: no receipt, no saved order
-    expect(conflict).toMatch(/changed\.hidden = false;\s+return;\s+\}/);
+    expect(conflict).toMatch(/sayChanged\(agreed\);\s+return;\s+\}/);
   });
 
   it("shows the server's total on the receipt of a sent order", () => {
     expect(send).toContain("paid = reply.totals?.totalMinor;");
-    expect(send).toContain("showConfirmReceipt(sent, paid);");
+    expect(send).toContain("showConfirmReceipt(saved, paid);");
     expect(cart).toContain("total: minor(paid ?? computed.totalMinor)");
   });
 

@@ -15,7 +15,7 @@ export function BranchEditor({ ctx, model, index, onChange }: EditorProps) {
   const patch = (next: Partial<ProfileBranch>) => onChange(replaceItem(model, "branches", index, { ...branch, ...next }));
   const linkMode = branch.tapTo === "link";
   return (
-    <div className="grid gap-5">
+    <div data-help="editor.fields" className="grid gap-5">
       <Field id="branch-name" label={pick(locale, "Branch name", "اسم الفرع")} counter={{ value: branch.name, max: TEXT_LIMITS.locationName.max }}>
         <Input id="branch-name" className="h-11 text-base" value={branch.name} onChange={(event) => patch({ name: event.target.value })} />
       </Field>

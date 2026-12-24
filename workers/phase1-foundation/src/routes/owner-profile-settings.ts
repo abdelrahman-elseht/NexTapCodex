@@ -22,10 +22,13 @@ router.get(owner + "/order-modes", async (context) => {
 router.put(owner + "/order-modes", async (context) => {
   const denied = await authorizeOwnerRoute(context, "page:edit");
   if (denied) return denied;
-  const body = await input(context, z.object({ expectedRevision: revision, orderModes: z.array(z.string().max(20)).max(3) }).strict());
+  // orderTimes is checked by the domain (parseOrderTimes); an older app version sends none
+  const body = await input(context, z.object({ expectedRevision: revision, orderModes: z.array(z.string().max(20)).max(3),
+    orderTimes: z.unknown().optional() }).strict());
   return context.json(await saveOwnerOrderModes(context.env.DB, {
     businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "",
     actorId: context.get("ownerActor")!.identityId, expectedRevision: body.expectedRevision, orderModes: body.orderModes,
+    orderTimes: body.orderTimes,
   }));
 });
 

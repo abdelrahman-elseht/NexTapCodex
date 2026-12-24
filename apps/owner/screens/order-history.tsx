@@ -17,7 +17,7 @@ import {
 import { EmptyState, LoadingState } from "@/apps/shared/data-state";
 import { PageHeader } from "../ui";
 import type { ContextProps } from "../types";
-import { clearKeptOrders, KEEP_DAYS, KEEP_MAX, listKeptOrders, type KeptOrder } from "../order-history/store";
+import { clearKeptOrders, KEEP_DAYS, KEEP_MAX, KEPT_CHANGED, listKeptOrders, type KeptOrder } from "../order-history/store";
 import { buildOrderCsv, itemsText, localStamp } from "../order-history/csv";
 import { pagerOrderHash } from "./pager-order";
 import { offerText, orderMoney } from "./order-lines";
@@ -40,7 +40,7 @@ const copy = {
     more: "Show more", unavailable: "This browser can't keep orders on the phone.",
     clearTitle: "Clear this page's order history on this phone?", clearBody: "This removes the saved orders from this phone only. Other phones keep theirs. It can't be undone. Download the CSV first if you still need them.",
     keep: "Keep", confirm: "Clear", cleared: (n: number) => `${n} orders removed from this phone.`, failed: "That didn't work. Try again.",
-    table: (t: string) => `Table ${t}`, delivery: "Delivery", pickup: "Pickup", state: { done: "Done", ignored: "Ignored", stamped: "Stamped", cancelled: "Cancelled" }, flag: "Check", open: "Open",
+    table: (t: string) => `Table ${t}`, delivery: "Delivery", pickup: "Pickup", state: { done: "Done", ignored: "Ignored", stamped: "Stamped", cancelled: "Cancelled" }, byGuest: "Cancelled by guest", flag: "Check", open: "Open",
     whatsapp: "WhatsApp", chat: "Chat", call: "Call", address: "Delivery address", pickupTime: "Pickup", building: "Building / floor / apartment", instructions: "Delivery instructions", note: "Note", offers: "Offers", total: "Total",
   },
   ar: {
@@ -54,7 +54,7 @@ const copy = {
     more: "عرض المزيد", unavailable: "هذا المتصفح لا يستطيع حفظ الطلبات على الهاتف.",
     clearTitle: "مسح سجل طلبات هذه الصفحة من هذا الهاتف؟", clearBody: "يحذف هذا الطلبات المحفوظة من هذا الهاتف فقط. الهواتف الأخرى تحتفظ بطلباتها. لا يمكن التراجع. نزّل ملف CSV أولًا إذا كنت ما زلت تحتاجها.",
     keep: "إبقاء", confirm: "مسح", cleared: (n: number) => `تم حذف ${n} طلب من هذا الهاتف.`, failed: "لم ينجح ذلك. حاول مرة أخرى.",
-    table: (t: string) => `طاولة ${t}`, delivery: "توصيل", pickup: "استلام", state: { done: "تم", ignored: "تم تجاهله", stamped: "مختوم", cancelled: "ملغي" }, flag: "تحقق", open: "فتح",
+    table: (t: string) => `طاولة ${t}`, delivery: "توصيل", pickup: "استلام", state: { done: "تم", ignored: "تم تجاهله", stamped: "مختوم", cancelled: "ملغي" }, byGuest: "ألغاه العميل", flag: "تحقق", open: "فتح",
     whatsapp: "واتساب", chat: "محادثة", call: "اتصال", address: "عنوان التوصيل", pickupTime: "الاستلام", building: "المبنى / الطابق / الشقة", instructions: "تعليمات التوصيل", note: "ملاحظة", offers: "العروض", total: "الإجمالي",
   },
 };
@@ -81,8 +81,10 @@ export default function OrderHistory({ pageId, locale }: ContextProps) {
   useEffect(() => setLastExport(lastExportAt(pageId)), [pageId]);
   useEffect(() => {
     let live = true;
-    listKeptOrders(pageId).then((rows) => { if (live) setOrders(rows); }, () => { if (live) setFailed(true); });
-    return () => { live = false; };
+    const read = () => void listKeptOrders(pageId).then((rows) => { if (live) setOrders(rows); }, () => { if (live) setFailed(true); });
+    read();
+    window.addEventListener(KEPT_CHANGED, read);
+    return () => { live = false; window.removeEventListener(KEPT_CHANGED, read); };
   }, [pageId]);
   const visible = useMemo(() => {
     const from = since(range, Date.now());
@@ -120,22 +122,22 @@ export default function OrderHistory({ pageId, locale }: ContextProps) {
       <PageHeader title={t.title} description={t.description} help={{ topic: "history", locale }} actions={orders.length ? (
         <div className="flex flex-wrap gap-2">
           {canShare && <Button type="button" variant="outline" disabled={!visible.length} onClick={() => void exportCsv(true)}>{t.share}</Button>}
-          <Button type="button" variant="outline" data-quick-action="export-csv" disabled={!visible.length} onClick={() => void exportCsv(false)}>{t.download}</Button>
-          <Button type="button" variant="ghost" onClick={() => setConfirming(true)}>{t.clear}</Button>
+          <Button type="button" variant="outline" data-quick-action="export-csv" data-help="tour.orders.save" disabled={!visible.length} onClick={() => void exportCsv(false)}>{t.download}</Button>
+          <Button type="button" variant="ghost" data-help="tour.orders.clear" onClick={() => setConfirming(true)}>{t.clear}</Button>
         </div>
       ) : undefined} />
       <KeepNotice locale={locale} keep={keep} lastExport={lastExport ? localStamp(lastExport) : null} where={where} />
       {notice && <p role="status" className="mb-3 text-sm">{notice}</p>}
-      {!orders.length ? <EmptyState title={t.empty} description={t.emptyBody} /> : (
+      {!orders.length ? <div data-help="tour.orders.list"><EmptyState title={t.empty} description={t.emptyBody} /></div> : (
         <>
-          <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label={t.title}>
+          <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label={t.title} data-help="tour.orders.range">
             {(Object.keys(t.ranges) as Range[]).map((key) => (
               <Button key={key} type="button" size="sm" variant={range === key ? "default" : "outline"} aria-pressed={range === key} data-quick-action={key === "today" ? "today" : undefined} onClick={() => setRange(key)}>{t.ranges[key]}</Button>
             ))}
             <span className="text-sm text-muted-foreground">{t.summary(visible.length, itemCount)}</span>
           </div>
           {!visible.length ? <p className="py-6 text-sm text-muted-foreground">{t.emptyRange}</p> : (
-            <ul className="grid rounded-lg border">
+            <ul className="grid rounded-lg border" data-help="tour.orders.list">
               {visible.slice(0, shown).map((order) => (
                 <OrderRow key={order.key} order={order} locale={locale} />
               ))}
@@ -171,7 +173,7 @@ export function OrderRow({ order, locale }: { order: KeptOrder; locale: "en" | "
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">{order.mode ? t[order.mode] : t.table(order.table)}{order.name ? ` · ${order.name}` : ""}</span>
         <span className="text-xs text-muted-foreground" dir="ltr">{localStamp(order.receivedAt)}</span>
-        {order.state && <Badge variant="secondary">{t.state[order.state]}</Badge>}
+        {order.state && <Badge variant="secondary">{order.byGuest ? t.byGuest : t.state[order.state]}</Badge>}
         {order.flagged && <Badge variant="outline">{t.flag}</Badge>}
         <Button type="button" size="sm" variant="outline" className="ms-auto" onClick={open}>{t.open}</Button>
       </div>

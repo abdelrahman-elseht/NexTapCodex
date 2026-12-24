@@ -21,14 +21,14 @@ import { orderBook } from "../domain/order-book";
 import { pagerBackground, pagerPublicKeyCacheBust, sendPager } from "../domain/pager-push";
 import { tableNumberWithin } from "../domain/pager-tables";
 import { orderClaim } from "./pager";
-import { cancelAnswer, readyAnswer } from "./order-made";
+import { askedMarks, cancelAnswer, readyAnswer } from "./order-made";
 import { claimOrderByPhone, MAX_GROUP_MEMBERS, stampGroupLater, stampOrder } from "../domain/loyalty-guest";
 import { cardLink, confirmAnswer, confirmStampInput, orderStampAnswer, stampGroupInput, undoStampInput } from "./owner-loyalty";
 import { orderStampKey, undoOrderStamp } from "../domain/loyalty-confirm";
 import { usedMark, winCodeCard } from "../domain/loyalty-win";
 import { getLateMinutes } from "../domain/late-order-settings";
 import { orderCodeProblem } from "../domain/order-code-age";
-import { orderPrepMinutes, pricingSource, PRICING_PATHS } from "../domain/order-pricing";
+import { orderPrepMinutes, pricingSource, PRICING_PATHS, stampTotalMinor } from "../domain/order-pricing";
 import { codeItemIds, priceOrderCode } from "../domain/order-code-pricing";
 import { readyInMinutes } from "../domain/late-order";
 
@@ -64,7 +64,7 @@ export const counterGate: MiddlewareHandler<App> = async (context, next) => {
 /** A cashier route needs this phone's lock for this page, made by the same signed-in identity, still a member.
  *  `need`: "phone" for the phone itself (state, sign-in, confirming orders); "ring" for a signed-in cashier's order alerts
  *  (tier 3, cashierRing); "loyalty" for a signed-in cashier's stamps and free items (tier 4). */
-async function requireCounter(context: OwnerContext, need: "phone" | "ring" | "loyalty"): Promise<Response | null> {
+export async function requireCounter(context: OwnerContext, need: "phone" | "ring" | "loyalty"): Promise<Response | null> {
   const lock = context.get("counterLock");
   const actor = context.get("ownerActor");
   if (!lock || !actor) return context.json({ error: "counter_required" }, 403);
@@ -185,11 +185,11 @@ router.post(counter + "/orders/scan", async (context) => {
   const lock = context.get("counterLock")!;
   const env = context.env;
   // the published page's prices come in the same read (PRICING_PATHS, as routes/pager.ts reads them)
-  const page = await env.DB.prepare(`SELECT ps.table_count AS tableCount,lp.enabled AS loyaltyOn,p.timezone AS timezone,p.language AS language,bcs.ready_buffer_minutes AS readyBuffer,
+  const page = await env.DB.prepare(`SELECT ps.table_count AS tableCount,lp.enabled AS loyaltyOn,p.timezone AS timezone,p.language AS language,bcs.ready_buffer_minutes AS readyBuffer,bcs.default_ready_minutes AS defaultReady,
       (SELECT json_extract(pp.snapshot_json,${PRICING_PATHS.map((path) => `'${path}'`).join(",")}) FROM page_publications pp WHERE pp.id=p.published_publication_id) AS pricing
     FROM business_pages p LEFT JOIN page_pager_settings ps ON ps.page_id=p.id LEFT JOIN loyalty_programs lp ON lp.business_id=p.business_id
       LEFT JOIN business_counter_settings bcs ON bcs.business_id=p.business_id WHERE p.id=? AND p.business_id=?`)
-    .bind(lock.pageId, lock.businessId).first<{ tableCount: number | null; loyaltyOn: number | null; timezone: string | null; language: string | null; readyBuffer: number | null; pricing: string | null }>();
+    .bind(lock.pageId, lock.businessId).first<{ tableCount: number | null; loyaltyOn: number | null; timezone: string | null; language: string | null; readyBuffer: number | null; defaultReady: number | null; pricing: string | null }>();
   if (!page) return context.notFound();
   const table = tableNumberWithin(order.tableNumber, page.tableCount ?? null);
   if (page.tableCount != null && table === null) return context.json({ error: "table_out_of_range", tableCount: page.tableCount }, 422);
@@ -209,10 +209,10 @@ router.post(counter + "/orders/scan", async (context) => {
   // With a number and loyalty on, the order's claim for the one-tap stamp goes on the order's own row.
   const stamp = phone && page.loyaltyOn === 1 ? await orderClaim(env, { businessId: lock.businessId, phone, name: order.customerName ?? "" }) : null;
   // the guest's countdown after a confirm, as on an order the guest sent
-  const readyIn = source ? readyInMinutes(orderPrepMinutes(source, codeItemIds(source, order.items, when)), page.readyBuffer) : null;
+  const readyIn = readyInMinutes(source ? orderPrepMinutes(source, codeItemIds(source, order.items, when)) : null, page.readyBuffer, page.defaultReady);
   const orders = orderBook(env, lock.pageId);
   const taken = await orders.takeScanned({ readyInMinutes: readyIn, table: order.tableNumber, orderId, device: await deviceKey(lock.pageId, `staff:${lock.id}`, ""), claim: stamp, timeZone: page.timezone,
-    stampTotalMinor: priced ? priced.totalMinor - priced.deliveryFeeMinor : null });
+    stampTotalMinor: priced ? stampTotalMinor(priced) : null });
   // A code the guest cancelled stops working: nothing is written or rung, and the waiter is told why.
   if (taken !== "taken") return context.json(taken === "cancelled" ? { already: true, cancelled: true } : { already: true });
   const result = await sendPager(env.DB, lock.pageId, { businessId: lock.businessId, pageId: lock.pageId, orderId, tableNumber: order.tableNumber, ...(readyIn ? { readyInMinutes: readyIn } : {}),
@@ -322,7 +322,8 @@ router.get(counter + "/late-orders", async (context) => {
   const denied = await requireCounter(context, "phone");
   if (denied) return denied;
   context.header("cache-control", "private, no-store");
-  return context.json({ minutes: await getLateMinutes(context.env.DB, context.get("counterLock")!.businessId) });
+  const lock = context.get("counterLock")!;
+  return context.json({ minutes: await getLateMinutes(context.env.DB, lock.businessId), ...await askedMarks(context, lock.pageId) });
 });
 
 router.post(counter + "/sign-in", async (context) => {

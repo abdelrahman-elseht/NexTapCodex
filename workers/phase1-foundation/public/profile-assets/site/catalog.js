@@ -31,6 +31,24 @@
     return node;
   };
 
+  // "ج.م" written inside a text gets its own .cur, so the one rule of site-price-level.ts sizes and levels it wherever a price is
+  // written. The words do not change; the tags are unknown ones, so no span style and no receipt picture takes them for its own.
+  function markCurrency(node) {
+    if (node.nodeType !== 3) {
+      const walk = document.createTreeWalker(node, 4), texts = [];
+      while (walk.nextNode()) texts.push(walk.currentNode);
+      return texts.forEach(markCurrency);
+    }
+    if (!node.data.includes(CURRENCY) || node.parentElement?.closest('.cur,script,style,option,textarea,svg')) return;
+    const [first, ...rest] = node.data.split(CURRENCY), box = el('x-m', 'amt', first);
+    for (const words of rest) box.append(el('x-c', 'cur', CURRENCY), words);
+    node.replaceWith(box);
+  }
+  if (CURRENCY === 'ج.م') {
+    new MutationObserver((changes) => changes.forEach((change) => change.addedNodes.forEach(markCurrency))).observe(document.body, { childList: true, subtree: true });
+    markCurrency(document.body);
+  }
+
   // A card photo with a blurred preview (SiteData.previews, by media id, keyed here by the photo's address as catalog-data.js
   // builds it) shows it as its background until the file paints over it (.pv in site.css). previewFrame is the gallery's
   // soft look (photo-preview-svg.ts previewBackground) split around the preview, so the page carries one copy of it.
@@ -69,7 +87,7 @@
           ${was ? `<p class="deal-price"><s>${SiteEscape.html(was.toFixed(2))}</s><b>${SiteEscape.html(now.toFixed(2))} <span class="cur">${SiteEscape.html(CURRENCY)}</span></b></p>` : `<p class="offer-price">${SiteEscape.html(now.toFixed(2))} <span class="cur">${SiteEscape.html(CURRENCY)}</span></p>`}
         </div>
         <div class="offer-detail-row">
-          <p dir="auto" class="offer-detail">${SiteEscape.html(o.detail)}${was ? ` · <span class="deal-save">${SiteEscape.html(SiteCopy.t('You save {amount}', { amount: savedAmount }))}</span>` : ''}</p>
+          <p dir="auto" class="offer-detail">${SiteEscape.html(String(o.detail ?? '').replace(/ (?=ج\.م)/g, '\u00a0'))}${was ? ` · <span class="deal-save">${SiteEscape.html(SiteCopy.t('You save {amount}', { amount: savedAmount }))}</span>` : ''}</p>
           <button class="offer-cta" type="button">${SiteEscape.html(o.soldOut ? SiteCopy.t('Sold out') : o.cta)}</button>
         </div>
       </div>`;

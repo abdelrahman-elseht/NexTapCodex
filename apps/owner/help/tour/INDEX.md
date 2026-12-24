@@ -1,0 +1,61 @@
+# Lesson and tour host
+
+Parent: [Help](../INDEX.md). Everything here except `engine.ts` needs a browser to run fully.
+
+- `engine.ts`: pure state machine (no React, no DOM): events in, next state out, and `view` for what the bubble says. A step that leads to a screen (`opens`: every side menu step) is never sent back to an earlier step. A `done` step also completes on `offline` (published, but the page never was); the Done sheet then says to publish the page (`endingTitle` in `words.ts`). A `done` step with a `later` line is a publish step: once the lesson saved something (and not while publishing or after a failure) the bubble offers "Not yet"; the Done sheet then says "Saved. Only you see it", leaves that step unticked and shows the line.
+- `host.tsx`: the lazy chunk: runs the engine, draws the dimmed page, moves focus, saves the place.
+- `watch.ts` (measures the page after a change; no polling) and `listen.ts` (the owner's taps and finished fields; a field the owner went into and left unchanged counts as filled unless it is empty or refused).
+- `preview.ts`: the parts of the Pages preview (a same-origin iframe) by the markup its editor bridge already reads: which are there, the tab they are on, where they are on the owner's screen, the owner's taps in the frame across reloads. It only listens and reads; the page guests get is untouched.
+- `dom.ts`: finds markers and the page's own dialogs. Inside the editor window (a native modal) Help moves into the window, which ends above the lesson bar. `place.ts`: hole, blocked areas, bubble and scrolling geometry (over a list taller than the screen the bubble sits on the dimmed top bar when it fits).
+- `pieces.tsx`, `tour.css`, `words.ts`: bubble, bar, sheets, Continue card. Plain CSS so none of it lands in the app's first stylesheet. In a sheet or a bubble the words (and steps) scroll; the buttons stay in view with large text.
+- `storage.ts`: in `localStorage`, the lesson left midway (per business and page) and the screens whose tour was offered (one list for the whole phone).
+- `offer.tsx`, `offer.css`: the offer of a screen's tour, its own lazy chunk. Once per screen on this phone and once per app opening; only with 2 or more parts present; never while a lesson or tour, a window, an order that rings or waits, a save, a failure, loading or typing has the floor; none when storage is off, and none on the cashier phone. A tour opened any way counts as offered.
+
+Page tours ([`../topics/tours.ts`](../topics/INDEX.md)) use `read` steps only. The engine walks just the parts that are on the screen (`partsOf`), so the count is this owner's count; a part that goes away is left, and leaving the screen ends the tour. While the part about the floating + button is lit (`data-help-bar="quick"`), the button moves above the bar.
+
+What the bubble does beyond lighting the step's control:
+
+- The bar shows one circle per step; when they do not fit on its one line (many steps, a narrow phone, large text) it shows the current circle and "3 of 8" (`Ticks`).
+- A step's `via` is lit while its `anchor` is not on screen; with `over: true` it is lit while the via itself is on screen (the X of a window that covers the anchor). A lit way there hides the step's `fine` line.
+- After a failure nothing is blocked and no warning of a risky step is shown: the step's `failed` words and the app's own message are.
+- The "nothing to work on" sheet (`missing`) also shows inside the editor window, and is not shown when this lesson's own job removed the last thing.
+- While the screen a step opens is loading, nothing is lit.
+- A step with `leaves` (cashier mode) is not kept to continue later once it is saving.
+- A button that closes its window before the save answers reports through `followDone(answer, anchor)` (`live-editor/editors/done-result.tsx`); one that may be gone by then renders a hidden `data-help-report` (`screens/catalog/index.tsx`, `screens/loyalty.tsx`).
+
+Layers: z 60 (over the app's dialogs), z 40 when the page opens its own dialog that the step is not in; the counter ring (90+) stays on top. The counter's corner button (orders not confirmed) sits above the lesson bar, and under a Help sheet while one is open (`tour.css`).
+
+While a lesson runs, `html[data-help-bar]` leaves room under every screen (and the Pages preview) for the bar.
+
+## Steps to copy
+
+Only the parts that differ are shown: every step also has `title`, `short` and `say` (both languages) and its `screen`. Order matters: the engine skips a step whose goal is already there, and goes back to the step that opens a control that is gone.
+
+| Step | When it is done |
+|---|---|
+| `{ kind: "see", anchor: "page.profile-hero", appears: "field.hero-name" }` | the window of a preview part opened |
+| `{ kind: "fill", anchor: "field.hero-name" }` | the field changed and was left |
+| `{ kind: "tap", anchor: "hours.same" }` | the control was tapped |
+| `{ kind: "done", anchor: "editor.done", busy, failed }` | Done saved, whether its window stayed or closed |
+| `{ kind: "done", anchor: "pages.publish", busy, failed, later }` | published; `later` offers "Not yet" |
+| `{ kind: "see", anchor: "catalog.category.add", appears: "catalog.category", fresh: true }` | a NEW row, however many there were |
+| `{ kind: "see", anchor: "editor.close", gone: true }` | that control is gone (the window was closed, by any button) |
+| `{ kind: "tap", anchor: "share.copy", next: { en: "The link is copied. Then tap Next.", ar: "…" } }` | the owner's Next after the tap: for what cannot be seen (share sheet, print, download, WhatsApp, photo picker, `window.confirm`) or picking several. Never say it was finished. |
+| `{ kind: "read", anchor: "catalog.list" }` | Next (page tours) |
+| `{ kind: "read", anchor: "editor.fields" }` | Next, in a lesson: the owner changes what they like. No Next while the `done` step after it has its control switched off (something is missing or uploading) |
+
+## Parts of the preview
+
+| Anchor | What is lit |
+|---|---|
+| `page.<section>` | the part and its Edit or + Add pill (`PAGE_SECTIONS` in `anchors.ts`): `profile-hero` business name, `opening-hours`, `contact-actions`, `add-contact`, `top-picks`, `catalog-offers`, `gallery`, `catalog-products`, … |
+| `page.<section>.add` | the + Add card: only `social-links`, `faq`, `payment-options`, `catalog-categories` |
+| `page.toolbar`, `page.toolbar.up`, `.down`, `.hide` | the toolbar, or a button of it, for the part tapped last |
+| `page.tab.<home\|catalog\|cart>` | the preview's bottom tabs |
+
+A part on another tab, or behind Customer view, needs no extra step: the bubble leads there ("Tap this tab at the bottom.", "Tap Edit.").
+
+- Services, gallery, reviews and locations keep their + Add card at the end of a swiped row, where a mouse drag opens a card. Tap the section, then Add in its window: `{ kind: "see", anchor: "page.services", appears: "editor.add" }`, then `{ kind: "see", anchor: "editor.add", gone: true }`. That list window has a Done of its own, so do not wait for `editor.done` there.
+- Editor windows: `field.<id>` (the `Field` id), `photo.<slot>`, `editor.done`, `editor.close`.
+
+On the cashier phone (`counter`) the host has only that phone's lessons. While `aside` (an order waiting or open, or the Help pages on screen) it draws nothing, blocks no tap, and the lesson waits where it is.

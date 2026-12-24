@@ -99,3 +99,6 @@ On the untouched branch `npm run check:all` stops at `check:customer-view`: `rec
 - The demo's receipt and about text still carry the example business's own street address.
 - After a demo order, the "Opening WhatsApp" countdown stops on a number, because the link is blocked; Cancel closes it.
 - With the mood row open on a 390 x 844 phone, the second line of the style names is under the footer until the page is scrolled.
+- "Change the opening hours" in the order-times window (`order-times-sheet.tsx`, from the 2026-12-24 staging) opens the page step on its first unfinished screen, not always on Hours.
+
+Work on the wizard is paused since 2026-12-24 (owner). The branch holds `release/staging` of that day; with it all tests and `check:all` steps pass, `check:customer-view` too.

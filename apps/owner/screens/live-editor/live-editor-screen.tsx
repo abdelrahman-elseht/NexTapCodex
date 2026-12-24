@@ -3,12 +3,13 @@
 // Excludes rendering the public page (the Worker renders it) and per-section field markup (editors/ owns it).
 import { useEffect, useRef, useState } from "react";
 import { EmptyState, ErrorState, LoadingState } from "@/apps/shared/data-state";
-import { labels } from "@/apps/owner/ui";
+import { labels, ShowPage } from "@/apps/owner/ui";
 import type { ContextProps } from "@/apps/owner/types";
 import type { BridgeMessage, PreviewRect, SelectContext } from "./bridge-messages";
 import type { EditorContext } from "./editors/photo-picker";
 import { ExternalEditor, isExternalSection } from "./editors/external-editor";
 import { EditorFooter } from "./editors/editor-footer";
+import { clearDone, DoneReport, followDone } from "./editors/done-result";
 import { ListOverview } from "./editors/list-overview";
 import { SectionEditor, isEditableSection, listTitle, sectionTitle } from "./editors/section-editor";
 import { EditorErrorBoundary } from "./editor-error-boundary";
@@ -24,7 +25,9 @@ import { SampleNote } from "./sample-note";
 import { OwnerPlanTemplate } from "@/apps/owner/plan-template";
 import { TopBar, type PreviewMode } from "./top-bar";
 import { useProfileDraft } from "./use-profile-draft";
+import { useOrderTimesNotice } from "./order-times-notice";
 import { pick } from "./copy";
+import { slowPublishText, useSlowPublish } from "@/apps/owner/publish-feedback";
 
 type DialogState = {
   open: boolean;
@@ -55,8 +58,14 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
   const [samples, setSamples] = useState<ReadonlySet<string>>(new Set());
   const [editLoaded, setEditLoaded] = useState(false);
   const [customerLoaded, setCustomerLoaded] = useState(false);
+  // "Show me the Publish button" (offers): the ring comes on once the window has closed.
+  const [ringPublish, setRingPublish] = useState(false);
+  const ringAfterClose = useRef(false);
   const draft = useProfileDraft({ businessId, pageId, locale, onDraftChanged: () => reloadPreviews() });
+  const slowPublish = useSlowPublish(draft.publishing);
   const { model, commit } = draft;
+  // Before the Publish that starts ordering times, one short notice.
+  const timesNotice = useOrderTimesNotice({ businessId, pageId, locale, flush: draft.flush, onChangeTimes: () => openSectionFromIssue("order-modes") });
   // Edit shows the page with Edit pills and example content; Customer view is the same draft rendered exactly as the
   // published page renders it (the Worker's ?view=customer), so it can be tapped through like a customer would.
   // Both frames start loading with the page, alongside the draft, and stay mounted: switching views only shows the
@@ -65,6 +74,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
   const visibleLoaded = mode === "customer" ? customerLoaded : editLoaded;
 
   useEffect(() => () => { if (backgroundReloadRef.current !== null) window.clearTimeout(backgroundReloadRef.current); }, []);
+  // A window or a card opening forgets the last Done's answer.
+  useEffect(() => { if (dialog?.open) clearDone(); }, [dialog?.open, dialog?.section, dialog?.index]);
 
   /** After a save: the view on screen reloads now and the other one shortly after, so it is current when switched to. */
   function reloadPreviews() {
@@ -104,7 +115,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
       const next = message.action === "hide" || message.action === "show"
         ? setSectionHidden(model, message.section, message.action === "hide")
         : moveSection(model, message.section, message.action === "move-up" ? -1 : 1);
-      void commit(next);
+      // Told like a window's Done, under the toolbar, so a lesson knows the change was saved.
+      followDone(commit(next), "page.toolbar");
       return;
     }
     const origin = viewportRect(message.rect);
@@ -131,19 +143,18 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
   }
 
   /** After one list item is saved, the window returns to that section's list so the next card needs no new tap. Other sections close. */
-  function finishDone() {
-    if (!dialog) return;
+  function finishDone(): Promise<boolean> {
+    if (!dialog) return Promise.resolve(false);
     const error = editValidation(dialog.section, dialog.working, dialog.index, locale);
     if (error && (dialog.section === "add-contact" || dialog.section === "contact-actions")) {
       setDialog({ ...dialog, validationVisible: true });
-      return;
+      return Promise.resolve(false);
     }
-    void commit(dialog.working);
+    const saved = commit(dialog.working);
     if (isListSection(dialog.section) && dialog.index !== null) {
       setDialog({ ...dialog, index: null, isNew: false, saved: true, validationVisible: false });
-      return;
-    }
-    closeDialog();
+    } else closeDialog();
+    return saved;
   }
 
   function deleteCard() {
@@ -177,13 +188,19 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
         title={model?.businessName || labels[locale].pages}
         status={draft.status}
         mode={mode}
-        publishing={draft.publishing}
+        publishing={draft.publishing || timesNotice.checking}
+        publishState={draft.publishState}
         disabled={!model}
         onToggleLocale={onToggleLocale}
         onModeChange={setMode}
-        onPublish={() => void draft.publish()}
+        onPublish={() => void timesNotice.guard(() => void draft.publish())}
+        ringPublish={ringPublish}
+        onRingDone={() => setRingPublish(false)}
       />
       <div className="relative flex min-h-0 flex-1 justify-center md:pb-4">
+        {slowPublish && (
+          <p role="status" className="absolute inset-x-3 top-2 z-10 rounded-lg bg-background/95 px-3 py-2 text-sm shadow ring-1 ring-foreground/10">{slowPublishText(locale)}</p>
+        )}
         {draft.publishIssue && (
           <div role="alert" className="absolute inset-x-3 top-2 z-10 grid gap-2 rounded-lg bg-background p-3 text-sm shadow ring-1 ring-foreground/10">
             <p>{draft.publishIssue.message}</p>
@@ -241,16 +258,18 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
             {mode === "edit" && (
               // Page-wide words that no single section owns: renamed titles and buttons, and where Book now sends guests.
               <div className="flex shrink-0 flex-wrap gap-2 px-3 pb-2 md:px-1" data-testid="live-editor-page-words">
-                <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => openSectionFromIssue("page-labels")}>
+                <Button type="button" variant="outline" size="sm" data-help="pages.labels" className="min-h-11" onClick={() => openSectionFromIssue("page-labels")}>
                   {sectionTitle("page-labels", locale, false)}
                 </Button>
-                <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => openSectionFromIssue("visitor-messages")}>
+                <Button type="button" variant="outline" size="sm" data-help="pages.messages" className="min-h-11" onClick={() => openSectionFromIssue("visitor-messages")}>
                   {sectionTitle("visitor-messages", locale, false)}
                 </Button>
+                <ShowPage />
               </div>
             )}
             <div
               ref={frameBoxRef}
+              data-help="pages.preview"
               className="relative min-h-0 flex-1 overflow-hidden bg-background md:max-h-[844px] md:rounded-[2.5rem] md:border md:shadow-xl"
             >
               <PreviewFrame
@@ -290,7 +309,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
           onRequestClose={closeDialog}
           onClosed={() => {
             setDialog(null);
-            editFrame()?.focus();
+            if (ringAfterClose.current) { ringAfterClose.current = false; setRingPublish(true); }
+            else editFrame()?.focus();
           }}
         >
           {isExternalSection(active.section) ? (
@@ -300,7 +320,10 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
               item={active.item}
               context={active.context}
               onDraftRevision={draft.adoptDraftRevision}
+              onOpenSection={openSectionFromIssue}
               onSaved={() => { closeDialog(); reloadPreviews(); }}
+              onChanged={reloadPreviews}
+              onShowPublish={() => { ringAfterClose.current = true; closeDialog(); }}
               onCancel={closeDialog}
             />
           ) : (
@@ -352,6 +375,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
           )}
         </MorphDialog>
       )}
+      {timesNotice.sheet}
+      <DoneReport />
     </div>
   );
 }

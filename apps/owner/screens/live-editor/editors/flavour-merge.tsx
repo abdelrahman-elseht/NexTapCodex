@@ -37,7 +37,7 @@ export function FlavourMerge({ rows, language, locale, onRows }: { rows: readonl
         ? `دمج ${family.members.length} أصناف في صنف واحد "${word(family.base, locale)}" باختيارات؟`
         : `Merge ${family.members.length} items into one "${word(family.base, locale)}" with choices?`}</p>
       <p className="text-muted-foreground">{family.members.map((member) => word(member.flavour, locale)).join(" · ")}</p>
-      <p className="text-xs text-muted-foreground">{locale === "ar" ? "كل اختيار يحتفظ بسعره، والضيف يختار واحدًا." : "Each choice keeps its price, and guests pick one."}</p>
+      <p className="text-xs text-muted-foreground">{locale === "ar" ? "كل اختيار يحتفظ بسعره، والعميل يختار واحدًا." : "Each choice keeps its price, and guests pick one."}</p>
       <div className="flex flex-wrap gap-2">
         <Button type="button" size="sm" onClick={() => onRows(mergeRows(rows, family))}>{locale === "ar" ? "ادمج" : "Merge"}</Button>
         <Button type="button" size="sm" variant="outline" onClick={() => setKept((current) => new Set([...current, keyOf(family)]))}>{locale === "ar" ? "اتركها منفصلة" : "Keep separate"}</Button>

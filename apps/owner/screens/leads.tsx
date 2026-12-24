@@ -34,6 +34,7 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
   const [pending, setPending] = useState("");
   const [fieldLabels, setFieldLabels] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
+  const [deleteState, setDeleteState] = useState("idle"); // told to lessons (help/)
   function queryString() {
     const params = new URLSearchParams({
       limit: "100",
@@ -108,13 +109,14 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
             type="button"
             variant="outline"
             data-quick-action="export-leads"
+            data-help="leads.export"
             onClick={() => void exportCsv()}
           >
             {locale === "en" ? "Export CSV" : "تصدير CSV"}
           </Button>
         }
       />
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5" data-help="tour.leads.filters">
         <label className="grid gap-1 text-sm">
           {locale === "en" ? "Search text" : "بحث نصي"}
           <Input
@@ -220,7 +222,7 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
           {notice}
         </p>
       )}
-      <Frame title={locale === "en" ? "Recent leads" : "العملاء الأحدث"}>
+      <Frame title={locale === "en" ? "Recent leads" : "العملاء الأحدث"} data-help="tour.leads.list">
         {loading ? (
           <LoadingState label={locale === "ar" ? "جارٍ تحميل العملاء المحتملين" : "Loading leads"} />
         ) : error ? (
@@ -229,7 +231,7 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
             onRetry={() => void load()}
           />
         ) : !leads.length ? (
-          <EmptyState
+          <div data-help="leads.empty"><EmptyState
             title={locale === "en" ? "No active leads" : "لا يوجد عملاء نشطون"}
             description={
               locale === "en"
@@ -244,9 +246,9 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
                 {labels[locale].wifi}
               </Link>
             }
-          />
+          /></div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" data-help="leads.list">
             <div className="min-w-[36rem]">
               <div className="grid grid-cols-[minmax(0,1fr)_12rem_8rem] gap-3 border-b pb-2 text-xs font-medium text-muted-foreground">
                 <span>
@@ -275,7 +277,7 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => setPending(lead.id)}
+                    onClick={() => { setDeleteState("idle"); setPending(lead.id); }}
                   >
                     {locale === "en" ? "Delete" : "حذف"}
                   </Button>
@@ -293,7 +295,9 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
                         type="button"
                         variant="destructive"
                         size="sm"
+                        data-help="leads.confirm"
                         onClick={async () => {
+                          setDeleteState("saving");
                           try {
                             await ownerRequest(
                               ownerPath(
@@ -304,8 +308,10 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
                               { method: "DELETE" },
                             );
                             setPending("");
+                            setDeleteState("saved");
                             await load();
                           } catch (e) {
+                            setDeleteState("failed");
                             setNotice(asError(e).message);
                           }
                         }}
@@ -328,6 +334,7 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
           </div>
         )}
       </Frame>
+      <span hidden data-help-report="leads.confirm" data-help-state={deleteState} />
     </div>
   );
 }

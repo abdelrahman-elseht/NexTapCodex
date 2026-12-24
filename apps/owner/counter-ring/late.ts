@@ -1,7 +1,8 @@
 // Owns how the counter screens know an order is Late: the business's wait in minutes (read from the Worker, kept on this
 // phone so it is right after a reopen), and one shared timer that re-renders a list when its next unanswered order turns
 // Late. The rule itself is workers/phase1-foundation/src/domain/late-order.ts; this file only feeds it and renders nothing.
-// Excludes ringing, queues (store.ts) and the badge (late-badge.tsx).
+// The same read, and the worker's message after a guest's cancel push, keep what happened elsewhere on this phone's orders
+// (order-history/store.ts). Excludes ringing, queues (store.ts) and the badge (late-badge.tsx).
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { isLateOrder, lateDueAt, lateMinutesOrDefault, parseLateMinutes } from "@/workers/phase1-foundation/src/domain/late-order";
 import { ownerPath, ownerRequest } from "../api";
@@ -36,14 +37,51 @@ export function rememberLateMinutes(businessId: string, minutes: number): void {
   listeners.forEach((listener) => listener());
 }
 
-async function refresh(place: Place): Promise<void> {
+type LateAnswer = { minutes: number; badge?: boolean; orders?: { ready?: string[]; received?: string[]; cancelled?: string[] } };
+/** A screen that opens again this soon asks nothing: it was just answered. */
+const REUSE_MS = 15_000;
+/** When each branch was last asked, and how often the app had been left by then. */
+const askedAt = new Map<string, { at: number; left: number }>();
+let timesLeft = 0;
+const history = () => import("../order-history/store");
+
+if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") timesLeft += 1; });
+// A guest's cancel push (public/pager-sw.js): the worker marked the kept order; this repaints the open screens.
+if (typeof navigator !== "undefined" && "serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (event: MessageEvent) => {
+  const data = event.data as { type?: unknown; cancelled?: unknown } | null;
+  if (data?.type !== "nextap-order-marks" || !Array.isArray(data.cancelled)) return;
+  const cancelled = data.cancelled.filter((id): id is string => typeof id === "string");
+  void history().then((store) => store.markKeptFromWorker({ cancelled })).catch(() => undefined);
+});
+
+export async function refreshLate(place: Place): Promise<void> {
+  const key = `${place.businessId}/${place.pageId}`;
+  const last = askedAt.get(key), recent = Boolean(last) && Date.now() - last!.at < REUSE_MS, returned = Boolean(last) && last!.left !== timesLeft;
+  // A real return to the app is not hidden by the reuse, when this phone waits to hear about an order.
+  if (recent && !returned) return;
+  askedAt.set(key, { at: Date.now(), left: timesLeft });
   try {
+    // The same read says which of the orders this phone still waits on were cancelled by the guest, or marked ready or received
+    // elsewhere; their age goes with it only when there is one.
+    const age = await history().then((store) => store.oldestAwaitingAge(place.pageId)).catch(() => 0);
+    if (recent && !age) { askedAt.set(key, { at: last!.at, left: timesLeft }); return; }
+    const path = age ? `/late-orders?age=${Math.ceil(age)}` : "/late-orders";
     const answer = isCounterPhone()
-      ? await counterCall<{ minutes: number }>(`${counterBase(place)}/late-orders`)
-      : await ownerRequest<{ minutes: number; badge?: boolean }>(ownerPath(place.businessId, place.pageId, "/late-orders")).then((data) => ({ ok: true as const, data }));
+      ? await counterCall<LateAnswer>(`${counterBase(place)}${path}`)
+      : await ownerRequest<LateAnswer>(ownerPath(place.businessId, place.pageId, path)).then((data) => ({ ok: true as const, data }));
+    if (answer.ok && answer.data.orders) void history().then((store) => store.markKeptFromWorker(answer.data.orders!)).catch(() => undefined);
+    // failed (offline, signed out): the next opening asks again at once
+    if (!answer.ok) askedAt.delete(key);
     // Below tier 4 the Worker answers badge: false, saved as 0 minutes, which means no order turns Late.
     if (answer.ok) { const minutes = (answer.data as { badge?: boolean }).badge === false ? 0 : parseLateMinutes(answer.data.minutes); if (minutes !== null) rememberLateMinutes(place.businessId, minutes); }
-  } catch { /* offline: the saved value (or the default) keeps counting */ }
+  } catch { askedAt.delete(key); /* offline: the saved value (or the default) keeps counting */ }
+}
+
+/** The list of orders being made came on screen: the same read, and only when it waits on an order, so a screen with nothing to
+ * learn costs nothing. Opening the app and coming back to it are already covered by useLateMinutes. */
+export async function askWhenWaiting(url: string): Promise<void> {
+  const place = placeOf(url);
+  if (place && await history().then((store) => store.oldestAwaitingAge(place.pageId)).catch(() => 0)) await refreshLate(place);
 }
 
 /** The wait in minutes for an order's business: the saved value, the default (5) until one is known. Reads the Worker once
@@ -53,7 +91,7 @@ export function useLateMinutes(urls: Array<string | null>): (url: string | null)
   const key = [...new Set(urls.map((url) => placeOf(url)).flatMap((place) => (place ? [`${place.businessId}/${place.pageId}`] : [])))].sort().join(",");
   useEffect(() => {
     const places = key ? key.split(",").map((part) => { const [businessId, pageId] = part.split("/"); return { businessId: businessId!, pageId: pageId! }; }) : [];
-    const run = () => places.forEach((place) => void refresh(place));
+    const run = () => places.forEach((place) => void refreshLate(place));
     const onShow = () => { if (document.visibilityState === "visible") run(); };
     run();
     document.addEventListener("visibilitychange", onShow);

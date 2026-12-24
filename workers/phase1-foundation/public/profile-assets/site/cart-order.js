@@ -32,12 +32,12 @@
     icon: ICONS[mode.id],
   }));
 
-  const chargeSettings = (charges, modeId) => (charges && charges[CHARGE_KEYS[modeId]]) || {};
+  const chargeSettings = (charges, modeId) => charges?.[CHARGE_KEYS[modeId]] || {};
 
   // The owner's checkout offers live on the phone's clock (domain/order-deals.ts dealIsLive): on, inside from/to, on a listed
   // week day, inside the hour window [start, end) (a start after the end runs past midnight), for a listed order type.
   const liveDeals = (deals, now, mode) => {
-    const day = new Date(now - now.getTimezoneOffset() * 6e4).toISOString().slice(0, 10), m = now.getHours() * 60 + now.getMinutes();
+    const day = now.toLocaleDateString('sv'), m = now.getHours() * 60 + now.getMinutes();
     return (deals || []).filter(({ on, from, to, days, hours: h, modes }) => on && !(from > day) && !(to < day) && (!days || days.includes(now.getDay()))
       && (!modes || modes.includes(mode)) && (!h || (h[0] < h[1] ? h[0] <= m && m < h[1] : h[0] <= m || m < h[1])));
   };
@@ -52,7 +52,7 @@
   // (a percentage offer's line total, rounded once, over its qty: cart.js minorOf); a line's total is rounded back to whole minor.
   const amounts = (lines, charges, modeId, now = new Date()) => {
     const live = liveDeals(charges?.deals, now, modeId), deals = [];
-    const gross = lines.reduce((sum, line) => sum + Math.round(line.priceMinor * line.qty), 0);
+    const gross = lines.reduce((sum, p) => sum + Math.round(p.priceMinor * p.qty), 0);
     let off = 0, hint = 0;
     // one entry per unit (its line), cheapest first; a deal takes out only the units it uses: the ones it makes free and
     // the dearest ones that paid for them, so what is left still counts for the next deal
@@ -77,11 +77,11 @@
     }
     take(...best);
     const computed = profileCartRouting.calculateOrderCharges(
-      [...lines.map((line) => ({ amountMinor: Math.round(line.priceMinor * line.qty) })), ...(off ? [{ amountMinor: -off }] : [])],
+      [...lines.map((line) => ({ amountMinor: Math.round(line.priceMinor * line.qty) })), { amountMinor: -off }],
       chargeSettings(charges, modeId),
     );
     const fee = modeId === 'delivery' ? computed.deliveryFeeMinor : 0;
-    const free = live.filter((deal) => fee && deal.kind === 'free_delivery');
+    const free = fee ? live.filter((deal) => deal.kind === 'free_delivery') : [];
     const hit = free.find((deal) => computed.subtotalMinor >= (deal.minSubtotalMinor || 0));
     if (hit) {
       deals.push({ id: hit.id, kind: 'free_delivery', minor: fee });
@@ -108,11 +108,14 @@
     };
   };
 
-  // A line is valid when its product is still in the catalog at the same price, not sold out today, and every option matches a group title and value.
+  // A line is valid when its product is still in the catalog, not sold out today, and every option matches a group title and
+  // value. Its price is not asked: the line takes today's (itemFromLine), so a reprice never leaves it out of the total.
+  // The line carries the product's name (itemFromLine and the item window give it): a bundle offer's id is its place in the
+  // offers list, where another offer may stand now, and a line kept for the old offer keeps the old name.
   const isValidLine = (line, products) => {
-    const product = products.find((candidate) => candidate.id === line.productId);
+    const product = products.find((product) => product.id === line.productId);
     return Boolean(product) && !product.soldOut
-      && line.priceMinor === Math.round(product.price * 100)
+      && line.name === product.name
       && line.options.every((option) => product.options.some((group) => group.label === option.name
         && group.choices.some((choice) => choice.label === option.value)));
   };
@@ -120,32 +123,36 @@
   // A catalog key is the product id followed by one choice id per option group (a choice id is its label): options are read by group order.
   const optionsFromKey = (key, products) => {
     const [productId, ...values] = key.split('|');
-    const product = products.find((candidate) => candidate.id === productId);
-    const options = product ? product.options.map((group, index) => ({ name: group.label, value: values[index] ?? '' })) : [];
-    return { productId, options };
+    const options = products.find((product) => product.id === productId)?.options.map((group, index) => ({ name: group.label, value: values[index] ?? '' })) || [];
+    return { options, productId };
   };
 
-  // A cart item (what cart.js paints) from a stored line. Price and photo come from the catalog when the product still exists.
+  // A cart item (what cart.js paints) from a stored line. A line the catalog still offers as it was chosen takes today's price
+  // (price, and the whole priceMinor that is stored); any other keeps its stored one. Photo and name come from the catalog.
+  // A bundle offer (id __bundle_offer_N) saved under another name is the same offer only at the same price (it may have been
+  // saved on the other language's page): otherwise it keeps its saved name, and so stays invalid.
   // Option labels are the page language's: a line saved on the other language's page is matched by that language's
   // labels (alt, from catalog-data.js), so it still counts after a language switch. Its name follows the page language too.
   const itemFromLine = (line, products) => {
-    const product = products.find((candidate) => candidate.id === line.productId), groups = product?.options || [];
+    const product = products.find((product) => product.id === line.productId), groups = product?.options || [];
     const options = line.options.map((option) => {
       const group = groups.find((g) => g.alt === option.name), choice = group?.choices.find((c) => c.alt === option.value);
       return !choice || groups.some((g) => g.label === option.name) ? option : { ...option, name: group.label, value: choice.label };
     });
     const values = options.map((option) => option.value);
-    return {
+    const item = {
       key: [line.productId, ...values].join('|'),
       productId: line.productId,
-      name: product?.name || line.name,
+      name: line.productId[0] !== '_' && product?.name || line.priceMinor === Math.round(product?.price * 100) && product.name || line.name,
       desc: values.join(' · '),
       price: line.priceMinor / 100,
-      photo: product ? product.photo : '',
+      photo: product?.photo ?? '',
       qty: line.qty,
       options,
       priceMinor: line.priceMinor,
     };
+    if (isValidLine(item, products)) item.priceMinor = Math.round((item.price = product.price) * 100);
+    return item;
   };
 
   // The stored cart: the old runtime's format under the same key, so a cart saved by either page is read by both.
@@ -158,22 +165,21 @@
   const fromStored = (saved, now) => {
     if (!saved || !Number.isFinite(saved.updatedAt) || now - saved.updatedAt > MAX_AGE_MS || !Array.isArray(saved.lines)) return null;
     return saved.lines
-      .filter((line) => line && typeof line.productId === 'string' && Number.isSafeInteger(line.quantity)
+      .filter((line) => typeof line?.productId === 'string' && Number.isSafeInteger(line.quantity)
         && line.quantity > 0 && line.quantity <= MAX_LINE_QUANTITY && Number.isSafeInteger(line.priceMinor)
         && Array.isArray(line.options) && line.options.every((option) => typeof option?.name === 'string' && typeof option?.value === 'string'))
-      .map((line) => ({ productId: line.productId, name: String(line.name ?? ''), qty: line.quantity, options: line.options.map(({ name, value }) => ({ name, value })), priceMinor: line.priceMinor }));
+      .map((line) => ({ productId: line.productId, name: `${line.name ?? ''}`, qty: line.quantity, options: line.options.map(({ name, value }) => ({ name, value })), priceMinor: line.priceMinor }));
   };
 
   // The Details line of an order: the address for delivery, otherwise the old cart's wording for the order type.
   const DETAILS = {
-    en: { dine_in: 'Served at your table', pickup: 'The business will confirm pickup time.' },
-    ar: { dine_in: 'تُقدَّم على طاولتك', pickup: 'سيؤكد النشاط التجاري وقت الاستلام.' },
+    en: { dine_in: 'Served at your table', pickup: 'The business will confirm pickup time.', at: 'Pickup' },
+    ar: { dine_in: 'تُقدَّم على طاولتك', pickup: 'سيؤكد النشاط التجاري وقت الاستلام.', at: 'استلام' },
   };
   // delivery: the address; pickup: "Pickup, <time>" once the customer has entered a time (the business note until then); on-site: the table note
-  const PICKUP_LABEL = { en: 'Pickup', ar: 'استلام' };
   const detailsText = (modeId, language, address, pickupTime = '', words = {}) => {
     if (modeId === 'delivery') return address;
-    if (modeId === 'pickup' && pickupTime) return `${words.pickupLabel || (PICKUP_LABEL[language] ?? PICKUP_LABEL.en)}, ${pickupTime}`;
+    if (modeId === 'pickup' && pickupTime) return `${words.pickupLabel || (DETAILS[language] ?? DETAILS.en).at}, ${pickupTime}`;
     return (modeId === 'dine_in' ? words.tableNote : words.pickupNote) || (DETAILS[language] ?? DETAILS.en)[modeId];
   };
 
@@ -186,13 +192,16 @@
   // instructions and note (each when written), valid lines, the business note, charges and total.
   const orderMessage = ({ language, modeId, details, name = '', instructions = '', note = '', orderNo, items, rows, totalMinor, currency, words }) => {
     const w = { ...(WORDS[language] ?? WORDS.en), ...words };
-    const money = (minor) => `${(minor / 100).toFixed(2)} ${currency}`;
+    const money = (minor) => (minor / 100).toFixed(2) + ' ' + currency;
     const itemLines = items.map((item) => `• ${item.name} × ${item.qty}${item.options.length ? ` (${item.options.map((option) => `${option.name}: ${option.value}`).join(', ')})` : ''} — ${money(item.priceMinor * item.qty)}`);
+    // in the order they are worked out, as the receipt lists them (cart.js dealRows): the offers, service, tax, delivery fee, free delivery
+    const offers = (free) => (rows.deals || []).filter((deal) => deal.kind === 'free_delivery' === free).map((deal) => `${dealLabel(deal, w)}: -${money(deal.minor)}`);
     const chargeLines = [
+      ...offers(false),
       rows.service && `${w.service}${rows.service.percent ? ` (${rows.service.percent}%)` : ''}: ${money(rows.service.minor)}`,
       rows.tax && `${w.taxes} (${rows.tax.percent}%): ${money(rows.tax.minor)}`,
       rows.deliveryFee && `${w.deliveryFees}: ${money(rows.deliveryFee.minor)}`,
-      ...(rows.deals || []).map((deal) => `${dealLabel(deal, w)}: -${money(deal.minor)}`),
+      ...offers(true),
     ].filter(Boolean);
     return [
       `${w.hello}\n${w.mode}: ${w[modeId]}`,
@@ -212,11 +221,7 @@
   // A bare value such as "No" says nothing on its own, so the name always comes first (when the option has one).
   const optionSummary = (options, { valueSeparator = ', ', groupSeparator = ' · ', valueText = (option) => option.value } = {}) => {
     const groups = new Map();
-    for (const option of options || []) {
-      const name = option.name || '';
-      if (!groups.has(name)) groups.set(name, []);
-      groups.get(name).push(valueText(option));
-    }
+    for (const option of options || []) groups.set(option.name || '', [...(groups.get(option.name || '') || []), valueText(option)]);
     return [...groups].map(([name, values]) => (name ? `${name}: ${values.join(valueSeparator)}` : values.join(valueSeparator))).join(groupSeparator);
   };
 

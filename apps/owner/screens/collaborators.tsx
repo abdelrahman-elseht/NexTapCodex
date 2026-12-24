@@ -34,6 +34,11 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
   const [email, setEmail] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  // For the lessons: "sent" only when the email was confirmed; "saved" when the invitation exists and the email does not yet.
+  const [inviteState, setInviteState] = useState("idle");
+  // For the lessons: what Save page access, Resend and Revoke last did.
+  const [accessState, setAccessState] = useState("idle");
+  const [inviteRowState, setInviteRowState] = useState("idle");
   const [selectedMember, setSelectedMember] = useState("");
   const [grantChoices, setGrantChoices] = useState<string[]>([]);
   async function load() {
@@ -54,6 +59,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
     event.preventDefault();
     setBusy(true);
     setNotice("");
+    setInviteState("saving");
     try {
       const response = await ownerBusinessRequest<{ deliveryStatus: string }>(
         businessId,
@@ -67,9 +73,11 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
             : "تم إرسال الدعوة. لن يرى المدعو شيئًا حتى تمنحه صلاحية على الصفحة."
           : deliveryText(response.deliveryStatus, locale),
       );
+      setInviteState(response.deliveryStatus === "sent" ? "sent" : "saved");
       setEmail("");
       await load();
     } catch (e) {
+      setInviteState("failed");
       setNotice(asError(e).message);
       // The list may be out of date (someone else changed it, or the email step failed after the invite was made): reload it.
       await load();
@@ -79,6 +87,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
   }
   async function revoke(id: string) {
     setBusy(true);
+    setInviteRowState("saving");
     try {
       await ownerBusinessRequest(
         businessId,
@@ -86,8 +95,10 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
         { method: "DELETE" },
       );
       setNotice(locale === "en" ? "Invitation revoked." : "تم إلغاء الدعوة.");
+      setInviteRowState("saved");
       await load();
     } catch (e) {
+      setInviteRowState("failed");
       setNotice(asError(e).message);
       await load();
     } finally {
@@ -96,6 +107,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
   }
   async function resend(id: string) {
     setBusy(true);
+    setInviteRowState("saving");
     try {
       const result = await ownerBusinessRequest<{ deliveryStatus: string }>(
         businessId,
@@ -105,8 +117,10 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
       setNotice(result.deliveryStatus === "sent"
         ? (locale === "en" ? "Invitation sent again." : "تمت إعادة إرسال الدعوة.")
         : deliveryText(result.deliveryStatus, locale));
+      setInviteRowState(result.deliveryStatus === "sent" ? "sent" : "saved");
       await load();
     } catch (e) {
+      setInviteRowState("failed");
       setNotice(asError(e).message);
       await load();
     } finally {
@@ -132,6 +146,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
     person: NonNullable<typeof data>["collaborators"][number],
   ) {
     setBusy(true);
+    setAccessState("saving");
     try {
       await ownerBusinessRequest(
         businessId,
@@ -151,17 +166,21 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
       setNotice(
         locale === "en" ? "Page access updated." : "تم تحديث صلاحيات الصفحة.",
       );
+      setAccessState("saved");
       setSelectedMember("");
       await load();
     } catch (e) {
+      setAccessState("failed");
       setNotice(asError(e).message);
     } finally {
       setBusy(false);
     }
   }
   const invitations = data?.invitations ?? [];
+  const nobodyMark = data && !data.collaborators.length ? { help: "collaborators.nobody" } : {};
+  const noInvitesMark = data && !invitations.some((one) => !one.revokedAt && !one.redeemedAt) ? { help: "collaborators.no-invites" } : {};
   return (
-    <div data-testid="owner-main" data-page="owner-collaborators">
+    <div data-testid="owner-main" data-page="owner-collaborators" data-help-report="collaborators.access-save" data-help-state={accessState}>
       <PageHeader
         title={labels[locale].collaborators}
         description={
@@ -172,8 +191,8 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
       />
       <div className="grid gap-4 xl:grid-cols-2">
         <Frame title={locale === "en" ? "Invite collaborator" : "دعوة متعاون"}>
-          <form className="grid gap-3" data-quick-action="invite" onSubmit={invite}>
-            <label className="grid gap-1 text-sm">
+          <form className="grid gap-3" data-quick-action="invite" data-help={noInvitesMark.help} onSubmit={invite}>
+            <label data-help="collaborators.email" className="grid gap-1 text-sm">
               {locale === "en" ? "Email address" : "عنوان البريد الإلكتروني"}
               <Input
                 type="email"
@@ -183,12 +202,12 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
                 onChange={(e) => setEmail(e.target.value)}
               />
             </label>
-            <p className="text-xs text-muted-foreground">
+            <p data-help={nobodyMark.help} className="text-xs text-muted-foreground">
               {locale === "en"
                 ? "They get no access until they accept the invite and you choose what they can do on this page."
                 : "لا يحصل المدعو على أي صلاحية حتى يقبل الدعوة وتختار ما يمكنه فعله في هذه الصفحة."}
             </p>
-            <Button type="submit" disabled={busy || !email.trim()}>
+            <Button type="submit" data-help="collaborators.invite" data-help-state={inviteState} disabled={busy || !email.trim()}>
               {locale === "en" ? "Send invitation" : "إرسال الدعوة"}
             </Button>
             {notice && (
@@ -202,6 +221,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
           title={
             locale === "en" ? "Current collaborators" : "المتعاونون الحاليون"
           }
+          data-help="tour.team.people"
         >
           {loading ? (
             <LoadingState label={locale === "ar" ? "جارٍ تحميل المشاركين" : "Loading collaborators"} />
@@ -223,7 +243,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
               }
             />
           ) : (
-            <div className="grid gap-3">
+            <div className="grid gap-3" data-help="collaborators.people">
               {data.collaborators.map((person) => (
                 <div
                   key={person.membershipId}
@@ -273,7 +293,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
                       : "إدارة صلاحيات الصفحة"}
                   </Button>
                   {selectedMember === person.membershipId && (
-                    <div className="grid gap-2 border-t pt-3">
+                    <div data-help="collaborators.access" className="grid gap-2 border-t pt-3">
                       <p className="text-sm font-medium">
                         {locale === "en"
                           ? "What they can do on this page"
@@ -316,6 +336,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
                       <div className="flex flex-wrap gap-2">
                         <Button
                           type="button"
+                          data-help="collaborators.access-save"
                           disabled={
                             busy ||
                             (grantChoices.length > 0 &&
@@ -344,7 +365,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
             </div>
           )}
         </Frame>
-        <Frame title={locale === "en" ? "Invitations" : "الدعوات"}>
+        <Frame title={locale === "en" ? "Invitations" : "الدعوات"} data-help="tour.team.invites">
           {loading ? (
             <Skeleton className="h-10 w-full" />
           ) : !invitations.length ? (
@@ -361,7 +382,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
               }
             />
           ) : (
-            <div className="grid gap-3">
+            <div className="grid gap-3" data-help="collaborators.invites" data-help-state={inviteRowState}>
               {invitations.map((invitation) => (
                 <div
                   key={invitation.invitationId}
@@ -440,7 +461,7 @@ const capabilityNames: Record<string, { en: string; ar: string }> = {
   "schedule:manage": { en: "Manage schedules", ar: "إدارة الجداول" },
   // the program (on or off, stamps per free item, the free item) and fixing a guest's stamp count; cashier PINs, phones in
   // cashier mode and removing a guest's card stay the owner's (routes/owner-loyalty.ts)
-  "loyalty:manage": { en: "Change loyalty stamps and fix a guest's count", ar: "تعديل أختام الولاء وتصحيح أختام ضيف" },
+  "loyalty:manage": { en: "Change loyalty stamps and fix a guest's count", ar: "تعديل أختام الولاء وتصحيح أختام عميل" },
 };
 
 /** Ticking loyalty stamps also ticks "See this page" and "Edit the page": the loyalty screen sits behind page editing, and

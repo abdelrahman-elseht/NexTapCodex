@@ -167,4 +167,25 @@ describe("cashier scan of an order code, priced by the server", () => {
     expect(await sent()).toHaveLength(0);
     expect(booked()).toBe(0);
   });
+
+  it("stores the café's default countdown on a scanned order with no item time, the item's time when it has one, none when off", async () => {
+    await env.DB.prepare("INSERT INTO slug_registry(slug,page_id,kind,created_at) VALUES ('scan-branch','scan-branch','canonical','now')").run();
+    const readyIn = [{ label: { en: "Ready in" }, value: { en: "25 min" } }];
+    await env.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='scan-pub'")
+      .bind(JSON.stringify({ catalog: { ...catalog, products: [...catalog.products, { id: "pizza", title: { en: "Pizza" }, priceMinor: 100, categoryIds: ["c1"], details: { facts: readyIn } }] }, profile })).run();
+    // the number on the staff push and the one the guest's page is told after the confirm
+    const counted = async (name: string) => {
+      const orderId = crypto.randomUUID();
+      expect((await scan({ orderId, items: [{ name, quantity: 1 }] })).status).toBe(201);
+      const staff = (await sent()).at(-1)!.readyInMinutes;
+      expect((await call(`${page}/counter/orders/${orderId}`, { action: "done" }, { cookie: `nextap_counter=${cookie}` })).status).toBe(204);
+      const status = await app.request("/api/pager/scan-branch/status", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ orderId }) }, env);
+      return { staff, guest: (await status.json() as { in?: number }).in };
+    };
+    expect(await counted("Flat white")).toEqual({ staff: 15, guest: 15 });
+    expect(await counted("Pizza")).toEqual({ staff: 30, guest: 30 });
+    await env.DB.prepare("INSERT INTO business_counter_settings (business_id,default_ready_minutes,updated_at) VALUES ('scan-business',0,'now')").run();
+    expect(await counted("Flat white")).toEqual({ staff: undefined, guest: undefined });
+    expect(await counted("Pizza")).toEqual({ staff: 30, guest: 30 });
+  });
 });

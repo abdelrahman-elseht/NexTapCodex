@@ -7,7 +7,9 @@ import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { pagerBackground, sendPager } from "../domain/pager-push";
 import { verifiedOfferLines } from "../domain/order-deals";
-import { orderPrepMinutes, priceOrder, pricingSource, PRICING_PATHS } from "../domain/order-pricing";
+import { isBookingType } from "../domain/business-type-wording";
+import { closedOrder } from "../domain/order-closed";
+import { orderPrepMinutes, priceOrder, pricingSource, PRICING_PATHS, stampTotalMinor } from "../domain/order-pricing";
 import { readyInMinutes } from "../domain/late-order";
 import { operatingPageCondition } from "../domain/operating-pages";
 import { canonicalTableNumber, tableNumberWithin } from "../domain/pager-tables";
@@ -121,19 +123,23 @@ router.post("/api/pager/:slug", async (c) => {
   // checkout offers in one json_extract (domain/order-pricing.ts PRICING_PATHS), one more row read and no extra round trip.
   // An unpriced order with offers reads the page's checkout offers instead: the published ones, or the draft's on the demo
   // page that takes orders before it is published (the demo page reads both, as it may have no published page yet).
+  // The published ordering plan and the running stops come in the same read (domain/order-closed.ts).
   const page = await c.env.DB.prepare(`SELECT p.id AS pageId,p.business_id AS businessId,b.plan_tier AS planTier,ps.table_count AS tableCount,cs.ring_remote AS ringRemote,lp.enabled AS loyaltyOn,lp.group_stamps AS groupStamps,
-      bcs.table_waiting_max AS tableWaitingMax,bcs.phone_gap_minutes AS phoneGapMinutes,bcs.ready_buffer_minutes AS readyBuffer,p.timezone AS timezone,p.language AS language,
-      CASE WHEN ?4=1 THEN (SELECT json_extract(pp.snapshot_json,${PRICING_PATHS.map((path) => `'${path}'`).join(",")}) FROM page_publications pp WHERE pp.id=p.published_publication_id) END AS pricing,
+      bcs.table_waiting_max AS tableWaitingMax,bcs.phone_gap_minutes AS phoneGapMinutes,bcs.ready_buffer_minutes AS readyBuffer,bcs.default_ready_minutes AS defaultReady,p.timezone AS timezone,p.language AS language,
+      CASE WHEN ?4=1 THEN json_extract(pp.snapshot_json,${PRICING_PATHS.map((path) => `'${path}'`).join(",")}) END AS pricing,
+      json_extract(pp.snapshot_json,'$.profile.orderPlan') AS orderPlan,json_extract(pp.snapshot_json,'$.profile.language') AS shownLanguage,os.stops_json AS stops,
+      json_extract(pp.snapshot_json,'$.profile.presentation.preset.id') AS presetId,
       CASE WHEN ?3=1 AND (?4=0 OR ?2=1) THEN CASE WHEN ?2=1
         THEN (SELECT json_extract(d.content_json,'$.orderDeals') FROM page_sections d WHERE d.page_id=p.id AND d.section_kind='profile-view')
-        ELSE (SELECT json_extract(pp.snapshot_json,'$.profile.orderDeals') FROM page_publications pp WHERE pp.id=p.published_publication_id) END END AS deals
+        ELSE json_extract(pp.snapshot_json,'$.profile.orderDeals') END END AS deals
     FROM slug_registry s
     JOIN business_pages p ON p.id=s.page_id JOIN businesses b ON b.id=p.business_id
     LEFT JOIN page_pager_settings ps ON ps.page_id=p.id LEFT JOIN page_counter_settings cs ON cs.page_id=p.id
     LEFT JOIN loyalty_programs lp ON lp.business_id=p.business_id LEFT JOIN business_counter_settings bcs ON bcs.business_id=p.business_id
+    LEFT JOIN page_publications pp ON pp.id=p.published_publication_id LEFT JOIN page_order_stops os ON os.page_id=p.id
     WHERE s.slug=?1 AND ${operatingPageCondition("p")} AND (p.published_publication_id IS NOT NULL OR ?2=1) AND p.deleted_at IS NULL
       AND p.availability_state='available' AND b.status='active'`).bind(slug, demoPage ? 1 : 0, order.offers?.length ? 1 : 0, wantsPrice ? 1 : 0).first<{ pageId: string; businessId: string; planTier: string | null; tableCount: number | null; ringRemote: number | null; loyaltyOn: number | null; groupStamps: string | null;
-      tableWaitingMax: number | null; phoneGapMinutes: number | null; readyBuffer: number | null; timezone: string | null; language: string | null; pricing: string | null; deals: string | null }>();
+      tableWaitingMax: number | null; phoneGapMinutes: number | null; readyBuffer: number | null; defaultReady: number | null; timezone: string | null; language: string | null; pricing: string | null; deals: string | null; orderPlan: string | null; shownLanguage: string | null; stops: string | null; presetId: string | null }>();
   if (!page) return c.json({ error: "not_found" }, 404);
   // Live orders to the cashier are tier 3 and up; a tier 2 page's cart never calls this route (it shows the waiter's order
   // code instead). The local and hosted demo page keeps taking orders whatever its business's tier, as the showcase.
@@ -143,6 +149,17 @@ router.post("/api/pager/:slug", async (c) => {
   // The owner's order limits are a tier 4 staff extra: below it the default limits apply (domain/order-limits.ts).
   if (!demoPage && !tierHasFeature(page.planTier, "staffExtras")) { page.tableWaitingMax = null; page.phoneGapMinutes = null; }
   const now = new Date(), timeZone = page.timezone ?? "Africa/Cairo", language = page.language === "ar" ? "ar" : "en";
+  // A new order of a type that is closed or stopped now is refused (domain/order-closed.ts). A new guest page adds
+  // ?t=1&l=<its language>&at=<pickup time>. An order the book already has (a retry, or one a waiter scanned in) is
+  // answered "already received" instead: the book is asked only when refusing. Without `l`, the message is in the language
+  // the published page shows its guests.
+  const asked = c.req.query("l") ?? page.shownLanguage;
+  const closed = closedOrder({ planJson: page.orderPlan, stopsJson: page.stops, mode: order.mode, now: now.getTime(), newPage: c.req.query("t") === "1",
+    pickupAt: c.req.query("at"), language: asked === "ar" || asked === "en" ? asked : language, booking: isBookingType(page.presetId) });
+  if (closed) {
+    const orderId = order.idempotencyKey.toLowerCase();
+    return await orderBook(c.env, page.pageId).state(orderId) ? c.json({ accepted: true, orderId, already: true }, 202) : c.json(closed, 429);
+  }
   // Staff get the server's price: each line from the published page, the offers it allows now on the café's clock, and
   // the totals. Without item ids or a published page the order goes as before, with the names and offers the guest sent.
   const source = wantsPrice ? pricingSource(page.pricing) : null;
@@ -187,12 +204,13 @@ router.post("/api/pager/:slug", async (c) => {
   // With a number and loyalty on, the order's claim (for the one-tap stamp) rides on the order's own row and the guest's
   // phone gets its private card token (domain/loyalty-guest.ts). Without the loyalty secret the order still goes, without stamps.
   const claim = phone && page.loyaltyOn === 1 ? await orderClaim(c.env, { businessId: page.businessId, phone, name: order.customerName ?? "" }) : null;
-  // The guest's countdown after a confirm, from the menu already read for the prices. An unpriced order has none.
-  const readyIn = source ? readyInMinutes(orderPrepMinutes(source, order.items), page.readyBuffer) : null;
+  // The guest's countdown after a confirm, from the menu already read for the prices. With no item time, or an unpriced order
+  // (no menu read, so no time known), the café's default time.
+  const readyIn = readyInMinutes(source ? orderPrepMinutes(source, order.items) : null, page.readyBuffer, page.defaultReady);
   const orders = orderBook(c.env, page.pageId);
   const guard = await orders.guard({ readyInMinutes: readyIn, groupMembers: groupMembersJson(members), table: guardTable, device: await deviceKey(page.pageId, phoneId, ip), address: await addressKey(page.pageId, ip), newDevice,
     repeatKey: await repeatKey(page.pageId, guardTable, order.items), orderId, limits: { tableWaitingMax: page.tableWaitingMax, phoneGapMinutes: page.phoneGapMinutes },
-    claim, timeZone: page.timezone, stampTotalMinor: priced ? priced.totalMinor - priced.deliveryFeeMinor : null });
+    claim, timeZone: page.timezone, stampTotalMinor: priced ? stampTotalMinor(priced) : null });
   if (!guard.ok) {
     if (guard.reason === "known") return c.json({ accepted: true, orderId, already: true }, 202);
     // The guest page shows `message` through its copy table (Arabic in site-copy.ts), with n in minutes.
@@ -244,7 +262,7 @@ const orderRef = z.object({ orderId: z.string().regex(/^[0-9a-f-]{36}$/) }).stri
  * A small JSON body with the order id (POST keeps it out of addresses and logs), under the IP limiter with its own key per
  * page: guests on one mobile network share an address, so a count across every café would hold their checks back.
  */
-async function guestOrderRequest(c: Context<App>): Promise<{ slug: string; orderId: string } | "invalid" | "limited"> {
+export async function guestOrderRequest(c: Context<App>): Promise<{ slug: string; orderId: string } | "invalid" | "limited"> {
   if (Number(c.req.header("Content-Length") ?? 0) > 256) return "invalid";
   const parsed = orderRef.safeParse(await c.req.json().catch(() => null));
   const slug = c.req.param("slug") ?? "";

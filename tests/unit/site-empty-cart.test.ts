@@ -179,7 +179,7 @@ describe("cart.js: the last order it keeps, and when it asks for the file", () =
     expect(receipt.match(/keepLast/g)).toHaveLength(2);
   });
 
-  it("asks for empty-cart.js only on a phone that keeps a last order, and for stamps.js only on one that keeps a count", () => {
+  it("asks for empty-cart.js only on a phone that keeps a last order, and for stamps.js only on one that keeps a count or a card token", () => {
     const r = run("/x", []);
     r.paintEmpty();
     r.store.set("nextap:stamps:cafe", "{}");
@@ -189,6 +189,6 @@ describe("cart.js: the last order it keeps, and when it asks for the file", () =
     r.paintEmpty();
     expect(r.asked()).toBe(1);
     expect(cart).toContain("if (!hasItems) paintEmpty();");
-    expect(cart).toContain("if (localStorage.getItem(`nextap:stamps:${SITE_RAW.publicPageSlug}`)) window.SiteStamps?.();");
+    expect(cart).toContain("if (['stamps', 'card'].some(kept => localStorage.getItem(`nextap:${kept}:${SITE_RAW.publicPageSlug}`))) window.SiteStamps?.();");
   });
 });

@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 const workerOrigin = "http://127.0.0.1:8787";
 
@@ -22,4 +22,17 @@ export async function proxyLocalWorker(page: Page, identity: Record<string, stri
       throw error;
     }
   });
+}
+
+/** A tier 3 business that has not picked its page template shows the picker above the Pages preview, leaving the preview
+ * no room to tap. The owner picks once, so editor specs pick the classic page first, as that owner would have. */
+export async function pickTemplateOnce(page: Page, identity: Record<string, string>) {
+  const base = `${workerOrigin}/owner/businesses/biz-test-001`;
+  const read = await page.request.get(`${base}/profile-palettes`, { headers: identity });
+  expect(read.status()).toBe(200);
+  const value = await read.json() as { canChooseTemplate: boolean; brand: { revision: number } };
+  if (!value.canChooseTemplate) return;
+  const picked = await page.request.put(`${base}/site-template`, { headers: { ...identity, "content-type": "application/json" },
+    data: { expectedRevision: value.brand.revision, siteTemplateId: "classic" } });
+  expect(picked.status()).toBe(200);
 }

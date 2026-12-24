@@ -10,4 +10,6 @@ Important files: `NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md`, `NEXTAP_PHA
 
 - [NexTap pager and Wi-Fi efficiency implementation spec](NEXTAP_PAGER_WIFI_EFFICIENCY_SPEC.md) — bounded implementation contracts for pager push, Wi-Fi lead efficiency, scheduled work, and public delivery.
 
+- [Help, lessons and page tours](HELP_AND_LESSONS_SPEC.md) — the owner's decisions, screens, job list, build rules and slices of the Help center, guided lessons and page tours; build in progress.
+
 Navigation: Parent [docs index](../INDEX.md).

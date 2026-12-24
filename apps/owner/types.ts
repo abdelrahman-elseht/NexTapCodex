@@ -22,6 +22,8 @@ export type Lead = {
   expiresAt: string;
 };
 export type Schedule = {
+  /** Listed schedules only: guests see it on the live page now. */
+  onPage?: boolean;
   id: string;
   kind: OwnerScheduleKind;
   pageId: string;

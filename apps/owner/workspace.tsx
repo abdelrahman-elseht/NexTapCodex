@@ -20,7 +20,9 @@ import { AppUpdateBanner } from "./app-update";
 import { BusinessSwitcher, businessSwitcherTrigger } from "./business-switcher";
 import { isCounterPhone } from "./counter-mode";
 import { useCounterRingWanted } from "./counter-ring/flag";
+import { contactName, contactUrl } from "./contact";
 import { onOwnerSignedOut } from "./session";
+import { HelpLauncher } from "./help/launcher";
 import { whenIdleAfterLoad } from "@/apps/shared/when-idle";
 // A phone in cashier mode loads only this screen (and never the rest of the owner app).
 // Shown in place of everything when the Worker says this phone is signed out.
@@ -261,6 +263,8 @@ function OwnerWorkspace({
       navigation={navigation}
       identity={null}
       actions={paletteActions}
+      // The bottom of the side menu opens the same WhatsApp chat as Help's contact button.
+      contact={{ href: contactUrl("help", locale), label: contactName[locale] }}
       // The language switch sits in the top bar on every screen (the live editor's own bar carries its own).
       headerEnd={liveEditorRoute ? null : (
         <Button type="button" variant="outline" size="sm" onClick={() => setLocale(locale === "en" ? "ar" : "en")} lang={locale === "en" ? "ar" : "en"}>
@@ -297,7 +301,7 @@ function OwnerWorkspace({
             onRetry={() => void loadContextOptions()}
             placeholder={businessSwitcherTrigger(activeBusiness?.name, locale)}
           />
-          <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} />
+          {screenKey !== "help" && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} />}
         </div>
       </div>
       )}
@@ -314,10 +318,13 @@ function OwnerWorkspace({
           { method: "POST", body: JSON.stringify(body) }).then((answer) => ({ ok: true as const, groupStamped: answer.groupStamped }),
           (error: unknown) => ({ ok: false as const, error: ownerRequestErrorCode(error) }))}
         made={orderCalls} />}
-      {activePage && idle && runsPager && (screenKey === "overview" || screenKey === "order-history") && <Suspense fallback={null}><MadeOrders ar={locale === "ar"} pageId={pageId} calls={orderCalls} /></Suspense>}
+      {activePage && idle && runsPager && (screenKey === "overview" || screenKey === "order-history") && <Suspense fallback={null}><MadeOrders ar={locale === "ar"} pageId={pageId} base={ownerPath(businessId, pageId, "")} calls={orderCalls} /></Suspense>}
+      {/* Lessons and page tours (help/); the host loads only when one is asked for or was left midway. */}
+      <HelpLauncher businessId={businessId} pageId={pageId} screen={screenKey} locale={locale} />
       {showExportReminder && <Suspense fallback={null}><ExportReminder pageId={pageId} locale={locale} /></Suspense>}
-      {/* Not on Wi-Fi setup: its pinned Cancel and Done footer (EditorFooter) sits where the floating button would cover it. */}
-      {!liveEditorRoute && screenKey !== "wifi" && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} floating />}
+      {/* Not on Wi-Fi setup: its pinned Cancel and Done footer (EditorFooter) sits where the floating button would cover it.
+          Not on Help either: it would cover "Show me in the app". */}
+      {!liveEditorRoute && screenKey !== "wifi" && screenKey !== "help" && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} floating />}
       {/* Keyed by screen so each screen rises in once when it opens (apps/owner/phone.css); the live editor keeps one key.
           On a phone the screen ends with room for the floating quick actions button, so it covers no last line (Dec 15). */}
       <div key={screenKey} className={liveEditorRoute ? undefined : `nx-screen ${SCREEN_END_ROOM}`}>
@@ -435,10 +442,13 @@ function OwnerWorkspace({
           element={<Suspense fallback={<LoadingState />}><OwnerPlanUsage businessId={businessId} locale={locale} /></Suspense>}
         />
         <Route
-          path="help"
-          element={<Suspense fallback={<LoadingState />}><Help businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} /></Suspense>}
+          path="help/*"
+          // Until the page list answers, Help cannot know whose topics to show; if it fails, it shows without that.
+          element={<Suspense fallback={<LoadingState />}><Help businessId={businessId} pageId={pageId} locale={locale} ready={Boolean(activePage) || discoveryError !== null}
+            store={activePage ? runsPager : null} role={activeBusiness?.membershipKind ?? null} /></Suspense>}
         />
-        <Route path="*" element={<Navigate to="overview" replace />} />
+        {/* A full address: "overview" alone is resolved under the unknown address and loops. */}
+        <Route path="*" element={<Navigate to={pathFor(businessId, pageId, "overview")} replace />} />
       </Routes>
       </div>
       {/* Room under the last card so the floating Quick actions button never covers it on a phone. */}

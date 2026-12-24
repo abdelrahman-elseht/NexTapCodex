@@ -121,7 +121,7 @@ export default function ShareScreen({ businessId, pageId, locale, pages }: { bus
         description={en ? "Your page's link and QR code to share, print or download. Each branch has its own." : "رابط صفحتك ورمز QR للمشاركة أو الطباعة أو التنزيل. لكل فرع رمزه الخاص."}
       />
       {otherPages.length > 0 && (
-        <nav aria-label={en ? "Branches" : "الفروع"} className="mb-4 flex flex-wrap gap-2">
+        <nav data-help="tour.share.branches" aria-label={en ? "Branches" : "الفروع"} className="mb-4 flex flex-wrap gap-2">
           {otherPages.map((page) => (
             <Button key={page.pageId} size="touch" variant={page.pageId === pageId ? "default" : "outline"} nativeButton={false}
               aria-current={page.pageId === pageId ? "page" : undefined}
@@ -138,24 +138,24 @@ export default function ShareScreen({ businessId, pageId, locale, pages }: { bus
       ) : (
         <Frame title={title}>
           <div className="grid gap-5 sm:grid-cols-[auto_1fr] sm:items-start">
-            <div className="mx-auto rounded-xl border bg-white p-2" style={{ width: QR_SIZE + 18 }}>
+            <div data-help="share.qr" className="mx-auto rounded-xl border bg-white p-2" style={{ width: QR_SIZE + 18 }}>
               {address && svg ? <QrPicture svg={svg} address={address} style={details.style} label={en ? "QR code for " + title : "رمز QR لـ " + title} />
                 : <div style={{ width: QR_SIZE, height: QR_SIZE }} className="grid place-items-center text-center text-xs text-muted-foreground">
                   {address ? (en ? "Drawing…" : "جارٍ الرسم…") : (en ? "No public address yet" : "لا يوجد عنوان عام بعد")}
                 </div>}
             </div>
             <div className="grid min-w-0 gap-3">
-              {address ? <p dir="ltr" className="break-all rounded-md bg-muted px-3 py-2 text-sm">{address}</p>
+              {address ? <p dir="ltr" data-help="tour.share.link" className="break-all rounded-md bg-muted px-3 py-2 text-sm">{address}</p>
                 : <p className="text-sm text-muted-foreground">{en ? "This environment has no public page address set up yet, so there is no link or code to share." : "لا يوجد عنوان عام للصفحات في هذه البيئة بعد، لذلك لا يوجد رابط أو رمز للمشاركة."}</p>}
               {address && !details.page.live && (
                 <p className="text-sm text-amber-700 dark:text-amber-400">{en ? "This page isn't live yet. The link and code will open it once it's published." : "هذه الصفحة غير منشورة بعد. سيفتحها الرابط والرمز بعد نشرها."}</p>
               )}
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" size="touch" disabled={!address} onClick={() => void share()}><Share2 aria-hidden="true" />{en ? "Share" : "مشاركة"}</Button>
-                <Button type="button" size="touch" variant="outline" disabled={!address} onClick={() => void copy()}><Copy aria-hidden="true" />{en ? "Copy link" : "نسخ الرابط"}</Button>
-                <Button type="button" size="touch" variant="outline" disabled={!svg || !address} onClick={() => svg && address && printQrSheet(svg, title, address, en ? "ltr" : "rtl")}><Printer aria-hidden="true" />{en ? "Print QR" : "طباعة QR"}</Button>
-                <Button type="button" size="touch" variant="outline" disabled={!svg} onClick={() => void png()}><Download aria-hidden="true" />PNG</Button>
-                <Button type="button" size="touch" variant="outline" disabled={!svg} onClick={() => svg && downloadFile(qrFileName(details.page.slug, "svg"), svgBlob(svg))}><Download aria-hidden="true" />SVG</Button>
+              <div data-help="share.actions" className="flex flex-wrap gap-2">
+                <Button type="button" size="touch" data-help="share.share" disabled={!address} onClick={() => void share()}><Share2 aria-hidden="true" />{en ? "Share" : "مشاركة"}</Button>
+                <Button type="button" size="touch" variant="outline" data-help="share.copy" disabled={!address} onClick={() => void copy()}><Copy aria-hidden="true" />{en ? "Copy link" : "نسخ الرابط"}</Button>
+                <Button type="button" size="touch" variant="outline" data-help="share.print" disabled={!svg || !address} onClick={() => svg && address && printQrSheet(svg, title, address, en ? "ltr" : "rtl")}><Printer aria-hidden="true" />{en ? "Print QR" : "طباعة QR"}</Button>
+                <Button type="button" size="touch" variant="outline" data-help="share.png" disabled={!svg} onClick={() => void png()}><Download aria-hidden="true" />PNG</Button>
+                <Button type="button" size="touch" variant="outline" data-help="share.svg" disabled={!svg} onClick={() => svg && downloadFile(qrFileName(details.page.slug, "svg"), svgBlob(svg))}><Download aria-hidden="true" />SVG</Button>
               </div>
               {status && <p role="status" className="text-sm text-muted-foreground">{status}</p>}
             </div>

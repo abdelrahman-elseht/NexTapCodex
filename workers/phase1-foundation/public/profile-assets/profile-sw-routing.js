@@ -25,7 +25,7 @@ globalThis.profileSwRouting = Object.freeze({
     // Plain-named site files: only the demo preview uses them (a published page links hashed copies through its asset map).
     // Network-first, so an online visit always gets the deployed file; the saved copy answers only offline (owner, Dec 13).
     if (/^\/profile-assets\/site\/[A-Za-z0-9._/-]+\.(?:css|js|woff2|png|jpe?g|webp|avif|svg)$/.test(pathname) && !pathname.includes("..")) return "stable";
-    if (pathname === "/profile-assets/profile-cart-routing.js" || pathname === "/profile-assets/waiter.js") return "stable";
+    if (/^\/profile-assets\/(profile-cart-routing|waiter.*)\.js$/.test(pathname)) return "stable";
     return "pass";
   },
   // Files the page loads later from its embedded data (menu photos, item-window photos, the Wi-Fi QR and its drawing

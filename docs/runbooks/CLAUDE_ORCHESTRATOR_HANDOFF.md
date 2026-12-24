@@ -56,6 +56,7 @@ Give this file to a new cloud Claude Code session and tell it: "Read docs/runboo
 - Session branch `claude/quirky-rubin-tz2em6` (pushed, no PR yet). The 14-step owner wizard and its AI are built; a live-AI browser run reached publish. Open findings and fixes: `ONBOARDING_RUN3_HANDOFF.md` P1-P15.
 - Remote heads on 2026-12-21: demo `claude/project-thread-yl8kz5` 77f9991, `j10-tpl-int` e5b2775, `j10-perf` 411947b, `release/staging` 0268f0a, `main` 230adec.
 - **Gap:** this branch has the `j10-tpl-int` content but not `j10-perf` (the 2026-12-18/19 guest-page speed rounds; e.g. `decode.js` budget 417 here against 429 there, and `tests/unit/public-service-worker-photo-wait.test.ts` missing). Checked by file content on a shallow clone. Merge it before guest-page work or the staging PR, then rerun `check:customer-view`.
+- **Help center, live lessons and page tours (2026-12-24):** built on `claude/charming-planck-hsadvo` (pushed, no PR, nothing live). State, open checks and the list for the screen redesign: `docs/specs/HELP_AND_LESSONS_SPEC.md` sections 9, 10 and 12. After any screen change run `node scripts/help-shots.mjs` (about 8 minutes).
 - Staging: `staging.nextap.services` exists (2026-12-18, owner's yes). Production not started.
 
 ## 6. Gates and hosts (cloud container)

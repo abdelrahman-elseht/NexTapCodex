@@ -173,6 +173,7 @@ export async function cartJourney(page, a) {
   }
   await a.tap("Cart: Confirm (receipt prints)", K, page.locator(".cart-confirm:not(.cart-browse)"), { maxMs: 14_000 });
   if (await page.locator(".cf-overlay").isVisible().catch(() => false)) {
+    await a.filmOver();
     await a.tap("Receipt: Order code (QR draws)", K, page.locator("[data-cf-code]"), { maxMs: 12_000 });
     await a.closeAll();
     if (await page.locator(".cf-overlay").isVisible().catch(() => false)) await a.tap("Receipt: Cancel", K, page.locator("[data-cf-cancel]"), { maxMs: 8000 });

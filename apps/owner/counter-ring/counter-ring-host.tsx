@@ -47,7 +47,8 @@ async function answerFromList(order: CounterOrder, action: "done" | "ignore"): P
     : await ownerRequest<ConfirmReply | undefined>(`${page[0]}pager/orders/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ action, deviceId, stamp }) }).then((answer) => answer ?? {}, () => false as const);
   if (reply === false) return false;
   markOrderAnswered(id);
-  void import("../order-history/store").then((history) => history.markKeptOrder(id, action === "ignore" ? "ignored" : reply.stamp?.ok ? "stamped" : "done")).catch(() => undefined);
+  void import("../order-history/store").then((history) => reply.already?.guestCancelled ? history.markKeptFromWorker({ cancelled: [id] })
+    : history.markKeptOrder(id, reply.already?.staffCancelled ? "cancelled" : action === "ignore" ? "ignored" : reply.stamp?.ok ? "stamped" : "done")).catch(() => undefined);
   return readConfirm(reply, false);
 }
 

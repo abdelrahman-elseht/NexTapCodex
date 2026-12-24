@@ -1,5 +1,5 @@
 // Owns the catalog product editor in the live editor dialog: photo, name, price, categories, options, offer (with its dates),
-// visibility, a size chart for clothing (size-chart-editor.tsx), Sold out today (sold-out-switch.tsx, saved at once), and delete.
+// its "Ready in" minutes (prep-time-field.tsx), visibility, a size chart for clothing (size-chart-editor.tsx), Sold out today (sold-out-switch.tsx, saved at once), and delete.
 // Excludes catalog persistence (catalog-api.ts) and offer schedules (offers-api.ts); calls onSaved so the screen reloads the preview.
 import { useEffect, useState } from "react";
 import { Input } from "@/apps/shared/components/ui/input";
@@ -14,6 +14,7 @@ import { EditorFooter } from "./editor-footer";
 import { currencyLabel } from "./currency";
 import { OfferFields, choiceFrom, draftFromChoice, windowFromChoice, NO_OFFER, type OfferChoice } from "./offer-fields";
 import { PhotoPicker, type EditorContext } from "./photo-picker";
+import { PrepTimeField, prepProblem, withTypedPrep } from "./prep-time-field";
 import { endOffer, listOffers, saveOffer, type OfferDraft, type OfferSchedule, type OfferWindow } from "./offers-api";
 import { suggestCatalogTranslation } from "./catalog-translation";
 import { OptionGroupsEditor, optionDraftsFrom, optionsFrom, type OptionDraft } from "./option-groups-editor";
@@ -68,6 +69,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
   const [title, setTitle] = useState("");
   const [otherTitle, setOtherTitle] = useState("");
   const [priceText, setPriceText] = useState("");
+  const [prepTyped, setPrepTyped] = useState<string | null>(null);
   const [imageAssetId, setImageAssetId] = useState<string | null>(null);
   const [imageType, setImageType] = useState<"image/avif" | "image/webp" | null>(null);
   const [description, setDescription] = useState("");
@@ -118,29 +120,32 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
   const existing = catalog.products.find((product) => product.id === productId);
 
   async function save() {
+    const refuse = (message: string) => { setError(message); return false; };
     const name = title.trim();
-    if (!name) return setError(pick(locale, "Enter the product name.", "أدخل اسم المنتج."));
+    if (!name) return refuse(pick(locale, "Enter the product name.", "أدخل اسم المنتج."));
     const categoryError = categorySelectionError(categoryIds, locale);
-    if (categoryError) return setError(categoryError);
+    if (categoryError) return refuse(categoryError);
     const priceMinor = parseCatalogPriceMinor(priceText);
-    if (priceMinor === undefined) return setError(pick(locale, "Enter a price such as 150 or 12.50.", "أدخل سعرًا مثل 150 أو 12.50."));
+    if (priceMinor === undefined) return refuse(pick(locale, "Enter a price such as 150 or 12.50.", "أدخل سعرًا مثل 150 أو 12.50."));
+    const prepError = prepProblem(prepTyped, locale);
+    if (prepError) return refuse(prepError);
     const productOptions = optionsFrom(options, locale);
-    if (!productOptions) return setError(pick(locale, "Each option needs a name and at least one choice.", "يحتاج كل خيار إلى اسم وخيار واحد على الأقل."));
+    if (!productOptions) return refuse(pick(locale, "Each option needs a name and at least one choice.", "يحتاج كل خيار إلى اسم وخيار واحد على الأقل."));
     const chartProblem = sizeChartProblem(sizeChart, locale);
-    if (chartProblem) return setError(chartProblem);
+    if (chartProblem) return refuse(chartProblem);
     let offerDraft;
     let offerWindow: Partial<OfferWindow> = {};
     try {
       offerDraft = draftFromChoice(offer, [productId], priceMinor, locale);
       if (offerDraft) offerWindow = windowFromChoice(offer, new Date(), locale);
     } catch (reason) {
-      return setError(asError(reason).message);
+      return refuse(asError(reason).message);
     }
     const base = existing ?? blankProduct(productId, context?.category, catalog.categories);
     const text = description.trim();
     const product: CatalogProduct = {
       ...base, title: { ...base.title, [locale]: name, [locale === "en" ? "ar" : "en"]: otherTitle.trim() }, description: { ...base.description, [locale]: text }, priceMinor, visible, categoryIds, options: productOptions, imageAssetId,
-      details: withSizeChart(withProductTags(base.details, tags), sizeChart),
+      details: withTypedPrep(withSizeChart(withProductTags(base.details, tags), sizeChart), prepTyped),
     };
     const edited = isNew ? [...catalog.products, product] : catalog.products.map((entry) => (entry.id === productId ? product : entry));
     // "Use this chart on all products in the same categories": every product sharing a category gets the same chart
@@ -153,6 +158,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
       await saveCatalog(ctx, catalog, { categories: catalog.categories, products });
       if (JSON.stringify(offer) !== JSON.stringify(initialOffer)) await syncOffer(offerDraft, offerWindow);
       onSaved();
+      return true;
     } catch (reason) {
       const overLimit = reason instanceof OwnerConflictError && reason.code === "image_count_limit_exceeded";
       // A photo uploaded for this item that the refused save would have used: don't leave it stored and unused.
@@ -165,6 +171,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
         : reason instanceof OwnerConflictError
         ? pick(locale, "This catalog changed in another tab. Close and open the product again.", "تغير الكتالوج في تبويب آخر. أغلق المنتج وافتحه مرة أخرى.")
         : asError(reason).message);
+      return false;
     }
   }
 
@@ -216,6 +223,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
         <Field id="product-price" label={pick(locale, `Price (${unit})`, `السعر (${unit})`)} hint={pick(locale, "Leave empty to hide the price.", "اتركه فارغًا لإخفاء السعر.")}>
           <Input id="product-price" inputMode="decimal" value={priceText} onChange={(event) => setPriceText(decimalText(event.target.value))} className="min-h-11 text-lg tabular-nums" />
         </Field>
+        <PrepTimeField id="product-ready-in" locale={locale} details={existing?.details} typed={prepTyped} onType={setPrepTyped} />
         <Chips
           label={pick(locale, "Categories", "الفئات")}
           selected={categoryIds}
@@ -238,7 +246,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
         error={null}
         canDelete={!isNew}
         onCancel={onCancel}
-        onDone={() => void save()}
+        onDone={save}
         onDelete={() => void remove()}
         deleteWarning={productDeleteWarning(productId, catalog.products, ctx.orderDeals,
           offers.some((entry) => entry.draft.productIds.includes(productId)), locale)}

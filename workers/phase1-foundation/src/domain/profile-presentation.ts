@@ -96,9 +96,12 @@ export function parseBusinessTypePresetId(value: unknown): BusinessTypePresetId 
  */
 export async function resolveProfilePresentation(db: D1Database, page: { businessTypePresetId?: string | null; orderModes?: unknown },
   brand: { paletteId?: string | null; siteTemplateId?: string | null }) {
-  const template = siteTemplate(brand.siteTemplateId);
-  const classic = template.id !== "classic" ? null : await resolvePaletteColors(db, brand.paletteId);
-  return presentationOf(page, brand, classic);
+  return presentationOf(page, brand, await classicPaletteColors(db, brand));
+}
+
+/** The palette's colours for the classic style; null for another style, whose own colours are used (no read). */
+export async function classicPaletteColors(db: D1Database, brand: { paletteId?: string | null; siteTemplateId?: string | null }) {
+  return siteTemplate(brand.siteTemplateId).id !== "classic" ? null : resolvePaletteColors(db, brand.paletteId);
 }
 
 /** The page's presentation from what is already known: the business type, its order types, the brand's style and, for the classic style, the

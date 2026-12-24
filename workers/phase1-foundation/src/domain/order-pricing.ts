@@ -28,6 +28,9 @@ export type PricedLine = { name: string; quantity: number; options?: string[]; l
  * (free delivery is an offer worth the fee). discountMinor: the item and whole-order offers, without free delivery. */
 export type PricedOrder = { lines: PricedLine[]; offers: Array<{ id: string; label: string; minor: number }>; subtotalMinor: number; discountMinor: number;
   serviceMinor: number; taxMinor: number; deliveryFeeMinor: number; totalMinor: number; currency: string };
+/** The total a loyalty minimum counts: the order without any delivery fee. Not totalMinor - deliveryFeeMinor: with free
+ * delivery the total already has no fee, though deliveryFeeMinor still says what it was. */
+export const stampTotalMinor = (priced: Pick<PricedOrder, "subtotalMinor" | "discountMinor" | "serviceMinor" | "taxMinor">) => priced.subtotalMinor - priced.discountMinor + priced.serviceMinor + priced.taxMinor;
 
 const isArray = <T>(value: unknown): value is T[] => Array.isArray(value);
 const isObject = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
