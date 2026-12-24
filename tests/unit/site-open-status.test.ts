@@ -95,6 +95,42 @@ describe("opening hours on the page", () => {
     expect(data?.x).toEqual([["2026-12-20", "2026-12-20", [[600, 720]]], ["2026-12-25", "2026-12-25", []]]);
   });
 
+  const ramadan = { from: "2026-12-14", to: "2027-01-12", hours: [{ startMinute: 1080, endMinute: 120 }] };
+  const at = (openingExceptions: NonNullable<BusinessProfileViewModel["openingExceptions"]>, time: string, date: string) => {
+    const data = openingScheduleData({ ...base, openingWeek: { timezone: "Africa/Cairo", intervals: [] }, openingExceptions }, now)!;
+    return say(data, cairo(time, date));
+  };
+
+  it("lets a closed day inside a longer range close that day", () => {
+    const dates = [ramadan, { from: "2026-12-20", to: "2026-12-20", hours: [] }];
+    expect(at(dates, "20:00", "2026-12-20")).toMatchObject({ status: "Closed now", detail: "opens tomorrow at 6:00 PM" });
+    expect(at(dates, "20:00", "2026-12-19").status).toBe("Open now");
+    expect(at(dates, "20:00", "2026-12-21").status).toBe("Open now");
+  });
+
+  it("takes the entry added last when two cover the same range", () => {
+    const day = (startMinute: number) => ({ from: "2026-12-20", to: "2026-12-20", hours: [{ startMinute, endMinute: 1320 }] });
+    expect(at([day(600), day(1200)], "12:00", "2026-12-20")).toMatchObject({ status: "Closed now", detail: "opens at 8:00 PM" });
+    expect(at([day(1200), { ...day(0), hours: [] }], "21:00", "2026-12-20").status).toBe("Closed now");
+  });
+
+  it("lets last night's hours of a range run out on a closed day", () => {
+    const dates = [ramadan, { from: "2026-12-20", to: "2026-12-20", hours: [] }];
+    expect(at(dates, "01:00", "2026-12-20")).toMatchObject({ status: "Open now", detail: "until 2:00 AM" });
+    expect(at(dates, "18:30", "2026-12-20").status).toBe("Closed now");
+    expect(at(dates, "01:00", "2026-12-21").status).toBe("Closed now");
+  });
+
+  it("keeps 60 special dates, dropping the farthest and not the longest or shortest", () => {
+    const iso = (offset: number) => new Date(Date.UTC(2026, 11, 15 + offset)).toISOString().slice(0, 10);
+    const day = (offset: number) => ({ from: iso(offset), to: iso(offset), hours: [] });
+    const openingExceptions = [day(200), { ...ramadan }, ...Array.from({ length: 59 }, (_, index) => day(index))];
+    const x = openingScheduleData({ ...base, openingExceptions }, now)!.x;
+    expect(x).toHaveLength(60);
+    expect(x.some(([from]) => from === iso(200))).toBe(false);
+    expect(x.at(-1)?.slice(0, 2)).toEqual([ramadan.from, ramadan.to]);
+  });
+
   it("reads plain hours rows when no week was saved, in Cairo time", () => {
     const model: BusinessProfileViewModel = { ...base, openingHours: [{ day: "Monday", hours: "09:00–17:00" }, { day: "Sunday", hours: "Closed" }] };
     delete model.openingWeek;
