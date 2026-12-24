@@ -126,7 +126,7 @@
     const name = names[id], many = id === 'dine_in';
     if (result.why === 'pickup') return name + t(' is closed at that time. Choose another time.', ' مغلق في هذا الوقت. اختر وقتًا آخر.');
     const state = result.state;
-    const { detail } = globalThis.SiteOpenStatus.words(state, ar ? 'ar' : 'en');
+    const { detail } = globalThis.SiteOpenStatus.words(state, doc.documentElement.lang);
     const is = many ? ' are' : ' is';
     if (state.open) return name + t(`${is} paused `, ' متوقف مؤقتًا ') + detail;   // only a stop: until its end
     if (state.at === null) {
@@ -170,7 +170,7 @@
         else if (!result.state.open && id !== 'pickup') note = t('We just closed. Send your order in the next 5 minutes.', 'أغلقنا الآن. أرسل طلبك خلال 5 دقائق.');
       } else if (!text) {
         // pickup is "open now" only if a pickup at this minute would be
-        const clock = id === 'pickup' && plan ? globalThis.SiteOpenStatus.localNow(now, plan.tz) : null;
+        const clock = id === 'pickup' && plan && globalThis.SiteOpenStatus.localNow(now, plan.tz);
         const atNow = clock ? rule(id, new Date(Date.UTC(clock.y, clock.m - 1, clock.d, 0, clock.min)).toISOString().slice(0, 16)) : result;
         if (atNow.ok && atNow.state.open) open.push(names[id]);
       }
@@ -188,7 +188,10 @@
     if (!confirm || confirm.disabled) return;   // a send is under way (or the cart's network wait): left alone
     if (why) {
       const short = why.split('. ')[0];   // the button holds the first sentence, the line under the types all of it
-      if (confirm.textContent !== short) { own = confirm.textContent; confirm.textContent = shown = short; }
+      if (confirm.textContent !== short) {
+        if (confirm.textContent !== shown) own = confirm.textContent;   // never an earlier reason of this file's
+        confirm.textContent = shown = short;
+      }
       if (confirm.getAttribute('aria-disabled') !== 'true') confirm.setAttribute('aria-disabled', 'true');
       const hint = summary.querySelector('.cart-confirm-hint');
       if (hint && !hint.hidden) hint.hidden = true;

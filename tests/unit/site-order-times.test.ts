@@ -104,6 +104,8 @@ function openCart(options: Options = {}) {
       (context as { SiteOrderTimes?: () => void }).SiteOrderTimes?.(); redraw(); },
     /** cart.js changes the order type and paints its button for it. */
     choose: (mode: Mode) => { chosen = mode; confirm.textContent = cartButtonText(); confirm.setAttribute("aria-disabled", "false"); redraw(); },
+    /** cart.js builds the summary again (a new item): an empty button, then its text. */
+    rebuild: () => { confirm.textContent = ""; redraw(); confirm.textContent = cartButtonText(); redraw(); },
     pickAt: (value: string) => { pickup.value = value; listeners.input?.forEach((fn) => fn({})); redraw(); },
     /** A tap on the send button: true when it reaches the cart's own handler. */
     send: () => { let reached = true; listeners.click?.forEach((fn) => fn({ target: { closest: () => confirm }, stopPropagation: () => { reached = false; } })); return reached; },
@@ -235,6 +237,45 @@ describe("order-times.js in the cart: Stop orders", () => {
     cart.read({ stops: stop("pickup", cairo("02:00"), null) });
     expect(cart.confirm.textContent).toBe("Booking is paused for now");
     expect(cart.segments[2]!.style.opacity).toBe(".45");
+  });
+});
+
+describe("order-times.js in the cart: the button gets the cart's own text back", () => {
+  const TYPES = [
+    ["delivery", "Confirm on whatsapp", "Delivery opens", "Delivery is"],
+    ["dine_in", "Confirm", "Table orders open", "Table orders are"],
+  ] as const;
+
+  it.each(TYPES)("after the reason changed once while closed (%s)", (mode, own, opens, is) => {
+    const cart = openCart({ chosen: mode, now: cairo("08:00") });
+    expect(cart.confirm.textContent).toBe(`${opens} at 9:00 AM`);
+    cart.read({ stops: stop(mode, cairo("07:59"), cairo("09:30")) });
+    expect(cart.confirm.textContent).toBe(`${is} paused until 9:30 AM`);
+    cart.tick(cairo("09:30"));
+    expect(cart.confirm.textContent).toBe(own);
+  });
+
+  it.each(TYPES)("after it changed twice, over midnight and into a stop (%s)", (mode, own, opens, is) => {
+    const cart = openCart({ chosen: mode, now: cairo("23:30") });
+    expect(cart.confirm.textContent).toBe(`${opens} tomorrow at 9:00 AM`);
+    cart.tick(cairo("00:10", "2026-12-17"));
+    expect(cart.confirm.textContent).toBe(`${opens} at 9:00 AM`);
+    cart.read({ stops: stop(mode, cairo("00:00", "2026-12-17"), cairo("09:30", "2026-12-17")) });
+    expect(cart.confirm.textContent).toBe(`${is} paused until 9:30 AM`);
+    cart.tick(cairo("09:30", "2026-12-17"));
+    expect(cart.confirm.textContent).toBe(own);
+  });
+
+  it.each([[TYPES[0], TYPES[1]], [TYPES[1], TYPES[0]]])("takes the text of the type chosen while closed, after the cart built its button again too (%s)", (from, to) => {
+    const [mode, own, opens, is] = to;
+    const cart = openCart({ chosen: from[0], now: cairo("08:00") });
+    cart.choose(mode);
+    cart.rebuild();
+    expect(cart.confirm.textContent).toBe(`${opens} at 9:00 AM`);
+    cart.read({ stops: stop(mode, cairo("07:59"), cairo("09:30")) });
+    expect(cart.confirm.textContent).toBe(`${is} paused until 9:30 AM`);
+    cart.tick(cairo("09:30"));
+    expect(cart.confirm.textContent).toBe(own);
   });
 });
 
