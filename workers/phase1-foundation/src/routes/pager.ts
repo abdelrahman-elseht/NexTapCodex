@@ -122,7 +122,7 @@ router.post("/api/pager/:slug", async (c) => {
   // An unpriced order with offers reads the page's checkout offers instead: the published ones, or the draft's on the demo
   // page that takes orders before it is published (the demo page reads both, as it may have no published page yet).
   const page = await c.env.DB.prepare(`SELECT p.id AS pageId,p.business_id AS businessId,b.plan_tier AS planTier,ps.table_count AS tableCount,cs.ring_remote AS ringRemote,lp.enabled AS loyaltyOn,lp.group_stamps AS groupStamps,
-      bcs.table_waiting_max AS tableWaitingMax,bcs.phone_gap_minutes AS phoneGapMinutes,bcs.ready_buffer_minutes AS readyBuffer,p.timezone AS timezone,p.language AS language,
+      bcs.table_waiting_max AS tableWaitingMax,bcs.phone_gap_minutes AS phoneGapMinutes,bcs.ready_buffer_minutes AS readyBuffer,bcs.default_ready_minutes AS defaultReady,p.timezone AS timezone,p.language AS language,
       CASE WHEN ?4=1 THEN (SELECT json_extract(pp.snapshot_json,${PRICING_PATHS.map((path) => `'${path}'`).join(",")}) FROM page_publications pp WHERE pp.id=p.published_publication_id) END AS pricing,
       CASE WHEN ?3=1 AND (?4=0 OR ?2=1) THEN CASE WHEN ?2=1
         THEN (SELECT json_extract(d.content_json,'$.orderDeals') FROM page_sections d WHERE d.page_id=p.id AND d.section_kind='profile-view')
@@ -133,7 +133,7 @@ router.post("/api/pager/:slug", async (c) => {
     LEFT JOIN loyalty_programs lp ON lp.business_id=p.business_id LEFT JOIN business_counter_settings bcs ON bcs.business_id=p.business_id
     WHERE s.slug=?1 AND ${operatingPageCondition("p")} AND (p.published_publication_id IS NOT NULL OR ?2=1) AND p.deleted_at IS NULL
       AND p.availability_state='available' AND b.status='active'`).bind(slug, demoPage ? 1 : 0, order.offers?.length ? 1 : 0, wantsPrice ? 1 : 0).first<{ pageId: string; businessId: string; planTier: string | null; tableCount: number | null; ringRemote: number | null; loyaltyOn: number | null; groupStamps: string | null;
-      tableWaitingMax: number | null; phoneGapMinutes: number | null; readyBuffer: number | null; timezone: string | null; language: string | null; pricing: string | null; deals: string | null }>();
+      tableWaitingMax: number | null; phoneGapMinutes: number | null; readyBuffer: number | null; defaultReady: number | null; timezone: string | null; language: string | null; pricing: string | null; deals: string | null }>();
   if (!page) return c.json({ error: "not_found" }, 404);
   // Live orders to the cashier are tier 3 and up; a tier 2 page's cart never calls this route (it shows the waiter's order
   // code instead). The local and hosted demo page keeps taking orders whatever its business's tier, as the showcase.
@@ -187,8 +187,9 @@ router.post("/api/pager/:slug", async (c) => {
   // With a number and loyalty on, the order's claim (for the one-tap stamp) rides on the order's own row and the guest's
   // phone gets its private card token (domain/loyalty-guest.ts). Without the loyalty secret the order still goes, without stamps.
   const claim = phone && page.loyaltyOn === 1 ? await orderClaim(c.env, { businessId: page.businessId, phone, name: order.customerName ?? "" }) : null;
-  // The guest's countdown after a confirm, from the menu already read for the prices. An unpriced order has none.
-  const readyIn = source ? readyInMinutes(orderPrepMinutes(source, order.items), page.readyBuffer) : null;
+  // The guest's countdown after a confirm, from the menu already read for the prices. With no item time, or an unpriced order
+  // (no menu read, so no time known), the café's default time.
+  const readyIn = readyInMinutes(source ? orderPrepMinutes(source, order.items) : null, page.readyBuffer, page.defaultReady);
   const orders = orderBook(c.env, page.pageId);
   const guard = await orders.guard({ readyInMinutes: readyIn, groupMembers: groupMembersJson(members), table: guardTable, device: await deviceKey(page.pageId, phoneId, ip), address: await addressKey(page.pageId, ip), newDevice,
     repeatKey: await repeatKey(page.pageId, guardTable, order.items), orderId, limits: { tableWaitingMax: page.tableWaitingMax, phoneGapMinutes: page.phoneGapMinutes },

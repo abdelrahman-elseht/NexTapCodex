@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { guestPushJson, guestPushPayload, pushGuest } from "../../workers/phase1-foundation/src/domain/guest-pager";
 import { orderPrepMinutes, type PricingSource } from "../../workers/phase1-foundation/src/domain/order-pricing";
+import { defaultReadyForTick, parseDefaultReady } from "../../apps/owner/counter-ring/default-ready-choice";
 import { readyInMinutes } from "../../workers/phase1-foundation/src/domain/late-order";
 
 const keys = { p256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4", auth: "BTBZMqHH6r4Tts7J_aSIgg" };
@@ -52,12 +53,32 @@ describe("the guest's countdown", () => {
   it("is the longest item's time and the owner's minutes; a bundle counts its longest item", () => {
     expect(orderPrepMinutes(source(), [{ id: "latte" }, { id: "pizza" }, { id: "tea" }])).toBe(25);
     expect(orderPrepMinutes(source(), [{ id: "latte" }, { id: "__bundle_offer_0" }])).toBe(25);
-    expect(readyInMinutes(25, 5)).toBe(30);
-    expect(readyInMinutes(25, null)).toBe(30);
-    expect(readyInMinutes(25, 0)).toBe(25);
+    expect(readyInMinutes(25, 5, 15)).toBe(30);
+    expect(readyInMinutes(25, null, null)).toBe(30);
+    expect(readyInMinutes(25, 0, 45)).toBe(25);
+    // a mixed order is timed by the items that have a time, however long the default is, and also with the default off
+    expect(readyInMinutes(orderPrepMinutes(source(), [{ id: "latte" }, { id: "tea" }]), 5, 60)).toBe(15);
+    expect(readyInMinutes(25, 5, 0)).toBe(30);
   });
-  it("is none when no item has a time, so the guest is never promised one", () => {
-    expect(orderPrepMinutes(source(), [{ id: "tea" }, {}, { id: "gone" }, { id: "__bundle_offer_9" }])).toBeNull();
-    expect(readyInMinutes(null, 5)).toBeNull();
+  it("is the café's default time, without the extra minutes, when no item has one", () => {
+    const untimed = orderPrepMinutes(source(), [{ id: "tea" }, {}, { id: "gone" }, { id: "__bundle_offer_9" }]);
+    expect(untimed).toBeNull();
+    expect(readyInMinutes(untimed, 5, 20)).toBe(20);
+    expect(readyInMinutes(untimed, 5, 1)).toBe(1);
+    expect(readyInMinutes(untimed, 60, 120)).toBe(120);
+  });
+  it("is 15 while the owner never saved a default or a stored value is unusable, and none when the owner turned it off", () => {
+    for (const unsaved of [null, undefined, -1, 121, 2.5, "20", NaN]) expect(readyInMinutes(null, 5, unsaved)).toBe(15);
+    expect(readyInMinutes(null, 5, 0)).toBeNull();
+  });
+  it("saves from the owner's screen: off as 0, on with the typed minutes or 15, and only whole minutes 1 to 120", () => {
+    expect(defaultReadyForTick(false, "25")).toBe(0);
+    expect(defaultReadyForTick(true, "25")).toBe(25);
+    for (const typed of ["", "0", "121", "2.5", "-3", "abc"]) {
+      expect(parseDefaultReady(typed)).toBeNull();
+      expect(defaultReadyForTick(true, typed)).toBe(15);
+    }
+    expect(parseDefaultReady(" 1 ")).toBe(1);
+    expect(parseDefaultReady("120")).toBe(120);
   });
 });

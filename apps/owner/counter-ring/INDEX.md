@@ -17,4 +17,5 @@ How it avoids two sounds: on each push the worker asks visible owner windows whe
 Catch-up: an order that arrived while the app was hidden (for example ordered from Safari on the same phone) has no open window to ask. When counter mode is on and the app comes back on screen, `catchUp()` reads the owner notifications still in the list (`pager-*` tags, shown in the last 15 minutes, with the order link the worker saved as `data.open`) and rings once for the ones it has not seen.
 
 Not to be confused with `../counter-mode.ts`, which is cashier mode's flag (a phone locked to the cashier screen). The ring host sits above both the owner app and the cashier screen, so a cashier phone rings too.
-- `ready-buffer-choice.tsx`: the minutes the owner adds to the guest's countdown after a confirm (per business, 0 to 60, default 5).
+- `ready-buffer-choice.tsx`: the owner's countdown settings after a confirm, loaded and saved through `/ready-buffer`: the minutes added to the longest item time (per business, 0 to 60, default 5).
+- `default-ready-choice.tsx`: the countdown's time for an order where no item has a "Ready in" (1 to 120, default 15), with its on/off (off is saved as 0).
