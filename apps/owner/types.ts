@@ -45,6 +45,8 @@ export type DiscoveryPage = {
   pageKind: string;
   /** True when the pager runs on this page: every branch, or the main page while the business has no branches. */
   operatesInStore?: boolean;
+  /** A team member's grants on this page (absent for the owner). */
+  capabilities?: string[];
   title: string;
   slug: string;
 };

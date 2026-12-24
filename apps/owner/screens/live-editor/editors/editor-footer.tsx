@@ -54,7 +54,7 @@ export function EditorFooter({ locale, error, canDelete, onCancel, onDone, onDel
     else save(onDone);
   }
   return (
-    <div className="sticky bottom-0 z-10 grid shrink-0 gap-3 border-t bg-background px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
+    <div data-editor-footer className="sticky bottom-0 z-10 grid shrink-0 gap-3 border-t bg-background px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {!error && !saving && failure && (
         <div role="alert" className="grid gap-2">

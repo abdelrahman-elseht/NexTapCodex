@@ -1,5 +1,5 @@
-/* The page tour's offer: a small card above the floating quick-actions button, never over the whole page. */
-.nx-offer { position: fixed; z-index: 35; inset-inline: 0.75rem; bottom: calc(5.25rem + env(safe-area-inset-bottom)); margin-inline: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; max-width: 24rem; padding: 0.875rem; background: var(--popover); color: var(--popover-foreground); border: 1px solid var(--border); border-radius: 0.875rem; box-shadow: 0 6px 24px rgb(0 0 0 / 0.14); }
+/* The page tour's offer: a small card above the phone's bottom bar, never over the whole page. */
+.nx-offer { position: fixed; z-index: 35; inset-inline: 0.75rem; bottom: calc(var(--nx-bar, env(safe-area-inset-bottom)) + 0.75rem); margin-inline: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; max-width: 24rem; padding: 0.875rem; background: var(--popover); color: var(--popover-foreground); border: 1px solid var(--border); border-radius: 0.875rem; box-shadow: 0 6px 24px rgb(0 0 0 / 0.14); }
 .nx-offer p { width: 100%; margin: 0; font-weight: 600; }
 .nx-offer button:first-of-type { flex: 1; }
 @media (min-width: 48rem) { .nx-offer { inset-inline: auto 1rem; bottom: 1rem; width: 24rem; } }

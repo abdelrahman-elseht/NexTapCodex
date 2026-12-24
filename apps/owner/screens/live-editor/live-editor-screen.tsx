@@ -196,7 +196,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
   const title = active ? (overview ? listTitle(active.section, locale) : sectionTitle(active.section, locale, active.isNew)) : "";
 
   return (
-    <div data-testid="owner-main" data-page="owner-pages" className="-m-4 flex h-[calc(100dvh-3.5rem)] min-h-0 flex-col sm:-m-6">
+    <div data-testid="owner-main" data-page="owner-pages" className="-m-4 flex h-[calc(100dvh-var(--nx-bar,0px))] min-h-0 flex-col sm:-m-6 md:h-[calc(100dvh-3.5rem)]">
       <TopBar
         locale={locale}
         title={model?.businessName || labels[locale].pages}

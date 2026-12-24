@@ -26,15 +26,17 @@ export default function BusinessSwitcherMenu({
   locale,
   showRetry,
   onRetry,
+  heading,
+  pageName,
   defaultOpen,
 }: BusinessSwitcherProps & DeferredMenuProps) {
   const navigate = useNavigate();
   return (
     <DropdownMenu defaultOpen={defaultOpen}>
-      <DropdownMenuTrigger render={businessSwitcherButton(locale)}>
-        {businessSwitcherLabel(activeName, locale)}
+      <DropdownMenuTrigger render={businessSwitcherButton(locale, heading)}>
+        {businessSwitcherLabel(activeName, locale, pageName)}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align={heading ? "start" : "end"} className="min-w-64">
         <DropdownMenuGroup>
           <DropdownMenuLabel>
             {locale === "en" ? "Accessible businesses" : "الأنشطة المتاحة"}

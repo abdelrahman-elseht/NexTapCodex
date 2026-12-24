@@ -1,8 +1,8 @@
-// Owner "Quick actions" menu: a button in the context bar on wider screens, and a floating round button on phones so it
-// stays in thumb reach without crowding the bar. This file owns the trigger button; the menu and its entries live in
-// quick-actions-menu.tsx and load after first paint (apps/shared/deferred-menu.tsx). Routes live in workspace.tsx.
-// The floating button is hidden while a text field, text area or select has focus, so it never covers what is being typed.
-import { cloneElement, useEffect, useState } from "react";
+// Owner "Quick actions" menu on wider screens: a button in the context bar. A phone has the bottom bar instead
+// (bottom-bar.tsx). This file owns the trigger button; the menu and its entries live in quick-actions-menu.tsx and load
+// after first paint (apps/shared/deferred-menu.tsx). Routes live in workspace.tsx. It also says when a typing field has
+// focus, which the bottom bar hides on.
+import { cloneElement } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { deferredMenu } from "@/apps/shared/deferred-menu";
@@ -12,25 +12,12 @@ export type QuickActionsProps = {
   pageId: string;
   locale: "en" | "ar";
   runsPager: boolean;
-  floating?: boolean;
 };
 
-/** Room under a screen on a phone for the floating button below (its 3.5rem, its 1rem gap and the safe area). */
-export const SCREEN_END_ROOM = "pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0";
-
 /** The trigger button (without its content) and its content, shared by the placeholder and the loaded menu. */
-export function quickActionsTrigger(locale: "en" | "ar", floating: boolean) {
+export function quickActionsTrigger(locale: "en" | "ar") {
   const en = locale === "en";
-  const label = en ? "Quick actions" : "إجراءات سريعة";
-  const button = floating ? (
-    <Button
-      type="button"
-      size="icon"
-      data-help="tour.quick"
-      aria-label={en ? "Open quick actions" : "فتح الإجراءات السريعة"}
-      className="fixed end-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 size-14 rounded-full shadow-lg md:hidden"
-    />
-  ) : (
+  const button = (
     <Button
       type="button"
       size="touch"
@@ -42,8 +29,8 @@ export function quickActionsTrigger(locale: "en" | "ar", floating: boolean) {
   );
   const content = (
     <>
-      <Plus aria-hidden="true" className={floating ? "size-6" : undefined} />
-      {!floating && label}
+      <Plus aria-hidden="true" />
+      {en ? "Quick actions" : "إجراءات سريعة"}
     </>
   );
   return { button, content };
@@ -74,14 +61,11 @@ const DeferredQuickActions = deferredMenu<QuickActionsProps>(
 );
 
 export function QuickActions(props: QuickActionsProps) {
-  const trigger = quickActionsTrigger(props.locale, props.floating ?? false);
-  const [typing, setTyping] = useState(false);
-  useEffect(() => (props.floating ? watchTyping(document, setTyping) : undefined), [props.floating]);
-  const button = (
+  const trigger = quickActionsTrigger(props.locale);
+  return (
     <DeferredQuickActions
       {...props}
       placeholder={cloneElement(trigger.button, undefined, trigger.content)}
     />
   );
-  return props.floating ? <div className={typing ? "hidden" : undefined}>{button}</div> : button;
 }

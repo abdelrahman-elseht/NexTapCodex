@@ -11,6 +11,7 @@ import {
 import { Button } from "@/apps/shared/components/ui/button";
 import { useIsMobile } from "./hooks/use-mobile";
 import { useLocale } from "./locale";
+import { cn } from "./utils";
 
 export interface AppShellProps {
   applicationName: string;
@@ -20,13 +21,19 @@ export interface AppShellProps {
   onSignOut?: () => void | Promise<void>;
   /** Controls at the end of the top bar, beside Actions (the owner app's language switch), so they stay on top on a phone. */
   headerEnd?: ReactNode;
+  /** An app's own menu at the bottom of a phone screen (the owner app). With one, the phone's top bar holds `headerStart`
+   *  and `headerEnd` alone: the side menu button and Actions stay on wider screens. */
+  bottomBar?: ReactNode;
+  headerStart?: ReactNode;
+  /** A screen with a top bar of its own (the live page editor) takes the whole height on a phone. */
+  bareOnPhone?: boolean;
   /** The link at the bottom of the side menu, opened in a new tab (the owner app's WhatsApp contact); without it, "Help" by email. */
   contact?: { href: string; label: string };
   children: ReactNode;
 }
 
 /** Responsive authenticated workspace chrome. Mobile uses the shipped sidebar Sheet. */
-export function AppShell({ applicationName, navigation, identity, actions = [], onSignOut, headerEnd, contact, children }: AppShellProps) {
+export function AppShell({ applicationName, navigation, identity, actions = [], onSignOut, headerEnd, bottomBar, headerStart, bareOnPhone, contact, children }: AppShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const isMobile = useIsMobile();
   const location = useLocation();
@@ -71,14 +78,18 @@ export function AppShell({ applicationName, navigation, identity, actions = [], 
         </SidebarFooter>
       </Sidebar>
       <SidebarInset className="min-h-svh min-w-0">
-        <header className="sticky top-0 z-10 flex min-h-14 items-center justify-between gap-3 border-b bg-background/95 px-3 backdrop-blur supports-backdrop-filter:bg-background/80 sm:px-6">
-          <SidebarTrigger data-help="nav.menu" aria-label={ar ? "إظهار أو إخفاء القائمة" : "Toggle navigation"} />
+        <header className={cn("sticky top-0 z-10 flex min-h-14 items-center justify-between gap-3 border-b bg-background/95 px-3 backdrop-blur supports-backdrop-filter:bg-background/80 sm:px-6", bottomBar && bareOnPhone && "max-md:hidden")}>
+          <SidebarTrigger data-help="nav.menu" aria-label={ar ? "إظهار أو إخفاء القائمة" : "Toggle navigation"} className={bottomBar ? "max-md:hidden" : undefined} />
+          {headerStart && <div className="flex min-w-0 flex-1 md:hidden">{headerStart}</div>}
           <div className="flex min-w-0 items-center gap-2">
             {headerEnd}
-            <ActionPalette actions={actions} {...(ar ? { label: "فتح قائمة الإجراءات", triggerText: "الإجراءات" } : {})} />
+            <div className={bottomBar ? "max-md:hidden" : undefined}>
+              <ActionPalette actions={actions} {...(ar ? { label: "فتح قائمة الإجراءات", triggerText: "الإجراءات" } : {})} />
+            </div>
           </div>
         </header>
         <main id="main-content" className="min-w-0 flex-1 p-4 sm:p-6" tabIndex={-1}>{children}</main>
+        {bottomBar}
       </SidebarInset>
     </SidebarProvider>
   );
