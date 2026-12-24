@@ -1,6 +1,6 @@
 # Waiter page, spec
 
-Status: **shape chosen by the owner on 2026-12-24 (one order open, the rest one line each, with "To cashier" as the only button on the order); not built.** Tasks O-50 to O-58 in [TASKS.md](TASKS.md); element list in [inventory/waiter-and-pager.md](inventory/waiter-and-pager.md).
+Status: **shape chosen by the owner on 2026-12-24 (one order open, the rest one line each, with "To cashier" as the only button on the order). The page is built, not live; "Already with the cashier" is not built yet.** Tasks O-50 to O-58 in [TASKS.md](TASKS.md); element list in [inventory/waiter-and-pager.md](inventory/waiter-and-pager.md).
 
 ## What the page is for
 
@@ -22,9 +22,18 @@ Not chosen: a grid of table numbers, and every order open as a ticket.
 
 Not drawn, and need their place in the build: the bill's lines (deals, service, tax, each item's price) behind the total, the "not on the menu" and "sold out" warnings on the order itself, "Reopen" in the Done list, "Change cashier number" (end of the list), the cashier number window, the status lines after a scan, the scan window with paste and photo, and the offline banner.
 
-## New, to check in the build
+## How it was built
 
-- "Remove" does not exist today (O-52). It takes the card off this phone only; ask before it, since there is no other copy.
+- `waiter.js` draws the list and the "To cashier" window; `waiter-page.ts` writes only the shell. The script also brings the new look to a page published before it.
+- A new scan, or a code scanned again, becomes the open order. Done rows open the same window, with the code, the bill, "Reopen" and "Remove".
+- The open order also shows the guest's phone number. A row says "Check this order" when an item is sold out or not on the menu.
+- The status line after a scan sits above "Scan order code".
+- "Remove" (O-52) takes the card off this phone only, and asks first, since there is no other copy.
+- Fixed on the way: the code for the cashier was cut off on phones with a screen ratio above 1. Checked in a browser with a code reader, not with a real camera.
+- Not checked: real phones, camera scans, iOS Safari, screen readers, the cashier's real scanner.
+
+## Still open
+
 - "Done" still changes this phone only (O-50). Whether the cashier and other waiters see it is an open decision in [TASKS.md](TASKS.md) and needs server work.
 - O-51 (no alert for a new order) is not solved by this shape.
 

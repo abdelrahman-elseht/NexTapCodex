@@ -1,4 +1,4 @@
-/* global BarcodeDetector, Blob, createImageBitmap, DecompressionStream, Response, TextDecoder, Worker, atob, clearTimeout, document, localStorage, navigator, requestAnimationFrame, setTimeout, window, SiteWaiterHelp */
+/* global BarcodeDetector, Blob, createImageBitmap, CSSStyleSheet, DecompressionStream, Response, TextDecoder, Worker, atob, clearTimeout, document, localStorage, navigator, requestAnimationFrame, setTimeout, window, SiteWaiterHelp */
 /* The waiter scan page (/b/<slug>/waiter, tier 2 and up; rendered by src/profile-ui/site/waiter-page.ts). Loads only there,
    never on a guest page. A waiter scans the order code a guest's cart shows for a table order (group-cart.js waiterCode:
    "NXO2:" + base45 of deflate-raw JSON, or "NXO1:" + base64url, 'z' deflated or 'j' plain; the JSON is
@@ -7,9 +7,11 @@
    Time-based offers are priced at that minute, as the guest's cart did, not at the scan (Dec 15).
    The order is priced on this phone from the live page's own menu (the embedded site data, mapped by catalog-data.js)
    with the cart's own offers and charges (cart-order.js SiteCartOrder.amounts, dine-in), so the code never carries a
-   price. Today's orders, and open ones from the last 12 hours, stay on this phone only (localStorage, one list per page; open on top, done below, the same order
-   id once). Hand-off to the cashier: the same code shown again as a QR (the cashier scans it on this page, or with the
-   owner app's order scan), or the order as a WhatsApp message to the cashier's number, kept on this phone.
+   price. Today's orders, and open ones from the last 12 hours, stay on this phone only (localStorage, one list per page; the
+   same order id once). The screen (docs/specs/ui-refactor/WAITER_SCREEN.md): one order open with one button, "To cashier",
+   the other open ones one line each, done ones folded below, "Scan order code" at the bottom. "To cashier" opens a window:
+   the total with the bill behind it, the same code again as a QR (the cashier scans it on this page, or with the owner
+   app's order scan), WhatsApp to the cashier's number (kept on this phone), Done or Reopen, and Remove (asked first).
    The camera reader is the group cart's: BarcodeDetector, else the QR reader worker on a frame cut to 640 px.
    With no camera, a pasted code or a photo of the code (read at up to 1600 px) goes through the same checks (Dec 15).
    This page sends nothing to the server, so its totals come from the menu loaded with it and can be stale after a price
@@ -21,16 +23,19 @@
   const ar = document.documentElement.lang === 'ar';
   const W = ar ? {
     camera: 'وجّه الكاميرا إلى كود الطلب.', noCamera: 'لا يمكن فتح الكاميرا هنا. اسمح بالكاميرا لهذه الصفحة وحاول مرة أخرى.',
-    old: 'كود الطلب هذا قديم (أكثر من 3 ساعات)، فلم يُضف. اطلب من الضيف أن يطلب مرة أخرى.',
-    ahead: 'وقت كود الطلب متقدم عن ساعة هذا الهاتف، فلم يُضف. راجع التاريخ والوقت على هاتف الضيف وعلى هذا الهاتف.',
-    noTime: 'كود الطلب هذا لا يحمل وقتًا، فلم يُضف. اطلب من الضيف أن يعيد تحميل الصفحة ويطلب مرة أخرى.',
+    old: 'كود الطلب هذا قديم (أكثر من 3 ساعات)، فلم يُضف. اطلب من العميل أن يطلب مرة أخرى.',
+    ahead: 'وقت كود الطلب متقدم عن ساعة هذا الهاتف، فلم يُضف. راجع التاريخ والوقت على هاتف العميل وعلى هذا الهاتف.',
+    noTime: 'كود الطلب هذا لا يحمل وقتًا، فلم يُضف. اطلب من العميل أن يعيد تحميل الصفحة ويطلب مرة أخرى.',
     notMenu: 'في هذا الطلب أصناف غير موجودة في المنيو، فلم يُضف.',
-    tooMany: 'في هذا الكود {n} صنفًا، ويمكن إرسال 40 فقط. اطلب من الضيف أن يرسل طلبًا ثانيًا.',
+    tooMany: 'في هذا الكود {n} صنفًا، ويمكن إرسال 40 فقط. اطلب من العميل أن يرسل طلبًا ثانيًا.',
     notCode: 'هذا ليس كود طلب.', added: 'أُضيف الطلب.', already: 'هذا الطلب موجود في قائمتك.', close: 'إغلاق',
-    table: 'طاولة {t}', done: 'تم', reopen: 'إعادة فتح', show: 'اعرضه على الكاشير', whatsapp: 'واتساب للكاشير',
-    showText: 'دع الكاشير يمسح هذا الكود من نفس الصفحة.', missing: 'بعض الأصناف غير موجودة في المنيو الآن، فالإجمالي غير مكتمل.',
-    soldOut: 'نفد', soldNote: 'بعض الأصناف نفدت الآن، وهي خارج الإجمالي. راجع الضيف.',
-    items: 'الأصناف', service: 'الخدمة', tax: 'الضريبة', total: 'الإجمالي', empty: 'لا توجد طلبات اليوم بعد.',
+    table: 'طاولة {t}', open: 'مفتوحة', doneHere: 'تمت · على هذا الهاتف', done: 'تم', reopen: 'إعادة فتح', show: 'إلى الكاشير',
+    whatsapp: 'أرسل على واتساب', showText: 'دع الكاشير يمسح هذا الكود.', remove: 'حذف', removeAsk: 'تحذف هذا الطلب من هذا الهاتف؟ لا توجد نسخة أخرى منه.',
+    removeYes: 'حذف الطلب', keepIt: 'الإبقاء عليه', removed: 'حُذف الطلب.', movedDone: 'نُقل الطلب إلى «تمت».', reopened: 'أُعيد فتح الطلب.',
+    bill: 'الفاتورة', orderedAt: 'طُلب الساعة {t}', now: 'الآن', mins: '{n} د', hours: '{n} س',
+    missing: 'بعض الأصناف غير موجودة في المنيو الآن، فالإجمالي غير مكتمل.', notOnMenu: 'غير موجود في المنيو',
+    soldOut: 'نفد', soldNote: 'بعض الأصناف نفدت الآن، وهي خارج الإجمالي. راجع العميل.', check: 'راجع هذا الطلب',
+    items: 'الأصناف', service: 'الخدمة', tax: 'الضريبة', total: 'الإجمالي', empty: 'لا توجد طلبات مفتوحة. اطلب من العميل كود الطلب.',
     cashier: 'رقم واتساب الكاشير', save: 'حفظ', change: 'تغيير رقم الكاشير', badNumber: 'اكتب رقمًا صحيحًا.',
     note: 'ملاحظة', order: 'طلب طاولة {t}', name: 'الاسم', phone: 'الرقم', offer: 'عرض',
     paste: 'أو الصق نص الكود (من تطبيق الكاميرا مثلًا)', add: 'إضافة الطلب', photo: 'التقط صورة للكود',
@@ -43,10 +48,13 @@
     notMenu: 'This order has items that are not on the menu, so it was not added.',
     tooMany: 'This code has {n} items; only 40 can be sent. Ask the guest to send a second order.',
     notCode: 'This is not an order code.', added: 'Order added.', already: 'This order is already in your list.', close: 'Close',
-    table: 'Table {t}', done: 'Done', reopen: 'Reopen', show: 'Show to cashier', whatsapp: 'WhatsApp cashier',
-    showText: 'Let the cashier scan this code on this same page.', missing: 'Some items are not on the menu now, so the total is incomplete.',
-    soldOut: 'Sold out', soldNote: 'Some items are sold out now, so they are left out of the total. Check with the guest.',
-    items: 'Items', service: 'Service', tax: 'Tax', total: 'Total', empty: 'No orders yet today.',
+    table: 'Table {t}', open: 'Open', doneHere: 'Done · on this phone', done: 'Done', reopen: 'Reopen', show: 'To cashier',
+    whatsapp: 'Send on WhatsApp', showText: 'Let the cashier scan this code.', remove: 'Remove', removeAsk: 'Remove this order from this phone? There is no other copy.',
+    removeYes: 'Remove order', keepIt: 'Keep it', removed: 'Order removed.', movedDone: 'Order moved to Done.', reopened: 'Order reopened.',
+    bill: 'The bill', orderedAt: 'Ordered at {t}', now: 'now', mins: '{n} min', hours: '{n} h',
+    missing: 'Some items are not on the menu now, so the total is incomplete.', notOnMenu: 'Not on the menu',
+    soldOut: 'Sold out', soldNote: 'Some items are sold out now, so they are left out of the total. Check with the guest.', check: 'Check this order',
+    items: 'Items', service: 'Service', tax: 'Tax', total: 'Total', empty: 'No open orders. Ask the guest for their order code.',
     cashier: "Cashier's WhatsApp number", save: 'Save', change: 'Change cashier number', badNumber: 'Type a valid number.',
     note: 'Note', order: 'Table {t} order', name: 'Name', phone: 'Number', offer: 'Offer',
     paste: "Or paste the code's text (from the phone's camera app, for example)", add: 'Add order', photo: 'Take a photo of the code',
@@ -179,36 +187,63 @@
   const status = document.querySelector('[data-w-status]');
   const say = (text) => { status.textContent = text; };
 
-  const card = (entry) => {
-    const { lines, sums, missing, soldOut } = priced(entry);
-    const time = new Date(entry.ot || entry.at).toLocaleTimeString(ar ? 'ar-EG' : [], { hour: 'numeric', minute: '2-digit' });
-    const who = [entry.n, entry.p].filter(Boolean).join(' · ');
-    const rows = sums ? [
-      ...sums.rows.deals.map((deal) => [order.dealLabel(deal, words), `-${money(deal.minor)}`]),
-      sums.rows.service && [`${W.service}${sums.rows.service.percent ? ` (${sums.rows.service.percent}%)` : ''}`, money(sums.rows.service.minor)],
-      sums.rows.tax && [`${W.tax} (${sums.rows.tax.percent}%)`, money(sums.rows.tax.minor)],
-    ].filter(Boolean) : [];
-    return `<article class="order${entry.done ? ' is-done' : ''}" data-id="${esc(entry.i)}">
-<div class="top"><span>${esc(fill(W.table, entry.t))}</span><span>${esc(time)}</span></div>
-${who ? `<p class="who">${esc(who)}</p>` : ''}${entry.o ? `<p class="note">${esc(W.note)}: ${esc(entry.o)}</p>` : ''}
-<ul class="lines">${lines.map((line) => `<li><span>${esc(line.name)} × ${line.qty}${line.options.length ? `<small>${esc(line.options.join(' · '))}</small>` : ''}</span><span>${line.missing ? '—' : line.soldOut ? esc(W.soldOut) : esc(money(line.priceMinor * line.qty))}</span></li>`).join('')}</ul>
-${rows.map(([label, value]) => `<div class="sum"><span>${esc(label)}</span><span>${esc(value)}</span></div>`).join('')}
-${sums ? `<div class="total"><span>${esc(W.total)}</span><span>${esc(money(sums.total))}</span></div>` : ''}
-${missing ? `<p class="miss">${esc(W.missing)}</p>` : ''}${soldOut ? `<p class="miss">${esc(W.soldNote)}</p>` : ''}
-<div class="acts"><button type="button" data-w="toggle">${esc(entry.done ? W.reopen : W.done)}</button><button type="button" data-w="show">${esc(W.show)}</button>
-<button class="wide" type="button" data-w="whatsapp">${esc(W.whatsapp)}</button></div></article>`;
+  const timeOf = (entry) => new Date(entry.ot || entry.at).toLocaleTimeString(ar ? 'ar-EG-u-nu-latn' : [], { hour: 'numeric', minute: '2-digit' });
+  const age = (at) => {
+    const mins = Math.floor((Date.now() - at) / 6e4);
+    return mins < 1 ? W.now : mins < 60 ? W.mins.replace('{n}', mins) : W.hours.replace('{n}', Math.floor(mins / 60));
   };
+  const ageTag = (entry) => `<span class="wp-age" data-w-age="${esc(entry.ot || entry.at)}">${esc(age(entry.ot || entry.at))}</span>`;
+  const title = (entry) => [fill(W.table, entry.t), entry.n].filter(Boolean).join(' · ');
+  const times = (qty) => `<bdi dir="ltr">${qty}×</bdi>`;
+  const flag = (line) => (line.missing ? W.notOnMenu : line.soldOut ? W.soldOut : '');
+  const warnings = ({ missing, soldOut }) => `${missing ? `<p class="wp-miss">${esc(W.missing)}</p>` : ''}${soldOut ? `<p class="wp-miss">${esc(W.soldNote)}</p>` : ''}`;
+  const note = (entry) => (entry.o ? `<p class="wp-note"><span class="wp-sr">${esc(W.note)}: </span>${esc(entry.o)}</p>` : '');
+
+  // one order open in full, with its one button; its bill, the cashier's code and the rest are behind that button
+  const openCard = (entry) => {
+    const view = priced(entry);
+    return `<article class="wp-open" data-id="${esc(entry.i)}">
+<div class="wp-head"><h3>${esc(title(entry))}</h3>${ageTag(entry)}</div>
+${entry.p ? `<p class="wp-sub"><bdi dir="ltr">${esc(entry.p)}</bdi></p>` : ''}
+<ul class="wp-items">${view.lines.map((line) => `<li>${times(line.qty)} <span>${esc(line.name)}${line.options.length ? `<small>${esc(line.options.join(' · '))}</small>` : ''}${flag(line) ? `<em>${esc(flag(line))}</em>` : ''}</span></li>`).join('')}</ul>
+${note(entry)}${warnings(view)}
+<button class="wp-go" type="button" data-w="show">${esc(W.show)}</button></article>`;
+  };
+  // every other order: one line that opens it (an open one), or opens its window (a done one, with Reopen beside it)
+  const row = (entry) => {
+    const { missing, soldOut, lines } = priced(entry);
+    const inside = `<span class="wp-text"><strong>${esc(title(entry))}</strong><span class="wp-sub">${lines.map((line) => `${times(line.qty)} ${esc(line.name)}`).join(ar ? '، ' : ', ')}</span>${missing || soldOut ? `<span class="wp-miss">${esc(W.check)}</span>` : ''}</span>${ageTag(entry)}`;
+    return `<article class="wp-row${entry.done ? ' wp-done' : ''}" data-id="${esc(entry.i)}"><button class="wp-line" type="button" data-w="${entry.done ? 'show' : 'open'}">${inside}</button>${entry.done ? `<button class="wp-reopen" type="button" data-w="toggle">${esc(W.reopen)}</button>` : ''}</article>`;
+  };
+  let openId = '', doneShown = false;
+  const openList = document.querySelector('[data-w-list="open"]'), doneList = document.querySelector('[data-w-list="done"]');
+  const openHead = openList.previousElementSibling, doneHead = doneList.previousElementSibling;
+  // the lists' names, without their counts: Help says them (waiter-help.js)
+  if (openHead?.dataset) openHead.dataset.name = W.open;
+  if (doneHead?.dataset) doneHead.dataset.name = W.doneHere;
   const paint = () => {
     const sorted = [...orders].sort((a, b) => b.at - a.at);
     const open = sorted.filter((entry) => !entry.done), done = sorted.filter((entry) => entry.done);
-    document.querySelector('[data-w-list="open"]').innerHTML = open.length ? open.map(card).join('') : `<p class="empty">${esc(W.empty)}</p>`;
-    document.querySelector('[data-w-list="done"]').innerHTML = done.map(card).join('');
+    const chosen = open.find((entry) => entry.i === openId) || open[0];
+    openList.innerHTML = open.length ? open.map((entry) => (entry === chosen ? openCard(entry) : row(entry))).join('') : `<p class="wp-empty">${esc(W.empty)}</p>`;
+    doneList.innerHTML = done.map(row).join('');
+    doneList.hidden = !doneShown || !done.length;
+    if (openHead) { openHead.textContent = `${W.open} · ${open.length}`; openHead.hidden = !open.length; }
+    if (doneHead) {
+      doneHead.innerHTML = `<button class="wp-toggle" type="button" data-w="donelist" aria-expanded="${doneShown}">${esc(`${W.doneHere} · ${done.length}`)}</button>`;
+      doneHead.hidden = !done.length;
+    }
   };
+  // the ages move on while the page stays open
+  globalThis.setInterval?.(() => document.querySelectorAll('[data-w-age]').forEach((el) => { el.textContent = age(Number(el.dataset.wAge)); }), 3e4);
   const add = (entry) => {
-    if (orders.some((known) => known.i === entry.i)) return W.already;
+    const known = orders.find((other) => other.i === entry.i);
+    if (known) { openId = known.i; paint(); return W.already; }
     orders.push({ ...entry, at: Date.now(), done: false });
+    openId = entry.i;
     save();
     paint();
+    globalThis.scrollTo?.(0, 0);
     return W.added;
   };
   // a scanned text: the order added (or already there) and the line to say, or null when it is not an order code; an old
@@ -233,7 +268,8 @@ ${missing ? `<p class="miss">${esc(W.missing)}</p>` : ''}${soldOut ? `<p class="
   let stream = null, timer = 0, reader = null, qr = null;
   const stop = () => { clearTimeout(timer); stream?.getTracks().forEach((t) => t.stop()); stream = null; reader?.end(); reader = null; qr?.destroy?.(); qr = null; };
   dialog.addEventListener('close', stop);
-  const open = (html) => { stop(); dialog.innerHTML = `${html}<button type="button" data-w="close">${esc(W.close)}</button>`; if (!dialog.open) dialog.showModal(); };
+  // close: false for the order's window, which has its own ✕ at the top
+  const open = (html, close = true) => { stop(); dialog.innerHTML = `${html}${close ? `<button type="button" data-w="close">${esc(W.close)}</button>` : ''}`; if (!dialog.open) dialog.showModal(); };
 
   const QR_WORKER = '/profile-assets/site/assets/vendor/qr-reader-worker.js';
   // max: the frame's longest side for the QR reader worker (a photo needs more pixels than a live frame)
@@ -305,13 +341,61 @@ ${missing ? `<p class="miss">${esc(W.missing)}</p>` : ''}${soldOut ? `<p class="
     };
     tick();
   };
+  // "To cashier": the table and total, the bill behind them, the code for the cashier, WhatsApp, Done (or Reopen) and Remove
+  const top = (heading) => `<div class="wp-top"><p class="wp-title">${heading}</p><button class="wp-x" type="button" data-w="close" aria-label="${esc(W.close)}">✕</button></div>`;
+  const bill = (entry, { lines, sums }) => {
+    const rows = sums ? [
+      ...sums.rows.deals.map((deal) => [order.dealLabel(deal, words), `-${money(deal.minor)}`]),
+      sums.rows.service && [`${W.service}${sums.rows.service.percent ? ` (${sums.rows.service.percent}%)` : ''}`, money(sums.rows.service.minor)],
+      sums.rows.tax && [`${W.tax} (${sums.rows.tax.percent}%)`, money(sums.rows.tax.minor)],
+    ].filter(Boolean) : [];
+    const who = [entry.n, entry.p].filter(Boolean).join(' · ');
+    return `<details class="wp-bill"><summary>${esc(W.bill)}</summary>
+${who ? `<p class="wp-sub">${esc(who)}</p>` : ''}${note(entry)}
+<ul>${lines.map((line) => `<li><span>${times(line.qty)} ${esc(line.name)}${line.options.length ? `<small>${esc(line.options.join(' · '))}</small>` : ''}</span><span>${esc(flag(line) || money(line.priceMinor * line.qty))}</span></li>`).join('')}</ul>
+${rows.map(([label, value]) => `<div class="wp-sum"><span>${esc(label)}</span><span>${esc(value)}</span></div>`).join('')}
+${sums ? `<div class="wp-sum wp-total"><span>${esc(W.total)}</span><span>${esc(money(sums.total))}</span></div>` : ''}
+<p class="wp-sub">${esc(fill(W.orderedAt, timeOf(entry)))}</p></details>`;
+  };
   const showCode = (entry) => {
-    open(`<p>${esc(fill(W.table, entry.t))}</p><div class="qr"><canvas></canvas></div><p class="small">${esc(W.showText)}</p>`);
+    const view = priced(entry);
+    open(`<div data-id="${esc(entry.i)}">${top([esc(fill(W.table, entry.t)), view.sums && esc(money(view.sums.total))].filter(Boolean).join(' · '))}
+${bill(entry, view)}${warnings(view)}
+<div class="qr"><canvas></canvas></div><p class="wp-hint">${esc(W.showText)}</p>
+<button class="main" type="button" data-w="whatsapp">${esc(W.whatsapp)}</button>
+<div class="wp-pair"><button type="button" data-w="toggle">${esc(entry.done ? W.reopen : W.done)}</button><button type="button" data-w="remove">${esc(W.remove)}</button></div></div>`, false);
     const swarm = globalThis.GoldQrSwarm, canvas = dialog.querySelector('canvas');
     const size = Math.max(220, Math.min(320, window.innerWidth - 80));
     // a café on its own colours draws the code in them (data-qr, dark on white); the template keeps NexTap's gold
     const ink = document.body.dataset.qr?.split(',');
-    if (swarm) { qr = swarm.mountGoldQrSwarm(canvas, { value: entry.code, size, showLogo: true, shown: false, paper: '#ffffff', ...(ink && { gradient: { angle: Math.PI / 4, stops: ink.map((c, i) => [i / (ink.length - 1), c]) }, inkLogo: true }) }); requestAnimationFrame(() => qr?.update({ shown: true })); }
+    if (swarm) {
+      qr = swarm.mountGoldQrSwarm(canvas, { value: entry.code, size, showLogo: true, shown: false, paper: '#ffffff', ...(ink && { gradient: { angle: Math.PI / 4, stops: ink.map((c, i) => [i / (ink.length - 1), c]) }, inkLogo: true }) });
+      // the swarm sets the width back after sizing for the screen's pixel ratio: sized again, or a phone shows only a
+      // corner of the code (group-cart.js swarmAt)
+      canvas.width = canvas.height = Math.round(size * Math.max(1, window.devicePixelRatio || 1));
+      canvas.style.width = canvas.style.height = `${size}px`;
+      requestAnimationFrame(() => qr?.update({ shown: true }));
+    }
+  };
+  // asked first: the list is on this phone only, so a removed order is gone
+  const askRemove = (entry) => {
+    open(`<div data-id="${esc(entry.i)}">${top(esc(title(entry)))}<p class="wp-ask">${esc(W.removeAsk)}</p>
+<button class="main" type="button" data-w="removeyes">${esc(W.removeYes)}</button><button class="wp-quiet" type="button" data-w="keep">${esc(W.keepIt)}</button></div>`, false);
+  };
+  const toggle = (entry) => {
+    entry.done = !entry.done;
+    openId = entry.done ? '' : entry.i;
+    save();
+    paint();
+    if (dialog.open) dialog.close();
+    say(entry.done ? W.movedDone : W.reopened);
+  };
+  const remove = (entry) => {
+    orders = orders.filter((other) => other !== entry);
+    save();
+    paint();
+    dialog.close();
+    say(W.removed);
   };
   // a cashier number as WhatsApp takes it: digits with the country code (a local 0 number on an EGP page gets Egypt's 20)
   const waNumber = (text) => {
@@ -357,19 +441,95 @@ ${missing ? `<p class="miss">${esc(W.missing)}</p>` : ''}${soldOut ? `<p class="
     const button = event.target.closest('[data-w]');
     if (!button) return;
     const action = button.dataset.w, entry = orders.find((known) => known.i === button.closest('[data-id]')?.dataset.id);
+    // a status line is about the press before it
+    if (action !== 'close' && action !== 'help') say('');
     if (action === 'scan') scan();
     else if (action === 'typed') paste(dialog.querySelector('[data-w-code]').value).then(result, () => result(null));
     else if (action === 'close') dialog.close();
     else if (action === 'cashier') askCashier();
     else if (action === 'help') help(button);
-    else if (entry && action === 'toggle') { entry.done = !entry.done; save(); paint(); }
-    else if (entry && action === 'show') showCode(entry);
-    else if (entry && action === 'whatsapp') whatsapp(entry);
+    else if (action === 'donelist') { doneShown = !doneShown; paint(); document.querySelector('[data-w="donelist"]')?.focus(); }
+    else if (!entry) return;
+    else if (action === 'open') { openId = entry.i; paint(); const go = openList.querySelector?.('.wp-go'); go?.focus({ preventScroll: true }); go?.closest('article').scrollIntoView({ block: 'nearest' }); }
+    else if (action === 'toggle') toggle(entry);
+    else if (action === 'show' || action === 'keep') showCode(entry);
+    else if (action === 'whatsapp') whatsapp(entry);
+    else if (action === 'remove') askRemove(entry);
+    else if (action === 'removeyes') remove(entry);
   });
   document.addEventListener('change', (event) => { const file = event.target.closest?.('[data-w-photo]')?.files?.[0]; if (file) photo(file); });
-  document.querySelector('main').insertAdjacentHTML('beforeend', `<button class="gap" type="button" data-w="cashier">${esc(W.change)}</button>`);
-  // The header's quiet Help button. Its look is set here, not in the page's <style>: a published page written before this
-  // button keeps its old <style> until its next publish.
+  // The page's look is set here, not only in the page's <style>: a published page written before this layout keeps its old
+  // markup and <style> until its next publish, and gets this script at once. A constructed stylesheet needs no hash.
+  const STYLE = `
+body{display:flex;flex-direction:column;background:#fff;color:#141211}
+header{padding:12px 16px}header h1,header .only{display:none}
+main{flex:1;width:100%;display:flex;flex-direction:column;padding:4px 20px 0}
+main [hidden]{display:none!important}
+main button,dialog[data-w-dialog] button,dialog[data-w-dialog] .btn{min-height:48px;transition:transform .12s ease,opacity .12s ease}
+main button:active,dialog[data-w-dialog] button:active{transform:scale(.98);opacity:.85}
+main h2{margin:0;font-size:14px;color:#5b5552}
+main h2[data-name]:first-of-type{padding:14px 0 10px;border-bottom:1px solid #e8e5e2}
+main .wp-toggle,main .wp-line,main .wp-reopen{width:auto;border:0;border-radius:0;background:none;color:inherit;padding:0}
+main .wp-toggle{display:flex;width:100%;justify-content:space-between;align-items:center;min-height:56px;font-size:14px;color:#5b5552;text-align:start}
+.wp-toggle::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);margin-inline-end:4px}
+[dir=rtl] .wp-toggle::after{transform:rotate(225deg)}
+.wp-toggle[aria-expanded=true]::after{transform:rotate(135deg)}
+.wp-open{padding:18px 0 20px;border-bottom:1px solid #e8e5e2;animation:wp-in .18s ease-out}
+.wp-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.wp-head h3{margin:0;font-size:24px;line-height:1.3;min-width:0;overflow-wrap:anywhere}
+.wp-age{flex:none;font-size:14px;color:#5b5552}
+.wp-sub{margin:2px 0 0;font-size:14px;color:#5b5552;overflow-wrap:anywhere}
+.wp-items{list-style:none;margin:12px 0 0;padding:0;font-size:17px}
+.wp-items li{display:flex;gap:8px;padding:5px 0}
+.wp-items li>span{min-width:0;overflow-wrap:anywhere}
+.wp-items small,.wp-bill small{display:block;font-size:14px;color:#5b5552}
+.wp-items em{display:block;font-style:normal;font-size:14px;font-weight:600;color:#a12c2c}
+.wp-note{margin:8px 0 0;padding-inline-start:12px;border-inline-start:3px solid #141211;font-size:16px;overflow-wrap:anywhere}
+.wp-miss{display:block;margin:8px 0 0;font-size:14px;color:#a12c2c}
+.wp-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+main .wp-go{margin-top:16px;border:0;background:#f4f3f2;color:#141211;font-size:17px;min-height:64px}
+.wp-row{display:flex;align-items:center;gap:8px;border-bottom:1px solid #e8e5e2}
+main .wp-line{display:flex;flex:1;min-width:0;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;min-height:64px;text-align:start;font-weight:400}
+.wp-text{display:block;min-width:0}.wp-text strong{display:block;font-size:17px;overflow-wrap:anywhere}
+.wp-text .wp-sub{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wp-text .wp-miss{margin:2px 0 0}
+.wp-done .wp-text strong{font-weight:600;color:#5b5552}
+main .wp-reopen{flex:none;min-width:64px;font-size:14px;color:var(--primary)}
+.wp-empty{margin:0;padding:48px 8px;text-align:center;color:#5b5552;font-size:17px}
+main .gap{margin:16px auto 24px;width:auto;border:0;background:none;color:#5b5552;font-size:14px;text-decoration:underline;text-underline-offset:4px}
+.wp-bar{position:sticky;bottom:0;margin:auto -20px 0;padding:8px 20px calc(16px + env(safe-area-inset-bottom));background:#fff}
+.wp-bar [data-w-status]{margin:0 0 8px;font-size:15px;font-weight:600;text-align:center;color:#141211}
+.wp-bar [data-w-status]:empty{display:none}
+.wp-bar .main{min-height:56px}
+dialog[data-w-dialog]{box-sizing:border-box;width:100%;max-width:560px;max-height:94dvh;margin:auto auto 0;padding:14px 20px calc(16px + env(safe-area-inset-bottom));border-radius:24px 24px 0 0;overflow:auto;overscroll-behavior:contain}
+dialog[data-w-dialog][open]{animation:wp-up .22s ease-out}
+.wp-top{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:start}
+.wp-title{margin:0;font-size:20px;font-weight:700;min-width:0;overflow-wrap:anywhere}
+dialog[data-w-dialog] .wp-x{flex:none;width:48px;margin:0;border:0;background:none;color:#141211;font-size:20px;padding:0}
+.wp-bill{text-align:start;font-size:15px}
+.wp-bill summary{min-height:44px;line-height:44px;cursor:pointer;font-weight:600;color:var(--primary)}
+.wp-bill ul{list-style:none;margin:6px 0;padding:0}
+.wp-bill li,.wp-sum{display:flex;justify-content:space-between;gap:12px;padding:4px 0}
+.wp-bill li{border-top:1px solid #eee}.wp-bill li>span:first-child{min-width:0;overflow-wrap:anywhere}
+.wp-sum{color:#5b5552;font-size:14px}.wp-total{color:#141211;font-weight:700;font-size:16px}
+dialog[data-w-dialog] .qr{margin:6px auto;padding:10px;border-color:#e8e5e2}
+.wp-hint{margin:6px 0 0;font-size:14px;color:#5b5552}
+.wp-ask{margin:12px 0 8px;font-size:17px;text-align:start}
+dialog[data-w-dialog] .wp-quiet,dialog[data-w-dialog] .wp-pair button{border:0;background:#f4f3f2;color:#141211}
+.wp-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@keyframes wp-in{from{opacity:0;transform:translateY(-4px)}}
+@keyframes wp-up{from{transform:translateY(32px);opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+`;
+  try {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(STYLE);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  } catch { /* an older browser: the page's own styles */ }
+  const main = document.querySelector('main');
+  main.insertAdjacentHTML('beforeend', `<button class="gap" type="button" data-w="cashier">${esc(W.change)}</button><div class="wp-bar" data-w-bar></div>`);
+  // the page's one main action and its answer stay at the bottom, under the thumb
+  document.querySelector('[data-w-bar]')?.append?.(status, document.querySelector('[data-w="scan"]'));
+  // The header's quiet Help button.
   const brand = document.querySelector('.brand');
   brand.insertAdjacentHTML('beforeend', `<button type="button" data-w="help" aria-haspopup="dialog">${esc(W.help)}</button>`);
   Object.assign(brand.querySelector('[data-w="help"]')?.style || {}, { width: 'auto', flex: 'none', marginInlineStart: 'auto',

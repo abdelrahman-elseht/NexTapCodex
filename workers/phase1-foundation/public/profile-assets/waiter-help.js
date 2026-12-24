@@ -26,23 +26,25 @@
       { title: 'امسح كود الطلب', steps: [
         ['اطلب من العميل يوريك كود الطلب على موبايله.'],
         [`دوس «${b.scan}»، ووجّه الكاميرا على الكود.`, 'لو الموبايل سأل عن الكاميرا، دوس سماح.'],
-        [`استنى «${b.added}»`, `الشاشة بتتقفل لوحدها والطلب بيظهر تحت «${b.openList}».`, 'الكود اللي عدّى عليه أكتر من 3 ساعات، أو فيه أصناف مش في المنيو، مش بيتضاف.'],
+        [`استنى «${b.added}»`, `الشاشة بتتقفل لوحدها والطلب بيتفتح فوق، تحت «${b.openList}».`, 'الكود اللي عدّى عليه أكتر من 3 ساعات، أو فيه أصناف مش في المنيو، مش بيتضاف.'],
         [`الكاميرا مش بتقرا؟ دوس «${b.photo}».`, `أو الصق نص الكود ودوس «${b.add}».`],
       ] },
       { title: 'اقرا الطلب', steps: [
-        ['رقم الطاولة ووقت الطلب فوق.', 'وتحتهم اسم العميل ورقمه وملاحظته، لو كتبهم.'],
-        ['كل سطر صنف: الاسم × العدد، وتحته الاختيارات، وجنبه السعر.'],
-        [`«${b.total}» فيه العروض والخدمة والضريبة.`, '', 'لو الأسعار اتغيرت النهارده، حمّل الصفحة تاني.'],
+        ['الطلب المفتوح فيه رقم الطاولة واسم العميل، ومن كام دقيقة اتطلب.', 'ورقمه، لو كتبه.'],
+        ['كل سطر: العدد × الصنف، وتحته الاختيارات. وملاحظة العميل تحت الأصناف.'],
+        ['كل طلب تاني سطر واحد.', 'دوس عليه يتفتح، واللي كان مفتوح يتقفل.'],
+        [`عايز الأسعار والإجمالي؟ دوس «${b.show}»، وبعدين «${b.bill}».`, `«${b.total}» فيه العروض والخدمة والضريبة.`, 'لو الأسعار اتغيرت النهارده، حمّل الصفحة تاني.'],
         ['الكلام الأحمر تحذير: صنف خلص أو مش في المنيو.', 'الصنف ده مش داخل في الإجمالي. راجع العميل.'],
       ] },
       { title: 'سلّم الطلب للكاشير', steps: [
         ['المسح مش بيبعت الطلب. انت اللي بتسلّمه للكاشير.'],
         [`دوس «${b.show}» على الطلب.`, 'الكاشير يمسح الكود من شاشتك.'],
-        [`أو دوس «${b.whatsapp}»، وبعدين دوس إرسال في واتساب.`, `أول مرة، اكتب رقم الكاشير ودوس «${b.save}». تغيّره من «${b.change}» تحت.`],
+        [`أو دوس «${b.whatsapp}»، وبعدين دوس إرسال في واتساب.`, `أول مرة، اكتب رقم الكاشير ودوس «${b.save}». تغيّره من «${b.change}» تحت الطلبات.`],
       ] },
       { title: 'علّم إن الطلب خلص', steps: [
-        [`دوس «${b.done}» على الطلب.`, `هينزل تحت، في «${b.doneList}».`],
-        [`دوست بالغلط؟ دوس «${b.reopen}».`],
+        [`دوس «${b.show}» على الطلب، وبعدين «${b.done}».`, `هينزل تحت، في «${b.doneList}».`],
+        [`دوست بالغلط؟ افتح «${b.doneList}» ودوس «${b.reopen}».`],
+        [`طلب غلط أو متكرر؟ دوس «${b.show}»، وبعدين «${b.remove}».`, 'بيتشال من الموبايل ده بس، ومفيش منه نسخة تانية.'],
         ['القايمة دي على الموبايل ده بس.', 'محدش تاني بيعرف إنك علّمته. الطلبات اللي خلصت بتختفي تاني يوم.'],
       ] },
       { title: 'الكاميرا مش بتفتح', phones: [
@@ -61,23 +63,25 @@
       { title: 'Scan an order code', steps: [
         ['Ask the guest to show the order code on their phone.'],
         [`Tap ${b.scan}, then point the camera at the code.`, 'If the phone asks for the camera, tap Allow.'],
-        [`Wait for “${b.added}”`, `The window closes by itself and the order shows under ${b.openList}.`, 'A code over 3 hours old, or with items not on the menu, is not added.'],
+        [`Wait for “${b.added}”`, `The window closes by itself and the order opens at the top, under ${b.openList}.`, 'A code over 3 hours old, or with items not on the menu, is not added.'],
         [`Camera not reading it? Tap ${b.photo}.`, `Or paste the code's text and tap ${b.add}.`],
       ] },
       { title: 'Read the order', steps: [
-        ['The table number and the order time are at the top.', "Under them: the guest's name, number and note, if they gave any."],
-        ['Each line is an item: name × how many, its choices and its price.'],
-        [`${b.total} includes offers, service and tax.`, '', 'If prices changed today, reload the page.'],
+        ["The open order shows the table, the guest's name and how long ago they ordered.", 'And their number, if they gave one.'],
+        ["Each line is how many × the item, with its choices under it. The guest's note is under the items."],
+        ['Every other order is one line.', 'Tap one to open it. The one that was open closes.'],
+        [`For prices and the total, tap ${b.show}, then ${b.bill}.`, `${b.total} includes offers, service and tax.`, 'If prices changed today, reload the page.'],
         ['Red text is a warning: an item is sold out or not on the menu.', 'That item is not in the total. Check with the guest.'],
       ] },
       { title: 'Hand it to the cashier', steps: [
         ['Scanning does not send the order. You hand it to the cashier.'],
         [`Tap ${b.show} on the order.`, 'The cashier scans the code from your screen.'],
-        [`Or tap ${b.whatsapp}, then press send in WhatsApp.`, `The first time, type the cashier's number and tap ${b.save}. To change it, tap ${b.change} at the bottom.`],
+        [`Or tap ${b.whatsapp}, then press send in WhatsApp.`, `The first time, type the cashier's number and tap ${b.save}. To change it, tap ${b.change} under the orders.`],
       ] },
       { title: 'Mark it done', steps: [
-        [`Tap ${b.done} on the order.`, `It moves down, under ${b.doneList}.`],
-        [`Tapped it by mistake? Tap ${b.reopen}.`],
+        [`Tap ${b.show} on the order, then ${b.done}.`, `It moves down, under ${b.doneList}.`],
+        [`Tapped it by mistake? Open ${b.doneList} and tap ${b.reopen}.`],
+        [`A wrong or repeated order? Tap ${b.show}, then ${b.remove}.`, 'It leaves this phone only, and there is no other copy.'],
         ['This list is on this phone only.', 'Nobody else sees that you marked it. Done orders are gone the next day.'],
       ] },
       { title: 'The camera does not open', phones: [
@@ -149,7 +153,8 @@
     if (document.querySelector('[data-w-dialog]').open || box?.open) return;
     opener = from;
     words = pageWords;
-    const named = (name) => document.querySelector(`[data-w-list="${name}"]`).previousElementSibling.textContent;
+    // the list's name without its count (waiter.js keeps it on the heading)
+    const named = (name) => { const head = document.querySelector(`[data-w-list="${name}"]`).previousElementSibling; return head.dataset?.name || head.textContent; };
     list = topics({ ...words, scan: document.querySelector('[data-w="scan"]').textContent, openList: named('open'), doneList: named('done') });
     if (!box) {
       box = document.createElement('dialog');

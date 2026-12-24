@@ -145,6 +145,8 @@ Keep: typed numbers survive a ring; orders stay for the next shift; oldest first
 | O-57 | No "call the waiter" or "bill" request from a table | Missing | 2 | C | W-F7 |
 | O-58 | Arabic uses «الضيف» here and «العميل» elsewhere; the page has an invalid `font` line | Words | 3 | B | Help spec list |
 
+Built on 2026-12-24, not live ([spec](WAITER_SCREEN.md)): O-52, O-58, and the count and short rows of O-54 (no search). O-50 stays open.
+
 ### Order history
 
 | ID | Task | Kind | Level | Proof | Ref |
@@ -360,7 +362,7 @@ After each slice: remake the pictures with `node scripts/help-shots.mjs` (about 
 
 The owner approved starting with step 1 and chose the cashier design; the order of the later steps was shown to them and can still change.
 
-State on 2026-12-24: step 1 done (F-4 built after the cashier page, not live). Step 3 started: cashier page built (not live), one-order screen, waiter page, connected phones and order history styles chosen (not built). All other steps not started.
+State on 2026-12-24: step 1 done (F-4 built after the cashier page, not live). Step 3 started: cashier page and waiter page built (not live), one-order screen, connected phones and order history styles chosen (not built). All other steps not started.
 
 | Step | What | Why here |
 |---|---|---|

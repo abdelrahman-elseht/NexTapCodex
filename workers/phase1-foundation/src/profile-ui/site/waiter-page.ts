@@ -26,39 +26,25 @@ const SW_REGISTER = /<script src="(\/profile-assets\/site\/sw-register(?:\.[a-f0
 const scriptPath = /^\/profile-assets\/[A-Za-z0-9._/-]+\.js$/;
 
 const COPY = {
-  en: { title: "Table orders", only: "For staff. Scan the order code on a guest's phone to see the order and its total.",
-    scan: "Scan order code", open: "Open", done: "Done", empty: "No orders yet today." },
-  ar: { title: "طلبات الطاولات", only: "للفريق. امسح كود الطلب من هاتف الضيف لترى الطلب وإجماليه.",
-    scan: "امسح كود الطلب", open: "مفتوحة", done: "تمت", empty: "لا توجد طلبات اليوم بعد." },
+  en: { title: "Table orders", scan: "Scan order code", open: "Open", done: "Done", empty: "No open orders. Ask the guest for their order code." },
+  ar: { title: "طلبات الطاولات", scan: "امسح كود الطلب", open: "مفتوحة", done: "تمت", empty: "لا توجد طلبات مفتوحة. اطلب من العميل كود الطلب." },
 } as const;
 
 const STYLE = `
 *{box-sizing:border-box}html,body{margin:0}
 body{min-height:100dvh;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Tahoma,sans-serif;color:#1d1b1a;background:#f4f1ee}
 [dir=rtl] body{font-family:Tajawal,system-ui,Tahoma,sans-serif}
-header{background:var(--primary);color:#fff;padding:16px 16px 20px}
+header{background:var(--primary);color:#fff;padding:12px 16px}
 .brand{display:flex;align-items:center;gap:10px}
 .logo{width:40px;height:40px;border-radius:50%;object-fit:cover;background:var(--secondary);display:grid;place-items:center;color:#fff;font-weight:700}
 .name{font-weight:700;overflow-wrap:anywhere}
-h1{margin:12px 0 2px;font-size:22px}
-.only{margin:0;font-size:14px;opacity:.85}
 main{padding:12px;max-width:560px;margin:0 auto}
 button,.btn{display:block;width:100%;padding:12px;border-radius:12px;border:1px solid var(--primary);background:#fff;color:var(--primary);font:inherit;font-weight:600;font-size:15px;line-height:1.2;text-align:center;text-decoration:none;cursor:pointer}
 .main{background:var(--primary);color:#fff;border-color:transparent;font-size:17px;padding:16px}
 h2{font-size:15px;margin:20px 4px 8px;color:#5b5552}
-.order{background:#fff;border-radius:16px;padding:14px;margin:0 0 10px;box-shadow:0 2px 10px rgb(0 0 0/.06)}
-.order.is-done{opacity:.7}
-.top{display:flex;justify-content:space-between;gap:8px;font-weight:700}
-.who,.note,.miss,.small{margin:4px 0 0;font-size:14px;color:#5b5552}
+.miss,.small{margin:4px 0 0;font-size:14px;color:#5b5552}
 .miss{color:#a12c2c}
-.lines{margin:8px 0;padding:0;list-style:none}
-.lines li{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-top:1px solid #eee}
-.lines small{display:block;color:#6b6562}
-.lines li>span:first-child{min-width:0;overflow-wrap:break-word}
-.sum{display:flex;justify-content:space-between;font-size:14px;color:#5b5552}
-.total{display:flex;justify-content:space-between;font-weight:700;margin-top:4px}
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
-.acts .wide{grid-column:1/-1}
 .empty{text-align:center;color:#6b6562;padding:16px}
 dialog{border:0;border-radius:20px;padding:18px 14px;width:calc(100% - 24px);max-width:420px;text-align:center}
 dialog::backdrop{background:rgb(0 0 0/.45)}
@@ -147,16 +133,14 @@ export async function renderWaiterPage(page: FreeItemPage, parts: WaiterPagePart
 <body data-slug="${escapeHtml(options.slug)}"${qr ? ` data-qr="${qr.join(",")}"` : ""}>
 <header>
 <div class="brand">${logo}<span class="name">${escapeHtml(name)}</span></div>
-<h1>${escapeHtml(copy.title)}</h1>
-<p class="only">${escapeHtml(copy.only)}</p>
 </header>
 <main>
-<button class="main" type="button" data-w="scan">${escapeHtml(copy.scan)}</button>
-<p class="small" role="status" data-w-status></p>
 <h2>${escapeHtml(copy.open)}</h2>
 <div data-w-list="open"><p class="empty">${escapeHtml(copy.empty)}</p></div>
 <h2>${escapeHtml(copy.done)}</h2>
 <div data-w-list="done"></div>
+<p class="small" role="status" data-w-status></p>
+<button class="main" type="button" data-w="scan">${escapeHtml(copy.scan)}</button>
 </main>
 <dialog data-w-dialog></dialog>
 <script type="application/json" id="nextap-site-data">${parts.siteData}</script>

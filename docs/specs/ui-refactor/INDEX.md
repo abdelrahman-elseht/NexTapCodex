@@ -10,7 +10,7 @@ Boundary: A list of what exists, what is wrong and what is proposed. It approves
 
 - [Cashier page, spec](CASHIER.md): the chosen design, its rules and where every old element went.
 - [One-order screen, spec](ORDER_SCREEN.md): the owner's chosen style; not built.
-- [Waiter page, spec](WAITER_SCREEN.md): the owner's chosen shape; not built.
+- [Waiter page, spec](WAITER_SCREEN.md): the owner's chosen shape and how it was built; not live.
 - [Connected phones page, spec](PHONES_SCREEN.md): the owner's chosen shape; not built.
 - [Order history page, spec](HISTORY_SCREEN.md): the owner's choice (daily sales money on the server); not built.
 - [Orders that ring no phone, spec](UNRUNG_ORDERS.md): approved and built (2026-12-24, not live).
