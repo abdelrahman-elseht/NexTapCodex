@@ -52,7 +52,9 @@ export type Offer = { key: string; name: string; orders: number; money: Money; o
 export type Summary = {
   orders: number; priced: number; unpriced: number; money: Money; byHour: number[]; moneyByHour: Money[];
   items: Map<string, Item>; pairs: Array<{ first: string; second: string; orders: number }>; offers: Offer[];
-  lost: { cancelled: { orders: number; money: Money }; ignored: { orders: number; money: Money }; waiting: { orders: number; money: Money }; ignoredHour: number | null };
+  lost: { cancelled: { orders: number; money: Money }; waiting: { orders: number; money: Money } };
+  /** Orders staff marked fake: not lost money, so only counted, apart. */
+  fake: number;
   modes: Record<"dine_in" | "delivery" | "pickup", { orders: number; priced: number; money: Money }>;
   tables: Array<[string, number]>; confirmSeconds: number | null;
 };
@@ -64,15 +66,15 @@ const itemKey = ([name, , , , extra]: ServerItem) => extra?.meal ? `m:${name}` :
 
 export function summarise(days: readonly ServerSalesDay[], today: string): Summary {
   const sum: Summary = { orders: 0, priced: 0, unpriced: 0, money: {}, byHour: new Array<number>(24).fill(0), moneyByHour: Array.from({ length: 24 }, () => ({})),
-    items: new Map(), pairs: [], offers: [], lost: { cancelled: { orders: 0, money: {} }, ignored: { orders: 0, money: {} }, waiting: { orders: 0, money: {} }, ignoredHour: null },
+    items: new Map(), pairs: [], offers: [], lost: { cancelled: { orders: 0, money: {} }, waiting: { orders: 0, money: {} } }, fake: 0,
     modes: { dine_in: { orders: 0, priced: 0, money: {} }, delivery: { orders: 0, priced: 0, money: {} }, pickup: { orders: 0, priced: 0, money: {} } }, tables: [], confirmSeconds: null };
-  const tables = new Map<string, number>(), offers = new Map<string, Offer>(), pairs = new Map<string, number>(), ignoredHours = new Array<number>(24).fill(0);
+  const tables = new Map<string, number>(), offers = new Map<string, Offer>(), pairs = new Map<string, number>();
   const waits: Array<[number, number]> = [];
   for (const day of days) {   // oldest first, so a renamed item or offer ends with its newest name
     const sales = day.sales;
     sum.orders += day.confirmed;
     sum.lost.cancelled.orders += day.cancelled;
-    sum.lost.ignored.orders += day.ignored;
+    sum.fake += day.ignored;
     // an order still waiting today is not lost yet
     if (day.day < today) sum.lost.waiting.orders += Math.max(0, day.orders - day.confirmed - day.cancelled - day.ignored);
     if (day.confirmSeconds !== null && day.confirmed) waits.push([day.confirmSeconds, day.confirmed]);
@@ -83,9 +85,7 @@ export function summarise(days: readonly ServerSalesDay[], today: string): Summa
     addMoney(sum.money, sales.total);
     for (const [currency, hours] of Object.entries(sales.hours)) for (const [hour, minor] of Object.entries(hours)) addMoney(sum.moneyByHour[Number(hour)]!, { [currency]: minor });
     addMoney(sum.lost.cancelled.money, sales.lost.cancelled[1]);
-    addMoney(sum.lost.ignored.money, sales.lost.ignored[1]);
     if (day.day < today) addMoney(sum.lost.waiting.money, sales.lost.waiting[1]);
-    for (const [hour, count] of Object.entries(sales.lost.ignoredHours)) ignoredHours[Number(hour)]! += count;
     for (const kind of ["dine_in", "delivery", "pickup"] as const) {
       const [orders, priced, money] = sales.modes[kind];
       sum.modes[kind].orders += orders; sum.modes[kind].priced += priced; addMoney(sum.modes[kind].money, money);
@@ -138,7 +138,6 @@ export function summarise(days: readonly ServerSalesDay[], today: string): Summa
   }).filter((pair) => pair.first !== pair.second).sort((a, b) => b.orders - a.orders || a.first.localeCompare(b.first));
   sum.offers = [...offers.values()].sort((a, b) => b.orders - a.orders || a.name.localeCompare(b.name));
   sum.tables = [...tables].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], undefined, { numeric: true }));
-  sum.lost.ignoredHour = ignoredHours.some(Boolean) ? ignoredHours.indexOf(Math.max(...ignoredHours)) : null;
   // the middle day's usual time, each day weighed by its confirmed orders
   waits.sort((a, b) => a[0] - b[0]);
   let half = waits.reduce((total, [, orders]) => total + orders, 0) / 2;

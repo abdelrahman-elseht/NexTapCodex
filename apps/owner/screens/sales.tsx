@@ -258,7 +258,7 @@ function OneDay({ data, weekday, days, sum, currency, locale }: Shown & { weekda
 function Rows({ sum, t, onOpen }: { sum: Summary; t: SalesCopy; onOpen: (part: string) => void }) {
   const first = [...sum.items.values()].sort((a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name))[0];
   const offer = sum.offers[0];
-  const lost = sum.lost.cancelled.orders + sum.lost.ignored.orders + sum.lost.waiting.orders;
+  const lost = sum.lost.cancelled.orders + sum.lost.waiting.orders;
   const rows: Array<[string, string, string]> = [
     ["items", t.items, first ? t.sells(first.name) : t.noItems],
     ["offers", t.offers, offer ? t.offerMost(offer.name) : t.noOffers],

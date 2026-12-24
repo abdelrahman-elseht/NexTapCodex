@@ -75,7 +75,9 @@ describe("what a day keeps", () => {
     expect(sum.items.get("i:cake")).toMatchObject({ quantity: 1, minor: 9_000 });   // the sold-out line was not sold
     expect(sum.items.get("m:Breakfast set")).toMatchObject({ meal: true, quantity: 1, members: ["cake", "latte"] });
     expect(sum.offers).toEqual([{ key: "b2g1", name: "Buy 2 get 1", orders: 1, money: { EGP: 18_000 }, offMinor: 7_000 }]);
-    expect(sum.lost).toEqual({ cancelled: { orders: 0, money: {} }, ignored: { orders: 1, money: { EGP: 7_000 } }, waiting: { orders: 1, money: { EGP: 9_000 } }, ignoredHour: 20 });
+    // the one staff marked fake is counted apart, never as lost money
+    expect(sum.lost).toEqual({ cancelled: { orders: 0, money: {} }, waiting: { orders: 1, money: { EGP: 9_000 } } });
+    expect(sum.fake).toBe(1);
     expect(sum.tables).toEqual([["4", 2]]);
     expect(sum.modes.dine_in).toEqual({ orders: 2, priced: 2, money: { EGP: 37_000 } });
     expect(sum.pairs).toContainEqual({ first: "i:cake", second: "i:latte", orders: 1 });
@@ -97,7 +99,7 @@ describe("what a day keeps", () => {
     const sum = sumOf(await read(at(11, 9)));
     expect([sum.orders, sum.priced, sum.unpriced, sum.money]).toEqual([5, 1, 4, { EGP: 9_000 }]);
     expect(sum.modes.delivery).toEqual({ orders: 3, priced: 0, money: {} });
-    expect(sum.lost.ignored).toEqual({ orders: 1, money: {} });
+    expect(sum.fake).toBe(1);
     expect((await regulars(at(11, 9))).customers).toEqual([{ name: "Ali", phone: "201000000001", orders: 3, money: {} }]);
     const history = await readHistory(d1.db, book, "page-1", { timeZone: CAIRO, now: at(11, 9) });
     expect(history.days!.map((day) => [day.unpriced, day.money])).toEqual([[4, { EGP: 9_000 }]]);

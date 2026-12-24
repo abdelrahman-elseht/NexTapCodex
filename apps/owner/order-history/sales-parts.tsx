@@ -133,18 +133,19 @@ export function OffersPart({ sum, currency, locale }: PartProps) {
 export function LostPart({ sum, currency, locale }: PartProps) {
   const t = salesCopy[locale];
   const rows = [
-    { key: "cancelled", name: t.cancelled, ...sum.lost.cancelled, note: "" },
-    { key: "ignored", name: t.ignored, ...sum.lost.ignored, note: sum.lost.ignoredHour === null ? "" : t.mostNear(hour(sum.lost.ignoredHour, locale)) },
-    { key: "waiting", name: t.waiting, ...sum.lost.waiting, note: "" },
+    { key: "cancelled", name: t.cancelled, ...sum.lost.cancelled },
+    { key: "waiting", name: t.waiting, ...sum.lost.waiting },
   ].filter((row) => row.orders > 0);
-  if (!rows.length) return <p className="py-6 text-sm text-muted-foreground">{t.none}</p>;
+  const fake = sum.fake > 0 ? <p className="pt-3 text-sm text-muted-foreground">{t.fake(sum.fake)}</p> : null;
+  if (!rows.length) return <><p className="pt-6 text-sm text-muted-foreground">{t.none}</p>{fake}</>;
   const worth: Record<string, number> = {};
   for (const row of rows) for (const [code, minor] of Object.entries(row.money)) worth[code] = (worth[code] ?? 0) + minor;
   const orders = rows.reduce((total, row) => total + row.orders, 0);
   return (
     <>
       <Answer>{Object.values(worth).some(Boolean) ? t.lostWorth(orders, amounts(worth, currency, locale)) : t.lostLine(orders)}</Answer>
-      <ul>{rows.map((row) => <Line key={row.key} name={row.name} under={[t.count(row.orders), row.note].filter(Boolean).join(", ")} value={amounts(row.money, currency, locale)} />)}</ul>
+      <ul>{rows.map((row) => <Line key={row.key} name={row.name} under={t.count(row.orders)} value={amounts(row.money, currency, locale)} />)}</ul>
+      {fake}
     </>
   );
 }
