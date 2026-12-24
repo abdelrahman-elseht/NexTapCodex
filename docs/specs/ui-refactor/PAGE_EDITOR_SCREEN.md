@@ -11,7 +11,10 @@ Map: [State](#state-of-each-choice) · [Why](#why) · [First screen](#first-scre
 | First screen "What do you want to change?" | Chosen. The owner answered "ok" to two drawings; read as the recommended one (the second) |
 | One time for several days at once | Asked for by the owner |
 | As many numbers, links and payment numbers as wanted, more icons, saved contact with notes, announcement, footer text and links, more quick buttons | Asked for by the owner |
-| How those look (the screens and quick button rows below) | **Proposed, not approved** |
+| Quick buttons: up to 5 in a row, always filling the full width; with more, no button stands alone | Chosen by the owner |
+| Arabic digits turn into English digits as they are typed | Asked for by the owner |
+| Adding should be easier still | Asked for by the owner; the one box below answers it |
+| How those screens look, and the even rows above 5 | **Proposed, not approved** |
 
 Turned down first: the real page with Edit marks, a list of all parts, and the page above its fields. Reason: hard to use, buttons compete, nothing to focus on.
 
@@ -35,15 +38,21 @@ The person is the shop owner, on a phone, changing one thing between customers. 
 
 ## Numbers, links, contact, footer, payments (proposed)
 
-- **Phone and links** is one list. "+ Add" opens icons in groups: call and message (mobile, landline, WhatsApp, Telegram, Messenger, SMS, email); social (Instagram, Facebook, TikTok, YouTube, Snapchat, X, LinkedIn, Threads, Pinterest); work (website, GitHub, Behance, Dribbble); places (location, Google reviews, menu, other link); payment (InstaPay, Vodafone Cash, Orange Cash, bank, PayPal).
-- Each entry has a value, an optional name ("Delivery", "Branch 2") and three switches: buttons on your page, saved contact, bottom of your page.
+- **Phone and links** is one list. "+ Add" opens one box: "Type or paste a number or a link". A link is recognised and gets its icon by itself. A number is typed once, then ticked for what it is used for: calls, WhatsApp, Vodafone Cash, Orange Cash, InstaPay (more than one at once). A few icons sit under the box, and "All icons" opens them in groups: call and message (mobile, landline, WhatsApp, Telegram, Messenger, SMS, email); social (Instagram, Facebook, TikTok, YouTube, Snapchat, X, LinkedIn, Threads, Pinterest); work (website, GitHub, Behance, Dribbble); places (location, Google reviews, menu, other link); payment (InstaPay, Vodafone Cash, Orange Cash, bank, PayPal).
+- Each entry has a value, an optional name ("Delivery", "Branch 2") and three switches: buttons on your page, saved contact, bottom of your page. A new entry shows on the buttons and in the saved contact without asking; the switches are one press away.
 - **Saved contact** shows what the customer's phone will save. Notes hold the opening hours, the description and the owner's own note, each optional.
 - **Bottom of your page:** the big word, the owner's own text and the chosen links.
 - **How customers pay:** several Vodafone Cash and InstaPay entries, each with a name.
 - **Announcement:** stays as "Today's news" on the first screen.
-- **Quick buttons on the customer page:** up to 5 look as today; from 6 they go in rows of 4.
+- **Quick buttons on the customer page** (the rule up to 5 is chosen): one row holds up to 5 and they share its full width: 1 takes all of it, 2 take half each, and so on. This changes how today's 1 to 4 buttons look. Proposed above 5: the fewest rows, split evenly, the longer rows first: 6 is 3 and 3, 7 is 4 and 3, 11 is 4, 4 and 3, 12 is 4, 4 and 4.
 
 Proposed where one value is needed: orders go to the first WhatsApp number, and the cart shows the first Vodafone Cash number.
+
+## Orange Cash
+
+Orange's [own page](https://www.orange.eg/en/services/orange-financial-services) (read 2026-12-25): dial `#7115#`, choose money transfer, enter the number, then the amount, confirm, PIN. The owner wrote the code as `*7115*`; the page shows `#7115#`, so build with that.
+
+It differs from Vodafone Cash, where today's page builds one code with the number and amount (`*9*7*number*amount#`). Proposed Orange Cash window: the wallet number with "Copy number", and a button that opens the dialer with `#7115#`. Never ask for a PIN. Not tried on a real Orange line or an iPhone.
 
 ## Today and new
 
@@ -99,6 +108,7 @@ Not in today's editor and not added: undo, older versions, taking the page offli
 - No database migration is expected (page content is stored as JSON). Confirm before building; ask if one is needed.
 - An icon file loads only when the page shows that icon.
 - Raising any customer script or stylesheet size limit needs the owner's own OK. Quick button rows, more icons and longer saved contacts may need it.
+- Numbers typed in the editor: Arabic and Persian digits become 0-9 as typed, with the rule in `apps/owner/number-text.ts`. Read in the code: most amount boxes use it already; the phone and WhatsApp boxes do not, so an Arabic-typed number is refused. On the customer page, the Vodafone Cash amount box deletes Arabic digits; fix it with the payment work.
 - Publishing still needs a mobile or WhatsApp number (today's rule). Whether a landline alone is enough was not asked.
 - Never drop or re-time a customer page animation.
 - English and Arabic are equal. Lessons and Help change with the screens.
