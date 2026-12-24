@@ -28,4 +28,14 @@ Not drawn, and need their place in the build: the bill's lines (deals, service, 
 - "Done" still changes this phone only (O-50). Whether the cashier and other waiters see it is an open decision in [TASKS.md](TASKS.md) and needs server work.
 - O-51 (no alert for a new order) is not solved by this shape.
 
+## Already with the cashier
+
+The owner asked on 2026-12-24 for the cheapest way to tell the waiter that a scanned order had already arrived, using requests already made, with no refresh and nothing broken. The method below was picked for that ask by the coordinating session; the owner was told and can change it. Not built.
+
+- When the guest's phone gets the server's 202 answer, the order code it draws carries a small "received" mark. No new request.
+- After the scan the open order shows one small line: "Already with the cashier". Without the mark it says this is not known and to check with the cashier, never "not sent".
+- A 202 with `unrung: true` ([orders that ring no phone](UNRUNG_ORDERS.md)) means no phone rang, so that code must not claim the cashier has it.
+
+Build notes, from reading the code, not run: pass the mark to `SiteWaiterCode` as a separate argument, not in the order body the server checks; include it in the code's cache key (`site/group-cart.js`, `waiterCode`); keep the code under its 900-character cap; check the cart script's byte limit; test codes with and without the mark, from older saved pages, and in the cashier app's scan. Built with the waiter page.
+
 Help lessons on the page change with it.
