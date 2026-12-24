@@ -100,7 +100,7 @@ const parts: PartPairs[] = [
         careful: [
           ["To cancel an order you confirmed, open it and tap Cancel order. Its stamp goes back too.", "لإلغاء طلب أكدته، افتحه واضغط إلغاء الطلب. يُسحب ختمه أيضًا."],
         ],
-        tips: [["The guest sees the minutes left when your items have a Ready in time.", "يرى الضيف الدقائق الباقية لو كان لأصنافك وقت جاهز خلال."]],
+        tips: [["The guest sees the minutes left. If no item in the order has a Ready in time, your one time is used (15 minutes unless you change it).", "يرى الضيف الدقائق الباقية. ولو مفيش صنف في الطلب له «جاهز خلال» يُستخدم وقتك الثابت (١٥ دقيقة ما لم تغيّره)."]],
       },
       {
         id: "pin",

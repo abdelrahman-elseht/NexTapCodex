@@ -1,12 +1,12 @@
 // Owns the owner's late-order setting routes (minutes before an unanswered order shows "Late" on the cashier screen):
-// read and save for a branch's owner app (the read also carries which orders are ready or received, order-made.ts), with the minutes added to the guest's countdown (ready-buffer). The cashier phone reads the same value from routes/owner-counter.ts. Rule and
+// read and save for a branch's owner app (the read also carries which orders are ready or received, order-made.ts), with the guest's countdown settings (ready-buffer: the extra minutes, and the time for an order with no item time). The cashier phone reads the same value from routes/owner-counter.ts. Rule and
 // limits: domain/late-order.ts. Mounted in routes/domain.ts; it also mounts the owner's order limits
 // (routes/owner-order-limits.ts), which share the per-business table business_counter_settings.
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
-import { getLateMinutes, getReadyBuffer, setLateMinutes, setReadyBuffer } from "../domain/late-order-settings";
-import { LATE_MINUTES_MAX, LATE_MINUTES_MIN, READY_BUFFER_MAX, READY_BUFFER_MIN } from "../domain/late-order";
+import { getCountdown, getLateMinutes, setDefaultReadyMinutes, setLateMinutes, setReadyBuffer } from "../domain/late-order-settings";
+import { DEFAULT_READY_MAX, DEFAULT_READY_OFF, LATE_MINUTES_MAX, LATE_MINUTES_MIN, READY_BUFFER_MAX, READY_BUFFER_MIN } from "../domain/late-order";
 import { authorizeBranch } from "./owner-pager";
 import { tierHasFeature } from "../domain/entitlements";
 import { askedMarks } from "./order-made";
@@ -46,14 +46,19 @@ router.get(readyBuffer, async (context) => {
   const denied = await authorizeBranch(context, "cashierRing");
   if (denied) return denied;
   context.header("cache-control", "private, no-store");
-  return context.json({ minutes: await getReadyBuffer(context.env.DB, context.req.param("businessId") ?? "") });
+  return context.json(await getCountdown(context.env.DB, context.req.param("businessId") ?? ""));
 });
 router.put(readyBuffer, async (context) => {
   const denied = await authorizeBranch(context, "cashierRing");
   if (denied) return denied;
-  const body = await input(context, z.object({ minutes: z.number().int().min(READY_BUFFER_MIN).max(READY_BUFFER_MAX) }).strict());
-  await setReadyBuffer(context.env.DB, context.req.param("businessId") ?? "", body.minutes, new Date().toISOString());
-  return context.json({ minutes: body.minutes });
+  // Either field or both: a save carries only what the owner changed, so an owner app that knows only `minutes` keeps the other.
+  const body = await input(context, z.object({ minutes: z.number().int().min(READY_BUFFER_MIN).max(READY_BUFFER_MAX).optional(),
+    defaultMinutes: z.number().int().min(DEFAULT_READY_OFF).max(DEFAULT_READY_MAX).optional() }).strict()
+    .refine((value) => value.minutes !== undefined || value.defaultMinutes !== undefined));
+  const businessId = context.req.param("businessId") ?? "", now = new Date().toISOString();
+  if (body.minutes !== undefined) await setReadyBuffer(context.env.DB, businessId, body.minutes, now);
+  if (body.defaultMinutes !== undefined) await setDefaultReadyMinutes(context.env.DB, businessId, body.defaultMinutes, now);
+  return context.json(body);
 });
 
 router.route("/", orderLimitsRouter);

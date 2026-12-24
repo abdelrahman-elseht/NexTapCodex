@@ -1,6 +1,7 @@
 // Covers the owner's late-order setting route: default 5, saving per business, the 1 to 240 limits at the boundary, and
 // who may read or change it. Also the owner's guest-order limits route (/order-limits): defaults 3 and 2, the 1 to 20 and
-// 0 to 30 bounds, and that saving one setting keeps the other.
+// 0 to 30 bounds, and that saving one setting keeps the other, and the countdown settings route (/ready-buffer): the extra
+// minutes and the time for an order with no item time, their bounds, authority and independent saves.
 import { readFile, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -136,5 +137,45 @@ describe("owner late-order setting", () => {
     expect((await saveLimits({ tableWaitingMax: 5, phoneGapMinutes: 1 }, collaborator)).status).toBe(403);
     expect((await app.request("/owner/businesses/other-business/pages/other-branch/order-limits", { headers: ownerHeaders }, env)).status).toBe(403);
     expect((await app.request("/owner/businesses/late-business/pages/late-main/order-limits", { headers: ownerHeaders }, env)).status).toBe(404);
+  });
+
+  const readyBase = "/owner/businesses/late-business/pages/late-branch/ready-buffer";
+  const saveReady = (body: unknown, headers: Record<string, string> = ownerHeaders) => app.request(readyBase, { method: "PUT", headers, body: JSON.stringify(body) }, env);
+  const readReady = async () => (await app.request(readyBase, { headers: ownerHeaders }, env)).json();
+
+  it("answers 5 extra minutes and 15 for an order with no item time until saved, and each save keeps the other", async () => {
+    expect(await readReady()).toEqual({ minutes: 5, defaultMinutes: 15 });
+    // an owner app from before the default sends `minutes` alone, on a first save too
+    expect(await (await saveReady({ minutes: 9 })).json()).toEqual({ minutes: 9 });
+    expect(await readReady()).toEqual({ minutes: 9, defaultMinutes: 15 });
+    expect(await (await saveReady({ defaultMinutes: 25 })).json()).toEqual({ defaultMinutes: 25 });
+    expect(await readReady()).toEqual({ minutes: 9, defaultMinutes: 25 });
+    await saveReady({ minutes: 0 });
+    expect(await readReady()).toEqual({ minutes: 0, defaultMinutes: 25 });
+    // a first save of the default alone leaves the extra minutes at theirs; 0 is off and stays off
+    await env.DB.prepare("DELETE FROM business_counter_settings").run();
+    await saveReady({ defaultMinutes: 0 });
+    expect(await readReady()).toEqual({ minutes: 5, defaultMinutes: 0 });
+    await save(9);
+    await saveLimits({ tableWaitingMax: 6, phoneGapMinutes: 4 });
+    expect(await readReady()).toEqual({ minutes: 5, defaultMinutes: 0 });
+    await saveReady({ minutes: 7, defaultMinutes: 120 });
+    expect(await readReady()).toEqual({ minutes: 7, defaultMinutes: 120 });
+    expect(await readLimits()).toEqual({ tableWaitingMax: 6, phoneGapMinutes: 4 });
+  });
+
+  it("rejects countdown values outside their bounds, fractions, text, an empty body and unknown fields, and keeps the saved values", async () => {
+    await saveReady({ minutes: 8, defaultMinutes: 20 });
+    for (const bad of [{}, { minutes: 61 }, { minutes: -1 }, { defaultMinutes: -1 }, { defaultMinutes: 121 }, { defaultMinutes: 2.5 },
+      { defaultMinutes: "20" }, { defaultMinutes: null }, { minutes: 3, defaultMinutes: 500 }, { defaultMinutes: 10, extra: 1 }]) expect((await saveReady(bad)).status).toBe(400);
+    expect(await readReady()).toEqual({ minutes: 8, defaultMinutes: 20 });
+  });
+
+  it("needs page edit on a branch of the business for the countdown settings", async () => {
+    const collaborator = { ...ownerHeaders, "x-local-test-owner": "late-collab", "x-local-test-owner-email": "late-collab@example.test" };
+    expect((await app.request(readyBase, { headers: collaborator }, env)).status).toBe(403);
+    expect((await saveReady({ defaultMinutes: 30 }, collaborator)).status).toBe(403);
+    expect((await app.request("/owner/businesses/other-business/pages/other-branch/ready-buffer", { method: "PUT", headers: ownerHeaders, body: JSON.stringify({ defaultMinutes: 30 }) }, env)).status).toBe(403);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM business_counter_settings").first<{ n: number }>())?.n).toBe(0);
   });
 });
