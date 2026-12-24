@@ -22,7 +22,7 @@ describe("owner order history row", () => {
     expect(html).toContain("Table 4 · Mona");
     expect(html).toContain("<bdi>2 Latte</bdi>");
     expect(html).toContain("EGP\u00a090</span>");
-    expect(html).toContain("09:30");
+    expect(html).toContain("9:30 AM");
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain("No sugar");
   });

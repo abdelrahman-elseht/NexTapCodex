@@ -517,7 +517,7 @@ describe("the cart without phone.js", () => {
     expect(cart).toContain("keepSentOrder(saved, body, undefined, unrung);");
     expect(cart).toContain("if (!id) return;");
     // added to the list of waiting orders, so an earlier one stays until staff confirm it
-    expect(cart).toContain("[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), bill, unrung: unrung || undefined, body: { ...body, idempotencyKey: undefined } }]");
+    expect(cart).toContain("[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), bill, unrung, body: { ...body, idempotencyKey: undefined } }]");
   });
 
   it("opens WhatsApp once after that answer or 1.5 s, and never for an order refused as closed or stopped", async () => {
