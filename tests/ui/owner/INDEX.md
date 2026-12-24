@@ -33,3 +33,4 @@ It excludes Worker route/domain acceptance, shared runtime tests, and cross-role
 - `live-editor-save-queue.test.ts`: the live editor on a slow connection: Publish and a second edit wait for the running save and use the revision it returns; Publish stops when the last save failed.
 - `schedule-publish-words.test.tsx`: what Planned changes says after Publish schedule (runs now, later start, page never published), and the state lessons read.
 - `menu-contact.test.tsx`: the link at the bottom of the side menu: Contact NexTap with Help's WhatsApp chat in the owner app (English and Arabic), the email link where an app passes none (the staff app).
+- `loyalty-notice.test.tsx`: where the Loyalty screen puts what an action answered, what Save program says (page waits for Publish, or works now), and the question before turning off the only manager.

@@ -3,11 +3,12 @@
 // view, removing a guest's card on request, and (below tier 4, when over the plan) the "Choose what to keep" card
 // (../keep-within-plan.tsx). Requests go to routes/owner-loyalty.ts; rules live in the Worker.
 import { useEffect, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { ownerGet, ownerPath, ownerPost, ownerPut, ownerRequest, OwnerConflictError } from "../api";
 import { setCounterPhone } from "../counter-mode";
-import { asError, PageHeader } from "../ui";
+import { asError, PageHeader, pathFor, textLink } from "../ui";
 import type { ContextProps } from "../types";
 import { FeatureGateView, lockedTier, usePlanFeatures, type PlanFeatureState } from "../plan-features";
 import { pageLoyalty } from "@/workers/phase1-foundation/src/domain/loyalty-page-line";
@@ -105,7 +106,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
   const [settings, setSettings] = useState<Settings | null>(null);
   const [program, setProgram] = useState<Program | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
-  const [notice, setNotice] = useState<{ at: Spot; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ at: Spot; text: ReactNode } | null>(null);
   const [error, setErrorAt] = useState<{ at: Spot; text: string } | null>(null);
   const [draft, setDraft] = useState<Record<NumberKey, string>>({ stampsNeeded: "", cooldownMinutes: "", cashierDailyCap: "", undoMinutes: "" });
   const [bad, setBad] = useState<Partial<Record<NumberKey | "rewardEn" | "rewardAr" | "lineEn" | "lineAr" | "minOrder", true | undefined>>>({});
@@ -115,6 +116,8 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
   // For the lessons: what "Save program" and the cashier "Add" button last did.
   const [helpState, setHelpState] = useState({ save: "idle", add: "idle", active: "idle", pin: "idle", tables: "idle", counter: "idle", phone: "idle", fix: "idle", remove: "idle" });
   const [gapUnit, setGapUnit] = useState<GapUnit>("min");
+  // the only active manager, while "Turn off" on them waits for a yes
+  const [confirmOff, setConfirmOff] = useState<string | null>(null);
   const [newCashier, setNewCashier] = useState({ name: "", role: "cashier" as Cashier["role"], pin: "", tables: "" });
   const [tablesFor, setTablesFor] = useState<{ id: string; tables: string } | null>(null);
   const [pinFor, setPinFor] = useState<{ id: string; pin: string } | null>(null);
@@ -144,7 +147,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
   };
   useEffect(() => { void load(); }, [businessId, pageId]);
 
-  const act = async (work: () => Promise<unknown>, done: string, at: Spot) => {
+  const act = async (work: () => Promise<unknown>, done: ReactNode, at: Spot) => {
     setBusy(true); setErrorAt(null); setNotice(null);
     try { await work(); setNotice({ at, text: done }); await load(); return true; } catch (caught) { setErrorAt({ at, text: say(caught, ar, at) }); return false; } finally { setBusy(false); }
   };
@@ -177,7 +180,13 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
     if (next.lineMode === "custom") { if (!next.lineEn) wrong.lineEn = true; if (!next.lineAr) wrong.lineAr = true; }
     setBad(wrong);
     if (Object.keys(wrong).length) { void report("save", Promise.resolve(false)); setNotice(null); setErrorAt({ at: "program", text: tr("Fix the boxes marked in red above.", "صحّح الخانات المحددة بالأحمر أعلاه.") }); return; }
-    void report("save", act(() => ownerPut(businessId, pageId, "/loyalty/settings", next), tr("Program saved.", "تم حفظ البرنامج."), "program"));
+    // Stamping reads the saved program at once; the guest page carries what pageLoyalty gives until the next publish.
+    const shown = (one: Program) => JSON.stringify(pageLoyalty({ ...one, groupStamps: one.groupStamps ?? "owner", minOrderMinor: one.minOrderMinor ?? 0 }));
+    const onPage = shown(next) !== shown(settings.program);
+    const saved = !onPage ? tr("Saved. It works now.", "تم الحفظ. يعمل من الآن.")
+      : <>{tr("Saved. Stamping uses it now. Your page changes when you publish.", "تم الحفظ. الختم يعمل به من الآن. صفحتك تتغير بعد النشر.")}
+        <span className="block"><Link to={pathFor(businessId, pageId, "pages")} className={`${textLink} underline underline-offset-4`}>{tr("Go to Pages", "اذهب إلى الصفحات")}</Link></span></>;
+    void report("save", act(() => ownerPut(businessId, pageId, "/loyalty/settings", next), saved, "program"));
   };
   const hint = (show: boolean | undefined, en: string, arabic: string) => (show ? <span className="text-xs text-destructive">{tr(en, arabic)}</span> : null);
   // Every number the owner sets shows its unit next to the box and one plain line on what it does (owner, Dec 13).
@@ -196,6 +205,10 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
   const managerMark = settings.cashiers.some((cashier) => cashier.active && cashier.role === "manager") ? {} : { help: "loyalty.no-manager" };
   const staffMark = settings.cashiers.length > 0 ? {} : { help: "loyalty.no-staff" };
   const phonesMark = settings.phones.length > 0 ? {} : { help: "loyalty.no-phones" };
+  const onlyManager = (cashier: Cashier) => cashier.active && cashier.role === "manager"
+    && settings.cashiers.filter((one) => one.active && one.role === "manager").length === 1;
+  const turnOnOff = (cashier: Cashier) => { setConfirmOff(null); void report("active", act(() => ownerRequest(ownerPath(businessId, pageId, `/loyalty/cashiers/${encodeURIComponent(cashier.id)}`),
+    { method: "PATCH", body: JSON.stringify({ active: !cashier.active }) }), cashier.active ? tr("Cashier turned off.", "تم إيقاف الكاشير.") : tr("Cashier turned on.", "تم تشغيل الكاشير."), "cashiers")); };
   const unitText = (en: string, arabic: string) => <span className="text-muted-foreground">{tr(en, arabic)}</span>;
   // Switching units converts the typed number when it converts to a whole number; otherwise the box is cleared.
   const switchGap = (unit: GapUnit) => {
@@ -317,11 +330,17 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
                 <span className="flex gap-1">
                   {waiterTables && <Button type="button" size="sm" variant="outline" onClick={() => setTablesFor({ id: cashier.id, tables: cashier.tables ?? "" })}>{tr("Tables", "الطاولات")}</Button>}
                   <Button type="button" size="sm" variant="outline" onClick={() => setPinFor({ id: cashier.id, pin: "" })}>{tr("New PIN", "رقم جديد")}</Button>
-                  <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void report("active", act(() => ownerRequest(ownerPath(businessId, pageId, `/loyalty/cashiers/${encodeURIComponent(cashier.id)}`),
-                    { method: "PATCH", body: JSON.stringify({ active: !cashier.active }) }), cashier.active ? tr("Cashier turned off.", "تم إيقاف الكاشير.") : tr("Cashier turned on.", "تم تشغيل الكاشير."), "cashiers"))}>
+                  <Button type="button" size="sm" variant="ghost" disabled={busy || (confirmOff === cashier.id && onlyManager(cashier))} onClick={() => (onlyManager(cashier) ? setConfirmOff(cashier.id) : turnOnOff(cashier))}>
                     {cashier.active ? tr("Turn off", "إيقاف") : tr("Turn on", "تشغيل")}</Button>
                 </span>
               </div>
+              {confirmOff === cashier.id && onlyManager(cashier) && <div className="grid gap-2">
+                <p role="alert">{tr("This is your only manager. Without one, no PIN can take a phone out of cashier mode.", "هذا مديرك الوحيد. بدونه لا يستطيع أي رقم سري إخراج الهاتف من وضع الكاشير.")}</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => turnOnOff(cashier)}>{tr("Turn off anyway", "إيقاف على أي حال")}</Button>
+                  <Button type="button" size="sm" variant="outline" onClick={() => setConfirmOff(null)}>{tr("Keep", "إبقاء")}</Button>
+                </div>
+              </div>}
               {cashier.lockedUntil && Date.parse(cashier.lockedUntil) > Date.now() && <p className="text-xs">{tr("Locked after wrong PINs. Setting a new PIN unlocks.", "مقفول بعد محاولات خاطئة. الرقم الجديد يفتحه.")}</p>}
               {waiterTables && tablesFor?.id === cashier.id && (
                 <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void report("tables", act(() => ownerRequest(ownerPath(businessId, pageId, `/loyalty/cashiers/${encodeURIComponent(cashier.id)}`),

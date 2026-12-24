@@ -95,7 +95,7 @@ export function pathFor(businessId: string, pageId: string, route: string) {
   return `/owner/businesses/${encodeURIComponent(businessId)}/pages/${encodeURIComponent(pageId)}/${route}`;
 }
 
-const textLink = "inline-flex min-h-11 w-fit items-center gap-1 text-sm font-medium text-primary";
+export const textLink = "inline-flex min-h-11 w-fit items-center gap-1 text-sm font-medium text-primary";
 
 /** The permanent way back to a screen's page tour (help/). */
 export function ShowPage() {
