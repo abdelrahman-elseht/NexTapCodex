@@ -108,19 +108,24 @@ function fakeIndexedDb() {
 
 function loadWorker(indexedDB: unknown, bodies: string[] = []) {
   const handlers: Record<string, (event: Record<string, unknown>) => void> = {};
-  const notifications: string[] = [];
+  const notifications: string[] = [], tags: string[] = [], told: unknown[] = [], asked: unknown[] = [];
+  const open = { url: `${origin}/owner/`, visibilityState: "visible", postMessage: (message: { type?: string }, ports?: unknown[]) => {
+    if (message.type !== "nextap-pager-order") { told.push(message); return; }
+    asked.push(message);
+    (ports?.[0] as MessagePort).postMessage("off");
+  } };
   const self = {
     addEventListener: (name: string, handler: (event: Record<string, unknown>) => void) => { handlers[name] = handler; },
     location: { origin },
     navigator: { language: "en-GB" },
     indexedDB,
-    registration: { showNotification: async (title: string, options?: { body?: string }) => { notifications.push(title); bodies.push(options?.body ?? ""); } },
-    clients: { matchAll: async () => [], openWindow: async () => undefined },
+    registration: { getNotifications: async () => [], showNotification: async (title: string, options?: { body?: string; tag?: string }) => { notifications.push(title); tags.push(options?.tag ?? ""); bodies.push(options?.body ?? ""); } },
+    clients: { matchAll: async () => [open], openWindow: async () => undefined },
   };
   runInNewContext(swSource, { self, caches: {}, fetch, Request, Response, URL, TextEncoder, btoa, Date, JSON, String, Array, Number, Promise, Set, MessageChannel, setTimeout, clearTimeout,
     IDBKeyRange: keyRange });
   return {
-    notifications,
+    notifications, tags, told, asked,
     push: async (payload: unknown) => {
       let work: Promise<unknown> = Promise.resolve();
       handlers.push!({ data: { json: () => payload }, waitUntil: (promise: Promise<unknown>) => { work = promise; } });
@@ -295,9 +300,71 @@ describe("what the Worker says of the orders this phone confirmed (received)", (
   });
 });
 
+describe("a guest's cancel reaches the staff phone", () => {
+  const cancel = { v: 1, kind: "cancel", b: "biz1", p: "page1", o: id(1), table: "4" };
+  const phone = async () => {
+    const idb = fakeIndexedDb(), sw = loadWorker(idb);
+    vi.stubGlobal("indexedDB", idb);
+    vi.stubGlobal("IDBKeyRange", keyRange);
+    const store = await import("@/apps/owner/order-history/store");
+    return { idb, sw, store, rows: () => store.listKeptOrders("page1") };
+  };
+
+  it("marks the kept order as cancelled by the guest and tells the open app", async () => {
+    const { sw, store, rows } = await phone();
+    await sw.push(tableOrder);
+    await sw.push(cancel);
+    expect(await rows()).toMatchObject([{ id: id(1), name: "Mona", state: "cancelled", byGuest: true }]);
+    expect(await store.keptOrderMarks(id(1))).toEqual({ state: "cancelled", byGuest: true });
+    expect(sw.told).toEqual([{ type: "nextap-order-marks", cancelled: [id(1)] }]);
+    expect(sw.notifications.at(-1)).toBe("Table 4: guest cancelled");
+  });
+
+  it("never rings or offers an order whose cancel arrived first, and keeps it as cancelled", async () => {
+    const { sw, store, rows } = await phone();
+    await sw.push(cancel);
+    expect([await rows(), await store.countKeptSince("page1", 0)]).toEqual([[], 0]);
+    await sw.push(tableOrder);
+    expect(sw.asked).toEqual([]);
+    expect(sw.notifications).toEqual(["Table 4: guest cancelled", "Table 4: guest cancelled"]);
+    expect(sw.tags).toEqual([`nextap-cancel-${id(1)}`, `nextap-cancel-${id(1)}`]);
+    expect(await rows()).toMatchObject([{ id: id(1), name: "Mona", items: [{ n: "Latte" }], state: "cancelled", byGuest: true }]);
+  });
+
+  it("never turns a confirmed order into a guest's cancel, and a staff cancel keeps its own words", async () => {
+    const { sw, store, rows } = await phone();
+    await sw.push(tableOrder);
+    await sw.push({ ...tableOrder, table: "7", o: id(4) });
+    await store.markKeptOrder(id(1), "done");
+    await store.markKeptOrder(id(4), "done");
+    await store.markKeptOrder(id(4), "cancelled");
+    await sw.push(cancel);
+    await store.markKeptFromWorker({ cancelled: [id(1), id(4)] });
+    const marked = await rows();
+    expect(marked.map((row) => [row.state, row.byGuest])).toEqual([["cancelled", undefined], ["done", undefined]]);
+  });
+
+  it("learns a cancel from the Worker when the push never came, and asks while an order is unanswered", async () => {
+    const { sw, store, rows } = await phone();
+    await sw.push(tableOrder);
+    const [kept] = await rows(), now = Date.now() + 5000;
+    expect(await store.oldestAwaitingAge("page1", now)).toBe(now - kept!.receivedAt);
+    expect(await store.oldestAwaitingAge("page1", now + store.LIST_MS)).toBe(0);
+    await store.markKeptFromWorker({ cancelled: [id(1), id(9)] });
+    expect(await rows()).toMatchObject([{ state: "cancelled", byGuest: true }]);
+    expect(await store.oldestAwaitingAge("page1", now)).toBe(0);
+    expect(await store.keptByGuest([id(1), id(9)])).toEqual([id(1)]);
+  });
+});
+
 describe("order history CSV", () => {
   const at = new Date(2026, 11, 12, 14, 5).getTime();
   const order = (extra: Partial<KeptOrder>): KeptOrder => ({ key: "k", pageId: "page1", table: "4", name: "Mona", items: [{ q: 2, n: "Latte", o: ["Oat"] }], note: "", truncated: 0, receivedAt: at, ...extra });
+
+  it("says who cancelled a guest's cancel, and only that one", () => {
+    const csv = buildOrderCsv([order({ state: "cancelled", byGuest: true }), order({ state: "cancelled" })], "en");
+    expect(csv.split("\r\n").slice(1, 3).map((line) => line.includes("Cancelled by guest"))).toEqual([true, false]);
+  });
 
   it("starts with a BOM, uses the phone's local time and one row per order", () => {
     const csv = buildOrderCsv([order({ id: id(1), state: "done", note: "No sugar" }),

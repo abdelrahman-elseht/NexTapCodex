@@ -156,7 +156,18 @@ describe("the guest's live connection in the Workers runtime", () => {
   });
 
   const got = (id: string, cookie: string) => post("/api/pager/live/got", { orderId: id }, { "content-type": "application/json", "cf-connecting-ip": "192.0.2.9", cookie });
-  const marks = async (path = "/owner/businesses/live-business/pages/live-page/late-orders?age=60000") => await (await miniflare.dispatchFetch(`http://cafe.test${path}`, { headers: owner })).json() as { orders?: { ready: string[]; received: string[] } };
+  const marks = async (path = "/owner/businesses/live-business/pages/live-page/late-orders?age=60000") => await (await miniflare.dispatchFetch(`http://cafe.test${path}`, { headers: owner })).json() as { orders?: { ready: string[]; received: string[]; cancelled: string[] } };
+
+  it("gives the staff list the orders their guests cancelled, apart from ready, received and staff's own cancel", async () => {
+    const waiting = await send("8"), called = await send("9");
+    expect((await post("/api/pager/live/cancel", { orderId: called.id }, { "content-type": "application/json", "cf-connecting-ip": "192.0.2.9", cookie: called.cookie })).status).toBe(200);
+    await post(`${orders}/${waiting.id}`, { action: "done" }, owner);
+    await post(`${orders}/${waiting.id}/cancel`, {}, owner);
+    const said = (await marks()).orders!;
+    expect(said.cancelled).toContain(called.id);
+    expect([...said.ready, ...said.received, ...said.cancelled]).not.toContain(waiting.id);
+    expect([...said.ready, ...said.received]).not.toContain(called.id);
+  });
 
   it("takes I got it over the connection or by request, once, and a later Ready rings nobody", async () => {
     const first = await send("6"), second = await send("7");

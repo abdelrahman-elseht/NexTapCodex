@@ -1,7 +1,8 @@
-// Owns this phone's order history in IndexedDB: listing, Done/Ignored/Stamped/Cancelled and ready marks, and clearing. Orders are written by
+// Owns this phone's order history in IndexedDB: listing, Done/Ignored/Stamped/Cancelled, guest-cancel and ready marks, and clearing. Orders are written by
 // public/pager-sw.js when their push arrives (even with the app closed); the database, store and index names, the
 // 60 days and the 5,000 cap are written there too and must match. Nothing here talks to a server.
 import { cleanPagerOrder, type PagerOrder } from "../screens/pager-order";
+import { KEPT_CHANGED } from "./changed";
 
 export const KEEP_DAYS = 60;
 export const KEEP_MAX = 5000;
@@ -9,21 +10,23 @@ export const KEEP_MAX = 5000;
 const STATES = ["done", "ignored", "stamped", "cancelled"] as const;
 export type KeptState = (typeof STATES)[number];
 /** doneAt: when this phone confirmed it; readyAt: when it was marked ready (on this phone, or learned from the Worker); gotAt: when
- * this phone learned the guest has it; closedAt: staff closed it on the list of orders being made. */
-export type KeptOrder = PagerOrder & { key: string; pageId: string; state?: KeptState; doneAt?: number; readyAt?: number; gotAt?: number; closedAt?: number };
+ * this phone learned the guest has it; closedAt: staff closed it on the list of orders being made. byGuest: a "cancelled" the guest
+ * did, while it waited (staff's own cancel, and rows kept before this field, have none). */
+export type KeptOrder = PagerOrder & { key: string; pageId: string; state?: KeptState; byGuest?: true; doneAt?: number; readyAt?: number; gotAt?: number; closedAt?: number };
 /** How long the list of orders being made keeps an order: from its confirm, and once ready from then, as the guest's card does. */
 export const LIST_MS = 2 * 3_600_000;
 /** Still on the list with something to happen: confirmed here, in time, and the guest has not said they have it. */
 export const awaitsGuest = (order: KeptOrder, now: number): boolean => Boolean(order.id) && (order.state === "done" || order.state === "stamped")
   && !order.gotAt && !order.closedAt && now - (order.readyAt ?? order.doneAt ?? order.receivedAt) < LIST_MS;
+/** Not answered on this phone, and recent: its guest may have cancelled it. */
+const unanswered = (order: KeptOrder, now: number): boolean => Boolean(order.id) && !order.state && !order.readyAt && !order.gotAt && now - order.receivedAt < LIST_MS;
 const stateOf = (value: unknown) => STATES.find((state) => state === value);
-/** Sent on `window` after a mark, so a list on screen reads again. */
-export const KEPT_CHANGED = "nextap-kept-orders";
+export { KEPT_CHANGED };
 const changed = () => { globalThis.window?.dispatchEvent?.(new Event(KEPT_CHANGED)); };
 
 const keptOrder = (row: Record<string, unknown>, pageId: string): KeptOrder => {
   const state = stateOf(row.state);
-  return { ...cleanPagerOrder(row), key: row.k as string, pageId, ...(state ? { state } : {}),
+  return { ...cleanPagerOrder(row), key: row.k as string, pageId, ...(state ? { state } : {}), ...(row.byGuest === true ? { byGuest: true as const } : {}),
     ...(typeof row.doneAt === "number" ? { doneAt: row.doneAt } : {}), ...(typeof row.readyAt === "number" ? { readyAt: row.readyAt } : {}),
     ...(typeof row.gotAt === "number" ? { gotAt: row.gotAt } : {}), ...(typeof row.closedAt === "number" ? { closedAt: row.closedAt } : {}) };
 };
@@ -58,7 +61,7 @@ export function listKeptOrders(pageId: string): Promise<KeptOrder[]> {
   return withStore<KeptOrder[]>("readonly", (store, finish) => {
     store.index("at").getAll().onsuccess = (event) => {
       const rows = (event.target as IDBRequest<Array<Record<string, unknown>>>).result ?? [];
-      finish(rows.filter((row) => row && row.p === pageId && typeof row.k === "string").reverse().map((row) => keptOrder(row, pageId)));
+      finish(rows.filter((row) => row && row.p === pageId && typeof row.k === "string" && !row.stub).reverse().map((row) => keptOrder(row, pageId)));
     };
   });
 }
@@ -68,7 +71,7 @@ export function listKeptSince(pageId: string, since: number): Promise<KeptOrder[
   return withStore<KeptOrder[]>("readonly", (store, finish) => {
     store.index("at").getAll(IDBKeyRange.lowerBound(since)).onsuccess = (event) => {
       const rows = (event.target as IDBRequest<Array<Record<string, unknown>>>).result ?? [];
-      finish(rows.filter((row) => row && row.p === pageId && typeof row.k === "string").reverse().map((row) => keptOrder(row, pageId)));
+      finish(rows.filter((row) => row && row.p === pageId && typeof row.k === "string" && !row.stub).reverse().map((row) => keptOrder(row, pageId)));
     };
   });
 }
@@ -81,7 +84,7 @@ export function countKeptSince(pageId: string, since: number): Promise<number> {
     store.index("at").openCursor(IDBKeyRange.lowerBound(since, true)).onsuccess = (event) => {
       const cursor = (event.target as IDBRequest<IDBCursorWithValue | null>).result;
       if (!cursor) { finish(count); return; }
-      if ((cursor.value as { p?: unknown }).p === pageId) count += 1;
+      if ((cursor.value as { p?: unknown }).p === pageId && !(cursor.value as { stub?: unknown }).stub) count += 1;
       cursor.continue();
     };
   });
@@ -110,35 +113,52 @@ export const markKeptReady = (orderId: string): Promise<void> => changeKept(orde
 /** Staff closed it on the list of orders being made. */
 export const markKeptClosed = (orderId: string): Promise<void> => changeKept(orderId, () => ({ closedAt: Date.now() }));
 
-/** What the Worker says of this page's recent orders: which were marked ready, and which guests have theirs. Only orders kept on this
- * phone change, and each mark is written once. */
-export function markKeptFromWorker(marks: { ready?: string[]; received?: string[] }): Promise<void> {
+/** What the Worker or a push says of this page's recent orders: which were marked ready, which guests have theirs, and which guests
+ * cancelled. Only orders kept on this phone change, each mark is written once, and open screens read again (KEPT_CHANGED). The one
+ * place for news that happened elsewhere. An order this phone already answered is never turned into a guest's cancel. */
+export function markKeptFromWorker(marks: { ready?: string[]; received?: string[]; cancelled?: string[] }): Promise<void> {
   const at = Date.now();
   return withStore<void>("readwrite", (store) => {
-    const mark = (field: "readyAt" | "gotAt") => (orderId: string) => {
+    const change = (orderId: string, next: (row: Record<string, unknown>) => Record<string, unknown> | null) => {
       const read = store.get(orderId);
-      read.onsuccess = () => { const row = read.result as Record<string, unknown> | undefined; if (row && !row[field]) store.put({ ...row, [field]: at }); };
+      read.onsuccess = () => { const row = read.result as Record<string, unknown> | undefined, changes = row && next(row); if (changes) store.put({ ...row, ...changes }); };
     };
-    marks.ready?.forEach(mark("readyAt"));
-    marks.received?.forEach(mark("gotAt"));
+    const once = (field: "readyAt" | "gotAt") => (orderId: string) => change(orderId, (row) => row[field] ? null : { [field]: at });
+    marks.ready?.forEach(once("readyAt"));
+    marks.received?.forEach(once("gotAt"));
+    marks.cancelled?.forEach((orderId) => change(orderId, (row) => row.state || row.readyAt || row.gotAt ? null : { state: "cancelled", byGuest: true }));
   }).then(changed);
 }
 
-/** How long ago, in ms, the oldest order this page's list still waits on came; 0 when it waits on none. */
-export function oldestAwaitingAge(pageId: string, now = Date.now()): Promise<number> {
-  return listKeptSince(pageId, now - 2 * LIST_MS).then((rows) => Math.max(0, ...rows.filter((row) => awaitsGuest(row, now)).map((row) => now - row.receivedAt)));
-}
-
-/** The marks this phone kept for one order (no state when unmarked or not kept). */
-export function keptOrderMarks(orderId: string): Promise<{ state?: KeptState; readyAt?: number; gotAt?: number }> {
-  return withStore<{ state?: KeptState; readyAt?: number; gotAt?: number }>("readonly", (store, finish) => {
-    finish({});
-    store.get(orderId).onsuccess = (event) => {
-      const row = (event.target as IDBRequest<Record<string, unknown> | undefined>).result ?? {}, state = stateOf(row.state);
-      finish({ ...(state ? { state } : {}), ...(typeof row.readyAt === "number" ? { readyAt: row.readyAt } : {}), ...(typeof row.gotAt === "number" ? { gotAt: row.gotAt } : {}) });
+/** Which of these orders their guests cancelled, as this phone knows it. */
+export function keptByGuest(orderIds: string[]): Promise<string[]> {
+  return withStore<string[]>("readonly", (store, finish) => {
+    const found: string[] = [];
+    finish(found);
+    for (const orderId of orderIds) store.get(orderId).onsuccess = (event) => {
+      if ((event.target as IDBRequest<Record<string, unknown> | undefined>).result?.byGuest === true) found.push(orderId);
     };
   });
 }
+
+/** How long ago, in ms, the oldest order this page's phone still waits to hear about came (confirmed and not received, or not answered
+ * here); 0 when there is none. */
+export function oldestAwaitingAge(pageId: string, now = Date.now()): Promise<number> {
+  return listKeptSince(pageId, now - 2 * LIST_MS).then((rows) => Math.max(0, ...rows.filter((row) => awaitsGuest(row, now) || unanswered(row, now)).map((row) => now - row.receivedAt)));
+}
+
+/** The marks this phone kept for one order (no state when unmarked or not kept). */
+export function keptOrderMarks(orderId: string): Promise<KeptMarks> {
+  return withStore<KeptMarks>("readonly", (store, finish) => {
+    finish({});
+    store.get(orderId).onsuccess = (event) => {
+      const row = (event.target as IDBRequest<Record<string, unknown> | undefined>).result ?? {}, state = stateOf(row.state);
+      finish({ ...(state ? { state } : {}), ...(row.byGuest === true ? { byGuest: true as const } : {}),
+        ...(typeof row.readyAt === "number" ? { readyAt: row.readyAt } : {}), ...(typeof row.gotAt === "number" ? { gotAt: row.gotAt } : {}) });
+    };
+  });
+}
+export type KeptMarks = { state?: KeptState; byGuest?: true; readyAt?: number; gotAt?: number };
 
 /** Deletes this page's kept orders on this phone and returns how many went. */
 export function clearKeptOrders(pageId: string): Promise<number> {
@@ -147,7 +167,8 @@ export function clearKeptOrders(pageId: string): Promise<number> {
     store.openCursor().onsuccess = (event) => {
       const cursor = (event.target as IDBRequest<IDBCursorWithValue | null>).result;
       if (!cursor) { finish(removed); return; }
-      if ((cursor.value as { p?: unknown }).p === pageId) { cursor.delete(); removed += 1; }
+      const row = cursor.value as { p?: unknown; stub?: unknown };
+      if (row.p === pageId) { cursor.delete(); if (!row.stub) removed += 1; }
       cursor.continue();
     };
   });

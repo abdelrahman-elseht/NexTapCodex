@@ -289,8 +289,8 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     const asked = await measure(() => call(counter + "/late-orders?age=600000", undefined, { cookie: `nextap_counter=${cookie}` }));
     const ownerLate = await measure(() => call(page + "/late-orders"));
     const ownerAsked = await measure(() => call(page + "/late-orders?age=600000"));
-    expect(((await asked.value.json()) as { orders: unknown }).orders).toEqual({ ready: [], received: [orderId] });
-    expect(((await ownerAsked.value.json()) as { orders: unknown }).orders).toEqual({ ready: [], received: [orderId] });
+    expect(((await asked.value.json()) as { orders: unknown }).orders).toEqual({ ready: [], received: [orderId], cancelled: [] });
+    expect(((await ownerAsked.value.json()) as { orders: unknown }).orders).toEqual({ ready: [], received: [orderId], cancelled: [] });
     for (const [name, cost] of Object.entries({ "I got it by request": tap, "the same again": again, "late read": late, "late read with the list's marks": asked, "owner late read": ownerLate, "owner late read with marks": ownerAsked })) line(name, cost);
     if (process.env.COST_REPORT) await writeFile(process.env.COST_REPORT, report.join("\n") + "\n");
     expect([tap.read, tap.written, tap.calls, tap.book, again.book]).toEqual([1, 0, 1, 1, 0]);

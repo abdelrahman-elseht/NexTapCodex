@@ -279,8 +279,8 @@ describe("received: the guest's I got it", () => {
     await orders.ready(id(1)); await orders.ready(id(2)); await orders.ready(id(4));
     await orders.received(id(2), "d2"); await orders.received(id(3), "d3");
     await orders.staffCancel(id(4), "Mona", 0);
-    expect(await orders.marks(NOON)).toEqual({ ready: [id(1)], received: [id(2), id(3)] });
-    expect(await orders.marks(NOON + 3600_000)).toEqual({ ready: [], received: [] });
+    expect(await orders.marks(NOON)).toEqual({ ready: [id(1)], received: [id(2), id(3)], cancelled: [] });
+    expect(await orders.marks(NOON + 3600_000)).toEqual({ ready: [], received: [], cancelled: [] });
   });
 
   it("leaves nothing on a row a later order takes over", async () => {

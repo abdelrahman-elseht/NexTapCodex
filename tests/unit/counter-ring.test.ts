@@ -47,6 +47,40 @@ async function startStore(startResult: "ringing" | "blocked" | "never" = "ringin
   const store = await import("../../apps/owner/counter-ring/store");
   return { store, start };
 }
+describe("an order the guest cancelled, in counter mode", () => {
+  const first = "0d4b7c1e-2f3a-4b5c-8d6e-000000000001", second = "0d4b7c1e-2f3a-4b5c-8d6e-000000000002";
+  const message = (orderId: string) => ({ tag: `pager-4-1-${orderId}`, title: "Table 4", body: "2 × Latte", url: "/owner/businesses/b/pages/p/pager-devices", test: false, at: Date.now() });
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  async function counter(cancelled: Set<string>) {
+    vi.resetModules();
+    vi.doMock("../../apps/owner/order-history/store", () => ({ keptByGuest: async (ids: string[]) => ids.filter((id) => cancelled.has(id)) }));
+    const view = Object.assign(new EventTarget(), { location: { origin } });
+    const { store } = await startStore("ringing", true);
+    vi.stubGlobal("window", view);
+    vi.resetModules();
+    const fresh = await import("../../apps/owner/counter-ring/store");
+    await fresh.turnCounterRingOn();
+    void store;
+    return { store: fresh, mark: async () => { view.dispatchEvent(new Event("nextap-kept-orders")); await settle(); await settle(); } };
+  }
+  afterEach(() => { vi.doUnmock("../../apps/owner/order-history/store"); vi.unstubAllGlobals(); });
+
+  it("stops ringing, leaves the new list and is never Late; another waiting order keeps ringing", async () => {
+    const cancelled = new Set<string>();
+    const { store, mark } = await counter(cancelled);
+    await store.receiveOrder(message(first), () => undefined);
+    await store.receiveOrder(message(second), () => undefined);
+    cancelled.add(first);
+    await mark();
+    expect([store.getCounterState().orders.map((order) => order.tag), store.getCounterState().ringing]).toEqual([[`pager-4-1-${second}`], true]);
+    cancelled.add(second);
+    await mark();
+    const state = store.getCounterState();
+    expect([state.orders, state.ringing]).toEqual([[], false]);
+    expect(state.handled.map((order) => typeof order.answeredAt)).toEqual(["number", "number"]);
+  });
+});
+
 describe("counter mode order messages", () => {
   beforeEach(() => vi.resetModules());
 

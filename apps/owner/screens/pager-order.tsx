@@ -20,6 +20,8 @@ import { OrderLines, orderHeading } from "./order-lines";
 import { isLate, useLateMinutes, useLateTick } from "../counter-ring/late";
 import { LateBadge } from "../counter-ring/late-badge";
 import { counterRingWanted } from "../counter-ring/flag";
+import { KEPT_CHANGED } from "../order-history/changed";
+import type { KeptMarks } from "../order-history/store";
 
 /** A priced order's line (routes/pager.ts): `p` its price for the quantity in minor units, or `x` why the page no longer offers it. */
 export type PagerOrderItem = { n: string; q: number; o?: string[]; p?: number; x?: "gone" | "sold_out" | "option" | "not_on_menu" };
@@ -53,15 +55,15 @@ export type OrderStampStep = (orderId: string, step: "undo-stamp" | "stamp-group
 
 const newStampKey = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, "");
 
-/** Puts Done, Ignored or Stamped on this phone's copy of the order; the history code loads only when it is used. */
-const markKeptOrder = (id: string, state: "done" | "ignored" | "stamped") =>
-  void import("../order-history/store").then((history) => history.markKeptOrder(id, state)).catch(() => undefined);
+/** Puts Done, Ignored, Stamped or a cancel on this phone's copy of the order; the history code loads only when it is used. */
+const markKeptOrder = (id: string, state: "done" | "ignored" | "stamped" | "cancelled" | "guest-cancelled") =>
+  void import("../order-history/store").then((history) => state === "guest-cancelled" ? history.markKeptFromWorker({ cancelled: [id] }) : history.markKeptOrder(id, state)).catch(() => undefined);
 
 /** Tells counter mode (when this phone uses it) that the order was answered, so its list stops showing Late. */
 const markAnswered = (id: string) => { if (counterRingWanted()) void import("../counter-ring/store").then((store) => store.markOrderAnswered(id)).catch(() => undefined); };
 
 /** Orders this phone already marked Done, Ignored, Stamped or Cancelled (order history keeps the mark) are answered even when the card is opened later. */
-const keptMarks = (id: string) => import("../order-history/store").then((history) => history.keptOrderMarks(id)).catch(() => ({}) as { state?: undefined; readyAt?: undefined; gotAt?: undefined });
+const keptMarks = (id: string) => import("../order-history/store").then((history) => history.keptOrderMarks(id)).catch((): KeptMarks => ({}));
 /** Staff can mark an order ready or cancel it for a day, as the server does. */
 const MADE_FOR_MS = 24 * 3_600_000;
 
@@ -169,11 +171,22 @@ export function PagerOrderCard({ locale, onMark, onStamp, onStep, made, pageUrl 
     const id = readPagerOrder(location.hash)?.id;
     if (!id) return;
     let current = true;
-    void keptMarks(id).then(({ state, readyAt: at, gotAt: got }) => {
+    // What can also happen elsewhere: the guest's cancel, ready, received. It is painted on opening and on each new mark.
+    const paint = ({ byGuest, readyAt: at, gotAt: got }: KeptMarks) => {
+      if (!current) return;
+      setReadyAt(at); setGotAt(got);
+      if (byGuest || at || got) setAnsweredAt(Date.now());
+      if (byGuest) { setAlready({ by: "", guestCancelled: true }); setStampError(""); setConfirmMin(false); }
+    };
+    const repaint = () => void keptMarks(id).then(paint);
+    window.addEventListener(KEPT_CHANGED, repaint);
+    void keptMarks(id).then((marks) => {
+      paint(marks);
+      const { state, byGuest } = marks;
       if (!current || !state) return;
-      setAnsweredAt(Date.now()); setKeptStamped(state === "stamped"); setKeptDone(state === "done"); setStaffCancelled(state === "cancelled"); setReadyAt(at); setGotAt(got);
+      setAnsweredAt(Date.now()); setKeptStamped(state === "stamped"); setKeptDone(state === "done"); setStaffCancelled(state === "cancelled" && !byGuest);
     });
-    return () => { current = false; };
+    return () => { current = false; window.removeEventListener(KEPT_CHANGED, repaint); };
   }, [location.hash]);
   const lateUrl = pageUrl ?? location.pathname;
   const minutesOf = useLateMinutes([lateUrl]);
@@ -213,7 +226,9 @@ export function PagerOrderCard({ locale, onMark, onStamp, onStep, made, pageUrl 
     const answer = await onMark(order.id, action, ask).catch(() => false as const);
     setBusy(false);
     if (answer === false) { setFailed(true); return; }
-    markKeptOrder(order.id, action === "ignore" ? "ignored" : answer.stamp?.ok ? "stamped" : "done");
+    // another phone's answer: a cancel stays a cancel on this phone too, never "Done"
+    markKeptOrder(order.id, answer.already?.guestCancelled ? "guest-cancelled" : answer.already?.staffCancelled ? "cancelled"
+      : action === "ignore" ? "ignored" : answer.stamp?.ok ? "stamped" : "done");
     markAnswered(order.id);
     setAnsweredAt(Date.now());
     // First tap wins: a later phone is told who confirmed it instead of closing silently.
@@ -265,7 +280,9 @@ export function PagerOrderCard({ locale, onMark, onStamp, onStep, made, pageUrl 
   };
   // A guest-cancelled order offers no stamp (owner, Dec 13: staff tried to stamp one)
   const cancelled = Boolean(already?.guestCancelled || already?.staffCancelled || staffCancelled);
-  const isConfirmed = !cancelled && (confirmed || keptStamped || keptDone || Boolean(already));
+  // ready or received means it was confirmed, on whichever phone
+  const madeElsewhere = Boolean(readyAt || gotAt);
+  const isConfirmed = !cancelled && (confirmed || keptStamped || keptDone || madeElsewhere || Boolean(already));
   const canStamp = Boolean(onStamp && (order.stamp || order.stampByPhone));
   const answered = confirmed || Boolean(already);
   const chat = order.phone ? whatsappLink(order.phone) : null;
@@ -332,12 +349,12 @@ export function PagerOrderCard({ locale, onMark, onStamp, onStep, made, pageUrl 
           {answered && <Button type="submit" size="sm" variant="secondary" className="justify-self-start" disabled={stamping || !typed}>{ar ? "ختم بطاقة الولاء" : "Stamp loyalty card"}</Button>}
         </form>
       )}
-      {order.id && onMark && !stamped && !answered && !cancelled && !(keptDone && !canStamp) && (
+      {order.id && onMark && !stamped && !answered && !cancelled && !((keptDone || madeElsewhere) && !canStamp) && (
         <div className="grid gap-1.5">
           {canStamp && (order.stamp || typed) && !keptStamped && <p className="text-xs text-muted-foreground">{ar ? "التأكيد يضيف ختم الولاء لهذا الرقم أيضًا." : "Confirm also adds this number's loyalty stamp."}</p>}
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" disabled={busy} onClick={() => void mark("done")}>{keptStamped ? (ar ? "عرض الختم" : "Show the stamp") : (ar ? "تأكيد الطلب" : "Confirm order")}</Button>
-            {!keptStamped && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void mark("ignore")}>{ar ? "تجاهل (طلب وهمي)" : "Ignore (fake order)"}</Button>}
+            {!keptStamped && !madeElsewhere && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void mark("ignore")}>{ar ? "تجاهل (طلب وهمي)" : "Ignore (fake order)"}</Button>}
           </div>
         </div>
       )}
