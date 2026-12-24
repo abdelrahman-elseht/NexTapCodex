@@ -90,8 +90,13 @@ const pagesLink = () => inside(find((element) => element.props["aria-label"] ===
 describe("what Save program answers", () => {
   const onPage = "Saved. Stamping uses it now. Your page changes when you publish.Go to Pages";
 
+  it("says stamps are off and that customers keep theirs, not that stamping uses it", async () => {
+    (find((element) => element.props.type === "checkbox").props.onChange as (event: unknown) => void)({ target: { checked: false } });
+    await save();
+    expect(said("Program")).toEqual(["Saved. Stamps are off now. Customers keep the stamps they have. Your page changes when you publish.Go to Pages"]);
+  });
+
   it.each<[string, () => void]>([
-    ["stamps turned off", () => (find((element) => element.props.type === "checkbox").props.onChange as (event: unknown) => void)({ target: { checked: false } })],
     ["another number of stamps", () => (find((element) => element.props.id === "loyalty-stampsNeeded").props.onChange as (event: unknown) => void)({ target: { value: "9" } })],
     ["another free item", () => change("Free item (English)", "Cake")],
     ["no line", () => (inside(draw()).filter((element) => element.props.name === "loyalty-line")[2]!.props.onChange as () => void)()],

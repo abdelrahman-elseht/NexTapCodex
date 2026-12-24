@@ -7,6 +7,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { flavourFamilies, familyReady, mergeFamily, type FlavourFamily } from "@/workers/phase1-foundation/src/onboarding/flavour-families";
 import type { CatalogProduct, Locale } from "@/apps/owner/screens/catalog/catalog-model";
 import type { ImportPreviewRow } from "./catalog-import";
+import { arCount } from "@/apps/shared/plural";
 
 const keyOf = (family: FlavourFamily) => family.members.map((member) => member.id).join("|");
 const word = (text: { en?: string | undefined; ar?: string | undefined }, locale: Locale) => text[locale] || text.en || text.ar || "";
@@ -34,7 +35,7 @@ export function FlavourMerge({ rows, language, locale, onRows }: { rows: readonl
   return <section className="grid gap-2" aria-label={locale === "ar" ? "أصناف باختيارات" : "Items with flavours"}>
     {families.map((family) => <div key={keyOf(family)} className="grid gap-2 rounded-md border bg-muted/40 p-3 text-sm" data-testid="flavour-family">
       <p className="font-medium">{locale === "ar"
-        ? `دمج ${family.members.length} أصناف في صنف واحد "${word(family.base, locale)}" باختيارات؟`
+        ? `دمج ${arCount(family.members.length, ["صنف واحد", "صنفين", "أصناف", "صنفًا"])} في صنف واحد "${word(family.base, locale)}" باختيارات؟`
         : `Merge ${family.members.length} items into one "${word(family.base, locale)}" with choices?`}</p>
       <p className="text-muted-foreground">{family.members.map((member) => word(member.flavour, locale)).join(" · ")}</p>
       <p className="text-xs text-muted-foreground">{locale === "ar" ? "كل اختيار يحتفظ بسعره، والعميل يختار واحدًا." : "Each choice keeps its price, and guests pick one."}</p>

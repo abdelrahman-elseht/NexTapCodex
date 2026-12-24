@@ -4,6 +4,7 @@
 // Dine-in-only pages are never asked about delivery. Pure: no DOM, no network.
 import type { OrderCharges } from "@/workers/phase1-foundation/src/domain/order-charges";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
+import { readHundredths } from "@/apps/owner/number-text";
 import type { OrderMode } from "./api";
 
 export const DEFAULT_TAX = 14;
@@ -23,9 +24,10 @@ export function readCart(model: ProfileModel): CartForm {
     service: service !== undefined, servicePercent: String(service ?? DEFAULT_SERVICE), deliveryFee: fee === undefined ? "" : String(fee / 100) };
 }
 
-/** A percent in 0.01 to 100 with at most two decimals, as the Worker takes it; null when the text is not one. */
-const percentOf = (text: string): number | null => { const value = Number(text); return text.trim() !== "" && Number.isFinite(value) && value >= 0.01 && value <= 100 && Math.round(value * 100) === value * 100 ? value : null; };
-const feeOf = (text: string): number | null | undefined => { if (!text.trim()) return undefined; const value = Number(text); return Number.isFinite(value) && value > 0 && value <= 1_000_000 ? Math.round(value * 100) : null; };
+/** A percent up to 100 with at most two decimals, as the Worker takes it; undefined for 0 (no charge), null for an empty box or anything else. */
+const percentOf = (text: string): number | null | undefined => { const value = readHundredths(text); return value === 0 ? undefined : typeof value === "number" && value <= 10_000 ? value / 100 : null; };
+/** The fee in minor units; undefined for an empty box or 0 (no charge), null when the text is not an amount. */
+const feeOf = (text: string): number | null | undefined => { const value = readHundredths(text); return value === null || value === 0 ? undefined : value !== undefined && value <= 100_000_000 ? value : null; };
 
 export type CartProblem = "tax" | "service" | "delivery";
 export function cartProblem(form: CartForm, modes: readonly OrderMode[]): CartProblem | null {

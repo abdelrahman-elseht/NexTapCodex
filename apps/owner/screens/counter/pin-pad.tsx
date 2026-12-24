@@ -2,6 +2,7 @@
 // iPhone), and the PIN never shown. Used by cashier-app.tsx.
 import { useState } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
+import { arCount, enCount } from "@/apps/shared/plural";
 
 type Props = { ar: boolean; title: string; message: string; busy: boolean; onCancel: () => void; onSubmit: (pin: string) => void | Promise<void> };
 
@@ -12,7 +13,7 @@ export function PinPad({ ar, title, message, busy, onCancel, onSubmit }: Props) 
   return (
     <section className="grid gap-3" aria-label={title}>
       <h1 className="text-lg font-semibold">{title}</h1>
-      <p className="h-8 text-center text-2xl tracking-[0.5em]" aria-label={ar ? `${pin.length} أرقام` : `${pin.length} digits`} dir="ltr">
+      <p className="h-8 text-center text-2xl tracking-[0.5em]" aria-label={ar ? arCount(pin.length, ["رقم واحد", "رقمان", "أرقام", "رقمًا"]) : enCount(pin.length, "digit")} dir="ltr">
         {"•".repeat(pin.length) || <span className="text-base tracking-normal text-muted-foreground">{ar ? "٤ إلى ٦ أرقام" : "4 to 6 digits"}</span>}
       </p>
       {message && <p role="alert" className="text-center text-sm text-destructive">{message}</p>}

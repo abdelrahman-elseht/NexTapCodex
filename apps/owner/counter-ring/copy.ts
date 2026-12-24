@@ -1,4 +1,5 @@
 // Counter mode words in English and Arabic.
+import { arCount, enCount } from "@/apps/shared/plural";
 export const ringCopy = {
   en: {
     title: "Counter mode",
@@ -16,7 +17,7 @@ export const ringCopy = {
     tapAnywhere: "Tap anywhere to turn the ring on",
     tapWhy: "After the app opens, the phone needs one tap before it can ring for orders.",
     newOrder: "New order",
-    orders: (n: number) => `${n} new orders`,
+    orders: (n: number) => enCount(n, "new order"),
     waiting: (n: number) => `${n} waiting`,
     position: (at: number, of: number) => `${at} of ${of}`,
     showQueue: "Show them one by one",
@@ -82,7 +83,7 @@ export const ringCopy = {
     tapAnywhere: "اضغط في أي مكان لتشغيل الجرس",
     tapWhy: "بعد فتح التطبيق يحتاج الهاتف إلى لمسة واحدة قبل أن يرن للطلبات.",
     newOrder: "طلب جديد",
-    orders: (n: number) => `${n} طلبات جديدة`,
+    orders: (n: number) => arCount(n, ["طلب جديد", "طلبان جديدان", "طلبات جديدة", "طلبًا جديدًا"]),
     waiting: (n: number) => `${n} في الانتظار`,
     position: (at: number, of: number) => `${at} من ${of}`,
     showQueue: "اعرضها واحدًا تلو الآخر",

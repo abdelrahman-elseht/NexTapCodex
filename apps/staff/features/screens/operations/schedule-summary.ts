@@ -1,6 +1,7 @@
 /** Plain-language summary of a staff schedule record (kind, state and what its draft says). Display only, no requests. */
 import type { StaffSchedule } from "../../staff-api";
 import { formatStaffDate, type StaffLocale } from "../../staff-labels";
+import { arCount, enCount } from "@/apps/shared/plural";
 
 const KINDS = {
   en: { weekly_hours: "Weekly hours", availability_override: "Open or closed for dates", announcement: "Announcement", offer: "Offer" },
@@ -52,7 +53,7 @@ export function scheduleSummaryLines(record: Pick<StaffSchedule, "kind" | "state
     if (text.trim()) lines.push(text.trim());
   } else if (record.kind === "offer" && isObject(draft) && Array.isArray(draft.productIds) && isObject(draft.discount)) {
     const count = draft.productIds.length;
-    const products = ar ? (count === 1 ? "منتج واحد" : `${count} منتجات`) : `${count} ${count === 1 ? "product" : "products"}`;
+    const products = ar ? arCount(count, ["منتج واحد", "منتجان", "منتجات", "منتجًا"]) : enCount(count, "product");
     const value = Number(draft.discount.value);
     const discount = draft.discount.type === "percent" ? (ar ? `خصم ${value}%` : `${value}% off`) : (ar ? `خصم ${value}` : `${value} off`);
     lines.push(`${products} · ${discount}`);

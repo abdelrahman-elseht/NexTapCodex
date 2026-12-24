@@ -98,10 +98,9 @@ export function OrderModesEditor({ ctx, onDraftRevision, onSaved, onCancel, onOp
           <OrderTypesForm locale={locale} data={loaded} selected={selected} forms={forms} stops={stops} now={now} lastOn={lastOn} onTurn={turn}
             onTimes={(mode, patch) => setForms((current) => ({ ...current, [mode]: { ...(current[mode] ?? typeTimes(undefined)), ...patch } }))}
             onOpenHours={onOpenHours} />
-          {error && <p role="alert" className="pt-3 text-sm text-destructive">{error}</p>}
         </div>
       </div>
-      <EditorFooter locale={locale} canDelete={false} onCancel={onCancel} onDone={() => (saving ? undefined : save())} onDelete={() => undefined}
+      <EditorFooter locale={locale} failure={error ? { message: error } : null} canDelete={false} onCancel={onCancel} onDone={() => (saving ? undefined : save())} onDelete={() => undefined}
         error={toSave ? null : pick(locale, `Minutes are a number from 0 to ${MAX_BUFFER}.`, `الدقايق رقم من 0 لـ ${MAX_BUFFER}.`)} />
     </>
   );

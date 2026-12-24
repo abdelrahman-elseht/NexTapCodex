@@ -7,7 +7,7 @@ import { connectPhone, counterMode, tableCount } from "./pager";
 import { onePhoneRings, w } from "./steps";
 
 const OWNER: Need = { ...ORDERS, owner: true };
-/** Waiter tables and the table count are the top plan's (screens/loyalty.tsx, pager-devices.tsx). */
+/** Waiter tables are the top plan's (screens/loyalty.tsx); the number of tables comes with the pager (ORDERS, pager-devices.tsx). */
 const TABLES: Need = { feature: "staffExtras", store: true };
 
 export const cashiersDoc: HelpDoc = {
@@ -95,7 +95,7 @@ export const ringDoc: HelpDoc = {
 };
 
 export const tableDoc: HelpDoc = {
-  id: "table-count", screen: "orders", need: TABLES, lesson: tableCount.id,
+  id: "table-count", screen: "orders", need: ORDERS, lesson: tableCount.id,
   title: tableCount.title,
   words: w("number of tables count how many table limit", "عدد الطاولات الترابيزات كام طاولة حد"),
   steps: fromLesson(tableCount, { 1: { careful: [w("Tables show only when your page takes table orders.", "الطاولات بتظهر بس لو صفحتك بتاخد طلبات على الطاولات.")] } }),

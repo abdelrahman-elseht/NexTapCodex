@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Checkbox } from "@/apps/shared/components/ui/checkbox";
 import { Input } from "@/apps/shared/components/ui/input";
+import { plainDigits, readWhole } from "../number-text";
 import { DEFAULT_READY_MAX, DEFAULT_READY_MIN, DEFAULT_READY_MINUTES, DEFAULT_READY_OFF } from "@/workers/phase1-foundation/src/domain/late-order";
 
 const copy = {
@@ -14,9 +15,8 @@ const copy = {
 
 /** A typed time for orders with no item time: whole minutes 1 to 120, else null. */
 export const parseDefaultReady = (typed: string): number | null => {
-  if (!/^\d{1,3}$/.test(typed.trim())) return null;
-  const value = Number(typed);
-  return value >= DEFAULT_READY_MIN && value <= DEFAULT_READY_MAX ? value : null;
+  const value = readWhole(typed);
+  return typeof value === "number" && value >= DEFAULT_READY_MIN && value <= DEFAULT_READY_MAX ? value : null;
 };
 /** What the tick saves: off, or on with the number in the box (15 when the box holds none). */
 export const defaultReadyForTick = (on: boolean, typed: string): number => on ? parseDefaultReady(typed) ?? DEFAULT_READY_MINUTES : DEFAULT_READY_OFF;
@@ -44,8 +44,8 @@ export function DefaultReadyChoice({ locale, initial, onSave }: { locale: "en" |
         {t.on}
       </label>
       {on ? <div className="flex flex-wrap items-center gap-2">
-        <Input type="number" inputMode="numeric" min={DEFAULT_READY_MIN} max={DEFAULT_READY_MAX} step={1} dir="ltr" aria-label={t.title}
-          aria-describedby="default-ready-help" className="h-11 w-24 text-base tabular-nums" value={typed} onChange={(event) => { setTyped(event.target.value); setState("idle"); }} />
+        <Input inputMode="numeric" autoComplete="off" dir="ltr" aria-label={t.title}
+          aria-describedby="default-ready-help" className="h-11 w-24 text-base tabular-nums" value={typed} onChange={(event) => { setTyped(plainDigits(event.target.value)); setState("idle"); }} />
         <span className="text-muted-foreground">{t.unit}</span>
         <Button type="submit" size="touch" variant="secondary" disabled={state === "busy" || minutes === saved}>{t.save}</Button>
       </div> : <p className="text-muted-foreground">{t.off}</p>}

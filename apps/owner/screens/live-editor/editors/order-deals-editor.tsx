@@ -16,7 +16,8 @@ import type { ProfileModel } from "../profile-model";
 import { loadCatalog, type CatalogState } from "./catalog-api";
 import { Field, Segmented, Switch } from "./controls";
 import { currencyLabel, pageCurrency } from "./currency";
-import { SHORTCUTS, SHORTCUT_LABELS, dealOf, dealSentence, draftFromShortcut, savableDeals, draftOf, sharedItemOffers, type DealDraft, type Shortcut } from "./order-deal-builder";
+import { plainDigits, readWhole } from "@/apps/owner/number-text";
+import { SHORTCUTS, SHORTCUT_LABELS, dealNumberProblems, dealOf, dealSentence, draftFromShortcut, savableDeals, draftOf, sharedItemOffers, type DealDraft, type Shortcut } from "./order-deal-builder";
 import type { EditorProps } from "./types";
 
 // Saturday first, as the week reads in Egypt; values are Date.getDay() numbers.
@@ -125,7 +126,6 @@ export function OrderDealsEditor({ ctx, model, onChange }: EditorProps) {
     return say(`${names} ${itemIds.length > 1 ? "are" : "is"} also in “${other}”, which the cart applies first. When both are on together, this offer only gets what that one leaves.`,
       `${names} ضمن عرض «${other}» أيضًا، والسلة تطبّقه أولًا. عندما يعمل العرضان معًا، يحصل هذا العرض على ما يتبقى فقط.`);
   }
-  const digit = (value: string) => value.replace(/\D/g, "").slice(0, 1);
   return (
     <section className="grid gap-3 border-t pt-4" aria-labelledby="order-deals-title">
       <div className="grid gap-1">
@@ -137,10 +137,14 @@ export function OrderDealsEditor({ ctx, model, onChange }: EditorProps) {
         const id = `deal-${draft.id}`;
         const sentence = dealSentence(draft, locale, itemName, unit);
         const overlap = shared.get(draft.id);
+        const problems = dealNumberProblems(draft, locale);
+        const buysNothing = readWhole(draft.buy) === 0;
+        // A closed card with a bad number: Done opens it and goes to the box (editor-footer.tsx).
+        const hidden = open !== draft.id && Object.keys(problems).length > 0;
         return (
           <article key={draft.id} className="grid gap-3 rounded-lg border p-3">
             <div className="flex items-center justify-between gap-2">
-              <button type="button" className="grid min-h-11 flex-1 text-start" aria-expanded={open === draft.id} onClick={() => setOpen(open === draft.id ? null : draft.id)}>
+              <button type="button" className="grid min-h-11 flex-1 text-start" aria-expanded={open === draft.id} {...(hidden ? { "data-invalid": "closed" } : {})} onClick={() => setOpen(open === draft.id ? null : draft.id)}>
                 <span className="text-sm font-medium">{draft.name.trim() || sentence}</span>
                 {draft.name.trim() && <span className="text-sm text-muted-foreground">{sentence}</span>}
                 <span className={typeof result === "string" ? "text-sm text-destructive" : "text-xs text-muted-foreground"}>{state(draft, result)}</span>
@@ -162,25 +166,25 @@ export function OrderDealsEditor({ ctx, model, onChange }: EditorProps) {
                 {draft.kind === "buy_get" && (
                   <>
                     <div className="grid grid-cols-2 gap-3">
-                      <Field id={`${id}-buy`} label={say("They buy", "يشتري")} hint={say("0 = nothing needed", "0 = بدون شرط شراء")}>
-                        <Input id={`${id}-buy`} inputMode="numeric" value={draft.buy} onChange={(event) => edit(draft.id, { buy: digit(event.target.value) })} className="min-h-11" />
+                      <Field id={`${id}-buy`} label={say("They buy", "يشتري")} hint={say("0 = nothing needed", "0 = بدون شرط شراء")} {...(problems.buy ? { error: problems.buy } : {})}>
+                        <Input id={`${id}-buy`} inputMode="numeric" value={draft.buy} aria-invalid={Boolean(problems.buy)} onChange={(event) => edit(draft.id, { buy: plainDigits(event.target.value) })} className="min-h-11" />
                       </Field>
-                      <Field id={`${id}-get`} label={say("They get", "يحصل على")} {...(draft.buy === "0" ? { hint: say("0 = every one", "0 = الكل") } : {})}>
-                        <Input id={`${id}-get`} inputMode="numeric" value={draft.get} onChange={(event) => edit(draft.id, { get: digit(event.target.value) })} className="min-h-11" />
+                      <Field id={`${id}-get`} label={say("They get", "يحصل على")} {...(buysNothing ? { hint: say("0 = every one", "0 = الكل") } : {})} {...(problems.get ? { error: problems.get } : {})}>
+                        <Input id={`${id}-get`} inputMode="numeric" value={draft.get} aria-invalid={Boolean(problems.get)} onChange={(event) => edit(draft.id, { get: plainDigits(event.target.value) })} className="min-h-11" />
                       </Field>
                     </div>
-                    {itemPicker(`${id}-items`, draft.buy === "0" ? say("Items with the offer", "المنتجات في العرض") : say("Items they buy (any mix counts)", "المنتجات التي يشتريها (أي مزيج)"),
+                    {itemPicker(`${id}-items`, buysNothing ? say("Items with the offer", "المنتجات في العرض") : say("Items they buy (any mix counts)", "المنتجات التي يشتريها (أي مزيج)"),
                       draft.productIds, (productIds) => edit(draft.id, { productIds }))}
-                    {draft.buy !== "0" && check(say("They get other items (not more of the same)", "يحصل على منتجات أخرى (ليست من نفس المنتجات)"), draft.other, (other) => edit(draft.id, { other }))}
-                    {draft.buy !== "0" && draft.other && (
+                    {!buysNothing && check(say("They get other items (not more of the same)", "يحصل على منتجات أخرى (ليست من نفس المنتجات)"), draft.other, (other) => edit(draft.id, { other }))}
+                    {!buysNothing && draft.other && (
                       itemPicker(`${id}-free`, say("Items they get", "المنتجات التي يحصل عليها"), draft.freeIds, (freeIds) => edit(draft.id, { freeIds }))
                     )}
                     <div className="grid grid-cols-2 items-end gap-3">
                       {check(say("Free (untick for a percent off)", "مجانًا (أزل العلامة لخصم بنسبة)"), draft.free,
                         (free) => edit(draft.id, { free, ...(!free && !draft.pct ? { pct: "50" } : {}) }))}
                       {!draft.free && (
-                        <Field id={`${id}-pct`} label={say("Percent off", "نسبة الخصم")}>
-                          <Input id={`${id}-pct`} inputMode="numeric" value={draft.pct} onChange={(event) => edit(draft.id, { pct: event.target.value.replace(/\D/g, "").slice(0, 2) })} className="min-h-11" />
+                        <Field id={`${id}-pct`} label={say("Percent off", "نسبة الخصم")} {...(problems.pct ? { error: problems.pct } : {})}>
+                          <Input id={`${id}-pct`} inputMode="numeric" value={draft.pct} aria-invalid={Boolean(problems.pct)} onChange={(event) => edit(draft.id, { pct: plainDigits(event.target.value) })} className="min-h-11" />
                         </Field>
                       )}
                     </div>
@@ -191,14 +195,14 @@ export function OrderDealsEditor({ ctx, model, onChange }: EditorProps) {
                   <div className="grid grid-cols-2 items-end gap-3">
                     <Segmented label={say("Percent or amount", "نسبة أو مبلغ")} value={draft.offBy}
                       options={[{ value: "pct", label: "%" }, { value: "amount", label: unit }]} onChange={(offBy) => edit(draft.id, { offBy })} />
-                    <Field id={`${id}-off`} label={draft.offBy === "pct" ? say("Percent off", "نسبة الخصم") : say(`Amount off (${unit})`, `مبلغ الخصم (${unit})`)}>
-                      <Input id={`${id}-off`} inputMode="decimal" value={draft.off} onChange={(event) => edit(draft.id, { off: event.target.value.replace(/[^\d.]/g, "") })} className="min-h-11" />
+                    <Field id={`${id}-off`} label={draft.offBy === "pct" ? say("Percent off", "نسبة الخصم") : say(`Amount off (${unit})`, `مبلغ الخصم (${unit})`)} {...(problems.off ? { error: problems.off } : {})}>
+                      <Input id={`${id}-off`} inputMode="decimal" value={draft.off} aria-invalid={Boolean(problems.off)} onChange={(event) => edit(draft.id, { off: plainDigits(event.target.value) })} className="min-h-11" />
                     </Field>
                   </div>
                 )}
                 <p className="text-sm font-medium">{say("When it applies", "متى يعمل")}</p>
-                <Field id={`${id}-min`} label={say(`Minimum order (${unit}, optional)`, `الحد الأدنى للطلب (${unit}، اختياري)`)}>
-                  <Input id={`${id}-min`} inputMode="decimal" value={draft.min} onChange={(event) => edit(draft.id, { min: event.target.value.replace(/[^\d.]/g, "") })} className="min-h-11" />
+                <Field id={`${id}-min`} label={say(`Minimum order (${unit}, optional)`, `الحد الأدنى للطلب (${unit}، اختياري)`)} {...(problems.min ? { error: problems.min } : {})}>
+                  <Input id={`${id}-min`} inputMode="decimal" value={draft.min} aria-invalid={Boolean(problems.min)} onChange={(event) => edit(draft.id, { min: plainDigits(event.target.value) })} className="min-h-11" />
                 </Field>
                 {draft.kind === "buy_get" && draft.min.trim() !== "" && (
                   <div className="grid gap-1">

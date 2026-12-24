@@ -1,5 +1,6 @@
 // Owns the owner app's delivery and pickup order card data and the guest-card share helpers (WhatsApp number, count
 // message, private card address); excludes the Worker routes (tests/integration/phase1-loyalty-orders.test.ts).
+import { orderSteps } from "@/apps/owner/screens/order-steps";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { readPagerOrder } from "../../apps/owner/screens/pager-order";
@@ -144,10 +145,16 @@ describe("a guest-cancelled order on the staff card", () => {
   // still press Stamp on a cancelled order and were told "No connection")
   const source = readFileSync(new URL("../../apps/owner/screens/pager-order.tsx", import.meta.url), "utf8");
   it("offers no stamp once the order is known cancelled, and a cancelled answer shows the cancelled note", () => {
-    expect(source).toContain("const cancelled = Boolean(already?.guestCancelled || already?.staffCancelled || staffCancelled);");
-    expect(source).toContain("{canStamp && !cancelled && !stamped && typing && (");
-    expect(source).toContain("{canStamp && !cancelled && order.groupStamps && groupDone === null");
-    expect(source).toContain("{again && !stamped && !typing && !cancelled && (");
+    const kept = { done: false, stamped: false, ignored: false, staffCancelled: false, made: false };
+    const here = { confirmed: false, stamped: false, undone: false, stampError: false, cancelled: false };
+    const facts = { ar: false, already: null, now: null, kept, here, canStamp: true, ownNumber: true };
+    expect(orderSteps(facts)).toMatchObject({ cancelled: false, main: "confirm" });
+    const guest = { cancelled: true, main: null, ignore: false, offerStamp: false, status: expect.stringContaining("The guest cancelled this order") };
+    expect(orderSteps({ ...facts, already: { by: "", guestCancelled: true } })).toMatchObject(guest);
+    expect(orderSteps({ ...facts, now: { state: "cancelled", cancelledBy: "guest" } })).toMatchObject(guest);
+    expect(orderSteps({ ...facts, kept: { ...kept, done: true, staffCancelled: true } })).toMatchObject({ cancelled: true, main: null, offerStamp: false });
+    // the number box, the group cards and the stamp retry all go with it
+    for (const part of ["{canStamp && !cancelled && !stamped && ", "{canStamp && !cancelled && order.groupStamps", "!stamped && !typing && !cancelled && ("]) expect(source).toContain(part);
     expect(source).toContain('if (answer.error === "order_cancelled") { setAlready({ by: "", guestCancelled: true }); return; }');
   });
 });

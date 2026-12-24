@@ -14,9 +14,10 @@ import { DataGridPagination } from "@/apps/shared/components/reui/data-grid/inde
 import { DataGridTable } from "@/apps/shared/components/reui/data-grid/index";
 import { staffApi, type StaffBusiness } from "./staff-api";
 import { presetNames } from "./presentation";
-import { AsyncRegion, useDebouncedValue, useRequest } from "./staff-state";
+import { AsyncRegion, failed, useDebouncedValue, useRequest } from "./staff-state";
 import { formatStaffDate, staffLabels } from "./staff-labels";
 import { businessStatusLabel, planTierLabel } from "./staff-wording";
+import { arCount, enCount } from "@/apps/shared/plural";
 
 const newBusinessSetupKey = "nextap.staff.new-business-setup";
 type NewBusinessSetup = { name: string; tier: "T1" | "T2" | "T3" | "T4"; pageTitle: string; slug: string; timezone: string; ownerEmail: string; businessId: string; pageCreated: boolean; invitationCreated: boolean; invitationKey: string; complete: boolean };
@@ -101,8 +102,8 @@ function CreateBusiness({ onChanged }: { onChanged: () => void }) {
       setComplete(true);
       setStatus(locale === "ar" ? (email ? "تم إعداد النشاط وصفحته الرئيسية وإرسال دعوة المالك." : "تم إعداد النشاط وصفحته الرئيسية.") : (email ? "Business and main page created; owner invitation sent." : "Business and main page created."));
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Business setup failed.";
-      if (!mainPageReady && /slug_reserved|invalid_slug/.test(message)) {
+      const { code, message } = failed(error, locale);
+      if (!mainPageReady && /^(slug_reserved|invalid_slug)$/.test(code)) {
         setStatus(locale === "ar" ? "عنوان الصفحة مستخدم أو غير صالح. اختر عنوانًا آخر ثم أعد المحاولة." : "That page address is taken or not valid. Choose another address and try again.");
         return;
       }
@@ -135,6 +136,9 @@ function CreateBusiness({ onChanged }: { onChanged: () => void }) {
   </form>;
 }
 
+const branchesLabel = (count: number | undefined, ar: boolean) => count === undefined ? `— ${ar ? "فروع" : "branches"}`
+  : ar ? arCount(count, ["فرع واحد", "فرعان", "فروع", "فرعًا"]) : enCount(count, "branch", "branches");
+
 export function BusinessDirectory() {
   const locale = useLocale(); const ar = locale === "ar";
   const labels = staffLabels[locale].directory;
@@ -160,7 +164,7 @@ export function BusinessDirectory() {
       <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} />{ar ? "عرض الأنشطة المؤرشفة" : "Show archived businesses"}</label>
       <AsyncRegion state={state} onRetry={reload} empty={directoryEmpty}>
         {() => records.length === 0 ? directoryEmpty : <>
-          <ul className="grid gap-2 md:hidden" aria-label={ar ? "نتائج الأعمال" : "Business results"}>{records.map((business) => <li key={business.businessId} className="flex min-h-11 items-center justify-between gap-3 border-b py-3 last:border-0"><div className="flex min-w-0 items-center gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground"><Building2 aria-hidden="true" className="size-4" /></span><div className="min-w-0"><Link dir="auto" to={`/business/${encodeURIComponent(business.businessId)}`} className="block truncate text-sm font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{business.name}</Link><p className="truncate text-xs text-muted-foreground">{business.ownerEmail ?? business.businessId}</p></div></div><div className="grid shrink-0 justify-items-end gap-1"><Badge variant={business.status === "active" ? "default" : "outline"}>{businessStatusLabel(business.status ?? "unknown", locale)}</Badge><span className="text-xs text-muted-foreground">{business.branchCount ?? "—"} {ar ? "فروع" : "branches"}</span></div></li>)}</ul>
+          <ul className="grid gap-2 md:hidden" aria-label={ar ? "نتائج الأعمال" : "Business results"}>{records.map((business) => <li key={business.businessId} className="flex min-h-11 items-center justify-between gap-3 border-b py-3 last:border-0"><div className="flex min-w-0 items-center gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground"><Building2 aria-hidden="true" className="size-4" /></span><div className="min-w-0"><Link dir="auto" to={`/business/${encodeURIComponent(business.businessId)}`} className="block truncate text-sm font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{business.name}</Link><p className="truncate text-xs text-muted-foreground">{business.ownerEmail ?? business.businessId}</p></div></div><div className="grid shrink-0 justify-items-end gap-1"><Badge variant={business.status === "active" ? "default" : "outline"}>{businessStatusLabel(business.status ?? "unknown", locale)}</Badge><span className="text-xs text-muted-foreground">{branchesLabel(business.branchCount, ar)}</span></div></li>)}</ul>
           <div className="hidden min-w-0 overflow-x-auto md:block" role="region" aria-label={ar ? "نتائج الأعمال" : "Business results"} tabIndex={0}><DataGrid table={table} recordCount={records.length} tableLayout={{ dense: true, headerBackground: true }} tableClassNames={{ base: "min-w-[720px]" }}><DataGridContainer><DataGridTable /></DataGridContainer><DataGridPagination rowsPerPageLabel={ar ? "صفوف لكل صفحة" : "Rows per page"} previousPageLabel={ar ? "الصفحة السابقة" : "Previous page"} nextPageLabel={ar ? "الصفحة التالية" : "Next page"} info={ar ? "{from}–{to} من {count}" : "{from}–{to} of {count}"} /></DataGrid></div>
         </>}
       </AsyncRegion>

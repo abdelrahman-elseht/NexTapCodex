@@ -2,6 +2,7 @@
 import { ApiRequestError, createApiClient, type ApiError, type ApiResult } from "@/apps/shared";
 import type { OrderCharges } from "@/workers/phase1-foundation/src/domain/order-charges";
 import type { QrStyle } from "@/workers/phase1-foundation/src/domain/qr-style";
+import type { TapDay, TapNameOptions } from "./analytics-export";
 
 const api = createApiClient({ fetcher: (...args) => globalThis.fetch(...args) });
 const businessPath = (businessId: string) => `/admin/businesses/${encodeURIComponent(businessId)}`;
@@ -144,11 +145,9 @@ export interface StaffSchedule {
   createdAt: string; updatedAt: string; cancelledAt: string | null;
 }
 
-export interface StaffAnalyticsReport {
-  scope: "business-only-legacy";
-  views: "cloudflare-web-analytics";
-  actions: Array<{ utcDay: string; whatsapp: number; phone: number; directions: number }>;
-}
+/** One page's tap report (domain/taps.ts pageTapReport): the plan decides whether there are numbers. */
+export type StaffTapReport = { timeZone: string } & ({ status: "not_in_plan"; requiredTier: number }
+  | { status: "available"; countedThrough: string | null; days: TapDay[] });
 
 /** One owner URL request as the staff list shows it; page fields are null when the page is gone. */
 export interface StaffSlugRequest { id: string; pageId: string; proposedSlug: string; reason: string; status: string; decisionReason: string | null; createdAt: string; decidedAt: string | null; pageTitle: string | null; currentSlug: string | null; pageRevision: number | null }
@@ -258,12 +257,13 @@ export const staffApi = {
   recovery(businessId: string, signal?: AbortSignal) {
     return api.get<Record<string, unknown>>(`${businessPath(businessId)}/recovery`, requestOptions(signal)).then(unwrap);
   },
-  analytics(businessId: string, fromUtcDay: string, throughUtcDay: string, signal?: AbortSignal): Promise<StaffAnalyticsReport> {
+  tapReport(businessId: string, pageId: string, fromUtcDay: string, throughUtcDay: string, signal?: AbortSignal): Promise<StaffTapReport> {
     const query = new URLSearchParams({ fromUtcDay, throughUtcDay });
-    return api.get<StaffAnalyticsReport>(`${businessPath(businessId)}/analytics?${query}`, requestOptions(signal)).then((result) => {
-      if ("data" in result) return result.data;
-      throw new ApiRequestError(result as ApiError, 0);
-    });
+    return api.get<StaffTapReport>(`${pagePath(businessId, pageId)}/tracking/report?${query}`, requestOptions(signal)).then(unwrap).then((response) => response.data);
+  },
+  /** The names of the page's counted buttons and menu items. */
+  trackingOptions(businessId: string, pageId: string, signal?: AbortSignal): Promise<TapNameOptions> {
+    return api.get<TapNameOptions>(`${pagePath(businessId, pageId)}/tracking`, requestOptions(signal)).then(unwrap).then((response) => response.data);
   },
   schedules(businessId: string, pageId: string, signal?: AbortSignal) {
     return api.get<StaffSchedule[]>(`${pagePath(businessId, pageId)}/schedules`, requestOptions(signal)).then(unwrap);

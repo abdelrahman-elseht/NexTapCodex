@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ProductCard } from "@/apps/owner/screens/catalog/product-card";
 import { duplicateProduct, saveCatalogDraftRequest, type CatalogDetails, type CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
-import { prepProblem, typedPrep, withTypedPrep } from "@/apps/owner/screens/live-editor/editors/prep-time-field";
+import { PrepTimeField, prepProblem, withTypedPrep } from "@/apps/owner/screens/live-editor/editors/prep-time-field";
 import { validateDetails } from "@/workers/phase1-foundation/src/domain/catalog-validation";
 import { hasPrepRoom, prepFact, prepMinutesOf, prepWordsOf, withPrepMinutes } from "@/workers/phase1-foundation/src/domain/prep-time";
 
@@ -68,15 +68,37 @@ describe("saving the field", () => {
 });
 
 describe("typing", () => {
-  it.each([["10", "10"], ["١٠", "10"], ["۱۰", "10"], ["", ""], ["999", "999"], ["1000", null], ["10.5", null], ["1 0", null], ["ten", null]])("takes %j as %j", (input, kept) => {
-    expect(typedPrep(input)).toBe(kept);
+  /** The box after `text`, one key at a time: the field's own change handler on what it shows. */
+  function typeKeys(text: string): string {
+    let typed: string | null = null;
+    for (const key of text) {
+      const stack: unknown[] = [PrepTimeField({ id: "t", locale: "en", details: {}, typed, onType: (next) => { typed = next; } })];
+      while (stack.length) {
+        const node = stack.pop() as { props?: Record<string, unknown> } | unknown[] | null;
+        if (Array.isArray(node)) { stack.push(...node); continue; }
+        if (!node?.props) continue;
+        if (node.props.id === "t") (node.props.onChange as (event: unknown) => void)({ target: { value: `${typed ?? ""}${key}` } });
+        stack.push(node.props.children);
+      }
+    }
+    return typed ?? "";
+  }
+
+  it.each([["2.5", "2.5"], ["٢٫٥", "2.5"], ["1000", "1000"]])("keeps every key of %j, and does not save it", (keys, box) => {
+    expect(typeKeys(keys)).toBe(box);
+    expect(prepProblem(typeKeys(keys), "en")).toContain("from 1 to 999");
   });
 
-  it("refuses only a zero at save time", () => {
-    expect(prepProblem("0", "en")).toContain("from 1 to 999");
-    expect(prepProblem("", "en")).toBeNull();
-    expect(prepProblem(null, "en")).toBeNull();
-    expect(prepProblem("7", "en")).toBeNull();
+  it.each(["10", "١٠", "۱۰", "999", "007", ""])("takes %j", (input) => {
+    expect(prepProblem(typeKeys(input), "en")).toBeNull();
+  });
+
+  it.each(["0", "2,5", "1 0", "ten", "-3"])("refuses %j instead of saving another number", (input) => {
+    expect(prepProblem(input, "en")).toContain("from 1 to 999");
+  });
+
+  it("has nothing to say about an untouched or empty box", () => {
+    expect([prepProblem(null, "en"), prepProblem("", "en")]).toEqual([null, null]);
   });
 });
 

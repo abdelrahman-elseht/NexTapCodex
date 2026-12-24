@@ -4,8 +4,9 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
-import { LATE_MINUTES_MAX, LATE_MINUTES_MIN, parseLateMinutes } from "@/workers/phase1-foundation/src/domain/late-order";
+import { parseLateMinutes } from "@/workers/phase1-foundation/src/domain/late-order";
 import { ownerPath, ownerRequest } from "../api";
+import { plainDigits, readWhole } from "../number-text";
 import { ringCopy } from "./copy";
 import { rememberLateMinutes } from "./late";
 
@@ -25,7 +26,7 @@ export function LateMinutesChoice({ locale, businessId, pageId }: { locale: "en"
     return () => { current = false; };
   }, [path]);
   if (saved === null) return null;
-  const minutes = parseLateMinutes(/^\d{1,3}$/.test(typed.trim()) ? Number(typed) : NaN);
+  const minutes = parseLateMinutes(readWhole(typed) ?? Number.NaN);
   const save = async () => {
     if (minutes === null) { setState("invalid"); return; }
     setState("busy");
@@ -39,8 +40,8 @@ export function LateMinutesChoice({ locale, businessId, pageId }: { locale: "en"
       <label htmlFor="late-minutes" className="font-medium">{t.lateTitle}</label>
       <p className="text-muted-foreground">{t.lateHelp}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <Input id="late-minutes" type="number" inputMode="numeric" min={LATE_MINUTES_MIN} max={LATE_MINUTES_MAX} step={1} dir="ltr" aria-label={t.lateLabel}
-          className="h-11 w-24 text-base tabular-nums" value={typed} onChange={(event) => { setTyped(event.target.value); setState("idle"); }} />
+        <Input id="late-minutes" inputMode="numeric" autoComplete="off" dir="ltr" aria-label={t.lateLabel}
+          className="h-11 w-24 text-base tabular-nums" value={typed} onChange={(event) => { setTyped(plainDigits(event.target.value)); setState("idle"); }} />
         <span className="text-muted-foreground">{t.lateUnit}</span>
         <Button type="submit" size="touch" variant="secondary" disabled={state === "busy" || minutes === saved}>{t.lateSave}</Button>
         {state === "saved" && <span role="status" className="text-muted-foreground">{t.lateSaved}</span>}

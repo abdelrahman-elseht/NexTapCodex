@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { calculateOrderCharges, type OrderCharges } from "@/workers/phase1-foundation/src/domain/order-charges";
 import { Input } from "@/apps/shared/components/ui/input";
 import { ownerGet } from "@/apps/owner/api";
+import { plainDigits, readHundredths } from "@/apps/owner/number-text";
 import { pick, type Locale } from "../copy";
 import type { ProfileModel } from "../profile-model";
 import { Chips, Field, Segmented } from "./controls";
@@ -20,39 +21,32 @@ type ServiceForm = "percent" | "flat";
 const ORDER: Mode[] = ["onsite", "delivery", "pickup"];
 const LABELS: Record<Mode, [string, string]> = { onsite: ["On-site", "في المكان"], delivery: ["Delivery", "توصيل"], pickup: ["Pickup", "استلام"] };
 const EXAMPLE_MINOR = 10_000;
-const MAX_FEE = 1_000_000;
+const MAX_FEE_MINOR = 100_000_000;
 
 /** Removes absent keys so the stored object matches the Worker's optional-field shape. */
 function compact<T extends Record<string, unknown>>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined && entry !== null && (typeof entry !== "object" || Object.keys(entry).length > 0))) as T;
 }
 
-/** Empty text means no charge. Returns undefined for empty, null for invalid, otherwise the number. */
+/** A typed percent: undefined for no charge (empty or 0), null when it is not a percent up to 100. */
 function parsePercent(text: string): number | undefined | null {
-  if (text.trim() === "") return undefined;
-  const value = Number(text);
-  return Number.isFinite(value) && value >= 0.01 && value <= 100 ? value : null;
+  const value = readHundredths(text);
+  return value === null || value === 0 ? undefined : value !== undefined && value <= 10_000 ? value / 100 : null;
 }
 
-/** Whole units of the page currency typed, minor units stored. Same empty and invalid rules as parsePercent. */
+/** A typed amount in the page currency, as minor units. Same no charge and invalid rules as parsePercent. */
 function parseFee(text: string): number | undefined | null {
-  if (text.trim() === "") return undefined;
-  const value = Number(text);
-  return Number.isFinite(value) && value >= 0 && value <= MAX_FEE ? Math.round(value * 100) : null;
+  const value = readHundredths(text);
+  return value === null || value === 0 ? undefined : value !== undefined && value <= MAX_FEE_MINOR ? value : null;
 }
 
-/** The field that holds an invalid value, or null when every field parses. */
-function invalidField(texts: Texts, serviceForm: ServiceForm): Key | null {
-  if (parsePercent(texts.tax) === null) return "tax";
-  const service = serviceForm === "flat" ? parseFee(texts.service) : parsePercent(texts.service);
-  if (service === null) return "service";
-  if (parseFee(texts.deliveryFee) === null) return "deliveryFee";
-  return null;
-}
+/** Whether the field holds something that is neither a charge nor "no charge". */
+const badCharge = (texts: Texts, key: Key, serviceForm: ServiceForm) =>
+  (key === "deliveryFee" || (key === "service" && serviceForm === "flat") ? parseFee : parsePercent)(texts[key]) === null;
 
 /** Builds the stored charges; tax lands on each chosen order type, service on on-site (percent or flat), the fee on delivery. Null when a field is invalid. */
 function composeCharges(texts: Texts, taxModes: Mode[], serviceForm: ServiceForm): OrderCharges | null {
-  if (invalidField(texts, serviceForm)) return null;
+  if ((["tax", "service", "deliveryFee"] as const).some((key) => badCharge(texts, key, serviceForm))) return null;
   const tax = parsePercent(texts.tax);
   const service = serviceForm === "flat" ? parseFee(texts.service) : parsePercent(texts.service);
   const fee = parseFee(texts.deliveryFee);
@@ -98,7 +92,6 @@ export function OrderChargesEditor(props: EditorProps) {
     const saved = ORDER.filter((mode) => stored[mode]?.taxPercent !== undefined);
     return saved.length ? saved : null;
   });
-  const [invalid, setInvalid] = useState<Key | null>(null);
   const invalidMessage = pick(locale, "Enter a number in the allowed range.", "أدخل رقمًا ضمن الحد المسموح.");
 
   useEffect(() => {
@@ -115,7 +108,6 @@ export function OrderChargesEditor(props: EditorProps) {
 
   function commit(next: Texts, modes: Mode[], form: ServiceForm) {
     const charges = composeCharges(next, modes, form);
-    setInvalid(charges ? null : invalidField(next, form));
     if (charges) onChange({ ...model, orderCharges: charges } as ProfileModel);
   }
 
@@ -128,7 +120,6 @@ export function OrderChargesEditor(props: EditorProps) {
   // Switching the form keeps the typed number; the stored amount is that number as a percent or in the page currency.
   function chooseServiceForm(form: ServiceForm) {
     setServiceForm(form);
-    setInvalid(null);
     commit(texts, taxModes, form);
   }
 
@@ -138,13 +129,14 @@ export function OrderChargesEditor(props: EditorProps) {
     commit(texts, next, serviceForm);
   }
 
-  const charges = composeCharges(texts, taxModes, serviceForm) ?? {};
-  const errorFor = (key: Key) => (invalid === key ? invalidMessage : undefined);
+  // null while a box holds a wrong number: the example then says so, since totals without the charges would be untrue
+  const charges = composeCharges(texts, taxModes, serviceForm);
+  const errorFor = (key: Key) => (badCharge(texts, key, serviceForm) ? invalidMessage : undefined);
   const label = (mode: Mode) => pick(locale, LABELS[mode][0], LABELS[mode][1]);
 
   const percentField = (key: Key, id: string, text: string) => (
     <Field id={id} label={text} {...(errorFor(key) ? { error: errorFor(key)! } : {})}>
-      <Input id={id} inputMode="decimal" value={texts[key]} onChange={(event) => edit(key, event.target.value.replace(/[^\d.]/g, ""))} className="min-h-11" />
+      <Input id={id} inputMode="decimal" value={texts[key]} aria-invalid={Boolean(errorFor(key))} onChange={(event) => edit(key, plainDigits(event.target.value))} className="min-h-11" />
     </Field>
   );
 
@@ -182,18 +174,19 @@ export function OrderChargesEditor(props: EditorProps) {
             ? pick(locale, `Service fee (${unit}), on-site only`, `رسوم الخدمة (${unit})، في المكان فقط`)
             : pick(locale, "Service (%), on-site only", "الخدمة (%)، في المكان فقط")}
             {...(errorFor("service") ? { error: errorFor("service")! } : {})}>
-            <Input id="charge-onsite-service" inputMode="decimal" value={texts.service} onChange={(event) => edit("service", event.target.value.replace(/[^\d.]/g, ""))} className="min-h-11" />
+            <Input id="charge-onsite-service" inputMode="decimal" value={texts.service} aria-invalid={Boolean(errorFor("service"))} onChange={(event) => edit("service", plainDigits(event.target.value))} className="min-h-11" />
           </Field>
         </>
       )}
       {enabled.includes("delivery") && (
         <Field id="charge-delivery-fee" label={pick(locale, `Delivery fee (${unit})`, `رسوم التوصيل (${unit})`)} {...(errorFor("deliveryFee") ? { error: errorFor("deliveryFee")! } : {})}>
-          <Input id="charge-delivery-fee" inputMode="decimal" value={texts.deliveryFee} onChange={(event) => edit("deliveryFee", event.target.value.replace(/[^\d.]/g, ""))} className="min-h-11" />
+          <Input id="charge-delivery-fee" inputMode="decimal" value={texts.deliveryFee} aria-invalid={Boolean(errorFor("deliveryFee"))} onChange={(event) => edit("deliveryFee", plainDigits(event.target.value))} className="min-h-11" />
         </Field>
       )}
       <div className="grid gap-1 rounded-lg bg-muted p-3 text-sm" aria-live="polite">
-        <p className="font-medium">{pick(locale, `Example: an order of 100 ${unit}`, `مثال: طلب بقيمة 100 ${unit}`)}</p>
-        {enabled.map((mode) => {
+        <p className="font-medium">{pick(locale, `Example: an order of ${money(EXAMPLE_MINOR, locale, unit)}`, `مثال: طلب بقيمة ${money(EXAMPLE_MINOR, locale, unit)}`)}</p>
+        {!charges && enabled.length > 0 && <p className="text-muted-foreground">{pick(locale, "Fix the number in red to see the totals.", "صحّح الرقم المحدد بالأحمر لترى الإجمالي.")}</p>}
+        {charges && enabled.map((mode) => {
           const example = calculateOrderCharges([{ amountMinor: EXAMPLE_MINOR }], charges[mode] ?? {});
           return <p key={mode} className="tabular-nums">{label(mode)}: {pick(locale, "total", "الإجمالي")} {money(example.totalMinor, locale, unit)}</p>;
         })}

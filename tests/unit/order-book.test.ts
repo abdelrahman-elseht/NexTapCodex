@@ -135,6 +135,15 @@ describe("nightly order totals", () => {
     expect([...rows.keys()]).toEqual(["page-1|2026-12-10"]);
   });
 
+  it("counts a staff cancel as cancelled, not confirmed, and leaves it out of the median; the day still has the order", async () => {
+    const { book } = await busyDay();
+    // staff cancel the order confirmed after 6 minutes: the median is over the two left (2 and 4 minutes)
+    expect(await book.staffCancel("d", "staff", 0, at(23, 58))).toMatchObject({ ok: true });
+    const [day] = await book.nightly(daysTable().db, Date.UTC(2026, 11, 10, 22, 15));
+    expect(day).toMatchObject({ orders: 5, confirmed: 2, cancelled: 2, ignored: 1, pickup: 1, medianConfirmSeconds: 240 });
+    expect(day!.byHour[23]).toBe(1);
+  });
+
   it("counts nothing twice: a second run the same night writes nothing, the next night only the new day", async () => {
     const { book } = await busyDay();
     const { db, rows } = daysTable();
@@ -292,5 +301,29 @@ describe("received: the guest's I got it", () => {
     expect(sql.file.prepare("SELECT COUNT(*) AS n FROM order_book").get()).toEqual({ n: 1 });
     expect(row(2).got).toBeNull();
     expect(await orders.ready(id(2), NOON + 3 * 86_400_000 + 9000)).toMatchObject({ ok: true, push: null });
+  });
+});
+
+describe("what a staff card shows of an order it opens", () => {
+  it("says waiting, who confirmed, ready, ignored, cancelled and by whom, and nothing for an order it does not have", async () => {
+    const sql = memorySql();
+    await migrateOrderBook(sql);
+    const book = new OrderBook(sql, "page-1");
+    const order = (id: string, device: string) => book.guard({ table: id, device: device.repeat(32), orderId: id, limits: { tableWaitingMax: 9, phoneGapMinutes: 0 } });
+    for (const [index, id] of ["a", "b", "c", "d"].entries()) await order(id, String(index));
+    expect(await book.staffView("a")).toEqual({ state: "waiting" });
+    await book.mark("a", "done", "Omar");
+    expect(await book.staffView("a")).toEqual({ state: "confirmed", by: "Omar" });
+    await book.ready("a");
+    expect(await book.staffView("a")).toEqual({ state: "confirmed", by: "Omar", ready: true });
+    await book.mark("b", "ignore");
+    expect(await book.staffView("b")).toEqual({ state: "ignored" });
+    await book.cancel("c");
+    expect(await book.staffView("c")).toEqual({ state: "cancelled", cancelledBy: "guest" });
+    await book.mark("d", "done", "Omar");
+    await book.staffCancel("d", "Mona", 0);
+    expect(await book.staffView("d")).toEqual({ state: "cancelled", cancelledBy: "staff" });
+    expect(await book.staffView("missing")).toBeNull();
+    expect(await new OrderBook(sql, "page-2").staffView("a")).toBeNull();
   });
 });

@@ -11,6 +11,7 @@ import type { ProfileService } from "../profile-model";
 import { TEXT_LIMITS, MAX_SERVICE_BULLETS } from "../text-limits";
 import { AutoTextarea, Field } from "./controls";
 import { cardPrice, cardPriceAmount, pageCurrency } from "./currency";
+import { plainDigits, priceProblem } from "@/apps/owner/number-text";
 import { PhotoPicker } from "./photo-picker";
 import { SITE_MESSAGE_DEFAULTS } from "@/workers/phase1-foundation/src/profile-ui/site/site-messages";
 import { businessTypeBookNowMessage } from "@/workers/phase1-foundation/src/domain/business-type-wording";
@@ -24,6 +25,8 @@ export function CardItemEditor({ section, ctx, model, index, onChange }: EditorP
   const { locale } = ctx;
   const item: ProfileService | undefined = index === null ? undefined : model.services[index];
   const [priceText, setPriceText] = useState(() => cardPriceAmount(item?.price));
+  // Only a typed price is checked: a card saved long ago may hold words ("From 50"), which stay as they are.
+  const [priceTyped, setPriceTyped] = useState(false);
   const currency = pageCurrency(model);
   const [showDescription, setShowDescription] = useState(() => Boolean(item?.description));
   const [showBack, setShowBack] = useState(() => Boolean(item?.detail || item?.points?.length));
@@ -46,6 +49,7 @@ export function CardItemEditor({ section, ctx, model, index, onChange }: EditorP
   const pageMessage = (model.visitorMessages as { bookNow?: string } | undefined)?.bookNow?.trim() || businessTypeBookNowMessage(ctx.presetId, language) || SITE_MESSAGE_DEFAULTS[language].bookNow;
   const pageButton = (model.labels as { bookNow?: string } | undefined)?.bookNow?.trim() || labelDefault("bookNow", language, ctx.presetId);
   const labelProblem = actionLabelProblem(service.actionLabel, locale);
+  const priceError = priceTyped ? priceProblem(priceText, locale) : null;
 
   return (
     <div data-help="editor.fields" className="grid gap-5">
@@ -70,6 +74,7 @@ export function CardItemEditor({ section, ctx, model, index, onChange }: EditorP
         id="card-price"
         label={pick(locale, "Price", "السعر")}
         hint={pick(locale, "Numbers only. Currency is added for you.", "أرقام فقط. تتم إضافة العملة تلقائياً.")}
+        {...(priceError ? { error: priceError } : {})}
       >
         <div className="relative">
           <Input
@@ -78,10 +83,13 @@ export function CardItemEditor({ section, ctx, model, index, onChange }: EditorP
             autoComplete="off"
             className="h-11 text-base ps-3 pe-16"
             value={priceText}
+            aria-invalid={Boolean(priceError)}
             onChange={(event) => {
-              const raw = event.target.value.replace(/[^0-9.]/g, "");
-              setPriceText(raw);
-              patch({ price: cardPrice(raw, currency) });
+              const typed = plainDigits(event.target.value);
+              setPriceText(typed);
+              setPriceTyped(true);
+              // Words in the box change nothing: Done stops there instead of storing "no price".
+              if (!priceProblem(typed, locale)) patch({ price: cardPrice(typed, currency) });
             }}
           />
           <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-sm text-muted-foreground">{currency}</span>

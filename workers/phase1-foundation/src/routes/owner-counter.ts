@@ -21,7 +21,7 @@ import { orderBook } from "../domain/order-book";
 import { pagerBackground, pagerPublicKeyCacheBust, sendPager } from "../domain/pager-push";
 import { tableNumberWithin } from "../domain/pager-tables";
 import { orderClaim } from "./pager";
-import { askedMarks, cancelAnswer, readyAnswer } from "./order-made";
+import { askedMarks, cancelAnswer, checkAnswer, readyAnswer } from "./order-made";
 import { claimOrderByPhone, MAX_GROUP_MEMBERS, stampGroupLater, stampOrder } from "../domain/loyalty-guest";
 import { cardLink, confirmAnswer, confirmStampInput, orderStampAnswer, stampGroupInput, undoStampInput } from "./owner-loyalty";
 import { orderStampKey, undoOrderStamp } from "../domain/loyalty-confirm";
@@ -119,11 +119,12 @@ const actorOf = (context: OwnerContext) => {
 router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}", async (context) => {
   const denied = await requireCounter(context, "phone");
   if (denied) return denied;
-  const body = await input(context, z.object({ action: z.enum(["done", "ignore", "ready"]), stamp: confirmStampInput.optional() }).strict());
+  const body = await input(context, z.object({ action: z.enum(["done", "ignore", "ready", "check"]), stamp: confirmStampInput.optional() }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
   const lock = context.get("counterLock")!;
   if (body.action === "ready") return readyAnswer(context, lock.pageId, orderId);
+  if (body.action === "check") return checkAnswer(context, lock.pageId, orderId);
   // Confirm with the guest's stamp (routes/owner-loyalty.ts confirmAnswer): the stamp needs a signed-in cashier and tier 4
   if (body.action === "done" && body.stamp) {
     return confirmAnswer(context, orderId, lock.cashierName ?? lock.label ?? "", actorOf(context), body.stamp,

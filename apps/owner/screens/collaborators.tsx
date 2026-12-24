@@ -11,6 +11,10 @@ import { labels, asError, PageHeader, Frame } from "../ui";
 import type { ContextProps } from "../types";
 import { Input } from "@/apps/shared/components/ui/input";
 import { Skeleton } from "@/apps/shared/components/ui/skeleton";
+import { arCount, enCount } from "@/apps/shared/plural";
+
+const accessCount = (count: number, locale: "en" | "ar") => locale === "en" ? `${enCount(count, "kind")} of access on this page`
+  : `${arCount(count, ["صلاحية واحدة", "صلاحيتان", "صلاحيات", "صلاحية"])} على هذه الصفحة`;
 
 export default function Collaborators({ businessId, pageId, locale }: ContextProps) {
   const [data, setData] = useState<{
@@ -264,14 +268,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
                     </Badge>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {
-                      person.grants.filter(
-                        (grant) => grant.active && grant.pageId === pageId,
-                      ).length
-                    }{" "}
-                    {locale === "en"
-                      ? "kinds of access on this page"
-                      : "صلاحيات على هذه الصفحة"}
+                    {accessCount(person.grants.filter((grant) => grant.active && grant.pageId === pageId).length, locale)}
                   </p>
                   <Button
                     type="button"

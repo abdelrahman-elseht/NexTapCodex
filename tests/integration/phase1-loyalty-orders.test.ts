@@ -364,6 +364,31 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM order_book").first("n")).toBe(before);
   });
 
+  it("tells a staff phone what became of an order it opens, on the owner app and a cashier phone, and changes nothing", async () => {
+    const { cookie, mona } = await lockedPhone();
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    expect((await order({ tableNumber: "4", customerName: "Sara" })).status).toBe(202);
+    const id = await orderIdOf();
+    const check = async (cashier: boolean) => {
+      const response = await call(cashier ? `${counter}/orders/${id}` : `${page}/pager/orders/${id}`, { body: { action: "check" }, ...(cashier ? { cookie } : {}) });
+      return response.status === 200 ? (await json(response)).order : response.status;
+    };
+    expect(await check(false)).toEqual({ state: "waiting" });
+    expect(await DB.prepare("SELECT state FROM order_book WHERE id=?").bind(id).first("state")).toBe("waiting");
+    expect((await call(`${counter}/orders/${id}`, { body: { action: "done" }, cookie })).status).toBe(204);
+    expect(await check(false)).toEqual({ state: "confirmed", by: "Mona" });
+    expect(await check(true)).toEqual({ state: "confirmed", by: "Mona" });
+    expect((await call(`${counter}/orders/${id}/cancel`, { body: {}, cookie })).status).toBe(200);
+    expect(await check(true)).toEqual({ state: "cancelled", cancelledBy: "staff" });
+    // the same checks as the order's actions: an unknown order, a person without this page, a tier without the ring
+    expect((await call(`${page}/pager/orders/${crypto.randomUUID()}`, { body: { action: "check" } })).status).toBe(404);
+    expect((await call(`${page}/pager/orders/${id}`, { body: { action: "check" }, headers: headersFor("stranger") })).status).toBe(403);
+    await DB.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='loyal-business'").run();
+    expect(await check(false)).toBe(403);
+    // the owner route asks for the ring's tier; a cashier phone needs only its cookie, as for confirm and cancel
+    expect((await call(`${counter}/orders/${id}`, { body: { action: "check" } })).status).toBe(403);
+  });
+
   it("a cancelled order loses its stamp claims, so no tap stamps it, with its number or one staff type", async () => {
     const { cookie, mona } = await lockedPhone({ groupStamps: "members" });
     await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });

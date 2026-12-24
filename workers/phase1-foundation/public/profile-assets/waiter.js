@@ -271,7 +271,14 @@ ${missing ? `<p class="miss">${esc(W.missing)}</p>` : ''}${soldOut ? `<p class="
     try { result(await take(await one.read(await createImageBitmap(file)))); } catch { result(null); } finally { one.end(); }
   };
   const scan = async () => {
-    const noCamera = () => { stop(); open(`<p role="status" data-w-say>${esc(W.noCamera)}</p>${other}`); };
+    // A camera refused or failing after the window opened only takes the picture away: the box keeps what was typed, and the cursor.
+    const noCamera = () => {
+      const view = dialog.querySelector('video');
+      if (!view) return open(`<p role="status" data-w-say>${esc(W.noCamera)}</p>${other}`);
+      stop();
+      view.remove();
+      dialog.querySelector('[data-w-say]').textContent = W.noCamera;
+    };
     if (!navigator.mediaDevices?.getUserMedia || !(globalThis.BarcodeDetector || globalThis.Worker)) return noCamera();
     open(`<p role="status" data-w-say>${esc(W.camera)}</p><video playsinline muted></video>${other}`);
     const video = dialog.querySelector('video');

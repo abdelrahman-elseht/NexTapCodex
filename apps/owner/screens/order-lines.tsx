@@ -7,14 +7,15 @@
 // Colours are inherited, so the same lines read on the red ringing screen and on a white card; only the sold-out line is
 // amber, and `onRed` (the red ringing screen) turns it into bold inherited white text.
 import type { PagerOrder } from "./pager-order";
+import { arCount, enCount } from "@/apps/shared/plural";
 
 const words = {
   en: { table: (t: string) => `Table ${t}`, delivery: "Delivery", pickup: "Pickup", address: "Delivery address", building: "Building / floor / apartment", pickupTime: "Pickup", instructions: "Delivery instructions",
-    note: "Note", offers: "Offers", none: "No items in this order.", more: (n: number) => `${n} more items did not fit in the notification.`,
+    note: "Note", offers: "Offers", none: "No items in this order.", more: (n: number) => `${enCount(n, "more item")} did not fit in the notification.`,
     gone: "No longer on the menu, not in the total", not_on_menu: "Not on the menu, not in the total", sold_out: "Sold out, not in the total", option: "A choice is not on the menu, not in the total",
     subtotal: "Subtotal", service: "Service", tax: "Tax", deliveryFee: "Delivery fee", total: "Total" },
   ar: { table: (t: string) => `طاولة ${t}`, delivery: "توصيل", pickup: "استلام", address: "عنوان التوصيل", building: "المبنى / الطابق / الشقة", pickupTime: "الاستلام", instructions: "تعليمات التوصيل",
-    note: "ملاحظة", offers: "العروض", none: "لا توجد أصناف في هذا الطلب.", more: (n: number) => `و${n} أصناف أخرى لم تسعها الرسالة.`,
+    note: "ملاحظة", offers: "العروض", none: "لا توجد أصناف في هذا الطلب.", more: (n: number) => `لم تتسع الرسالة لعرض ${arCount(n, ["صنف آخر", "صنفين آخرين", "أصناف أخرى", "صنفًا آخر"])}.`,
     gone: "لم يعد في القائمة، ليس في الإجمالي", not_on_menu: "ليس في القائمة، ليس في الإجمالي", sold_out: "نفد، ليس في الإجمالي", option: "اختيار ليس في القائمة، ليس في الإجمالي",
     subtotal: "المجموع الفرعي", service: "الخدمة", tax: "الضريبة", deliveryFee: "رسوم التوصيل", total: "الإجمالي" },
 };

@@ -44,6 +44,8 @@ type DialogState = {
   saved: boolean;
   /** Contact validation is quiet until a field is blurred/changed or Done is pressed. */
   validationVisible: boolean;
+  /** Which opening of a window or card this is: a save that answers late is about that one only. */
+  visit: number;
 };
 
 
@@ -61,6 +63,11 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
   // "Show me the Publish button" (offers): the ring comes on once the window has closed.
   const [ringPublish, setRingPublish] = useState(false);
   const ringAfterClose = useRef(false);
+  // The window as it is now, for a save that answers after the owner moved on, and why the last Done did not save.
+  const shownRef = useRef<DialogState | null>(null);
+  shownRef.current = dialog;
+  const visits = useRef(0);
+  const [failed, setFailed] = useState<{ visit: number; message: string } | null>(null);
   const draft = useProfileDraft({ businessId, pageId, locale, onDraftChanged: () => reloadPreviews() });
   const slowPublish = useSlowPublish(draft.publishing);
   const { model, commit } = draft;
@@ -101,7 +108,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
   }
 
   function openEditor(section: string, index: number | null, origin: PreviewRect | null, working: ProfileModel, isNew: boolean) {
-    setDialog({ open: true, section, index, isNew, origin, working, item: null, context: null, saved: false, validationVisible: false });
+    setDialog({ open: true, section, index, isNew, origin, working, item: null, context: null, saved: false, validationVisible: false, visit: ++visits.current });
   }
 
   function handleBridge(message: BridgeMessage) {
@@ -124,7 +131,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
     const external = message.section === "top-picks" ? "catalog-offers" : message.section;
     if (isExternalSection(external)) {
       const item = typeof message.item === "string" ? message.item : null;
-      setDialog({ open: true, section: external, index: null, isNew: message.action === "add", origin, working: model, item, context: message.context, saved: false, validationVisible: false });
+      setDialog({ open: true, section: external, index: null, isNew: message.action === "add", origin, working: model, item, context: message.context, saved: false, validationVisible: false, visit: ++visits.current });
       return;
     }
     if (!isEditableSection(message.section)) return;
@@ -142,18 +149,25 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
     setDialog((current) => (current ? { ...current, open: false } : current));
   }
 
-  /** After one list item is saved, the window returns to that section's list so the next card needs no new tap. Other sections close. */
-  function finishDone(): Promise<boolean> {
-    if (!dialog) return Promise.resolve(false);
+  /** Done waits for the save. Saved: after a list item the window returns to that section's list so the next card needs no
+   *  new tap, other sections close. Not saved: the window stays with what was typed and says why, and Done tries again. */
+  async function finishDone(save: (content: ProfileModel) => Promise<boolean> = commit): Promise<boolean> {
+    if (!dialog) return false;
     const error = editValidation(dialog.section, dialog.working, dialog.index, locale);
     if (error && (dialog.section === "add-contact" || dialog.section === "contact-actions")) {
       setDialog({ ...dialog, validationVisible: true });
-      return Promise.resolve(false);
+      return false;
     }
-    const saved = commit(dialog.working);
-    if (isListSection(dialog.section) && dialog.index !== null) {
-      setDialog({ ...dialog, index: null, isNew: false, saved: true, validationVisible: false });
-    } else closeDialog();
+    setFailed(null);
+    const saved = await save(dialog.working);
+    const now = shownRef.current;
+    // Closed, or another window or card since: the answer is not about it (the page's own notice says a failure).
+    if (!now?.open || now.visit !== dialog.visit) return saved;
+    if (!saved) setFailed({ visit: now.visit, message: draft.lastFailure() });
+    // Typed on while it saved: that is not stored yet, so the window stays for another Done.
+    else if (now.working !== dialog.working) return saved;
+    else if (isListSection(now.section) && now.index !== null) setDialog({ ...now, index: null, isNew: false, saved: true, validationVisible: false, visit: ++visits.current });
+    else closeDialog();
     return saved;
   }
 
@@ -161,7 +175,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
     if (!dialog || !model || dialog.index === null) return;
     void commit(removeItem(model, dialog.section, dialog.index));
     if (isListSection(dialog.section)) {
-      setDialog({ ...dialog, index: null, isNew: false, saved: true, validationVisible: false });
+      setDialog({ ...dialog, index: null, isNew: false, saved: true, validationVisible: false, visit: ++visits.current });
       return;
     }
     closeDialog();
@@ -321,7 +335,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
               context={active.context}
               onDraftRevision={draft.adoptDraftRevision}
               onOpenSection={openSectionFromIssue}
-              onSaved={() => { closeDialog(); reloadPreviews(); }}
+              // A save that answers after its window was closed must not close the one open now.
+              onSaved={() => { if (shownRef.current?.visit === active.visit) closeDialog(); reloadPreviews(); }}
               onChanged={reloadPreviews}
               onShowPublish={() => { ringAfterClose.current = true; closeDialog(); }}
               onCancel={closeDialog}
@@ -338,11 +353,11 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
                 model={model}
                 section={active.section}
                 sample={samples.has(active.section)}
-                onPick={(index) => setDialog({ ...active, index, isNew: false, working: model, saved: false, validationVisible: false })}
+                onPick={(index) => setDialog({ ...active, index, isNew: false, working: model, saved: false, validationVisible: false, visit: ++visits.current })}
                 onMove={(index, step) => void commit(moveItem(model, active.section, index, step))}
                 onAdd={() => {
                   const appended = appendBlankItem(model, active.section);
-                  if (appended) setDialog({ ...active, index: appended.index, isNew: true, working: appended.model, saved: false, validationVisible: false });
+                  if (appended) setDialog({ ...active, index: appended.index, isNew: true, working: appended.model, saved: false, validationVisible: false, visit: ++visits.current });
                 }}
               />
             ) : (
@@ -360,14 +375,23 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
             )}
           </div>
           {overview ? (
-            <EditorFooter locale={locale} error={null} canDelete={false} onCancel={closeDialog} onDone={closeDialog} onDelete={() => undefined} />
+            <EditorFooter key={active.visit} locale={locale} error={null} canDelete={false} onCancel={closeDialog} onDone={closeDialog} onDelete={() => undefined} />
           ) : (
             <EditorFooter
+              key={active.visit}
               locale={locale}
               error={activeError}
+              failure={failed?.visit === active.visit ? {
+                message: failed.message,
+                // Saved elsewhere meanwhile: Done alone cannot get past it, the owner says which version stays.
+                ...(draft.conflict ? { choices: [
+                  { label: pick(locale, "Keep my change", "احتفظ بتعديلي"), onPress: () => finishDone(draft.keepMine) },
+                  { label: pick(locale, "Use the other version", "استخدم النسخة الأخرى"), onPress: () => { draft.takeLatest(); closeDialog(); } },
+                ] } : {}),
+              } : null}
               canDelete={active.index !== null && !active.isNew}
               onCancel={closeDialog}
-              onDone={finishDone}
+              onDone={() => finishDone()}
               onDelete={deleteCard}
             />
           )}

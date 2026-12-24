@@ -11,11 +11,13 @@ import type { ContextProps } from "../../types";
 import { CategoriesPanel } from "./categories-panel";
 import { addSuggestedFieldRequest, duplicateProduct, notOnGuestMenu, parseCatalogPriceMinor, reorder, saveCatalogDraftRequest, pageLanguageOfDraft, validateCatalogDraft, validateOwnerCatalog, type CatalogDraft, type CatalogProduct, type CustomField, type Locale, type OptionGroup } from "./catalog-model";
 import { ProductCard } from "./product-card";
-import { keepTypedSince, sendDraft, useProductSaves } from "./save-changes";
+import { content, keepTypedSince, sendDraft, useProductSaves } from "./save-changes";
+import { LeaveGuard } from "../../leave-guard";
 import { SuggestedFields, type FieldSuggestion } from "./suggested-fields";
-import { decimalText } from "@/apps/owner/number-text";
+import { plainDigits, priceProblem } from "@/apps/owner/number-text";
 import { createSingleRun, PublishingLabel } from "../../publish-feedback";
 import { catalogPublishOutcome, CatalogPublishStatus, type CatalogPublishAnswer, type CatalogPublishOutcome } from "./publish-status";
+import { arCount } from "@/apps/shared/plural";
 
 type CatalogResponse = CatalogDraft & { revision: number; publishedRevision?: number };
 type Definitions = { customFields: CustomField[]; optionGroups: OptionGroup[] };
@@ -54,6 +56,11 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const [publishOutcome, setPublishOutcome] = useState<CatalogPublishOutcome | null>(null);
   const [publishOnce] = useState(createSingleRun);
   const savedContent = useRef("");
+  // What the server holds, and a category name typed but not added: leaving asks while the screen holds more than that.
+  const storedContent = useRef("");
+  const categoryTyped = useRef(false);
+  // Products with a number box that holds something else (product-card.tsx).
+  const badNumbers = useRef(new Set<string>());
   const noticeRef = useRef<HTMLParagraphElement>(null);
   const [blockedSave, setBlockedSave] = useState(0);
   useEffect(() => { if (blockedSave) noticeRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" }); }, [blockedSave]);
@@ -70,7 +77,8 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const publishState = publication.state === "publishing" || publication.of === catalog ? publication.state : "idle";
 
   async function load() {
-    setLoading(true); setError(null); setPublishOutcome(null); saves.reset(); unanswered.current.clear();
+    setLoading(true); setError(null); setPublishOutcome(null); saves.reset(); unanswered.current.clear(); badNumbers.current.clear(); categoryTyped.current = false;
+    setNewProduct({ code: "", titleEn: "", titleAr: "", price: "", categoryId: "" });
     try {
       const [value, defs, page, presetList] = await Promise.all([
         ownerGet<CatalogResponse>(businessId, pageId, "/catalog"),
@@ -78,7 +86,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
         ownerGet<PageDraft & { businessTypePresetId?: string; sections?: Array<{ kind?: string; content?: { language?: unknown } }> }>(businessId, pageId, "/draft"),
         ownerBusinessRequest<{ presets: Array<{ id: string; fieldSuggestions: FieldSuggestion[] }> }>(businessId, "/business-type-presets"),
       ]);
-      savedContent.current = draftContent(value);
+      savedContent.current = draftContent(value); storedContent.current = content(value);
       setCatalog(value); setDefinitions(defs); setPageLanguage(pageLanguageOfDraft(page));
       unpublishedPage.current = page.publishedRevision === null;
       storedProducts.current = value.products;
@@ -112,11 +120,13 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   async function saveDraft(next: CatalogResponse, refused?: (reason: string) => void): Promise<boolean> {
     const say = refused ?? setNotice;
     const issues = validateCatalogDraft(next, locale, pageLanguage);
+    // Its box already says why; the draft still holds the number from before, which must not be saved for it.
+    for (const product of next.products) if (badNumbers.current.has(product.id)) issues[`${product.id}:numbers`] = "number";
     setValidationErrors(issues);
     // Said where the owner looks: the marked fields can sit in a closed product far from the button pressed (browser test 2026-12-21, Save categories on an Arabic page).
     const blocked = new Set(Object.keys(issues).map((key) => key.split(":")[0])).size;
     if (blocked) {
-      say(text(locale, `Nothing was saved: ${blocked} product(s) need a fix first. They are open and marked in red.`, `متحفظش حاجة: ${blocked} منتج محتاج تعديل الأول. مفتوحين ومعلّمين بالأحمر.`));
+      say(text(locale, blocked === 1 ? "Nothing was saved: 1 product needs a fix first. It is open and marked in red." : `Nothing was saved: ${blocked} products need a fix first. They are open and marked in red.`, blocked === 1 ? "متحفظش حاجة: منتج واحد محتاج تعديل الأول. مفتوح ومعلّم بالأحمر." : `متحفظش حاجة: ${arCount(blocked, ["منتج واحد", "منتجين", "منتجات", "منتج"])} محتاجين تعديل الأول. مفتوحين ومعلّمين بالأحمر.`));
       if (refused) setNotice(""); else setBlockedSave((count) => count + 1);
       return false;
     }
@@ -134,7 +144,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
       // A product this save adds is on no published menu yet.
       for (const product of result.products) if (!sentFrom.products.some((before) => before.id === product.id)) unseen.current.add(product.id);
       storedProducts.current = result.products;
-      savedContent.current = draftContent(result);
+      savedContent.current = draftContent(result); storedContent.current = content(result);
       setCatalog((now) => keepTypedSince(result, sentFrom, now)); saves.draftSaved();
       if (refused) setValidationErrors({}); else setNotice(text(locale, "Catalog draft saved.", "تم حفظ مسودة الكتالوج."));
       return true;
@@ -178,7 +188,10 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   }
 
   const products = catalog?.products ?? [];
+  const unsaved = () => catalog !== null && ([newProduct.code, newProduct.titleEn, newProduct.titleAr, newProduct.price].some((value) => value.trim())
+    || categoryTyped.current || catalog.products.some((product) => badNumbers.current.has(product.id)) || content(catalog) !== storedContent.current);
   return <div data-testid="owner-main" data-page="owner-catalog">
+    <LeaveGuard locale={locale} unsaved={unsaved} />
     <PageHeader title={labels[locale].catalog} help={{ topic: "sold-out", locale }} description={text(locale, "Add and change what you sell. Tap Publish products so customers see your changes.", "أضف ما تبيعه وغيّره. اضغط نشر المنتجات ليرى العملاء تغييراتك.")} actions={<Button type="button" size="touch" data-help="catalog.publish" data-help-state={publishState} onClick={() => void publish()} disabled={!catalog || saving || publishing} aria-busy={publishing}>{publishing ? <PublishingLabel locale={locale} /> : text(locale, "Publish products", "نشر المنتجات")}</Button>} />
     <span hidden data-help-report={listed.of} data-help-state={listed.state} />
     <CatalogPublishStatus businessId={businessId} pageId={pageId} locale={locale} publishing={publishing} outcome={publishOutcome} newerChanges={publishOutcome !== null && "sent" in publishOutcome && catalog !== null && draftContent(catalog) !== publishOutcome.sent} />
@@ -194,6 +207,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
           })}
           save={saves.states[product.id]} onEdit={() => saves.edited(product.id)}
           unseenByGuests={unpublishedPage.current || unseen.current.has(product.id)}
+          onBadNumber={(id, bad) => { if (bad) badNumbers.current.add(id); else badNumbers.current.delete(id); }}
           onSave={() => void saves.run(product.id, (refused) => saveDraft(catalog!, refused))}
           onDuplicate={() => { const copy = duplicateProduct(product, new Set(catalog!.products.map((item) => item.productCode))); changeList("catalog.product.duplicate", [...catalog!.products.slice(0, index + 1), copy, ...catalog!.products.slice(index + 1)]); }}
           onDelete={() => changeList("catalog.product.delete.confirm", catalog!.products.filter((item) => item.id !== product.id))}
@@ -203,7 +217,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
       <Frame title={text(locale, "Add product", "إضافة منتج")}>
         <form aria-label={text(locale, "Add product", "إضافة منتج")} data-quick-action="add-product" data-help="catalog.add-product" className="grid gap-3 sm:grid-cols-2" onSubmit={(event) => void createProduct(event)}>
           <label className="grid gap-1 text-sm">{text(locale, "Product code", "رمز المنتج")}<Input data-help="catalog.add-product.code" required maxLength={80} value={newProduct.code} onChange={(event) => setNewProduct({ ...newProduct, code: event.target.value })} /></label>
-          <label className="grid gap-1 text-sm">{text(locale, "Price (optional)", "السعر (اختياري)")}<Input data-help="catalog.add-product.price" inputMode="decimal" value={newProduct.price} onChange={(event) => setNewProduct({ ...newProduct, price: decimalText(event.target.value) })} /></label>
+          <label className="grid gap-1 text-sm">{text(locale, "Price (optional)", "السعر (اختياري)")}<Input data-help="catalog.add-product.price" inputMode="decimal" value={newProduct.price} aria-invalid={Boolean(priceProblem(newProduct.price, locale))} onChange={(event) => setNewProduct({ ...newProduct, price: plainDigits(event.target.value) })} />{priceProblem(newProduct.price, locale) && <span className="text-destructive">{priceProblem(newProduct.price, locale)}</span>}</label>
           <label className="grid gap-1 text-sm">{text(locale, "English title", "العنوان بالإنجليزية")}<Input data-help="catalog.add-product.en" required maxLength={200} value={newProduct.titleEn} onChange={(event) => setNewProduct({ ...newProduct, titleEn: event.target.value })} /></label>
           <label className="grid gap-1 text-sm">{text(locale, "Arabic title", "العنوان بالعربية")}<Input data-help="catalog.add-product.ar" required maxLength={200} dir="rtl" value={newProduct.titleAr} onChange={(event) => setNewProduct({ ...newProduct, titleAr: event.target.value })} /></label>
           {catalog && (catalog.categories.length ? <label className="grid gap-1 text-sm sm:col-span-2">{text(locale, "Category", "الفئة")}
@@ -216,7 +230,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
         </form>
       </Frame>
       {catalog && <>
-        <CategoriesPanel businessId={businessId} pageId={pageId} categories={catalog.categories} products={products} locale={locale} saving={saving} onChange={(categories) => setCatalog((current) => current ? { ...current, categories } : current)} onSave={() => saveDraft(catalog)} />
+        <CategoriesPanel businessId={businessId} pageId={pageId} categories={catalog.categories} products={products} locale={locale} saving={saving} onChange={(categories) => setCatalog((current) => current ? { ...current, categories } : current)} onSave={() => saveDraft(catalog)} onPending={(typed) => { categoryTyped.current = typed; }} />
         <SuggestedFields suggestions={suggestions} fields={definitions.customFields} locale={locale} saving={saving} onAdd={(suggestion) => void addSuggestedField(suggestion)} />
       </>}
     </div>}

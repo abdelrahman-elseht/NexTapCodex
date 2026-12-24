@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { AppShell } from "@/apps/shared/app-shell";
 import { LocaleProvider, useLocale } from "@/apps/shared/locale";
+import { ScreenBoundary } from "@/apps/shared/screen-error";
 import type { PaletteAction } from "@/apps/shared/action-palette";
 import { Building2, CircleHelp, FileCog, LayoutDashboard } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -65,7 +66,8 @@ function StaffApplication() {
   return <LocaleProvider locale={locale}>
     <AppShell applicationName="NexTap Staff" navigation={navigation} identity={null} actions={actions}>
       <div className="mb-5 flex justify-end"><Button type="button" variant="ghost" size="sm" aria-label={locale === "en" ? labels.shell.switchArabic : labels.shell.switchEnglish} onClick={() => setLocale((current) => current === "en" ? "ar" : "en")}>{locale === "en" ? "العربية" : "English"}</Button></div>
-      <StaffRoutes />
+      {/* A screen that crashes or whose file will not load says so; the menu stays, and another screen clears it. */}
+      <ScreenBoundary resetKey={location.pathname} menu><StaffRoutes /></ScreenBoundary>
     </AppShell>
   </LocaleProvider>;
 }

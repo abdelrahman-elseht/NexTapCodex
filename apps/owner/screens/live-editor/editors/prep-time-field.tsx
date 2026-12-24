@@ -1,31 +1,28 @@
 // Owns the item's "Ready in ... minutes" field, shared by the Products screen (catalog/product-card.tsx) and the live editor's item
-// editor (catalog-products-editor.tsx): the digits the owner types, what is shown for a time already stored, and what is saved.
+// editor (catalog-products-editor.tsx): what the owner types, what is shown for a time already stored, and what is saved.
 // Excludes where the time is stored and how it is read (domain/prep-time.ts) and the catalog save (catalog-api.ts).
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import type { CatalogDetails } from "@/apps/owner/screens/catalog/catalog-model";
-import { plainDigits } from "@/apps/owner/number-text";
+import { plainDigits, readWhole } from "@/apps/owner/number-text";
 import { PREP_MINUTES_MAX, hasPrepRoom, prepMinutesOf, prepWordsOf, withPrepMinutes } from "@/workers/phase1-foundation/src/domain/prep-time";
 import { pick, type Locale } from "../copy";
 
-/** What the box holds after a keystroke or paste (Arabic digits as plain ones), or null to keep what it had: only a whole
- * number of minutes up to 999 goes in. */
-export function typedPrep(input: string): string | null {
-  const digits = plainDigits(input).trim();
-  return /^\d*$/.test(digits) && Number(digits) <= PREP_MINUTES_MAX && digits.length <= String(PREP_MINUTES_MAX).length ? digits : null;
+/** A typed time that cannot be saved: anything but an empty box or whole minutes from 1 to 999. The box keeps what was
+ * typed: refusing a key turned "2.5" into 25. */
+export function prepProblem(typed: string | null, locale: Locale): string | null {
+  const minutes = readWhole(typed ?? "");
+  return minutes === null || (minutes !== undefined && minutes >= 1 && minutes <= PREP_MINUTES_MAX) ? null
+    : pick(locale, "Enter the time in minutes, from 1 to 999, or leave it empty.", "اكتب الوقت بالدقائق من 1 إلى 999، أو اتركه فارغًا.");
 }
-
-/** A typed time that cannot be saved: a zero. */
-export const prepProblem = (typed: string | null, locale: Locale): string | null => typed && Number(typed) === 0
-  ? pick(locale, "Enter the time in minutes, from 1 to 999, or leave it empty.", "اكتب الوقت بالدقائق من 1 إلى 999، أو اتركه فارغًا.") : null;
 
 /** The item's details with the typed time. `typed` is null while the owner has not touched the box: the stored fact stays as it was written. */
 export const withTypedPrep = (details: CatalogDetails, typed: string | null): CatalogDetails =>
-  typed === null ? details : withPrepMinutes(details, Number(typed) || null) ?? {};
+  typed === null ? details : withPrepMinutes(details, readWhole(typed) || null) ?? {};
 
 /** `typed` is what the owner typed and `details` does not hold yet; null shows the stored time. */
 export function PrepTimeField({ id, locale, details, typed, onType }: {
-  id: string; locale: Locale; details: CatalogDetails | undefined; typed: string | null; onType: (digits: string) => void;
+  id: string; locale: Locale; details: CatalogDetails | undefined; typed: string | null; onType: (text: string) => void;
 }) {
   const room = hasPrepRoom(details);
   const value = typed ?? String(prepMinutesOf(details) ?? "");
@@ -37,7 +34,7 @@ export function PrepTimeField({ id, locale, details, typed, onType }: {
       <div className="flex items-center gap-2">
         <Input id={id} inputMode="numeric" autoComplete="off" disabled={!room} value={value}
           aria-invalid={Boolean(problem)} aria-describedby={`${id}-help`}
-          onChange={(event) => { const next = typedPrep(event.target.value); if (next !== null) onType(next); }}
+          onChange={(event) => onType(plainDigits(event.target.value))}
           className="h-11 w-24 text-base tabular-nums" />
         <span className="text-sm text-muted-foreground">{pick(locale, "minutes", "دقيقة")}</span>
       </div>

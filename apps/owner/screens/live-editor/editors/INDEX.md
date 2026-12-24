@@ -4,7 +4,7 @@ Parent: [live editor](../INDEX.md). This folder owns the dialog bodies for each 
 
 - `section-editor.tsx`: maps a bridge section id to its editor and dialog title, with the second-language button (`../translations/translate-button.tsx`) above the editor when the page's Arabic and English button is on.
 - `types.ts`: props every editor receives (`model` working copy, `index`, `onChange`).
-- `editor-footer.tsx`: Cancel, Done (gated by validation), and delete with an inline confirm.
+- `editor-footer.tsx`: Cancel, Done and delete with an inline confirm. Done is disabled while invalid; it stops at a box marked `aria-invalid` (a closed card holding one is marked `data-invalid` and opened first), shows "Saving…" until the save answers (one press at a time, Cancel stays free) and shows why it failed by the button.
 - `done-result.tsx`: what the last Done became (saving, saved, failed), as a hidden marker for lessons that outlives the window. A save handler that returns a promise of true or false is followed.
 - `list-overview.tsx`: list of cards for a list section tapped outside a card; arrow reordering and add.
 - `controls.tsx`: switch, segmented, chips, star picker, labelled field, auto-growing textarea.

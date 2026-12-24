@@ -6,6 +6,7 @@ import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildOrderCsv, csvCell } from "@/apps/owner/order-history/csv";
 import type { KeptOrder } from "@/apps/owner/order-history/store";
+import { readPagerOrder } from "@/apps/owner/screens/pager-order";
 
 const swSource = readFileSync(new URL("../../apps/owner/public/pager-sw.js", import.meta.url), "utf8");
 const origin = "https://owner.example";
@@ -108,7 +109,7 @@ function fakeIndexedDb() {
 
 function loadWorker(indexedDB: unknown, bodies: string[] = []) {
   const handlers: Record<string, (event: Record<string, unknown>) => void> = {};
-  const notifications: string[] = [], tags: string[] = [], told: unknown[] = [], asked: unknown[] = [];
+  const notifications: string[] = [], tags: string[] = [], told: unknown[] = [], asked: unknown[] = [], opened: string[] = [], datas: unknown[] = [];
   const open = { url: `${origin}/owner/`, visibilityState: "visible", postMessage: (message: { type?: string }, ports?: unknown[]) => {
     if (message.type !== "nextap-pager-order") { told.push(message); return; }
     asked.push(message);
@@ -119,13 +120,21 @@ function loadWorker(indexedDB: unknown, bodies: string[] = []) {
     location: { origin },
     navigator: { language: "en-GB" },
     indexedDB,
-    registration: { getNotifications: async () => [], showNotification: async (title: string, options?: { body?: string; tag?: string }) => { notifications.push(title); tags.push(options?.tag ?? ""); bodies.push(options?.body ?? ""); } },
-    clients: { matchAll: async () => [open], openWindow: async () => undefined },
+    registration: { getNotifications: async () => [], showNotification: async (title: string, options?: { body?: string; tag?: string; data?: unknown }) => { notifications.push(title); tags.push(options?.tag ?? ""); bodies.push(options?.body ?? ""); datas.push(options?.data); } },
+    clients: { matchAll: async () => (opened.length ? [] : [open]), openWindow: async (url: string) => { opened.push(url); } },
   };
   runInNewContext(swSource, { self, caches: {}, fetch, Request, Response, URL, TextEncoder, btoa, Date, JSON, String, Array, Number, Promise, Set, MessageChannel, setTimeout, clearTimeout,
     IDBKeyRange: keyRange });
   return {
     notifications, tags, told, asked,
+    /** Taps the last notification with no app window open, and returns the address it opens. */
+    tap: async () => {
+      opened.push("");
+      let work: Promise<unknown> = Promise.resolve();
+      handlers.notificationclick!({ notification: { data: datas.at(-1), close: () => undefined }, waitUntil: (promise: Promise<unknown>) => { work = promise; } });
+      await work;
+      return new URL(opened.pop()!);
+    },
     push: async (payload: unknown) => {
       let work: Promise<unknown> = Promise.resolve();
       handlers.push!({ data: { json: () => payload }, waitUntil: (promise: Promise<unknown>) => { work = promise; } });
@@ -329,6 +338,22 @@ describe("a guest's cancel reaches the staff phone", () => {
     expect(sw.notifications).toEqual(["Table 4: guest cancelled", "Table 4: guest cancelled"]);
     expect(sw.tags).toEqual([`nextap-cancel-${id(1)}`, `nextap-cancel-${id(1)}`]);
     expect(await rows()).toMatchObject([{ id: id(1), name: "Mona", items: [{ n: "Latte" }], state: "cancelled", byGuest: true }]);
+  });
+
+  it("opens that order as cancelled from the cancel notice, even when this phone no longer has it", async () => {
+    const at = "/owner/businesses/biz1/pages/page1/pager-devices";
+    const { sw } = await phone();
+    await sw.push(tableOrder);
+    await sw.push(cancel);
+    const url = await sw.tap();
+    expect(url.pathname).toBe(at);
+    expect(readPagerOrder(url.hash)).toMatchObject({ id: id(1), table: "4", name: "Mona", items: [{ n: "Latte" }], cancelled: true });
+    // another phone, or cleared history: still that order, as cancelled
+    const other = loadWorker(fakeIndexedDb());
+    await other.push({ ...cancel, o: id(5), table: "9" });
+    const bare = await other.tap();
+    expect(bare.pathname).toBe(at);
+    expect(readPagerOrder(bare.hash)).toEqual({ id: id(5), table: "9", name: "", items: [], note: "", truncated: 0, receivedAt: 0, cancelled: true });
   });
 
   it("never turns a confirmed order into a guest's cancel, and a staff cancel keeps its own words", async () => {

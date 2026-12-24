@@ -239,6 +239,11 @@ describe("services, options, offers and cart steps", () => {
     expect(chargesOf({ ...defaultCart(), service: true, deliveryFee: "20" }, ["onsite", "delivery"])).toEqual({ onsite: { taxPercent: 14, servicePercent: 12 }, delivery: { taxPercent: 14, deliveryFeeMinor: 2000 } });
     expect(chargesOf({ ...defaultCart(), service: true, deliveryFee: "20" }, ["onsite"])).toEqual({ onsite: { taxPercent: 14, servicePercent: 12 } });
     expect(cartProblem({ ...defaultCart(), tax: "edit", taxPercent: "abc" }, ["onsite"])).toBe("tax");
+    // zero is "no charge", and Arabic digits with a comma are read, not refused
+    const zero = { ...defaultCart(), tax: "edit" as const, taxPercent: "0", service: true, servicePercent: "٠", deliveryFee: "0" };
+    expect(cartProblem(zero, ["onsite", "delivery"])).toBeNull();
+    expect(chargesOf(zero, ["onsite", "delivery"])).toEqual({});
+    expect(chargesOf({ ...defaultCart(), tax: "none", deliveryFee: "١٢،٥٠" }, ["delivery"])).toEqual({ delivery: { deliveryFeeMinor: 1250 } });
     const written = writeCart(normalizeProfileModel({ businessName: "Cafe" }, "ltr"), { ...defaultCart(), service: true }, ["onsite"]);
     expect(readCart(written)).toMatchObject({ tax: "keep", service: true, servicePercent: "12" });
   });
@@ -456,7 +461,7 @@ describe("confirm sheets", () => {
   it("publish sheet shows the page address and Publish when nothing is red", () => {
     const html = body(publishSheet(copyFor("ar"), { reds: 0, url: "nextap.me/griffin", busy: false }, on));
     expect(html).toContain("ننشر صفحتك؟");
-    expect(html).toContain("هتظهر للزباين على nextap.me/griffin، وتقدر تعدّل أي حاجة بعد النشر.");
+    expect(html).toContain("هتظهر للعملاء على nextap.me/griffin، وتقدر تعدّل أي حاجة بعد النشر.");
     expect(html).toContain(">انشر<");
     expect(html).not.toContain("انشر من غيرهم");
     expect(body(publishSheet(copyFor("en"), { reds: 0, url: "nextap.me/griffin", busy: false }, on))).toContain("Publish your page?");

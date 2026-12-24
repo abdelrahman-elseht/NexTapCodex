@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/app
 import { Input } from "@/apps/shared/components/ui/input";
 import { staffApi, type StaffPlanTier } from "./staff-api";
 import { AsyncRegion as Region, failed, useRequest } from "./staff-state";
+import { arCount, enCount } from "@/apps/shared/plural";
 
 const tiers = [
   { tier: 1, images: "35", en: "Home page only", ar: "الصفحة الرئيسية فقط" },
@@ -39,8 +40,8 @@ export function planSavedText(pages: ReadonlyArray<{ republished: boolean; error
   const done = pages.filter((page) => page.republished).length;
   const failed = pages.filter((page) => page.error).length;
   if (!pages.length) return ar ? "تم تحديث الخطة. لا توجد صفحات منشورة بعد." : "Plan updated. No page is live yet.";
-  const base = ar ? `تم تحديث الخطة وإعادة نشر ${done} من ${pages.length} صفحة.` : `Plan updated. ${done} of ${pages.length} live pages republished.`;
-  return failed ? base + (ar ? ` ${failed} لم تُنشر؛ انشرها من تطبيق المالك.` : ` ${failed} kept the old version; publish them from the owner app.`) : base;
+  const base = ar ? `تم تحديث الخطة وإعادة نشر ${done} من ${arCount(pages.length, ["صفحة واحدة", "صفحتين", "صفحات", "صفحة"])}.` : `Plan updated. ${done} of ${enCount(pages.length, "live page")} republished.`;
+  return failed ? base + (ar ? ` لم يتم نشر ${arCount(failed, ["صفحة واحدة", "صفحتين", "صفحات", "صفحة"])}؛ انشر من تطبيق المالك.` : ` ${failed} kept the old version; publish ${failed === 1 ? "it" : "them"} from the owner app.`) : base;
 }
 
 export function PlanTierForm({ value, businessId, locale, savedText, onSaved }: { value: StaffPlanTier; businessId: string; locale: "en" | "ar"; savedText: string; onSaved: (text: string) => void }) {

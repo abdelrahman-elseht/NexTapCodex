@@ -1,5 +1,6 @@
 // Owns pure catalog draft types, normalization, ordering, duplication, and validation.
 import { validateSizeChart, type SizeChart } from "@/workers/phase1-foundation/src/domain/size-chart";
+import { readHundredths } from "@/apps/owner/number-text";
 import { MORE_PRODUCT_PHOTOS } from "@/workers/phase1-foundation/src/domain/catalog-limits";
 
 /** The server's own size chart check (domain/size-chart.ts), as a yes or no. */
@@ -48,14 +49,8 @@ export type CatalogDraft = { categories: CatalogCategory[]; products: CatalogPro
 export type CustomField = { id?: string; fieldKey: string; label: Localized; valueType: "text" | "number" | "boolean" | "select" | "multi_select"; required: boolean; optionGroupId?: string | null };
 export type OptionGroup = { id: string; options: Array<{ value: string; label: Localized }> };
 
-export function parseCatalogPriceMinor(input: string): number | null | undefined {
-  const value = input.trim();
-  if (!value) return null;
-  if (!/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(value)) return undefined;
-  const [whole, fraction = ""] = value.split(".");
-  const minor = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
-  return Number.isSafeInteger(minor) ? minor : undefined;
-}
+/** A typed price in minor units; null for an empty box, undefined when it is not a price (number-text.ts). */
+export const parseCatalogPriceMinor = (input: string): number | null | undefined => readHundredths(input);
 
 export function reorder<T>(items: T[], index: number, offset: -1 | 1): T[] {
   const target = index + offset;

@@ -6,6 +6,8 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { maxTableCount, parseTableList, sectionSummary } from "@/workers/phase1-foundation/src/domain/pager-tables";
 import type { PagerDevice } from "../pager-devices";
+import { plainDigits, readWhole } from "../number-text";
+import { arCount } from "@/apps/shared/plural";
 
 type Locale = "en" | "ar";
 
@@ -41,7 +43,7 @@ const ar: Copy = {
   noLimit: "بلا حد",
   save: "حفظ",
   saving: "جار الحفظ…",
-  savedCount: (n, clipped) => `${n ? `تم ضبط عدد الطاولات على ${n}.` : "تمت إزالة حد الطاولات."}${clipped ? ` تم تقليص طاولات ${clipped === 1 ? "هاتف واحد" : `${clipped} هواتف`} لتناسب العدد.` : ""}`,
+  savedCount: (n, clipped) => `${n ? `تم ضبط عدد الطاولات على ${n}.` : "تمت إزالة حد الطاولات."}${clipped ? ` تم تقليص طاولات ${arCount(clipped, ["هاتف واحد", "هاتفين", "هواتف", "هاتفًا"])} لتناسب العدد.` : ""}`,
   countInvalid: `اكتب رقمًا صحيحًا من 1 إلى ${maxTableCount}، أو اتركه فارغًا.`,
   name: "الاسم",
   namePlaceholder: "مثلًا أحمد",
@@ -80,17 +82,17 @@ export function TableCountForm({ locale, tableCount, busy, state, onSave }: {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { setValue(tableCount ? String(tableCount) : ""); }, [tableCount]);
   const submit = () => {
-    const text = value.trim().replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660));
-    if (text && (!/^\d{1,3}$/.test(text) || Number(text) < 1 || Number(text) > maxTableCount)) { setError(t.countInvalid); return; }
+    const count = readWhole(value);
+    if (count === undefined || (count !== null && (count < 1 || count > maxTableCount))) { setError(t.countInvalid); return; }
     setError(null);
-    void onSave(text ? Number(text) : null);
+    void onSave(count);
   };
   return (
     <form className="grid gap-2" data-help="tour.pager.tables" onSubmit={(event) => { event.preventDefault(); submit(); }}>
       <label htmlFor="pager-table-count" className="text-sm font-medium">{t.tableCount}</label>
       <div className="flex flex-wrap items-center gap-2">
         <Input id="pager-table-count" data-help="pager.tables" className="w-28" inputMode="numeric" autoComplete="off" placeholder={t.noLimit} value={value}
-          aria-invalid={error ? true : undefined} aria-describedby="pager-table-help" onChange={(event) => setValue(event.target.value)} />
+          aria-invalid={error ? true : undefined} aria-describedby="pager-table-help" onChange={(event) => setValue(plainDigits(event.target.value))} />
         <Button type="submit" data-help="pager.tables-save" data-help-state={state} variant="outline" disabled={busy}>{busy ? t.saving : t.save}</Button>
       </div>
       <p id="pager-table-help" className={`text-sm ${error ? "text-destructive" : "text-muted-foreground"}`} role={error ? "alert" : undefined}>
@@ -101,7 +103,8 @@ export function TableCountForm({ locale, tableCount, busy, state, onSave }: {
 }
 
 /** One phone's name and section line, with an inline editor opened by Edit. canEdit false (no cashier ring in the plan,
- *  or the plan not read yet) hides Edit; sections false (no staff extras: waiter sections are tier 4) edits the name only. */
+ *  or the plan not read yet) hides Edit; sections false (no staff extras: waiter sections are tier 4) edits the name only,
+ *  and a section saved on tier 4 is not shown, since the one phone rings for every table. */
 export function DeviceSection({ locale, device, index, tableCount, busy, onSave, canEdit = true, sections = true }: {
   locale: Locale; device: PagerDevice; index: number; tableCount: number | null; busy: boolean; canEdit?: boolean; sections?: boolean;
   onSave: (value: { label: string | null; tables?: string | null }) => Promise<boolean>;
@@ -126,7 +129,7 @@ export function DeviceSection({ locale, device, index, tableCount, busy, onSave,
     return (
       <div className="grid min-w-0 gap-0.5">
         <span className="font-medium">{name}</span>
-        <span className="text-sm text-muted-foreground">{device.tables ? t.tablesLine(device.tables) : t.allTables}</span>
+        <span className="text-sm text-muted-foreground">{sections && device.tables ? t.tablesLine(device.tables) : t.allTables}</span>
         {canEdit && <Button type="button" variant="link" className="h-auto justify-self-start p-0" disabled={busy} onClick={open}
           aria-label={`${t.edit}: ${name}`}>{t.edit}</Button>}
       </div>

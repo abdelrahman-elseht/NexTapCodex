@@ -16,7 +16,7 @@ describe("live editor save clash", () => {
   });
 
   it("offers Keep my change (saved over the other version's revision) and Use the other version", () => {
-    expect(hook).toMatch(/revisionRef\.current = conflict\.latest\.draftRevision;\s*return commit\(conflict\.mine\);/);
+    expect(hook).toMatch(/revisionRef\.current = conflict\.latest\.draftRevision;\s*return commit\(content \?\? conflict\.mine\);/);
     expect(hook).toMatch(/applyDraft\(conflict\.latest\);\s*setConflict\(null\);/);
     expect(screen).toContain("draft.keepMine()");
     expect(screen).toContain("Keep my change");

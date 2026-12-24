@@ -5,6 +5,7 @@ import { BellRing, Building2, CircleHelp, Stamp, CalendarClock, ChartNoAxesCombi
 import { AppShell } from "@/apps/shared/app-shell";
 import { EmptyState, LoadingState } from "@/apps/shared/data-state";
 import { LocaleProvider } from "@/apps/shared/locale";
+import { ErrorBoundary, ScreenBoundary } from "@/apps/shared/screen-error";
 import type { NavigationGroup } from "@/apps/shared/types";
 import type { PaletteAction } from "@/apps/shared/action-palette";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -143,6 +144,7 @@ export function OwnerApplication() {
   const setLocale = useCallback((next: "en" | "ar") => { setLocaleState(next); try { window.localStorage.setItem(LOCALE_KEY, next); } catch { /* private mode: this visit only */ } }, []);
   const [counterPhone, setCounterPhoneOn] = useState(isCounterPhone);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const leaveCounter = useCallback(() => { setCounterPhoneOn(false); navigate("/owner/", { replace: true }); }, [navigate]);
   usePagerOpenMessages();
   const counterRing = useCounterRingWanted();
@@ -156,7 +158,9 @@ export function OwnerApplication() {
     <LocaleProvider locale={locale}>
       <AppUpdateBanner locale={locale} />
       {/* Counter mode's looping ring sits above both the owner app and cashier mode. */}
-      {counterRing && <Suspense fallback={null}><CounterRingHost locale={locale} /></Suspense>}
+      {counterRing && <ScreenBoundary ordersWaiting><Suspense fallback={null}><CounterRingHost locale={locale} /></Suspense></ScreenBoundary>}
+      {/* Catches what has no nearer boundary, so the page is never left blank. */}
+      <ScreenBoundary resetKey={pathname} ordersWaiting={counterPhone && !signedOut}>
       {signedOut ? (
         <Suspense fallback={<LoadingState />}>
           <OwnerSignIn locale={locale} setLocale={setLocale} onSignedIn={() => window.location.reload()} />
@@ -184,6 +188,7 @@ export function OwnerApplication() {
         />
       </Routes>
       )}
+      </ScreenBoundary>
     </LocaleProvider>
   );
 }
@@ -306,7 +311,7 @@ function OwnerWorkspace({
       </div>
       )}
       {/* A pager order opened from its notification; shown only once sign-in and access to this page are confirmed. */}
-      {activePage && <PagerOrderCard locale={locale} onMark={(orderId, action, stamp) => ownerRequest<ConfirmReply | undefined>(ownerPath(businessId, pageId, `/pager/orders/${encodeURIComponent(orderId)}`),
+      {activePage && <ScreenBoundary ordersWaiting><PagerOrderCard locale={locale} onMark={(orderId, action, stamp) => ownerRequest<ConfirmReply | undefined>(ownerPath(businessId, pageId, `/pager/orders/${encodeURIComponent(orderId)}`),
         // This phone's pager id lets other phones see who confirmed it (pager-devices.ts keeps it under this key).
         { method: "POST", body: JSON.stringify({ action, deviceId: localStorage.getItem(`nextap.pager.deviceId.${pageId}`) ?? undefined, stamp }) })
         .then((reply) => readConfirm(reply, locale === "ar", activePage.title), () => false as const)}
@@ -317,17 +322,19 @@ function OwnerWorkspace({
         onStep={(orderId, step, body) => ownerRequest<{ groupStamped?: number }>(ownerPath(businessId, pageId, `/loyalty/orders/${encodeURIComponent(orderId)}/${step}`),
           { method: "POST", body: JSON.stringify(body) }).then((answer) => ({ ok: true as const, groupStamped: answer.groupStamped }),
           (error: unknown) => ({ ok: false as const, error: ownerRequestErrorCode(error) }))}
-        made={orderCalls} />}
-      {activePage && idle && runsPager && (screenKey === "overview" || screenKey === "order-history") && <Suspense fallback={null}><MadeOrders ar={locale === "ar"} pageId={pageId} base={ownerPath(businessId, pageId, "")} calls={orderCalls} /></Suspense>}
+        made={orderCalls} /></ScreenBoundary>}
+      {activePage && idle && runsPager && (screenKey === "overview" || screenKey === "order-history") && <ScreenBoundary ordersWaiting><Suspense fallback={null}><MadeOrders ar={locale === "ar"} pageId={pageId} base={ownerPath(businessId, pageId, "")} calls={orderCalls} /></Suspense></ScreenBoundary>}
       {/* Lessons and page tours (help/); the host loads only when one is asked for or was left midway. */}
-      <HelpLauncher businessId={businessId} pageId={pageId} screen={screenKey} locale={locale} />
-      {showExportReminder && <Suspense fallback={null}><ExportReminder pageId={pageId} locale={locale} /></Suspense>}
+      {/* Extras: if one breaks it simply does not show; the screen under it stays. */}
+      <ErrorBoundary resetKey={location.pathname} fallback={null}><HelpLauncher businessId={businessId} pageId={pageId} screen={screenKey} locale={locale} /></ErrorBoundary>
+      {showExportReminder && <ErrorBoundary resetKey={location.pathname} fallback={null}><Suspense fallback={null}><ExportReminder pageId={pageId} locale={locale} /></Suspense></ErrorBoundary>}
       {/* Not on Wi-Fi setup: its pinned Cancel and Done footer (EditorFooter) sits where the floating button would cover it.
           Not on Help either: it would cover "Show me in the app". */}
       {!liveEditorRoute && screenKey !== "wifi" && screenKey !== "help" && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} floating />}
       {/* Keyed by screen so each screen rises in once when it opens (apps/owner/phone.css); the live editor keeps one key.
           On a phone the screen ends with room for the floating quick actions button, so it covers no last line (Dec 15). */}
       <div key={screenKey} className={liveEditorRoute ? undefined : `nx-screen ${SCREEN_END_ROOM}`}>
+      <ScreenBoundary resetKey={location.pathname} menu>
       <Routes>
         <Route index element={<Navigate to="overview" replace />} />
         <Route
@@ -450,6 +457,7 @@ function OwnerWorkspace({
         {/* A full address: "overview" alone is resolved under the unknown address and loops. */}
         <Route path="*" element={<Navigate to={pathFor(businessId, pageId, "overview")} replace />} />
       </Routes>
+      </ScreenBoundary>
       </div>
       {/* Room under the last card so the floating Quick actions button never covers it on a phone. */}
       {!liveEditorRoute && <div aria-hidden="true" className="h-20 md:hidden" />}

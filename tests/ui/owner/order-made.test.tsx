@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { CancelStep, madeCalls, minutesLeft, readyMessage, ReadyStep, readyText } from "@/apps/owner/screens/order-made";
 import { PagerOrderCard, readPagerOrder, type PagerOrder } from "@/apps/owner/screens/pager-order";
+import { orderSteps, type OrderFacts } from "@/apps/owner/screens/order-steps";
 import { afterMade, beingMade, listTitle } from "@/apps/owner/order-history/made-orders";
 import type { KeptOrder } from "@/apps/owner/order-history/store";
 
@@ -97,5 +98,59 @@ describe("the orders being made", () => {
   it("takes the countdown from the notification only in its limits", () => {
     const read = (minutes: unknown) => readPagerOrder(`#order=${Buffer.from(JSON.stringify({ ...order, readyInMinutes: minutes })).toString("base64url")}`)!.readyInMinutes;
     expect([read(20), read(0), read(500), read("20")]).toEqual([20, undefined, undefined, undefined]);
+  });
+});
+
+describe("an order card that asks what became of its order", () => {
+  const fresh: OrderFacts = { ar: false, already: null, now: null, canStamp: false, ownNumber: false,
+    kept: { done: false, stamped: false, ignored: false, staffCancelled: false, made: false },
+    here: { confirmed: false, stamped: false, undone: false, stampError: false, cancelled: false } };
+  const steps = (facts: Partial<OrderFacts>) => orderSteps({ ...fresh, ...facts });
+
+  it("keeps Confirm and Ignore while nothing is known (still asking, or offline)", () => {
+    for (const now of [null, { state: "waiting" as const }]) expect(steps({ now })).toMatchObject({ main: "confirm", ignore: true, status: "", offerStamp: false });
+  });
+
+  it("says who confirmed it on another phone, or that someone cancelled it, and offers neither", () => {
+    expect(steps({ now: { state: "confirmed", by: "Mona" } })).toMatchObject({ main: null, ignore: false, isConfirmed: true, status: "Already confirmed by Mona." });
+    expect(steps({ now: { state: "confirmed" } }).status).toBe("Already confirmed on another phone.");
+    expect(steps({ ar: true, now: { state: "cancelled", cancelledBy: "guest" } })).toMatchObject({ main: null, ignore: false, cancelled: true, status: "ألغى العميل هذا الطلب قبل تأكيده. لا تحضّره." });
+    expect(steps({ now: { state: "cancelled", cancelledBy: "staff" } })).toMatchObject({ main: null, isConfirmed: false, status: "Staff cancelled this order after confirming it." });
+    expect(steps({ now: { state: "ignored" } })).toMatchObject({ main: "confirm", ignore: false });
+  });
+
+  it("offers a confirmed order's stamp, never a second Confirm, when it is opened again from the list being made", () => {
+    const kept = { ...fresh.kept, done: true };
+    for (const now of [null, { state: "confirmed" as const }]) {
+      expect(steps({ kept, now, canStamp: true, ownNumber: true })).toMatchObject({ main: null, ignore: false, offerStamp: true, status: "The order is confirmed." });
+    }
+    // stamped before: the stamp can be shown again, not given again
+    expect(steps({ kept: { ...fresh.kept, stamped: true }, canStamp: true, ownNumber: true })).toMatchObject({ main: "show-stamp", ignore: false, offerStamp: false });
+    expect(steps({ now: { state: "confirmed", stamped: true }, canStamp: true })).toMatchObject({ main: null, offerStamp: false, stampedBefore: true });
+  });
+
+  it("asks the Worker with the order's own route, and says nothing when it cannot", async () => {
+    const post = vi.fn(async () => ({ data: { order: { state: "cancelled", cancelledBy: "staff" } } }));
+    expect(await madeCalls("/orders", post).check!(id)).toEqual({ state: "cancelled", cancelledBy: "staff" });
+    expect(post).toHaveBeenCalledWith(`/orders/${id}`, { action: "check" });
+    for (const reply of [{ error: "offline" }, { data: undefined }, { data: { order: { state: "?" } } }]) {
+      expect(await madeCalls("/orders", async () => reply).check!(id)).toBeNull();
+    }
+  });
+});
+
+describe("a card opened from the guest's cancel notification", () => {
+  const card = (one: object, locale: "en" | "ar" = "en") => renderToStaticMarkup(<MemoryRouter initialEntries={[`/owner/x#order=${Buffer.from(JSON.stringify(one)).toString("base64url")}`]}>
+    <PagerOrderCard locale={locale} onMark={async () => false} made={{ ready: none, cancel: none }} /></MemoryRouter>);
+
+  it("says the guest cancelled it and offers no step, with the order or without it", () => {
+    for (const one of [{ ...order, cancelled: true }, { id, table: "4", items: [], receivedAt: 0, cancelled: true }]) {
+      const markup = card(one);
+      expect(markup).toContain("Table 4");
+      expect(markup).toContain("The guest cancelled this order before it was confirmed.");
+      expect(markup).not.toMatch(/Confirm order|Ignore \(|Cancel order|Ready, tell/);
+    }
+    const bare = card({ id, table: "4", items: [], receivedAt: 0, cancelled: true });
+    expect(bare).not.toMatch(/Received at|No items/);
   });
 });

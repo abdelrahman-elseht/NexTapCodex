@@ -16,6 +16,8 @@ import { typedDigits, type Program } from "./counter/counter-api";
 import { KeepWithinPlan } from "../keep-within-plan";
 import { useTakesTableOrders } from "../table-orders";
 import { minorFromTyped, typedFromMinor } from "./loyalty-minimum";
+import { readWhole } from "../number-text";
+import { arCount, enCount } from "@/apps/shared/plural";
 
 /** tables: a waiter's tables ("1-5,8"); null for a cashier who takes every table. */
 type Cashier = { id: string; name: string; role: "cashier" | "manager"; active: boolean; lockedUntil: string | null; tables?: string | null };
@@ -76,10 +78,8 @@ export const gapShown = (minutes: number): { unit: GapUnit; text: string } =>
     : minutes >= 60 && minutes % 60 === 0 ? { unit: "h", text: String(minutes / 60) } : { unit: "min", text: String(minutes) };
 /** Whole number in range from what was typed (Arabic digits too), or null. "01" reads as 1. */
 export function wholeIn(raw: string, [min, max]: [number, number]): number | null {
-  const digits = typedDigits(raw).trim();
-  if (!/^\d{1,5}$/.test(digits)) return null;
-  const value = Number(digits);
-  return value >= min && value <= max ? value : null;
+  const value = readWhole(raw);
+  return typeof value === "number" && value >= min && value <= max ? value : null;
 }
 export const pinOk = (raw: string) => /^\d{4,6}$/.test(typedDigits(raw).trim());
 
@@ -183,8 +183,11 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
     // Stamping reads the saved program at once; the guest page carries what pageLoyalty gives until the next publish.
     const shown = (one: Program) => JSON.stringify(pageLoyalty({ ...one, groupStamps: one.groupStamps ?? "owner", minOrderMinor: one.minOrderMinor ?? 0 }));
     const onPage = shown(next) !== shown(settings.program);
-    const saved = !onPage ? tr("Saved. It works now.", "تم الحفظ. يعمل من الآن.")
-      : <>{tr("Saved. Stamping uses it now. Your page changes when you publish.", "تم الحفظ. الختم يعمل به من الآن. صفحتك تتغير بعد النشر.")}
+    // Off: nothing stamps, and the Worker leaves every card as it is (domain/loyalty.ts saveProgram writes the program only).
+    const done = next.enabled ? tr("Saved. Stamping uses it now.", "تم الحفظ. الختم يعمل به من الآن.")
+      : tr("Saved. Stamps are off now. Customers keep the stamps they have.", "تم الحفظ. الأختام متوقفة الآن، ويحتفظ العملاء بأختامهم.");
+    const saved = !onPage ? (next.enabled ? tr("Saved. It works now.", "تم الحفظ. يعمل من الآن.") : done)
+      : <>{`${done} ${tr("Your page changes when you publish.", "صفحتك تتغير بعد النشر.")}`}
         <span className="block"><Link to={pathFor(businessId, pageId, "pages")} className={`${textLink} underline underline-offset-4`}>{tr("Go to Pages", "اذهب إلى الصفحات")}</Link></span></>;
     void report("save", act(() => ownerPut(businessId, pageId, "/loyalty/settings", next), saved, "program"));
   };
@@ -274,7 +277,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
         </div>
         {(() => { const typedNeeded = wholeIn(draft.stampsNeeded, limits.stampsNeeded); return typedNeeded !== null && typedNeeded < program.stampsNeeded ? (
           <p className="text-sm text-muted-foreground">{tr(`Guests keep their stamps. Anyone who already has ${typedNeeded} or more gets the free item at their next stamp.`,
-            `يحتفظ العملاء بأختامهم. من لديه ${typedNeeded} أختام أو أكثر يحصل على الهدية مع ختمه التالي.`)}</p>) : typedNeeded !== null && typedNeeded > program.stampsNeeded ? (
+            `يحتفظ العملاء بأختامهم. من لديه ${arCount(typedNeeded, ["ختم واحد", "ختمان", "أختام", "ختمًا"])} أو أكثر يحصل على الهدية مع ختمه التالي.`)}</p>) : typedNeeded !== null && typedNeeded > program.stampsNeeded ? (
           <p className="text-sm text-muted-foreground">{tr("Guests keep the free items they already earned. Only new stamps count toward the new number.",
             "يحتفظ العملاء بالهدايا التي كسبوها بالفعل. الأختام الجديدة فقط تُحسب للعدد الجديد.")}</p>) : null; })()}
         <fieldset className="grid gap-2 text-sm">
@@ -409,16 +412,16 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
       {summary && (
         <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Last 14 days", "آخر ١٤ يومًا")} data-help="tour.loyalty.summary">
           <h2 className="font-semibold">{tr("Last 14 days", "آخر ١٤ يومًا")}</h2>
-          <p className="text-sm text-muted-foreground">{tr(`${summary.cards} guest cards in total.`, `إجمالي بطاقات العملاء: ${summary.cards}.`)}</p>
+          <p className="text-sm text-muted-foreground">{tr(`${enCount(summary.cards, "guest card")} in total.`, `إجمالي بطاقات العملاء: ${summary.cards}.`)}</p>
           {summary.days.length ? (
             <table className="w-full text-sm">
               <thead><tr className="text-start text-muted-foreground"><th className="text-start font-normal">{tr("Day", "اليوم")}</th><th className="text-start font-normal">{tr("Stamps", "الأختام")}</th><th className="text-start font-normal">{tr("Free items", "الهدايا")}</th><th className="text-start font-normal">{tr("Undone", "مُلغاة")}</th></tr></thead>
               <tbody>{summary.days.map((day) => <tr key={day.day}><td dir="ltr" className="text-start">{day.day}</td><td>{day.stamps}</td><td>{day.rewards}</td><td>{day.undone}</td></tr>)}</tbody>
             </table>
           ) : <p className="text-sm">{tr("No stamps yet.", "لا توجد أختام بعد.")}</p>}
-          {summary.cashiers.length > 0 && <p className="text-sm">{summary.cashiers.map((cashier) => tr(`${cashier.name}: ${cashier.stamps} stamps, ${cashier.rewards} free items`, `${cashier.name}: ${cashier.stamps} أختام، ${cashier.rewards} هدايا`)).join(" · ")}</p>}
+          {summary.cashiers.length > 0 && <p className="text-sm">{summary.cashiers.map((cashier) => tr(`${cashier.name}: ${enCount(cashier.stamps, "stamp")}, ${enCount(cashier.rewards, "free item")}`, `${cashier.name}: ${arCount(cashier.stamps, ["ختم واحد", "ختمان", "أختام", "ختمًا"])}، ${arCount(cashier.rewards, ["هدية واحدة", "هديتان", "هدايا", "هدية"])}`)).join(" · ")}</p>}
           {summary.flags?.length ? <ul className="grid gap-1 text-sm" aria-label={tr("Stamps to check", "أختام تحتاج مراجعة")}>{summary.flags.map((flag) => <li key={`${flag.day}${flag.name}${flag.last3}`}>
-            {tr(`Check: ${flag.name} gave ${flag.firstName ?? ""} •••${flag.last3} ${flag.stamps} stamps in 7 days (${flag.day}).`, `راجع: ${flag.name} أعطى ${flag.firstName ?? ""} •••${flag.last3} ${flag.stamps} أختام في ٧ أيام (${flag.day}).`)}</li>)}</ul> : null}
+            {tr(`Check: ${flag.name} gave ${flag.firstName ?? ""} •••${flag.last3} ${enCount(flag.stamps, "stamp")} in 7 days (${flag.day}).`, `راجع: ${flag.name} أعطى ${flag.firstName ?? ""} •••${flag.last3} ${arCount(flag.stamps, ["ختم واحد", "ختمين", "أختام", "ختمًا"])} في ٧ أيام (${flag.day}).`)}</li>)}</ul> : null}
         </section>
       )}
 

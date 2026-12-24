@@ -216,11 +216,11 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
 
   const dismissNotice = useCallback(() => { setNotice(""); setLiveUrl(null); }, []);
 
-  /** After a conflict: save the owner's own version over the other one. */
-  const keepMine = useCallback(() => {
-    if (!conflict) return Promise.resolve();
+  /** After a conflict: save the owner's own version (or `content`, what it has become since) over the other one. */
+  const keepMine = useCallback((content?: ProfileModel): Promise<boolean> => {
+    if (!conflict) return Promise.resolve(false);
     revisionRef.current = conflict.latest.draftRevision;
-    return commit(conflict.mine);
+    return commit(content ?? conflict.mine);
   }, [conflict, commit]);
   /** After a conflict: show the version saved elsewhere and drop the owner's unsaved edit. */
   const takeLatest = useCallback(() => {
@@ -232,8 +232,11 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
     onDraftChangedRef.current?.();
   }, [conflict, applyDraft]);
 
+  /** Why the last save that failed did, for the window that sent it. */
+  const lastFailure = useCallback(() => failureRef.current.message, []);
+
   /** The draft revision the server holds as far as this screen knows (after the load and each save). */
   const savedRevision = useCallback(() => revisionRef.current, []);
 
-  return { draft, model, loading, loadError, status, notice, liveUrl, dismissNotice, conflict: conflict !== null, keepMine, takeLatest, publishing, publishState, publishIssue, reload: load, commit, publish, adoptDraftRevision, flush, savedRevision };
+  return { draft, model, loading, loadError, status, notice, liveUrl, dismissNotice, conflict: conflict !== null, keepMine, takeLatest, publishing, publishState, publishIssue, reload: load, commit, publish, adoptDraftRevision, flush, savedRevision, lastFailure };
 }

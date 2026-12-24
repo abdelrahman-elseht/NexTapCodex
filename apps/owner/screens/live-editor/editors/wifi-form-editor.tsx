@@ -6,11 +6,15 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { OwnerAccessError, OwnerConflictError, ownerGet, ownerPut } from "@/apps/owner/api";
 import { asError } from "@/apps/owner/ui";
+import { plainDigits, readWhole } from "@/apps/owner/number-text";
 import { pick, type Locale } from "../copy";
 import { Field, Segmented, SwitchRow } from "./controls";
 import { EditorFooter } from "./editor-footer";
 import type { EditorContext } from "./photo-picker";
 import { renderWifiQrSvg } from "./wifi-qr-svg";
+
+const daysOk = (days: number) => Number.isInteger(days) && days >= 1 && days <= 7;
+const daysError = (locale: Locale) => pick(locale, "Keep visitor data from 1 to 7 days.", "احتفظ ببيانات الزوار من 1 إلى 7 أيام.");
 
 type FieldType = "text" | "email" | "phone" | "number";
 type WifiField = { name: string; type: FieldType; required: boolean; label: string };
@@ -57,6 +61,8 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
   const [showPassword, setShowPassword] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The retention box as typed; null shows the stored number of days.
+  const [daysTyped, setDaysTyped] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -98,7 +104,7 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
     const password = open ? null : network!.password ?? "";
     if (!open && ((password ?? "").length < 8 || (password ?? "").length > 63)) return refuse(pick(locale, "Use a password of 8 to 63 characters, or turn on open network.", "استخدم كلمة مرور من 8 إلى 63 حرفًا، أو فعّل الشبكة المفتوحة."));
     if (form!.fields.some((field) => !field.label.trim())) return refuse(pick(locale, "Each visitor field needs a label.", "كل حقل للزائر يحتاج إلى عنوان."));
-    if (!Number.isInteger(form!.retentionDays) || form!.retentionDays < 1 || form!.retentionDays > 7) return refuse(pick(locale, "Keep visitor data from 1 to 7 days.", "احتفظ ببيانات الزوار من 1 إلى 7 أيام."));
+    if (!daysOk(form!.retentionDays)) return refuse(daysError(locale));
     setError(null);
     try {
       if (networkKey(network!, open) !== initialNetwork) {
@@ -161,9 +167,11 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
           </div>
           <div data-help="tour.wifi.keep">
             <Field id="wifi-retention" label={pick(locale, "Keep visitor data", "الاحتفاظ ببيانات الزوار")}
-              hint={pick(locale, "Visitor details are deleted automatically after this many days.", "تُحذف بيانات الزوار تلقائيًا بعد هذا العدد من الأيام.")}>
+              hint={pick(locale, "Visitor details are deleted automatically after this many days.", "تُحذف بيانات الزوار تلقائيًا بعد هذا العدد من الأيام.")}
+              {...(daysTyped !== null && !daysOk(form.retentionDays) ? { error: daysError(locale) } : {})}>
               <div className="flex items-center gap-2">
-                <Input id="wifi-retention" inputMode="numeric" value={String(form.retentionDays)} onChange={(event) => setField({ retentionDays: Number(event.target.value.replace(/\D/g, "")) || 0 })} className="min-h-11 w-24" />
+                <Input id="wifi-retention" inputMode="numeric" value={daysTyped ?? String(form.retentionDays)} aria-invalid={daysTyped !== null && !daysOk(form.retentionDays)}
+                  onChange={(event) => { const typed = plainDigits(event.target.value); setDaysTyped(typed); setField({ retentionDays: readWhole(typed) ?? 0 }); }} className="min-h-11 w-24" />
                 <span className="text-sm text-muted-foreground">{pick(locale, "days", "يوم")}</span>
               </div>
             </Field>
@@ -200,9 +208,8 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
             {pick(locale, "Add field", "إضافة حقل")}
           </Button>
         </section>
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </div>
-      <EditorFooter locale={locale} error={null} canDelete={false} onCancel={onCancel} onDone={save} onDelete={() => undefined} />
+      <EditorFooter locale={locale} error={null} failure={error ? { message: error } : null} canDelete={false} onCancel={onCancel} onDone={save} onDelete={() => undefined} />
     </>
   );
 }

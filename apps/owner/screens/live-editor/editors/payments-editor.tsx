@@ -6,6 +6,7 @@ import { pick } from "../copy";
 import type { ProfileImage, ProfileModel } from "../profile-model";
 import { Chips, Field } from "./controls";
 import type { EditorProps } from "./types";
+import { plainDigits } from "@/apps/owner/number-text";
 
 const METHODS = [
   { value: "instapay", label: "InstaPay", file: "/profile-assets/site/assets/icon-instapay.svg", alt: "InstaPay" },
@@ -54,7 +55,7 @@ export function PaymentsEditor({ ctx, model, onChange }: EditorProps) {
             className="h-11 text-base"
             value={model.vodafoneCash?.number ?? ""}
             onChange={(event) => {
-              const digits = event.target.value.replace(/\D/g, "").slice(0, 11);
+              const digits = plainDigits(event.target.value).replace(/\D/g, "").slice(0, 11);
               onChange({ ...model, vodafoneCash: { number: digits } });
             }}
           />

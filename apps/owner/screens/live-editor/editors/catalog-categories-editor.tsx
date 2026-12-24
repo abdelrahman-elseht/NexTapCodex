@@ -87,9 +87,8 @@ export function CatalogCategoriesEditor({ ctx, onSaved, onCancel }: Props) {
             {pick(locale, "Add category", "إضافة فئة")}
           </Button>
         </li>
-        {error && <li role="alert" className="text-sm text-destructive">{error}</li>}
       </ul>
-      <EditorFooter locale={locale} error={null} canDelete={false} onCancel={onCancel} onDone={save} onDelete={() => undefined} />
+      <EditorFooter locale={locale} error={null} failure={error ? { message: error } : null} canDelete={false} onCancel={onCancel} onDone={save} onDelete={() => undefined} />
     </>
   );
 }

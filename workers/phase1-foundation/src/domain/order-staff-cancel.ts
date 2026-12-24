@@ -1,7 +1,7 @@
 // Owns staff cancelling an order they confirmed (owner, Dec 20: not received, or it never happened) and taking back the stamps it
 // gave: its own and its group guests'. Each goes back by undoStamp's rule (loyalty.ts) without its time limit: only while it is still
 // its card's latest stamp and no free item was given after it. Otherwise it stays, the answer counts it, and the owner fixes the card's
-// count. A free item's one-time code stops with its stamp (loyalty-win.ts). The order keeps its place in the nightly totals.
+// count. A free item's one-time code stops with its stamp (loyalty-win.ts). The nightly totals keep the order, as cancelled.
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { undoneStampStatements } from "./loyalty";

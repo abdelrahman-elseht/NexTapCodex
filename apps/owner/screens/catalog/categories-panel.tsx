@@ -7,11 +7,13 @@ import { CategoryPhotoField } from "../live-editor/editors/category-photo-field"
 import type { CatalogCategory, CatalogProduct, Locale } from "./catalog-model";
 import { subscribeUploads, uploadsInFlight } from "../live-editor/fresh-uploads";
 
-type Props = { businessId: string; pageId: string; categories: CatalogCategory[]; products: CatalogProduct[]; locale: Locale; saving: boolean; onChange: (categories: CatalogCategory[]) => void; onSave: () => void | Promise<boolean> };
+type Props = { businessId: string; pageId: string; categories: CatalogCategory[]; products: CatalogProduct[]; locale: Locale; saving: boolean; onChange: (categories: CatalogCategory[]) => void; onSave: () => void | Promise<boolean>;
+  /** A name is typed for a category that is not added yet. */
+  onPending?: (typed: boolean) => void };
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
 export const categorySaveBlocked = (saving: boolean, uploads: number): boolean => saving || uploads > 0;
 
-export function CategoriesPanel({ businessId, pageId, categories, products, locale, saving, onChange, onSave }: Props) {
+export function CategoriesPanel({ businessId, pageId, categories, products, locale, saving, onChange, onSave, onPending }: Props) {
   const [name, setName] = useState({ en: "", ar: "" });
   const [deleting, setDeleting] = useState<CatalogCategory | null>(null);
   const [blocked, setBlocked] = useState("");
@@ -19,6 +21,7 @@ export function CategoriesPanel({ businessId, pageId, categories, products, loca
   const [saved, setSaved] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const uploadCount = useSyncExternalStore(subscribeUploads, uploadsInFlight, () => 0);
   const uploading = uploadCount > 0;
+  const typeName = (next: { en: string; ar: string }) => { setName(next); onPending?.(Boolean(next.en.trim() || next.ar.trim())); };
   function replace(index: number, patch: Partial<CatalogCategory["title"]>) {
     onChange(categories.map((category, position) => position === index ? { ...category, title: { ...category.title, ...patch } } : category));
   }
@@ -45,11 +48,11 @@ export function CategoriesPanel({ businessId, pageId, categories, products, loca
     </div>)}
     <div className="grid gap-3" data-help="catalog.category.add">
     <div className="grid gap-2 sm:grid-cols-2" data-quick-action="add-category">
-      <label className="grid gap-1 text-sm">{text(locale, "English category name", "اسم الفئة بالإنجليزية")}<Input data-help="catalog.category.new.en" value={name.en} onChange={(event) => setName({ ...name, en: event.target.value })} /></label>
-      <label className="grid gap-1 text-sm">{text(locale, "Arabic category name", "اسم الفئة بالعربية")}<Input data-help="catalog.category.new.ar" dir="rtl" value={name.ar} onChange={(event) => setName({ ...name, ar: event.target.value })} /></label>
+      <label className="grid gap-1 text-sm">{text(locale, "English category name", "اسم الفئة بالإنجليزية")}<Input data-help="catalog.category.new.en" value={name.en} onChange={(event) => typeName({ ...name, en: event.target.value })} /></label>
+      <label className="grid gap-1 text-sm">{text(locale, "Arabic category name", "اسم الفئة بالعربية")}<Input data-help="catalog.category.new.ar" dir="rtl" value={name.ar} onChange={(event) => typeName({ ...name, ar: event.target.value })} /></label>
     </div>
     {uploading && <p role="status" className="text-sm text-muted-foreground">{text(locale, "Wait for the photo to finish uploading before saving.", "انتظر حتى ينتهي رفع الصورة قبل الحفظ.")}</p>}
-    <div className="flex gap-2"><Button type="button" variant="outline" data-help="catalog.category.new.add" disabled={categorySaveBlocked(saving, uploadCount) || !name.en.trim() || !name.ar.trim()} onClick={() => { onChange([...categories, { id: crypto.randomUUID(), title: { en: name.en.trim(), ar: name.ar.trim() } }]); setName({ en: "", ar: "" }); }}>{text(locale, "Add category", "إضافة فئة")}</Button><Button type="button" data-help="catalog.categories.save" data-help-state={saved} disabled={categorySaveBlocked(saving, uploadCount)} onClick={() => {
+    <div className="flex gap-2"><Button type="button" variant="outline" data-help="catalog.category.new.add" disabled={categorySaveBlocked(saving, uploadCount) || !name.en.trim() || !name.ar.trim()} onClick={() => { onChange([...categories, { id: crypto.randomUUID(), title: { en: name.en.trim(), ar: name.ar.trim() } }]); typeName({ en: "", ar: "" }); }}>{text(locale, "Add category", "إضافة فئة")}</Button><Button type="button" data-help="catalog.categories.save" data-help-state={saved} disabled={categorySaveBlocked(saving, uploadCount)} onClick={() => {
       const answer = onSave();
       if (!answer) return;
       setSaved("saving");

@@ -35,7 +35,7 @@ const MIGRATIONS: readonly (readonly string[])[] = [
   ["ALTER TABLE order_book ADD COLUMN stamp_note TEXT"],
   // 4: after the confirm (owner, Dec 20 and 22; domain/order-book-made.ts). ready_in_minutes: the guest's countdown from the confirm
   // (NULL: none); ready_at: when staff marked it ready; guest_push: the guest's Web Push subscription as JSON, gone with the row;
-  // staff_cancelled_at, _by: staff cancelled the confirmed order. The row stays 'done', so it keeps its place in the nightly totals.
+  // staff_cancelled_at, _by: staff cancelled the confirmed order. The row stays 'done', so the day's orders still count it (as cancelled, not confirmed).
   ["ALTER TABLE order_book ADD COLUMN ready_in_minutes INTEGER", "ALTER TABLE order_book ADD COLUMN ready_at INTEGER",
     "ALTER TABLE order_book ADD COLUMN guest_push TEXT", "ALTER TABLE order_book ADD COLUMN staff_cancelled_at INTEGER",
     "ALTER TABLE order_book ADD COLUMN staff_cancelled_by TEXT"],

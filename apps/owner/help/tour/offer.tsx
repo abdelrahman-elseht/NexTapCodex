@@ -9,6 +9,7 @@ import { tours } from "../topics/tours";
 import { readWorld, topDialog } from "./dom";
 import { partsOf } from "./engine";
 import { markTourOffered, offeredTours, tourTaken } from "./storage";
+import { arCount, enCount } from "@/apps/shared/plural";
 import "./offer.css";
 
 export interface OfferProps { businessId: string; pageId: string; screen: string; locale: Locale }
@@ -33,8 +34,8 @@ export function offerParts(root: Document, screen: string, width: number): numbe
 }
 
 const words = {
-  en: { say: (n: number) => `New here? See this page in ${n} steps`, show: "Show me", no: "No thanks" },
-  ar: { say: (n: number) => `أول مرة هنا؟ شوف الصفحة دي في ${n === 2 ? "خطوتين" : `${n} خطوات`}`, show: "ورّيني", no: "لا، شكرًا" },
+  en: { say: (n: number) => `New here? See this page in ${enCount(n, "step")}`, show: "Show me", no: "No thanks" },
+  ar: { say: (n: number) => `أول مرة هنا؟ شوف الصفحة دي في ${arCount(n, ["خطوة واحدة", "خطوتين", "خطوات", "خطوة"])}`, show: "ورّيني", no: "لا، شكرًا" },
 };
 
 export default function TourOffer({ screen, locale }: OfferProps) {

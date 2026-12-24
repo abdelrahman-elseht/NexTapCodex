@@ -2,6 +2,7 @@
 
 This folder owns focused panels rendered by the staff operations route. It does not own route selection or the shared staff API contract.
 
+- `analytics.tsx` shows one page's tap report (the owner report's nightly totals, day by day) and its CSV; one page is picked for the staff member when the business has only one.
 - `cards.tsx` manages card inventory.
 - `slug-review.tsx` records URL request decisions.
 - `schedules.tsx` reads and edits schedules.

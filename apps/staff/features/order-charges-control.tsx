@@ -4,7 +4,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/apps/shared/components/ui/card";
 import { chooseOnsiteService, isOnsiteServiceKey } from "@/apps/shared/order-charges-service";
-import { validateOrderCharges, type OrderCharges } from "@/workers/phase1-foundation/src/domain/order-charges";
+import { hasTwoDecimals, validateOrderCharges, type OrderCharges } from "@/workers/phase1-foundation/src/domain/order-charges";
 import { staffApi } from "./staff-api";
 import { failed, useRequest } from "./staff-state";
 
@@ -86,7 +86,7 @@ export function StaffOrderChargesEditor({ locale, initial, onSave }: { locale: L
     for (const path of draft.enabled) {
       const text = draft.texts[path] ?? "";
       const n = Number(text);
-      const invalid = text.trim() === "" || !Number.isFinite(n) || (isMinor(path) ? n <= 0 || n > 1_000_000 : n <= 0 || n > 100 || Math.round(n * 100) !== n * 100);
+      const invalid = text.trim() === "" || !Number.isFinite(n) || (isMinor(path) ? n <= 0 || n > 1_000_000 : n <= 0 || n > 100 || !hasTwoDecimals(n));
       if (invalid) { setError(isMinor(path) ? t.feeError : t.percentError); return; }
     }
     try {

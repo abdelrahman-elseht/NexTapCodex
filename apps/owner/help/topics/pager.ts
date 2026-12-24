@@ -38,8 +38,8 @@ export const tableCount: Topic = {
   id: "table-count",
   title: w("Number of tables", "عدد الطاولات"),
   steps: [
-    // The order limits load above the table box: waiting for them keeps the box from moving once it is lit.
-    toPager("pager.limits"),
+    // The table box itself: the order limits above it are the top plan's and never appear on tier 3.
+    toPager("pager.tables"),
     step("fill", "pager.tables", w("Type the number", "اكتب العدد"), w("Type how many tables you have.", "اكتب عندك كام طاولة."),
       { ...onScreen, shot: { value: "12" }, fine: w("Leave it empty for no limit.", "سيبها فاضية يعني من غير حد.") }),
     step("done", "pager.tables-save", w("Save it", "احفظ"), w("Tap Save.", "دوس «حفظ»."), { ...onScreen, ...saving,

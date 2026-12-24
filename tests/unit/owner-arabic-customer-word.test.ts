@@ -1,10 +1,10 @@
-// The owner app's Arabic calls the people who visit the cafe العملاء / العميل (CODEBOOK.md). Onboarding is not covered.
+// The owner app's Arabic calls the people who visit the cafe العملاء / العميل (CODEBOOK.md), setup (onboarding) included.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const OWNER = "apps/owner";
-const SKIP = new Set(["node_modules", "onboarding", "pictures"]);
+const SKIP = new Set(["node_modules", "pictures"]);
 // «ضيف» alone is also the everyday verb "add", so the singular noun is matched by its article or the word before it.
 const OTHER_WORDS = /زباين|زبائن|زبون|ضيوف|(?<![ء-ي])[وف]?(?:ال|بال|كال|لل|ل)ضيف(?![ء-ي])|(?:أختام|حذف|طلب|رقم|هاتف|موبايل|بطاقة|صفحة|رسالة|كل) ضيف(?![ء-ي])|ضيف جديد/;
 /** A Help topic's search words may hold the old words, so someone who types them still finds the topic. */

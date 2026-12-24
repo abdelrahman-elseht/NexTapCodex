@@ -1,9 +1,8 @@
-// Covers offer start and end in the product's item window and Arabic or Persian digits in owner number boxes.
-// Excludes server schedule rules (phase1-domain-real-d1.test.ts covers a future start waiting as "scheduled").
+// Covers offer start and end in the product's item window.
+// Excludes number boxes (owner-number-text.test.ts) and server schedule rules (phase1-domain-real-d1.test.ts covers a future start waiting as "scheduled").
 import { describe, expect, it } from "vitest";
 import { localInputFrom, windowFromChoice, type OfferChoice } from "@/apps/owner/screens/live-editor/editors/offer-fields";
 import { offerWindowFor, type OfferSchedule } from "@/apps/owner/screens/live-editor/editors/offers-api";
-import { decimalText } from "@/apps/owner/number-text";
 
 const now = new Date("2026-12-12T10:00:00.000Z");
 const choice = (over: Partial<OfferChoice> = {}): OfferChoice => ({ mode: "percent", amount: "10", badge: null, ...over });
@@ -45,14 +44,5 @@ describe("offer dates in the item window", () => {
     expect(offerWindowFor(scheduled, undefined, now)).toEqual({ startsAtUtc: "2026-12-15T08:00:00.000Z", endsAtUtc: "2026-12-16T08:00:00.000Z" });
     // A running offer restarts from now and keeps its end, as before.
     expect(offerWindowFor(offer(), undefined, now)).toEqual({ startsAtUtc: "2026-12-12T10:00:00.000Z", endsAtUtc: "2026-12-20T10:00:00.000Z" });
-  });
-});
-
-describe("Arabic and Persian digits in number boxes", () => {
-  it("turns Arabic-Indic and Persian digits and the Arabic decimal mark into a plain number", () => {
-    expect(decimalText("٣٥")).toBe("35");
-    expect(decimalText("۱۲٫۵۰")).toBe("12.50");
-    expect(decimalText("١٥٠ ج.م")).toBe("150.");
-    expect(decimalText("12.5")).toBe("12.5");
   });
 });

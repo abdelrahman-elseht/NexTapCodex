@@ -76,6 +76,7 @@ export interface OrderBookApi {
   ready(orderId: string, now?: number): Promise<made.ReadyResult>;
   received(orderId: string, device: string, now?: number): Promise<made.ReceivedAnswer>;
   marks(sinceMs: number): Promise<made.OrderMarks>;
+  staffView(orderId: string): Promise<made.StaffView | null>;
   savePush(orderId: string, device: string, push: string): Promise<boolean>;
   staffCancel(orderId: string, by: string, sinceMs: number, now?: number): Promise<made.StaffCancelResult>;
   stampRemoved(orderId: string): Promise<void>;
@@ -338,6 +339,7 @@ export class OrderBook implements OrderBookApi {
   ready(orderId: string, now = Date.now()) { return made.ready(this.sql, this.pageId, orderId, now); }
   received(orderId: string, device: string, now = Date.now()) { return made.received(this.sql, this.pageId, orderId, device, now); }
   marks(sinceMs: number) { return made.marks(this.sql, this.pageId, sinceMs); }
+  staffView(orderId: string) { return made.staffView(this.sql, this.pageId, orderId); }
   savePush(orderId: string, device: string, push: string) { return made.savePush(this.sql, this.pageId, orderId, device, push); }
   staffCancel(orderId: string, by: string, sinceMs: number, now = Date.now()) { return made.staffCancel(this.sql, this.pageId, orderId, by, sinceMs, now); }
   stampRemoved(orderId: string) { return made.stampRemoved(this.sql, this.pageId, orderId); }
@@ -363,8 +365,8 @@ export class OrderBook implements OrderBookApi {
     const zone = await this.timeZone();
     const today = dayIn(now, zone);
     const checkpoint = await this.checkpoint();
-    const rows = await this.sql.all<{ state: string; table_key: string; created_at: number; closed_at: number | null; guest_cancelled: number; stamped: string | null }>(
-      "SELECT state,table_key,created_at,closed_at,guest_cancelled,claim_stamped_at AS stamped FROM order_book WHERE page_id=?", this.pageId);
+    const rows = await this.sql.all<{ state: string; table_key: string; created_at: number; closed_at: number | null; guest_cancelled: number; staff: number | null; stamped: string | null }>(
+      "SELECT state,table_key,created_at,closed_at,guest_cancelled,staff_cancelled_at AS staff,claim_stamped_at AS stamped FROM order_book WHERE page_id=?", this.pageId);
     const days = new Map<string, DayTotals & { waits: number[] }>();
     for (const row of rows) {
       const at = Number(row.created_at);
@@ -381,7 +383,8 @@ export class OrderBook implements OrderBookApi {
       totals.byHour[hourIn(at, zone)]! += 1;
       if (row.table_key.startsWith("D:")) totals.delivery += 1; else if (row.table_key.startsWith("P:")) totals.pickup += 1; else totals.dineIn += 1;
       if (row.state === "ignored") totals.ignored += 1;
-      else if (row.state === "done" && Number(row.guest_cancelled) === 1) totals.cancelled += 1;
+      // cancelled by the guest, or by staff after a confirm: not confirmed, and not in the median
+      else if (row.state === "done" && (Number(row.guest_cancelled) === 1 || row.staff)) totals.cancelled += 1;
       else if (row.state === "done") { totals.confirmed += 1; if (row.closed_at != null) totals.waits.push(Number(row.closed_at) - at); }
       if (row.stamped) totals.stamped += 1;
     }

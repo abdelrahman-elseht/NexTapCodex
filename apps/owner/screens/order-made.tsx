@@ -11,12 +11,29 @@ import type { PagerOrder } from "./pager-order";
  * `received`: the guest already said they have it, so nothing was sent. */
 export type ReadyAnswer = { told: boolean; open: boolean; received?: boolean } | { error: string };
 export type CancelAnswer = { stampsRemoved: number; stampsKept: number } | { error: string };
-export type MadeCalls = { ready: (orderId: string) => Promise<ReadyAnswer>; cancel: (orderId: string) => Promise<CancelAnswer> };
+/** What has become of an order, asked as its card opens (the Worker's domain/order-book-made.ts StaffView). */
+export type OrderNow = { state: "waiting" | "confirmed" | "ignored" | "cancelled"; by?: string; cancelledBy?: "guest" | "staff";
+  stamped?: boolean; ready?: boolean; received?: boolean };
+/** `check` answers null when the Worker could not say (offline, an order it no longer holds, an older Worker): the card stays as it is. */
+export type MadeCalls = { ready: (orderId: string) => Promise<ReadyAnswer>; cancel: (orderId: string) => Promise<CancelAnswer>;
+  check?: (orderId: string) => Promise<OrderNow | null> };
 
-/** The two requests over one screen's POST, which answers the reply or an error code. `base` is where that screen's orders are. */
+function orderNow(value: unknown): OrderNow | null {
+  const raw = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const state = (["waiting", "confirmed", "ignored", "cancelled"] as const).find((one) => one === raw.state);
+  if (!state) return null;
+  return { state, ...(typeof raw.by === "string" && raw.by ? { by: raw.by.slice(0, 40) } : {}), ...(state === "cancelled" ? { cancelledBy: raw.cancelledBy === "staff" ? "staff" as const : "guest" as const } : {}),
+    ...(raw.stamped === true ? { stamped: true } : {}), ...(raw.ready === true ? { ready: true } : {}), ...(raw.received === true ? { received: true } : {}) };
+}
+
+/** The requests over one screen's POST, which answers the reply or an error code. `base` is where that screen's orders are. */
 export function madeCalls(base: string, post: (path: string, body: object) => Promise<{ data: unknown } | { error: string }>): MadeCalls {
   const at = (orderId: string) => `${base}/${encodeURIComponent(orderId)}`;
   return {
+    check: async (orderId) => {
+      const answer = await post(at(orderId), { action: "check" });
+      return "error" in answer ? null : orderNow((answer.data as { order?: unknown } | undefined)?.order);
+    },
     ready: async (orderId) => {
       const answer = await post(at(orderId), { action: "ready" });
       const data = "data" in answer ? answer.data as { told?: unknown; open?: unknown; received?: unknown } | undefined : undefined;

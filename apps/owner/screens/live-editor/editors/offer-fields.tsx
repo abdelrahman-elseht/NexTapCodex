@@ -5,7 +5,7 @@ import { Input } from "@/apps/shared/components/ui/input";
 import { pick, type Locale } from "../copy";
 import type { OfferBadge, OfferDraft, OfferSchedule, OfferWindow } from "./offers-api";
 import { Chips, Field, Segmented } from "./controls";
-import { decimalText } from "@/apps/owner/number-text";
+import { plainDigits, readHundredths, readWhole } from "@/apps/owner/number-text";
 
 export type OfferMode = "none" | "percent" | "price";
 /** startsAt and endsAt are the device's local date and time as a date-time box shows them ("2026-12-14T09:00"); empty means now, and 7 days. */
@@ -55,6 +55,16 @@ export function windowFromChoice(choice: OfferChoice, now: Date, locale: Locale)
   return { ...(startAt !== undefined ? { startsAtUtc: new Date(startAt).toISOString() } : {}), ...(end !== undefined ? { endsAtUtc: new Date(end).toISOString() } : {}) };
 }
 
+/** Why the offer's number box cannot be used, or null. */
+export function offerAmountProblem(choice: Pick<OfferChoice, "mode" | "amount">, locale: Locale): string | null {
+  if (choice.mode === "percent") {
+    const percent = readWhole(choice.amount);
+    return typeof percent === "number" && percent >= 1 && percent <= 90 ? null : pick(locale, "Enter a whole percent from 1 to 90.", "أدخل نسبة خصم من 1 إلى 90.");
+  }
+  const minor = readHundredths(choice.amount);
+  return typeof minor === "number" && minor > 0 && minor <= 100_000_000 ? null : pick(locale, "Enter a new price above 0.", "أدخل سعرًا جديدًا أكبر من 0.");
+}
+
 /** Builds the stored draft for an offer covering productIds (the full list; the Worker replaces the draft). Null means no offer. Throws a plain sentence when the form is invalid. */
 export function draftFromChoice(choice: OfferChoice, productIds: string[], priceMinor: number | null, locale: Locale): OfferDraft | null {
   if (choice.mode === "none") return null;
@@ -64,13 +74,10 @@ export function draftFromChoice(choice: OfferChoice, productIds: string[], price
   if (title.length > 80) throw new Error(pick(locale, "The title can be up to 80 characters.", "العنوان حتى 80 حرفًا."));
   if (description.length > 160) throw new Error(pick(locale, "The description can be up to 160 characters.", "الوصف حتى 160 حرفًا."));
   const copy = { ...(title ? { title } : {}), ...(description ? { description } : {}) };
-  const amount = Number(choice.amount);
-  if (choice.mode === "percent") {
-    if (!Number.isInteger(amount) || amount < 1 || amount > 90) throw new Error(pick(locale, "Enter a whole percent from 1 to 90.", "أدخل نسبة خصم من 1 إلى 90."));
-    return { productIds, discount: { type: "percent", value: amount }, badge: choice.badge, ...copy };
-  }
-  const newPriceMinor = Math.round(amount * 100);
-  if (!Number.isFinite(amount) || amount <= 0 || newPriceMinor > 100_000_000) throw new Error(pick(locale, "Enter a new price above 0.", "أدخل سعرًا جديدًا أكبر من 0."));
+  const problem = offerAmountProblem(choice, locale);
+  if (problem) throw new Error(problem);
+  if (choice.mode === "percent") return { productIds, discount: { type: "percent", value: readWhole(choice.amount)! }, badge: choice.badge, ...copy };
+  const newPriceMinor = readHundredths(choice.amount)!;
   // One product keeps its own old price, so a new price must sit below it; several products share one fixed price.
   if (productIds.length === 1 && priceMinor !== null && newPriceMinor >= priceMinor) throw new Error(pick(locale, "The new price must be lower than the price.", "يجب أن يكون السعر الجديد أقل من السعر."));
   return { productIds, discount: { type: "price", value: newPriceMinor }, badge: choice.badge, ...copy };
@@ -85,6 +92,8 @@ const BADGES: Array<{ value: OfferBadge; en: string; ar: string }> = [
 
 /** `unit` is the page currency label for the new-price field. */
 export function OfferFields({ locale, unit, value, onChange, dates = false }: { locale: Locale; unit: string; value: OfferChoice; onChange: (next: OfferChoice) => void; dates?: boolean }) {
+  // An empty box is told at save; what is typed is checked at once.
+  const amountProblem = value.mode !== "none" && value.amount.trim() ? offerAmountProblem(value, locale) : null;
   return (
     <div className="grid gap-3">
       <Segmented
@@ -98,8 +107,8 @@ export function OfferFields({ locale, unit, value, onChange, dates = false }: { 
         onChange={(mode) => onChange({ ...value, mode })}
       />
       {value.mode !== "none" && (
-        <Field id="offer-amount" label={value.mode === "percent" ? pick(locale, "Percent off", "نسبة الخصم") : pick(locale, `New price for the chosen products (${unit})`, `السعر الجديد للمنتجات المختارة (${unit})`)}>
-          <Input id="offer-amount" inputMode="decimal" value={value.amount} onChange={(event) => onChange({ ...value, amount: decimalText(event.target.value) })} className="min-h-11" />
+        <Field id="offer-amount" label={value.mode === "percent" ? pick(locale, "Percent off", "نسبة الخصم") : pick(locale, `New price for the chosen products (${unit})`, `السعر الجديد للمنتجات المختارة (${unit})`)} {...(amountProblem ? { error: amountProblem } : {})}>
+          <Input id="offer-amount" inputMode="decimal" value={value.amount} aria-invalid={Boolean(amountProblem)} onChange={(event) => onChange({ ...value, amount: plainDigits(event.target.value) })} className="min-h-11" />
         </Field>
       )}
       {value.mode !== "none" && (

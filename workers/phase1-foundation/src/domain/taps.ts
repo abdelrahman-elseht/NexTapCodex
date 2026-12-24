@@ -4,7 +4,7 @@
 // day that is not yet rolled up for each time zone that has tracked pages, and writes the daily totals to D1
 // (page_tap_days). The owner report reads only D1. Running a day twice replaces its rows, so nothing is counted twice.
 //
-// Map: parseTapSummary, writeTapSummary, rollupTaps, startOfDayIn, tapReport, pageTapReport.
+// Map: parseTapSummary, writeTapSummary, rollupTaps, startOfDayIn, tapReport, tapDays, pageTapReport.
 import type { AnalyticsEngineDataset, D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { dayIn } from "./order-book";
@@ -227,6 +227,19 @@ export async function tapReport(db: D1Database, input: {
   };
 }
 
+/** The same totals day by day, for the staff report and its CSV: only days with taps, `key` "action:<id>" or "product:<id>". */
+async function tapDays(db: D1Database, input: { pageId: string; fromDay: string; throughDay: string }) {
+  const rows = await db.prepare(`SELECT day, kind, item_id, taps FROM page_tap_days WHERE page_id = ? AND day BETWEEN ? AND ? ORDER BY day`)
+    .bind(input.pageId, input.fromDay, input.throughDay).all<{ day: string; kind: TapKind; item_id: string; taps: number }>();
+  const days = new Map<string, Array<{ key: string; count: number }>>();
+  for (const row of rows.results ?? []) {
+    const counts = days.get(row.day) ?? [];
+    counts.push({ key: `${row.kind === "p" ? "product" : "action"}:${row.item_id}`, count: row.taps });
+    days.set(row.day, counts);
+  }
+  return [...days].map(([day, counts]) => ({ day, counts }));
+}
+
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The owner and staff report route: the page's buttons, its names and its time zone, then tapReport. Days are the page's
@@ -239,7 +252,7 @@ function cafeDay(now: Date, timeZone: string, back: number): string {
 
 /** `lastDays`: the last N days ending today on the café's own calendar, so a phone in another time zone (or with a wrong
  *  date) asks for the same days the totals are kept in (job 7: "Last 30 days" used the phone's own days). */
-export async function pageTapReport(db: D1Database, input: { businessId: string; pageId: string; fromDay?: string; throughDay?: string; lastDays?: number; now?: Date }) {
+export async function pageTapReport(db: D1Database, input: { businessId: string; pageId: string; fromDay?: string; throughDay?: string; lastDays?: number; now?: Date; byDay?: boolean }) {
   const checkDays = (fromDay: string, throughDay: string) => {
     for (const day of [fromDay, throughDay]) {
       if (!DAY.test(day) || new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) !== day) throw new DomainError("invalid_utc_day", 400);
@@ -265,5 +278,6 @@ export async function pageTapReport(db: D1Database, input: { businessId: string;
   const report = await tapReport(db, { pageId: input.pageId, fromDay, throughDay, timeZone,
     actions: analyticsActionsFor(page.planTier, page.content ? JSON.parse(page.content) : {}) });
   return { businessId: input.businessId, pageId: input.pageId, businessName: page.businessName, pageName: page.pageName,
-    trackingSource: "nextap-tap-counter", timeZone, status: "available" as const, countedThrough: report.countedThrough, report };
+    trackingSource: "nextap-tap-counter", timeZone, status: "available" as const, countedThrough: report.countedThrough, report,
+    ...(input.byDay ? { days: await tapDays(db, { pageId: input.pageId, fromDay, throughDay }) } : {}) };
 }

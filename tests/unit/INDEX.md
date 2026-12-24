@@ -10,7 +10,9 @@ Important files: `profile-labels-cta.test.ts` (owner's renamed titles and button
 
 `site-sound-wake.test.ts` covers the guest page's one sound output (`order-ready.js`, `paper-sound.js`, `stamp-sound.js` on a stand-in `AudioContext`): woken by the first tap after the load and after each return, never under a playing sound.
 
-`owner-arabic-customer-word.test.ts` fails when owner-app text outside onboarding uses الزباين or الضيوف instead of العملاء (Help search words excepted).
+`owner-number-text.test.ts` covers the one number rule of the owner app's boxes (`apps/owner/number-text.ts`), typed key by key and pasted.
+
+`owner-arabic-customer-word.test.ts` fails when owner-app text uses الزباين or الضيوف instead of العملاء (Help search words excepted).
 
 `category-chip-photo.test.ts` covers the guest menu chip photo choice in `catalog-data.js`: the category's own photo, then a photo of any product in the category, then the lettered fallback.
 
@@ -45,3 +47,5 @@ Navigation: Parent [tests index](../INDEX.md).
 `site-unsent-code.test.ts` covers an order shown as a waiter's code because its send failed (`site/group-cart.js`, with the real `pager-request.js` and `cart-order.js`): when it is kept and asked about, the yes and no answers, an edited cart, two codes, age, the group list and the cap. It reads `cart.js`'s four touch points as text; the browser run covers them.
 
 `order-stops.test.ts` covers how long each stop lasts and the version file's second line; `order-stops-card.test.ts` the owner app's "Orders now" card (which lines show, ended stops, the café's clock, the words).
+
+`count-words.test.ts` covers count texts in both apps: one in English, and the four Arabic forms (`apps/shared/plural.ts`).

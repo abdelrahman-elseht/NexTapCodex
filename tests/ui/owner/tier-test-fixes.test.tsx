@@ -5,8 +5,8 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { OwnerAccessError } from "@/apps/owner/api";
-import { staffSetupFailure } from "@/apps/owner/screens/counter/staff-setup";
+import { OwnerAccessError, OwnerConflictError } from "@/apps/owner/api";
+import { StaffSetupProblem, staffSetupFailure } from "@/apps/owner/screens/counter/staff-setup";
 import { SCREEN_END_ROOM } from "@/apps/owner/quick-actions";
 import { DeviceSection } from "@/apps/owner/screens/pager-sections";
 import type { PlanFeatureState } from "@/apps/owner/plan-features";
@@ -26,11 +26,25 @@ const tier2: PlanFeatureState = {
 afterEach(() => { plan.value = undefined; });
 
 describe("staff phone setup", () => {
-  it("shows the tier 4 lock when the plan has no staff phones, and the sign-in step otherwise", () => {
+  it("shows the plan lock when the plan has no staff phones, and the sign-in step only without a session", () => {
     expect(staffSetupFailure(new OwnerAccessError(403, "Not in plan", "feature_not_entitled"))).toBe("locked");
     expect(staffSetupFailure(new OwnerAccessError(401, "Sign in"))).toBe("signIn");
-    expect(staffSetupFailure(new OwnerAccessError(403, "No", "forbidden"))).toBe("signIn");
-    expect(staffSetupFailure(new Error("no page"))).toBe("signIn");
+    // a signed-in person is told the Worker's reason, never to sign in
+    expect(staffSetupFailure(new OwnerAccessError(403, "No", "forbidden"))).toBe("forbidden");
+    expect(staffSetupFailure(new OwnerConflictError("manager_pin_required"))).toBe("manager_pin_required");
+    expect(staffSetupFailure(new Error("Failed to fetch"))).toBe("offline");
+  });
+
+  it("says a manager is missing and links to where one is added, in both languages", () => {
+    const place = { businessId: "biz", pageId: "branch 1", name: "Cafe" };
+    const show = (reason: string, locale: "en" | "ar" = "en") => renderToStaticMarkup(<StaffSetupProblem reason={reason} place={place} locale={locale} />);
+    expect(show("manager_pin_required")).toContain("Add a manager first");
+    expect(show("manager_pin_required")).toContain('href="/owner/businesses/biz/pages/branch%201/loyalty"');
+    expect(show("manager_pin_required")).not.toContain("Sign in");
+    expect(show("manager_pin_required", "ar")).toContain("أضف مديرًا أولًا");
+    expect(show("one_phone_below_tier_4")).toContain("Turn that one off in Loyalty stamps");
+    expect(show("offline")).toContain("Check your internet connection");
+    expect(show("offline")).toContain("Try again");
   });
 });
 

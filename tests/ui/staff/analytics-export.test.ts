@@ -1,23 +1,34 @@
 import { describe, expect, it } from "vitest";
-import { buildAnalyticsCsv, formatUtcDay, lastDaysRange } from "@/apps/staff/features/analytics-export";
+import { buildAnalyticsCsv, formatDay, lastDaysRange, tapColumns } from "@/apps/staff/features/analytics-export";
 
-describe("staff local analytics export", () => {
-  it("exports the selected local daily action aggregates with explicit UTC headings", () => {
-    expect(buildAnalyticsCsv([
-      { utcDay: "2026-12-01", whatsapp: 2, phone: 0, directions: 1 },
-      { utcDay: "2026-12-02", whatsapp: 0, phone: 4, directions: 0 },
-    ])).toBe('"UTC day","WhatsApp","Phone","Directions"\r\n"2026-12-01","2","0","1"\r\n"2026-12-02","0","4","0"\r\n');
+const days = [
+  { day: "2026-12-01", counts: [{ key: "action:whatsapp", count: 2 }, { key: "product:p1", count: 1 }] },
+  { day: "2026-12-02", counts: [{ key: "action:phone", count: 4 }, { key: "product:gone", count: 1 }] },
+];
+const options = { groups: [{ options: [
+  { id: "phone", kind: "action", label: { en: "Phone", ar: "هاتف" } },
+  { id: "whatsapp", kind: "action", label: { en: "WhatsApp", ar: "واتساب" } },
+  { id: "p1", kind: "product", label: { en: "Menu item", ar: "صنف" }, title: { en: "=Latte", ar: "لاتيه" } },
+] }] };
+
+describe("staff tap report export", () => {
+  it("has a day per row and a column per tapped button or item, most tapped first, with safe names", () => {
+    const columns = tapColumns(days, options, "en");
+    expect(columns.map((column) => column.name)).toEqual(["Phone", "WhatsApp", "=Latte", "Menu item"]);
+    expect(buildAnalyticsCsv(days, columns, "en")).toBe('\uFEFF"Day","Phone","WhatsApp","\'=Latte","Menu item"\r\n'
+      + '"2026-12-01","0","2","1","0"\r\n"2026-12-02","4","0","0","1"\r\n');
   });
 
-  it("rejects malformed dates and counts instead of exporting ambiguous values", () => {
-    expect(() => buildAnalyticsCsv([{ utcDay: "2026-02-30", whatsapp: 0, phone: 0, directions: 0 }])).toThrow("UTC calendar day");
-    expect(() => buildAnalyticsCsv([{ utcDay: "2026-12-01", whatsapp: -1, phone: 0, directions: 0 }])).toThrow("non-negative safe integers");
+  it("uses Arabic names, and plain words when the names could not be read", () => {
+    expect(buildAnalyticsCsv(days, tapColumns(days, options, "ar"), "ar")).toContain('"اليوم","هاتف","واتساب","لاتيه","صنف من القائمة"');
+    expect(tapColumns(days, null, "en").map((column) => column.name)).toEqual(["Button tap", "Button tap", "Menu item", "Menu item"]);
   });
 
-  it("shows days as readable dates and fills in the last 7 days", () => {
-    expect(formatUtcDay("2026-12-01", "en")).toBe("Dec 1, 2026");
-    expect(formatUtcDay("2026-12-01", "ar")).not.toContain("UTC");
-    expect(lastDaysRange(new Date("2026-12-12T23:30:00Z"))).toEqual({ from: "2026-12-06", through: "2026-12-12" });
+  it("shows days as readable dates and fills in the last 7 days of the café's calendar", () => {
+    expect(formatDay("2026-12-01", "en")).toBe("Dec 1, 2026");
+    expect(formatDay("2026-12-01", "ar")).not.toContain("2026-12-01");
+    // 23:30 UTC is already the next day in Cairo
+    expect(lastDaysRange(new Date("2026-12-12T23:30:00Z"))).toEqual({ from: "2026-12-07", through: "2026-12-13" });
     expect(lastDaysRange(new Date("2026-03-02T01:00:00Z"))).toEqual({ from: "2026-02-24", through: "2026-03-02" });
   });
 });

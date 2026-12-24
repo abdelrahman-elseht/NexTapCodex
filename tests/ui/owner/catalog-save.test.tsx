@@ -163,7 +163,7 @@ describe("Save changes changes in place", () => {
     await open([product("tea"), product("cake", { title: { en: "", ar: "" } })]);
     press(view("tea").button);
     await wait(400);
-    expect(view("tea")).toMatchObject({ state: "failed", line: "Not saved. Nothing was saved: 1 product(s) need a fix first. They are open and marked in red." });
+    expect(view("tea")).toMatchObject({ state: "failed", line: "Not saved. Nothing was saved: 1 product needs a fix first. It is open and marked in red." });
     expect(api.ownerPut).not.toHaveBeenCalled();
     expect(card("cake").props.open).toBe(true);
     expect(pageNotice()).toBe("");

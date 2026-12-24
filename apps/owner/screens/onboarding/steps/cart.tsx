@@ -7,6 +7,7 @@ import { Labeled, INPUT_CLASS } from "../check-card";
 import { asksDelivery, cartProblem, serviceNote, DEFAULT_TAX, type CartForm, type TaxChoice } from "../cart";
 import type { OrderMode } from "../api";
 import type { OnboardingCopy } from "../copy";
+import { plainDigits } from "@/apps/owner/number-text";
 
 type Props = { t: OnboardingCopy; form: CartForm; modes: readonly OrderMode[]; onChange: (form: CartForm) => void };
 
@@ -30,7 +31,7 @@ export function CartStep({ t, form, modes, onChange }: Props) {
           <Choice label={c.tax.none} on={form.tax === "none"} onPress={() => tax("none")} />
         </div>
         {form.tax === "edit" && (
-          <Labeled label={c.tax.percent}><Input dir="ltr" inputMode="decimal" value={form.taxPercent} aria-invalid={problem === "tax"} className={INPUT_CLASS} onChange={(event) => onChange({ ...form, taxPercent: event.target.value })} /></Labeled>
+          <Labeled label={c.tax.percent}><Input dir="ltr" inputMode="decimal" value={form.taxPercent} aria-invalid={problem === "tax"} className={INPUT_CLASS} onChange={(event) => onChange({ ...form, taxPercent: plainDigits(event.target.value) })} /></Labeled>
         )}
       </section>
       <section className="grid gap-2" aria-label={c.service.title}>
@@ -41,14 +42,14 @@ export function CartStep({ t, form, modes, onChange }: Props) {
           <Choice label={c.service.no} on={!form.service} onPress={() => onChange({ ...form, service: false })} />
         </div>
         {form.service && (
-          <Labeled label={c.service.percent}><Input dir="ltr" inputMode="decimal" value={form.servicePercent} aria-invalid={problem === "service"} className={INPUT_CLASS} onChange={(event) => onChange({ ...form, servicePercent: event.target.value })} /></Labeled>
+          <Labeled label={c.service.percent}><Input dir="ltr" inputMode="decimal" value={form.servicePercent} aria-invalid={problem === "service"} className={INPUT_CLASS} onChange={(event) => onChange({ ...form, servicePercent: plainDigits(event.target.value) })} /></Labeled>
         )}
         {serviceNote(modes) && <p className="text-xs text-muted-foreground">{c.service.note}</p>}
       </section>
       {asksDelivery(modes) && (
         <section className="grid gap-2" aria-label={c.delivery.title}>
           <h2 className="text-[15px] font-semibold">{c.delivery.title}</h2>
-          <Labeled label={c.delivery.fee} note={c.delivery.hint}><Input dir="ltr" inputMode="decimal" value={form.deliveryFee} aria-invalid={problem === "delivery"} className={INPUT_CLASS} onChange={(event) => onChange({ ...form, deliveryFee: event.target.value })} /></Labeled>
+          <Labeled label={c.delivery.fee} note={c.delivery.hint}><Input dir="ltr" inputMode="decimal" value={form.deliveryFee} aria-invalid={problem === "delivery"} className={INPUT_CLASS} onChange={(event) => onChange({ ...form, deliveryFee: plainDigits(event.target.value) })} /></Labeled>
         </section>
       )}
       {problem && <p role="alert" className="text-sm text-red-700">{c.bad}</p>}

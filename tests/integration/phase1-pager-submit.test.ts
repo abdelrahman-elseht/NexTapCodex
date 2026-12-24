@@ -262,6 +262,15 @@ describe("guest pager submission", () => {
       expect((await submit(tableBody("A3", "a4444444-4444-4444-8444-444444444444"))).status).toBe(202);
     });
 
+    it("holds guests to a count saved on tier 3", async () => {
+      await env.DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='pager-business'").run();
+      await addSubscription("s1");
+      expect((await owner("/settings", "PUT", { tableCount: 6 })).status).toBe(200);
+      const outside = await submit(tableBody("7", "a5555555-5555-4555-8555-555555555555"));
+      expect(await outside.json()).toEqual({ error: "table_out_of_range", tableCount: 6 });
+      expect((await submit(tableBody("6", "a6666666-6666-4666-8666-666666666666"))).status).toBe(202);
+    });
+
     it("reads 05 and Arabic digits as the same table, for the count, the waiting limit and the waiter's section", async () => {
       for (const id of ["w1", "w2"]) await addSubscription(id);
       await owner("/settings", "PUT", { tableCount: 10 });

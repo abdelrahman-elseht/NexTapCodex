@@ -9,6 +9,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { labels, asError, PageHeader, Frame } from "../ui";
 import type { ContextProps } from "../types";
 import { PHOTO_SLOT_PIXELS } from "@/apps/owner/media-upload";
+import { arCount } from "@/apps/shared/plural";
 
 type LibraryAsset = {
   id: string;
@@ -154,6 +155,6 @@ export function mediaDetails(asset: { byteLength: number; referencesCount: numbe
   const uses = asset.referencesCount;
   const used = locale === "en"
     ? uses === 0 ? "not used on the page" : uses === 1 ? "used in 1 place" : `used in ${uses} places`
-    : uses === 0 ? "غير مستخدمة في الصفحة" : uses === 1 ? "مستخدمة في مكان واحد" : `مستخدمة في ${uses} أماكن`;
+    : uses === 0 ? "غير مستخدمة في الصفحة" : `مستخدمة في ${arCount(uses, ["مكان واحد", "مكانين", "أماكن", "مكانًا"])}`;
   return `${size} · ${used}`;
 }

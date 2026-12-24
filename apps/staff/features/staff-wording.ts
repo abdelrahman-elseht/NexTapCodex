@@ -1,6 +1,7 @@
 /** Plain wording for values the staff service returns as codes (audit actions, plan tiers, statuses). Display only. */
 import type { StaffLocale } from "./staff-labels";
 import type { StaffOverview } from "./staff-api";
+import { arCount, enCount } from "@/apps/shared/plural";
 
 type Pair = readonly [en: string, ar: string];
 const pick = (pair: Pair | undefined, locale: StaffLocale) => pair ? pair[locale === "ar" ? 1 : 0] : undefined;
@@ -51,10 +52,46 @@ const ACTIONS: Record<string, Pair> = {
   "schedule.publish": ["Schedule published", "نشر جدول"],
   "wifi_lead.search": ["Wi-Fi leads viewed", "عرض العملاء المحتملين"],
   "wifi_lead.export": ["Wi-Fi leads downloaded", "تنزيل العملاء المحتملين"],
+  "page.archive": ["Page archived", "أرشفة صفحة"],
+  "page.restore": ["Page restored", "استعادة صفحة"],
+  "page.slug.approved": ["Page address approved", "الموافقة على رابط الصفحة"],
+  "page.slug.rejected": ["Page address refused", "رفض رابط الصفحة"],
+  "page.order_stops.stop": ["Ordering stopped", "إيقاف الطلبات"],
+  "page.order_stops.resume": ["Ordering resumed", "استئناف الطلبات"],
+  assigned: ["Card assigned", "ربط بطاقة"], reassigned: ["Card moved to another page", "نقل بطاقة إلى صفحة أخرى"],
+  activated: ["Card turned on", "تفعيل بطاقة"], deactivated: ["Card turned off", "إيقاف بطاقة"],
+  disabled: ["Card disabled", "تعطيل بطاقة"], retired: ["Card retired", "استبعاد بطاقة"],
+  "catalog.product.create": ["Product added", "إضافة منتج"],
+  "catalog.product.update": ["Product edited", "تعديل منتج"],
+  "catalog.product.sold_out": ["Product availability changed", "تغيير توفر منتج"],
+  "catalog.product.undo": ["Product change undone", "التراجع عن تعديل منتج"],
+  "business.palette.owner_choose": ["Owner chose the colours", "اختار المالك الألوان"],
+  "business.site_template.owner_choose": ["Owner chose the page design", "اختار المالك تصميم الصفحة"],
+  "business.qr_style.update": ["QR style changed", "تغيير شكل رمز QR"],
+  loyalty_program_changed: ["Loyalty card changed", "تغيير بطاقة الولاء"],
+  loyalty_stamp_count_corrected: ["Stamp count corrected", "تصحيح عدد الأختام"],
+  "telegram.link": ["Telegram linked", "ربط تيليجرام"],
+  "telegram.unlink": ["Telegram unlinked", "فصل تيليجرام"],
+  "telegram.refused": ["Telegram request refused", "رفض طلب من تيليجرام"],
+  "manufacturing.batch.create": ["Card batch created", "إنشاء دفعة بطاقات"],
+  "owner.issue": ["Owner invitation sent", "إرسال دعوة المالك"],
+  "owner.resend": ["Owner invitation resent", "إعادة إرسال دعوة المالك"],
+  "owner.revoke": ["Owner invitation cancelled", "إلغاء دعوة المالك"],
+  "owner.membership-revoke": ["Owner access removed", "سحب صلاحية المالك"],
+  "owner.recovery": ["Owner account recovery started", "بدء استعادة حساب المالك"],
+  "owner.collaborator-invite": ["Team member invited", "دعوة عضو للفريق"],
+  "owner.collaborator-grants": ["Team member access changed", "تغيير صلاحيات عضو الفريق"],
+  "owner.collaborator-issue": ["Team invitation sent", "إرسال دعوة لعضو"],
+  "owner.collaborator-resend": ["Team invitation resent", "إعادة إرسال دعوة عضو"],
+  "owner.collaborator-revoke": ["Team member removed", "إزالة عضو من الفريق"],
 };
 /** Arabic never falls back to English words: an unknown code reads as a general "activity". */
 const fallback = (code: string, locale: StaffLocale, arabic: string) => locale === "ar" ? arabic : humanizeCode(code);
-export const auditActionLabel = (operation: string, locale: StaffLocale) => pick(ACTIONS[operation], locale) ?? fallback(operation, locale, "نشاط آخر");
+/** Invitation operations carry the business id after the name ("owner.issue.<id>"); the name alone has the words. */
+export const auditActionLabel = (operation: string, locale: StaffLocale) => {
+  const name = /^owner\.(?:issue|resend|revoke|membership-revoke|recovery|collaborator-[a-z]+)(?=\.)/.exec(operation)?.[0] ?? operation;
+  return pick(ACTIONS[name], locale) ?? fallback(name, locale, "نشاط آخر");
+};
 
 const ENTITIES: Record<string, Pair> = {
   business: ["Business", "النشاط"], branch: ["Branch", "الفرع"], page: ["Page", "الصفحة"], draft: ["Page draft", "مسودة الصفحة"],
@@ -65,6 +102,8 @@ const ENTITIES: Record<string, Pair> = {
   slug_change_request: ["Page address request", "طلب رابط الصفحة"], staff_identity: ["Staff member", "عضو الفريق"], wifi_form: ["Wi-Fi form", "نموذج الواي فاي"],
   wifi_leads: ["Wi-Fi leads", "العملاء المحتملون"], wifi_lead_access: ["Wi-Fi leads", "العملاء المحتملون"], owner_invitation: ["Owner invitation", "دعوة المالك"],
   owner_membership: ["Owner access", "صلاحية المالك"], owner_recovery: ["Owner account recovery", "استعادة حساب المالك"],
+  catalog_product: ["Product", "المنتج"], catalog_change: ["Product change", "تعديل منتج"], telegram_bot: ["Telegram", "تيليجرام"],
+  loyalty_program: ["Loyalty card", "بطاقة الولاء"], loyalty_card: ["Customer's loyalty card", "بطاقة ولاء العميل"],
 };
 export const auditEntityLabel = (entityType: string, locale: StaffLocale) => pick(ENTITIES[entityType], locale) ?? fallback(entityType, locale, "عنصر");
 
@@ -97,9 +136,11 @@ const CARD_STATE: Record<string, Pair> = { inactive: ["Not in use", "غير مس
 /** A card's state as a word, for the card list, its filter and the batch counts. */
 export const cardStateLabel = (state: string, locale: StaffLocale) => pick(CARD_STATE[state], locale) ?? fallback(state, locale, "حالة أخرى");
 
+export const cardsCountLabel = (count: number, locale: StaffLocale) => locale === "ar" ? arCount(count, ["بطاقة واحدة", "بطاقتان", "بطاقات", "بطاقة"]) : enCount(count, "card");
+
 /** The message after a card batch is made: "B-12 created with 25 cards." */
 export function batchCreatedLabel(batchCode: string, quantity: number, locale: StaffLocale): string {
-  return locale === "ar" ? `تم إنشاء الدفعة ${batchCode} وفيها ${quantity} بطاقة.` : `${batchCode} created with ${quantity} cards.`;
+  return locale === "ar" ? `تم إنشاء الدفعة ${batchCode} وفيها ${cardsCountLabel(quantity, "ar")}.` : `${batchCode} created with ${cardsCountLabel(quantity, "en")}.`;
 }
 
 const PAGE_KIND: Record<string, Pair> = { main: ["Main page", "الصفحة الرئيسية"], branch: ["Branch", "فرع"] };

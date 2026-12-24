@@ -43,6 +43,7 @@ import { KeepWithinPlan } from "../keep-within-plan";
 import { useTakesTableOrders } from "../table-orders";
 import { OrderStopsCard } from "../order-stops/order-stops-card";
 import { ownerStopsSource } from "../order-stops/sources";
+import { arCount } from "@/apps/shared/plural";
 
 type Notice = { text: string; error: boolean };
 type Busy = "connect" | "remove" | "test" | "tables" | "device" | null;
@@ -153,9 +154,7 @@ function ringResult(delivered: number, locale: "en" | "ar") {
     return `Rang ${delivered} ${delivered === 1 ? "device" : "devices"}.`;
   }
   if (delivered === 0) return "لا توجد أجهزة مرتبطة.";
-  if (delivered === 1) return "رنّ جهاز واحد.";
-  if (delivered === 2) return "رنّ جهازان.";
-  return `رنّ ${delivered} أجهزة.`;
+  return `رنّ ${arCount(delivered, ["جهاز واحد", "جهازان", "أجهزة", "جهازًا"])}.`;
 }
 
 export default function PagerDevices({ businessId, pageId, locale }: ContextProps) {
@@ -172,7 +171,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
   const [notice, setNotice] = useState<Notice | null>(null);
   const [pendingRemove, setPendingRemove] = useState<PagerDevice | null>(null);
   const noticeRef = useRef<HTMLParagraphElement>(null);
-  // Live orders and the ring come with tier 3; a second phone, waiter sections, late orders and order limits with tier 4.
+  // Live orders, the ring and the number of tables come with tier 3; a second phone, waiter sections, late orders and order limits with tier 4.
   const plan = usePlanFeatures(businessId);
   const ringLock = lockedTier(plan, "cashierRing");
   const staffLock = lockedTier(plan, "staffExtras");
@@ -356,7 +355,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
             );
           })}
         </ul>
-        {tables !== false && <SectionNote locale={locale} devices={devices} tableCount={tableCount} />}
+        {tables !== false && !planLoading && staffLock === null && <SectionNote locale={locale} devices={devices} tableCount={tableCount} />}
       </div>
     );
   }
@@ -416,7 +415,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
           </div>
         </Frame>}
         {tables === true && <Frame title={sectionCopy(locale).tables}>
-          {planLoading ? null : staffLock !== null ? <FeatureLock feature="staffExtras" tier={staffLock} locale={locale} />
+          {planLoading ? null : ringLock !== null ? <FeatureLock feature="cashierRing" tier={ringLock} locale={locale} />
             : <TableCountForm locale={locale} tableCount={tableCount} busy={busy === "tables"} state={tablesState} onSave={changeTableCount} />}
         </Frame>}
         <Frame

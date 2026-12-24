@@ -43,7 +43,7 @@ header{background:var(--primary);color:#fff;padding:16px 16px 20px}
 h1{margin:12px 0 2px;font-size:22px}
 .only{margin:0;font-size:14px;opacity:.85}
 main{padding:12px;max-width:560px;margin:0 auto}
-button,.btn{display:block;width:100%;padding:12px;border-radius:12px;border:1px solid var(--primary);background:#fff;color:var(--primary);font:600 15px/1.2 inherit;text-align:center;text-decoration:none;cursor:pointer}
+button,.btn{display:block;width:100%;padding:12px;border-radius:12px;border:1px solid var(--primary);background:#fff;color:var(--primary);font:inherit;font-weight:600;font-size:15px;line-height:1.2;text-align:center;text-decoration:none;cursor:pointer}
 .main{background:var(--primary);color:#fff;border-color:transparent;font-size:17px;padding:16px}
 h2{font-size:15px;margin:20px 4px 8px;color:#5b5552}
 .order{background:#fff;border-radius:16px;padding:14px;margin:0 0 10px;box-shadow:0 2px 10px rgb(0 0 0/.06)}

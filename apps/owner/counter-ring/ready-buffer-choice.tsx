@@ -6,6 +6,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { READY_BUFFER_MAX, READY_BUFFER_MIN } from "@/workers/phase1-foundation/src/domain/late-order";
 import { ownerPath, ownerRequest } from "../api";
+import { plainDigits, readWhole } from "../number-text";
 import { DefaultReadyChoice } from "./default-ready-choice";
 
 const copy = {
@@ -14,9 +15,8 @@ const copy = {
 };
 
 const parseBuffer = (typed: string): number | null => {
-  if (!/^\d{1,2}$/.test(typed.trim())) return null;
-  const value = Number(typed);
-  return value >= READY_BUFFER_MIN && value <= READY_BUFFER_MAX ? value : null;
+  const value = readWhole(typed);
+  return typeof value === "number" && value >= READY_BUFFER_MIN && value <= READY_BUFFER_MAX ? value : null;
 };
 
 export function ReadyBufferChoice({ locale, businessId, pageId }: { locale: "en" | "ar"; businessId: string; pageId: string }) {
@@ -53,8 +53,8 @@ export function ReadyBufferChoice({ locale, businessId, pageId }: { locale: "en"
         <label htmlFor="ready-buffer" className="font-medium">{t.title}</label>
         <p className="text-muted-foreground">{t.help}</p>
         <div className="flex flex-wrap items-center gap-2">
-          <Input id="ready-buffer" type="number" inputMode="numeric" min={READY_BUFFER_MIN} max={READY_BUFFER_MAX} step={1} dir="ltr" aria-label={t.title}
-            className="h-11 w-24 text-base tabular-nums" value={typed} onChange={(event) => { setTyped(event.target.value); setState("idle"); }} />
+          <Input id="ready-buffer" inputMode="numeric" autoComplete="off" dir="ltr" aria-label={t.title}
+            className="h-11 w-24 text-base tabular-nums" value={typed} onChange={(event) => { setTyped(plainDigits(event.target.value)); setState("idle"); }} />
           <span className="text-muted-foreground">{t.unit}</span>
           <Button type="submit" size="touch" variant="secondary" disabled={state === "busy" || minutes === saved}>{t.save}</Button>
           {state === "saved" && <span role="status" className="text-muted-foreground">{t.saved}</span>}

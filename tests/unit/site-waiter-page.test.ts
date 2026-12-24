@@ -301,3 +301,40 @@ describe("waiter scan page: rendered from the live page", () => {
     expect(html).not.toContain("data-qr");
   });
 });
+
+describe("waiter scan page: the camera", () => {
+  // Writing the window's markup gives it a new, empty text box, as in a browser; that is what lost the typed code.
+  function scanWindow() {
+    let html = "";
+    const parts = { say: { textContent: "" }, box: { value: "" } };
+    let click: (event: unknown) => void = () => {};
+    let refuse: () => void = () => {};
+    const video = { play: async () => {}, remove() { html = html.replace(/<video[^>]*><\/video>/, ""); } };
+    const dialog = { open: false, addEventListener() {}, showModal() { this.open = true; }, close() { this.open = false; },
+      get innerHTML() { return html; },
+      set innerHTML(next: string) { html = next; parts.say.textContent = /data-w-say>([^<]*)</.exec(next)?.[1] ?? ""; parts.box.value = ""; },
+      querySelector: (selector: string) => selector === "video" ? (html.includes("<video") ? video : null) : selector === "[data-w-say]" ? parts.say : parts.box };
+    const el = () => ({ innerHTML: "", textContent: "", dataset: {}, insertAdjacentHTML() {}, querySelector: () => null });
+    const context = createContext({ JSON, Math, Date, Promise, Worker: class {}, clearTimeout,
+      navigator: { mediaDevices: { getUserMedia: () => new Promise((_resolve, reject) => { refuse = () => reject(new Error("NotAllowedError")); }) } },
+      localStorage: { getItem: () => null, setItem() {} },
+      document: { documentElement: { lang: "en" }, body: { dataset: { slug: "cafe" } }, getElementById: () => ({ textContent: "{}" }),
+        addEventListener: (type: string, handler: (event: unknown) => void) => { if (type === "click") click = handler; },
+        querySelector: (selector: string) => (selector === "[data-w-dialog]" ? dialog : el()) } });
+    runInContext(source("waiter.js"), context);
+    const scan = () => click({ target: { closest: (selector: string) => (selector === "[data-w]" ? { dataset: { w: "scan" }, closest: () => null } : null) } });
+    return { dialog, parts, scan, refuse: async () => { refuse(); await new Promise((done) => setTimeout(done, 0)); } };
+  }
+
+  it("keeps what was typed when the camera is refused while the window is open", async () => {
+    const view = scanWindow();
+    view.scan();
+    expect(view.dialog.innerHTML).toContain("<video");
+    view.parts.box.value = "NXO1:jtyped";
+    await view.refuse();
+    expect(view.parts.box.value).toBe("NXO1:jtyped");
+    expect(view.parts.say.textContent).toContain("The camera cannot open here.");
+    expect(view.dialog.innerHTML).not.toContain("<video");
+    expect(view.dialog.innerHTML).toContain("data-w-code");
+  });
+});

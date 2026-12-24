@@ -12,6 +12,7 @@ import { contactUrl } from "@/apps/owner/contact";
 import { ShowPage } from "@/apps/owner/ui";
 import { OwnerPlanTemplate } from "@/apps/owner/plan-template";
 import { defaultFeatureTiers, featureName, type PlanFeature } from "@/apps/owner/plan-features";
+import { arCount } from "@/apps/shared/plural";
 
 export interface PlanUsage {
   tier: number | null;
@@ -46,7 +47,7 @@ const copy = {
     unsetDetail: "لم تحدد NexTap خطة لهذا النشاط. تواصل مع دعم NexTap.",
     nearLimit: "استخدمت معظم حد الصور.",
     atLimit: "تم الوصول لحد الصور. رفع صور جديدة متوقف.",
-    overLimit: (extra: number) => `في صفحتك ${extra} صور أكثر مما تسمح به هذه الخطة. يمكنك تعديلها كالمعتاد، ولإضافة صورة احذف ${extra + 1} أولاً.`,
+    overLimit: (extra: number) => `في صفحتك ${arCount(extra, ["صورة واحدة", "صورتان", "صور", "صورة"])} أكثر مما تسمح به هذه الخطة. يمكنك تعديلها كالمعتاد، ولإضافة صورة احذف ${arCount(extra + 1, ["صورة واحدة", "صورتين", "صور", "صورة"])} أولاً.`,
     contact: "تواصل مع NexTap لتغيير خطتك",
     contactDetail: "تدير NexTap خطتك. أرسل لنا رسالة وسنعاود التواصل معك.",
     email: "البريد الإلكتروني", whatsapp: "واتساب",

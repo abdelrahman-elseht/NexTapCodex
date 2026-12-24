@@ -37,6 +37,21 @@ const ALLOWED_TYPES = ["image/avif", "image/webp"] as const;
 /** Raster formats the browser can decode and compress; SVG and others are refused before processing. */
 const UPLOAD_TYPES = ["image/png", "image/jpeg", "image/webp", "image/avif", "image/gif"] as const;
 
+const unreadable = (locale: Locale) => pick(locale, "This photo couldn't be prepared. Try another photo.", "تعذّر تجهيز هذه الصورة. جرّب صورة أخرى.");
+const wrongType = (locale: Locale) => pick(locale, "Use a PNG, JPG or WebP photo.", "استخدم صورة بصيغة PNG أو JPG أو WebP.");
+
+/** Why a chosen file cannot be cropped, or null: a wrong type, or a file the browser cannot read as a picture (the crop
+ *  screen would open on it with Confirm stuck). */
+export async function photoFileProblem(file: File, locale: Locale): Promise<string | null> {
+  if (!(UPLOAD_TYPES as readonly string[]).includes(file.type)) return wrongType(locale);
+  try {
+    (await createImageBitmap(file)).close();
+    return null;
+  } catch {
+    return unreadable(locale);
+  }
+}
+
 /** A small picture of the owner's crop, drawn at once so the photo shows while the slot files are still being made. */
 async function cropPreview(file: File, crop: CropRect): Promise<string> {
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
@@ -58,7 +73,7 @@ export function uploadFailureText(error: unknown, locale: Locale): string {
   if (error instanceof OwnerMediaUploadError) {
     return error.reason === "unsupported" ? pick(locale, "This browser cannot prepare the photo. Try another photo.", "لا يستطيع هذا المتصفح تجهيز الصورة. جرّب صورة أخرى.")
       : error.reason === "too_large" ? pick(locale, "This photo is too large to prepare. Try a smaller photo.", "هذه الصورة أكبر من أن تُجهّز. جرّب صورة أصغر.")
-      : pick(locale, "This photo couldn't be prepared. Try another photo.", "تعذّر تجهيز هذه الصورة. جرّب صورة أخرى.");
+      : unreadable(locale);
   }
   const code = ownerRequestErrorCode(error);
   if (code === "image_count_limit_exceeded") return pick(locale, "You've reached the photo limit for your plan, so this photo wasn't added. Remove a photo first, or ask NexTap about a bigger plan.",
@@ -146,7 +161,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
 
   async function upload(file: File, crop: CropRect, windowCrop?: CropRect) {
     if (!(UPLOAD_TYPES as readonly string[]).includes(file.type)) {
-      setMessage(pick(locale, "Use a PNG, JPG or WebP photo.", "استخدم صورة بصيغة PNG أو JPG أو WebP."));
+      setMessage(wrongType(locale));
       return;
     }
     setBusy(true);
@@ -206,7 +221,11 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
             <Input type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif" disabled={busy} onChange={(event) => {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = "";
-              if (file) setCropStep({ file });
+              if (!file) return;
+              void photoFileProblem(file, locale).then((problem) => {
+                setMessage(problem ?? "");
+                if (!problem && mounted.current) setCropStep({ file });
+              });
             }} />
           </label>
           {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}

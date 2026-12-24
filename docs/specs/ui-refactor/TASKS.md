@@ -1,6 +1,6 @@
 # UI refactor: the full task list
 
-Status: **reading finished, nothing designed or fixed yet.** Nothing here is approved as a design. The owner chooses each design from pictures first.
+Status: **reading finished; section 0 fixed on 2026-12-24 except F-4; no design started.** Nothing here is approved as a design. The owner chooses each design from pictures first.
 
 Read on: staging of 2026-12-24 (merge `985be2c2`), locally, at 390 px, and where noted 320 px and 1280 px, in English and Arabic.
 
@@ -26,29 +26,37 @@ From the owner:
 
 ## 0 Fix first
 
-Small, separate from any design.
+Small, separate from any design. All done on 2026-12-24 except F-4, which waits for the owner's choice. The table keeps the fault as it was found.
 
-| ID | Task | Level | Proof | Ref |
-|---|---|---|---|---|
-| F-1 | Arabic digits (١٤) are deleted in tax, service, delivery fee, offer minimum and service price (offer discount: same code). Done then removes the charges, and an offer applies to every order. `decimalText` in `apps/owner/number-text.ts` converts them, but needs F-19 first | 1 | B | E-F29 to E-F31 |
-| F-19 | A price typed with a comma is 100 times too high: "12,50" becomes 1250, because `decimalText` drops the comma. "2.5" minutes becomes 25 | 1 | B | products R8 |
-| F-2 | Tax 140 shows an error, but Done closes and stores 14, the last valid number typed on the way | 1 | B | E-F11 |
-| F-3 | Done closes the editor window before the save answers; a failure shows only at the top | 1 | B | E-F1 |
-| F-4 | No staff phone connected: the customer reads "Not sent. Show this to your waiter", the owner is told nothing and nothing is kept | 1 | B | ownerhome §9 |
-| F-5 | An order card opened from its notification still offers Confirm and Ignore after another phone answered or the customer cancelled | 1 | B | P-F25 |
-| F-6 | Orders cancelled by staff are stored as "confirmed" in the daily totals. Fix before any screen shows that number | 1 | C | analytics S1 |
-| F-7 | NexTap staff Analytics reads a table nothing writes, so it always shows zero | 1 | B, C | A3-F1 |
-| F-8 | Leaving Products with an unsaved price drops it with no question | 1 | B | products P09b |
-| F-9 | The customer-cancelled notification opens Home, not the order | 2 | C | P-F20 |
-| F-10 | Waiter page: the typed code is wiped when the camera is refused | 2 | B | W-F3 |
-| F-11 | A file that is not a photo opens the crop window with Confirm stuck | 2 | B | products P06 |
-| F-12 | Tables are locked to tier 4 on screen; the server allows tier 3. Decide which is right | 2 | C | P-F4 |
-| F-13 | Turning loyalty off says "Saved. Stamping uses it now." | 2 | B | loyaltyteam L1 |
-| F-14 | Setting up a cashier phone with no manager says "Sign in as the owner first" to a signed-in owner | 2 | B | C24-a |
-| F-15 | Staff app shows raw codes (`internal_error`, `publication_failed`, `forbidden`) | 2 | B | S10, S11, S30 |
-| F-16 | No general "something went wrong" screen outside the page editor: a page file that fails to load can leave a blank page. Check on the built app first | 2 | C | ownerhome corrections |
-| F-17 | Zero tax cannot be typed and the message does not say to leave it empty | 3 | C | E-F12 |
-| F-18 | Plurals: "1 orders", "1 kinds of access"; Setup card says «للزباين» | 3 | B | Help spec list |
+| ID | Task | Level | Proof | Ref | State |
+|---|---|---|---|---|---|
+| F-1 | Arabic digits (١٤) are deleted in tax, service, delivery fee, offer minimum and service price (offer discount: same code). Done then removes the charges, and an offer applies to every order. `decimalText` in `apps/owner/number-text.ts` converts them, but needs F-19 first | 1 | B | E-F29 to E-F31 | Done |
+| F-19 | A price typed with a comma is 100 times too high: "12,50" becomes 1250, because `decimalText` drops the comma. "2.5" minutes becomes 25 | 1 | B | products R8 | Done |
+| F-2 | Tax 140 shows an error, but Done closes and stores 14, the last valid number typed on the way | 1 | B | E-F11 | Done |
+| F-3 | Done closes the editor window before the save answers; a failure shows only at the top | 1 | B | E-F1 | Done |
+| F-4 | No staff phone connected: the customer reads "Not sent. Show this to your waiter", the owner is told nothing and nothing is kept | 1 | B | ownerhome §9 | **Open** |
+| F-5 | An order card opened from its notification still offers Confirm and Ignore after another phone answered or the customer cancelled | 1 | B | P-F25 | Done |
+| F-6 | Orders cancelled by staff are stored as "confirmed" in the daily totals. Fix before any screen shows that number | 1 | C | analytics S1 | Done |
+| F-7 | NexTap staff Analytics reads a table nothing writes, so it always shows zero | 1 | B, C | A3-F1 | Done |
+| F-8 | Leaving Products with an unsaved price drops it with no question | 1 | B | products P09b | Done |
+| F-9 | The customer-cancelled notification opens Home, not the order | 2 | C | P-F20 | Done |
+| F-10 | Waiter page: the typed code is wiped when the camera is refused | 2 | B | W-F3 | Done |
+| F-11 | A file that is not a photo opens the crop window with Confirm stuck | 2 | B | products P06 | Done |
+| F-12 | Tables are locked to tier 4 on screen; the server allows tier 3. Decide which is right | 2 | C | P-F4 | Done |
+| F-13 | Turning loyalty off says "Saved. Stamping uses it now." | 2 | B | loyaltyteam L1 | Done |
+| F-14 | Setting up a cashier phone with no manager says "Sign in as the owner first" to a signed-in owner | 2 | B | C24-a | Done |
+| F-15 | Staff app shows raw codes (`internal_error`, `publication_failed`, `forbidden`) | 2 | B | S10, S11, S30 | Done |
+| F-16 | No general "something went wrong" screen outside the page editor: a page file that fails to load can leave a blank page. Check on the built app first | 2 | C | ownerhome corrections | Done |
+| F-17 | Zero tax cannot be typed and the message does not say to leave it empty | 3 | C | E-F12 | Done |
+| F-18 | Plurals: "1 orders", "1 kinds of access"; Setup card says «للزباين» | 3 | B | Help spec list | Done |
+| F-20 | Valid percents such as 1.1 or 0.57 were refused by the server and the staff app (1,146 of the 10,000 two-decimal values) | 1 | C | found while fixing F-1 | Done |
+| F-21 | Charges window: one wrong number made the example show 100 for every order type, as if there were no charges, in both languages | 2 | B | found by the owner | Done |
+
+F-12, owner's decision of 2026-12-24: the **number of tables** opens at tier 3, because tier 3 has the pager. Splitting tables between waiters or phones stays tier 4, since tier 3 has one phone and one cashier.
+
+F-6: days already written cannot be corrected (order rows are kept 2 days). An order cancelled by staff after that day's nightly run still counts as confirmed.
+
+F-4, what is known: the server has the whole order, writes it, finds no phone, deletes it and answers `staff_unavailable`; nothing is logged. It could keep the order for the 2 days other orders are kept, without a database change.
 
 ## 1 Shared parts
 
@@ -366,7 +374,7 @@ Each step: pictures to choose from, spec, build, tests, real pictures in both la
 1. Is the proposed order right?
 2. Which missing screens (X-1 to X-14) do we add?
 3. Do we start saving daily sales totals (a database change)? The earlier it starts, the more history there is.
-4. Tables: tier 3 or tier 4 (F-12)?
+4. No staff phone connected (F-4): keep the order and tell the owner, and what should the customer read?
 5. Help and app Arabic: formal or everyday?
 6. Should a waiter's "Done" be seen by the cashier and other waiters (O-50, O-53)?
 

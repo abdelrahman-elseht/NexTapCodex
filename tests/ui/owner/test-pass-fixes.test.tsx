@@ -62,6 +62,15 @@ describe("plain owner words", () => {
     expect(ownerErrorText("x", "That photo is too big.", "en")).toBe("That photo is too big.");
   });
 
+  it("says a full menu is full, with the limit, and words other refusals an owner can meet", () => {
+    expect(ownerErrorText("catalog_product_limit", "catalog_product_limit", "en")).toContain("up to 300 products");
+    expect(ownerErrorText("catalog_product_limit", "catalog_product_limit", "ar")).toContain("300");
+    for (const code of ["item_has_no_price", "cashier_name_taken", "page_not_published", "publication_media_source_missing", "image_dimensions_exceed_policy"]) {
+      expect(ownerErrorText(code, code, "en"), code).not.toMatch(/Something went wrong|_/);
+      expect(ownerErrorText(code, code, "ar"), code).not.toMatch(/حدث خطأ|_/);
+    }
+  });
+
   it("labels page access and invite results without codes", () => {
     expect(capabilityLabel("page:read", "en")).toBe("See this page");
     expect(capabilityLabel("future:thing", "en")).toBe("Other access");

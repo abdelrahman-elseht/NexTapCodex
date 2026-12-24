@@ -3,6 +3,7 @@
 // that says what an offer does. Excludes the screen (order-deals-editor.tsx), validation and the "on now" rule (Worker
 // domain/order-deals.ts) and the cart math (public site cart-order.js).
 import { validateOrderDeals, type OrderDeal, type OrderDealKind, type OrderDealMode } from "@/workers/phase1-foundation/src/domain/order-deals";
+import { readHundredths, readWhole } from "@/apps/owner/number-text";
 import { pick, type Locale } from "../copy";
 
 /** What the owner types; numbers and times stay text until the offer is complete. */
@@ -81,11 +82,36 @@ export function draftOf(deal: OrderDeal): DealDraft {
   };
 }
 
+/** The largest minimum or amount off the Worker takes (domain/order-deals.ts). */
+const MAX_MINOR = 100_000_000;
+export type DealNumber = "min" | "buy" | "get" | "pct" | "off";
+
+/** The number boxes of the draft that do not hold a usable number, each with its reason. Only the boxes on screen count. */
+export function dealNumberProblems(draft: DealDraft, locale: Locale): Partial<Record<DealNumber, string>> {
+  const say = (en: string, ar: string) => pick(locale, en, ar);
+  const problems: Partial<Record<DealNumber, string>> = {};
+  const whole = (text: string, from: number, to: number) => { const value = readWhole(text); return typeof value === "number" && value >= from && value <= to; };
+  const amount = (text: string) => { const value = readHundredths(text); return typeof value === "number" && value > 0 && value <= MAX_MINOR; };
+  if (draft.min.trim() && !amount(draft.min)) problems.min = say("Enter a minimum order above 0, or leave it empty.", "أدخل حدًا أدنى أكبر من 0، أو اتركه فارغًا.");
+  if (draft.kind === "buy_get") {
+    const buys = readWhole(draft.buy) !== 0;
+    if (!whole(draft.buy, 0, 9)) problems.buy = say("Buy must be 0 to 9.", "الشراء يجب أن يكون من 0 إلى 9.");
+    if (!whole(draft.get, buys ? 1 : 0, 9)) problems.get = say(buys ? "Get must be 1 to 9." : "Get must be 0 to 9 (0 means every one).", buys ? "المجاني يجب أن يكون من 1 إلى 9." : "العدد يجب أن يكون من 0 إلى 9 (0 يعني الكل).");
+    if (!draft.free && !whole(draft.pct, 1, 99)) problems.pct = say("Enter a percent from 1 to 99, or choose Free.", "أدخل نسبة من 1 إلى 99، أو اختر مجانًا.");
+  }
+  if (draft.kind === "order_off") {
+    if (draft.offBy === "pct" ? !whole(draft.off, 1, 90) : !amount(draft.off)) problems.off = draft.offBy === "pct"
+      ? say("Enter a percent from 1 to 90.", "أدخل نسبة من 1 إلى 90.") : say("Enter an amount above 0.", "أدخل مبلغًا أكبر من 0.");
+  }
+  return problems;
+}
+
 /** The stored offer, or the reason it is not complete yet. */
 export function dealOf(draft: DealDraft, locale: Locale): OrderDeal | string {
   const say = (en: string, ar: string) => pick(locale, en, ar);
-  const min = draft.min.trim() === "" ? undefined : Math.round(Number(draft.min) * 100);
-  if (min !== undefined && !(Number.isFinite(min) && min > 0)) return say("Enter a minimum order above 0, or leave it empty.", "أدخل حدًا أدنى أكبر من 0، أو اتركه فارغًا.");
+  const problem = Object.values(dealNumberProblems(draft, locale))[0];
+  if (problem) return problem;
+  const min = draft.min.trim() ? readHundredths(draft.min)! : undefined;
   if (draft.from && draft.to && draft.from > draft.to) return say("The last day must come after the first day.", "يجب أن يأتي آخر يوم بعد أول يوم.");
   const start = fromTime(draft.hourFrom), end = fromTime(draft.hourTo);
   if ((draft.hourFrom || draft.hourTo) && (start === null || end === null || start === end)) return say("Enter both times, and make them different, or leave both empty.", "أدخل الوقتين مختلفين، أو اتركهما فارغين.");
@@ -100,28 +126,18 @@ export function dealOf(draft: DealDraft, locale: Locale): OrderDeal | string {
     ...(min !== undefined ? { minSubtotalMinor: min } : {}),
   };
   if (draft.kind === "buy_get") {
-    const buy = Number(draft.buy), get = Number(draft.get);
-    if (!Number.isInteger(buy) || buy < 0 || buy > 9) return say("Buy must be 0 to 9.", "الشراء يجب أن يكون من 0 إلى 9.");
-    if (!Number.isInteger(get) || get < (buy ? 1 : 0) || get > 9) return say(buy ? "Get must be 1 to 9." : "Get must be 0 to 9 (0 means every one).", buy ? "المجاني يجب أن يكون من 1 إلى 9." : "العدد يجب أن يكون من 0 إلى 9 (0 يعني الكل).");
+    const buy = readWhole(draft.buy)!, get = readWhole(draft.get)!;
     if (!draft.productIds.length) return say("Pick at least one item.", "اختر منتجًا واحدًا على الأقل.");
     const other = draft.other && buy > 0;
     if (other && !draft.freeIds.length) return say("Pick the items they get.", "اختر المنتجات التي يحصلون عليها.");
     if (other && draft.freeIds.some((pid) => draft.productIds.includes(pid))) return say("An item can't be both bought and given.", "لا يمكن أن يكون المنتج للشراء وللهدية معًا.");
-    const pct = draft.free ? undefined : Number(draft.pct);
-    if (pct !== undefined && !(Number.isInteger(pct) && pct >= 1 && pct <= 99)) return say("Enter a percent from 1 to 99, or choose Free.", "أدخل نسبة من 1 إلى 99، أو اختر مجانًا.");
+    const pct = draft.free ? undefined : readWhole(draft.pct)!;
     Object.assign(deal, { productIds: draft.productIds, ...(other ? { freeIds: draft.freeIds } : {}), buy, get, ...(pct ? { pct } : {}),
       ...(min !== undefined && draft.minAfter ? { minAfterOffers: true } : {}) });
   }
   if (draft.kind === "order_off") {
-    const value = Number(draft.off);
-    if (draft.offBy === "pct") {
-      if (!(Number.isInteger(value) && value >= 1 && value <= 90)) return say("Enter a percent from 1 to 90.", "أدخل نسبة من 1 إلى 90.");
-      deal.pct = value;
-    } else {
-      const minor = Math.round(value * 100);
-      if (!(Number.isFinite(minor) && minor > 0)) return say("Enter an amount above 0.", "أدخل مبلغًا أكبر من 0.");
-      deal.amountMinor = minor;
-    }
+    if (draft.offBy === "pct") deal.pct = readWhole(draft.off)!;
+    else deal.amountMinor = readHundredths(draft.off)!;
   }
   return deal;
 }
@@ -144,9 +160,9 @@ export function dealSentence(draft: DealDraft, locale: Locale, itemName: (id: st
     reward = draft.offBy === "pct" ? say(`${draft.off || "…"}% off the order`, `خصم ${draft.off || "…"}% على الطلب`) : say(`${draft.off || "…"} ${unit} off the order`, `خصم ${draft.off || "…"} ${unit} على الطلب`);
   } else {
     const deal = draft.free ? say("free", "مجانًا") : say(`at ${draft.pct || "…"}% off`, `بخصم ${draft.pct || "…"}%`);
-    const buy = Number(draft.buy) || 0;
+    const buy = readWhole(draft.buy) || 0;
     if (!buy) {
-      reward = Number(draft.get) ? say(`${draft.get} × ${list(draft.productIds)} ${deal}`, `${draft.get} × ${list(draft.productIds)} ${deal}`)
+      reward = readWhole(draft.get) ? say(`${draft.get} × ${list(draft.productIds)} ${deal}`, `${draft.get} × ${list(draft.productIds)} ${deal}`)
         : say(`${list(draft.productIds)} ${deal}`, `${list(draft.productIds)} ${deal}`);
     } else if (draft.other) {
       reward = say(`Buy ${buy} of ${list(draft.productIds)}, get ${draft.get} of ${list(draft.freeIds)} ${deal}`, `اشترِ ${buy} من ${list(draft.productIds)} واحصل على ${draft.get} من ${list(draft.freeIds)} ${deal}`);
@@ -172,7 +188,7 @@ export function dealSentence(draft: DealDraft, locale: Locale, itemName: (id: st
  * units it uses, so the later one only gets what is left when both are on together. Keyed by the later offer's id: the
  * first offer it shares items with, and the shared item ids. */
 export function sharedItemOffers(drafts: readonly DealDraft[]): Map<string, { first: DealDraft; itemIds: string[] }> {
-  const items = (draft: DealDraft) => new Set([...draft.productIds, ...(draft.other && draft.buy !== "0" ? draft.freeIds : [])]);
+  const items = (draft: DealDraft) => new Set([...draft.productIds, ...(draft.other && readWhole(draft.buy) !== 0 ? draft.freeIds : [])]);
   const after = (draft: DealDraft) => Boolean(draft.min && draft.minAfter);
   const live = drafts.filter((draft) => draft.on && draft.kind === "buy_get");
   const order = [...live.filter((draft) => !after(draft)), ...live.filter(after)];

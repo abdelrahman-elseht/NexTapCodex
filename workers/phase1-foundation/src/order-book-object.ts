@@ -159,6 +159,7 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
   }
   async received(pageId: string, ...args: Parameters<OrderBookApi["received"]>) { return (await this.of(pageId)).received(...args); }
   async marks(pageId: string, ...args: Parameters<OrderBookApi["marks"]>) { return (await this.of(pageId)).marks(...args); }
+  async staffView(pageId: string, ...args: Parameters<OrderBookApi["staffView"]>) { return (await this.of(pageId)).staffView(...args); }
   async savePush(pageId: string, ...args: Parameters<OrderBookApi["savePush"]>) { return (await this.of(pageId)).savePush(...args); }
   async staffCancel(pageId: string, ...args: Parameters<OrderBookApi["staffCancel"]>) {
     const book = await this.of(pageId);

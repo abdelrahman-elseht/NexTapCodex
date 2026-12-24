@@ -24,6 +24,7 @@ import { offerText, orderMoney } from "./order-lines";
 import { callLink, whatsappLink } from "./guest-card-share";
 import { KeepNotice } from "../order-history/keep-notice";
 import { canShareFiles, keepOnPhone, lastExportAt, markExported, saveCsv, whereOpenSafe, type KeepAnswer } from "../order-history/safety";
+import { arCount, enCount } from "@/apps/shared/plural";
 
 type Range = "today" | "7" | "30" | "all";
 const PAGE = 30;
@@ -33,13 +34,13 @@ const copy = {
     title: "Order history",
     description: `Pager orders this phone received for this page. They are kept only on this phone, for ${KEEP_DAYS} days (the newest ${KEEP_MAX.toLocaleString("en")}). Each staff phone keeps its own, and clearing the browser's data removes them.`,
     ranges: { today: "Today", "7": "Last 7 days", "30": "Last 30 days", all: "All kept" } as Record<Range, string>,
-    summary: (orders: number, items: number) => `${orders} orders · ${items} items`,
+    summary: (orders: number, items: number) => `${enCount(orders, "order")} · ${enCount(items, "item")}`,
     download: "Download CSV", share: "Share CSV", clear: "Clear history",
     empty: "No orders on this phone yet", emptyBody: "Orders appear here once this phone gets them as pager notifications. Test rings are not kept.",
     emptyRange: "No orders in this time range.",
     more: "Show more", unavailable: "This browser can't keep orders on the phone.",
     clearTitle: "Clear this page's order history on this phone?", clearBody: "This removes the saved orders from this phone only. Other phones keep theirs. It can't be undone. Download the CSV first if you still need them.",
-    keep: "Keep", confirm: "Clear", cleared: (n: number) => `${n} orders removed from this phone.`, failed: "That didn't work. Try again.",
+    keep: "Keep", confirm: "Clear", cleared: (n: number) => `${enCount(n, "order")} removed from this phone.`, failed: "That didn't work. Try again.",
     table: (t: string) => `Table ${t}`, delivery: "Delivery", pickup: "Pickup", state: { done: "Done", ignored: "Ignored", stamped: "Stamped", cancelled: "Cancelled" }, byGuest: "Cancelled by guest", flag: "Check", open: "Open",
     whatsapp: "WhatsApp", chat: "Chat", call: "Call", address: "Delivery address", pickupTime: "Pickup", building: "Building / floor / apartment", instructions: "Delivery instructions", note: "Note", offers: "Offers", total: "Total",
   },
@@ -47,13 +48,13 @@ const copy = {
     title: "سجل الطلبات",
     description: `طلبات الاستدعاء التي وصلت لهذا الهاتف لهذه الصفحة. تُحفظ على هذا الهاتف فقط لمدة ${KEEP_DAYS} يومًا (أحدث ${KEEP_MAX.toLocaleString("en")} طلب). كل هاتف للموظفين يحفظ طلباته، ومسح بيانات المتصفح يحذفها.`,
     ranges: { today: "اليوم", "7": "آخر 7 أيام", "30": "آخر 30 يومًا", all: "كل المحفوظ" } as Record<Range, string>,
-    summary: (orders: number, items: number) => `${orders} طلب · ${items} قطعة`,
+    summary: (orders: number, items: number) => `${arCount(orders, ["طلب واحد", "طلبان", "طلبات", "طلبًا"])} · ${arCount(items, ["قطعة واحدة", "قطعتان", "قطع", "قطعة"])}`,
     download: "تنزيل CSV", share: "مشاركة CSV", clear: "مسح السجل",
     empty: "لا توجد طلبات على هذا الهاتف بعد", emptyBody: "تظهر الطلبات هنا عندما تصل لهذا الهاتف كإشعارات استدعاء. رنين الاختبار لا يُحفظ.",
     emptyRange: "لا توجد طلبات في هذه الفترة.",
     more: "عرض المزيد", unavailable: "هذا المتصفح لا يستطيع حفظ الطلبات على الهاتف.",
     clearTitle: "مسح سجل طلبات هذه الصفحة من هذا الهاتف؟", clearBody: "يحذف هذا الطلبات المحفوظة من هذا الهاتف فقط. الهواتف الأخرى تحتفظ بطلباتها. لا يمكن التراجع. نزّل ملف CSV أولًا إذا كنت ما زلت تحتاجها.",
-    keep: "إبقاء", confirm: "مسح", cleared: (n: number) => `تم حذف ${n} طلب من هذا الهاتف.`, failed: "لم ينجح ذلك. حاول مرة أخرى.",
+    keep: "إبقاء", confirm: "مسح", cleared: (n: number) => `تم حذف ${arCount(n, ["طلب واحد", "طلبين", "طلبات", "طلبًا"])} من هذا الهاتف.`, failed: "لم ينجح ذلك. حاول مرة أخرى.",
     table: (t: string) => `طاولة ${t}`, delivery: "توصيل", pickup: "استلام", state: { done: "تم", ignored: "تم تجاهله", stamped: "مختوم", cancelled: "ملغي" }, byGuest: "ألغاه العميل", flag: "تحقق", open: "فتح",
     whatsapp: "واتساب", chat: "محادثة", call: "اتصال", address: "عنوان التوصيل", pickupTime: "الاستلام", building: "المبنى / الطابق / الشقة", instructions: "تعليمات التوصيل", note: "ملاحظة", offers: "العروض", total: "الإجمالي",
   },

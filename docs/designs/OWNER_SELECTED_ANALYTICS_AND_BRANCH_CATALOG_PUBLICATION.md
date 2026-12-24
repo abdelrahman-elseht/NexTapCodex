@@ -476,7 +476,7 @@ Apply these limits from the server-side tier entitlement for the branch's page o
 * [Active migration PRD](../specs/NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md)
 * [Phase 4.5 owner-service and catalog specification](../specs/NEXTAP_PHASE_4_5_OWNER_SERVICE_EXECUTION_SPEC.md)
 * [Cloudflare profile analytics research](../research/CLOUDFLARE_PROFILE_ANALYTICS_OPTIONS_20261114.md)
-* [Analytics domain implementation](../../workers/phase1-foundation/src/domain/analytics.ts)
+* Analytics domain implementation (`domain/analytics.ts`, the legacy collector, since removed)
 * [Publication domain implementation](../../workers/phase1-foundation/src/domain/publication.ts)
 * [GA4 Data API](https://developers.google.com/analytics/devguides/reporting/data/v1)
 * [GA4 BigQuery export limits](https://support.google.com/analytics/answer/9358801?hl=en)

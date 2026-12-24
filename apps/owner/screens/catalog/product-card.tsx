@@ -1,5 +1,5 @@
 // Owns one expandable catalog product editor and emits immutable draft updates.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/apps/shared/components/ui/badge";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Checkbox } from "@/apps/shared/components/ui/checkbox";
@@ -10,7 +10,8 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { parseCatalogPriceMinor, type CatalogCategory, type CatalogProduct, type CustomField, type Locale, type OptionGroup } from "./catalog-model";
 import { ProductAdvanced } from "./product-advanced";
 import { SoldOutSwitch, isSoldOutNow } from "../live-editor/editors/sold-out-switch";
-import { decimalText } from "@/apps/owner/number-text";
+import { plainDigits, readDecimal } from "@/apps/owner/number-text";
+import { NumberInput } from "@/apps/owner/number-input";
 import { PhotoPicker } from "../live-editor/editors/photo-picker";
 import { SaveChanges, type SaveState } from "./save-changes";
 import { PrepTimeField, prepProblem, withTypedPrep } from "../live-editor/editors/prep-time-field";
@@ -25,21 +26,33 @@ type Props = {
   save?: SaveState | undefined; onEdit?: () => void;
   /** Guests certainly do not see this product now, so deleting it takes nothing from them. */
   unseenByGuests?: boolean;
+  /** A number box of this product holds something that is not a number: no save may send the older one. */
+  onBadNumber?: (productId: string, bad: boolean) => void;
 };
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
 
-export function ProductCard({ businessId, pageId, product, index, count, categories, fields, optionGroups, locale, errors, saving, onChange, onSave, onDuplicate, onDelete, onMove, save, onEdit, unseenByGuests }: Props) {
+export function ProductCard({ businessId, pageId, product, index, count, categories, fields, optionGroups, locale, errors, saving, onChange, onSave, onDuplicate, onDelete, onMove, save, onEdit, unseenByGuests, onBadNumber }: Props) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [price, setPriceInput] = useState(product.priceMinor == null ? "" : (product.priceMinor / 100).toFixed(2));
   const [priceError, setPriceError] = useState("");
   // only a typed zero stays here (and blocks Save): every other keystroke goes straight into the draft
   const [prepTyped, setPrepTyped] = useState<string | null>(null);
+  const [badBoxes, setBadBoxes] = useState<string[]>([]);
+  const markBox = (box: string, bad: boolean) => setBadBoxes((now) => bad === now.includes(box) ? now : bad ? [...now, box] : now.filter((entry) => entry !== box));
+  const badNumber = Boolean(priceError) || prepTyped !== null || badBoxes.length > 0;
+  useEffect(() => {
+    onBadNumber?.(product.id, badNumber);
+    return () => onBadNumber?.(product.id, false);
+  }, [badNumber]);
   // The switch answers later than it was pressed: it changes the product as it is by then, not as it was.
   const latest = useRef(product);
   latest.current = product;
   const title = product.title[locale] || product.title.en || product.title.ar || product.productCode;
   const titleError = errors[`${product.id}:title.en`] || errors[`${product.id}:title.ar`];
   const set = (patch: Partial<CatalogProduct>) => { onEdit?.(); onChange({ ...product, ...patch }); };
+  // Opened by a refused save, it stays open while the owner types the fix.
+  const opened = useRef(false);
+  if (titleError || errors[`${product.id}:numbers`]) opened.current = true;
   function setPrice(input: string) {
     setPriceInput(input);
     onEdit?.();
@@ -61,7 +74,7 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
     set({ customFields: values });
   }
   // A product whose title blocks the save opens by itself, so the red field is in view (browser test 2026-12-21: Save categories did nothing visible on an Arabic page).
-  return <details role="group" aria-label={product.productCode} className="rounded-md border" data-testid={`product-${product.productCode}`} data-help="catalog.product" data-help-item={product.id} open={titleError ? true : undefined}>
+  return <details role="group" aria-label={product.productCode} className="rounded-md border" data-testid={`product-${product.productCode}`} data-help="catalog.product" data-help-item={product.id} open={opened.current ? true : undefined}>
     {/* The name has its own line; a lesson reads it from this first child. */}
     <summary data-help="catalog.product.open" className="grid cursor-pointer justify-items-start gap-1 p-3">
       <span className="w-full min-w-0 break-words font-medium">{title}</span>
@@ -99,7 +112,7 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
         </label>
       </div>
       <label className="grid gap-1 text-sm">{text(locale, "Price (optional)", "السعر (اختياري)")}
-        <Input data-help="catalog.product.price" inputMode="decimal" value={price} aria-invalid={Boolean(priceError || errors[`${product.id}:priceMinor`])} aria-describedby={priceError || errors[`${product.id}:priceMinor`] ? `${product.id}-price-error` : undefined} onChange={(event) => setPrice(decimalText(event.target.value))} />
+        <Input data-help="catalog.product.price" inputMode="decimal" value={price} aria-invalid={Boolean(priceError || errors[`${product.id}:priceMinor`])} aria-describedby={priceError || errors[`${product.id}:priceMinor`] ? `${product.id}-price-error` : undefined} onChange={(event) => setPrice(plainDigits(event.target.value))} />
         {(priceError || errors[`${product.id}:priceMinor`]) && <span id={`${product.id}-price-error`} className="text-destructive">{priceError || errors[`${product.id}:priceMinor`]}</span>}
       </label>
       <label data-help="catalog.product.category" className="grid gap-1 text-sm">{text(locale, "Category", "الفئة")}
@@ -115,7 +128,7 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
       {/* Sold out today replaced the Availability list, whose labels guests never saw; old saved labels are kept and ignored. */}
       <SoldOutSwitch businessId={businessId} pageId={pageId} productId={product.id} until={product.soldOutUntilUtc} locale={locale}
         onChange={(until) => onChange({ ...latest.current, soldOutUntilUtc: until })} />
-      <ProductAdvanced product={product} locale={locale} onChange={set} />
+      <ProductAdvanced product={product} locale={locale} onChange={set} onBad={markBox} />
       {fields.map((field) => {
         const value = product.customFields?.[field.fieldKey];
         const label = field.label[locale] || field.fieldKey;
@@ -124,11 +137,12 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
           {field.valueType === "boolean" ? <span className="flex items-center gap-2"><Checkbox checked={value === true} onCheckedChange={(checked) => updateCustom(field, checked)} />{label}</span>
             : field.valueType === "select" ? <Select items={{ none: text(locale, "Choose…", "اختر…"), ...Object.fromEntries(options.map((option) => [option.value, option.label[locale] || option.value])) }} value={typeof value === "string" ? value : "none"} onValueChange={(nextValue) => updateCustom(field, nextValue === "none" ? null : nextValue)}><SelectTrigger aria-label={label} className="w-full"><SelectValue placeholder={text(locale, "Choose…", "اختر…")} /></SelectTrigger><SelectContent><SelectItem value="none">{text(locale, "Choose…", "اختر…")}</SelectItem>{options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label[locale] || option.value}</SelectItem>)}</SelectContent></Select>
               : field.valueType === "multi_select" ? <select required={field.required} className="min-h-9 rounded-md border bg-background px-3 text-sm" multiple value={Array.isArray(value) ? value as string[] : []} onChange={(event) => updateCustom(field, Array.from(event.target.selectedOptions, (option) => option.value))}>{options.map((option) => <option key={option.value} value={option.value}>{option.label[locale] || option.value}</option>)}</select>
-              : <Input required={field.required} type={field.valueType === "number" ? "number" : "text"} value={value == null ? "" : String(value)} onChange={(event) => updateCustom(field, field.valueType === "number" ? event.target.value === "" ? null : Number(event.target.value) : event.target.value)} />}
+              : field.valueType === "number" ? <NumberInput required={field.required} value={value == null ? "" : String(value)} read={readDecimal} onBad={(bad) => markBox(`field.${field.fieldKey}`, bad)} error={text(locale, "Enter a number.", "أدخل رقمًا.")} onValue={(next) => updateCustom(field, next)} />
+              : <Input required={field.required} type="text" value={value == null ? "" : String(value)} onChange={(event) => updateCustom(field, event.target.value)} />}
         </label>;
       })}
       <div className="sm:col-span-2">
-        <SaveChanges state={save} locale={locale} disabled={saving || Boolean(titleError || priceError || prepTyped !== null)} onSave={onSave} />
+        <SaveChanges state={save} locale={locale} disabled={saving || Boolean(titleError) || badNumber} onSave={onSave} />
       </div>
       <div data-help="catalog.product.actions" className="flex flex-wrap items-center gap-2 sm:col-span-2">
         <Button type="button" variant="outline" data-help="catalog.product.duplicate" disabled={saving} onClick={onDuplicate}>{text(locale, "Duplicate", "تكرار")}</Button>

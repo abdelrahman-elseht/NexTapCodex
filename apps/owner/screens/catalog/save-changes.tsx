@@ -23,7 +23,7 @@ const tidy = (value: unknown): unknown => Array.isArray(value) ? value.map(tidy)
     .filter(([, item]) => !blank(item)).sort(([a], [b]) => a.localeCompare(b)))
   : value;
 /** What a save of this draft would store, so that the Worker's filled-in defaults and key order do not count. */
-const content = (draft: CatalogDraft) => JSON.stringify(tidy(toCatalogPayload(draft)));
+export const content = (draft: CatalogDraft) => JSON.stringify(tidy(toCatalogPayload(draft)));
 
 /**
  * Sends the whole draft. A revision refusal can be the owner's own doing (a save that arrived but whose answer was lost),

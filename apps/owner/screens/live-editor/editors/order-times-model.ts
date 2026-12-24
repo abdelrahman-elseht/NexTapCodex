@@ -9,6 +9,7 @@ import type { OwnerOrderModes } from "@/workers/phase1-foundation/src/domain/ord
 import type { OrderPlan, OrderType } from "@/workers/phase1-foundation/src/domain/order-rule";
 import type { BusinessProfileViewModel } from "@/workers/phase1-foundation/src/profile-ui/profile-view-model";
 import { openingScheduleData } from "@/workers/phase1-foundation/src/profile-ui/site/opening-schedule";
+import { readWhole } from "@/apps/owner/number-text";
 import { pick, type Locale } from "../copy";
 import type { ProfileModel } from "../profile-model";
 import { rowsFrom, weekOf } from "./hours-model";
@@ -38,9 +39,8 @@ export function typeTimes(choice: OrderTimeChoice | undefined): TypeTimes {
 
 /** The typed minutes as a number from 0 to 120, Arabic digits included; null when they are not one. Empty is 0. */
 export function minutes(text: string): number | null {
-  const latin = text.trim().replace(/[٠-٩۰-۹]/g, (digit) => String(digit.charCodeAt(0) & 0xf));
-  if (!/^\d{0,3}$/.test(latin)) return null;
-  return Number(latin) <= MAX_BUFFER ? Number(latin) : null;
+  const value = readWhole(text);
+  return value === null ? 0 : value !== undefined && value <= MAX_BUFFER ? value : null;
 }
 
 /** What is stored for a type's form; null while a number is not valid. */

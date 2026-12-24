@@ -40,6 +40,16 @@ describe("order charges: percent or flat on-site service", () => {
     expect(calculateOrderCharges([{ amountMinor: 49 }], { servicePercent: 1 })).toMatchObject({ serviceMinor: 0 });
     expect(calculateOrderCharges([{ amountMinor: 105 }], { taxPercent: 50 })).toMatchObject({ taxMinor: 53 });
   });
+  it("accepts every percent with two decimals and refuses a third", () => {
+    const refused: number[] = [];
+    for (let hundredths = 1; hundredths <= 10_000; hundredths++) {
+      try { validateOrderCharges({ pickup: { taxPercent: hundredths / 100 } }); } catch { refused.push(hundredths / 100); }
+    }
+    expect(refused).toEqual([]);
+    expect(() => validateOrderCharges({ pickup: { taxPercent: 1.105 } })).toThrow();
+    expect(() => validateOrderCharges({ pickup: { taxPercent: 14.001 } })).toThrow();
+  });
+
   it("accepts a flat service and rejects a service with both forms or a non-integer amount", () => {
     expect(() => validateOrderCharges({ onsite: { taxPercent: 14, serviceFeeMinor: 114 } })).not.toThrow();
     expect(() => validateOrderCharges({ onsite: { servicePercent: 12 } })).not.toThrow();

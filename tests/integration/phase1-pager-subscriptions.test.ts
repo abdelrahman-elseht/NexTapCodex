@@ -95,7 +95,11 @@ describe("owner pager subscriptions", () => {
     const below = await connect("first");
     expect(below.status).toBe(403);
     expect(await below.json()).toEqual({ error: "feature_not_entitled", feature: "cashierRing", requiredTier: 3 });
+    // the number of tables comes with the pager (owner, Dec 24): refused on tier 2, saved on tier 3
+    const count = () => app.request(base.replace("subscriptions", "settings"), { method: "PUT", headers: ownerHeaders, body: JSON.stringify({ tableCount: 8 }) }, env);
+    expect((await count()).status).toBe(403);
     await tier("T3");
+    expect((await count()).status).toBe(200);
     const first = await connect("first");
     expect(first.status).toBe(201);
     const { id } = await first.json() as { id: string };

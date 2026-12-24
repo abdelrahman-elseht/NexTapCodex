@@ -28,6 +28,7 @@ import { counterStopsSource } from "../../order-stops/sources";
 import { useCounterRing } from "../../counter-ring/store";
 import { HelpLauncher, startLesson } from "../../help/launcher";
 import { pagerSupport, subscribeThisPhone } from "../../pager-devices";
+import { arCount, enCount } from "@/apps/shared/plural";
 
 const CashierHelp = lazy(() => import("../help/counter"));
 
@@ -48,7 +49,7 @@ function problem(answer: Answer<unknown>, ar: boolean, rewardName: string): stri
     manager_pin_required: ["Only a manager's PIN can leave cashier mode.", "الخروج من وضع الكاشير يحتاج رقم المدير السري."],
     too_soon: [`Already stamped. Next stamp from ${card?.nextStampAt ? clock(card.nextStampAt, false) : "later"}.`,
       `تم الختم بالفعل. الختم التالي من ${card?.nextStampAt ? clock(card.nextStampAt, true) : "لاحقًا"}.`],
-    cashier_daily_cap: [`You reached today's limit of ${String(answer.body.cap ?? "")} stamps.`, `وصلت لحد اليوم وهو ${String(answer.body.cap ?? "")} ختم.`],
+    cashier_daily_cap: [`You reached today's limit of ${enCount(Number(answer.body.cap), "stamp")}.`, `وصلت لحد اليوم وهو ${arCount(Number(answer.body.cap), ["ختم واحد", "ختمان", "أختام", "ختمًا"])}.`],
     loyalty_off: ["Loyalty stamps are off. The owner can turn them on.", "أختام الولاء متوقفة. يمكن للمالك تشغيلها."],
     invalid_phone: ["Check the phone number.", "راجع رقم الهاتف."],
     undo_unavailable: ["That stamp can no longer be undone.", "لم يعد ممكنًا إلغاء هذا الختم."],
@@ -376,7 +377,7 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave, onHelp }: { ar: boo
           {card ? (
             <>
               <Stamps card={card} />
-              <p className="text-sm">{tr(`${stampsTowardNext(card)} of ${card.stampsNeeded} stamps`, `${stampsTowardNext(card)} من ${card.stampsNeeded} أختام`)}
+              <p className="text-sm">{tr(`${stampsTowardNext(card)} of ${card.stampsNeeded} stamps`, `${stampsTowardNext(card)} من ${arCount(card.stampsNeeded, ["ختم واحد", "ختمين", "أختام", "ختمًا"])}`)}
                 {card.rewardsReady > 0 && <strong> · {tr(`${card.rewardsReady} ${reward} ready`, `${reward} جاهز (${card.rewardsReady})`)}</strong>}</p>
             </>
           ) : (
