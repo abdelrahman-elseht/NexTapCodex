@@ -118,6 +118,20 @@ describe("menu-refresh.js on an open page", () => {
     expect(page.noted).toEqual([]);
   });
 
+  // Why only a page that follows order times gets a second line of stops (domain/public-static-version.ts): this reader
+  // compares the whole file with its version, so two lines read as a new page at every check.
+  it("reads a two-line version file as a change: it loads the page at each check, finds the same version and changes nothing", async () => {
+    const page = openPage(dataFor("aaaaaaaaaaaaaa"), { version: 'aaaaaaaaaaaaaa\n{"delivery":{"from":1,"until":null}}', data: dataFor("aaaaaaaaaaaaaa") });
+    loadScript(page);
+    await settle();
+    page.clock.now += 60_000;
+    page.tap(".tab");
+    await settle();
+    expect(page.fetched).toEqual(["/b/cafe/v", "/b/cafe", "/b/cafe/v", "/b/cafe"]);
+    expect(page.repainted).toEqual([]);
+    expect(page.noted).toEqual([]);
+  });
+
   it("checks at once when phone.js asks at a WhatsApp Confirm, within the minute too, past the browser's own copy of the page", async () => {
     const page = openPage();
     loadScript(page);

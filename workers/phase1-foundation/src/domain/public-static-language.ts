@@ -33,7 +33,7 @@ export function languagePageOf(manifestJson: string | null): LanguagePage | null
 export async function syncLanguagePages(
   bucket: R2Bucket,
   slug: string,
-  live: { publicationId: string; languagePage: LanguagePage | null } | null,
+  live: { publicationId: string; stops: string; languagePage: LanguagePage | null } | null,
   httpMetadata: { contentType: string; cacheControl: string },
 ): Promise<{ ok: boolean; paths: string[] }> {
   let ok = true;

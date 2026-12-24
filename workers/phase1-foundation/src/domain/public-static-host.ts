@@ -9,6 +9,7 @@
 // queueBusinessStaticPagesStatement, refreshStaticPage, refreshBusinessStaticPages, refreshQueuedStaticPages, storeSharedStaticFiles, purgePublicUrls.
 import type { D1Database, D1PreparedStatement, R2Bucket } from "@cloudflare/workers-types";
 import { sha256Hex } from "./digests";
+import { ORDER_PLAN_ON_PATH, stopsLine } from "./order-stops";
 import { languagePageOf, syncLanguagePages, type LanguagePage } from "./public-static-language";
 import { syncVersionFile } from "./public-static-version";
 import { freeItemPage } from "./loyalty-guest";
@@ -87,18 +88,22 @@ export function queueBusinessStaticPagesStatement(db: D1Database, businessId: st
 const hasPagePolicy = (object: { httpMetadata?: { cacheControl?: string } } | null): boolean =>
   object?.httpMetadata?.cacheControl === STATIC_PAGE_CACHE_CONTROL;
 
-interface PageState { slugs: string[]; live: { publicationId: string; htmlKey: string; sha256: string; bytes: number; languagePage: LanguagePage | null } | null }
+/** `stops`: the version file's second line ("" for none, and always "" for a live page that does not follow order times). */
+interface PageState { slugs: string[]; live: { publicationId: string; htmlKey: string; sha256: string; bytes: number; languagePage: LanguagePage | null; stops: string } | null }
 
 async function readPageState(db: D1Database, pageId: string): Promise<PageState> {
   const slugs = await db.prepare("SELECT slug FROM slug_registry WHERE page_id = ? ORDER BY slug").bind(pageId).all<{ slug: string }>();
   // Same rule as the page route: an active business, an available page that is not deleted, and a live publication.
   const live = await db.prepare(`SELECT pub.id AS publicationId, pub.html_key AS htmlKey, pub.html_sha256 AS sha256, pub.html_bytes AS bytes,
-    pub.manifest_json AS manifestJson
+    pub.manifest_json AS manifestJson, os.stops_json AS stopsJson,
+    CASE WHEN os.stops_json IS NOT NULL THEN json_extract(pub.snapshot_json, '${ORDER_PLAN_ON_PATH}') END AS followsTimes
     FROM business_pages p JOIN businesses b ON b.id = p.business_id JOIN page_publications pub ON pub.id = p.published_publication_id
+    LEFT JOIN page_order_stops os ON os.page_id = p.id
     WHERE p.id = ? AND b.status = 'active' AND p.availability_state = 'available' AND p.deleted_at IS NULL`)
-    .bind(pageId).first<{ publicationId: string; htmlKey: string; sha256: string; bytes: number; manifestJson: string | null }>();
+    .bind(pageId).first<{ publicationId: string; htmlKey: string; sha256: string; bytes: number; manifestJson: string | null; stopsJson: string | null; followsTimes: number | null }>();
   return { slugs: (slugs.results ?? []).map((row) => row.slug), live: live ? { publicationId: live.publicationId, htmlKey: live.htmlKey,
-    sha256: live.sha256, bytes: live.bytes, languagePage: languagePageOf(live.manifestJson) } : null };
+    sha256: live.sha256, bytes: live.bytes, languagePage: languagePageOf(live.manifestJson),
+    stops: live.followsTimes === 1 ? stopsLine(live.stopsJson, Date.now()) : "" } : null };
 }
 
 /**
@@ -159,7 +164,7 @@ async function syncStaticPage(env: StaticHostEnvironment, pageId: string, knownH
       if (!await syncWaiterPage(env, slug, page, live && (async () => new TextDecoder().decode(await liveHtml(live))))) raced = true;
     }
     const after = await readPageState(env.DB, pageId);
-    if (!raced && after.live?.publicationId === state.live?.publicationId && after.slugs.join() === state.slugs.join()) {
+    if (!raced && after.live?.publicationId === state.live?.publicationId && after.live?.stops === state.live?.stops && after.slugs.join() === state.slugs.join()) {
       return [...state.slugs.flatMap((slug) => [`/${staticPageKey(slug)}`, `/${staticFreePageKey(slug)}`, `/${staticWaiterPageKey(slug)}`]),
         ...versionPaths, ...languagePaths];
     }

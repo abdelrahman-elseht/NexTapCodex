@@ -64,7 +64,7 @@ export const counterGate: MiddlewareHandler<App> = async (context, next) => {
 /** A cashier route needs this phone's lock for this page, made by the same signed-in identity, still a member.
  *  `need`: "phone" for the phone itself (state, sign-in, confirming orders); "ring" for a signed-in cashier's order alerts
  *  (tier 3, cashierRing); "loyalty" for a signed-in cashier's stamps and free items (tier 4). */
-async function requireCounter(context: OwnerContext, need: "phone" | "ring" | "loyalty"): Promise<Response | null> {
+export async function requireCounter(context: OwnerContext, need: "phone" | "ring" | "loyalty"): Promise<Response | null> {
   const lock = context.get("counterLock");
   const actor = context.get("ownerActor");
   if (!lock || !actor) return context.json({ error: "counter_required" }, 403);
