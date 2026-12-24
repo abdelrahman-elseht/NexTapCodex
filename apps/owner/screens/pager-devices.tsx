@@ -293,6 +293,9 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
   }
 
   const thisConnected = devices?.some((device) => device.thisDevice) ?? false;
+  // For the lessons: why this phone cannot connect, and the button only where it can.
+  const barrier = support === "ios-needs-home-screen" ? { help: "pager.ios" } : support === "denied" ? { help: "pager.blocked" } : undefined;
+  const connectMark = barrier ? undefined : { help: "pager.connect" };
   const supportText: Partial<Record<PagerSupport, string>> = {
     unsupported: t.unsupported,
     "ios-needs-home-screen": t.iosHomeScreen,
@@ -374,7 +377,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
         <Frame title={t.thisBrowser}>
           <div className="grid justify-items-start gap-3">
             {support && supportText[support] && (
-              <p className="text-sm">{supportText[support]}</p>
+              <p className="text-sm" data-help={barrier?.help}>{supportText[support]}</p>
             )}
             {thisConnected && <p data-help="pager.connected" className="text-sm font-medium">{t.ringsHere}</p>}
             {planLoading ? null : ringLock !== null ? <FeatureLock feature="cashierRing" tier={ringLock} locale={locale} />
@@ -386,7 +389,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
               variant={thisConnected ? "outline" : "default"}
               className="relative"
               data-quick-action="connect-device"
-              data-help="pager.connect"
+              data-help={connectMark?.help}
               onClick={() => { tap(); void connect(); }}
               disabled={support !== "ok" || busy !== null}
             >

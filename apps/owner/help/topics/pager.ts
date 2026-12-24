@@ -1,6 +1,7 @@
 // Pager devices (screens/pager-devices.tsx): connecting this phone, the test ring, counter mode and the number of tables.
 import type { Topic } from "../types";
 import { go, saving, step, w, worksNow } from "./steps";
+import { blockedOrNoApp } from "./alerts";
 
 const onScreen = { screen: "pager-devices" } as const;
 const toPager = (appears: Parameters<typeof go>[1]) => go("pager-devices", appears, w("Open Pager devices", "افتح «أجهزة الاستدعاء»"),
@@ -9,6 +10,7 @@ const toPager = (appears: Parameters<typeof go>[1]) => go("pager-devices", appea
 export const connectPhone: Topic = {
   id: "pager",
   title: w("Connect this phone for orders", "وصّل الموبايل ده يستقبل الطلبات"),
+  missing: blockedOrNoApp("pager", w("On iPhone, alerts work only from the Home Screen app.", "على الآيفون، التنبيهات بتشتغل من تطبيق الشاشة الرئيسية بس.")),
   steps: [
     toPager("pager.test"),
     step("see", "pager.connect", w("Connect this phone", "وصّل الموبايل"), w("Tap Connect this device.", "دوس «ربط هذا الجهاز»."), { ...onScreen,

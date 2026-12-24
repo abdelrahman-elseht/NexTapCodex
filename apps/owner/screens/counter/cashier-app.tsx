@@ -25,7 +25,7 @@ import { OrderCodeScan } from "./order-code-scan";
 import { CounterRingButton } from "../../counter-ring/ring-button";
 import { useCounterRing } from "../../counter-ring/store";
 import { HelpLauncher, startLesson } from "../../help/launcher";
-import { subscribeThisPhone } from "../../pager-devices";
+import { pagerSupport, subscribeThisPhone } from "../../pager-devices";
 
 const CashierHelp = lazy(() => import("../help/counter"));
 
@@ -113,6 +113,9 @@ export default function CashierApp({ locale, setLocale, onLeave }: Props) {
   }, [signedInId, turnOnAlerts]);
   const pushable = typeof Notification !== "undefined" && "serviceWorker" in navigator && !!state?.vapidPublicKey;
   const tables = state?.signedIn?.tables;
+  // For the ring's lesson: an iPhone tab gets no alerts (and shows no box), and a blocked phone only says they are off.
+  const blocked = typeof Notification !== "undefined" && Notification.permission === "denied" ? { help: "counter.blocked" } : undefined;
+  const noApp = pagerSupport() === "ios-needs-home-screen" ? { help: "counter.ios" } : undefined;
 
   const header = (
     <header className="flex items-center justify-between gap-2 border-b px-4 py-3">
@@ -159,12 +162,13 @@ export default function CashierApp({ locale, setLocale, onLeave }: Props) {
       <main className="mx-auto grid max-w-md gap-4 p-4">
         {signedInId && pushable && alerts !== "on" ? (
           <div className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm" data-testid="staff-alerts">
-            <span>{alerts === "failed" ? tr("Order alerts are off on this phone.", "تنبيهات الطلبات متوقفة على هذا الهاتف.")
+            <span data-help={blocked?.help}>{alerts === "failed" ? tr("Order alerts are off on this phone.", "تنبيهات الطلبات متوقفة على هذا الهاتف.")
               : tables ? tr(`Get alerts for tables ${tables} on this phone.`, `استلم تنبيهات الطاولات ${tables} على هذا الهاتف.`)
                 : tr("Get order alerts on this phone.", "استلم تنبيهات الطلبات على هذا الهاتف.")}</span>
             <Button type="button" size="sm" data-help="counter.alerts" onClick={() => void turnOnAlerts()}>{tr("Turn on", "تشغيل")}</Button>
           </div>
         ) : null}
+        {signedInId && noApp && <span data-help={noApp.help} className="sr-only" />}
         {body}
       </main>
       {signedInId && pageId ? <HelpLauncher businessId="counter" pageId={pageId} screen="counter" locale={locale} counter aside={orderWaiting || Boolean(help) || leaving} /> : null}

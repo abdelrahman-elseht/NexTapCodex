@@ -11,10 +11,10 @@ import { labels, asError, PageHeader, Frame } from "../ui";
 import { utcToLocalInput, localInputToUtc, utcOffsetAt } from "@/apps/owner/schedule-time";
 import type { ContextProps, Schedule } from "../types";
 import { Input } from "@/apps/shared/components/ui/input";
-import { OwnerScheduleDraftFields, ownerScheduleDraft, readOwnerScheduleFields, type OwnerScheduleKind } from "@/apps/owner/schedule-editor";
+import { OwnerScheduleDraftFields, emptyScheduleDraft, ownerScheduleDraft, readOwnerScheduleFields, type OwnerScheduleKind } from "@/apps/owner/schedule-editor";
 import { ownerScheduleSaveEnvelope } from "@/apps/owner/schedule-envelope";
 import { validateOfferDraft } from "@/apps/shared/offer-fields";
-import { announcementOverlap, scheduleIsClosed, scheduleKindLabel, schedulePublishOutcome, scheduleSaveProblem, scheduleStateLabel, scheduleWhenLabel } from "@/apps/owner/schedule-labels";
+import { announcementOverlap, scheduleIsClosed, scheduleKindLabel, schedulePublishOutcome, scheduleRefusalText, scheduleSaveProblem, scheduleStateLabel, scheduleWhenLabel } from "@/apps/owner/schedule-labels";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/apps/shared/components/ui/alert-dialog";
 
 /** The list; lessons read from its marker whether anything in it can still be changed. */
@@ -46,6 +46,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
   const [publishState, setPublishState] = useState("idle");
   const [cancelState, setCancelState] = useState("idle"); // told to lessons (help/)
   const [notice, setNotice] = useState("");
+  const [formNotice, setFormNotice] = useState(""); // said beside the buttons: the top of a phone screen is out of view
   const [cancelId, setCancelId] = useState("");
   const [draftIdempotencyKey, setDraftIdempotencyKey] = useState("");
   async function load() {
@@ -88,19 +89,18 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
     setSelectedUtcOffset(schedule?.selectedUtcOffset ?? "");
     setStartLocal(utcToLocalInput(schedule?.startsAtUtc, schedule?.timezone ?? "Africa/Cairo"));
     setEndLocal(utcToLocalInput(schedule?.endsAtUtc, schedule?.timezone ?? "Africa/Cairo"));
-    const nextDraft = schedule?.draft ?? (nextKind === "weekly_hours" ? [] : {});
-    setDraft(nextDraft);
-    setNotice("");
+    setDraft(schedule?.draft ?? emptyScheduleDraft(nextKind));
+    setNotice(""); setFormNotice("");
   }
   const startsAtUtc = localInputToUtc(startLocal, timezone);
   const endsAtUtc = localInputToUtc(endLocal, timezone);
   const saveProblem = scheduleSaveProblem({ kind, startsAtUtc, endsAtUtc, draft }, locale);
   const overlapWarning = kind === "announcement" ? announcementOverlap(items, { ...(selected ? { id: selected.id } : {}), startsAtUtc, endsAtUtc }, locale) : "";
   async function save() {
-    if (saveProblem) { setNotice(saveProblem); return; }
-    if (kind === "offer" && validateOfferDraft(draft).length) { setNotice(locale === "en" ? "Fix the offer fields before saving." : "أصلح حقول العرض قبل الحفظ."); return; }
+    if (saveProblem) { setFormNotice(saveProblem); return; }
+    if (kind === "offer" && validateOfferDraft(draft).length) { setFormNotice(locale === "en" ? "Fix the offer fields before saving." : "أصلح حقول العرض قبل الحفظ."); return; }
     setBusy(true);
-    setNotice("");
+    setNotice(""); setFormNotice("");
     setSaveState("saving"); setPublishState("idle");
     const id = selected?.id ?? crypto.randomUUID();
     const idempotencyKey = draftIdempotencyKey || crypto.randomUUID();
@@ -127,12 +127,12 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
       setSelected(saved);
       setDraftIdempotencyKey("");
       setSaveState("saved");
-      setNotice(
+      setFormNotice(
         locale === "en" ? "Schedule draft saved." : "تم حفظ مسودة الجدول.",
       );
       await load();
     } catch (e) {
-      setNotice(asError(e).message);
+      setFormNotice(scheduleRefusalText(e, locale));
       setSaveState("failed");
     } finally {
       setBusy(false);
@@ -141,7 +141,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
   async function publish() {
     if (!selected) return;
     setBusy(true);
-    setNotice("");
+    setNotice(""); setFormNotice("");
     setPublishState("publishing");
     try {
       const result = await ownerPost<{ publication?: unknown; state?: string; pagePublished?: boolean }>(
@@ -159,10 +159,10 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
       const outcome = schedulePublishOutcome({ startsLater: result?.state === "scheduled",
         pagePublished: selected.kind === "weekly_hours" ? result?.publication !== null : result?.pagePublished === true }, locale);
       setPublishState(outcome.state);
-      setNotice(outcome.notice);
+      setFormNotice(outcome.notice);
       await load();
     } catch (e) {
-      setNotice(asError(e).message);
+      setFormNotice(scheduleRefusalText(e, locale));
       setPublishState("failed");
       // The schedule may be saved as published although the page was not updated: take the list's new numbers, so that
       // tapping again is not a conflict.
@@ -339,10 +339,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
                       disabled={Boolean(selected && selected.kind !== item)}
                       onClick={() => {
                         setKind(item);
-                        if (!selected) {
-                          const initial = item === "weekly_hours" ? [] : {};
-                          setDraft(initial);
-                        }
+                        if (!selected) setDraft(emptyScheduleDraft(item));
                       }}
                     >
                       {scheduleKindLabel(item, locale)}
@@ -408,6 +405,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
           {overlapWarning && (
             <p className="text-sm text-amber-700 dark:text-amber-400" data-testid="schedule-overlap">{overlapWarning}</p>
           )}
+          {formNotice && <p role="status" aria-live="polite" className="text-sm">{formNotice}</p>}
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
@@ -437,7 +435,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
               variant="ghost"
               onClick={() => {
                 setSelected(null);
-                setNotice("");
+                setNotice(""); setFormNotice("");
                 setEditorOpen(false);
               }}
             >

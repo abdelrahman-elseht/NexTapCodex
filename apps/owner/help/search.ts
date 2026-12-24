@@ -12,7 +12,8 @@ export function words(text: string): string[] {
     .replace(/[٠-٩۰-۹]/g, (digit) => String(digit.charCodeAt(0) % 16))
     .replace(/[’']/g, "")
     .split(/[^a-z0-9ء-ي]+/)
-    .map((word) => (/^(و|ب|ل)?ال.{2,}/.test(word) ? word.replace(/^(و|ب|ل)?ال/, "") : word))
+    // "ال" with "و", "ب" or "ل" before it; after "ل" the alef is not written ("للطلب").
+    .map((word) => word.replace(/^(?:(?:و|ب|ل)?ال|و?لل)(?=.{2})/, ""))
     .filter(Boolean);
 }
 
@@ -44,11 +45,21 @@ function match(typed: string, word: string): number {
 
 const both = (value: { en: string; ar: string } | undefined) => (value ? `${value.en} ${value.ar}` : "");
 
-/** Topics that hold every typed word, best first; titles and search words count more than the body. */
-export function search(docs: readonly HelpDoc[], query: string): HelpDoc[] {
-  const all = words(query);
-  const typed = all.some((word) => !STOP.has(word)) ? all.filter((word) => !STOP.has(word)) : all;
+/** Every typed word is in what the topic is called (its title or "I want to" phrase), allowing a short ending. */
+function named(doc: HelpDoc, typed: readonly string[]) {
+  const name = words(`${both(doc.title)} ${both(doc.job)}`);
+  return typed.every((word) => name.some((one) => match(word, one) >= 2 || (one.length >= 4 && word.startsWith(one) && word.length === one.length + 1)));
+}
+
+/** Topics that hold every typed word, best first; titles and search words count more than the body. `all` is every topic
+ *  there is: when one this person does not see is called what was typed, and none they see is, the answer is nothing,
+ *  not a topic that only mentions it. */
+export function search(docs: readonly HelpDoc[], query: string, all: readonly HelpDoc[] = docs): HelpDoc[] {
+  const every = words(query);
+  const typed = every.some((word) => !STOP.has(word)) ? every.filter((word) => !STOP.has(word)) : every;
   if (!typed.length) return [];
+  const seen = new Set(docs.map((doc) => doc.id));
+  if (all.some((doc) => !seen.has(doc.id) && named(doc, typed)) && !docs.some((doc) => named(doc, typed))) return [];
   return docs.map((doc) => {
     const strong = words([both(doc.title), both(doc.job), both(doc.words)].join(" "));
     const weak = words([...doc.steps.flatMap((step) => [both(step.title), both(step.line)]), ...(doc.answer ?? []).map(both)].join(" "));
@@ -56,8 +67,8 @@ export function search(docs: readonly HelpDoc[], query: string): HelpDoc[] {
     for (const word of typed) {
       const best = Math.max(0, ...strong.map((one) => match(word, one) * 4), ...weak.map((one) => match(word, one)));
       if (!best) return { doc, score: 0 };
-      // The title's own words lead the list.
-      score += best + Math.max(0, ...words(both(doc.title)).map((one) => match(word, one)));
+      // The topic's own name (its title or "I want to" phrase) leads the list.
+      score += best + Math.max(0, ...words(`${both(doc.title)} ${both(doc.job)}`).map((one) => match(word, one)));
     }
     return { doc, score };
   }).filter((found) => found.score > 0).sort((a, b) => b.score - a.score).map((found) => found.doc);

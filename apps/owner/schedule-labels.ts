@@ -1,6 +1,7 @@
 // Owns the owner app's plain-language schedule wording: type and state names, a row's date line, and the checks that
 // stop a draft the server would refuse (no dates, no announcement text) before it is sent.
 import type { OwnerScheduleKind } from "@/apps/owner/schedule-editor";
+import { ownerRequestErrorCode } from "@/apps/owner/api";
 
 type Locale = "en" | "ar";
 
@@ -102,4 +103,18 @@ export function announcementOverlap(
   return locale === "ar"
     ? `يتداخل هذا مع إعلان${name ? ` «${name}»` : " آخر"}. تعرض صفحتك إعلانًا واحدًا فقط، وأثناء عملهما معًا يظهر الذي يبدأ لاحقًا.`
     : `This overlaps ${name ? `“${name}”` : "another announcement"}. Your page shows one announcement, so while both run, guests see the one that starts later.`;
+}
+
+// Refusals only a schedule can get (schedule-validation in the Worker); kept here, not in the app's first download.
+const refusals: Record<string, { en: string; ar: string }> = {
+  invalid_availability_override: { en: "Choose Open or Closed, then save.", ar: "اختر مفتوح أو مغلق ثم احفظ." },
+  invalid_all_day_schedule: { en: "With All day on, set both times to 00:00.", ar: "مع «طوال اليوم»، اجعل الوقتين 00:00." },
+  invalid_local_schedule_time: { en: "With All day on, set both times to 00:00.", ar: "مع «طوال اليوم»، اجعل الوقتين 00:00." },
+  timezone_offset_required: { en: "With All day on, set both times to 00:00.", ar: "مع «طوال اليوم»، اجعل الوقتين 00:00." },
+  announcement_too_long: { en: "The announcement is too long. Keep it to 500 letters.", ar: "الإعلان طويل. اجعله 500 حرف على الأكثر." },
+};
+
+/** Why the server refused a save or a publish, in the owner's words; other refusals keep the app's usual message. */
+export function scheduleRefusalText(error: unknown, locale: Locale): string {
+  return refusals[ownerRequestErrorCode(error)]?.[locale] ?? (error instanceof Error ? error.message : "");
 }

@@ -51,7 +51,7 @@ describe("help topics", () => {
     const used = [
       ...Object.values(topics).flatMap((topic) => [
         ...topic.steps.flatMap((step) => [step.anchor, step.on, step.appears, step.via?.anchor, step.shot?.ring]),
-        topic.missing?.when,
+        ...[topic.missing ?? []].flat().map((lack) => lack.when),
       ]),
       ...helpDocs.flatMap((doc) => doc.steps.flatMap((step) => [step.shot?.ring, ...(step.shot?.open ?? [])])),
       ...Object.values(SCREEN_PICTURES).map((screen) => screen.from),
@@ -71,9 +71,21 @@ describe("help topics", () => {
   });
 
   it("offers only a lesson that exists when there is nothing to work on", () => {
-    const offered = Object.values(topics).flatMap((topic) => (topic.missing?.offer ? [topic.missing.offer] : []));
+    const offered = Object.values(topics).flatMap((topic) => [topic.missing ?? []].flat().flatMap((lack) => (lack.offer ? [lack.offer] : [])));
     expect(offered.length).toBeGreaterThan(0);
     expect(offered.filter((id) => !topics[id])).toEqual([]);
+  });
+
+  // A lesson that needs notifications cannot go on where the phone does not give them: it says what to do there instead.
+  it.each([["pager", "pager"], ["counter-ring", "counter"]])("%s tells an iPhone tab and a blocked phone what to do, with a document this phone can open", (id, marker) => {
+    const lacks = [topics[id]!.missing ?? []].flat();
+    expect(lacks.map((lack) => [lack.when, lack.doc])).toEqual([[`${marker}.ios`, "install"], [`${marker}.blocked`, "allow-notifications"]]);
+    for (const lack of lacks) {
+      const doc = helpDocs.find((one) => one.id === lack.doc);
+      expect(doc?.steps.some((step) => step.platforms?.some((row) => row.device === "iphone")), lack.doc).toBe(true);
+      // The cashier phone's Help lists only documents marked for it.
+      expect(Boolean(doc?.counter) || marker !== "counter", lack.doc).toBe(true);
+    }
   });
 
   it("lets every publish step be left for later, with the line that says how to publish then", () => {

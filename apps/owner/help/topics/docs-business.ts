@@ -5,7 +5,7 @@ import { ORDERS } from "./needs";
 
 export const businessDocs: HelpDoc[] = [
   {
-    id: "install", screen: "overview",
+    id: "install", screen: "overview", counter: {},
     title: { en: "Put the app on the Home Screen", ar: "حط التطبيق على الشاشة الرئيسية" },
     job: { en: "put the app on my Home Screen", ar: "أحط التطبيق على الشاشة الرئيسية" },
     words: { en: "install app home screen icon add download phone iphone android samsung computer", ar: "تثبيت تنزيل التطبيق الشاشة الرئيسية ايقونة موبايل ايفون اندرويد سامسونج كمبيوتر" },
@@ -27,6 +27,22 @@ export const businessDocs: HelpDoc[] = [
         tips: [{ en: "To remove it later, see Turn things off or undo them.", ar: "عشان تشيله بعدين، بص على «إيقاف الحاجات أو الرجوع فيها»." }],
       },
     ],
+  },
+  {
+    id: "allow-notifications", screen: "orders", need: ORDERS, counter: {},
+    title: { en: "Allow notifications on a phone", ar: "اسمح بالإشعارات على موبايل" },
+    words: { en: "notifications blocked allow permission settings alerts denied", ar: "اشعارات محظورة متقفلة سماح اذن اعدادات تنبيهات" },
+    steps: [{
+      title: { en: "Turn notifications on for this app in the settings", ar: "شغّل الإشعارات للتطبيق ده من الإعدادات" },
+      line: { en: "Then open the app again and try once more.", ar: "وبعدين افتح التطبيق تاني وجرّب." },
+      platforms: [
+        { device: "iphone", how: { en: "Settings, then Notifications, then the app's name, then turn on Allow Notifications.", ar: "الإعدادات، وبعدين الإشعارات، وبعدين اسم التطبيق، وشغّل السماح بالإشعارات." } },
+        { device: "android", how: { en: "Chrome ⋮ menu, then Settings, Site settings, Notifications, pick the site, then Allow.", ar: "قايمة كروم ⋮، وبعدين الإعدادات، إعدادات المواقع، الإشعارات، اختار الموقع، وبعدين سماح." } },
+        { device: "samsung", how: { en: "≡ menu, then Settings, Sites and downloads, Notifications, then turn the site on.", ar: "قايمة ≡، وبعدين الإعدادات، المواقع والتنزيلات، الإشعارات، وشغّل الموقع." } },
+        { device: "computer", how: { en: "Click the icon at the left end of the address bar, then set Notifications to Allow.", ar: "دوس على العلامة في أول شريط العنوان، وخلي الإشعارات سماح." } },
+        { device: "mac", how: { en: "Safari, then Settings, Websites, Notifications, then Allow for the site.", ar: "سفاري، وبعدين الإعدادات، المواقع، الإشعارات، وسماح للموقع." } },
+      ],
+    }],
   },
   {
     id: "undo", screen: "overview",

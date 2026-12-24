@@ -50,8 +50,9 @@ const invalidBy: Record<Spot, [string, string]> = {
   cashiers: ["Check the name and PIN: the PIN is 4 to 6 digits.", "راجع الاسم والرقم السري: من ٤ إلى ٦ أرقام."],
   phones: ["Check the phone name.", "راجع اسم الهاتف."],
   guest: ["Check the phone number.", "راجع رقم الهاتف."],
+  fix: ["Check the phone number.", "راجع رقم الهاتف."],
 };
-type Spot = "top" | "program" | "cashiers" | "phones" | "guest";
+type Spot = "top" | "program" | "cashiers" | "phones" | "guest" | "fix";
 /** A stamp's or free item's date in the phone's own language, such as "12 Dec". */
 const shortDay = (at: string) => new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
@@ -425,7 +426,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
           <Button type="button" data-help="loyalty.fix-find" variant="outline" disabled={busy || !fixPhone.trim()} onClick={() => void (async () => {
             setErrorAt(null); setNotice(null); setConfirmFix(false);
             try { const card = await ownerPost<GuestCard>(businessId, pageId, "/loyalty/guest-card", { phone: fixPhone }); setFixCard(card); setFixStamps(card.stamps); }
-            catch (caught) { setFixCard(null); setErrorAt({ at: "guest", text: say(caught, ar, "guest") }); }
+            catch (caught) { setFixCard(null); setErrorAt({ at: "fix", text: say(caught, ar, "fix") }); }
           })()}>{tr("Find", "بحث")}</Button>
         </div>
         {fixCard && <div className="grid gap-3">
@@ -440,13 +441,13 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
             <Button type="button" variant="outline" size="touch-icon" aria-label={tr("Remove one stamp", "إنقاص ختم")} disabled={busy || fixStamps <= 0 || confirmFix} onClick={() => setFixStamps(fixStamps - 1)}>−</Button>
             <span className="min-w-12 text-center text-2xl font-semibold" aria-live="polite">{fixStamps}</span>
             <Button type="button" variant="outline" size="touch-icon" aria-label={tr("Add one stamp", "إضافة ختم")} disabled={busy || fixStamps >= fixCard.stampsNeeded * 10 || confirmFix} onClick={() => setFixStamps(fixStamps + 1)}>+</Button>
-            {confirmFix ? <Button type="button" data-help="loyalty.fix-confirm" variant="destructive" disabled={busy} onClick={() => void report("fix", act(() => ownerPost(businessId, pageId, "/loyalty/fix-count", { phone: fixPhone, stamps: fixStamps }), tr("Saved.", "تم الحفظ."), "guest")).then((ok) => {
+            {confirmFix ? <Button type="button" data-help="loyalty.fix-confirm" variant="destructive" disabled={busy} onClick={() => void report("fix", act(() => ownerPost(businessId, pageId, "/loyalty/fix-count", { phone: fixPhone, stamps: fixStamps }), tr("Saved.", "تم الحفظ."), "fix")).then((ok) => {
               setConfirmFix(false); if (ok) setFixCard({ ...fixCard, stamps: fixStamps, rewardsReady: Math.floor(fixStamps / fixCard.stampsNeeded) });
             })}>{tr("Confirm change", "تأكيد التغيير")}</Button> : <Button type="button" disabled={busy || fixStamps === fixCard.stamps} onClick={() => setConfirmFix(true)}>{tr("Save", "حفظ")}</Button>}
           </div>
           {confirmFix && <p role="alert">{tr(`Change stamps from ${fixCard.stamps} to ${fixStamps}?`, `تغيير الأختام من ${fixCard.stamps} إلى ${fixStamps}؟`)}</p>}
         </div>}
-        {errorAt("guest")}
+        {errorAt("fix")}
       </section>}
     </div>
   );

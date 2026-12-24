@@ -47,14 +47,15 @@ export default function Help({ businessId, pageId, locale, ready, store, role }:
 
   if (!docs || !context) return <LoadingState label={helpWords[locale].loading} />;
   const moved = topicId ? null : oldAddress(hash, params.get("for"), docs, helpDocs);
-  if (moved !== null) return <Navigate to={base + moved} replace />;
+  // An old topic link that leads nowhere says so on Help home (a tour link is the launcher's, not a topic).
+  if (moved !== null) return <Navigate to={base + moved} replace state={moved === "" && !hash.startsWith("#tour") && params.get("for") === null ? { gone: true } : null} />;
   const doc = topicId ? docs.find((one) => one.id === topicId) : undefined;
-  // A topic this business does not have (or an unknown one) goes to Help home.
-  if (topicId && !doc) return <Navigate to={base} replace />;
+  // A topic this business does not have (or an unknown one) goes to Help home, which says so.
+  if (topicId && !doc) return <Navigate to={base} replace state={{ gone: true }} />;
   return (
     <div data-testid="owner-main" data-page="owner-help">
       {doc ? <HelpTopicPage key={doc.id} doc={doc} related={docs.find((one) => one.id === doc.related)} locale={locale} base={base} onBack={back} headingRef={headingRef} />
-        : <HelpHome docs={docs} context={context} locale={locale} base={base} onBack={back} headingRef={headingRef} />}
+        : <HelpHome docs={docs} all={helpDocs} context={context} locale={locale} base={base} onBack={back} headingRef={headingRef} />}
     </div>
   );
 }

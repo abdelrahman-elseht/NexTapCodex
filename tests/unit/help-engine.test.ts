@@ -136,6 +136,15 @@ describe("nothing to work on", () => {
     expect(state).toMatchObject({ status: "running", step: 1 });
   });
 
+  it("says which of several things is in the way, with that one's words and document", () => {
+    const connect: Topic = { id: "connect", title: words("Connect"), steps: [step({ kind: "tap", anchor: "pager.connect" })], missing: [
+      { when: "pager.ios", title: words("Home Screen"), body: words("Add it"), doc: "install", action: words("Show") },
+      { when: "pager.blocked", title: words("Blocked"), body: words("Allow them"), doc: "allow-notifications", action: words("Show") }] };
+    const state = [world("pager-devices", ["pager.blocked"]), { type: "open", topicId: "connect" } as Event, { type: "start" } as Event]
+      .reduce((current, event) => reduce(current, event, { connect }), initialState);
+    expect(state).toMatchObject({ status: "missing", lack: { title: { en: "Blocked" }, doc: "allow-notifications" } });
+  });
+
   it("offers nothing when that lesson does not exist yet", () => {
     const only: Topics = { "change-price": changePrice };
     const state = [empty, { type: "open", topicId: "change-price" } as Event, { type: "start" } as Event, { type: "accept" } as Event]

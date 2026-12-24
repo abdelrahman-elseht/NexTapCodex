@@ -5,7 +5,7 @@ import type { HelpScreen } from "./types";
 
 /** A business with a menu, and one without (home page only). */
 export const SCREEN_ORDER: Record<"menu" | "page", readonly HelpScreen[]> = {
-  menu: ["catalog", "overview", "share", "loyalty", "orders", "pages", "wifi", "schedules", "collaborators", "requests"],
+  menu: ["catalog", "pages", "orders", "wifi", "share", "loyalty", "overview", "schedules", "collaborators", "requests"],
   page: ["pages", "share", "wifi", "overview", "schedules", "collaborators", "requests", "catalog", "orders", "loyalty"],
 };
 

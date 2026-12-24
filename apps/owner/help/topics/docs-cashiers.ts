@@ -16,7 +16,7 @@ export const cashiersDoc: HelpDoc = {
   job: w("add a cashier", "أضيف كاشير"),
   words: w("add cashier manager waiter staff employee worker new person pin password", "اضافة كاشير مدير ويتر جرسون موظف عامل جديد رقم سري باسورد"),
   steps: fromLesson(addCashier, {
-    1: { line: w("If your plan has no stamps, this screen shows only the cashier phone.", "لو باقتك من غير أختام، الشاشة دي بتعرض «هاتف الكاشير» بس.") },
+    1: { line: w("Without stamps, the screen that opens is called Cashier phone.", "من غير أختام، الشاشة اللي بتفتح اسمها «هاتف الكاشير».") },
     5: { tips: [{ ...w("Add at least one manager: a manager's PIN takes a phone out of cashier mode.", "ضيف مدير واحد على الأقل: رقم المدير بيطلّع الموبايل من وضع الكاشير.") },
       { ...w("A waiter is a cashier with tables. Add them, then set their tables.", "الويتر هو كاشير ليه طاولات. ضيفه، وبعدين حدد طاولاته."), need: TABLES }] },
   }),
@@ -70,7 +70,7 @@ export const pagerDoc: HelpDoc = {
         { device: "computer", how: w("Click Allow in the box near the address bar. Rings come only while the browser is running.", "دوس سماح في المربع اللي جنب شريط العنوان. الرنة بتوصل بس والمتصفح شغال.") },
         { device: "mac", how: w("Click Allow. Rings come only while Safari or the Dock app is running.", "دوس سماح. الرنة بتوصل بس وسفاري أو تطبيق Dock شغال.") },
       ],
-      careful: [w("If you tapped Block by mistake, the button cannot ask again. Turn notifications back on in the phone's settings, as in Turn things off or undo them, but choose Allow.", "لو دوست حظر بالغلط، الزرار مش هيقدر يسأل تاني. شغّل الإشعارات من إعدادات الموبايل، زي «إيقاف الحاجات أو الرجوع فيها»، بس اختار سماح.")],
+      careful: [w("If you tapped Block by mistake, the button cannot ask again. Turn notifications back on in the phone's settings: see Allow notifications on a phone.", "لو دوست حظر بالغلط، الزرار مش هيقدر يسأل تاني. شغّل الإشعارات من إعدادات الموبايل: بص على «اسمح بالإشعارات على موبايل».")],
       tips: [{ ...w("Connect every phone that should get orders. Each phone is connected on its own.", "وصّل كل موبايل المفروض يستقبل الطلبات. كل موبايل لوحده."), need: { feature: "staffExtras" } }],
     },
   }),

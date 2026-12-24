@@ -15,6 +15,11 @@ const emptyFields = (): Fields => ({ days: daysEn.map(() => ({ open: false, star
 const minute = (time: string) => { const [hour = 0, min = 0] = time.split(":").map(Number); return hour * 60 + min; };
 const clock = (value: number) => `${String(Math.floor(value / 60)).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}`;
 
+/** The draft of a new schedule of this kind: what its untouched boxes show (the open or closed box shows Closed). */
+export function emptyScheduleDraft(kind: OwnerScheduleKind): unknown {
+  return kind === "weekly_hours" ? [] : kind === "availability_override" ? { state: emptyFields().override } : {};
+}
+
 export function readOwnerScheduleFields(kind: OwnerScheduleKind, value: unknown): Fields {
   const fields = emptyFields();
   if (kind === "weekly_hours" && Array.isArray(value)) for (const item of value) {

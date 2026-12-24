@@ -1,7 +1,7 @@
 // The lesson and page-tour state machine: events in, next state out. No React and no DOM, so it is tested without a
 // browser. It never taps, types or saves anything; it only follows what the owner does, as reported by the host.
 import { PAGE_SECTIONS, type Anchor, type PageSection, type PreviewPanel } from "../anchors";
-import type { Step, Topic } from "../types";
+import type { Lack, Step, Topic } from "../types";
 import { detourWords } from "./words";
 
 export type Topics = Readonly<Record<string, Topic>>;
@@ -52,6 +52,8 @@ export interface State {
   /** Lessons to return to after one offered for a missing thing. */
   stack: readonly string[];
   world: World;
+  /** While `missing`: which of the topic's lacks is on screen. */
+  lack?: Lack;
 }
 
 export type Event =
@@ -137,7 +139,8 @@ function settle(start: State, topics: Topics): State {
   if (topic.tour) return settleTour(state, topic);
   const world = state.world;
   // A job that removed the last thing (the last counter phone, the last waiting invitation) is done, not missing.
-  if (topic.missing && has(world, topic.missing.when) && !answers(stateOf(world, topic.steps[state.step]), state.seen)) return { ...state, status: "missing" };
+  const lack = [topic.missing ?? []].flat().find((one) => has(world, one.when));
+  if (lack && !answers(stateOf(world, topic.steps[state.step]), state.seen)) return { ...state, status: "missing", lack };
   for (let guard = 0; guard <= topic.steps.length * 2 && state.status === "running"; guard++) {
     const jump = state.jump === null ? undefined : topic.steps[state.jump];
     if (jump && world.screen === jump.screen && has(world, jump.anchor)) { state = { ...at(state, topic, state.jump!), jump: null }; continue; }
@@ -225,7 +228,7 @@ export function reduce(state: State, event: Event, topics: Topics): State {
       return before === undefined ? state : { ...at(state, topic!, before), moved: true };
     }
     case "accept": {
-      const offer = state.status === "missing" ? topic?.missing?.offer : undefined;
+      const offer = state.status === "missing" ? state.lack?.offer : undefined;
       if (!offer || !topics[offer]) return state;
       const next = { ...initialState, world: state.world, status: "running" as const, topicId: offer, stack: [...state.stack, state.topicId!] };
       return settle(at(next, topics[offer]!, 0), topics);

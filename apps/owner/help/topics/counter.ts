@@ -3,6 +3,7 @@
 // always wins over a lesson.
 import type { Topic } from "../types";
 import { busy, step, w, worksNow } from "./steps";
+import { blockedOrNoApp } from "./alerts";
 
 const phone = step("fill", "counter.phone", w("Type their number", "اكتب رقمه"),
   w("Type the guest's phone number.", "اكتب رقم هاتف العميل."), { shot: { value: "01001234567" } });
@@ -47,6 +48,7 @@ export const counterRing: Topic = {
   id: "counter-ring",
   counter: true,
   title: w("Keep the ring on, on the cashier phone", "خلّي الجرس شغال على موبايل الكاشير"),
+  missing: blockedOrNoApp("counter", w("On iPhone, open the app from the Home Screen and set up cashier mode there.", "على الآيفون، افتح التطبيق من الشاشة الرئيسية وشغّل وضع الكاشير من هناك.")),
   steps: [
     // Skipped at once on a phone whose alerts are already on: the box is not there.
     step("see", "counter.alerts", w("Turn on order alerts", "شغّل تنبيهات الطلبات"), w("Tap Turn on.", "دوس «تشغيل»."),

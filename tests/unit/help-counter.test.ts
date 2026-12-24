@@ -9,14 +9,16 @@ const ids = (can: { stamps: boolean; manager: boolean; camera: boolean }) => cou
 const everything = { stamps: true, manager: true, camera: true };
 const ORDER_TOPICS = ["pin", "new-order", "fake-order", "ready", "cancel-order"];
 const PHONE_TOPICS = ["counter-ring", "counter-sign-out", "counter-leave"];
+// The two a lesson sends a phone to when it gets no notifications.
+const SETUP_TOPICS = ["install", "allow-notifications"];
 
 describe("help on the cashier phone", () => {
   it("lists the cashier's jobs, the order ones first", () => {
-    expect(ids(everything)).toEqual([...ORDER_TOPICS, "stamp", "counter-stamp", "free-code", "undo-stamp", "new-guest", "counter-name", ...PHONE_TOPICS]);
+    expect(ids(everything)).toEqual([...ORDER_TOPICS, "stamp", "counter-stamp", "free-code", "undo-stamp", "new-guest", "counter-name", ...PHONE_TOPICS, ...SETUP_TOPICS]);
   });
 
   it("keeps stamps off a phone that gives none, the camera off one that cannot scan, and leaving to a manager", () => {
-    expect(ids({ ...everything, stamps: false })).toEqual([...ORDER_TOPICS, ...PHONE_TOPICS]);
+    expect(ids({ ...everything, stamps: false })).toEqual([...ORDER_TOPICS, ...PHONE_TOPICS, ...SETUP_TOPICS]);
     expect(ids({ ...everything, camera: false })).not.toContain("free-code");
     expect(ids({ ...everything, manager: false })).not.toContain("counter-leave");
     const lines = counterDocs(helpDocs, { ...everything, stamps: false }).flatMap((doc) => doc.steps.flatMap((step) => step.careful ?? []));

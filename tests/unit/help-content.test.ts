@@ -30,7 +30,7 @@ const TIER_2 = ["change-price", "sold-out", "order-types", "order-charges", "wha
   "add-product", "product-words", "product-photo", "hide-product", "delete-product", "move-product", "copy-product", "order-products",
   "product-choices", "sold-out-choice", "product-details", "add-category", "rename-category", "move-category", "delete-category",
   "publish-products", "make-offer", "change-offer", "plan-offer", "end-offer"];
-const TIER_3 = ["stats", "new-order", "ring", "ready", "pager", "history", "cashiers", "cashier-mode", "change-pin", "cashier-off", "counter-phone-off", "pin", "cashier-prices", "no-ring", "old-orders",
+const TIER_3 = ["stats", "new-order", "ring", "allow-notifications", "ready", "pager", "history", "cashiers", "cashier-mode", "change-pin", "cashier-off", "counter-phone-off", "pin", "cashier-prices", "no-ring", "old-orders",
   "fake-order", "cancel-order", "counter-ring", "counter-sign-out", "counter-leave"];
 const TIER_4 = ["stamp", "counter-stamp", "free-code", "undo-stamp", "new-guest", "counter-name", "loyalty-setup", "free-item", "minimum-order", "stamp-limits", "group-stamps", "fix-stamps", "remove-guest", "stamps-off",
   "waiter-tables", "table-count", "no-stamp"];
@@ -87,7 +87,7 @@ describe("Help documents", () => {
   });
 
   it("covers every platform where the steps differ", () => {
-    for (const id of ["install", "pager", "undo"]) {
+    for (const id of ["install", "pager", "undo", "allow-notifications"]) {
       const rows = helpDocs.find((doc) => doc.id === id)!.steps.flatMap((step) => step.platforms ?? []);
       expect(rows.map((row) => row.device).sort()).toEqual(["android", "computer", "iphone", "mac", "samsung"]);
       for (const row of rows) for (const how of [row.how.en, row.how.ar]) expect(how.trim().length).toBeGreaterThan(10);
@@ -123,7 +123,7 @@ describe("who sees what", () => {
       ["aiOnboarding", /setup assistant|مساعد التجهيز/i],
     ];
     // Below tier 4 the cashier phone is set up on the screen the menu calls Loyalty stamps, so that name is true there.
-    const screenName = ["Open Loyalty stamps", "افتح «أختام الولاء»", "If your plan has no stamps, this screen shows only the cashier phone.", "لو باقتك من غير أختام، الشاشة دي بتعرض «هاتف الكاشير» بس.",
+    const screenName = ["Open Loyalty stamps", "افتح «أختام الولاء»", "Without stamps, the screen that opens is called Cashier phone.", "من غير أختام، الشاشة اللي بتفتح اسمها «هاتف الكاشير».",
       "The owner can also tap Turn off next to the phone, in Loyalty stamps.", "والمالك يقدر كمان يدوس «إيقاف» جنب الموبايل من «أختام الولاء»."];
     const shown = (doc: HelpDoc) => pairs([doc.title, doc.job, doc.answer, doc.steps.map((one) => [one.title, one.line, one.careful, one.tips, one.platforms])]);
     const wrong = [1, 2, 3, 4].flatMap((tier) => visibleDocs(helpDocs, at(tier)).flatMap((doc) => shown(doc).flatMap(({ en, ar }) =>
@@ -175,6 +175,7 @@ describe("Help search", () => {
   it("folds Arabic spelling and digits", () => {
     expect(words("الأَسْعَـار إضافة ٤")).toEqual(words("الاسعار اضافه 4"));
     expect(words("مستوى")).toEqual(words("مستوي"));
+    expect(words("للطلب")).toEqual(words("الطلب"));
     expect(first("سعر")).toBe("change-price");
     expect(first("السِّعْر")).toBe("change-price");
     expect(first("اضافه كاشير")).toBe("cashiers");
@@ -188,6 +189,30 @@ describe("Help search", () => {
     expect(search(helpDocs, "price").map((doc) => doc.id)).toEqual(expect.arrayContaining(["old-price", "cashier-prices"]));
     expect(first("how to print my qr")).toBe("share");
     expect(first("فلوس")).toBe("change-price");
+  });
+
+  // What two owners typed, and the topic that has to lead (tier 4 unless said).
+  it.each([
+    ["sold out", "sold-out"], ["خلص", "sold-out"], ["نفد", "sold-out"],
+    ["change my page name", "page-name"], ["change page name", "page-name"], ["اغير اسم الصفحه", "page-name"],
+    ["أقل طلب", "minimum-order"], ["اقل طلب", "minimum-order"], ["minimum order", "minimum-order"],
+    ["printer", "share"], ["طابعة", "share"],
+  ])("puts the topic meant by \"%s\" first", (query, id) => {
+    const seen = visibleDocs(helpDocs, at(4));
+    expect(search(seen, query, helpDocs).filter((doc) => !doc.answer)[0]?.id).toBe(id);
+  });
+
+  it("lists the item that runs out before the one choice", () => {
+    expect(search(helpDocs, "sold out").map((doc) => doc.id).slice(0, 2)).toEqual(["sold-out", "sold-out-choice"]);
+  });
+
+  it.each(["منيو", "عرض", "كاشير", "menu", "offer", "cashier"])("finds nothing for \"%s\" where the plan has none of it, rather than a topic that only mentions it", (query) => {
+    expect(search(visibleDocs(helpDocs, at(1)), query, helpDocs)).toEqual([]);
+    expect(search(visibleDocs(helpDocs, at(4)), query, helpDocs).length).toBeGreaterThan(0);
+  });
+
+  it.each(["printer", "phone number", "واي فاي", "مواعيد", "photo"])("still answers \"%s\" on the smallest plan", (query) => {
+    expect(search(visibleDocs(helpDocs, at(1)), query, helpDocs).length).toBeGreaterThan(0);
   });
 
   it("finds nothing for nonsense or an empty box, and only what was given to it", () => {

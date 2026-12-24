@@ -18,6 +18,8 @@ import { helpWords } from "./words";
 
 export interface HomeProps {
   docs: readonly HelpDoc[];
+  /** Every topic there is: search says nothing found for what only a topic this business lacks is about. */
+  all: readonly HelpDoc[];
   context: HelpContext;
   locale: Locale;
   /** The Help address, without a query. */
@@ -36,10 +38,10 @@ export function screenName(screen: HelpScreen, context: HelpContext, locale: Loc
 const pictureOf = (screen: HelpScreen, context: HelpContext) =>
   screenPicture(screen === "loyalty" && context.plan && lockedTier(context.plan, "loyalty") !== null ? "cashier-phone" : screen);
 
-export function HelpHome({ docs, context, locale, base, onBack, headingRef }: HomeProps) {
+export function HelpHome({ docs, all: every, context, locale, base, onBack, headingRef }: HomeProps) {
   const words = helpWords[locale];
   // Not useSearchParams: it would add to the app's first download.
-  const { search: current } = useLocation();
+  const { search: current, state: arrived } = useLocation();
   const params = new URLSearchParams(current);
   const navigate = useNavigate();
   const go = (next: URLSearchParams, replace: boolean) => navigate({ search: next.toString() }, { replace });
@@ -57,7 +59,7 @@ export function HelpHome({ docs, context, locale, base, onBack, headingRef }: Ho
   const order = SCREEN_ORDER[sure.some((doc) => doc.screen === "catalog") ? "menu" : "page"];
   const featured = order.filter((screen) => sure.some((doc) => doc.screen === screen)).slice(0, 4);
   const screens = order.filter((screen) => topics.some((doc) => doc.screen === screen));
-  const jobs = JOB_ORDER.flatMap((id) => sure.filter((doc) => doc.id === id)).slice(0, 5);
+  const jobs = JOB_ORDER.flatMap((id) => sure.filter((doc) => doc.id === id)).slice(0, 6);
   const picked = screens.find((screen) => screen === params.get("screen"));
   const all = params.get("all");
 
@@ -98,6 +100,7 @@ export function HelpHome({ docs, context, locale, base, onBack, headingRef }: Ho
     <div className="mx-auto grid max-w-xl gap-5">
       {inside && <BackButton locale={locale} onClick={onBack} />}
       <h1 ref={headingRef} tabIndex={-1} className={`text-2xl font-bold tracking-tight focus:outline-none ${picked && !query ? "sr-only" : ""}`}>{heading}</h1>
+      {!inside && !query && (arrived as { gone?: true } | null)?.gone && <p role="status" className="text-sm text-muted-foreground">{words.gone}</p>}
       {!inside && !query && <ShowPage />}
       {!all && (
         <div role="search" className="relative" data-help="tour.help.search">
@@ -107,7 +110,7 @@ export function HelpHome({ docs, context, locale, base, onBack, headingRef }: Ho
           {query && <Button type="button" variant="ghost" size="touch-icon" className="absolute inset-y-0 end-1 my-auto" aria-label={words.clear} onClick={() => type("")}><X aria-hidden="true" /></Button>}
         </div>
       )}
-      {query ? <Results docs={docs} query={query} locale={locale} base={base} />
+      {query ? <Results docs={docs} all={every} query={query} locale={locale} base={base} />
         : all === "jobs" ? screens.map((screen) => (
           <section key={screen} className="grid gap-1">
             <h2 className="text-lg font-semibold">{screenName(screen, context, locale)}</h2>
@@ -138,9 +141,9 @@ export function HelpHome({ docs, context, locale, base, onBack, headingRef }: Ho
   );
 }
 
-function Results({ docs, query, locale, base }: { docs: readonly HelpDoc[]; query: string; locale: Locale; base: string }) {
+function Results({ docs, all, query, locale, base }: { docs: readonly HelpDoc[]; all: readonly HelpDoc[]; query: string; locale: Locale; base: string }) {
   const words = helpWords[locale];
-  const found = search(docs, query);
+  const found = search(docs, query, all);
   const [first, ...rest] = found.filter((doc) => !doc.answer);
   const questions = found.filter((doc) => doc.answer);
   const [closed, setClosed] = useState<string | null>(null);

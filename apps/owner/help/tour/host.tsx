@@ -225,7 +225,10 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
     onNext={now.next ? () => dispatch({ type: "next" }) : undefined}
     onLater={now.later ? later : undefined}
     tour={topic.tour ? { first: current === 0, last: current === total - 1, onBack: () => dispatch({ type: "back" }), onNext: () => dispatch({ type: "next" }) } : undefined} />;
-  const offered = topic.missing?.offer ? topics[topic.missing.offer] : undefined;
+  const { lack } = state;
+  const offered = lack?.offer ? topics[lack.offer] : undefined;
+  const further = offered ? () => dispatch({ type: "accept" })
+    : lack?.doc ? () => { stop(); navigate(`${counter ? "/owner/help" : pathFor(businessId, pageId, "help")}/${lack.doc}`); } : undefined;
 
   return createPortal(
     // aria-live="off": the page's modal sheets hide everything else from screen readers, except live regions.
@@ -247,9 +250,9 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
       {state.status === "done" && <Sheet icon={state.outcome === "later" ? "unseen" : "seen"} title={endingTitle(topic, state.outcome, state.value, locale)}
         steps={topic.steps} {...(state.outcome === "later" ? { current: state.step, unticked: true, line: now.step.later?.[locale] } : { current: total })}
         locale={locale} primary={{ label: words.done, onClick: finish }} />}
-      {state.status === "missing" && topic.missing && (!measure.aside || measure.modal) && <Sheet title={topic.missing.title[locale]} body={topic.missing.body[locale]} locale={locale}
-        primary={offered ? { label: topic.missing.action![locale], onClick: () => dispatch({ type: "accept" }) } : { label: words.done, onClick: stop }}
-        secondary={offered ? { label: words.notNow, onClick: stop } : undefined} />}
+      {state.status === "missing" && lack && (!measure.aside || measure.modal) && <Sheet title={lack.title[locale]} body={lack.body[locale]} locale={locale}
+        primary={further ? { label: lack.action![locale], onClick: further } : { label: words.done, onClick: stop }}
+        secondary={further ? { label: words.notNow, onClick: stop } : undefined} />}
       {state.status === "paused" && !measure.aside && <ContinueCard topic={topic} current={state.step} locale={locale}
         onContinue={() => dispatch({ type: "continue" })} onStop={stop} />}
     </div>,

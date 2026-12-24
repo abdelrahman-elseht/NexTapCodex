@@ -31,7 +31,7 @@ export const orderCharges: Topic = {
       { en: "Choose your Currency, then tap Next.", ar: "اختار «العملة»، وبعدين دوس «التالي»." },
       {
         fine: { en: "A new currency does not convert prices: 100 stays 100.", ar: "تغيير العملة مش بيحوّل الأسعار: ١٠٠ بتفضل ١٠٠." },
-        careful: { en: "A new currency changes every price's currency on your page, not its number. Check your prices.", ar: "العملة الجديدة بتتحط على كل أسعار صفحتك من غير ما الأرقام تتغير. راجع أسعارك." },
+        careful: { en: "A new currency changes every price's currency on your page, not its number. Check your prices, and amounts written in offer names.", ar: "العملة الجديدة بتتحط على كل أسعار صفحتك من غير ما الأرقام تتغير. راجع أسعارك، والمبالغ المكتوبة في أسامي العروض." },
       }),
     look("order.charges", { en: "Tax, service and delivery", ar: "الضريبة والخدمة والتوصيل" },
       { en: "Set your tax and fees, then tap Next.", ar: "حدد الضريبة والرسوم، وبعدين دوس «التالي»." },

@@ -83,9 +83,13 @@ export interface Topic {
   done?: { published: Ending; sent: Ending; saved: Ending;
     /** After "Not yet", when the host's "Only you see it" is not true: part of what was saved already works. */
     later?: Ending };
-  /** Nothing to work on: when `when` is on screen, say so and offer the lesson that adds it, then return here. */
-  missing?: { when: Anchor; title: Words; body: Words; offer?: string; action?: Words };
+  /** Nothing to work on, or something in the way: when `when` is on screen, say so (`Lack`). The first that is there. */
+  missing?: Lack | readonly Lack[];
 }
+
+/** `offer`: the lesson that adds what is missing, then returns here. `doc`: the document that says what to do on the
+ *  phone itself; the lesson ends when it is opened. `action` names that button. */
+export interface Lack { when: Anchor; title: Words; body: Words; offer?: string; doc?: string; action?: Words }
 
 // Below: a topic as a document (Help home, topic page, search). A topic with a live lesson takes its steps from it.
 
