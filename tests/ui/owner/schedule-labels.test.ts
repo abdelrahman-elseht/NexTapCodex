@@ -26,7 +26,7 @@ describe("owner schedule wording", () => {
     expect(scheduleWhenLabel({ kind: "announcement", timezone: "UTC", startsAtUtc: null, endsAtUtc: null }, "en")).toBe("No end date");
     const range = scheduleWhenLabel({ kind: "availability_override", timezone: "Africa/Cairo",
       startsAtUtc: "2026-12-24T08:00:00.000Z", endsAtUtc: "2026-12-25T20:00:00.000Z" }, "en");
-    expect(range).toBe("24 Dec, 10:00 – 25 Dec, 22:00");
+    expect(range).toBe("24 Dec, 10:00 AM – 25 Dec, 10:00 PM");
     expect(range).not.toMatch(/\br\d|T08/);
   });
 
