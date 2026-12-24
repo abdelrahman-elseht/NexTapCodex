@@ -45,6 +45,9 @@ const MIGRATIONS: readonly (readonly string[])[] = [
   // 6: an order that rang no phone (domain/order-held.ts): what the push would have carried, apart from the order's row, until a
   // phone has it (content NULL from then) or it is answered, 24 hours at most. Only the Durable Object writes it.
   ["CREATE TABLE IF NOT EXISTS order_held (id TEXT PRIMARY KEY, at INTEGER NOT NULL, content TEXT)"],
+  // 7: what was ordered and by whom, for the café's history (domain/order-records.ts). On the order's own row, so it costs no
+  // extra row written; the nightly run copies it to D1's day packs, and it goes with the row.
+  ["ALTER TABLE order_book ADD COLUMN record TEXT"],
 ];
 export const ORDER_BOOK_SCHEMA_VERSION = MIGRATIONS.length;
 

@@ -19,7 +19,7 @@ The push reaches no phone (none connected, or every one fails). The Worker delet
 **Server**
 - Push delivered: nothing changes and nothing is stored. This is every normal order.
 - No push delivered, or push not configured: the order's row stays `waiting` and the page's order book holds the same content the push would have carried. The answer is 202 with `unrung: true`.
-- Order book: one new schema entry (entries only add), content in a place of its own. It goes when a cashier phone says it saved it, when the owner opens the order, when anyone answers or the customer cancels, and after 24 hours. The object's alarm becomes the earlier of the nightly run and the oldest content's 24 hours; the nightly run is already safe to repeat.
+- Order book: one new schema entry (entries only add), content in a place of its own. It goes when a cashier phone says it saved it, when anyone answers or the customer cancels, and after 24 hours. The owner opening the order does not remove it, so a cashier phone that connects later still gets it (decided 2026-12-24 by the project's coordinating assistant, after a test found that nobody might make such an order). The object's alarm becomes the earlier of the nightly run and the oldest content's 24 hours; the nightly run is already safe to repeat.
 - Live connection for staff: one route on the owner side and one for the cashier phone, behind the same sign-in and page checks as their other order reads, with an `Origin` check. Accepted with the Hibernation API, tagged apart from customers' sockets. On connecting it sends what is held; later only a new held order and "answered".
 - Without the order book object (tests, a Worker with no binding) today's 503 stays.
 - No order content in logs, D1, analytics or backups.
@@ -45,17 +45,18 @@ The push reaches no phone (none connected, or every one fails). The Worker delet
 ## How it was built
 
 - Server: `order-book-unrung.ts`, `domain/order-held.ts`, `routes/order-live-staff.ts`. Apps: `apps/owner/unrung/`.
-- The staff connection says `hello` (whether a cashier phone is set up, and the unanswered orders), then `order` and `answered`. The cashier app answers `saved <id>`, the owner app `opened <id>`. A new order on a connection older than a minute closes it with code 4001, so the app signs in to it again before it gets content.
-- The window shows the oldest order. Staff are "in the middle of something" while a field is in use or filled in, a dialog or the camera is open, an answer is held for Undo, or for 4 seconds after a tap. A tap outside the window or Escape leaves the small line.
+- The staff connection says `hello` (whether a cashier phone is set up, and the unanswered orders), then `order` and `answered`. Only the cashier app answers, with `saved <id>`. The owner app remembers on its own device which orders the owner opened, and does not bring the window back for them. A new order on a connection older than a minute closes it with code 4001, so the app signs in to it again before it gets content.
+- The window shows the oldest order. Staff are "in the middle of something" while a field is in use, something they typed (a number, a phone number, long text) is not yet saved, a dialog or the camera is open, an answer is held for Undo, or for 4 seconds after a tap. A tap outside the window or Escape leaves the small line.
 - An order saved this way stays in the cashier's New for 24 hours, not the 12 hours of a pushed one.
 - The owner app watches the page on screen only.
-- The customer cart script's size limit went from 11,778 to 11,870 bytes for the new words (2026-12-24, decided by the project's coordinating assistant, not by the owner; easy to change back).
+- The customer cart script's size limit went from 11,778 to 11,870 bytes for the new words (2026-12-24; the owner approved it the same day).
 
 ## Known limits
 
+- An order opened in the owner app on one device can still show the window on the owner's other device until someone answers it.
+
 - With every app closed nobody at the café is alerted; the customer's message is the safety net.
 - A push service that accepts the message for a phone that is switched off counts as delivered, as today.
-- An order the owner opened before a cashier phone connected is not shown on the cashier phone: its content went with the owner's opening. The customer was told to tell the waiter.
 
 ## Proof wanted
 

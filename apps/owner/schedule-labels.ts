@@ -1,5 +1,6 @@
 // Owns the owner app's plain-language schedule wording: type and state names, a row's date line, and the checks that
 // stop a draft the server would refuse (no dates, no announcement text) before it is sent.
+import { dateClockTime } from "@/apps/shared/clock";
 import type { OwnerScheduleKind } from "@/apps/owner/schedule-editor";
 import { ownerRequestErrorCode } from "@/apps/owner/api";
 
@@ -41,8 +42,7 @@ export function scheduleWhenLabel(item: { kind: OwnerScheduleKind; timezone: str
   if (!item.startsAtUtc || !item.endsAtUtc) return locale === "ar" ? "بلا تاريخ انتهاء" : "No end date";
   const format = (value: string) => {
     try {
-      return new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: item.timezone, day: "numeric", month: "short",
-        hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(value));
+      return dateClockTime(value, locale === "ar" ? "ar" : "en", { day: "numeric", month: "short" }, item.timezone);
     } catch { return value; }
   };
   return `${format(item.startsAtUtc)} – ${format(item.endsAtUtc)}`;

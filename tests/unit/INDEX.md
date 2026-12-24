@@ -49,3 +49,7 @@ Navigation: Parent [tests index](../INDEX.md).
 `order-stops.test.ts` covers how long each stop lasts and the version file's second line; `order-stops-card.test.ts` the owner app's "Orders now" card (which lines show, ended stops, the café's clock, the words).
 
 `count-words.test.ts` covers count texts in both apps: one in English, and the four Arabic forms (`apps/shared/plural.ts`).
+
+`order-history-edges.test.ts` covers order history's edge cases: missed, repeated and cut-off nightly runs, midnight and clock changes, late confirms, busy days, reading during a write and the 45 day limit.
+
+`owner-clock.test.ts` covers the times the owner and cashier screens print: AM and PM, ص and م in Arabic (`apps/shared/clock.ts`).

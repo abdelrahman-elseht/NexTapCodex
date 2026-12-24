@@ -2,16 +2,16 @@
 // order-book-unrung.ts, domain/order-held.ts): what is held and when it goes, the alarm, and what the staff's connections
 // are told and may say. The routes and real connections are in tests/integration/phase1-order-book-runtime.test.ts.
 import { DatabaseSync } from "node:sqlite";
-import type { D1Database } from "@cloudflare/workers-types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrateOrderBook, type OrderSql } from "../../workers/phase1-foundation/src/domain/order-book";
 import { HELD_FOR_MS } from "../../workers/phase1-foundation/src/domain/order-held";
 import { REAUTHORIZE, STAFF_FRESH_MS, UnrungOrders } from "../../workers/phase1-foundation/src/order-book-unrung";
+import { historyD1 } from "../fixtures/order-history-d1";
 import { fakeOrderBook } from "../fixtures/order-book-object-fake";
 
 const cairo = "Africa/Cairo";
 const NOON = Date.UTC(2026, 11, 14, 10);
-const days = { prepare: () => ({ bind: (...args: unknown[]) => ({ args }) }), batch: async (all: unknown[]) => all.map(() => ({ meta: {} })) } as unknown as D1Database;
+const days = historyD1().db;
 type Stub = {
   guard(pageId: string, input: object): Promise<{ ok: boolean; reason?: string; unrung?: boolean }>;
   hold(pageId: string, orderId: string, content: string): Promise<boolean>;
@@ -144,21 +144,20 @@ describe("the staff's connections", () => {
     expect([old.sent, old.closed]).toEqual([[], REAUTHORIZE]);
   });
 
-  it("drops the content when a cashier phone says saved or the owner opened it, and keeps the id", async () => {
+  it("drops the content when a cashier phone says saved, and keeps the id", async () => {
     const staff = connections();
     await migrateOrderBook(staff.sql);
-    const cashier = staff.open("cashier"), owner = staff.open("owner");
-    const saved = await staff.add(), opened = await staff.add();
-    await staff.unrung.said(cashier.socket, `saved ${saved}`);
-    await staff.unrung.said(owner.socket, `opened ${opened}`);
-    expect([staff.content(saved), staff.content(opened), await staff.unrung.has(saved)]).toEqual([null, null, true]);
+    const cashier = staff.open("cashier");
+    const orderId = await staff.add();
+    await staff.unrung.said(cashier.socket, `saved ${orderId}`);
+    expect([staff.content(orderId), await staff.unrung.has(orderId), cashier.closed]).toEqual([null, true, null]);
   });
 
   it("closes a connection that says anything else, or the other side's word, and keeps the content", async () => {
     const staff = connections();
     await migrateOrderBook(staff.sql);
     const orderId = await staff.add();
-    for (const [role, said] of [["owner", `saved ${orderId}`], ["cashier", `opened ${orderId}`], ["cashier", "saved all"], ["owner", new ArrayBuffer(1)]] as const) {
+    for (const [role, said] of [["owner", `saved ${orderId}`], ["owner", `opened ${orderId}`], ["cashier", `opened ${orderId}`], ["cashier", "saved all"], ["owner", new ArrayBuffer(1)]] as const) {
       const one = staff.open(role);
       await staff.unrung.said(one.socket, said);
       expect(one.closed).toBe(1008);

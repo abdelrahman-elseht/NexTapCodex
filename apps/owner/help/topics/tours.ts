@@ -24,11 +24,10 @@ export const tours: readonly Topic[] = [
   ]),
   tour("order-history", w("Order history", "سجل الطلبات"), [
     HELP_LINK,
-    part("tour.orders.save", w("Download CSV", "تنزيل CSV"), w("Saves a copy of these orders as a file.", "بينزّل نسخة من الطلبات دي في ملف.")),
-    part("tour.orders.clear", w("Clear history", "مسح السجل"), w("Removes these orders from this phone. There is no undo.", "بيمسح الطلبات من الموبايل ده، ومفيش رجوع.")),
-    part("tour.orders.kept", w("Kept here", "محفوظة هنا"), w("Orders are saved only on this device, not online.", "الطلبات محفوظة على الجهاز ده بس، مش على الإنترنت.")),
     part("tour.orders.range", w("Choose days", "اختار الأيام"), w("Pick which days of orders you want to see.", "اختار طلبات أنهي أيام عايز تشوفها.")),
-    part("tour.orders.list", w("Orders", "الطلبات"), w("Orders this phone gets as notifications show here.", "الطلبات اللي بتوصل للموبايل ده بإشعار بتظهر هنا.")),
+    part("tour.orders.list", w("Orders", "الطلبات"), w("Your orders. Tap one to see everything in it.", "طلباتك. دوس على أي واحد تشوف كل تفاصيله.")),
+    part("tour.orders.save", w("Download orders", "تنزيل الطلبات"), w("Saves these orders as a file.", "بينزّل الطلبات دي في ملف.")),
+    part("tour.orders.clear", w("Clear this phone's copy", "مسح نسخة هذا الهاتف"), w("Removes the orders saved on this phone. There is no undo.", "بيمسح الطلبات المحفوظة على الموبايل ده، ومفيش رجوع.")),
   ]),
   tour("loyalty", w("Loyalty stamps", "أختام الولاء"), [
     HELP_LINK,

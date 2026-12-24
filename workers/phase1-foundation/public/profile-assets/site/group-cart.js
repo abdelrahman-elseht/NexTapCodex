@@ -391,14 +391,19 @@
   // only a changed order draws a new one. The last 4 are kept; one that failed is drawn again on the next ask.
   const codes = new Map();
   const waiterCode = (body, show) => {
-    const plain = { i: body.idempotencyKey, t: body.tableNumber, n: body.customerName || '', p: body.phone || '', o: body.note || '',
-      l: body.items.map(i => [i.name, i.quantity, i.options || []]) }, key = JSON.stringify(plain);
+    // r: the café got this order and a staff phone rang, so the waiter page can say the cashier has it. Only a send's own
+    // 202 answer keeps `unrung: false` with the order (cart.js): no answer, and `unrung: true`, leave no mark
+    const id = body.idempotencyKey, r = [].concat(read(`nextap:sent:${slug}`)).some(o => o?.id === id && o.unrung === false) ? 1 : undefined;
+    const plain = { i: id, t: body.tableNumber, n: body.customerName || '', p: body.phone || '', o: body.note || '',
+      l: body.items.map(i => [i.name, i.quantity, i.options || []]), r }, key = JSON.stringify(plain);
     let code = codes.get(key);
     if (!code) {
       // a: the order's own minute (its send time when known, else now), so the waiter page prices time-based offers as
       // the guest's cart did, not at the scan's hour (Dec 15: a 10:30 breakfast offer was lost on a scan at 20:00);
       // kept out of the key, so the code drawn ahead is the one shown, not drawn again
-      codes.set(key, code = waiterPack({ ...plain, a: Math.round((body.at || Date.now()) / 6e4) }).then(packed => (packed.length > 900 ? null : mountCode(packed))));
+      const value = { ...plain, a: Math.round((body.at || Date.now()) / 6e4) };
+      // the mark never costs a code: one that only fits under 900 without it goes without
+      codes.set(key, code = waiterPack(value).then(packed => (r && packed.length > 900 ? waiterPack({ ...value, r: undefined }) : packed)).then(packed => (packed.length > 900 ? null : mountCode(packed))));
       code.catch(() => codes.delete(key));
       if (codes.size > 4) codes.delete(codes.keys().next().value);
     }

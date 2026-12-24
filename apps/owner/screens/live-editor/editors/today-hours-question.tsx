@@ -1,6 +1,7 @@
 // Owns "Does this change today's hours?" under the announcement text: No, Closed today, or Different hours today, saved as
 // today's special date in the same draft save as the announcement (today-hours.ts). A special date that was already there when
 // the editor opened is shown, and "No" removes it only after the owner says so.
+import { wallTime } from "@/apps/shared/clock";
 import { useState } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { pick, type Locale } from "../copy";
@@ -18,7 +19,8 @@ function dayName(date: string, locale: Locale): string {
 
 function hoursWords(row: SpecialRow, locale: Locale): string {
   if (!row.open) return pick(locale, "closed all day", "مقفول طول اليوم");
-  return pick(locale, `open ${row.start} to ${row.end}`, `مفتوح من ${row.start} لـ ${row.end}`);
+  const from = wallTime(row.start, locale), to = wallTime(row.end, locale);
+  return pick(locale, `open ${from} to ${to}`, `مفتوح من ${from} لـ ${to}`);
 }
 
 export function TodayHoursQuestion({ locale, model, onChange, now }: { locale: Locale; model: ProfileModel; onChange: (next: ProfileModel) => void; now?: Date | undefined }) {
@@ -89,8 +91,8 @@ export function TodayHoursQuestion({ locale, model, onChange, now }: { locale: L
       )}
       {night && (
         <p className="text-xs text-muted-foreground">{pick(locale,
-          `Last night's hours still run until ${night}. A choice here is for the day that starts today.`,
-          `مواعيد امبارح لسه شغالة لحد ${night}. اختيارك هنا لليوم اللي بيبدأ النهارده.`)}</p>
+          `Last night's hours still run until ${wallTime(night, locale)}. A choice here is for the day that starts today.`,
+          `مواعيد امبارح لسه شغالة لحد ${wallTime(night, locale)}. اختيارك هنا لليوم اللي بيبدأ النهارده.`)}</p>
       )}
       {full && <p role="alert" className="text-sm text-destructive">{pick(locale, "Your special dates are full. Remove old ones in Opening hours.", "الأيام الخاصة وصلت للحد الأقصى. شيل القديم من ساعات العمل.")}</p>}
       {row && !pageShowsSpecialDates(model) && (

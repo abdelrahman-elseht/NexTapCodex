@@ -2,6 +2,7 @@
 // order's loyalty stamp: the Worker's answer to Confirm (routes/owner-loyalty.ts confirmAnswer), why there was no stamp in a
 // few words, and the outcome line. Excludes the stamping rules (the Worker's domain/loyalty-confirm.ts) and the requests
 // (workspace.tsx for the owner app, counter/cashier-app.tsx for the cashier screen).
+import { clockTime } from "@/apps/shared/clock";
 import { readOrderStamp, stampsTowardNext, type OrderStampAnswer } from "./guest-card-share";
 
 export type OrderStampCard = { firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number };
@@ -31,7 +32,7 @@ export const stampedText = (card: OrderStampCard, ar: boolean) => (ar ? `تم ا
 
 /** Why there is no stamp, in a few words. */
 export function stampProblem(error: string, ar: boolean, nextStampAt?: string | null): string {
-  const at = nextStampAt ? new Date(nextStampAt).toLocaleTimeString(ar ? "ar-EG" : "en-GB", { hour: "2-digit", minute: "2-digit" }) : "";
+  const at = nextStampAt ? clockTime(nextStampAt, ar ? "ar" : "en") : "";
   const messages: Record<string, [string, string]> = {
     already_stamped: ["This order is already stamped.", "تم ختم هذا الطلب بالفعل."],
     too_soon: [at ? `This guest got a stamp a short while ago. Next stamp from ${at}.` : "This guest got a stamp a short while ago.",

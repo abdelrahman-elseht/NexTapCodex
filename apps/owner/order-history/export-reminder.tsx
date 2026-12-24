@@ -9,10 +9,10 @@ import { whereOpenSafe, dismissReminder, lastExportAt, markExported, prefersShar
 import { arCount, enCount } from "@/apps/shared/plural";
 
 const words = {
-  en: { body: (n: number, device: string) => `${enCount(n, "order")} on this ${device} ${n === 1 ? "isn't" : "aren't"} downloaded yet. ${n === 1 ? "It is" : "They are"} saved only on this ${device} and can be lost.`,
-    save: "Download CSV", later: "Later", done: "Saved. Keep the file somewhere safe." },
-  ar: { body: (n: number, device: string) => `لم يتم تنزيل ${arCount(n, ["طلب واحد", "طلبين", "طلبات", "طلبًا"])} على هذا ${device} بعد. الطلبات محفوظة على هذا ${device} فقط وقد تُفقد.`,
-    save: "تنزيل CSV", later: "لاحقًا", done: "تم الحفظ. احتفظ بالملف في مكان آمن." },
+  en: { body: (n: number, device: string) => `${enCount(n, "order")} on this ${device} ${n === 1 ? "isn't" : "aren't"} downloaded yet.`,
+    save: "Download orders", later: "Later", done: "Saved. Keep the file somewhere safe." },
+  ar: { body: (n: number, device: string) => `لم يتم تنزيل ${arCount(n, ["طلب واحد", "طلبين", "طلبات", "طلبًا"])} على هذا ${device} بعد.`,
+    save: "تنزيل الطلبات", later: "لاحقًا", done: "تم الحفظ. احتفظ بالملف في مكان آمن." },
 };
 
 export default function ExportReminder({ pageId, locale }: { pageId: string; locale: "en" | "ar" }) {

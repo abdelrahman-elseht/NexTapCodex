@@ -25,7 +25,7 @@ export class Meter extends DurableObject {
     const sql = { all: async (query, ...args) => exec(query, args).rows, run: async (query, ...args) => exec(query, args).changed };
     await migrateOrderBook(sql);
     const book = new OrderBook(sql, "p"), out = [];
-    for (const [method, ...args] of calls) { written = 0; await (method === "nightly" ? book.nightly({ batch: async () => [], prepare: () => ({ bind: () => ({}) }) }, ...args) : book[method](...args)); out.push(written); }
+    for (const [method, ...args] of calls) { written = 0; await (method === "nightly" ? book.nightly({ batch: async () => [], prepare: () => ({ bind: () => ({ all: async () => ({ results: [] }) }) }) }, ...args) : book[method](...args)); out.push(written); }
     return { out, left: exec("SELECT * FROM order_book ORDER BY k", []).rows };
   }
 }
@@ -345,21 +345,19 @@ describe("the staff's live connection for an order that rang no phone", () => {
     for (const one of [till, owners, later, after]) one.socket.close();
   });
 
-  it("drops the content when the owner opens it, and tells the staff when the customer cancels", async () => {
+  it("keeps the content for a cashier phone after the owner had it, and tells the staff when the customer cancels", async () => {
     pushStatus = 500;
     const owners = await connect(`${base}/pager/live${fences}`, asOwner());
     await owners.next(1);
     const sent = await sendOrder("23");
     await owners.next(2);
-    owners.socket.send(`opened ${sent.id}`);
-    await owners.settle();
+    owners.socket.close();
+    // the owner had the order and did nothing; a cashier phone that connects afterwards still gets it
     const till = await connect(`${base}/counter/live`, asCashier());
-    expect(await till.next(1)).toMatchObject({ open: [{ id: sent.id }] });
-    await till.settle();
-    expect(till.heard).toHaveLength(1);
+    expect(await till.next(2)).toMatchObject({ type: "order", id: sent.id, order: { table: "23" } });
     expect((await post("/api/pager/live/cancel", { orderId: sent.id }, { ...guest("23"), cookie: sent.cookie })).status).toBe(200);
-    expect(await till.next(2)).toEqual({ type: "answered", id: sent.id, cancelled: true });
-    owners.socket.close(); till.socket.close();
+    expect(await till.next(3)).toEqual({ type: "answered", id: sent.id, cancelled: true });
+    till.socket.close();
   });
 
   it("refuses another site, another business or page, a phone that signed out, and a plain request", async () => {

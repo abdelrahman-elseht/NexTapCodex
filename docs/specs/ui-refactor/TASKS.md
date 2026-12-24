@@ -151,12 +151,12 @@ Built on 2026-12-24, not live ([spec](WAITER_SCREEN.md)): O-52, O-58, and the co
 
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
-| O-60 | No money total for the day | Missing | 1 | B | §10 |
-| O-61 | No cancelled list or count, and no filter by result | Missing | 1 | B | §10 |
-| O-62 | History is on this phone only (60 days, 5,000 orders); no reminder before changing phone | Missing | 1 | B | §10 |
-| O-63 | The "keep" notice takes a third of the screen and the opened order pushes the list 2.7 screens down | Crowded | 2 | B | §8, §10 |
-| O-64 | "Check", "Ignored", "Stamped" are not explained; Clear history sits beside Download | Words | 2 | B | §10 |
-| O-65 | Each phone keeps only the orders it received, so the owner may see none, and the cashier phone has no page for old ones. Showing them everywhere means keeping orders on the server: bring the owner options and costs | Missing | 1 | C | order-history/store.ts |
+| O-60 | No money total for the day. **Built 2026-12-24, not deployed** | Missing | 1 | B | §10 |
+| O-61 | No cancelled list or count, and no filter by result. **Built 2026-12-24** as counts and grey lines, not a filter | Missing | 1 | B | §10 |
+| O-62 | History is on this phone only (60 days, 5,000 orders); no reminder before changing phone. **Built 2026-12-24, not deployed:** orders are read from the server for 45 days | Missing | 1 | B | §10 |
+| O-63 | The "keep" notice takes a third of the screen and the opened order pushes the list 2.7 screens down. **Built 2026-12-24:** the notice is gone and an order opens in place | Crowded | 2 | B | §8, §10 |
+| O-64 | "Check", "Ignored", "Stamped" are not explained; Clear history sits beside Download. **Built 2026-12-24** in part: the states are said in words and Clear is apart from Download | Words | 2 | B | §10 |
+| O-65 | Each phone keeps only the orders it received, so the owner may see none, and the cashier phone has no page for old ones. Showing them everywhere means keeping orders on the server: bring the owner options and costs. **Built 2026-12-24, not deployed** ([HISTORY_SCREEN.md](HISTORY_SCREEN.md)) | Missing | 1 | C | order-history/store.ts |
 | O-66 | The delivery form asked for a name (optional) but the order sent to staff phones dropped it. **Done 2026-12-24:** the name is required and reaches staff; an order from an older saved page without one is still taken | Bug | 1 | B | site/phone.js, site/cart.js |
 | O-67 | Links drawn as buttons (`buttonVariants` without `cn`) lose their outline, so WhatsApp and Call look like plain text. Fixed on the cashier page; other screens remain | Bug | 2 | C | shared button.tsx |
 
@@ -383,7 +383,7 @@ Each step: pictures to choose from, spec, build, tests, real pictures in both la
 
 1. Order of the later steps: keep it?
 2. Which missing screens (X-1 to X-14) do we add?
-3. ~~Do we start saving daily sales totals (a database change)?~~ Decided 2026-12-24: yes, see [HISTORY_SCREEN.md](HISTORY_SCREEN.md). Not built.
+3. ~~Do we start saving daily sales totals (a database change)?~~ Decided 2026-12-24: yes, then full orders for 45 days, see [HISTORY_SCREEN.md](HISTORY_SCREEN.md). Built, not deployed.
 4. ~~No staff phone connected (F-4)~~ Decided 2026-12-24, see section 0.
 5. Help and app Arabic: formal or everyday?
 6. Should a waiter's "Done" be seen by the cashier and other waiters (O-50, O-53)?

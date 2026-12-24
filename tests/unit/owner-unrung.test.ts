@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { busyNow, TAP_QUIET_MS } from "@/apps/owner/unrung/busy";
 import { keepHeldOrder } from "@/apps/owner/unrung/keep";
 import { connectLive, REAUTHORIZE, waitFor } from "@/apps/owner/unrung/live";
+import { keepOpened, OPENED_KEPT, openedOrders } from "@/apps/owner/unrung/opened";
 import { hello, NOTHING, ownerDueAt, OWNER_WAITS_MS, put, readStaffMessage, remove } from "@/apps/owner/unrung/state";
 import { unrungWords } from "@/apps/owner/unrung/words";
 import { buildTabs, collect } from "@/apps/owner/screens/counter/orders/tabs";
@@ -145,18 +146,49 @@ describe("saving a held order on the phone", () => {
 });
 
 describe("whether staff are in the middle of something", () => {
-  const doc = (parts: { focused?: boolean; video?: boolean; dialog?: boolean; typed?: string }) => ({
+  const doc = (parts: { focused?: boolean; video?: boolean; dialog?: boolean }) => ({
     activeElement: parts.focused ? { matches: () => true, closest: () => null } : null,
     querySelector: () => (parts.video ? {} : null),
-    querySelectorAll: (selector: string) => selector.startsWith("[role") ? (parts.dialog ? [{ closest: () => null, matches: () => false }] : [])
-      : parts.typed === undefined ? [] : [{ value: parts.typed, closest: () => null }],
+    querySelectorAll: () => (parts.dialog ? [{ closest: () => null, matches: () => false }] : []),
   }) as unknown as Document;
+  const typed = (value: string, before = "", isConnected = true) => new Map([[{ value, isConnected } as HTMLInputElement, before]]);
+  const none = new Map();
 
-  it("is after a tap, in a field, with a number typed, or with a dialog or the camera open", () => {
-    expect(busyNow(doc({}), 0, NOW)).toBe(false);
-    expect(busyNow(doc({}), NOW - TAP_QUIET_MS + 1, NOW)).toBe(true);
-    expect(busyNow(doc({ typed: "" }), 0, NOW)).toBe(false);
-    for (const parts of [{ focused: true }, { video: true }, { dialog: true }, { typed: "0101" }]) expect(busyNow(doc(parts), 0, NOW)).toBe(true);
+  it("is after a tap, in a field, or with a dialog or the camera open", () => {
+    expect(busyNow(doc({}), 0, NOW, none)).toBe(false);
+    expect(busyNow(doc({}), NOW - TAP_QUIET_MS + 1, NOW, none)).toBe(true);
+    for (const parts of [{ focused: true }, { video: true }, { dialog: true }]) expect(busyNow(doc(parts), 0, NOW, none)).toBe(true);
+  });
+
+  it("is with typing that is not saved, not with a field that only shows a value", () => {
+    expect(busyNow(doc({}), 0, NOW, typed("0101"))).toBe(true);
+    // a saved setting cleared away is a change too
+    expect(busyNow(doc({}), 0, NOW, typed("", "8"))).toBe(true);
+    // typed and taken back, or the field has left the screen
+    expect(busyNow(doc({}), 0, NOW, typed("", ""))).toBe(false);
+    expect(busyNow(doc({}), 0, NOW, typed("0101", "", false))).toBe(false);
+  });
+});
+
+describe("orders the owner has opened", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  const storage = () => {
+    const kept = new Map<string, string>();
+    return { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => { kept.set(key, value); } };
+  };
+
+  it("are remembered for the next time the app opens, the newest ones only", () => {
+    vi.stubGlobal("localStorage", storage());
+    let list = keepOpened(openedOrders(), id(1));
+    expect(openedOrders()).toEqual([id(1)]);
+    expect(keepOpened(list, id(1))).toBe(list);
+    for (let n = 2; n <= OPENED_KEPT + 1; n += 1) list = keepOpened(list, id(n));
+    expect([openedOrders().length, openedOrders()[0], openedOrders().at(-1)]).toEqual([OPENED_KEPT, id(2), id(OPENED_KEPT + 1)]);
+  });
+
+  it("are still remembered while the app is open when the phone cannot store", () => {
+    vi.stubGlobal("localStorage", { getItem: () => { throw new Error("off"); }, setItem: () => { throw new Error("off"); } });
+    expect(keepOpened(openedOrders(), id(1))).toEqual([id(1)]);
   });
 });
 

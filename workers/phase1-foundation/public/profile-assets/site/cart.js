@@ -607,7 +607,7 @@
       if (id || !SitePagerRequest.endpoint(SITE_RAW)) keepLast();
       if (!id) return;
       lost = {};   // it went (also by a waiter's scan of its code): the same items again are a new order
-      const keep = bill => localStorage.setItem(SENT_KEY, JSON.stringify([...[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), bill, unrung: unrung || undefined, body: { ...body, idempotencyKey: undefined } }]));
+      const keep = bill => localStorage.setItem(SENT_KEY, JSON.stringify([...[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), bill, unrung, body: { ...body, idempotencyKey: undefined } }]));
       // a full phone keeps the order without its receipt's lines
       try { try { keep(bill || lastBill); } catch { keep(); } } catch { /* storage is optional */ }
       ITEMS.length = 0; saveCart(); paintOrder(); sentOrders(); window.SiteGroupCart?.done(id);
@@ -854,7 +854,7 @@
               lost = {};   // not saved: the same order keeps its id, so a waiter's scan of its code and a later tap stay one order
               saved = reply.orderId || body.idempotencyKey;   // an answer cut short still names this order: one id, one card (job 7 item 9)
               paid = reply.totals?.totalMinor;
-              unrung = reply.unrung === true;
+              unrung = !!reply.unrung || (reply.accepted && !reply.already ? false : undefined);   // false only when a phone rang: the waiter's code says so
               if (phoneText) SitePhone.remember(phoneText, reply);   // the number for next time, and the private card token
             }
           }

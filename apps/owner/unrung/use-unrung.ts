@@ -1,6 +1,6 @@
 // Keeps this app's list of orders that rang no phone in step with the Worker, over the live connection (live.ts): each order
-// whose content arrives is saved on this phone (keep.ts). The cashier's app says "saved" once it is; the owner's app says
-// "opened" when the owner looks at the order. Used by cashier.tsx and owner.tsx.
+// whose content arrives is saved on this phone (keep.ts). Only the cashier's app answers, "saved", once it is: the Worker
+// then lets the content go. Used by cashier.tsx and owner.tsx.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { KEPT_CHANGED } from "../order-history/changed";
 import { cleanPagerOrder } from "../screens/pager-order";
@@ -14,7 +14,7 @@ export function useUnrung({ path, role, active, onRefused, onGone }: {
   /** Signed in, on a plan and page that takes orders. */ active: boolean;
   onRefused?: () => void;
   /** Orders answered elsewhere (`cancelled`: by the customer). */ onGone?: (ids: string[], cancelled: boolean) => void;
-}): { unrung: Unrung; opened: (id: string) => void } {
+}): { unrung: Unrung } {
   const [unrung, setUnrung] = useState<Unrung>(NOTHING);
   const current = useRef(unrung);
   const live = useRef<Live | null>(null);
@@ -53,6 +53,5 @@ export function useUnrung({ path, role, active, onRefused, onGone }: {
     return () => { stopped = true; live.current?.close(); live.current = null; change(() => NOTHING); };
   }, [active, role, change]);
 
-  const opened = useCallback((id: string) => { live.current?.send(`opened ${id}`); }, []);
-  return { unrung, opened };
+  return { unrung };
 }

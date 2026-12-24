@@ -1,0 +1,64 @@
+// Owns D1's side of order history: the daily totals (page_order_days) and the day packs of full orders (page_order_records,
+// migration 0058). Every statement names the page. The rules over them are order-records.ts, order-book-nightly.ts and
+// order-history.ts. A pack holds customers' names and numbers: nothing here logs a row or an error's message.
+import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
+import { oldestKeptDay, packOrders, shiftDay, unpackOrders, type DaySummary, type SavedOrder } from "./order-records";
+
+/** A day's totals as they are stored. */
+export type StoredDay = { day: string; orders: number; confirmed: number; cancelled: number; ignored: number; blocked: number; sales: string | null };
+
+const STORED_DAY = "SELECT day,orders,confirmed,cancelled,ignored,blocked,sales_json AS sales FROM page_order_days WHERE page_id=?";
+
+export async function storedDays(db: D1Database, pageId: string, from: string, to: string): Promise<Map<string, StoredDay>> {
+  const rows = await db.prepare(`${STORED_DAY} AND day>=? AND day<=? ORDER BY day`).bind(pageId, from, to).all<StoredDay>();
+  return new Map((rows.results ?? []).map((row) => [row.day, row]));
+}
+
+/** Every day the page has totals for, oldest first: what "All" adds up. One small row a day. */
+export async function allStoredDays(db: D1Database, pageId: string): Promise<StoredDay[]> {
+  return (await db.prepare(`${STORED_DAY} ORDER BY day`).bind(pageId).all<StoredDay>()).results ?? [];
+}
+
+/** The days that have a pack, newest first, from `from` up to before `before`, with their order counts. */
+export async function packedDays(db: D1Database, pageId: string, from: string, before: string): Promise<Array<{ day: string; orders: number }>> {
+  return (await db.prepare("SELECT day,SUM(orders) AS orders FROM page_order_records WHERE page_id=? AND day>=? AND day<? GROUP BY day ORDER BY day DESC")
+    .bind(pageId, from, before).all<{ day: string; orders: number }>()).results ?? [];
+}
+
+/** The saved orders of each day from `from` to `to`, both included. */
+export async function readPacks(db: D1Database, pageId: string, from: string, to: string): Promise<Map<string, SavedOrder[]>> {
+  const rows = await db.prepare("SELECT day,data FROM page_order_records WHERE page_id=? AND day>=? AND day<=? ORDER BY day,part")
+    .bind(pageId, from, to).all<{ day: string; data: number[] | ArrayBuffer }>();
+  const days = new Map<string, SavedOrder[]>();
+  for (const row of rows.results ?? []) {
+    const orders = await unpackOrders(row.data);
+    const day = days.get(row.day);
+    if (day) day.push(...orders); else days.set(row.day, orders);
+  }
+  return days;
+}
+
+/** The writes of one day: its totals and, unless it is already past keeping, its pack. A second run writes the same rows. */
+export async function dayWrites(db: D1Database, pageId: string, day: string, summary: DaySummary, blocked: number, orders: readonly SavedOrder[] | null, at: string): Promise<D1PreparedStatement[]> {
+  const statements = [db.prepare(`INSERT INTO page_order_days (page_id,day,orders,confirmed,cancelled,ignored,blocked,dine_in,delivery,pickup,stamped,
+      by_hour,median_confirm_seconds,updated_at,sales_json,items_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(page_id,day) DO UPDATE SET orders=excluded.orders,confirmed=excluded.confirmed,cancelled=excluded.cancelled,ignored=excluded.ignored,
+      blocked=excluded.blocked,dine_in=excluded.dine_in,delivery=excluded.delivery,pickup=excluded.pickup,stamped=excluded.stamped,by_hour=excluded.by_hour,
+      median_confirm_seconds=excluded.median_confirm_seconds,updated_at=excluded.updated_at,sales_json=excluded.sales_json,items_json=excluded.items_json`)
+    .bind(pageId, day, summary.orders, summary.confirmed, summary.cancelled, summary.ignored, blocked, summary.dineIn, summary.delivery, summary.pickup, summary.stamped,
+      JSON.stringify(summary.byHour), summary.medianConfirmSeconds, at, JSON.stringify(summary.sales), JSON.stringify(summary.items))];
+  if (!orders?.length) return statements;
+  const parts = await packOrders(orders);
+  statements.push(db.prepare("DELETE FROM page_order_records WHERE page_id=? AND day=? AND part>=?").bind(pageId, day, parts.length));
+  parts.forEach((part, index) => statements.push(db.prepare(`INSERT INTO page_order_records (page_id,day,part,orders,data,updated_at) VALUES (?,?,?,?,?,?)
+    ON CONFLICT(page_id,day,part) DO UPDATE SET orders=excluded.orders,data=excluded.data,updated_at=excluded.updated_at`)
+    .bind(pageId, day, index, part.orders, part.data, at)));
+  return statements;
+}
+
+/** The cleanup (scheduled-work.ts): removes every page's packs that are past keeping. Days are each page's own local days,
+ * so one day of slack covers the time zones: a pack goes 45 to 46 days after its orders came. */
+export async function pruneOrderRecords(db: D1Database, now: Date): Promise<number> {
+  const before = shiftDay(oldestKeptDay(now.toISOString().slice(0, 10)), -1);
+  return (await db.prepare("DELETE FROM page_order_records WHERE day<?").bind(before).run()).meta.changes ?? 0;
+}

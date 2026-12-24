@@ -28,6 +28,11 @@ const later = new Date(Date.now() + 86_400_000).toISOString();
 const catalog = { categories: [{ id: "c1" }], products: [
   { id: "flat", title: { en: "Flat white", ar: "فلات وايت" }, priceMinor: 3800, categoryIds: ["c1"],
     options: [{ title: { en: "Size", ar: "الحجم" }, values: [{ label: { en: "Small", ar: "صغير" } }, { label: { en: "Large", ar: "كبير" }, priceMinorDelta: 700 }] }] },
+  { id: "latte", title: { en: "Latte" }, priceMinor: 5000, categoryIds: ["c1"], options: [
+    { title: { en: "Size" }, values: [{ label: { en: "Small" } }, { label: { en: "Large" }, priceMinorDelta: 1000 }] },
+    { title: { en: "Milk" }, values: [{ label: { en: "Full" } }, { label: { en: "Oat" }, priceMinorDelta: 500 }] },
+    { title: { en: "Extras" }, multiple: true, values: [{ label: { en: "Extra shot" }, priceMinorDelta: 1500 }, { label: { en: "No sugar" } }] },
+  ] },
   { id: "croissant", title: { en: "Croissant", ar: "كرواسون" }, priceMinor: 2400, categoryIds: ["c1"], soldOutUntilUtc: later },
   { id: "hidden-flat", title: { en: "Flat white" }, priceMinor: 100, categoryIds: ["c1"], visible: false },
   { id: "retired", title: { en: "Retired cake" }, priceMinor: 900, categoryIds: ["c1"], visible: false },
@@ -187,5 +192,13 @@ describe("cashier scan of an order code, priced by the server", () => {
     await env.DB.prepare("INSERT INTO business_counter_settings (business_id,default_ready_minutes,updated_at) VALUES ('scan-business',0,'now')").run();
     expect(await counted("Flat white")).toEqual({ staff: undefined, guest: undefined });
     expect(await counted("Pizza")).toEqual({ staff: 30, guest: 30 });
+  });
+  it("keeps each item's options in the history, with paid extras in the money", async () => {
+    const options = ["Size: Large", "Milk: Oat", "Extras: Extra shot", "Extras: No sugar"];
+    expect((await scan({ items: [{ name: "Latte", quantity: 2, options }] })).status).toBe(201);
+    const history = await (await call(page + "/pager/history")).json() as { orders: Array<{ sale: { items: unknown[]; prices: { subtotal: number; tax: number; total: number } } }> };
+    // 2 x (50.00 + 10.00 + 5.00 + 15.00) = 160.00, tax 14% = 22.40
+    expect(history.orders.map((order) => order.sale.items)).toEqual([[{ n: "Latte", q: 2, o: options, p: 16000 }]]);
+    expect(history.orders[0]!.sale.prices).toMatchObject({ subtotal: 16000, tax: 2240, total: 18240 });
   });
 });

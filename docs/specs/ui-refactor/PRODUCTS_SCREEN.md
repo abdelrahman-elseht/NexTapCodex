@@ -9,16 +9,46 @@ Boundary: The list is built (2026-12-24, not deployed): `apps/owner/screens/cata
 Refused first: one product opening in the list, a plain price list and a page per product, because the offer and the ready time could not be seen. Also shown and not chosen: one list switched between price, offer, ready time and sold out; and short words under each name.
 
 - Top: "Products", "?" for help, "+ Add". Under it a search box and category tabs that scroll sideways; the chosen tab is dark with white text.
+- Under "All", products sit below one heading per category with its count, "+ Add here" and "Edit". A single category's tab shows that one heading with its "Edit".
 - Each product: photo, name and its price in a box that can be typed in. Under them one strip: **Offer**, **Ready in**, **Sold out** (switch). An offer not set shows "+". An offer shows its value and "from Sun" while it waits, or "until Thu" while it runs.
-- Pressing **Offer** opens a sheet: No offer, % off or New price; what the customer pays; **Starts** and **Ends** (date and time); one line for title, text and label; "Save offer".
+- Pressing **Offer** opens a sheet: No offer, % off or New price; what the customer pays; **Starts** and **Ends** (date and time); the **sticker** and its words; one line for title and text; "Save offer".
 - Pressing **Ready in** types the minutes in place; one button at the bottom saves.
-- Pressing the photo or the name opens the rest of the product (its own picture choice, not made yet).
+- Pressing the photo or the name opens the product card below.
+
+## The product card (chosen 2026-12-25)
+
+A mix of two drawings: the card with "Edit" on each group, and one button that asks what is being added. Refused: every control on the card at once.
+
+- The page looks like the customer's item window: photo ("Change photo"), name, price, description, then the offer line with its sticker and "Change" (opens the offer sheet).
+- Each choice group is a box as the customer sees it: name, Required or Optional, "Choose 1" or "Choose up to 2", its choices, and **Edit**.
+- At the bottom: **+ Add to this item**, then "Save".
+- Add asks "What are you adding?": **A choice they must make** (starts as required, one), **Extras** (starts as optional, several), **Items from your menu** (optional).
+- The group window (from Add or Edit): group name; "Must the customer pick?"; "How many can they pick?" with "Up to"; each choice with its added price and remove; "+ Type a choice" and "+ From your menu"; "Done".
+- Menu items are picked from a list with photos. Each takes its menu price, is free, or has another price.
+- Not drawn, and nothing on today's product may be lost: Arabic names per choice and group, sold out and photo per choice, and the rest of the product's fields.
+
+## Adding a product and categories (chosen 2026-12-25)
+
+Refused: opening the whole product card empty, and choosing several photos first.
+
+- "+ Add" (or "+ Add here", which fills the category) opens a short window over the list: photo, name in English and Arabic, price, category chips with "+ New".
+- "+ Add options, extras or items" in that window asks the same "What are you adding?" as the product card and uses the same group window and menu item list. Added groups show as one line each with "Edit".
+- "Add and next" saves and empties the window for the next product; "Add and close" saves and returns to the list.
+- The product code, required today, is filled in automatically and can be changed on the product card.
+- "Edit" on a heading opens that category: both names, photo, move up, move down, delete. "+ New category" sits under the last heading.
+- Deleting a category that has products first asks which category they move to (today it only refuses).
+
+## The offer sticker (chosen in the offer sheet)
+
+- Styles: Hot deal, New, Limited, Family deal, Combo, Off, Best seller, or the owner's own picture. Words up to 16 characters in each language.
+- The seven built-in styles already work for one product. The owner's own picture for a one-product offer needs a server change (`domain/schedule-effects.ts` drops `stickerAssetId` there).
+- Fixed 2026-12-25 on the customer page: the words now stay inside every sticker (the round one grows with them, the others wrap).
 
 ## Offer rules that stay as today
 
 - Percent off (whole number, 1 to 90) or a new price below the normal price.
 - Empty start means now. Empty end means 7 days after the start. The end must be after the start and after now.
-- Title up to 80 characters, text up to 160, one label.
+- Title up to 80 characters, text up to 160, one sticker.
 
 ## Built as proposed, the owner has not answered
 
@@ -33,9 +63,11 @@ Refused first: one product opening in the list, a plain price list and a page pe
 | Row: name, price or "No price", sold out, hidden, "Needs a title", "Not shown: no category" | The product's block; the two faults in the group at the top |
 | Price, Ready in, Sold out today | On the block |
 | Offer (only in the page editor today) | On the block, and still in the page editor |
-| Photo, names, descriptions, category, hidden, details, tags, facts, includes, choices, code, custom fields, duplicate, delete, up and down | Behind the photo or name |
-| Add product form | "+ Add" (its page is not drawn yet) |
-| Categories, suggested fields | Their own page (not drawn yet) |
+| Photo, names, descriptions, choices | On the product card |
+| Category, hidden, details, tags, facts, includes, code, custom fields, duplicate, delete, up and down | From the product card (place not drawn yet) |
+| Add product form | The "+ Add" window |
+| Categories | The headings in the list, their "Edit" and "+ New category" |
+| Suggested fields | Place not drawn yet |
 | Publish products and its result lines | The bottom button and the line above it |
 | How to do this, Show me this page | "?" |
 
