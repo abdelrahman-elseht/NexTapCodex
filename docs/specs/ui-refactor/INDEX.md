@@ -12,6 +12,7 @@ Boundary: A list of what exists, what is wrong and what is proposed. It approves
 - [One-order screen, spec](ORDER_SCREEN.md): the owner's chosen style; not built.
 - [Waiter page, spec](WAITER_SCREEN.md): the owner's chosen shape and how it was built; not live.
 - [Connected phones page, spec](PHONES_SCREEN.md): the owner's chosen shape; not built.
+- [Products page, spec](PRODUCTS_SCREEN.md): the owner's chosen shape of the list; not built.
 - [Order history page, spec](HISTORY_SCREEN.md): the owner's choice (daily sales money on the server); not built.
 - [Orders that ring no phone, spec](UNRUNG_ORDERS.md): approved and built (2026-12-24, not live).
 - [Onboarding, decisions so far](ONBOARDING.md): paused.

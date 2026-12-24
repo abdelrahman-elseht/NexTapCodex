@@ -1,6 +1,6 @@
 # UI refactor: the full task list
 
-Status: **reading finished; section 0 fixed on 2026-12-24 (F-4 last); cashier page, one-order screen, waiter page, connected phones and order history styles chosen (see [CASHIER.md](CASHIER.md), [ORDER_SCREEN.md](ORDER_SCREEN.md), [WAITER_SCREEN.md](WAITER_SCREEN.md), [PHONES_SCREEN.md](PHONES_SCREEN.md) and [HISTORY_SCREEN.md](HISTORY_SCREEN.md)), no other design approved.** The owner chooses each design from pictures first.
+Status: **reading finished; section 0 fixed on 2026-12-24 (F-4 last); cashier page, one-order screen, waiter page, connected phones, order history and Products list styles chosen (see [CASHIER.md](CASHIER.md), [ORDER_SCREEN.md](ORDER_SCREEN.md), [WAITER_SCREEN.md](WAITER_SCREEN.md), [PHONES_SCREEN.md](PHONES_SCREEN.md), [HISTORY_SCREEN.md](HISTORY_SCREEN.md) and [PRODUCTS_SCREEN.md](PRODUCTS_SCREEN.md)), no other design approved.** The owner chooses each design from pictures first.
 
 Read on: staging of 2026-12-24 (merge `985be2c2`), locally, at 390 px, and where noted 320 px and 1280 px, in English and Arabic.
 
@@ -162,7 +162,7 @@ Built on 2026-12-24, not live ([spec](WAITER_SCREEN.md)): O-52, O-58, and the co
 
 ## 3 Products, photos, planned changes
 
-Inventory: `products.md`.
+Inventory: `products.md`. Chosen shape of the list (not built): [PRODUCTS_SCREEN.md](PRODUCTS_SCREEN.md).
 
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
@@ -362,7 +362,7 @@ After each slice: remake the pictures with `node scripts/help-shots.mjs` (about 
 
 The owner approved starting with step 1 and chose the cashier design; the order of the later steps was shown to them and can still change.
 
-State on 2026-12-24: step 1 done (F-4 built after the cashier page, not live). Step 3 started: cashier page and waiter page built (not live), one-order screen, connected phones and order history styles chosen (not built). All other steps not started.
+State on 2026-12-24: step 1 done (F-4 built after the cashier page, not live). Step 3 started: cashier page and waiter page built (not live), one-order screen, connected phones and order history styles chosen (not built). Step 4 started: the Products list style chosen (not built). All other steps not started.
 
 | Step | What | Why here |
 |---|---|---|
