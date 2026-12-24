@@ -36,15 +36,19 @@ export interface ClosedOrderInput {
   /** A new page's pickup time, café time "YYYY-MM-DDTHH:MM"; anything else reads as no time (a booking). */
   pickupAt?: string | undefined;
   language: "en" | "ar";
+  /** A booking page (salon, clinic): its pickup is called a booking. */
+  booking?: boolean;
 }
 
+// The words the guest page says for the same state (public/profile-assets/site/order-times.js). `lost` opens the answer
+// to a delivery or pickup: its guest was on the way to WhatsApp.
 const COPY = {
-  en: { types: { dine_in: "Table ordering", delivery: "Delivery", pickup: "Pickup" }, opens: "{type} {detail}. Your cart is kept.",
-    closed: "{type} is closed now", stoppedUntil: "{type} is paused {detail}", stopped: "{type} is paused for now",
-    pickup: "Pickup is closed at that time. Choose another time." },
-  ar: { types: { dine_in: "الطلب داخل المكان", delivery: "التوصيل", pickup: "الاستلام" }, opens: "{type} {detail}. طلبك محفوظ في السلة.",
-    closed: "{type} مغلق الآن", stoppedUntil: "{type} متوقف مؤقتًا {detail}", stopped: "{type} متوقف مؤقتًا",
-    pickup: "الاستلام مغلق في هذا الوقت. اختر وقتًا آخر." },
+  en: { types: { dine_in: "Table orders", delivery: "Delivery", pickup: "Pickup" }, booking: "Booking", lost: "Your order did not reach the shop. ",
+    opens: "{type} {detail}. Your cart is kept.", closed: "{type} is closed now", stoppedUntil: "{type} is paused {detail}", stopped: "{type} is paused for now",
+    pickup: "{type} is closed at that time. Choose another time." },
+  ar: { types: { dine_in: "الطلب داخل المكان", delivery: "التوصيل", pickup: "الاستلام" }, booking: "الحجز", lost: "طلبك لم يصل إلى المحل. ",
+    opens: "{type} {detail}. طلبك محفوظ في السلة.", closed: "{type} مغلق الآن", stoppedUntil: "{type} متوقف مؤقتًا {detail}", stopped: "{type} متوقف مؤقتًا",
+    pickup: "{type} مغلق في هذا الوقت. اختر وقتًا آخر." },
 };
 
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -80,11 +84,14 @@ export function closedOrder(input: ClosedOrderInput): ClosedOrderAnswer | null {
     if (remote && result.why !== "stopped" && now - (plan.at ?? 0) < BEGUN_BEFORE_MS) return null;
     const copy = COPY[language], { state } = result;
     const detail = state.at === null ? "" : siteHoursWords(state, language).detail;
-    const line = result.why === "pickup" ? copy.pickup
+    let line = result.why === "pickup" ? copy.pickup
       : !detail ? (result.why === "stopped" ? copy.stopped : copy.closed)
       : result.why === "stopped" && state.open ? copy.stoppedUntil : copy.opens;
+    // "Table orders" are many
+    if (!remote) line = line.replace("{type} is", "{type} are");
+    const name = mode === "pickup" && input.booking ? copy.booking : copy.types[mode];
     return { error: "order_limit", closed: 1, reason: result.why, opensAt: result.from,
-      message: line.replace("{type}", copy.types[mode]).replace("{detail}", detail) };
+      message: (remote ? copy.lost : "") + line.replace("{type}", name).replace("{detail}", remote ? detail : detail.replace("opens", "open")) };
   } catch (error) {
     console.warn("order_times_unreadable", error instanceof Error ? error.name : "unknown");
     return null;

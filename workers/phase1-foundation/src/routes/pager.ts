@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { pagerBackground, sendPager } from "../domain/pager-push";
 import { verifiedOfferLines } from "../domain/order-deals";
+import { isBookingType } from "../domain/business-type-wording";
 import { closedOrder } from "../domain/order-closed";
 import { orderPrepMinutes, priceOrder, pricingSource, PRICING_PATHS, stampTotalMinor } from "../domain/order-pricing";
 import { readyInMinutes } from "../domain/late-order";
@@ -127,6 +128,7 @@ router.post("/api/pager/:slug", async (c) => {
       bcs.table_waiting_max AS tableWaitingMax,bcs.phone_gap_minutes AS phoneGapMinutes,bcs.ready_buffer_minutes AS readyBuffer,bcs.default_ready_minutes AS defaultReady,p.timezone AS timezone,p.language AS language,
       CASE WHEN ?4=1 THEN json_extract(pp.snapshot_json,${PRICING_PATHS.map((path) => `'${path}'`).join(",")}) END AS pricing,
       json_extract(pp.snapshot_json,'$.profile.orderPlan') AS orderPlan,json_extract(pp.snapshot_json,'$.profile.language') AS shownLanguage,os.stops_json AS stops,
+      json_extract(pp.snapshot_json,'$.profile.presentation.preset.id') AS presetId,
       CASE WHEN ?3=1 AND (?4=0 OR ?2=1) THEN CASE WHEN ?2=1
         THEN (SELECT json_extract(d.content_json,'$.orderDeals') FROM page_sections d WHERE d.page_id=p.id AND d.section_kind='profile-view')
         ELSE json_extract(pp.snapshot_json,'$.profile.orderDeals') END END AS deals
@@ -137,7 +139,7 @@ router.post("/api/pager/:slug", async (c) => {
     LEFT JOIN page_publications pp ON pp.id=p.published_publication_id LEFT JOIN page_order_stops os ON os.page_id=p.id
     WHERE s.slug=?1 AND ${operatingPageCondition("p")} AND (p.published_publication_id IS NOT NULL OR ?2=1) AND p.deleted_at IS NULL
       AND p.availability_state='available' AND b.status='active'`).bind(slug, demoPage ? 1 : 0, order.offers?.length ? 1 : 0, wantsPrice ? 1 : 0).first<{ pageId: string; businessId: string; planTier: string | null; tableCount: number | null; ringRemote: number | null; loyaltyOn: number | null; groupStamps: string | null;
-      tableWaitingMax: number | null; phoneGapMinutes: number | null; readyBuffer: number | null; defaultReady: number | null; timezone: string | null; language: string | null; pricing: string | null; deals: string | null; orderPlan: string | null; shownLanguage: string | null; stops: string | null }>();
+      tableWaitingMax: number | null; phoneGapMinutes: number | null; readyBuffer: number | null; defaultReady: number | null; timezone: string | null; language: string | null; pricing: string | null; deals: string | null; orderPlan: string | null; shownLanguage: string | null; stops: string | null; presetId: string | null }>();
   if (!page) return c.json({ error: "not_found" }, 404);
   // Live orders to the cashier are tier 3 and up; a tier 2 page's cart never calls this route (it shows the waiter's order
   // code instead). The local and hosted demo page keeps taking orders whatever its business's tier, as the showcase.
@@ -153,7 +155,7 @@ router.post("/api/pager/:slug", async (c) => {
   // the published page shows its guests.
   const asked = c.req.query("l") ?? page.shownLanguage;
   const closed = closedOrder({ planJson: page.orderPlan, stopsJson: page.stops, mode: order.mode, now: now.getTime(), newPage: c.req.query("t") === "1",
-    pickupAt: c.req.query("at"), language: asked === "ar" || asked === "en" ? asked : language });
+    pickupAt: c.req.query("at"), language: asked === "ar" || asked === "en" ? asked : language, booking: isBookingType(page.presetId) });
   if (closed) {
     const orderId = order.idempotencyKey.toLowerCase();
     return await orderBook(c.env, page.pageId).state(orderId) ? c.json({ accepted: true, orderId, already: true }, 202) : c.json(closed, 429);

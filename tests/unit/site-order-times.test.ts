@@ -155,15 +155,17 @@ describe("order-times.js in the cart: hours", () => {
     expect(cart.confirm.textContent).toBe("Confirm on whatsapp");
   });
 
-  it("corrects a wrong phone clock by the Date of /v, but not from an aged cache answer or without a Date", () => {
+  it("corrects a wrong phone clock by the Date of /v, a cached answer's too, but not without a readable Date", () => {
     const date = new Date(cairo("10:00")).toUTCString();
     expect(openCart({ now: cairo("03:00"), version: { date } }).send()).toBe(true);
     expect(openCart({ now: cairo("10:00"), version: { date: new Date(cairo("03:00")).toUTCString() } }).send()).toBe(false);
-    expect(openCart({ now: cairo("03:00"), version: { date, age: "120" } }).send()).toBe(false);
+    // Cloudflare sends the current Date on a cache hit, with its Age
+    expect(openCart({ now: cairo("03:00"), version: { date, age: "2856" } }).send()).toBe(true);
     expect(openCart({ now: cairo("10:00"), version: {} }).send()).toBe(true);
-    // the correction holds for a later aged answer
+    expect(openCart({ now: cairo("10:00"), version: { date: "not a date" } }).send()).toBe(true);
+    // the correction holds for a later answer with no Date
     const cart = openCart({ now: cairo("03:00"), version: { date } });
-    cart.read({ date: new Date(cairo("01:00")).toUTCString(), age: "7" });
+    cart.read({});
     expect(cart.send()).toBe(true);
   });
 

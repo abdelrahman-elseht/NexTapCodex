@@ -125,6 +125,7 @@
     const number = input()?.value || '';
     const endpoint = globalThis.SitePagerRequest?.endpoint(data);
     if (!link || !mode || !valid(number)) return;
+    globalThis.SiteOrderSending = 0;   // an earlier receipt's refusal must not keep this one from WhatsApp
     const value = id => (document.getElementById(id)?.value || '').trim();
     const detail = mode === 'delivery' ? value('cart-address') : detailsEl.querySelector('.pickup-text')?.textContent || '';
     const lines = globalThis.SiteCartOrder?.fromStored(read(`nextap:cart:${data.catalog?.pageId}`), Date.now()) || [];
@@ -135,9 +136,21 @@
       if (!endpoint) return;
       write('nextap:guest', { ...(read('nextap:guest') || {}), phone: number.trim() });
       const body = orderBody({ mode, phone: number, name: value('cart-name'), detail, building: value('cart-building'), instructions: value('cart-instructions'), note: value('cart-note-text'), lines });
+      const at = value('cart-pickup');   // the server judges a pickup by its time
       // saved by the server: the order waits on this page until staff confirm it, as a table order does (cart.js SiteCartSent)
-      globalThis.SiteOrderSending = fetch(endpoint, { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      // resolves true when the server refused the order as closed or stopped: cart.js then keeps WhatsApp shut
+      globalThis.SiteOrderSending = fetch(at ? `${endpoint}&at=${at}` : endpoint, { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
         .then(response => response.json().then(reply => {
+          // nothing was saved: the receipt closes as Cancel closes it, the guest reads why under Confirm with the cart
+          // as it was, and the page reads the running stops at once
+          if (reply.closed) {
+            host.querySelector('button')?.click();
+            const status = summary.querySelector('.cart-status');
+            status.textContent = reply.message;
+            status.hidden = false;
+            globalThis.SiteMenuCheck?.();
+            return true;
+          }
           remember(number, reply);   // the card token, and the kept count marked out of date
           globalThis.SiteCartSent?.(reply.orderId, body);   // only a saved order (202) has an id
         }))
