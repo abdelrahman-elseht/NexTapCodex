@@ -16,6 +16,8 @@ Important files: `profile-labels-cta.test.ts` (owner's renamed titles and button
 
 `order-book.test.ts` covers the page order book: the schema version kept in the object, the key counter seeded from the stored maximum, nightly totals per local day (written once, a missed night caught up), the nightly wake time around a clock change, and the object's alarm (totals, cleanup, sleep when empty). `order-limits.test.ts` covers the owner's order limits (defaults 3 and 2, the 1 to 20 and 0 to 30 bounds, fallback for invalid values) and the form's English and Arabic words. `late-order.test.ts` covers the late-order rule (before, at and after the minutes, answered, missing setting means 5, the 1 to 60 limits) and counter mode marking an order answered.
 
+`order-times.test.ts` covers compiling the owner's ordering times into the order plan (`domain/order-times.ts`), checked through the rule at real times: buffers, shifts, midnight, 24-hour days, own times and always on, closed and other-hours special dates, live open or closed schedules, and the validation of the stored choice.
+
 `site-order-rule.test.ts` covers when a guest's order can be sent (`site/order-times.js` through `domain/order-rule.ts`, and as the page's classic scripts): hours, the 5 minutes after closing, after midnight and split shifts, stops, live open or closed schedules, pickup by its pickup time, and both daylight saving nights in Cairo.
 
 `app-css-coverage.test.ts` checks the built staff and owner apps (`npm run build:apps` first, skipped without a build): every class in a source string that reached the app's built JavaScript has a rule in the CSS that app loads.

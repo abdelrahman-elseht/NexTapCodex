@@ -85,14 +85,21 @@ function specialDates(entries: BusinessProfileViewModel["openingExceptions"], to
   return lastAddedFirst.filter((row) => nearest.has(row)).sort((a, b) => daysBetween(a[0], a[1]) - daysBetween(b[0], b[1]));
 }
 
-/** now: the render time; special dates that ended more than a day before it (any time zone) are dropped. */
-export function openingScheduleData(model: BusinessProfileViewModel, now: Date = new Date()): OpeningScheduleData | null {
-  if (model.openOverride) return null;
+/** The hours as stored, read once: the time zone, the week (null when none is usable) and the coming special dates. Also
+ *  what the ordering times are compiled from (domain/order-times.ts), so hours are never read a second way.
+ *  now: the render time; special dates that ended more than a day before it (any time zone) are dropped. */
+export function openingParts(model: BusinessProfileViewModel, now: Date = new Date()):
+  { tz: string; week: OpeningScheduleData["w"] | null; x: OpeningScheduleData["x"] } {
   const week = model.openingWeek ? weekFromStructured(model.openingWeek) : weekFromRows(model.openingHours);
-  if (!week) return null;
   const tz = isTimeZone(model.openingWeek?.timezone) ? model.openingWeek.timezone : DEFAULT_OPENING_TIMEZONE;
   const yesterday = new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10);
-  const x = specialDates(model.openingExceptions, yesterday);
+  return { tz, week, x: specialDates(model.openingExceptions, yesterday) };
+}
+
+/** What the hero's status line carries; null when the page shows the owner's status text instead. */
+export function openingScheduleData(model: BusinessProfileViewModel, now: Date = new Date()): OpeningScheduleData | null {
+  if (model.openOverride) return null;
+  const { tz, week, x } = openingParts(model, now);
   // No open hour at all reads as "hours not set", not as closed for good.
-  return week.length || x.length ? { tz, w: week, x } : null;
+  return week && (week.length || x.length) ? { tz, w: week, x } : null;
 }

@@ -6,6 +6,8 @@ import type { CatalogProductDetails } from "../domain/catalog";
 import type { PageCurrency, VisitorMessages } from "../domain/profile-visitor-settings";
 import type { ProfileLabels } from "../domain/profile-labels";
 import type { ProfileCta } from "../domain/profile-cta";
+import type { OrderTimes } from "../domain/order-times";
+import type { OrderPlan } from "../domain/order-rule";
 
 export type ProfileLanguage = "en" | "ar";
 export type ProfilePaletteId = string;
@@ -162,6 +164,12 @@ export interface BusinessProfileViewModel {
   openingExceptions?: Array<{ from: string; to: string; hours: Array<{ startMinute: number; endMinute: number }> }>;
   /** Set while a published open or closed schedule (availability override) is live: the page shows it as written instead of working it out. */
   openOverride?: "open" | "closed";
+  /** Set with openOverride by a live schedule: its end (ISO, UTC), or null when the stored schedule has none. */
+  openOverrideEndsAtUtc?: string | null;
+  /** The owner's choice of when each order type can be sent (domain/order-times.ts); an absent type follows the hours. */
+  orderTimes?: OrderTimes;
+  /** The ordering times compiled at publish from orderTimes, the hours and special dates; `at` is the publish time. */
+  orderPlan?: OrderPlan & { at: number };
   branches: ProfileBranch[];
   faqs: Array<{ question: string; answer: string }>;
   payments: ProfileImage[];

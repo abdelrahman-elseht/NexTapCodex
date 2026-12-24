@@ -12,6 +12,7 @@ import { applyScheduleEffectsToSnapshot, liveOffersOf, type ScheduleSnapshotEffe
 import { getEntitlements, tierHasFeature } from "./entitlements";
 import { getProgram } from "./loyalty";
 import { pageLoyalty } from "./loyalty-page-line";
+import { compileOrderPlan } from "./order-times";
 import { analyticsActionsFor } from "./profile-tracking";
 import { getBusinessBrandSettings } from "./staff-brand";
 import { validatePublishableProfile } from "./profile-validation";
@@ -60,6 +61,11 @@ export interface PublishPageInput {
    */
   trustLivePhotos?: boolean;
   auditOperation?: "publication.activate" | "publication.plan_tier_republish";
+  /**
+   * The owner's own Publish (routes/owner.ts, and nothing else): turns on ordering times for the page (order-times.ts).
+   * Every other publish keeps what the live publication decided, and compiles the plan again from the current hours.
+   */
+  ownerPublish?: boolean;
 }
 
 export interface PublicationResult {
@@ -90,6 +96,8 @@ interface PageRow {
   has_menu: number;
   business_type_preset_id: string;
   timezone: string | null;
+  /** 1 when the live publication was made with ordering times on (its snapshot's orderHoursOn). */
+  order_hours_on: number | null;
 }
 
 export async function publishPage(env: PublicationEnvironment, input: PublishPageInput): Promise<PublicationResult> {
@@ -169,6 +177,9 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   effective.profile.analyticsPageId = page.id;
   // Checkout offers run on the café's clock (the same zone the server checks them in, routes/pager.ts), not the guest's phone.
   effective.profile.pageTimeZone = page.timezone ?? "Africa/Cairo";
+  // When guests' orders can be sent: the same plan goes into the snapshot (the order route) and the page data (the phone).
+  const orderHoursOn = input.ownerPublish === true || page.order_hours_on === 1;
+  effective.profile.orderPlan = compileOrderPlan(effective.profile, { now: new Date(), on: orderHoursOn }).plan;
   effective.profile.analyticsActions = analyticsActionsFor(page.plan_tier, effective.profile);
   effective.profile.analyticsEnabled = tierHasFeature(page.plan_tier, "analyticsPack");
   effective.profile.waiterScan = tierHasFeature(page.plan_tier, "waiterScan");
@@ -199,6 +210,7 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     hasMenu: page.has_menu === 1,
     draftRevision: page.draft_revision,
     catalogRevision,
+    ...(orderHoursOn ? { orderHoursOn: 1 } : {}),
     brand: {
       businessId: brand.businessId, revision: brand.revision, paletteId: brand.paletteId,
       logoAssetId: brand.logoAssetId, coverAssetId: brand.coverAssetId, updatedAt: brand.updatedAt,
@@ -290,6 +302,7 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
 async function loadPage(db: D1Database, input: PublishPageInput): Promise<PageRow> {
   const page = await db.prepare(`SELECT p.id, p.business_id, p.slug, p.page_kind, p.template_id, p.draft_revision, p.publication_version,
     p.published_publication_id, p.has_menu, p.business_type_preset_id, p.timezone, b.plan_tier,
+    (SELECT json_extract(live.snapshot_json, '$.orderHoursOn') FROM page_publications live WHERE live.id = p.published_publication_id) AS order_hours_on,
     CASE WHEN ${operatingPageCondition("p")} THEN 1 ELSE 0 END AS operates
     FROM business_pages p JOIN businesses b ON b.id = p.business_id
     WHERE p.id = ? AND p.business_id = ? AND p.deleted_at IS NULL AND p.availability_state != 'takedown' AND b.status = 'active'`)
