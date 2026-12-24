@@ -36,6 +36,8 @@ import { stepperSteps, type Onboarding } from "./use-onboarding";
 import { useOffersStep } from "./use-offers";
 import { useOptionsStep } from "./use-options";
 import { usePhotoIntake } from "./use-photo-intake";
+import { useOrderTimesNotice } from "../live-editor/order-times-notice";
+import { OrderTimesSheet } from "./order-times-sheet";
 import { previewKeys, usePreviewNonce } from "./use-preview-nonce";
 import { useBrowserPreview, type DrawOptions } from "./browser-preview";
 import { useServicesStep } from "./use-services";
@@ -56,6 +58,9 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
   const [cartState, setCart] = useState<CartForm | null>(null);
   /** Rows the menu step has read and not imported yet. */
   const [menuPending, setMenuPending] = useState(0);
+  const [changingTimes, setChangingTimes] = useState(false);
+  // Before the Publish that starts ordering times, one short notice; "Change the times" opens the order types window here.
+  const timesNotice = useOrderTimesNotice({ businessId, pageId, locale, flush: ob.draft.flush, onChangeTimes: () => setChangingTimes(true) });
   const aiAvailable = ob.progress?.aiAvailable ?? false;
   const language = model.language === "en" ? "en" : "ar";
   const ctx: EditorContext = useMemo(() => ({ businessId, pageId, locale }), [businessId, pageId, locale]);
@@ -138,10 +143,10 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
   });
   // What the page would lack without its red values: then "publish without them" is not offered, only Review (on the step that holds the value).
   const blocked = missingWithoutReds(model, ob.fields);
-  const publishModel = publishSheet(t, { reds: ob.reds.length, url: shownUrl, busy: ob.busy, blocked }, {
+  const publishModel = publishSheet(t, { reds: ob.reds.length, url: shownUrl, busy: ob.busy || timesNotice.checking, blocked }, {
     review: () => { setSheet(null); ob.go(blocked.length ? (blocked.includes("name") ? "page" : "quick") : ob.pageReds.length ? "page" : "quick"); },
-    without: () => void ob.publish(true).then((done) => { if (done) setSheet(null); }),
-    publish: () => void ob.publish(false).then((done) => { if (done) setSheet(null); }),
+    without: () => void timesNotice.guard(() => void ob.publish(true).then((done) => { if (done) setSheet(null); }), () => setSheet(null)),
+    publish: () => void timesNotice.guard(() => void ob.publish(false).then((done) => { if (done) setSheet(null); }), () => setSheet(null)),
     cancel: () => setSheet(null),
   });
   const checkpoint = CHECKPOINTS[step];
@@ -176,6 +181,9 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
       <WizardFooter model={footer} onPrimary={() => void onPrimary()} onSkip={() => void onSkip()} />
       <ConfirmSheet open={sheet === "template"} onClose={() => setSheet(null)} {...templateModel} error={ob.error} />
       <ConfirmSheet open={sheet === "publish"} onClose={() => setSheet(null)} {...publishModel} error={ob.draft.publishIssue?.message ?? ""} />
+      {timesNotice.sheet}
+      <OrderTimesSheet open={changingTimes} ctx={ctx} onDraftRevision={ob.draft.adoptDraftRevision} onClose={() => setChangingTimes(false)}
+        onOpenHours={() => { setChangingTimes(false); ob.go("page"); }} />
       {previewId && styles.includes(previewId) && (
         <StylePreview t={t} locale={locale} target={target} nonce={preview.nonce} draw={draw} waiting={waiting} ids={styles} index={styles.indexOf(previewId)} picked={ob.picked}
           onIndex={(index) => setPreviewId(styles[index] ?? previewId)} onClose={() => setPreviewId(null)} onChoose={(id) => { ob.setPicked(id); setPreviewId(null); }} />

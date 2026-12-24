@@ -94,6 +94,31 @@ function SpecialDates({ locale, model, timezone, onChange }: { locale: Locale; m
   );
 }
 
+/** The week, one row per day with its switch and times. Also a type's own order times (order-times-card.tsx), where
+ *  `of` names the type in each control's label. */
+export function DayRows({ locale, dayNames, rows, onUpdate, of = "" }: { locale: Locale; dayNames: string[]; rows: DayRow[]; onUpdate: (index: number, patch: Partial<DayRow>) => void; of?: string }) {
+  return (
+    <ul className="grid gap-2">
+      {rows.map((row, index) => {
+        const label = of ? `${of} ${dayNames[index]}` : dayNames[index]!;
+        return (
+          <li key={dayNames[index]} className={of ? "grid gap-2 border-t pt-2" : "grid gap-2 rounded-xl border p-3 sm:grid-cols-[7rem_1fr] sm:items-center"}>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm font-medium">{dayNames[index]}</span>
+              <Switch label={`${label} ${row.open ? pick(locale, "open", "مفتوح") : pick(locale, "closed", "مغلق")}`} checked={row.open} onCheckedChange={(open) => onUpdate(index, { open })} />
+            </div>
+            {row.open ? (
+              <TimePair locale={locale} label={label} start={row.start} end={row.end} onChange={(patch) => onUpdate(index, patch)} />
+            ) : (
+              <p className="text-sm text-muted-foreground">{pick(locale, "Closed", "مغلق")}</p>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export function HoursEditor({ ctx, model, onChange }: EditorProps) {
   const { locale } = ctx;
   const dayNames = DAY_NAMES[model.language === "ar" ? "ar" : "en"];
@@ -109,21 +134,7 @@ export function HoursEditor({ ctx, model, onChange }: EditorProps) {
       <Button type="button" variant="outline" className="min-h-11 justify-self-start" onClick={sameEveryDay}>
         {pick(locale, "Same hours every day", "نفس المواعيد كل يوم")}
       </Button>
-      <ul className="grid gap-2">
-        {rows.map((row, index) => (
-          <li key={dayNames[index]} className="grid gap-2 rounded-xl border p-3 sm:grid-cols-[7rem_1fr] sm:items-center">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-sm font-medium">{dayNames[index]}</span>
-              <Switch label={`${dayNames[index]} ${row.open ? pick(locale, "open", "مفتوح") : pick(locale, "closed", "مغلق")}`} checked={row.open} onCheckedChange={(open) => update(index, { open })} />
-            </div>
-            {row.open ? (
-              <TimePair locale={locale} label={dayNames[index]!} start={row.start} end={row.end} onChange={(patch) => update(index, patch)} />
-            ) : (
-              <p className="text-sm text-muted-foreground">{pick(locale, "Closed", "مغلق")}</p>
-            )}
-          </li>
-        ))}
-      </ul>
+      <DayRows locale={locale} dayNames={dayNames} rows={rows} onUpdate={update} />
       <label className="grid gap-1 text-sm font-medium">
         {pick(locale, "Time zone", "المنطقة الزمنية")}
         <select className="h-11 rounded-md border bg-background px-3 text-base font-normal" dir="ltr" value={timezone} onChange={(event) => onChange(withRows(model, rows, event.target.value))}>

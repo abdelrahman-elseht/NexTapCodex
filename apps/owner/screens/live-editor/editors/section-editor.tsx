@@ -38,7 +38,7 @@ export function sectionTitle(section: string, locale: Locale, isNew: boolean): s
     "order-charges": ["Charges and offers", "الرسوم والعروض"],
     "visitor-messages": ["Button messages", "رسائل الأزرار"],
     "page-labels": ["Button and title text", "نصوص الأزرار والعناوين"],
-    "order-modes": ["Order types", "أنواع الطلب"],
+    "order-modes": ["Order types and times", "أنواع الطلب ومواعيدها"],
     "social-links": ["Social link", "رابط التواصل"],
     "opening-hours": ["Opening hours", "ساعات العمل"],
     branches: ["Branch", "الفرع"],

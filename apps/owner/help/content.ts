@@ -210,6 +210,17 @@ const parts: PartPairs[] = [
         ],
       },
       {
+        id: "order-times",
+        needs: ["orders"],
+        title: ["When guests can order", "العملاء يطلبوا إمتى"],
+        steps: [
+          ["Open Pages. On your page, open the cart and tap the order types.", "افتح الصفحات. في صفحتك افتح السلة واضغط على أنواع الطلب."],
+          ["For each type choose: Follows opening hours, Its own times, Always on or Off. You can start or stop earlier or later.", "لكل نوع اختار: زي مواعيد العمل، مواعيد خاصة، شغال دايمًا، أو مقفول. وممكن يبدأ أو يقف بدري أو متأخر."],
+          ["Tap Done, then Publish. Guests see the times after publishing.", "اضغط تم وبعدين نشر. العملاء بيشوفوا المواعيد بعد النشر."],
+        ],
+        careful: [["A day marked closed, or Stop orders, closes a type even when it is Always on.", "اليوم المتعلّم مقفول، أو وقف الطلبات، بيقفل النوع حتى لو شغال دايمًا."]],
+      },
+      {
         id: "edit",
         title: ["Change your menu, prices and offers", "تغيير القائمة والأسعار والعروض"],
         steps: [

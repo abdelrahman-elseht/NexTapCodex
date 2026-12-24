@@ -77,10 +77,27 @@ export function withRows(model: ProfileModel, rows: DayRow[], timezone: string =
     const row = rows[index]!;
     return { day, hours: row.open ? `${row.start}–${row.end}` : CLOSED[locale] };
   });
-  const intervals = rows.flatMap((row, index) => row.open
+  return { ...model, openingHours, openingWeek: { timezone, intervals: weekOf(rows) } };
+}
+
+type Interval = NonNullable<ProfileModel["openingWeek"]>["intervals"][number];
+
+/** Day rows (Monday first) as the week's intervals; a day switched off has none. */
+export function weekOf(rows: DayRow[]): Interval[] {
+  return rows.flatMap((row, index) => row.open
     ? [{ weekday: weekdayOfRow(index), startMinute: minuteOf(row.start), endMinute: minuteOf(row.end), allDay: false }]
     : []);
-  return { ...model, openingHours, openingWeek: { timezone, intervals } };
+}
+
+/** A week as day rows, for a type's own times: a day with no interval is off (a week with none is every day off), and a
+ *  day with more than one shows its first. */
+export function rowsOfWeek(intervals: Interval[]): DayRow[] {
+  return Array.from({ length: 7 }, (_, index) => {
+    const interval = intervals.find((entry) => entry.weekday === weekdayOfRow(index));
+    if (!interval) return { open: false, start: DEFAULT_START, end: DEFAULT_END };
+    return interval.allDay ? { open: true, start: "00:00", end: "00:00" }
+      : { open: true, start: timeOf(interval.startMinute), end: timeOf(interval.endMinute % 1440) };
+  });
 }
 
 export function specialRowsFrom(model: ProfileModel): SpecialRow[] {

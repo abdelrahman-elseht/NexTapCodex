@@ -151,6 +151,40 @@ describe("ordering times on publish", () => {
     expect(after.times.m.delivery!.w).toEqual([[1, 420, 1080]]);
   });
 
+  it("saves the order types and their times in one draft write, keeps them for an older app, and refuses bad values", async () => {
+    const read = async () => (await app.request(`${mine}/order-modes`, { headers: owner }, env)).json() as Promise<Record<string, unknown>>;
+    const save = async (body: Record<string, unknown>) => app.request(`${mine}/order-modes`, { method: "PUT", headers: owner,
+      body: JSON.stringify({ expectedRevision: await revision(), ...body }) }, env);
+    const first = await read();
+    expect(first).toMatchObject({ orderTimes: {}, followsTimes: false, ordering: true, liveOrders: false, booking: false, timezone: "Africa/Cairo",
+      hours: { openingWeek: profile.openingWeek, openingExceptions: profile.openingExceptions } });
+
+    const times = { delivery: { kind: "hours", open: 30, close: -30 }, pickup: { kind: "own", week: week(600, 900) }, onsite: { kind: "always" } };
+    const before = await revision();
+    const saved = await save({ orderModes: ["onsite", "delivery"], orderTimes: times });
+    expect(await saved.json()).toEqual({ draftRevision: before + 1, orderModes: ["onsite", "delivery"], orderTimes: times });
+    expect(await revision()).toBe(before + 1);
+
+    // A page of the app from before the times sends the types alone: the times stay.
+    expect((await save({ orderModes: ["delivery", "pickup"] })).status).toBe(200);
+    expect(await read()).toMatchObject({ orderModes: ["pickup", "delivery"], orderTimes: times });
+
+    const kept = await revision();
+    for (const bad of [{ delivery: { kind: "hours", open: 121, close: 0 } }, { delivery: { kind: "off" } }, { table: { kind: "always" } }, []]) {
+      const refused = await save({ orderModes: ["onsite"], orderTimes: bad });
+      expect([refused.status, await refused.json()]).toMatchObject([422, { error: "invalid_order_times" }]);
+    }
+    // Neither half of a refused save is written.
+    expect(await revision()).toBe(kept);
+    expect(await read()).toMatchObject({ orderModes: ["pickup", "delivery"], orderTimes: times });
+    expect((await save({ orderModes: [], orderTimes: times })).status).toBe(422);
+
+    await ownerPublish("owner-1");
+    expect((await read()).followsTimes).toBe(true);
+    expect((await live()).times.m.delivery!.w[0]).toEqual([0, 570, 1350]);
+    expect((await live()).times.m.pickup).toMatchObject({ own: 1 });
+  });
+
   it("adds little to a normal cafe's page", async () => {
     await ownerPublish("owner-1");
     const { html, times } = await live();
