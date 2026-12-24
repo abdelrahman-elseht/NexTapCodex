@@ -21,21 +21,24 @@ export interface PageRow {
   has_menu: number;
   business_type_preset_id: string;
   timezone: string | null;
+  /** The live publication's record of the schedules on the page (publication-schedules.ts); null without one. */
+  shown_schedules: string | null;
   /** 1 when the live publication was made with ordering times on (its snapshot's orderHoursOn). */
   order_hours_on: number | null;
   /** 0 for a page on takedown or of a business that is not active: it cannot be published. */
   publishable: number;
 }
 
-/** `known`: this page's row when the caller has just read it (readPublishPage), so it is not read twice. */
 /** What a publish needs to know about the page, in one read; null when the business has no such page. */
 export async function readPublishPage(db: D1Database, businessId: string, pageId: string): Promise<PageRow | null> {
   return db.prepare(`SELECT p.id, p.business_id, p.slug, p.page_kind, p.template_id, p.draft_revision, p.publication_version,
     p.published_publication_id, p.has_menu, p.business_type_preset_id, p.timezone, b.plan_tier,
-    (SELECT json_extract(live.snapshot_json, '$.orderHoursOn') FROM page_publications live WHERE live.id = p.published_publication_id) AS order_hours_on,
+    json_extract(live.snapshot_json, '$.orderHoursOn') AS order_hours_on,
+    json_extract(live.snapshot_json, '$.scheduleEffects') AS shown_schedules,
     CASE WHEN ${operatingPageCondition("p")} THEN 1 ELSE 0 END AS operates,
     CASE WHEN p.availability_state != 'takedown' AND b.status = 'active' THEN 1 ELSE 0 END AS publishable
     FROM business_pages p JOIN businesses b ON b.id = p.business_id
+    LEFT JOIN page_publications live ON live.id = p.published_publication_id
     WHERE p.id = ? AND p.business_id = ? AND p.deleted_at IS NULL`)
     .bind(pageId, businessId).first<PageRow>();
 }

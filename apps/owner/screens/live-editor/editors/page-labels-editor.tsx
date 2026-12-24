@@ -31,7 +31,7 @@ export function PageLabelsEditor({ ctx, model, onChange }: EditorProps) {
   };
 
   return (
-    <div className="grid gap-6">
+    <div data-help="editor.fields" className="grid gap-6">
       <p className="text-sm text-muted-foreground">
         {pick(locale,
           "Rename any title or button. Leave a box empty to keep the wording shown in it. Safety and order status lines stay as they are.",

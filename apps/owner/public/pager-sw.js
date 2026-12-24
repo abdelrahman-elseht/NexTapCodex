@@ -118,8 +118,8 @@ self.addEventListener("push", (event) => {
   const summary = items.map((item) => `${item.q ?? 1} × ${item.n ?? ""}${Array.isArray(item.o) && item.o.length ? ` (${clipWords(item.o.join(", "), 120)})` : ""}${["gone", "sold_out", "option", "not_on_menu"].includes(item.x) ? ` ⚠ ${words[item.x]}` : ""}`).join("\n");
   // The guest cancelled a waiting order (routes/pager.ts /cancel): close that order's notification and say so.
   // The tag does not start with "pager-", so counter mode neither rings for it nor lists it.
-  const sayCancelled = (id, where) => self.registration.showNotification(ar ? `${where}: ألغى الضيف الطلب` : `${where}: guest cancelled`, {
-    body: ar ? "ألغى الضيف هذا الطلب قبل تأكيده. لا تحضّره." : "The guest cancelled this order before it was confirmed. Don't make it.",
+  const sayCancelled = (id, where) => self.registration.showNotification(ar ? `${where}: ألغى العميل الطلب` : `${where}: guest cancelled`, {
+    body: ar ? "ألغى العميل هذا الطلب قبل تأكيده. لا تحضّره." : "The guest cancelled this order before it was confirmed. Don't make it.",
     tag: `nextap-cancel-${id || Date.now()}`, data: { url: "/owner/" } });
   if (payload.kind === "cancel") {
     const id = typeof payload.o === "string" && /^[0-9a-f-]{36}$/.test(payload.o) ? payload.o : "";

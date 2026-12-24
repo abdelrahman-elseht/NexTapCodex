@@ -3,6 +3,7 @@
 // The page works "Open now" or "Closed now" out from these on the guest's phone (open-status.js). Mapping: hours-model.ts.
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
+import type { Anchor } from "../../../help/anchors";
 import { pick, type Locale } from "../copy";
 import type { ProfileModel } from "../profile-model";
 import { Switch } from "./controls";
@@ -50,7 +51,7 @@ function SpecialDates({ locale, model, timezone, onChange }: { locale: Locale; m
   const update = (index: number, patch: Partial<SpecialRow>) => save(rows.map((row, position) => (position === index ? { ...row, ...patch } : row)));
   const full = rows.length >= MAX_SPECIAL_DATES;
   return (
-    <section className="grid gap-3" aria-label={pick(locale, "Special dates", "أيام خاصة")}>
+    <section data-help="hours.special" className="grid gap-3" aria-label={pick(locale, "Special dates", "أيام خاصة")}>
       <div className="grid gap-1">
         <h3 className="text-sm font-medium">{pick(locale, "Special dates", "أيام خاصة")}</h3>
         <p className="text-xs text-muted-foreground">{pick(locale, "A day off, a holiday or different hours. These replace the usual hours on those days.", "يوم إجازة أو عطلة أو مواعيد مختلفة. تحل محل المواعيد المعتادة في تلك الأيام.")}</p>
@@ -96,9 +97,9 @@ function SpecialDates({ locale, model, timezone, onChange }: { locale: Locale; m
 
 /** The week, one row per day with its switch and times. Also a type's own order times (order-times-card.tsx), where
  *  `of` names the type in each control's label. */
-export function DayRows({ locale, dayNames, rows, onUpdate, of = "" }: { locale: Locale; dayNames: string[]; rows: DayRow[]; onUpdate: (index: number, patch: Partial<DayRow>) => void; of?: string }) {
+export function DayRows({ locale, dayNames, rows, onUpdate, of = "", help }: { locale: Locale; dayNames: string[]; rows: DayRow[]; onUpdate: (index: number, patch: Partial<DayRow>) => void; of?: string; /** Lesson marker for the week's list. */ help?: Anchor }) {
   return (
-    <ul className="grid gap-2">
+    <ul className="grid gap-2" data-help={help}>
       {rows.map((row, index) => {
         const label = of ? `${of} ${dayNames[index]}` : dayNames[index]!;
         return (
@@ -130,11 +131,11 @@ export function HoursEditor({ ctx, model, onChange }: EditorProps) {
     onChange(withRows(model, rows.map(() => ({ open: true, start: reference.start, end: reference.end })), timezone));
   };
   return (
-    <div className="grid gap-4">
-      <Button type="button" variant="outline" className="min-h-11 justify-self-start" onClick={sameEveryDay}>
+    <div data-help="editor.fields" className="grid gap-4">
+      <Button type="button" variant="outline" data-help="hours.same" className="min-h-11 justify-self-start" onClick={sameEveryDay}>
         {pick(locale, "Same hours every day", "نفس المواعيد كل يوم")}
       </Button>
-      <DayRows locale={locale} dayNames={dayNames} rows={rows} onUpdate={update} />
+      <DayRows locale={locale} dayNames={dayNames} rows={rows} onUpdate={update} help="hours.days" />
       <label className="grid gap-1 text-sm font-medium">
         {pick(locale, "Time zone", "المنطقة الزمنية")}
         <select className="h-11 rounded-md border bg-background px-3 text-base font-normal" dir="ltr" value={timezone} onChange={(event) => onChange(withRows(model, rows, event.target.value))}>

@@ -6,7 +6,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { counterStopsSource } from "@/apps/owner/order-stops/sources";
 import { StopForm } from "@/apps/owner/order-stops/stop-sheet";
-import { helpParts } from "@/apps/owner/help/content";
+import { helpDocs } from "@/apps/owner/help/topics/docs";
+import { visibleDocs } from "@/apps/owner/help/visible";
 import type { OrderStopType } from "@/apps/owner/order-stops/texts";
 
 vi.mock("@/apps/shared/components/ui/sheet", () => ({ Sheet: () => null, SheetContent: () => null,
@@ -78,10 +79,10 @@ describe("where Stop orders is", () => {
   });
 
   it("is in How to use, in both languages, for pages that take orders", () => {
-    for (const locale of ["en", "ar"] as const) {
-      const ids = (orders: boolean) => helpParts(locale, () => orders).flatMap((part) => part.topics.map((topic) => topic.id));
-      expect(ids(true)).toContain("stop-orders");
-      expect(ids(false)).not.toContain("stop-orders");
-    }
+    const shown = (store: boolean) => visibleDocs(helpDocs, { plan: null, store, role: "owner", loyaltyOn: null, delivery: null });
+    const topic = shown(true).find((doc) => doc.id === "stop-orders")!;
+    expect(topic.title).toEqual({ en: "Stop orders for a while", ar: "وقف الطلبات شوية" });
+    for (const step of topic.steps) expect(step.title.ar).toMatch(/[\u0600-\u06FF]/);
+    expect(shown(false).map((doc) => doc.id)).not.toContain("stop-orders");
   });
 });

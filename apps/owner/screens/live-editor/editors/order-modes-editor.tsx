@@ -70,8 +70,8 @@ export function OrderModesEditor({ ctx, onDraftRevision, onSaved, onCancel, onOp
     setSelected(ORDER_MODES.filter((entry) => entry === mode ? on : selected.includes(entry)));
   }
 
-  async function save() {
-    if (!toSave || saving) return;
+  async function save(): Promise<boolean> {
+    if (!toSave) return false;
     setSaving(true);
     setError(null);
     try {
@@ -79,10 +79,12 @@ export function OrderModesEditor({ ctx, onDraftRevision, onSaved, onCancel, onOp
         { expectedRevision: loaded!.draftRevision, orderModes: selected, orderTimes: toSave });
       onDraftRevision(result.draftRevision, { orderModes: result.orderModes, orderTimes: result.orderTimes });
       onSaved();
+      return true;
     } catch (reason) {
       setError(reason instanceof OwnerConflictError
         ? pick(locale, "The page changed in another tab. Close and open this again.", "الصفحة اتغيرت في تبويب تاني. اقفل ده وافتحه تاني.")
         : asError(reason).message);
+      return false;
     } finally {
       setSaving(false);
     }
@@ -91,12 +93,15 @@ export function OrderModesEditor({ ctx, onDraftRevision, onSaved, onCancel, onOp
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 max-[359px]:px-2">
-        <OrderTypesForm locale={locale} data={loaded} selected={selected} forms={forms} stops={stops} now={now} lastOn={lastOn} onTurn={turn}
-          onTimes={(mode, patch) => setForms((current) => ({ ...current, [mode]: { ...(current[mode] ?? typeTimes(undefined)), ...patch } }))}
-          onOpenHours={onOpenHours} />
-        {error && <p role="alert" className="pt-3 text-sm text-destructive">{error}</p>}
+        {/* the lesson marker is inside the list, so Help scrolls this list and not the page behind the window */}
+        <div data-help="order.types">
+          <OrderTypesForm locale={locale} data={loaded} selected={selected} forms={forms} stops={stops} now={now} lastOn={lastOn} onTurn={turn}
+            onTimes={(mode, patch) => setForms((current) => ({ ...current, [mode]: { ...(current[mode] ?? typeTimes(undefined)), ...patch } }))}
+            onOpenHours={onOpenHours} />
+          {error && <p role="alert" className="pt-3 text-sm text-destructive">{error}</p>}
+        </div>
       </div>
-      <EditorFooter locale={locale} canDelete={false} onCancel={onCancel} onDone={() => void save()} onDelete={() => undefined}
+      <EditorFooter locale={locale} canDelete={false} onCancel={onCancel} onDone={() => (saving ? undefined : save())} onDelete={() => undefined}
         error={toSave ? null : pick(locale, `Minutes are a number from 0 to ${MAX_BUFFER}.`, `الدقايق رقم من 0 لـ ${MAX_BUFFER}.`)} />
     </>
   );

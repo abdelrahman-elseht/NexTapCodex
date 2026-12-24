@@ -40,7 +40,7 @@ export function ContactEditor({ ctx, model, section, onChange, onFieldTouched }:
   const typeOwn = (text: string) => { setOwnText(text); setContact({ whatsapp: whatsappLinkFor(text) || WHATSAPP_PREFIX }); };
 
   return (
-    <div className="grid gap-5">
+    <div data-help="editor.fields" className="grid gap-5">
       <Field id="contact-phone" label={pick(locale, "Phone number", "رقم الهاتف")} hint={pick(locale, "Egyptian mobile, for example 01012345678.", "موبايل مصري، مثل 01012345678.")}>
         <Input
           id="contact-phone"

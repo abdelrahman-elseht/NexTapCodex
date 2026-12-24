@@ -19,6 +19,8 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
   const [notice, setNotice] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // For the lessons.
+  const [sendState, setSendState] = useState("idle");
   async function load() {
     setLoading(true);
     setError(null);
@@ -46,6 +48,7 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
     setSubmitting(true);
     setNotice("");
     setSubmitError("");
+    setSendState("saving");
     try {
       await ownerPost(businessId, pageId, "/slug-change-requests", {
         proposedSlug: slug,
@@ -56,10 +59,12 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
           ? "URL change request sent."
           : "تم إرسال طلب تغيير الرابط.",
       );
+      setSendState("sent");
       setSlug("");
       setReason("");
       await load();
     } catch (e) {
+      setSendState("failed");
       setSubmitError(e instanceof OwnerConflictError && e.code === "slug_reserved"
         ? locale === "en"
           ? "That URL name is already used by a NexTap page or kept as a redirect. Choose a different name."
@@ -84,9 +89,10 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
           title={locale === "en" ? "Ask for a new link" : "اطلب رابطاً جديداً"}
         >
           <form className="grid gap-3" onSubmit={submit}>
-            <label className="grid gap-1 text-sm">
+            <label data-help="tour.requests.name" className="grid gap-1 text-sm">
               {locale === "en" ? "New link name" : "اسم الرابط الجديد"}
               <Input
+                data-help="requests.slug"
                 value={slug}
                 onChange={(e) => setSlug(e.target.value)}
                 required
@@ -96,6 +102,7 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
             <label className="grid gap-1 text-sm">
               {locale === "en" ? "Reason" : "السبب"}
               <Textarea
+                data-help="requests.reason"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 required
@@ -109,6 +116,8 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
             </p>
             <Button
               type="submit"
+              data-help="requests.send"
+              data-help-state={sendState}
               disabled={submitting || !slug.trim() || !reason.trim()}
             >
               {locale === "en" ? "Send request" : "إرسال الطلب"}
@@ -125,7 +134,7 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
             )}
           </form>
         </Frame>
-        <Frame title={locale === "en" ? "Request status" : "حالة الطلب"}>
+        <Frame title={locale === "en" ? "Request status" : "حالة الطلب"} data-help="tour.requests.status">
           {loading ? (
             <LoadingState label={locale === "ar" ? "جارٍ تحميل طلبات الروابط" : "Loading URL requests"} />
           ) : error ? (

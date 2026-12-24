@@ -31,7 +31,7 @@ export function PaymentsEditor({ ctx, model, onChange }: EditorProps) {
   };
   const vodafoneOn = selected.includes("vodafone");
   return (
-    <div className="grid gap-5">
+    <div data-help="editor.fields" className="grid gap-5">
       <Chips<MethodValue>
         label={pick(locale, "Payment methods", "طرق الدفع")}
         selected={selected}

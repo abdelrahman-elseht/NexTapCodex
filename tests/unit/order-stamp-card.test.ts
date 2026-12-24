@@ -118,7 +118,7 @@ describe("order card layout", () => {
     expect(shown).toContain("Type it before you confirm, and Confirm adds the stamp.");
     // Confirm and Ignore stay for a table order whose guest gives no number.
     expect(shown).toContain(">Confirm order<");
-    expect(render(table, "ar")).toContain("بطاقة الولاء: رقم واتساب الضيف");
+    expect(render(table, "ar")).toContain("بطاقة الولاء: رقم واتساب العميل");
     // Loyalty off when the order came (no mark), or no stamp route: no number box.
     expect(render({ ...table, stampByPhone: false })).not.toContain("stamp-guest-phone");
     expect(render(table, "en", false)).not.toContain("stamp-guest-phone");

@@ -20,8 +20,7 @@ import { DomainError } from "../domain/errors";
 import { contactFileResponse, getPublishedContact } from "../domain/contact";
 import { setPageAvailability } from "../domain/pages";
 import { setPageArchived, replaceCard } from "../domain/staff-lifecycle";
-import { publishPage } from "../domain/publication";
-import { isScheduleLive, republishAfterScheduleCancel } from "../domain/schedule-republish";
+import { isScheduleLive, republishAfterScheduleCancel, showPublishedSchedule } from "../domain/schedule-republish";
 import ownerRouter, { input, identifier, mediaAssetId, revision, scope } from "./owner";
 import { ownerDiscoveryFenceHeaders } from "./owner-discovery-fences";
 import ownerProfileSettingsRouter from "./owner-profile-settings";
@@ -267,17 +266,9 @@ app.post(page + "/schedules/:scheduleId/publish", async (context) => {
   const publishedSchedule = await publishSchedule(context.env.DB, {
     ...body, ...scope(context), id: context.req.param("scheduleId") ?? "", publishedAt: new Date().toISOString(),
   });
-  if (publishedSchedule.kind === "weekly_hours") {
-    const pageRevision = await context.env.DB.prepare("SELECT draft_revision FROM business_pages WHERE id = ? AND business_id = ?")
-      .bind(context.req.param("pageId"), context.req.param("businessId")).first<{ draft_revision: number }>();
-    if (!pageRevision) throw new DomainError("page_not_found", 404);
-    const publishedPage = await publishPage(context.env, {
-      ...scope(context), expectedDraftRevision: pageRevision.draft_revision,
-      operationId: `${body.operationId}:weekly-hours`, idempotencyKey: `${body.idempotencyKey}:weekly-hours`, source: "live",
-    });
-    return context.json({ schedule: publishedSchedule, publication: publishedPage });
-  }
-  return context.json(publishedSchedule);
+  return context.json(await showPublishedSchedule(context.env, publishedSchedule, {
+    ...scope(context), operationId: body.operationId, idempotencyKey: body.idempotencyKey,
+  }));
 });
 
 app.post(page + "/schedules/:scheduleId/cancel", async (context) => {

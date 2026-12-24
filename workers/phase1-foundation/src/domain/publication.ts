@@ -7,7 +7,8 @@ import { sha256Hex } from "./digests";
 import { getCatalogSnapshotByRevision } from "./catalog";
 import { applySoldOut, loadSoldOut } from "./catalog-sold-out";
 import { derivativeObjectKey, publicDerivativeStatements, writeAndVerify, writePublicDerivatives } from "./publication-media/derivatives";
-import { applyScheduleEffectsToSnapshot, liveOffersOf, type ScheduleSnapshotEffect } from "./schedule-effects";
+import { applyScheduleEffectsToSnapshot, liveOffersOf } from "./schedule-effects";
+import { loadPublicationSchedules, type ScheduledTransition } from "./publication-schedules";
 import { getEntitlements, tierHasFeature } from "./entitlements";
 import { getProgram } from "./loyalty";
 import { pageLoyalty } from "./loyalty-page-line";
@@ -46,14 +47,20 @@ export interface PublishPageInput {
   expectedDraftRevision: number;
   operationId: string;
   idempotencyKey: string;
-  scheduledTransition?: { workId: string; scheduleId: string; generation: number; transition: "start" | "end" };
+  scheduledTransition?: ScheduledTransition;
   /**
    * "live": publish the page's content as it is live now (page_sections.published_content_json), not the owner's draft.
    * For every publish the owner did not ask for (a tier change, sold out today, a schedule's start, end or cancel, weekly
    * hours): those once published the owner's unsaved draft edits too (job 7 item 2). Left out: the draft, as the owner's
    * own Publish does, and the content published becomes the live content.
+   * A "live" publish never puts a never-published page online, and carries only the schedules guests already see plus the
+   * one being changed (publication-schedules.ts).
    */
   source?: "live";
+  /** With source "live": the owner asked for this publish (Publish products), so every running schedule goes with it. */
+  ownerAsked?: boolean;
+  /** With source "live": a schedule the owner has just published that shows at once (weekly hours). */
+  changedScheduleId?: string;
   /**
    * With source "live": skip the R2 checks of photos the live publication already holds (owner, Dec 19, publish cost fix 1).
    * Set by republishLivePage (sold out today, a cancelled schedule, a catalog republish, a tier change, and the bot).
@@ -84,6 +91,7 @@ export interface PublicationResult {
   staticSynced?: boolean;
 }
 
+/** `known`: this page's row when the caller has just read it (readPublishPage), so it is not read twice. */
 export async function publishPage(env: PublicationEnvironment, input: PublishPageInput, known?: PageRow): Promise<PublicationResult> {
   validateOperation(input);
   const request = {
@@ -100,9 +108,11 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   const page = known ?? await readPublishPage(env.DB, input.businessId, input.pageId);
   if (!page?.publishable) throw new DomainError("page_not_found", 404);
   if (page.draft_revision !== input.expectedDraftRevision) throw new DomainError("revision_conflict", 409);
+  // Only the owner's own Publish puts a page online for the first time.
+  if (input.source === "live" && !page.published_publication_id) throw new DomainError("page_not_published", 409);
+  const readAt = new Date().toISOString();
   const template = getProfileTemplate(page.template_id);
   if (!template) throw new DomainError("unknown_template", 422);
-  const transition = input.scheduledTransition;
   // Reads that do not need each other's answer start together. Each is taken below in its old place, so of two that fail the same one
   // is reported. A Worker has six connections, and the products route still holds one: these are four chains of one read at a time
   // (the brand's opens a second one for a moment), so a new read joins a chain (after an await) and does not start one of its own.
@@ -125,23 +135,12 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     return revision > 0 ? getCatalogSnapshotByRevision(env.DB, { businessId: page.business_id, pageId: page.id, revision }) : null;
   })();
   const soldOutRead = (async () => await catalogRead ? loadSoldOut(env.DB, page.id, new Date()) : new Map<string, string>())();
-  const effectsRead = (async () => env.DB.prepare(`SELECT id, schedule_kind, generation, published_json, timezone, ends_at_utc FROM page_schedules
-    WHERE page_id = ? AND state = 'active' AND published_json IS NOT NULL AND (? IS NULL OR id != ?)
-    ORDER BY schedule_kind, starts_at_utc, id`)
-    .bind(page.id, transition?.transition === "end" ? transition.scheduleId : null,
-      transition?.transition === "end" ? transition.scheduleId : null)
-    .all<{ id: string; schedule_kind: ScheduleSnapshotEffect["kind"]; generation: number; published_json: string; timezone: string; ends_at_utc: string }>())();
-  const pendingRead = (async () => {
-    await effectsRead;
-    if (transition?.transition !== "start") return null;
-    return env.DB.prepare(`SELECT schedule_kind, generation, published_json, timezone, ends_at_utc FROM page_schedules
-      WHERE id = ? AND page_id = ? AND generation = ? AND state = 'scheduled' AND published_json IS NOT NULL
-        AND EXISTS (SELECT 1 FROM page_schedule_work WHERE id = ? AND schedule_id = ? AND generation = ? AND transition = 'start' AND state = 'claimed')`)
-      .bind(transition.scheduleId, page.id, transition.generation, transition.workId, transition.scheduleId, transition.generation)
-      .first<{ schedule_kind: ScheduleSnapshotEffect["kind"]; generation: number; published_json: string; timezone: string; ends_at_utc: string }>();
-  })();
+  // The schedules this publish puts on the page (publication-schedules.ts): one read, and a planned start's own row after it.
+  const effectsRead = loadPublicationSchedules(env.DB, { pageId: page.id,
+    shownJson: input.source === "live" && !input.ownerAsked ? page.shown_schedules : null,
+    transition: input.scheduledTransition, changedScheduleId: input.changedScheduleId });
   const livePhotosRead = (async () => {
-    await pendingRead;
+    await effectsRead;
     return input.source === "live" && input.trustLivePhotos ? livePublicationMedia(env.DB, page.id) : undefined;
   })();
   const wifiRead = (async () => {
@@ -155,7 +154,7 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     return tierHasFeature(page.plan_tier, "loyalty") ? getProgram(env.DB, page.business_id) : null;
   })();
   await Promise.allSettled([brandRead, contentRead, mediaRead, paletteRead, revisionRead, catalogRead, soldOutRead,
-    effectsRead, pendingRead, livePhotosRead, wifiRead, programRead]);
+    effectsRead, livePhotosRead, wifiRead, programRead]);
 
   const brand = await brandRead;
   const content = await contentRead;
@@ -165,14 +164,7 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   const catalogRevision = await revisionRead;
   const catalog = await catalogRead;
   if (catalogRevision > 0 && !catalog) throw new DomainError("published_catalog_snapshot_missing", 409);
-  const effects: ScheduleSnapshotEffect[] = ((await effectsRead).results ?? []).map((row) => ({
-    kind: row.schedule_kind, generation: row.generation, payload: JSON.parse(row.published_json), timezone: row.timezone, endsAtUtc: row.ends_at_utc,
-  }));
-  if (transition?.transition === "start") {
-    const pending = await pendingRead;
-    if (!pending) throw new DomainError("stale_schedule_generation", 409);
-    effects.push({ kind: pending.schedule_kind, generation: pending.generation, payload: JSON.parse(pending.published_json), timezone: pending.timezone, endsAtUtc: pending.ends_at_utc });
-  }
+  const effects = await effectsRead;
   // A live bundle offer's own photo and sticker live on the offer schedule, not in the page's media references.
   await addOfferPublicationMedia(env.DB, { pageId: page.id, businessId: page.business_id }, effects, media, mediaBySourceId);
   const profile = applyBusinessBrandSettings(
@@ -241,6 +233,8 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     presentation,
     profile: effective.profile,
     catalog: effective.catalog,
+    // Not on the page: what a later publish the owner did not ask for may carry (publication-schedules.ts).
+    scheduleEffects: effects,
   };
   if (effective.catalog) effective.profile.liveOffers = liveOffersOf(effective.catalog);
   // The page in its own language and, with the owner's language switch on, the other one (publication-pages.ts).
@@ -314,7 +308,7 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     manifestKey, manifestSha256: manifestSha, manifestBytes: manifestBytes.byteLength,
   };
   await activatePublication(env.DB, input, request, response, snapshot, manifest, storedAt, page, catalogRevision, media,
-    input.source === "live" ? null : content.json);
+    input.source === "live" ? null : content.json, readAt);
   // The static host's b/<slug> copies follow the new pointer, and only this page's URLs are purged. A failure here leaves the
   // queue row that activation wrote, and the cron finishes it; the publication itself is already live in D1.
   const staticSynced = await refreshStaticPage(env, page.id, { sha256, bytes });
@@ -362,7 +356,11 @@ async function activatePublication(
   media: PublicationMediaRow[],
   /** The draft content this publish made live, kept as the page's live content; null for a republish of the live content. */
   publishedContent: string | null,
+  /** When this publish began reading the page. */
+  readAt: string,
 ): Promise<void> {
+  // The pointer update also guards a first publish: no schedule may have changed since it read them, because a planned
+  // start completes without publishing while the page has no publication.
   const statements = [
     db.prepare(`INSERT INTO page_publications
       (id, page_id, business_id, version, snapshot_json, manifest_json, html_key, html_sha256, html_bytes,
@@ -380,6 +378,7 @@ async function activatePublication(
       WHERE id = ? AND business_id = ? AND draft_revision = ? AND publication_version = ?
         AND published_publication_id IS ?
         AND EXISTS (SELECT 1 FROM page_publications WHERE id = ? AND page_id = ?)
+        AND (published_publication_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM page_schedules WHERE page_id = business_pages.id AND updated_at >= ?))
         AND (? IS NULL OR EXISTS (
           SELECT 1 FROM page_schedule_work w JOIN page_schedules s
             ON s.id = w.schedule_id AND s.page_id = w.page_id AND s.generation = w.generation
@@ -389,7 +388,7 @@ async function activatePublication(
         ))`)
       .bind(response.publicationId, response.version, createdAt, input.pageId, input.businessId,
         input.expectedDraftRevision, page.publication_version, page.published_publication_id, response.publicationId, input.pageId,
-        input.scheduledTransition?.workId ?? null, input.scheduledTransition?.workId ?? null,
+        readAt, input.scheduledTransition?.workId ?? null, input.scheduledTransition?.workId ?? null,
         input.scheduledTransition?.scheduleId ?? null, input.pageId, input.scheduledTransition?.generation ?? null,
         input.scheduledTransition?.transition ?? null, input.scheduledTransition?.scheduleId ?? null, input.pageId,
         input.scheduledTransition?.generation ?? null,

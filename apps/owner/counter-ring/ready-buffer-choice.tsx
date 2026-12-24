@@ -9,7 +9,7 @@ import { ownerPath, ownerRequest } from "../api";
 import { DefaultReadyChoice } from "./default-ready-choice";
 
 const copy = {
-  ar: { title: "دقائق إضافية لعدّاد التجهيز", help: "تُضاف إلى أطول وقت «جاهز خلال» بين أصناف الطلب. يرى الضيف الوقت بعد التأكيد.", unit: "دقيقة", save: "حفظ", saved: "تم الحفظ", invalid: "اكتب رقمًا من 0 إلى 60.", failed: "لم يُحفظ. حاول مرة أخرى." },
+  ar: { title: "دقائق إضافية لعدّاد التجهيز", help: "تُضاف إلى أطول وقت «جاهز خلال» بين أصناف الطلب. يرى العميل الوقت بعد التأكيد.", unit: "دقيقة", save: "حفظ", saved: "تم الحفظ", invalid: "اكتب رقمًا من 0 إلى 60.", failed: "لم يُحفظ. حاول مرة أخرى." },
   en: { title: "Extra minutes for the ready countdown", help: "Added to the longest ‘Ready in’ time in the order. The guest sees the minutes left after you confirm.", unit: "minutes", save: "Save", saved: "Saved", invalid: "Type a number from 0 to 60.", failed: "Not saved. Try again." },
 };
 

@@ -305,7 +305,7 @@ export function PagerOrderCard({ locale, onMark, onStamp, onStep, made, pageUrl 
       <OrderLines order={order} locale={locale} />
       {order.phone && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span><span className="font-medium">{ar ? "رقم الضيف: " : "Guest's number: "}</span><span dir="ltr">{order.phone}</span></span>
+          <span><span className="font-medium">{ar ? "رقم العميل: " : "Guest's number: "}</span><span dir="ltr">{order.phone}</span></span>
           {chat && <a className={buttonVariants({ size: "sm", variant: "outline" })} href={chat} target="_blank" rel="noreferrer">{ar ? "واتساب" : "WhatsApp"}</a>}
           {call && <a className={buttonVariants({ size: "sm", variant: "outline" })} href={call}>{ar ? "اتصال" : "Call"}</a>}
         </div>
@@ -319,15 +319,15 @@ export function PagerOrderCard({ locale, onMark, onStamp, onStep, made, pageUrl 
         </p>
       )}
       {already && <p role="status" className="rounded-md bg-muted p-2 text-sm">{already.guestCancelled
-        ? (ar ? "ألغى الضيف هذا الطلب قبل تأكيده. لا تحضّره." : "The guest cancelled this order before it was confirmed. Don't make it.")
+        ? (ar ? "ألغى العميل هذا الطلب قبل تأكيده. لا تحضّره." : "The guest cancelled this order before it was confirmed. Don't make it.")
         : already.staffCancelled ? (ar ? "ألغى الموظفون هذا الطلب بعد تأكيده." : "Staff cancelled this order after confirming it.")
         : already.by ? (ar ? `تم التأكيد بالفعل من ${already.by}.` : `Already confirmed by ${already.by}.`) : (ar ? "تم التأكيد بالفعل من هاتف آخر." : "Already confirmed on another phone.")}</p>}
       {canStamp && !cancelled && order.groupStamps && groupDone === null && (!stamped || onStep) ? (
         // Each other guest's card is stamped only when staff count them here; the rest of the group gets nothing.
         <div className="grid gap-1.5 rounded-md border border-amber-300 p-3">
-          <p className="text-sm font-medium">{ar ? `طلب جماعي: ${order.groupStamps} من الضيوف الآخرين أضافوا أرقامهم.`
+          <p className="text-sm font-medium">{ar ? `طلب جماعي: ${order.groupStamps} من العملاء الآخرين أضافوا أرقامهم.`
             : `Group order: ${order.groupStamps} other ${order.groupStamps === 1 ? "guest" : "guests"} added a number.`}</p>
-          <p className="text-xs text-muted-foreground">{ar ? "اختم فقط للضيوف الموجودين على الطاولة، قبل التأكيد أو بعده. العدد يبدأ من صفر."
+          <p className="text-xs text-muted-foreground">{ar ? "اختم فقط للعملاء الموجودين على الطاولة، قبل التأكيد أو بعده. العدد يبدأ من صفر."
             : "Stamp only the guests you can see at the table, before you confirm or after. It starts at zero."}</p>
           <div className="flex items-center gap-3">
             <Button type="button" size="sm" variant="outline" aria-label={ar ? "أقل" : "Fewer"} disabled={group === 0} onClick={() => setGroup(group - 1)}>−</Button>
@@ -340,9 +340,9 @@ export function PagerOrderCard({ locale, onMark, onStamp, onStep, made, pageUrl 
       ) : null}
       {canStamp && !cancelled && !stamped && typing && (
         <form className="grid gap-1.5 rounded-md border p-3" onSubmit={(event) => { event.preventDefault(); void (answered ? stamp() : mark("done")); }}>
-          <label htmlFor="stamp-guest-phone" className="text-sm font-medium">{ar ? "بطاقة الولاء: رقم واتساب الضيف" : "Loyalty card: guest's WhatsApp number"}</label>
+          <label htmlFor="stamp-guest-phone" className="text-sm font-medium">{ar ? "بطاقة الولاء: رقم واتساب العميل" : "Loyalty card: guest's WhatsApp number"}</label>
           <p className="text-xs text-muted-foreground">{undone ? (ar ? "تم إلغاء الختم، والطلب ما زال مؤكدًا. اكتب الرقم الصحيح لو أردت الختم." : "The stamp was taken back and the order is still confirmed. Type the right number to stamp it.")
-            : (ar ? "اسأل الضيف عن رقمه على واتساب. لو كتبته قبل التأكيد، يضيف التأكيد الختم." : "Ask the guest for their WhatsApp number. Type it before you confirm, and Confirm adds the stamp.")}</p>
+            : (ar ? "اسأل العميل عن رقمه على واتساب. لو كتبته قبل التأكيد، يضيف التأكيد الختم." : "Ask the guest for their WhatsApp number. Type it before you confirm, and Confirm adds the stamp.")}</p>
           <input id="stamp-guest-phone" type="tel" inputMode="tel" autoComplete="off" dir="ltr" maxLength={20} value={guestPhone}
             onChange={(event) => setGuestPhone(event.target.value)} placeholder="01xxxxxxxxx"
             className="h-11 rounded-md border bg-background px-3 text-base tabular-nums" />

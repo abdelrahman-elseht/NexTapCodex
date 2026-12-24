@@ -30,8 +30,10 @@ export default function Analytics({ businessId, pageId, locale }: ContextProps) 
     } catch (e) { setError(asError(e)); } finally { setLoading(false); }
   }
   useEffect(() => { void load(); }, [businessId, pageId, locale]);
+  // The tour says how taps are counted only where the plan counts them.
+  const counted = loading || requiredTier !== null ? {} : { help: "tour.stats.about" as const };
   return <div data-testid="owner-main" data-page="owner-analytics">
-    <PageHeader title={labels[locale].analytics} description={locale === "en" ? "How many people tap your buttons and menu items." : "عدد من يضغطون على أزرارك وأصناف قائمتك."} />
+    <PageHeader title={labels[locale].analytics} data-help={counted.help} description={locale === "en" ? "How many people tap your buttons and menu items." : "عدد من يضغطون على أزرارك وأصناف قائمتك."} />
     <div className="grid gap-4">
     <Frame title={locale === "en" ? "Last 30 days" : "آخر 30 يوماً"}>
       {loading ? <LoadingState label={locale === "en" ? "Loading analytics" : "جارٍ تحميل التحليلات"} /> : error ? <ErrorState error={{ code: "analytics_unavailable", message: error.message }} onRetry={() => void load()} /> : requiredTier !== null ? <NotInPlan tier={requiredTier} locale={locale} /> : <AnalyticsReportView rows={rows} locale={locale} countedThrough={countedThrough} />}

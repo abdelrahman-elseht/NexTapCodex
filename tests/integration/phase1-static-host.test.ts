@@ -129,7 +129,7 @@ describe("static public host in R2", () => {
     const media = await rawBucket.get(mediaPath!.slice(1));
     expect(new Uint8Array(await media!.arrayBuffer())).toEqual(sourceBytes);
     expect(media!.httpMetadata?.cacheControl).toBe("public, max-age=31536000, immutable");
-    for (const key of ["sw.js", "profile-assets/profile-sw-routing.js", "profile-assets/site/assets/vendor/gold-qr-swarm.js", "profile-assets/site/assets/vendor/qr-reader-worker.js", "profile-assets/waiter.js"]) {
+    for (const key of ["sw.js", "profile-assets/profile-sw-routing.js", "profile-assets/site/assets/vendor/gold-qr-swarm.js", "profile-assets/site/assets/vendor/qr-reader-worker.js", "profile-assets/waiter.js", "profile-assets/waiter-help.js"]) {
       const stored = await rawBucket.get(key);
       expect(stored, key).not.toBeNull();
       expect(await stored!.text()).toBe(await readFile(new URL(`./${key}`, `${publicFolder.href}/`), "utf8"));

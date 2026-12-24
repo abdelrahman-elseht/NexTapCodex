@@ -43,7 +43,7 @@ export function ListOverview({ ctx, model, section, sample, onPick, onMove, onAd
           {pick(locale, "These cards are examples. Add your own and they replace the examples.", "هذه البطاقات أمثلة. أضف بطاقاتك وستحل محل الأمثلة.")}
         </p>
       )}
-      <Button type="button" className="min-h-12 w-full text-base" onClick={onAdd}>
+      <Button type="button" className="min-h-12 w-full text-base" data-help="editor.add" onClick={onAdd}>
         <Plus aria-hidden="true" />
         {pick(locale, "Add", "إضافة")}
       </Button>

@@ -99,12 +99,12 @@ export function OrderCodeScan({ ar, base, onSignedOut }: { ar: boolean; base: st
 
   const timeWords = (problem: "no_time" | "old" | "ahead") => problem === "ahead"
     ? tr("This order code's time is ahead of this phone's clock. Check the date and time on the guest's phone and on this one.",
-      "وقت كود الطلب هذا متقدم عن ساعة هذا الهاتف. راجع التاريخ والوقت على هاتف الضيف وعلى هذا الهاتف.")
+      "وقت كود الطلب هذا متقدم عن ساعة هذا الهاتف. راجع التاريخ والوقت على هاتف العميل وعلى هذا الهاتف.")
     : problem === "no_time" ? tr("This order code has no time in it. Ask the guest to reload the page and order again.",
-      "كود الطلب هذا لا يحمل وقتًا. اطلب من الضيف أن يعيد تحميل الصفحة ويطلب مرة أخرى.")
-    : tr("This order code is more than 3 hours old. Ask the guest to order again.", "كود الطلب هذا قديم (أكثر من 3 ساعات). اطلب من الضيف أن يطلب مرة أخرى.");
+      "كود الطلب هذا لا يحمل وقتًا. اطلب من العميل أن يعيد تحميل الصفحة ويطلب مرة أخرى.")
+    : tr("This order code is more than 3 hours old. Ask the guest to order again.", "كود الطلب هذا قديم (أكثر من 3 ساعات). اطلب من العميل أن يطلب مرة أخرى.");
   const tooMany = (count: number) => tr(`This code has ${count} items; only ${MAX_CODE_LINES} can be sent. Ask the guest to send a second order.`,
-    `في هذا الكود ${count} صنفًا، ويمكن إرسال ${MAX_CODE_LINES} فقط. اطلب من الضيف أن يرسل طلبًا ثانيًا.`);
+    `في هذا الكود ${count} صنفًا، ويمكن إرسال ${MAX_CODE_LINES} فقط. اطلب من العميل أن يرسل طلبًا ثانيًا.`);
   // the server's priced view before Send: one request that writes and rings nothing
   const preview = async (scanned: ScannedOrder) => {
     setBusy(true);
@@ -122,7 +122,7 @@ export function OrderCodeScan({ ar, base, onSignedOut }: { ar: boolean; base: st
     const answer = await counterCall<{ sent?: true; already?: true; cancelled?: true }>(`${base}/orders/scan`,
       { ...order, ...(flagged ? { confirmFlagged: true } : {}), ...(view?.prices ? { expectTotalMinor: view.prices.total } : {}) });
     setBusy(false);
-    if (answer.ok) { setOrder(null); setView(null); setNote(answer.data.cancelled ? tr("The guest cancelled this order. Nothing was sent.", "ألغى الضيف هذا الطلب. لم يُرسل شيء.")
+    if (answer.ok) { setOrder(null); setView(null); setNote(answer.data.cancelled ? tr("The guest cancelled this order. Nothing was sent.", "ألغى العميل هذا الطلب. لم يُرسل شيء.")
       : answer.data.already ? tr("Already received. Nothing was sent twice.", "وصل الطلب من قبل. لم يُرسل مرتين.") : tr("Sent to the staff phones.", "أُرسل إلى هواتف الفريق.")); return; }
     if (answer.status === 401 || answer.error === "counter_required") { onSignedOut(); return; }
     // the menu changed since the card was drawn: the server's new prices and flags replace it, and the cashier looks again
@@ -143,7 +143,7 @@ export function OrderCodeScan({ ar, base, onSignedOut }: { ar: boolean; base: st
   if (scanning) {
     return <FreeCodeScanner ar={ar} onCancel={() => setScanning(false)} accept={(raw) => (/^NXO[12]:/.test(raw) ? raw : null)}
       wrong={tr("That is not an order code.", "هذا ليس كود طلب.")}
-      byHand={tr("take the order from the guest's screen", "خذ الطلب من شاشة الضيف")}
+      byHand={tr("take the order from the guest's screen", "خذ الطلب من شاشة العميل")}
       onCode={(raw) => { setScanning(false); void readOrderCode(raw).then((read) => {
         if (typeof read === "string") { setOrder(null); setNote(timeWords(read)); return; }
         if (read && "tooMany" in read) { setOrder(null); setNote(tooMany(read.tooMany)); return; }
@@ -164,7 +164,7 @@ export function OrderCodeScan({ ar, base, onSignedOut }: { ar: boolean; base: st
           <p className="text-sm text-muted-foreground">{busy ? tr("Checking the prices on the menu…", "جارٍ التحقق من الأسعار في القائمة…")
             : tr("Prices could not be checked. Staff will see names only.", "تعذر التحقق من الأسعار. سيرى الفريق الأسماء فقط.")}</p></>}
         {flagged && <p className="text-sm font-semibold text-amber-700">{tr("Some items are sold out or not on the menu, so they are not in the total. Check with the guest before you send.",
-          "بعض الأصناف نفدت أو ليست في القائمة، فهي خارج الإجمالي. راجع الضيف قبل الإرسال.")}</p>}
+          "بعض الأصناف نفدت أو ليست في القائمة، فهي خارج الإجمالي. راجع العميل قبل الإرسال.")}</p>}
         {/* why the last send failed (job 7: a 503 showed nothing, the note sat on the screen behind this one) */}
         {note && <p role="alert" className="text-sm font-medium text-destructive">{note}</p>}
         <Button type="button" className="h-12 text-base" disabled={busy} onClick={() => void send()}>{flagged ? tr("Send anyway", "أرسل رغم ذلك") : tr("Send to the kitchen", "أرسل إلى المطبخ")}</Button>
@@ -174,7 +174,7 @@ export function OrderCodeScan({ ar, base, onSignedOut }: { ar: boolean; base: st
   }
   return (
     <div className="grid gap-2">
-      <Button type="button" variant="outline" className="h-12 text-base" onClick={() => { setNote(""); setScanning(true); }}>{tr("Scan a guest's order", "امسح طلب ضيف")}</Button>
+      <Button type="button" variant="outline" className="h-12 text-base" onClick={() => { setNote(""); setScanning(true); }}>{tr("Scan a guest's order", "امسح طلب عميل")}</Button>
       {note && <p role="status" className="text-sm text-muted-foreground">{note}</p>}
     </div>
   );

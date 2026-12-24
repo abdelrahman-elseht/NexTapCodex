@@ -1,6 +1,7 @@
 // Owns the owner app's plain-language schedule wording: type and state names, a row's date line, and the checks that
 // stop a draft the server would refuse (no dates, no announcement text) before it is sent.
 import type { OwnerScheduleKind } from "@/apps/owner/schedule-editor";
+import { ownerRequestErrorCode } from "@/apps/owner/api";
 
 type Locale = "en" | "ar";
 
@@ -22,7 +23,10 @@ export function scheduleKindLabel(kind: OwnerScheduleKind, locale: Locale): stri
   return kindNames[kind]?.[locale] ?? kind;
 }
 
-export function scheduleStateLabel(state: string, locale: Locale): string {
+/** `onPage` false: the schedule runs, but the live page does not carry it (the page was never published, or an offer
+ *  saved in the page editor), so it is not called Live: it waits for a Publish. */
+export function scheduleStateLabel(state: string, locale: Locale, onPage?: boolean): string {
+  if (state === "active" && onPage === false) return locale === "ar" ? "في انتظار النشر" : "Waiting for Publish";
   return stateNames[state]?.[locale] ?? state;
 }
 
@@ -42,6 +46,20 @@ export function scheduleWhenLabel(item: { kind: OwnerScheduleKind; timezone: str
     } catch { return value; }
   };
   return `${format(item.startsAtUtc)} – ${format(item.endsAtUtc)}`;
+}
+
+/** What Publish schedule did. `published`: guests see it now (weekly hours, or a start that is now or past). `sent`:
+ *  they get it by itself at its time. `offline`: the page was never published, so it waits for the owner's first Publish. */
+export function schedulePublishOutcome(input: { startsLater: boolean; pagePublished: boolean }, locale: Locale): { state: "published" | "sent" | "offline"; notice: string } {
+  const ar = locale === "ar";
+  if (input.startsLater) {
+    return input.pagePublished
+      ? { state: "sent", notice: ar ? "تم الحفظ. سيظهر للعملاء من تلقاء نفسه في موعده." : "Saved. It will show by itself when its time comes." }
+      : { state: "offline", notice: ar ? "تم الحفظ. بعد نشر صفحتك، يظهر للعملاء في موعده." : "Saved. Once your page is published, guests see it when its time comes." };
+  }
+  return input.pagePublished
+    ? { state: "published", notice: ar ? "تم نشر الجدول. يراه العملاء الآن." : "Schedule published. Guests see it now." }
+    : { state: "offline", notice: ar ? "تم الحفظ. يظهر للعملاء بعد نشر صفحتك." : "Saved. Guests see it once your page is published." };
 }
 
 /** Why the draft can't be saved yet, in the owner's language, or "" when it can. Mirrors the server's save rules. */
@@ -85,4 +103,18 @@ export function announcementOverlap(
   return locale === "ar"
     ? `يتداخل هذا مع إعلان${name ? ` «${name}»` : " آخر"}. تعرض صفحتك إعلانًا واحدًا فقط، وأثناء عملهما معًا يظهر الذي يبدأ لاحقًا.`
     : `This overlaps ${name ? `“${name}”` : "another announcement"}. Your page shows one announcement, so while both run, guests see the one that starts later.`;
+}
+
+// Refusals only a schedule can get (schedule-validation in the Worker); kept here, not in the app's first download.
+const refusals: Record<string, { en: string; ar: string }> = {
+  invalid_availability_override: { en: "Choose Open or Closed, then save.", ar: "اختر مفتوح أو مغلق ثم احفظ." },
+  invalid_all_day_schedule: { en: "With All day on, set both times to 00:00.", ar: "مع «طوال اليوم»، اجعل الوقتين 00:00." },
+  invalid_local_schedule_time: { en: "With All day on, set both times to 00:00.", ar: "مع «طوال اليوم»، اجعل الوقتين 00:00." },
+  timezone_offset_required: { en: "With All day on, set both times to 00:00.", ar: "مع «طوال اليوم»، اجعل الوقتين 00:00." },
+  announcement_too_long: { en: "The announcement is too long. Keep it to 500 letters.", ar: "الإعلان طويل. اجعله 500 حرف على الأكثر." },
+};
+
+/** Why the server refused a save or a publish, in the owner's words; other refusals keep the app's usual message. */
+export function scheduleRefusalText(error: unknown, locale: Locale): string {
+  return refusals[ownerRequestErrorCode(error)]?.[locale] ?? (error instanceof Error ? error.message : "");
 }

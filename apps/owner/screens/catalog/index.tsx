@@ -9,15 +9,22 @@ import { asError, Frame, labels, PageHeader } from "../../ui";
 import { FeatureGate } from "../../plan-features";
 import type { ContextProps } from "../../types";
 import { CategoriesPanel } from "./categories-panel";
-import { addSuggestedFieldRequest, duplicateProduct, parseCatalogPriceMinor, reorder, saveCatalogDraftRequest, pageLanguageOfDraft, validateCatalogDraft, validateOwnerCatalog, type CatalogDraft, type CatalogProduct, type CustomField, type Locale, type OptionGroup } from "./catalog-model";
+import { addSuggestedFieldRequest, duplicateProduct, notOnGuestMenu, parseCatalogPriceMinor, reorder, saveCatalogDraftRequest, pageLanguageOfDraft, validateCatalogDraft, validateOwnerCatalog, type CatalogDraft, type CatalogProduct, type CustomField, type Locale, type OptionGroup } from "./catalog-model";
 import { ProductCard } from "./product-card";
+import { keepTypedSince, sendDraft, useProductSaves } from "./save-changes";
 import { SuggestedFields, type FieldSuggestion } from "./suggested-fields";
 import { decimalText } from "@/apps/owner/number-text";
 import { createSingleRun, PublishingLabel } from "../../publish-feedback";
 import { catalogPublishOutcome, CatalogPublishStatus, type CatalogPublishAnswer, type CatalogPublishOutcome } from "./publish-status";
 
-type CatalogResponse = CatalogDraft & { revision: number };
+type CatalogResponse = CatalogDraft & { revision: number; publishedRevision?: number };
 type Definitions = { customFields: CustomField[]; optionGroups: OptionGroup[] };
+/** "published" only once the Worker confirms the guest page shows the new menu; "sent" while the guest copies still wait;
+ *  "offline" when the page itself was never published, so guests see nothing yet. */
+type PublishState = "idle" | "publishing" | "published" | "sent" | "offline" | "failed";
+type PageDraft = { publishedRevision?: number | null };
+/** What the lessons read from the Publish button for each way a publish ends (publish-status.tsx). */
+const publishStates = { live: "published", delayed: "sent", not_published: "offline", failed: "failed", unconfirmed: "failed" } as const;
 const emptyDefinitions: Definitions = { customFields: [], optionGroups: [] };
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
 /** What a publish would send, to tell whether the screen holds newer changes. "Sold out today" saves by itself, so it is left out. */
@@ -38,6 +45,10 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const [error, setError] = useState<Error | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // For the lessons: what "Add product" did, and what the last Duplicate, Delete or Up/Down did (they save at once, and
+  // their button can be gone by then).
+  const [added, setAdded] = useState("idle");
+  const [listed, setListed] = useState({ of: "catalog.product.duplicate", state: "idle" });
   const [notice, setNotice] = useState("");
   const [publishing, setPublishing] = useState(false);
   const [publishOutcome, setPublishOutcome] = useState<CatalogPublishOutcome | null>(null);
@@ -47,18 +58,33 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const [blockedSave, setBlockedSave] = useState(0);
   useEffect(() => { if (blockedSave) noticeRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" }); }, [blockedSave]);
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
+  const saves = useProductSaves();
+  // The answer belongs to the catalog it was pressed on: any change after it reads as idle again.
+  const [publication, setPublication] = useState<{ state: PublishState; of: CatalogResponse | null }>({ state: "idle", of: null });
+  const unpublishedPage = useRef(false);
+  // For the delete question: the draft as the server has it, and the products guests certainly do not see. One that is
+  // not listed may be on their menu.
+  const storedProducts = useRef<CatalogProduct[]>([]);
+  const unseen = useRef(new Set<string>());
+  const unanswered = useRef(new Set<string>());
+  const publishState = publication.state === "publishing" || publication.of === catalog ? publication.state : "idle";
 
   async function load() {
-    setLoading(true); setError(null); setPublishOutcome(null);
+    setLoading(true); setError(null); setPublishOutcome(null); saves.reset(); unanswered.current.clear();
     try {
       const [value, defs, page, presetList] = await Promise.all([
         ownerGet<CatalogResponse>(businessId, pageId, "/catalog"),
         ownerGet<Definitions>(businessId, pageId, "/catalog/definitions"),
-        ownerGet<{ businessTypePresetId?: string; sections?: Array<{ kind?: string; content?: { language?: unknown } }> }>(businessId, pageId, "/draft"),
+        ownerGet<PageDraft & { businessTypePresetId?: string; sections?: Array<{ kind?: string; content?: { language?: unknown } }> }>(businessId, pageId, "/draft"),
         ownerBusinessRequest<{ presets: Array<{ id: string; fieldSuggestions: FieldSuggestion[] }> }>(businessId, "/business-type-presets"),
       ]);
       savedContent.current = draftContent(value);
       setCatalog(value); setDefinitions(defs); setPageLanguage(pageLanguageOfDraft(page));
+      unpublishedPage.current = page.publishedRevision === null;
+      storedProducts.current = value.products;
+      // No menu published yet: none is seen. A draft that matches the published menu shows which ones are not on it.
+      unseen.current = new Set(value.publishedRevision === 0 ? value.products.map((product) => product.id)
+        : value.revision === value.publishedRevision ? notOnGuestMenu(value.products) : []);
       setSuggestions(presetList.presets.find((preset) => preset.id === page.businessTypePresetId)?.fieldSuggestions ?? []);
     } catch (reason) { setError(asError(reason)); }
     finally { setLoading(false); }
@@ -67,43 +93,74 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
 
   async function publish() {
     if (!catalog) return;
+    // One request at a time: a second tap sends nothing.
     await publishOnce(async () => {
-      setPublishing(true); setNotice(""); setPublishOutcome(null);
-      setPublishOutcome(await catalogPublishOutcome(() => ownerPost<CatalogPublishAnswer>(businessId, pageId, "/catalog/publish", { expectedRevision: catalog.revision }), savedContent.current));
-      setPublishing(false);
+      setPublishing(true); setNotice(""); setPublishOutcome(null); setPublication({ state: "publishing", of: catalog });
+      const outcome = await catalogPublishOutcome(() => ownerPost<CatalogPublishAnswer>(businessId, pageId, "/catalog/publish", { expectedRevision: catalog.revision }), savedContent.current);
+      if (outcome.kind !== "failed") {
+        // With no answer the menu may be live, so only a product no publish would show still counts as unseen.
+        const missing = notOnGuestMenu(storedProducts.current);
+        if (outcome.kind !== "unconfirmed") unpublishedPage.current = outcome.kind === "not_published";
+        unseen.current = new Set(outcome.kind === "unconfirmed" ? missing.filter((id) => unseen.current.has(id)) : missing);
+        if (!unpublishedPage.current) saves.draftPublished();
+      }
+      setPublishOutcome(outcome); setPublishing(false); setPublication({ state: publishStates[outcome.kind], of: catalog });
     });
   }
 
-  async function saveDraft(next: CatalogResponse, focusProductId?: string): Promise<boolean> {
+  /** `refused`: a product's own Save button, which says the outcome itself, so the page's notice stays empty. */
+  async function saveDraft(next: CatalogResponse, refused?: (reason: string) => void): Promise<boolean> {
+    const say = refused ?? setNotice;
     const issues = validateCatalogDraft(next, locale, pageLanguage);
     setValidationErrors(issues);
     // Said where the owner looks: the marked fields can sit in a closed product far from the button pressed (browser test 2026-12-21, Save categories on an Arabic page).
     const blocked = new Set(Object.keys(issues).map((key) => key.split(":")[0])).size;
-    if (blocked) { setNotice(text(locale, `Nothing was saved: ${blocked} product(s) need a fix first. They are open and marked in red.`, `متحفظش حاجة: ${blocked} منتج محتاج تعديل الأول. مفتوحين ومعلّمين بالأحمر.`)); setBlockedSave((count) => count + 1); return false; }
+    if (blocked) {
+      say(text(locale, `Nothing was saved: ${blocked} product(s) need a fix first. They are open and marked in red.`, `متحفظش حاجة: ${blocked} منتج محتاج تعديل الأول. مفتوحين ومعلّمين بالأحمر.`));
+      if (refused) setNotice(""); else setBlockedSave((count) => count + 1);
+      return false;
+    }
     const invalidCustomField = validateOwnerCatalog(next, definitions, locale);
-    if (invalidCustomField) { setNotice(invalidCustomField); return false; }
+    if (invalidCustomField) { if (refused) setNotice(""); say(invalidCustomField); return false; }
     setSaving(true); setNotice(""); setPublishOutcome(null);
+    const sentFrom = catalog!;
     try {
-      const result = await saveCatalogDraftRequest<CatalogResponse>((path, body) => ownerPut(businessId, pageId, path, body), catalog?.revision ?? 0, next);
+      const result = await sendDraft<CatalogResponse>({
+        draft: next, revision: sentFrom.revision, unanswered: unanswered.current,
+        changedElsewhere: text(locale, "Products changed elsewhere. Note your changes, reload, and make them again.", "المنتجات اتغيرت من مكان تاني. اكتب تعديلاتك عندك، وحدّث الصفحة، وعدّلها تاني."),
+        put: (revision) => saveCatalogDraftRequest<CatalogResponse>((path, body) => ownerPut(businessId, pageId, path, body), revision, next),
+        read: () => ownerGet<CatalogResponse>(businessId, pageId, "/catalog"),
+      });
+      // A product this save adds is on no published menu yet.
+      for (const product of result.products) if (!sentFrom.products.some((before) => before.id === product.id)) unseen.current.add(product.id);
+      storedProducts.current = result.products;
       savedContent.current = draftContent(result);
-      setCatalog(result); setNotice(text(locale, "Catalog draft saved.", "تم حفظ مسودة الكتالوج."));
-      if (focusProductId) setValidationErrors({});
+      setCatalog((now) => keepTypedSince(result, sentFrom, now)); saves.draftSaved();
+      if (refused) setValidationErrors({}); else setNotice(text(locale, "Catalog draft saved.", "تم حفظ مسودة الكتالوج."));
       return true;
-    } catch (reason) { setNotice(asError(reason).message); }
+    } catch (reason) { say(asError(reason).message); }
     finally { setSaving(false); }
     return false;
+  }
+
+  function changeList(of: string, products: CatalogProduct[]) {
+    setListed({ of, state: "saving" });
+    void saveDraft({ ...catalog!, products }).then((saved) => setListed({ of, state: saved ? "saved" : "failed" }));
   }
 
   async function createProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!catalog) return;
     const priceMinor = parseCatalogPriceMinor(newProduct.price);
     if (!newProduct.code.trim() || !newProduct.titleEn.trim() || !newProduct.titleAr.trim() || priceMinor === undefined) {
-      setNotice(text(locale, "Enter a code and both titles; price must be a non-negative amount.", "أدخل الرمز والعنوانين، ويجب أن يكون السعر صفرًا أو أكثر.")); return;
+      setNotice(text(locale, "Enter a code and both titles; price must be a non-negative amount.", "أدخل الرمز والعنوانين، ويجب أن يكون السعر صفرًا أو أكثر.")); setAdded("failed"); return;
     }
     // Customers only see products inside a category, so a new product goes into the chosen one (the first category by default).
     const categoryId = catalog.categories.some((category) => category.id === newProduct.categoryId) ? newProduct.categoryId : catalog.categories[0]?.id;
     const product: CatalogProduct = { id: crypto.randomUUID(), productCode: newProduct.code.trim(), title: { en: newProduct.titleEn.trim(), ar: newProduct.titleAr.trim() }, options: [], priceMinor, visible: true, priceVisible: priceMinor !== null, categoryIds: categoryId ? [categoryId] : [], customFields: {} };
-    if (await saveDraft({ ...catalog, products: [...catalog.products, product] })) {
+    setAdded("saving");
+    const saved = await saveDraft({ ...catalog, products: [...catalog.products, product] });
+    setAdded(saved ? "saved" : "failed");
+    if (saved) {
       setNewProduct({ code: "", titleEn: "", titleAr: "", price: "", categoryId: newProduct.categoryId });
       setNotice(text(locale, "Product added to the catalog draft", "تمت إضافة المنتج إلى مسودة الكتالوج"));
     }
@@ -122,41 +179,44 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
 
   const products = catalog?.products ?? [];
   return <div data-testid="owner-main" data-page="owner-catalog">
-    <PageHeader title={labels[locale].catalog} help={{ topic: "sold-out", locale }} description={text(locale, "Add and change what you sell. Tap Publish products so customers see your changes.", "أضف ما تبيعه وغيّره. اضغط نشر المنتجات ليرى العملاء تغييراتك.")} actions={<Button type="button" size="touch" onClick={() => void publish()} disabled={!catalog || saving || publishing} aria-busy={publishing}>{publishing ? <PublishingLabel locale={locale} /> : text(locale, "Publish products", "نشر المنتجات")}</Button>} />
+    <PageHeader title={labels[locale].catalog} help={{ topic: "sold-out", locale }} description={text(locale, "Add and change what you sell. Tap Publish products so customers see your changes.", "أضف ما تبيعه وغيّره. اضغط نشر المنتجات ليرى العملاء تغييراتك.")} actions={<Button type="button" size="touch" data-help="catalog.publish" data-help-state={publishState} onClick={() => void publish()} disabled={!catalog || saving || publishing} aria-busy={publishing}>{publishing ? <PublishingLabel locale={locale} /> : text(locale, "Publish products", "نشر المنتجات")}</Button>} />
+    <span hidden data-help-report={listed.of} data-help-state={listed.state} />
     <CatalogPublishStatus businessId={businessId} pageId={pageId} locale={locale} publishing={publishing} outcome={publishOutcome} newerChanges={publishOutcome !== null && "sent" in publishOutcome && catalog !== null && draftContent(catalog) !== publishOutcome.sent} />
     {notice && <p ref={noticeRef} role="status" className="mb-3 text-sm">{notice}</p>}
     {loading ? <LoadingState label={locale === "ar" ? "جارٍ تحميل الكتالوج" : "Loading catalog"} /> : error ? <ErrorState error={{ code: "catalog_load_failed", message: error.message }} onRetry={() => void load()} /> : <div className="grid gap-4">
       <Frame title={`${text(locale, "Products", "المنتجات")} · ${products.length}`}>
-        {products.length ? <div className="grid gap-2" data-quick-action="sold-out">{products.map((product, index) => <ProductCard key={product.id} businessId={businessId} pageId={pageId} product={product} index={index} count={products.length} categories={catalog!.categories} fields={definitions.customFields} optionGroups={definitions.optionGroups} locale={locale} errors={validationErrors} saving={saving}
+        {products.length ? <div className="grid gap-2" data-quick-action="sold-out" data-help="catalog.list">{products.map((product, index) => <ProductCard key={product.id} businessId={businessId} pageId={pageId} product={product} index={index} count={products.length} categories={catalog!.categories} fields={definitions.customFields} optionGroups={definitions.optionGroups} locale={locale} errors={validationErrors} saving={saving}
           onChange={(updated) => setCatalog((current) => {
             if (!current) return current;
             const next = { ...current, products: current.products.map((item) => item.id === updated.id ? updated : item) };
             setValidationErrors(validateCatalogDraft(next, locale, pageLanguage));
             return next;
           })}
-          onSave={() => void saveDraft(catalog!, product.id)}
-          onDuplicate={() => { const copy = duplicateProduct(product, new Set(catalog!.products.map((item) => item.productCode))); void saveDraft({ ...catalog!, products: [...catalog!.products.slice(0, index + 1), copy, ...catalog!.products.slice(index + 1)] }); }}
-          onDelete={() => { void saveDraft({ ...catalog!, products: catalog!.products.filter((item) => item.id !== product.id) }); }}
-          onMove={(offset) => { void saveDraft({ ...catalog!, products: reorder(catalog!.products, index, offset) }); }} />)}</div>
-          : <EmptyState title={text(locale, "No products in this catalog", "لا توجد منتجات في هذا الكتالوج")} description={text(locale, "Add the first product to this page’s catalog.", "أضف المنتج الأول إلى كتالوج هذه الصفحة.")} />}
+          save={saves.states[product.id]} onEdit={() => saves.edited(product.id)}
+          unseenByGuests={unpublishedPage.current || unseen.current.has(product.id)}
+          onSave={() => void saves.run(product.id, (refused) => saveDraft(catalog!, refused))}
+          onDuplicate={() => { const copy = duplicateProduct(product, new Set(catalog!.products.map((item) => item.productCode))); changeList("catalog.product.duplicate", [...catalog!.products.slice(0, index + 1), copy, ...catalog!.products.slice(index + 1)]); }}
+          onDelete={() => changeList("catalog.product.delete.confirm", catalog!.products.filter((item) => item.id !== product.id))}
+          onMove={(offset) => changeList("catalog.product.actions", reorder(catalog!.products, index, offset))} />)}</div>
+          : <div data-help="catalog.empty"><EmptyState title={text(locale, "No products in this catalog", "لا توجد منتجات في هذا الكتالوج")} description={text(locale, "Add the first product to this page’s catalog.", "أضف المنتج الأول إلى كتالوج هذه الصفحة.")} /></div>}
       </Frame>
       <Frame title={text(locale, "Add product", "إضافة منتج")}>
-        <form aria-label={text(locale, "Add product", "إضافة منتج")} data-quick-action="add-product" className="grid gap-3 sm:grid-cols-2" onSubmit={(event) => void createProduct(event)}>
-          <label className="grid gap-1 text-sm">{text(locale, "Product code", "رمز المنتج")}<Input required maxLength={80} value={newProduct.code} onChange={(event) => setNewProduct({ ...newProduct, code: event.target.value })} /></label>
-          <label className="grid gap-1 text-sm">{text(locale, "Price (optional)", "السعر (اختياري)")}<Input inputMode="decimal" value={newProduct.price} onChange={(event) => setNewProduct({ ...newProduct, price: decimalText(event.target.value) })} /></label>
-          <label className="grid gap-1 text-sm">{text(locale, "English title", "العنوان بالإنجليزية")}<Input required maxLength={200} value={newProduct.titleEn} onChange={(event) => setNewProduct({ ...newProduct, titleEn: event.target.value })} /></label>
-          <label className="grid gap-1 text-sm">{text(locale, "Arabic title", "العنوان بالعربية")}<Input required maxLength={200} dir="rtl" value={newProduct.titleAr} onChange={(event) => setNewProduct({ ...newProduct, titleAr: event.target.value })} /></label>
+        <form aria-label={text(locale, "Add product", "إضافة منتج")} data-quick-action="add-product" data-help="catalog.add-product" className="grid gap-3 sm:grid-cols-2" onSubmit={(event) => void createProduct(event)}>
+          <label className="grid gap-1 text-sm">{text(locale, "Product code", "رمز المنتج")}<Input data-help="catalog.add-product.code" required maxLength={80} value={newProduct.code} onChange={(event) => setNewProduct({ ...newProduct, code: event.target.value })} /></label>
+          <label className="grid gap-1 text-sm">{text(locale, "Price (optional)", "السعر (اختياري)")}<Input data-help="catalog.add-product.price" inputMode="decimal" value={newProduct.price} onChange={(event) => setNewProduct({ ...newProduct, price: decimalText(event.target.value) })} /></label>
+          <label className="grid gap-1 text-sm">{text(locale, "English title", "العنوان بالإنجليزية")}<Input data-help="catalog.add-product.en" required maxLength={200} value={newProduct.titleEn} onChange={(event) => setNewProduct({ ...newProduct, titleEn: event.target.value })} /></label>
+          <label className="grid gap-1 text-sm">{text(locale, "Arabic title", "العنوان بالعربية")}<Input data-help="catalog.add-product.ar" required maxLength={200} dir="rtl" value={newProduct.titleAr} onChange={(event) => setNewProduct({ ...newProduct, titleAr: event.target.value })} /></label>
           {catalog && (catalog.categories.length ? <label className="grid gap-1 text-sm sm:col-span-2">{text(locale, "Category", "الفئة")}
             <Select items={Object.fromEntries(catalog.categories.map((category) => [category.id, category.title[locale] || category.title.en || category.id]))} value={catalog.categories.some((category) => category.id === newProduct.categoryId) ? newProduct.categoryId : catalog.categories[0]!.id} onValueChange={(value) => setNewProduct({ ...newProduct, categoryId: value ?? "" })}>
               <SelectTrigger aria-label={text(locale, "Category", "الفئة")} className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>{catalog.categories.map((category) => <SelectItem key={category.id} value={category.id}>{category.title[locale] || category.title.en || category.id}</SelectItem>)}</SelectContent>
             </Select>
-          </label> : <p role="note" className="text-sm text-muted-foreground sm:col-span-2">{text(locale, "Customers only see products that are in a category. Add a category below first.", "العملاء يرون المنتجات الموجودة داخل فئة فقط. أضف فئة بالأسفل أولًا.")}</p>)}
-          <Button type="submit" disabled={saving} className="sm:col-span-2">{saving ? text(locale, "Adding…", "جارٍ الإضافة…") : text(locale, "Add product", "إضافة منتج")}</Button>
+          </label> : <p role="note" data-help="catalog.add-product.no-category" className="text-sm text-muted-foreground sm:col-span-2">{text(locale, "Customers only see products that are in a category. Add a category below first.", "العملاء يرون المنتجات الموجودة داخل فئة فقط. أضف فئة بالأسفل أولًا.")}</p>)}
+          <Button type="submit" data-help="catalog.add-product.save" data-help-state={added} disabled={saving} className="sm:col-span-2">{saving ? text(locale, "Adding…", "جارٍ الإضافة…") : text(locale, "Add product", "إضافة منتج")}</Button>
         </form>
       </Frame>
       {catalog && <>
-        <CategoriesPanel businessId={businessId} pageId={pageId} categories={catalog.categories} products={products} locale={locale} saving={saving} onChange={(categories) => setCatalog((current) => current ? { ...current, categories } : current)} onSave={() => void saveDraft(catalog)} />
+        <CategoriesPanel businessId={businessId} pageId={pageId} categories={catalog.categories} products={products} locale={locale} saving={saving} onChange={(categories) => setCatalog((current) => current ? { ...current, categories } : current)} onSave={() => saveDraft(catalog)} />
         <SuggestedFields suggestions={suggestions} fields={definitions.customFields} locale={locale} saving={saving} onAdd={(suggestion) => void addSuggestedField(suggestion)} />
       </>}
     </div>}

@@ -44,6 +44,7 @@ export default function Overview({ businessId, pageId, locale, runsPager = false
             <Button
               nativeButton={false}
               size="touch"
+              data-help="tour.home.edit"
               render={<Link to={pathFor(businessId, pageId, "pages")} />}
             >
               <ArrowUpRight aria-hidden="true" />
@@ -54,6 +55,7 @@ export default function Overview({ businessId, pageId, locale, runsPager = false
               size="touch"
               variant="outline"
               data-quick-action="copy-link"
+              data-help="tour.home.copy"
               onClick={() => {
                 void navigator.clipboard?.writeText(window.location.origin + pathFor(businessId, pageId, "pages")).then(() => {
                   setCopied(true);
@@ -70,7 +72,7 @@ export default function Overview({ businessId, pageId, locale, runsPager = false
       {runsPager && <div className="mb-4 empty:hidden"><OrderStopsCard locale={locale} source={ownerStopsSource(businessId, pageId)} publishHref={pathFor(businessId, pageId, "pages")} /></div>}
       <OnboardingHome businessId={businessId} pageId={pageId} locale={locale} />
       <Frame title={en ? "What do you want to do?" : "ماذا تريد أن تفعل؟"}>
-        <div className="grid gap-x-6 sm:grid-cols-2">
+        <div className="grid gap-x-6 sm:grid-cols-2" data-help="tour.home.jobs">
           {links.map(([label, route, Icon]) => (
             <FeatureLink key={route} label={label} href={pathFor(businessId, pageId, route)} icon={Icon} />
           ))}

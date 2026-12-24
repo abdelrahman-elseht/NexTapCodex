@@ -1,0 +1,71 @@
+// Covers Save draft in Planned changes: what the untouched Open or Closed box shows is what is sent, and a refused save
+// says why beside the buttons, in both languages. Excludes what the Worker accepts (schedule validation). No DOM: the
+// screen runs over a small stand-in for React's state, with the owner API faked.
+import type { ReactElement } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const react = vi.hoisted(() => ({ slots: [] as unknown[], index: 0 }));
+vi.mock("react", async (original) => ({
+  ...await original<typeof import("react")>(),
+  useState: (initial: unknown) => {
+    const at = react.index++;
+    if (react.slots.length <= at) react.slots[at] = typeof initial === "function" ? (initial as () => unknown)() : initial;
+    return [react.slots[at], (next: unknown) => { react.slots[at] = typeof next === "function" ? (next as (previous: unknown) => unknown)(react.slots[at]) : next; }];
+  },
+  useEffect: () => undefined,
+}));
+
+const api = vi.hoisted(() => ({ ownerGet: vi.fn(), ownerPut: vi.fn() }));
+vi.mock("@/apps/owner/api", async (original) => ({ ...await original<typeof import("@/apps/owner/api")>(), ...api }));
+
+import Schedules from "@/apps/owner/screens/schedules";
+import { ownerErrorText } from "@/apps/owner/error-text";
+import { ApiRequestError } from "@/apps/shared/api-client";
+
+type Element = ReactElement<Record<string, unknown>>;
+let locale: "en" | "ar";
+
+const words = (node: unknown): string => typeof node === "string" ? node
+  : Array.isArray(node) ? node.map(words).join("")
+  : node && typeof node === "object" && "props" in node ? words((node as Element).props.children) : "";
+const inside = (node: unknown): Element[] => Array.isArray(node) ? node.flatMap(inside)
+  : node && typeof node === "object" && "props" in node ? [node as Element, ...inside((node as Element).props.children), ...inside((node as Element).props.actions)] : [];
+function draw(): Element[] {
+  react.index = 0;
+  return inside(Schedules({ businessId: "b1", pageId: "p1", locale }));
+}
+const find = (test: (element: Element) => boolean) => draw().find(test)!;
+
+/** New schedule, "Open or closed for dates", two dates, Save draft: the box is never touched. */
+async function saveClosedDates() {
+  (find((element) => element.props["data-help"] === "schedules.new").props.onClick as () => void)();
+  (find((element) => typeof element.props.onClick === "function" && ["Open or closed for dates", "مفتوح أو مغلق في تواريخ"].includes(words(element))).props.onClick as () => void)();
+  for (const [at, value] of [[0, "2027-01-05T00:00"], [1, "2027-01-06T00:00"]] as const) {
+    (draw().filter((element) => element.props.type === "datetime-local")[at]!.props.onChange as (event: unknown) => void)({ target: { value } });
+  }
+  (find((element) => element.props["data-help"] === "schedules.save").props.onClick as () => void)();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+beforeEach(() => { react.slots = []; locale = "en"; api.ownerGet.mockReset().mockResolvedValue({ schedules: [] }); api.ownerPut.mockReset(); });
+
+describe("Save draft in Planned changes", () => {
+  it("sends Closed when the box shows Closed and was not touched", async () => {
+    api.ownerPut.mockResolvedValue({ id: "s1", kind: "availability_override", revision: 1, generation: 0, state: "draft" });
+    await saveClosedDates();
+    expect((api.ownerPut.mock.calls[0]![3] as { draft: unknown }).draft).toEqual({ state: "closed" });
+  });
+
+  it.each([
+    ["en", "invalid_availability_override", "Choose Open or Closed, then save."],
+    ["ar", "invalid_availability_override", "اختر مفتوح أو مغلق ثم احفظ."],
+    ["en", "invalid_local_schedule_time", "With All day on, set both times to 00:00."],
+    ["en", "schedule_already_ended", "Its end time has already passed. Choose a later end."],
+  ] as const)("says beside the buttons why the server refused it (%s, %s)", async (language, code, said) => {
+    locale = language;
+    api.ownerPut.mockRejectedValue(new ApiRequestError({ code, message: ownerErrorText(code, code, language) }, 400));
+    await saveClosedDates();
+    const form = find((element) => element.props["data-help"] === "schedules.form");
+    expect(words(inside(form).find((element) => element.props.role === "status"))).toBe(said);
+  });
+});

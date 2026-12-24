@@ -83,7 +83,7 @@ describe("when the products publish ends", () => {
   it("says customers see it now, with a link to the live page", async () => {
     const outcome = await answered({ guestPage: "live", publicUrl: "https://nextap.example/b/cafe" });
     expect(status(outcome)).toContain("Published. Your customers see it now.");
-    expect(status(outcome, "ar")).toContain("اتنشر. زباينك شايفينه دلوقتي.");
+    expect(status(outcome, "ar")).toContain("اتنشر. العملاء شايفينه دلوقتي.");
     expect(status(outcome)).toMatch(/href="https:\/\/nextap\.example\/b\/cafe" target="_blank"[^>]*>Open the live page/);
     expect(status(outcome)).not.toContain("not included");
   });

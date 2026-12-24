@@ -96,7 +96,7 @@ export function TodayHoursQuestion({ locale, model, onChange, now }: { locale: L
       {row && !pageShowsSpecialDates(model) && (
         <p role="alert" className="text-sm text-destructive">{pick(locale, "Your page has no opening hours yet, so this will not show. Add them in Opening hours.", "صفحتك لسه مافيهاش مواعيد، فالتغيير ده مش هيظهر. ضيفها من ساعات العمل.")}</p>
       )}
-      <p className="text-xs text-muted-foreground">{pick(locale, "Guests see this after you publish. Change it later in Opening hours.", "الزباين هيشوفوا ده بعد النشر. وتقدر تغيّره بعدين من ساعات العمل.")}</p>
+      <p className="text-xs text-muted-foreground">{pick(locale, "Guests see this after you publish. Change it later in Opening hours.", "العملاء هيشوفوا ده بعد النشر. وتقدر تغيّره بعدين من ساعات العمل.")}</p>
     </section>
   );
 }

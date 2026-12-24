@@ -17,7 +17,7 @@ export function GalleryEditor({ ctx, model, index, onChange }: EditorProps) {
   const save = (next: GalleryImage) => onChange(replaceItem(model, "gallery", index, next));
   const setExtras = (next: ProfileImage[]) => save({ ...image, extras: next });
   return (
-    <div className="grid gap-5">
+    <div data-help="editor.fields" className="grid gap-5">
       <PhotoPicker
         ctx={ctx}
         slot="gallery"

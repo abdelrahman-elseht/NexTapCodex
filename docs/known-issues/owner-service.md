@@ -150,6 +150,24 @@ Symptom: publishing a fresh profile showed an empty list of sections to complete
 - **See the hours grouping locally:** open `/local/preview/site?hours=weekly` (add `&lang=ar` for Arabic). The demo's own week is applied as a live weekly schedule, so rows read "Sunday", "Mon – Fri", "Saturday". Nothing is published.
 - **Regression guard:** `tests/integration/phase1-schedule-cancel-republish.test.ts`, `tests/unit/phase1-schedule-effects.test.ts`, `tests/ui/owner/schedule-labels.test.ts`, and the `?hours=weekly` case in `tests/integration/phase1-worker-runtime.test.ts`.
 
+## Schedules: a planned thing published a page, or took unpublished offers with it
+
+- **Status:** Fixed (2026-12-23).
+- **Symptoms:** for a page the owner had never published, a planned start or end, or saving weekly hours, put the whole unfinished page online. On a live page, a running offer the owner had saved but not published went out with any other planned start, end, weekly hours, sold-out switch or tier change.
+- **Verified causes:** `publishPage` with `source: "live"` falls back to the draft when there is no published content, and did not check that the page had a publication; it applied every `page_schedules` row in state `active`.
+- **Fix:** a "live" publish refuses a page without a publication, and the callers leave it offline (the transition still completes; weekly hours answer `publication: null` and the screens say they wait for the first publish). It carries only the schedules the live publication lists (`snapshot_json.scheduleEffects`) plus the one being changed; Publish products still takes all of them (`domain/publication-schedules.ts`). The first publish is refused (409 `publication_activation_conflict`, try again) if a schedule changed while it was being built.
+- **Still open:** the brand's palette, logo, cover and template, the visitor Wi-Fi form and the loyalty line are read as they are now by any republish, although some screens say they need a publish. Pages with no `published_content_json` (older than migration 0047) still republish their draft.
+- **Regression guard:** `tests/integration/phase1-schedule-publish-scope.test.ts`.
+
+## Schedules: one that started now was shown as Live but guests did not see it
+
+- **Status:** Fixed (2026-12-23).
+- **Symptoms:** an announcement, closed or open dates, or an offer published in Planned changes with a start of now or earlier was badged "Live", but the guest page showed it only after the owner published the whole page. A later start and weekly hours showed by themselves.
+- **Verified cause:** `publishSchedule` makes such a schedule `active` without start work, and only weekly hours republished the page.
+- **Fix:** both publish routes answer through `showPublishedSchedule` (`domain/schedule-republish.ts`): a schedule that is `active` republishes a live page with only that change; the answer says `pagePublished` (weekly hours keep `publication`, null when never published). The page editor's offers send `withPagePublish: true` and still wait for the page's Publish. The list answers `onPage`, and a running schedule that is not on the live page reads "Waiting for Publish".
+- **If the republish fails:** the publish answers an error although the schedule is already saved as published, as weekly hours did before. It reads "Waiting for Publish" (after a reload of the screen) until the page is published or Publish schedule succeeds.
+- **Regression guard:** `tests/integration/phase1-schedule-publish-scope.test.ts`, `tests/ui/owner/schedule-publish-words.test.tsx`, `tests/ui/owner/schedule-labels.test.ts`.
+
 ## Tap counter: taps can be sent by anyone (Phase 3 task 5)
 
 - **Status:** Open, by design for now (2026-12-14).
@@ -161,7 +179,7 @@ Symptom: publishing a fresh profile showed an empty list of sections to complete
 ## Tier plan: what a tier change leaves open (task 11)
 
 - **Status:** Open, accepted for now (2026-12-14).
-- **Current content goes live:** a staff tier change republishes each live page with its current content, as a timed schedule start does, so owner edits not yet published go live with it.
+- **What a tier change republishes:** each live page's live content and the schedules guests already see, as a timed schedule start does (see "a planned thing published a page" above for what still rides along).
 - **Owner app reads the plan once:** the owner app reads `/plan-usage` once per business per app load (`apps/owner/plan-features.tsx`), so a tier change shows its locks after the app reloads. The Worker refuses what the tier lacks at once either way.
 - **Ring follows within a minute:** the pager keeps each page's phone list for 60 seconds, so after a move down a second phone may ring for up to a minute.
 - **Moving down deletes nothing:** below tier 4 the first connected phone rings for every table, the default order limits apply, the owner app shows no Late badge, and a phone left in cashier mode can read, sign in and leave (manager PIN) but its card and order actions are refused. Saved phones, waiter sections, limits, cashiers and the late wait come back on a move up.

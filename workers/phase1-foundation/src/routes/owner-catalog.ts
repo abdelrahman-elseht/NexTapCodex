@@ -276,7 +276,7 @@ router.post(owner + "/catalog/publish", async (context) => {
   const businessId = context.req.param("businessId") ?? "", pageId = context.req.param("pageId") ?? "", actorId = context.get("ownerActor")!.identityId;
   const result = await publishCatalogArtifact(context.env, { businessId, pageId, ...body, actorId, publishedAt: new Date().toISOString(), plan });
   // The guest page embeds its catalog in static HTML, so refresh the live page after publishing its catalog snapshot.
-  const republished = await republishLivePage(context.env, { businessId, pageId, actorId, idempotencyKey: crypto.randomUUID() }, "catalog-republish");
+  const republished = await republishLivePage(context.env, { businessId, pageId, actorId, idempotencyKey: crypto.randomUUID() }, "catalog-republish", { ownerAsked: true });
   // What guests see now: nothing yet (page never published), the new page, or the new page once the cron finishes the static
   // host's copies. referenceStatus is only about the catalogs/<pageId>/current.json pointer, which the guest page does not read.
   const guestPage = republished === null ? "not_published" : republished.staticSynced === false ? "delayed" : "live";

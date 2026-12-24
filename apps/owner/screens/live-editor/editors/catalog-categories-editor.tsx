@@ -44,14 +44,16 @@ export function CatalogCategoriesEditor({ ctx, onSaved, onCancel }: Props) {
   }
 
   async function save() {
-    if (!catalog) return;
-    if (categories.some((category) => !category.title[locale].trim())) return setError(pick(locale, "Each category needs a name.", "كل فئة تحتاج إلى اسم."));
+    if (!catalog) return false;
+    const refuse = (message: string) => { setError(message); return false; };
+    if (categories.some((category) => !category.title[locale].trim())) return refuse(pick(locale, "Each category needs a name.", "كل فئة تحتاج إلى اسم."));
     setError(null);
     try {
       await saveCatalog(ctx, catalog, { categories, products: catalog.products });
       onSaved();
+      return true;
     } catch (reason) {
-      setError(reason instanceof OwnerConflictError
+      return refuse(reason instanceof OwnerConflictError
         ? pick(locale, "This catalog changed in another tab. Close and open it again.", "تغير الكتالوج في تبويب آخر. أغلقه وافتحه مرة أخرى.")
         : asError(reason).message);
     }
@@ -61,7 +63,7 @@ export function CatalogCategoriesEditor({ ctx, onSaved, onCancel }: Props) {
     <>
       <ul className="grid gap-2 px-4 py-4">
         {categories.map((category, index) => (
-          <li key={category.id} className="grid gap-2 rounded-xl border p-3">
+          <li key={category.id} data-help="catalog.category" data-help-item={category.id} className="grid gap-2 rounded-xl border p-3">
             <div className="flex items-center gap-2">
               <Input
                 aria-label={pick(locale, "Category name", "اسم الفئة")}
@@ -87,7 +89,7 @@ export function CatalogCategoriesEditor({ ctx, onSaved, onCancel }: Props) {
         </li>
         {error && <li role="alert" className="text-sm text-destructive">{error}</li>}
       </ul>
-      <EditorFooter locale={locale} error={null} canDelete={false} onCancel={onCancel} onDone={() => void save()} onDelete={() => undefined} />
+      <EditorFooter locale={locale} error={null} canDelete={false} onCancel={onCancel} onDone={save} onDelete={() => undefined} />
     </>
   );
 }

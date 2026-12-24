@@ -10,6 +10,8 @@ Important files: `profile-labels-cta.test.ts` (owner's renamed titles and button
 
 `site-sound-wake.test.ts` covers the guest page's one sound output (`order-ready.js`, `paper-sound.js`, `stamp-sound.js` on a stand-in `AudioContext`): woken by the first tap after the load and after each return, never under a playing sound.
 
+`owner-arabic-customer-word.test.ts` fails when owner-app text outside onboarding uses الزباين or الضيوف instead of العملاء (Help search words excepted).
+
 `category-chip-photo.test.ts` covers the guest menu chip photo choice in `catalog-data.js`: the category's own photo, then a photo of any product in the category, then the lettered fallback.
 
 `site-wifi-qr.test.ts` covers the customer page's Wi-Fi join payload (escaping, open networks).
@@ -23,6 +25,10 @@ Important files: `profile-labels-cta.test.ts` (owner's renamed titles and button
 `site-order-rule.test.ts` covers when a guest's order can be sent (`site/order-times.js` through `domain/order-rule.ts`, and as the page's classic scripts): hours, the 5 minutes after closing, after midnight and split shifts, stops, live open or closed schedules, pickup by its pickup time, and both daylight saving nights in Cairo. `site-order-times.test.ts` covers what the cart shows and lets through for it (the guest part of `order-times.js`, on a stand-in cart with a fixed clock): the texts in both languages, opening by itself, a stop starting, ending and lifted, pickup time, a wrong phone clock, and keeping out of the way (no plan, unreadable data, a send under way).
 
 `app-css-coverage.test.ts` checks the built staff and owner apps (`npm run build:apps` first, skipped without a build): every class in a source string that reached the app's built JavaScript has a rule in the CSS that app loads.
+
+`help-content.test.ts` covers Help's documents (both languages, real needs and lessons), who sees what by tier, role, store and settings (and when nothing could be read), no line naming a feature the tier lacks, search with Arabic spelling and typos, old addresses and the contact link. `help-engine.test.ts` covers the lesson and page-tour state machine (every step kind, skipping what is done, pausing, failure, a missing item, resume, "Not yet" on a publish step). `help-topics.test.ts` guards the lessons: every marker they name is on the owner app, both languages with the same placeholders, button names as the app shows them. `help-pictures.test.ts`: every promised picture is on disk in both languages at its recorded size, nothing else is, and a step without one shows no box.
+
+`site-waiter-help.test.ts` runs the waiter page's `waiter.js` and `waiter-help.js`: Help is fetched only on its tap, has the same topics in both languages with the page's own button names, and never opens over the scan window.
 
 Navigation: Parent [tests index](../INDEX.md).
 

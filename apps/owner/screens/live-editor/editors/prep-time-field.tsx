@@ -44,12 +44,12 @@ export function PrepTimeField({ id, locale, details, typed, onType }: {
       <div id={`${id}-help`} className="grid gap-1.5 text-xs text-muted-foreground">
         {!room ? <p>{pick(locale, "This item already has 6 facts, the most it can have. Remove one (Products, under Product details) to add a time.", "الصنف فيه ٦ معلومات بالفعل، وده أقصى عدد. احذف واحدة (من المنتجات، تحت تفاصيل المنتج) علشان تضيف وقت.")}</p>
           : <p>{value
-            ? pick(locale, "Guests see this in the item's window, and as the countdown after you confirm their order (your extra minutes are added).", "الضيف بيشوف الوقت ده في نافذة الصنف، وكعدّاد بعد ما تأكد الطلب (وبتتضاف دقائقك الإضافية).")
-            : pick(locale, "Empty: an order with no timed item uses the café's default time (set in Pager devices). A time typed here shows in the item's window and as the countdown after Confirm.", "لو فاضي: الطلب اللي مفيهوش صنف له وقت ياخد الوقت الثابت للكافيه (من أجهزة الاستدعاء). الوقت اللي تكتبه هنا يظهر للضيف في نافذة الصنف، وكعدّاد بعد التأكيد.")}</p>}
+            ? pick(locale, "Guests see this in the item's window, and as the countdown after you confirm their order (your extra minutes are added).", "العميل بيشوف الوقت ده في نافذة الصنف، وكعدّاد بعد ما تأكد الطلب (وبتتضاف دقائقك الإضافية).")
+            : pick(locale, "Empty: an order with no timed item uses the café's default time (set in Pager devices). A time typed here shows in the item's window and as the countdown after Confirm.", "لو فاضي: الطلب اللي مفيهوش صنف له وقت ياخد الوقت الثابت للكافيه (من أجهزة الاستدعاء). الوقت اللي تكتبه هنا يظهر للعميل في نافذة الصنف، وكعدّاد بعد التأكيد.")}</p>}
         {Number(value) > 180 && <p>{pick(locale, "A countdown runs up to 240 minutes, extra minutes included. Above that guests get none.", "العدّاد لحد ٢٤٠ دقيقة بالدقائق الإضافية. أكتر من كده مفيش عدّاد.")}</p>}
       </div>
       {words && <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <p>{pick(locale, `Guests now read “${words}”. Type a number to replace it.`, `الضيف بيقرا دلوقتي «${words}». اكتب رقم بداله.`)}</p>
+        <p>{pick(locale, `Guests now read “${words}”. Type a number to replace it.`, `العميل بيقرا دلوقتي «${words}». اكتب رقم بداله.`)}</p>
         <Button type="button" variant="outline" size="touch" onClick={() => onType("")}>{pick(locale, "Remove it", "احذفه")}</Button>
       </div>}
       {problem && <p role="alert" className="text-sm text-destructive">{problem}</p>}

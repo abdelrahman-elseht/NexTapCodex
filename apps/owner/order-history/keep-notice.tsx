@@ -1,6 +1,6 @@
 // The always-visible note on Order history: these orders live only on this device, how they can be lost on the device
 // and browser in use (iPhone, Android, computer), what the device said about keeping them and how to undo that, and a
-// warning in an iPhone browser tab. Words only; the answers come from safety.ts. Keep in step with help/content.ts.
+// warning in an iPhone browser tab. Words only; the answers come from safety.ts. Keep in step with help/topics/docs-orders.ts.
 import type { KeepAnswer, WhereOpen } from "./safety";
 
 type Locale = "en" | "ar";
@@ -73,7 +73,7 @@ export function KeepNotice({ locale, keep, lastExport, where }: { locale: Locale
     ? (lastExport ? `آخر تنزيل على هذا ${computer ? "الكمبيوتر" : "الهاتف"}: ${lastExport}.` : `لم يتم التنزيل على هذا ${computer ? "الكمبيوتر" : "الهاتف"} بعد.`)
     : (lastExport ? `Last downloaded on this ${computer ? "computer" : "phone"}: ${lastExport}.` : `Not downloaded on this ${computer ? "computer" : "phone"} yet.`);
   return (
-    <section aria-labelledby="keep-notice-title" className="mb-4 grid gap-1.5 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+    <section data-help="tour.orders.kept" aria-labelledby="keep-notice-title" className="mb-4 grid gap-1.5 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
       {t.warning && <p role="alert" className="font-medium">{t.warning}</p>}
       <h2 id="keep-notice-title" className="font-semibold">{t.title}</h2>
       <p>{t.body}</p>

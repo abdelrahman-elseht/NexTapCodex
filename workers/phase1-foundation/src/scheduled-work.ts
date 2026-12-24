@@ -145,13 +145,22 @@ async function runScheduleTransitions(run: Run, now: string): Promise<boolean> {
     }
     try {
       await run.measure("publish", async () => {
-        const target = await env.DB.prepare(`SELECT p.business_id, p.id AS page_id, p.draft_revision FROM page_schedules s
+        const target = await env.DB.prepare(`SELECT p.business_id, p.id AS page_id, p.draft_revision, p.published_publication_id FROM page_schedules s
           JOIN business_pages p ON p.id = s.page_id
           JOIN page_schedule_work w ON w.schedule_id = s.id AND w.page_id = s.page_id AND w.generation = s.generation
           WHERE w.id = ? AND w.generation = ? AND w.state = 'claimed' AND s.state IN ('scheduled','active')`)
-          .bind(item.id, item.generation).first<{ business_id: string; page_id: string; draft_revision: number }>();
+          .bind(item.id, item.generation)
+          .first<{ business_id: string; page_id: string; draft_revision: number; published_publication_id: string | null }>();
         if (!target) throw new Error("stale_schedule_generation");
         if (item.transition !== "start" && item.transition !== "end") throw new Error("invalid_schedule_transition");
+        // Never published: the schedule still starts or ends, and the owner's first Publish puts on the page what runs then.
+        if (target.published_publication_id === null) {
+          const finished = await finishScheduleTransition(env.DB, { workId: item.id, generation: item.generation,
+            completedAt: new Date().toISOString(), success: true, unpublishedPage: true });
+          // Published in between: back to pending, and the next run publishes it.
+          if (!finished) await releaseScheduleWork(env.DB, [item]);
+          return;
+        }
         await publishPage(env, {
           actorId: "system:scheduler", businessId: target.business_id, pageId: target.page_id,
           expectedDraftRevision: target.draft_revision, operationId: `schedule:${item.operationId}`,

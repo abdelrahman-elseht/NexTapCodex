@@ -12,7 +12,7 @@ export function FaqEditor({ ctx, model, index, onChange }: EditorProps) {
   if (index === null || !item) return null;
   const patch = (next: Partial<typeof item>) => onChange(replaceItem(model, "faq", index, { ...item, ...next }));
   return (
-    <div className="grid gap-5">
+    <div data-help="editor.fields" className="grid gap-5">
       <Field id="faq-question" label={pick(locale, "Question", "السؤال")}>
         <Input id="faq-question" className="h-11 text-base" value={item.question} onChange={(event) => patch({ question: event.target.value })} />
       </Field>

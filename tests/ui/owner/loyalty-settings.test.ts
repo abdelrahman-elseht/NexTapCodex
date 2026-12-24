@@ -30,7 +30,7 @@ describe("loyalty settings input", () => {
 
   it("shows the guest stamp correction flow in English and Arabic", () => {
     const screen = readFileSync("apps/owner/screens/loyalty.tsx", "utf8");
-    for (const label of ["Fix a guest's stamps", "تصحيح أختام ضيف", "Find", "بحث", "Save", "حفظ", "Confirm change", "تأكيد التغيير", "Saved.", "تم الحفظ.", "Change stamps from", "تغيير الأختام من"]) {
+    for (const label of ["Fix a guest's stamps", "تصحيح أختام عميل", "Find", "بحث", "Save", "حفظ", "Confirm change", "تأكيد التغيير", "Saved.", "تم الحفظ.", "Change stamps from", "تغيير الأختام من"]) {
       expect(screen).toContain(label);
     }
     expect(screen).toContain("/loyalty/guest-card");
@@ -40,7 +40,7 @@ describe("loyalty settings input", () => {
 
   it("lets the owner choose the checkout line: the program's own, their own text in English and Arabic (80 characters each), or none", () => {
     const screen = readFileSync("apps/owner/screens/loyalty.tsx", "utf8");
-    for (const label of ["Line under the guest's number at checkout", "السطر تحت رقم الضيف عند الطلب", "From my program", "من برنامجي", "My own text", "نص من عندي",
+    for (const label of ["Line under the guest's number at checkout", "السطر تحت رقم العميل عند الطلب", "From my program", "من برنامجي", "My own text", "نص من عندي",
       "No line", "بدون سطر", "Line (English)", "Line (Arabic)", "السطر (بالعربية)", "نستخدم رقمك لهذا الطلب وأختامك فقط."]) {
       expect(screen).toContain(label);
     }

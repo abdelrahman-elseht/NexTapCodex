@@ -167,6 +167,8 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
   const [loadError, setLoadError] = useState<Error | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<Busy>(null);
+  // For the lessons: what saving the number of tables last did.
+  const [tablesState, setTablesState] = useState("idle");
   const [notice, setNotice] = useState<Notice | null>(null);
   const [pendingRemove, setPendingRemove] = useState<PagerDevice | null>(null);
   const noticeRef = useRef<HTMLParagraphElement>(null);
@@ -252,10 +254,13 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
   async function changeTableCount(value: number | null) {
     setBusy("tables");
     setNotice(null);
+    setTablesState("saving");
     try {
       const result = await saveTableCount(businessId, pageId, value);
       setNotice({ text: sectionCopy(locale).savedCount(value, result.clipped), error: false });
+      setTablesState("saved");
     } catch (e) {
+      setTablesState("failed");
       setNotice({ text: errorText(e), error: true });
     } finally {
       await fetchDevices();
@@ -290,6 +295,9 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
   }
 
   const thisConnected = devices?.some((device) => device.thisDevice) ?? false;
+  // For the lessons: why this phone cannot connect, and the button only where it can.
+  const barrier = support === "ios-needs-home-screen" ? { help: "pager.ios" } : support === "denied" ? { help: "pager.blocked" } : undefined;
+  const connectMark = barrier ? undefined : { help: "pager.connect" };
   const supportText: Partial<Record<PagerSupport, string>> = {
     unsupported: t.unsupported,
     "ios-needs-home-screen": t.iosHomeScreen,
@@ -372,9 +380,9 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
         <Frame title={t.thisBrowser}>
           <div className="grid justify-items-start gap-3">
             {support && supportText[support] && (
-              <p className="text-sm">{supportText[support]}</p>
+              <p className="text-sm" data-help={barrier?.help}>{supportText[support]}</p>
             )}
-            {thisConnected && <p className="text-sm font-medium">{t.ringsHere}</p>}
+            {thisConnected && <p data-help="pager.connected" className="text-sm font-medium">{t.ringsHere}</p>}
             {planLoading ? null : ringLock !== null ? <FeatureLock feature="cashierRing" tier={ringLock} locale={locale} />
               : staffLock !== null && !thisConnected && (devices?.length ?? 0) >= 1 ? <FeatureLock feature="staffExtras" tier={staffLock} locale={locale} />
               : <>
@@ -384,6 +392,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
               variant={thisConnected ? "outline" : "default"}
               className="relative"
               data-quick-action="connect-device"
+              data-help={connectMark?.help}
               onClick={() => { tap(); void connect(); }}
               disabled={support !== "ok" || busy !== null}
             >
@@ -408,7 +417,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
         </Frame>}
         {tables === true && <Frame title={sectionCopy(locale).tables}>
           {planLoading ? null : staffLock !== null ? <FeatureLock feature="staffExtras" tier={staffLock} locale={locale} />
-            : <TableCountForm locale={locale} tableCount={tableCount} busy={busy === "tables"} onSave={changeTableCount} />}
+            : <TableCountForm locale={locale} tableCount={tableCount} busy={busy === "tables"} state={tablesState} onSave={changeTableCount} />}
         </Frame>}
         <Frame
           title={t.devices}
@@ -418,13 +427,14 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
               variant="outline"
               disabled={busy !== null || devices === null}
               data-quick-action="test-ring"
+              data-help="pager.test"
               onClick={() => void sendTestRing()}
             >
               {busy === "test" ? t.testing : t.testRing}
             </Button>
           }
         >
-          {renderDevices()}
+          <div data-help="tour.pager.devices">{renderDevices()}</div>
         </Frame>
       </div>
       <AlertDialog

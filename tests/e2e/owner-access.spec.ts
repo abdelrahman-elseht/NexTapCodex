@@ -46,7 +46,10 @@ test("owner access landing explains verified-email assurance instead of acceptin
   tag: "@story:AUTH-01 @domain:authentication @risk:high @env:local @mutation:read",
 }, async ({ page }) => {
   await page.goto("http://127.0.0.1:4194/");
-  await expect(page.getByTestId("owner-access")).toContainText("Use the verified email associated with your business access.");
+  // A signed-out owner gets the emailed-code sign-in: it asks for the invited email only, never for an invitation code.
+  await expect(page.getByTestId("owner-sign-in")).toContainText("Use the email address your invitation was sent to.");
+  await expect(page.getByRole("textbox", { name: "Your email" })).toBeVisible();
+  await expect(page.getByRole("textbox")).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Open workspace" })).toHaveCount(0);
 });
 
@@ -71,6 +74,13 @@ test("owner discovers permitted business pages and can retry a failed access che
   await proxyLocalWorker(page, {
     ...identityHeaders,
   });
+  // One business with one page opens at once; the chooser shows only where there is a choice, so this answer adds a second
+  // business and a second page to the real one.
+  const business = directData.businesses.find((entry) => entry.businessId === "biz-test-001")!;
+  const withChoice = { ...directData, businesses: [
+    { ...business, pages: [...business.pages, { ...business.pages[0]!, pageId: "page-test-second", title: "Second Synthetic Branch" }] },
+    { ...business, businessId: "biz-test-second", name: "Second Synthetic Shop", pages: [{ ...business.pages[0]!, pageId: "page-test-other", title: "Other Synthetic Page" }] },
+  ] };
   let allowDiscovery = false;
   let initialRequests = 0;
   let interceptedDiscovery: { businesses: Array<{ businessId: string; name: string; pages: Array<{ pageId: string; title: string }> }> } | undefined;
@@ -80,8 +90,8 @@ test("owner discovers permitted business pages and can retry a failed access che
       await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "discovery_unavailable" }) });
       return;
     }
-    interceptedDiscovery = directData;
-    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(directData) });
+    interceptedDiscovery = withChoice;
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(withChoice) });
   });
 
   await page.goto("http://127.0.0.1:4194/");
@@ -89,14 +99,15 @@ test("owner discovers permitted business pages and can retry a failed access che
   await expect(discovery).toBeVisible();
 
   await expect(discovery.getByRole("alert")).toBeVisible();
-  await expect.poll(() => initialRequests).toBeGreaterThanOrEqual(2);
+  // Screens that ask at the same moment share one discovery request (apps/owner/api.ts).
+  expect(initialRequests).toBe(1);
   allowDiscovery = true;
   const successfulDiscovery = page.waitForResponse((response) =>
     new URL(response.url()).pathname === "/owner/discovery" && response.status() === 200,
   );
   await page.getByRole("button", { name: "Retry access check" }).click();
   expect((await successfulDiscovery).status()).toBe(200);
-  expect(interceptedDiscovery?.businesses).toEqual(directData.businesses);
+  expect(interceptedDiscovery?.businesses).toEqual(withChoice.businesses);
   await expect(page.getByRole("button", { name: "Choose business" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Choose page" })).toBeDisabled();
 

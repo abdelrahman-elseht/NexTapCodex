@@ -92,12 +92,13 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
     setField({ fields });
   };
   async function save() {
+    const refuse = (message: string) => { setError(message); return false; };
     const ssid = network!.ssid.trim();
-    if (ssid.length < 1 || ssid.length > 32) return setError(pick(locale, "Enter a network name from 1 to 32 characters.", "أدخل اسم شبكة من 1 إلى 32 حرفًا."));
+    if (ssid.length < 1 || ssid.length > 32) return refuse(pick(locale, "Enter a network name from 1 to 32 characters.", "أدخل اسم شبكة من 1 إلى 32 حرفًا."));
     const password = open ? null : network!.password ?? "";
-    if (!open && ((password ?? "").length < 8 || (password ?? "").length > 63)) return setError(pick(locale, "Use a password of 8 to 63 characters, or turn on open network.", "استخدم كلمة مرور من 8 إلى 63 حرفًا، أو فعّل الشبكة المفتوحة."));
-    if (form!.fields.some((field) => !field.label.trim())) return setError(pick(locale, "Each visitor field needs a label.", "كل حقل للزائر يحتاج إلى عنوان."));
-    if (!Number.isInteger(form!.retentionDays) || form!.retentionDays < 1 || form!.retentionDays > 7) return setError(pick(locale, "Keep visitor data from 1 to 7 days.", "احتفظ ببيانات الزوار من 1 إلى 7 أيام."));
+    if (!open && ((password ?? "").length < 8 || (password ?? "").length > 63)) return refuse(pick(locale, "Use a password of 8 to 63 characters, or turn on open network.", "استخدم كلمة مرور من 8 إلى 63 حرفًا، أو فعّل الشبكة المفتوحة."));
+    if (form!.fields.some((field) => !field.label.trim())) return refuse(pick(locale, "Each visitor field needs a label.", "كل حقل للزائر يحتاج إلى عنوان."));
+    if (!Number.isInteger(form!.retentionDays) || form!.retentionDays < 1 || form!.retentionDays > 7) return refuse(pick(locale, "Keep visitor data from 1 to 7 days.", "احتفظ ببيانات الزوار من 1 إلى 7 أيام."));
     setError(null);
     try {
       if (networkKey(network!, open) !== initialNetwork) {
@@ -122,20 +123,23 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
         });
       }
       onSaved();
+      return true;
     } catch (reason) {
-      setError(wifiErrorMessage(reason, locale));
+      return refuse(wifiErrorMessage(reason, locale));
     }
   }
 
   return (
     <>
       <div className="grid gap-5 px-4 py-4">
-        <section className="grid gap-3" aria-labelledby="wifi-network-heading">
+        <section className="grid gap-3" aria-labelledby="wifi-network-heading" data-help="wifi.section">
           <h3 id="wifi-network-heading" className="text-sm font-semibold">{pick(locale, "Network", "الشبكة")}</h3>
-          {!network.entitled && <p className="text-sm text-muted-foreground">{pick(locale, "Visitor Wi-Fi is not included in your plan, so these details cannot be saved.", "الواي فاي للزوار غير مشمول في خطتك، لذلك لا يمكن حفظ هذه التفاصيل.")}</p>}
-          <Field id="wifi-ssid" label={pick(locale, "Network name", "اسم الشبكة")}>
-            <Input id="wifi-ssid" value={network.ssid} maxLength={32} onChange={(event) => setNetwork({ ...network, ssid: event.target.value })} className="min-h-11" />
-          </Field>
+          {!network.entitled && <p className="text-sm text-muted-foreground" data-help="wifi.locked">{pick(locale, "Visitor Wi-Fi is not included in your plan, so these details cannot be saved.", "الواي فاي للزوار غير مشمول في خطتك، لذلك لا يمكن حفظ هذه التفاصيل.")}</p>}
+          <div data-help="wifi.network">
+            <Field id="wifi-ssid" label={pick(locale, "Network name", "اسم الشبكة")}>
+              <Input id="wifi-ssid" value={network.ssid} maxLength={32} onChange={(event) => setNetwork({ ...network, ssid: event.target.value })} className="min-h-11" />
+            </Field>
+          </div>
           <SwitchRow checked={open} onCheckedChange={(next) => setOpen(next)} label={pick(locale, "Open network (no password)", "شبكة مفتوحة (بلا كلمة مرور)")} />
           {!open && (
             <Field id="wifi-password" label={pick(locale, "Password", "كلمة المرور")} hint={pick(locale, "8 to 63 characters.", "من 8 إلى 63 حرفًا.")}>
@@ -150,16 +154,20 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
           )}
         </section>
 
-        <section className="grid gap-4" aria-labelledby="wifi-visitor-heading">
+        <section className="grid gap-4" aria-labelledby="wifi-visitor-heading" data-help="wifi.form">
           <h3 id="wifi-visitor-heading" className="text-sm font-semibold">{pick(locale, "Visitor form", "نموذج الزائر")}</h3>
-          <SwitchRow checked={form.enabled} onCheckedChange={(enabled) => setField({ enabled })} label={pick(locale, "Ask visitors for details", "طلب بيانات الزوار")} />
-          <Field id="wifi-retention" label={pick(locale, "Keep visitor data", "الاحتفاظ ببيانات الزوار")}
-            hint={pick(locale, "Visitor details are deleted automatically after this many days.", "تُحذف بيانات الزوار تلقائيًا بعد هذا العدد من الأيام.")}>
-            <div className="flex items-center gap-2">
-              <Input id="wifi-retention" inputMode="numeric" value={String(form.retentionDays)} onChange={(event) => setField({ retentionDays: Number(event.target.value.replace(/\D/g, "")) || 0 })} className="min-h-11 w-24" />
-              <span className="text-sm text-muted-foreground">{pick(locale, "days", "يوم")}</span>
-            </div>
-          </Field>
+          <div data-help="wifi.ask">
+            <SwitchRow checked={form.enabled} onCheckedChange={(enabled) => setField({ enabled })} label={pick(locale, "Ask visitors for details", "طلب بيانات الزوار")} />
+          </div>
+          <div data-help="tour.wifi.keep">
+            <Field id="wifi-retention" label={pick(locale, "Keep visitor data", "الاحتفاظ ببيانات الزوار")}
+              hint={pick(locale, "Visitor details are deleted automatically after this many days.", "تُحذف بيانات الزوار تلقائيًا بعد هذا العدد من الأيام.")}>
+              <div className="flex items-center gap-2">
+                <Input id="wifi-retention" inputMode="numeric" value={String(form.retentionDays)} onChange={(event) => setField({ retentionDays: Number(event.target.value.replace(/\D/g, "")) || 0 })} className="min-h-11 w-24" />
+                <span className="text-sm text-muted-foreground">{pick(locale, "days", "يوم")}</span>
+              </div>
+            </Field>
+          </div>
           {form.fields.map((field, index) => (
             <div key={field.name} className="grid gap-2 rounded-lg border p-3">
               <div className="flex items-center gap-2">
@@ -194,7 +202,7 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
         </section>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </div>
-      <EditorFooter locale={locale} error={null} canDelete={false} onCancel={onCancel} onDone={() => void save()} onDelete={() => undefined} />
+      <EditorFooter locale={locale} error={null} canDelete={false} onCancel={onCancel} onDone={save} onDelete={() => undefined} />
     </>
   );
 }
