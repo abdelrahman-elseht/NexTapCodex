@@ -108,3 +108,15 @@ STATE, 2026-12-23 EVENING (new session; read this first)
 - Cheaper "Ring me": designed, not built; recommended to the owner to leave it. Today at most $0.15 per 100,000 orders at list price; sending the subscription in a header with the order (`X-Push-Token`, never in the strict body) makes it about $0.001 and needs about 230 B in `pager-request.js`.
 - Then: lean stamps (migration 0058), then the loyalty gift trial (0059, never merged without a later yes).
 - Offered, no answer yet: keep a guest's stamp count on an iPhone longer than Safari keeps saved data; the heading spacing of 19 templates. Never show a count for a number that was only typed.
+
+## Order times, faster publishing, iPhone sound, 2026-12-24 (read this first)
+
+- Staging runs PR #48 (merge bf3da347) since 02:57 UTC. The owner's yes to merge was for #48 only: ask again for the next one.
+- **Built, reviewed and joined after it, not on staging:** order times; publish feedback on Products and the page editor; faster publishing; the iPhone sound wake.
+- **Order times, the owner's decisions:** each order type follows the opening hours, or has its own times, is always on, or off; buffers up to 120 minutes; 5 minutes' grace after closing. "Closed today" and a stop close every type, even "always on"; "different hours today" leaves a type with its own times alone. Pickup is judged by its pickup time only. The cashier's phone may stop and turn on orders. Only the owner's own Publish starts the rule, after one notice. A waiter's scan is never refused. Limits raised with the owner's yes: `order-times.js` 2150 B (now 2149), `menu-refresh.js` 1170 B.
+- **Migration 0057 before the new Workers** (the staging release run does it). A cafe publishes once to get it; an older page takes orders as before.
+- **Checks on the joined version:** the build, the `check:*` gates in `check:all`, 3,294 tests in 376 files, the J5, J6 and J7 browser journeys on the mobile project (16 pass, 4 skipped by design), and browser runs of the times window, announcement, stops, refusals and publishing. Not run: `check:dependencies`, the other Playwright specs, WebKit, a real iPhone.
+- **Faster publishing:** reads that do not need each other run together; writes and their order are as before. Local model: 68 to 43 waits warm, 122 to 96 on the first publish after an update. Never measured on Cloudflare. Not approved: skipping photo checks. Not asked yet: the cron storing site files after an update.
+- **Known and left:** WhatsApp still opens if the guest taps "Open WhatsApp" on the receipt, or the refusal comes more than 1.5 s after the countdown; a stop lifted before the page read it leaves the refusal line until the next tap; "Add opening hours" in the times window drops unsaved changes there; a planned announcement cannot close the day (needs a `closed` flag on it).
+- **Owner to test:** the sound on a real iPhone (first tap after unlocking or coming back, silent mode stays quiet, the guest's music goes on).
+- Next: lean stamps (migration 0058), then the loyalty gift trial (0059, never merged without a later yes); screen fit, speed and help results to report.
