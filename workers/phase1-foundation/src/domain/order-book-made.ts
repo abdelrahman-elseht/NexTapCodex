@@ -27,7 +27,7 @@ export async function ready(sql: OrderSql, pageId: string, orderId: string, now:
  * State 'cancelled': the cancel won, said in the status answer's words, so the page says so. */
 export type ReceivedAnswer = { got: string; later?: true; state?: "cancelled"; by?: "staff"; held?: true };
 
-/** The guest's "I got it" (trial), on a confirmed order whether staff marked it ready or not. The first one wins: a second send
+/** The guest's "I got it", on a confirmed order whether staff marked it ready or not. The first one wins: a second send
  * writes nothing. Taken from the phone that sent the order (its device key); an order a waiter scanned in (`scanned`, its key the
  * staff phone's) from whoever holds its id, a random one only the guest's page and the café have. Before Ready it also closes the
  * order: a later Ready answers `already`. A cancelled order is never marked. */
@@ -54,9 +54,10 @@ export async function marks(sql: OrderSql, pageId: string, sinceMs: number): Pro
   return { ready: rows.filter((row) => !row.got).map((row) => row.id), received: rows.filter((row) => row.got).map((row) => row.id) };
 }
 
-/** Keeps the guest's subscription on its order until it is ready. Only from the phone that sent the order (its device key). */
+/** Keeps the guest's subscription on its order until it is ready. From the phone that sent the order (its device key); an order a
+ * waiter scanned in from whoever holds its id, as for `received`. */
 export async function savePush(sql: OrderSql, pageId: string, orderId: string, device: string, push: string): Promise<boolean> {
-  return (await sql.run(`UPDATE order_book SET guest_push=? WHERE id=? AND page_id=? AND device_key=? AND state IN ('waiting','done')
+  return (await sql.run(`UPDATE order_book SET guest_push=? WHERE id=? AND page_id=? AND (device_key=? OR scanned=1) AND state IN ('waiting','done')
     AND guest_cancelled=0 AND staff_cancelled_at IS NULL AND ready_at IS NULL`, push, orderId, pageId, device)) > 0;
 }
 

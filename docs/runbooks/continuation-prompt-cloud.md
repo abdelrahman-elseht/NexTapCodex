@@ -96,3 +96,15 @@ STATE, 2026-12-23 EVENING (new session; read this first)
 - In it, asked for or approved by the owner today: the receipt's folds reach the first receipt; the paper comes out of the printer's slot at any order length; the cart shows dimmed behind it (no blur, 86%). A longer paper on tall screens was tried and turned down.
 - Not in it: branch `try-cart-price` (local worktree). `1ff0cc12` makes a cart line take today's price after a reprice, reviewed and good. The rest, delivery and pickup from a page that still shows old prices, is being built: a menu version check at the Confirm tap. Merge after staging.
 - Next: that, the scanned-order pager (group order test left), cheaper "Ring me", lean stamps, the loyalty gift trial.
+
+## Staging live, and what the owner's iPhone test asked for, 2026-12-24
+
+- Staging runs PR #47 (merge 36d86eac) since 2026-12-23 23:38 UTC; the owner published Test Café at 23:52 UTC. On the owner's iPhone a table order arrived, was confirmed and stamped (3 of 6).
+- **On this branch, all merged, not on staging:** both cart price fixes, the scanned-order pager, the receipt that confirms and closes itself (a scanned order's too), the film's stamps in the empty cart (`stamps.js` limit 3013 B, approved up to 3100), the default ready time (15 minutes, owner can change it or turn it off; migration 0056) and a "Ready in" minutes field per item in Products and the page editor. The build, the nine `check:*` gates and the full `npm test` pass (3,079 tests, 360 files). Not run: `check:dependencies`, the whole Playwright E2E set, a real iPhone, WebKit.
+- **Next staging update:** needs a new pull request to `release/staging`; ask the owner first, and only the owner merges. Migration 0056 must be applied before the new Workers (the release run does it). A cafe must publish again to get the new guest page.
+- After staff confirm, the order is always: CONFIRMED on the receipt, the receipt to the bin, the order's paper prints, "New stamp!". With the guest on another tab of the site the stamp comes first.
+- One order opens WhatsApp once (8 of 8 runs with the request answered). A test that aborts that request sees 2 or 3: Chromium repeats the aborted navigation.
+- Known and left: a receipt whose send failed says NOT SENT until staff confirm, even once a waiter scanned it (`receipt.js` would need 11 B over its limit). `cart.js` has no byte free. An item removed after the scan stays ordered, with no message. An order's countdown stops at 240 minutes though an item takes up to 999.
+- Cheaper "Ring me": designed, not built; recommended to the owner to leave it. Today at most $0.15 per 100,000 orders at list price; sending the subscription in a header with the order (`X-Push-Token`, never in the strict body) makes it about $0.001 and needs about 230 B in `pager-request.js`.
+- Then: lean stamps (migration 0057), then the loyalty gift trial (0058, never merged without a later yes).
+- Offered, no answer yet: keep a guest's stamp count on an iPhone longer than Safari keeps saved data; the heading spacing of 19 templates. Never show a count for a number that was only typed.

@@ -15,7 +15,7 @@ const card = (stamps: number, over: Card = {}): Card => ({ state: "card", stamps
 const won = card(0, { rewardsReady: 1 });
 type Film = { lang: string; stamps: number; goal: number; added: number; reward: string; qr: string; still?: boolean; name: string; logo: unknown; chest: () => Promise<unknown>; onClose: () => void };
 
-function page(input: { lang?: "en" | "ar"; kept?: unknown; token?: string; open?: boolean; answers?: Array<{ status: number; body?: unknown }>; now?: number; loyalty?: boolean; intro?: string; hidden?: boolean; film?: boolean; hang?: boolean } = {}) {
+function page(input: { lang?: "en" | "ar"; kept?: unknown; token?: string; open?: boolean; answers?: Array<{ status: number; body?: unknown }>; now?: number; loyalty?: boolean; intro?: string; hidden?: boolean; film?: boolean; hang?: boolean; accent?: string } = {}) {
   const lang = input.lang ?? "en";
   const store = new Map<string, string>();
   if (input.kept !== undefined) store.set("nextap:stamps:cafe", JSON.stringify(input.kept));
@@ -34,7 +34,7 @@ function page(input: { lang?: "en" | "ar"; kept?: unknown; token?: string; open?
   const logo = { tag: "logo" };
   const root = { lang, dataset: (input.intro ? { intro: input.intro } : {}) as Record<string, string> };
   const document = { documentElement: root, hidden: Boolean(input.hidden), addEventListener: on, removeEventListener: off,
-    createElement: (tag: string) => (tag === "script" ? {} : host), querySelector: (s: string) => (s === "img.site-hero-logo" ? logo : null),
+    createElement: (tag: string) => (tag === "script" ? {} : host), querySelector: (s: string) => (s === "img.site-hero-logo" ? logo : s === ".cf-overlay" ? context.receipt ?? null : s === ".pg-card .is-held" ? context.held ?? null : null),
     body: { append: (script: never) => { scripts.push(script); } },
     getElementById: (id: string) => ({ "cart-items": list, "page-cart": cart, "nextap-asset-map": { textContent: '{"/profile-assets/site/stamp-card.js":"/profile-assets/site/stamp-card.0123456789abcdef.js"}' } })[id] ?? null };
   const closed: number[] = [];
@@ -45,6 +45,7 @@ function page(input: { lang?: "en" | "ar"; kept?: unknown; token?: string; open?
     setTimeout: (fn: () => void, ms: number) => { timers.push({ fn, ms }); },
     fetch: async (url: string, init: { method: string; body: string }) => { requests.push(url); sent.push(JSON.parse(init.body)); if (input.hang) return new Promise(() => undefined); const answer = answers.shift(); if (!answer) throw new Error("offline"); return { ok: answer.status === 200, status: answer.status, json: async () => answer.body }; },
     SitePhone: { showCount: () => { counts += 1; } },
+    getComputedStyle: () => ({ getPropertyValue: () => ` ${input.accent ?? "#d7ad58"}` }),
     __nextapSiteData: { publicPageSlug: "cafe", settings: { business: { name: "Cafe Nile" } }, ...(input.loyalty === false ? {} : { loyalty: { line: null } }) } };
   if (input.film !== false) context.StampCard = film;
   createContext(context);
@@ -56,7 +57,8 @@ function page(input: { lang?: "en" | "ar"; kept?: unknown; token?: string; open?
   return { stamps, store, requests, sent, closed, films, scripts, host, document, root, context, film, counts: () => counts,
     kept: () => JSON.parse(store.get("nextap:stamps:cafe") ?? "null") as Record<string, unknown> | null,
     text: () => host.innerHTML.replace(/<[^>]*>/g, "|").replace(/\s+/g, " ").replace(/\|+/g, "|"),
-    dots: () => ({ all: (host.innerHTML.match(/<i /g) ?? []).length, full: (host.innerHTML.match(/<i [^>]*background/g) ?? []).length }),
+    // the card's places in order: 's' a stamp, 'n' the next one's thicker ring, '-' another empty ring, 'c' the chest
+    places: () => [...host.innerHTML.matchAll(/<svg viewBox="0 0 40 40" width="100%">(.*?)<\/svg>/g)].map(([, inner]) => inner!.includes("stroke-dasharray") ? "s" : inner!.includes("M-5.4") ? "c" : inner!.includes('stroke-width="2.2"') ? "n" : "-").join(""),
     openCart: async (at?: number) => { if (at) clock = at; cart.inert = true; cart.inert = false; for (const o of observers) if (o.target === cart) o.fn(); await settle(); },
     setEmpty: (value: boolean) => { empty = value; },
     /** Leaves the page for another app and comes back at `at`. */
@@ -219,6 +221,50 @@ describe("a new stamp's film", () => {
     slow.context.SiteStage = 0;
     await slow.after(400);
     expect(slow.films).toHaveLength(1);
+  });
+
+  it("lets the order pager print a confirmed order first, on the open cart", async () => {
+    const p = page({ kept: keptCard(card(2)), open: true });
+    p.context.held = {};   // the order's paper, not printed yet
+    p.stamps({ card: card(3) }, NOW - MIN);
+    await settle();
+    await p.after(400);
+    expect(p.films).toEqual([]);
+    p.context.held = null;
+    p.context.SiteStage = 1000;   // it prints
+    await p.after(400);
+    expect(p.films).toEqual([]);
+    p.context.SiteStage = 0;
+    await p.after(400);
+    expect(p.films).toHaveLength(1);
+  });
+
+  it("is not lost when that print never starts, and does not wait for it on another tab of the site", async () => {
+    const stuck = page({ kept: keptCard(card(2)), open: true });
+    stuck.context.held = {};
+    stuck.stamps({ card: card(3) }, NOW - MIN);
+    await settle();
+    for (let i = 0; i < 11; i += 1) await stuck.after(400);
+    expect(stuck.films).toEqual([]);
+    await stuck.after(400);
+    expect(stuck.films).toHaveLength(1);
+    const away = page({ kept: keptCard(card(2)) });   // the cart is not open: the paper prints only once it is
+    away.context.held = {};
+    away.stamps({ card: card(3) }, NOW - MIN);
+    await settle();
+    expect(away.films).toHaveLength(1);
+  });
+
+  it("waits until the guest's receipt is closed, never playing over it", async () => {
+    const p = page({ kept: keptCard(card(2)) });
+    p.context.receipt = {};   // staff confirmed while it is open
+    p.stamps({ card: card(3) }, NOW - MIN);
+    await settle();
+    await p.after(400);
+    expect(p.films).toEqual([]);
+    p.context.receipt = null;
+    await p.after(400);
+    expect(p.films).toHaveLength(1);
   });
 
   it("downloads the film's file only for a new stamp, by its hashed name, and keeps the news when the download drops", async () => {
@@ -436,11 +482,31 @@ describe("when the count is read from the server", () => {
 
 describe("the stamps card under the empty cart", () => {
   const shown = (value: Card, lang: "en" | "ar" = "en") => { const p = page({ kept: keptCard(value), lang }); p.stamps(); return p; };
-  it("says how many are left to the reward by name, with one dot per stamp", () => {
+  it("says how many are left to the reward by name, with one place per stamp of the goal: had, next, empty, and the chest last", () => {
     const p = shown(card(3, { stampsNeeded: 8 }));
     expect(p.text()).toBe("|5 more stamps for a free coffee|Stamps: 3 of 8|");
-    expect(p.dots()).toEqual({ all: 8, full: 3 });
+    expect(p.places()).toBe("sssn---c");
+    expect(shown(card(4)).places()).toBe("ssssc");
+    expect(shown(card(1, { stampsNeeded: 2 })).places()).toBe("sc");
     expect(shown(card(4)).text()).toContain("|1 more stamp for a free coffee|");
+  });
+
+  it("lays the places out in one row up to 6, in fives up to 10, then in sevens, hidden from readers", () => {
+    for (const [of, columns] of [[2, 2], [6, 6], [7, 5], [10, 5], [11, 7], [20, 7]] as const) {
+      const html = shown(card(1, { stampsNeeded: of })).host.innerHTML;
+      expect(html, String(of)).toContain(`<div aria-hidden="true" style="display:grid;grid-template-columns:repeat(${columns},`);
+    }
+  });
+
+  it("turns the empty places' gold toward the primary only when the accent is too pale to see on the card", () => {
+    const share = (accent: string) => {
+      const p = page({ kept: keptCard(card(1)), accent });
+      p.stamps();
+      return Number(/var\(--primary\) ([\d.]+)%,color-mix\(in srgb,var\(--accent\) 80%/.exec(p.host.innerHTML)![1]);
+    };
+    expect(share("#d7ad58")).toBeLessThan(5);
+    expect(share("#c8915a")).toBe(0);
+    expect(share("#d9ff3a")).toBeGreaterThan(30);
   });
 
   it("counts in Arabic: one, two, three to ten, eleven and more", () => {
@@ -454,7 +520,7 @@ describe("the stamps card under the empty cart", () => {
 
   it("says a ready reward and how to claim it instead, and keeps the count toward the next one when there is one", () => {
     expect(shown(won).text()).toBe("|Your free item is ready: A free coffee|Tell the cashier your number to get it|");
-    expect(shown(won).dots().all).toBe(0);
+    expect(shown(won).places()).toBe("");
     expect(shown(card(2, { rewardsReady: 1 })).text()).toContain("|Stamps: 2 of 5|");
     expect(shown(won, "ar").text()).toBe("|هديتك جاهزة: قهوة مجانية|قل رقمك للكاشير لتحصل عليها|");
   });

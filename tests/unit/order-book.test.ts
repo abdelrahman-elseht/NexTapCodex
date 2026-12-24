@@ -205,7 +205,7 @@ describe("the page's order-book object", () => {
   });
 });
 
-describe("received: the guest's I got it (trial)", () => {
+describe("received: the guest's I got it", () => {
   const NOON = at(12), id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
   async function book() {
     const sql = memorySql();

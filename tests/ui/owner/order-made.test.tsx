@@ -32,7 +32,7 @@ describe("Ready on the staff's order card", () => {
     expect(readyMessage(false, { name: "", mode: "delivery" })).toBe("Hi, your order is ready and going out for delivery.");
   });
 
-  it("says ready and not collected yet, then received, and offers no WhatsApp once the guest has it (trial)", () => {
+  it("says ready and not collected yet, then received, and offers no WhatsApp once the guest has it", () => {
     const at = (ar: boolean, gotAt?: number) => renderToStaticMarkup(<ReadyStep ar={ar} order={{ ...order, phone: "01012345678" }} ready={none} readyAt={1} gotAt={gotAt} />);
     expect(at(false)).toContain("Ready, not collected yet.");
     expect(at(true)).toContain("جاهز، لم يُستلم بعد.");
@@ -84,7 +84,7 @@ describe("the orders being made", () => {
     expect(afterMade(rows, now).map((row) => row.key)).toEqual(["ready", "got"]);
     expect(beingMade(rows, now).map((row) => row.key)).toEqual(["making"]);
   });
-  it("is headed by what is under it: never \"Being made (0)\" over ready or received rows (trial)", () => {
+  it("is headed by what is under it: never \"Being made (0)\" over ready or received rows", () => {
     const making = [kept({})], ready = kept({ readyAt: now }), got = kept({ gotAt: now });
     expect([listTitle(making, [ready], false), listTitle([], [ready, got], false), listTitle([], [got], false)]).toEqual(["Being made (1)", "Ready, not collected (1)", "Received (1)"]);
     expect([listTitle(making, [], true), listTitle([], [ready], true), listTitle([], [got], true)]).toEqual(["قيد التحضير (1)", "جاهز، لم يُستلم (1)", "تم الاستلام (1)"]);
