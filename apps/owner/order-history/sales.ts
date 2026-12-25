@@ -7,7 +7,7 @@ export type Money = Record<string, number>;
 type Lost = [orders: number, money: Money];
 type ModeTotals = [confirmed: number, priced: number, money: Money];
 export type ServerSales = { total: Money; unpriced: number; hours: Record<string, Money>; count: Record<string, number>;
-  lost: { cancelled: Lost; ignored: Lost; waiting: Lost; ignoredHours: Record<string, number> };
+  lost: { cancelled: Lost; ignored: Lost; waiting: Lost };
   modes: { dine_in: ModeTotals; delivery: ModeTotals; pickup: ModeTotals }; tables: Record<string, number>;
   offers: Array<[key: string, name: string, orders: number, money: Money, offMinor: number]>; pairs: Array<[number, number, number]> };
 type ItemExtra = { id?: string; meal?: 1; members?: string[]; money: Record<string, number>; options?: Array<[string, number, number]> };

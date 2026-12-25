@@ -14,6 +14,9 @@ import { money } from "../order-history/sales-money";
 import { Answer, Bars, HourScale, Line, slotEnd, WeekGrid } from "../order-history/sales-charts";
 import { HowPart, ItemPart, ItemsPart, LostPart, mostKind, OffersPart } from "../order-history/sales-parts";
 import RegularsPart from "../order-history/sales-regulars";
+import { adviceCopy } from "../order-history/advice/copy";
+import AdvicePage, { type AdviceView } from "../order-history/advice/page";
+import { pathFor } from "../ui";
 
 /** A read this young is used again when the page is shown again. */
 const FRESH_MS = 60_000;
@@ -74,6 +77,22 @@ export default function Sales({ businessId, pageId, locale, cache }: ContextProp
   );
   if (!data) return error || <LoadingState />;
 
+  if (part === "todo") {
+    const view = (itemKey === "orders" || itemKey === "message" ? itemKey : "") as AdviceView;
+    const words = adviceCopy[locale];
+    return (
+      <section data-sales-part="todo">
+        <button type="button" className="min-h-11 text-sm text-muted-foreground" onClick={() => back(view ? "sales/todo" : "sales")}>
+          <span aria-hidden="true" className="inline-block rtl:-scale-x-100">‹</span> {view ? words.title : t.sales}
+        </button>
+        <h2 className="mb-1 text-2xl font-semibold tracking-tight">{view === "orders" ? words.neverTitle : view === "message" ? words.stoppedTitle : words.title}</h2>
+        {error}
+        {/* the offers window is in the page editor, which opens it from the address */}
+        <AdvicePage businessId={businessId} pageId={pageId} locale={locale} data={data} currency={currency} view={view}
+          onOpen={(next) => open(`todo/${next}`)} onOffers={() => navigate(`${pathFor(businessId, pageId, "pages")}#offers`)} />
+      </section>
+    );
+  }
   if (part) {
     const title = part === "item" ? sum.items.get(itemKey)?.name ?? t.items
       : ({ items: t.items, offers: t.offers, lost: t.lost, how: t.how, regulars: t.regulars } as Record<string, string>)[part] ?? t.sales;
@@ -111,6 +130,7 @@ export default function Sales({ businessId, pageId, locale, cache }: ContextProp
 
   return (
     <section data-sales-part="">
+      <ul className="mb-3"><Line name={adviceCopy[locale].title} under={adviceCopy[locale].rowUnder} onPress={() => open("todo")} /></ul>
       <div className="grid grid-cols-4 gap-2" role="group" aria-label={t.rangeLabel}>
         {SALES_RANGES.map((each) => (
           <Button key={each} type="button" className="h-11 px-1" variant={range === each ? "default" : "secondary"} aria-pressed={range === each} onClick={() => setRange(each)}>{t.ranges[each]}</Button>
@@ -194,6 +214,7 @@ function WholeWeek({ data, range, days, sum, currency, locale }: Shown & { range
                 <>
                   <h3 className={heading}>{t.soldThen}</h3>
                   <ul>{sold.map((item) => <Line key={item.key} name={item.name} value={item.quantity} valueUnder={money(item.minor, currency, locale)} />)}</ul>
+                  <p className="mt-2 text-sm text-muted-foreground">{t.itemMoney}</p>
                 </>
               ) : <p className="py-3 text-sm text-muted-foreground">{t.nothingSold}</p>}
             </div>

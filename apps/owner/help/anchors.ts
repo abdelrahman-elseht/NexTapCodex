@@ -21,6 +21,13 @@ export const ANCHORS = [
   "catalog.publish",
   "catalog.empty",
   "catalog.product.sold-out",
+  /** The Products list: its Add button, the search box, a row's Offer and Ready in parts, and the way back from a
+   *  product's page or the add form. */
+  "catalog.add", "catalog.search", "catalog.product.offer", "catalog.product.ready", "catalog.product.ready.input", "catalog.back",
+  /** Only while nothing waits to be published. */
+  "catalog.nothing-waiting",
+  /** The offer sheet of the Products list. `catalog.offer.save` answers with saving | saved | failed. */
+  "catalog.offer", "catalog.offer.shared", "catalog.offer.amount", "catalog.offer.starts", "catalog.offer.ends", "catalog.offer.words", "catalog.offer.save",
   // The Products lessons (help/topics/menu-*.ts).
   "catalog.add-product.code", "catalog.add-product.price", "catalog.add-product.en", "catalog.add-product.ar", "catalog.add-product.save",
   /** Only while there is no category. */

@@ -32,7 +32,7 @@ const parse = <T>(text: string | null, otherwise: T): T => {
 function wholeSales(stored: Partial<DaySales> | null): DaySales | null {
   if (!stored) return null;
   return { total: stored.total ?? {}, unpriced: Number(stored.unpriced ?? 0), hours: stored.hours ?? {}, count: stored.count ?? {},
-    lost: stored.lost ?? { cancelled: [0, {}], ignored: [0, {}], waiting: [0, {}], ignoredHours: {} },
+    lost: stored.lost ?? { cancelled: [0, {}], ignored: [0, {}], waiting: [0, {}] },
     modes: stored.modes ?? { dine_in: [0, 0, {}], delivery: [0, 0, {}], pickup: [0, 0, {}] }, tables: stored.tables ?? {}, offers: stored.offers ?? [], pairs: stored.pairs ?? [] };
 }
 const storedDay = (row: StoredSalesDay): SalesDay => ({ day: row.day, orders: Number(row.orders), confirmed: Number(row.confirmed), cancelled: Number(row.cancelled),
@@ -63,6 +63,14 @@ export async function readSales(db: D1Database, book: Book, pageId: string, inpu
   return { today, hour: hourIn(now, zone), days: [...days.values()].sort((a, b) => a.day.localeCompare(b.day)) };
 }
 
+/** The full orders from day `from` on, those still on the book's rows included, and the days that could not be read. */
+export async function keptOrders(db: D1Database, book: Book, pageId: string, from: string, dayOf: (at: number) => string, today: string): Promise<{ days: Map<string, SavedOrder[]>; broken: Set<string> }> {
+  const live = await book.history();
+  const broken = new Set<string>();
+  const saved = await readPacks(db, pageId, from, shiftDay(today, 1), broken);
+  return { days: new Map([...saved, ...mergeDays(saved, live, dayOf)].filter(([day]) => day >= from)), broken };
+}
+
 /** Guests with 3 confirmed orders or more from `from` (never more than 45 days back), grouped by the phone number on the order,
  * on one week day when asked (0 is Sunday). Every type counts: a table guest may leave a number for stamps. An order with no
  * number is left out, one whose number staff typed later for a stamp included. */
@@ -71,12 +79,10 @@ export async function readRegulars(db: D1Database, book: Book, pageId: string, i
   const dayOf = (at: number) => dayIn(at, input.timeZone);
   const today = dayOf(now), oldest = oldestKeptDay(today);
   const from = input.from && input.from > oldest ? input.from : oldest;
-  const live = await book.history();
-  const broken = new Set<string>();
-  const saved = await readPacks(db, pageId, from, shiftDay(today, 1), broken);
+  const { days, broken } = await keptOrders(db, book, pageId, from, dayOf, today);
   const asked = (day: string) => day >= from && (input.weekday === undefined || new Date(`${day}T00:00:00Z`).getUTCDay() === input.weekday);
   const people = new Map<string, Regular & { last: number }>();
-  for (const [day, list] of new Map([...saved, ...mergeDays(saved, live, dayOf)])) {
+  for (const [day, list] of days) {
     if (!asked(day)) continue;
     for (const order of list) {
       const phone = order.who?.phone;

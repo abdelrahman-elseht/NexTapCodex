@@ -5,7 +5,8 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { pruneLoyaltyEvents } from "../../workers/phase1-foundation/src/domain/loyalty";
-import { d1OrderSql, migrateOrderBook } from "../../workers/phase1-foundation/src/domain/order-book";
+import { d1OrderSql, migrateOrderBook, orderBook } from "../../workers/phase1-foundation/src/domain/order-book";
+import { orderRecord } from "../../workers/phase1-foundation/src/domain/order-records";
 import { pagerPublicKeyCacheBust, sendPager } from "../../workers/phase1-foundation/src/domain/pager-push";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
@@ -81,6 +82,67 @@ describe("loyalty stamps and cashier mode", () => {
   });
 
   afterEach(async () => miniflare?.dispose());
+
+  it("lets a signed-in cashier read the lines of one order of this page, by its id, while it waits or for a day, and nothing else", async () => {
+    const { cookie, mona, omar } = await lockedPhone();
+    const uid = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+    const put = (n: number, pageId = "loyal-branch") => orderBook(env, pageId).guard({ table: String(n), device: `phone-${n}`, orderId: uid(n),
+      record: orderRecord({ tableNumber: String(n), customerName: "Sara", phone: "201012345678", note: "private", items: [{ name: "Latte", quantity: 2, options: ["Milk: Oat"] }] }) });
+    for (const n of [1, 2, 3]) await put(n);
+    await put(4, "loyal-main");
+    const lines = (n: number, as: string | null = cookie, path = counter) => call(`${path}/orders/${uid(n)}/lines`, as ? { cookie: as } : {});
+    const refused = async (response: Response, status: number, error?: string) => {
+      expect(response.status).toBe(status);
+      const body = await response.text();
+      if (error) expect(body).toContain(error);
+      expect(body).not.toContain("Latte");
+    };
+
+    await refused(await lines(1), 401, "cashier_sign_in_required");
+    expect((await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie })).status).toBe(200);
+    const read = await lines(1);
+    expect(read.status).toBe(200);
+    expect(read.headers.get("cache-control")).toBe("private, no-store");
+    // the lines only: no name, number or note
+    expect(await read.json()).toEqual({ items: [{ n: "Latte", q: 2, o: ["Milk: Oat"] }] });
+
+    await refused(await lines(9), 404);                                   // a guessed number
+    await refused(await lines(4), 404);                                   // another page's order, asked through this one
+    await refused(await lines(4, cookie, "/owner/businesses/loyal-business/pages/loyal-main/counter"), 423, "counter_locked");
+    await refused(await lines(1, cookie, "/owner/businesses/other-business/pages/other-page/counter"), 423, "counter_locked");
+    await refused(await lines(1, null), 403, "counter_required");       // a signed-in owner phone that is not a cashier phone
+    await refused(await lines(1, "x".repeat(40)), 403, "counter_required"); // a made-up cashier cookie
+    await refused(await call(`${counter}/orders/${uid(1)}/lines`, { cookie, headers: { "content-type": "application/json" } }), 401); // signed out of the account
+    await refused(await call(`${counter}/orders/${uid(1)}/lines`, { cookie, headers: headersFor("loyal-other") }), 403); // another person's account
+
+    // sent more than a day ago: readable only while nobody has answered it
+    const aged = Date.now() - 25 * 60 * 60_000;
+    await DB.prepare("UPDATE order_book SET created_at=? WHERE id IN (?,?)").bind(aged, uid(2), uid(3)).run();
+    await orderBook(env, "loyal-branch").mark(uid(3), "done", "Mona");
+    expect((await lines(2)).status).toBe(200);
+    await refused(await lines(3), 404);
+    await orderBook(env, "loyal-branch").mark(uid(1), "done", "Mona");
+    expect((await lines(1)).status).toBe(200);                            // answered today
+
+    // five wrong PINs lock the phone for the next sign-in; signed out, it reads nothing
+    expect((await call(counter + "/sign-out", { body: {}, cookie })).status).toBe(200);
+    await refused(await lines(1), 401, "cashier_sign_in_required");
+    for (let tries = 0; tries < 6; tries++) await call(counter + "/sign-in", { body: { cashierId: mona, pin: "0000" }, cookie });
+    expect((await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie })).status).not.toBe(200);
+    await refused(await lines(1), 401, "cashier_sign_in_required");
+
+    // a cashier the owner removed, a plan without the cashier phone, and cashier mode turned off
+    await DB.prepare("UPDATE counter_locks SET cashier_id=?").bind(omar).run();
+    expect((await lines(1)).status).toBe(200);
+    await DB.prepare("UPDATE counter_cashiers SET active=0 WHERE id=?").bind(omar).run();
+    await refused(await lines(1), 401, "cashier_sign_in_required");
+    await DB.prepare("UPDATE counter_cashiers SET active=1 WHERE id=?").bind(omar).run();
+    await DB.prepare("UPDATE businesses SET plan_tier='T2'").run();
+    await refused(await lines(1), 403, "feature_not_entitled");
+    await DB.prepare("UPDATE businesses SET plan_tier='T4'").run();
+    await DB.prepare("UPDATE counter_locks SET revoked_at='now'").run();
+    await refused(await lines(1), 403, "counter_required");
+  });
 
   it("keeps loyalty and the staff extras (more cashiers, waiter tables, more phones, late badge, order limits) on tier 4", async () => {
     await DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='loyal-business'").run();

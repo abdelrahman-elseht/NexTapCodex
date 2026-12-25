@@ -129,6 +129,11 @@ async function act(page, step, { preview, where }) {
   }
   if (step.kind === "tap") {
     if (step.anchor === "offers.products" || step.anchor === "schedules.offer") return choose(page, step.anchor, where);
+    // The offer sheet's Save works only once a kind of offer is chosen: pick percent off and give it a number.
+    if (step.anchor === "catalog.offer") {
+      await page.locator('[data-help="catalog.offer"]').getByRole("radio").nth(1).click();
+      return page.locator('[data-help="catalog.offer.amount"]').fill("20");
+    }
     if (step.next && step.anchor !== "pages.view.customer") return;
     return press(page, step.on ?? step.anchor, undefined, where);
   }

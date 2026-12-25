@@ -21,7 +21,7 @@ const harness = `
 
 const id = "00000000-0000-4000-8000-000000000001";
 const all = Array.from({ length: 20 }, (_, i) => ({ n: `قهوة رقم ${i + 1}`, q: 1, o: ["الحجم: كبير", "اللبن: شوفان"] }));
-const cut = { id, table: "4", name: "Sara", items: all.slice(0, 8).map((item, i) => i === 7 ? { ...item, n: `${item.n} +12 more items` } : item), note: "", truncated: 12, receivedAt: Date.now() };
+const cut = { id, table: "4", name: "Sara", items: all.slice(0, 8), note: "", truncated: 12, receivedAt: Date.now() };
 const saved = (orderId: string, items = all) => ({ id: orderId, at: cut.receivedAt, day: "2026-01-02", state: "waiting", kind: "dine_in", sale: { table: "4", items } });
 const answer = (orders: unknown[], more: string | null = null) => ({ status: 200, contentType: "application/json", body: JSON.stringify({ data: { today: "2026-01-02", keptDays: 45, orders, more } }) });
 
@@ -66,7 +66,6 @@ describe("a very big order on its page", () => {
     await open(cut);
     await expectBrowser(lines()).toHaveCount(20);
     await expectBrowser(missing()).toHaveCount(0);
-    await expectBrowser(page.getByText("more items", { exact: false })).toHaveCount(0);
     await expectBrowser(lines().last()).toContainText("شوفان");
     expect(reads).toEqual([""]);
   });

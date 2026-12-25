@@ -7,6 +7,7 @@ import { Hono } from "hono";
 import type { AppVariables, Env } from "../env";
 import { orderBook } from "../domain/order-book";
 import { readHistory } from "../domain/order-history";
+import { readAdvice } from "../domain/order-advice";
 import { readRegulars, readSales } from "../domain/order-sales";
 import { authorizeBranch } from "./owner-pager";
 
@@ -54,6 +55,15 @@ router.get("/owner/businesses/:businessId/pages/:pageId/pager/sales", async (con
     FROM business_pages p WHERE p.id=?`).bind(pageId).first<{ timezone: string | null; products: string | null; since: string | null }>();
   const sales = await readSales(context.env.DB, orderBook(context.env, pageId), pageId, { timeZone: page?.timezone || "Africa/Cairo", all: context.req.query("all") === "1" });
   return context.json({ ...sales, since: page?.since ?? sales.days.find((day) => day.sales)?.day ?? null, menu: menuItems(page?.products ?? null) });
+});
+
+router.get("/owner/businesses/:businessId/pages/:pageId/pager/sales/advice", async (context) => {
+  context.header("cache-control", "private, no-store");
+  const denied = await authorizeBranch(context);
+  if (denied) return denied;
+  const pageId = context.req.param("pageId") ?? "";
+  const page = await context.env.DB.prepare("SELECT timezone FROM business_pages WHERE id=?").bind(pageId).first<{ timezone: string | null }>();
+  return context.json(await readAdvice(context.env.DB, orderBook(context.env, pageId), pageId, { timeZone: page?.timezone || "Africa/Cairo" }));
 });
 
 router.get("/owner/businesses/:businessId/pages/:pageId/pager/sales/regulars", async (context) => {

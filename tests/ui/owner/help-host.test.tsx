@@ -193,7 +193,7 @@ describe("what the owner reads", () => {
     expect(html).not.toContain('data-state="past"');
   });
 
-  it.each([["en", "Step 3 of 5", "Close the lesson", "Show all steps"], ["ar", "خطوة 3 من 5", "اقفل الدرس", "كل الخطوات"]] as const)("names the bar's ticks and buttons in %s", (locale, step, close, all) => {
+  it.each([["en", "Step 3 of 4", "Close the lesson", "Show all steps"], ["ar", "خطوة 3 من 4", "اقفل الدرس", "كل الخطوات"]] as const)("names the bar's ticks and buttons in %s", (locale, step, close, all) => {
     const html = renderToStaticMarkup(<Bar topic={changePrice} current={2} short="x" locale={locale} thin={false} onExpand={nothing} onClose={nothing} />);
     for (const label of [step, close, all]) expect(html).toContain(`aria-label="${label}"`);
     expect(html.match(/data-state="past"/g)).toHaveLength(2);
@@ -216,13 +216,13 @@ describe("what the owner reads", () => {
     expect(renderToStaticMarkup(<Bubble locale={locale} place={null} onGoTo={nothing} text={{ say: "Publish now?" }} />)).not.toContain(label);
   });
 
-  it.each([["en", "Saved. Only you see it", "When you’re ready, tap Publish products."], ["ar", "اتحفظ. انت بس اللي شايفه", "لما تخلص، دوس «نشر المنتجات»."]] as const)(
+  it.each([["en", "Saved. Only you see it", "When you’re ready, tap Publish changes on Products."], ["ar", "اتحفظ. انت بس اللي شايفه", "لما تخلص، دوس «نشر التغييرات» في «المنتجات»."]] as const)(
     "ends a lesson left unpublished with the publish step unticked, in %s", (locale, title, line) => {
-      const publish = changePrice.steps[4]!;
+      const publish = changePrice.steps[3]!;
       expect(endingTitle(changePrice, "later", "5", locale)).toBe(title);
-      const html = renderToStaticMarkup(<Sheet title={title} steps={changePrice.steps} current={4} unticked line={publish.later![locale]} locale={locale} />);
+      const html = renderToStaticMarkup(<Sheet title={title} steps={changePrice.steps} current={3} unticked line={publish.later![locale]} locale={locale} />);
       expect(html).toContain(line);
-      expect(html.match(/data-state="past"/g)).toHaveLength(4);
+      expect(html.match(/data-state="past"/g)).toHaveLength(3);
       expect(html).not.toContain('data-state="now"');
     });
 

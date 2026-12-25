@@ -35,27 +35,30 @@ export function soldOutNote(result: SoldOutResult, locale: Locale): string {
     : pick(locale, "Guests can order it again.", "يمكن للعملاء طلبه مرة أخرى.");
 }
 
-export function SoldOutSwitch({ businessId, pageId, productId, until, locale, onChange }: {
+/** The switch's state and what to say about it, for the switch beside a product and the one on the Products list. */
+export function useSoldOut({ businessId, pageId, productId, until, locale, onChange }: {
   businessId: string; pageId: string; productId: string; until: string | null | undefined; locale: Locale;
-  onChange?: (until: string | null) => void;
+  onChange?: ((until: string | null) => void) | undefined;
 }) {
-  const [soldOut, setSoldOutState] = useState(() => isSoldOutNow(until));
+  // What this switch last set, until the product it is given says something newer.
+  const [set, setSet] = useState<{ soldOut: boolean; over: string | null | undefined } | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [failed, setFailed] = useState(false);
   const [state, setState] = useState<string>("idle");
+  const soldOut = set && (busy || set.over === until) ? set.soldOut : isSoldOutNow(until);
 
   async function toggle(next: boolean) {
     if (busy) return;
-    setBusy(true); setSoldOutState(next); setNote(""); setFailed(false); setState("saving");
+    setBusy(true); setSet({ soldOut: next, over: until }); setNote(""); setFailed(false); setState("saving");
     try {
       const result = await setSoldOut(businessId, pageId, productId, next);
-      setSoldOutState(isSoldOutNow(result.soldOutUntilUtc));
+      setSet({ soldOut: isSoldOutNow(result.soldOutUntilUtc), over: onChange ? result.soldOutUntilUtc : until });
       setNote(soldOutNote(result, locale));
       setState(soldOutState(result));
       onChange?.(result.soldOutUntilUtc);
     } catch (reason) {
-      setSoldOutState(!next);
+      setSet({ soldOut: !next, over: until });
       setFailed(true);
       setState("failed");
       const code = (reason as { code?: unknown } | null)?.code;
@@ -67,6 +70,15 @@ export function SoldOutSwitch({ businessId, pageId, productId, until, locale, on
     }
   }
 
+  return { soldOut, busy, note, failed, state, toggle };
+}
+
+export function SoldOutSwitch(props: {
+  businessId: string; pageId: string; productId: string; until: string | null | undefined; locale: Locale;
+  onChange?: (until: string | null) => void;
+}) {
+  const { locale } = props;
+  const { soldOut, busy, note, failed, state, toggle } = useSoldOut(props);
   return (
     <div className="grid gap-1" aria-busy={busy} data-help="catalog.product.sold-out" data-help-state={state}>
       <SwitchRow checked={soldOut} onCheckedChange={(next) => void toggle(next)} label={pick(locale, "Sold out today", "نفد اليوم")} />

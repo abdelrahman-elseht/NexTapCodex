@@ -312,6 +312,9 @@ describe("the staff's live connection for an order that rang no phone", () => {
     expect([sent.status, sent.answer.unrung]).toEqual([202, undefined]);
     await till.settle();
     expect(till.heard).toHaveLength(1);
+    // the order object itself answers a cashier for one order's lines (an order too big for its notification)
+    const lines = await miniflare.dispatchFetch(`http://cafe.test${base}/counter/orders/${sent.id}/lines`, { headers: asCashier() });
+    expect(await lines.json()).toMatchObject({ items: [{ n: "Latte", q: 2 }] });
     const again = await connect(`${base}/pager/live${fences}`, asOwner());
     expect(await again.next(1)).toEqual({ type: "hello", cashierPhone: true, open: [] });
     till.socket.close(); again.socket.close();

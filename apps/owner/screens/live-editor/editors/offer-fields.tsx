@@ -83,7 +83,7 @@ export function draftFromChoice(choice: OfferChoice, productIds: string[], price
   return { productIds, discount: { type: "price", value: newPriceMinor }, badge: choice.badge, ...copy };
 }
 
-const BADGES: Array<{ value: OfferBadge; en: string; ar: string }> = [
+export const OFFER_BADGES: Array<{ value: OfferBadge; en: string; ar: string }> = [
   { value: "hot", en: "Hot deal", ar: "عرض ساخن" },
   { value: "new", en: "New", ar: "جديد" },
   { value: "limited", en: "Limited time", ar: "لفترة محدودة" },
@@ -135,7 +135,7 @@ export function OfferFields({ locale, unit, value, onChange, dates = false }: { 
         <Chips
           label={pick(locale, "Badge", "الشارة")}
           selected={value.badge ? [value.badge] : []}
-          options={BADGES.map((badge) => ({ value: badge.value, label: pick(locale, badge.en, badge.ar) }))}
+          options={OFFER_BADGES.map((badge) => ({ value: badge.value, label: pick(locale, badge.en, badge.ar) }))}
           onToggle={(badge) => onChange({ ...value, badge: value.badge === badge ? null : badge })}
         />
       )}

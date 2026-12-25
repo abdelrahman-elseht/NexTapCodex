@@ -136,6 +136,17 @@ router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}", async (context) => {
   return "already" in result ? context.json({ already: result.already }) : context.body(null, 204);
 });
 
+// An order too big for one notification arrives with its last lines cut (domain/pager-push.ts). A signed-in cashier reads the
+// lines of that one order, by its id: an order of this phone's own page that still waits or came in the last day. Never a
+// list, and no name, number or address.
+router.get(counter + "/orders/:orderId{[0-9a-f-]{36}}/lines", async (context) => {
+  context.header("cache-control", "private, no-store");
+  const denied = await requireCounter(context, "ring");
+  if (denied) return denied;
+  const items = await orderBook(context.env, context.get("counterLock")!.pageId).lines(context.req.param("orderId") ?? "", Date.now() - 86_400_000);
+  return items ? context.json({ items }) : context.notFound();
+});
+
 // Staff cancel an order of this page that was confirmed, and its stamps go back (as in owner-pager.ts).
 router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}/cancel", async (context) => {
   const denied = await requireCounter(context, "phone");

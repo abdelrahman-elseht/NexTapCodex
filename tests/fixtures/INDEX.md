@@ -11,3 +11,5 @@ Important child folders: [phase1-d1](phase1-d1/INDEX.md), [phase2](phase2/INDEX.
 Navigation: Parent [tests index](../INDEX.md).
 
 `order-history-d1.ts` is D1 over Node's SQLite with the order history's two migrations; it can cut a batch off halfway.
+
+`order-sales-cafe.ts` is a café for the sales and "What to do" tests: orders sent to a real order book and read back.

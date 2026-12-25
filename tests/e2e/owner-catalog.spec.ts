@@ -13,6 +13,7 @@ test("owner can add a bilingual product with an optional price to the catalog dr
   await page.goto("http://127.0.0.1:4194/owner/businesses/biz-test-001/pages/page-test-001/catalog");
   const main = page.getByTestId("owner-main");
   await expect(main).toHaveAttribute("data-page", "owner-catalog");
+  await main.getByRole("button", { name: "Add", exact: true }).click();
   const addProductForm = main.getByRole("form", { name: "Add product" });
 
   await addProductForm.getByLabel("Product code").fill(`owner-added-tea-${suffix}`);

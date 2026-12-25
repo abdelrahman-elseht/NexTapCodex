@@ -60,7 +60,7 @@ export function NewOrder({ entry, again, place, now, lateMinutes, onAnswered }: 
         {late && <LateBadge locale={locale} />}
         <span>{sinceText(entry.at, now, ar)}</span>
       </OrderHead>
-      {order ? (!order.cancelled || order.items.length > 0) && <Items order={order} locale={locale} money={details} />
+      {order ? (!order.cancelled || order.items.length > 0) && <Items order={order} locale={locale} money={details} base={base} />
         : entry.body && <p className="text-lg break-words whitespace-pre-line">{entry.body}</p>}
       {status && <p role="status" className="rounded-md bg-muted p-2 text-sm font-medium">{customerWords(status)}</p>}
       {order && !cancelled && <>
@@ -86,13 +86,14 @@ export function NewOrder({ entry, again, place, now, lateMinutes, onAnswered }: 
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         {order ? <DetailsToggle ar={ar} open={details} onToggle={() => setDetails((value) => !value)} /> : <span />}
-        {answerable && card.ignore && <Button type="button" variant="link" size="touch" className={textButton} data-testid="ignore-order" onClick={() => press("ignore")}>{ar ? "تجاهل" : "Ignore"}</Button>}
+        {answerable && card.ignore && <Button type="button" variant="link" size="touch" className={textButton} data-testid="ignore-order" aria-describedby={`${at}-ignore`} onClick={() => press("ignore")}>{ar ? "تجاهل" : "Ignore"}</Button>}
         {!answerable && (entry.linked || cancelled || entry.test || !order?.id) && (
           <Button type="button" variant="outline" size="touch" data-testid="close-order" onClick={() => { closeEntry(entry); onAnswered(); }}>
             {!order?.id || entry.test ? (ar ? "تم" : "Got it") : ar ? "إغلاق" : "Close"}
           </Button>
         )}
       </div>
+      {answerable && card.ignore && <p id={`${at}-ignore`} className="-mt-2 text-end text-xs text-muted-foreground">{ar ? "للطلب الوهمي. لا يُحسب في المبيعات." : "For a fake order. Not counted in sales."}</p>}
       {details && order && <Details order={order} ar={ar} />}
     </article>
   );

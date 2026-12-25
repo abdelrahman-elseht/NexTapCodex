@@ -32,6 +32,7 @@ test("J4 owner builds the page and the guest sees the texts, 13 items with photo
   await openOwner(page, ownerRoute(cafe, "catalog"));
   const main = page.getByTestId("owner-main");
   await expect(main).toHaveAttribute("data-page", "owner-catalog", { timeout: 20_000 });
+  await main.getByRole("button", { name: "Add", exact: true }).click();
   const form = main.getByRole("form", { name: "Add product" });
   await form.getByLabel("Product code").fill("UI-MINT-TEA");
   await form.getByLabel("English title").fill("Journey mint tea");
