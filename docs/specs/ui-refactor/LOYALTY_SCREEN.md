@@ -42,12 +42,15 @@ The card as the customer has it, the last stamp with who gave it, and the last f
 | Give or take back a free item | Yes, tried on a local copy | `POST /loyalty/fix-count`, plus or minus one card's worth of stamps (0 to ten cards) |
 | Move a card to a new number | No route | `fix-count` answers 404 for a number with no card. See "Moving a card" |
 
-## Moving a card to a new number (asked by the owner 2026-12-25, proposed, rule not picked)
+## Moving a card to a new number (wanted by the owner 2026-12-25; who may do it: proposed, owner app only)
 
 The owner wants the stamps to follow a customer who changed number, the old card deleted, and real proof that the card is theirs.
 
 - Proof: the card link the café sent to the old number on WhatsApp (`#card=` token, purpose "card"). It holds the old card's key and is signed, so the server can check it. A token answered to an order (purpose "view") is refused: anyone can type any number in an order. No code can be sent to a number they no longer have, and no SMS service is added.
-- Without a link: the owner sees name, count and last stamp, asks, and decides (recommended), or the move is refused. Not picked yet.
+- The owner wants a person to check it is really them. A link is not required: the move screen warns "Check it is really them" (show the café's WhatsApp message with the card, or ask name and last visit), needs a tick, then "Move N stamps", with Undo. No box to paste a link in; the check is by eye.
+- Who: only the owner app (owner only), never the cashier phone (recommended after their question; a cashier-mode phone already gets `counter_locked` for every other route). A manager's PIN leaves cashier mode, as today.
+- Opened from a new line under the customer's card, "Move to a new number". Pictures `5-move-{en,ar}.png` (`draw-move.mjs`).
+- If the new number already has a card, say the total and ask before adding them together; that move has no Undo.
 - One new owner-only route, no database change: change the card's `phone_key` and last 3 digits; its history follows the card. If the new number already has a card, add the stamps together. Write an audit record.
 - The old link and free-item code stop working, because the token holds the old key (read in code, not run).
 - Cost estimate (not measured): 1 request and about 5 D1 rows written per move. 500 businesses x 10 moves a month is 5,000 requests and 25,000 rows written, against 10 million and 50 million included in the paid plan: $0 extra.
