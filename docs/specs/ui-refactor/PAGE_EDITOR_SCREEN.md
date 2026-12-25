@@ -18,7 +18,7 @@ Map: [State](#state-of-each-choice) · [Why](#why) · [First screen](#first-scre
 | Adding should be easier still | Asked for by the owner; the one box below answers it |
 | First screen with "Phone and links", "Everything else", saved contact, bottom of the page, payments, the add box and the button rows, as drawn | Approved by the owner |
 | Name, logo and cover: the real page picture with a list under it, made quicker, showing what is being done, with feedback | Chosen by the owner |
-| How that quicker list works (below) | **Proposed, not approved** |
+| How that quicker list works (below), saving by itself and Undo included | Approved by the owner |
 | Photos, lists, page style and words, ordering and offers | **Not drawn or not approved yet** |
 
 Turned down first: the real page with Edit marks, a list of all parts, and the page above its fields. Reason: hard to use, buttons compete, nothing to focus on.
@@ -55,7 +55,7 @@ Where one value is needed: orders go to the first WhatsApp number (told to the o
 
 ## Name, logo and cover
 
-The owner picked "a picture and a list" over a form, and asked for it to be better and faster, to see what they are doing, and to get feedback. Proposed answer:
+The owner picked "a picture and a list" over a form, and asked for it to be better and faster, to see what they are doing, and to get feedback. Approved:
 
 - The real top of the page sits on top and changes while the owner types or picks a photo. The part being changed is marked.
 - Rows: Cover photo and Logo (small pictures), Name, Location, Rating. Pressing a row, or that part of the picture, opens it in place. No second screen.
@@ -120,7 +120,7 @@ Read in the code, not run.
 | "Show me this page", first-visit tour | Help ("?") |
 | Menu categories, products, sold out, menu import | Products page. Menu import needs a place there |
 
-Not in today's editor and not added: older versions, taking the page offline. Undo is only proposed, for the last change.
+Not in today's editor and not added: older versions, taking the page offline. Undo is approved on the name, logo and cover screen, for the last change.
 
 ## Build rules
 
