@@ -56,6 +56,7 @@ const copy = {
     download: "Download orders", share: "Share", getting: "Getting the orders…", ready: "Ready. Press Share again.", more: "Show more",
     lastDownload: (at: string) => `Last downloaded on this phone: ${at}`,
     empty: "No orders yet", emptyBody: "Orders appear here as your guests send them.", emptyToday: "No orders today.", emptyRange: "No orders in these days.",
+    countedOnly: "These orders were counted before their details were saved, so there is nothing to list.",
     failed: "Couldn't load your orders.", failedPhone: "Couldn't load your orders. Showing what this phone has.", retry: "Try again",
     clear: "Clear this phone's copy", clearTitle: "Clear the orders saved on this phone?", clearBody: "This removes this phone's copy. It can't be undone.",
     keep: "Keep", confirm: "Clear", cleared: (n: number) => `${enCount(n, "order")} removed from this phone.`, broke: "That didn't work. Try again.",
@@ -77,6 +78,7 @@ const copy = {
     download: "تنزيل الطلبات", share: "مشاركة", getting: "جارٍ جلب الطلبات…", ready: "جاهز. اضغط «مشاركة» مرة أخرى.", more: "عرض المزيد",
     lastDownload: (at: string) => `آخر تنزيل على هذا الهاتف: ${at}`,
     empty: "لا توجد طلبات بعد", emptyBody: "تظهر الطلبات هنا عندما يرسلها العملاء.", emptyToday: "لا توجد طلبات اليوم.", emptyRange: "لا توجد طلبات في هذه الأيام.",
+    countedOnly: "هذه الطلبات سُجِّل عددها قبل أن تُحفظ تفاصيلها، لذلك لا توجد قائمة لعرضها.",
     failed: "تعذّر تحميل الطلبات.", failedPhone: "تعذّر تحميل الطلبات. المعروض هو ما على هذا الهاتف.", retry: "أعد المحاولة",
     clear: "مسح نسخة هذا الهاتف", clearTitle: "مسح الطلبات المحفوظة على هذا الهاتف؟", clearBody: "يحذف هذا نسخة الهاتف. لا يمكن التراجع.",
     keep: "إبقاء", confirm: "مسح", cleared: (n: number) => `تم حذف ${arCount(n, ["طلب واحد", "طلبين", "طلبات", "طلبًا"])} من هذا الهاتف.`, broke: "لم ينجح ذلك. حاول مرة أخرى.",
@@ -269,7 +271,8 @@ function Orders({ businessId, pageId, locale }: ContextProps) {
           )}
           {unread.length > 0 && <p role="alert" className="mt-4 text-sm text-destructive">{t.dayFailed(unread.join(locale === "ar" ? "، " : ", "))}</p>}
           {data && range === "all" && <h2 className="mt-6 text-sm font-semibold">{t.listed(data.keptDays)}</h2>}
-          {!rows.length ? <p className="py-6 text-sm text-muted-foreground" data-help="tour.orders.list">{range === "today" ? t.emptyToday : t.emptyRange}</p> : (
+          {/* a number above with no list under it is never "no orders": those were counted before orders were kept */}
+          {!rows.length ? <p className="py-6 text-sm text-muted-foreground" data-help="tour.orders.list">{complete && sum?.orders && !unread.length ? t.countedOnly : range === "today" ? t.emptyToday : t.emptyRange}</p> : (
             <ul className="mt-4 border-t" data-help="tour.orders.list">
               {visible.map((order, index) => {
                 const heading = index === olderAt ? t.onPhone : range !== "today" && index < olderAt && order.day !== visible[index - 1]?.day ? dayName(order.day) : null;
