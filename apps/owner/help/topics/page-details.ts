@@ -1,19 +1,18 @@
 // Guest page lessons that change one window of details: name, logo, cover, hours, contact, payments and words.
-import type { PageSection } from "../anchors";
 import type { Step, Topic, Words } from "../types";
-import { goPages, look, openPart, published, publishPage, saveWindow } from "./steps";
+import { goPages, look, openPart, published, publishPage, saveHours, saveWindow } from "./steps";
 
 /** Pages, the window, what to change in it (then Next), Done, Publish. */
-const change = (id: string, title: Words, open: Step, fill: Step): Topic =>
-  ({ id, title, steps: [goPages(), open, fill, saveWindow, publishPage()], done: published });
+const change = (id: string, title: Words, open: Step, fill: Step, save: Step = saveWindow): Topic =>
+  ({ id, title, steps: [goPages(), open, fill, save, publishPage()], done: published });
 
-const part = (section: PageSection, name: Words, say: Words) => openPart(section, "editor.fields", name, say);
+const part = (section: Parameters<typeof openPart>[0], name: Words, say: Words) => openPart(section, "editor.fields", name, say);
 const hero = part("profile-hero", { en: "Open the top of your page", ar: "افتح أول الصفحة" },
-  { en: "Tap your business name on the page.", ar: "دوس على اسم نشاطك في الصفحة." });
+  { en: "Tap Name, logo and cover.", ar: "دوس «الاسم والشعار والغلاف» في صفحتك." });
 const hours = part("opening-hours", { en: "Open your hours", ar: "افتح المواعيد" },
-  { en: "Tap your opening hours on the page.", ar: "دوس على مواعيد العمل في الصفحة." });
+  { en: "Tap Opening hours.", ar: "دوس «ساعات العمل»." });
 const contact = part("contact-actions", { en: "Open the contact buttons", ar: "افتح أزرار التواصل" },
-  { en: "Tap the contact buttons on your page.", ar: "دوس على أزرار التواصل في صفحتك." });
+  { en: "Tap Call, WhatsApp, directions, reviews.", ar: "دوس «الاتصال وواتساب والاتجاهات والتقييم»." });
 
 export const pageName = change("page-name", { en: "Change your business name or area", ar: "تغيير اسم النشاط أو المكان" }, hero,
   look("editor.fields", { en: "Change the words", ar: "غيّر الكلام" },
@@ -31,11 +30,12 @@ export const pageCover = change("page-cover", { en: "Change your cover photo", a
 
 export const pageHours = change("page-hours", { en: "Change your opening hours", ar: "تغيير مواعيد العمل" }, hours,
   look("editor.fields", { en: "Set the times", ar: "حدد المواعيد" },
-    { en: "Set when you open and close, then tap Next.", ar: "حدد بتفتح وتقفل إمتى، وبعدين دوس «التالي»." }));
+    { en: "Press the days, set the times, then tap Next.", ar: "دوس على الأيام، وحدد المواعيد، وبعدين دوس «التالي»." },
+    { line: { en: "Days you press together get the same time.", ar: "الأيام اللي تدوس عليها مع بعض بتاخد نفس المعاد." } }), saveHours);
 
 export const pageSpecialDay = change("page-special-day", { en: "Close today or set special hours", ar: "قفل النهارده أو مواعيد خاصة" }, hours,
   look("hours.special", { en: "Set the special day", ar: "حدد اليوم الخاص" },
-    { en: "Set the day under Special dates, then tap Next.", ar: "حدد اليوم تحت «أيام خاصة»، وبعدين دوس «التالي»." }));
+    { en: "Open Holiday or special day, set it, then tap Next.", ar: "افتح «إجازة أو يوم خاص»، وحدد اليوم، وبعدين دوس «التالي»." }), saveHours);
 
 const egyptian: Words = { en: "The number must be an Egyptian mobile, or Done stays off.", ar: "الرقم لازم يكون موبايل مصري، وإلا «تم» مش هيشتغل." };
 
@@ -49,7 +49,7 @@ export const pageLinks = change("page-links", { en: "Add your directions and rev
 
 export const pagePayments = change("page-payments", { en: "Choose how guests can pay", ar: "اختار طرق الدفع" },
   part("payment-options", { en: "Open payment methods", ar: "افتح طرق الدفع" },
-    { en: "Tap the payment methods on your page.", ar: "دوس على طرق الدفع في صفحتك." }),
+    { en: "Tap Payment options.", ar: "دوس «طرق الدفع»." }),
   look("editor.fields", { en: "Pick the methods", ar: "اختار الطرق" },
     { en: "Tap the ways guests can pay, then tap Next.", ar: "دوس على طرق الدفع اللي عندك، وبعدين دوس «التالي»." }));
 

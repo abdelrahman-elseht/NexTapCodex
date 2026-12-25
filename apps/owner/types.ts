@@ -13,6 +13,10 @@ export type Draft = {
   draftRevision: number;
   direction: "ltr" | "rtl";
   sections: Section[];
+  /** The live publication's version; null before the first publish. */
+  publishedRevision?: number | null;
+  /** Saved changes (or a page never published) that customers do not see yet; absent from an older Worker. */
+  unpublishedChanges?: boolean;
 };
 export type Lead = {
   id: string;

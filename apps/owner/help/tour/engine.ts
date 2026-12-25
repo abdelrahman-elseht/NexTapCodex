@@ -78,9 +78,28 @@ export const initialState: State = {
 const has = (world: World, anchor: Anchor | undefined) => anchor !== undefined && world.present.includes(anchor);
 const inPreview = (anchor: Anchor | undefined) => anchor?.startsWith("page.") === true;
 
-/** The way to a part of the preview that is out of sight: back from Customer view, or to the tab it is on. */
+/** The list on Pages each row is in; a row not named here is on the first screen. */
+export const ROW_LIST: Partial<Record<Anchor, "part.more" | "part.contact" | "part.photos">> = {
+  "part.contact-actions": "part.contact", "part.social-links": "part.contact", "part.gallery": "part.photos",
+  "part.profile-hero": "part.more", "part.add-contact": "part.more", "part.about": "part.more", "part.services": "part.more",
+  "part.reviews": "part.more", "part.branches": "part.more", "part.faq": "part.more", "part.payment-options": "part.more",
+  "part.profile-footer": "part.more", "part.wifi": "part.more", "part.catalog-products": "part.more",
+  "part.catalog-offers": "part.more", "part.catalog-import": "part.more", "part.order-modes": "part.more",
+  "part.order-charges": "part.more", "part.style": "part.more", "part.timezone": "part.more", "part.move": "part.more",
+  "pages.labels": "part.more", "pages.messages": "part.more",
+};
+const isRow = (anchor: Anchor) => anchor.startsWith("part.") || anchor === "pages.labels" || anchor === "pages.messages";
+
+/** The way to a part that is out of sight: to the list its row is in (or back to the first screen), back from Customer
+ *  view, or to the preview's tab it is on. */
 function detour(world: World, anchor: Anchor): { anchor: Anchor; say: Step["say"] } | null {
-  if (!inPreview(anchor) || has(world, anchor)) return null;
+  if (has(world, anchor)) return null;
+  if (isRow(anchor) && world.screen === "pages") {
+    const list = ROW_LIST[anchor];
+    if (list && has(world, list)) return { anchor: list, say: detourWords[list] };
+    return anchor !== "part.back" && has(world, "part.back") ? { anchor: "part.back", say: detourWords.back } : null;
+  }
+  if (!inPreview(anchor)) return null;
   if (world.preview === "customer") return { anchor: "pages.view.edit", say: detourWords.edit };
   const panel: PreviewPanel | undefined = PAGE_SECTIONS[anchor.split(".")[1] as PageSection];
   return panel && world.panel && panel !== world.panel ? { anchor: `page.tab.${panel}`, say: detourWords.tab } : null;
@@ -88,7 +107,7 @@ function detour(world: World, anchor: Anchor): { anchor: Anchor; say: Step["say"
 
 /** A step's control or goal the preview cannot answer for yet, or one the owner only has to be led back to. */
 const unknown = (world: World, anchor: Anchor | undefined) =>
-  inPreview(anchor) && (world.preview === "loading" || detour(world, anchor!) !== null);
+  anchor !== undefined && ((inPreview(anchor) && world.preview === "loading") || detour(world, anchor) !== null);
 const stateOf = (world: World, step: Step | undefined) => (step?.kind === "done" ? world.states[step.anchor] ?? "idle" : null);
 /** The `done` control is saving, or has said something new since the lesson came to it. */
 const answers = (now: string | null, seen: string | null) => now !== null && (BUSY.has(now) || (SUCCESS.has(now) && now !== seen));

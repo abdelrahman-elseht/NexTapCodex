@@ -9,6 +9,11 @@ export const pageMoveSection: Topic = {
   steps: [
     goPages(),
     {
+      kind: "see", anchor: "part.move", appears: "pages.preview", screen: "pages",
+      title: { en: "Open your page", ar: "افتح صفحتك" }, short: { en: "Open your page", ar: "افتح صفحتك" },
+      say: { en: "Tap Move, hide or edit on the page.", ar: "دوس «حرّك أو أخفِ أو عدّل من الصفحة»." },
+    },
+    {
       kind: "see", anchor: "pages.preview", appears: "editor.close", screen: "pages",
       title: { en: "Pick the part", ar: "اختار الجزء" }, short: { en: "Pick the part", ar: "اختار الجزء" },
       say: { en: "Tap the part you want to move or hide.", ar: "دوس على الجزء اللي عايز تحركه أو تخفيه." },
@@ -33,6 +38,11 @@ export const pageStyle: Topic = {
   title: { en: "Choose your page style", ar: "اختار شكل صفحتك" },
   steps: [
     goPages(),
+    {
+      kind: "see", anchor: "part.style", appears: "template.choices", screen: "pages",
+      title: { en: "Open the styles", ar: "افتح الأشكال" }, short: { en: "Page style", ar: "شكل الصفحة" },
+      say: { en: "Tap Page style.", ar: "دوس «شكل الصفحة»." },
+    },
     {
       kind: "see", anchor: "template.choices", appears: "template.use", screen: "pages",
       title: { en: "Look at a style", ar: "شوف شكل" }, short: { en: "Look at a style", ar: "شوف شكل" },
@@ -66,16 +76,16 @@ export const pageGuestView: Topic = {
   steps: [
     goPages(),
     {
-      kind: "tap", anchor: "pages.view.customer", screen: "pages",
-      title: { en: "Look as a guest", ar: "شوفها زي العميل" }, short: { en: "Guest view", ar: "عرض العميل" },
-      say: { en: "Tap Customer view, the eye button.", ar: "دوس «عرض العميل»، زرار العين." },
+      kind: "tap", anchor: "part.see", screen: "pages",
+      title: { en: "Look as a guest", ar: "شوفها زي العميل" }, short: { en: "See my page", ar: "عرض صفحتي" },
+      say: { en: "Tap See my page.", ar: "دوس «عرض صفحتي»." },
       next: { en: "Look around, then tap Next.", ar: "لف في الصفحة، وبعدين دوس «التالي»." },
       line: { en: "It shows your saved changes, even before you publish.", ar: "بيوريك تعديلاتك المحفوظة، حتى قبل النشر." },
     },
     {
-      kind: "tap", anchor: "pages.view.edit", screen: "pages",
-      title: { en: "Go back to editing", ar: "ارجع للتعديل" }, short: { en: "Back to editing", ar: "ارجع للتعديل" },
-      say: { en: "Tap Edit, the pencil button.", ar: "دوس «تعديل»، زرار القلم." },
+      kind: "tap", anchor: "part.back", screen: "pages",
+      title: { en: "Go back", ar: "ارجع" }, short: { en: "Back", ar: "رجوع" },
+      say: { en: "Tap Back, the arrow.", ar: "دوس «رجوع»، السهم." },
     },
   ],
 };
@@ -85,6 +95,11 @@ export const pagePublish: Topic = {
   title: { en: "Publish your page", ar: "انشر صفحتك" },
   steps: [goPages(), publishPage({ say: w("Tap Publish.", "دوس «نشر».") })],
   done: published,
+  missing: {
+    when: "pages.live",
+    title: { en: "Nothing new to publish", ar: "مفيش جديد يتنشر" },
+    body: { en: "Your page already shows your latest changes. The Publish button comes back after your next change.", ar: "صفحتك فيها آخر تعديلاتك. زرار «نشر» بيرجع بعد أي تعديل جديد." },
+  },
 };
 
 export const pageDeletePhoto: Topic = {

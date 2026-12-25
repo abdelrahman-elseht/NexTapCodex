@@ -21,7 +21,7 @@ test("owner page editor keeps a stale local draft and reloads the current revisi
   await pickTemplateOnce(page, identityHeaders);
   await proxyLocalWorker(page, identityHeaders);
   await routePreview(page);
-  await page.goto("http://127.0.0.1:4194/owner/businesses/biz-test-001/pages/page-test-001/pages");
+  await page.goto("http://127.0.0.1:4194/owner/businesses/biz-test-001/pages/page-test-001/pages?view=edit");
 
   const editor = page.getByTestId("owner-main");
   await expect(editor).toHaveAttribute("data-page", "owner-pages");
