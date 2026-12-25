@@ -16,7 +16,6 @@ It excludes Worker route/domain acceptance, shared runtime tests, and cross-role
 - `quick-actions-typing.test.ts`: the floating + button hides while a text field, text area or select has focus and returns on blur.
 - `order-text.test.tsx`: long item names wrap whole on the staff order card; a scanned line not on the menu says so (English and Arabic).
 - `quick-actions.test.ts`: the + quick actions follow the screen (own entries per screen, none for the screen itself, pager screens hidden off in-store pages, every pressed control marked on a screen) and the Media library names each photo by the spot it was cropped for.
-- `update-editor.test.tsx`: the announcement editor's "Does this change today's hours?" in both languages and the special date today already has.
 - `order-types-times.test.tsx`: the "Order types and times" window in both languages and the notice before the Publish that starts ordering times.
 - `order-stops.test.tsx`: the Stop orders sheet (nothing chosen for what stops unless the page has one type), the cashier phone's two requests, and where the card is.
 - `schedule-time.test.ts`: schedule date pickers in the page's time zone (Cairo winter and summer, a clock-change day, bad input).
@@ -27,6 +26,7 @@ It excludes Worker route/domain acceptance, shared runtime tests, and cross-role
 - `unrung-window.test.tsx`: when the window about an order that rang no phone opens: saved values on screen do not hold it, typing that is not saved does, until the save.
 - `list-cards.test.ts`: how a list screen saves its cards: a new card once complete, move, remove, Undo, a save sent again.
 - `editor-done.test.tsx`: Done in the page editor windows (invalid box, waiting for the save, failure and retry, a late answer).
+- `news-screen.test.tsx`: who may give "Today's news" an end, and who is offered Publish.
 - `leave-guard.test.ts`: when leaving unsaved typing asks first.
 - `signed-out.test.ts`: signed out with a page open: nothing is sent, when the page is kept, back and forward.
 - `loyalty-settings.test.ts`: Loyalty stamps screen input rules (leading zeros, Arabic digits, number ranges, 4 to 6 digit PINs) and what one press on a card changes.

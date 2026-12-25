@@ -6,7 +6,7 @@ import { Input } from "@/apps/shared/components/ui/input";
 import { Textarea } from "@/apps/shared/components/ui/textarea";
 import { cn } from "@/apps/shared/utils";
 
-export function ChoiceCard({ on, label, icon, note, onPress, role = "button", help, children }: {
+export function ChoiceCard({ on, label, icon, note, onPress, role = "button", help, disabled, children }: {
   on: boolean;
   label: ReactNode;
   icon?: ReactNode;
@@ -15,12 +15,14 @@ export function ChoiceCard({ on, label, icon, note, onPress, role = "button", he
   /** "radio": one of several; "button": on or off by itself. */
   role?: "button" | "radio";
   help?: string;
+  /** Not for this person or not ready: greyed, with the reason said beside it. */
+  disabled?: boolean;
   /** Sits inside the card under the label (a number box); pressing it does not press the card. */
   children?: ReactNode;
 }) {
   return (
-    <div className={cn("grid gap-2 rounded-2xl border-2 p-2 transition-colors motion-reduce:transition-none", on ? "border-foreground bg-muted" : "border-border bg-background")}>
-      <button type="button" data-help={help} onClick={onPress} {...(role === "radio" ? { role: "radio", "aria-checked": on } : { "aria-pressed": on })}
+    <div className={cn("grid gap-2 rounded-2xl border-2 p-2 transition-colors motion-reduce:transition-none", on ? "border-foreground bg-muted" : "border-border bg-background", disabled && "opacity-50")}>
+      <button type="button" data-help={help} disabled={disabled} onClick={onPress} {...(role === "radio" ? { role: "radio", "aria-checked": on } : { "aria-pressed": on })}
         className="flex min-h-12 w-full items-center gap-3 rounded-xl px-1 text-start outline-none transition-transform focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.98] motion-reduce:transition-none">
         {icon && <span aria-hidden="true" className={cn("flex size-12 shrink-0 items-center justify-center rounded-xl [&>svg]:size-6", on ? "bg-foreground text-background" : "bg-muted text-foreground")}>{icon}</span>}
         <span className="grid min-w-0 flex-1">
@@ -47,10 +49,10 @@ export function ValueLine({ label, value, onPress, open, help }: { label: string
   );
 }
 
-function Boxed({ id, label, error, children, help }: { id: string; label: string; error?: string | undefined; children: ReactNode; help?: string | undefined }) {
+function Boxed({ id, label, error, children, help, quiet }: { id: string; label: string; error?: string | undefined; children: ReactNode; help?: string | undefined; quiet?: boolean | undefined }) {
   return (
     <div className="grid gap-1" data-help={help}>
-      <label htmlFor={id} className="text-sm text-muted-foreground">{label}</label>
+      <label htmlFor={id} className={quiet ? "sr-only" : "text-sm text-muted-foreground"}>{label}</label>
       <div className={cn("flex items-start gap-2 rounded-xl border-2 bg-background pe-3 focus-within:border-foreground", error ? "border-destructive" : "border-input")}>
         {children}
         <Pencil aria-hidden="true" className="mt-4 size-5 shrink-0" />
@@ -70,9 +72,9 @@ export function TextBox({ id, label, error, help, className, ...props }: Compone
   );
 }
 
-export function WordsBox({ id, label, error, help, className, ...props }: ComponentProps<typeof Textarea> & { id: string; label: string; error?: string | undefined; help?: string }) {
+export function WordsBox({ id, label, error, help, quiet, className, ...props }: ComponentProps<typeof Textarea> & { id: string; label: string; error?: string | undefined; help?: string; quiet?: boolean }) {
   return (
-    <Boxed id={id} label={label} error={error} help={help}>
+    <Boxed id={id} label={label} error={error} help={help} quiet={quiet}>
       <Textarea id={id} dir="auto" aria-invalid={Boolean(error)} {...props} className={cn(bare, "min-h-28 py-3 text-base", className)} />
     </Boxed>
   );

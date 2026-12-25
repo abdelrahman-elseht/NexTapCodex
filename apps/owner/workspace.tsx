@@ -389,6 +389,7 @@ function OwnerWorkspace({
               pageId={pageId}
               locale={locale}
               onToggleLocale={() => setLocale(locale === "en" ? "ar" : "en")}
+              access={access}
             /></Suspense>
           }
         />

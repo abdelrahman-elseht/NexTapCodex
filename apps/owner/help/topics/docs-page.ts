@@ -15,7 +15,7 @@ export const pageDocs: HelpDoc[] = [
         title: { en: "Tap the thing you want to change", ar: "دوس على الحاجة اللي عايز تغيرها" },
         line: { en: "Not in the first four? Tap Everything else.", ar: "مش في الأربعة الأولانيين؟ دوس «كل الباقي»." },
         tips: [{ en: "A new offer starts now and ends after 7 days. For other dates, set Starts and Ends on a product's offer, or use Planned changes.", ar: "العرض الجديد بيبدأ دلوقتي ويخلص بعد ٧ أيام. لو عايز مواعيد تانية، حدد «يبدأ» و«ينتهي» في عرض المنتج، أو استخدم «تغييرات مجدولة».", need: { feature: "offers" } },
-          { en: "Closed or different hours today? Tap Today's news, answer Does this change today's hours?, then Publish.", ar: "مقفول أو مواعيدك مختلفة النهارده؟ دوس «خبر اليوم»، وجاوب على «ده بيغيّر مواعيد النهارده؟»، وبعدين انشر." }],
+          { en: "Closed or different hours today? In Opening hours, tap Holiday or special day, then Closed today or Different hours today, then Publish.", ar: "مقفول أو مواعيدك مختلفة النهارده؟ في «ساعات العمل» دوس «إجازة أو يوم خاص»، وبعدين «مغلق اليوم» أو «مواعيد مختلفة اليوم»، وبعدين انشر." }],
       },
       { shot: { screen: "pages", ring: "pages.publish" }, title: { en: "Tap Publish", ar: "دوس «نشر»" }, line: { en: "Guests see the change after publishing.", ar: "العملاء بيشوفوا التغيير بعد النشر." } },
     ],
