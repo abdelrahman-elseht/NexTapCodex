@@ -25,9 +25,12 @@ const onPage = (title: Words) => ({ ...worksNow(title), later: {
   title: w("Saved. Your page changes when you publish", "اتحفظ. صفحتك هتتغير لما تنشر"),
   plain: w("Saved. Your page changes when you publish", "اتحفظ. صفحتك هتتغير لما تنشر"),
 } });
-const rewards = step("tap", "loyalty.reward", w("Write the free item", "اكتب الهدية"), w("Tap the free item boxes.", "دوس على خانات الهدية."), {
-  ...onScreen, next: w("Write it in English and Arabic, then tap Next.", "اكتبها بالإنجليزي وبالعربي، وبعدين دوس «التالي»."), line: byItself,
-});
+const rewards = [
+  step("see", "loyalty.reward", w("Tap the free item", "اضغط على الهدية"), w("Tap the free item.", "اضغط على الهدية."), { ...onScreen, appears: "loyalty.pick" }),
+  step("done", "loyalty.pick", w("Pick it", "اخترها"), w("Tap an item on your menu, or Only for stamps to write your own.", "اضغط على صنف من قائمتك، أو «للأختام فقط» لتكتب هديتك."), {
+    ...onScreen, ...saving, line: byItself,
+  }),
+];
 
 export const loyaltySetup: Topic = {
   id: "loyalty-setup",
@@ -39,7 +42,7 @@ export const loyaltySetup: Topic = {
     toFree("loyalty.stamps"),
     step("tap", "loyalty.stamps", w("Stamps for a free item", "أختام لكل هدية"), w("Set how many stamps give a free item.", "حدد كام ختم يدّي هدية."),
       { ...onScreen, next: w("Use − and +, then tap Next.", "استخدم − و +، وبعدين دوس «التالي»."), fine: w("From 2 to 20.", "من ٢ لـ ٢٠.") }),
-    rewards,
+    ...rewards,
     ...publish(w("Your page does not show stamps yet", "صفحتك لسه مش بتعرض الأختام")),
   ],
   done: onPage(w("Stamps are on your page now", "الأختام بقت على صفحتك")),
@@ -49,7 +52,7 @@ export const freeItem: Topic = {
   id: "free-item",
   title: w("Change the free item", "تغيير الهدية المجانية"),
   steps: [
-    toLoyalty, toCard, toFree("loyalty.reward"), rewards,
+    toLoyalty, toCard, toFree("loyalty.reward"), ...rewards,
     ...publish(w("Your page still shows the old line", "صفحتك لسه بتعرض السطر القديم")),
   ],
   done: onPage(w("Your page shows the new free item now", "صفحتك بتعرض الهدية الجديدة دلوقتي")),

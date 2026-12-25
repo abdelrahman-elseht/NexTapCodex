@@ -2,6 +2,7 @@
 // ranges and the 4 to 6 digit PIN. Excludes the screen's layout and server rules, which the Worker tests own.
 import { describe, expect, it } from "vitest";
 import { gapLimits, gapShown, pinOk, wholeIn } from "@/apps/owner/screens/loyalty";
+import { categoryWords, itemWords, picked, priceWords, seen } from "@/apps/owner/screens/loyalty-parts/free-item";
 import { pressed } from "@/apps/owner/screens/loyalty-parts/rules";
 import { readFileSync } from "node:fs";
 
@@ -81,5 +82,31 @@ describe("stamp gap units", () => {
     expect(gapLimits("d")).toEqual([0, 30]);
     expect(wholeIn("31", gapLimits("d"))).toBeNull();
     expect(wholeIn("721", gapLimits("h"))).toBeNull();
+  });
+});
+
+describe("the free item picked from the menu", () => {
+  const latte = { id: "p1", productCode: "a", title: { en: "Spanish latte", ar: "سبانش لاتيه" }, options: [], priceMinor: 8500, visible: true, priceVisible: true, categoryIds: ["hot"] };
+  const menu = { categories: [{ id: "hot", title: { en: "Hot drinks", ar: "مشروبات ساخنة" } }], products: [latte], currency: "EGP" };
+
+  it("copies the item's name into words the page line and the card read well", () => {
+    expect(itemWords(latte.title)).toEqual({ rewardEn: "A free Spanish latte", rewardAr: "سبانش لاتيه هدية" });
+    expect(categoryWords(menu.categories[0]!.title).rewardEn).toBe("A free item from Hot drinks");
+    expect(itemWords({ ar: "قهوة" })).toEqual({ rewardEn: "A free قهوة", rewardAr: "قهوة هدية" });
+    // Within the program's 60 characters.
+    const long = "x".repeat(70);
+    expect(itemWords({ en: long }).rewardEn).toHaveLength(60);
+  });
+
+  it("finds the item or category the saved words came from, and says nothing for words written only for stamps", () => {
+    expect(picked("A free Spanish latte", menu)).toEqual({ product: latte });
+    expect(picked("A free item from Hot drinks", menu)).toEqual({ category: menu.categories[0] });
+    expect(picked("Coffee and a cookie", menu)).toBeNull();
+  });
+
+  it("offers only items customers can see, with the price the page shows", () => {
+    expect(seen([latte, { ...latte, id: "p2", visible: false }, { ...latte, id: "p3", categoryIds: [] }], menu.categories)).toEqual([latte]);
+    expect(priceWords(latte, "EGP")).toBe("85 EGP");
+    expect(priceWords({ ...latte, priceVisible: false }, "EGP")).toBe("");
   });
 });

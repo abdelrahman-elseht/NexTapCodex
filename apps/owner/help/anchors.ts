@@ -89,7 +89,7 @@ export const ANCHORS = [
   "collaborators.invite",
   "requests.send",
   "loyalty.screen", "loyalty.tab-customers", "loyalty.tab-card", "loyalty.tab-staff", "loyalty.back",
-  "loyalty.program", "loyalty.on", "loyalty.change", "loyalty.stamps", "loyalty.reward", "loyalty.minimum",
+  "loyalty.program", "loyalty.on", "loyalty.change", "loyalty.stamps", "loyalty.reward", "loyalty.pick", "loyalty.minimum",
   "loyalty.rule-wait", "loyalty.rule-minimum", "loyalty.rule-group", "loyalty.rule-limits",
   "loyalty.cashiers", "loyalty.cashier", "loyalty.add-cashier", "loyalty.counter-mode",
   /** `.ios`: an iPhone tab, which gets no notifications. `.blocked`: notifications are blocked. */

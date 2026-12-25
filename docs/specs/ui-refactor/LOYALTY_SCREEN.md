@@ -9,18 +9,18 @@ Parent: [specs index](INDEX.md). Tasks L-1 to L-7 in [TASKS.md](TASKS.md) sectio
 | Three tabs: Customers, Stamp card, Staff (الموظفين; was "Cashiers") | Approved, renamed 2026-12-25; built, not live |
 | Customer found: one press saves, with Undo | Approved; built, not live |
 | Move a card to a new number, owner app only | Approved (rules below are for the build); built, not live |
-| Stamp card tab, "What is free?", a rule opened (`6-card-{en,ar}.png`) | Approved (2026-12-25); built, not live ("What is free?" follows the older drawing and changes when the new one is picked) |
+| Stamp card tab, "What is free?", a rule opened (`6-card-{en,ar}.png`) | Approved (2026-12-25); built, not live |
 | Staff tab: add, rename, turn off, new PIN, locked cashier (L-2, L-3); cashier phones | Approved (2026-12-25); built, not live |
 | Customers tab: last 14 days with zero days, stamps to check (L-7) | To draw in full (in the tab picture only) |
-| First visit and stamps off, with the tabs | Approved (2026-12-25) |
-| "What is free?": the free item picked from the menu | Asked, waiting for the owner's pick |
+| First visit and stamps off, with the tabs | Approved (2026-12-25); built, not live |
+| "What is free?": the free item picked from the menu (option 1) | Picked (2026-12-25); built, not live |
 
 Pictures and scripts are outside the repo, in the project files `design/loyalty/` (`parts.mjs` holds the shared look).
 
 ## Stamp card tab (approved by the owner, 2026-12-25)
 
 - Switch at the top saves at once, shows "N customers have a card", Undo (L-5). Then the card as customers see it, with "Change". Then "Rules", closed lines showing their value: time between two stamps, smallest order, words under the phone box, friends ordering together, cashier limits (stamps a day, minutes to undo). Each line opens its own small page with the same choices as today (the words line keeps From my program / My own text / No line, both languages).
-- "What is free?": stamps needed (2 to 20), name in English and Arabic, the card updates as you change; says what happens to cards already stamped (fewer or more needed).
+- "What is free?": stamps needed (2 to 20), the free item (below), the card updates as you change; says what happens to cards already stamped (fewer or more needed).
 - Every change saves by itself (same `PUT /loyalty/settings`), "Saved" with Undo; "Your page changes when you publish" (with a way to Your page) only when the page's line or group choice changes.
 - L-6: a wrong value turns its own box red with the reason (smallest order: up to 1,000,000) and is not saved.
 
@@ -41,7 +41,16 @@ Pictures `first-visit-{en,ar}.png` (option 1) and `stamps-off-{en,ar}.png` (`dra
 - After turning on: the normal Stamp card tab, "No customer has a card yet", and while there is no staff a line "Add staff to stamp at the counter" that opens the Staff tab.
 - Turning stamps off saves at once, says how many customers keep their stamps, with Undo.
 - Customers tab while off: says stamps are off and that the stamps are kept, "Turn stamps on", and a line to delete a customer's card (number box, asks first).
-- The free item itself is being redrawn (the owner wants it picked from the menu): build "What is free?" after that pick.
+- "Turn stamps on" opens the free item list first when no free item was ever chosen.
+
+## "What is free?" (picked by the owner, 2026-12-25)
+
+Pictures `free-item{,-more}-{en,ar}.png` (`draw-reward.mjs`), option 1.
+
+- "What is free?" stays short: the card, stamps needed, the free item as one line, the words under the phone box.
+- The line opens "Pick the free item": "On my menu" (search, categories in the Products order, "Any from <category>") or "Only for stamps" (name in English and Arabic). A pick saves at once, with Undo.
+- Picking copies the item's name into the program's words; no database change.
+- Not built: "<item> is not on your menu now". The program keeps only words, so it cannot tell a removed item from words written only for stamps; it needs the picked item's id stored (a database change to ask the owner about).
 
 ## Who and why
 

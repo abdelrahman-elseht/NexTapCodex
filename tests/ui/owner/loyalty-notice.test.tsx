@@ -58,7 +58,7 @@ beforeEach(() => {
 describe("a card on the Customers tab", () => {
   const draw = () => {
     react.index = 0;
-    return inside(Customers({ ...place, program, summary: null, view: null, openView: () => {}, back: () => {}, drop: () => {}, tell, onCardsChanged: () => {} }) as Element);
+    return inside(Customers({ ...place, program, summary: null, view: null, openView: () => {}, back: () => {}, drop: () => {}, tell, onCardsChanged: () => {}, turnOn: () => {} }) as Element);
   };
   const find = (test: (element: Element) => boolean) => draw().find(test)!;
   const marked = (mark: string) => find((element) => element.props["data-help"] === mark);

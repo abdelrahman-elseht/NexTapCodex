@@ -31,7 +31,7 @@ export function useProgramSave({ businessId, pageId, locale, tell, onSaved }: { 
       const onPage = pageChanges(now, next);
       tell({
         title: undoing ? tr("Undone", "تم التراجع") : tr("Saved", "تم الحفظ"),
-        line: patch.enabled === false ? tr("Stamps are off now. Customers keep the stamps they have.", "الأختام متوقفة الآن، ويحتفظ العملاء بأختامهم.")
+        line: patch.enabled === false && !undoing ? tr("Stamps are off now. Customers keep the stamps they have.", "الأختام متوقفة الآن، ويحتفظ العملاء بأختامهم.")
           : onPage ? tr("Your page changes when you publish.", "صفحتك تتغير بعد النشر.") : tr("It works now.", "يعمل من الآن."),
         link: onPage ? { to: pathFor(businessId, pageId, "pages"), label: tr("Go to Your page", "اذهب إلى صفحتك") } : undefined,
         ...(undoing ? {} : { action: { label: tr("Undo", "تراجع"), run: () => void save(before, true) } }),

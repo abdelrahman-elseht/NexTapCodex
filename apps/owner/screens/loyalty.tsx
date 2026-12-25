@@ -16,16 +16,18 @@ import type { Program } from "./counter/counter-api";
 import { SavedBar, type LoyaltyView, type Saved } from "./loyalty-parts/bits";
 import { Customers, type Summary } from "./loyalty-parts/customers";
 import { say } from "./loyalty-parts/errors";
+import { UNPICKED } from "./loyalty-parts/free-item";
 import { Staff } from "./loyalty-parts/staff";
 import { LockedStaff, type Cashier, type Phone } from "./loyalty-parts/staff-shared";
 import { StampCard } from "./loyalty-parts/stamp-card";
+import { useProgramSave } from "./loyalty-parts/use-program-save";
 
 export { gapLimits, gapShown, pinOk, wholeIn, type GapUnit } from "./loyalty-parts/rules";
 
 /** timezone: the café's, sent only while someone is locked. */
 type Settings = { program: Program; cashiers: Cashier[]; phones: Phone[]; timezone?: string };
 type Tab = "customers" | "card" | "staff";
-const TAB_OF: Record<LoyaltyView, Tab> = { move: "customers", free: "card", wait: "card", minimum: "card", words: "card", group: "card", limits: "card", person: "staff", add: "staff", phone: "staff" };
+const TAB_OF: Record<LoyaltyView, Tab> = { move: "customers", delete: "customers", free: "card", pick: "card", start: "card", wait: "card", minimum: "card", words: "card", group: "card", limits: "card", person: "staff", add: "staff", phone: "staff" };
 
 /** Which part of this screen a plan gets: tier 4 the whole screen with staff extras; tier 3 only the cashier part (one
  *  cashier, one manager, cashier mode, no tables; owner, Dec 16); below it the loyalty lock. A plan still loading
@@ -78,6 +80,9 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
   // For a page that has nothing to show, such as the move page after a reload.
   const drop = () => navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
   const title = cashierOnly ? tr("Cashier phone", "هاتف الكاشير") : tr("Loyalty stamps", "أختام الولاء");
+  const keep = (program: Program) => setSettings((now) => (now ? { ...now, program } : now));
+  // "Turn stamps on" from the Customers tab: the free item is picked first when none ever was.
+  const { save } = useProgramSave({ businessId, pageId, locale, tell: setSaved, onSaved: keep });
   if (!settings) {
     return <div data-testid="owner-main" data-page="owner-loyalty"><PageHeader title={title} description="" />{error
       ? <div className="grid justify-items-start gap-2"><p role="alert">{error}</p><Button type="button" variant="outline" size="touch" onClick={() => void load()}>{tr("Try again", "حاول مرة أخرى")}</Button></div>
@@ -118,6 +123,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
     pick(next);
     document.getElementById(`loyalty-tab-${next}`)?.focus();
   };
+  const turnOn = () => { if (settings.program.rewardEn === UNPICKED) openView("start"); else void save({ enabled: true }); };
   const panel = (id: Tab) => ({ role: "tabpanel", id: `loyalty-panel-${id}`, "aria-labelledby": `loyalty-tab-${id}`, hidden: tab !== id });
   return (
     <div data-testid="owner-main" data-page="owner-loyalty" data-help="loyalty.screen" className={cn("mx-auto grid w-full max-w-lg content-start gap-4", saved && "pb-28")}>
@@ -148,11 +154,11 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
       {/* Kept mounted, so a number typed on one tab is still there on the way back. */}
       <div {...panel("customers")}>
         <Customers businessId={businessId} pageId={pageId} locale={locale} program={settings.program} summary={summary} view={view}
-          openView={openView} back={back} drop={drop} tell={setSaved} onCardsChanged={() => void loadSummary().catch(() => {})} />
+          openView={openView} back={back} drop={drop} tell={setSaved} onCardsChanged={() => void loadSummary().catch(() => {})} turnOn={turnOn} />
       </div>
       <div {...panel("card")}>
         {tab === "card" && <StampCard businessId={businessId} pageId={pageId} locale={locale} program={settings.program} cards={summary?.cards ?? null}
-          view={view} openView={openView} back={back} tell={setSaved} onSaved={(program) => setSettings((now) => (now ? { ...now, program } : now))} />}
+          view={view} openView={openView} back={back} tell={setSaved} onSaved={keep} staffed={settings.cashiers.some((one) => one.active)} onStaff={() => pick("staff")} />}
       </div>
       <div {...panel("staff")}>{staff}</div>
       {bar}

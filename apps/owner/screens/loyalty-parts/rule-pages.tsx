@@ -1,31 +1,40 @@
-// Owns the pages a stamp card line opens: what is free, and one page for each rule, with the same choices as before. A typed
-// value saves when its box is left (or the page is closed); a wrong one turns its own box red with the reason and is not
+// Owns the pages a stamp card line opens: one page for each rule, with the same choices as before, and the frame of "What
+// is free?" and its picker (free-pages.tsx). A typed value saves when its box is left (or the page is closed); a wrong one turns its own box red with the reason and is not
 // saved (L-6).
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Minus, Plus } from "lucide-react";
-import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
-import { arCount } from "@/apps/shared/plural";
 import { plainBox } from "../../number-text";
 import type { Program } from "../counter/counter-api";
 import { minorFromTyped, typedFromMinor } from "../loyalty-minimum";
-import { StampRow, SubHead, type RuleView } from "./bits";
-import { gapFactor, gapLimits, gapShown, inSentence, limits, programLine, stampsWords, wholeIn, type GapUnit } from "./rules";
+import { SubHead, type LoyaltyView, type RuleView } from "./bits";
+import type { FreeWords, Menu } from "./free-item";
+import { FreeItem, PickItem } from "./free-pages";
+import { gapFactor, gapLimits, gapShown, limits, programLine, wholeIn, type GapUnit } from "./rules";
 import type { SaveState } from "./use-program-save";
 
 type Page = { locale: "en" | "ar"; program: Program; state: SaveState; save: (patch: Partial<Program>) => void; back: () => void };
 
-export function RulePage({ view, ...page }: Page & { view: RuleView }) {
+type Props = Page & {
+  view: RuleView; businessId: string; pageId: string; menu: Menu | null | undefined; retry: () => void; openView: (view: LoyaltyView) => void;
+  /** A free item picked: saved, turning stamps on too from "Turn stamps on" (view "start"). */
+  pick: (words: FreeWords) => void;
+};
+
+export function RulePage({ view, businessId, pageId, menu, retry, openView, pick, ...page }: Props) {
   const tr = (en: string, ar: string) => (page.locale === "ar" ? ar : en);
-  const [title, Body] = {
-    free: [tr("What is free?", "ما الهدية؟"), FreeItem], wait: [tr("Time between two stamps", "الوقت بين ختمين"), Wait],
-    minimum: [tr("Smallest order for a stamp", "أقل طلب يأخذ ختمًا"), Minimum], words: [tr("Words under the phone box", "الكلام تحت خانة الرقم"), Words],
-    group: [tr("Friends ordering together", "طلب الأصحاب معًا"), Group], limits: [tr("Cashier limits", "حدود الكاشير"), Limits],
-  }[view] as [string, (props: Page) => ReactNode];
+  const free = { ...page, businessId, pageId, menu, retry };
+  const picker: [string, ReactNode] = [tr("Pick the free item", "اختر الهدية"), <PickItem {...free} onPick={pick} />];
+  const [title, body]: [string, ReactNode] = view === "free" ? [tr("What is free?", "ما الهدية؟"), <FreeItem {...free} openView={openView} />]
+    : view === "pick" || view === "start" ? picker
+    : view === "wait" ? [tr("Time between two stamps", "الوقت بين ختمين"), <Wait {...page} />]
+    : view === "minimum" ? [tr("Smallest order for a stamp", "أقل طلب يأخذ ختمًا"), <Minimum {...page} />]
+    : view === "words" ? [tr("Words under the phone box", "الكلام تحت خانة الرقم"), <Words {...page} />]
+    : view === "group" ? [tr("Friends ordering together", "طلب الأصحاب معًا"), <Group {...page} />]
+    : [tr("Cashier limits", "حدود الكاشير"), <Limits {...page} />];
   return (
     <div className="nx-open grid content-start gap-4" data-testid="loyalty-rule">
       <SubHead ar={page.locale === "ar"} title={title} onBack={page.back} />
-      <Body {...page} />
+      {body}
     </div>
   );
 }
@@ -54,70 +63,6 @@ function useBox(saved: string, commit: (text: string) => boolean) {
 const note = "rounded-2xl bg-muted p-4 text-sm";
 const label = "grid gap-1 text-sm font-semibold";
 const wrong = (show: boolean, words: string) => show && <span role="alert" className="text-sm font-normal text-destructive">{words}</span>;
-
-function FreeItem({ locale, program, state, save }: Page) {
-  const ar = locale === "ar";
-  const tr = (en: string, arabic: string) => (ar ? arabic : en);
-  const [low, high] = limits.stampsNeeded;
-  const [opened] = useState(program.stampsNeeded);
-  // Presses in a row are one save.
-  const [count, setCount] = useState(program.stampsNeeded);
-  const pending = useRef<{ timer: ReturnType<typeof setTimeout> | null; value: number }>({ timer: null, value: program.stampsNeeded });
-  const flush = () => {
-    if (!pending.current.timer) return;
-    clearTimeout(pending.current.timer); pending.current.timer = null;
-    save({ stampsNeeded: pending.current.value });
-  };
-  const latest = useRef(flush);
-  latest.current = flush;
-  useEffect(() => () => latest.current(), []);
-  useEffect(() => { if (!pending.current.timer) setCount(program.stampsNeeded); }, [program.stampsNeeded]);
-  const step = (by: number) => {
-    const next = Math.min(high, Math.max(low, count + by));
-    if (next === count) return;
-    setCount(next);
-    if (pending.current.timer) clearTimeout(pending.current.timer);
-    pending.current = { value: next, timer: setTimeout(() => latest.current(), 700) };
-  };
-  const name = (key: "rewardEn" | "rewardAr") => (text: string) => {
-    if (!text.trim()) return false;
-    save({ [key]: text.trim() });
-    return true;
-  };
-  const en = useBox(program.rewardEn, name("rewardEn"));
-  const arabic = useBox(program.rewardAr, name("rewardAr"));
-  const reward = (ar ? arabic.text : en.text).trim();
-  return (
-    <>
-      <div className="grid justify-items-center gap-3 rounded-2xl bg-muted p-4">
-        <StampRow filled={Math.min(5, count - 1)} needed={count} center />
-        <p className="text-center text-sm font-semibold">{stampsWords(count, ar)} = {ar ? reward : inSentence(reward)}</p>
-      </div>
-      <div className="grid gap-1">
-        <p className="text-sm font-semibold">{tr("Stamps needed", "عدد الأختام المطلوبة")}</p>
-        <div className="flex items-center justify-between rounded-xl border p-1" data-help="loyalty.stamps" data-help-state={state}>
-          <Button type="button" variant="secondary" size="touch-icon" aria-label={tr("One stamp fewer", "ختم أقل")} disabled={count <= low} onClick={() => step(-1)}><Minus aria-hidden="true" /></Button>
-          <span aria-live="polite" className="text-xl font-semibold">{count}</span>
-          <Button type="button" variant="secondary" size="touch-icon" aria-label={tr("One stamp more", "ختم أكثر")} disabled={count >= high} onClick={() => step(1)}><Plus aria-hidden="true" /></Button>
-        </div>
-      </div>
-      <div className="grid gap-4" data-help="loyalty.reward" data-help-state={state}>
-        <label className={label}>{tr("Name in English", "الاسم بالإنجليزية")}
-          <Input dir="ltr" className="h-12 rtl:text-right" value={en.text} maxLength={60} aria-invalid={en.bad || undefined} onChange={(event) => en.type(event.target.value)} onBlur={en.done} onKeyDown={en.keys} />
-          {wrong(en.bad, tr("Write the free item.", "اكتب الهدية."))}
-        </label>
-        <label className={label}>{tr("Name in Arabic", "الاسم بالعربية")}
-          <Input dir="rtl" className="h-12" value={arabic.text} maxLength={60} aria-invalid={arabic.bad || undefined} onChange={(event) => arabic.type(event.target.value)} onBlur={arabic.done} onKeyDown={arabic.keys} />
-          {wrong(arabic.bad, tr("Write the free item.", "اكتب الهدية."))}
-        </label>
-      </div>
-      {count < opened && <p className={note}>{tr(`Customers keep their stamps. Anyone who already has ${count} or more gets the free item on their next stamp.`,
-        `يحتفظ العملاء بأختامهم. من لديه ${arCount(count, ["ختم واحد", "ختمان", "أختام", "ختمًا"])} أو أكثر يحصل على الهدية مع ختمه التالي.`)}</p>}
-      {count > opened && <p className={note}>{tr("Customers keep the free items they already earned. Only new stamps count toward the new number.",
-        "يحتفظ العملاء بالهدايا التي كسبوها بالفعل. الأختام الجديدة فقط تُحسب للعدد الجديد.")}</p>}
-    </>
-  );
-}
 
 function Wait({ locale, program, state, save }: Page) {
   const tr = (en: string, ar: string) => (locale === "ar" ? ar : en);
