@@ -26,7 +26,7 @@ export default function OwnerUnrung({ businessId, pageId, locale }: { businessId
     path: () => `${ownerPath(businessId, pageId, "/pager/live")}?${new URLSearchParams(Object.entries(FENCES).map(([short, name]) => [short, currentRevision(name, businessId)]))}`,
     role: "owner", active: plan !== undefined && lockedTier(plan, "cashierRing") === null,
     // a changed grant or service is read again, so the next try carries the current fences
-    onRefused: () => void ownerRequest("/owner/discovery").catch(() => undefined),
+    onStale: () => void ownerRequest("/owner/discovery").catch(() => undefined),
   });
   const [, setTick] = useState(0);
   const now = Date.now();

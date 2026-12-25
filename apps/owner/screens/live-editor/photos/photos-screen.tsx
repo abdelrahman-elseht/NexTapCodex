@@ -83,7 +83,7 @@ export function PhotosScreen({ ctx, model, update, onBack, onCover, publishShown
               {t("No photos yet. Customers see no gallery until you add one.", "لا توجد صور بعد. لا يظهر معرض للعملاء حتى تضيف صورة.")}
             </p>
           )}
-          {photos.message && <p role="status" className="text-sm text-muted-foreground">{photos.message}</p>}
+          {shown !== null && photos.message && <p role="status" className="text-sm text-muted-foreground">{photos.message}</p>}
           {shown !== null ? (
             <OpenPhoto key={shown} ctx={ctx} gallery={gallery} card={shown} photos={photos} busy={Boolean(photos.batch)}
               onAdd={() => choose(shown)} onClose={() => setOpen(null)} onMoved={setOpen}
@@ -103,6 +103,7 @@ export function PhotosScreen({ ctx, model, update, onBack, onCover, publishShown
                 )}
               </div>
               {photos.batch && <Uploading batch={photos.batch} locale={locale} />}
+              {photos.message && <p role="status" className="text-sm text-muted-foreground">{photos.message}</p>}
               <ul className="grid grid-cols-1 divide-y">
                 {gallery.map((card, index) => {
                   const extras = card.extras ?? [];

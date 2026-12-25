@@ -32,7 +32,7 @@ type View = { name: "card" | "more" | "line" | "add" } | { name: "items"; from: 
 
 export function OfferForm({ ctx, products, offers, page, editing, setEditing, note, problem, onBack, onSave, onOpen, ending }: {
   ctx: EditorContext; products: CatalogProduct[]; offers: readonly OfferSchedule[]; page: OfferPage;
-  editing: Editing; setEditing: (next: Editing) => void;
+  editing: Editing; setEditing: (next: Editing | ((now: Editing) => Editing)) => void;
   /** What Sales filled in, said at the top. */
   note: string | null;
   /** Why the last save was refused, and where the thing to fix is. */
@@ -51,7 +51,8 @@ export function OfferForm({ ctx, products, offers, page, editing, setEditing, no
   // Typed work is asked about first: what is being left for (the list, or another offer's card).
   const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
   const [endsOpen, setEndsOpen] = useState(false);
-  const set = (patch: Partial<Editing>) => setEditing({ ...editing, ...patch });
+  // Onto what is there now: a photo finishes uploading after more was typed, and must not bring the older values back.
+  const set = (patch: Partial<Editing>) => setEditing((now) => ({ ...now, ...patch }));
   const card = () => setView({ name: "card" });
   const leaveFor = (go: () => void) => { if (JSON.stringify(editing) !== opened) setLeaving({ go }); else go(); };
   const back = () => leaveFor(onBack);
@@ -66,7 +67,7 @@ export function OfferForm({ ctx, products, offers, page, editing, setEditing, no
   const chosen = editing.productIds.map((id) => products.find((product) => product.id === id));
   const names = chosen.map((product) => product ? nameOf(product, locale) : pick(locale, "An item no longer on your menu", "صنف لم يعد في قائمتك")).join(pick(locale, ", ", "، "));
 
-  const escape = (inner: ReactNode, leave: () => void) => <div className="flex min-h-0 flex-1 flex-col" onKeyDown={(event) => {
+  const escape = (inner: ReactNode, leave: () => void, covered = false) => <div className={covered ? "hidden" : "flex min-h-0 flex-1 flex-col"} onKeyDown={(event) => {
     if (event.key !== "Escape") return;
     // Goes back one view; without this it would close the whole offers window.
     event.preventDefault();
@@ -74,33 +75,39 @@ export function OfferForm({ ctx, products, offers, page, editing, setEditing, no
     leave();
   }}>{inner}</div>;
 
-  if (view.name === "items") {
-    const run = offerWindowFor(editing.offer, undefined, new Date());
-    const taken = new Map<string, { name: string; open?: (() => void) | undefined }>();
-    for (const other of offers) {
-      const starts = other.startsAtUtc ? Date.parse(other.startsAtUtc) : -Infinity, ends = other.endsAtUtc ? Date.parse(other.endsAtUtc) : Infinity;
-      if (other.id === editing.offer?.id || !(starts < Date.parse(run.endsAtUtc) && ends > Date.parse(run.startsAtUtc))) continue;
-      const name = (locale === "ar" && other.draft.titleAr) || other.draft.title || pick(locale, "another offer", "عرض آخر");
-      // The card opens one-price offers; a percent off one item is changed where it was made.
-      const open = other.draft.discount.type === "price" ? () => leaveFor(() => onOpen(other)) : undefined;
-      for (const id of other.draft.productIds) taken.set(id, { name, open });
+  // What covers the card for one step. The card stays mounted under it, hidden: a photo still uploading there would
+  // otherwise be dropped (photo-picker.tsx deletes an upload whose field is gone).
+  const step = (): ReactNode => {
+    if (view.name === "items") {
+      const run = offerWindowFor(editing.offer, undefined, new Date());
+      const taken = new Map<string, { name: string; open?: (() => void) | undefined }>();
+      for (const other of offers) {
+        const starts = other.startsAtUtc ? Date.parse(other.startsAtUtc) : -Infinity, ends = other.endsAtUtc ? Date.parse(other.endsAtUtc) : Infinity;
+        if (other.id === editing.offer?.id || !(starts < Date.parse(run.endsAtUtc) && ends > Date.parse(run.startsAtUtc))) continue;
+        const name = (locale === "ar" && other.draft.titleAr) || other.draft.title || pick(locale, "another offer", "عرض آخر");
+        // The card opens one-price offers; a percent off one item is changed where it was made.
+        const open = other.draft.discount.type === "price" ? () => leaveFor(() => onOpen(other)) : undefined;
+        for (const id of other.draft.productIds) taken.set(id, { name, open });
+      }
+      const leave = () => { if (view.from === "more") setView({ name: "more" }); else if (editing.productIds.length) card(); else back(); };
+      return escape(<>
+        <OfferItems ctx={ctx} products={products} picked={editing.productIds} taken={taken} unit={unit} onBack={leave}
+          onUse={(ids) => { setEditing(withItems(editing, ids, products)); setView({ name: view.from }); }} />
+        {discard}
+      </>, leave);
     }
-    const leave = () => { if (view.from === "more") setView({ name: "more" }); else if (editing.productIds.length) card(); else back(); };
-    return escape(<>
-      <OfferItems ctx={ctx} products={products} picked={editing.productIds} taken={taken} unit={unit} onBack={leave}
-        onUse={(ids) => { setEditing(withItems(editing, ids, products)); setView({ name: view.from }); }} />
-      {discard}
-    </>, leave);
-  }
-  if (view.name === "add" || view.name === "group") {
-    const room = editing.productIds.length + editing.lines.length < INCLUDES_MAX;
-    return <OptionFlow key={view.name === "group" ? view.id : "add"} businessId={ctx.businessId} pageId={ctx.pageId} locale={locale} pageLanguage={page.pageLanguage} currency={unit}
-      itemId="" itemName={editing.title} products={products} options={editing.options} groupId={view.name === "group" ? view.id : undefined}
-      onChange={(options) => set({ options })} onClose={card} bundle={{ onLine: room ? () => setView({ name: "line" }) : undefined }} />;
-  }
-  if (view.name === "line") return escape(<OfferLineView locale={locale} first={page.pageLanguage} onBack={card} onAdd={(line) => { set({ lines: [...editing.lines, line] }); card(); }} />, card);
-  if (view.name === "more") return escape(<OfferMore locale={locale} unit={unit} products={products} editing={editing} names={names} set={set} problem={problem?.message ?? null}
-    ending={ending} onItems={() => setView({ name: "items", from: "more" })} onBack={card} />, card);
+    if (view.name === "add" || view.name === "group") {
+      const room = editing.productIds.length + editing.lines.length < INCLUDES_MAX;
+      return <OptionFlow key={view.name === "group" ? view.id : "add"} businessId={ctx.businessId} pageId={ctx.pageId} locale={locale} pageLanguage={page.pageLanguage} currency={unit}
+        itemId="" itemName={editing.title} products={products} options={editing.options} groupId={view.name === "group" ? view.id : undefined}
+        onChange={(options) => set({ options })} onClose={card} bundle={{ onLine: room ? () => setView({ name: "line" }) : undefined }} />;
+    }
+    if (view.name === "line") return escape(<OfferLineView locale={locale} first={page.pageLanguage} onBack={card} onAdd={(line) => { set({ lines: [...editing.lines, line] }); card(); }} />, card);
+    if (view.name === "more") return escape(<OfferMore locale={locale} unit={unit} products={products} editing={editing} names={names} set={set} problem={problem?.message ?? null}
+      ending={ending} onItems={() => setView({ name: "items", from: "more" })} onBack={card} />, card);
+    return null;
+  };
+  const over = step();
 
   const first = chosen[0];
   const image = editing.imageAssetId ? { src: "", alt: "", mediaAssetId: editing.imageAssetId, ...(editing.imageType ? { mediaContentType: editing.imageType } : {}) }
@@ -125,7 +132,7 @@ export function OfferForm({ ctx, products, offers, page, editing, setEditing, no
   // Picking a shape starts its own words; the same one tapped again keeps what is typed.
   const sticker = (badge: OfferBadge) => { if (badge !== editing.badge) set({ badge, autoBadge: false, ...(isOfferStickerKind(badge) ? { stickerText: defaultOfferStickerText(badge) } : {}) }); };
 
-  return escape(<>
+  const front = escape(<>
     <SheetFrame locale={locale} inline help="offers.form" title={editing.offer ? pick(locale, "Change offer", "تعديل العرض") : pick(locale, "New offer", "عرض جديد")} onClose={back}>
       {note && <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">{note}</p>}
       <div className="relative min-w-0">
@@ -168,5 +175,6 @@ export function OfferForm({ ctx, products, offers, page, editing, setEditing, no
       <Button type="button" variant="outline" data-help="offers.add-more" className={addButton} onClick={() => setView({ name: "add" })}><Plus aria-hidden="true" />{pick(locale, "Add to this offer", "أضف لهذا العرض")}</Button>
     </SheetFrame>
     {discard || <EditorFooter locale={locale} only={pick(locale, "Save offer", "احفظ العرض")} error={null} failure={problem ? { message: problem.message } : null} canDelete={false} onCancel={back} onDone={onSave} onDelete={() => undefined} />}
-  </>, back);
+  </>, back, over !== null);
+  return <>{front}{over}</>;
 }

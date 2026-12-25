@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { busyNow, TAP_QUIET_MS } from "@/apps/owner/unrung/busy";
 import { keepHeldOrder } from "@/apps/owner/unrung/keep";
-import { connectLive, REAUTHORIZE, waitFor } from "@/apps/owner/unrung/live";
+import { askAccess, connectLive, REAUTHORIZE, waitFor } from "@/apps/owner/unrung/live";
 import { keepOpened, OPENED_KEPT, openedOrders } from "@/apps/owner/unrung/opened";
 import { hello, NOTHING, ownerDueAt, OWNER_WAITS_MS, put, readStaffMessage, remove } from "@/apps/owner/unrung/state";
 import { unrungWords } from "@/apps/owner/unrung/words";
@@ -67,7 +67,7 @@ describe("the live connection", () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-  it("waits longer each time it drops, and rarely when it keeps being refused", () => {
+  it("waits longer each time it drops, and rarely when it keeps failing", () => {
     expect([0, 1, 2, 6, 8, 9].map(waitFor)).toEqual([1000, 2000, 4000, 60_000, 60_000, 300_000]);
   });
 
@@ -89,15 +89,16 @@ describe("the live connection", () => {
 
   it("opens again after a drop with growing waits, at once when told to sign in again, and never after it is closed", () => {
     const screen = fakeScreen();
-    const refused = vi.fn();
-    const live = connectLive({ url: () => "wss://x/live", onMessage: () => undefined, onRefused: refused });
+    const mayConnect = vi.fn(async () => true);
+    const live = connectLive({ url: () => "wss://x/live", onMessage: () => undefined, mayConnect });
     screen.sockets[0]!.onclose!({ code: 1006 });
     vi.advanceTimersByTime(999);
     expect(screen.sockets).toHaveLength(1);
     vi.advanceTimersByTime(1);
     screen.sockets[1]!.onclose!({ code: 1006 });
     vi.advanceTimersByTime(2000);
-    expect([screen.sockets.length, refused.mock.calls.length]).toEqual([3, 1]);
+    // asked once: it may connect, so the tries go on
+    expect([screen.sockets.length, mayConnect.mock.calls.length]).toEqual([3, 1]);
     screen.sockets[2]!.onopen!();
     screen.sockets[2]!.onclose!({ code: REAUTHORIZE });
     vi.advanceTimersByTime(0);
@@ -105,6 +106,50 @@ describe("the live connection", () => {
     live.close();
     vi.advanceTimersByTime(600_000);
     expect(screen.sockets).toHaveLength(4);
+  });
+
+  it("stops after a refusal until the app is shown again or the network returns", async () => {
+    const screen = fakeScreen();
+    const mayConnect = vi.fn(async () => false);
+    const live = connectLive({ url: () => "wss://x/live", onMessage: () => undefined, mayConnect });
+    screen.sockets[0]!.onclose!({ code: 1006 });
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect([screen.sockets.length, mayConnect.mock.calls.length]).toEqual([1, 1]);
+    screen.fire("visibilitychange");
+    expect(screen.sockets).toHaveLength(2);
+    screen.sockets[1]!.onclose!({ code: 1006 });
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect([screen.sockets.length, mayConnect.mock.calls.length]).toEqual([2, 2]);
+    screen.fire("online");
+    expect(screen.sockets).toHaveLength(3);
+    live.close();
+  });
+
+  it("keeps trying when the Worker cannot be asked, and asks again", async () => {
+    const screen = fakeScreen();
+    const mayConnect = vi.fn(async () => undefined);
+    const live = connectLive({ url: () => "wss://x/live", onMessage: () => undefined, mayConnect });
+    screen.sockets[0]!.onclose!({ code: 1006 });
+    await vi.advanceTimersByTimeAsync(1000);
+    screen.sockets[1]!.onclose!({ code: 1006 });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect([screen.sockets.length, mayConnect.mock.calls.length]).toEqual([3, 2]);
+    live.close();
+  });
+
+  it.each([
+    [426, {}, true], [401, { error: "unauthorized" }, false], [403, { error: "forbidden" }, false], [404, { error: "not_found" }, false],
+    [403, { error: "stale_revision" }, "stale"], [500, {}, undefined], [501, { error: "live_unavailable" }, undefined],
+  ] as const)("reads a plain answer of %i %j as %s", async (status, body, may) => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(body, { status })));
+    expect(await askAccess("/live")).toBe(may);
+  });
+
+  it("reads a sign-in redirect as refused, and no connection as no answer", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ type: "opaqueredirect", status: 0 })));
+    expect(await askAccess("/live")).toBe(false);
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline"); }));
+    expect(await askAccess("/live")).toBeUndefined();
   });
 
   it("passes on messages but not pongs, and replaces a connection that stopped answering", () => {

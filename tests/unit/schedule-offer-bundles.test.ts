@@ -85,7 +85,8 @@ describe("schedule offer bundles", () => {
 
   it("makes a new price on one product that product's price, with a deal card that opens the product", () => {
     const result = applyOfferEffectsToCatalog(catalog, [effect({ productIds: ["latte"], discount: { type: "price", value: 400 }, badge: "hot" })]);
-    expect(result.offers).toEqual([{ item: "latte", productIds: ["latte"], priceMinor: 400, badge: "hot", stickerText: expect.anything(), endsAtUtc: "2099-01-01T00:00:00.000Z" }]);
+    // the old price crossed out on the card is what draws its sticker
+    expect(result.offers).toEqual([{ item: "latte", productIds: ["latte"], priceMinor: 400, priceMinorBefore: 540, badge: "hot", stickerText: expect.anything(), endsAtUtc: "2099-01-01T00:00:00.000Z" }]);
     expect(result.products[0]?.offer).toMatchObject({ discount: { type: "fixed", value: 140 }, priceMinorBefore: 540, priceMinorAfter: 400, badge: "hot" });
     expect(result.products[1]?.offer).toBeUndefined();
   });

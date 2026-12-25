@@ -97,6 +97,48 @@ describe("guest pager submission", () => {
   const newPhone = () => ({ cookie: `nx_pager=${crypto.randomUUID()}` });
   const submit = (body: unknown = goodBody) => app.request(submitUrl, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10", ...newPhone() }, body: JSON.stringify(body) }, env);
 
+  // Taking a helper's orders away does not know which phone is theirs (a phone is not tied to a person), so the owner
+  // removes it in the same step (apps/owner/screens/team/remove-phones.tsx). This is what that removal must do.
+  it("sends a helper's phone nothing once their order access is taken away and the owner removes it", async () => {
+    const helper = { ...ownerHeaders, "x-local-test-owner": "pager-collab", "x-local-test-owner-email": "pager-collab@example.test" };
+    const grants = "/owner/businesses/pager-business/collaborators/pager-collab-member/grants";
+    let fences: Record<string, string> = ownerHeaders;
+    const save = async (capabilities: string[], membershipRevision: number) => {
+      const state = await env.DB.prepare("SELECT revision FROM owner_business_grant_state WHERE business_id='pager-business'").first<{ revision: number }>();
+      const response = await app.request(grants, { method: "PUT", headers: { ...fences, "x-expected-grant-revision": String(state!.revision), "idempotency-key": crypto.randomUUID() },
+        body: JSON.stringify({ pageId: "pager-branch", expectedMembershipRevision: membershipRevision, capabilities }) }, env);
+      expect(response.status).toBe(200);
+      fences = { ...fences, "x-owner-grant-revision": response.headers.get("x-owner-grant-revision")! };
+    };
+    // A helper's request carries the revisions their membership and grants have now.
+    const asHelper = async () => ({ ...helper,
+      "x-owner-grant-revision": String((await env.DB.prepare("SELECT grant_revision AS r FROM owner_memberships WHERE id='pager-collab-member'").first<{ r: number }>())!.r),
+      "x-owner-page-grant-revision": String((await env.DB.prepare("SELECT MAX(revision) AS r FROM owner_page_grants WHERE membership_id='pager-collab-member'").first<{ r: number }>())!.r) });
+    const connect = async (headers: Record<string, string>, name: string) => app.request(`${ownerBase}/subscriptions`, { method: "POST", headers,
+      body: JSON.stringify({ endpoint: `https://push.example.test/${name}`, keys: { p256dh: receiverPublic, auth: authSecret } }) }, env);
+    const rung = () => fetchMock.mock.calls.map(([url]) => String(url).split("/").pop()).sort();
+
+    expect((await connect(ownerHeaders, "owner-phone")).status).toBe(201);
+    await save(["page:read", "page:edit"], 1);
+    const connected = await connect(await asHelper(), "helper-phone");
+    expect(connected.status).toBe(201);
+    const { id } = await connected.json() as { id: string };
+    expect((await submit()).status).toBe(202);
+    expect(rung()).toEqual(["helper-phone", "owner-phone"]);
+
+    await save([], 2);
+    expect((await app.request(`${ownerBase}/subscriptions/${id}`, { method: "DELETE", headers: fences }, env)).status).toBe(204);
+    fetchMock.mockClear();
+    expect((await submit({ ...goodBody, idempotencyKey: "22222222-2222-4222-8222-222222222222", tableNumber: "A4" })).status).toBe(202);
+    expect(rung()).toEqual(["owner-phone"]);
+    // Nor can the helper connect it again, or open the live connection that hears of orders which rang no phone.
+    expect((await connect(await asHelper(), "helper-phone")).status).toBe(403);
+    const now = await asHelper();
+    // A live connection names its revisions in the address.
+    const live = `${ownerBase}/live?g=${now["x-owner-grant-revision"]}&s=1&a=1&m=1&pg=${now["x-owner-page-grant-revision"]}`;
+    expect((await app.request(live, { headers: { ...helper, upgrade: "websocket", origin: "http://localhost" } }, env)).status).toBe(403);
+  });
+
   it("returns 202 when delivered and when one of several devices fails", async () => {
     await addSubscription("s1");
     expect((await submit()).status).toBe(202);

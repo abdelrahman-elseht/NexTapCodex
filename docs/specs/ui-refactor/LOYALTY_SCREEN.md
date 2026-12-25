@@ -2,6 +2,27 @@
 
 Parent: [specs index](INDEX.md). Tasks L-1 to L-7 in [TASKS.md](TASKS.md) section 6; element list in [inventory/loyaltyteam.md](inventory/loyaltyteam.md), screens L1 to L5. Pictures with made-up content are in the project files, `design/loyalty/` (`draw-loyalty.mjs`).
 
+## Where the design stands (2026-12-25, nothing built)
+
+| Part | State |
+|---|---|
+| Three tabs: Customers, Stamp card, Cashiers | Approved |
+| Customer found: one press saves, with Undo | Approved |
+| Move a card to a new number, owner app only | Approved (rules below are for the build) |
+| Stamp card tab, "What is free?", a rule opened (`6-card-{en,ar}.png`) | Sent, waiting for the owner |
+| Cashiers tab: add, rename, turn off, new PIN, locked cashier (L-2, L-3); cashier phones | To draw |
+| Customers tab: last 14 days with zero days, stamps to check (L-7) | To draw in full (in the tab picture only) |
+| First visit and stamps off, with the tabs | To draw |
+
+Pictures and scripts are outside the repo, in the project files `design/loyalty/` (`parts.mjs` holds the shared look).
+
+## Stamp card tab (proposed, waiting)
+
+- Switch at the top saves at once, shows "N customers have a card", Undo (L-5). Then the card as customers see it, with "Change". Then "Rules", closed lines showing their value: time between two stamps, smallest order, words under the phone box, friends ordering together, cashier limits (stamps a day, minutes to undo). Each line opens its own small page with the same choices as today (the words line keeps From my program / My own text / No line, both languages).
+- "What is free?": stamps needed (2 to 20), name in English and Arabic, the card updates as you change; says what happens to cards already stamped (fewer or more needed).
+- Every change saves by itself (same `PUT /loyalty/settings`), "Saved" with Undo; "Your page changes when you publish" (with a way to Your page) only when the page's line or group choice changes.
+- L-6: a wrong value turns its own box red with the reason (smallest order: up to 1,000,000) and is not saved.
+
 ## Who and why
 
 The owner (or a manager) sets the card up once, adds a cashier now and then, and comes back when a customer says their stamps are wrong. Today it is one page of about four phone screens: rules, cashiers, cashier mode, 14 days, remove and fix, with finding a customer at the very bottom.
@@ -18,12 +39,12 @@ The owner (or a manager) sets the card up once, adds a cashier now and then, and
 
 The page keeps reading `/loyalty/settings` and `/loyalty/summary?days=14`: no new request, no database change.
 
-## The customer found (proposed)
+## The customer found
 
 The card as the customer has it, the last stamp with who gave it, and the last free item.
 
-1. **Recommended: one press saves, with Undo.** "Add a stamp", "Remove one", "Give a free item". Each press is one `fix-count`; Undo sends the old number.
-2. **Change, then Save.** A minus and plus, then "Save: 6 stamps". Close to today.
+1. **Chosen (2026-12-25, their "تمام ماشي" read as yes): one press saves, with Undo.** "Add a stamp", "Remove one", "Give a free item". Each press is one `fix-count`; Undo sends the old number.
+2. Not chosen: **change, then Save.** A minus and plus, then "Save: 6 stamps". Close to today.
 
 - The buttons name the program's own free item; the pictures use a coffee.
 - "Give a free item" adds one card's worth of stamps; while one is waiting the button takes it back.
@@ -40,7 +61,57 @@ The card as the customer has it, the last stamp with who gave it, and the last f
 | Remove a cashier | No route | "Turn off"; turned-off people go under one closed line |
 | Unlock a cashier | Yes, read in code | A new PIN clears the lock |
 | Give or take back a free item | Yes, tried on a local copy | `POST /loyalty/fix-count`, plus or minus one card's worth of stamps (0 to ten cards) |
-| Move a card to a new number | No route | `fix-count` answers 404 for a number with no card. Needs a new route (no database change). Extra, not planned |
+| Move a card to a new number | No route | `fix-count` answers 404 for a number with no card. See "Moving a card" |
+
+## Moving a card to a new number (screen approved 2026-12-25; owner app only)
+
+The owner wants the stamps to follow a customer who changed number, the old card gone, and a person checking the card is theirs.
+
+- Check: by eye, no box to paste a link in. The screen warns "Check it is really them" (show the café's WhatsApp message with the card, or ask name and last visit) and needs a tick. No code can reach a number they no longer have, and no SMS service is added.
+- Who: only the owner app (owner only), never the cashier phone (a cashier-mode phone already gets `counter_locked` for every other route). A manager's PIN leaves cashier mode, as today.
+- Opened from a new line under the customer's card, "Move to a new number". Pictures `5-move-{en,ar}.png` (`draw-move.mjs`).
+- Cost estimate (not measured): 1 request and a few D1 rows written per move (a move onto an existing card also re-points that card's history rows). Even 500 businesses x 10 moves x 30 rows a month is 150,000 rows against 50 million included: $0 extra.
+- By hand today, with no new work: the cashier stamps the new number once, the owner adds the rest and deletes the old card. The history is lost.
+
+### Rules so no stamp is lost or doubled (for the build; from reading the code, not run)
+
+One new owner-only route, no database change, one D1 batch (all or nothing), every write conditional on what the screen showed (card still under the old number, same stamps, same free items used), and an audit record.
+
+| Case | Rule |
+|---|---|
+| New number has no card | Change the card's `phone_key` and last 3 digits. The row and its id stay, so history, free items and a free-item code already on the customer's phone still work. The old card link stops; "Send the card to the new number" gives the new one. |
+| New number already has a card | Show that card's name and count and the total, then "Add them together". No Undo. Keep the new number's card: add the old stamps (first converted to today's stamps needed, as a stamp does) and free items used, re-point history, delete the old card. |
+| Pressed twice, or two phones | The second write matches nothing under the old number. If this card is already at that number, answer done; else "This card already moved". Nothing is added twice. The button is busy after one press. |
+| Undo after the card was used | Undo works only while stamps, free items used and last stamp are as the move left them. Otherwise "Used since the move" and nothing changes; the owner fixes it by moving again or changing the count. |
+| A free item waiting | It is part of the stamp count, so it moves (or adds) with it. |
+| Wrong new number typed | A valid mobile, not the old one. The tick line reads the whole number back. A card already there shows its name before anything is added. Undo right after. |
+| An order still waiting under the old number (up to 24 hours) | Stamping it starts a new card under the old number. Move again to add it. |
+
+Stamps off: a card cannot be shown, so it cannot be moved (same as fixing the count).
+
+## What the server allows today
+
+| Wish | Today | How |
+|---|---|---|
+| Rename a cashier | Yes, tried on a local copy | `PATCH /loyalty/cashiers/:id` with `name` |
+| Remove a cashier | No route | "Turn off"; turned-off people go under one closed line |
+| Unlock a cashier | Yes, read in code | A new PIN clears the lock |
+| Give or take back a free item | Yes, tried on a local copy | `POST /loyalty/fix-count`, plus or minus one card's worth of stamps (0 to ten cards) |
+| Move a card to a new number | No route | `fix-count` answers 404 for a number with no card. See "Moving a card" |
+
+## Moving a card to a new number (screen approved 2026-12-25; owner app only)
+
+The owner wants the stamps to follow a customer who changed number, the old card deleted, and real proof that the card is theirs.
+
+- Proof: the card link the café sent to the old number on WhatsApp (`#card=` token, purpose "card"). It holds the old card's key and is signed, so the server can check it. A token answered to an order (purpose "view") is refused: anyone can type any number in an order. No code can be sent to a number they no longer have, and no SMS service is added.
+- The owner wants a person to check it is really them. A link is not required: the move screen warns "Check it is really them" (show the café's WhatsApp message with the card, or ask name and last visit), needs a tick, then "Move N stamps", with Undo. No box to paste a link in; the check is by eye.
+- Who: only the owner app (owner only), never the cashier phone (a cashier-mode phone already gets `counter_locked` for every other route). A manager's PIN leaves cashier mode, as today.
+- Opened from a new line under the customer's card, "Move to a new number". Pictures `5-move-{en,ar}.png` (`draw-move.mjs`).
+- If the new number already has a card, say the total and ask before adding them together; that move has no Undo.
+- One new owner-only route, no database change: change the card's `phone_key` and last 3 digits; its history follows the card. If the new number already has a card, add the stamps together. Write an audit record.
+- The old link and free-item code stop working, because the token holds the old key (read in code, not run).
+- Cost estimate (not measured): 1 request and about 5 D1 rows written per move. 500 businesses x 10 moves a month is 5,000 requests and 25,000 rows written, against 10 million and 50 million included in the paid plan: $0 extra.
+- By hand today, with no new work: the cashier stamps the new number once, the owner adds the rest and deletes the old card. The history is lost.
 
 ## Nothing may be lost
 
@@ -55,5 +126,3 @@ The card as the customer has it, the last stamp with who gave it, and the last f
 | Plan below tier 4: cashier part only, "Choose what to keep" | Only the cashier part; the card stays on top. Not drawn yet |
 | Plan lock for tiers 1 and 2 | Unchanged. Not drawn |
 | "Your page changes when you publish" | With the Saved message |
-
-Not drawn yet: the stamp card rules (with L-6), the cashiers tab (L-2), the 14 days and stamps to check.

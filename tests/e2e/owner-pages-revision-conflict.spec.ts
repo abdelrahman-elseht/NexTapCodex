@@ -80,10 +80,13 @@ test("owner page editor keeps a stale local draft and reloads the current revisi
   await aboutWindow.getByRole("button", { name: "Done", exact: true }).click();
   expect((await staleSave).status()).toBe(409);
   await expect(editor.getByRole("status").filter({ hasText: "changed on another phone or tab" })).toContainText("Your last change isn't saved yet.");
-  await expect(aboutWindow).toBeHidden();
-  await expectAbout(staleDraft);
+  // The window stays open with the typed text and asks which version stays.
+  await expect(headingField).toHaveValue(staleDraft.heading);
+  await expect(bodyField).toHaveValue(staleDraft.body);
+  await expect(aboutWindow.getByRole("button", { name: "Keep my change" })).toBeVisible();
 
-  await editor.getByRole("button", { name: "Use the other version" }).click();
+  await aboutWindow.getByRole("button", { name: "Use the other version" }).click();
+  await expect(aboutWindow).toBeHidden();
   await expectAbout(competingContent);
 
   await page.reload();
