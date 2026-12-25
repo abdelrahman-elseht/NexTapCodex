@@ -6,23 +6,26 @@ import { staffApi } from "../staff-api";
 import { failed } from "../staff-state";
 import { Field, LifecycleDialog } from "./shared";
 
-export function BusinessLifecycle({ business, businessId, locale, onSaved }: {
-  business: { name: string; status: string; revision: number }; businessId: string; locale: "en" | "ar"; onSaved: () => void;
+export type LifecycleNotice = { text: string; error: boolean };
+export function BusinessLifecycle({ business, businessId, locale, notice, onNotice, onSaved }: {
+  business: { name: string; status: string; revision: number }; businessId: string; locale: "en" | "ar";
+  // held by the caller: the reload after a save redraws these cards
+  notice: LifecycleNotice; onNotice: (notice: LifecycleNotice) => void; onSaved: () => void;
 }) {
   const ar = locale === "ar";
   const [name, setName] = useState(business.name); const [reason, setReason] = useState("");
   const [action, setAction] = useState<"edit" | "archive" | "restore" | null>(null);
-  const [pending, setPending] = useState(false); const [message, setMessage] = useState(""); const [isError, setIsError] = useState(false);
+  const [pending, setPending] = useState(false);
   function request(event: FormEvent) { event.preventDefault(); setAction("edit"); }
   async function confirm() {
     if (!action) return;
-    setPending(true); setMessage(""); setIsError(false);
+    setPending(true); onNotice({ text: "", error: false });
     try {
       if (action === "edit") await staffApi.updateBusiness(businessId, { name: name.trim(), expectedRevision: business.revision, reason });
       else await staffApi.setBusinessArchived(businessId, action, { expectedRevision: business.revision, reason });
-      setMessage(action === "edit" ? (ar ? "تم تحديث تفاصيل النشاط." : "Business details updated.") : action === "archive" ? (ar ? "تمت أرشفة النشاط." : "Business archived.") : (ar ? "تمت استعادة النشاط." : "Business restored."));
+      onNotice({ error: false, text: action === "edit" ? (ar ? "تم تحديث تفاصيل النشاط." : "Business details updated.") : action === "archive" ? (ar ? "تمت أرشفة النشاط." : "Business archived.") : (ar ? "تمت استعادة النشاط." : "Business restored.") });
       setReason(""); setAction(null); onSaved();
-    } catch (error) { setIsError(true); setMessage(failed(error).message); setAction(null); onSaved(); }
+    } catch (error) { onNotice({ error: true, text: failed(error).message }); setAction(null); onSaved(); }
     finally { setPending(false); }
   }
   const archive = business.status !== "archived";
@@ -41,7 +44,7 @@ export function BusinessLifecycle({ business, businessId, locale, onSaved }: {
         <Button type="button" variant={archive ? "destructive" : "outline"} disabled={pending} onClick={() => { setReason(""); setAction(archive ? "archive" : "restore"); }}>{archive ? (ar ? "أرشفة النشاط" : "Archive business") : (ar ? "استعادة النشاط" : "Restore business")}</Button>
       </CardContent></Card>
     </div>
-    {message && <p role={isError ? "alert" : "status"} className="text-sm">{message}</p>}
+    {notice.text && <p role={notice.error ? "alert" : "status"} className="text-sm">{notice.text}</p>}
     <LifecycleDialog open={action !== null} onOpenChange={(open) => !open && setAction(null)} title={title} consequences={consequences}
       reason={reason} onReasonChange={setReason} onConfirm={() => void confirm()} pending={pending} locale={locale} />
   </>;

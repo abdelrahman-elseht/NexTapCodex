@@ -20,13 +20,14 @@ const QrStyleCard = lazy(() => import("./qr-style-card"));
 export function BusinessSettings({ businessId, locale, overviewState, reloadOverview }: { businessId: string; locale: "en" | "ar"; overviewState: LoadState<StaffOverview>; reloadOverview: () => void }) {
   const ar = locale === "ar";
   const [brandStatus, setBrandStatus] = useState("");
+  const [lifecycleNotice, setLifecycleNotice] = useState({ text: "", error: false });
   const labels = staffLabels[locale].overview;
   const brand = useRequest((signal) => staffApi.brand(businessId, signal), `brand:${businessId}`);
   return <>
       <Card><CardHeader><CardTitle>{labels.brand}</CardTitle><CardDescription>{ar ? "إعدادات العمل المشتركة لكل الصفحات." : "Shared identity settings used by all pages in this business."}</CardDescription></CardHeader><CardContent><Region state={brand.state} retry={brand.reload} empty={<EmptyState title={ar ? "تعذر تحميل إعدادات العلامة" : "Brand settings unavailable"} description={ar ? "تعذر العثور على إعدادات العلامة الحالية." : "No current brand settings were returned."} />}>{(settings) => <BrandSettingsEditor value={settings} businessId={businessId} locale={locale} onStatus={setBrandStatus} onSaved={brand.reload} />}</Region>{brandStatus && <p role="status" className="mt-3 text-sm text-muted-foreground">{brandStatus}</p>}</CardContent></Card>
       <Card><CardHeader><CardTitle>{ar ? "رمز QR للصفحات" : "Profile QR code"}</CardTitle><CardDescription>{ar ? "شكل رمز QR الذي يطبعه أصحاب النشاط لكل فرع، وتنزيل رموز كل الصفحات." : "The look of the QR owners print for each branch, and downloads for every page."}</CardDescription></CardHeader><CardContent><Suspense fallback={<p className="text-sm text-muted-foreground">{ar ? "جارٍ التحميل…" : "Loading…"}</p>}><QrStyleCard businessId={businessId} locale={locale} /></Suspense></CardContent></Card>
       {overviewState.status === "success" && overviewState.data.business.status !== "archived" && <PlanTierCard businessId={businessId} locale={locale} onChanged={reloadOverview} />}
-      <Region state={overviewState} retry={reloadOverview} empty={null}>{(data) => <BusinessLifecycle business={data.business} businessId={businessId} locale={locale} onSaved={reloadOverview} />}</Region>
+      <Region state={overviewState} retry={reloadOverview} empty={null}>{(data) => <BusinessLifecycle business={data.business} businessId={businessId} locale={locale} notice={lifecycleNotice} onNotice={setLifecycleNotice} onSaved={reloadOverview} />}</Region>
   </>;
 }
 export function BrandSettingsEditor({ value, businessId, locale, onStatus, onSaved }: { value: { revision: number; paletteId: string; logoAssetId: string | null; coverAssetId: string | null; siteTemplateId?: string | null; ownerTemplateChosenAt?: string | null }; businessId: string; locale: "en" | "ar"; onStatus: (message: string) => void; onSaved: () => void }) {

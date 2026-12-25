@@ -38,7 +38,7 @@ export function invitationDetail(item: InvitationRow, state: InvitationState, lo
 
 export function deliveryMessage(status: string, locale: Locale, resent = false): { text: string; error: boolean } {
   const ar = locale === "ar";
-  if (status === "sent") return { text: resent ? (ar ? "أُعيد إرسال الدعوة." : "Invitation sent again.") : (ar ? "تم إرسال الدعوة." : "Invitation sent."), error: false };
+  if (status === "sent") return { text: resent ? (ar ? "أُعيد إرسال الدعوة. الرابط السابق لم يعد يعمل." : "Invitation sent again. The old link no longer works.") : (ar ? "تم إرسال الدعوة." : "Invitation sent."), error: false };
   return { text: ar ? "الدعوة محفوظة، لكن البريد لم يُرسل. استخدم «إرسال مرة أخرى» بعد قليل." : "The invitation is saved, but the email was not sent. Use Send again in a moment.", error: true };
 }
 

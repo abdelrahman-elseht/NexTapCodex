@@ -24,9 +24,12 @@ export const staffLabels = {
 
 export type StaffLocale = keyof typeof staffLabels;
 
-export function formatStaffDate(value: string | null | undefined, locale: StaffLocale): string {
+export function formatStaffDate(value: string | null | undefined, locale: StaffLocale, timeZone?: string): string {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(locale === "ar" ? "ar" : "en", { dateStyle: "medium", timeStyle: "short" }).format(date);
+  const options: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
+  const language = locale === "ar" ? "ar" : "en";
+  try { return new Intl.DateTimeFormat(language, timeZone ? { ...options, timeZone } : options).format(date); }
+  catch { return new Intl.DateTimeFormat(language, options).format(date); } // a time zone name the browser does not know
 }

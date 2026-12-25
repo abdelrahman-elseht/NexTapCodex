@@ -206,3 +206,7 @@ export function pageFacts(record: { title: string; slug: string; templateId: str
 
 /** Said after a palette or brand colour save: guests see the new colours only once the owner publishes again. */
 export const republishNote = (locale: StaffLocale) => locale === "ar" ? "يرى الزوار التغيير بعد النشر التالي من صاحب النشاط." : "Guests see the change after the owner's next publish.";
+
+const LEAD_FIELDS: Record<string, Pair> = { name: ["Name", "الاسم"], phone: ["Phone", "الهاتف"], email: ["Email", "البريد الإلكتروني"] };
+/** A Wi-Fi sign-up field as a word; a café's own field keeps its key, without the code punctuation. */
+export const leadFieldLabel = (key: string, locale: StaffLocale) => pick(LEAD_FIELDS[key.toLowerCase()], locale) ?? humanizeCode(key);

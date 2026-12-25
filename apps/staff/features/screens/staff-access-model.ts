@@ -104,6 +104,6 @@ export function accessErrorCopy(code: string, locale: AccessLocale) {
 export function orderedStaff(staff: readonly StaffAccessRecord[], search: string): StaffAccessRecord[] {
   const term = search.trim().toLowerCase();
   return staff
-    .filter((record) => !term || record.subject.toLowerCase().includes(term) || record.role.includes(term))
+    .filter((record) => !term || record.subject.toLowerCase().includes(term) || roleNames[record.role].some((name) => name.toLowerCase().includes(term)))
     .sort((a, b) => Number(Boolean(b.active)) - Number(Boolean(a.active)) || a.subject.localeCompare(b.subject));
 }

@@ -299,6 +299,8 @@ What the data allows:
 
 Inventory: `staffapp.md`.
 
+Plain bugs fixed 2026-12-25 (no design change): S-8 (dropdowns, page kind and visibility, sign-up field names; card rows and number fields still wait for a design), S-11, S-12 (publish and visibility lines), S-15 (the old link is said to stop; a delivered state needs new data), S-16 (business directory), S-17. Also: saved lines that vanished with the reload, "Load more" replacing the cards, and staff search by role word. The rest of this table waits for the owner's picks.
+
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
 | S-1 | Takedown, Publish schedule, Approve/Reject, Archive palette and Assign card act on one press | Missing | 1 | B, C | S32, S59, S78, S39, S73 |

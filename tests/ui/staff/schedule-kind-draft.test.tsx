@@ -50,4 +50,14 @@ describe("staff schedule form, open or closed for dates", () => {
     await (forms()[1]!.props.onSubmit as (submitted: unknown) => Promise<void>)(event);
     expect(api.saveSchedule.mock.calls.map((call) => (call[3] as { draft: unknown }).draft)).toEqual([{ state: "closed" }]);
   });
+
+  it("brings back what was typed for a kind after another kind was tried", () => {
+    const typed = JSON.stringify({ message: { en: "Sale", ar: "" } });
+    change((element) => element.props.label === "Page" && typeof element.props.onChange === "function", "p1");
+    (forms()[0]!.props.onSubmit as (submitted: unknown) => void)(event);
+    change((element) => typeof element.props.products === "object" && element.props.kind === "announcement", typed);
+    chooseKind("weekly_hours");
+    chooseKind("announcement");
+    expect(draw().find((element) => typeof element.props.products === "object" && element.props.kind === "announcement")!.props.value).toBe(typed);
+  });
 });
