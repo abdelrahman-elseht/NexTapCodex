@@ -1,7 +1,7 @@
 // Covers offer start and end in the product's item window.
 // Excludes number boxes (owner-number-text.test.ts) and server schedule rules (phase1-domain-real-d1.test.ts covers a future start waiting as "scheduled").
 import { describe, expect, it } from "vitest";
-import { localInputFrom, windowFromChoice, type OfferChoice } from "@/apps/owner/screens/live-editor/editors/offer-fields";
+import { choiceFrom, localInputFrom, windowFromChoice, type OfferChoice } from "@/apps/owner/screens/live-editor/editors/offer-fields";
 import { offerWindowFor, type OfferSchedule } from "@/apps/owner/screens/live-editor/editors/offers-api";
 
 const now = new Date("2026-12-12T10:00:00.000Z");
@@ -17,6 +17,13 @@ describe("offer dates in the item window", () => {
     expect(local).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
     expect(new Date(local).toISOString()).toBe("2026-12-14T09:30:00.000Z");
     expect(localInputFrom(null)).toBe("");
+  });
+
+  it("reads and writes the boxes on the café's clock when the page's time zone is given", () => {
+    const stored = offer({ startsAtUtc: "2026-12-14T07:00:00.000Z", endsAtUtc: "2026-12-14T19:00:00.000Z" });
+    const shown = choiceFrom(stored, 1_000, "Africa/Cairo");
+    expect([shown.startsAt, shown.endsAt]).toEqual(["2026-12-14T09:00", "2026-12-14T21:00"]);
+    expect(windowFromChoice(shown, now, "en", "Africa/Cairo")).toEqual({ startsAtUtc: stored.startsAtUtc, endsAtUtc: stored.endsAtUtc });
   });
 
   it("leaves empty boxes out, so saving starts now for 7 days", () => {
