@@ -20,7 +20,7 @@ The design, with no database or server change:
 
 Chosen 2026-12-25: the people first, with one large "Invite someone" button that opens the email box. Not chosen: the email box kept on top of the list.
 
-The owner then asked for it to be clearer. Proposed, not yet answered:
+The owner then asked for it to be clearer, and accepted this on 2026-12-25:
 
 - Title "Who helps you?", then the count of helpers and of people waiting to join.
 - One line per person: what they can change, and whether they see orders and money.
@@ -30,7 +30,7 @@ The owner then asked for it to be clearer. Proposed, not yet answered:
 
 ## One person's page
 
-Asked by the owner 2026-12-25: switches, so one person does not get everything, and roles that switch them on, each still changeable. Drawn as below, not yet approved:
+Asked and approved by the owner 2026-12-25: switches, so one person does not get everything, and roles that switch them on, each still changeable.
 
 - Three roles on top: **Admin** (all 13 permissions), **Menu** (menu items, categories, offers, photos), **Look only** (see the page). Picking one sets the switches.
 - The switches: "Orders, money, edit page" (`page:edit`), "Publish changes", "Menu items", "Menu categories", "Offers", "Photos", "Loyalty stamps", "Stats", "Planned changes", and "Wi-Fi sign-ups" with See, Download, Delete. "See the page" (`page:read`) is on whenever anything else is.
