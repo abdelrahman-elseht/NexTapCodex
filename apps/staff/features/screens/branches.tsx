@@ -10,7 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/app
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/apps/shared/components/ui/select";
 import { staffApi } from "../staff-api";
 import { AsyncRegion as Region, failed, useRequest } from "../staff-state";
-import { ScreenHeader, Field, ContractNotice } from "./shared";
+import { ScreenHeader, Field, ContractNotice, StillNeeded } from "./shared";
 import { PageLifecycleAction } from "./page-lifecycle";
 import { pageAvailabilityLabel, pageKindLabel } from "../staff-wording";
 
@@ -35,6 +35,7 @@ export function BranchesScreen() {
         <div className="grid gap-1.5 text-sm font-medium"><label htmlFor="staff-registered-template">{ar ? "القالب المسجل" : "Registered template"}</label><Select items={[{ value: "profile-default", label: ar ? "الملف الافتراضي" : "Default profile" }]} value={templateId} onValueChange={(value) => setTemplateId(value ?? "")}><SelectTrigger id="staff-registered-template" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="profile-default">{ar ? "الملف الافتراضي" : "Default profile"}</SelectItem></SelectContent></Select></div>
         {message && <p role="status" aria-live="polite" className="text-sm text-muted-foreground">{message}</p>}
         <Button type="submit" disabled={pending || !parentPageId || !title.trim() || !slug.trim() || !templateId}><FilePlus2 aria-hidden="true" />{pending ? (ar ? "جارٍ إنشاء الفرع…" : "Creating branch…") : ar ? "إنشاء فرع" : "Create branch"}</Button>
+        {!pending && <StillNeeded locale={locale} items={[!parentPageId && (ar ? "الصفحة الأم" : "parent page"), !title.trim() && (ar ? "اسم الصفحة" : "page title"), !slug.trim() && (ar ? "الرابط" : "slug")]} />}
       </form></CardContent></Card></div>
     <ContractNotice title={ar ? "تعيين المنطقة الزمنية" : "Branch timezone"} description={ar ? "تحرير المنطقة الزمنية متاح من كل صفحة فرع. القيمة الافتراضية Africa/Cairo." : "Timezone belongs to each branch page. New branches default to Africa/Cairo."} />
   </div>;

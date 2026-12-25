@@ -6,6 +6,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/apps/shared/components/ui/card";
 import { Input } from "@/apps/shared/components/ui/input";
 import { staffApi, type StaffPlanTier } from "./staff-api";
+import { StillNeeded } from "./screens/shared";
 import { AsyncRegion as Region, failed, useRequest } from "./staff-state";
 import { arCount, enCount } from "@/apps/shared/plural";
 
@@ -92,5 +93,6 @@ export function PlanTierForm({ value, businessId, locale, savedText, onSaved }: 
       <Button type="submit" disabled={pending || unchanged || tier === null || !reason.trim()}>{pending ? (ar ? "جارٍ الحفظ…" : "Saving…") : ar ? "تحديث الخطة" : "Update plan"}</Button>
       {status && <p role="status" className="text-sm text-muted-foreground">{status}</p>}
     </div>
+    {!pending && (!unchanged || reason !== "") && <StillNeeded locale={locale} items={[(unchanged || tier === null) && (ar ? "فئة أخرى" : "another tier"), !reason.trim() && (ar ? "السبب" : "the reason")]} />}
   </form>;
 }

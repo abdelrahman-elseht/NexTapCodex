@@ -28,6 +28,7 @@ export function PageLifecycleAction({ businessId, page, businessArchived, locale
   return <div className="grid justify-items-end gap-1"><Button type="button" size="sm" variant={archived ? "outline" : "destructive"}
     disabled={!archived && page.pageKind === "main" && !businessArchived} onClick={() => { setReason(""); setOpen(true); }}>
     {archived ? (ar ? "استعادة" : "Restore") : (ar ? "أرشفة" : "Archive")}</Button>
+    {!archived && page.pageKind === "main" && !businessArchived && <span className="text-xs text-muted-foreground">{ar ? "لأرشفتها، أرشف النشاط كله." : "To archive it, archive the whole business."}</span>}
     {message && <span role={error ? "alert" : "status"} className="text-xs text-muted-foreground">{message}</span>}
     <LifecycleDialog open={open} onOpenChange={setOpen} title={title} consequences={consequences} reason={reason}
       onReasonChange={setReason} onConfirm={() => void confirm()} pending={pending} locale={locale} />

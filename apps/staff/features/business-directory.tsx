@@ -13,6 +13,7 @@ import { DataGrid, DataGridContainer, dataGridFeatures, type DataGridFeatures } 
 import { DataGridPagination } from "@/apps/shared/components/reui/data-grid/index";
 import { DataGridTable } from "@/apps/shared/components/reui/data-grid/index";
 import { staffApi, type StaffBusiness } from "./staff-api";
+import { StillNeeded } from "./screens/shared";
 import { presetNames } from "./presentation";
 import { AsyncRegion, failed, useDebouncedValue, useRequest } from "./staff-state";
 import { formatStaffDate, staffLabels } from "./staff-labels";
@@ -134,6 +135,13 @@ function CreateBusiness({ onChanged, onAnother }: { onChanged: () => void; onAno
     </div>
     {status && <p className="text-sm" role="status">{status}</p>}
     <Button type="submit" size="touch" disabled={pending || complete || (!businessId && !name.trim()) || (!pageCreated && (!pageTitle.trim() || !slug.trim() || !timezone.trim() || !presetId))}><Building2 aria-hidden="true" />{pending ? (locale === "ar" ? "جارٍ الإعداد…" : "Setting up…") : locale === "ar" ? complete ? "تم إعداد النشاط" : pageCreated ? "إعادة محاولة الدعوة" : businessId ? "إعادة محاولة الصفحة الرئيسية" : "إنشاء النشاط والصفحة" : complete ? "Setup complete" : pageCreated ? "Retry owner invitation" : businessId ? "Retry main page" : "Create business and page"}</Button>
+    {!pending && !complete && <StillNeeded locale={locale} items={[
+      !businessId && !name.trim() && (locale === "ar" ? "اسم النشاط التجاري" : "business name"),
+      !pageCreated && !presetId && (locale === "ar" ? "نوع النشاط" : "business type"),
+      !pageCreated && !pageTitle.trim() && (locale === "ar" ? "اسم الصفحة" : "page title"),
+      !pageCreated && !slug.trim() && (locale === "ar" ? "الرابط المختصر" : "page slug"),
+      !pageCreated && !timezone.trim() && (locale === "ar" ? "المنطقة الزمنية" : "business timezone"),
+    ]} />}
     {businessId && <Button type="button" size="touch" variant="outline" disabled={pending} onClick={onAnother}>{locale === "ar" ? "بدء نشاط آخر" : "Start another business"}</Button>}
   </form>;
 }

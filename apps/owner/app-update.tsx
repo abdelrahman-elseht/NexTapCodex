@@ -94,7 +94,8 @@ export function AppUpdateBanner({ locale }: { locale: "en" | "ar" }) {
     const later = () => { timer = setTimeout(start, REGISTER_DELAY_MS); };
     if (document.readyState === "complete") later(); else window.addEventListener("load", later, { once: true });
     // A lazy screen whose file is gone (an update while this app was open): offer the reload instead of a broken screen.
-    const onPreloadError = () => setReady(true);
+    // Offline, a file that could not load says nothing about a new version.
+    const onPreloadError = () => { if (navigator.onLine !== false) setReady(true); };
     window.addEventListener("vite:preloadError", onPreloadError);
     return () => {
       cancelled = true;

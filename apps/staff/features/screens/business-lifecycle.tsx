@@ -4,7 +4,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/apps/shared/components/ui/card";
 import { staffApi } from "../staff-api";
 import { failed } from "../staff-state";
-import { Field, LifecycleDialog } from "./shared";
+import { Field, LifecycleDialog, StillNeeded } from "./shared";
 
 export type LifecycleNotice = { text: string; error: boolean };
 export function BusinessLifecycle({ business, businessId, locale, notice, onNotice, onSaved }: {
@@ -37,6 +37,7 @@ export function BusinessLifecycle({ business, businessId, locale, notice, onNoti
         <form className="grid gap-3" onSubmit={request}><Field id="business-details-name" label={ar ? "اسم النشاط" : "Business name"} value={name} onChange={setName} required />
           <Field id="business-details-reason" label={ar ? "سبب التعديل" : "Reason for change"} value={reason} onChange={setReason} required />
           <Button type="submit" disabled={pending || !reason.trim() || name.trim() === business.name}>{ar ? "تعديل الاسم" : "Save name"}</Button>
+          {!pending && (reason !== "" || name !== business.name) && <StillNeeded locale={locale} items={[name.trim() === business.name && (ar ? "اسم جديد" : "a new name"), !reason.trim() && (ar ? "سبب التعديل" : "the reason")]} />}
         </form>
       </CardContent></Card>
       <Card><CardHeader><CardTitle>{ar ? "منطقة الإجراءات الخطرة" : "Danger zone"}</CardTitle><CardDescription>{ar ? "الأرشفة قابلة للعكس ولا تحذف البيانات." : "Archiving is reversible and keeps the business data."}</CardDescription></CardHeader><CardContent className="grid gap-3">

@@ -5,7 +5,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/apps/shared/components/ui/sheet";
 import { staffApi } from "../staff-api";
 import { failed } from "../staff-state";
-import { Field } from "./shared";
+import { Field, StillNeeded } from "./shared";
 
 export type PageState = "available" | "unavailable" | "takedown";
 type Page = { id: string; title: string; availabilityState: string; publicationVersion?: number | null };
@@ -84,6 +84,7 @@ export function AvailabilityControl({ businessId, page, locale, status, onStatus
           <Field id="page-availability-reason" label={text.reason} value={reason} onChange={setReason} required />
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <Button type="submit" size="touch-lg" className={asked === "available" ? undefined : "bg-destructive text-white hover:bg-destructive/90"} disabled={pending || !reason.trim()}>{pending ? text.saving : text.confirm[asked]}</Button>
+          {!pending && <StillNeeded locale={locale} items={[!reason.trim() && (locale === "ar" ? "السبب" : "the reason")]} />}
           <Button type="button" size="touch-lg" variant="secondary" disabled={pending} onClick={() => setAsked(null)}>{current === "available" ? text.keepOpen : text.keepClosed}</Button>
         </form>}
       </SheetContent>

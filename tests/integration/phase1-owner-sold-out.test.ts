@@ -122,6 +122,19 @@ describe("owner Sold out today switch", () => {
     expect((await list()).products[0]?.soldOutUntilUtc).toBe(marked.soldOutUntilUtc);
     expect(await (await counter("/latte", { soldOut: false, idempotencyKey: "cashier-2" })).json()).toMatchObject({ soldOutUntilUtc: null, live: true });
     expect((await siteData()).catalog?.products.find((product) => product.id === "latte")?.soldOutUntilUtc).toBeUndefined();
+
+    // An item the owner has hidden is not the cashier's to mark, though the owner's own switch still takes it.
+    expect((await app.request("/admin/businesses/nb/pages/np/catalog", { method: "PUT", headers: staff, body: JSON.stringify({ expectedRevision: 3,
+      products: [{ id: "latte", productCode: "latte", title: { en: "latte", ar: "لاتيه" }, options: [], priceMinor: 100, visible: false, priceVisible: true }] }) }, env)).status).toBe(200);
+    expect((await app.request("/admin/businesses/nb/pages/np/catalog/publish", { method: "POST", headers: staff, body: JSON.stringify({ expectedRevision: 4 }) }, env)).status).toBe(200);
+    expect((await app.request("/admin/businesses/nb/pages/np/publish", { method: "POST", headers: staff,
+      body: JSON.stringify({ expectedDraftRevision: 1, operationId: "hidden-publish", idempotencyKey: "hidden-publish" }) }, env)).status).toBe(200);
+    for (const [soldOut, idempotencyKey] of [[true, "cashier-3"], [false, "cashier-4"]] as const) {
+      const refused = await counter("/latte", { soldOut, idempotencyKey });
+      expect(refused.status).toBe(404);
+      expect(await refused.json()).toMatchObject({ error: "catalog_product_not_found" });
+    }
+    expect((await env.DB.prepare("SELECT COUNT(*) AS rows FROM catalog_sold_out WHERE page_id='np'").first<{ rows: number }>())?.rows).toBe(0);
   });
 
   // Job 7: a sold-out toggle or a tier change republished the owner's unsaved draft edits along with it.
