@@ -38,6 +38,7 @@ import {
 import { PhoneRow, PhoneView, RingNote, TableCountForm, sectionCopy } from "./pager-sections";
 import type { ContextProps } from "../types";
 import { pagerName } from "../pager-name";
+import { LeaveGuard } from "../leave-guard";
 import { SettingLine, type LineState } from "../setting-line";
 import { CounterRingCard } from "../counter-ring/counter-ring-card";
 import { CounterOrdersChoice } from "../counter-ring/counter-orders-choice";
@@ -167,6 +168,11 @@ const copy: Record<"en" | "ar", typeof en> = {
   },
 };
 
+// A pressed phone keeps the page's address and lives in the history's state, so leaving it is a move the guard must see.
+const phoneScreen = (pathname: string, state: unknown) => `${pathname}#${(state as { phone?: string } | null)?.phone ?? ""}`;
+// The phone view marks itself while something typed there is unsaved.
+const typedOnPhone = () => document.querySelector('[data-testid="phone-view"][data-busy]') !== null;
+
 function formatDate(value: string, locale: "en" | "ar") {
   return dateClockTime(value, locale, { dateStyle: "medium" });
 }
@@ -197,6 +203,8 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
   const noticeRef = useRef<HTMLParagraphElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const lastPhone = useRef<string | null>(null);
+  // Set once a phone's Save or Remove is done, so closing its view does not ask.
+  const settled = useRef(false);
   const ring = useCounterRing();
   // Live orders, the ring and the number of tables come with tier 3; a second phone, waiter sections, late orders and order limits with tier 4.
   const plan = usePlanFeatures(businessId);
@@ -255,6 +263,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
   const phone = phoneIndex >= 0 ? devices![phoneIndex]! : null;
   useEffect(() => {
     setPhoneError(null);
+    settled.current = false;
     if (phone) { lastPhone.current = phone.id; headingRef.current?.focus(); return; }
     if (lastPhone.current) document.getElementById(`phone-row-${lastPhone.current}`)?.focus();
     lastPhone.current = null;
@@ -293,7 +302,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
     setPhoneError(null);
     try {
       await removePagerDevice(businessId, pageId, target.id);
-      if (target.id === phoneId) closePhone();
+      if (target.id === phoneId) { settled.current = true; closePhone(); }
       setNotice({ text: t.removed, error: false });
     } catch (e) {
       setPhoneError(errorText(e));
@@ -326,6 +335,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
     try {
       await savePagerDevice(businessId, pageId, id, value);
       await fetchDevices();
+      settled.current = true;
       closePhone();
       setNotice({ text: t.saved, error: false });
     } catch (e) {
@@ -417,6 +427,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
 
   return (
     <div data-testid="owner-main" data-page="owner-pager-devices">
+      <LeaveGuard locale={locale} unsaved={() => !settled.current && typedOnPhone()} screenOf={phoneScreen} />
       {phone && (
         <PhoneView key={phone.id} locale={locale} pageName={t.title} device={phone} index={phoneIndex} tableCount={tableCount}
           added={formatDate(phone.createdAt, locale)} headingRef={headingRef} error={phoneError} busy={busy !== null}
