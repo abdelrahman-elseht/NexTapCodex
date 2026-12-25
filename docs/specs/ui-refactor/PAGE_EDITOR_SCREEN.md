@@ -203,6 +203,7 @@ Who and when: the owner, mostly while setting up, later to change a word or the 
 - **Order message:** the message is shown as it arrives. A press on a line opens its box. Grey parts come from the order. All 15 parts of today's form must stay reachable: the lines a delivery example does not show (on-site and pick-up lines, service charge, tax) still need their place, not drawn.
 - **Card button message:** one row, the same screen as [the card button](#the-button-on-a-service-card), for all cards.
 - **Time zone:** type a city (today: one list of about 400 names, no search).
+- The picked zone is the café's one clock: after the next publish the hours, offers, order times, sold-out reset, loyalty days and sales follow it. A page whose owner never picked keeps the zones it has.
 
 **Picking the page style (approved, pictures 54 and 55).** Read in the code: the owner picks once, only staff change it after that, the setup step can be skipped, and setup does not open by itself once the page is published.
 

@@ -13,7 +13,7 @@ import type { Anchor } from "../../../help/anchors";
 import { pick, type Locale } from "../copy";
 import type { ProfileModel } from "../profile-model";
 import { Switch } from "./controls";
-import { applyDays, dayValue, daysName, rangesName, weekDays, weekGroups, withTimezone, writtenAnotherWay, type Day } from "./hours-days";
+import { applyDays, dayValue, daysName, rangesName, weekDays, weekGroups, pickTimezone, writtenAnotherWay, type Day } from "./hours-days";
 import { DAY_NAMES, MAX_SPECIAL_DATES, newSpecialRow, specialRowsFrom, specialRowsProblem, timeOf, timezoneOf, withSpecialRows, type DayRow, type SpecialRow } from "./hours-model";
 import type { EditorProps } from "./types";
 
@@ -267,7 +267,7 @@ export function HoursEditor({ ctx, model, onChange, onPickedDays }: EditorProps)
           <Line title={pick(locale, "Time zone", "المنطقة الزمنية")} value={timezone.replace(/_/g, " ")} open={zone} onToggle={() => setZone(!zone)} />
           {zone && (
             <label className="grid gap-1 pb-2 text-xs text-muted-foreground">
-              <select aria-label={pick(locale, "Time zone", "المنطقة الزمنية")} className="h-11 rounded-md border bg-background px-3 text-base" dir="ltr" value={timezone} onChange={(event) => onChange(withTimezone(model, event.target.value))}>
+              <select aria-label={pick(locale, "Time zone", "المنطقة الزمنية")} className="h-11 rounded-md border bg-background px-3 text-base" dir="ltr" value={timezone} onChange={(event) => onChange(pickTimezone(model, event.target.value))}>
                 {timezoneChoices(timezone).map((name) => <option key={name} value={name}>{name.replace(/_/g, " ")}</option>)}
               </select>
               {pick(locale, "Your page shows Open now or Closed now by this clock.", "تعرض صفحتك مفتوح الآن أو مغلق الآن حسب هذا التوقيت.")}

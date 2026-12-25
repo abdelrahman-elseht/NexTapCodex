@@ -83,6 +83,11 @@ export function withTimezone(model: ProfileModel, timezone: string): ProfileMode
   return { ...model, openingWeek: { timezone, intervals: model.openingHours.length ? weekOf(rowsFrom(model)) : [] } };
 }
 
+/** The owner's own pick of the café's zone: the hours move to it, and the next publish moves the page's clock too. */
+export function pickTimezone(model: ProfileModel, timezone: string): ProfileModel {
+  return { ...withTimezone(model, timezone), cafeTimeZone: timezone };
+}
+
 const SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export function daysName(from: number, to: number, locale: Locale): string {
