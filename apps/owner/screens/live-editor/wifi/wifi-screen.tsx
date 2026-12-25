@@ -10,6 +10,7 @@ import { pick } from "../copy";
 import { SwitchRow } from "../editors/controls";
 import type { EditorContext } from "../editors/photo-picker";
 import { useCloseWarning, useLeaveAsk } from "../leave-ask";
+import { useSaveOnPageLeave } from "../use-save-on-page-leave";
 import { PagePicture } from "../picture/page-picture";
 import type { ProfileModel } from "../profile-model";
 import { TextBox } from "../question-screen/answers";
@@ -105,6 +106,7 @@ function Network({ ctx, onBack, onAsk, wifi, picture }: WifiScreenProps & { wifi
   const leaving = useRef(saveTyped);
   leaving.current = saveTyped;
   useEffect(() => () => { void leaving.current(); }, []);
+  useSaveOnPageLeave(() => unsaved && saveTyped());
   const leave = useLeaveAsk({ open: true, visit: 1, working: NOTHING }, NOTHING, locale, () => onBack?.());
   useEffect(() => { if (unsaved && !good) leave.typed(); else leave.stored(); });
   useCloseWarning(() => unsaved);

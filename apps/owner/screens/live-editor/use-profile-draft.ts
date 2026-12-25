@@ -95,7 +95,8 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
     void load();
   }, [load]);
 
-  /** Saves `content`; true when the server took it. `sequence` is null in auto-save mode (the saver already sends only the latest). `keepalive` is for a page leave (skipped for a body over the keepalive limit). */
+  /** Saves `content`; true when the server took it. `sequence` is null in auto-save mode (the saver already sends only the latest). `keepalive` is for a page leave (skipped for a body over the keepalive limit); the live editor always asks
+   *  for it, so a save started as the page is left still arrives. */
   const persist = useCallback(async (sequence: number | null, content: ProfileModel, keepalive = false): Promise<boolean> => {
     // A newer edit is already queued and carries everything this one changed, so skip the stale write.
     if (sequence !== null && sequence !== sequenceRef.current) return false;
@@ -114,7 +115,7 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
     };
     try {
       const body = { expectedRevision: revisionRef.current, content };
-      const result = await ownerPut<{ revision: number }>(businessId, pageId, "/sections/profile-view", body, { keepalive: keepalive && keepaliveFits(JSON.stringify(body)) });
+      const result = await ownerPut<{ revision: number }>(businessId, pageId, "/sections/profile-view", body, { keepalive: (keepalive || !autosaverRef.current) && keepaliveFits(JSON.stringify(body)) });
       revisionRef.current = result.revision;
       baseRef.current = content;
       signedOutRef.current = false;

@@ -13,6 +13,7 @@ import { CtaFields } from "../editors/cta-fields";
 import { clearDone, followDone } from "../editors/done-result";
 import { ctaProblem, hasMessage, type ProfileCta } from "../editors/cta";
 import { useCloseWarning } from "../leave-ask";
+import { useSaveOnPageLeave } from "../use-save-on-page-leave";
 import type { ProfileModel } from "../profile-model";
 import { otherLanguage, secondTextShown, translatedText, withTranslation, type PageLanguage, type TranslatableField } from "../translations/translation-fields";
 import { DoneFooter, LookFrame, type LookProps } from "./frame";
@@ -70,6 +71,8 @@ export function CardMessageScreen(props: LookProps & { onClose: () => void }) {
   finishRef.current = finish;
   // The phone's own Back leaves without Done: what can be saved is saved.
   useEffect(() => { done.current = false; clearDone(); return () => { if (unsaved()) finishRef.current(); }; }, []);
+  // Not `finish`: the owner may come back and type on, and Done must still save that.
+  useSaveOnPageLeave(() => !latest.current.problem && unsaved() && latest.current.saved.save("visitor-messages", changeOf(latest.current.working)));
   const close = () => { if (finish()) props.onClose(); else setProblemShown(true); };
 
   const second = secondTextShown(model);

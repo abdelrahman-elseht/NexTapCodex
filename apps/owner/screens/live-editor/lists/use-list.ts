@@ -6,6 +6,7 @@ import { pick } from "../copy";
 import { blankBranch, blankFaq, blankReview, blankService, moveItem, removeItem } from "../model-updates";
 import type { ProfileModel } from "../profile-model";
 import { editValidation } from "../validation";
+import { useSaveOnPageLeave } from "../use-save-on-page-leave";
 import { itemsOf, withItems, type Item, type ListView } from "./list-kinds";
 
 export type OpenCard = { index: number; isNew: boolean; item: Item; /** Changes when the fields must be read again. */ visit: number };
@@ -147,6 +148,7 @@ export function useList({ section, model, update, onSaved, locale, start, pageUn
   const leaving = useRef(flush);
   leaving.current = flush;
   useEffect(() => () => { if (cardRef.current) void leaving.current(); }, []);
+  useSaveOnPageLeave(() => unsaved() && flush());
 
   return { card, last, undone, problem: card ? problemOf(card) : null, unsaved, show, close, type, flush, move, remove, undo };
 }
