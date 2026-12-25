@@ -552,11 +552,11 @@ describe("guest pager submission", () => {
       expect(await pushes()).toBe(rung + 1);
 
       // the only line cannot be taken: the page would empty the cart and hide its own message, so the answer carries words
-      // it shows with the cart kept, in the page's language, and `closed` so that the next Confirm takes a new id
+      // it shows with the cart kept, in the page's language
       const only = { ...order(3200), items: items.slice(1) };
       const kept = await submit(only);
       expect(kept.status).toBe(429);
-      expect(await kept.json()).toEqual({ error: "not_orderable", closed: true, message: "Not sent. Croissant is not available now. Remove it from your order." });
+      expect(await kept.json()).toEqual({ error: "not_orderable", message: "Not sent. Croissant is not available now. Remove it from your order." });
       expect(await book.state(only.idempotencyKey)).toBeNull();
       const arabic = await app.request(`${submitUrl}?l=ar`, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10", ...newPhone() }, body: JSON.stringify({ ...only, idempotencyKey: crypto.randomUUID() }) }, env);
       expect(await arabic.json()).toMatchObject({ message: "لم يُرسل الطلب. «Croissant» غير متاح الآن، احذفه من طلبك." });

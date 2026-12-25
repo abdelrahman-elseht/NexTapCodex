@@ -816,9 +816,10 @@
               // order_limit: the server names the English line (Arabic comes from SiteCopy) and its minutes as n.
               // rate_limited (the network's shared limit): count the server's wait down here, no more requests
               if (reply.error === 'rate_limited') { startNetworkWait(Math.ceil(Number(reply.retryAfterSeconds)) || 60); return; }
-              // closed or stopped (domain/order-closed.ts): nothing was saved, so the next Confirm takes a fresh id, and
-              // the page reads the running stops at once
-              if (reply.closed) { lost = {}; window.SiteMenuCheck?.(); }
+              // closed or stopped (domain/order-closed.ts), or nothing in the cart can be ordered: nothing was saved, so
+              // the next Confirm takes a fresh id (an order limit, which counts its minutes in n, keeps it). Only closed
+              // or stopped reads the running stops at once
+              if (reply.message && !reply.n) { lost = {}; reply.closed && window.SiteMenuCheck?.(); }
               say(SiteCopy.t(reply.message || 'Please wait a moment and try again', reply));
               return;
             }
