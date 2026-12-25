@@ -31,6 +31,7 @@ Times are written with AM and PM, ص and م (`apps/shared/clock.ts`). Both langu
 - "Orders" counts confirmed orders, and the headline says "confirmed orders". With a week day chosen, the days counted and listed are those an order came in, so a day with none confirmed shows 0. On the Arabic page an item still on the menu has its Arabic name, a deleted one keeps the name it sold under; choices and order offers keep the words of the guest's order. A cancelled or unanswered order is under Lost orders; one still waiting today is not lost yet. An order staff ignored as fake is not lost money: it is only counted, in one line under Lost orders.
 - The grid's hours start after the longest quiet stretch, in two-hour rows. A square's day is the calendar day, so 1 AM after Thursday evening is Friday.
 - Money by day shows weeks past 45 days and months past half a year.
+- Item money is the price of the items before offers, tax, service and delivery, so it does not add up to the total; the page says so where item money shows.
 - An item is followed by its menu id, so a rename keeps one row under the newest name. A meal offer is followed by its name.
 - Regular customers is separate code (`sales-regulars.tsx`, `readRegulars` and its route) and can be removed alone.
 

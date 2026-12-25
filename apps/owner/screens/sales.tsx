@@ -214,6 +214,7 @@ function WholeWeek({ data, range, days, sum, currency, locale }: Shown & { range
                 <>
                   <h3 className={heading}>{t.soldThen}</h3>
                   <ul>{sold.map((item) => <Line key={item.key} name={item.name} value={item.quantity} valueUnder={money(item.minor, currency, locale)} />)}</ul>
+                  <p className="mt-2 text-sm text-muted-foreground">{t.itemMoney}</p>
                 </>
               ) : <p className="py-3 text-sm text-muted-foreground">{t.nothingSold}</p>}
             </div>

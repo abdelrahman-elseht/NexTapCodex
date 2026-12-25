@@ -32,6 +32,7 @@ export function ItemsPart({ sum, currency, locale, menu, showNever, onItem }: Pa
           <Button key={key} type="button" className="h-11" variant={by === key ? "default" : "secondary"} aria-pressed={by === key} onClick={() => setBy(key)}>{key === "quantity" ? t.byNumber : t.byMoney}</Button>
         ))}
       </div>
+      <p className="mt-2 text-sm text-muted-foreground">{t.itemMoney}</p>
       {ranked.length === 0 ? <p className="py-6 text-sm text-muted-foreground">{t.noSales}</p> : (
         <>
           <h3 className={heading}>{t.most}</h3>
@@ -78,6 +79,7 @@ export function ItemPart({ sum, currency, locale, itemKey, changed }: PartProps 
       <Answer>{t.mostOn(Math.floor(busiest / 12), hour(from, locale), hour(slotEnd(from), locale))}</Answer>
       <p className="text-3xl font-semibold tracking-tight tabular-nums">{money(item.minor, currency, locale)}</p>
       <p className="text-sm text-muted-foreground">{t.sold(item.quantity)}{changed === null ? "" : ` · ${t.itemChange(changed)}`}</p>
+      <p className="text-sm text-muted-foreground">{t.itemMoney}</p>
       {hours.length > 0 && (
         <>
           <h3 className={heading}>{t.whenItSells}</h3>
@@ -124,6 +126,7 @@ export function OffersPart({ sum, currency, locale }: PartProps) {
         <>
           <h3 className={heading}>{t.mealOffers}</h3>
           <ul>{meals.map((meal) => <Line key={meal.key} name={meal.name} under={t.sold(meal.quantity)} value={money(meal.minor, currency, locale)} />)}</ul>
+          <p className="mt-2 text-sm text-muted-foreground">{t.itemMoney}</p>
         </>
       )}
     </>
