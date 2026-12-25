@@ -129,7 +129,7 @@ export function planTierLabel(value: string | number | null | undefined, locale:
 const BUSINESS_STATUS: Record<string, Pair> = { active: ["Active", "نشط"], inactive: ["Inactive", "غير نشط"], archived: ["Archived", "مؤرشف"], deleted: ["Deleted", "محذوف"] };
 export const businessStatusLabel = (status: string, locale: StaffLocale) => pick(BUSINESS_STATUS[status], locale) ?? humanizeCode(status);
 
-const PAGE_AVAILABILITY: Record<string, Pair> = { available: ["Visible", "ظاهرة"], unavailable: ["Hidden", "مخفية"], takedown: ["Taken down", "موقوفة"] };
+const PAGE_AVAILABILITY: Record<string, Pair> = { available: ["Visible", "ظاهرة"], unavailable: ["Hidden", "مخفية"], takedown: ["Turned off", "متوقفة"] };
 export const pageAvailabilityLabel = (state: string, locale: StaffLocale) => pick(PAGE_AVAILABILITY[state], locale) ?? humanizeCode(state);
 
 const CARD_STATE: Record<string, Pair> = { inactive: ["Not in use", "غير مستخدمة"], active: ["Active", "نشطة"], disabled: ["Deactivated", "معطّلة"], retired: ["Retired", "مسحوبة"] };

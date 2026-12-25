@@ -11,9 +11,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/app
 import { staffApi, type StaffPage } from "../staff-api";
 import { AsyncRegion as Region, failed, useRequest } from "../staff-state";
 import { BusinessTypeControl, QuickActionsControl } from "../presentation";
-import { ScreenHeader, Field, PageSelector } from "./shared";
+import { ScreenHeader, PageSelector } from "./shared";
+import { AvailabilityControl } from "./page-availability";
 import { StaffOrderChargesControl } from "../order-charges-control";
-import { pageAvailabilityLabel, pageFacts } from "../staff-wording";
+import { pageFacts } from "../staff-wording";
 
 export function ProfileFactoryScreen() {
   const { businessId = "" } = useParams(); const locale = useLocale(); const ar = locale === "ar";
@@ -52,9 +53,3 @@ function VodafoneCashControl({ businessId, pageId, locale, saved, onSaved }: { b
   async function save(event: FormEvent) { event.preventDefault(); setPending(true); setMessage(""); try { const result = await staffApi.saveVodafoneCash(businessId, pageId, { expectedRevision: revision, number }); setRevision(result.data.draftRevision); setMessage(ar ? "تم حفظ رقم فودافون كاش في المسودة." : "Vodafone Cash number saved to the draft."); onSaved(); } catch (cause) { setMessage(failed(cause).message); } finally { setPending(false); } }
   return <Card><CardHeader><CardTitle>{ar ? "إعدادات فودافون كاش" : "Vodafone Cash settings"}</CardTitle><CardDescription>{ar ? "أدخل رقم المحفظة المصرية المكون من 11 رقماً." : "Enter the 11-digit Egyptian wallet number."}</CardDescription></CardHeader><CardContent><form className="grid max-w-xl gap-3" onSubmit={save}><label htmlFor="staff-vodafone-cash" className="grid gap-1.5 text-sm font-medium">{ar ? "رقم محفظة فودافون كاش" : "Vodafone Cash wallet number"}<Input id="staff-vodafone-cash" type="tel" inputMode="numeric" maxLength={11} placeholder="01012345678" value={number} onChange={(event) => setNumber(event.target.value)} pattern="01[0125][0-9]{8}" required /><span className="text-xs text-muted-foreground">{ar ? "يبدأ الرقم بـ 010 أو 011 أو 012 أو 015." : "Starts with 010, 011, 012 or 015."}</span></label><Button type="submit" size="touch" disabled={pending || !/^01[0125][0-9]{8}$/.test(number)}>{pending ? (ar ? "جارٍ الحفظ…" : "Saving…") : (ar ? "حفظ الرقم" : "Save number")}</Button>{message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}</form></CardContent></Card>;
 }
-function AvailabilityControl({ businessId, page, locale, status: message, onStatus: setMessage, onSaved }: { businessId: string; page: StaffPage; locale: "en" | "ar"; status: string; onStatus: (message: string) => void; onSaved: () => void }) {
-  const [reason, setReason] = useState(""); const [pending, setPending] = useState(false); const ar = locale === "ar";
-  async function change(state: "available" | "unavailable" | "takedown") { setPending(true); setMessage(""); const operationId = crypto.randomUUID(); try { await staffApi.setPageAvailability(businessId, page.id, { state, reason, operationId, idempotencyKey: operationId }); setMessage(ar ? `تم تحديث حالة الإتاحة إلى «${pageAvailabilityLabel(state, locale)}».` : `Availability set to ${pageAvailabilityLabel(state, locale)}.`); onSaved(); } catch (error) { setMessage(failed(error).message); } finally { setPending(false); } }
-  return <div className="grid gap-3 border-t pt-4"><h2 className="text-sm font-semibold">{ar ? "التوفر" : "Availability"}</h2><Field id="page-availability-reason" label={ar ? "سبب التدقيق" : "Audit reason"} value={reason} onChange={setReason} required /><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={pending || !reason.trim() || page.availabilityState === "available"} onClick={() => change("available")}>{ar ? "إتاحة الصفحة" : "Make available"}</Button><Button type="button" variant="outline" disabled={pending || !reason.trim() || page.availabilityState === "unavailable"} onClick={() => change("unavailable")}>{ar ? "تعطيل مؤقت" : "Temporarily disable"}</Button><Button type="button" variant="destructive" disabled={pending || !reason.trim() || page.availabilityState === "takedown"} onClick={() => change("takedown")}>{ar ? "إزالة الصفحة" : "Takedown"}</Button></div>{message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}</div>;
-}
-
