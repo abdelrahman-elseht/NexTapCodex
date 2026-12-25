@@ -17,7 +17,7 @@ import { assertSlugRequestable, normalizeSlug } from "../domain/pages";
 import { DomainError } from "../domain/errors";
 import { addCatalogItem, editCatalogItem, type CatalogItemChange } from "../domain/catalog-item-edit";
 import { missingLanguageCount } from "../domain/localized-text";
-import { authorizeOwnerPreview, authorizeOwnerRoute, identifier, input, mediaAssetId, revision, type OwnerContext } from "./owner-route-helpers";
+import { authorizeOwnerPreview, authorizeOwnerRoute, identifier, input, mediaAssetId, namedRefusal, revision, type OwnerContext } from "./owner-route-helpers";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const owner = "/owner/businesses/:businessId/pages/:pageId";
@@ -234,7 +234,7 @@ router.put(owner + "/catalog/products/:productId/sold-out", async (context) => {
   if (denied) return denied;
   await requireCatalogEntitlement(context);
   const pagePublishDenied = await authorizeOwnerRoute(context, "page:publish", "page-publish");
-  if (pagePublishDenied) return pagePublishDenied;
+  if (pagePublishDenied) return namedRefusal(context, pagePublishDenied, "needs_publish_sold_out");
   const body = await input(context, z.object({ soldOut: z.boolean(), idempotencyKey: identifier }).strict());
   const businessId = context.req.param("businessId") ?? "";
   const pageId = context.req.param("pageId") ?? "";
