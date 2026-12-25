@@ -60,7 +60,7 @@ export type DiscoveryBusiness = {
   businessId: string;
   name: string;
   membershipKind: "owner" | "staff";
-  fences?: { grantRevision: number; serviceRevision: number };
+  fences?: { grantRevision: number; serviceRevision: number; pageGrantRevisions?: Record<string, number> };
   pages: DiscoveryPage[];
 };
 

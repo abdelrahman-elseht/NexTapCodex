@@ -8,6 +8,8 @@ export type Person = {
 };
 export type Invitation = {
   invitationId: string; invitedEmailKey: string; createdAt?: string; expiresAt: string; revokedAt: string | null; redeemedAt: string | null;
+  /** The last email for it; anything but "sent" (null aside) never reached the mail service as far as we know. */
+  deliveryStatus?: string | null;
 };
 
 /** The switches in the order they show. "See the page" (`page:read`) has none: it is on whenever anything else is. */
@@ -63,6 +65,8 @@ export const grantsOn = (person: Person, pageId: string): string[] =>
 export const hasOtherPages = (person: Person, pageId: string): boolean => person.grants.some((grant) => grant.active && grant.pageId !== pageId);
 
 /** Where an invitation is listed: still open, ended before they joined, or finished (accepted or cancelled). */
+export const emailNotSent = (invitation: Invitation): boolean => Boolean(invitation.deliveryStatus) && invitation.deliveryStatus !== "sent";
+
 export function invitationPlace(invitation: Invitation, now: number): "waiting" | "late" | "old" {
   if (invitation.revokedAt || invitation.redeemedAt) return "old";
   return Date.parse(invitation.expiresAt) <= now ? "late" : "waiting";

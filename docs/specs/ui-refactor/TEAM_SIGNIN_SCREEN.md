@@ -61,6 +61,8 @@ Asked and approved by the owner 2026-12-25: switches, so one person does not get
 - The switches: "Orders, money, edit page" (`page:edit`), "Publish changes", "Menu items", "Menu categories", "Offers", "Photos", "Loyalty stamps", "Stats", "Planned changes", and "Wi-Fi sign-ups" with See, Download, Delete. "See the page" (`page:read`) is on whenever anything else is.
 - A role is not saved: it is worked out from the switches (no database change). A role with some switched off reads "Admin, 1 turned off"; any other set reads "Custom". The Team page line shows the role and whether the person sees orders and money.
 - "Loyalty stamps" turns "Orders, money, edit page" on, as the Worker requires.
+- "Offers" opens the schedule requests for offers only (`routes/owner-schedules.ts`). Without "Publish changes" a helper makes and changes offers that start now and reach customers with the next Publish; a later start, and ending or re-dating an offer customers already see, need "Publish changes" (2026-12-25, the strict reading; the owner can loosen it). Offers are made on Products, so the person also needs "Menu items".
+- A waiting invitation whose email did not go out says "Email not sent" instead of "Sent".
 - "Save" (the existing request) and "Stop all access" (saves an empty set). Inviting people, cashier PINs, cashier phones and removing a guest's card stay the owner's.
 
 ## Who gets orders (read in code, 2026-12-25)
