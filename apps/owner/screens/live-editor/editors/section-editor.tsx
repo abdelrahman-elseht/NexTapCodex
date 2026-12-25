@@ -10,7 +10,6 @@ import { HoursEditor } from "./hours-editor";
 import { ReviewEditor } from "./review-editor";
 import type { EditorProps } from "./types";
 import { UpdateEditor } from "./update-editor";
-import { OrderDealsEditor } from "./order-deals-editor";
 import { FooterLogoEditor } from "./footer-logo-editor";
 import { isExternalSection } from "./external-editor";
 import { VisitorMessagesEditor } from "./visitor-messages-editor";
@@ -98,7 +97,6 @@ function sectionBody(section: string, props: EditorProps) {
     case "opening-hours": return <HoursEditor {...props} />;
     case "branches": return <BranchEditor {...props} />;
     case "faq": return <FaqEditor {...props} />;
-    case "order-charges": return <OrderDealsEditor {...props} />;
     case "visitor-messages": return <VisitorMessagesEditor {...props} />;
     case "page-labels": return <PageLabelsEditor {...props} />;
     default:

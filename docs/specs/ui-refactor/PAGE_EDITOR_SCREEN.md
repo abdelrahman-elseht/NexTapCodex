@@ -288,6 +288,16 @@ Whole menu and categories need one small server change, approved with the screen
 - Deploy the Worker before an app that saves the new fields. Test that the cart's total equals the server's.
 - Cost estimate (500 cafés × 600 orders a day; timed outside Cloudflare, not built): no new requests or D1 reads or writes, $0.001 to $0.02 a month of CPU, about 0.3 to 2 KB more compressed page for a 100-item menu.
 
+**Built 2026-12-25** (`apps/owner/screens/live-editor/checkout-offers/`). The saved choice is `allItems` or `categoryIds` (bought items) and `freeAllItems` or `freeCategoryIds` (given items); `resolveDealItems` in `domain/order-deals.ts` fills in the ids. No database change, no new request, guest scripts unchanged. The guest's total equals the server's in a 2,000 cart test and in one order on a locally published page. Choices made while building, where the pictures did not say:
+
+- When the items bought and the items given meet (buy any coffee, get one cookie out of the whole menu), the narrower choice keeps the shared items.
+- The free delivery card has no "Order types" line, as it only works on delivery.
+- "Buy one, get another" also shows the "They buy" and "They get free" numbers.
+- Item offers keep "On orders from" as a closed line.
+- An old offer with no name gets the filled name when it is opened and saved. Offers that are not opened stay exactly as saved.
+- Deploy the Worker before the app, so the new fields are accepted.
+- The Ordering screen's "Offers at checkout" line opens these screens, and the old long form is removed.
+
 ## Ordering, About, Wi-Fi and parts
 
 **Ordering, About, Wi-Fi and moving parts on the real page are approved.** The first drawing was turned down as not easy. The rule from that: **each screen asks one everyday question in its title, shows today's answer in plain words, and has one thing to do; rare things are closed lines that show their value.** Pictures 40 to 50.

@@ -199,7 +199,8 @@ export function siteDataForProfile(model: BusinessProfileViewModel, catalog?: Pu
   const ownCopy = labelCopy(model.labels, SCRIPT_LABEL_GROUPS);
   const copy = Object.keys(ownCopy).length ? { ...(language === "ar" ? SITE_COPY_AR : {}), ...ownCopy } : language === "ar" ? SITE_COPY_AR : {};
   const page = sitePageData(model);
-  const settings = siteCartSettings(model);
+  // offers on the whole menu or on categories take their item ids from the menu this page shows
+  const settings = siteCartSettings(model, (catalog === undefined ? base.catalog : catalog)?.products);
   // The waiter page reads table orders only: a page without them (a shop, a salon, on-site switched off) has none, and
   // its pager is answered by the cashier alone; a "general" page keeps it as before types (takesTableOrders).
   const tableOrders = takesTableOrders(model.presentation?.preset.id, settings.orderModes.some((mode) => mode.id === "dine_in"));

@@ -1,11 +1,12 @@
 // Owns "How do people get their order?" (docs/specs/ui-refactor/PAGE_EDITOR_SCREEN.md): the order type cards and the
 // closed lines under them, and which of its questions is open (delivery price, tax, table service, order times). A card
 // saves by itself. Excludes the money questions (price-screen.tsx), the times question (times-screen.tsx), the checkout
-// offers (their own window) and publishing.
+// offers (../checkout-offers/) and publishing.
 import { useCallback, useEffect, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import type { OrderCharges } from "@/workers/phase1-foundation/src/domain/order-charges";
+import { checkoutOffersValue } from "../checkout-offers/offer-model";
 import { PLAN_TYPE } from "../editors/order-times-model";
 import { currencyLabel, pageCurrency } from "../editors/currency";
 import type { EditorContext } from "../editors/photo-picker";
@@ -33,7 +34,7 @@ export type OrderingScreenProps = {
   /** Opens one of the questions under the cards. */
   onAsk: (ask: Exclude<OrderingAsk, "main">) => void;
   onBack: () => void;
-  /** The checkout offers, edited in their own window. */
+  /** The checkout offers, on their own screen. */
   onOffers: () => void;
   onOpenHours: () => void;
   /** Something here was saved on this visit: "order-modes" or "order-charges". */
@@ -90,7 +91,6 @@ export function OrderingScreen({ ctx, ask, model, saving, trouble, writes, onAsk
 
   const service = serviceOf(charges);
   const taxes = taxNumbers(charges, on);
-  const offersOn = ((model.orderDeals as Array<{ on?: boolean }> | undefined) ?? []).filter((deal) => deal.on !== false).length;
   const notOffered = MODES.filter((mode) => !offered.includes(mode)).map((mode) => modeWord(locale, mode, data.booking));
   return (
     <QuestionScreen locale={locale} testId="page-ordering" onBack={onBack} title={t("How do people get their order?", "كيف يحصل العملاء على طلباتهم؟")}
@@ -102,7 +102,7 @@ export function OrderingScreen({ ctx, ask, model, saving, trouble, writes, onAsk
           {on.length > 0 && <ValueLine help="ordering.tax" label={t("Tax", "الضريبة")} value={taxes.length ? taxes.map((number) => `${number}%`).join(" / ") : t("None", "لا توجد")} onPress={() => onAsk("tax")} />}
           {on.includes("onsite") && <ValueLine help="ordering.service" label={t("Table service", "خدمة الطاولة")} value={!service ? t("None", "لا توجد") : service.form === "percent" ? `${service.value}%` : money(service.value, unit)} onPress={() => onAsk("service")} />}
           {on.length > 0 && <ValueLine help="ordering.times" label={t("Order times", "مواعيد الطلب")} value={timesValue(locale, on, modes.orderTimes)} onPress={() => onAsk("times")} />}
-          <ValueLine help="ordering.offers" label={t("Offers at checkout", "العروض عند الطلب")} value={offersOn ? t(`${offersOn} on`, `${offersOn} مفعّل`) : t("None on", "لا يوجد")} onPress={onOffers} />
+          <ValueLine help="ordering.offers" label={t("Offers at checkout", "العروض عند الطلب")} value={checkoutOffersValue(model, locale)} onPress={onOffers} />
         </>
       ) : undefined}>
       {!data.hours.openingWeek && !data.hours.openingHours?.length && !model.openingWeek?.intervals?.length && !model.openingExceptions?.length && (

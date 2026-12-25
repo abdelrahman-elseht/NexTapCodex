@@ -1,5 +1,5 @@
 // Owns what Sales "What to do" asks an offer form to start filled with, and how it travels in the page editor's address
-// (`#offers=...`). Excludes the forms (offers-editor.tsx, order-deals-editor.tsx). Nothing here saves or publishes.
+// (`#offers=...`). Excludes the forms (offers-editor.tsx, ../checkout-offers/). Nothing here saves or publishes.
 
 /** `combo`: a bundle of these items. `day`: a checkout discount on one week day (0 Sunday) between two hours (0 to 24).
  * `deal`: a checkout offer there is already, opened to change or switch off. */
