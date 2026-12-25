@@ -305,6 +305,8 @@ Picked 2026-12-25, S-1, closing a café's page: keep three buttons and ask befor
 
 Picked 2026-12-25, S-3 and S-14, a business left with no page: a button on the business's first screen. It says there is no page yet and customers have nothing to open, with one button, **Add its main page**, that opens a bottom sheet (business type, page name, page address, the time zone as a closed line; **Create the page** or **Not now**). After it: the main page's address, "Not published yet" and **Open the page**. The new-business form can also start another business after a half-finished one. Not picked: the same form on Branches and pages. The screen says "business", not "café", as the app does.
 
+Picked 2026-12-25, S-1, a request for a new web address: **Approve** and **Reject** on each waiting request, under the title "New address requests". Each press opens a bottom sheet with both addresses, what happens, "Your reason", one confirm button and **Not now**. Approving: the new address starts working and the old one keeps working; the owner sees the reason. The "Select request" step and the page revision box go (the app fills the revision). Not picked: today's steps with a question added. Build not started yet.
+
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
 | S-1 | Takedown, Publish schedule, Approve/Reject, Archive palette and Assign card act on one press | Missing | 1 | B, C | S32, S59, S78, S39, S73 |
