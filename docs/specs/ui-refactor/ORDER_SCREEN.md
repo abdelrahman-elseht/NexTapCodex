@@ -56,4 +56,5 @@ The list of what the old card held is in [inventory/waiter-and-pager.md](invento
 ## Known limits, older than this page
 
 - The customer page sends at most 8 choices per item (`site/pager-request.js`).
+- The server takes an order of up to 104 KB (`ORDER_BODY_MAX_BYTES` in `routes/pager.ts`; 8,192 bytes until 2026-12-24, which refused a long Arabic order). That is just above the biggest order the page can send: 40 lines, each with an 80 character name and 8 choices of 60, a full delivery form and a full group. A line's name and choices are counted in characters, as the page cuts them. An order that big gets no waiter code ("Too many items for one code").
 - A notification holds about 4,000 bytes, so a very large order arrives without its last lines. As this page opens on such an order, it reads them from the order history, once; an order that arrived whole asks for nothing. Without internet, when the read is refused or fails, or when the order is no longer on the server, the page keeps what arrived and says how many lines are missing. The cashier's screens still show only what arrived.

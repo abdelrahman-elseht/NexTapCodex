@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
+import { ORDER_BODY_MAX_BYTES } from "../../workers/phase1-foundation/src/routes/pager";
 import { orderBook, type OrderBook } from "../../workers/phase1-foundation/src/domain/order-book";
 import type * as PagerPush from "../../workers/phase1-foundation/src/domain/pager-push";
 type PagerPushModule = typeof PagerPush;
@@ -167,10 +168,45 @@ describe("guest pager submission", () => {
     [{ ...goodBody, customerName: "x".repeat(41) }], [{ ...goodBody, customerName: "Ahmed\nTable 9" }],
   ])("rejects malformed submit bodies", async (body) => { expect((await submit(body)).status).toBe(400); });
 
-  it("rejects bodies larger than 8 KiB", async () => {
-    const response = await app.request(submitUrl, { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...goodBody, note: "x".repeat(9000) }) }, env);
-    expect(response.status).toBe(400);
+  // The biggest order the customer page can send (pager-request.js cuts by characters): 40 lines, each an 80 character name
+  // and 8 choices of 60, a full delivery form and a full group. Arabic takes 2 bytes a letter, an emoji 4.
+  const biggestOrder = (letter: string) => {
+    const text = (length: number) => letter.repeat(length);
+    return { idempotencyKey: "55555555-5555-4555-8555-555555555555", mode: "delivery", customerName: text(40), phone: "01012345678",
+      details: "x".repeat(200), building: "x".repeat(100), instructions: "x".repeat(100), note: "x".repeat(100),
+      offers: Array.from({ length: 10 }, (_, index) => `offer-${index}`.padEnd(24, "x")),
+      items: Array.from({ length: 40 }, () => ({ id: "i".repeat(64), name: text(80), quantity: 99, options: Array<string>(8).fill(text(60)) })),
+      members: Array.from({ length: 30 }, () => ({ phone: "01012345678", name: text(40) })) };
+  };
+
+  it.each([["Arabic", "ق"], ["Chinese", "茶"]])("takes the biggest %s order the page allows, and its push still fits", async (_, letter) => {
+    await addSubscription("s1");
+    const order = biggestOrder(letter);
+    expect((await submit(order)).status).toBe(202);
+    const push = await import("../../workers/phase1-foundation/src/domain/pager-push");
+    const { formatPagerPayload } = await vi.importActual<PagerPushModule>("../../workers/phase1-foundation/src/domain/pager-push");
+    const message = vi.mocked(push.sendPager).mock.calls.at(-1)![2];
+    expect(message.items).toHaveLength(40);
+    expect(message.items![39]!.options).toHaveLength(8);
+    expect(formatPagerPayload(message).length).toBeLessThanOrEqual(3993);
+  });
+
+  it("counts a line's name and choices in characters, as the page cuts them, so emoji are not refused", async () => {
+    await addSubscription("s1");
+    const body = (name: number, choice: number) => ({ ...goodBody, items: [{ name: "☕".concat("🍋".repeat(name - 1)), quantity: 1, options: ["🍋".repeat(choice)] }] });
+    expect((await submit(body(80, 60))).status).toBe(202);
+    expect((await submit({ ...body(81, 60), idempotencyKey: "55555555-5555-4555-8555-555555555551" })).status).toBe(400);
+    expect((await submit({ ...body(80, 61), idempotencyKey: "55555555-5555-4555-8555-555555555552" })).status).toBe(400);
+  });
+
+  it("refuses a body over the limit, declared or not", async () => {
+    await addSubscription("s1");
+    const send = (body: string, headers: Record<string, string> = {}) => app.request(submitUrl, { method: "POST", headers: { "content-type": "application/json", ...newPhone(), ...headers }, body }, env);
+    const fits = JSON.stringify(goodBody);
+    const padded = fits + " ".repeat(ORDER_BODY_MAX_BYTES - new TextEncoder().encode(fits).length);
+    expect((await send(padded)).status).toBe(202);
+    expect((await send(`${padded} `)).status).toBe(400);
+    expect((await send(fits, { "content-length": String(ORDER_BODY_MAX_BYTES + 1) })).status).toBe(400);
   });
 
   const submitTo = (slug: string) => app.request(`/api/pager/${slug}`, { method: "POST", headers: { "content-type": "application/json", ...newPhone() }, body: JSON.stringify(goodBody) }, env);
