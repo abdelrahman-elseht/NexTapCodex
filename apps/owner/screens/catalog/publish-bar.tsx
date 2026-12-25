@@ -27,13 +27,18 @@ type Props = {
   save: { state: SaveState | undefined; disabled: boolean; problem: string; onSave: () => void } | null;
   /** Null: nothing saved waits to be published. */
   publish: { state: string; busy: boolean; disabled: boolean; waiting: string; onPublish: () => void } | null;
+  /** The one thing a product's page adds to, above Save: "+ Add to this item". */
+  extra?: ReactNode;
+  /** The last thing done here was a save: the line says so before what waits. */
+  saved?: boolean;
 };
 
-export function PublishBar({ locale, status, statusShown, save, publish }: Props) {
-  const shown = statusShown || save !== null || publish !== null;
+export function PublishBar({ locale, status, statusShown, save, publish, extra, saved }: Props) {
+  const shown = statusShown || save !== null || publish !== null || Boolean(extra);
   const saving = save?.state?.status === "saving", failed = save?.state?.status === "failed";
   return <div className={shown ? "sticky bottom-[var(--nx-bar,0px)] z-30 -mx-4 -mb-4 mt-4 border-t bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:-mx-6 sm:-mb-6 sm:px-6" : undefined} data-testid="catalog-bar">
     {status}
+    {extra && <div className={save || publish ? "mb-2" : undefined}>{extra}</div>}
     {save ? <div className="grid gap-1.5">
       <p aria-live="polite" className={cn("text-center text-sm", failed || save.problem ? "text-destructive" : "text-muted-foreground")}>
         {save.problem || (save.state?.status === "failed" ? `${text(locale, "Not saved.", "متحفظش.")} ${save.state.reason}` : text(locale, "Not saved yet.", "لسه متحفظش."))}
@@ -46,7 +51,7 @@ export function PublishBar({ locale, status, statusShown, save, publish }: Props
             : text(locale, "Save changes", "حفظ التغييرات")}
       </Button>
     </div> : publish && <div className="grid gap-1.5">
-      <p className="text-center text-sm text-muted-foreground">{publish.waiting}</p>
+      <p aria-live="polite" className="text-center text-sm text-muted-foreground">{saved ? text(locale, "Saved. Only you see it until you publish.", "اتحفظ. انت بس اللي شايفه لحد ما تنشر.") : publish.waiting}</p>
       <Button type="button" size="touch-lg" className="w-full text-base font-semibold" data-help="catalog.publish" data-help-state={publish.state}
         disabled={publish.disabled} aria-busy={publish.busy} onClick={publish.onPublish}>
         {publish.busy ? <PublishingLabel locale={locale} /> : text(locale, "Publish changes", "نشر التغييرات")}

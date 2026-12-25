@@ -110,8 +110,6 @@ async function act(page, step, { preview, where }) {
     if (step.anchor.startsWith("page.")) await tapPart(page, preview, step.anchor, where);
     // Any part opens a window; closing it leaves the part's Move and Hide bar.
     else if (step.anchor === "pages.preview") await tapPart(page, preview, "page.about", where);
-    // Only a category with no products can be deleted: the last one, in the demo data.
-    else if (step.appears === "catalog.category.delete.dialog") await page.locator('[data-help="catalog.category"]').last().getByRole("button", { name: /^(Delete|حذف)$/ }).click();
     // A style other than the one the page has: its preview brings up the Use button.
     else if (step.anchor === "template.choices") await page.locator('[data-help="template.choices"] button[data-template][aria-pressed="false"]').first().click();
     // Save asks first, and only once the count differs from the card's.

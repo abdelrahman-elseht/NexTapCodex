@@ -57,19 +57,22 @@ test("owner discovers an assigned page, edits and publishes its catalog, and rel
     await expect(catalogPage).toHaveAttribute("data-page", "owner-catalog");
     // The seeded catalog already contains `synthetic-item`; exercise its supported
     // category and bilingual-title editors instead of depending on the add form.
-    const categories = catalogPage.getByRole("region", { name: "Categories", exact: true });
-    await expect(categories).toBeVisible({ timeout: 20_000 });
-    // The add-category form is rendered after the existing category rows, so target its inputs (last match).
-    await categories.getByLabel("English category name").last().fill(categoryName.en);
-    await categories.getByLabel("Arabic category name").last().fill(categoryName.ar);
-    await categories.getByRole("button", { name: /^(Add category|إضافة فئة)$/ }).click();
+    await catalogPage.locator('[data-help="catalog.category.add"]').click({ timeout: 20_000 });
+    const category = page.locator('[data-help="catalog.category.sheet"]');
+    await category.getByLabel("English category name").fill(categoryName.en);
+    await category.getByLabel("Arabic category name").fill(categoryName.ar);
+    await category.getByRole("button", { name: "Save category" }).click();
+    await expect(category).toHaveCount(0);
     // A row's photo and name open the product's own page, a group named by its product code.
     await catalogPage.getByTestId("row-synthetic-item").locator('[data-help="catalog.product.open"]').click();
     const product = catalogPage.getByRole("group", { name: "synthetic-item", exact: true });
-    await product.getByLabel("English title").fill(productTitle.en);
-    await product.getByLabel("Arabic title").fill(productTitle.ar);
-    await product.getByRole("combobox", { name: "Category" }).click();
-    await page.getByRole("option", { name: categoryName.en, exact: true }).click();
+    await product.locator('[data-help="catalog.product.words"]').click();
+    const words = page.locator('[data-help="catalog.product.words.sheet"]');
+    await words.getByLabel("English title").fill(productTitle.en);
+    await words.getByLabel("Arabic title").fill(productTitle.ar);
+    await words.getByRole("button", { name: "Done" }).click();
+    await product.locator('[data-help="catalog.product.category"]').click();
+    await product.getByRole("button", { name: categoryName.en, exact: true }).click();
 
     const saveResponse = page.waitForResponse((response) =>
       new URL(response.url()).pathname.endsWith("/catalog") && response.request().method() === "PUT",

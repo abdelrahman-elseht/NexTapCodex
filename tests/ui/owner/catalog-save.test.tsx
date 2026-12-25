@@ -21,6 +21,7 @@ vi.mock("react", async (original) => ({
     return [value, (next: unknown) => { react.slots.set(key, typeof next === "function" ? (next as (previous: unknown) => unknown)(react.slots.get(key)) : next); }];
   },
   useRef: (initial: unknown) => react.slot(() => ({ current: initial }))[1],
+  useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read(),
   useEffect: (run: () => void, deps: unknown[]) => { react.effects.push({ key: `${react.path}#${react.index++}`, run, deps }); },
 }));
 
@@ -39,7 +40,7 @@ import Catalog from "@/apps/owner/screens/catalog/index";
 import type { CatalogCategory, CatalogProduct, Locale } from "@/apps/owner/screens/catalog/catalog-model";
 
 type Element = ReactElement<Record<string, unknown>>;
-const OWN = new Set(["CatalogEditor", "ProductList", "ProductRow", "ProductCard", "SaveChanges", "PublishBar", "AddProductForm"]);
+const OWN = new Set(["CatalogEditor", "ProductList", "ProductRow", "ProductPage", "PublishBar", "AddProductWindow", "SheetFrame", "QuietLine", "GroupBox", "ProductAdvanced"]);
 
 const product = (id: string, patch: Partial<CatalogProduct> = {}): CatalogProduct =>
   ({ id, productCode: id, title: { en: id, ar: "شاي" }, options: [], priceMinor: 500, visible: true, priceVisible: true, categoryIds: [], ...patch });
@@ -77,17 +78,22 @@ const words = (node: unknown): string => typeof node === "string" ? node
   : node && typeof node === "object" && "props" in node ? words((node as Element).props.children) : "";
 /** The start of a product's own page among what is drawn. */
 const pageStart = (all: Element[], id: string) => all.findIndex((element) => element.props["data-help-item"] === id && String(element.props["data-testid"]).startsWith("product-"));
-/** Opens the product's page: its Save button, the line under it and its price input. */
+/** Opens the product's page and its name-and-price window. The one button at the bottom saves the whole draft; the
+ *  product keeps its own saved or failed state, which a lesson reads from the report. */
 function view(id: string) {
   shown.product = id;
+  const closed = draw();
+  (closed.slice(pageStart(closed, id)).find((element) => element.props["data-help"] === "catalog.product.words")!.props.onClick as () => void)();
   const all = draw();
-  const at = pageStart(all, id);
-  const inside = all.slice(at);
+  const inside = all.slice(pageStart(all, id));
   const button = inside.find((element) => element.props["data-help"] === "catalog.product.save")!;
-  const line = inside.find((element) => element.props["aria-live"] === "polite")!;
+  const line = inside.find((element) => element.props["aria-live"] === "polite");
   const price = inside.find((element) => element.props["data-help"] === "catalog.product.price")!;
-  return { all: inside, button, state: button.props["data-help-state"], label: words(button), line: words(line), price };
+  const state = all.find((element) => element.props["data-help-report"] === "catalog.product.save")!.props["data-help-state"];
+  return { all: inside, button, state, label: button ? words(button) : "", line: words(line), price };
 }
+/** A change that only the draft holds, so there is something to save. */
+const change = (id: string, price = "6") => type(view(id).price, price);
 const press = (element: Element) => { if (!element.props.disabled) (element.props.onClick as () => void)(); };
 const type = (element: Element, value: string) => (element.props.onChange as (event: unknown) => void)({ target: { value } });
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -121,22 +127,24 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); });
 
 describe("Save changes changes in place", () => {
-  it("turns for at least 400 ms, then says Saved on that product only, with no second notice on the page", async () => {
+  it("turns for at least 400 ms, then says it is saved for that product only, with no second notice on the page", async () => {
     await open([product("tea"), product("cake")]);
+    change("tea");
+    expect(view("tea")).toMatchObject({ state: "idle", label: "Save changes", line: "Not saved yet." });
     press(view("tea").button);
     await wait(399);
-    expect(view("tea")).toMatchObject({ state: "saving", label: "", line: "" });
-    expect(view("cake").state).toBe("idle");
+    expect(view("tea")).toMatchObject({ state: "saving", label: "" });
     await wait(1);
-    expect(view("tea")).toMatchObject({ state: "saved", label: "Saved", line: "Saved. Only you see it until you publish" });
-    expect(view("cake")).toMatchObject({ state: "idle", label: "Save changes", line: "" });
+    expect(view("tea")).toMatchObject({ state: "saved", label: "", line: "Saved. Only you see it until you publish." });
+    expect(view("cake").state).toBe("idle");
     expect(pageNotice()).toBe("");
   });
 
-  it("keeps turning, with the other products' buttons off, for as long as the request runs", async () => {
+  it("keeps turning, with the button off on every product, for as long as the request runs", async () => {
     await open([product("tea"), product("cake")]);
     let answer!: () => void;
     api.ownerPut.mockImplementation(() => new Promise((resolve) => { answer = () => resolve(stored); }));
+    change("tea");
     press(view("tea").button);
     await wait(5_000);
     expect(view("tea").state).toBe("saving");
@@ -144,11 +152,11 @@ describe("Save changes changes in place", () => {
     answer();
     await wait(0);
     expect(view("tea").state).toBe("saved");
-    expect(view("cake").button.props.disabled).toBe(false);
   });
 
   it("sends one request for a double tap", async () => {
     await open([product("tea")]);
+    change("tea");
     const { button } = view("tea");
     press(button); press(button);
     await wait(400);
@@ -157,7 +165,7 @@ describe("Save changes changes in place", () => {
 
   it("says it was not saved with the real reason, keeps the typed price, and saves it on the next press", async () => {
     await open([product("tea")]);
-    type(view("tea").price, "7.25");
+    change("tea", "7.25");
     api.ownerPut.mockRejectedValueOnce(new Error("Couldn't reach NexTap."));
     press(view("tea").button);
     await wait(400);
@@ -172,11 +180,12 @@ describe("Save changes changes in place", () => {
 
   it("is failed, not saved, when another product's missing title stops the save before any request", async () => {
     await open([product("tea"), product("cake", { title: { en: "", ar: "" } })]);
+    change("tea");
     press(view("tea").button);
     await wait(400);
     expect(view("tea")).toMatchObject({ state: "failed", line: "Not saved. Nothing was saved: 1 product needs a fix first. Press its name." });
     expect(api.ownerPut).not.toHaveBeenCalled();
-    expect(words(view("cake").all)).toContain("Needs a title");
+    expect(words(draw().find((element) => element.props["data-testid"] === "row-cake"))).toContain("Needs a title");
     expect(pageNotice()).toBe("");
   });
 
@@ -186,15 +195,17 @@ describe("Save changes changes in place", () => {
   ] as const)("goes back to Save changes when the product is edited after %s", async (_name, answer, outcome) => {
     await open([product("tea")]);
     api.ownerPut.mockImplementation(answer());
+    change("tea");
     press(view("tea").button);
     await wait(400);
     expect(view("tea").state).toBe(outcome);
     type(view("tea").price, "8");
-    expect(view("tea")).toMatchObject({ state: "idle", label: "Save changes", line: "" });
+    expect(view("tea")).toMatchObject({ state: "idle", label: "Save changes", line: "Not saved yet." });
   });
 
   it("does not say Saved when the price was changed while the request ran", async () => {
     await open([product("tea")]);
+    change("tea");
     press(view("tea").button);
     type(view("tea").price, "9");
     await wait(400);
@@ -204,6 +215,7 @@ describe("Save changes changes in place", () => {
   it("drops another product's failure once a later save has stored the whole draft", async () => {
     await open([product("tea"), product("cake")]);
     api.ownerPut.mockRejectedValueOnce(new Error("No."));
+    change("tea");
     press(view("tea").button);
     await wait(400);
     press(view("cake").button);
@@ -214,14 +226,28 @@ describe("Save changes changes in place", () => {
 
   it("speaks Arabic when saved and when not saved", async () => {
     await open([product("tea")], "ar");
+    change("tea");
     press(view("tea").button);
     await wait(400);
-    expect(view("tea")).toMatchObject({ label: "اتحفظ", line: "اتحفظ. انت بس اللي شايفه لحد ما تنشر" });
+    expect(view("tea")).toMatchObject({ state: "saved", line: "اتحفظ. انت بس اللي شايفه لحد ما تنشر." });
     api.ownerPut.mockRejectedValueOnce(new Error("مفيش اتصال."));
+    change("tea", "8");
     press(view("tea").button);
     await wait(400);
     expect(view("tea")).toMatchObject({ label: "متحفظش. حاول تاني", line: "متحفظش. مفيش اتصال." });
   });
+});
+
+it("refuses a save while an item has no code, or another item's code, and says so on that item", async () => {
+  await open([product("tea"), product("cake")]);
+  const code = (id: string) => view(id).all.find((element) => element.props.maxLength === 80)!;
+  for (const [typed, why] of [["", "Type a code for this item."], ["tea", "Another item has this code."]] as const) {
+    type(code("cake"), typed);
+    press(view("cake").button);
+    await wait(400);
+    expect(view("cake").all.map(words)).toContain(why);
+    expect(api.ownerPut).not.toHaveBeenCalled();
+  }
 });
 
 describe("Publish products outcome", () => {
@@ -253,31 +279,34 @@ describe("Publish products outcome", () => {
 
   it("stops saying only the owner sees a saved product once it is published", async () => {
     await open([product("tea")]);
+    change("tea");
     press(view("tea").button);
     await wait(400);
     api.ownerPost.mockResolvedValue({ referenceStatus: "active" });
     press(publishButton());
     await wait(0);
-    expect(view("tea")).toMatchObject({ state: "saved", line: "Saved. " });
+    expect(view("tea")).toMatchObject({ state: "saved", line: "" });
+    expect(draw().some((element) => element.props["data-help"] === "catalog.nothing-waiting")).toBe(true);
   });
 });
 
 it("marks the products list, each product's row and its page and, with no products, the empty list for lessons", async () => {
   await open([product("tea", { categoryIds: [] })]);
   const marks = () => draw().map((element) => element.props["data-help"]).filter(Boolean);
-  // What waits (the stand-in names no published menu), then the list and its one row.
-  const row = ["catalog.product", "catalog.product.open", "catalog.product.price", "catalog.product.offer", "catalog.product.ready", "catalog.product.sold-out"];
-  expect(marks()).toEqual(["catalog.list", "catalog.search", ...row, "catalog.publish"]);
+  // With no category the list says so for the lessons that need one, then shows its one row and what waits.
+  const list = ["catalog.list", "catalog.category.none", "catalog.search", "catalog.product", "catalog.product.open", "catalog.product.price", "catalog.product.offer",
+    "catalog.product.ready", "catalog.product.sold-out", "catalog.categories", "catalog.category.add"];
+  expect(marks()).toEqual([...list, "catalog.publish"]);
   shown.product = "tea";
-  expect(marks()).toEqual(["catalog.back", "catalog.list", "catalog.search", ...row, "catalog.product", "catalog.product.open", "catalog.product.words", "catalog.product.price",
-    "catalog.product.category", "catalog.product.hidden", "catalog.product.save", "catalog.product.actions", "catalog.product.duplicate",
-    "catalog.product.delete", "catalog.product.delete.confirm", "catalog.publish"]);
+  for (const mark of ["catalog.back", "catalog.product.open", "catalog.product.words", "catalog.product.offer", "catalog.product.options", "catalog.product.options.none",
+    "catalog.product.category", "catalog.product.ready", "catalog.product.hidden", "catalog.product.details", "catalog.product.code", "catalog.product.actions",
+    "catalog.product.duplicate", "catalog.product.delete", "catalog.product.delete.confirm", "catalog.product.options.add", "catalog.publish"]) expect(marks()).toContain(mark);
   shown.product = null; shown.adding = true;
-  expect(marks()).toEqual(["catalog.back", "catalog.list", "catalog.search", ...row, "catalog.add-product", "catalog.add-product.code", "catalog.add-product.price",
-    "catalog.add-product.en", "catalog.add-product.ar", "catalog.add-product.no-category", "catalog.add-product.save", "catalog.publish"]);
+  for (const mark of ["catalog.add-product", "catalog.add-product.en", "catalog.add-product.ar", "catalog.add-product.price", "catalog.add-product.category",
+    "catalog.add-product.no-category", "catalog.add-product.options", "catalog.add-product.next", "catalog.add-product.save"]) expect(marks()).toContain(mark);
   react.slots.clear(); effectDeps = new Map(); shown.adding = false;
   await open([]);
-  expect(marks()).toEqual(["catalog.empty", "catalog.publish"]);
+  expect(marks()).toEqual(["catalog.categories", "catalog.empty", "catalog.category.add", "catalog.publish"]);
 });
 
 type Draft = { expectedRevision: number; categories: CatalogCategory[]; products: CatalogProduct[] };
@@ -292,6 +321,8 @@ function fenced(_business: string, _page: string, _path: string, body: Draft) {
 /** The save reaches the server; its answer does not reach the owner. */
 const answerLost = (...args: Parameters<typeof fenced>) => fenced(...args).then(() => { throw new Error("Couldn't reach NexTap."); });
 const save = async (id: string) => { press(view(id).button); await wait(400); };
+/** Types a price, then saves. */
+const saveChanged = async (id: string) => { change(id); await save(id); };
 
 describe("a save the server refuses as out of date", () => {
   it.each([["unchanged", "7.25", 725], ["edited again", "8", 800]] as const)(
@@ -326,27 +357,24 @@ describe("a save the server refuses as out of date", () => {
   });
 });
 
-it("keeps what was typed while a save ran, on any product or category, and saves it on the next press", async () => {
+it("keeps what was typed while a save ran, on any product, and saves it on the next press", async () => {
   await open([product("tea"), product("cake")]);
   let answer!: () => void;
   api.ownerPut.mockImplementation(fenced).mockImplementationOnce((...args: Parameters<typeof fenced>) =>
     new Promise((resolve) => { answer = () => resolve(fenced(...args)); }));
   const titled = (id: string, value: string) => view(id).all.find((element) => element.props.value === value && element.props.maxLength === 200)!;
-  const categories = () => draw().find((element) => typeof element.type === "function" && element.type.name === "CategoriesPanel")!.props as
-    unknown as { categories: CatalogCategory[]; onChange: (next: CatalogCategory[]) => void };
+  change("tea");
   press(view("tea").button);
   type(titled("tea", "tea"), "Green tea");
   type(titled("cake", "cake"), "Big cake");
-  categories().onChange([{ id: "hot", title: { en: "Hot", ar: "" } }]);
   answer();
   await wait(400);
   expect(titled("tea", "Green tea")).toBeDefined();
   expect(titled("cake", "Big cake")).toBeDefined();
-  expect(categories().categories).toMatchObject([{ id: "hot" }]);
   expect(view("tea")).toMatchObject({ state: "idle", label: "Save changes" });
   await save("tea");
   expect(view("tea").state).toBe("saved");
-  expect(stored).toMatchObject({ categories: [{ id: "hot" }], products: [{ title: { en: "Green tea" } }, { title: { en: "Big cake" } }] });
+  expect(stored).toMatchObject({ products: [{ title: { en: "Green tea" } }, { title: { en: "Big cake" } }] });
 });
 
 it("sends one publish request for a double press", async () => {
@@ -360,15 +388,15 @@ it("sends one publish request for a double press", async () => {
 });
 
 it.each([
-  ["has never been published", null, "not_published", "offline", "Saved. Only you see it until you publish"],
-  ["was published since the screen opened", 1, "live", "published", "Saved. "],
-] as const)("tells the truth about guests when the page %s", async (_name, atPublish, guestPage, state, line) => {
+  ["has never been published", null, "not_published", "offline"],
+  ["was published since the screen opened", 1, "live", "published"],
+] as const)("tells the truth about guests when the page %s", async (_name, atPublish, guestPage, state) => {
   let publishedRevision: number | null = null;
   const usual = api.ownerGet.getMockImplementation()!;
   api.ownerGet.mockImplementation((business: string, page: string, path: string) =>
     path === "/draft" ? Promise.resolve({ publishedRevision }) : usual(business, page, path));
   await open([product("tea")]);
-  await save("tea");
+  await saveChanged("tea");
   publishedRevision = atPublish;
   api.ownerPost.mockResolvedValue({ referenceStatus: "active", guestPage });
   press(publishButton());
@@ -377,13 +405,11 @@ it.each([
   // One message for one publish: the panel under the button says what guests see (publish-status.tsx), the page notice nothing.
   expect(draw().find((element) => typeof element.type === "function" && element.type.name === "CatalogPublishStatus")!.props.outcome).toMatchObject({ kind: guestPage });
   expect(pageNotice()).toBe("");
-  expect(view("tea").line).toBe(line);
 });
 
 describe("sold out today around a save", () => {
   const UNTIL = "2999-01-01T02:00:00.000Z";
-  const row = (id: string) => words(view(id).all.find((element) => element.props["data-help"] === "catalog.product.open"))
-    + String(view(id).price.props.value);
+  const row = (id: string) => words(view(id).all[0]) + String(view(id).price.props.value);
   const soldOutSwitch = (id: string) => view(id).all.find((element) => typeof element.type === "function" && element.type.name === "SoldOutSwitch")!.props as
     unknown as { onChange: (until: string | null) => void };
   /** A save that answers when told to, without soldOutUntilUtc, as PUT /catalog does. */
@@ -395,7 +421,7 @@ describe("sold out today around a save", () => {
 
   it("still says sold out after Save changes, though the save's answer does not say so", async () => {
     await open([product("tea", { soldOutUntilUtc: UNTIL }), product("cake")]);
-    await save("tea");
+    await saveChanged("tea");
     expect(row("tea")).toContain("Sold out today");
     expect(row("cake")).not.toContain("Sold out today");
   });
@@ -406,6 +432,7 @@ describe("sold out today around a save", () => {
   ] as const)("keeps the switch turned %s while the save ran", async (_name, before, after, soldOut) => {
     await open([product("tea", { soldOutUntilUtc: before ?? null })]);
     const answer = held();
+    change("tea");
     press(view("tea").button);
     soldOutSwitch("tea").onChange(after);
     await answer();
@@ -429,39 +456,38 @@ const named = (name: string) => (element: Element) => typeof element.type === "f
 
 describe("the top of a product's page", () => {
   const listed = { categoryIds: ["c"], title: { en: "Tea", ar: "شاي" } };
-  const summaryOf = () => inCard("tea", (element) => element.props["data-help"] === "catalog.product.open");
+  const page = () => words(view("tea").all[0]);
+  const heading = () => inCard("tea", (element) => element.props["data-help"] === "catalog.product.open");
 
   it.each([
-    ["an orderable product", "en", {}, "5.00"],
-    ["no price", "en", { priceMinor: null }, "No price"],
-    ["sold out", "en", { soldOutUntilUtc: "2999-01-01T00:00:00.000Z" }, "5.00 · Sold out today"],
-    ["hidden", "en", { visible: false }, "5.00 · Hidden"],
-    ["hidden and sold out", "en", { visible: false, soldOutUntilUtc: "2999-01-01T00:00:00.000Z" }, "5.00 · Sold out today · Hidden"],
-    ["sold out until a time that has passed", "en", { soldOutUntilUtc: "2000-01-01T00:00:00.000Z" }, "5.00"],
-    ["sold out, in Arabic", "ar", { soldOutUntilUtc: "2999-01-01T00:00:00.000Z" }, "5.00 · نفد اليوم"],
-    ["hidden with no price, in Arabic", "ar", { priceMinor: null, visible: false }, "بلا سعر · مخفي"],
-  ] as const)("shows the name, then one line for %s", async (_name, language, patch, line) => {
+    ["an orderable product", "en", {}, ["5.00"], ["Sold out today", "Hidden from customers", "No price"]],
+    ["no price", "en", { priceMinor: null }, ["No price"], ["5.00"]],
+    ["sold out", "en", { soldOutUntilUtc: "2999-01-01T00:00:00.000Z" }, ["Sold out today"], ["Hidden from customers"]],
+    ["hidden", "en", { visible: false }, ["Hidden from customers"], ["Sold out today"]],
+    ["sold out until a time that has passed", "en", { soldOutUntilUtc: "2000-01-01T00:00:00.000Z" }, ["5.00"], ["Sold out today"]],
+    ["sold out, in Arabic", "ar", { soldOutUntilUtc: "2999-01-01T00:00:00.000Z" }, ["5.00", "نفد اليوم"], ["مخفي عن العملاء"]],
+    ["hidden with no price, in Arabic", "ar", { priceMinor: null, visible: false }, ["بلا سعر", "مخفي عن العملاء"], ["نفد اليوم"]],
+  ] as const)("shows the name, the price and what is wrong for %s", async (_name, language, patch, shownWords, absent) => {
     await open([product("tea", { ...listed, ...patch })], language);
-    const [name, quiet] = (summaryOf().props.children as unknown[]).map(words);
-    // The lesson takes the product's name from the summary's first child.
-    expect(name).toBe(language === "en" ? "Tea" : "شاي");
-    expect(quiet).toBe(line);
-    expect(words(summaryOf())).toBe(`${name}${line}`);
+    // The lesson takes the product's name from the heading's first child.
+    expect(words((heading().props.children as unknown[])[0])).toBe(language === "en" ? "Tea" : "شاي");
+    for (const sign of shownWords) expect(page()).toContain(sign);
+    for (const sign of absent) expect(page()).not.toContain(sign);
   });
 
   it.each<[string, Partial<CatalogProduct>, string]>([
     ["no category", { categoryIds: [] }, "Not shown: no category"],
     ["a missing title", { title: { en: "", ar: "" } }, "Needs a title"],
-  ])("still marks %s", async (_name, patch, sign) => {
+  ])("still marks %s on the list", async (_name, patch, sign) => {
     await open([product("tea", { ...listed, ...patch }), product("cake")]);
     // Saving is what finds a missing title.
-    await save("cake");
-    expect(words(summaryOf())).toContain(sign);
+    await saveChanged("cake");
+    expect(words(draw().find((element) => element.props["data-testid"] === "row-tea"))).toContain(sign);
   });
 
-  it.each([["en", "Product code: demo-tea"], ["ar", "رمز المنتج: demo-tea"]] as const)("keeps the product code inside the opened product (%s)", async (language, line) => {
+  it.each(["en", "ar"] as const)("keeps the product code on the opened product, filled in and editable (%s)", async (language) => {
     await open([product("tea", { ...listed, productCode: "demo-tea" })], language);
-    expect(words(inCard("tea", (element) => element.type === "p"))).toBe(line);
+    expect(inCard("tea", (element) => element.props.maxLength === 80).props.value).toBe("demo-tea");
   });
 });
 

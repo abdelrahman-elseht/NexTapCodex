@@ -1,0 +1,66 @@
+// Owns the pieces the Products sheets and pages share: the bottom window with its title and Close, the quiet line that
+// shows a value and opens in place, the up/down number, and the question before typed work is thrown away.
+import type { ReactNode } from "react";
+import { ChevronDown, Minus, Plus, X } from "lucide-react";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/apps/shared/components/ui/alert-dialog";
+import { Button } from "@/apps/shared/components/ui/button";
+import { Sheet, SheetContent, SheetTitle } from "@/apps/shared/components/ui/sheet";
+import { cn } from "@/apps/shared/utils";
+import type { Locale } from "./catalog-model";
+
+const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
+
+/** The one dashed "add" button, so it never competes with the large button under it. */
+export const addButton = "min-h-11 w-full border-dashed text-sm font-semibold";
+
+/** `onClose` answers Close, Escape and a press outside; the caller decides whether anything would be lost. */
+export function BottomSheet({ locale, onClose, children }: { locale: Locale; onClose: () => void; children: ReactNode }) {
+  return <Sheet open onOpenChange={(next) => { if (!next) onClose(); }}>
+    <SheetContent side="bottom" dir={locale === "ar" ? "rtl" : "ltr"} showCloseButton={false} className="mx-auto w-full max-w-lg gap-0 rounded-t-2xl">
+      {children}
+    </SheetContent>
+  </Sheet>;
+}
+
+export function SheetFrame({ locale, title, onClose, footer, help, children }: { locale: Locale; title: string; onClose: () => void; footer?: ReactNode; help?: string; children: ReactNode }) {
+  return <div data-help={help} className="flex max-h-[92dvh] min-h-0 flex-col">
+    <div className="flex items-center gap-3 px-4 pt-4 pb-3">
+      <SheetTitle className="min-w-0 flex-1 break-words text-lg font-semibold">{title}</SheetTitle>
+      <Button type="button" variant="secondary" size="touch-icon" data-help="catalog.sheet.close" aria-label={text(locale, "Close", "إغلاق")} onClick={onClose}><X aria-hidden="true" className="size-5" /></Button>
+    </div>
+    <div className="grid min-h-0 content-start gap-4 overflow-y-auto overscroll-contain px-4 pb-4">{children}</div>
+    {footer && <div className="grid gap-2 border-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">{footer}</div>}
+  </div>;
+}
+
+/** A quiet line with its current value; pressing it opens its fields in place. They stay mounted, so what was typed stays. */
+export function QuietLine({ label, value, open, onToggle, help, bad, children }: { label: string; value: string; open: boolean; onToggle: () => void; help?: string; bad?: boolean; children: ReactNode }) {
+  return <div className="border-t">
+    <button type="button" aria-expanded={open} data-help={help} onClick={onToggle} className="flex min-h-12 w-full items-center justify-between gap-3 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+      <span className="shrink-0 text-sm font-medium">{label}</span>
+      <span className={cn("flex min-w-0 items-center gap-1 text-sm", bad ? "text-destructive" : "text-muted-foreground")}><span className="truncate">{value}</span>
+        <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0", open && "rotate-180")} /></span>
+    </button>
+    <div hidden={!open} className="pb-3">{children}</div>
+  </div>;
+}
+
+export function Stepper({ locale, label, value, min, max, onChange }: { locale: Locale; label: string; value: number; min: number; max: number; onChange: (next: number) => void }) {
+  return <div role="group" aria-label={label} className="flex items-center justify-between gap-3">
+    <span className="text-sm font-medium">{label}</span>
+    <span className="flex items-center gap-3">
+      <Button type="button" variant="secondary" size="touch-icon" aria-label={text(locale, "One less", "أقل بواحد")} disabled={value <= min} onClick={() => onChange(value - 1)}><Minus aria-hidden="true" /></Button>
+      <span aria-live="polite" className="min-w-6 text-center text-base font-semibold tabular-nums">{value}</span>
+      <Button type="button" variant="secondary" size="touch-icon" aria-label={text(locale, "One more", "أكثر بواحد")} disabled={value >= max} onClick={() => onChange(value + 1)}><Plus aria-hidden="true" /></Button>
+    </span>
+  </div>;
+}
+
+export function DiscardQuestion({ locale, open, onKeep, onDiscard }: { locale: Locale; open: boolean; onKeep: () => void; onDiscard: () => void }) {
+  return <AlertDialog open={open} onOpenChange={(next) => { if (!next) onKeep(); }}>
+    <AlertDialogContent dir={locale === "ar" ? "rtl" : "ltr"}>
+      <AlertDialogHeader><AlertDialogTitle>{text(locale, "Throw away what you typed?", "تتجاهل ما كتبته؟")}</AlertDialogTitle></AlertDialogHeader>
+      <AlertDialogFooter><AlertDialogCancel>{text(locale, "Keep editing", "أكمل التعديل")}</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={onDiscard}>{text(locale, "Throw away", "تجاهل")}</AlertDialogAction></AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>;
+}
