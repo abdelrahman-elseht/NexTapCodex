@@ -120,14 +120,14 @@ export async function signInCashier(page: Page, name: string, pin: string): Prom
 }
 
 /** The payload the Worker pushed, turned into the message the service worker sends the open app (see pager-sw.js). */
-export function ringMessage(cafe: Cafe, push: PushOrder["payload"]): Json {
+export function ringMessage(cafe: Cafe, push: PushOrder["payload"], receivedAt = Date.now()): Json {
   const table = String(push.table ?? "");
   const name = typeof push.name === "string" ? push.name : "";
   const items = Array.isArray(push.items) ? push.items : [];
   const orderId = typeof push.o === "string" ? push.o : "";
   const mode = push.m === "delivery" || push.m === "pickup" ? push.m : "";
   const pr = push.pr && typeof push.pr === "object" ? push.pr as Record<string, number> : null;
-  const order: Json = { table, name, items, note: typeof push.note === "string" ? push.note : "", truncated: 0, receivedAt: Date.now(),
+  const order: Json = { table, name, items, note: typeof push.note === "string" ? push.note : "", truncated: 0, receivedAt,
     ...(orderId ? { id: orderId } : {}), ...(mode ? { mode } : {}),
     ...(pr ? { prices: { subtotal: pr.s, service: pr.sv || 0, tax: pr.tx || 0, delivery: pr.df || 0, total: pr.t, currency: (push.pr as { c?: string }).c } } : {}),
     ...(push.s === 1 ? { stamp: true } : {}), ...(!mode && push.l === 1 ? { stampByPhone: true } : {}) };
@@ -141,8 +141,8 @@ export function ringMessage(cafe: Cafe, push: PushOrder["payload"]): Json {
 }
 
 /** Hands one pushed order to the open counter phone, the way the service worker does. */
-export async function deliverToCounter(page: Page, cafe: Cafe, push: PushOrder["payload"]): Promise<void> {
-  const data = ringMessage(cafe, push);
+export async function deliverToCounter(page: Page, cafe: Cafe, push: PushOrder["payload"], receivedAt?: number): Promise<void> {
+  const data = ringMessage(cafe, push, receivedAt);
   await page.evaluate((message) => { navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: message })); }, data);
 }
 
