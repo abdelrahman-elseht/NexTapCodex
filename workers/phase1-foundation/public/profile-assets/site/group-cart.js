@@ -431,7 +431,7 @@
     const { unsent: bill, idempotencyKey: id, ...sent } = body;
     if (slug && bill && !known(id)) keepUnsent([...unsent().filter(o => o.id !== id), { id, at: Date.now(), bill, body: sent, lines: read(CART)?.lines || [], n: 0 }]);
   };
-  const same = l => JSON.stringify([l.productId, l.options?.map(o => o.value)]);
+  const same = lineKey;
   // the café has it: the coded lines leave the cart (what the guest added since stays), and SiteCartSent does the rest
   const cafeHas = o => {
     if (!unsent().some(k => k.id === o.id)) return;   // answered meanwhile, in this tab or another

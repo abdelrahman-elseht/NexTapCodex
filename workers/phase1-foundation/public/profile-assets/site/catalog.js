@@ -1491,7 +1491,7 @@
     const chosen = selectedOptions();
     const qty = sheetState.qty;
     const line = {
-      key: [current.id, ...chosen.map((choice) => choice.id)].join('|'),
+      key: [current.id, ...chosen.map((choice) => choice.group + choice.id)].join('|'),
       name: current.name,
       desc: current.enhanced ? (current.desc || current.longDesc) : chosen.map((choice) => choice.label).join(' · '),
       options: chosen,
