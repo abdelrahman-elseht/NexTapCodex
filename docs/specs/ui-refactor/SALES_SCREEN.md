@@ -50,13 +50,20 @@ It is a page under Sales, opened from a row at the top ("‹ Sales" goes back). 
 
 ### Three more, chosen by the owner (2026-12-25, not built)
 
+Checked against the saved data in code (2026-12-25): all three can be worked out with no database change, no new request and no extra write.
+
 | Part | Worked out from | Button | Shows from |
 |---|---|---|---|
-| The busy hours of the coming day and what usually sells then ("Friday 8 to 10 PM you usually sell 35 lattes") | day rows, the same week day | See what sells then | 4 weeks |
-| An item that sold clearly less than the month before, and the money that is | day rows, 60 days | Open the item | 2 months |
-| An hour when orders wait long to be confirmed and guests cancel | full orders (confirm time, guest cancels) | Add a phone | 2 weeks |
+| The busy hours of the coming day and what usually sells then ("Friday 8 to 10 PM you usually sell 35 lattes") | daily totals the app already has: orders per hour and each item's quantity per hour, same week day over 4 weeks | See what sells then | that week day has sales in 3 of the last 4 weeks |
+| An item that sold clearly less in the last 30 days than the 30 before, and the money that is | daily totals the app already reads (60 days): each item by id, quantity and money | Open the item | 60 days of days that carry item ids |
+| An hour when orders wait long to be confirmed and guests cancel | the full orders "What to do" already reads (30 days): order time, confirm time, who cancelled, price | Add a phone | 2 weeks |
 
-Only the 4 biggest amounts show at a time. The busy-hours part has no amount, so it is not ranked: it is one line above them (the build's choice, not the owner's). Check first that the saved data supports each one, and drop a number it cannot work out.
+Limits to keep in the words:
+
+- Falling item: only an item on the current menu that already sold in the earlier 30 days. Sold-out days are not saved, so never say why it fell. The money is the items' line price, before order offers, service and tax.
+- Slow hour: a guest cancel keeps no cancel time in the saved order, so say how long confirmed orders of that hour waited and, beside it, how many guests cancelled; never that they cancelled because they waited. The amount is what those cancelled orders were worth. A café that presses Confirm late looks slow.
+
+Only the 4 biggest amounts show at a time. The busy-hours part has no amount, so it is not ranked: it is one line above them (the build's choice, not the owner's).
 
 Too little data shows when the part will be ready, never a guess. Words never say one thing causes another. `ignored` means staff marked the order fake: it is not an unanswered or lost order.
 
