@@ -1,0 +1,107 @@
+// Owns the bottom of the Pages lists: what waits to be published, the one Publish button, what a publish answered, and
+// the questions a save can ask (another phone changed the page). The button is there only while something waits.
+// Excludes publishing itself (../publish.ts, ../use-profile-draft.ts) and the page views, which keep their top bar.
+import { Check } from "lucide-react";
+import { Button } from "@/apps/shared/components/ui/button";
+import { PublishingLabel, slowPublishText } from "@/apps/owner/publish-feedback";
+import { pick, type Locale } from "../copy";
+import { sectionTitle } from "../editors/section-editor";
+import type { PublishIssue } from "../publish";
+import type { SaveStatus } from "../use-profile-draft";
+import { savedWords } from "./part-values";
+
+export type PublishBarProps = {
+  locale: Locale;
+  status: SaveStatus;
+  /** Saved changes customers do not see yet. */
+  waiting: boolean;
+  neverPublished: boolean;
+  /** The part saved last on this visit. */
+  savedSection: string | null;
+  publishing: boolean;
+  slow: boolean;
+  publishState: "idle" | "publishing" | "published" | "failed";
+  issue: PublishIssue | null;
+  notice: string;
+  conflict: boolean;
+  liveUrl: string | null;
+  onPublish: () => void;
+  onOpen: (section: string) => void;
+  onKeepMine: () => void;
+  onTakeLatest: () => void;
+  onDismiss: () => void;
+};
+
+export function PagePublishBar(props: PublishBarProps) {
+  const { locale, status, waiting, publishing, publishState, issue, notice, conflict, liveUrl } = props;
+  const t = (en: string, ar: string) => pick(locale, en, ar);
+  const published = publishState === "published" && !waiting;
+  // "Your page is published." is this bar's own line; other notices say why something was not saved.
+  const problem = publishState === "published" ? "" : notice;
+  const show = waiting || publishing || published || Boolean(issue) || Boolean(problem) || conflict || status === "saving";
+  // Read by a screen reader, and by the lesson that would otherwise wait for a Publish button.
+  if (!show) return <span className="sr-only" data-help="pages.live">{t("Nothing new to publish.", "لا يوجد جديد للنشر.")}</span>;
+  const saved = savedWords(props.savedSection, locale);
+  const line = status === "saving" ? t("Saving…", "جارٍ الحفظ…")
+    : status === "error" ? t("Not saved yet", "لم يُحفظ بعد")
+      : props.neverPublished ? t("Your page is not online yet. Publish it for customers to see it.", "صفحتك ليست على الإنترنت بعد. انشرها ليراها العملاء.")
+        : saved ? `${saved} ${t("Customers see it after you publish.", "يراه العملاء بعد النشر.")}`
+          : t("You have changes customers don't see yet.", "عندك تعديلات لم يرها العملاء بعد.");
+  return (
+    <div className="shrink-0 border-t bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]" data-testid="page-bar">
+      <div className="mx-auto grid w-full max-w-[430px] gap-2">
+        {issue && (
+          <div role="alert" className="grid gap-2 text-sm text-destructive">
+            <p>{issue.message}</p>
+            {issue.missingSections.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {issue.missingSections.map((section) => (
+                  <Button key={section} type="button" variant="outline" className="min-h-11" onClick={() => props.onOpen(section)}>
+                    {sectionTitle(section, locale, false)}
+                  </Button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {(problem || conflict) && (
+          <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="min-w-0 flex-1">{problem}</span>
+            {conflict ? (
+              <>
+                <Button type="button" className="min-h-11" onClick={props.onKeepMine}>{t("Keep my change", "احتفظ بتعديلي")}</Button>
+                <Button type="button" variant="outline" className="min-h-11" onClick={props.onTakeLatest}>{t("Use the other version", "استخدم النسخة الأخرى")}</Button>
+              </>
+            ) : (
+              <Button type="button" variant="ghost" className="min-h-11" onClick={props.onDismiss}>{t("Close", "إغلاق")}</Button>
+            )}
+          </div>
+        )}
+        {props.slow && <p role="status" className="text-center text-sm">{slowPublishText(locale)}</p>}
+        {published ? (
+          <div data-help="pages.publish" data-help-state="published" className="grid justify-items-center gap-1 text-sm">
+            <p role="status" className="flex items-center gap-2 font-semibold"><Check aria-hidden="true" className="size-4" />{t("Your page is live.", "صفحتك على الإنترنت.")}</p>
+            {liveUrl && (
+              <a href={liveUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-medium underline underline-offset-4">
+                {t("Open my page", "افتح صفحتي")}
+              </a>
+            )}
+          </div>
+        ) : (waiting || publishing || status === "saving") && (
+          <>
+            {!issue && !conflict && (
+              <p role="status" aria-live="polite" className="text-center text-sm text-balance text-muted-foreground">
+                {saved && status !== "saving" && status !== "error" && !props.neverPublished && <Check aria-hidden="true" className="me-1.5 inline size-4 align-text-bottom" />}
+                <span>{line}</span>
+              </p>
+            )}
+            <Button type="button" size="touch-lg" className="w-full text-base font-semibold" data-help="pages.publish" data-help-state={publishState}
+              disabled={publishing} aria-busy={publishing} onClick={props.onPublish}>
+              {publishing ? <PublishingLabel locale={locale} /> : t("Publish", "نشر")}
+            </Button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

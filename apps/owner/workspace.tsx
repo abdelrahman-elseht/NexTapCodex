@@ -39,7 +39,7 @@ const InvitationBlocked = lazy(() => import("./screens/access").then((m) => ({ d
 const Overview = lazy(() => import("./screens/overview"));
 const Onboarding = lazy(() => import("./screens/onboarding/onboarding-screen"));
 const ShareScreen = lazy(() => import("./screens/share/share-screen"));
-const LiveEditor = lazy(() => import("./screens/live-editor/live-editor-screen"));
+const LiveEditor = lazy(() => import("./screens/live-editor/home/pages-route"));
 const Catalog = lazy(() => import("./screens/catalog"));
 const Schedules = lazy(() => import("./screens/schedules"));
 const Media = lazy(() => import("./screens/media"));

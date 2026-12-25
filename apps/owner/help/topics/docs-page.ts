@@ -10,11 +10,12 @@ export const pageDocs: HelpDoc[] = [
     job: { en: "change something on my page", ar: "أغيّر حاجة في صفحتي" },
     words: { en: "edit page text photo cover logo opening hours offer discount menu publish design", ar: "تعديل الصفحة صورة غلاف لوجو مواعيد ساعات العمل عرض خصم المنيو نشر" },
     steps: [
-      { ...openPages, line: { en: "Your page looks as guests see it.", ar: "هتلاقي صفحتك زي ما العملاء بيشوفوها." } },
+      { ...openPages, line: { en: "It asks what you want to change.", ar: "هتسألك «ماذا تريد أن تغيّر؟»." } },
       {
         title: { en: "Tap the thing you want to change", ar: "دوس على الحاجة اللي عايز تغيرها" },
+        line: { en: "Not in the first four? Tap Everything else.", ar: "مش في الأربعة الأولانيين؟ دوس «كل الباقي»." },
         tips: [{ en: "A new offer starts now and ends after 7 days. For other dates, set Starts and Ends on a product's offer, or use Planned changes.", ar: "العرض الجديد بيبدأ دلوقتي ويخلص بعد ٧ أيام. لو عايز مواعيد تانية، حدد «يبدأ» و«ينتهي» في عرض المنتج، أو استخدم «تغييرات مجدولة».", need: { feature: "offers" } },
-          { en: "Closed or different hours today? Tap the update banner, answer Does this change today's hours?, then Publish.", ar: "مقفول أو مواعيدك مختلفة النهارده؟ دوس على شريط التحديث، وجاوب على «ده بيغيّر مواعيد النهارده؟»، وبعدين انشر." }],
+          { en: "Closed or different hours today? Tap Today's news, answer Does this change today's hours?, then Publish.", ar: "مقفول أو مواعيدك مختلفة النهارده؟ دوس «خبر اليوم»، وجاوب على «ده بيغيّر مواعيد النهارده؟»، وبعدين انشر." }],
       },
       { shot: { screen: "pages", ring: "pages.publish" }, title: { en: "Tap Publish", ar: "دوس «نشر»" }, line: { en: "Guests see the change after publishing.", ar: "العملاء بيشوفوا التغيير بعد النشر." } },
     ],
@@ -24,7 +25,7 @@ export const pageDocs: HelpDoc[] = [
     title: { en: "When guests can order", ar: "العملاء يطلبوا إمتى" },
     words: { en: "order times hours when accept orders always on off own times closed", ar: "مواعيد الطلبات اوقات الطلب امتى شغال دايما مقفول مواعيد خاصة" },
     steps: [
-      { title: { en: "Open Pages, then the order types in the cart", ar: "افتح «الصفحات»، وبعدين أنواع الطلب في السلة" } },
+      { title: { en: "Open Pages, Everything else, then Order types and times", ar: "افتح «الصفحات»، وبعدين «كل الباقي»، وبعدين «أنواع الطلب ومواعيدها»" } },
       {
         title: { en: "Choose when each type takes orders", ar: "اختار كل نوع بياخد طلبات إمتى" },
         line: { en: "Follows opening hours, Its own times, Always on or Off.", ar: "«زي مواعيد العمل» أو «مواعيد خاصة» أو «شغال دايمًا» أو «مقفول»." },

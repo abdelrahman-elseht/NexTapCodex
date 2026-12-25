@@ -1,0 +1,33 @@
+// Owns which part of the Pages route is open, kept in the address so the phone's Back returns to the first screen and
+// the side menu's "Pages" always opens it.
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+
+/** home: "What do you want to change?". more, contact, photos: its lists. edit, see: the page itself. */
+export const PAGE_VIEWS = ["home", "more", "contact", "photos", "edit", "see"] as const;
+export type PageView = (typeof PAGE_VIEWS)[number];
+
+export function pageViewOf(value: string | null): PageView {
+  return (PAGE_VIEWS as readonly string[]).includes(value ?? "") ? value as PageView : "home";
+}
+
+export function usePageViewAddress(): { view: PageView; onView: (next: PageView) => void } {
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const view = pageViewOf(params.get("view"));
+  return {
+    view,
+    onView(next) {
+      const depth = (location.state as { pageDepth?: number } | null)?.pageDepth ?? 0;
+      // Back to the first screen: undo the steps that led here, so the phone's own Back then leaves Pages.
+      if (next === "home") {
+        if (depth > 0) void navigate(-depth);
+        else setParams({}, { replace: true });
+        return;
+      }
+      // Edit and See are two looks at one screen: switching them adds no step.
+      const swap = (view === "edit" || view === "see") && (next === "edit" || next === "see");
+      setParams({ view: next }, { replace: swap, state: { pageDepth: swap ? depth : depth + 1 } });
+    },
+  };
+}

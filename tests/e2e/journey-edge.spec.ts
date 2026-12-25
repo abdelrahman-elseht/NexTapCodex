@@ -247,7 +247,7 @@ test("E7 keyboard only: the owner publishes the whole page and the cashier answe
   test.setTimeout(240_000);
   const { cafe, sink } = await createLiveCafe(request, { name: `Keyboard Cafe ${uid()}`, menu: 4 });
   try {
-    // owner: the live editor's Publish whole page button
+    // owner: the Publish button on the Pages first screen, there because a change waits
     await rewriteProfile(request, cafe, { name: cafe.name, profile: { update: { label: "UPDATE", age: "NOW", message: `Keyboard check ${uid()}` } } });
     await openOwner(page, ownerRoute(cafe, "pages"));
     await page.route(/\/@(fs|vite|id)\//, (route) => route.continue());
@@ -259,8 +259,8 @@ test("E7 keyboard only: the owner publishes the whole page and the cashier answe
     });
     await page.reload();
     await expect(page.locator('[data-testid="live-editor-preview"]')).toBeAttached({ timeout: 30_000 });
-    const found = await tabUntil(page, (label) => /Publish whole page/.test(label));
-    expect(found, "Tab reaches Publish whole page").toBe(true);
+    const found = await tabUntil(page, (label) => /^\s*Publish\s*$/.test(label));
+    expect(found, "Tab reaches Publish").toBe(true);
     const ring = await focusRing(page);
     await shot(page, SPEC, "e7-01-owner-publish-focused");
     const published = page.waitForResponse((response) => /\/publish/.test(new URL(response.url()).pathname) && response.request().method() === "POST", { timeout: 30_000 });

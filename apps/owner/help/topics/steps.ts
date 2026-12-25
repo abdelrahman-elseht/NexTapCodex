@@ -20,7 +20,7 @@ export const go = (screen: string, appears: Anchor, name: Words, say: Words, mor
 export const goProducts = (appears: Anchor = "catalog.list") =>
   go("catalog", appears, w("Go to Products", "روح للمنتجات"), w("Tap Products.", "دوس «المنتجات»."));
 export const goPages = (more: Partial<Step> = {}) =>
-  go("pages", "pages.publish", w("Go to Pages", "روح للصفحات"), w("Tap Pages.", "دوس «الصفحات»."), more);
+  go("pages", "pages.screen", w("Go to Pages", "روح للصفحات"), w("Tap Pages.", "دوس «الصفحات»."), more);
 export const goMedia = () => go("media", "media.screen", w("Go to Media", "روح للوسائط"), w("Tap Media.", "دوس «الوسائط»."));
 export const goPlanned = () =>
   go("schedules", "schedules.new", w("Planned changes", "تغييرات مجدولة"), w("Tap Planned changes.", "دوس «تغييرات مجدولة»."));
@@ -33,9 +33,9 @@ export const goTo = (screen: string, appears: Anchor, menu: Words) => go(screen,
 export const openProduct = step("see", "catalog.list", w("Open the item", "افتح الصنف"), w("Tap the item you want.", "دوس على الصنف اللي عايزه."),
   { appears: "catalog.product.words", screen: "catalog", shot: { ring: "catalog.product.open" } });
 
-/** A tap on a part of the Pages preview, which opens its editor window. */
-export const openPart = (section: PageSection, appears: Anchor, name: Words, say: Words): Step =>
-  step("see", `page.${section}`, name, say, { appears, screen: "pages" });
+/** A tap on a part's row on Pages, which opens its window. */
+export const openPart = (section: Exclude<PageSection, "top-picks" | "catalog-categories" | "visitor-messages">, appears: Anchor, name: Words, say: Words): Step =>
+  step("see", `part.${section}`, name, say, { appears, screen: "pages" });
 
 /** Something on Pages to look at or fill in freely, then Next. */
 export const look = (anchor: Anchor, name: Words, say: Words, more: Partial<Step> = {}): Step =>
@@ -82,11 +82,16 @@ export const saveProduct = done("catalog.product.save", "catalog", w("Save it", 
 /** The Done button of a window on Pages. */
 export const saveWindow = done("editor.done", "pages", w("Save it", "احفظ"), w("Tap Done.", "دوس «تم»."), { ...onlyYou, line: KEPT });
 
+/** The opening hours window's button names how many days it saves. */
+export const saveHours = done("editor.done", "pages", w("Save it", "احفظ"), w("Tap the Save button.", "دوس على زرار الحفظ."), { ...onlyYou, line: KEPT });
+
 /** The step that reaches guests from Pages; the owner may answer "Not yet". */
 export const publishPage = (more: Partial<Step> = {}): Step => done("pages.publish", "pages", w("Publish", "انشر"),
   w("Publish now? Tap Publish.", "تنشر دلوقتي؟ دوس «نشر»."), {
     ...publishing,
     ...notSent,
+    // The button is there only while something waits.
+    via: { anchor: "pages.live", say: w("Nothing new to publish. Change something first.", "مفيش جديد يتنشر. غيّر حاجة الأول.") },
     fine: w("This sends all your saved changes.", "ده هينشر كل تعديلاتك المحفوظة."),
     line: w("Now guests see your changes.", "دلوقتي العملاء بيشوفوا تعديلاتك."),
     careful: w("This sends all your saved page changes, not only this one.", "ده بينشر كل تعديلات الصفحة المحفوظة، مش التعديل ده بس."),

@@ -34,7 +34,7 @@ export const SCREEN_PICTURES: Record<HelpScreen | "cashier-phone", { route: stri
   share: { route: "share", from: "share.qr" },
   loyalty: { route: "loyalty", from: "loyalty.program" },
   "cashier-phone": { route: "loyalty", from: "loyalty.cashiers" },
-  pages: { route: "pages", from: "pages.view" },
+  pages: { route: "pages", from: "pages.screen" },
   wifi: { route: "wifi" },
   orders: { route: "pager-devices" },
   schedules: { route: "schedules" },

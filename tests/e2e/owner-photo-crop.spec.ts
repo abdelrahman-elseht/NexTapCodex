@@ -9,7 +9,7 @@ import { PHOTO_SLOT_PIXELS, photoSlotByteCap, type PhotoSlot } from "../../worke
 
 const ownerOrigin = "http://127.0.0.1:4194";
 const workerOrigin = "http://127.0.0.1:8787";
-const liveEditorUrl = "http://127.0.0.1:4194/owner/businesses/biz-test-001/pages/page-test-001/pages";
+const liveEditorUrl = "http://127.0.0.1:4194/owner/businesses/biz-test-001/pages/page-test-001/pages?view=edit";
 const customerPreviewUrl = `${workerOrigin}/local/preview/page-test-001`;
 const staffHeaders = { "x-local-test-staff": "test-admin" };
 const ownerIdentity = { "x-local-test-owner": "phase2-owner", "x-local-test-owner-email": "owner@example.test" };

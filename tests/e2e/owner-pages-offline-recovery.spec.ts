@@ -22,7 +22,7 @@ test("owner page editor retains edits after an offline save and reloads the pers
   await pickTemplateOnce(page, identityHeaders);
   await proxyLocalWorker(page, identityHeaders);
   await routePreview(page);
-  await page.goto(`${ownerOrigin}/owner/businesses/biz-test-001/pages/page-test-001/pages`);
+  await page.goto(`${ownerOrigin}/owner/businesses/biz-test-001/pages/page-test-001/pages?view=edit`);
 
   const editor = page.getByTestId("owner-main");
   await expect(editor).toHaveAttribute("data-page", "owner-pages");

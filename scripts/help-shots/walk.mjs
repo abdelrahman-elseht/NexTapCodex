@@ -134,7 +134,7 @@ async function act(page, step, { preview, where }) {
       await page.locator('[data-help="catalog.offer"]').getByRole("radio").nth(1).click();
       return page.locator('[data-help="catalog.offer.amount"]').fill("20");
     }
-    if (step.next && step.anchor !== "pages.view.customer") return;
+    if (step.next && step.anchor !== "part.see") return;
     return press(page, step.on ?? step.anchor, undefined, where);
   }
   // The preview's own bar (move a part) is not in the app's markup.
@@ -158,7 +158,9 @@ export async function walk(shoot, page, { lesson, wanted, locale, preview }) {
     const size = onPages ? TALL : PHONE;
     if (page.viewportSize().height !== size.height) { await page.setViewportSize(size); await settle(page); }
     const ringName = step.shot?.ring ?? step.anchor;
-    // The way to the step's own control, as the lesson leads there.
+    // The way to the step's own control, as the lesson leads there: first the list on Pages its row is in.
+    const list = preview.lists[step.via?.anchor ?? ringName] ?? preview.lists[ringName];
+    if (onPages && list && !(await shown(page, ringName)) && await shown(page, list)) { await press(page, list, undefined, where); await settle(page); }
     if (ringName.startsWith("nav.")) await reveal(page, ringName, where);
     else if (step.via && !step.via.over && !ringName.startsWith("page.") && !(await shown(page, ringName))) {
       if (step.via.anchor.startsWith("page.")) await tapPart(page, preview, step.via.anchor, where);

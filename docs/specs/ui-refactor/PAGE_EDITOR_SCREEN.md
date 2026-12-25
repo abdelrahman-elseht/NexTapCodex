@@ -1,8 +1,8 @@
-# Page editor ("Your page"): what the owner chose (2026-12-25, not built)
+# Page editor ("Your page"): what the owner chose (2026-12-25, step 1 built)
 
 Parent: [specs index](INDEX.md). Step 6 in [TASKS.md](TASKS.md). Today's editor: [inventory/editor.md](inventory/editor.md).
 
-Map: [State](#state-of-each-choice) · [Why](#why) · [First screen](#first-screen) · [Opening hours](#opening-hours) · [Numbers and links](#numbers-links-contact-footer-payments) · [Today and new](#today-and-new) · [Where everything goes](#where-everything-goes) · [Build rules](#build-rules) · [Build order](#proposed-build-order) · [Open](#not-chosen-yet)
+Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · [First screen](#first-screen) · [Opening hours](#opening-hours) · [Numbers and links](#numbers-links-contact-footer-payments) · [Today and new](#today-and-new) · [Where everything goes](#where-everything-goes) · [Build rules](#build-rules) · [Build order](#proposed-build-order) · [Open](#not-chosen-yet)
 
 ## State of each choice
 
@@ -23,6 +23,20 @@ Map: [State](#state-of-each-choice) · [Why](#why) · [First screen](#first-scre
 
 Turned down first: the real page with Edit marks, a list of all parts, and the page above its fields. Reason: hard to use, buttons compete, nothing to focus on.
 
+## Built: step 1
+
+First screen, hours and publish states, on 2026-12-25; not live. Code: [live editor](../../../apps/owner/screens/live-editor/INDEX.md), [first screen](../../../apps/owner/screens/live-editor/home/INDEX.md). No customer page change and no migration.
+
+- The other parts keep today's windows, opened from the lists behind "Phone and links", "Photos" and "Everything else". "Move, hide or edit on the page" opens today's page view.
+- Publish shows on the first screen and its lists only while customers are behind (`unpublishedChanges` in the draft read: page content, menu, style, stamps program, Wi-Fi form). The page view keeps its Publish button at all times.
+- Saving is today's: the window's one button saves. Autosave with Undo is still only proposed.
+
+Differences from the drawings, to confirm with the owner:
+
+- Rows show the first photo or a plain icon, not a small piece of the page.
+- The hours window also has a "Time zone" line.
+- Days picked together get one time. A day that already has two times keeps both unless it is picked; the window cannot add a second time.
+
 ## Why
 
 The person is the shop owner, on a phone, changing one thing between customers. Today the style picker stays above the preview after a style is chosen (the preview is 149 px high at 390×844), many controls compete, and hours are set one day at a time.
@@ -39,7 +53,7 @@ The person is the shop owner, on a phone, changing one thing between customers. 
 - "Which days?" day chips and "All days". Then one "Opens" and one "Closes" time, and "Closed these days".
 - "Your week" shows the result. "Holiday or special day" sits below.
 - One button: "Save for N days".
-- Proposed: if the picked days include a closed day, say so before it opens (task E-10).
+- Built: if the picked days include a closed day, the window says so before saving opens it (task E-10).
 
 ## Numbers, links, contact, footer, payments
 
@@ -143,4 +157,4 @@ Not in today's editor and not added: older versions, taking the page offline. Un
 
 The screens for name, logo and cover, photos, lists (services, reviews, locations, questions), page style and words, ordering and offers.
 
-Before building: check that the app can tell that unpublished changes are waiting.
+The app can tell that unpublished changes wait: see [Built](#built-step-1).

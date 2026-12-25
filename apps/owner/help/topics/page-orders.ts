@@ -1,4 +1,4 @@
-// Order types and charges: both are parts of the cart tab of the page preview, saved to the draft and published with it.
+// Order types and charges: both are rows under Everything else on Pages (and parts of the cart on the page), saved to the draft and published with it.
 // Changing the currency converts nothing, which is said before the change.
 import type { Topic } from "../types";
 import { goPages, look, openPart, publishPage, published, saveWindow } from "./steps";
@@ -9,8 +9,8 @@ export const orderTypes: Topic = {
   steps: [
     goPages(),
     { ...openPart("order-modes", "order.types", { en: "Open order types", ar: "افتح أنواع الطلب" },
-      { en: "Tap Edit on the box where guests choose pickup or delivery.", ar: "دوس «تعديل» على المربع اللي العميل بيختار منه طريقة الاستلام." }),
-      line: { en: "It is under the cart icon, at the bottom of your page.", ar: "هتلاقيه في السلة، تحت في صفحتك." } },
+      { en: "Tap Order types and times.", ar: "دوس «أنواع الطلب ومواعيدها»." }),
+      line: { en: "It is under Everything else.", ar: "هتلاقيه في «كل الباقي»." } },
     look("order.types", { en: "Turn types on or off", ar: "شغّل أو وقّف الأنواع" },
       { en: "Choose when each type takes orders, or Off, then tap Next.", ar: "اختار كل نوع بياخد طلبات إمتى، أو «مقفول»، وبعدين دوس «التالي»." },
       { careful: { en: "Keep at least one on. Some business types offer only some of them.", ar: "لازم واحد على الأقل يفضل شغال. بعض أنواع النشاط فيها بعضهم بس." } }),
@@ -26,7 +26,7 @@ export const orderCharges: Topic = {
   steps: [
     goPages(),
     openPart("order-charges", "field.page-currency", { en: "Open the totals", ar: "افتح الإجمالي" },
-      { en: "Tap Edit at the top of the totals box.", ar: "دوس «تعديل» فوق في مربع الإجمالي." }),
+      { en: "Tap Charges and offers.", ar: "دوس «الرسوم والعروض»." }),
     look("field.page-currency", { en: "Currency", ar: "العملة" },
       { en: "Choose your Currency, then tap Next.", ar: "اختار «العملة»، وبعدين دوس «التالي»." },
       {

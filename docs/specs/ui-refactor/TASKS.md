@@ -196,6 +196,8 @@ Keep: Sold out is 2 presses and live at once; the Save button on a product row a
 
 Inventory: `editor.md`.
 
+Step 1 of [PAGE_EDITOR_SCREEN.md](PAGE_EDITOR_SCREEN.md) is built (not live): first screen, several days at once, publish states. It covers E-1 (the style card is in the page view only) and the closed-days part of E-10. The rest is open.
+
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
 | E-1 | On first open the style picker takes about 500 px on a phone; on a computer the preview starts at y 770 of 800 | Crowded | 1 | B | E-F3 |
