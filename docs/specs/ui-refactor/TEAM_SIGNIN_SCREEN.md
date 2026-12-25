@@ -10,7 +10,21 @@ Boundary: The Team page, a person's page and T-5 are built (`apps/owner/screens/
 - Built (2026-12-25), not live: G-2, sign-in opens over the page so typed text stays, and G-1, the sign-in messages (both below).
 - Built (2026-12-25), not live: G-3 account page, G-4 cashier phone picker, K-2 lesson after a failed save (all below). K-1 already works.
 - Chosen, to build: K-3, formal Arabic for the older words (below). The new words above are already formal.
-- Still to draw, one screen at a time: T-4.
+- Built (2026-12-25), not live: T-4, access turned off while working (below).
+
+## Access turned off while working (T-4), chosen by the owner 2026-12-25
+
+Run 2026-12-25 on a local copy: with a helper's access all turned off, Save said "Your access was just updated. Reload and try again" however often it was tried, and after a reload Home blamed the internet connection.
+
+Drawn (the project's `design/team/helper-access-en.png` and `-ar.png`): 1, one clear screen; 2, better words on the same screen. The owner chose both together. Read as: the clear screen first, then "Back to what I typed" shows the same screen with the better words.
+
+- The clear screen: "You no longer have access", which business, "Your last change was not saved" after a refused save, one main button "Ask the owner" (WhatsApp with a ready message naming the business and the helper's email; the helper picks the chat), and "Check again".
+- "Back to what I typed" (only with something typed): the page as it was, with "The owner turned off your access. Not saved." and "Ask the owner" in a bar at the bottom. Another screen brings the clear screen back. Once the access is given back, "Check again" closes it and the typed text can be saved.
+- Opened again: "You don't have access any more", the email, the same two buttons. This also replaces "This email has no business yet" for a helper on the phone that had seen their access.
+- Added while building, not drawn: "Sign out" at the foot (the screen covers the menus) and "Open another business" for a helper with another page.
+- Turning off only some switches is unchanged: each screen already says there is no access.
+
+As built (`apps/owner/access-off/`): no server or database change and no new request. The phone notes which pages the person held as a helper, from the discovery list; a page leaving that list is what shows the screen, so an owner never sees it. Sign out forgets the note. A phone that never saw the access (another phone, or cleared storage) shows today's screens.
 
 ## Signed out while typing (G-2), approved by the owner 2026-12-25
 

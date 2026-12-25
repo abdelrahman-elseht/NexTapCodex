@@ -27,10 +27,12 @@ import { useCounterRingWanted } from "./counter-ring/flag";
 import { contactName, contactUrl } from "./contact";
 import { noteOwnerScreen, ownerEmail, useOwnerSignedOut } from "./session";
 import { SignedOutCover, SignedInAgainNote } from "./signed-out-cover";
+import { useAccessOff } from "./access-off/store";
 import { HelpLauncher } from "./help/launcher";
 import { whenIdleAfterLoad } from "@/apps/shared/when-idle";
 // A phone in cashier mode loads only this screen (and never the rest of the owner app).
 // Shown in place of everything when the Worker says this phone is signed out.
+const AccessOffCover = latePart(() => import("./access-off/cover"));
 const OwnerSignIn = lazy(() => import("./screens/sign-in"));
 const MadeOrders = latePart(() => import("./order-history/made-orders"));
 const UnrungOrders = latePart(() => import("./unrung/owner"));
@@ -206,6 +208,8 @@ function OwnerWorkspace({
   const activeBusiness = discovery.find(
     (business) => business.businessId === businessId,
   );
+  // A helper whose access to this page was turned off (access-off/).
+  const accessOff = useAccessOff(businessId, pageId);
   async function loadContextOptions() {
     setDiscoveryError(null);
     setIsLocalDemoOwner(false);
@@ -492,6 +496,8 @@ function OwnerWorkspace({
       </div>
     </AppShell>
     </div>
+    {accessOff.off && <ErrorBoundary fallback={null}><Suspense fallback={null}><AccessOffCover key={`${businessId}/${pageId}`} locale={locale} businessId={businessId} pageId={pageId}
+      name={accessOff.name} refused={accessOff.refused} screen={`${location.pathname}${location.search}`} onOthers={accessOff.others ? () => navigate("/owner/") : undefined} /></Suspense></ErrorBoundary>}
     {/* A pager order opened from its notification; shown only once sign-in and access to this page are confirmed. */}
     {activePage && <ScreenBoundary ordersWaiting><OrderPage locale={locale} onMark={(orderId, action, stamp) => ownerRequest<ConfirmReply | undefined>(ownerPath(businessId, pageId, `/pager/orders/${encodeURIComponent(orderId)}`),
         // This phone's pager id lets other phones see who confirmed it (pager-devices.ts keeps it under this key).

@@ -3,7 +3,9 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { LockKeyhole, Building2, FileText } from "lucide-react";
 import { ownerRequest, OwnerAccessError } from "../api";
-import { noteOwnerAnswer } from "../session";
+import { noteOwnerAnswer, ownerEmail } from "../session";
+import { AccessOffPanel } from "../access-off/panel";
+import { wasHelper } from "../access-off/store";
 import { useSignOut } from "../sign-out/use-sign-out";
 import { labels, pathFor, asError, LocalDemoOwnerNotice, roleLabel } from "../ui";
 import type { DiscoveryBusiness } from "../types";
@@ -95,6 +97,24 @@ export function AccessLanding({
   const retry = () => (
     <Button type="button" size="touch" variant={noBusiness ? "outline" : "default"} onClick={() => void loadDiscovery()}>{t.tryAgain}</Button>
   );
+  // A helper whose access was turned off opens the app again: say that, not "no business yet".
+  const email = ownerEmail();
+  if (noBusiness && discoveryStatus === "ready" && email && wasHelper(email)) {
+    const check = async () => {
+      try {
+        const result = await ownerRequest<{ businesses?: unknown[] }>("/owner/discovery");
+        if (!result.businesses?.length) return "still" as const;
+      } catch { return "offline" as const; }
+      void loadDiscovery();
+      return "back" as const;
+    };
+    return (
+      <div className="grid min-h-svh" data-testid="owner-access-off">
+        <AccessOffPanel locale={locale} name={null} email={email} onCheck={check} onSignOut={leave.signOut} leaving={leave.busy} />
+        {leave.sheet}
+      </div>
+    );
+  }
   function enter() {
     if (selectedBusiness && selectedPage)
       navigate(

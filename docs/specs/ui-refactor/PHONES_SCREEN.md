@@ -13,6 +13,8 @@ Two other shapes were shown and not chosen: one page with phones first, and a ta
 - A pressed phone opens on its own: back link, name, the tables it rings for (chosen numbers dark), one "Save", "Remove phone" as red text.
 - No cards inside the page. The tab shown is dark with white text.
 
+- While a just-stopped delivery or pickup can still arrive, the line saying until when also shows under the closed "Stop orders" row (chosen 2026-12-25, `design/team/stop-line-en.png`; not chosen: only inside the open row).
+
 ## Where everything went
 
 | Before | Now |

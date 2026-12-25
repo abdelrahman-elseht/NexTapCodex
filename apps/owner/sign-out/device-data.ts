@@ -6,6 +6,9 @@
  * else (orders older than the account keeps, an unsaved setup draft) stays for the next sign-in. */
 export type Cleared = "all" | "guests";
 
+/** The pages this phone saw a helper hold (access-off/store.ts). */
+const HELPER_PAGES_KEY = "nextap.owner.helperPages";
+
 const FLAG = "nextap.owner.signedOut";
 /** The account keeps full orders 45 days (ORDER_RECORD_DAYS); one day of margin, so an order only this phone has is
  * never taken for one the account holds. */
@@ -22,7 +25,7 @@ export const clearedAs = (): Cleared | null => {
 
 const personal = (key: string, how: Cleared): boolean => key === "nextap.owner.counterHandled" || key === "nextap.owner.unrung.opened"
   || key.startsWith("nextap.sales.") || (key.startsWith("nextap.help.v1.") && key !== "nextap.help.v1.tours-offered")
-  || (how === "all" && key.startsWith("nextap.setup."));
+  || (how === "all" && (key.startsWith("nextap.setup.") || key === HELPER_PAGES_KEY));
 
 function clearKeys(how: Cleared): void {
   try {
