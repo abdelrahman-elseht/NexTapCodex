@@ -37,7 +37,7 @@ export function applyScheduleEffectsToSnapshot(input: {
   return { profile, catalog: input.catalog ? applyOfferEffectsToCatalog(input.catalog, input.effects) : null };
 }
 
-/** Applies live offer effects to a catalog: a product offer on each listed product, and bundles as catalog offers. Other kinds are ignored. */
+/** Applies live offer effects to a catalog: a product offer on each listed product, and bundles (with a new price's card) as catalog offers. Other kinds are ignored. */
 export function applyOfferEffectsToCatalog(catalog: PublishedCatalog, effects: ScheduleSnapshotEffect[]): PublishedCatalog {
   const offers = new Map<string, ProductOffer>();
   const bundles: BundleOffer[] = [];
@@ -47,6 +47,9 @@ export function applyOfferEffectsToCatalog(catalog: PublishedCatalog, effects: S
     const discount = productDiscount(offer, catalog.products);
     if (!discount) bundles.push({ ...offer, endsAtUtc: effect.endsAtUtc });
     else {
+      // A new price keeps its deal card too, which opens the item itself; none once the price is already that low.
+      const card = offer.discount.type === "price" && discount.value > 0;
+      if (card) bundles.push({ ...offer, item: offer.productIds[0]!, endsAtUtc: effect.endsAtUtc });
       const stickerText = offerStickerTextFor(offer.badge, offer.stickerText);
       const copy: ProductOffer = { discount, badge: offer.badge, endsAtUtc: effect.endsAtUtc, ...(offer.title ? { title: offer.title } : {}), ...(offer.description ? { description: offer.description } : {}), stickerText };
       for (const id of offer.productIds) offers.set(id, copy);
@@ -89,7 +92,7 @@ export async function loadLiveOfferEffects(db: D1Database, pageId: string): Prom
 }
 
 type OfferEffect = OfferPayload;
-type BundleOffer = OfferEffect & { endsAtUtc: string };
+type BundleOffer = OfferEffect & { endsAtUtc: string; item?: string };
 type ProductOffer = { discount: { type: "percent" | "fixed"; value: number }; badge: OfferEffect["badge"]; endsAtUtc: string; title?: string; description?: string; stickerText?: OfferStickerText };
 
 /**
@@ -120,6 +123,7 @@ function bundleOffer(bundle: BundleOffer, products: PublicCatalogProduct[]): Pub
     ...(bundle.imageAssetId ? { imageAssetId: bundle.imageAssetId } : {}),
     ...(bundle.stickerAssetId ? { stickerAssetId: bundle.stickerAssetId } : {}),
     priceMinor: bundle.discount.value,
+    ...(bundle.item ? { item: bundle.item } : {}),
     ...(bundle.priceMinorBefore !== undefined ? { priceMinorBefore: bundle.priceMinorBefore } : {}),
     ...(bundle.details ? { details: bundle.details } : {}),
     ...(bundle.options ? { options: bundle.options } : {}),

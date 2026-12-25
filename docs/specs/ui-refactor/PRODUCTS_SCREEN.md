@@ -47,7 +47,7 @@ Refused: opening the whole product card empty, and choosing several photos first
 ## Offer rules that stay as today
 
 - Percent off (whole number, 1 to 90) or a new price below the normal price.
-- A new price set on one product is that product's price on the customer page while the offer runs: the item shows it struck against the old price and charges it plus its choices, with no separate deal card. Bundles made in the Offers editor stay deal cards.
+- A new price set on one product is that product's price on the customer page while the offer runs: the item shows it struck against the old price and charges it plus its choices. It keeps its deal card in the offers rows, which opens the item itself. Bundles made in the Offers editor stay deals of their own.
 - Empty start means now. Empty end means 7 days after the start. The end must be after the start and after now.
 - Title up to 80 characters, text up to 160, one sticker.
 
