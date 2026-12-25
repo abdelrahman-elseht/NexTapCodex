@@ -32,8 +32,8 @@ Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · 
 | Tax is 14% and can be changed, with a note about the law; the same for service | Asked for by the owner |
 | The wording of the two notes (pictures 41 and 42) | Approved by the owner |
 | About, on its own (pictures 43 and 44) | **Approved** by the owner: the place to change the title must be obvious, and an empty About stays on the picture |
-| Wi-Fi drawn again (pictures 45 and 46) | Sent, **not answered yet** |
-| Move or hide parts drawn again | **Not sent yet**; after Wi-Fi |
+| Wi-Fi drawn again (pictures 45 and 46) | **Approved** by the owner |
+| Move or hide parts drawn again (picture 47) | Sent, **not answered yet** |
 | Offers at checkout | **Not drawn**; waits for the new "Make an offer" form |
 
 Turned down first: the real page with Edit marks, a list of all parts, and the page above its fields. Reason: hard to use, buttons compete, nothing to focus on.
@@ -164,14 +164,14 @@ Who and when: the owner, mostly while setting up, later to change a word or the 
 
 ## Ordering, About, Wi-Fi and parts
 
-**Ordering and About are approved; Wi-Fi and parts are still proposed.** The first drawing was turned down as not easy. The rule from that: **each screen asks one everyday question in its title, shows today's answer in plain words, and has one thing to do; rare things are closed lines that show their value.** Pictures 40 to 46.
+**Ordering, About and Wi-Fi are approved; moving parts is still proposed.** The first drawing was turned down as not easy. The rule from that: **each screen asks one everyday question in its title, shows today's answer in plain words, and has one thing to do; rare things are closed lines that show their value.** Pictures 40 to 47.
 
 - **Ordering:** "How do people get their order?" Three big cards to press: delivery, at a table, pick up, with the customer page's own icons (`cart-order.js` `ICONS`: `site-icon-moped`, `site-icon-knife`, `site-icon-bag`); the build uses those symbols, not new ones. Under them one line each, with the value: "Delivery price: 20 EGP", "Tax: 14%", "Table service: None", "Order times: While you are open". Today's rules stay: at least one way on, only the ways the business type offers, the warnings about hours.
 - **A money line, pressed:** the guest's bill of a 100 order on top, with that line lit, then one question ("How much is delivery?" with a big number and "Free delivery"; "Do you add tax?" with No or Yes). Which orders are taxed is a closed line. Percent or flat table service, and currency, still need their place; not drawn.
 - **Order times, pressed (not sent yet):** "When do you take orders?" While we are open, day and night, or chosen times; "Stop a bit before closing" closed. Off is the card on the first screen.
 - **About:** the real About part on top, changing while typing; "What do you want guests to know about you?"; a labelled **Title** box with a pencil (filled with "About {business}"), then a labelled **Your words** box. With nothing written, the part stays on the picture with its title and a dashed "Your words will show here"; guests still do not see an empty About, as today. Picture 44.
-- **Wi-Fi (proposed):** the guest's own Wi-Fi window on top (name, password, code), changing while typing; "What is your Wi-Fi?"; Network name and Password boxes with pencils, "It has no password"; "Ask guests for their details first" as a switch, and when on a box "You ask: ..." that opens the questions under the guest's form (each must fill or can skip, add one, days kept, 1 to 7). Nothing written yet: the window stays, with empty places.
-- **Move or hide parts:** all 14 movable parts in one list, a switch to show or hide, a press for "Move up" and "Move down".
+- **Wi-Fi:** the guest's own Wi-Fi window on top (name, password, code), changing while typing; "What is your Wi-Fi?"; Network name and Password boxes with pencils, "It has no password"; "Ask guests for their details first" as a switch, and when on a box "You ask: ..." that opens the questions under the guest's form (each must fill or can skip, add one, days kept, 1 to 7). Nothing written yet: the window stays, with empty places.
+- **Move or hide parts (proposed):** "What shows on your page?" One list, top to bottom, of all 14 movable parts; each row has ≡ to drag, a small picture of the part, its name and a switch (off shows "Hidden"). For anyone who cannot drag, pressing ≡ offers "Move up" and "Move down". Picture 47.
 
 ### Tax and service
 
