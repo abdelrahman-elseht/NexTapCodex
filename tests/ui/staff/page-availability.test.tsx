@@ -23,9 +23,9 @@ import { AvailabilityControl } from "@/apps/staff/features/screens/page-availabi
 type Element = ReactElement<Record<string, unknown>>;
 const inside = (node: unknown): Element[] => Array.isArray(node) ? node.flatMap(inside)
   : node && typeof node === "object" && "props" in node ? [node as Element, ...inside((node as Element).props.children)] : [];
-function draw(): Element[] {
+function draw(publicationVersion = 1): Element[] {
   react.index = 0;
-  return inside(AvailabilityControl({ businessId: "b1", page: { id: "p1", title: "Nile Corner", availabilityState: "available", publicationVersion: 1 },
+  return inside(AvailabilityControl({ businessId: "b1", page: { id: "p1", title: "Nile Corner", availabilityState: "available", publicationVersion },
     locale: "en", status: "", onStatus: () => undefined, onSaved: () => undefined }));
 }
 const button = (label: string) => draw().find((element) => element.props.children === label)!;
@@ -42,5 +42,9 @@ describe("staff closing a café's page", () => {
     await submit();
     expect(api.setPageAvailability.mock.calls.map((call) => [call[1], (call[2] as { state: string }).state, (call[2] as { reason: string }).reason]))
       .toEqual([["p1", "takedown", "Unpaid"]]);
+  });
+
+  it("does not say customers can open a page that was never published", () => {
+    expect(draw(0).map((element) => element.props.children)).toContain("Now: customers can't open it. It was never published.");
   });
 });

@@ -53,7 +53,8 @@ export function AvailabilityControl({ businessId, page, locale, status, onStatus
   const [reason, setReason] = useState(""); const [pending, setPending] = useState(false); const [error, setError] = useState("");
   const text = words[locale];
   const current = page.availabilityState as PageState;
-  const published = page.publicationVersion !== null;
+  // The service answers version 0 for a page that was never published.
+  const published = Boolean(page.publicationVersion);
   function ask(next: PageState) { setReason(""); setError(""); onStatus(""); setAsked(next); }
   async function confirm(event: FormEvent) {
     event.preventDefault();
