@@ -3,12 +3,12 @@ import type { Topic } from "../types";
 import { change, changed, goProducts, noProducts, openProduct, publishProducts, saveProduct, step, w } from "./steps";
 
 export const productDetails: Topic = {
-  id: "product-details", title: w("Add facts and tags", "إضافة معلومات ووسوم"), done: changed, missing: noProducts,
+  id: "product-details", title: w("Add tags and more info", "إضافة علامات ومعلومات"), done: changed, missing: noProducts,
   steps: [
     goProducts(), openProduct,
-    change("catalog.product.details", w("Tags and facts", "الوسوم والمعلومات"),
-      w("Tap Tags or Facts, and fill them in.", "دوس «الوسوم» أو «معلومات» واملاهم."),
-      w("Finish your tags and facts. Then tap Next.", "خلّص الوسوم والمعلومات. وبعدين دوس «التالي»."),
+    change("catalog.product.details", w("Tags and more info", "العلامات والمعلومات"),
+      w("Tap Tags or More info, and fill them in.", "دوس «العلامات» أو «معلومات أكثر» واملاهم."),
+      w("Finish your tags and info. Then tap Next.", "خلّص العلامات والمعلومات. وبعدين دوس «التالي»."),
       { line: w("Write each fact in both languages.", "اكتب كل معلومة بالعربي والإنجليزي.") }),
     saveProduct, publishProducts(),
   ],

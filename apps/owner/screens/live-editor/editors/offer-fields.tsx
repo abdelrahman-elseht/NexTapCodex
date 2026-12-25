@@ -3,6 +3,7 @@
 // Excludes saving (offers-api.ts) and the catalog price itself (catalog-api.ts); converts between the form and the stored offer draft.
 import { Input } from "@/apps/shared/components/ui/input";
 import { pick, type Locale } from "../copy";
+import { localInputToUtc, utcToLocalInput } from "@/apps/shared/schedule-time";
 import { offerStickerTextFor, type OfferStickerText } from "@/workers/phase1-foundation/src/domain/offer-stickers";
 import type { OfferBadge, OfferDraft, OfferSchedule, OfferWindow } from "./offers-api";
 import { Chips, Field, Segmented } from "./controls";
@@ -15,12 +16,14 @@ export type OfferChoice = { mode: OfferMode; amount: string; badge: OfferBadge |
 
 export const NO_OFFER: OfferChoice = { mode: "none", amount: "", badge: null };
 
-/** Reads the form choice from a stored offer; a new price is derived from the catalog price in minor units. */
-export function choiceFrom(offer: OfferSchedule | null, priceMinor: number | null): OfferChoice {
+/** Reads the form choice from a stored offer; a new price is derived from the catalog price in minor units. With a
+ *  `timeZone` (the page's), the boxes hold that place's clock; without one, the device's. */
+export function choiceFrom(offer: OfferSchedule | null, priceMinor: number | null, timeZone?: string): OfferChoice {
   if (!offer) return NO_OFFER;
   const { discount, badge, title = "", description = "" } = offer.draft;
-  const startsAt = localInputFrom(offer.startsAtUtc);
-  const endsAt = localInputFrom(offer.endsAtUtc);
+  const written = (utc: string | null | undefined) => timeZone ? utcToLocalInput(utc, timeZone) : localInputFrom(utc);
+  const startsAt = written(offer.startsAtUtc);
+  const endsAt = written(offer.endsAtUtc);
   const when = { ...(startsAt ? { startsAt } : {}), ...(endsAt ? { endsAt } : {}), ...(offer.draft.stickerText ? { stickerText: offer.draft.stickerText } : {}) };
   if (discount.type === "percent") return { mode: "percent", amount: String(discount.value), badge, title, description, ...when };
   if (discount.type === "price") return { mode: "price", amount: String(discount.value / 100), badge, title, description, ...when };
@@ -41,10 +44,10 @@ export function localInputFrom(utc: string | null | undefined): string {
  * The window to save from the form's date-time boxes. Empty boxes are left out so saveOffer keeps its defaults.
  * A start in the past means now. Throws a plain sentence when the end is not after the start.
  */
-export function windowFromChoice(choice: OfferChoice, now: Date, locale: Locale): Partial<OfferWindow> {
+export function windowFromChoice(choice: OfferChoice, now: Date, locale: Locale, timeZone?: string): Partial<OfferWindow> {
   const read = (value: string | undefined) => {
     if (!value) return undefined;
-    const time = new Date(value).getTime();
+    const time = new Date(timeZone ? localInputToUtc(value, timeZone) : value).getTime();
     if (Number.isNaN(time)) throw new Error(pick(locale, "Check the offer dates.", "راجع تواريخ العرض."));
     return time;
   };

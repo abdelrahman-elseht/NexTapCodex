@@ -150,16 +150,17 @@ export function ProductPage(props: ProductPageProps) {
         value={prepTyped ?? prepWords ?? (minutes === null ? text(locale, "Not set", "غير محدد") : text(locale, `${minutes} min`, `${minutes} دقيقة`))} open={open === "ready" || prepTyped !== null} onToggle={() => toggle("ready")}>
         <PrepTimeField id={`${product.id}-ready-in`} locale={locale} details={product.details} typed={prepTyped} onType={setPrep} />
       </QuietLine>
-      <div className="border-t py-2">
+      <div className="border-t py-0.5">
         {/* Sold out today saves by itself; it never waits for Save or Publish. */}
-        <SoldOutSwitch businessId={businessId} pageId={pageId} productId={product.id} until={product.soldOutUntilUtc} locale={locale}
+        <SoldOutSwitch brief businessId={businessId} pageId={pageId} productId={product.id} until={product.soldOutUntilUtc} locale={locale}
           onChange={(until) => onChange({ ...latest.current, soldOutUntilUtc: until })} />
       </div>
-      <div data-help="catalog.product.hidden" className="border-t py-2">
+      <div data-help="catalog.product.hidden" className="border-t py-0.5">
         <SwitchRow checked={!product.visible} onCheckedChange={(hidden) => set({ visible: !hidden })} label={text(locale, "Hidden from customers", "مخفي عن العملاء")} />
       </div>
       <ProductAdvanced product={product} locale={locale} language={language} onChange={set} onBad={markBox} fields={props.fields} optionGroups={props.optionGroups} includesError={errors[`${product.id}:includes`]} open={open} onToggle={toggle} />
       <QuietLine label={text(locale, "Product code", "رمز المنتج")} help="catalog.product.code" bad={Boolean(codeError)} value={product.productCode || text(locale, "Missing", "ناقص")} open={open === "code" || Boolean(codeError)} onToggle={() => toggle("code")}>
+        <p className="mb-2 text-xs text-muted-foreground">{text(locale, "Filled in for you. You can leave it as it is.", "يُملأ تلقائيًا. يمكنك تركه كما هو.")}</p>
         <Input dir="ltr" maxLength={80} value={product.productCode} aria-label={text(locale, "Product code", "رمز المنتج")} aria-invalid={Boolean(codeError)} className="h-11" onChange={(event) => set({ productCode: event.target.value })} />
         {codeError && <p role="alert" className="mt-1 text-sm text-destructive">{codeError}</p>}
       </QuietLine>

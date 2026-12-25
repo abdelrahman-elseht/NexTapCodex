@@ -42,7 +42,7 @@ export function SheetFrame({ locale, title, onClose, footer, help, inline, child
 /** A quiet line with its current value; pressing it opens its fields in place. They stay mounted, so what was typed stays. */
 export function QuietLine({ label, value, open, onToggle, help, bad, children }: { label: string; value: string; open: boolean; onToggle: () => void; help?: string; bad?: boolean; children: ReactNode }) {
   return <div className="border-t">
-    <button type="button" aria-expanded={open} data-help={help} onClick={onToggle} className="flex min-h-12 w-full items-center justify-between gap-3 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+    <button type="button" aria-expanded={open} data-help={help} onClick={onToggle} className="flex min-h-11 w-full items-center justify-between gap-3 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
       <span className="shrink-0 text-sm font-medium">{label}</span>
       <span className={cn("flex min-w-0 items-center gap-1 text-sm", bad ? "text-destructive" : "text-muted-foreground")}><span className="truncate">{value}</span>
         <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0", open && "rotate-180")} /></span>
