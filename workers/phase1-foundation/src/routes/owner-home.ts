@@ -16,7 +16,10 @@ router.get("/owner/businesses/:businessId/pages/:pageId/home", async (context) =
   if (denied) return denied;
   const actor = context.get("ownerActor")!;
   const pageId = context.req.param("pageId") ?? "";
-  return context.json(await readOwnerHome(context.env.DB, orderBook(context.env, pageId), {
+  // Opened only if Home asks for orders: the tests' D1 book starts its schema as soon as it is made, and a page without
+  // orders would leave that running after the answer.
+  const book = { history: () => orderBook(context.env, pageId).history() };
+  return context.json(await readOwnerHome(context.env.DB, book, {
     businessId: context.req.param("businessId") ?? "", pageId, identityId: actor.identityId, demoOwner: actor.isLocalDemoOwner === true, now: new Date(),
   }));
 });
