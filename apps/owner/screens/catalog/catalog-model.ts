@@ -97,7 +97,12 @@ export function pageLanguageOfDraft(draft: { sections?: Array<{ kind?: string; c
  */
 export function validateCatalogDraft(draft: CatalogDraft, locale: Locale, pageLanguage?: Locale): Record<string, string> {
   const errors: Record<string, string> = {};
+  // The server refuses a save with a missing or repeated code (domain/catalog-validation.ts).
+  const codes = new Map<string, number>();
+  draft.products.forEach((product) => codes.set(product.productCode, (codes.get(product.productCode) ?? 0) + 1));
   draft.products.forEach((product) => {
+    if (!product.productCode.trim()) errors[`${product.id}:productCode`] = locale === "en" ? "Type a code for this item." : "اكتب رمزًا لهذا الصنف.";
+    else if (codes.get(product.productCode)! > 1) errors[`${product.id}:productCode`] = locale === "en" ? "Another item has this code." : "صنف آخر له هذا الرمز.";
     // Items made in the page editor may have no title in the other language (filledText drops a blank one): read it as
     // empty so a missing one is not an error unless the page needs it (e2e Dec 15: .trim() of a missing Arabic title blanked the Products screen).
     const filled = { en: Boolean(product.title.en?.trim()), ar: Boolean(product.title.ar?.trim()) };
@@ -129,7 +134,7 @@ export function toCatalogPayload(draft: CatalogDraft) {
     categories: draft.categories.map(({ id, title, imageAssetId }) => ({ id, title: filledText(title), ...(imageAssetId ? { imageAssetId } : {}) })),
     products: draft.products.map(({ id, productCode, title, description, options, details, priceMinor, visible, priceVisible, statusLabels, imageAssetId, categoryIds, customFields }) => ({
       id, productCode, title: filledText(title), ...(description ? { description: filledText(description) } : {}), options: options.map(storedOption), priceMinor, visible, priceVisible,
-      ...(details ? { details: { ...(details.tags ? { tags: details.tags.map(filledText) } : {}), ...(details.facts ? { facts: details.facts.map((fact) => ({ label: filledText(fact.label), value: filledText(fact.value) })) } : {}), ...(details.includes ? { includes: details.includes.map(filledText) } : {}), ...(details.sizeChart ? { sizeChart: details.sizeChart } : {}), ...(details.photos?.length ? { photos: details.photos.map(({ imageAssetId }) => ({ imageAssetId })) } : {}) } } : {}),
+      ...(details ? { details: { ...(details.tags ? { tags: details.tags.map(filledText) } : {}), ...(details.facts ? { facts: details.facts.map((fact) => ({ label: filledText(fact.label), value: filledText(fact.value) })).filter((fact) => Object.keys(fact.label).length || Object.keys(fact.value).length) } : {}), ...(details.includes ? { includes: details.includes.map(filledText).filter((line) => Object.keys(line).length) } : {}), ...(details.sizeChart ? { sizeChart: details.sizeChart } : {}), ...(details.photos?.length ? { photos: details.photos.map(({ imageAssetId }) => ({ imageAssetId })) } : {}) } } : {}),
       ...(statusLabels ? { statusLabels } : {}),
       ...(imageAssetId !== undefined ? { imageAssetId } : {}),
       ...(categoryIds ? { categoryIds } : {}),
@@ -149,7 +154,7 @@ export async function addSuggestedFieldRequest<T>(put: (path: string, body: unkn
   return field;
 }
 
-export function validateOwnerCatalog(value: { categories?: unknown[]; products: unknown[] }, definitions: { customFields: Array<{ fieldKey: string; valueType: string; required: boolean; optionGroupId?: string | null }>; optionGroups: Array<{ id: string; options: Array<{ value: string }> }> }, locale: Locale): string | null {
+export function validateOwnerCatalog(value: { categories?: unknown[]; products: unknown[] }, definitions: { customFields: Array<{ fieldKey: string; valueType: string; required: boolean; optionGroupId?: string | null }>; optionGroups: Array<{ id: string; options: Array<{ value: string }> }> }, locale: Locale, pageLanguage?: Locale): string | null {
   const message = locale === "en" ? "Catalog contains invalid category or product data." : "بيانات الكتالوج أو المنتجات غير صالحة.";
   const categories = value.categories ?? [];
   if (!Array.isArray(categories) || !Array.isArray(value.products)) return message;
@@ -163,20 +168,20 @@ export function validateOwnerCatalog(value: { categories?: unknown[]; products: 
     if (Array.isArray(record.options) && (record.options.length > 100 || record.options.some((option) => {
       if (!option || typeof option !== "object" || Array.isArray(option)) return true;
       const group = option as Record<string, unknown>, values = group.values;
-      if (typeof group.id !== "string" || !group.id.trim() || !validLocalized(group.title, locale, 200) || !Array.isArray(values) || !values.length || values.length > 100) return true;
+      if (typeof group.id !== "string" || !group.id.trim() || !validLocalized(group.title, pageLanguage, 200) || !Array.isArray(values) || !values.length || values.length > 100) return true;
       const selection = group.selection ?? "single";
       if (selection !== "single" && selection !== "multi" || selection === "multi" && (group.defaultValue !== undefined || !Number.isInteger(group.max) || Number(group.max) < 1 || Number(group.max) > 20 || Number(group.max) > values.length) || selection === "single" && group.max !== undefined) return true;
-      if (group.defaultValue !== undefined && (typeof group.defaultValue !== "string" || !values.some((choice) => choiceText(choice, locale) === group.defaultValue))) return true;
+      if (group.defaultValue !== undefined && (typeof group.defaultValue !== "string" || !values.some((choice) => (pageLanguage ? [pageLanguage] : ["en", "ar"] as const).some((language) => choiceText(choice, language) === group.defaultValue)))) return true;
       if (group.required !== undefined && typeof group.required !== "boolean") return true;
       return values.some((choice) => {
         if (typeof choice === "string") return !choice.trim() || choice.length > 200;
         const item = choice && typeof choice === "object" && !Array.isArray(choice) ? choice as Record<string, unknown> : null;
         if (!item) return true;
-        if (Object.hasOwn(item, "label")) return Object.keys(item).some((key) => !["label", "priceMinorDelta", "soldOut"].includes(key)) || (item.priceMinorDelta !== undefined && (!Number.isInteger(item.priceMinorDelta) || Number(item.priceMinorDelta) < 0 || Number(item.priceMinorDelta) > 100000000)) || (item.soldOut !== undefined && typeof item.soldOut !== "boolean") || !(typeof item.label === "string" ? Boolean(item.label.trim()) && item.label.length <= 200 : validLocalized(item.label, locale, 200));
-        return !validLocalized(item, locale, 200);
+        if (Object.hasOwn(item, "label")) return Object.keys(item).some((key) => !["label", "priceMinorDelta", "soldOut", "productId", "imageAssetId"].includes(key)) || (item.productId !== undefined && typeof item.productId !== "string") || (item.imageAssetId !== undefined && typeof item.imageAssetId !== "string") || (item.priceMinorDelta !== undefined && (!Number.isInteger(item.priceMinorDelta) || Number(item.priceMinorDelta) < 0 || Number(item.priceMinorDelta) > 100000000)) || (item.soldOut !== undefined && typeof item.soldOut !== "boolean") || !(typeof item.label === "string" ? Boolean(item.label.trim()) && item.label.length <= 200 : validLocalized(item.label, pageLanguage, 200));
+        return !validLocalized(item, pageLanguage, 200);
       });
     }))) return message;
-    if (!validDetails(record.details, locale)) return message;
+    if (!validDetails(record.details, pageLanguage)) return message;
     if (Array.isArray(product.categoryIds) && product.categoryIds.some((id) => !known.has(id))) return locale === "en" ? "Products must reference existing categories." : "يجب أن تشير المنتجات إلى فئات موجودة.";
     const fields = product.customFields && typeof product.customFields === "object" ? product.customFields as Record<string, unknown> : {};
     if (Object.keys(fields).some((key) => !definitions.customFields.some((field) => field.fieldKey === key))) return message;
@@ -190,10 +195,11 @@ export function validateOwnerCatalog(value: { categories?: unknown[]; products: 
   return null;
 }
 
-function validLocalized(value: unknown, locale: Locale, max: number): boolean {
+/** The server's rule: the page's language is required when known, and no entry may be blank. */
+function validLocalized(value: unknown, language: Locale | undefined, max: number): boolean {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const entries = Object.entries(value as Record<string, unknown>);
-  return entries.length > 0 && entries.every(([key, text]) => (key === "en" || key === "ar") && typeof text === "string" && Boolean(text.trim()) && text.length <= max) && Boolean((value as Record<string, string>)[locale]?.trim());
+  return entries.length > 0 && entries.every(([key, text]) => (key === "en" || key === "ar") && typeof text === "string" && Boolean(text.trim()) && text.length <= max) && (!language || Boolean((value as Record<string, string>)[language]?.trim()));
 }
 function choiceText(value: unknown, locale: Locale): string | undefined {
   if (typeof value === "string") return value;
@@ -203,14 +209,14 @@ function choiceText(value: unknown, locale: Locale): string | undefined {
   const label = item.label && typeof item.label === "object" ? item.label as Record<string, unknown> : item;
   return typeof label[locale] === "string" ? label[locale] as string : undefined;
 }
-function validDetails(value: unknown, locale: Locale): boolean {
+function validDetails(value: unknown, language: Locale | undefined): boolean {
   if (value === undefined) return true;
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const details = value as Record<string, unknown>;
   return Object.keys(details).every((key) => ["tags", "facts", "includes", "sizeChart", "photos"].includes(key)) &&
     (details.photos === undefined || Array.isArray(details.photos) && details.photos.length <= MORE_PRODUCT_PHOTOS && details.photos.every((photo) => Boolean(photo && typeof photo === "object" && typeof (photo as { imageAssetId?: unknown }).imageAssetId === "string"))) &&
     (details.sizeChart === undefined || sizeChartOk(details.sizeChart)) &&
-    (details.tags === undefined || Array.isArray(details.tags) && details.tags.length <= 6 && details.tags.every((tag) => validLocalized(tag, locale, 40))) &&
-    (details.facts === undefined || Array.isArray(details.facts) && details.facts.length <= 6 && details.facts.every((fact) => Boolean(fact && typeof fact === "object" && !Array.isArray(fact) && Object.keys(fact).every((key) => key === "label" || key === "value") && validLocalized((fact as {label?: unknown}).label, locale, 40) && validLocalized((fact as {value?: unknown}).value, locale, 40)))) &&
-    (details.includes === undefined || Array.isArray(details.includes) && details.includes.length <= 12 && details.includes.every((line) => validLocalized(line, locale, 80))) && new TextEncoder().encode(JSON.stringify(value)).byteLength <= 16384;
+    (details.tags === undefined || Array.isArray(details.tags) && details.tags.length <= 6 && details.tags.every((tag) => validLocalized(tag, language, 40))) &&
+    (details.facts === undefined || Array.isArray(details.facts) && details.facts.length <= 6 && details.facts.every((fact) => Boolean(fact && typeof fact === "object" && !Array.isArray(fact) && Object.keys(fact).every((key) => key === "label" || key === "value") && validLocalized((fact as {label?: unknown}).label, language, 40) && validLocalized((fact as {value?: unknown}).value, language, 40)))) &&
+    (details.includes === undefined || Array.isArray(details.includes) && details.includes.length <= 12 && details.includes.every((line) => validLocalized(line, language, 80))) && new TextEncoder().encode(JSON.stringify(value)).byteLength <= 16384;
 }

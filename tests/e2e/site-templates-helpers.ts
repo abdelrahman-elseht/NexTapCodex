@@ -18,7 +18,7 @@ export const PAGE = "page-test-001";
 export const SLUG = "synthetic-profile";
 export const ownerId = { "x-local-test-owner": "phase2-owner", "x-local-test-owner-email": "owner@example.test" };
 export const staffId = { "x-local-test-staff": "test-admin" };
-export const editorUrl = `${OWNER_ORIGIN}/owner/businesses/${BIZ}/pages/${PAGE}/pages`;
+export const editorUrl = `${OWNER_ORIGIN}/owner/businesses/${BIZ}/pages/${PAGE}/pages?view=edit`;
 
 export type Lang = "en" | "ar";
 export const GROUP_ORDER: SiteTemplateGroup[] = ["calm", "bold", "street", "bright"];

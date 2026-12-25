@@ -30,21 +30,34 @@ export const ANCHORS = [
   /** The offer sheet of the Products list. `catalog.offer.save` answers with saving | saved | failed. */
   "catalog.offer", "catalog.offer.shared", "catalog.offer.amount", "catalog.offer.starts", "catalog.offer.ends", "catalog.offer.words", "catalog.offer.save",
   // The Products lessons (help/topics/menu-*.ts).
-  "catalog.add-product.code", "catalog.add-product.price", "catalog.add-product.en", "catalog.add-product.ar", "catalog.add-product.save",
-  /** Only while there is no category. */
-  "catalog.add-product.no-category",
+  "catalog.add-product.price", "catalog.add-product.en", "catalog.add-product.ar", "catalog.add-product.category", "catalog.add-product.save",
   "catalog.product.words", "catalog.product.category", "catalog.product.hidden", "catalog.product.details",
-  "catalog.product.options", "catalog.product.options.none", "catalog.product.choice.sold-out",
-  /** Duplicate, the Up/Down row and the delete question answer a lesson with saving | saved | failed (catalog/index.tsx). */
-  "catalog.product.actions", "catalog.product.duplicate", "catalog.product.delete", "catalog.product.delete.confirm",
-  "catalog.categories", "catalog.category.new.en", "catalog.category.new.ar", "catalog.category.new.add",
-  "catalog.category.delete.dialog", "catalog.category.delete.yes",
+  "catalog.product.options", "catalog.product.options.none", "catalog.product.options.add", "catalog.product.group.edit",
+  "catalog.option.group", "catalog.option.sold-out", "catalog.option.done",
+  /** The Up/Down buttons of "Place in the list", shown once its line is opened. */
+  "catalog.product.place", "catalog.product.place.moves",
+  /** Duplicate, the Up/Down buttons and the delete question answer a lesson with saving | saved | failed (catalog/index.tsx). */
+  "catalog.product.duplicate", "catalog.product.delete", "catalog.product.delete.confirm",
+  /** `catalog.categories`: the headings on the list. `catalog.category.sheet`: the window of one category.
+   *  `.none`: only while there is no category. */
+  "catalog.categories", "catalog.category.edit", "catalog.category.sheet", "catalog.category.none",
+  "catalog.category.new.en", "catalog.category.new.ar", "catalog.category.place",
+  "catalog.category.delete", "catalog.category.delete.dialog", "catalog.category.delete.yes",
   // The offer lessons (help/topics/offers.ts). The delete-like question of End offer answers with saving | saved | failed.
   "offers.list", "offers.form", "offers.none", "offers.no-products", "offers.end.confirm",
   "schedules.kind", "schedules.offer", "schedules.times",
   // Markers below are used by the Help pictures (scripts/help-shots.mjs).
   "share.qr", "share.actions", "share.share", "share.copy", "share.print", "share.png", "share.svg",
   "pages.view", "pages.view.edit", "pages.view.customer", "pages.publish",
+  /** The Pages route (screens/live-editor/home/): `pages.screen` is the whole route, then the rows of its first screen and
+   *  lists, and Back. */
+  "pages.screen", "part.back", "part.update", "part.opening-hours", "part.photos", "part.contact", "part.more", "part.see",
+  "part.contact-actions", "part.social-links", "part.gallery", "part.profile-hero", "part.add-contact", "part.about",
+  "part.services", "part.reviews", "part.branches", "part.faq", "part.payment-options", "part.profile-footer", "part.wifi",
+  "part.catalog-products", "part.catalog-offers", "part.catalog-import", "part.order-modes", "part.order-charges",
+  "part.style", "part.timezone", "part.move",
+  /** Only while nothing on the page waits to be published. */
+  "pages.live",
   /** `editor.done` answers a lesson with saving | saved | failed, also after its window closed (editors/done-result.tsx). */
   "editor.done", "editor.close", "editor.add",
   /** The fields of the open editor window (each editor's own box). */

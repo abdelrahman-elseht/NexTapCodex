@@ -34,6 +34,11 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
   // they choose: keep theirs, or take the other version (job 7: the latest version used to replace their typing at once).
   const [conflict, setConflict] = useState<{ mine: ProfileModel; latest: Draft } | null>(null);
 
+  // Saved changes customers do not see yet. The draft read says it; every save after it sets it, a publish clears it.
+  const [unpublished, setUnpublished] = useState(false);
+  const savesRef = useRef(0);
+  const markUnpublished = useCallback(() => { savesRef.current += 1; setUnpublished(true); }, []);
+
   const revisionRef = useRef(0);
   const sequenceRef = useRef(0);
   const queueRef = useRef<Promise<void>>(Promise.resolve());
@@ -63,6 +68,8 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
     const loaded = normalizeProfileModel(section.content, next.direction);
     setDraft(next);
     setModel(loaded);
+    // An older Worker does not say: offer Publish rather than hide a waiting change.
+    setUnpublished(next.unpublishedChanges ?? true);
     autosaverRef.current?.reset(loaded);
   }, []);
 
@@ -104,6 +111,7 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
       const result = await ownerPut<{ revision: number }>(businessId, pageId, "/sections/profile-view", body, { keepalive: keepalive && keepaliveFits(JSON.stringify(body)) });
       revisionRef.current = result.revision;
       unsavedRef.current = null;
+      markUnpublished();
       setStatus("saved");
       setNotice("");
       onDraftChangedRef.current?.();
@@ -194,7 +202,10 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
         return false;
       }
       setNotice("");
+      const saves = savesRef.current;
       setLiveUrl(await publishEverything(businessId, pageId, revisionRef.current));
+      // A change saved while this publish ran is still waiting.
+      setUnpublished(savesRef.current !== saves);
       setNotice(pick(locale, "Your page is published.", "تم نشر صفحتك."));
       setPublishState("published");
       return true;
@@ -210,9 +221,10 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
   /** Other endpoints that write the profile draft (order types, Wi-Fi network) return the new draft revision; adopt it so the next save is not fenced out. */
   const adoptDraftRevision = useCallback((revision: number, patch?: Partial<ProfileModel>) => {
     revisionRef.current = revision;
+    markUnpublished();
     // What that endpoint wrote into the profile is taken into this screen's copy, or its next save would write the old value back.
     if (patch) setModel((current) => current && { ...current, ...patch });
-  }, []);
+  }, [markUnpublished]);
 
   const dismissNotice = useCallback(() => { setNotice(""); setLiveUrl(null); }, []);
 
@@ -238,5 +250,5 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
   /** The draft revision the server holds as far as this screen knows (after the load and each save). */
   const savedRevision = useCallback(() => revisionRef.current, []);
 
-  return { draft, model, loading, loadError, status, notice, liveUrl, dismissNotice, conflict: conflict !== null, keepMine, takeLatest, publishing, publishState, publishIssue, reload: load, commit, publish, adoptDraftRevision, flush, savedRevision, lastFailure };
+  return { unpublished, markUnpublished, draft, model, loading, loadError, status, notice, liveUrl, dismissNotice, conflict: conflict !== null, keepMine, takeLatest, publishing, publishState, publishIssue, reload: load, commit, publish, adoptDraftRevision, flush, savedRevision, lastFailure };
 }

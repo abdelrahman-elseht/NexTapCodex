@@ -45,7 +45,8 @@ describe("opening hours editor", () => {
     const props = { ctx: { locale: "en" }, model: withRows(blank(), week, "Africa/Cairo"), onChange: () => undefined } as unknown as EditorProps;
     const html = renderToStaticMarkup(<HoursEditor {...props} />);
     expect(html).toContain("Time zone");
-    expect(html).toContain("Closes after midnight");
-    expect(html).toContain("Closed today");
+    expect(html).toContain("Which days?");
+    expect(html).toContain("6 PM to 2 AM");
+    expect(html).toContain("Holiday or special day");
   });
 });

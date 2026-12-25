@@ -1,6 +1,6 @@
 // Category lessons (add, rename, move, delete) and publishing the product changes.
 import type { Step, Topic } from "../types";
-import { change, changed, done, goProducts, noCategory, onlyYou, publishProducts, published, w } from "./steps";
+import { change, changed, done, goProducts, noCategory, onlyYou, publishProducts, published, step, w } from "./steps";
 
 const hidden = w("Published. A category shows once it has an item", "اتنشر. الفئة بتظهر لما يبقى فيها صنف");
 const categoryDone: NonNullable<Topic["done"]> = {
@@ -9,18 +9,23 @@ const categoryDone: NonNullable<Topic["done"]> = {
   sent: { title: hidden, plain: hidden },
 };
 
-const save: Step = done("catalog.categories.save", "catalog", w("Save categories", "احفظ الفئات"),
-  w("Tap Save categories.", "دوس «حفظ الفئات»."), {
+const save: Step = done("catalog.categories.save", "catalog", w("Save the category", "احفظ الفئة"),
+  w("Tap Save category.", "دوس «احفظ الفئة»."), {
     ...onlyYou,
     line: w("Nothing is kept until you save.", "مفيش حاجة بتتحفظ غير لما تحفظ."),
   });
 
 const none = noCategory(w("Add one first.", "ضيف فئة الأول."));
 
+const open = step("see", "catalog.category.edit", w("Open the category", "افتح الفئة"), w("Tap Edit beside the category.", "دوس «تعديل» جنب الفئة."),
+  { screen: "catalog", appears: "catalog.category.sheet" });
+
 export const addCategory: Topic = {
   id: "add-category", title: w("Add a category", "إضافة فئة"), done: categoryDone,
   steps: [
-    goProducts("catalog.categories"),
+    goProducts("catalog.category.add"),
+    step("see", "catalog.category.add", w("Tap New category", "دوس «فئة جديدة»"), w("Tap New category, under the list.", "دوس «فئة جديدة» تحت القايمة."),
+      { screen: "catalog", appears: "catalog.category.sheet", short: w("New category", "فئة جديدة") }),
     {
       kind: "fill", anchor: "catalog.category.new.en", screen: "catalog", shot: { value: "Juices" },
       title: w("Type the English name", "اكتب الاسم بالإنجليزي"), short: w("English name", "الاسم بالإنجليزي"),
@@ -31,11 +36,6 @@ export const addCategory: Topic = {
       title: w("Type the Arabic name", "اكتب الاسم بالعربي"), short: w("Arabic name", "الاسم بالعربي"),
       say: w("Type the category name in Arabic, then tap Done.", "اكتب اسم الفئة بالعربي، وبعدين دوس «تم» في الكيبورد."),
     },
-    {
-      kind: "see", anchor: "catalog.category.new.add", appears: "catalog.category", fresh: true, screen: "catalog",
-      title: w("Add it to the list", "ضيفها للقايمة"), short: w("Add category", "إضافة فئة"),
-      say: w("Tap Add category.", "دوس «إضافة فئة»."),
-    },
     save,
     publishProducts({ fine: w("Guests see a category once it has an item.", "العملاء بيشوفوا الفئة لما يبقى فيها صنف.") }),
   ],
@@ -45,7 +45,8 @@ export const renameCategory: Topic = {
   id: "rename-category", title: w("Rename a category", "تغيير اسم فئة"), done: changed, missing: none,
   steps: [
     goProducts("catalog.categories"),
-    change("catalog.categories", w("Change the name", "غيّر الاسم"),
+    open,
+    change("catalog.category.sheet", w("Change the name", "غيّر الاسم"),
       w("Tap the name you want to change.", "دوس على الاسم اللي عايز تغيّره."),
       w("Change it in both languages. Then tap Next.", "غيّره بالعربي والإنجليزي. وبعدين دوس «التالي»."),
       { line: w("Change it in both languages.", "غيّره بالعربي والإنجليزي.") }),
@@ -57,10 +58,11 @@ export const moveCategory: Topic = {
   id: "move-category", title: w("Change the order of categories", "ترتيب الفئات"), done: changed, missing: none,
   steps: [
     goProducts("catalog.categories"),
-    change("catalog.categories", w("Move it", "حرّكها"),
-      w("Tap Up or Down beside a category.", "دوس «لأعلى» أو «لأسفل» جنب الفئة."),
-      w("Move them as you like. Then tap Next.", "رتّبهم زي ما تحب. وبعدين دوس «التالي»."),
-      { line: w("Each tap moves a category one place.", "كل دوسة بتحرك الفئة مكان واحد.") }),
+    open,
+    change("catalog.category.place", w("Move it", "حرّكها"),
+      w("Tap Up or Down.", "دوس «لأعلى» أو «لأسفل»."),
+      w("Move it as you like. Then tap Next.", "رتّبها زي ما تحب. وبعدين دوس «التالي»."),
+      { line: w("Each tap moves the category one place.", "كل دوسة بتحرك الفئة مكان واحد.") }),
     save, publishProducts(),
   ],
 };
@@ -69,24 +71,20 @@ export const deleteCategory: Topic = {
   id: "delete-category", title: w("Delete a category", "حذف فئة"), done: changed, missing: none,
   steps: [
     goProducts("catalog.categories"),
-    {
-      kind: "see", anchor: "catalog.categories", appears: "catalog.category.delete.dialog", screen: "catalog",
-      title: w("Tap Delete", "دوس حذف"), short: w("Delete", "حذف"),
-      say: w("Tap Delete on an empty category.", "دوس «حذف» على فئة فاضية."),
-      fine: w("A category with items cannot be deleted. Move its items first.", "الفئة اللي فيها أصناف مش بتتمسح. انقل أصنافها الأول."),
-      careful: w("A category with items cannot be deleted. Move its items first.", "الفئة اللي فيها أصناف مش بتتمسح. انقل أصنافها الأول."),
-    },
-    {
-      kind: "tap", anchor: "catalog.category.delete.dialog", on: "catalog.category.delete.yes", screen: "catalog",
-      title: w("Confirm", "أكّد"), short: w("Confirm", "أكّد"),
-      say: w("Tap Delete to remove it.", "دوس «حذف» عشان تتمسح."),
-      risky: {
-        title: w("Delete this category? Tap Delete.", "تمسح الفئة دي؟ دوس «حذف»."),
-        lose: w("It goes for good, with its photo, when you save categories.", "هتتمسح بصورتها ومش هترجع، لما تحفظ الفئات."),
-        keep: w("Your items stay. Tap Cancel to keep it.", "أصنافك زي ما هي. دوس «إلغاء» لو عايز تسيبها."),
-      },
-    },
-    save, publishProducts(),
+    open,
+    step("see", "catalog.category.delete", w("Tap Delete category", "دوس «احذف الفئة»"), w("Tap Delete category.", "دوس «احذف الفئة»."),
+      { screen: "catalog", appears: "catalog.category.delete.dialog", short: w("Delete", "حذف") }),
+    done("catalog.category.delete.yes", "catalog", w("Confirm", "أكّد"),
+      w("Has items? Pick where they go, then tap Move and delete. Empty? Tap Delete.", "فيها أصناف؟ اختار تروح فين ودوس «انقل واحذف». فاضية؟ دوس «حذف»."), {
+        ...onlyYou,
+        risky: {
+          title: w("Delete this category?", "تمسح الفئة دي؟"),
+          lose: w("It goes for good, with its photo.", "هتتمسح بصورتها ومش هترجع."),
+          keep: w("Your items stay. Tap Cancel to keep it.", "أصنافك زي ما هي. دوس «إلغاء» لو عايز تسيبها."),
+        },
+        fine: w("Greyed out? Choose where the items go first.", "الزرار باهت؟ اختار الأصناف تروح فين الأول."),
+      }),
+    publishProducts(),
   ],
 };
 

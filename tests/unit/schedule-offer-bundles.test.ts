@@ -106,9 +106,14 @@ describe("schedule offer bundles", () => {
     expect(result.products[0]?.offer).not.toHaveProperty("priceMinorAfter");
   });
 
+  it("keeps the owner's sticker words on a product's own new price", () => {
+    const result = applyOfferEffectsToCatalog(catalog, [effect({ productIds: ["latte"], discount: { type: "price", value: 400 }, badge: "hot", stickerText: { en: "SAVE", ar: "وفر" } })]);
+    expect(result.offers).toBeUndefined();
+    expect(result.products[0]?.offer).toMatchObject({ priceMinorAfter: 400, stickerText: { en: "SAVE", ar: "وفر" } });
+  });
+
   it.each([
     ["the old price shown on it", { priceMinorBefore: 700 }],
-    ["sticker words", { stickerText: { en: "SAVE", ar: "وفر" } }],
     ["its own photo", { imageAssetId: "photo" }],
     ["choices of its own", { options: [{ title: "Pick", values: ["A"] }] }],
   ])("keeps a one-product bundle with %s as a deal of its own", (_name, extra) => {

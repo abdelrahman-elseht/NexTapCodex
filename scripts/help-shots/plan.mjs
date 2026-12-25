@@ -8,10 +8,10 @@ import { walk } from "./walk.mjs";
 export async function records(root) {
   const { runnerImport } = await import("vite");
   const load = async (path) => (await runnerImport(join(root, "apps/owner/help", path), { configFile: false, root, logLevel: "error", resolve: { alias: { "@": root } } })).module;
-  const [docs, lessons, names, content, anchors, preview] = await Promise.all(
-    ["topics/docs.ts", "topics/index.ts", "pictures/names.ts", "content.ts", "anchors.ts", "tour/preview.ts"].map(load));
+  const [docs, lessons, names, content, anchors, preview, engine] = await Promise.all(
+    ["topics/docs.ts", "topics/index.ts", "pictures/names.ts", "content.ts", "anchors.ts", "tour/preview.ts", "tour/engine.ts"].map(load));
   return { docs: docs.helpDocs, lessons: lessons.topics, names, screens: content.SCREEN_PICTURES,
-    preview: { sections: anchors.PAGE_SECTIONS, panels: anchors.PREVIEW_PANELS, selector: preview.previewSelector } };
+    preview: { sections: anchors.PAGE_SECTIONS, panels: anchors.PREVIEW_PANELS, selector: preview.previewSelector, lists: engine.ROW_LIST } };
 }
 
 /** For each lesson picture name, the step it is taken at. Fixed by the lessons alone, so one topic's run agrees with a full run. */
@@ -23,8 +23,8 @@ function sources({ docs, lessons, names }) {
     let saves = 0;
     steps.forEach((step, index) => {
       const name = names.lessonShotName(steps, index);
-      // Products shows Publish only once something waits, so its picture is taken after a save.
-      const rank = (step.anchor === "catalog.publish" && !saves ? 1000 : saves * 100) + index;
+      // Products and Pages show Publish only once something waits, so its picture is taken after a save.
+      const rank = ((step.anchor === "catalog.publish" || step.anchor === "pages.publish") && !saves ? 1000 : saves * 100) + index;
       if (!best.has(name) || rank < best.get(name).rank) best.set(name, { lesson: lessons[doc.lesson], index, rank });
       if (step.kind === "done") saves += 1;
     });

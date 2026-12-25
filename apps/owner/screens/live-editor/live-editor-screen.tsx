@@ -3,7 +3,7 @@
 // Excludes rendering the public page (the Worker renders it) and per-section field markup (editors/ owns it).
 import { useEffect, useRef, useState } from "react";
 import { EmptyState, ErrorState, LoadingState } from "@/apps/shared/data-state";
-import { labels, ShowPage } from "@/apps/owner/ui";
+import { labels } from "@/apps/owner/ui";
 import type { ContextProps } from "@/apps/owner/types";
 import type { BridgeMessage, PreviewRect, SelectContext } from "./bridge-messages";
 import type { EditorContext } from "./editors/photo-picker";
@@ -27,7 +27,11 @@ import { TopBar, type PreviewMode } from "./top-bar";
 import { useProfileDraft } from "./use-profile-draft";
 import { useOrderTimesNotice } from "./order-times-notice";
 import { pick } from "./copy";
+import { saveDaysLabel } from "./editors/hours-days";
 import { slowPublishText, useSlowPublish } from "@/apps/owner/publish-feedback";
+import { PageHome } from "./home/page-home";
+import { PagePublishBar } from "./home/publish-bar";
+import type { PageView } from "./home/page-view";
 
 type DialogState = {
   open: boolean;
@@ -46,15 +50,33 @@ type DialogState = {
   validationVisible: boolean;
   /** Which opening of a window or card this is: a save that answers late is about that one only. */
   visit: number;
+  /** Opening hours: how many days are picked, said on the window's button. */
+  days?: number;
 };
 
 
-export default function LiveEditor({ businessId, pageId, locale, onToggleLocale }: ContextProps & { onToggleLocale: () => void }) {
+type Props = ContextProps & {
+  onToggleLocale: () => void;
+  /** The open part, when the address holds it (home/pages-route.tsx); without it the screen keeps it itself. */
+  view?: PageView;
+  onView?: (view: PageView) => void;
+  onProducts?: () => void;
+};
+
+export default function LiveEditor({ businessId, pageId, locale, onToggleLocale, view: addressView, onView, onProducts }: Props) {
   const editRef = useRef<PreviewHandle>(null);
   const customerRef = useRef<PreviewHandle>(null);
   const frameBoxRef = useRef<HTMLDivElement>(null);
   const backgroundReloadRef = useRef<number | null>(null);
-  const [mode, setMode] = useState<PreviewMode>("edit");
+  const [ownView, setOwnView] = useState<PageView>("home");
+  const view = addressView ?? ownView;
+  const setView = onView ?? setOwnView;
+  /** The page itself is on screen (to edit on it, or as customers see it); otherwise one of the lists is. */
+  const onPage = view === "edit" || view === "see";
+  const mode: PreviewMode = view === "see" ? "customer" : "edit";
+  const setMode = (next: PreviewMode) => setView(next === "customer" ? "see" : "edit");
+  const [savedSection, setSavedSection] = useState<string | null>(null);
+  const [styleWaiting, setStyleWaiting] = useState(false);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   /** Section ids that show example cards in Edit (from the Edit frame's ready message); Customer view hides them. */
   const [samples, setSamples] = useState<ReadonlySet<string>>(new Set());
@@ -111,6 +133,16 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
     setDialog({ open: true, section, index, isNew, origin, working, item: null, context: null, saved: false, validationVisible: false, visit: ++visits.current });
   }
 
+  /** A list row's window: the part's editor, or its list of cards. */
+  function openPart(section: string) {
+    if (!model) return;
+    if (isExternalSection(section)) {
+      setDialog({ open: true, section, index: null, isNew: false, origin: null, working: model, item: null, context: null, saved: false, validationVisible: false, visit: ++visits.current });
+      return;
+    }
+    openEditor(section, null, null, model, false);
+  }
+
   function handleBridge(message: BridgeMessage) {
     if (message.type === "nextap-editor:ready") {
       setSamples(new Set(message.sections.filter((entry) => entry.sample).map((entry) => entry.id)));
@@ -160,6 +192,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
     }
     setFailed(null);
     const saved = await save(dialog.working);
+    if (saved) setSavedSection(dialog.section);
     const now = shownRef.current;
     // Closed, or another window or card since: the answer is not about it (the page's own notice says a failure).
     if (!now?.open || now.visit !== dialog.visit) return saved;
@@ -183,10 +216,16 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
 
   /** Scrolls the preview to a section the publish check reported and opens its editor. */
   function openSectionFromIssue(section: string) {
-    setMode("edit");
-    editFrame()?.contentDocument?.querySelector(`[data-edit-section="${section}"]`)?.scrollIntoView({ block: "center" });
-    if (model) openEditor(section, null, null, model, false);
+    if (onPage) {
+      setMode("edit");
+      editFrame()?.contentDocument?.querySelector(`[data-edit-section="${section}"]`)?.scrollIntoView({ block: "center" });
+    }
+    openPart(section);
   }
+
+  const publishNow = () => void timesNotice.guard(() => void draft.publish());
+  /** A self-saving editor wrote something customers do not see yet. */
+  const externalSaved = (section: string) => { setSavedSection(section); draft.markUnpublished(); };
 
   // Sales "What to do" sends the owner here to make an offer: `#offers` opens the offers window once the page is read.
   const pageRead = Boolean(model);
@@ -204,7 +243,38 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
   const title = active ? (overview ? listTitle(active.section, locale) : sectionTitle(active.section, locale, active.isNew)) : "";
 
   return (
-    <div data-testid="owner-main" data-page="owner-pages" className="-m-4 flex h-[calc(100dvh-var(--nx-bar,0px))] min-h-0 flex-col sm:-m-6 md:h-[calc(100dvh-3.5rem)]">
+    <div data-testid="owner-main" data-page="owner-pages" data-help="pages.screen" className="relative -m-4 flex h-[calc(100dvh-var(--nx-bar,0px))] min-h-0 flex-col sm:-m-6 md:h-[calc(100dvh-3.5rem)]">
+      {!onPage && (
+        <>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {draft.loadError ? (
+              <div className="flex min-h-full items-center justify-center p-4">
+                <ErrorState error={{ code: "draft_load_failed", message: draft.loadError.message }} onRetry={() => void draft.reload()} />
+              </div>
+            ) : draft.loading ? (
+              <div className="flex min-h-full items-center justify-center p-4"><LoadingState label={pick(locale, "Loading your page", "جارٍ تحميل صفحتك")} /></div>
+            ) : !model ? (
+              <div className="flex min-h-full items-center justify-center p-4">
+                <EmptyState
+                  title={pick(locale, "No editable page", "لا توجد صفحة قابلة للتحرير")}
+                  description={pick(locale, "Ask an administrator to assign a page with a profile.", "اطلب من المسؤول تعيين صفحة تحتوي على ملف تعريف.")}
+                />
+              </div>
+            ) : (
+              <PageHome businessId={businessId} locale={locale} view={view} model={model} ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }}
+                samples={samples} styleWaiting={styleWaiting} onView={setView} onOpen={openPart} onToggleLocale={onToggleLocale} onProducts={onProducts} />
+            )}
+          </div>
+          {model && !draft.loadError && (
+            <PagePublishBar locale={locale} status={draft.status} waiting={draft.unpublished} neverPublished={draft.draft?.publishedRevision === null && draft.publishState !== "published"}
+              savedSection={savedSection} publishing={draft.publishing || timesNotice.checking} slow={slowPublish} publishState={draft.publishState} issue={draft.publishIssue}
+              notice={draft.notice} conflict={draft.conflict} liveUrl={draft.liveUrl} onPublish={publishNow} onOpen={openSectionFromIssue}
+              onKeepMine={() => void draft.keepMine()} onTakeLatest={draft.takeLatest} onDismiss={draft.dismissNotice} />
+          )}
+        </>
+      )}
+      {/* The page stays loaded behind the lists, so it opens at once and can say which parts are examples. */}
+      <div className={onPage ? "flex min-h-0 flex-1 flex-col" : "pointer-events-none invisible absolute inset-0 flex flex-col overflow-hidden"}>
       <TopBar
         locale={locale}
         title={model?.businessName || labels[locale].pages}
@@ -215,15 +285,16 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
         disabled={!model}
         onToggleLocale={onToggleLocale}
         onModeChange={setMode}
-        onPublish={() => void timesNotice.guard(() => void draft.publish())}
+        onPublish={publishNow}
+        onBack={() => setView("home")}
         ringPublish={ringPublish}
         onRingDone={() => setRingPublish(false)}
       />
       <div className="relative flex min-h-0 flex-1 justify-center md:pb-4">
-        {slowPublish && (
+        {onPage && slowPublish && (
           <p role="status" className="absolute inset-x-3 top-2 z-10 rounded-lg bg-background/95 px-3 py-2 text-sm shadow ring-1 ring-foreground/10">{slowPublishText(locale)}</p>
         )}
-        {draft.publishIssue && (
+        {onPage && draft.publishIssue && (
           <div role="alert" className="absolute inset-x-3 top-2 z-10 grid gap-2 rounded-lg bg-background p-3 text-sm shadow ring-1 ring-foreground/10">
             <p>{draft.publishIssue.message}</p>
             {draft.publishIssue.missingSections.length > 0 && (
@@ -237,7 +308,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
             )}
           </div>
         )}
-        {draft.notice && (
+        {onPage && draft.notice && (
           <div role="status" aria-live="polite" className="absolute inset-x-3 top-2 z-10 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-background/95 px-3 py-2 text-sm shadow ring-1 ring-foreground/10">
             <span className="min-w-0 flex-1">{draft.notice}</span>
             {draft.liveUrl && (
@@ -258,11 +329,11 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
           </div>
         )}
         {draft.loadError ? (
-          <div className="flex flex-1 items-center justify-center p-4">
+          onPage && <div className="flex flex-1 items-center justify-center p-4">
             <ErrorState error={{ code: "draft_load_failed", message: draft.loadError.message }} onRetry={() => void draft.reload()} />
           </div>
         ) : !draft.loading && !model ? (
-          <div className="flex flex-1 items-center justify-center p-4">
+          onPage && <div className="flex flex-1 items-center justify-center p-4">
             <EmptyState
               title={pick(locale, "No editable page", "لا توجد صفحة قابلة للتحرير")}
               description={pick(locale, "Ask an administrator to assign a page with a profile.", "اطلب من المسؤول تعيين صفحة تحتوي على ملف تعريف.")}
@@ -270,25 +341,17 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
           </div>
         ) : (
           <div className="flex min-h-0 w-full flex-1 flex-col md:w-[390px] md:flex-none">
-            <OwnerPlanTemplate key={businessId} businessId={businessId} locale={locale} />
+            {/* The page as customers see it carries no controls; the style card stays loaded to say whether a choice waits. */}
+            <div className={mode === "edit" ? "contents" : "hidden"}>
+              <OwnerPlanTemplate key={businessId} businessId={businessId} locale={locale}
+                onChoice={(canChoose, chosenNow) => { setStyleWaiting(canChoose && !chosenNow); if (chosenNow) { draft.markUnpublished(); reloadPreviews(); } }} />
+            </div>
             <SampleNote
               locale={locale}
               mode={mode}
               samples={samples}
               onAdd={(section) => openSectionFromIssue(section)}
             />
-            {mode === "edit" && (
-              // Page-wide words that no single section owns: renamed titles and buttons, and where Book now sends guests.
-              <div className="flex shrink-0 flex-wrap gap-2 px-3 pb-2 md:px-1" data-testid="live-editor-page-words">
-                <Button type="button" variant="outline" size="sm" data-help="pages.labels" className="min-h-11" onClick={() => openSectionFromIssue("page-labels")}>
-                  {sectionTitle("page-labels", locale, false)}
-                </Button>
-                <Button type="button" variant="outline" size="sm" data-help="pages.messages" className="min-h-11" onClick={() => openSectionFromIssue("visitor-messages")}>
-                  {sectionTitle("visitor-messages", locale, false)}
-                </Button>
-                <ShowPage />
-              </div>
-            )}
             <div
               ref={frameBoxRef}
               data-help="pages.preview"
@@ -322,6 +385,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
           </div>
         )}
       </div>
+      </div>
       {active && model && (
         <MorphDialog
           open={active.open}
@@ -341,11 +405,11 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
               ctx={{ businessId, pageId, locale, currency: pageCurrency(model), presetId: draft.draft?.businessTypePresetId ?? null, ...(model.orderDeals ? { orderDeals: model.orderDeals as NonNullable<EditorContext["orderDeals"]> } : {}) }}
               item={active.item}
               context={active.context}
-              onDraftRevision={draft.adoptDraftRevision}
+              onDraftRevision={(revision, patch) => { setSavedSection(active.section); draft.adoptDraftRevision(revision, patch); }}
               onOpenSection={openSectionFromIssue}
               // A save that answers after its window was closed must not close the one open now.
-              onSaved={() => { if (shownRef.current?.visit === active.visit) closeDialog(); reloadPreviews(); }}
-              onChanged={reloadPreviews}
+              onSaved={() => { externalSaved(active.section); if (shownRef.current?.visit === active.visit) closeDialog(); reloadPreviews(); }}
+              onChanged={() => { externalSaved(active.section); reloadPreviews(); }}
               onShowPublish={() => { ringAfterClose.current = true; closeDialog(); }}
               onCancel={closeDialog}
             />
@@ -376,7 +440,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
                   ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }}
                   model={active.working}
                   index={active.index}
-                  onChange={(working) => setDialog({ ...active, working, ...(contactWindow ? { validationVisible: true } : {}) })}
+                  onChange={(working) => setDialog((current) => (current ? { ...current, working, ...(contactWindow ? { validationVisible: true } : {}) } : current))}
+                  onPickedDays={(days) => setDialog((current) => (current ? { ...current, days } : current))}
                   onFieldTouched={() => setDialog({ ...active, validationVisible: true })}
                 />
               </EditorErrorBoundary>
@@ -399,8 +464,9 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
               } : null}
               canDelete={active.index !== null && !active.isNew}
               onCancel={closeDialog}
-              onDone={() => finishDone()}
+              onDone={() => (active.section === "opening-hours" && active.working === model ? (closeDialog(), Promise.resolve(true)) : finishDone())}
               onDelete={deleteCard}
+              {...(active.section === "opening-hours" ? { only: active.days ? saveDaysLabel(active.days, locale) : active.working === model ? pick(locale, "Done", "تم") : pick(locale, "Save", "حفظ") } : {})}
             />
           )}
           </>

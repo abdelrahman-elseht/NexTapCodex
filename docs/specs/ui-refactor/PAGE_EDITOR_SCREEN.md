@@ -1,8 +1,8 @@
-# Page editor ("Your page"): what the owner chose (2026-12-25, not built)
+# Page editor ("Your page"): what the owner chose (2026-12-25, step 1 built)
 
 Parent: [specs index](INDEX.md). Step 6 in [TASKS.md](TASKS.md). Today's editor: [inventory/editor.md](inventory/editor.md).
 
-Map: [State](#state-of-each-choice) · [Why](#why) · [First screen](#first-screen) · [Opening hours](#opening-hours) · [Numbers and links](#numbers-links-contact-footer-payments) · [Today and new](#today-and-new) · [Where everything goes](#where-everything-goes) · [Build rules](#build-rules) · [Build order](#proposed-build-order) · [Open](#not-chosen-yet)
+Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · [First screen](#first-screen) · [Opening hours](#opening-hours) · [Numbers and links](#numbers-links-contact-footer-payments) · [Lists](#services-reviews-locations-and-questions) · [Card button](#the-button-on-a-service-card) · [Style and words](#page-style-and-words) · [Last rows](#ordering-about-wi-fi-and-parts) · [Today and new](#today-and-new) · [Where everything goes](#where-everything-goes) · [Build rules](#build-rules) · [Build order](#proposed-build-order) · [Open](#not-chosen-yet)
 
 ## State of each choice
 
@@ -20,9 +20,30 @@ Map: [State](#state-of-each-choice) · [Why](#why) · [First screen](#first-scre
 | Name, logo and cover: the real page picture with a list under it, made quicker, showing what is being done, with feedback | Chosen by the owner |
 | How that quicker list works (below), saving by itself and Undo included | Approved by the owner |
 | Photos: every photo in view with its extra photos (drawing A), several photos picked at once, saving by itself with Undo | Chosen by the owner |
-| Lists, page style and words, ordering and offers | **Not drawn or not approved yet** |
+| Services, reviews, locations, questions: one list under the live part of the page, a card opens in place (drawing A) | Chosen by the owner |
+| The card turns to its back while its back is edited; the button is named by the owner (never "Book now button" in the editor), with its place and a ready message that can be changed | Asked for by the owner |
+| How those two changes are drawn (pictures 24 and 25) | Approved by the owner |
+| A switch "Use your page's number", on to begin with; off opens a box for another number | Asked for by the owner |
+| Page style and words: the five-row screen, language, words in one list (drawing A), the order message changed on the message itself, time zone search | Approved by the owner |
+| Where the page style is picked once setup is left behind | **Asked by the owner, not decided** |
+| Ordering, fees and tax, About, Wi-Fi, move or hide parts | Drawn (pictures 32 to 35), **not answered yet** |
+| Offers at checkout | **Not drawn**; waits for the new "Make an offer" form |
 
 Turned down first: the real page with Edit marks, a list of all parts, and the page above its fields. Reason: hard to use, buttons compete, nothing to focus on.
+
+## Built: step 1
+
+First screen, hours and publish states, on 2026-12-25; not live. Code: [live editor](../../../apps/owner/screens/live-editor/INDEX.md), [first screen](../../../apps/owner/screens/live-editor/home/INDEX.md). No customer page change and no migration.
+
+- The other parts keep today's windows, opened from the lists behind "Phone and links", "Photos" and "Everything else". "Move, hide or edit on the page" opens today's page view.
+- Publish shows on the first screen and its lists only while customers are behind (`unpublishedChanges` in the draft read: page content, menu, style, stamps program, Wi-Fi form). The page view keeps its Publish button at all times.
+- Saving is today's: the window's one button saves. Saving by itself with Undo is approved for the name, logo and cover screen and for Photos only.
+
+Differences from the drawings, to confirm with the owner:
+
+- Rows show the first photo or a plain icon, not a small piece of the page.
+- The hours window also has a "Time zone" line.
+- Days picked together get one time. A day that already has two times keeps both unless it is picked; the window cannot add a second time.
 
 ## Why
 
@@ -40,7 +61,7 @@ The person is the shop owner, on a phone, changing one thing between customers. 
 - "Which days?" day chips and "All days". Then one "Opens" and one "Closes" time, and "Closed these days".
 - "Your week" shows the result. "Holiday or special day" sits below.
 - One button: "Save for N days".
-- Proposed: if the picked days include a closed day, say so before it opens (task E-10).
+- Built: if the picked days include a closed day, the window says so before saving opens it (task E-10).
 
 ## Numbers, links, contact, footer, payments
 
@@ -75,6 +96,74 @@ The owner picked "a picture and a list" over a form, and asked for it to be bett
 - Pressing a photo opens it in place: move, change, fit, remove, and its extra photos.
 - Remove, add and move save by themselves, with "Undo" for the last one. Then "Publish changes".
 - Photos of services and locations, products, the logo and the bottom logo stay with their own part.
+
+## Services, reviews, locations and questions
+
+One pattern for the four lists.
+
+- The customer's part of the page sits on top and changes while the owner types.
+- Under it, one row per card: its photo or mark, its name, and one line (price and text, the quote, the address, the answer). One button: "+ Add a service" (review, location, question).
+- Pressing a row opens the card in place, under the picture. "+ Add" opens the same, empty. No second window.
+- "Move up", "Move down" and "Remove" are inside the open card. Moving takes one press more than today's arrows; told to the owner.
+- Changes save by themselves, with "Undo" for the last one, then "Publish changes". Today's required fields stay; proposed: a new card is saved once it has them.
+- An empty list keeps today's note that the cards shown are examples.
+
+| Card | When open |
+|---|---|
+| Service | Photo, name, price, short description. Folded: "Back of the card" (points 1 to 3) and "Button on the card" |
+| Review | Stars (press one), what the customer said, name, note under the name (optional) |
+| Location | Photo (**new**), name, address, map link, what a press opens: the map or another link |
+| Question | Question, answer |
+
+- **Location photo:** the page can show one, but today's editor has no way to choose it, so such a location shows the cover photo. Check the upload path before building.
+- **Back title box:** today's editor has it, but the service card on the customer page never shows it (the back shows the service name). It leaves the editor; a stored value stays. Told to the owner.
+- **The card turns:** opening "Back of the card" or "Button on the card" turns that card in the picture to its back, with the customer page's own flip and timing (and no motion when the phone asks for less). Closing it turns it back.
+
+## The button on a service card
+
+The owner: do not call it "Book now button", since the owner can change its name, where it goes and, for WhatsApp, the message.
+
+- The folded row is "Button on the card" and shows its name and place, such as "Book now · WhatsApp". The button is always on the back of the card; there is no off switch.
+- "Words on the button": up to 18 characters. Empty means the page's own words ("Book now").
+- "It opens": WhatsApp, Call, SMS, Email or Link, and "Use the same as your other cards" (today's "Same as page").
+- **The number:** a switch "Use your page's number", with that number shown, **on to begin with** (the owner). Off opens a box for another number. Email and link have their own box, which must be filled.
+- WhatsApp, SMS and Email have a message. The box **starts filled** with the ready words, which the owner can change, with "+ Business name", "+ Service", "+ Price", "+ Branch", "+ Page link", "Use the first words again", and the message the guest will send shown under it. Today's ready messages stay, folded. Email also has a subject. Call and Link send no message.
+- If the message is left as the ready words, store nothing, so the card keeps following the page's message.
+
+Read in the code, not run: the button's words, the five places, the number or link, the message with those words and the live example all exist today (`editors/cta-fields.tsx`). New: the card turns, the box starts filled instead of showing grey text, and the name of the section.
+
+## The number switch
+
+The owner: by default use the number already in use; elsewhere it is a switch, on to begin with, and turning it off opens the number.
+
+- Read as: every place that would ask for a phone or WhatsApp number again shows the switch instead. Today those are the card button and the page's own button (WhatsApp, Call, SMS). A new place that asks for one does the same.
+- The page's number is today's rule: for WhatsApp the page's WhatsApp number, else its phone; for Call and SMS its phone. With several numbers, the first of that kind.
+- On: the number box stays in view, with the page's number in grey, not editable, so the owner can check it (the owner). Off: the same box opens for another number. A page with no number yet: the switch is off and the box is open (proposed).
+- On: store no number, so a later change to the page's number follows. Off and left empty: the same as on.
+- Payments are not switched by this: there the number is typed once and ticked for each use, so money never goes to a number the owner did not tick.
+
+## Page style and words
+
+Who and when: the owner, mostly while setting up, later to change a word or the language. Pictures 27 to 31.
+
+- One screen with the page on top and five rows: Page style, Language, Words on your page, WhatsApp messages, Time zone. Button: "See my page".
+- **Language:** Arabic, English or both, which comes first, and the note about texts missing in the other language with a way to write them.
+- **Words on your page:** one list under the live part of the page, in four tabs (Buttons, Titles, Menu, Cart). Each row shows the current word and where it is. A press opens one box, with "Use the first words again". All 29 words of today's long form stay. A word on the home page is marked in the picture; how menu and cart words are shown was not drawn.
+- **Order message:** the message is shown as it arrives. A press on a line opens its box. Grey parts come from the order. All 15 parts of today's form must stay reachable: the lines a delivery example does not show (on-site and pick-up lines, service charge, tax) still need their place, not drawn.
+- **Card button message:** one row, the same screen as [the card button](#the-button-on-a-service-card), for all cards.
+- **Time zone:** type a city (today: one list of about 400 names, no search).
+
+**Page style, not decided.** Read in the code: the owner picks once, and only staff change it after that. Setup has a style screen that shows each style with the café's own name, logo and cover (`onboarding/demo-page.ts`), and the setup step can be skipped. Today the editor keeps a style picker until one is picked, published or not. Recommended to the owner: no picker of its own in the editor; while no style is picked, the row opens setup's style screen and comes back; once picked, the row is gone. A style picked after publishing reaches customers at the next publish.
+
+## Ordering, About, Wi-Fi and parts
+
+**Proposed, not answered yet.** Pictures 32 to 35.
+
+- **Ordering:** one row per order type with a switch and when it takes orders; then "Fees and tax" and "Offers at checkout". A type opens to four choices (follows opening hours, its own times, always on, off), with start and stop offsets folded. Today's rules stay: at least one type on, only the types the business type offers, the warnings about hours.
+- **Fees and tax** (suggested, A): the bill of a 100 order as the guest pays it, one tab per order type; a press on a line changes it. The tax line also holds which types are taxed; on-site has the service fee, percent or flat. Currency is a row under the bill. B is a plain form.
+- **About:** the live part, heading, description.
+- **Wi-Fi:** network name, password, open network, ask visitors for details; their boxes folded. Today's days-kept setting and box types stay.
+- **Move or hide parts:** all 14 movable parts in one list, a switch to show or hide, a press for "Move up" and "Move down".
 
 ## Orange Cash
 
@@ -130,7 +219,7 @@ Read in the code, not run.
 | "Show me this page", first-visit tour | Help ("?") |
 | Menu categories, products, sold out, menu import | Products page. Menu import needs a place there |
 
-Not in today's editor and not added: older versions, taking the page offline. Undo is approved on the name, logo and cover screen and on Photos, for the last change.
+Not in today's editor and not added: older versions, taking the page offline. Undo is approved on the name, logo and cover screen, on Photos and on the four lists, for the last change.
 
 ## Build rules
 
@@ -149,8 +238,10 @@ Not in today's editor and not added: older versions, taking the page offline. Un
 2. Phone and links, saved contact, bottom of page, payments.
 3. Quick button rows on the customer page, as its own step, with tests of older pages.
 
+After step 1 and before step 2: the name, logo and cover screen, then Photos, then services, reviews, locations and questions (coordinator's order, 2026-12-25).
+
 ## Not chosen yet
 
-The screens for name, logo and cover, photos, lists (services, reviews, locations, questions), page style and words, ordering and offers.
+Where the page style is picked, the ordering, fees, About, Wi-Fi and parts screens (all above), and offers at checkout.
 
-Before building: check that the app can tell that unpublished changes are waiting.
+The app can tell that unpublished changes wait: see [Built](#built-step-1).

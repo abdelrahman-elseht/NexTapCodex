@@ -2,8 +2,8 @@
 import type { Step, Topic } from "../types";
 import { changed, closeWindow, done, goPages, goPlanned, publishPage, publishSchedule, published, saveSchedule, saveWindow, scheduled, w } from "./steps";
 
-/** The offers window is opened from the offers part of the page preview. */
-const offersPart = { anchor: "page.catalog-offers" as const, say: w("Tap the offers part of your page.", "دوس على جزء العروض في صفحتك.") };
+/** The offers window is opened from its row under Everything else on Pages. */
+const offersPart = { anchor: "part.catalog-offers" as const, say: w("Tap Top picks and offers.", "دوس «الأكثر طلبًا والعروض».") };
 const starts = w("Guests see it after you publish. It ends by itself 7 days from now.", "العملاء هيشوفوه بعد ما تنشر. وبيخلص لوحده بعد ٧ أيام من دلوقتي.");
 
 const saveOffer = (line: Step["say"]): Step => ({ ...saveWindow, fine: line, line,

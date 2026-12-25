@@ -1,9 +1,8 @@
 // Covers the catalog editor's progressive disclosure and its revision-aware API boundaries.
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { ProductCard } from "@/apps/owner/screens/catalog/product-card";
 import { addSuggestedFieldRequest, saveCatalogDraftRequest, type CatalogDraft, type CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
+import { productPageHtml } from "./product-page-html";
 
 const product: CatalogProduct = { id: "p1", productCode: "tea", title: { en: "Tea", ar: "شاي" }, options: [], priceMinor: null, visible: true, priceVisible: false };
 const draft: CatalogDraft = { categories: [], products: [product] };
@@ -23,9 +22,8 @@ describe("owner catalog editor", () => {
   });
 
   it("marks product deletion as a dialog action", () => {
-    const html = renderToStaticMarkup(<ProductCard businessId="b1" pageId="p1" product={product} index={0} count={1} categories={[]} fields={[]} optionGroups={[]} locale="en" errors={{}} saving={false} onChange={vi.fn()} onSave={vi.fn()} onDuplicate={vi.fn()} onDelete={vi.fn()} onMove={vi.fn()} />);
-    expect(html).toContain('aria-haspopup="dialog"');
-    expect(html).toContain(">Delete</button>");
+    const html = productPageHtml(product);
+    expect(html).toMatch(/aria-haspopup="dialog"[^>]*>Delete<\/button>/);
   });
 
   it("adds a suggested field through its definition endpoint", async () => {
