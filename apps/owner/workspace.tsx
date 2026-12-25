@@ -62,6 +62,19 @@ const CounterRingHost = lazy(() => import("./counter-ring/counter-ring-host"));
 const OwnerPlanUsage = lazy(() => import("./plan-usage").then((m) => ({ default: m.OwnerPlanUsage })));
 export { parseCatalogPriceMinor, validateOwnerCatalog } from "./screens/catalog";
 
+/** A team member at the address of a screen their switches leave out: said in words, instead of the screen's failed reads. */
+export function NoAccessNote({ locale, edit }: { locale: "en" | "ar"; edit?: boolean }) {
+  const en = locale === "en";
+  return (
+    <div data-testid="owner-main" data-page="owner-no-access">
+      <EmptyState
+        title={edit ? (en ? "You need edit access" : "تحتاج صلاحية التعديل") : (en ? "You don't have access" : "ليست لديك صلاحية")}
+        description={en ? "Ask the business owner." : "اسأل مالك النشاط."}
+      />
+    </div>
+  );
+}
+
 /** On the main page of a business with branches, orders, stamps and order phones belong to each branch (operating-pages.ts):
  * those screens say so instead of the server's "couldn't be found" (job 7). */
 export function BranchOnlyNote({ locale }: { locale: "en" | "ar" }) {
@@ -366,7 +379,7 @@ function OwnerWorkspace({
         <Route
           path="schedules"
           element={
-            <Suspense fallback={<LoadingState />}><Schedules
+            !mayUse("schedules", access) ? <NoAccessNote locale={locale} /> : <Suspense fallback={<LoadingState />}><Schedules
               businessId={businessId}
               pageId={pageId}
               locale={locale}
@@ -416,7 +429,7 @@ function OwnerWorkspace({
         />
         <Route
           path="order-history"
-          element={branchOnly ? <BranchOnlyNote locale={locale} /> : <Suspense fallback={<LoadingState />}><OrderHistory businessId={businessId} pageId={pageId} locale={locale} presses={mayUse("analytics", access)} /></Suspense>}
+          element={branchOnly ? <BranchOnlyNote locale={locale} /> : !mayUse("order-history", access) ? <NoAccessNote locale={locale} edit /> : <Suspense fallback={<LoadingState />}><OrderHistory businessId={businessId} pageId={pageId} locale={locale} presses={mayUse("analytics", access)} /></Suspense>}
         />
         <Route
           path="loyalty"

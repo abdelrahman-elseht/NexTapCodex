@@ -418,6 +418,7 @@ describe("what a publish carries", () => {
   });
 
   describe("a team member", () => {
+    const PLANNED = ["page:read", "schedule:manage"];
     const signedIn = { "content-type": "application/json", "x-local-test-owner": "helper-subject", "x-local-test-owner-email": "helper@example.test" };
     const MENU = ["page:read", "catalog:products_edit", "catalog:taxonomy_edit", "catalog:offers_edit", "media:upload"];
     let membershipRevision: number;
@@ -463,7 +464,7 @@ describe("what a publish carries", () => {
     const cancel = (headers: Record<string, string>, id: string, saved: Saved) =>
       call(`${ownerRoot}/schedules/${id}/cancel`, "POST", { expectedRevision: saved.revision, expectedGeneration: saved.generation,
         idempotencyKey: `h-cancel-${id}-${saved.revision}` }, headers);
-    const refused = async (pending: Response | Promise<Response>, error = "offer_needs_publish") => expect(await ok(pending, 403)).toEqual({ error });
+    const refused = async (pending: Response | Promise<Response>, error: string) => expect(await ok(pending, 403)).toEqual({ error });
 
     it("opens pages with switches that were turned off and on again", async () => {
       await grant(MENU);
@@ -507,18 +508,47 @@ describe("what a publish carries", () => {
     it("needs Publish changes for a later start, for an immediate publish, or to end or re-date what guests see", async () => {
       await grant(MENU);
       const headers = await helper();
-      await refused(save(headers, "later", "cake", { startsAtUtc: soon(3600), endsAtUtc: soon(7200) }));
+      await refused(save(headers, "later", "cake", { startsAtUtc: soon(3600), endsAtUtc: soon(7200) }), "needs_publish_later");
       const endsAtUtc = soon(3600);
       const shown = await inEditor("a", "tea", 20, endsAtUtc);
       await ok(publishPage("owner-publish"));
       const before = await pointer();
-      await refused(cancel(headers, "a", shown));
-      await refused(save(headers, "a", "tea", { startsAtUtc: soon(-60), endsAtUtc: soon(120) }, shown));
+      await refused(cancel(headers, "a", shown), "needs_publish_cancel");
+      await refused(save(headers, "a", "tea", { startsAtUtc: soon(-60), endsAtUtc: soon(120) }, shown), "needs_publish_end");
       const changed = await ok<Saved>(save(headers, "a", "tea", { startsAtUtc: soon(-60), endsAtUtc }, shown));
-      await refused(publish(headers, "a", changed, {}));
+      await refused(publish(headers, "a", changed, {}), "needs_publish_now");
       await ok(publish(headers, "a", changed));
       expect(await pointer()).toBe(before);
       expect((await live()).offers).toEqual({ tea: 20 });
+    });
+
+    it.each([
+      { name: "Offers and Planned changes", switches: [...MENU, "schedule:manage"] },
+      { name: "Planned changes alone", switches: PLANNED },
+    ])("cannot move the end of a published offer or note with $name", async ({ switches }) => {
+      await grant(switches);
+      const headers = await helper();
+      const endsAtUtc = soon(3600);
+      const running = await inEditor("a", "tea", 20, endsAtUtc);
+      const planned = await ownerPlan("n", "announcement", notice("Owner"), { startsAtUtc: soon(3600), endsAtUtc: soon(7200) });
+      await ok(publishPage("owner-publish"));
+      await refused(save(headers, "a", "tea", { startsAtUtc: soon(-60), endsAtUtc: soon(3600 + 2 * 86_400) }, running), "needs_publish_end");
+      await refused(save(headers, "n", "tea", { startsAtUtc: soon(3600), endsAtUtc: soon(9000) }, planned, "announcement"), "needs_publish_end");
+      await ok(publishPage("owner-publish-2"));
+      expect((await DB.prepare("SELECT ends_at_utc AS at FROM page_schedules WHERE id='a'").first<{ at: string }>())!.at).toBe(endsAtUtc);
+    });
+
+    it("says that a saved date change is waiting, when a price change meets one", async () => {
+      await grant(MENU);
+      const headers = await helper();
+      const shown = await inEditor("a", "tea", 20, soon(3600));
+      await ok(publishPage("owner-publish"));
+      const later = soon(7200);
+      // The owner saves a new end and does not publish it.
+      const moved = await ok<Saved>(call(`${ownerRoot}/schedules/a`, "PUT", { kind: "offer", expectedRevision: shown.revision,
+        expectedGeneration: shown.generation, timezone: "UTC", allDay: false, startsAtUtc: soon(-60), endsAtUtc: later,
+        draft: offer("tea", 20), idempotencyKey: "owner-moves-end" }, owner));
+      await refused(save(headers, "a", "tea", { startsAtUtc: soon(-60), endsAtUtc: later }, moved), "needs_publish_dates_waiting");
     });
 
     it("with Publish changes too handles offers fully", async () => {

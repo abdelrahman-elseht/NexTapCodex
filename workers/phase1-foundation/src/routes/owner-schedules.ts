@@ -2,7 +2,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
-import { offerHiddenFromGuests, offerWaitsForPublish } from "../domain/offer-waiting";
+import { hiddenFromGuests, movesEndForGuests, offerNeedsPublish, savedSchedule, type PublishNeed } from "../domain/offer-waiting";
 import { cancelSchedule, listSchedules, publishSchedule, saveScheduleDraft } from "../domain/schedules";
 import { isScheduleLive, republishAfterScheduleCancel, showPublishedSchedule } from "../domain/schedule-republish";
 import { authorizeOwnerRoute, identifier, input, revision, type OwnerContext } from "./owner-route-helpers";
@@ -15,6 +15,7 @@ const CLOCK_SLACK_MS = 5 * 60_000;
 
 const mayOffers = (context: OwnerContext) => authorizeOwnerRoute(context, "catalog:offers_edit", "offers");
 const mayPublishPage = (context: OwnerContext) => authorizeOwnerRoute(context, "page:publish", "schedule-page-publish");
+const needsPublish = (context: OwnerContext, need: PublishNeed) => context.json({ error: need }, 403);
 const isStale = async (denied: Response) => (await denied.clone().json() as { error?: string }).error === "stale_revision";
 
 /** Planned changes (`schedule:manage`) covers every schedule; the Offers switch (`catalog:offers_edit`) covers offers only. */
@@ -62,16 +63,24 @@ router.put(owner + "/schedules/:scheduleId", async (context) => {
   const { localStart, localEnd, selectedUtcOffset, startsAtUtc: sentStart, endsAtUtc, ...schedule } = body;
   let startsAtUtc = sentStart;
   if (access.offersOnly && schedule.kind !== "offer") return context.json({ error: "forbidden" }, 403);
-  const now = Date.now();
-  const ahead = startsAtUtc ? Date.parse(startsAtUtc) - now : 0;
-  if (schedule.kind === "offer" && (access.offersOnly || (ahead > 0 && ahead <= CLOCK_SLACK_MS))) {
+  const scope = { pageId: context.req.param("pageId") ?? "", id: context.req.param("scheduleId") ?? "" };
+  const isOffer = schedule.kind === "offer";
+  const saved = await savedSchedule(context.env.DB, scope);
+  const movesEnd = await movesEndForGuests(context.env.DB, scope, saved, { endsAtUtc, timezone: schedule.timezone });
+  const ahead = startsAtUtc ? Date.parse(startsAtUtc) - Date.now() : 0;
+  const clockAhead = isOffer && ahead > 0 && ahead <= CLOCK_SLACK_MS;
+  // Only a save that could reach guests, or one made under the Offers switch, asks for the Publish right.
+  if (access.offersOnly || movesEnd || clockAhead || (isOffer && saved?.published)) {
     const denied = await mayPublishPage(context);
     if (denied) {
-      if (await isStale(denied)) return denied;
-      if (ahead > 0 && ahead <= CLOCK_SLACK_MS && (access.offersOnly || !await mayOffers(context))) startsAtUtc = new Date(now).toISOString();
-      if (access.offersOnly && (localStart || localEnd || !await offerWaitsForPublish(context.env.DB,
-        { pageId: context.req.param("pageId") ?? "", id: context.req.param("scheduleId") ?? "", startsAtUtc, endsAtUtc, now: Date.now() }))) {
-        return context.json({ error: "offer_needs_publish" }, 403);
+      // Anything but a plain "no" (a stale or missing fence) goes back as it is, so it is not read as a missing right.
+      if (denied.status !== 403 || await isStale(denied)) return denied;
+      if (movesEnd) return needsPublish(context, "needs_publish_end");
+      if (clockAhead && (access.offersOnly || !await mayOffers(context))) startsAtUtc = new Date().toISOString();
+      if (isOffer && (access.offersOnly || saved?.published)) {
+        const need = localStart || localEnd ? "needs_publish_later"
+          : await offerNeedsPublish(context.env.DB, { ...scope, startsAtUtc, endsAtUtc, now: Date.now() });
+        if (need) return needsPublish(context, need);
       }
     }
   }
@@ -101,9 +110,9 @@ router.post(owner + "/schedules/:scheduleId/publish", async (context) => {
     const scope = { pageId: context.req.param("pageId") ?? "", id: context.req.param("scheduleId") ?? "" };
     const times = await context.env.DB.prepare("SELECT starts_at_utc AS startsAtUtc, ends_at_utc AS endsAtUtc FROM page_schedules WHERE id = ? AND page_id = ?")
       .bind(scope.id, scope.pageId).first<{ startsAtUtc: string | null; endsAtUtc: string | null }>();
-    if (!withPagePublish || !times || !await offerWaitsForPublish(context.env.DB, { ...scope, ...times, now: Date.now() })) {
-      return context.json({ error: "offer_needs_publish" }, 403);
-    }
+    const need = await offerNeedsPublish(context.env.DB, { ...scope, startsAtUtc: times?.startsAtUtc, endsAtUtc: times?.endsAtUtc, now: Date.now() })
+      ?? (withPagePublish ? null : "needs_publish_now");
+    if (need) return needsPublish(context, need);
   }
   const businessId = context.req.param("businessId") ?? "";
   const actorId = context.get("ownerActor")!.identityId;
@@ -130,7 +139,7 @@ router.post(owner + "/schedules/:scheduleId/cancel", async (context) => {
     if (pagePublishDenied) {
       const refused = await offerWithoutPublish(context, access.offersOnly, pagePublishDenied);
       if (refused) return refused;
-      if (!await offerHiddenFromGuests(context.env.DB, { pageId, id })) return context.json({ error: "offer_needs_publish" }, 403);
+      if (!await hiddenFromGuests(context.env.DB, { pageId, id })) return needsPublish(context, "needs_publish_cancel");
       // Guests never saw it, so ending it changes nothing on the live page: no republish.
       live = false;
     }
