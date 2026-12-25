@@ -26,7 +26,9 @@ Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · 
 | A switch "Use your page's number", on to begin with; off opens a box for another number | Asked for by the owner |
 | Page style and words: the five-row screen, language, words in one list (drawing A), the order message changed on the message itself, time zone search | Approved by the owner |
 | Where the page style is picked once setup is left behind | **Asked by the owner, not decided** |
-| Ordering, fees and tax, About, Wi-Fi, move or hide parts | Drawn (pictures 32 to 35), **not answered yet** |
+| Ordering, fees and tax, About, Wi-Fi, move or hide parts, first drawing (pictures 32 to 35) | **Turned down** by the owner: they had to stop to work out what a screen wanted |
+| Ordering and fees drawn again, one question at a time (picture 40) | Sent, **not answered yet** |
+| About, Wi-Fi and parts drawn again | **Not sent yet**; one at a time, after ordering |
 | Offers at checkout | **Not drawn**; waits for the new "Make an offer" form |
 
 Turned down first: the real page with Edit marks, a list of all parts, and the page above its fields. Reason: hard to use, buttons compete, nothing to focus on.
@@ -157,10 +159,11 @@ Who and when: the owner, mostly while setting up, later to change a word or the 
 
 ## Ordering, About, Wi-Fi and parts
 
-**Proposed, not answered yet.** Pictures 32 to 35.
+**Proposed, not answered yet.** The first drawing was turned down as not easy. The rule from that: **each screen asks one everyday question in its title, shows today's answer in plain words, and has one thing to do; rare things are closed lines that show their value.** Picture 40.
 
-- **Ordering:** one row per order type with a switch and when it takes orders; then "Fees and tax" and "Offers at checkout". A type opens to four choices (follows opening hours, its own times, always on, off), with start and stop offsets folded. Today's rules stay: at least one type on, only the types the business type offers, the warnings about hours.
-- **Fees and tax** (suggested, A): the bill of a 100 order as the guest pays it, one tab per order type; a press on a line changes it. The tax line also holds which types are taxed; on-site has the service fee, percent or flat. Currency is a row under the bill. B is a plain form.
+- **Ordering:** "How do people get their order?" Three big cards to press: delivery, at a table, pick up. Under them one line each, with the value: "Delivery price: 20 EGP", "Tax: 14%", "Table service: None", "Order times: While you are open". Today's rules stay: at least one way on, only the ways the business type offers, the warnings about hours.
+- **A money line, pressed:** the guest's bill of a 100 order on top, with that line lit, then one question ("How much is delivery?" with a big number and "Free delivery"; "Do you add tax?" with No or Yes). Which orders are taxed is a closed line. Percent or flat table service, and currency, still need their place; not drawn.
+- **Order times, pressed (not sent yet):** "When do you take orders?" While we are open, day and night, or chosen times; "Stop a bit before closing" closed. Off is the card on the first screen.
 - **About:** the live part, heading, description.
 - **Wi-Fi:** network name, password, open network, ask visitors for details; their boxes folded. Today's days-kept setting and box types stay.
 - **Move or hide parts:** all 14 movable parts in one list, a switch to show or hide, a press for "Move up" and "Move down".
