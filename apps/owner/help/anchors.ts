@@ -74,7 +74,7 @@ export const ANCHORS = [
   "counter.ios", "counter.blocked", "pager.ios", "pager.blocked",
   "counter.nav-orders", "counter.nav-stamps", "counter.alerts", "counter.ring", "counter.ring-on", "counter.phone", "counter.stamp", "counter.find", "counter.card",
   "counter.new-guest", "counter.name", "counter.name-field", "counter.name-save",
-  "pager.connect", "pager.counter", "pager.test", "pager.connected", "pager.counter-on", "pager.tables", "pager.tables-save", "pager.limits",
+  "pager.tabs", "pager.tab-settings", "pager.line-counter", "pager.line-tables", "pager.connect", "pager.counter", "pager.test", "pager.connected", "pager.counter-on", "pager.tables", "pager.tables-save", "pager.limits",
   // Cashiers, cashier mode and stamps (screens/loyalty.tsx). `loyalty.is-on`/`is-off`: whether the box is ticked.
   "loyalty.is-on", "loyalty.is-off", "loyalty.wait", "loyalty.cap", "loyalty.group", "loyalty.new-name", "loyalty.new-role",
   "loyalty.new-pin", "loyalty.staff", "loyalty.pin-input", "loyalty.pin-save", "loyalty.tables-input", "loyalty.tables-save", "loyalty.no-staff",
@@ -85,7 +85,7 @@ export const ANCHORS = [
   // Parts that only a page tour names (help/topics/tours.ts).
   "tour.how", "tour.quick", "tour.home.status", "tour.home.today", "tour.home.orders", "tour.home.copy", "tour.home.jobs",
   "tour.orders.save", "tour.orders.clear", "tour.orders.range", "tour.orders.list", "tour.orders.view",
-  "tour.loyalty.summary", "tour.loyalty.fix", "tour.pager.counter", "tour.pager.tables", "tour.pager.devices",
+  "tour.loyalty.summary", "tour.loyalty.fix", "tour.pager.tables", "tour.pager.devices",
   "tour.share.branches", "tour.share.link",
   "tour.help.search", "tour.help.screens", "tour.help.jobs", "tour.help.questions", "tour.help.contact",
   "tour.schedules.about", "tour.schedules.list", "tour.media.about", "tour.media.library", "tour.media.delete",

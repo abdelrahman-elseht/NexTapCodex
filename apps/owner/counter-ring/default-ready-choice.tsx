@@ -47,7 +47,7 @@ export function DefaultReadyChoice({ locale, initial, onSave }: { locale: "en" |
         <Input inputMode="numeric" autoComplete="off" dir="ltr" aria-label={t.title}
           aria-describedby="default-ready-help" className="h-11 w-24 text-base tabular-nums" value={typed} onChange={(event) => { setTyped(plainDigits(event.target.value)); setState("idle"); }} />
         <span className="text-muted-foreground">{t.unit}</span>
-        <Button type="submit" size="touch" variant="secondary" disabled={state === "busy" || minutes === saved}>{t.save}</Button>
+        <Button type="submit" size="touch" variant={minutes === saved ? "secondary" : "default"} disabled={state === "busy" || minutes === saved}>{t.save}</Button>
       </div> : <p className="text-muted-foreground">{t.off}</p>}
       {state === "saved" && <p role="status" className="text-muted-foreground">{t.saved}</p>}
       {state === "invalid" && <p role="alert" className="text-destructive">{t.invalid}</p>}

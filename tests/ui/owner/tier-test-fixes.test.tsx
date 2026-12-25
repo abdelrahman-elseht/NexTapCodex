@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { OwnerAccessError, OwnerConflictError } from "@/apps/owner/api";
 import { StaffSetupProblem, staffSetupFailure } from "@/apps/owner/screens/counter/staff-setup";
 import { BAR_ROOM } from "@/apps/owner/bottom-bar";
-import { DeviceSection } from "@/apps/owner/screens/pager-sections";
+import { PhoneView } from "@/apps/owner/screens/pager-sections";
 import type { PlanFeatureState } from "@/apps/owner/plan-features";
 
 const plan = vi.hoisted(() => ({ value: undefined as unknown }));
@@ -57,8 +57,8 @@ describe("pager screen and the plan", () => {
   it("shows no plan-locked control and no lock until the plan is read", async () => {
     plan.value = undefined;
     const html = await render();
-    expect(html).not.toContain("Connect this device");
-    expect(html).not.toContain("Send test ring");
+    expect(html).not.toContain("Connect this phone");
+    expect(html).not.toContain("Send a test ring");
     expect(html).not.toContain("data-feature=");
   });
 
@@ -66,18 +66,23 @@ describe("pager screen and the plan", () => {
     plan.value = tier2;
     const html = await render();
     expect(html).toContain('data-feature="cashierRing"');
-    expect(html).not.toContain("Connect this device");
-    expect(html).not.toContain("Send test ring");
+    expect(html).not.toContain("Connect this phone");
+    expect(html).not.toContain("Send a test ring");
   });
 });
 
 describe("phone rename on a locked tier", () => {
-  const device = { id: "d1", label: "Front", tables: "1-3", createdAt: "2026-12-15T00:00:00Z", thisDevice: false } as Parameters<typeof DeviceSection>[0]["device"];
-  const props = { locale: "en" as const, device, index: 0, tableCount: 10, busy: false, onSave: async () => true };
+  const device = { id: "d1", label: "Front", tables: "1-3", createdAt: "2026-12-15T00:00:00Z", thisDevice: false };
+  const props = { locale: "en" as const, pageName: "Pager devices", device, index: 0, tableCount: 10, added: "15 Dec", busy: false,
+    onSave: () => undefined, onBack: () => undefined, onRemove: () => undefined };
 
-  it("hides Edit when the plan has no cashier ring, and keeps it otherwise", () => {
-    expect(renderToStaticMarkup(<DeviceSection {...props} />)).toContain(">Edit<");
-    expect(renderToStaticMarkup(<DeviceSection {...props} canEdit={false} />)).not.toContain(">Edit<");
+  it("hides the name and Save when the plan has no cashier ring, and keeps Remove either way", () => {
+    const open = renderToStaticMarkup(<PhoneView {...props} />);
+    const locked = renderToStaticMarkup(<PhoneView {...props} canEdit={false} />);
+    expect(open).toContain(">Save<");
+    expect(locked).not.toContain(">Save<");
+    expect(locked).not.toContain("<input");
+    for (const html of [open, locked]) expect(html).toContain("Remove phone");
   });
 });
 

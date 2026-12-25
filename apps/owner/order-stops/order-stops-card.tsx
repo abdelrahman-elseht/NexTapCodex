@@ -1,7 +1,7 @@
 // The "Orders now" card on the owner's Home and Pager devices screens and on the cashier phone: one line per order type the
 // live page offers, "Turn on" beside a stopped one, and "Stop orders" (stop-sheet.tsx). The state is read when the card
 // appears and after a change, never on a timer; a stop that ends while it is on screen turns to Open by the phone's clock.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Badge } from "@/apps/shared/components/ui/badge";
@@ -9,14 +9,17 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Frame } from "../ui";
 import type { OrderStopsSource } from "./sources";
 import { StopSheet } from "./stop-sheet";
-import { cardView, chipName, copy, nextStopEnd, problemText, savedText, statusText, typeName,
+import { cardView, chipName, copy, nextStopEnd, problemText, savedText, shortState, statusText, typeName,
   type Locale, type OrderStopsAnswer, type StopChange, type StopsProblem, type StopType } from "./texts";
 
-/** Without `publishHref` (the cashier phone) the card says the owner publishes. `switches` is Home's short form: one button
- *  per order type, dark with a tick while open; pressing an open one opens the stop sheet, a stopped one turns on. */
-type Props = { locale: Locale; source: OrderStopsSource; publishHref?: string | undefined; variant?: "switches" | undefined };
+/** Without `publishHref` (the cashier phone) the card says the owner publishes. `frame` draws it as something other than a
+ *  card, with its state in short words (the settings line on the pager devices screen). `switches` is Home's short form:
+ *  one button per order type, dark with a tick while open; pressing an open one opens the stop sheet, a stopped one turns on. */
+type Props = { locale: Locale; source: OrderStopsSource; publishHref?: string | undefined; variant?: "switches" | undefined;
+  frame?: (title: string, value: ReactNode, children: ReactNode) => ReactNode };
+const card: NonNullable<Props["frame"]> = (title, _value, children) => <Frame title={title}>{children}</Frame>;
 
-export function OrderStopsCard({ locale, source, publishHref, variant }: Props) {
+export function OrderStopsCard({ locale, source, publishHref, variant, frame = card }: Props) {
   // The source is a new object on every render of the screen; only its key says the place changed.
   const latest = useRef(source);
   latest.current = source;
@@ -79,12 +82,12 @@ export function OrderStopsCard({ locale, source, publishHref, variant }: Props) 
     }
     return (
       <div data-testid="order-stops">
-        <Frame title={t.title}>
+        {frame(t.title, t.notLoaded, (
           <div className="grid justify-items-start gap-3 text-sm">
             <p role="alert">{problemText(state.problem ?? "failed", locale, false)}</p>
             <Button type="button" variant="outline" size="touch" onClick={() => void read()}>{t.retry}</Button>
           </div>
-        </Frame>
+        ))}
       </div>
     );
   }
@@ -129,8 +132,8 @@ export function OrderStopsCard({ locale, source, publishHref, variant }: Props) 
   }
   return (
     <div data-testid="order-stops">
-      <Frame title={t.title}>
-        {view.kind === "publish_first" ? (
+      {frame(t.title, shortState(view, locale, answer.booking), (
+        view.kind === "publish_first" ? (
           <div className="grid justify-items-start gap-3 text-sm" data-testid="order-stops-publish-first">
             <p>{publishHref ? t.publishFirst : t.ownerPublishes}</p>
             {publishHref && <Button size="touch" variant="outline" nativeButton={false} render={<Link to={publishHref} />}>{t.publish}</Button>}
@@ -159,8 +162,8 @@ export function OrderStopsCard({ locale, source, publishHref, variant }: Props) 
               {stopSheet}
             </>}
           </div>
-        )}
-      </Frame>
+        )
+      ))}
     </div>
   );
 }

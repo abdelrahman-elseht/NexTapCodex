@@ -8,11 +8,12 @@ import { Input } from "@/apps/shared/components/ui/input";
 import { parsePhoneGapMinutes, parseTableWaitingMax, type OrderLimits } from "@/workers/phase1-foundation/src/domain/order-limits";
 import { ownerPath, ownerRequest } from "../api";
 import { plainDigits, readWhole } from "../number-text";
+import { SettingLine, type LineState } from "../setting-line";
 import { ringCopy } from "./copy";
 
 const typedNumber = (text: string) => readWhole(text) ?? Number.NaN;
 
-export function OrderLimitsChoice({ locale, businessId, pageId }: { locale: "en" | "ar"; businessId: string; pageId: string }) {
+export function OrderLimitsChoice({ locale, businessId, pageId, line }: { locale: "en" | "ar"; businessId: string; pageId: string; line: LineState }) {
   const t = ringCopy[locale];
   const path = ownerPath(businessId, pageId, "/order-limits");
   const [saved, setSaved] = useState<OrderLimits | null>(null);
@@ -43,9 +44,10 @@ export function OrderLimitsChoice({ locale, businessId, pageId }: { locale: "en"
       setSaved({ tableWaitingMax, phoneGapMinutes }); setState("saved");
     } catch { setState("failed"); }
   };
+  const value = locale === "ar" ? `${saved.tableWaitingMax} لكل طاولة` : `${saved.tableWaitingMax} per table`;
   return (
-    <form className="grid gap-3 border-t pt-3 text-sm" data-testid="order-limits-choice" data-help="pager.limits" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-      <p className="font-medium">{t.limitsTitle}</p>
+    <SettingLine id="limits" name={t.limitsTitle} value={value} {...line}>
+    <form className="grid gap-3 text-sm" data-testid="order-limits-choice" data-help="pager.limits" onSubmit={(event) => { event.preventDefault(); void save(); }}>
       <div className="grid gap-2">
         <label htmlFor="table-waiting-max" className="font-medium">{t.tableWaitingTitle}</label>
         <p className="text-muted-foreground">{t.tableWaitingHelp}</p>
@@ -67,10 +69,11 @@ export function OrderLimitsChoice({ locale, businessId, pageId }: { locale: "en"
         {state === "invalid" && phoneGapMinutes === null && <p role="alert" className="text-destructive">{t.phoneGapInvalid}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" size="touch" variant="secondary" disabled={state === "busy" || unchanged}>{t.limitsSave}</Button>
+        <Button type="submit" size="touch" variant={unchanged ? "secondary" : "default"} disabled={state === "busy" || unchanged}>{t.limitsSave}</Button>
         {state === "saved" && <span role="status" className="text-muted-foreground">{t.limitsSaved}</span>}
       </div>
       {state === "failed" && <p role="alert" className="text-destructive">{t.notSaved}</p>}
     </form>
+    </SettingLine>
   );
 }
