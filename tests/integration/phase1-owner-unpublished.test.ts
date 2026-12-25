@@ -83,7 +83,7 @@ describe("unpublished changes", () => {
     await DB.prepare("INSERT INTO wifi_forms (id,page_id,updated_at) VALUES ('form','wait-page','2999-01-01T00:00:00.000Z')").run();
     expect(await waiting()).toBe(true);
 
-    // A page NexTap temporarily disabled is off for customers, so Home says so; the owner's own planned closing is not that.
+    // A page NexTap temporarily disabled is off for customers, so Home says so, also while a planned closing runs.
     const status = async () => {
       const read = await readOwnerHome(env.DB, { history: async () => [] },
         { businessId: "wait-business", pageId: "wait-page", identityId: "none", demoOwner: true, now: new Date() });
@@ -96,6 +96,6 @@ describe("unpublished changes", () => {
     await DB.prepare(`INSERT INTO page_schedules (id,page_id,schedule_kind,state,timezone,starts_at_utc,ends_at_utc,draft_json,published_json,created_at,updated_at)
       VALUES ('closed','wait-page','availability_override','active','Africa/Cairo','2000-01-01T00:00:00.000Z','2999-01-01T00:00:00.000Z',
         '{"state":"closed"}','{"state":"closed"}','2000-01-01T00:00:00.000Z','2000-01-01T00:00:00.000Z')`).run();
-    expect(await status()).toEqual({ live: true, takenDown: false });
+    expect(await status()).toEqual({ live: false, takenDown: true });
   });
 });
