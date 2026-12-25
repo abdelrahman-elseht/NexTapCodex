@@ -33,7 +33,7 @@ const quiet: Suggestion = ({ data, currency, locale, age }) => {
   const start = worst.slot * SLOT_HOURS;
   // whole money, never rounded up
   const amount = Math.floor(worst.gap * WEEKS_A_MONTH / 100) * 100;
-  return { kind: "do", id: "quiet", amount, unit: t.aMonth, title: t.quietName(worst.weekday, hour(start, locale), hour(start + SLOT_HOURS, locale)),
+  return { kind: "do", id: "quiet", tone: "watch", sign: -1, tip: t.quietTip, amount, unit: t.quietUnit, title: t.quietName(worst.weekday, hour(start, locale), hour(start + SLOT_HOURS, locale)),
     line: t.quietLine(worst.weekday, hour(start, locale), hour(start + SLOT_HOURS, locale), money(amount, currency, locale)), button: t.dayOffer(worst.weekday),
     go: "offers", start: { kind: "day", weekday: worst.weekday, from: start, to: start + SLOT_HOURS } };
 };

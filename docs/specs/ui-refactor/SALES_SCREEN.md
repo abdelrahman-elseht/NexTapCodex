@@ -28,6 +28,11 @@ Times are written with AM and PM, ص and م (`apps/shared/clock.ts`). Both langu
 - Each part says its answer first in one plain sentence ("Thursday is your best day.", "Latte sells most."), then the numbers; the detail opens on a press. The owner's test (2026-12-24): a café owner understands it without being told.
 - With a week day chosen (or Today), dates, hour bars and top items take the place of money by day and the week grid.
 - The change is shown for 7 and 30 days only, when sales reach back that far; the earlier period's last day is counted up to the current hour.
+- Better and worse (asked by the owner, 2026-12-25): the colour follows what it means for the café, not the direction, and a sign or arrow is always beside it (`order-history/change.tsx`). Green is good, red is bad, amber is "take a look", grey is about the same. Money within 2% is the same, down 3% to 9% is amber, down 10% or more is red.
+  - Under the money: how much more or less, then why: more or fewer orders, and what each one paid (only when every order in both periods has a price; under 3% is "about the same").
+  - Items: an arrow on a row only for a change of 20% and 3 sold or more. One item: its change in a coloured chip.
+  - Lost orders: fewer than before is green. It compares whole days up to yesterday: the last 7 against the 7 before, or for 30 days the last 4 weeks against the 4 before (the read holds 60 days). Lost money shows red with a minus.
+  - The average says "per priced order" when an order with no price is in the count.
 - "Orders" counts confirmed orders, and the headline says "confirmed orders". With a week day chosen, the days counted and listed are those an order came in, so a day with none confirmed shows 0. On the Arabic page an item still on the menu has its Arabic name, a deleted one keeps the name it sold under; choices and order offers keep the words of the guest's order. A cancelled or unanswered order is under Lost orders; one still waiting today is not lost yet. An order staff ignored as fake is not lost money: it is only counted, in one line under Lost orders.
 - The grid's hours start after the longest quiet stretch, in two-hour rows. A square's day is the calendar day, so 1 AM after Thursday evening is Friday.
 - Money by day shows weeks past 45 days and months past half a year.
@@ -85,6 +90,7 @@ As built: `#sales/todo`, one file per suggestion in `apps/owner/order-history/ad
 - Quiet hours: 4 weeks of daily totals; only week days with sales in 3 of them; a two hour slot under 60% of the other days.
 - "a month" is used when 30 days of sales exist; before that "so far".
 - "Make an offer" opens the offer form in the page editor already filled in (`#offers=…`, `editors/offer-start.ts`): two items make a new bundle with both chosen and a title from their names, and the owner types the price; a quiet day and hours make a new checkout offer (under the charges) with the day and hours set, and the owner types the percent. An item no longer on the menu leaves the bundle empty and says which. Nothing is saved until Done, and guests see it only after Publish.
+- Each suggestion has a tone: money being lost (red, minus), a chance to earn (green, plus), take a look (amber) or only to know (grey). The open one says the tone in words, then what was seen, then what to do about it. Under each amount, words say what the money is ("not confirmed, in 30 days"), not only the time.
 - Every sentence says its amount and over what time. Money an offer could bring is never rounded up. On the Arabic page an item still on the menu has its Arabic name; a meal offer or a deleted item keeps the name the guest saw.
 
 The seven more, as built (they differ from the table above where said):

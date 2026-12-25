@@ -9,7 +9,7 @@ const waiting: Suggestion = ({ advice, currency, locale }) => {
   const t = adviceCopy[locale], { orders, money: worth, peak } = advice.waiting;
   if (!orders) return null;
   const amount = worth[currency] ?? 0;
-  return { kind: "do", id: "waiting", amount, unit: t.in30Days, title: t.waitingName(orders),
+  return { kind: "do", id: "waiting", tone: "bad", sign: -1, tip: t.waitingTip, amount, unit: t.waitingUnit, title: t.waitingName(orders),
     line: [t.waitingLine(orders, amount ? money(amount, currency, locale) : ""), peak ? t.peak(peak.orders, hour(peak.hour, locale), hour(peak.hour + 2, locale)) : ""].filter(Boolean).join(" "),
     button: t.seeOrders, go: "orders" };
 };

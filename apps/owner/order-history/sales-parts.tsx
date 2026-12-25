@@ -2,6 +2,7 @@
 // days already chosen on the page, so nothing here reads. Regular customers is sales-regulars.tsx.
 import { useState } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
+import { Chip, moneyTone, TONE_TEXT } from "./change";
 import { Answer, Bars, HourScale, Line, slotEnd } from "./sales-charts";
 import { activeSteps, neverSold, SLOT_HOURS, type Item, type MenuItem, type Summary } from "./sales";
 import { amounts, hour, salesCopy, type Locale } from "./sales-copy";
@@ -10,8 +11,12 @@ import { money } from "./sales-money";
 export type PartProps = { sum: Summary; currency: string; locale: Locale };
 const heading = "mt-6 mb-1 text-base font-semibold";
 const LEAST = 3, MOST = 5, NEVER = 10;
+/** A row's arrow only for a clear change, so a list of small numbers is not a list of arrows. */
+const CLEAR_PERCENT = 20, CLEAR_COUNT = 3;
 
-export function ItemsPart({ sum, currency, locale, menu, showNever, onItem }: PartProps & { menu: readonly MenuItem[]; showNever: boolean; onItem: (key: string) => void }) {
+export function ItemsPart({ sum, currency, locale, menu, showNever, onItem, before, compared }: PartProps & {
+  menu: readonly MenuItem[]; showNever: boolean; onItem: (key: string) => void; before: Summary | null; compared: "7" | "30" | null;
+}) {
   const t = salesCopy[locale];
   const [by, setBy] = useState<"quantity" | "minor">("quantity");
   const [all, setAll] = useState(false);
@@ -19,9 +24,17 @@ export function ItemsPart({ sum, currency, locale, menu, showNever, onItem }: Pa
   const most = all ? ranked : ranked.slice(0, MOST);
   const least = all ? [] : ranked.slice(MOST).reverse().slice(0, LEAST);
   const never = showNever ? neverSold(menu, sum, locale) : [];
+  // how much more or less than in the earlier days, by what the list is ordered by
+  const arrow = (item: Item) => {
+    const was = before?.items.get(item.key);
+    if (!was || !was[by] || Math.abs(item.quantity - was.quantity) < CLEAR_COUNT) return null;
+    const percent = Math.round((item[by] - was[by]) / was[by] * 100);
+    if (Math.abs(percent) < CLEAR_PERCENT) return null;
+    return <span className={`ms-2 font-semibold whitespace-nowrap tabular-nums ${TONE_TEXT[moneyTone(percent)]}`}><span aria-hidden="true">{percent > 0 ? "▲" : "▼"}</span> <bdi>{percent > 0 ? "+" : "−"}{Math.abs(percent)}%</bdi></span>;
+  };
   const row = (item: Item) => (
-    <Line key={item.key} name={item.name} onPress={() => onItem(item.key)} under={by === "quantity" ? money(item.minor, currency, locale) : t.sold(item.quantity)}
-      value={by === "quantity" ? item.quantity : money(item.minor, currency, locale)} />
+    <Line key={item.key} name={item.name} onPress={() => onItem(item.key)} value={by === "quantity" ? item.quantity : money(item.minor, currency, locale)}
+      under={<>{by === "quantity" ? money(item.minor, currency, locale) : t.sold(item.quantity)}{arrow(item)}</>} />
   );
   const best = [...sum.items.values()].sort((a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name))[0];
   return (
@@ -32,7 +45,7 @@ export function ItemsPart({ sum, currency, locale, menu, showNever, onItem }: Pa
           <Button key={key} type="button" className="h-11" variant={by === key ? "default" : "secondary"} aria-pressed={by === key} onClick={() => setBy(key)}>{key === "quantity" ? t.byNumber : t.byMoney}</Button>
         ))}
       </div>
-      <p className="mt-2 text-sm text-muted-foreground">{t.itemMoney}</p>
+      <p className="mt-2 text-sm text-muted-foreground">{t.itemMoney}{compared && before ? ` ${t.arrows(compared)}` : ""}</p>
       {ranked.length === 0 ? <p className="py-6 text-sm text-muted-foreground">{t.noSales}</p> : (
         <>
           <h3 className={heading}>{t.most}</h3>
@@ -78,7 +91,8 @@ export function ItemPart({ sum, currency, locale, itemKey, changed }: PartProps 
     <>
       <Answer>{t.mostOn(Math.floor(busiest / 12), hour(from, locale), hour(slotEnd(from), locale))}</Answer>
       <p className="text-3xl font-semibold tracking-tight tabular-nums">{money(item.minor, currency, locale)}</p>
-      <p className="text-sm text-muted-foreground">{t.sold(item.quantity)}{changed === null ? "" : ` · ${t.itemChange(changed)}`}</p>
+      <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">{t.sold(item.quantity)}
+        {changed !== null && <Chip tone={moneyTone(changed)} up={moneyTone(changed) === "same" ? null : changed > 0}>{t.itemChange(changed)}</Chip>}</p>
       <p className="text-sm text-muted-foreground">{t.itemMoney}</p>
       {hours.length > 0 && (
         <>
@@ -133,21 +147,32 @@ export function OffersPart({ sum, currency, locale }: PartProps) {
   );
 }
 
-export function LostPart({ sum, currency, locale }: PartProps) {
+export function LostPart({ sum, currency, locale, compared }: PartProps & { compared: { now: number; before: number; days: number } | null }) {
   const t = salesCopy[locale];
+  // fewer lost orders than before is the good news here
+  const moved = compared ? compared.now - compared.before : 0;
+  const lostMoney = (value: Record<string, number>) => <span className={TONE_TEXT.bad}><bdi>{Object.entries(value).filter(([, minor]) => minor > 0)
+    .map(([code, minor]) => money(-minor, code, locale, true)).join(" · ") || money(0, currency, locale)}</bdi></span>;
+  const change = compared && (compared.now > 0 || compared.before > 0) && (
+    <p className="mb-3 flex flex-wrap items-center gap-2 text-sm" data-sales-compared>
+      <Chip tone={moved < 0 ? "good" : moved > 0 ? "bad" : "same"} up={moved ? moved > 0 : null}>{t.lostChange(Math.abs(moved), moved > 0)}</Chip>
+      <span className="text-muted-foreground">{t.lostCounts(compared.now, compared.before, compared.days)}</span>
+    </p>
+  );
   const rows = [
     { key: "cancelled", name: t.cancelled, ...sum.lost.cancelled },
     { key: "waiting", name: t.waiting, ...sum.lost.waiting },
   ].filter((row) => row.orders > 0);
   const fake = sum.fake > 0 ? <p className="pt-3 text-sm text-muted-foreground">{t.fake(sum.fake)}</p> : null;
-  if (!rows.length) return <><p className="pt-6 text-sm text-muted-foreground">{t.none}</p>{fake}</>;
+  if (!rows.length) return <><p className="pt-6 pb-2 text-sm text-muted-foreground">{t.none}</p>{change}{fake}</>;
   const worth: Record<string, number> = {};
   for (const row of rows) for (const [code, minor] of Object.entries(row.money)) worth[code] = (worth[code] ?? 0) + minor;
   const orders = rows.reduce((total, row) => total + row.orders, 0);
   return (
     <>
       <Answer>{Object.values(worth).some(Boolean) ? t.lostWorth(orders, amounts(worth, currency, locale)) : t.lostLine(orders)}</Answer>
-      <ul>{rows.map((row) => <Line key={row.key} name={row.name} under={t.count(row.orders)} value={amounts(row.money, currency, locale)} />)}</ul>
+      {change}
+      <ul>{rows.map((row) => <Line key={row.key} name={row.name} under={t.count(row.orders)} value={lostMoney(row.money)} />)}</ul>
       {fake}
     </>
   );
@@ -172,8 +197,8 @@ export function HowPart({ sum, currency, locale }: PartProps) {
     { key: "pickup", name: t.pickup, shade: "bg-foreground/20" }] as const;
   const percent = shares(kinds.map((kind) => sum.modes[kind.key].orders));
   const average = (kind: (typeof kinds)[number]["key"]) => {
-    const { priced, money: paid } = sum.modes[kind];
-    return priced ? t.average(amounts(Object.fromEntries(Object.entries(paid).map(([code, minor]) => [code, Math.round(minor / priced)])), currency, locale)) : "";
+    const { priced, orders, money: paid } = sum.modes[kind];
+    return priced ? t.average(amounts(Object.fromEntries(Object.entries(paid).map(([code, minor]) => [code, Math.round(minor / priced)])), currency, locale), priced < orders) : "";
   };
   const busiest = sum.tables.slice(0, 3).map(([table]) => t.table(table)).join(locale === "ar" ? "، " : ", ");
   if (!percent.some(Boolean)) return <p className="py-6 text-sm text-muted-foreground">{t.none}</p>;

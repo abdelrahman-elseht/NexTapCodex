@@ -7,7 +7,9 @@ import { priceOrder, pricingSource } from "../../workers/phase1-foundation/src/d
 import { readRegulars } from "../../workers/phase1-foundation/src/domain/order-sales";
 import { readHistory } from "../../workers/phase1-foundation/src/domain/order-history";
 import { fromServer, type ServerOrder } from "../../apps/owner/order-history/server";
-import { activeSteps, arabicNames, bestWeekday, busiestSquare, cell, change, daysIn, itemMoneyBefore, moneyBars, moneyBefore, neverSold, soldIn, summarise, type SalesData } from "../../apps/owner/order-history/sales";
+import { activeSteps, arabicNames, bestWeekday, busiestSquare, cell, change, daysIn, itemMoneyBefore, lostCompared, moneyBars, moneyBefore, neverSold, soldIn, summarise, summaryBefore, type SalesData } from "../../apps/owner/order-history/sales";
+import { moneyTone } from "../../apps/owner/order-history/change";
+import { salesCopy } from "../../apps/owner/order-history/sales-copy";
 import { shares } from "../../apps/owner/order-history/sales-parts";
 import { hourName } from "../../apps/shared/clock";
 import { at, cafe, cake, CAIRO, latte, night, order, type Line } from "../fixtures/order-sales-cafe";
@@ -210,6 +212,35 @@ describe("the page's own adding up", () => {
     expect(moneyBefore(data, "today", null)).toBeNull();
     expect(change({ EGP: 5 }, {})).toBeNull();
     expect(moneyBefore({ ...data, since: "2026-12-05" }, "7", null)).toBeNull();
+    // the same cut for orders and items, so "more orders" and "each paid more" compare like with like
+    const before = summaryBefore(data, "7", null)!;
+    expect([before.orders, before.priced, before.items.get("i:latte")?.quantity]).toEqual([2, 2, 2]);
+    expect(summaryBefore(data, "today", null)).toBeNull();
+  });
+
+  it("compares lost orders over whole days only, up to yesterday", async () => {
+    const { send, read } = await cafe();
+    await send("old-1", at(1, 12), order([latte()]), "ignore");
+    await send("old-2", at(2, 12), order([latte()]), null);
+    await send("old-3", at(2, 13), order([latte()]), null);
+    await send("new", at(8, 12), order([latte()]), null);
+    await send("today", at(15, 9), order([latte()]), null);
+    const data = await read(at(15, 10));
+    // a fake one is not a lost order, and today is not over
+    expect(lostCompared({ ...data, since: "2026-12-01" }, "7", null)).toEqual({ now: 1, before: 2, days: 7 });
+    expect(lostCompared(data, "today", null)).toBeNull();
+    expect(lostCompared({ ...data, since: "2026-12-05" }, "7", null)).toBeNull();
+  });
+
+  it("colours a change by what it means and says why the money moved", () => {
+    expect([30, 3, 2, 0, -2, -3, -9, -10, -60].map(moneyTone)).toEqual(["good", "good", "same", "same", "same", "watch", "watch", "bad", "bad"]);
+    expect(salesCopy.en.why(8, true, "", false)).toBe("8 more orders, and each paid about the same.");
+    expect(salesCopy.en.why(1, false, "EGP 5", true)).toBe("1 fewer order, but each paid EGP 5 more.");
+    expect(salesCopy.en.why(0, false, "EGP 5", false)).toBe("About the same number of orders, and each paid EGP 5 less.");
+    // an order with no price is not in the average, and the words say so
+    expect([salesCopy.en.average("EGP 5"), salesCopy.en.average("EGP 5", true)]).toEqual(["about EGP 5 each", "about EGP 5 per priced order"]);
+    // Arabic money ends with its own full stop, so no second one
+    expect(salesCopy.ar.why(3, true, "5 ج.م.\u200f", true)).toBe("3 طلبات أكثر، ومتوسط الطلب أعلى بمبلغ 5 ج.م.\u200f");
   });
 
   it("limits everything to one week day and finds what sold in a square", async () => {

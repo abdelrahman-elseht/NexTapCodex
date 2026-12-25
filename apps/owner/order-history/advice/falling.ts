@@ -20,7 +20,7 @@ const falling: Suggestion = ({ data, currency, locale, age, itemName }) => {
     if (quantity <= was.quantity * FALLEN_TO && drop > (worst?.drop ?? 0)) worst = { key, id: was.id, name: was.name, before: was.quantity, now: quantity, drop };
   }
   if (!worst) return null;
-  return { kind: "do", id: "falling", amount: worst.drop, unit: t.in4Weeks, title: t.fallingName(itemName(worst)),
+  return { kind: "do", id: "falling", tone: "bad", sign: -1, tip: t.fallingTip, amount: worst.drop, unit: t.fallingUnit, title: t.fallingName(itemName(worst)),
     line: t.fallingLine(itemName(worst), worst.before, worst.now, money(worst.drop, currency, locale)), button: t.openItem, go: "item", key: worst.key };
 };
 export default falling;

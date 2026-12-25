@@ -7,13 +7,15 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/apps/shared/components/ui/button";
 import { EmptyState, LoadingState } from "@/apps/shared/data-state";
 import type { ContextProps } from "../types";
-import { arabicNames, bestWeekday, busiestSquare, cell, activeSteps, change, daysIn, itemMoneyBefore, loadSales, moneyBars, moneyBefore, moneySum, salesFrom, SALES_RANGES, soldIn, summarise,
+import { arabicNames, bestWeekday, busiestSquare, cell, activeSteps, daysIn, itemMoneyBefore, loadSales, lostCompared, moneyBars, moneySum, salesFrom, SALES_RANGES, soldIn, summarise, summaryBefore,
   SLOT_HOURS, WEEK, type SalesData, type SalesRange, type ServerSalesDay, type Summary } from "../order-history/sales";
 import { amounts, dayNames, hour, longDate, monthName, salesCopy, type Locale, type SalesCopy } from "../order-history/sales-copy";
 import { money } from "../order-history/sales-money";
 import { Answer, Bars, HourScale, Line, slotEnd, WeekGrid } from "../order-history/sales-charts";
 import { HowPart, ItemPart, ItemsPart, LostPart, mostKind, OffersPart } from "../order-history/sales-parts";
 import RegularsPart from "../order-history/sales-regulars";
+import { TONE_TEXT } from "../order-history/change";
+import { Compared } from "../order-history/sales-compared";
 import { adviceCopy } from "../order-history/advice/copy";
 import AdvicePage, { ADVICE_VIEWS } from "../order-history/advice/page";
 import { pathFor } from "../ui";
@@ -100,6 +102,7 @@ export default function Sales({ businessId, pageId, locale, cache }: ContextProp
     const title = part === "item" ? sum.items.get(itemKey)?.name ?? t.items
       : ({ items: t.items, offers: t.offers, lost: t.lost, how: t.how, regulars: t.regulars } as Record<string, string>)[part] ?? t.sales;
     const before = part === "item" ? itemMoneyBefore(data, range, weekday, itemKey) : null;
+    const itemsBefore = part === "items" && (range === "7" || range === "30") ? summaryBefore(data, range, weekday) : null;
     const itemNow = sum.items.get(itemKey)?.minor ?? 0;
     return (
       <section data-sales-part={part}>
@@ -108,10 +111,11 @@ export default function Sales({ businessId, pageId, locale, cache }: ContextProp
         </button>
         <h2 className="mb-3 text-2xl font-semibold tracking-tight" dir="auto">{title}</h2>
         {error}
-        {part === "items" && <ItemsPart sum={sum} currency={currency} locale={locale} menu={data.menu} showNever={range !== "today"} onItem={(next) => open(`item/${encodeURIComponent(next)}`)} />}
+        {part === "items" && <ItemsPart sum={sum} currency={currency} locale={locale} menu={data.menu} showNever={range !== "today"} onItem={(next) => open(`item/${encodeURIComponent(next)}`)}
+          before={itemsBefore} compared={range === "7" || range === "30" ? range : null} />}
         {part === "item" && <ItemPart sum={sum} currency={currency} locale={locale} itemKey={itemKey} changed={before && before > 0 ? Math.round((itemNow - before) / before * 100) : null} />}
         {part === "offers" && <OffersPart sum={sum} currency={currency} locale={locale} />}
-        {part === "lost" && <LostPart sum={sum} currency={currency} locale={locale} />}
+        {part === "lost" && <LostPart sum={sum} currency={currency} locale={locale} compared={lostCompared(data, range, weekday)} />}
         {part === "how" && <HowPart sum={sum} currency={currency} locale={locale} />}
         {part === "regulars" && <RegularsPart businessId={businessId} pageId={pageId} from={salesFrom(range, data.today)} weekday={weekday} currency={currency} locale={locale} />}
       </section>
@@ -120,7 +124,8 @@ export default function Sales({ businessId, pageId, locale, cache }: ContextProp
 
   if (!data.since && !data.days.some((day) => day.orders > 0)) return <>{error}<EmptyState title={t.empty} description={t.emptyBody} /></>;
 
-  const changed = change(sum.money, moneyBefore(data, range, weekday));
+  const compared = range === "7" || range === "30" ? range : null;
+  const before = compared ? summaryBefore(data, range, weekday) : null;
   const average = sum.priced ? amounts(Object.fromEntries(Object.entries(sum.money).map(([code, minor]) => [code, Math.round(minor / sum.priced)])), currency, locale) : "";
   const some = days.some((day) => day.orders > 0);
   // the days the headline counts and the list shows: any day an order came, one with none confirmed included
@@ -154,17 +159,17 @@ export default function Sales({ businessId, pageId, locale, cache }: ContextProp
           <div className="mt-5">
             <p className="text-4xl font-semibold tracking-tight tabular-nums">{amounts(sum.money, currency, locale)}</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              {[weekday === null ? "" : t.weekdays(weekday, counted.length), t.confirmed(sum.orders), weekday === null && average ? t.average(average) : ""].filter(Boolean).join(" · ")}
+              {[weekday === null ? "" : t.weekdays(weekday, counted.length), t.confirmed(sum.orders), weekday === null && average ? t.average(average, sum.unpriced > 0) : ""].filter(Boolean).join(" · ")}
             </p>
             {weekday !== null && usual > 0 && <p className="text-sm text-muted-foreground">{t.usual(money(usual, currency, locale), weekday)}</p>}
-            {changed !== null && (range === "7" || range === "30") && <p className="text-sm text-muted-foreground">{t.change(changed, range)}</p>}
+            {compared && before && <Compared sum={sum} before={before} range={compared} currency={currency} locale={locale} />}
             {sum.unpriced > 0 && <p className="text-sm text-muted-foreground">{t.unpriced(sum.unpriced)}</p>}
           </div>
           {/* a new range or day starts with nothing pressed */}
           {weekday === null && range !== "today"
             ? <WholeWeek key={range} data={data} range={range} days={days} sum={sum} currency={currency} locale={locale} />
             : <OneDay key={`${range} ${weekday}`} data={data} weekday={weekday} days={days} sum={sum} currency={currency} locale={locale} />}
-          <Rows sum={sum} t={t} onOpen={open} />
+          <Rows sum={sum} t={t} currency={currency} locale={locale} onOpen={open} />
         </>
       )}
     </section>
@@ -282,10 +287,13 @@ function OneDay({ data, weekday, days, sum, currency, locale }: Shown & { weekda
   );
 }
 
-function Rows({ sum, t, onOpen }: { sum: Summary; t: SalesCopy; onOpen: (part: string) => void }) {
+function Rows({ sum, t, currency, locale, onOpen }: { sum: Summary; t: SalesCopy; currency: string; locale: Locale; onOpen: (part: string) => void }) {
   const first = [...sum.items.values()].sort((a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name))[0];
   const offer = sum.offers[0];
   const lost = sum.lost.cancelled.orders + sum.lost.waiting.orders;
+  const lostMoney: Record<string, number> = {};
+  for (const each of [sum.lost.cancelled.money, sum.lost.waiting.money]) for (const [code, minor] of Object.entries(each)) lostMoney[code] = (lostMoney[code] ?? 0) + minor;
+  const lostAmounts = Object.entries(lostMoney).filter(([, minor]) => minor > 0).map(([code, minor]) => money(-minor, code || currency, locale, true)).join(" · ");
   const rows: Array<[string, string, string]> = [
     ["items", t.items, first ? t.sells(first.name) : t.noItems],
     ["offers", t.offers, offer ? t.offerMost(offer.name) : t.noOffers],
@@ -295,7 +303,8 @@ function Rows({ sum, t, onOpen }: { sum: Summary; t: SalesCopy; onOpen: (part: s
   ];
   return (
     <ul className="mt-6 border-t">
-      {rows.map(([part, name, under]) => <Line key={part} name={name} under={under} onPress={() => onOpen(part)} />)}
+      {rows.map(([part, name, under]) => <Line key={part} name={name} under={under} onPress={() => onOpen(part)}
+        value={part === "lost" && moneySum(lostMoney) > 0 ? <span className={TONE_TEXT.bad}><bdi>{lostAmounts}</bdi></span> : undefined} />)}
     </ul>
   );
 }

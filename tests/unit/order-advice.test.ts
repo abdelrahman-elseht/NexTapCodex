@@ -100,10 +100,13 @@ describe("the suggestions", () => {
     expect(later).toEqual([]);
     // each sentence says how much and over what time
     expect(list.map((card) => [card.id, card.amount, card.unit, card.line])).toEqual([
-      ["waiting", 256_000, "in 30 days", "28 orders worth EGP\u00a02,560 were not confirmed in the last 30 days. 19 of them came between 2 PM and 4 PM."],
-      ["stopped", 190_000, "a month", "1 regular customer stopped ordering. They used to pay about EGP\u00a01,900 a month."],
-      ["together", 153_000, "in 30 days", "340 orders in the last 30 days had Latte and nothing else. If 1 in 10 of them adds Croissant, that is EGP\u00a01,530 more."],
-      ["quiet", 132_800, "a month", "Tuesday 2 PM to 4 PM sells about EGP\u00a01,328 a month less than other days at the same hours."]]);
+      ["waiting", 256_000, "not confirmed, in 30 days", "28 orders worth EGP\u00a02,560 were not confirmed in the last 30 days. 19 of them came between 2 PM and 4 PM."],
+      ["stopped", 190_000, "a month, from people who stopped", "1 regular customer stopped ordering. They used to pay about EGP\u00a01,900 a month."],
+      ["together", 153_000, "more in 30 days, if 1 in 10 adds it", "340 orders in the last 30 days had Latte and nothing else. If 1 in 10 of them adds Croissant, that is EGP\u00a01,530 more."],
+      ["quiet", 132_800, "a month below other days", "Tuesday 2 PM to 4 PM sells about EGP\u00a01,328 a month less than other days at the same hours."]]);
+    // the colour and the sign follow what it means for the owner: money being lost, a gap to look at, a chance to earn
+    expect(list.map((card) => [card.tone, card.sign])).toEqual([["bad", -1], ["bad", -1], ["good", 1], ["watch", -1]]);
+    expect(list.every((card) => card.tip.length > 0)).toBe(true);
   });
 
   it("never rounds up money the owner might gain", () => {

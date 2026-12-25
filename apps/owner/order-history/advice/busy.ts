@@ -41,7 +41,7 @@ const busy: Suggestion = ({ data, locale, age, itemName }) => {
   if (age < need) return { kind: "wait", id: "busy", title: t.busyTitle, when: t.inWeeks(Math.ceil((need - age) / 7)) };
   const found = comingBusy(data), top = found?.items[0];
   if (!found || !top || top.quantity < 2) return null;
-  return { kind: "do", id: "busy", amount: 0, unit: "", title: t.busyName(found.weekday, hour(found.from, locale), hour(found.from + SLOT_HOURS, locale)),
+  return { kind: "do", id: "busy", tone: "same", sign: 0, tip: t.busyTip, amount: 0, unit: "", title: t.busyName(found.weekday, hour(found.from, locale), hour(found.from + SLOT_HOURS, locale)),
     line: t.busyLine(found.weekday, hour(found.from, locale), hour(found.from + SLOT_HOURS, locale), top.quantity, itemName(top)), button: t.seeBusy, go: "busy" };
 };
 export default busy;

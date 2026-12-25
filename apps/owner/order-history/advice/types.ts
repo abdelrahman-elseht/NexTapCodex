@@ -2,6 +2,7 @@
 // (domain/order-advice.ts) and what each suggestion file gives the page.
 import type { OrderDeal } from "@/workers/phase1-foundation/src/domain/order-deals";
 import type { OfferStart } from "../../screens/live-editor/editors/offer-start";
+import type { Tone } from "../change";
 import type { Money, SalesData } from "../sales";
 import type { Locale } from "../sales-copy";
 
@@ -31,8 +32,9 @@ export type AdviceInput = { advice: AdviceAnswer; data: SalesData; currency: str
 
 /** One thing to do: what it is worth, a short title for its line, one sentence and one button. `amount` is in the café's
  * currency, 0 when unknown or when it has none; `unit` says over what time ("a month", "in 30 days"). The sentence says the
- * amount and the time too. */
-export type Advice = { kind: "do"; id: string; amount: number; unit: string; title: string; line: string; button: string } & (
+ * amount and the time too. `tone` colours it by what it means (bad: money being lost; watch; good: a chance to earn; same:
+ * only to know), `sign` is put before the amount, and `tip` says what to do about it. */
+export type Advice = { kind: "do"; id: string; amount: number; unit: string; title: string; line: string; button: string; tip: string; tone: Tone; sign: 1 | -1 | 0 } & (
   { go: "orders" | "message" | "once" | "busy" | "unsold" | "phones" } | { go: "item"; key: string } | { go: "offers"; start: OfferStart });
 /** Not enough data yet: when it will be ready, never a guess. */
 export type Waiting = { kind: "wait"; id: string; title: string; when: string };

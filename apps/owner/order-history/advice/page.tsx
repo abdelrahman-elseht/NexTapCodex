@@ -9,6 +9,7 @@ import { ownerGet } from "../../api";
 import { whatsappLink } from "../../screens/guest-card-share";
 import type { OfferStart } from "../../screens/live-editor/editors/offer-start";
 import type { SalesData } from "../sales";
+import { Chip, TONE_DOT, TONE_TEXT } from "../change";
 import { Line } from "../sales-charts";
 import { hour, longDate, type Locale } from "../sales-copy";
 import { money } from "../sales-money";
@@ -98,16 +99,19 @@ export default function AdvicePage({ businessId, pageId, locale, data, currency,
   const openId = chosen === undefined ? list[0]?.id ?? null : chosen;
   const draw = (card: Advice, first: boolean) => {
     const open = card.id === openId;
+    const amount = card.amount > 0 ? money(card.sign < 0 ? -card.amount : card.amount, currency, locale, card.sign !== 0) : "";
     const body = (
       <>
-        <p className="mt-1">{card.line}</p>
+        <p className="mt-2"><Chip tone={card.tone}>{t.toneName[card.tone]}</Chip></p>
+        <p className="mt-2">{card.line}</p>
+        <p className="mt-1 font-semibold">{card.tip}</p>
         <Button type="button" className="mt-3 h-auto min-h-11 w-full whitespace-normal py-2" onClick={() => go(card)}>{card.button}</Button>
       </>
     );
     // the most valuable one, open: its amount large and no line above it
     if (open && first) return (
       <div key={card.id} className="border-b pb-4 last:border-b-0" data-advice={card.id}>
-        {card.amount > 0 && <p className="text-3xl font-semibold tracking-tight tabular-nums">{money(card.amount, currency, locale)}
+        {amount && <p className={`text-3xl font-semibold tracking-tight tabular-nums ${TONE_TEXT[card.tone]}`}><bdi>{amount}</bdi>
           <span className="ms-2 text-sm font-normal text-muted-foreground">{card.unit}</span></p>}
         {body}
       </div>
@@ -115,9 +119,10 @@ export default function AdvicePage({ businessId, pageId, locale, data, currency,
     return (
       <div key={card.id} className="border-b last:border-b-0" data-advice={card.id}>
         <button type="button" aria-expanded={open} className="flex min-h-12 w-full items-center gap-3 py-1 text-start" onClick={() => setChosen(open ? null : card.id)}>
+          <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${TONE_DOT[card.tone]}`} />
           <span className="min-w-0 flex-1"><span className="block text-sm font-semibold leading-snug">{card.title}</span>
             {card.unit && <span className="block text-xs text-muted-foreground">{card.unit}</span>}</span>
-          {card.amount > 0 && <span className="text-sm font-semibold whitespace-nowrap tabular-nums">{money(card.amount, currency, locale)}</span>}
+          {amount && <span className={`text-sm font-semibold whitespace-nowrap tabular-nums ${TONE_TEXT[card.tone]}`}><bdi>{amount}</bdi></span>}
           <span aria-hidden="true" className={open ? "rotate-90 text-muted-foreground rtl:-rotate-90" : "text-muted-foreground"}>›</span>
         </button>
         {open && <div className="pb-4">{body}</div>}

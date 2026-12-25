@@ -26,7 +26,7 @@ const offer: Suggestion = ({ advice, data, currency, locale, itemName }) => {
     found = { id: deal.id, uses, name: deal.name ?? (name || dealSentence(draftOf(deal), locale, (id) => itemName({ id, name: menu.get(id) ?? id }), currencyLabel(currency as Parameters<typeof currencyLabel>[0], locale))) };
   }
   if (!found) return null;
-  return { kind: "do", id: "offer", amount: 0, unit: "", title: t.offerName(found.name),
+  return { kind: "do", id: "offer", tone: "watch", sign: 0, tip: t.offerTip, amount: 0, unit: "", title: t.offerName(found.name),
     line: t.offerLine(found.name, found.uses), button: t.changeOffer, go: "offers", start: { kind: "deal", id: found.id } };
 };
 export default offer;
