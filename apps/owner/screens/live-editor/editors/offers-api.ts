@@ -83,7 +83,8 @@ export async function saveOffer(ctx: EditorContext, existing: OfferSchedule | nu
     kind: "offer",
     expectedRevision: existing?.revision ?? 0,
     expectedGeneration: existing?.generation ?? 0,
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    // the café's clock, whatever zone this phone is in
+    timezone: ctx.timeZone || "Africa/Cairo",
     allDay: false,
     startsAtUtc,
     endsAtUtc,

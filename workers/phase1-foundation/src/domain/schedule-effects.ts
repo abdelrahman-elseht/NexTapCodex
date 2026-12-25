@@ -5,6 +5,7 @@ import type { BusinessProfileViewModel, LiveOffers } from "../profile-ui/profile
 import { offerStickerTextFor, parseOfferStickerText, type OfferStickerText } from "./offer-stickers";
 import { announcementText } from "./schedule-validation";
 import { isOneProductOffer } from "./offer-kind";
+import { offerOptionGroups } from "./offer-options";
 
 export interface ScheduleSnapshotEffect {
   kind: ScheduleKind;
@@ -115,6 +116,8 @@ function productDiscount(offer: OfferEffect, products: PublicCatalogProduct[]): 
 function bundleOffer(bundle: BundleOffer, products: PublicCatalogProduct[]): PublishedOffer[] {
   if (bundle.productIds.some((id) => !products.some((product) => product.id === id))) return [];
   const stickerText = offerStickerTextFor(bundle.badge, bundle.stickerText);
+  // a new price's card opens the item itself, which asks for its own choices
+  const options = bundle.item ? bundle.options : offerOptionGroups(bundle, products);
   return [{
     productIds: bundle.productIds,
     ...(bundle.title ? { title: bundle.title } : {}),
@@ -127,7 +130,7 @@ function bundleOffer(bundle: BundleOffer, products: PublicCatalogProduct[]): Pub
     ...(bundle.item ? { item: bundle.item } : {}),
     ...(bundle.priceMinorBefore !== undefined ? { priceMinorBefore: bundle.priceMinorBefore } : {}),
     ...(bundle.details ? { details: bundle.details } : {}),
-    ...(bundle.options ? { options: bundle.options } : {}),
+    ...(options ? { options } : {}),
     badge: bundle.badge,
     stickerText,
     endsAtUtc: bundle.endsAtUtc,

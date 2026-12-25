@@ -48,6 +48,7 @@ Refused: opening the whole product card empty, and choosing several photos first
 
 - Percent off (whole number, 1 to 90) or a new price below the normal price.
 - A new price set on one product is that product's price on the customer page while the offer runs: the item shows it struck against the old price and charges it plus its choices. It keeps its deal card in the offers rows, which opens the item itself. Bundles made in the Offers editor stay deals of their own.
+- An offer with its own window (a combo, or one item with its own photo or line) asks for each item's choices, then its own; with several items each group says whose it is ("Latte – Size"). Paid choices add to the offer's price. An order line carries 8 choices: an offer whose items need more than 8 required ones asks only for its own.
 - Empty start means now. Empty end means 7 days after the start. The end must be after the start and after now.
 - Title up to 80 characters, text up to 160, one sticker.
 

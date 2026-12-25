@@ -6,11 +6,11 @@ Parent: [specs index](INDEX.md). Tasks L-1 to L-7 in [TASKS.md](TASKS.md) sectio
 
 | Part | State |
 |---|---|
-| Three tabs: Customers, Stamp card, Cashiers | Approved |
+| Three tabs: Customers, Stamp card, Staff (الموظفين; was "Cashiers") | Approved, renamed 2026-12-25 |
 | Customer found: one press saves, with Undo | Approved |
 | Move a card to a new number, owner app only | Approved (rules below are for the build) |
 | Stamp card tab, "What is free?", a rule opened (`6-card-{en,ar}.png`) | Approved (2026-12-25) |
-| Cashiers tab: add, rename, turn off, new PIN, locked cashier (L-2, L-3); cashier phones | To draw |
+| Staff tab: add, rename, turn off, new PIN, locked cashier (L-2, L-3); cashier phones | Approved (2026-12-25) |
 | Customers tab: last 14 days with zero days, stamps to check (L-7) | To draw in full (in the tab picture only) |
 | First visit and stamps off, with the tabs | To draw |
 
@@ -23,17 +23,26 @@ Pictures and scripts are outside the repo, in the project files `design/loyalty/
 - Every change saves by itself (same `PUT /loyalty/settings`), "Saved" with Undo; "Your page changes when you publish" (with a way to Your page) only when the page's line or group choice changes.
 - L-6: a wrong value turns its own box red with the reason (smallest order: up to 1,000,000) and is not saved.
 
+## Staff tab (approved by the owner, 2026-12-25)
+
+Pictures `cashiers-{options,cases}-{en,ar}.png` (`draw-cashiers.mjs`), option 1.
+
+- One line per person with their job (and tables for a waiter); a name opens its own small page. Turned-off people under one closed line. "Add a cashier" is the main button, then "Cashier phones".
+- A person's page: name, job (Cashier or Manager), tables (only where the page takes table orders), "Give a new PIN", "Turn off". Name, job and tables save by themselves with "Saved" and Undo.
+- A locked cashier shows above the tabs, on every tab, with the time the lock ends (cafe time) and "Give a new PIN".
+- Turning off the only manager asks first. With no manager, "Make this phone a cashier phone" says "Add a manager first".
+
 ## Who and why
 
 The owner (or a manager) sets the card up once, adds a cashier now and then, and comes back when a customer says their stamps are wrong. Today it is one page of about four phone screens: rules, cashiers, cashier mode, 14 days, remove and fix, with finding a customer at the very bottom.
 
 ## First screen: three tabs (picked by the owner, 2026-12-25)
 
-**Customers, Stamp card, Cashiers**, like the connected phones page. Chosen over one short page with closed lines.
+**Customers, Stamp card, Staff**, like the connected phones page. The owner renamed the third tab from "Cashiers" to "Staff" (الموظفين) on 2026-12-25, because it lists managers and waiters too; "Add a cashier" and "Cashier phones" keep their words. Chosen over one short page with closed lines.
 
 - Customers: "Is a customer asking about their stamps?", the number and Find; under it the last 14 days with a line per day, days with no stamps as 0, and "customers have a card" apart from the 14 days (L-7).
 - Stamp card: the on/off switch, the card as customers see it, then the rules. Turning stamps off saves at once and says how many customers have a card, with Undo (L-5).
-- Cashiers: each person, turned-off people under one line, "Add a cashier", cashier phones.
+- Staff: each person, turned-off people under one line, "Add a cashier", cashier phones.
 - A locked cashier shows above the tabs, on every tab, with the time the lock ends and "Give a new PIN" (L-3), so a tab cannot hide it.
 - First visit: the empty card, one sentence and "Turn stamps on". Not drawn with tabs yet.
 
@@ -118,8 +127,8 @@ The owner wants the stamps to follow a customer who changed number, the old card
 | Today | New home |
 |---|---|
 | Stamps on, and the program's rules | Stamp card tab |
-| Cashiers, PINs, roles, tables, add | Cashiers tab |
-| Cashier mode on this phone, other phones | Cashiers tab |
+| Cashiers, PINs, roles, tables, add | Staff tab |
+| Cashier mode on this phone, other phones | Staff tab |
 | Last 14 days, per cashier, stamps to check | Customers tab, under Find; stamps to check show there |
 | Fix a customer's stamps, remove a customer | Customers tab, behind Find |
 | "How to do this", "Show me this page" | "?" |

@@ -139,12 +139,11 @@
       const group = groups.find((g) => g.alt === option.name), choice = group?.choices.find((c) => c.alt === option.value);
       return !choice || groups.some((g) => g.label === option.name) ? option : { ...option, name: group.label, value: choice.label };
     });
-    const values = options.map((option) => option.value);
     const item = {
-      key: [line.productId, ...values].join('|'),
+      desc: '',   // a line with choices lists them; one with none has nothing to say
+      key: [line.productId, ...options.map((option) => option.name + option.value)].join('|'),
       productId: line.productId,
       name: line.productId[0] !== '_' && product?.name || line.priceMinor === Math.round(product?.price * 100) && product.name || line.name,
-      desc: values.join(' · '),
       price: line.priceMinor / 100,
       photo: product?.photo ?? '',
       qty: line.qty,
