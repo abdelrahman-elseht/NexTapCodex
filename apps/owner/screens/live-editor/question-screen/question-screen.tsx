@@ -18,9 +18,11 @@ export type SaveState = {
   onTakeLatest?: (() => void) | undefined;
 };
 
-export function QuestionScreen({ locale, testId, onBack, picture, title, sub, children, foot, onDone, save, trouble }: {
+export function QuestionScreen({ locale, testId, name, onBack, picture, title, sub, children, foot, action, onDone, save, trouble }: {
   locale: Locale;
   testId: string;
+  /** The screen's name beside the way back. */
+  name?: string | undefined;
   onBack?: (() => void) | undefined;
   /** What the guest sees, or the bill, above the question. */
   picture?: ReactNode;
@@ -30,6 +32,8 @@ export function QuestionScreen({ locale, testId, onBack, picture, title, sub, ch
   children: ReactNode;
   /** The rare things, as closed lines at the bottom. */
   foot?: ReactNode;
+  /** The screen's own main button and its lines, in place of Done. */
+  action?: ReactNode;
   /** Saves what is still unsaved and leaves; false keeps the screen (a box says why). */
   onDone: () => Promise<boolean>;
   save: SaveState;
@@ -50,10 +54,11 @@ export function QuestionScreen({ locale, testId, onBack, picture, title, sub, ch
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid={testId}>
       {onBack && (
-        <header className="shrink-0 px-3 pt-2">
+        <header className="flex shrink-0 items-center gap-1 px-3 pt-2">
           <Button type="button" variant="ghost" size="touch-icon" data-help="part.back" aria-label={t("Back", "رجوع")} onClick={onBack}>
             <ChevronLeft aria-hidden="true" className="rtl:-scale-x-100" />
           </Button>
+          {name && <p className="text-lg font-semibold tracking-tight">{name}</p>}
         </header>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -86,9 +91,11 @@ export function QuestionScreen({ locale, testId, onBack, picture, title, sub, ch
               {save.status === "saving" ? t("Saving…", "جارٍ الحفظ…") : t("Saved. Customers see it after you publish.", "تم الحفظ. يراه العملاء بعد النشر.")}
             </p>
           ))}
-          <Button type="button" size="touch-lg" data-help="editor.done" className="w-full text-base font-semibold transition-transform active:scale-[0.98] motion-reduce:transition-none" onClick={done}>
-            {t("Done", "تم")}
-          </Button>
+          {action ?? (
+            <Button type="button" size="touch-lg" data-help="editor.done" className="w-full text-base font-semibold transition-transform active:scale-[0.98] motion-reduce:transition-none" onClick={done}>
+              {t("Done", "تم")}
+            </Button>
+          )}
         </div>
       </footer>
     </div>

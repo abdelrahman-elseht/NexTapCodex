@@ -15,6 +15,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button, buttonVariants } from "@/apps/shared/components/ui/button";
 import { isLate } from "../counter-ring/late";
+import { CafeTimes } from "../order-history/cafe-times";
 import { callLink, whatsappLink } from "./guest-card-share";
 import { dueText, clock, masked, sinceText, tabName } from "./counter/orders/words";
 import { useOrderCard, type OrderCard } from "./order-card-state";
@@ -183,6 +184,7 @@ function OpenOrder({ order, locale, onMark, onStamp, onStep, made, whole, pageUr
             </div>
           )}
           {order.receivedAt > 0 && <p className="text-sm text-muted-foreground">{ar ? `وصل الساعة ${clock(order.receivedAt, ar)}` : `Received at ${clock(order.receivedAt, ar)}`}</p>}
+          {order.receivedAt > 0 && <CafeTimes locale={locale} />}
         </div>
       </div>
       <div data-testid="order-page-foot" className="max-h-[60dvh] overflow-y-auto" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>

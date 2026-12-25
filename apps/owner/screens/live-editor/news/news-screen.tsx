@@ -1,0 +1,475 @@
+// Owns "Today's news" (docs/specs/ui-refactor/PAGE_EDITOR_SCREEN.md): the real news bar on top, changing while the owner
+// types, one box, and "How long should guests see it?". "Until I remove it" is the page's own news: saved with the page and
+// shown on Publish. A news with an end is a planned announcement that starts now, shown without publishing the page, so
+// what is typed for it is never left in the page. Excludes drawing the picture (../picture), the clock sums (news-time.ts),
+// the schedule calls (news-api.ts) and the hours themselves (../editors/hours-editor.tsx, `onOpenHours`).
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Check, ChevronRight } from "lucide-react";
+import { Button } from "@/apps/shared/components/ui/button";
+import { wallTime } from "@/apps/shared/clock";
+import type { PageLanguage } from "@/workers/phase1-foundation/src/domain/profile-translations";
+import type { Access } from "@/apps/owner/destinations";
+import { LeaveGuard } from "@/apps/owner/leave-guard";
+import { PublishingLabel, publishUnconfirmed, slowPublishText } from "@/apps/owner/publish-feedback";
+import { scheduleRefusalText } from "@/apps/owner/schedule-labels";
+import { utcToLocalInput } from "@/apps/owner/schedule-time";
+import { pick } from "../copy";
+import { timeOf } from "../editors/hours-model";
+import type { EditorContext } from "../editors/photo-picker";
+import { sectionTitle } from "../editors/section-editor";
+import { useCloseWarning } from "../leave-ask";
+import { PagePicture } from "../picture/page-picture";
+import type { PictureCut } from "../picture/picture-html";
+import type { ProfileModel } from "../profile-model";
+import type { PublishIssue } from "../publish";
+import { ChoiceCard, TextBox, ValueLine, WordsBox } from "../question-screen/answers";
+import { QuestionScreen } from "../question-screen/question-screen";
+import { useProfileSave, type ProfileSaving } from "../question-screen/use-profile-save";
+import { languageName, languagesShown, pageIn } from "../translations/language-view";
+import { translatedText, withTranslation, type TranslatableField } from "../translations/translation-fields";
+import { useSaveOnPageLeave } from "../use-save-on-page-leave";
+import { readPlanned, showNews, stopNews } from "./news-api";
+import { addDays, cafeZone, closingToday, endOfDay, hasHours, lastNightUntil, newsWords, rangesOn, running, wallNow, withPlannedWeek, type PlannedChange } from "./news-time";
+
+/** How long guests see the news. */
+export type HowLong = "remove" | "close" | "day";
+
+/** The longest a planned announcement takes (schedule-validation.ts). */
+const MAX_NEWS = 500;
+const MESSAGE: TranslatableField = { id: "message", spot: ["update"], field: "message", label: ["message", "message"] };
+/** Only there so the guest page draws the bar while nothing is written. */
+const NOTHING_YET = "…";
+
+export function standingIn(model: ProfileModel, language: PageLanguage): string {
+  return language === model.language ? model.update?.message ?? "" : translatedText(model, MESSAGE, language);
+}
+
+/** Writes the page's own news in one language; the stored label and age stay as they are. */
+export function withStanding(model: ProfileModel, language: PageLanguage, message: string): ProfileModel {
+  if (standingIn(model, language) === message) return model;
+  const update = model.update ?? { label: "", age: "", message: "" };
+  return language === model.language ? { ...model, update: { ...update, message } } : withTranslation({ ...model, update }, MESSAGE, language, message);
+}
+
+type Words = Partial<Record<PageLanguage, string>>;
+
+const withAll = (model: ProfileModel, words: Words): ProfileModel =>
+  (Object.entries(words) as Array<[PageLanguage, string]>).reduce((next, [language, message]) => withStanding(next, language, message.trim()), model);
+
+/** A date as the owner reads it, with Latin digits like the time boxes. */
+function dayName(date: string, locale: "en" | "ar"): string {
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" })
+    .format(new Date(`${date}T00:00:00Z`));
+}
+
+function emptyPlace(words: string): (doc: Document) => void {
+  return (doc) => {
+    const bar = doc.querySelector(".update .tape");
+    if (!bar) return;
+    const place = doc.createElement("p");
+    place.setAttribute("style", "border:2px dashed currentColor;border-radius:12px;margin:6px;padding:12px;text-align:center;opacity:.7;font:400 15px/1.4 system-ui,sans-serif");
+    place.textContent = words;
+    bar.replaceChildren(place);
+    bar.setAttribute("style", "height:auto;animation:none");
+  };
+}
+
+export type NewsPublish = {
+  run: () => void;
+  state: "idle" | "publishing" | "published" | "failed";
+  publishing: boolean;
+  slow: boolean;
+  /** Saved changes customers do not see yet. */
+  unpublished: boolean;
+  neverPublished: boolean;
+  issue: PublishIssue | null;
+  onOpen: (section: string) => void;
+};
+
+export function NewsScreen({ ctx, model, saving, trouble, publish, access, pageZone, onBack, onOpenHours }: {
+  ctx: EditorContext;
+  model: ProfileModel;
+  saving: Omit<ProfileSaving, "onSaved"> & { onSaved: () => void };
+  trouble?: ReactNode;
+  publish: NewsPublish;
+  /** A team member's switches on this page; null for the owner. */
+  access: Access;
+  /** The page's own time zone, used when the profile holds none. */
+  pageZone?: string | undefined;
+  onBack: () => void;
+  /** Today's part of Opening hours. */
+  onOpenHours: () => void;
+}) {
+  const { locale } = ctx;
+  const t = (en: string, ar: string) => pick(locale, en, ar);
+  const { save, settle, state } = useProfileSave(saving);
+  const languages = languagesShown(model);
+  const first = languages[0]!;
+  const second = languages[1];
+  const canPlan = !access || access.has("schedule:manage");
+  const canPublish = !access || access.has("page:publish");
+
+  const [typed, setTyped] = useState<Words>({});
+  const typedRef = useRef(typed);
+  typedRef.current = typed;
+  const write = (next: Words) => { typedRef.current = next; setTyped(next); };
+  const modelRef = useRef(model);
+  modelRef.current = model;
+  const textIn = (language: PageLanguage) => typedRef.current[language] ?? standingIn(modelRef.current, language);
+
+  const [howLong, setHowLong] = useState<HowLong>("remove");
+  const howLongRef = useRef(howLong);
+  howLongRef.current = howLong;
+  const timed = howLong !== "remove";
+  /** The page's own news before this visit, or as last published from here: a news with an end goes back to it. */
+  const [before, setBefore] = useState<Words>(() => Object.fromEntries(languages.map((language) => [language, standingIn(model, language)])));
+  const [removed, setRemoved] = useState<Words | null>(null);
+  const [day, setDay] = useState("");
+  const [secondOpen, setSecondOpen] = useState(false);
+  const [pictured, setPictured] = useState<PageLanguage>(first);
+
+  const [planned, setPlanned] = useState<PlannedChange[] | null>(null);
+  const [plannedFailed, setPlannedFailed] = useState(false);
+  async function loadPlanned(): Promise<PlannedChange[] | null> {
+    if (!canPlan) return null;
+    try {
+      const items = await readPlanned(ctx);
+      setPlanned(items);
+      setPlannedFailed(false);
+      return items;
+    } catch {
+      setPlannedFailed(true);
+      return null;
+    }
+  }
+  useEffect(() => { void loadPlanned(); }, []);
+
+  const now = new Date();
+  const zone = cafeZone(model, pageZone);
+  const today = wallNow(zone, now).date;
+  const items = planned ?? [];
+  const page = withPlannedWeek(model, items, zone, now);
+  const override = running(items, "availability_override", now).at(-1);
+  const overrideState = (override?.published as { state?: string } | undefined)?.state;
+  const closing = closingToday(page, zone, now, overrideState === "closed");
+  const news = running(items, "announcement", now);
+  const onShow = news.at(-1);
+
+  // What this visit sent as a news with an end; a second send writes the same one.
+  const sentRef = useRef<{ id: string; saved: PlannedChange | null; key: string; startsAtUtc: string; signature: string } | null>(null);
+  const [sent, setSent] = useState<{ signature: string; online: boolean } | null>(null);
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState("");
+  const signature = JSON.stringify([textIn(first).trim(), howLong, howLong === "day" ? day : ""]);
+  const shownNow = sent?.signature === signature;
+  const unsent = timed && !shownNow && textIn(first).trim() !== "" && textIn(first).trim() !== (before[first] ?? "").trim();
+
+  const touched = Object.keys(typed).length > 0;
+  /** Puts what is typed into the page's own news. A news with an end never goes there. */
+  async function saveTyped(): Promise<boolean> {
+    const current = modelRef.current;
+    if (howLongRef.current !== "remove" || !Object.keys(typedRef.current).length) return settle(current);
+    const next = withAll(current, typedRef.current);
+    write({});
+    if (next === current) return settle(current);
+    setRemoved(null);
+    modelRef.current = next;
+    return save(next);
+  }
+  const leaving = useRef(() => {});
+  leaving.current = () => { if (howLongRef.current === "remove" && Object.keys(typedRef.current).length) void saveTyped(); };
+  useEffect(() => () => { leaving.current(); }, []);
+  useSaveOnPageLeave(() => leaving.current());
+  useCloseWarning(() => unsent || (!timed && touched));
+
+  // Published from here: that is now the page's news.
+  const published = publish.state === "published" && !publish.unpublished && !touched;
+  useEffect(() => {
+    if (publish.state === "published" && !publish.unpublished) setBefore(Object.fromEntries(languages.map((language) => [language, standingIn(modelRef.current, language)])));
+  }, [publish.state, publish.unpublished]);
+
+  // A finger on one of the "how long" cards takes the focus from the box before the choice is known: saving there would put
+  // words meant for a news with an end into the page. The choice itself saves when it is "Until I remove it".
+  const pressedChoiceAt = useRef(0);
+  const leftBox = () => { if (Date.now() - pressedChoiceAt.current > 1000) void saveTyped(); };
+  function choose(next: HowLong) {
+    pressedChoiceAt.current = 0;
+    setSendError("");
+    if (next !== "remove" && howLongRef.current === "remove") {
+      // The box keeps its words; the page's own news goes back to what it was.
+      const box = Object.fromEntries(languages.map((language) => [language, textIn(language)]));
+      howLongRef.current = next;
+      write(box);
+      const back = withAll(modelRef.current, before);
+      if (back !== modelRef.current) { modelRef.current = back; void save(back); }
+      setRemoved(null);
+    }
+    howLongRef.current = next;
+    setHowLong(next);
+    if (next === "remove") void saveTyped();
+  }
+
+  function removeNews() {
+    const had = Object.fromEntries(languages.map((language) => [language, textIn(language)]));
+    write({});
+    const next = withAll(modelRef.current, Object.fromEntries(languages.map((language) => [language, ""])));
+    setRemoved(had);
+    modelRef.current = next;
+    void save(next);
+  }
+  function undoRemove() {
+    if (!removed) return;
+    const next = withAll(modelRef.current, removed);
+    setRemoved(null);
+    modelRef.current = next;
+    void save(next);
+  }
+
+  async function send() {
+    if (sending) return;
+    const words = textIn(first).trim();
+    if (!words) return setSendError(t("Write the news first.", "اكتب الخبر أولًا."));
+    if (howLong === "day" && !day) return setSendError(t("Pick the day first.", "اختر اليوم أولًا."));
+    const at = new Date();
+    const endsAtUtc = howLong === "day" ? endOfDay(day, zone) : closingToday(page, zone, at, overrideState === "closed").at;
+    if (Date.parse(endsAtUtc) <= at.getTime()) return setSendError(t("That day has passed. Pick another.", "هذا اليوم مضى. اختر يومًا آخر."));
+    const old = sentRef.current;
+    const same = old?.signature === signature;
+    const ended = Boolean(old?.saved?.endsAtUtc && Date.parse(old.saved.endsAtUtc) <= at.getTime());
+    const attempt = same && !ended ? old!
+      : { id: old && !ended ? old.id : crypto.randomUUID(), saved: ended ? null : old?.saved ?? null, key: crypto.randomUUID(), startsAtUtc: at.toISOString(), signature };
+    sentRef.current = attempt;
+    setSending(true);
+    setSendError("");
+    try {
+      const result = await showNews(ctx, {
+        id: attempt.id, saved: attempt.saved, message: { [languages.length > 1 ? first : model.language]: words },
+        startsAtUtc: attempt.startsAtUtc, endsAtUtc, timezone: zone, saveKey: attempt.key,
+      }, (saved) => { attempt.saved = saved; });
+      setSent({ signature, online: result.pagePublished });
+      await loadPlanned();
+    } catch (error) {
+      // With no answer it may be on the page already: read what is there before saying anything.
+      const fresh = await loadPlanned();
+      const mine = fresh?.find((item) => item.id === attempt.id);
+      if (mine) attempt.saved = mine;
+      if (publishUnconfirmed(error) && running(fresh ?? [], "announcement", new Date()).some((item) => item.id === attempt.id && newsWords(item, model.language) === words)) {
+        setSent({ signature, online: !publish.neverPublished });
+      } else {
+        setSendError(publishUnconfirmed(error) ? t("Not sent. Check your internet, then try again.", "لم يُرسل. تأكد من الإنترنت ثم حاول مرة أخرى.")
+          : scheduleRefusalText(error, locale));
+      }
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const [stopping, setStopping] = useState(false);
+  async function stop(item: PlannedChange) {
+    setStopping(true);
+    setSendError("");
+    try {
+      await stopNews(ctx, item);
+      if (sentRef.current?.id === item.id) { sentRef.current = null; setSent(null); }
+    } catch (error) {
+      setSendError(publishUnconfirmed(error) ? t("Not stopped. Check your internet, then try again.", "لم يتوقف. تأكد من الإنترنت ثم حاول مرة أخرى.")
+        : scheduleRefusalText(error, locale));
+    }
+    await loadPlanned();
+    setStopping(false);
+  }
+
+  /** "6:00 PM" today, "the end of Sunday 28 December", or the day and time. */
+  function untilWords(iso: string | null | undefined): string {
+    if (!iso) return t("you stop it", "أن توقفه");
+    const local = utcToLocalInput(iso, zone), date = local.slice(0, 10), time = local.slice(11, 16);
+    if (time === "00:00") {
+      const last = addDays(date, -1);
+      return last === today ? t("midnight", "منتصف الليل") : t(`the end of ${dayName(last, locale)}`, `آخر يوم ${dayName(last, locale)}`);
+    }
+    return date === today ? wallTime(time, locale) : t(`${dayName(date, locale)}, ${wallTime(time, locale)}`, `${dayName(date, locale)}، ${wallTime(time, locale)}`);
+  }
+
+  function goesAway(): string {
+    if (howLong === "day") return day ? t(`at the end of ${dayName(day, locale)}`, `آخر يوم ${dayName(day, locale)}`) : t("at the end of that day", "آخر ذلك اليوم");
+    if (!closing.closes) return t("at midnight", "منتصف الليل");
+    return t(`at ${wallTime(closing.time, locale)}, when you close`, `الساعة ${wallTime(closing.time, locale)} عند الإغلاق`);
+  }
+
+  // What guests see again after this one ends: an older news with a later end, else the page's own.
+  const until = howLong === "day" ? (day ? endOfDay(day, zone) : "") : closing.at;
+  const older = news.filter((item) => item.id !== sentRef.current?.id && (!item.endsAtUtc || item.endsAtUtc > until)).at(-1);
+  const earlier = older ? newsWords(older, model.language) : (before[first] ?? "").trim();
+
+  /** What guests see of the hours today. */
+  function todayWords(): string {
+    if (override && overrideState) {
+      const words = overrideState === "closed" ? t("Closed", "مغلق") : t("Open", "مفتوح");
+      return t(`${words} until ${untilWords(override.endsAtUtc)} (planned change)`, `${words} حتى ${untilWords(override.endsAtUtc)} (تغيير مجدول)`);
+    }
+    if (!hasHours(page)) return t("No opening hours yet", "لا توجد مواعيد بعد");
+    const night = lastNightUntil(page, zone, now);
+    const ranges = rangesOn(page, today);
+    const between = ([start, end]: [number, number]) => (start === 0 && end === 1440 ? t("all day", "طوال اليوم")
+      : t(`${wallTime(timeOf(start), locale)} to ${wallTime(timeOf(end % 1440), locale)}`, `من ${wallTime(timeOf(start), locale)} إلى ${wallTime(timeOf(end % 1440), locale)}`));
+    const later = ranges.map(between).join(t(", ", "، "));
+    if (night) {
+      const open = t(`Open until ${wallTime(night, locale)}`, `مفتوح حتى ${wallTime(night, locale)}`);
+      return ranges.length ? t(`${open}, then ${later}`, `${open}، ثم ${later}`) : open;
+    }
+    return ranges.length ? t(`Open, ${later}`, `مفتوح ${later}`) : t("Closed today", "مغلق اليوم");
+  }
+
+  const hidden = (model.hiddenSections ?? []).includes("update");
+  const shownLanguage = languages.includes(pictured) && !timed ? pictured : first;
+  const shownText = textIn(shownLanguage).trim();
+  const drawn = useMemo(() => {
+    const base = pageIn(withStanding(model, shownLanguage, shownText), shownLanguage);
+    return {
+      ...base,
+      update: { label: base.update?.label ?? "", age: base.update?.age ?? "", message: shownText || NOTHING_YET },
+      // A hidden part is still shown here, to the owner.
+      ...(base.hiddenSections ? { hiddenSections: base.hiddenSections.filter((id) => id !== "update") } : {}),
+    };
+  }, [model, shownLanguage, shownText]);
+  const placeWords = t("Your news will show here", "خبرك سيظهر هنا");
+  const cut = useMemo<PictureCut>(() => ({ target: ".update .tape", head: false, ...(shownText ? {} : { adjust: emptyPlace(placeWords) }) }), [shownText, placeWords]);
+
+  const standing = languages.some((language) => textIn(language).trim());
+  const waiting = publish.unpublished || touched;
+  const box = (language: PageLanguage, label: string) => ({
+    dir: (language === "ar" ? "rtl" : "ltr") as "rtl" | "ltr", lang: language, label, maxLength: MAX_NEWS, value: textIn(language),
+    onFocus: () => setPictured(language),
+    onBlur: leftBox,
+  });
+  const type = (language: PageLanguage, text: string) => { setSendError(""); write({ ...typedRef.current, [language]: text }); };
+  const inLanguage = (language: PageLanguage) => (language === "ar" ? t("Also in Arabic", "وبالعربية أيضًا") : t("Also in English", "وبالإنجليزية أيضًا"));
+  const timedOff = !canPlan || !canPublish || planned === null;
+
+  const line = (words: string, done = false) => (
+    <p role="status" aria-live="polite" className="flex items-center justify-center gap-1.5 text-center text-sm text-balance text-muted-foreground">
+      {done && <Check aria-hidden="true" className="size-4 shrink-0" />}{words}
+    </p>
+  );
+  const main = (label: ReactNode, onPress: () => void, busy = false) => (
+    <Button type="button" size="touch-lg" data-help="editor.done" disabled={busy} aria-busy={busy}
+      className="w-full text-base font-semibold transition-transform active:scale-[0.98] motion-reduce:transition-none" onClick={onPress}>{label}</Button>
+  );
+  const done = async () => { if (await saveTyped()) onBack(); };
+
+  const action = timed ? (
+    <>
+      {sendError && <p role="alert" className="text-center text-sm text-destructive">{sendError}</p>}
+      {shownNow && line(sent!.online ? t("Guests see it now.", "يراه العملاء الآن.")
+        : t("Saved. Your page is not online yet, so guests see it after you publish your page.", "تم الحفظ. صفحتك ليست على الإنترنت بعد، لذلك يراه العملاء بعد نشرها."), true)}
+      {shownNow ? main(t("Done", "تم"), onBack)
+        : main(sending ? t("Sending…", "جارٍ الإرسال…") : t("Show it to guests", "إظهاره للعملاء"), () => void send(), sending)}
+    </>
+  ) : (
+    <>
+      {publish.issue && (
+        <div role="alert" className="grid gap-2 text-sm text-destructive">
+          <p>{publish.issue.message}</p>
+          {publish.issue.missingSections.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {publish.issue.missingSections.map((section) => (
+                <Button key={section} type="button" variant="outline" className="min-h-11" onClick={() => publish.onOpen(section)}>{sectionTitle(section, locale, false)}</Button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {publish.slow && <p role="status" className="text-center text-sm">{slowPublishText(locale)}</p>}
+      {state.status === "saving" ? line(t("Saving…", "جارٍ الحفظ…"))
+        : published ? line(onShow ? t("Published. Guests see it after the news above ends.", "تم النشر. يراه العملاء بعد انتهاء الخبر الظاهر أعلاه.")
+          : t("Published. Guests see it now.", "تم النشر. يراه العملاء الآن."), true)
+          : removed ? (
+            <div className="flex items-center justify-center gap-2">
+              {line(t("Removed. Guests stop seeing it after you publish.", "تم الحذف. يختفي من صفحتك بعد النشر."), true)}
+              <Button type="button" variant="link" className="min-h-11 shrink-0 px-1 font-semibold underline" onClick={undoRemove}>{t("Undo", "تراجع")}</Button>
+            </div>
+          ) : state.status === "saved" ? line(t("Saved. Customers see it after you publish.", "تم الحفظ. يراه العملاء بعد النشر."), true)
+            : !canPublish && waiting ? line(t("Someone who can publish has to publish it.", "يلزم أن ينشره من له صلاحية النشر.")) : null}
+      {canPublish && (waiting || publish.publishing) && !published
+        ? main(publish.publishing ? <PublishingLabel locale={locale} /> : t("Publish", "نشر"), () => void saveTyped().then((ok) => { if (ok) publish.run(); }), publish.publishing)
+        : main(t("Done", "تم"), () => void done())}
+    </>
+  );
+
+  return (
+    <QuestionScreen locale={locale} testId="page-news" name={t("Today's news", "خبر اليوم")} onBack={onBack}
+      title={t("What is new today?", "ما الجديد اليوم؟")} save={state.status === "error" ? state : { status: "idle" }} trouble={trouble}
+      action={action} onDone={async () => true}
+      picture={<PagePicture key={shownLanguage} businessId={ctx.businessId} pageId={ctx.pageId} locale={locale} model={drawn} cut={cut} testId="news-picture" help="news.picture"
+        title={t("The news bar on your page", "شريط الأخبار في صفحتك")} maxHeight="max(110px, 22dvh)" />}>
+      <LeaveGuard locale={locale} unsaved={() => unsent}
+        screenOf={(path, at) => `${path}|${(at as { pageDepth?: number } | null)?.pageDepth ?? 0}`} />
+      {hidden && <p role="status" className="text-sm text-muted-foreground">{t("This part is hidden, so guests do not see it now.", "هذا الجزء مخفي، لذلك لا يراه العملاء الآن.")}</p>}
+      {onShow && (
+        <div className="grid gap-1 rounded-xl bg-muted p-3 text-sm" data-testid="news-on-show">
+          <p>{t(`Guests see this now, until ${untilWords(onShow.endsAtUtc)}:`, `يرى العملاء هذا الآن حتى ${untilWords(onShow.endsAtUtc)}:`)}</p>
+          <p dir="auto" className="font-semibold">{newsWords(onShow, model.language)}</p>
+          {canPublish && (
+            <Button type="button" variant="link" disabled={stopping} className="min-h-11 justify-self-start px-0 font-semibold underline" onClick={() => void stop(onShow)}>
+              {t("Stop it now", "إيقافه الآن")}
+            </Button>
+          )}
+        </div>
+      )}
+      <WordsBox id="news-message" rows={2} className="min-h-16" quiet enterKeyHint="done"
+        {...box(first, t("Your news", "خبرك"))} placeholder={first === "ar" ? "مثال: المخبوزات الطازجة جاهزة الساعة 7:30 ص." : "For example: Fresh pastries are out at 7:30 AM."}
+        onChange={(event) => type(first, event.target.value)} />
+      {second && !timed && (
+        <>
+          <ValueLine label={inLanguage(second)} value={textIn(second).trim() || t("Not written yet", "لم يُكتب بعد")} open={secondOpen} onPress={() => setSecondOpen(!secondOpen)} />
+          {secondOpen && <TextBox id="news-message-second" {...box(second, t(`Your news in ${languageName(second, "en")}`, `خبرك ${second === "ar" ? "بالعربية" : "بالإنجليزية"}`))}
+            onChange={(event) => type(second, event.target.value)} />}
+        </>
+      )}
+      {second && timed && <p className="text-sm text-muted-foreground">{t("Everyone sees these words, in both languages of your page.", "يرى الجميع هذا الكلام، في لغتي صفحتك.")}</p>}
+      {!timed && standing && (
+        <Button type="button" variant="link" className="min-h-11 justify-self-start self-start px-0 text-sm underline" onClick={removeNews}>{t("Remove the news", "حذف الخبر")}</Button>
+      )}
+      <fieldset className="grid gap-2">
+        <legend className="mb-2 text-base font-semibold">{t("How long should guests see it?", "إلى متى يراه العملاء؟")}</legend>
+        <div role="radiogroup" aria-label={t("How long should guests see it?", "إلى متى يراه العملاء؟")} className="grid gap-2"
+          onPointerDownCapture={() => { pressedChoiceAt.current = Date.now(); }}>
+          <ChoiceCard role="radio" on={howLong === "remove"} label={t("Until I remove it", "إلى أن أحذفه")} onPress={() => choose("remove")} />
+          <ChoiceCard role="radio" on={howLong === "close"} disabled={timedOff} label={t("Until we close today", "إلى أن نغلق اليوم")}
+            note={closing.closes ? wallTime(closing.time, locale) : t("Midnight", "منتصف الليل")} onPress={() => choose("close")} />
+          <ChoiceCard role="radio" on={howLong === "day"} disabled={timedOff} label={t("Until a day I pick", "إلى يوم أختاره")} onPress={() => choose("day")}>
+            {howLong === "day" && (
+              <input type="date" aria-label={t("The last day", "آخر يوم")} min={today} value={day} onChange={(event) => { setSendError(""); setDay(event.target.value); }}
+                className="h-12 w-full rounded-xl border-2 border-input bg-background px-3 text-base" />
+            )}
+          </ChoiceCard>
+        </div>
+      </fieldset>
+      {(!canPlan || !canPublish) && (
+        <p className="text-sm text-muted-foreground">{t("An end needs the owner, or someone with Planned changes and Publish changes.", "تحديد نهاية للخبر يحتاج المالك، أو من له صلاحيتا «التغييرات المجدولة» و«نشر التغييرات».")}</p>
+      )}
+      {canPlan && canPublish && plannedFailed && planned === null && (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          <p>{t("Could not check your planned changes.", "تعذر التأكد من التغييرات المجدولة.")}</p>
+          <Button type="button" variant="outline" className="min-h-11 text-foreground" onClick={() => void loadPlanned()}>{t("Try again", "حاول مرة أخرى")}</Button>
+        </div>
+      )}
+      {timed ? !shownNow && (
+        <p className="rounded-xl bg-muted p-3 text-sm" data-testid="news-note">
+          {t(`Guests see it right away. It goes away by itself ${goesAway()}.`, `يراه العملاء فورًا، ويختفي وحده ${goesAway()}.`)}
+          {earlier && <> {t("Then they see your earlier news again:", "بعدها يرون خبرك السابق:")} <bdi className="font-semibold">“{earlier}”</bdi></>}
+        </p>
+      ) : (
+        <div className="mt-auto grid gap-1 rounded-xl bg-muted p-3" data-testid="news-today">
+          <p className="text-xs text-muted-foreground">{publish.unpublished ? t("Today, after you publish", "اليوم، بعد النشر") : t("Today guests see", "يرى العملاء اليوم")}</p>
+          <p className="text-base font-semibold">{todayWords()}</p>
+          <p className="text-xs text-muted-foreground">{t("Closed or different hours today?", "هل أنت مغلق أو بمواعيد مختلفة اليوم؟")}</p>
+          <button type="button" data-help="news.hours" onClick={() => { void saveTyped(); onOpenHours(); }}
+            className="flex min-h-11 items-center gap-1 justify-self-start text-sm font-semibold underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+            {t("Change opening hours", "تغيير مواعيد العمل")}<ChevronRight aria-hidden="true" className="size-4 rtl:-scale-x-100" />
+          </button>
+        </div>
+      )}
+    </QuestionScreen>
+  );
+}

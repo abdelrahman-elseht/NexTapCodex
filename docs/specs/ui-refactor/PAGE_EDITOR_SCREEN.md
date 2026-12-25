@@ -39,7 +39,7 @@ Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · 
 | "Make your own" offer, the add up question and an example on every choice (pictures 56 to 58), asked for by the owner | **Approved** by the owner |
 | Picking the page style once setup is left behind, from the first screen (pictures 54 and 55) | **Approved** by the owner |
 | Today's news redrawn (pictures 59 and 60) | The owner liked it, but the "today's hours" part was not clear; asked whether it clashes with other screens and is logically right |
-| Today's news, clearer (pictures 61 and 62) | **Chosen** 2026-12-25, with "how long should guests see it", to build |
+| Today's news, clearer (pictures 61 and 62) | **Chosen** 2026-12-25, with "how long should guests see it"; built the same day |
 
 Turned down first: the real page with Edit marks, a list of all parts, and the page above its fields. Reason: hard to use, buttons compete, nothing to focus on.
 
@@ -236,6 +236,14 @@ Built on 2026-12-25, not live ([look](../../../apps/owner/screens/live-editor/lo
 - "Remove the news" when there is news. With none, the bar stays in the picture, empty.
 - "Label" and "When" leave the screen; stored values stay.
 - Not drawn: the second language's text (a closed line on a two-language page), and a timed news already running (show when it ends, with "Stop it now").
+
+Built on 2026-12-25, not live ([news](../../../apps/owner/screens/live-editor/news/INDEX.md)). No server change, no migration, no customer page change. The list of planned changes is read once when the screen opens. Differences and choices, to confirm with the owner:
+
+- Choosing an end keeps the words in the box and puts the page's own news back to what it was, so they never stay in the page. Leaving before "Show it to guests" asks first.
+- An end needs "Planned changes" and "Publish changes"; without both the two cards are greyed and the screen says who can.
+- A news with an end has one language (the one in the first box) and everyone sees it, on both pages of a two-language page. The screen says so.
+- The main button says "Done" when there is nothing to publish.
+- The first screen's "Today's news" row still shows the page's own news while a news with an end is on show.
 
 ## Offers at checkout
 

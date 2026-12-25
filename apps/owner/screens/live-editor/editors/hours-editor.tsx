@@ -178,13 +178,13 @@ function dayNotes(locale: Locale, days: Day[], picked: readonly number[], value:
   return notes;
 }
 
-export function HoursEditor({ ctx, model, onChange, onPickedDays }: EditorProps) {
+export function HoursEditor({ ctx, model, onChange, onPickedDays, startSpecial = false }: EditorProps) {
   const { locale } = ctx;
   // The hours as they were when the window opened: days that are not picked stay exactly so.
   const [base] = useState(model);
   const [picked, setPicked] = useState<number[]>([]);
   const [value, setValue] = useState<DayRow | null>(null);
-  const [special, setSpecial] = useState(false);
+  const [special, setSpecial] = useState(startSpecial);
   const [zone, setZone] = useState(false);
   const before = weekDays(base);
   const now = picked.length && value ? before.map((day, row): Day => (picked.includes(row) ? { ranges: value.open ? [{ start: value.start, end: value.end }] : [] } : day)) : before;

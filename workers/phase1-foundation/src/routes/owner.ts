@@ -31,7 +31,7 @@ import counterRoutes from "./owner-counter";
 import mediaRoutes from "./owner-media";
 import orderHoursRoutes from "./owner-order-hours";
 import orderLiveStaffRoutes from "./order-live-staff";
-import { input, identifier, revision, authorizeOwnerRoute, authorizeOwnerPreview, isBusinessOwner } from "./owner-route-helpers";
+import { input, identifier, revision, afterPrints, authorizeOwnerRoute, authorizeOwnerPreview, isBusinessOwner } from "./owner-route-helpers";
 import { chooseOwnerPalette, listProfilePalettes } from "../domain/palettes";
 import { chooseOwnerSiteTemplate } from "../domain/site-template-choice";
 import { listBusinessTypePresets } from "../domain/profile-presentation";
@@ -264,7 +264,7 @@ router.get(owner + "/preview/context", async (context) => {
 router.put(owner + "/sections/:sectionKind", async (context) => {
   const denied = await authorizeOwnerRoute(context, "page:edit");
   if (denied) return denied;
-  const body = await input(context, z.object({ expectedRevision: revision, content: z.unknown(), after: z.array(z.string().max(40)).min(1).max(16).optional() }).strict());
+  const body = await input(context, z.object({ expectedRevision: revision, content: z.unknown(), after: afterPrints }).strict());
   const result = await updateSection(context.env.DB, { businessId: context.req.param("businessId") ?? "",
     pageId: context.req.param("pageId") ?? "", sectionKind: context.req.param("sectionKind") ?? "",
     content: body.content, expectedRevision: body.expectedRevision, after: body.after, actorId: context.get("ownerActor")!.identityId,
@@ -323,6 +323,7 @@ router.put(owner + "/wifi-form", async (context) => {
   const body = await input(context, z.object({ expectedRevision: z.number().int().nonnegative(), enabled: z.boolean(),
     retentionDays: z.number().int().min(1).max(7), fields: z.array(z.object({ name: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
       type: z.enum(["text", "email", "phone", "number"]), required: z.boolean(), label: z.string().trim().min(1).max(80) }).strict()).max(20),
+    after: afterPrints,
   }).strict());
   return context.json(await saveOwnerWifiForm(context.env.DB, { identityId: ownerActor.identityId, issuer: ownerActor.issuer,
     subject: ownerActor.subject, businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "", ...body }));

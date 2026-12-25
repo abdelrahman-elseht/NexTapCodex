@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildOrderCsv, csvCell } from "@/apps/owner/order-history/csv";
+import { buildOrderCsv, csvCell, localStamp } from "@/apps/owner/order-history/csv";
 import type { KeptOrder } from "@/apps/owner/order-history/store";
 import { readPagerOrder } from "@/apps/owner/screens/pager-order";
 
@@ -535,5 +535,13 @@ describe("keeping the order history safe on the phone", () => {
     safety.dismissReminder("page1", noon);
     expect(safety.remindedToday("page1", noon + 3600_000)).toBe(true);
     expect(safety.remindedToday("page1", noon + 864e5)).toBe(false);
+  });
+});
+
+describe("order times in the download", () => {
+  it("are on the café's clock when its zone is known, whatever zone the phone is on", () => {
+    const at = Date.parse("2026-12-12T22:30:00Z");
+    expect(localStamp(at, "Africa/Cairo")).toBe("2026-12-13 00:30");
+    expect(localStamp(at, "UTC")).toBe("2026-12-12 22:30");
   });
 });

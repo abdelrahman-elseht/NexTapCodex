@@ -12,6 +12,7 @@ import { pick, type Locale } from "./copy";
 import { mergeDraft } from "./merge-draft";
 import type { ProfileModel } from "./profile-model";
 import { removeFreshUploads, unusedFreshUploads } from "./fresh-uploads";
+import { usePageClosing } from "./page-closing";
 import { createSavesOnWay } from "./saves-on-way";
 import { normalizeProfileModel } from "./profile-normalize";
 import { publishEverything, publishIssueFrom, type PublishIssue } from "./publish";
@@ -48,11 +49,12 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
   const signedOutRef = useRef(false);
   const sequenceRef = useRef(0);
   const queueRef = useRef<Promise<void>>(Promise.resolve());
-  // What the page closing or hiding needs: the saves not answered yet, the one still waiting its turn, and whether it is closing.
+  // What the page closing or hiding needs: the saves not answered yet, and the one still waiting its turn.
   const onWayRef = useRef<ReturnType<typeof createSavesOnWay> | null>(null);
   const onWay = (onWayRef.current ??= createSavesOnWay());
   const waitingRef = useRef<ProfileModel | null>(null);
-  const closingRef = useRef(false);
+  const pushRef = useRef(() => {});
+  const closing = usePageClosing(() => pushRef.current());
   // Publish stops on these: how many saves failed, what the last failure said, and (without auto-save, whose saver keeps
   // its own) the edit still only on this screen. `clash`: the owner has yet to choose between it and another phone's.
   const failureRef = useRef<{ count: number; message: string }>({ count: 0, message: "" });
@@ -187,7 +189,7 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
   const send = useCallback((content: ProfileModel): Promise<boolean> => {
     sequenceRef.current += 1;
     const sequence = sequenceRef.current;
-    if (onWay.unknown() && (closingRef.current || globalThis.document?.visibilityState === "hidden")) {
+    if (onWay.unknown() && closing()) {
       waitingRef.current = null;
       const outcome = persist(sequence, content);
       onWay.newest(outcome);
@@ -201,24 +203,10 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
     });
     queueRef.current = outcome.then(() => undefined);
     return outcome;
-  }, [persist, onWay]);
+  }, [persist, onWay, closing]);
 
-  // Closing or hiding the page sends the save still waiting its turn. Heard before the screens' own page-leave saves
-  // (capture), so what they send then leaves at once too.
-  useEffect(() => {
-    const push = () => { if (waitingRef.current && onWay.unknown()) void send(waitingRef.current); };
-    const closing = () => { closingRef.current = true; push(); };
-    const hidden = () => { if (document.visibilityState === "hidden") push(); };
-    const shown = () => { closingRef.current = false; };
-    window.addEventListener("pagehide", closing, true);
-    window.addEventListener("pageshow", shown);
-    document.addEventListener("visibilitychange", hidden, true);
-    return () => {
-      window.removeEventListener("pagehide", closing, true);
-      window.removeEventListener("pageshow", shown);
-      document.removeEventListener("visibilitychange", hidden, true);
-    };
-  }, [send, onWay]);
+  // Closing or hiding the page sends the save still waiting its turn.
+  pushRef.current = () => { if (waitingRef.current && onWay.unknown()) void send(waitingRef.current); };
 
   /** Shows the edit at once and saves it privately after earlier saves finish. */
   const commit = useCallback((next: ProfileModel): Promise<boolean> => {

@@ -30,6 +30,7 @@ import { SignedOutCover, SignedInAgainNote } from "./signed-out-cover";
 import { useAccessOff } from "./access-off/store";
 import { HelpLauncher } from "./help/launcher";
 import { whenIdleAfterLoad } from "@/apps/shared/when-idle";
+import { showCafe } from "./order-history/safety";
 // A phone in cashier mode loads only this screen (and never the rest of the owner app).
 // Shown in place of everything when the Worker says this phone is signed out.
 const AccessOffCover = latePart(() => import("./access-off/cover"));
@@ -197,6 +198,7 @@ function OwnerWorkspace({
   setLocale: (v: "en" | "ar") => void;
 }) {
   const { businessId = "", pageId = "" } = useParams();
+  showCafe(pageId); // the order screens' times are on this café's clock
   const navigate = useNavigate();
   const location = useLocation();
   const t = labels[locale];
@@ -389,6 +391,7 @@ function OwnerWorkspace({
               pageId={pageId}
               locale={locale}
               onToggleLocale={() => setLocale(locale === "en" ? "ar" : "en")}
+              access={access}
             /></Suspense>
           }
         />
