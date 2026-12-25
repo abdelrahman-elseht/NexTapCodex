@@ -7,6 +7,7 @@ import { labels, ShowPage } from "@/apps/owner/ui";
 import type { ContextProps } from "@/apps/owner/types";
 import type { BridgeMessage, PreviewRect, SelectContext } from "./bridge-messages";
 import type { EditorContext } from "./editors/photo-picker";
+import { readOfferHash, type OfferStart } from "./editors/offer-start";
 import { ExternalEditor, isExternalSection } from "./editors/external-editor";
 import { EditorFooter } from "./editors/editor-footer";
 import { clearDone, DoneReport, followDone } from "./editors/done-result";
@@ -46,6 +47,8 @@ type DialogState = {
   validationVisible: boolean;
   /** Which opening of a window or card this is: a save that answers late is about that one only. */
   visit: number;
+  /** Opened from Sales "What to do": what the offer form starts filled with. */
+  offerStart?: OfferStart;
 };
 
 
@@ -107,8 +110,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
     return { x: box.left + rect.x * scale, y: box.top + rect.y * scale, width: rect.width * scale, height: rect.height * scale };
   }
 
-  function openEditor(section: string, index: number | null, origin: PreviewRect | null, working: ProfileModel, isNew: boolean) {
-    setDialog({ open: true, section, index, isNew, origin, working, item: null, context: null, saved: false, validationVisible: false, visit: ++visits.current });
+  function openEditor(section: string, index: number | null, origin: PreviewRect | null, working: ProfileModel, isNew: boolean, offerStart?: OfferStart | null) {
+    setDialog({ open: true, section, index, isNew, origin, working, item: null, context: null, saved: false, validationVisible: false, visit: ++visits.current, ...(offerStart ? { offerStart } : {}) });
   }
 
   function handleBridge(message: BridgeMessage) {
@@ -182,18 +185,20 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
   }
 
   /** Scrolls the preview to a section the publish check reported and opens its editor. */
-  function openSectionFromIssue(section: string) {
+  function openSectionFromIssue(section: string, offerStart?: OfferStart | null) {
     setMode("edit");
     editFrame()?.contentDocument?.querySelector(`[data-edit-section="${section}"]`)?.scrollIntoView({ block: "center" });
-    if (model) openEditor(section, null, null, model, false);
+    if (model) openEditor(section, null, null, model, false, offerStart);
   }
 
-  // Sales "What to do" sends the owner here to make an offer: `#offers` opens the offers window once the page is read.
+  // Sales "What to do" sends the owner here to make an offer: `#offers=...` opens the form already filled, once the page is
+  // read. A quiet day and hours go to the checkout offers (under the charges), two items to a new bundle.
   const pageRead = Boolean(model);
   useEffect(() => {
-    if (!pageRead || window.location.hash !== "#offers") return;
+    const asked = pageRead ? readOfferHash(window.location.hash) : null;
+    if (!asked) return;
     window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
-    openSectionFromIssue("catalog-offers");
+    openSectionFromIssue(asked.start?.kind === "day" ? "order-charges" : "catalog-offers", asked.start);
   }, [pageRead]);
 
   const active = dialog;
@@ -338,7 +343,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
           {isExternalSection(active.section) ? (
             <ExternalEditor
               section={active.section}
-              ctx={{ businessId, pageId, locale, currency: pageCurrency(model), presetId: draft.draft?.businessTypePresetId ?? null, ...(model.orderDeals ? { orderDeals: model.orderDeals as NonNullable<EditorContext["orderDeals"]> } : {}) }}
+              ctx={{ businessId, pageId, locale, currency: pageCurrency(model), presetId: draft.draft?.businessTypePresetId ?? null, ...(model.orderDeals ? { orderDeals: model.orderDeals as NonNullable<EditorContext["orderDeals"]> } : {}), ...(active.offerStart ? { offerStart: active.offerStart } : {}) }}
               item={active.item}
               context={active.context}
               onDraftRevision={draft.adoptDraftRevision}
@@ -373,7 +378,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
                 <SectionEditor
                   key={`${active.section}-${active.index ?? "section"}-${active.isNew ? "new" : "saved"}`}
                   section={active.section}
-                  ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }}
+                  ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null, ...(active.offerStart ? { offerStart: active.offerStart } : {}) }}
                   model={active.working}
                   index={active.index}
                   onChange={(working) => setDialog({ ...active, working, ...(contactWindow ? { validationVisible: true } : {}) })}

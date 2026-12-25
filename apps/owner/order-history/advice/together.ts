@@ -14,6 +14,8 @@ const together: Suggestion = ({ advice, currency, locale, age, itemName }) => {
   if (!found || found.partner.currency !== currency) return null;
   const item = itemName(found.item), partner = itemName(found.partner);
   return { kind: "do", id: "together", amount: Math.round(found.orders * ADDS) * found.partner.minor, month: age >= 30,
-    line: t.togetherLine(found.orders, item, partner), button: t.makeOffer(item, partner), go: "offers" };
+    line: t.togetherLine(found.orders, item, partner), button: t.makeOffer(item, partner),
+    go: "offers", start: { kind: "combo", items: [{ ...(found.item.id ? { id: found.item.id } : {}), name: item },
+      { ...(found.partner.id ? { id: found.partner.id } : {}), name: partner }] } };
 };
 export default together;

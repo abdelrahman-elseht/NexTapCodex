@@ -31,6 +31,7 @@ const quiet: Suggestion = ({ data, currency, locale, age }) => {
   if (!worst) return null;
   const start = worst.slot * SLOT_HOURS;
   return { kind: "do", id: "quiet", amount: Math.round(worst.gap * WEEKS_A_MONTH / 100) * 100, month: true,
-    line: t.quietLine(worst.weekday, hour(start, locale), hour(start + SLOT_HOURS, locale)), button: t.dayOffer(worst.weekday), go: "offers" };
+    line: t.quietLine(worst.weekday, hour(start, locale), hour(start + SLOT_HOURS, locale)), button: t.dayOffer(worst.weekday),
+    go: "offers", start: { kind: "day", weekday: worst.weekday, from: start, to: start + SLOT_HOURS } };
 };
 export default quiet;

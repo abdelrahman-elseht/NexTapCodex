@@ -1,5 +1,6 @@
 // The shapes of "What to do" (docs/specs/ui-refactor/SALES_SCREEN.md): what the Worker's advice read answers
 // (domain/order-advice.ts) and what each suggestion file gives the page.
+import type { OfferStart } from "../../screens/live-editor/editors/offer-start";
 import type { Money, SalesData } from "../sales";
 import type { Locale } from "../sales-copy";
 
@@ -23,7 +24,8 @@ export type AdviceInput = { advice: AdviceAnswer; data: SalesData; currency: str
 
 /** One thing to do: what it is worth, one sentence and one button. `amount` is in the café's currency, 0 when unknown;
  * `month`: the amount is for a month, otherwise for what has come so far. */
-export type Advice = { kind: "do"; id: string; amount: number; month: boolean; line: string; button: string; go: "orders" | "message" | "offers" };
+export type Advice = { kind: "do"; id: string; amount: number; month: boolean; line: string; button: string } & (
+  { go: "orders" | "message" } | { go: "offers"; start: OfferStart });
 /** Not enough data yet: when it will be ready, never a guess. */
 export type Waiting = { kind: "wait"; id: string; title: string; when: string };
 /** A suggestion: something to do, not ready yet, or nothing to say. */

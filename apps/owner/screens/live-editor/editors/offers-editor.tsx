@@ -23,6 +23,7 @@ import { PhotoPicker } from "./photo-picker";
 import { OptionGroupsEditor, optionDraftsFrom, optionsFrom, type OptionDraft } from "./option-groups-editor";
 import { OFFER_STICKER_TEXT_MAX, defaultOfferStickerText, isOfferStickerKind, parseOfferStickerText, type OfferStickerText } from "@/workers/phase1-foundation/src/domain/offer-stickers";
 import { plainDigits, priceHint, priceProblem, readHundredths, readWhole } from "@/apps/owner/number-text";
+import { comboStart } from "./offer-combo";
 
 type Props = {
   ctx: EditorContext;
@@ -122,6 +123,23 @@ function readyMinutesOf(offer: OfferSchedule | null): string {
   return fact?.value.en?.match(/^\d+/)?.[0] ?? "";
 }
 
+/** The form of a saved offer, or of a new one. */
+function formFor(offer: OfferSchedule | null, locale: "en" | "ar"): Editing {
+  const productIds = offer?.draft.productIds ?? [];
+  const badge = offer?.draft.badge ?? "discount";
+  return {
+    offer, productIds, query: "", title: offer?.draft.title ?? "", description: offer?.draft.description ?? "",
+    titleAr: offer?.draft.titleAr ?? "", descriptionAr: offer?.draft.descriptionAr ?? "",
+    price: offer?.draft.discount.type === "price" ? String(offer.draft.discount.value / 100) : "",
+    priceBefore: offer?.draft.priceMinorBefore === undefined ? "" : String(offer.draft.priceMinorBefore / 100),
+    badge, stickerText: offer?.draft.stickerText ?? defaultOfferStickerText(isOfferStickerKind(badge) ? badge : "discount"),
+    stickerAssetId: offer?.draft.stickerAssetId, imageAssetId: offer?.draft.imageAssetId,
+    tags: OFFER_TAGS.filter((tag) => offer?.draft.details?.tags?.some((saved) => saved.en === tag.en)).map((tag) => tag.id),
+    readyMinutes: readyMinutesOf(offer),
+    groups: optionDraftsFrom(offer?.draft.options ?? [], locale),
+  };
+}
+
 export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel }: Props) {
   const { locale } = ctx;
   const unit = currencyLabel(ctx.currency, locale);
@@ -139,11 +157,20 @@ export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel 
   // True right after a running offer was saved, until the next change in this window.
   const [unseen, setUnseen] = useState(false);
   const unseenLine = useRef<HTMLDivElement>(null);
+  // What the form opened from Sales says at the top: that it is filled in, or why it is empty.
+  const [note, setNote] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     Promise.all([loadCatalog(ctx), listOffers(ctx), readOfferPage(ctx)])
-      .then(([value, list, facts]) => { if (!cancelled) { setCatalog(value); setOffers(list); setPage(facts); } })
+      .then(([value, list, facts]) => {
+        if (cancelled) return;
+        setCatalog(value); setOffers(list); setPage(facts);
+        if (ctx.offerStart?.kind !== "combo") return;
+        const start = comboStart(ctx.offerStart.items, value.products, locale);
+        setEditing({ ...formFor(null, locale), ...start.fill });
+        setNote(start.note);
+      })
       .catch((reason: unknown) => { if (!cancelled) setError(asError(reason).message); });
     return () => { cancelled = true; };
     // Loads once per opened editor; the screen remounts it for each open.
@@ -163,22 +190,11 @@ export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel 
 
   function startEdit(offer: OfferSchedule | null) {
     formOpened.current += 1;
+    setNote(null);
     setError(null);
     setUnseen(false);
     setAsking(null);
-    const productIds = offer?.draft.productIds ?? [];
-    const badge = offer?.draft.badge ?? "discount";
-    setEditing({
-      offer, productIds, query: "", title: offer?.draft.title ?? "", description: offer?.draft.description ?? "",
-      titleAr: offer?.draft.titleAr ?? "", descriptionAr: offer?.draft.descriptionAr ?? "",
-      price: offer?.draft.discount.type === "price" ? String(offer.draft.discount.value / 100) : "",
-      priceBefore: offer?.draft.priceMinorBefore === undefined ? "" : String(offer.draft.priceMinorBefore / 100),
-      badge, stickerText: offer?.draft.stickerText ?? defaultOfferStickerText(isOfferStickerKind(badge) ? badge : "discount"),
-      stickerAssetId: offer?.draft.stickerAssetId, imageAssetId: offer?.draft.imageAssetId,
-      tags: OFFER_TAGS.filter((tag) => offer?.draft.details?.tags?.some((saved) => saved.en === tag.en)).map((tag) => tag.id),
-      readyMinutes: readyMinutesOf(offer),
-      groups: optionDraftsFrom(offer?.draft.options ?? [], locale),
-    });
+    setEditing(formFor(offer, locale));
   }
 
   const setGroups: Dispatch<SetStateAction<OptionDraft[]>> = (next) => setEditing((current) => current && {
@@ -276,6 +292,7 @@ export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel 
     return (
       <>
         <div data-help="offers.form" className="min-h-0 flex-1 overflow-y-auto grid gap-4 px-4 py-4">
+          {note && <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">{note}</p>}
           <Field id="bundle-title" label={pick(locale, "Title", "العنوان")} counter={{ value: editing.title, max: TEXT_LIMITS.offerTitle.max }}><Input id="bundle-title" value={editing.title} maxLength={TEXT_LIMITS.offerTitle.max} onChange={(event) => setEditing({ ...editing, title: event.target.value })} className="min-h-11" /></Field>
           <Field id="bundle-description" label={pick(locale, "Description", "الوصف")} counter={{ value: editing.description, max: offerDescriptionMax(editing.title) }}><Input id="bundle-description" value={editing.description} maxLength={TEXT_LIMITS.offerDescription.max} onChange={(event) => setEditing({ ...editing, description: event.target.value })} className="min-h-11" /></Field>
           <Field id="bundle-title-ar" label={pick(locale, "Title (Arabic, optional)", "العنوان (عربي، اختياري)")} counter={{ value: editing.titleAr, max: TEXT_LIMITS.offerTitle.max }}><Input id="bundle-title-ar" dir="rtl" value={editing.titleAr} maxLength={TEXT_LIMITS.offerTitle.max} onChange={(event) => setEditing({ ...editing, titleAr: event.target.value })} className="min-h-11" /></Field>

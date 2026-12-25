@@ -54,6 +54,8 @@ Navigation: Parent [tests index](../INDEX.md).
 
 `order-advice.test.ts` covers "What to do" under Sales: the orders never confirmed, the regulars who stopped, what is ordered alone, the quiet hours, the order of the suggestions and waiting for enough data.
 
+`offer-start.test.ts` covers opening an offer form from "What to do": the address it travels in, the two-item bundle, an item gone from the menu and the quiet-day discount.
+
 `order-history-edges.test.ts` covers order history's edge cases: missed, repeated and cut-off nightly runs, midnight and clock changes, late confirms, busy days, reading during a write and the 45 day limit.
 
 `owner-clock.test.ts` covers the times the owner and cashier screens print: AM and PM, ص and م in Arabic (`apps/shared/clock.ts`).

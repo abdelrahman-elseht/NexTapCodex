@@ -84,7 +84,7 @@ As built: `#sales/todo`, one file per suggestion in `apps/owner/order-history/ad
 - Ordered alone: the last 30 days, the item alone at least 10 times and the second item with it at least 3 times. Meal offers are left out.
 - Quiet hours: 4 weeks of daily totals; only week days with sales in 3 of them; a two hour slot under 60% of the other days.
 - "a month" is used when 30 days of sales exist; before that "so far".
-- "Make an offer" opens the offers window of the page editor; the owner picks the items there (nothing is filled in for them).
+- "Make an offer" opens the offer form in the page editor already filled in (`#offers=…`, `editors/offer-start.ts`): two items make a new bundle with both chosen and a title from their names, and the owner types the price; a quiet day and hours make a new checkout offer (under the charges) with the day and hours set, and the owner types the percent. An item no longer on the menu leaves the bundle empty and says which. Nothing is saved until Done, and guests see it only after Publish.
 
 ## Data
 

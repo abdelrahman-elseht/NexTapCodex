@@ -6,6 +6,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { LoadingState } from "@/apps/shared/data-state";
 import { ownerGet } from "../../api";
 import { whatsappLink } from "../../screens/guest-card-share";
+import type { OfferStart } from "../../screens/live-editor/editors/offer-start";
 import type { SalesData } from "../sales";
 import { Line } from "../sales-charts";
 import { hour, longDate, type Locale } from "../sales-copy";
@@ -17,7 +18,7 @@ import type { AdviceAnswer, StoppedRegular } from "./types";
 
 export type AdviceView = "" | "orders" | "message";
 type Props = { businessId: string; pageId: string; locale: Locale; data: SalesData; currency: string; view: AdviceView;
-  onOpen: (view: AdviceView) => void; onOffers: () => void };
+  onOpen: (view: AdviceView) => void; onOffers: (start: OfferStart) => void };
 
 const DAY_MS = 86_400_000;
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
@@ -66,7 +67,6 @@ export default function AdvicePage({ businessId, pageId, locale, data, currency,
 
   const age = data.since ? Math.max(0, daysBetween(data.since, data.today)) : 0;
   const { todo, later } = suggest({ advice, data, currency, locale, age, itemName, skipped });
-  const open = (go: "orders" | "message" | "offers") => go === "offers" ? onOffers() : onOpen(go);
   return (
     <>
       {unread}
@@ -76,7 +76,7 @@ export default function AdvicePage({ businessId, pageId, locale, data, currency,
           {card.amount > 0 && <p className="text-3xl font-semibold tracking-tight tabular-nums">{money(card.amount, currency, locale)}
             <span className="ms-2 text-sm font-normal text-muted-foreground">{card.month ? t.aMonth : t.soFar}</span></p>}
           <p className="mt-1">{card.line}</p>
-          <Button type="button" className="mt-3 h-auto min-h-11 w-full whitespace-normal py-2" variant={index === 0 ? "default" : "secondary"} onClick={() => open(card.go)}>{card.button}</Button>
+          <Button type="button" className="mt-3 h-auto min-h-11 w-full whitespace-normal py-2" variant={index === 0 ? "default" : "secondary"} onClick={() => card.go === "offers" ? onOffers(card.start) : onOpen(card.go)}>{card.button}</Button>
         </div>
       ))}
       {later.length > 0 && <ul>{later.map((each) => <li key={each.id} className="flex justify-between gap-3 border-b py-4" data-advice={each.id}>

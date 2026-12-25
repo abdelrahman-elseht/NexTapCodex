@@ -17,6 +17,7 @@ import RegularsPart from "../order-history/sales-regulars";
 import { adviceCopy } from "../order-history/advice/copy";
 import AdvicePage, { type AdviceView } from "../order-history/advice/page";
 import { pathFor } from "../ui";
+import { offerHash } from "./live-editor/editors/offer-start";
 
 /** A read this young is used again when the page is shown again. */
 const FRESH_MS = 60_000;
@@ -89,7 +90,7 @@ export default function Sales({ businessId, pageId, locale, cache }: ContextProp
         {error}
         {/* the offers window is in the page editor, which opens it from the address */}
         <AdvicePage businessId={businessId} pageId={pageId} locale={locale} data={data} currency={currency} view={view}
-          onOpen={(next) => open(`todo/${next}`)} onOffers={() => navigate(`${pathFor(businessId, pageId, "pages")}#offers`)} />
+          onOpen={(next) => open(`todo/${next}`)} onOffers={(start) => navigate(`${pathFor(businessId, pageId, "pages")}${offerHash(start)}`)} />
       </section>
     );
   }
