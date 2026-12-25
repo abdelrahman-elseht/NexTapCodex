@@ -99,3 +99,33 @@ describe("hearing back before the router", () => {
     expect(router).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("a view kept in the history's state, as a phone's page is", () => {
+  const path = "/owner/businesses/b/pages/p/pager-devices";
+  const screenOf = (pathname: string, state: unknown) => `${pathname}#${(state as { phone?: string } | null)?.phone ?? ""}`;
+  let stack: Array<{ usr?: unknown }>, where: number;
+  const fire = () => listeners.filter((one) => one.type === "popstate").forEach((one) => one.run({ stopImmediatePropagation: () => {} } as unknown as Event));
+  beforeEach(() => {
+    stop();
+    listeners = []; stack = [{}, { usr: { phone: "p1" } }]; where = 1;
+    const view = {
+      location: { pathname: path },
+      history: { get state() { return { idx: where, ...stack[where] }; }, go: (delta: number) => { where += delta; fire(); } },
+      addEventListener: win.addEventListener, removeEventListener: win.removeEventListener,
+    } as unknown as typeof win;
+    stop = guardLeaving({ navigator, win: view, hearHistory, unsaved: () => unsaved, ask: (next) => questions.push(next), screenOf });
+  });
+
+  it("asks before browser back to the list, at the same address", () => {
+    where = 0;
+    fire();
+    expect([where, questions.length]).toEqual([1, 1]);
+    questions[0]!();
+    expect(where).toBe(0);
+  });
+
+  it("asks before a link to the same page, which would close the view", () => {
+    navigator.replace({ pathname: path });
+    expect(questions.length).toBe(1);
+  });
+});
