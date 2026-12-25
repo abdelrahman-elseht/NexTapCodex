@@ -82,8 +82,8 @@ export const orderDocs: HelpDoc[] = [
     title: { en: "Stop orders for a while", ar: "وقف الطلبات شوية" },
     words: { en: "stop orders pause busy kitchen break turn on again delivery pickup", ar: "وقف الطلبات ايقاف مؤقت زحمة مطبخ راحة شغل تاني توصيل استلام" },
     steps: [
-      { title: { en: "Open Home or Pager devices", ar: "افتح «الرئيسية» أو «أجهزة الاستدعاء»" }, line: { en: "On the cashier phone, sign in with your PIN, then tap More and Stop orders.", ar: "على موبايل الكاشير، ادخل برقمك السري، وبعدين دوس «المزيد» و«إيقاف الطلبات»." } },
-      { title: { en: "Under Orders now, tap Stop orders", ar: "في «الطلبات دلوقتي»، دوس «وقف الطلبات»" }, line: { en: "Choose what stops and until when.", ar: "اختار إيه اللي هيقف ولحد إمتى." } },
+      { title: { en: "Open Home, or Pager devices then Order settings and Stop orders", ar: "افتح «الرئيسية»، أو «أجهزة الاستدعاء» ثم «إعدادات الطلبات» و«إيقاف الطلبات»" }, line: { en: "On the cashier phone, sign in with your PIN, then tap More and Stop orders.", ar: "على موبايل الكاشير، ادخل برقمك السري، وبعدين دوس «المزيد» و«إيقاف الطلبات»." } },
+      { title: { en: "Tap Stop orders", ar: "دوس «وقف الطلبات»" }, line: { en: "Choose what stops and until when.", ar: "اختار إيه اللي هيقف ولحد إمتى." } },
       { title: { en: "To take orders again, tap Turn on", ar: "عشان تستقبل الطلبات تاني، دوس «شغّل»" }, line: { en: "It is beside the stopped type.", ar: "هتلاقيه جنب النوع الواقف." } },
     ],
   },

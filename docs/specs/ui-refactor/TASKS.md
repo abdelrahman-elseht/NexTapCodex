@@ -124,11 +124,11 @@ Keep: typed numbers survive a ring; orders stay for the next shift; oldest first
 | O-33 | Done, not live. Confirm also adds the stamp; make that visible before the press | Feedback | 2 | B | P-F27 |
 | O-34 | Done, not live. Orders older than 24 h hide Ready and Cancel with no reason | Missing | 2 | B | P-F28 |
 | O-35 | With counter mode off, a new order changes nothing on the owner's page; with it on, the ring covers the screen, even while typing | Missing | 1 | B | ownerhome §7 |
-| O-36 | Pager devices has four separate Saves plus limits, tables, ready times and stop orders on one page | Crowded | 1 | B | feedback part 5 |
+| O-36 | Done, not live ([spec](PHONES_SCREEN.md)). Pager devices has four separate Saves plus limits, tables, ready times and stop orders on one page | Crowded | 1 | B | feedback part 5 |
 | O-37 | Turning cashier mode off asks nothing and opens the full app | Missing | 1 | B | Help spec list |
-| O-38 | Two "minutes" settings for ready time read alike | Words | 2 | B | P-F11 |
-| O-39 | Blocked or unsupported phone: button is grey with the reason elsewhere | Feedback | 2 | B | P-F2 |
-| O-40 | Shared tables are not marked on the phone's row; waiter tables may be set in two places | Duplicate | 2 | B, C | P-F24, W-F11 |
+| O-38 | Done, not live: the two lines are "Ready time" and "Late after". Two "minutes" settings for ready time read alike | Words | 2 | B | P-F11 |
+| O-39 | Done on the owner's phones page, not live. Blocked or unsupported phone: button is grey with the reason elsewhere | Feedback | 2 | B | P-F2 |
+| O-40 | Part done: shared tables are said under the phones list, not on each row; a waiter's tables can still be set on Loyalty too. Shared tables are not marked on the phone's row; waiter tables may be set in two places | Duplicate | 2 | B, C | P-F24, W-F11 |
 | O-41 | The owner cannot see which phone rang, or that a phone stopped ringing | Missing | 2 | C | P-F15, P-F6 |
 
 ### Waiter page

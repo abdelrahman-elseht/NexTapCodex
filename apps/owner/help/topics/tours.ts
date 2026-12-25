@@ -4,6 +4,7 @@
 import type { Anchor } from "../anchors";
 import type { Step, Topic, Words } from "../types";
 import { step, w } from "./steps";
+import { pagerName } from "../../pager-name";
 
 const part = (anchor: Anchor, name: Words, say: Words): Step => step("read", anchor, name, say);
 const tour = (screen: string, title: Words, parts: Step[]): Topic =>
@@ -39,14 +40,12 @@ export const tours: readonly Topic[] = [
     part("tour.loyalty.summary", w("Last 14 days", "آخر ١٤ يومًا"), w("Stamps and free items given in the last two weeks.", "الأختام والهدايا اللي اتدّت في آخر ١٤ يوم.")),
     part("tour.loyalty.fix", w("Fix stamps", "تصحيح الأختام"), w("Correct a guest's stamps using their phone number.", "صحّح أختام أي عميل برقم تليفونه.")),
   ]),
-  tour("pager-devices", w("Pager devices", "أجهزة الاستدعاء"), [
+  tour("pager-devices", w(pagerName.en, pagerName.ar), [
     HELP_LINK,
-    part("pager.connect", w("Connect", "ربط"), w("Tap once on each waiter's phone, so it rings.", "دوس مرة على موبايل كل ويتر عشان يرن.")),
-    part("tour.pager.counter", w("Counter mode", "وضع الكاونتر"), w("The counter phone keeps ringing until someone taps.", "موبايل الكاونتر بيفضل يرن لحد ما حد يدوس.")),
-    part("pager.limits", w("Order limits", "حدود الطلبات"), w("Stops one table or phone flooding you with orders.", "بيمنع طاولة أو موبايل واحد يغرقكم طلبات.")),
-    part("tour.pager.tables", w("Tables", "الطاولات"), w("Say how many tables you have, for table orders.", "اكتب عدد الطاولات عندك عشان طلبات الطاولة.")),
+    part("pager.tab-settings", w("Order settings", "إعدادات الطلبات"), w("Stop orders, counter mode, tables and times are here.", "إيقاف الطلبات ووضع الكاونتر والطاولات والأوقات هنا.")),
+    part("tour.pager.devices", w("Connected phones", "الموبايلات المربوطة"), w("Your phones. Tap one for its name and tables.", "موبايلاتك. دوس على واحد لاسمه وطاولاته.")),
     part("pager.test", w("Test ring", "جرس تجريبي"), w("Sends a test ring to check that phones ring.", "بيبعت رنة تجربة تتأكد إن الموبايلات بترن.")),
-    part("tour.pager.devices", w("Connected phones", "الموبايلات المربوطة"), w("Connected phones are listed here; remove old ones.", "الموبايلات المربوطة هنا، وتقدر تشيل القديم.")),
+    part("pager.connect", w("Connect", "ربط"), w("Tap once on each waiter's phone, so it rings.", "دوس مرة على موبايل كل ويتر عشان يرن.")),
   ]),
   tour("share", w("Share & QR code", "المشاركة ورمز QR"), [
     HELP_LINK,

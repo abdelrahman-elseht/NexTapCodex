@@ -38,7 +38,7 @@ export const questionDocs: HelpDoc[] = [
     answer: [
       { en: "Keep the app open on screen with counter mode on. Closed or locked, the phone gets one normal notification.", ar: "سيب التطبيق مفتوح و«وضع الكاونتر» شغال. لو مقفول، بيوصلك إشعار عادي مرة واحدة." },
       { en: "Turn the volume up, and tap the screen once after opening the app.", ar: "علّي الصوت، ودوس على الشاشة مرة بعد ما تفتح التطبيق." },
-      { en: "No notification at all? In Pager devices, check this phone is connected and tap Send test ring.", ar: "مفيش إشعار خالص؟ من «أجهزة الاستدعاء» اتأكد إن الموبايل متوصل ودوس «إرسال جرس تجريبي»." },
+      { en: "No notification at all? In Pager devices, check this phone is connected and tap Send a test ring.", ar: "مفيش إشعار خالص؟ من «أجهزة الاستدعاء» اتأكد إن الموبايل متوصل ودوس «إرسال جرس تجريبي»." },
     ],
   },
   {
