@@ -258,7 +258,7 @@ async function sendOwnerRequest<T>(
     return response.data;
   } catch (error) {
     if (error instanceof ApiRequestError && error.status === 403) {
-      throw new OwnerAccessError(403, ownerErrorText(error.code === "stale_revision" || error.code === "feature_not_entitled" || error.code === "offer_needs_publish" ? error.code : "forbidden", ""), error.code);
+      throw new OwnerAccessError(403, ownerErrorText(error.code === "stale_revision" || error.code === "feature_not_entitled" || error.code.startsWith("needs_publish_") ? error.code : "forbidden", ""), error.code);
     }
     if (error instanceof ApiRequestError && error.status === 401) {
       throw new OwnerAccessError(401, ownerErrorText("unauthorized", ""));
