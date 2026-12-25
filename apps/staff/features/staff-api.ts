@@ -295,7 +295,7 @@ export const staffApi = {
   },
   exportManufacturingBatch(businessId: string, batchId: string) {
     return fetch(`${businessPath(businessId)}/manufacturing/batches/${encodeURIComponent(batchId)}/export.zip`, { credentials: "same-origin" }).then(async (response) => {
-      if (!response.ok) throw new ApiRequestError({ code: "export_failed", message: response.status === 403 ? "Your staff grant does not allow export." : `Manifest export failed (${response.status}).`, ...(response.headers.get("x-request-id") ? { requestId: response.headers.get("x-request-id")! } : {}) }, response.status);
+      if (!response.ok) throw new ApiRequestError({ code: "export_failed", message: response.status === 403 ? "Your role does not allow export." : `Manifest export failed (${response.status}).`, ...(response.headers.get("x-request-id") ? { requestId: response.headers.get("x-request-id")! } : {}) }, response.status);
       return response.blob();
     });
   },
@@ -349,7 +349,7 @@ export const staffApi = {
   },
   uploadMedia(businessId: string, pageId: string, file: File) {
     return fetch(`${pagePath(businessId, pageId)}/media`, { method: "PUT", credentials: "same-origin", headers: { "Content-Type": file.type }, body: file }).then(async (response) => {
-      if (!response.ok) throw new ApiRequestError({ code: "media_upload_failed", message: response.status === 403 ? "Your staff grant does not allow media uploads." : `Upload failed (${response.status}).`, ...(response.headers.get("x-request-id") ? { requestId: response.headers.get("x-request-id")! } : {}) }, response.status);
+      if (!response.ok) throw new ApiRequestError({ code: "media_upload_failed", message: response.status === 403 ? "Your role does not allow photo uploads." : `Upload failed (${response.status}).`, ...(response.headers.get("x-request-id") ? { requestId: response.headers.get("x-request-id")! } : {}) }, response.status);
       return response.json() as Promise<{ id: string; contentType: string; byteLength: number; sha256: string }>;
     });
   },
@@ -374,7 +374,7 @@ export const staffApi = {
   exportLeads(businessId: string, pageId: string, query: { fromUtcDay?: string; throughUtcDay?: string }) {
     const params = new URLSearchParams(query);
     return fetch(`${pagePath(businessId, pageId)}/leads.csv?${params}`, { credentials: "same-origin" }).then(async (response) => {
-      if (!response.ok) throw new ApiRequestError({ code: "lead_export_failed", message: response.status === 403 ? "Your staff grant does not allow lead export." : `CSV export failed (${response.status}).`, ...(response.headers.get("x-request-id") ? { requestId: response.headers.get("x-request-id")! } : {}) }, response.status);
+      if (!response.ok) throw new ApiRequestError({ code: "lead_export_failed", message: response.status === 403 ? "Your role does not allow lead export." : `CSV export failed (${response.status}).`, ...(response.headers.get("x-request-id") ? { requestId: response.headers.get("x-request-id")! } : {}) }, response.status);
       return response.blob();
     });
   },

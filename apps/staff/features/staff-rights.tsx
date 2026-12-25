@@ -1,9 +1,8 @@
 /** What the signed-in staff role may do (GET /admin/me, read once), and the line under a button it may not use: the
  * button stays, grey, and the line names the role and who to ask (docs/specs/ui-refactor/TASKS.md section 8, S-10).
  * The Worker checks every write; this only saves people filling a form it would refuse. */
-import { createContext, useContext, type ReactNode } from "react";
-import { staffApi, type StaffMe } from "./staff-api";
-import { useRequest } from "./staff-state";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import type { StaffMe } from "./staff-api";
 import { roleLabel } from "./screens/staff-access-model";
 
 /** A capability of security/capabilities.ts, or answering new web-address requests (granted per person). */
@@ -24,8 +23,15 @@ export function StaffRightsProvider({ me, children }: { me: StaffMe | null; chil
 }
 
 export function StaffRights({ children }: { children: ReactNode }) {
-  const me = useRequest((signal) => staffApi.me(signal), "staff-me");
-  return <StaffRightsProvider me={me.state.status === "success" ? me.state.data : null}>{children}</StaffRightsProvider>;
+  const [me, setMe] = useState<StaffMe | null>(null);
+  // This provider is in the first file every screen downloads: import the service client and the shared request
+  // helpers only on demand, or everything behind them lands in that file. A failed read leaves every button usable.
+  useEffect(() => {
+    const controller = new AbortController();
+    import("./staff-api").then(({ staffApi }) => staffApi.me(controller.signal)).then((result) => setMe(result.data)).catch(() => {});
+    return () => controller.abort();
+  }, []);
+  return <StaffRightsProvider me={me}>{children}</StaffRightsProvider>;
 }
 
 /** Unknown rights (still being read, or the read failed) block nothing. */

@@ -88,10 +88,17 @@ const ACTIONS: Record<string, Pair> = {
 /** Arabic never falls back to English words: an unknown code reads as a general "activity". */
 const fallback = (code: string, locale: StaffLocale, arabic: string) => locale === "ar" ? arabic : humanizeCode(code);
 /** Invitation operations carry the business id after the name ("owner.issue.<id>"); the name alone has the words. */
-export const auditActionLabel = (operation: string, locale: StaffLocale) => {
+export const auditActionLabel = (operation: string, locale: StaffLocale, entityType = "") => {
   const name = /^owner\.(?:issue|resend|revoke|membership-revoke|recovery|collaborator-[a-z]+)(?=\.)/.exec(operation)?.[0] ?? operation;
-  return pick(ACTIONS[name], locale) ?? fallback(name, locale, "نشاط آخر");
+  const known = pick(ACTIONS[name], locale);
+  if (known) return known;
+  // Some writes are recorded under their request's id instead of a name: say what was changed, never the id.
+  if (!ID_IN_NAME.test(name)) return fallback(name, locale, "نشاط آخر");
+  const thing = pick(ENTITIES[entityType], locale);
+  if (locale === "ar") return thing ? `تغيير: ${thing}` : "تغيير";
+  return thing ? `${thing} changed` : "Change";
 };
+const ID_IN_NAME = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 const ENTITIES: Record<string, Pair> = {
   business: ["Business", "النشاط"], branch: ["Branch", "الفرع"], page: ["Page", "الصفحة"], draft: ["Page draft", "مسودة الصفحة"],
@@ -165,7 +172,7 @@ export function overviewFacts(data: Pick<StaffOverview, "business" | "pages">, l
 
 /** A recent-activity row as words: what happened, then on what and how it ended. Ids stay out (they are in the row's tooltip). */
 export function activityLine(item: { operation: string; entityType: string; outcome: string }, locale: StaffLocale) {
-  return { action: auditActionLabel(item.operation, locale), detail: `${auditEntityLabel(item.entityType, locale)} · ${auditOutcomeLabel(item.outcome, locale)}` };
+  return { action: auditActionLabel(item.operation, locale, item.entityType), detail: `${auditEntityLabel(item.entityType, locale)} · ${auditOutcomeLabel(item.outcome, locale)}` };
 }
 
 /** Shown on a page whose draft is ahead of the published page (the owner saved edits and has not published them). */
@@ -188,17 +195,17 @@ export function photoChoiceLabel(asset: { pageTitle: string; width: number | nul
   return `${asset.pageTitle} · ${size} · ${formatDate(asset.createdAt, locale)}`;
 }
 
-/** The Profile factory page record as labelled facts. Codes (slug, template) stay as they are; states and the language read as words. */
+/** The Profile factory page record as labelled facts. The address stays as it is; the template, states and language read as words. */
 export function pageFacts(record: { title: string; slug: string; templateId: string; language: string; draftRevision: number; publicationVersion: number | null; availabilityState: string; catalogEnabled: boolean }, locale: StaffLocale): Array<[string, string]> {
   const ar = locale === "ar";
   const language = record.language === "ar" ? (ar ? "العربية" : "Arabic") : record.language === "en" ? (ar ? "الإنجليزية" : "English") : record.language;
   return [
     [ar ? "الاسم" : "Name", record.title],
-    [ar ? "الرابط" : "Slug", record.slug],
-    [ar ? "القالب" : "Template", record.templateId],
+    [ar ? "الرابط" : "Page address", record.slug],
+    [ar ? "القالب" : "Template", record.templateId === "profile-default" ? (ar ? "الملف الافتراضي" : "Default profile") : record.templateId],
     [ar ? "اللغة" : "Language", language],
-    [ar ? "إصدار المسودة" : "Draft revision", String(record.draftRevision)],
-    [ar ? "إصدار النشر" : "Publication version", record.publicationVersion == null ? "—" : String(record.publicationVersion)],
+    [ar ? "إصدار المسودة" : "Draft version", String(record.draftRevision)],
+    [ar ? "الإصدار المنشور" : "Published version", record.publicationVersion == null ? "—" : String(record.publicationVersion)],
     [ar ? "الإتاحة" : "Availability", pageAvailabilityLabel(record.availabilityState, locale)],
     [ar ? "الكتالوج" : "Catalog", record.catalogEnabled ? (ar ? "مفعّل" : "Enabled") : (ar ? "غير مفعّل" : "Disabled")],
   ];

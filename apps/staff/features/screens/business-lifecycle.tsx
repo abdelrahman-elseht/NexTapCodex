@@ -8,6 +8,8 @@ import { Field, LifecycleDialog, StillNeeded } from "./shared";
 import { NoRight, useAllowed } from "../staff-rights";
 
 export type LifecycleNotice = { text: string; error: boolean };
+/** A name typed and not saved, kept while the app stays open: leaving Settings and coming back loses nothing. */
+const unsaved = new Map<string, { name: string; reason: string }>();
 export function BusinessLifecycle({ business, businessId, locale, notice, onNotice, onSaved }: {
   business: { name: string; status: string; revision: number }; businessId: string; locale: "en" | "ar";
   // held by the caller: the reload after a save redraws these cards
@@ -15,7 +17,11 @@ export function BusinessLifecycle({ business, businessId, locale, notice, onNoti
 }) {
   const ar = locale === "ar";
   const canEdit = useAllowed("edit"); const canArchive = useAllowed("entitlement:manage");
-  const [name, setName] = useState(business.name); const [reason, setReason] = useState("");
+  const [name, setName] = useState(unsaved.get(businessId)?.name ?? business.name); const [reason, setReason] = useState(unsaved.get(businessId)?.reason ?? "");
+  function type(nextName: string, nextReason: string) {
+    setName(nextName); setReason(nextReason);
+    if (nextName === business.name && !nextReason) unsaved.delete(businessId); else unsaved.set(businessId, { name: nextName, reason: nextReason });
+  }
   const [action, setAction] = useState<"edit" | "archive" | "restore" | null>(null);
   const [pending, setPending] = useState(false);
   function request(event: FormEvent) { event.preventDefault(); setAction("edit"); }
@@ -26,6 +32,7 @@ export function BusinessLifecycle({ business, businessId, locale, notice, onNoti
       if (action === "edit") await staffApi.updateBusiness(businessId, { name: name.trim(), expectedRevision: business.revision, reason });
       else await staffApi.setBusinessArchived(businessId, action, { expectedRevision: business.revision, reason });
       onNotice({ error: false, text: action === "edit" ? (ar ? "تم تحديث تفاصيل النشاط." : "Business details updated.") : action === "archive" ? (ar ? "تمت أرشفة النشاط." : "Business archived.") : (ar ? "تمت استعادة النشاط." : "Business restored.") });
+      if (action === "edit") unsaved.delete(businessId);
       setReason(""); setAction(null); onSaved();
     } catch (error) { onNotice({ error: true, text: failed(error).message }); setAction(null); onSaved(); }
     finally { setPending(false); }
@@ -36,8 +43,8 @@ export function BusinessLifecycle({ business, businessId, locale, notice, onNoti
   return <>
     <div className="grid gap-4 xl:grid-cols-2">
       <Card><CardHeader><CardTitle>{ar ? "تفاصيل النشاط" : "Business details"}</CardTitle><CardDescription>{ar ? "عدّل الاسم مع تسجيل السبب." : "Edit the business name with an audited reason."}</CardDescription></CardHeader><CardContent>
-        <form className="grid gap-3" onSubmit={request}><Field id="business-details-name" label={ar ? "اسم النشاط" : "Business name"} value={name} onChange={setName} required />
-          <Field id="business-details-reason" label={ar ? "سبب التعديل" : "Reason for change"} value={reason} onChange={setReason} required />
+        <form className="grid gap-3" onSubmit={request}><Field id="business-details-name" label={ar ? "اسم النشاط" : "Business name"} value={name} onChange={(value) => type(value, reason)} required />
+          <Field id="business-details-reason" label={ar ? "سبب التعديل" : "Reason for change"} value={reason} onChange={(value) => type(name, value)} required />
           <Button type="submit" disabled={!canEdit || pending || !reason.trim() || name.trim() === business.name}>{ar ? "تعديل الاسم" : "Save name"}</Button>
           <NoRight right="edit" does={["change the business name", "بتغيير اسم النشاط"]} locale={locale} />
           {canEdit && !pending && (reason !== "" || name !== business.name) && <StillNeeded locale={locale} items={[name.trim() === business.name && (ar ? "اسم جديد" : "a new name"), !reason.trim() && (ar ? "سبب التعديل" : "the reason")]} />}

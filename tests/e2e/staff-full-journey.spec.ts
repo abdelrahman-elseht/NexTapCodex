@@ -132,7 +132,7 @@ test("staff creates a business, previews and publishes its page, searches media,
 
   await page.getByRole("button", { name: "Publish saved draft" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Customers see the new version now." })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText("Publication version").locator(".." )).not.toContainText("0");
+  await expect(page.getByText("Published version").locator(".." )).not.toContainText("0");
 
   await page.goto(`${staffOrigin}/business/${createdBusinessId}/media`);
   await page.getByRole("combobox", { name: "Upload target page" }).click();

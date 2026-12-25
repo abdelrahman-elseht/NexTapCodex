@@ -58,7 +58,7 @@ function EditablePlanCard({ businessId, businessName, livePages, locale, onChang
       <CardDescription>{ar ? "تحدد NexTap الخطة. التخفيض لا يحذف المحتوى؛ الحدود الجديدة تطبق على التعديلات القادمة، والصفحات المنشورة يعاد نشرها فورًا بمحتواها الحالي." : "Assigned by NexTap. A downgrade keeps existing content; new limits apply to future edits, and live pages are republished at once with their current content."}</CardDescription>
     </CardHeader>
     <CardContent>
-      <Region state={plan.state} retry={plan.reload} empty={<EmptyState title={ar ? "الخطة غير متاحة" : "Plan unavailable"} description={ar ? "لم يرجع الخادم بيانات الخطة." : "The service returned no plan details."} />}>
+      <Region state={plan.state} retry={plan.reload} empty={<EmptyState title={ar ? "الخطة غير متاحة" : "Plan unavailable"} description={ar ? "تعذر تحميل بيانات الخطة." : "The plan details did not load."} />}>
         {(data) => <PlanTierForm key={data.revision} value={data} businessId={businessId} businessName={businessName} livePages={livePages} locale={locale} savedText={saved} onSaved={(text) => { setSaved(text); plan.reload(); onChanged?.(); }} />}
       </Region>
     </CardContent>

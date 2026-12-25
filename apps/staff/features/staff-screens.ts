@@ -8,8 +8,8 @@ const SCREENS: Record<string, { en: Copy; ar: Copy }> = {
     ar: { title: "التحليلات", subtitle: "عدد الضغطات اليومية على أزرار الصفحة." },
   },
   grants: {
-    en: { title: "Owner grants", subtitle: "Review owner invitation status for this business." },
-    ar: { title: "صلاحيات المالكين", subtitle: "راجع حالة دعوات المالكين لهذا النشاط." },
+    en: { title: "Owner invitations", subtitle: "Review owner invitation status for this business." },
+    ar: { title: "دعوات المالكين", subtitle: "راجع حالة دعوات المالكين لهذا النشاط." },
   },
   media: {
     en: { title: "Media library", subtitle: "Search this business's photos and see which page each one belongs to." },

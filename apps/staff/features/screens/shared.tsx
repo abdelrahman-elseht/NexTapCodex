@@ -59,7 +59,7 @@ export function operationError(error: unknown, ar: boolean, reload: () => void) 
   const issue = failed(error);
   if (issue.code === "revision_conflict" || issue.code === "schedule_revision_conflict") {
     reload();
-    return ar ? "تغيّر هذا السجل بعد تحميله. تم تحديث القائمة؛ اختر أحدث نسخة منه ثم أعد المحاولة." : "This record changed after it was loaded. The list was refreshed; select its latest revision and retry.";
+    return ar ? "تغيّر هذا السجل بعد تحميله. تم تحديث القائمة؛ اختره مرة أخرى ثم أعد المحاولة." : "This record changed after it was loaded. The list was refreshed; choose it again and retry.";
   }
   return issue.message;
 }
