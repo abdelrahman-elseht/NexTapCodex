@@ -13,8 +13,10 @@ const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : 
 /** What an offer is to the owner: which one, what it gives and when. */
 const sameOffer = (offer: OfferSchedule | null) => offer && JSON.stringify([offer.id, offer.draft, offer.startsAtUtc ?? null, offer.endsAtUtc]);
 
-export function useOffers({ businessId, pageId, locale, productName, saveMenu }: {
+export function useOffers({ businessId, pageId, locale, timeZone, productName, saveMenu }: {
   businessId: string; pageId: string; locale: Locale; productName: (id: string) => string;
+  /** The page's own time zone: the offer's times are typed and shown on that clock, as on the offer card. */
+  timeZone: string;
   /** Saves what the page holds before an offer, so the offer is set on the price on screen. Answers why it could not. */
   saveMenu: () => Promise<string | null>;
 }) {
@@ -33,7 +35,7 @@ export function useOffers({ businessId, pageId, locale, productName, saveMenu }:
     try { const list = await listOffers(ctx); setOffers(list); return list; }
     catch { return null; }
   };
-  const stored = (product: CatalogProduct) => choiceFrom(offerFor(offers ?? [], product.id), product.priceMinor);
+  const stored = (product: CatalogProduct) => choiceFrom(offerFor(offers ?? [], product.id), product.priceMinor, timeZone);
   const choiceOf = (product: CatalogProduct) => typed[product.id] ?? stored(product);
   const forget = (id: string) => setTyped((now) => { const next = { ...now }; delete next[id]; return next; });
 
@@ -49,7 +51,7 @@ export function useOffers({ businessId, pageId, locale, productName, saveMenu }:
       } else {
         const draft = draftFromChoice(choice, [product.id], product.priceMinor, locale)!;
         const now = new Date();
-        const timing = windowFromChoice(choice, now, locale);
+        const timing = windowFromChoice(choice, now, locale, timeZone);
         const window = offerWindowFor(existing, timing, now);
         if (Date.parse(window.endsAtUtc) <= Date.parse(window.startsAtUtc)) throw new Error(text(locale, "The offer must end after it starts and after now.", "يجب أن ينتهي العرض بعد بدايته وبعد الآن."));
         setBusy(true); setState("saving");

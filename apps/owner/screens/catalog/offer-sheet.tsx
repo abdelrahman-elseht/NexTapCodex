@@ -7,7 +7,8 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { Sheet, SheetContent, SheetTitle } from "@/apps/shared/components/ui/sheet";
 import { plainBox } from "@/apps/owner/number-text";
-import { clockTime } from "@/apps/shared/clock";
+import { clockTime, zoneWords } from "@/apps/shared/clock";
+import { localInputToUtc } from "@/apps/shared/schedule-time";
 import { pathFor } from "../../ui";
 import { Field, Segmented } from "../live-editor/editors/controls";
 import { offerAmountProblem, type OfferChoice } from "../live-editor/editors/offer-fields";
@@ -20,20 +21,24 @@ import type { CatalogProduct, Locale } from "./catalog-model";
 
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
 
-function whenShown(value: string | undefined, locale: Locale): string | null {
-  const at = value ? new Date(value) : null;
-  if (!at || Number.isNaN(at.getTime())) return null;
-  return `${shortDay(at.toISOString(), locale, Date.now())}${locale === "ar" ? "،" : ","} ${clockTime(at, locale)}`;
+/** A typed time as said on the line: it is the café's clock, and says whose it is. */
+function whenShown(value: string | undefined, locale: Locale, timeZone: string): string | null {
+  const at = value ? localInputToUtc(value, timeZone) : "";
+  if (!at) return null;
+  return `${shortDay(at, locale, Date.now(), timeZone)}${locale === "ar" ? "،" : ","} ${clockTime(at, locale, timeZone)} ${zoneWords(timeZone, locale)}`;
 }
 
 export type OfferSheetProps = {
   businessId: string; pageId: string; locale: Locale; currency: string; product: CatalogProduct; offer: OfferSchedule | null;
+  /** The page's time zone: the start and end boxes are on its clock. */
+  timeZone: string;
   choice: OfferChoice; onChoice: (next: OfferChoice) => void; busy: boolean; error: string; onSave: () => void; onClose: () => void;
   /** The name of another product in a shared offer. */
   productName: (id: string) => string;
 };
 
-export function OfferSheet({ businessId, pageId, locale, currency, product, offer, choice, onChoice, busy, error, onSave, onClose, productName }: OfferSheetProps) {
+export function OfferSheet({ businessId, pageId, locale, currency, timeZone, product, offer, choice, onChoice, busy, error, onSave, onClose, productName }: OfferSheetProps) {
+  const zone = zoneWords(timeZone, locale);
   const [open, setOpen] = useState<"starts" | "ends" | "words" | null>(null);
   const toggle = (line: "starts" | "ends" | "words") => setOpen((now) => now === line ? null : line);
   const shared = offer !== null && !isOwnOffer(offer);
@@ -84,13 +89,13 @@ export function OfferSheet({ businessId, pageId, locale, currency, product, offe
                 : text(locale, `Customer pays ${money(pays)} instead of ${money(product.priceMinor)}.`, `يدفع العميل ${money(pays)} بدلًا من ${money(product.priceMinor)}.`)}</p>}
             <StickerPicker locale={locale} badge={badge} words={choice.stickerText} percent={percent} onBadge={(next) => set({ badge: next })} onWords={(stickerText) => set({ stickerText })} />
             <div>
-              <QuietLine label={text(locale, "Starts", "يبدأ")} help="catalog.offer.starts" value={whenShown(choice.startsAt, locale) ?? text(locale, "Now", "الآن")} open={open === "starts"} onToggle={() => toggle("starts")}>
+              <QuietLine label={text(locale, "Starts", "يبدأ")} help="catalog.offer.starts" value={whenShown(choice.startsAt, locale, timeZone) ?? text(locale, "Now", "الآن")} open={open === "starts"} onToggle={() => toggle("starts")}>
                 <Input type="datetime-local" aria-label={text(locale, "Starts", "يبدأ")} value={choice.startsAt ?? ""} onChange={(event) => set({ startsAt: event.target.value })} className="h-11" />
-                <p className="mt-1 text-xs text-muted-foreground">{text(locale, "Empty means now.", "فارغ يعني الآن.")}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{text(locale, `Type it in ${zone}.`, `اكتب الوقت ${zone}.`)} {text(locale, "Empty means now.", "فارغ يعني الآن.")}</p>
               </QuietLine>
-              <QuietLine label={text(locale, "Ends", "ينتهي")} help="catalog.offer.ends" value={whenShown(choice.endsAt, locale) ?? text(locale, "After 7 days", "بعد 7 أيام")} open={open === "ends"} onToggle={() => toggle("ends")}>
+              <QuietLine label={text(locale, "Ends", "ينتهي")} help="catalog.offer.ends" value={whenShown(choice.endsAt, locale, timeZone) ?? text(locale, "After 7 days", "بعد 7 أيام")} open={open === "ends"} onToggle={() => toggle("ends")}>
                 <Input type="datetime-local" aria-label={text(locale, "Ends", "ينتهي")} value={choice.endsAt ?? ""} onChange={(event) => set({ endsAt: event.target.value })} className="h-11" />
-                <p className="mt-1 text-xs text-muted-foreground">{offer
+                <p className="mt-1 text-xs text-muted-foreground">{text(locale, `Type it in ${zone}.`, `اكتب الوقت ${zone}.`)} {offer
                   ? text(locale, "Empty keeps the end it has now.", "الفارغ يُبقي موعد الانتهاء الحالي.")
                   : text(locale, "Empty means 7 days after the start.", "فارغ يعني بعد 7 أيام من البداية.")}</p>
               </QuietLine>
