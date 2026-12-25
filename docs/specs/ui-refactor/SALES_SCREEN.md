@@ -48,6 +48,16 @@ It is a page under Sales, opened from a row at the top ("‹ Sales" goes back). 
 | An item often ordered alone, and what is most often added to it (the amount assumes 1 in 10 adds it, and says so) | full orders | Make this offer | 100 orders |
 | A weekday's quiet hours against the same hours on other days | day rows by hour | Make an offer for that day | 4 weeks |
 
+### Three more, chosen by the owner (2026-12-25, not built)
+
+| Part | Worked out from | Button | Shows from |
+|---|---|---|---|
+| The busy hours of the coming day and what usually sells then ("Friday 8 to 10 PM you usually sell 35 lattes") | day rows, the same week day | See what sells then | 4 weeks |
+| An item that sold clearly less than the month before, and the money that is | day rows, 60 days | Open the item | 2 months |
+| An hour when orders wait long to be confirmed and guests cancel | full orders (confirm time, guest cancels) | Add a phone | 2 weeks |
+
+Only the 4 biggest amounts show at a time. The busy-hours part has no amount, so it is not ranked: it is one line above them (the build's choice, not the owner's). Check first that the saved data supports each one, and drop a number it cannot work out.
+
 Too little data shows when the part will be ready, never a guess. Words never say one thing causes another. `ignored` means staff marked the order fake: it is not an unanswered or lost order.
 
 "Message them" (chosen by the owner): a list of the people, each with a button that opens WhatsApp with the café's message ready; the owner presses send. Free, one person at a time, nothing sends by itself and no paid WhatsApp service is used. Each person can be skipped ("Don't message"), kept on that phone only: sharing the skip between owner phones needs a new table, which is not approved. A later, separate step (not to be built yet): [AUTO_MESSAGES.md](AUTO_MESSAGES.md). Before any list goes live, every live page must be published again, because pages published earlier still show the old "only for this order" sentence.
