@@ -6,8 +6,8 @@ import { changed, closeWindow, done, goPages, goPlanned, publishPage, publishSch
 const offersPart = { anchor: "part.catalog-offers" as const, say: w("Tap Top picks and offers.", "دوس «الأكثر طلبًا والعروض».") };
 const starts = w("Guests see it after you publish. It ends by itself 7 days from now.", "العملاء هيشوفوه بعد ما تنشر. وبيخلص لوحده بعد ٧ أيام من دلوقتي.");
 
-const saveOffer = (line: Step["say"]): Step => ({ ...saveWindow, fine: line, line,
-  failed: w("Not saved. Read why, fix it, then tap Done.", "متحفظش. اقرا السبب، صلّحه، ودوس «تم».") });
+const saveOffer = (line: Step["say"]): Step => ({ ...saveWindow, say: w("Tap Save offer.", "دوس «احفظ العرض»."), fine: line, line,
+  failed: w("Not saved. Read why, fix it, then tap Save offer.", "متحفظش. اقرا السبب، صلّحه، ودوس «احفظ العرض».") });
 
 // The offers window stays open over the Publish button, so it is closed first.
 const publishOffer = publishPage({
@@ -26,24 +26,25 @@ export const makeOffer: Topic = {
   steps: [
     goPages(),
     {
-      kind: "see", anchor: "offers.add", appears: "field.bundle-title", screen: "pages", via: offersPart,
+      kind: "see", anchor: "offers.add", appears: "offers.products", screen: "pages", via: offersPart,
       title: w("Add an offer", "ضيف عرض"), short: w("Add offer", "إضافة عرض"),
       say: w("Tap Add offer.", "دوس «إضافة عرض»."),
     },
     {
-      kind: "fill", anchor: "field.bundle-title", screen: "pages", shot: { ring: "field.bundle-title", value: w("Breakfast deal", "عرض الفطار") },
-      title: w("Name the offer", "سمّي العرض"), short: w("Title", "العنوان"),
-      say: w("Type a title for the offer, then tap Done.", "اكتب عنوان للعرض، وبعدين دوس «تم» في الكيبورد."),
-    },
-    {
       kind: "tap", anchor: "offers.products", screen: "pages",
-      title: w("Pick the products", "اختار المنتجات"), short: w("Products", "المنتجات"),
-      say: w("Tap each product in the offer.", "دوس على كل منتج في العرض."),
+      title: w("Pick the items", "اختار الأصناف"), short: w("Items", "الأصناف"),
+      say: w("Tap each item in the offer.", "دوس على كل صنف في العرض."),
       next: w("Picked them all? Tap Next.", "اخترتهم كلهم؟ دوس «التالي»."),
       line: w("Guests buy these together for one price.", "العملاء بيشتروا دول مع بعض بسعر واحد."),
     },
     {
-      kind: "fill", anchor: "field.bundle-price", screen: "pages", shot: { value: "60" },
+      kind: "see", anchor: "offers.use", appears: "field.bundle-price", screen: "pages",
+      title: w("Take these items", "خد الأصناف دي"), short: w("Use them", "استخدمهم"),
+      say: w("Tap the button under the list.", "دوس الزرار اللي تحت القائمة."),
+      line: w("The offer card opens, with its name and photo filled in.", "بطاقة العرض بتفتح، واسمها وصورتها جاهزين."),
+    },
+    {
+      kind: "fill", anchor: "field.bundle-price", screen: "pages", shot: { value: "9" },
       title: w("Type the offer price", "اكتب سعر العرض"), short: w("Price", "السعر"),
       say: w("Type one price for them all, then tap Done.", "اكتب سعر واحد ليهم كلهم، وبعدين دوس «تم» في الكيبورد."),
     },
@@ -65,7 +66,7 @@ export const changeOffer: Topic = {
   steps: [
     goPages(),
     {
-      kind: "see", anchor: "offers.list", appears: "field.bundle-title", screen: "pages", via: offersPart,
+      kind: "see", anchor: "offers.list", appears: "offers.form", screen: "pages", via: offersPart,
       title: w("Open the offer", "افتح العرض"), short: w("Edit", "تعديل"),
       say: w("Tap Edit on the offer.", "دوس «تعديل» على العرض."),
       careful: w("An offer on a single item has no Edit here: change it on the item.", "العرض اللي على صنف واحد مالوش «تعديل» هنا: غيّره من الصنف."),
@@ -75,7 +76,7 @@ export const changeOffer: Topic = {
       title: w("Change it", "غيّر"), short: w("Change it", "غيّر"),
       say: w("Tap what you want to change.", "دوس على اللي عايز تغيّره."),
       next: w("Changed it all? Tap Next.", "خلصت التغيير؟ دوس «التالي»."),
-      line: w("The title, the products or the offer price.", "العنوان أو المنتجات أو سعر العرض."),
+      line: w("The price, the sticker, or Edit for the name and items.", "السعر أو الملصق، أو «تعديل» للاسم والأصناف."),
     },
     saveOffer(w("Guests see the change after you publish. Its end date stays.", "العملاء هيشوفوا التعديل بعد ما تنشر. ميعاد نهايته زي ما هو.")),
     publishOffer,

@@ -108,6 +108,7 @@ export const PICTURE_SIZES: Readonly<Record<string, readonly [width: number, hei
   "pages_offers-form": [780, 476],
   "pages_offers-list": [780, 476],
   "pages_offers-products": [780, 476],
+  "pages_offers-use": [780, 476],
   "pages_order-charges": [780, 476],
   "pages_order-types": [780, 476],
   "pages_page-toolbar": [780, 476],

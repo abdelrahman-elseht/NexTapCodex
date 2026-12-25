@@ -209,10 +209,10 @@ describe("after saving an offer", () => {
   const LATER = "2999-12-29T22:30:00.000Z";
 
   const all = () => words(draw().filter((element) => element.type === "p").map((element) => element.props.children));
-  /** Edit, then the form's Done. */
+  /** Edit, then the card's Save offer. */
   async function save(title: string, language: Locale = "en") {
     press(title, language === "en" ? "Edit" : "تعديل");
-    (draw().find((element) => typeof element.props.onDone === "function")!.props.onDone as () => void)();
+    (draw().find((element) => typeof element.props.onSave === "function")!.props.onSave as () => void)();
     await wait(0);
   }
   const link = (language: Locale) => draw().find((element) => element.props.onClick && words(element) === LINK[language]);
@@ -232,7 +232,7 @@ describe("after saving an offer", () => {
     await open([offer("Morning")]);
     await save("Morning");
     press("Morning", "Edit");
-    (draw().find((element) => typeof element.props.onCancel === "function" && typeof element.props.onDone === "function")!.props.onCancel as () => void)();
+    (draw().find((element) => typeof element.props.onBack === "function")!.props.onBack as () => void)();
     expect(all()).not.toContain(LINE.en);
   });
 

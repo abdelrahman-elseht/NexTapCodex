@@ -1,4 +1,4 @@
-// Owns the option-group form shared by the product and bundle editors: group names, choices typed and removed by tap, the page-language text of each choice,
+// Owns the product editor's option-group form (the offer card uses the Products screen's own, catalog/option-flow.tsx): group names, choices typed and removed by tap, the page-language text of each choice,
 // choices that are other catalog items (an add-on on a product, or a pick inside a combo): the page shows that item's live name, photo and price,
 // and a product choice's own photo (Cheesy fries), which the item window turns to when the customer picks that choice.
 // Excludes saving (catalog-api.ts, offers-api.ts) and the rest of each form; the stored option shape is the catalog's (catalog-model.ts).
@@ -62,13 +62,11 @@ type Props = {
   locale: Locale; groups: OptionDraft[]; setGroups: Dispatch<SetStateAction<OptionDraft[]>>;
   /** The catalog's items, offered as choices; the item being edited is left out. */
   items?: CatalogProduct[]; excludeId?: string;
-  /** A combo includes a picked item in its price; a product adds the item's price. */
-  includedByDefault?: boolean;
   /** Given for a product: each typed choice can have its own photo. */
   photoCtx?: EditorContext;
 };
 
-export function OptionGroupsEditor({ locale, groups, setGroups, items = [], excludeId, includedByDefault = false, photoCtx }: Props) {
+export function OptionGroupsEditor({ locale, groups, setGroups, items = [], excludeId, photoCtx }: Props) {
   function setChoice(index: number, valueIndex: number, change: (entry: OptionDraftValue) => OptionDraftValue) {
     setGroups((current) => current.map((group, position) => position === index ? { ...group, values: group.values.map((entry, i) => i === valueIndex ? change(entry) : entry) } : group));
   }
@@ -79,7 +77,7 @@ export function OptionGroupsEditor({ locale, groups, setGroups, items = [], excl
     if (!group || !item || group.values.length >= 100) return;
     const value = item.title[locale]?.trim() || item.title[other]?.trim() || item.productCode;
     if (group.values.some((entry) => entry.productId === productId || entry.value === value)) return;
-    updateOption(index, { ...group, values: [...group.values, { value, other: item.title[other]?.trim() ?? "", productId, ...(includedByDefault ? { price: 0 } : {}) }] });
+    updateOption(index, { ...group, values: [...group.values, { value, other: item.title[other]?.trim() ?? "", productId }] });
   }
 
   function updateOption(index: number, next: OptionDraft) {

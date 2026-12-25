@@ -68,7 +68,8 @@ export const ANCHORS = [
   "template.choices", "template.use", "template.set",
   /** The photo library screen. */
   "media.screen",
-  "offers.add", "offers.card", "offers.products",
+  /** `offers.products`: the menu to tick in a new offer; `offers.use`: the button that takes the ticked items. */
+  "offers.add", "offers.card", "offers.products", "offers.use",
   "hours.same", "hours.days",
   "catalog.add-product", "catalog.category", "catalog.category.add", "catalog.categories.save",
   /** `wifi.locked`: the screen says visitor Wi-Fi is not in the plan. */
