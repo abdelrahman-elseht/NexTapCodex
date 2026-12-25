@@ -41,10 +41,15 @@ export function soldOutResetAt(now: Date, timezone: string): string {
   return new Date(zonedTime(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), BUSINESS_DAY_START_HOUR, zone)).toISOString();
 }
 
-/** Marks or clears one item. Returns when it turns itself off, or null once it is orderable again. */
+/** Marks or clears one item. Returns when it turns itself off, or null once it is orderable again. `liveOnly` (a cashier
+ *  phone): only an item on the cashier's list (liveSoldOutList), so one the owner has hidden is refused like a gone one. */
 export async function setProductSoldOut(db: D1Database, input: {
-  businessId: string; pageId: string; productId: string; soldOut: boolean; now: Date;
+  businessId: string; pageId: string; productId: string; soldOut: boolean; now: Date; liveOnly?: boolean;
 }): Promise<{ soldOutUntilUtc: string | null }> {
+  if (input.liveOnly) {
+    const { products } = await liveSoldOutList(db, input.businessId, input.pageId, input.now);
+    if (!products.some((item) => item.id === input.productId)) throw new DomainError("catalog_product_not_found", 404);
+  }
   const page = await db.prepare("SELECT timezone FROM business_pages WHERE id=? AND business_id=? AND deleted_at IS NULL")
     .bind(input.pageId, input.businessId).first<{ timezone: string | null }>();
   if (!page) throw new DomainError("page_not_found", 404);

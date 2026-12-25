@@ -53,3 +53,15 @@ describe("name on the delivery form", () => {
     expect(none).not.toContain("Name:");
   });
 });
+
+// The page runs cart.js as a whole, so this reads its wiring; the flow was tried in a browser.
+describe("a line sold out after it is in the cart", () => {
+  it("dims Confirm, and a tap names the item and sends nothing", () => {
+    expect(cart).toContain("button.setAttribute('aria-disabled', incomplete || !!ITEMS.find(it => it.out));");
+    const click = cart.slice(cart.indexOf("summaryEl.addEventListener('click'"));
+    const guard = click.indexOf("const gone = ITEMS.find(it => it.out); if (gone) return say(SiteCopy.t('Sold out') + ': ' + gone.name);");
+    expect(guard).toBeGreaterThan(0);
+    expect(guard).toBeLessThan(click.indexOf("fetch(endpoint"));
+    expect(guard).toBeLessThan(click.indexOf("showConfirmReceipt("));
+  });
+});

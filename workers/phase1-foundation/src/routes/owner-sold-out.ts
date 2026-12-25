@@ -18,11 +18,11 @@ const change = z.object({ soldOut: z.boolean(), idempotencyKey: identifier }).st
 /** "Sold out today" for one item: live at once (the live page is republished) and off again at 04:00 branch time. It is not
  *  part of the catalog draft, so unpublished menu edits stay unpublished. A failed republish keeps the change; the page
  *  shows it on its next publish, and the answer says so (publishError). */
-async function mark(context: OwnerContext, body: z.infer<typeof change>) {
+async function mark(context: OwnerContext, body: z.infer<typeof change>, liveOnly = false) {
   const businessId = context.req.param("businessId") ?? "";
   const pageId = context.req.param("pageId") ?? "";
   const result = await setProductSoldOut(context.env.DB, { businessId, pageId, productId: context.req.param("productId") ?? "",
-    soldOut: body.soldOut, now: new Date() });
+    soldOut: body.soldOut, now: new Date(), liveOnly });
   try {
     const publication = await republishLivePage(context.env, { businessId, pageId, actorId: context.get("ownerActor")!.identityId,
       idempotencyKey: body.idempotencyKey }, "sold-out-republish");
@@ -61,7 +61,7 @@ router.get(owner + "/counter/sold-out", async (context) => {
 router.put(owner + "/counter/sold-out/:productId", async (context) => {
   const denied = await requireSoldOutCashier(context);
   if (denied) return denied;
-  return mark(context, await input(context, change));
+  return mark(context, await input(context, change), true);
 });
 
 export default router;
