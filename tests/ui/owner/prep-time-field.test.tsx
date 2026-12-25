@@ -106,7 +106,7 @@ describe("the Products screen", () => {
     expect(html).toContain(`<label for="p1-ready-in" class="text-sm font-medium">${label}</label>`);
     expect(html).toMatch(/id="p1-ready-in"[^>]*value="10"|value="10"[^>]*id="p1-ready-in"/);
     // the free list holds the other fact only
-    expect(html.match(locale === "en" ? />Fact label</g : />عنوان المعلومة</g)).toHaveLength(1);
+    expect(html.match(locale === "en" ? />Answer</g : />القيمة</g)).toHaveLength(1);
     expect(html).not.toContain('value="Ready in"');
     expect(html).not.toContain('value="جاهز خلال"');
   });

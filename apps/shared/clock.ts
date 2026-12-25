@@ -27,3 +27,10 @@ export function wallTime(time: string, locale: ClockLocale): string {
   const half = hour < 12 ? (locale === "ar" ? "ص" : "AM") : locale === "ar" ? "م" : "PM";
   return `${hour % 12 || 12}:${time.slice(3, 5)} ${half}`;
 }
+
+/** Whose clock a time is on, in plain words: "Cairo time", "بتوقيت القاهرة". */
+export function zoneWords(timeZone: string, locale: ClockLocale): string {
+  if (timeZone === "Africa/Cairo") return locale === "ar" ? "بتوقيت القاهرة" : "Cairo time";
+  const city = timeZone.split("/").pop()!.replace(/_/g, " ");
+  return locale === "ar" ? `بتوقيت ${city}` : `${city} time`;
+}

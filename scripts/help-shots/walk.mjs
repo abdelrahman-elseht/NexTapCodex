@@ -10,7 +10,7 @@ const PRESS = {
   "schedules.form": /New schedule|جدول جديد|^(Edit|تحرير)$/,
   "schedules.confirm": /Cancel schedule|إلغاء الجدول/,
   "leads.confirm": /^(Delete|حذف)/,
-  "field.bundle-title": /Add offer|إضافة عرض|^(Edit|تعديل|تحرير)$/,
+  "offers.form": /^(Edit|تعديل|تحرير)$/,
   "offers.end.confirm": /End offer|إنهاء/,
   "loyalty.fix-confirm": /^(Save|حفظ)$/,
 };
@@ -91,7 +91,7 @@ async function input(page, anchor, where) {
 
 /** Picks in a list of choices what a later Save needs: the first two. */
 async function choose(page, anchor, where) {
-  const choices = (await findMarked(page, anchor, where)).locator('button[aria-pressed="false"], input[type="checkbox"]:not(:checked)').filter({ visible: true });
+  const choices = (await findMarked(page, anchor, where)).locator('button[aria-pressed="false"]:not([disabled]), input[type="checkbox"]:not(:checked)').filter({ visible: true });
   for (let left = 2; left > 0 && await choices.count(); left -= 1) await choices.first().click();
 }
 

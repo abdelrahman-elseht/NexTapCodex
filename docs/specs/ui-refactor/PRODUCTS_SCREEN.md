@@ -68,7 +68,8 @@ Refused: opening the whole product card empty, and choosing several photos first
 | English and Arabic title and description, price | "Edit" under the name (the price also stays in the list's box) |
 | Category | "Category" line, as chips. An item already in several categories keeps them |
 | Ready in, Hidden from customers, Sold out today | Their own lines on the product page (Ready in and Sold out also on the list) |
-| Tags, facts, what's included, custom fields | The "Tags", "Facts", "What's included" and "More details" lines |
+| Tags, facts, what's included, custom fields | The "Tags" (small chips), "More info" (facts), "Comes with" (one box per thing) and "More details" lines |
+| Offer start and end | Typed and shown on the page's own clock, with its name, as on the offer card |
 | Option groups: name in both languages, selection, "up to", Required | The group box's "Edit": name, "Must the customer pick?", "How many can they pick?", "Up to" |
 | Choices: name in both languages, added price, sold out, add, remove | The same window. A choice can now also be an item from the menu |
 | A choice's own photo | Kept as stored. It could not be changed here before either (page editor) |

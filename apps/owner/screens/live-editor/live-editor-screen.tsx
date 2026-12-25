@@ -455,6 +455,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
               onChanged={() => { leave.stored(); externalSaved(active.section); reloadPreviews(); }}
               onShowPublish={() => { ringAfterClose.current = true; closeDialog(); }}
               onCancel={closeDialog}
+              onLeftCard={leave.stored}
             />
             </div>
           ) : (

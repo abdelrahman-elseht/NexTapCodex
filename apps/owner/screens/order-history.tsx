@@ -44,7 +44,8 @@ const copy = {
     title: "Order history",
     description: "Your sales and orders.",
     view: "Orders or sales", orders: "Orders", sales: "Sales",
-    ranges: { today: "Today", "7": "7 days", "30": "30 days", all: "All" } as Record<Range, string>,
+    ranges: { today: "Today", "7": "7 days", "30": "30 days" },
+    keptRange: (days: number) => `${days} days`,
     counts: (orders: number, cancelled: number, ignored: number, waiting: number, unpriced: number) => [enCount(orders, "order"),
       cancelled && `${cancelled} cancelled`, ignored && `${ignored} ignored`, waiting && `${waiting} not confirmed`, unpriced && `${unpriced} without a price`].filter(Boolean).join(" · "),
     basis: "From confirmed orders, delivery fees included.",
@@ -55,6 +56,7 @@ const copy = {
     download: "Download orders", share: "Share", getting: "Getting the orders…", ready: "Ready. Press Share again.", more: "Show more",
     lastDownload: (at: string) => `Last downloaded on this phone: ${at}`,
     empty: "No orders yet", emptyBody: "Orders appear here as your guests send them.", emptyToday: "No orders today.", emptyRange: "No orders in these days.",
+    countedOnly: "These orders were counted before their details were saved, so there is nothing to list.",
     failed: "Couldn't load your orders.", failedPhone: "Couldn't load your orders. Showing what this phone has.", retry: "Try again",
     clear: "Clear this phone's copy", clearTitle: "Clear the orders saved on this phone?", clearBody: "This removes this phone's copy. It can't be undone.",
     keep: "Keep", confirm: "Clear", cleared: (n: number) => `${enCount(n, "order")} removed from this phone.`, broke: "That didn't work. Try again.",
@@ -64,7 +66,8 @@ const copy = {
     title: "سجل الطلبات",
     description: "المبيعات والطلبات.",
     view: "الطلبات أو المبيعات", orders: "الطلبات", sales: "المبيعات",
-    ranges: { today: "اليوم", "7": "7 أيام", "30": "30 يومًا", all: "الكل" } as Record<Range, string>,
+    ranges: { today: "اليوم", "7": "7 أيام", "30": "30 يومًا" },
+    keptRange: (days: number) => `${days} يومًا`,
     counts: (orders: number, cancelled: number, ignored: number, waiting: number, unpriced: number) => [arCount(orders, ["طلب واحد", "طلبان", "طلبات", "طلبًا"]),
       cancelled && `ملغي: ${cancelled}`, ignored && `تم تجاهله: ${ignored}`, waiting && `لم يُؤكَّد: ${waiting}`, unpriced && `بدون سعر: ${unpriced}`].filter(Boolean).join(" · "),
     basis: "من الطلبات المؤكَّدة، شاملة رسوم التوصيل.",
@@ -75,6 +78,7 @@ const copy = {
     download: "تنزيل الطلبات", share: "مشاركة", getting: "جارٍ جلب الطلبات…", ready: "جاهز. اضغط «مشاركة» مرة أخرى.", more: "عرض المزيد",
     lastDownload: (at: string) => `آخر تنزيل على هذا الهاتف: ${at}`,
     empty: "لا توجد طلبات بعد", emptyBody: "تظهر الطلبات هنا عندما يرسلها العملاء.", emptyToday: "لا توجد طلبات اليوم.", emptyRange: "لا توجد طلبات في هذه الأيام.",
+    countedOnly: "هذه الطلبات سُجِّل عددها قبل أن تُحفظ تفاصيلها، لذلك لا توجد قائمة لعرضها.",
     failed: "تعذّر تحميل الطلبات.", failedPhone: "تعذّر تحميل الطلبات. المعروض هو ما على هذا الهاتف.", retry: "أعد المحاولة",
     clear: "مسح نسخة هذا الهاتف", clearTitle: "مسح الطلبات المحفوظة على هذا الهاتف؟", clearBody: "يحذف هذا نسخة الهاتف. لا يمكن التراجع.",
     keep: "إبقاء", confirm: "مسح", cleared: (n: number) => `تم حذف ${arCount(n, ["طلب واحد", "طلبين", "طلبات", "طلبًا"])} من هذا الهاتف.`, broke: "لم ينجح ذلك. حاول مرة أخرى.",
@@ -118,6 +122,9 @@ export default function OrderHistory(props: ContextProps) {
     </div>
   );
 }
+
+/** What the button says before the café's answer names it (the Worker's ORDER_RECORD_DAYS). */
+const KEPT_DAYS = 45;
 
 function Orders({ businessId, pageId, locale }: ContextProps) {
   const t = copy[locale];
@@ -227,7 +234,9 @@ function Orders({ businessId, pageId, locale }: ContextProps) {
 
   if (!data && !failed) return <LoadingState />;
 
-  const sum = data ? totals(data.days, from) : null;
+  // The widest choice is the days full orders are kept, so its button says that number and its money covers no more.
+  const keptDays = data?.keptDays ?? KEPT_DAYS;
+  const sum = data ? totals(data.days, range === "all" ? shiftDay(today, 1 - keptDays) : from) : null;
   const currency = data?.days.flatMap((day) => Object.keys(day.money))[0] ?? data?.orders.find((order) => order.prices)?.prices!.currency;
   const amounts = sum ? Object.entries(sum.money) : [];
   const big = amounts.length ? amounts.map(([code, minor]) => money(minor, code, locale)).join(" · ") : currency ? money(0, currency, locale) : null;
@@ -250,7 +259,7 @@ function Orders({ businessId, pageId, locale }: ContextProps) {
         <>
           <div className="grid grid-cols-4 gap-2" role="group" aria-label={t.title} data-help="tour.orders.range">
             {RANGES.map((key) => (
-              <Button key={key} type="button" className="h-11" variant={range === key ? "default" : "secondary"} aria-pressed={range === key} data-quick-action={key === "today" ? "today" : undefined} onClick={() => setRange(key)}>{t.ranges[key]}</Button>
+              <Button key={key} type="button" className="h-11" variant={range === key ? "default" : "secondary"} aria-pressed={range === key} data-quick-action={key === "today" ? "today" : undefined} onClick={() => setRange(key)}>{key === "all" ? t.keptRange(keptDays) : t.ranges[key]}</Button>
             ))}
           </div>
           {sum && (
@@ -262,7 +271,8 @@ function Orders({ businessId, pageId, locale }: ContextProps) {
           )}
           {unread.length > 0 && <p role="alert" className="mt-4 text-sm text-destructive">{t.dayFailed(unread.join(locale === "ar" ? "، " : ", "))}</p>}
           {data && range === "all" && <h2 className="mt-6 text-sm font-semibold">{t.listed(data.keptDays)}</h2>}
-          {!rows.length ? <p className="py-6 text-sm text-muted-foreground" data-help="tour.orders.list">{range === "today" ? t.emptyToday : t.emptyRange}</p> : (
+          {/* a number above with no list under it is never "no orders": those were counted before orders were kept */}
+          {!rows.length ? <p className="py-6 text-sm text-muted-foreground" data-help="tour.orders.list">{complete && sum?.orders && !unread.length ? t.countedOnly : range === "today" ? t.emptyToday : t.emptyRange}</p> : (
             <ul className="mt-4 border-t" data-help="tour.orders.list">
               {visible.map((order, index) => {
                 const heading = index === olderAt ? t.onPhone : range !== "today" && index < olderAt && order.day !== visible[index - 1]?.day ? dayName(order.day) : null;

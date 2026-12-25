@@ -1,8 +1,8 @@
-# Page editor ("Your page"): what the owner chose (2026-12-25, step 1 built)
+# Page editor ("Your page"): what the owner chose (2026-12-25)
 
 Parent: [specs index](INDEX.md). Step 6 in [TASKS.md](TASKS.md). Today's editor: [inventory/editor.md](inventory/editor.md).
 
-Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · [First screen](#first-screen) · [Opening hours](#opening-hours) · [Numbers and links](#numbers-links-contact-footer-payments) · [Lists](#services-reviews-locations-and-questions) · [Card button](#the-button-on-a-service-card) · [Style and words](#page-style-and-words) · [Last rows](#ordering-about-wi-fi-and-parts) · [Today and new](#today-and-new) · [Where everything goes](#where-everything-goes) · [Build rules](#build-rules) · [Build order](#proposed-build-order) · [Open](#not-chosen-yet)
+Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · [First screen](#first-screen) · [Opening hours](#opening-hours) · [Numbers and links](#numbers-links-contact-footer-payments) · [Lists](#services-reviews-locations-and-questions) · [Card button](#the-button-on-a-service-card) · [Style and words](#page-style-and-words) · [Last rows](#ordering-about-wi-fi-and-parts) · [Today and new](#today-and-new) · [Where everything goes](#where-everything-goes) · [Build rules](#build-rules) · [Build order](#proposed-build-order) · [For the build](#for-the-build)
 
 ## State of each choice
 
@@ -25,7 +25,6 @@ Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · 
 | How those two changes are drawn (pictures 24 and 25) | Approved by the owner |
 | A switch "Use your page's number", on to begin with; off opens a box for another number | Asked for by the owner |
 | Page style and words: the five-row screen, language, words in one list (drawing A), the order message changed on the message itself, time zone search | Approved by the owner |
-| Where the page style is picked once setup is left behind | Asked by the owner; drawn below (pictures 54 and 55), not picked |
 | Ordering, fees and tax, About, Wi-Fi, move or hide parts, first drawing (pictures 32 to 35) | **Turned down** by the owner: they had to stop to work out what a screen wanted |
 | Ordering and fees drawn again, one question at a time (picture 40) | **Approved** by the owner, with the two changes below |
 | Order icons are the customer page's own (knife, moped, bag) | Asked for by the owner |
@@ -36,9 +35,10 @@ Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · 
 | Move or hide parts as a list (picture 47) | The owner asked for an easier way that shows the real final page |
 | Move or hide parts on the real page (pictures 48 and 49) | **Approved** by the owner: it must look exactly like the real page |
 | How the owner switches pages there (picture 50) | The owner asked; drawn with the guest's own bottom bar |
-| Offers at checkout (pictures 51 to 53) | The owner liked them and asked for: making a new one of their own, easily; the choice to add up or not; every choice made clear with an example |
-| "Make your own" and the examples (pictures 56 to 58) | **Proposed**, waiting for the owner's pick |
-| Picking the page style from the first screen (pictures 54 and 55) | **Proposed**, waiting for the owner's pick |
+| Offers at checkout (pictures 51 to 53) | **Approved** by the owner, with the additions below |
+| "Make your own" offer, the add up question and an example on every choice (pictures 56 to 58), asked for by the owner | **Approved** by the owner |
+| Picking the page style once setup is left behind, from the first screen (pictures 54 and 55) | **Approved** by the owner |
+| Today's news redrawn (pictures 59 and 60) | **Proposed**, waiting for the owner's pick |
 
 Turned down first: the real page with Edit marks, a list of all parts, and the page above its fields. Reason: hard to use, buttons compete, nothing to focus on.
 
@@ -183,27 +183,40 @@ Who and when: the owner, mostly while setting up, later to change a word or the 
 - **Card button message:** one row, the same screen as [the card button](#the-button-on-a-service-card), for all cards.
 - **Time zone:** type a city (today: one list of about 400 names, no search).
 
-**Page style, proposed, not picked (pictures 54 and 55).** Read in the code: the owner picks once, only staff change it after that, the setup step can be skipped, and setup does not open by itself once the page is published.
+**Picking the page style (approved, pictures 54 and 55).** Read in the code: the owner picks once, only staff change it after that, the setup step can be skipped, and setup does not open by itself once the page is published.
 
 - No picker of its own in the editor. While no style is picked, the first screen's row "Choose your page style" opens setup's style screen (own name, logo and cover; colour circles; "See the full page"; search), without setup's steps bar.
 - "Use this style" asks once more, with today's words, then comes back to the first screen. The row is gone. On a published page, guests see the style after the next publish.
 - Afterwards the "Page style" row under Page style and words shows its name; a press shows that style, locked, with "To change it, contact NexTap". Not drawn.
 - Arabic: setup's own words on that screen are Egyptian speech; the pictures use formal Arabic. The build should use formal Arabic when the screen is opened from the page.
-- Other way, not recommended: send the owner back into setup at that step.
+- Not picked: sending the owner back into setup at that step.
+
+## Today's news
+
+**Proposed, waiting for the owner's pick (pictures 59 and 60).** Who and when: the owner, often daily, to tell guests something. Today: a window with "Label", "When", "Message" and the hours question. Read in the code: guests see only the message, moving across the bar; the label and "When" are never shown to them.
+
+- The real news bar on top, changing while typing; "What is new today?" and one box with a pencil.
+- **"How long should guests see it?"** Until I remove it; only today; until a day I pick. The last says in words when it goes away.
+- **Until I remove it** is today's news on the page: saved with the page, shown to guests on "Publish".
+- **Only today, or a picked day,** is a planned announcement (already in Planned changes): starts now, ends at midnight on the page's clock, shown by "Show it to guests" without publishing the page. No server change is planned. If an earlier standing news is on the page, it comes back afterwards, and the sentence must say so.
+- "Today's hours: no change" is a closed line that opens today's question (no, closed, different hours) with today's rules. Hours are saved with the page and need "Publish", also when the news is timed; the screen must say so.
+- "Remove the news" when there is news. With none, the bar stays in the picture, empty.
+- "Label" and "When" leave the screen; stored values stay.
+- Not drawn: the second language's text (a closed line on a two-language page), and a timed news already running (show when it ends, with "Stop it now").
 
 ## Offers at checkout
 
-**Liked by the owner (pictures 51 to 53); the additions below them (56 to 58) are proposed.** Who and when: the owner, now and then, to start or stop an offer. Today: one long form of boxes, ticks and dates under the order charges, with eleven ready-made buttons under it. The new screens follow the same rules as the approved Make an offer card: pick, type one number, save.
+**Approved by the owner (pictures 51 to 53 and 56 to 58).** Lines marked "proposed" or "not drawn" are details the pictures do not settle. Who and when: the owner, now and then, to start or stop an offer. Today: one long form of boxes, ticks and dates under the order charges, with eleven ready-made buttons under it. The new screens follow the same rules as the approved Make an offer card: pick, type one number, save.
 
 1. **Your offers.** "What do guests get when they order?" Each offer is a row with its on switch, then "+ New offer" and a closed line for two money-off offers on one order ("Guest gets both" or only the biggest one).
-2. **"What do you want to give?"** Three cards: money off the order, free delivery, free or cheaper items.
+2. **"What do you want to give?"** Money off the order, free delivery, free or cheaper items, and [make your own](#make-your-own-and-examples-pictures-56-to-58).
 3. **Money off:** the guest's bill on top, a big number with % or the currency, "On orders from", then closed lines When, Order types, Name guests see. "Save offer".
 4. **When:** all the time, or only some days or hours (days from Saturday, hours, first and last day).
 5. **Free or cheaper items:** "Which one?" with the five ready-made ones, then the bill, "They buy" and "They get free", and the items.
 
 ### Make your own, and examples (pictures 56 to 58)
 
-- **A fourth card** under "What do you want to give?": "Make your own". Every card there, and every ready-made item offer, carries a one-line example with numbers.
+- **"Make your own"** is the fourth card under "What do you want to give?". Every card there, and every ready-made item offer, carries a one-line example with numbers.
 - **Question 1, "What must the guest do?"** Nothing; spend an amount; buy some items.
 - **Question 2, "What do they get?"** Money off, free delivery, or a free or cheaper item, under the sentence built so far.
 - **Only offers the cart can run today.** After "buy some items" the reward is an item (the next one free, a different item free, or the next one cheaper). After "nothing", an item reward is a percent off only, never every item free.
@@ -216,7 +229,7 @@ Who and when: the owner, mostly while setting up, later to change a word or the 
 | Ready-made: percent off the order, amount off, happy hour, pick-up discount | One "Money off" card (% or currency, When, Order types) |
 | Ready-made: free delivery | The "Free delivery" card |
 | Ready-made: buy 2 get 1, buy one get another, second half price, percent off some items, free gift | "Which one?" |
-| Start from scratch | Last line of "Which one?" (proposed, not drawn) |
+| Start from scratch | "Make your own" |
 | Items picker, "all of a category" | Box "On which items" (as in other offers) |
 | Get other items; free or percent off; "count the total after other discounts" | Same card, only for the kinds that use them (not drawn) |
 | Minimum order | "On orders from" |
@@ -293,7 +306,7 @@ Read in the code, not run.
 | Footer logo | Everything else → Bottom of your page |
 | About, payment options, Wi-Fi button | Everything else → About, Payments, Wi-Fi |
 | Services, reviews, locations, questions: add, change, delete, reorder | Everything else → that part |
-| Top picks and offers | Everything else → Top picks |
+| Top picks and offers | Everything else → Top picks and offers (they are the offers, edited on the approved Make an offer card) |
 | Move up, move down, hide, show | Everything else → Move or hide parts |
 | "Example" marks on sample parts | On the part's row and screen |
 | Done, cancel, delete, wait for photo, Arabic and English text | Same, inside each screen |
@@ -301,7 +314,7 @@ Read in the code, not run.
 | Order types and times, charges and checkout offers (today behind the cart) | Everything else → Ordering (row not in the drawing) |
 | Wi-Fi setup and visitor form | Everything else → Wi-Fi |
 | "Show me this page", first-visit tour | Help ("?") |
-| Menu categories, products, sold out, menu import | Products page. Menu import needs a place there |
+| Menu categories, products, sold out, menu import | Products page; menu import is under Everything else (built in step 1) |
 
 Not in today's editor and not added: older versions, taking the page offline. Undo is approved on the name, logo and cover screen, on Photos and on the four lists, for the last change.
 
@@ -316,16 +329,47 @@ Not in today's editor and not added: older versions, taking the page offline. Un
 - Never drop or re-time a customer page animation.
 - English and Arabic are equal. Lessons and Help change with the screens.
 
-## Proposed build order
+## Build order
 
-1. First screen, opening hours, publish states. No customer page change.
-2. Phone and links, saved contact, bottom of page, payments.
-3. Quick button rows on the customer page, as its own step, with tests of older pages.
+1. Built, not live: first screen, opening hours, publish states; name, logo and cover.
+2. Photos; services, reviews, locations and questions.
+3. Phone and links, saved contact, bottom of page, payments.
+4. Quick button rows on the customer page, as its own step, with tests of older pages.
+5. Page style and words, with picking the style.
+6. Ordering with offers at checkout, About, Wi-Fi, move or hide parts.
+7. Today's news, once picked.
 
-After step 1 and before step 2: the name, logo and cover screen, then Photos, then services, reviews, locations and questions (coordinator's order, 2026-12-25).
+## For the build
 
-## Not chosen yet
+Every screen above is chosen except Today's news. The pictures are in the project files, `design/page-editor/`, by number.
 
-Where the page style is picked and offers at checkout (both drawn above, waiting for a pick).
+| Screen | Pictures |
+| --- | --- |
+| First screen, hours | 2 to 6 |
+| Numbers and links, contact, bottom of page, payments, button rows | 7, 8, 11 to 13 |
+| Name, logo and cover; Photos | 14 to 19 |
+| Services, reviews, locations, questions; number switch | 20 to 26 |
+| Page style and words | 27 to 31 |
+| Ordering, tax and service | 40 to 42 |
+| About, Wi-Fi, move or hide | 43 to 46, 48 to 50 |
+| Offers at checkout | 51 to 53, 56 to 58 |
+| Picking the page style | 54, 55 |
+| Today's news (proposed) | 59, 60 |
+
+Where the pictures and this file differ, this file wins. Other numbers are earlier or turned-down drawings.
+
+**What the pictures do not settle.** Each has a proposed way, not approved; follow the screen's own pattern and tell the owner what was chosen.
+
+| Point | Proposed |
+| --- | --- |
+| Words shown on the menu and the cart | The picture on top follows the tab, using the page's own bottom bar |
+| Order message lines a delivery example does not show | A closed line "Lines for other orders" under the message, same box |
+| Table service as percent or flat; currency | A % or currency switch beside the number; currency as a closed line on the prices screen |
+| Free delivery offer card | Like money off: the bill, "On orders from", closed lines |
+| Offer variants: another item, percent off, minimum, "count after other discounts" | On the items card, shown only for the kinds that use them |
+| Open, delete and warn on an offer | A row opens its kind's card; "Delete offer" at the bottom; state and the shared-items warning under the name |
+| The locked page style | The style's preview, its name, a lock and "To change it, contact NexTap" |
+| "Ordering" and "Menu and offers" rows | Stay in Everything else as built in step 1; today's two ordering rows become one |
+| "Offers at checkout" row | A closed line on the ordering screen, with how many are on |
 
 The app can tell that unpublished changes wait: see [Built](#built-step-1).

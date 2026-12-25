@@ -18,7 +18,8 @@ Boundary: A list of what exists, what is wrong and what is proposed. It approves
 - [Menus, spec](MENUS.md): the owner's chosen bottom bar, and where every old menu entry goes; not built.
 - [Sales page, spec](SALES_SCREEN.md): the owner's chosen charts and sections; built, not deployed.
 - [AUTO_MESSAGES.md](AUTO_MESSAGES.md): proposed later step, automatic WhatsApp messages with the café's own Meta account.
-- [Page editor, spec](PAGE_EDITOR_SCREEN.md): the owner's chosen first screen, contacts, links and quick buttons; not built.
+- [Page editor, spec](PAGE_EDITOR_SCREEN.md): every screen of the owner's page as chosen; first screen, hours and name, logo and cover built, not live.
+- [Loyalty stamps page, spec](LOYALTY_SCREEN.md): proposed; waiting for the owner's pick.
 - [Orders that ring no phone, spec](UNRUNG_ORDERS.md): approved and built (2026-12-24, not live).
 - [Onboarding, decisions so far](ONBOARDING.md): paused.
 

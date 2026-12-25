@@ -1,10 +1,23 @@
-// Owns how the bundle form starts from Sales "What to do": the two items chosen and a title made of their names, so the
-// owner only types the price. Excludes the form (offers-editor.tsx) and the address it comes from (offer-start.ts).
+// Owns how the offer card starts from Sales "What to do": the two items chosen and a title made of their names, so the
+// owner only types the price. Excludes the card (offer-form.tsx) and the address it comes from (offer-start.ts).
 import { TEXT_LIMITS } from "../text-limits";
 import { pick, type Locale } from "../copy";
 import { defaultOfferStickerText } from "@/workers/phase1-foundation/src/domain/offer-stickers";
 
 type MenuItem = { id: string; title: { en?: string; ar?: string } };
+
+/** A name made of the items' names, in each language that has them all; too long for a title, the offer is "Combo". */
+export function comboNames(menu: ReadonlyArray<MenuItem>): { title: string; titleAr: string } {
+  const joined = (names: Array<string | undefined>, short: string) => {
+    if (names.some((name) => !name)) return "";
+    const title = names.join(" + ");
+    return title.length <= TEXT_LIMITS.offerTitle.max ? title : short;
+  };
+  return {
+    title: joined(menu.map((product) => product.title.en || product.title.ar), "Combo"),
+    titleAr: joined(menu.map((product) => product.title.ar), "كومبو"),
+  };
+}
 
 /** What to put in a new bundle, and the line that says so. An item no longer on the menu leaves the form empty. */
 export function comboStart(items: ReadonlyArray<{ id?: string; name: string }>, products: ReadonlyArray<MenuItem>, locale: Locale) {
@@ -18,19 +31,9 @@ export function comboStart(items: ReadonlyArray<{ id?: string; name: string }>, 
       `لم يعد «${names}» ضمن قائمتك، لذلك لم نختر شيئًا.`) };
   }
   const menu = found as MenuItem[];
-  const joined = (names: Array<string | undefined>, short: string) => {
-    if (names.some((name) => !name)) return "";
-    const title = names.join(" + ");
-    return title.length <= TEXT_LIMITS.offerTitle.max ? title : short;
-  };
   return {
-    fill: {
-      productIds: [...new Set(menu.map((product) => product.id))],
-      title: joined(menu.map((product) => product.title.en || product.title.ar), "Combo"),
-      titleAr: joined(menu.map((product) => product.title.ar), "كومبو"),
-      badge: "combo" as const, stickerText: defaultOfferStickerText("combo"),
-    },
-    note: pick(locale, "Filled in from your sales. Set the price, press Done, then publish your page.",
-      "ملأنا العرض من مبيعاتك. اكتب السعر، ثم اضغط «تم»، ثم انشر صفحتك."),
+    fill: { productIds: [...new Set(menu.map((product) => product.id))], ...comboNames(menu), badge: "combo" as const, stickerText: defaultOfferStickerText("combo") },
+    note: pick(locale, "Filled in from your sales. Set the price, press Save offer, then publish your page.",
+      "ملأنا العرض من مبيعاتك. اكتب السعر، ثم اضغط «احفظ العرض»، ثم انشر صفحتك."),
   };
 }

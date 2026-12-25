@@ -1,6 +1,6 @@
 # UI refactor: the full task list
 
-Status: **reading finished; section 0 fixed on 2026-12-24 (F-4 last); cashier page, one-order screen, waiter page, connected phones, order history, Products list, Home, menu styles and the page editor's first screen chosen (see [CASHIER.md](CASHIER.md), [ORDER_SCREEN.md](ORDER_SCREEN.md), [WAITER_SCREEN.md](WAITER_SCREEN.md), [PHONES_SCREEN.md](PHONES_SCREEN.md), [HISTORY_SCREEN.md](HISTORY_SCREEN.md), [PRODUCTS_SCREEN.md](PRODUCTS_SCREEN.md), [HOME_SCREEN.md](HOME_SCREEN.md), [MENUS.md](MENUS.md) and [PAGE_EDITOR_SCREEN.md](PAGE_EDITOR_SCREEN.md)), no other design approved.** The owner chooses each design from pictures first.
+Status: **reading finished; section 0 fixed on 2026-12-24 (F-4 last); cashier page, one-order screen, waiter page, connected phones, order history, Products list, Home, menu styles and the page editor's screens chosen (see [CASHIER.md](CASHIER.md), [ORDER_SCREEN.md](ORDER_SCREEN.md), [WAITER_SCREEN.md](WAITER_SCREEN.md), [PHONES_SCREEN.md](PHONES_SCREEN.md), [HISTORY_SCREEN.md](HISTORY_SCREEN.md), [PRODUCTS_SCREEN.md](PRODUCTS_SCREEN.md), [HOME_SCREEN.md](HOME_SCREEN.md), [MENUS.md](MENUS.md) and [PAGE_EDITOR_SCREEN.md](PAGE_EDITOR_SCREEN.md)), no other design approved.** The owner chooses each design from pictures first.
 
 Read on: staging of 2026-12-24 (merge `985be2c2`), locally, at 390 px, and where noted 320 px and 1280 px, in English and Arabic.
 

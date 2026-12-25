@@ -47,6 +47,15 @@ describe("catalog editor model", () => {
       "p1:title.en": "Enter a title in English or Arabic.", "p1:title.ar": "Enter a title in English or Arabic." });
   });
 
+  it("refuses a thirteenth or an over-long \"What's included\" line with words, not counting blank ones", () => {
+    const check = (includes: Array<{ en?: string }>) => validateCatalogDraft({ categories: [], products: [{ ...product, details: { includes } }] } as never, "en")["p1:includes"];
+    const lines = Array.from({ length: 12 }, (_, at) => ({ en: `Line ${at}` }));
+    expect(check([...lines, {}, { en: " " }])).toBeUndefined();
+    expect(check([...lines, { en: "One more" }])).toBe("Up to 12 lines. Remove 1 to save.");
+    expect(check([{ en: "x".repeat(80) }])).toBeUndefined();
+    expect(check([{ en: "x".repeat(81) }])).toBe("Each line can be up to 80 letters.");
+  });
+
   it("reads the page's language from its draft", () => {
     expect(pageLanguageOfDraft({ sections: [{ kind: "hero" }, { kind: "profile-view", content: { language: "ar" } }] })).toBe("ar");
     expect(pageLanguageOfDraft({ sections: [{ kind: "profile-view", content: { language: "en" } }] })).toBe("en");

@@ -35,7 +35,7 @@ type Definitions = { customFields: CustomField[]; optionGroups: OptionGroup[] };
 /** "published" only once the Worker confirms the guest page shows the new menu; "sent" while the guest copies still wait;
  *  "offline" when the page itself was never published, so guests see nothing yet. */
 type PublishState = "idle" | "publishing" | "published" | "sent" | "offline" | "failed";
-type PageDraft = { publishedRevision?: number | null };
+type PageDraft = { publishedRevision?: number | null; timezone?: string };
 /** The bottom button's own save state, beside each product's (save-changes.tsx). */
 const LIST_SAVE = "list";
 /** What the lessons read from the Publish button for each way a publish ends (publish-status.tsx). */
@@ -107,7 +107,9 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const publishState = publication.state === "publishing" || publication.of === catalog ? publication.state : "idle";
 
   const productName = (id: string) => { const found = catalog?.products.find((product) => product.id === id); return found ? nameOf(found, locale) : id; };
-  const offers = useOffers({ businessId, pageId, locale, productName, saveMenu: async () => {
+  // The café's own clock, as the page draft names it: offer times are typed and shown on it (the offer card does the same).
+  const [timeZone, setTimeZone] = useState("Africa/Cairo");
+  const offers = useOffers({ businessId, pageId, locale, timeZone, productName, saveMenu: async () => {
     if (!catalog || !unsavedMenu()) return null;
     if (badIds().size) return text(locale, "Fix the number marked in red first.", "صلّح الرقم المعلّم بالأحمر الأول.");
     let reason = "";
@@ -127,7 +129,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
         offers.read(),
       ]);
       savedContent.current = draftContent(value); storedContent.current = content(value);
-      setCatalog(value); setDefinitions(defs); setPageLanguage(pageLanguageOfDraft(page)); setPublishedRevision(value.publishedRevision);
+      setCatalog(value); setDefinitions(defs); setPageLanguage(pageLanguageOfDraft(page)); setTimeZone(page.timezone || "Africa/Cairo"); setPublishedRevision(value.publishedRevision);
       setCurrency(pageCurrency(page.sections?.find((section) => section.kind === "profile-view")?.content as { currency?: unknown } | undefined));
       unpublishedPage.current = page.publishedRevision === null;
       storedProducts.current = value.products; storedCategories.current = value.categories;
@@ -330,7 +332,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
         <ProductList locale={locale} products={products} categories={catalog.categories} untitled={untitled} query={query} onQuery={setQuery} tab={tab} onTab={setTab}
           onAddHere={add} onEditCategory={(id) => setCategoryOpen({ id })} onNewCategory={() => setCategoryOpen({ id: null })}
           row={(product, first, putIn) => <ProductRow key={product.id} putIn={putIn} businessId={businessId} pageId={pageId} locale={locale} product={product} currency={unit} boxes={boxes[product.id]}
-            offer={offers.offers ? offerCell(offers.offerOf(product.id), product.priceMinor, locale) : null} needsTitle={untitled.has(product.id)} quickAction={first}
+            offer={offers.offers ? offerCell(offers.offerOf(product.id), product.priceMinor, locale, timeZone) : null} needsTitle={untitled.has(product.id)} quickAction={first}
             onBoxes={(patch) => { typeBoxes(product.id, patch); edited(product.id); }}
             onChange={(patch) => { edited(product.id); changeProduct({ ...product, ...patch }); }}
             onSoldOut={(until) => setCatalog((current) => current && { ...current, products: current.products.map((item) => item.id === product.id ? { ...item, soldOutUntilUtc: until } : item) })}
@@ -343,7 +345,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
           onChange={changeProduct} onEdit={() => edited(product.id)} onEditGroup={(groupId) => setFlow({ productId: product.id, groupId })}
           boxes={boxes[product.id] ?? {}} onBoxes={(patch) => typeBoxes(product.id, patch)}
           place={{ at: mates.findIndex((entry) => entry.id === product.id), count: mates.length }} onMove={move}
-          offer={offers.offers ? offerCell(offers.offerOf(product.id), product.priceMinor, locale) : null} schedule={offers.offers ? offers.offerOf(product.id) : null}
+          offer={offers.offers ? offerCell(offers.offerOf(product.id), product.priceMinor, locale, timeZone) : null} schedule={offers.offers ? offers.offerOf(product.id) : null}
           offerPays={offerPrice(offers.offerOf(product.id), product.priceMinor)} onOffer={() => offers.open(product.id)}
           unseenByGuests={unpublishedPage.current || unseen.current.has(product.id)}
           offerNote={offers.offerOf(product.id) && isOwnOffer(offers.offerOf(product.id)!) ? text(locale, "Its offer ends too.", "وعرضه هينتهي كمان.") : undefined}
@@ -369,7 +371,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
         save={toSave ? { state: barSave, disabled: saving || badIds().size > 0 || openTitleMissing, problem: badIds().size ? text(locale, "Fix the number marked in red first.", "صلّح الرقم المعلّم بالأحمر الأول.") : openTitleMissing ? text(locale, "This item needs a name first.", "الصنف محتاج اسم الأول.") : "", onSave: () => void saves.run(saveKey, (refused) => saveDraft(catalog, refused)) } : null}
         publish={!unsavedMenu() && (menuWaiting || offerWaiting.length || publishing) ? { state: publishState, busy: publishing, disabled: saving || publishing, waiting: waitingLine(waiting, locale), onPublish: () => void publish() } : null} />
       {sheetProduct && <OfferSheet businessId={businessId} pageId={pageId} locale={locale} currency={unit} product={sheetProduct} productName={productName}
-        offer={offers.offerOf(sheetProduct.id)} choice={offers.choiceOf(sheetProduct)} onChoice={(choice) => offers.type(sheetProduct.id, choice)}
+        timeZone={timeZone} offer={offers.offerOf(sheetProduct.id)} choice={offers.choiceOf(sheetProduct)} onChoice={(choice) => offers.type(sheetProduct.id, choice)}
         busy={offers.busy} error={offers.error} onClose={offers.close}
         onSave={() => { setPublishOutcome(null); setPublication({ state: "idle", of: null }); void offers.save(sheetProduct); }} />}
     </>}

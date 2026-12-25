@@ -15,9 +15,10 @@ import { SoldOutSwitch, isSoldOutNow } from "../live-editor/editors/sold-out-swi
 import { PhotoPicker } from "../live-editor/editors/photo-picker";
 import { PrepTimeField } from "../live-editor/editors/prep-time-field";
 import type { OfferSchedule } from "../live-editor/editors/offers-api";
-import type { CatalogCategory, CatalogOption, CatalogProduct, CustomField, Locale, OptionGroup } from "./catalog-model";
+import type { CatalogCategory, CatalogProduct, CustomField, Locale, OptionGroup } from "./catalog-model";
 import { prepBoxProblem, priceBoxProblem, priceText, typedPrep, typedPrice, type Boxes } from "./boxes";
-import { groupRule, orderLimit, shownChoice } from "./option-model";
+import { GroupBox } from "./group-box";
+import { orderLimit } from "./option-model";
 import { money, type OfferCell } from "./offer-view";
 import { nameOf, ProductThumb } from "./product-row";
 import { ProductAdvanced } from "./product-advanced";
@@ -85,7 +86,8 @@ export function ProductPage(props: ProductPageProps) {
   const percent = offerPays !== null && product.priceMinor ? Math.round((1 - offerPays / product.priceMinor) * 100) : null;
   const Next = locale === "ar" ? ChevronLeft : ChevronRight;
 
-  return <div role="group" aria-label={product.productCode} className="grid gap-3" data-testid={`product-${product.productCode}`} data-help="catalog.product" data-help-item={product.id}>
+  // One column that may be narrower than its content, so a long value on a quiet line is cut, not pushed off the screen.
+  return <div role="group" aria-label={product.productCode} className="grid grid-cols-[minmax(0,1fr)] gap-3" data-testid={`product-${product.productCode}`} data-help="catalog.product" data-help-item={product.id}>
     <PhotoPicker ctx={{ businessId, pageId, locale }} slot="catalog" look="wide" label={text(locale, "Photo", "الصورة")} alt={title}
       image={product.imageAssetId ? { src: "", alt: title, mediaAssetId: product.imageAssetId, ...(product.imageContentType ? { mediaContentType: product.imageContentType } : {}) } : null}
       onChange={(next) => set({ imageAssetId: next.mediaAssetId ?? null, imageContentType: next.mediaContentType ?? null })} />
@@ -148,16 +150,17 @@ export function ProductPage(props: ProductPageProps) {
         value={prepTyped ?? prepWords ?? (minutes === null ? text(locale, "Not set", "غير محدد") : text(locale, `${minutes} min`, `${minutes} دقيقة`))} open={open === "ready" || prepTyped !== null} onToggle={() => toggle("ready")}>
         <PrepTimeField id={`${product.id}-ready-in`} locale={locale} details={product.details} typed={prepTyped} onType={setPrep} />
       </QuietLine>
-      <div className="border-t py-2">
+      <div className="border-t py-0.5">
         {/* Sold out today saves by itself; it never waits for Save or Publish. */}
-        <SoldOutSwitch businessId={businessId} pageId={pageId} productId={product.id} until={product.soldOutUntilUtc} locale={locale}
+        <SoldOutSwitch brief businessId={businessId} pageId={pageId} productId={product.id} until={product.soldOutUntilUtc} locale={locale}
           onChange={(until) => onChange({ ...latest.current, soldOutUntilUtc: until })} />
       </div>
-      <div data-help="catalog.product.hidden" className="border-t py-2">
+      <div data-help="catalog.product.hidden" className="border-t py-0.5">
         <SwitchRow checked={!product.visible} onCheckedChange={(hidden) => set({ visible: !hidden })} label={text(locale, "Hidden from customers", "مخفي عن العملاء")} />
       </div>
-      <ProductAdvanced product={product} locale={locale} language={language} onChange={set} onBad={markBox} fields={props.fields} optionGroups={props.optionGroups} open={open} onToggle={toggle} />
+      <ProductAdvanced product={product} locale={locale} language={language} onChange={set} onBad={markBox} fields={props.fields} optionGroups={props.optionGroups} includesError={errors[`${product.id}:includes`]} open={open} onToggle={toggle} />
       <QuietLine label={text(locale, "Product code", "رمز المنتج")} help="catalog.product.code" bad={Boolean(codeError)} value={product.productCode || text(locale, "Missing", "ناقص")} open={open === "code" || Boolean(codeError)} onToggle={() => toggle("code")}>
+        <p className="mb-2 text-xs text-muted-foreground">{text(locale, "Filled in for you. You can leave it as it is.", "يُملأ تلقائيًا. يمكنك تركه كما هو.")}</p>
         <Input dir="ltr" maxLength={80} value={product.productCode} aria-label={text(locale, "Product code", "رمز المنتج")} aria-invalid={Boolean(codeError)} className="h-11" onChange={(event) => set({ productCode: event.target.value })} />
         {codeError && <p role="alert" className="mt-1 text-sm text-destructive">{codeError}</p>}
       </QuietLine>
@@ -202,36 +205,4 @@ export function ProductPage(props: ProductPageProps) {
       </AlertDialogContent>
     </AlertDialog>
   </div>;
-}
-
-/** One group as the customer meets it: its name, Required or Optional, how many, and the choices. */
-function GroupBox({ businessId, pageId, locale, currency, group, products, onEdit }: {
-  businessId: string; pageId: string; locale: Locale; currency: string; group: CatalogOption; products: CatalogProduct[]; onEdit: () => void;
-}) {
-  const rule = groupRule(group, locale);
-  const name = group.title[locale] || group.title.en || group.title.ar || "";
-  const Next = locale === "ar" ? ChevronLeft : ChevronRight;
-  // Choices sit two to a line while there is room; a menu item's photo and name need more of it.
-  const photos = group.values.some((choice) => shownChoice(choice, products, locale).item?.imageAssetId);
-  return <section data-help="catalog.product.group" data-help-item={group.id} aria-label={name} className="grid gap-2 rounded-2xl border p-3">
-    <div className="flex items-center gap-2">
-      <h3 dir="auto" className="min-w-0 break-words font-semibold">{name}</h3>
-      <span className={cn("shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-medium", rule.required ? "border-foreground bg-foreground text-background" : "text-muted-foreground")}>{rule.word}</span>
-      <Button type="button" variant="ghost" size="touch" data-help="catalog.product.group.edit" className="-my-2 ms-auto shrink-0 font-semibold" aria-label={text(locale, `Edit ${name}`, `عدّل ${name}`)} onClick={onEdit}>{text(locale, "Edit", "تعديل")}<Next aria-hidden="true" /></Button>
-    </div>
-    <p className="text-xs text-muted-foreground">{rule.pick}</p>
-    <ul className={cn("grid gap-x-2 gap-y-3", photos ? "grid-cols-[repeat(auto-fill,minmax(min(100%,9.5rem),1fr))]" : "grid-cols-[repeat(auto-fill,minmax(min(100%,7rem),1fr))]")}>
-      {group.values.map((choice, index) => {
-        const shown = shownChoice(choice, products, locale);
-        return <li key={index} className={cn("flex min-w-0 items-start gap-2", shown.soldOut && "opacity-60")}>
-          <span aria-hidden="true" className={cn("mt-0.5 size-5 shrink-0 border-2 border-input", group.selection === "multi" ? "rounded-[5px]" : "rounded-full")} />
-          {/* A menu item shows its photo; a choice's own photo is the window's, not the chip's, as on the customer page. */}
-          {shown.item?.imageAssetId && <ProductThumb businessId={businessId} pageId={pageId} locale={locale} product={shown.item} className="size-12" />}
-          <span className="grid min-w-0 text-sm"><span dir="auto" className="break-words">{shown.name}</span>
-            {shown.soldOut ? <span className="text-xs text-destructive">{text(locale, "Sold out", "نفد")}</span>
-              : shown.price ? <span className="text-xs text-muted-foreground tabular-nums">+{money(shown.price)} {currency}</span> : null}</span>
-        </li>;
-      })}
-    </ul>
-  </section>;
 }
