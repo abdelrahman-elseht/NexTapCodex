@@ -8,7 +8,8 @@ import { cn } from "@/apps/shared/utils";
 import type { Anchor } from "../../help/anchors";
 
 /** The pages opened inside the screen; the open one is in the browser's history, so Back closes it. */
-export type LoyaltyView = "move" | "free" | "wait" | "minimum" | "words" | "group" | "limits";
+export type RuleView = "free" | "wait" | "minimum" | "words" | "group" | "limits";
+export type LoyaltyView = "move" | RuleView | "person" | "add" | "phone";
 
 /** The card as customers see it: one place for each stamp before the free item, the last place for the item. `fresh`: the
  *  stamp just added, ringed. */

@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { createCashier, createLock, listCashiers, listLocks, revokeLock, updateCashier } from "../domain/counter";
 import { keepWithinPlan, staffOverPlan } from "../domain/staff-plan-keep";
-import { getProgram, loyaltySummary, removeCard, saveProgram, setStampCount, type StampActor } from "../domain/loyalty";
+import { getProgram, loyaltySummary, pageTimezone, removeCard, saveProgram, setStampCount, type StampActor } from "../domain/loyalty";
 import { guestCardRequest, moveCardRequest } from "./owner-loyalty-move";
 import { claimOrderByPhone, createCardLink, MAX_GROUP_MEMBERS, stampGroupLater, stampOrder } from "../domain/loyalty-guest";
 import { confirmWithStamp, orderStampKey, undoOrderStamp } from "../domain/loyalty-confirm";
@@ -68,7 +68,9 @@ router.get(owner + "/settings", async (context) => {
   if (denied) return denied;
   const businessId = businessOf(context);
   const [program, cashiers, phones] = await Promise.all([getProgram(context.env.DB, businessId), listCashiers(context.env.DB, businessId), listLocks(context.env.DB, businessId)]);
-  return context.json({ program, cashiers, phones });
+  // The café's time zone only while someone is locked by wrong PINs, to say until when: one more read, then only.
+  const locked = cashiers.some((cashier) => cashier.lockedUntil && Date.parse(cashier.lockedUntil) > Date.now());
+  return context.json({ program, cashiers, phones, ...(locked ? { timezone: await pageTimezone(context.env.DB, context.req.param("pageId") ?? "") } : {}) });
 });
 
 router.put(owner + "/settings", async (context) => {

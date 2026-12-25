@@ -683,6 +683,13 @@ describe("loyalty stamps and cashier mode", () => {
     expect((await call(settings + "/settings", { cookie })).status).toBe(200);
   });
 
+  it("sends the café's time zone with the settings only while someone is locked", async () => {
+    const { cookie, mona } = await lockedPhone();
+    expect(await json(await call(settings + "/settings"))).not.toHaveProperty("timezone");
+    for (let n = 0; n < 5; n += 1) await call(counter + "/sign-in", { body: { cashierId: mona, pin: "0000" }, cookie });
+    expect(await json(await call(settings + "/settings"))).toMatchObject({ timezone: "Africa/Cairo" });
+  });
+
   it("counts every wrong PIN sent at the same moment, so a burst never gets past the limit", async () => {
     // Security review 2026-12-13: 40 wrong PINs sent together all passed the "not locked yet" check before any was counted.
     const { cookie, mona } = await lockedPhone();

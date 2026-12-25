@@ -24,7 +24,7 @@ export function StampCard({ businessId, pageId, locale, program, cards, view, op
   const ar = locale === "ar";
   const tr = (en: string, arabic: string) => (ar ? arabic : en);
   const { save, state } = useProgramSave({ businessId, pageId, locale, tell, onSaved });
-  if (view && view !== "move") return <RulePage locale={locale} view={view} program={program} state={state} save={(patch) => void save(patch)} back={back} />;
+  if (view && view !== "move" && view !== "person" && view !== "add" && view !== "phone") return <RulePage locale={locale} view={view} program={program} state={state} save={(patch) => void save(patch)} back={back} />;
 
   // For the lessons: whether stamps are on, so they skip what is already done.
   const tickMark = program.enabled ? { help: "loyalty.is-on" as const } : { help: "loyalty.is-off" as const };

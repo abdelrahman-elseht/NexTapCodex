@@ -1,6 +1,6 @@
 // Covers what the Loyalty screen answers to a press: "Saved" with Undo on the Customers tab, one fix-count per press,
-// deleting a card, what a saved stamp rule says about the guest page, and the question before turning off the only active
-// manager. Excludes the stamp rules (Worker tests). No DOM: each part runs over a small stand-in for React's state, with the
+// deleting a card, what a saved stamp rule says about the guest page, a person's page on the Staff tab (the question before
+// the only manager goes, "Saved" with Undo) and the locked-cashier box. Excludes the stamp rules (Worker tests). No DOM: each part runs over a small stand-in for React's state, with the
 // owner API faked.
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,8 +28,9 @@ vi.mock("@/apps/owner/table-orders", () => ({ useTakesTableOrders: () => false }
 import { OwnerConflictError } from "@/apps/owner/api";
 import type { Program } from "@/apps/owner/screens/counter/counter-api";
 import type { Saved } from "@/apps/owner/screens/loyalty-parts/bits";
-import { Cashiers, type Cashier } from "@/apps/owner/screens/loyalty-parts/cashiers";
 import { Customers } from "@/apps/owner/screens/loyalty-parts/customers";
+import { PersonPage } from "@/apps/owner/screens/loyalty-parts/staff-pages";
+import { AskSheet, LockedStaff, PinSheet, type Cashier } from "@/apps/owner/screens/loyalty-parts/staff-shared";
 import { useProgramSave } from "@/apps/owner/screens/loyalty-parts/use-program-save";
 
 type Element = ReactElement<Record<string, unknown>>;
@@ -151,39 +152,66 @@ describe("what a saved stamp rule answers", () => {
   });
 });
 
-describe("turning off a manager", () => {
-  const question = "This is your only manager. Without one, no PIN can take a phone out of cashier mode.";
-  const manager = (id: string, active = true): Cashier => ({ id, name: id, role: "manager", active, lockedUntil: null });
-  const draw = (cashiers: Cashier[]) => {
-    react.index = 0;
-    return inside(Cashiers({ ...place, settings: { cashiers, phones: [] }, extras: false, reload: async () => {} }) as Element);
-  };
-  const asked = (cashiers: Cashier[]) => draw(cashiers).filter((element) => element.props.role === "alert").map(words);
-  const tap = async (cashiers: Cashier[], label: string) => {
-    (draw(cashiers).find((element) => typeof element.props.onClick === "function" && words(element) === label && !element.props.disabled)!.props.onClick as () => void)();
-    await settle();
-  };
+const manager = (id: string, active = true): Cashier => ({ id, name: id, role: "manager", active, lockedUntil: null });
+const path = (id: string) => `/owner/businesses/b1/pages/p1/loyalty/cashiers/${id}`;
 
-  it("asks first for the only active one, and Keep leaves them on", async () => {
-    const staff = [manager("m1"), manager("old", false)];
-    await tap(staff, "Turn off");
-    expect(asked(staff)).toEqual([question]);
-    await tap(staff, "Keep");
-    expect(asked(staff)).toEqual([]);
+describe("a person's page on the Staff tab", () => {
+  const draw = (all: Cashier[]) => {
+    react.index = 0;
+    return inside(PersonPage({ ...place, person: all[0]!, all, waiterTables: false, reload: async () => {}, back: () => {}, tell, report: () => {} }) as Element);
+  };
+  const turnOff = async (all: Cashier[]) => { (draw(all).find((element) => element.props["data-help"] === "loyalty.turn-off")!.props.onClick as () => void)(); await settle(); };
+  const sheet = (all: Cashier[]) => draw(all).find((element) => element.type === AskSheet);
+  const sent = () => api.ownerRequest.mock.calls.map((call) => [call[0], JSON.parse((call[1] as { body: string }).body)]);
+
+  it("asks before turning off the only active manager, and Keep on leaves them", async () => {
+    const all = [manager("m1"), manager("old", false)];
+    await turnOff(all);
+    expect(sheet(all)!.props).toMatchObject({ title: "Turn off your only manager?", line: "Without a manager, no PIN can take a phone out of cashier mode.", no: "Keep on" });
+    (sheet(all)!.props.onClose as () => void)();
+    expect(sheet(all)).toBeUndefined();
     expect(api.ownerRequest).not.toHaveBeenCalled();
   });
 
-  it("turns them off after Turn off anyway", async () => {
-    const staff = [manager("m1")];
-    await tap(staff, "Turn off");
-    await tap(staff, "Turn off anyway");
-    expect(api.ownerRequest).toHaveBeenCalledWith("/owner/businesses/b1/pages/p1/loyalty/cashiers/m1", { method: "PATCH", body: JSON.stringify({ active: false }) });
+  it("turns them off after Turn off anyway, and Undo turns them on again", async () => {
+    const all = [manager("m1")];
+    await turnOff(all);
+    (sheet(all)!.props.onYes as () => void)(); await settle();
+    expect(sent()).toEqual([[path("m1"), { active: false }]]);
+    expect(told.at(-1)).toMatchObject({ title: "Saved", line: "m1 can't sign in now." });
+    told.at(-1)!.action!.run(); await settle();
+    expect(sent()[1]).toEqual([path("m1"), { active: true }]);
+    expect(told.at(-1)).toMatchObject({ title: "Undone" });
   });
 
   it("does not ask while another manager stays on", async () => {
-    const staff = [manager("m1"), manager("m2")];
-    await tap(staff, "Turn off");
+    await turnOff([manager("m1"), manager("m2")]);
     expect(api.ownerRequest).toHaveBeenCalledTimes(1);
-    expect(asked(staff)).not.toContain(question);
+  });
+
+  it("asks before the only manager becomes a cashier", async () => {
+    const all = [manager("m1")];
+    const job = draw(all).find((element) => typeof element.props.onChange === "function" && element.props.value === "manager")!;
+    (job.props.onChange as (role: string) => void)("cashier");
+    expect(sheet(all)!.props.title).toBe("Make your only manager a cashier?");
+    expect(api.ownerRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe("a locked cashier", () => {
+  const draw = (cashiers: Cashier[]) => {
+    react.index = 0;
+    return inside(LockedStaff({ ...place, cashiers, timezone: "Africa/Cairo", reload: async () => {}, tell }) as Element);
+  };
+  const locked = (id: string, until: number): Cashier => ({ id, name: id, role: "cashier", active: true, lockedUntil: new Date(until).toISOString() });
+
+  it("says who is locked and until when, and offers a new PIN", () => {
+    const cashiers = [locked("Omar", Date.now() + 600_000), locked("Mona", Date.now() - 1000), manager("m1")];
+    const boxes = draw(cashiers).filter((element) => element.props.role === "alert");
+    expect(boxes).toHaveLength(1);
+    expect(words(boxes[0])).toMatch(/Omar is locked until .*(AM|PM)/);
+    const give = draw(cashiers).find((element) => typeof element.props.onClick === "function" && words(element) === "Give a new PIN")!;
+    (give.props.onClick as () => void)();
+    expect(draw(cashiers).find((element) => element.type === PinSheet)!.props.person).toMatchObject({ id: "Omar" });
   });
 });

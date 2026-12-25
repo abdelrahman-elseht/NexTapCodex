@@ -17,7 +17,7 @@ export const cashiersDoc: HelpDoc = {
   words: w("add cashier manager waiter staff employee worker new person pin password", "اضافة كاشير مدير ويتر جرسون موظف عامل جديد رقم سري باسورد"),
   steps: fromLesson(addCashier, {
     1: { line: w("Without stamps, the screen that opens is called Cashier phone.", "من غير أختام، الشاشة اللي بتفتح اسمها «هاتف الكاشير».") },
-    5: { tips: [{ ...w("Add at least one manager: a manager's PIN takes a phone out of cashier mode.", "ضيف مدير واحد على الأقل: رقم المدير بيطلّع الموبايل من وضع الكاشير.") },
+    6: { tips: [{ ...w("Add at least one manager: a manager's PIN takes a phone out of cashier mode.", "ضيف مدير واحد على الأقل: رقم المدير بيطلّع الموبايل من وضع الكاشير.") },
       { ...w("A waiter is a cashier with tables. Add them, then set their tables.", "الويتر هو كاشير ليه طاولات. ضيفه، وبعدين حدد طاولاته."), need: TABLES }] },
   }),
 };
@@ -40,7 +40,7 @@ export const cashierDocs: HelpDoc[] = [
     id: "cashier-off", screen: "loyalty", need: OWNER, lesson: cashierOff.id,
     title: cashierOff.title,
     words: w("turn off on stop remove delete fire cashier waiter left staff employee", "ايقاف تشغيل وقف مسح حذف كاشير ويتر مشي موظف"),
-    steps: fromLesson(cashierOff, { 2: { tips: [w("There is no delete: a person turned off stays in the list.", "مفيش حذف: اللي بيتوقف بيفضل في القايمة.")] } }),
+    steps: fromLesson(cashierOff, { 4: { tips: [w("There is no delete: a person turned off stays under Turned off.", "لا يوجد حذف: من يتوقف يظل تحت «المتوقفون».")] } }),
   },
   {
     id: "waiter-tables", screen: "loyalty", need: { ...TABLES, owner: true }, lesson: waiterTables.id,

@@ -1,6 +1,6 @@
-// Owns the owner's "Loyalty stamps" screen: its three tabs (Customers, Stamp card, Cashiers), the pages opened from a line
-// (kept in the browser's history, so Back closes them), the "Saved" bar, loading, and which part a plan gets (tier 3: only
-// cashiers and cashier mode, with the "Choose what to keep" card when over the plan). The tabs are in ./loyalty-parts/;
+// Owns the owner's "Loyalty stamps" screen: its three tabs (Customers, Stamp card, Staff), the pages opened from a line
+// (kept in the browser's history, so Back closes them), the "Saved" bar, the locked-cashier box above the tabs, loading, and
+// which part a plan gets (tier 3: only staff and cashier mode, with the "Choose what to keep" card when over the plan). The tabs are in ./loyalty-parts/;
 // requests go to routes/owner-loyalty.ts and rules live in the Worker. Spec: docs/specs/ui-refactor/LOYALTY_SCREEN.md.
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -14,15 +14,18 @@ import type { ContextProps } from "../types";
 import { PageHeader, ShowPage, textLink } from "../ui";
 import type { Program } from "./counter/counter-api";
 import { SavedBar, type LoyaltyView, type Saved } from "./loyalty-parts/bits";
-import { Cashiers, type Cashier, type Phone } from "./loyalty-parts/cashiers";
 import { Customers, type Summary } from "./loyalty-parts/customers";
 import { say } from "./loyalty-parts/errors";
+import { Staff } from "./loyalty-parts/staff";
+import { LockedStaff, type Cashier, type Phone } from "./loyalty-parts/staff-shared";
 import { StampCard } from "./loyalty-parts/stamp-card";
 
 export { gapLimits, gapShown, pinOk, wholeIn, type GapUnit } from "./loyalty-parts/rules";
 
-type Settings = { program: Program; cashiers: Cashier[]; phones: Phone[] };
-type Tab = "customers" | "card" | "cashiers";
+/** timezone: the café's, sent only while someone is locked. */
+type Settings = { program: Program; cashiers: Cashier[]; phones: Phone[]; timezone?: string };
+type Tab = "customers" | "card" | "staff";
+const TAB_OF: Record<LoyaltyView, Tab> = { move: "customers", free: "card", wait: "card", minimum: "card", words: "card", group: "card", limits: "card", person: "staff", add: "staff", phone: "staff" };
 
 /** Which part of this screen a plan gets: tier 4 the whole screen with staff extras; tier 3 only the cashier part (one
  *  cashier, one manager, cashier mode, no tables; owner, Dec 16); below it the loyalty lock. A plan still loading
@@ -46,7 +49,9 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
   const tr = (en: string, arabic: string) => (ar ? arabic : en);
   const location = useLocation();
   const navigate = useNavigate();
-  const view = (location.state as { loyalty?: LoyaltyView } | null)?.loyalty ?? null;
+  const opened = location.state as { loyalty?: LoyaltyView; person?: string } | null;
+  const view = opened?.loyalty ?? null;
+  const person = opened?.person ?? null;
   const [settings, setSettings] = useState<Settings | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -66,9 +71,9 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
   };
   useEffect(() => { void load(); }, [businessId, pageId]);
   // A page opened from a line starts at its top.
-  useEffect(() => { window.scrollTo?.(0, 0); }, [view]);
+  useEffect(() => { window.scrollTo?.(0, 0); }, [view, person]);
 
-  const openView = (next: LoyaltyView) => { setSaved(null); navigate({ pathname: location.pathname, search: location.search }, { state: { loyalty: next } }); };
+  const openView = (next: LoyaltyView, who?: string) => { setSaved(null); navigate({ pathname: location.pathname, search: location.search }, { state: { loyalty: next, person: who } }); };
   const back = () => navigate(-1);
   // For a page that has nothing to show, such as the move page after a reload.
   const drop = () => navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
@@ -78,27 +83,32 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
       ? <div className="grid justify-items-start gap-2"><p role="alert">{error}</p><Button type="button" variant="outline" size="touch" onClick={() => void load()}>{tr("Try again", "حاول مرة أخرى")}</Button></div>
       : <p className="text-sm text-muted-foreground">{tr("Loading…", "جارٍ التحميل…")}</p>}</div>;
   }
-  const cashiers = <Cashiers businessId={businessId} pageId={pageId} locale={locale} settings={settings} extras={extras} reload={load} />;
+  const staff = <Staff businessId={businessId} pageId={pageId} locale={locale} settings={settings} extras={extras} reload={load}
+    view={view} person={person} openView={openView} back={back} drop={drop} tell={setSaved} />;
+  const locked = !view && <LockedStaff businessId={businessId} pageId={pageId} locale={locale} cashiers={settings.cashiers} timezone={settings.timezone} reload={load} tell={setSaved} />;
+  const bar = saved && <SavedBar saved={saved} busy={false} close={tr("Close", "إغلاق")} onClose={() => setSaved(null)} />;
   if (cashierOnly) {
     return (
-      <div data-testid="owner-main" data-page="owner-loyalty" data-help="loyalty.screen" className="grid gap-5">
-        <PageHeader title={title} help={{ topic: "cashiers", locale }}
+      <div data-testid="owner-main" data-page="owner-loyalty" data-help="loyalty.screen" className={cn("mx-auto grid w-full max-w-lg content-start gap-4", saved && "pb-28")}>
+        {!view && <PageHeader title={title} help={{ topic: "cashiers", locale }}
           description={tr("One counter phone where your cashier signs in with a PIN and gets the order alerts, apart from your own account. Loyalty stamps come with tier 4.",
-            "هاتف واحد على الكاونتر يسجّل فيه الكاشير برقم سري ويستلم تنبيهات الطلبات، بعيدًا عن حسابك. أختام الولاء متوفرة في الباقة ٤.")} />
+            "هاتف واحد على الكاونتر يسجّل فيه الكاشير برقم سري ويستلم تنبيهات الطلبات، بعيدًا عن حسابك. أختام الولاء متوفرة في الباقة ٤.")} />}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        {!extras && <KeepWithinPlan businessId={businessId} pageId={pageId} locale={locale} onDone={() => void load()} />}
-        {cashiers}
+        {!extras && !view && <KeepWithinPlan businessId={businessId} pageId={pageId} locale={locale} onDone={() => void load()} />}
+        {locked}
+        {staff}
+        {bar}
       </div>
     );
   }
 
-  const tabs: Array<{ id: Tab; label: string; help: "loyalty.tab-customers" | "loyalty.tab-card" | "loyalty.tab-cashiers" }> = [
+  const tabs: Array<{ id: Tab; label: string; help: "loyalty.tab-customers" | "loyalty.tab-card" | "loyalty.tab-staff" }> = [
     { id: "customers", label: tr("Customers", "العملاء"), help: "loyalty.tab-customers" },
     { id: "card", label: tr("Stamp card", "البطاقة"), help: "loyalty.tab-card" },
-    { id: "cashiers", label: tr("Cashiers", "الكاشير"), help: "loyalty.tab-cashiers" },
+    { id: "staff", label: tr("Staff", "الموظفين"), help: "loyalty.tab-staff" },
   ];
   // An open page says which tab it belongs to (the history can bring one back).
-  const tab: Tab = view ? (view === "move" ? "customers" : "card") : chosen ?? "customers";
+  const tab: Tab = view ? TAB_OF[view] : chosen ?? "customers";
   const pick = (next: Tab) => { setChosen(next); if (next !== tab) setSaved(null); };
   const onTabKeys = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
@@ -124,6 +134,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
             <ShowPage />
           </div>}
         </div>
+        {locked}
         <div role="tablist" aria-label={title} onKeyDown={onTabKeys} className="grid grid-cols-3 gap-2">
           {tabs.map(({ id, label, help: mark }) => (
             <button key={id} type="button" role="tab" id={`loyalty-tab-${id}`} aria-selected={tab === id} aria-controls={`loyalty-panel-${id}`}
@@ -143,8 +154,8 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
         {tab === "card" && <StampCard businessId={businessId} pageId={pageId} locale={locale} program={settings.program} cards={summary?.cards ?? null}
           view={view} openView={openView} back={back} tell={setSaved} onSaved={(program) => setSettings((now) => (now ? { ...now, program } : now))} />}
       </div>
-      <div {...panel("cashiers")}>{cashiers}</div>
-      {saved && <SavedBar saved={saved} busy={false} close={tr("Close", "إغلاق")} onClose={() => setSaved(null)} />}
+      <div {...panel("staff")}>{staff}</div>
+      {bar}
     </div>
   );
 }

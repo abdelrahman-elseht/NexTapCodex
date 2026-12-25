@@ -4,8 +4,6 @@ import { findMarked, goTo, marked, reveal, settle } from "./browser.mjs";
 
 /** The button pressed inside a lit list to bring up what the step waits for. */
 const PRESS = {
-  "loyalty.pin-input": /New PIN|رقم جديد/,
-  "loyalty.tables-input": /^(Tables|الطاولات)$/,
   "collaborators.access": /@/,
   "schedules.form": /New schedule|جدول جديد|^(Edit|تحرير)$/,
   "schedules.confirm": /Cancel schedule|إلغاء الجدول/,
@@ -14,7 +12,7 @@ const PRESS = {
   "offers.end.confirm": /End offer|إنهاء/,
 };
 /** A lit list whose own row button saves. */
-const PRESS_DONE = { "loyalty.staff": /Turn off|إيقاف/, "loyalty.phones": /Turn off|إيقاف/ };
+const PRESS_DONE = { "loyalty.phones": /Turn off|إيقاف/ };
 /** Taps that open the phone's own questions; nothing later in these lessons needs their answer. */
 const ASKS_THE_PHONE = new Set(["pager.connect", "pager.counter"]);
 const SUCCESS = ["saved", "published", "sent", "offline"];

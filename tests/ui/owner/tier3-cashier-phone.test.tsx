@@ -39,16 +39,15 @@ describe("tier 3 cashier phone in the owner app", () => {
   it("keeps the stamp card, customers, daily view and waiter tables off the tier 3 screen", () => {
     const screen = readFileSync("apps/owner/screens/loyalty.tsx", "utf8");
     expect(screen).toContain('cashierOnly ? Promise.resolve() : ownerGet<Summary>');
-    // Tier 3 returns with the cashiers before any tab is drawn.
+    // Tier 3 returns with the staff before any tab is drawn.
     const tier3 = screen.slice(screen.indexOf("  if (cashierOnly) {"), screen.indexOf("  const tabs:"));
-    expect(tier3).toContain("{cashiers}");
+    expect(tier3).toContain("{staff}");
     expect(tier3).not.toMatch(/<Customers|<StampCard|role="tablist"/);
-    const cashiers = readFileSync("apps/owner/screens/loyalty-parts/cashiers.tsx", "utf8");
-    for (const part of ["const waiterTables = extras && takesTableOrders === true;",
-      "{waiterTables && <Button type=\"button\" size=\"sm\" variant=\"outline\" onClick={() => setTablesFor",
-      "{waiterTables && tablesFor?.id === cashier.id &&", '{waiterTables && <label className={field}>{tr("Tables (waiter)"']) {
-      expect(cashiers).toContain(part);
-    }
+    const staff = readFileSync("apps/owner/screens/loyalty-parts/staff.tsx", "utf8");
+    expect(staff).toContain("const waiterTables = extras && takesTableOrders === true;");
+    const pages = readFileSync("apps/owner/screens/loyalty-parts/staff-pages.tsx", "utf8");
+    // Both places that ask for tables: a person's page and "Add a cashier".
+    expect(pages.match(/\{waiterTables && \(\s*<label/g)).toHaveLength(2);
   });
 
   it("copies the customer's number into the stamp box whenever the open order changes, not only at first mount", () => {

@@ -9,13 +9,13 @@ import { arCount } from "@/apps/shared/plural";
 import { plainBox } from "../../number-text";
 import type { Program } from "../counter/counter-api";
 import { minorFromTyped, typedFromMinor } from "../loyalty-minimum";
-import { StampRow, SubHead, type LoyaltyView } from "./bits";
+import { StampRow, SubHead, type RuleView } from "./bits";
 import { gapFactor, gapLimits, gapShown, inSentence, limits, programLine, stampsWords, wholeIn, type GapUnit } from "./rules";
 import type { SaveState } from "./use-program-save";
 
 type Page = { locale: "en" | "ar"; program: Program; state: SaveState; save: (patch: Partial<Program>) => void; back: () => void };
 
-export function RulePage({ view, ...page }: Page & { view: Exclude<LoyaltyView, "move"> }) {
+export function RulePage({ view, ...page }: Page & { view: RuleView }) {
   const tr = (en: string, ar: string) => (page.locale === "ar" ? ar : en);
   const [title, Body] = {
     free: [tr("What is free?", "ما الهدية؟"), FreeItem], wait: [tr("Time between two stamps", "الوقت بين ختمين"), Wait],

@@ -36,9 +36,9 @@ export const tours: readonly Topic[] = [
   ]),
   tour("loyalty", w("Loyalty stamps", "أختام الولاء"), [
     HELP_LINK,
-    part("loyalty.tab-card", w("Three tabs", "تلات أقسام"), w("Customers, the stamp card and cashiers each have one.", "العملاء، والبطاقة، والكاشير، كل واحد في قسم.")),
+    part("loyalty.tab-card", w("Three tabs", "تلات أقسام"), w("Customers, the stamp card and staff each have one.", "العملاء، والبطاقة، والموظفين، كل واحد في قسم.")),
     part("loyalty.on", w("Stamps on", "الأختام مفعّلة"), w("Turns stamp collecting for your guests on or off.", "بيشغّل أو يقفل جمع الأختام للعملاء.")),
-    part("loyalty.cashiers", w("Cashiers", "الكاشير"), w("Add your staff here. Each signs in with a PIN.", "ضيف موظفينك هنا، وكل واحد بيدخل برقم سري.")),
+    part("loyalty.cashiers", w("Staff", "الموظفين"), w("Add your staff here. Each signs in with a PIN.", "ضيف موظفينك هنا، وكل واحد بيدخل برقم سري.")),
     part("loyalty.counter-mode", w("Cashier mode", "وضع الكاشير"), w("Makes this phone show only orders and stamps.", "بيخلّي الموبايل ده يعرض الطلبات والأختام بس.")),
     part("tour.loyalty.summary", w("Last 14 days", "آخر ١٤ يومًا"), w("Stamps and free items given in the last two weeks.", "الأختام والهدايا اللي اتدّت في آخر ١٤ يوم.")),
     part("tour.loyalty.fix", w("Find a card", "البحث عن بطاقة"), w("Correct a guest's stamps using their phone number.", "صحّح أختام أي عميل برقم تليفونه.")),

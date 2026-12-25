@@ -86,7 +86,7 @@ export const ANCHORS = [
   "order.types", "order.charges",
   "collaborators.invite",
   "requests.send",
-  "loyalty.screen", "loyalty.tab-customers", "loyalty.tab-card", "loyalty.tab-cashiers", "loyalty.back",
+  "loyalty.screen", "loyalty.tab-customers", "loyalty.tab-card", "loyalty.tab-staff", "loyalty.back",
   "loyalty.program", "loyalty.on", "loyalty.change", "loyalty.stamps", "loyalty.reward", "loyalty.minimum",
   "loyalty.rule-wait", "loyalty.rule-minimum", "loyalty.rule-group", "loyalty.rule-limits",
   "loyalty.cashiers", "loyalty.cashier", "loyalty.add-cashier", "loyalty.counter-mode",
@@ -98,7 +98,7 @@ export const ANCHORS = [
   // Cashiers, cashier mode and stamps (screens/loyalty.tsx, screens/loyalty-parts/). `loyalty.is-on`/`is-off`: whether the
   // switch is on.
   "loyalty.is-on", "loyalty.is-off", "loyalty.wait", "loyalty.cap", "loyalty.group", "loyalty.new-name", "loyalty.new-role",
-  "loyalty.new-pin", "loyalty.staff", "loyalty.pin-input", "loyalty.pin-save", "loyalty.tables-input", "loyalty.tables-save", "loyalty.no-staff",
+  "loyalty.new-pin", "loyalty.staff", "loyalty.pin-input", "loyalty.tables-input", "loyalty.add-open", "loyalty.pin-open", "loyalty.turn-off", "loyalty.counter-on", "loyalty.no-staff",
   "loyalty.no-manager", "loyalty.no-phones", "loyalty.phones", "loyalty.remove", "loyalty.remove-confirm",
   "loyalty.fix-phone", "loyalty.fix-find", "loyalty.fix-card",
   "collaborators.open", "collaborators.email", "collaborators.people", "collaborators.access", "collaborators.access-save", "collaborators.invites",
