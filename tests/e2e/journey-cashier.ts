@@ -79,6 +79,9 @@ export async function openCounterPhone(browser: Browser, cafe: Cafe, token: stri
   }, { ring: options.ring ?? true });
   if (options.clock) await context.clock.install({ time: new Date() });
   const page = await context.newPage();
+  // A route cannot touch a WebSocket: the live connection's handshake carries the phone's cookie and identity itself.
+  await context.addCookies([{ name: "nextap_counter", value: token, url: OWNER_APP }]);
+  await page.setExtraHTTPHeaders(ownerIdentity);
   await page.route(/https?:\/\/127\.0\.0\.1:4194\/.*/, async (route) => {
     const request = route.request();
     const source = new URL(request.url());
