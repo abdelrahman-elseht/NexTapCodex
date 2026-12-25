@@ -1,0 +1,54 @@
+const root = ".";
+const { buildApp, startApp } = await import(root + "/scripts/help-shots/app.mjs");
+const { launch, appStyle, settle } = await import(root + "/scripts/help-shots/browser.mjs");
+const APP = "https://nextap.example";
+const PAGE = "/owner/businesses/biz-test-001/pages/page-test-001";
+const build = await buildApp(root);
+const out = "/tmp/shots";
+try {
+  for (const locale of ["en", "ar"]) {
+    const app = await startApp(root, { build, locale });
+    const browser = await launch();
+    try {
+      const style = await appStyle(root);
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: "block", timezoneId: "Africa/Cairo" });
+      await context.addInitScript(({ l, css }) => { localStorage.setItem("nextap.owner.locale", l); localStorage.setItem("nextap-counter-mode", "1");
+        document.addEventListener("DOMContentLoaded", () => { const sheet = document.createElement("style"); sheet.textContent = css; document.head.append(sheet); }); }, { l: locale, css: style });
+      const page = await context.newPage();
+      page.on("console", (m) => { if (m.type() === "error") console.log("console", m.text().slice(0, 200)); });
+      page.on("pageerror", (e) => console.log("pageerror", e.message));
+      const headers = { "content-type": "application/json", origin: app.origin, ...Object.fromEntries(["grant", "service", "assignment", "module"].map((n) => [`x-owner-${n}-revision`, "1"])), "x-owner-page-grant-revision": "0" };
+      const post = async (path, body, cookie) => { const r = await fetch(app.origin + PAGE + path, { method: "POST", headers: { ...headers, ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body) });
+        for (const [n, v] of r.headers) if (/^x-owner-.*-revision$/.test(n)) headers[n] = v;
+        const text = await r.text(); if (!r.ok) console.log(path, r.status, text); return { r, json: JSON.parse(text || "{}") }; };
+      const name = locale === "ar" ? "منى" : "Mona";
+      const made = await post("/loyalty/cashiers", { name, role: "cashier", pin: "4821" });
+      const locked = await post("/loyalty/counter-phones", { label: locale === "ar" ? "الكاونتر" : "Counter" });
+      const token = /nextap_counter=([^;]+)/.exec(locked.r.headers.get("set-cookie") ?? "")?.[1];
+      await page.context().addCookies([{ name: "nextap_counter", value: token, domain: "127.0.0.1", path: "/owner", secure: false, sameSite: "Lax" }]);
+      await post("/counter/sign-in", { cashierId: made.json.id, pin: "4821" }, `nextap_counter=${token}`);
+      await page.goto(app.origin + PAGE + "/home");
+      await page.waitForTimeout(6000);
+      await page.screenshot({ path: `${out}/start-${locale}.png` });
+      await page.getByTestId("nav-more").click();
+      await settle(page);
+      await page.getByTestId("more-sold-out").click();
+      await page.getByTestId("sold-out-item").first().waitFor();
+      await settle(page);
+      await page.screenshot({ path: `${out}/list-${locale}.png` });
+      await page.getByTestId("sold-out-toggle").first().click();
+      await page.getByTestId("sold-out-toast").waitFor();
+      await settle(page);
+      await page.screenshot({ path: `${out}/marked-${locale}.png` });
+      await page.getByTestId("sold-out-back").click();
+      await settle(page);
+      await page.screenshot({ path: `${out}/more-${locale}.png` });
+      // no internet while saving
+      await page.getByTestId("more-sold-out").click();
+      await page.context().route("**/counter/sold-out/**", (route) => route.abort());
+      await page.getByTestId("sold-out-toggle").nth(1).click();
+      await page.waitForTimeout(800);
+      await page.screenshot({ path: `${out}/offline-${locale}.png` });
+    } finally { await browser.close(); await app.stop(); }
+  }
+} finally { await build.remove(); }

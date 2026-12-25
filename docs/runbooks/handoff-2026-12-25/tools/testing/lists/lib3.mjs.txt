@@ -1,0 +1,17 @@
+import { launch } from "./lib.mjs";
+export const OWN = "http://127.0.0.1:4295/owner/businesses/biz-test-001/pages/page-test-001/pages";
+export const BASE3 = "http://127.0.0.1:8787/owner/businesses/biz-test-001/pages/page-test-001";
+export const H = { "x-local-test-owner": "phase2-owner", "x-local-test-owner-email": "owner@example.test", "x-owner-grant-revision": "1", "x-owner-service-revision": "1", "x-owner-assignment-revision": "1", "x-owner-module-revision": "1", "x-owner-page-grant-revision": "0" };
+export async function draft() { return (await fetch(`${BASE3}/draft`, { headers: H })).json(); }
+export async function pv() { return (await draft()).sections.find(x => x.kind === "profile-view").content; }
+export async function s3(opts = {}) {
+  const browser = await launch();
+  const ctx = await browser.newContext({ viewport: opts.viewport ?? { width: 390, height: 844 }, locale: opts.ar ? "ar-EG" : "en-US" });
+  if (opts.ar) await ctx.addInitScript(() => { try { localStorage.setItem("nextap.owner.locale", "ar"); } catch {} });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", e => errors.push(String(e)));
+  return { browser, page, errors };
+}
+export async function go(page, view) { await page.goto(`${OWN}?view=${view}`); await page.waitForTimeout(4500); }
+export const bt = (p) => p.locator("body").innerText();

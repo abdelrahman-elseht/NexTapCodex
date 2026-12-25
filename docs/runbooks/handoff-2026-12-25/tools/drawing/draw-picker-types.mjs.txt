@@ -1,0 +1,68 @@
+// Cashier phone picker grouped by business type (G-4, after the user picked the list with search).
+// Run like draw-picker.mjs: NODE_PATH=... CHROMIUM=... node draw-picker-types.mjs <out folder>
+import { chevron, icon, line, render, shot } from "./parts.mjs";
+
+const [out] = process.argv.slice(2);
+const T = {
+  en: {
+    ask: "Which business is this staff phone for?", search: "Search by name", all: "All",
+    groups: [
+      ["Cafés and food", ["Beit El Kahwa", "Koshary Corner", "Nile View Cafe", "Northside Coffee", "Northside Coffee Maadi", "Sweet Fig Bakery"]],
+      ["Markets", ["Fresh Basket Market", "Maadi Corner Market"]],
+      ["Pharmacies", ["El Shifa Pharmacy", "Zamalek Pharmacy"]],
+      ["Salons", ["Glow Salon"]],
+      ["Clothing", ["Cotton Lane"]],
+    ],
+  },
+  ar: {
+    ask: "لأي نشاط هذا الهاتف؟", search: "ابحث بالاسم", all: "الكل",
+    groups: [
+      ["مطاعم وكافيهات", ["بيت القهوة", "ركن الكشري", "قهوة الشمال", "قهوة الشمال المعادي", "كافيه النيل", "مخبز التين"]],
+      ["سوبر ماركت", ["سوق السلة", "ماركت ركن المعادي"]],
+      ["صيدليات", ["صيدلية الزمالك", "صيدلية الشفاء"]],
+      ["صالونات", ["صالون إشراقة"]],
+      ["ملابس", ["خيوط القطن"]],
+    ],
+  },
+};
+
+const css = `<style>
+.ask{text-wrap:balance;font-size:21px;font-weight:700;text-align:center;margin:18px 8px 16px;line-height:1.4}
+.find{height:52px;border-radius:10px;background:#f4f4f4;display:flex;align-items:center;gap:10px;padding:0 14px;font-size:16px;color:#8a8a8a;margin-bottom:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.chips span{height:44px;padding:0 14px;border-radius:10px;background:#f4f4f4;display:flex;align-items:center;gap:7px;font-size:15px}
+.chips i{font-style:normal;color:#777}
+.chips .on{background:#171717;color:#fff;font-weight:600}.chips .on i{color:#cfcfcf}
+.kind{font-size:14px;color:#666;margin:14px 0 0;padding-bottom:4px;border-bottom:1px solid #e8e8e6}
+.short .line{min-height:52px}
+</style>`;
+
+const frame = (l, body) => `<div class="phone" dir="${l === "ar" ? "rtl" : "ltr"}">
+  <div class="status"><span>9:41</span><span>▮▮▮ 82%</span></div>
+  <div class="body"><p class="ask">${T[l].ask}</p><div class="find">${icon("search", 18)}<span>${T[l].search}</span></div>${body}</div></div>`;
+const rows = (names) => names.map((n) => line(`<bdi>${n}</bdi>`, "", chevron())).join("");
+
+// on: -1 is All, else the index of the chosen type
+const chips = (l, on) => {
+  const t = T[l], total = t.groups.reduce((n, [, names]) => n + names.length, 0);
+  return `<div class="chips">${[[t.all, total], ...t.groups.map(([kind, names]) => [kind, names.length])]
+    .map(([kind, n], i) => `<span class="${i === on + 1 ? "on" : ""}">${kind}<i>${n}</i></span>`).join("")}</div>`;
+};
+const byChip = (l, on) => {
+  const all = T[l].groups.flatMap(([, names]) => names).sort((a, b) => a.localeCompare(b, l));
+  return frame(l, `${chips(l, on)}<div class="short">${rows(on < 0 ? all : T[l].groups[on][1])}</div>`);
+};
+const byHeading = (l) => frame(l, `<div class="short">${T[l].groups.slice(0, 3)
+  .map(([kind, names]) => `<div class="kind">${kind}</div>${rows(names)}`).join("")}</div>`);
+
+// The list scrolls on a real phone, so anything below the bottom edge is meant to be cut.
+const page = (l) => css.replace("</style>", ".body{overflow:clip}</style>") + `<div class="row">
+  ${shot("A. Type buttons: all names", byChip(l, -1))}
+  ${shot("A. After pressing Pharmacies", byChip(l, 2))}
+  ${shot("B. Headings in one list", byHeading(l))}
+  </div>`;
+
+await render([
+  ["picker-3-by-type-en", "Grouped by type of business", page("en")],
+  ["picker-3-by-type-ar", "Grouped by type of business (Arabic)", page("ar")],
+], out);

@@ -1,0 +1,136 @@
+// Loyalty, Cashiers tab (L-2, L-3): two ways to open a person, and the rarer cases. Run: node draw-cashiers.mjs <out folder>
+import { back, chevron, group, icon, line, pageTitle, phone, render, shot, tabs, toast } from "./parts.mjs";
+
+const T = {
+  en: {
+    mona: "Mona", omar: "Omar", youssef: "Youssef", salma: "Salma", manager: "Manager", cashier: "Cashier", waiter: "Waiter · tables 1-5",
+    off: "Turned off (1)", add: "Add a cashier", phones: "Cashier phones", front: "Front counter", signed: "Signed in: Mona", turnOff: "Turn off",
+    useThis: "Make this phone a cashier phone", useThisWhy: "It shows only orders and stamps",
+    name: "Name", job: "Job", tables: "Tables", tablesWhy: "Leave empty for every table. With tables, they are a waiter and hear only these tables.",
+    pin: "PIN", newPin: "Give a new PIN", turnOffName: (n) => `Turn off ${n}`, turnOffWhy: "They can't sign in until you turn them on again.",
+    saved: "Saved", savedName: (n) => `${n} works on tables 1-5.`, undo: "Undo",
+    locked: "Omar is locked until 4:25 PM", lockedWhy: "A wrong PIN was typed too many times. Cairo time.",
+    newPinFor: "New PIN for Omar", newPinWhy: "4 to 6 numbers. Tell it to Omar. It also unlocks Omar now.", savePin: "Save PIN",
+    addTitle: "Add a cashier", nameHint: "Their first name", pinAdd: "PIN for the cashier phone", pinWhy: "4 to 6 numbers",
+    addName: "Add Salma",
+    onlyTitle: "Turn off your only manager?", onlyWhy: "Without a manager, no PIN can take a phone out of cashier mode.", anyway: "Turn off anyway", keep: "Keep on",
+    emptyT: "No cashiers yet", emptyWhy: "A cashier signs in with a PIN to stamp cards and see orders. Start with a manager: only a manager's PIN can leave cashier mode.",
+    needManager: "Add a manager first",
+  },
+  ar: {
+    mona: "منى", omar: "عمر", youssef: "يوسف", salma: "سلمى", manager: "مدير", cashier: "كاشير", waiter: 'ويتر · طاولات <bdi dir="ltr">1-5</bdi>',
+    off: "المتوقفون (1)", add: "إضافة كاشير", phones: "هواتف الكاشير", front: "الكاشير الأمامي", signed: "مسجّل الدخول: منى", turnOff: "إيقاف",
+    useThis: "اجعل هذا الهاتف هاتف كاشير", useThisWhy: "يعرض الطلبات والأختام فقط",
+    name: "الاسم", job: "الوظيفة", tables: "الطاولات", tablesWhy: "اتركها فارغة لكل الطاولات. مع تحديد طاولات يصبح ويتر وتصله تنبيهاتها فقط.",
+    pin: "الرقم السري", newPin: "رقم سري جديد", turnOffName: (n) => `إيقاف ${n}`, turnOffWhy: "لا يمكنه تسجيل الدخول حتى تشغّله من جديد.",
+    saved: "تم الحفظ", savedName: (n) => `${n} يعمل على الطاولات <bdi dir="ltr">1-5</bdi>.`, undo: "تراجع",
+    locked: "عمر مقفول حتى 4:25 م", lockedWhy: "كُتب رقم سري خاطئ مرات كثيرة. بتوقيت القاهرة.",
+    newPinFor: "رقم سري جديد لعمر", newPinWhy: "من 4 إلى 6 أرقام. أخبر عمر به. ويفتح القفل الآن.", savePin: "حفظ الرقم",
+    addTitle: "إضافة كاشير", nameHint: "الاسم الأول", pinAdd: "الرقم السري لهاتف الكاشير", pinWhy: "من 4 إلى 6 أرقام",
+    addName: "إضافة سلمى",
+    onlyTitle: "إيقاف مديرك الوحيد؟", onlyWhy: "بدون مدير لا يستطيع أي رقم سري إخراج الهاتف من وضع الكاشير.", anyway: "إيقاف على أي حال", keep: "إبقاؤه",
+    emptyT: "لا يوجد كاشير بعد", emptyWhy: "يسجّل الكاشير الدخول برقم سري ليختم البطاقات ويرى الطلبات. ابدأ بمدير: رقم المدير فقط يُخرج الهاتف من وضع الكاشير.",
+    needManager: "أضف مديرًا أولًا",
+  },
+};
+
+const people = (t, { waiterTables = true } = {}) => [
+  line(t.mona, t.manager), line(t.omar, t.cashier), line(t.youssef, waiterTables ? t.waiter : t.cashier),
+  `<div class="line quiet"><span>${t.off}</span><span style="display:flex">${icon("chevron-down", 20)}</span></div>`,
+].join("");
+
+const addButton = (t, cls = "") => `<div class="btn ${cls} mt">${icon("plus", 19)}${t.add}</div>`;
+
+const phonesPart = (t) => `<div class="head">${t.phones}</div>
+  ${line(t.front, t.signed, `<span class="btn small">${t.turnOff}</span>`)}
+  ${line(t.useThis, t.useThisWhy)}`;
+
+const tab = (l, extra = "") => `${pageTitle(l)}${extra}${tabs(l, 2)}${people(T[l])}${addButton(T[l], "main")}${phonesPart(T[l])}`;
+
+const person = (l) => {
+  const t = T[l];
+  return `${back(t.youssef)}
+  <label class="first">${t.name}</label><div class="box">${t.youssef}${icon("pencil", 18)}</div>
+  <label>${t.job}</label><div class="seg"><span class="on">${t.cashier}</span><span>${t.manager}</span></div>
+  <label>${t.tables}</label><div class="box"><bdi dir="ltr">1-5</bdi>${icon("pencil", 18)}</div><p class="hint">${t.tablesWhy}</p>
+  <label>${t.pin}</label><div class="btn">${t.newPin}</div>
+  <div class="btn mt2">${t.turnOffName(t.youssef)}</div><p class="hint" style="text-align:center">${t.turnOffWhy}</p>`;
+};
+
+const openedInPlace = (l) => {
+  const t = T[l];
+  return `${pageTitle(l)}${tabs(l, 2)}${line(t.mona, t.manager, `<span style="display:flex">${icon("chevron-down", 20)}</span>`)}
+  ${line(t.omar, t.cashier, `<span style="display:flex">${icon("chevron-down", 20)}</span>`)}
+  <div class="open">
+    <div class="who"><div class="box" style="flex:1">${t.youssef}${icon("pencil", 18)}</div><span style="display:flex;transform:rotate(180deg);margin-inline-start:12px">${icon("chevron-down", 20)}</span></div>
+    <div class="seg"><span class="on">${t.cashier}</span><span>${t.manager}</span></div>
+    <label>${t.tables}</label><div class="box"><bdi dir="ltr">1-5</bdi>${icon("pencil", 18)}</div>
+    <div class="row mt" style="gap:8px"><div class="btn" style="flex:1">${t.newPin}</div><div class="btn" style="flex:1">${t.turnOff}</div></div>
+  </div>
+  <div class="line quiet"><span>${t.off}</span><span style="display:flex">${icon("chevron-down", 20)}</span></div>
+  ${addButton(t)}`;
+};
+
+const pad = () => `<div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<span>${n}</span>`).join("")}<span class="none"></span><span>0</span><span>${icon("delete", 22)}</span></div>`;
+
+const lockedBanner = (l) => `<div class="lock"><p>${icon("lock", 18)}<span>${T[l].locked}</span></p><small>${T[l].lockedWhy}</small><div class="btn main" style="height:42px">${T[l].newPin}</div></div>`;
+
+const pinSheet = (l) => {
+  const t = T[l];
+  return `<div class="shade"><div class="sheet"><h3>${t.newPinFor}</h3><p>${t.newPinWhy}</p>
+  <div class="dots"><i></i><i></i><i></i><i></i><i class="no"></i><i class="no"></i></div>${pad()}<div class="btn main">${t.savePin}</div></div></div>`;
+};
+
+const addPage = (l) => {
+  const t = T[l];
+  return `${back(t.addTitle)}
+  <label class="first">${t.name}</label><div class="box">${t.salma}</div>
+  <label>${t.job}</label><div class="seg"><span class="on">${t.cashier}</span><span>${t.manager}</span></div>
+  <label>${t.tables}</label><div class="box ph"><bdi dir="ltr">1-5, 8</bdi></div><p class="hint">${t.tablesWhy}</p>
+  <label>${t.pinAdd}</label><div class="box"><bdi dir="ltr">• • • •</bdi></div><p class="hint">${t.pinWhy}</p>
+  <div class="btn main mt2">${t.addName}</div>`;
+};
+
+const emptyTab = (l) => {
+  const t = T[l];
+  return `${pageTitle(l)}${tabs(l, 2)}<div class="empty"><h3>${t.emptyT}</h3><p>${t.emptyWhy}</p></div>${addButton(t, "main")}
+  <div class="head">${t.phones}</div>${line(t.useThis, t.needManager, "")}`;
+};
+
+const onlyManager = (l) => `<div class="shade"><div class="sheet"><h3>${T[l].onlyTitle}</h3><p>${T[l].onlyWhy}</p>
+  <div class="btn red">${T[l].anyway}</div><div class="btn mt">${T[l].keep}</div></div></div>`;
+
+const managerPage = (l) => {
+  const t = T[l];
+  return `${back(t.mona)}
+  <label class="first">${t.name}</label><div class="box">${t.mona}${icon("pencil", 18)}</div>
+  <label>${t.job}</label><div class="seg"><span>${t.cashier}</span><span class="on">${t.manager}</span></div>
+  <label>${t.pin}</label><div class="btn">${t.newPin}</div>
+  <div class="btn mt2">${t.turnOffName(t.mona)}</div>`;
+};
+
+const options = (l) => `<div class="row">
+  ${group("1. A name opens its own page (my pick)", "Short list. Same way as the Stamp card rules and the Team page.", [
+    shot("The tab", phone(l, tab(l))),
+    shot("Press Youssef, then add tables", phone(l, person(l), { shop: false, over: toast(T[l].saved, T[l].savedName(T[l].youssef), T[l].undo) })),
+  ])}
+  ${group("2. A name opens in the same place", "You never leave the tab. The list gets long.", [
+    shot("Youssef opened", phone(l, openedInPlace(l))),
+  ])}
+</div>`;
+
+const cases = (l) => `<div class="row wrap">
+  ${shot("A locked cashier: shown on all three tabs", phone(l, `${pageTitle(l)}${lockedBanner(l)}${tabs(l, 2)}${people(T[l])}${addButton(T[l])}`))}
+  ${shot("Give a new PIN", phone(l, `${pageTitle(l)}${lockedBanner(l)}${tabs(l, 2)}${people(T[l])}`, { over: pinSheet(l) }))}
+  ${shot("Add a cashier", phone(l, addPage(l), { shop: false }))}
+  ${shot("No cashiers yet", phone(l, emptyTab(l)))}
+  ${shot("Turn off the only manager", phone(l, managerPage(l), { shop: false, over: onlyManager(l) }))}
+</div>`;
+
+const out = process.argv[2] ?? ".";
+await render([
+  ["cashiers-options-en", "Staff tab", options("en")],
+  ["cashiers-options-ar", "Staff tab", options("ar")],
+  ["cashiers-cases-en", "Staff tab: rarer cases (same in both options)", cases("en")],
+  ["cashiers-cases-ar", "Staff tab: rarer cases (same in both options)", cases("ar")],
+], out);

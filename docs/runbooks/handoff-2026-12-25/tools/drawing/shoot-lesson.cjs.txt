@@ -1,0 +1,68 @@
+// K-2 pictures: the real Loyalty page and lesson (local test copy, plan T4), with the lesson layer redrawn for each option.
+// Run with the local Worker (8787) and owner app (4194) up: node shoot-lesson.cjs <out folder>
+const { chromium } = require("node_modules/playwright");
+const out = process.argv[2];
+const base = "http://127.0.0.1:4194";
+const h = { "x-local-test-owner": "phase2-owner", "x-local-test-owner-email": "owner@example.test" };
+const words = {
+  en: { say: "Not saved. Fix this number, then press Save program.", bar: "Fix the number", quiet: "Not saved. Fix the red box, then save." },
+  ar: { say: "لم يتم الحفظ. صحّح هذا الرقم، ثم اضغط «حفظ البرنامج».", bar: "صحّح الرقم", quiet: "لم يتم الحفظ. صحّح المربع الأحمر ثم احفظ." },
+};
+(async () => {
+  const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
+  for (const lang of ["en", "ar"]) {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, extraHTTPHeaders: h, serviceWorkers: "block", reducedMotion: "reduce" });
+    await ctx.addInitScript((l) => localStorage.setItem("nextap.owner.locale", l), lang);
+    const page = await ctx.newPage();
+    await page.route("**/owner/discovery", async (r) => { const res = await r.fetch(); const j = await res.json(); for (const b of j.businesses ?? []) { b.name = "Northside Coffee"; for (const p of b.pages) p.title = "Northside Coffee"; } await r.fulfill({ response: res, json: j }); });
+    await page.goto(base + "/owner/businesses/biz-test-001/pages/page-test-001/loyalty#lesson=loyalty-setup");
+    await page.waitForTimeout(4000);
+    await page.locator("[data-help-primary]").click();
+    await page.waitForTimeout(1200);
+    const on = page.locator('input[type=checkbox][data-help]').first();
+    if (!(await on.isChecked())) await on.click({ force: true });
+    await page.waitForTimeout(1200);
+    const stamps = page.locator("#loyalty-stampsNeeded, [data-help='loyalty.stamps']").first();
+    await stamps.fill("99"); await stamps.blur();
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => document.querySelector('[data-help="loyalty.save"]').click());
+    await page.waitForTimeout(800);
+    if (!(await page.getByText(lang === "en" ? "Use 2 to 20 stamps." : /./).count())) console.log("no field error", lang);
+    await page.evaluate(() => document.querySelector('[data-help="loyalty.save"]').scrollIntoView({ block: "center" }));
+    await page.waitForTimeout(2500);
+    await page.screenshot({ path: `${out}/k2-today-${lang}.png` });
+
+    // Option A: the lesson goes to the wrong box.
+    await page.addStyleTag({ content: ".nx-help > :is(.nx-help-ring,.nx-help-block,.nx-help-bubble):not([data-drawn]){display:none!important}" });
+    await stamps.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 260));
+    await page.waitForTimeout(800);
+    await stamps.evaluate((el, w) => {
+      let field = el; while (field && !field.querySelector?.("label")) field = field.parentElement;
+      const box = field.getBoundingClientRect(), root = document.querySelector("[data-help-root]");
+      const ring = document.createElement("div");
+      ring.className = "nx-help-ring"; ring.dataset.drawn = "1";
+      Object.assign(ring.style, { top: `${box.top - 8}px`, left: `${box.left - 8}px`, width: `${box.width + 16}px`, height: `${box.height + 16}px` });
+      const bubble = document.createElement("div");
+      bubble.className = "nx-help-bubble"; bubble.dataset.drawn = "1"; bubble.dataset.arrow = "up";
+      Object.assign(bubble.style, { top: `${box.bottom + 20}px`, left: "55px" });
+      const at = el.getBoundingClientRect();
+      bubble.innerHTML = `<span class="nx-help-arrow" style="left:${at.left + at.width / 2 - 55}px"></span><div class="nx-help-words"><p class="nx-help-say" data-failed="true">${w.say}</p></div>`;
+      root.append(ring, bubble);
+      root.querySelector(".nx-help-short").textContent = w.bar;
+    }, words[lang]);
+    await page.screenshot({ path: `${out}/k2-a-${lang}.png` });
+
+    // Option B: the bubble steps aside; only the lesson bar speaks.
+    await page.evaluate((w) => {
+      document.querySelectorAll("[data-drawn]").forEach((n) => n.remove());
+      const short = document.querySelector("[data-help-root] .nx-help-short");
+      short.textContent = w.quiet;
+      document.querySelector('[data-help="loyalty.save"]').scrollIntoView({ block: "center" });
+    }, words[lang]);
+    await page.waitForTimeout(800);
+    await page.evaluate((w) => { document.querySelector("[data-help-root] .nx-help-short").textContent = w.quiet; }, words[lang]);
+    await page.screenshot({ path: `${out}/k2-b-${lang}.png` });
+    await ctx.close();
+  }
+  await browser.close();
+})();

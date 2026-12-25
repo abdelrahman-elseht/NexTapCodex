@@ -1,0 +1,14 @@
+import { s3, go } from "./lib3.mjs";
+import { draft, OWN } from "./lib3.mjs";
+const show = async () => { const d = await draft(); return `top=${d.timezone} openingWeek=${d.sections[0].content.openingWeek?.timezone}`; };
+const { browser, page } = await s3();
+console.log("before:", await show());
+await page.goto(`${OWN}?view=zone`); await page.waitForTimeout(4500);
+await page.locator('input[placeholder="Type a city"]').fill("Riyadh"); await page.waitForTimeout(900);
+await page.locator("button").filter({ hasText: /^Riyadh/ }).first().click(); await page.waitForTimeout(2500);
+console.log("after Riyadh pick:", await show());
+await page.goto(`${OWN}?view=edit`); await page.waitForTimeout(4000);
+const pub = page.getByRole("button", { name: "Publish whole page" }).first();
+if (await pub.count()) { await pub.click().catch(()=>{}); await page.waitForTimeout(4000); }
+console.log("after publish click:", await show());
+await browser.close();

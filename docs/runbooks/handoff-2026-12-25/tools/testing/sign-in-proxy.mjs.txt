@@ -1,0 +1,10 @@
+// Adds the local test sign-in on the way through, as a cookie would travel with every request (keepalive ones too).
+import http from "node:http";
+http.createServer((req, res) => {
+  const headers = { ...req.headers, "x-local-test-owner": "phase2-owner", "x-local-test-owner-email": "owner@example.test", host: "127.0.0.1:4194" };
+  if (headers.origin) headers.origin = "http://127.0.0.1:4194";
+  if (headers.referer) headers.referer = headers.referer.replace("4295", "4194");
+  const out = http.request({ host: "127.0.0.1", port: 4194, method: req.method, path: req.url, headers }, (back) => { res.writeHead(back.statusCode, back.headers); back.pipe(res); });
+  out.on("error", () => { res.writeHead(502); res.end(); });
+  req.pipe(out);
+}).listen(4295, "127.0.0.1");

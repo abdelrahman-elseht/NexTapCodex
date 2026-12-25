@@ -1,0 +1,40 @@
+import { createRequire } from "node:module";
+const require = createRequire("./package.json");
+export const { chromium, expect } = require("@playwright/test");
+export const WORKER = "http://127.0.0.1:8787";
+export const OWNER = "http://127.0.0.1:4194";
+export const BASE = `${WORKER}/owner/businesses/biz-test-001/pages/page-test-001`;
+export const identity = {
+  "x-local-test-owner": "phase2-owner",
+  "x-local-test-owner-email": "owner@example.test",
+  "x-owner-grant-revision": "1",
+  "x-owner-service-revision": "1",
+  "x-owner-assignment-revision": "1",
+  "x-owner-module-revision": "1",
+  "x-owner-page-grant-revision": "0",
+};
+export async function launch() {
+  return chromium.launch({ executablePath: "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome", args: ["--no-sandbox"] });
+}
+export async function proxy(page, id = identity) {
+  await page.setExtraHTTPHeaders(id);
+  await page.route(/https?:\/\/127\.0\.0\.1:419[34]\/.*|^\/(admin|owner|api)\//, async (route) => {
+    const request = route.request();
+    const source = new URL(request.url());
+    if (!/\/(admin|owner|api|local)\//.test(source.pathname)) return route.continue();
+    if (source.pathname.startsWith("/owner/") && request.headers().accept?.includes("text/html")) return route.continue();
+    const target = `${WORKER}${source.pathname}${source.search}`;
+    const sameOrigin = { origin: WORKER, "sec-fetch-site": "same-origin" };
+    try {
+      const upstream = await route.fetch({ url: target, headers: { ...request.headers(), ...sameOrigin, ...id } });
+      await route.fulfill({ response: upstream });
+    } catch (e) { if (page.isClosed()) return; throw e; }
+  });
+}
+export async function pickTemplate(request, id = identity) {
+  const r = await request.get(`${BASE.replace("/pages/page-test-001", "")}/profile-palettes`, { headers: id });
+  const v = await r.json();
+  if (!v.canChooseTemplate) return "already";
+  const p = await request.put(`${BASE.replace("/pages/page-test-001", "")}/site-template`, { headers: { ...id, "content-type": "application/json" }, data: { expectedRevision: v.brand.revision, siteTemplateId: "classic" } });
+  return p.status();
+}

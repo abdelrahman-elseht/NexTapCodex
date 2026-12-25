@@ -1,0 +1,71 @@
+// NexTap staff app, S-1: a press on Takedown must not turn a café's page off by itself. Run: node draw-takedown.mjs <out folder>
+// Needs ../loyalty/parts.mjs copied beside it as ./parts.mjs.
+import { group, icon, render, shot } from "./parts.mjs";
+
+const T = {
+  en: {
+    lang: "العربية", actions: "Actions", page: "Nile Corner", sub: '<bdi dir="ltr">/nile-corner</bdi> · Main page', preview: "Open preview", publish: "Publish saved draft",
+    rest: "Business type, buttons and order charges stay below, as today",
+    open: "Customers can open this page", change: "Change", who: "Who can open this page?",
+    hide: "Hide for now", hideWhy: "Customers can't open it. The owner sees “Your page is turned off” and can still publish.",
+    off: "Turn off", offWhy: "Customers can't open it. The owner sees “Your page is turned off” and can't publish.",
+    reason: "Reason (kept in the record)", typed: "Unpaid for two months", doOff: "Turn the page off", keep: "Keep it open",
+    isOff: "This page is turned off", isOffWhy: "Customers can't open it.", on: "Turn it back on", done: "Page turned off",
+    availability: "Who can open this page", openBtn: "Open it", hideBtn: "Hide for now", offBtn: "Turn off", now: "Now: customers can open it.",
+    ask: "Turn off Nile Corner?",
+  },
+  ar: {
+    lang: "English", actions: "الإجراءات", page: "Nile Corner", sub: '<bdi dir="ltr">/nile-corner</bdi> · الصفحة الرئيسية', preview: "معاينة الصفحة", publish: "نشر المسودة المحفوظة",
+    rest: "نوع النشاط والأزرار ورسوم الطلب تبقى بالأسفل كما هي",
+    open: "العملاء يستطيعون فتح هذه الصفحة", change: "تغيير", who: "من يستطيع فتح هذه الصفحة؟",
+    hide: "إخفاء مؤقت", hideWhy: "لا يستطيع العملاء فتحها. يرى صاحب المكان «صفحتك متوقفة»، ويمكنه النشر.",
+    off: "إيقاف الصفحة", offWhy: "لا يستطيع العملاء فتحها. يرى صاحب المكان «صفحتك متوقفة» ولا يمكنه النشر.",
+    reason: "السبب (يُحفظ في السجل)", typed: "لم يدفع منذ شهرين", doOff: "إيقاف الصفحة", keep: "إبقاؤها مفتوحة",
+    isOff: "هذه الصفحة متوقفة", isOffWhy: "لا يستطيع العملاء فتحها.", on: "إعادة تشغيلها", done: "تم إيقاف الصفحة",
+    availability: "من يستطيع فتح هذه الصفحة", openBtn: "فتحها", hideBtn: "إخفاء مؤقت", offBtn: "إيقاف", now: "الآن: العملاء يستطيعون فتحها.",
+    ask: 'إيقاف صفحة <bdi dir="ltr">Nile Corner</bdi>؟',
+  },
+};
+
+const phone = (l, body, over = "") => `<div class="phone" dir="${l === "ar" ? "rtl" : "ltr"}">
+  <div class="status"><span>9:41</span><span>▮▮▮ 82%</span></div>
+  <div class="top"><span class="flip" style="display:flex">${icon("panel-left", 19)}</span><span class="lang" style="font-weight:600">${T[l].actions}</span></div>
+  <div class="body" style="padding-top:10px"><div style="display:flex;justify-content:flex-end;font-size:14px;margin-bottom:6px">${T[l].lang}</div>${body}</div>${over}</div>`;
+
+const head = (l) => `<div style="margin-bottom:14px"><b style="font-size:24px"><bdi>${T[l].page}</bdi></b><div style="font-size:14px;color:#666;margin-top:2px">${T[l].sub}</div></div>
+  <div class="btn main">${icon("shield-check", 18)}${T[l].publish}</div>
+  <div class="btn mt" style="background:#fff;border:1px solid #c9c9c7">${icon("external-link", 17)}${T[l].preview}</div>`;
+const rest = (l) => `<div class="note mt2" style="color:#777;text-align:center;border:1px dashed #ccc;background:#fff">${T[l].rest}</div>`;
+const state = (l, off) => `<div class="line mt2" style="border-top:1px solid #e8e8e6;min-height:74px">
+  <div style="display:flex;gap:12px;align-items:center${off ? ";color:#b3261e" : ""}">${icon(off ? "eye-off" : "eye", 22)}<div><b>${off ? T[l].isOff : T[l].open}</b>${off ? `<small>${T[l].isOffWhy}</small>` : ""}</div></div>
+  ${off ? "" : `<span class="btn small">${T[l].change}</span>`}</div>`;
+
+const choice = (title, why, on) => `<div style="display:flex;gap:12px;align-items:flex-start;border:${on ? "2px solid #171717" : "1px solid #d4d4d2"};border-radius:12px;padding:12px;margin-bottom:10px">
+  <span style="width:20px;height:20px;border-radius:50%;flex:none;margin-top:2px;border:${on ? "6px solid #171717" : "1.5px solid #999"}"></span>
+  <div><b style="display:block;font-size:16px">${title}</b><span style="font-size:14px;color:#555;line-height:1.5">${why}</span></div></div>`;
+const reason = (l) => `<label>${T[l].reason}</label><div class="box" style="font-weight:400">${T[l].typed}</div>`;
+const buttons = (l) => `<div class="btn red mt2">${T[l].doOff}</div><div class="btn mt">${T[l].keep}</div>`;
+const sheet = (inner) => `<div class="shade"><div class="sheet">${inner}</div></div>`;
+
+const toast = (l) => `<div class="toast" style="bottom:26px"><div><b>${T[l].done}</b></div></div>`;
+const todayButtons = (l) => `<div style="border-top:1px solid #e8e8e6;margin-top:22px;padding-top:14px"><b style="font-size:16px">${T[l].availability}</b>
+  <div style="font-size:14px;color:#666;margin:3px 0 12px">${T[l].now}</div>
+  <div style="display:flex;gap:8px"><span class="btn small" style="color:#9a9a9a">${T[l].openBtn}</span><span class="btn small">${T[l].hideBtn}</span><span class="btn small" style="color:#b3261e;background:#fbeceb">${T[l].offBtn}</span></div></div>`;
+
+const page = (l) => {
+  const a = l === "en";
+  const one = group(a ? "Option 1 (I recommend it): one line, then a sheet" : "الاختيار 1 (المقترح): سطر واحد ثم نافذة",
+    a ? "The screen only says if customers can open the page. Both ways to close it are explained where you choose." : "الشاشة تقول فقط هل الصفحة مفتوحة. طريقتا إغلاقها مشروحتان في مكان الاختيار.", [
+      shot(a ? "1. The page screen" : "1. شاشة الصفحة", phone(l, head(l) + state(l, false) + rest(l))),
+      shot(a ? "2. After pressing Change" : "2. بعد الضغط على تغيير", phone(l, head(l) + state(l, false), sheet(`<h3>${T[l].who}</h3>${choice(T[l].hide, T[l].hideWhy, false)}${choice(T[l].off, T[l].offWhy, true)}${reason(l)}${buttons(l)}`))),
+      shot(a ? "3. After confirming" : "3. بعد التأكيد", phone(l, head(l) + state(l, true) + `<div class="btn mt">${T[l].on}</div>` + rest(l), toast(l))),
+    ]);
+  const two = group(a ? "Option 2: keep three buttons, ask before acting" : "الاختيار 2: ثلاثة أزرار، وسؤال قبل التنفيذ",
+    a ? "Closer to today. Pressing a button opens a question, and nothing happens until you confirm." : "أقرب للشكل الحالي. الضغط يفتح سؤالًا، ولا يحدث شيء قبل التأكيد.", [
+      shot(a ? "1. The page screen" : "1. شاشة الصفحة", phone(l, head(l) + todayButtons(l) + rest(l))),
+      shot(a ? "2. After pressing Turn off" : "2. بعد الضغط على إيقاف", phone(l, head(l) + todayButtons(l), sheet(`<h3>${T[l].ask}</h3><p>${T[l].offWhy}</p>${reason(l)}${buttons(l)}`))),
+    ]);
+  return `<div class="row">${one}${two}</div>`;
+};
+
+await render([["takedown-en", "Closing a café's page (NexTap staff)", page("en")], ["takedown-ar", "إغلاق صفحة مكان (فريق NexTap)", page("ar")]], process.argv[2]);

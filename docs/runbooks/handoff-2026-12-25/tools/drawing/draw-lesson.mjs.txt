@@ -1,0 +1,15 @@
+// Puts the K-2 screenshots side by side: node draw-lesson.mjs <out folder> <folder with k2-*.png> (beside parts.mjs)
+import { readFileSync } from "node:fs";
+import { render, shot } from "./parts.mjs";
+
+const [out, shots] = process.argv.slice(2);
+const img = (name) => `<img style="width:390px;height:844px;display:block;border:1px solid #d4d4d2;border-radius:30px" src="data:image/png;base64,${readFileSync(`${shots}/${name}.png`).toString("base64")}">`;
+const page = (l) => `<div class="row">
+  ${shot("Today: it talks about another box", img(`k2-today-${l}`))}
+  ${shot("A. The lesson goes to the wrong box", img(`k2-a-${l}`))}
+  ${shot("B. The bubble steps aside", img(`k2-b-${l}`))}
+  </div>`;
+await render([
+  ["lesson-failed-save-en", "A lesson after a save that failed", page("en")],
+  ["lesson-failed-save-ar", "A lesson after a save that failed (Arabic)", page("ar")],
+], out);

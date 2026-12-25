@@ -1,0 +1,128 @@
+// Account page (G-3): two places it can live, plus the formal / everyday Arabic question (K-3).
+// Run: copy this file and ../loyalty/parts.mjs to a scratch folder, then
+//   NODE_PATH=<folder with playwright> CHROMIUM=/opt/pw-browsers/chromium node draw-account.mjs <out folder> <folder with today-menu-{en,ar}.png>
+import { readFileSync } from "node:fs";
+import { back, chevron, icon, line, phone, render, shot } from "./parts.mjs";
+
+const [out, shots] = process.argv.slice(2);
+const email = "mona@example.com";
+
+const T = {
+  en: {
+    name: "Mona Hassan", you: "Your account", yourName: "Your name", mail: "Email you sign in with",
+    change: "To use another email, message NexTap.", msg: "Message NexTap", lost: "Lost a phone?",
+    lostSub: "Sign out your other phones", out: "Sign out of this phone", more: "More",
+    ask: "Sign out your other phones?", askWhy: `Every other phone and computer signed in with <bdi>${email}</bdi> is signed out. This phone stays in.`,
+    cashier: "Your cashier phones are signed out too. Sign in on each one again.", yes: "Sign out the others", no: "Cancel",
+    doneT: "Done", done: "Only this phone is signed in now.",
+    others: "Sign out other phones", othersSub: "Lost a phone? Cashier phones must sign in again too",
+    share: "Share & QR code", planned: "Planned changes", orders: "Orders", loyalty: "Loyalty stamps", pager: "Pager devices",
+    customers: "Customers", leads: "Wi-Fi sign-ups", settings: "Settings", media: "Media", wifi: "Wi-Fi setup", link: "Change page link",
+    people: "People & access", plan: "Plan & usage", how: "How to use", copy: "Copy the editing link", team: "For your team", contact: "Contact NexTap",
+    today: "Today", todayCap: "Only Sign out, hidden under the café name",
+    g1: "1. A page of its own", g1why: "Your name is the first line of More.<br>It opens one short page.",
+    g2: "2. No new page", g2why: "A few lines at the bottom of More.",
+    c1: "More", c2: "Your account", c3: "After “Sign out your other phones”", c4: "After you press Sign out the others", c5: "Bottom of More",
+  },
+  ar: {
+    name: "منى حسن", you: "حسابك", yourName: "اسمك", mail: "البريد الذي تسجّل به الدخول",
+    change: "لاستخدام بريد آخر، راسل NexTap.", msg: "راسل NexTap", lost: "فقدت هاتفًا؟",
+    lostSub: "سجّل الخروج من هواتفك الأخرى", out: "تسجيل الخروج من هذا الهاتف", more: "المزيد",
+    ask: "تسجيل الخروج من هواتفك الأخرى؟", askWhy: `سيخرج كل هاتف وكمبيوتر آخر مسجّل بالبريد <bdi>${email}</bdi>. يبقى هذا الهاتف.`,
+    cashier: "ستخرج هواتف الكاشير أيضًا. سجّل الدخول على كل منها من جديد.", yes: "إخراج الأخرى", no: "إلغاء",
+    doneT: "تم", done: "هذا الهاتف وحده مسجّل الآن.",
+    others: "الخروج من الهواتف الأخرى", othersSub: "فقدت هاتفًا؟ هواتف الكاشير ستحتاج الدخول من جديد",
+    share: "المشاركة ورمز QR", planned: "تغييرات مجدولة", orders: "الطلبات", loyalty: "أختام الولاء", pager: "أجهزة الاستدعاء",
+    customers: "العملاء", leads: "تسجيلات الواي فاي", settings: "الإعدادات", media: "الوسائط", wifi: "إعداد Wi-Fi", link: "تغيير رابط الصفحة",
+    people: "الأشخاص والصلاحيات", plan: "الخطة والاستخدام", how: "طريقة الاستخدام", copy: "نسخ رابط التعديل", team: "لفريقك", contact: "كلّم NexTap",
+  },
+};
+
+const tile = (name, text, sub = "") => `<span class="tile">${icon(name, 20)}<span>${text}${sub ? `<small>${sub}</small>` : ""}</span></span>`;
+const tiles = (t) => `
+  <div class="tiles">${tile("qr-code", t.share)}${tile("calendar-clock", t.planned)}</div>
+  <div class="gh">${t.orders}</div><div class="tiles">${tile("stamp", t.loyalty)}${tile("bell-ring", t.pager)}</div>
+  <div class="gh">${t.customers}</div><div class="tiles">${tile("users", t.leads)}</div>
+  <div class="gh">${t.settings}</div><div class="tiles">${tile("image", t.media)}${tile("wifi", t.wifi)}${tile("earth", t.link)}${tile("shield", t.people)}${tile("settings", t.plan)}${tile("circle-help", t.how)}${tile("copy", t.copy, t.team)}${tile("message-circle", t.contact)}</div>`;
+
+const moreTop = (l) => {
+  const t = T[l];
+  return `<div class="me"><span class="face">${[...t.name][0]}</span><div><b>${t.name}</b><small><bdi>${email}</bdi></small></div>${chevron()}</div>${tiles(t)}`;
+};
+
+const account = (l) => {
+  const t = T[l];
+  return `${back(t.you)}
+  <label class="first">${t.yourName}</label><div class="box">${t.name}${icon("pencil", 18)}</div>
+  <label>${t.mail}</label><p class="mail"><bdi>${email}</bdi></p><p class="hint">${t.change}</p>
+  <div class="link">${icon("message-circle", 18)}${t.msg}</div>
+  <div class="mt2 lost">${line(t.lost, t.lostSub)}</div>
+  <div class="btn mt2">${icon("log-out", 19)}${t.out}</div>`;
+};
+
+const sheet = (l) => {
+  const t = T[l];
+  return `<div class="shade"><div class="sheet"><h3>${t.ask}</h3><p>${t.askWhy}</p>
+  <p class="note" style="margin-bottom:14px">${t.cashier}</p>
+  <div class="btn main">${t.yes}</div><div class="btn mt">${t.no}</div></div></div>`;
+};
+
+const moreBottom = (l) => {
+  const t = T[l];
+  return `<div class="scrolled">${tiles(t)}
+  <div class="head">${t.you}</div>
+  ${line(`<bdi>${email}</bdi>`, `${t.name} · ${t.change}`, icon("message-circle", 20))}
+  ${line(t.others, t.othersSub)}
+  <div class="btn mt">${icon("log-out", 19)}${t.out}</div></div>`;
+};
+
+const css = `<style>
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{display:flex;align-items:center;gap:11px;min-height:56px;border-radius:12px;background:#f4f4f4;padding:8px 13px;font-size:14px;font-weight:500;line-height:1.35}
+.tile svg{flex:none}.tile small{display:block;font-size:12px;font-weight:400;color:#666}
+.gh{font-size:14px;color:#666;margin:14px 0 8px}
+.me{display:flex;align-items:center;gap:12px;padding:0 0 14px;margin-bottom:12px;border-bottom:1px solid #e8e8e6}
+.me>div{flex:1;min-width:0}.me b{display:block;font-size:17px}.me small{display:block;font-size:14px;color:#666}
+.face{width:44px;height:44px;border-radius:50%;background:#171717;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:18px;flex:none}
+.mail{font-size:17px;font-weight:600}
+.link{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px;margin-top:12px}
+.lost .line{border-top:1px solid #e8e8e6}
+.scrolled{display:flex;flex-direction:column;justify-content:flex-end;height:100%;overflow:hidden;padding-bottom:14px}
+.scrolled>*{flex:none}
+.today{width:390px;height:844px;border:1px solid #d4d4d2;border-radius:30px;overflow:hidden;display:block}
+</style>`;
+
+const todayPhone = (l) => `<img class="today" src="data:image/png;base64,${readFileSync(`${shots}/today-menu-${l}.png`).toString("base64")}">`;
+
+const one = (l) => css + `<div class="row">
+  ${shot("More: your name is the first line", phone(l, moreTop(l)))}
+  ${shot("It opens one short page", phone(l, account(l), { shop: false }))}
+  ${shot("Lost a phone?", phone(l, account(l), { shop: false, over: sheet(l) }))}
+  </div>`;
+const two = (l) => css + `<div class="row">
+  ${shot("Today: only Sign out, under the café name", todayPhone(l))}
+  ${shot("Option 2: a few lines at the bottom of More", phone(l, moreBottom(l)))}
+  </div>`;
+
+/* Formal or everyday Arabic: the same Help screen both ways. */
+const help = (w) => `<div class="title"><b>${w.title}</b></div>
+  <div class="box ph" style="background:#f4f4f4;justify-content:flex-start;gap:10px">${icon("search", 18)}${w.search}</div>
+  <div class="gh" style="font-size:18px;font-weight:700;color:#0d0d0d;margin:18px 0 0">${w.want}</div>
+  ${w.jobs.map((j) => line(j)).join("")}
+  <div class="gh">${w.asked}</div>
+  ${w.questions.map((q) => line(q)).join("")}
+  <div class="btn mt2">${w.contact}</div>`;
+const formal = { title: "كيف نساعدك؟", search: "ابحث في المساعدة", want: "أريد أن…", jobs: ["أغيّر سعرًا", "أوقف صنفًا نفد", "أضيف كاشير"], asked: "أسئلة متكررة", questions: ["لماذا لم يرن الهاتف؟", "أين ذهبت طلباتي القديمة؟"], contact: "تواصل مع NexTap" };
+const everyday = { title: "محتاج مساعدة في إيه؟", search: "دوّر في المساعدة", want: "عايز…", jobs: ["أغيّر سعر", "أقول إن صنف خلص", "أضيف كاشير"], asked: "أسئلة بتتكرر", questions: ["ليه الموبايل مرنّش؟", "الطلبات القديمة راحت فين؟"], contact: "كلّم NexTap" };
+const arabic = css + `<div class="row">
+  ${shot("A. Formal, simple (like the app today)", phone("ar", help(formal)))}
+  ${shot("B. Everyday Egyptian (like Help today)", phone("ar", help(everyday)))}
+  </div>`;
+
+await render([
+  ["account-1-own-page-en", "Option 1: a page of its own", one("en")],
+  ["account-1-own-page-ar", "Option 1: a page of its own (Arabic)", one("ar")],
+  ["account-2-in-more-en", "Today, and option 2", two("en")],
+  ["account-2-in-more-ar", "Today, and option 2 (Arabic)", two("ar")],
+  ["arabic-formal-or-everyday", "Which Arabic?", arabic],
+], out);

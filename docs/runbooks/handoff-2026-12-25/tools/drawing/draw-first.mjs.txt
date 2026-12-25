@@ -1,0 +1,89 @@
+// Loyalty, first visit and stamps off (L-5): two ideas for the first visit, and the stamps-off states. Run: node draw-first.mjs <out folder>
+import { back, chevron, group, icon, line, pageTitle, phone, render, shot, tabs, toast } from "./parts.mjs";
+
+const T = {
+  en: {
+    lead: "Bring your customers back", why: "They collect stamps with their phone number. After 8, they get a free drink.", sms: "No app. No SMS.",
+    rule: "8 stamps = a free drink", change: "Change", changeFree: "Change the free drink", turnOn: "Turn stamps on", staffLine: "Staff and cashier phones",
+    on: "Stamps are on", off: "Stamps are off", none: "No customer has a card yet.", keep: "47 customers keep their stamps.",
+    next: "Add staff to stamp at the counter", rules: "Rules",
+    r: [["Time between two stamps", "30 minutes"], ["Smallest order for a stamp", "Any order"], ["Words under the phone box", "Collect 8 stamps, get a free drink"], ["Friends ordering together", "One stamp, for who sends it"], ["Cashier limits", "200 stamps a day. 10 minutes to undo"]],
+    saved: "Saved", savedOn: "Your page changes when you publish.", savedOff: "Your page changes when you publish.", undo: "Undo",
+    offWhy: "47 customers have a card. Their stamps are kept for when you turn stamps on again.",
+    delLine: "Delete a customer's card", delTitle: "Delete a card", number: "Customer's number", delWhy: "While stamps are off a card can't be shown, only deleted.",
+    delBtn: "Delete the card", ask: "Delete the card for 010 0123 4567?", askWhy: "Its stamps and history are deleted. You can't get them back.", keepIt: "Keep it",
+  },
+  ar: {
+    lead: "اجعل عملاءك يعودون", why: "يجمعون الأختام برقم هاتفهم. بعد 8 أختام يحصلون على مشروب مجاني.", sms: "بدون تطبيق وبدون رسائل.",
+    rule: "8 أختام = مشروب مجاني", change: "تغيير", changeFree: "تغيير الهدية", turnOn: "تشغيل الأختام", staffLine: "الموظفون وهواتف الكاشير",
+    on: "الأختام مفعّلة", off: "الأختام متوقفة", none: "لا يوجد عميل لديه بطاقة بعد.", keep: "47 عميلًا يحتفظون بأختامهم.",
+    next: "أضف موظفين ليختموا على الكاونتر", rules: "القواعد",
+    r: [["الوقت بين ختمين", "30 دقيقة"], ["أقل طلب يأخذ ختمًا", "أي طلب"], ["الكلام تحت خانة الرقم", "اجمع 8 أختام واحصل على مشروب مجاني"], ["طلب الأصحاب معًا", "ختم واحد لمن يرسل الطلب"], ["حدود الكاشير", "200 ختم في اليوم. 10 دقائق للتراجع"]],
+    saved: "تم الحفظ", savedOn: "صفحتك تتغير بعد النشر.", savedOff: "صفحتك تتغير بعد النشر.", undo: "تراجع",
+    offWhy: "47 عميلًا لديهم بطاقة. أختامهم محفوظة حتى تشغّل الأختام من جديد.",
+    delLine: "حذف بطاقة عميل", delTitle: "حذف بطاقة", number: "رقم العميل", delWhy: "والأختام متوقفة لا يمكن عرض البطاقة، فقط حذفها.",
+    delBtn: "حذف البطاقة", ask: 'حذف بطاقة الرقم <bdi dir="ltr">010 0123 4567</bdi>؟', askWhy: "تُحذف أختامها وسجلها، ولا يمكن استرجاعها.", keepIt: "إبقاؤها",
+  },
+};
+
+const stamp = (name, filled, size = 37) => `<span style="width:${size}px;height:${size}px;border-radius:50%;display:flex;align-items:center;justify-content:center;${filled
+  ? "background:#171717;color:#fff" : name === "gift" ? "border:2px dashed #111" : "border:2px dashed #bbb;color:#bbb"}">${icon(name, Math.round(size * .5))}</span>`;
+const eight = (filled, size) => [...Array.from({ length: 7 }, (_, i) => stamp("coffee", i < filled, size)), stamp("gift", false, size)];
+const card = (l, filled) => `<div class="note" style="padding:12px;border-radius:14px">
+  <div style="display:flex;justify-content:space-between">${eight(filled).join("")}</div>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px"><b style="font-size:16px">${T[l].rule}</b>
+  <span class="btn small" style="background:#fff;border:1px solid #c9c9c7">${icon("pencil", 15)}${T[l].change}</span></div></div>`;
+
+const toggle = (on) => `<span style="width:52px;height:32px;border-radius:16px;background:${on ? "#171717" : "#d5d5d3"};display:flex;padding:3px;flex:none;justify-content:${on ? "flex-end" : "flex-start"}"><i style="width:26px;height:26px;border-radius:50%;background:#fff"></i></span>`;
+const switchRow = (title, detail, on) => `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0 10px;gap:12px"><div><b style="font-size:17px">${title}</b><div style="font-size:14px;color:#666">${detail}</div></div>${toggle(on)}</div>`;
+const rules = (l, count = 5) => `<div class="head" style="margin-top:12px">${T[l].rules}</div>${T[l].r.slice(0, count).map(([a, b]) =>
+  `<div class="line" style="min-height:48px;padding:3px 0"><div><b style="font-size:15px">${a}</b><small style="font-size:13px">${b}</small></div>${chevron()}</div>`).join("")}`;
+
+const invite = (l) => `<div style="text-align:center;margin:14px 0 14px"><h3 style="font-size:21px;margin-bottom:8px">${T[l].lead}</h3><p style="font-size:15px;line-height:1.6;color:#333">${T[l].why}</p></div>`;
+
+const firstTab = (l) => `${pageTitle(l)}${tabs(l, 1)}${invite(l)}${card(l, 0)}<div class="btn main mt2">${T[l].turnOn}</div><p class="hint" style="text-align:center">${T[l].sms}</p>`;
+
+const justOn = (l) => `${pageTitle(l)}${tabs(l, 1)}${switchRow(T[l].on, T[l].none, true)}${card(l, 0)}
+  <div class="line" style="min-height:50px;padding:4px 0"><div style="display:flex;gap:10px;align-items:center">${icon("plus", 20)}<b>${T[l].next}</b></div>${chevron()}</div>${rules(l, 4)}`;
+
+const welcome = (l) => `${pageTitle(l)}${invite(l)}
+  <div class="note" style="padding:22px 16px;border-radius:14px;display:grid;grid-template-columns:repeat(4,56px);gap:16px;justify-content:center">${eight(0, 56).join("")}</div>
+  <div style="text-align:center;font-weight:600;font-size:17px;margin:14px 0 0">${T[l].rule}</div>
+  <div class="btn main mt2">${T[l].turnOn}</div>
+  <div class="btn mt" style="background:#fff;border:1px solid #c9c9c7">${icon("pencil", 16)}${T[l].changeFree}</div>
+  <div style="margin-top:14px;border-top:1px solid #e8e8e6">${line(T[l].staffLine)}</div>`;
+
+const turnedOff = (l) => `${pageTitle(l)}${tabs(l, 1)}${switchRow(T[l].off, T[l].keep, false)}${card(l, 5)}${rules(l)}`;
+
+const customersOff = (l) => `${pageTitle(l)}${tabs(l, 0)}<div class="empty"><h3>${T[l].off}</h3><p>${T[l].offWhy}</p></div>
+  <div class="btn main">${T[l].turnOn}</div>
+  <div style="margin-top:22px;border-top:1px solid #e8e8e6">${line(T[l].delLine)}</div>`;
+
+const delPage = (l) => `${back(T[l].delTitle)}
+  <label class="first">${T[l].number}</label><div class="box"><bdi dir="ltr">010 0123 4567</bdi>${icon("x", 18)}</div>
+  <p class="hint">${T[l].delWhy}</p><div class="btn red mt2">${T[l].delBtn}</div>`;
+const askSheet = (l) => `<div class="shade"><div class="sheet"><h3>${T[l].ask}</h3><p>${T[l].askWhy}</p><div class="btn red">${T[l].delBtn}</div><div class="btn mt">${T[l].keepIt}</div></div></div>`;
+
+const options = (l) => `<div class="row">
+  ${group("1. The three tabs from the start (my pick)", "The page looks the same before and after. Staff is one press away.", [
+    shot("First visit", phone(l, firstTab(l))),
+    shot("After “Turn stamps on”", phone(l, justOn(l), { over: toast(T[l].saved, T[l].savedOn, T[l].undo) })),
+  ])}
+  ${group("2. One welcome page, tabs come after", "Only one thing to do. Staff is a line at the bottom.", [
+    shot("First visit", phone(l, welcome(l))),
+  ])}
+</div>`;
+
+const off = (l) => `<div class="row">
+  ${shot("Switch turned off: saved at once", phone(l, turnedOff(l), { over: toast(T[l].saved, T[l].savedOff, T[l].undo) }))}
+  ${shot("Customers tab while off", phone(l, customersOff(l)))}
+  ${shot("Delete a card while off: asks first", phone(l, delPage(l), { shop: false, over: askSheet(l) }))}
+</div>`;
+
+const out = process.argv[2] ?? ".";
+await render([
+  ["first-visit-en", "First visit", options("en")],
+  ["first-visit-ar", "First visit", options("ar")],
+  ["stamps-off-en", "Stamps turned off (same in both options)", off("en")],
+  ["stamps-off-ar", "Stamps turned off (same in both options)", off("ar")],
+], out);
