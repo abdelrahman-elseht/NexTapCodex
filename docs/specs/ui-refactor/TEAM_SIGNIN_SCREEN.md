@@ -6,11 +6,11 @@ Boundary: The Team page, a person's page and T-5 are built (`apps/owner/screens/
 
 ## Where this stands (2026-12-25)
 
-- Approved, to build: T-5 phone removal, the Team page, one person's page with roles.
-- Waiting for the owner's answer: G-2, typed text kept when signed out (below).
+- Approved: T-5 phone removal, the Team page, one person's page with roles (built).
+- Approved, to build (2026-12-25): G-2, sign-in opens over the page so typed text stays (below).
 - Still to draw, one screen at a time: T-4; G-1 sign-in messages; G-3 account page; G-4 cashier phone picker search; K-1, K-2; K-3 (ask once: formal or everyday Arabic, one short example of each).
 
-## Signed out while typing (G-2), proposed
+## Signed out while typing (G-2), approved by the owner 2026-12-25
 
 Run 2026-12-25 on a local copy: a product description was typed, "Save changes" got 401, and the sign-in screen replaced the page. Signing in reloads the app (`onSignedIn` in `workspace.tsx`), so the text is lost.
 

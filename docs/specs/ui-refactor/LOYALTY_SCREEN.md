@@ -1,4 +1,4 @@
-# Loyalty stamps page (being chosen; nothing built)
+# Loyalty stamps page (partly approved; nothing built)
 
 Parent: [specs index](INDEX.md). Tasks L-1 to L-7 in [TASKS.md](TASKS.md) section 6; element list in [inventory/loyaltyteam.md](inventory/loyaltyteam.md), screens L1 to L5. Pictures with made-up content are in the project files, `design/loyalty/` (`draw-loyalty.mjs`).
 
@@ -9,14 +9,14 @@ Parent: [specs index](INDEX.md). Tasks L-1 to L-7 in [TASKS.md](TASKS.md) sectio
 | Three tabs: Customers, Stamp card, Cashiers | Approved |
 | Customer found: one press saves, with Undo | Approved |
 | Move a card to a new number, owner app only | Approved (rules below are for the build) |
-| Stamp card tab, "What is free?", a rule opened (`6-card-{en,ar}.png`) | Sent, waiting for the owner |
+| Stamp card tab, "What is free?", a rule opened (`6-card-{en,ar}.png`) | Approved (2026-12-25) |
 | Cashiers tab: add, rename, turn off, new PIN, locked cashier (L-2, L-3); cashier phones | To draw |
 | Customers tab: last 14 days with zero days, stamps to check (L-7) | To draw in full (in the tab picture only) |
 | First visit and stamps off, with the tabs | To draw |
 
 Pictures and scripts are outside the repo, in the project files `design/loyalty/` (`parts.mjs` holds the shared look).
 
-## Stamp card tab (proposed, waiting)
+## Stamp card tab (approved by the owner, 2026-12-25)
 
 - Switch at the top saves at once, shows "N customers have a card", Undo (L-5). Then the card as customers see it, with "Change". Then "Rules", closed lines showing their value: time between two stamps, smallest order, words under the phone box, friends ordering together, cashier limits (stamps a day, minutes to undo). Each line opens its own small page with the same choices as today (the words line keeps From my program / My own text / No line, both languages).
 - "What is free?": stamps needed (2 to 20), name in English and Arabic, the card updates as you change; says what happens to cards already stamped (fewer or more needed).
