@@ -6,7 +6,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/apps/shared/components/ui/sheet";
 import { staffApi, type StaffSlugRequest } from "../../staff-api";
 import { AsyncRegion as Region, failed, useRequest } from "../../staff-state";
-import { Field } from "../shared";
+import { Field, StillNeeded } from "../shared";
 
 type Decision = "approved" | "rejected";
 
@@ -21,6 +21,7 @@ const words = {
     stays: "The address stays as it is. The owner sees your reason.",
     reason: "Your reason", confirm: { approved: "Approve the address", rejected: "Reject the address" }, later: "Not now", saving: "Saving…",
     done: { approved: "Request approved.", rejected: "Request rejected." },
+    already: "Someone else already answered this request. The list now shows their answer.",
   },
   ar: {
     empty: "لا توجد طلبات عنوان جديد", emptyWhy: "تظهر هنا طلبات صاحب هذا النشاط.", deleted: "صفحة محذوفة",
@@ -32,6 +33,7 @@ const words = {
     stays: "يبقى العنوان كما هو. يرى صاحب المكان سببك.",
     reason: "سببك", confirm: { approved: "الموافقة على العنوان", rejected: "رفض العنوان" }, later: "ليس الآن", saving: "جارٍ الحفظ…",
     done: { approved: "تمت الموافقة على الطلب.", rejected: "تم رفض الطلب." },
+    already: "رد شخص آخر على هذا الطلب بالفعل. تعرض القائمة الآن رده.",
   },
 };
 
@@ -61,8 +63,10 @@ export function SlugDecision({ businessId, locale, onChanged }: { businessId: st
       setMessage(text.done[asked.decision]); setAsked(null); onChanged(); query.reload();
     } catch (cause) {
       const { code, message: words } = failed(cause);
-      // The page changed since the list was read: read it again, so the next try is made against what is there now.
-      if (code === "revision_conflict") { setMessage(words); setAsked(null); query.reload(); } else setError(words);
+      // Answered or changed since the list was read: read it again, so the screen shows what is there now.
+      if (["revision_conflict", "slug_request_conflict", "slug_request_not_found"].includes(code)) {
+        setMessage(code === "slug_request_conflict" ? text.already : words); setAsked(null); query.reload();
+      } else setError(words);
     } finally { setPending(false); }
   }
   const empty = <EmptyState title={text.empty} description={text.emptyWhy} />;
@@ -89,6 +93,7 @@ export function SlugDecision({ businessId, locale, onChanged }: { businessId: st
           <Field id="slug-decision-reason" label={text.reason} value={reason} onChange={setReason} required />
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <Button type="submit" size="touch-lg" disabled={pending || !reason.trim()}>{pending ? text.saving : text.confirm[asked.decision]}</Button>
+          {!pending && <StillNeeded locale={locale} items={[!reason.trim() && text.reason.toLowerCase()]} />}
           <Button type="button" size="touch-lg" variant="secondary" disabled={pending} onClick={() => setAsked(null)}>{text.later}</Button>
         </form>}
       </SheetContent>

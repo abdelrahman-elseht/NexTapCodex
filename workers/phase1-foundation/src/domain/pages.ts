@@ -298,7 +298,12 @@ export async function decideSlugChangeRequest(db: D1Database, input: {
     WHERE r.id=? AND r.business_id=? AND r.status='pending' AND p.deleted_at IS NULL`)
     .bind(input.requestId, input.businessId)
     .first<{ pageId: string; proposedSlug: string; currentSlug: string; draftRevision: number }>();
-  if (!request) throw new DomainError("slug_request_not_found", 404);
+  if (!request) {
+    // Someone else may have answered it since the list was read: say that, not that it vanished.
+    const decided = await db.prepare("SELECT 1 AS found FROM slug_change_requests WHERE id=? AND business_id=? AND status<>'pending'")
+      .bind(input.requestId, input.businessId).first<{ found: number }>();
+    throw decided ? new DomainError("slug_request_conflict", 409) : new DomainError("slug_request_not_found", 404);
+  }
   if (request.draftRevision !== input.expectedRevision) throw new DomainError("revision_conflict", 409);
 
   const proposedSlug = input.decision === "approved" ? normalizeSlug(request.proposedSlug) : null;

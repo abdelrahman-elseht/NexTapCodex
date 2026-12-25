@@ -14,6 +14,7 @@ import {
 } from "@/workers/phase1-foundation/src/domain/palette-colors";
 import { staffApi, type StaffPalette } from "./staff-api";
 import { failed } from "./staff-state";
+import { StillNeeded } from "./screens/shared";
 
 type Locale = "en" | "ar";
 const pageNames: Record<PalettePage, [string, string]> = {
@@ -144,6 +145,7 @@ export function PaletteCreator({ palette, locale, onDone, onCancel }: { palette:
       <Button type="submit" disabled={pending || !result.passes || !nameEn.trim() || !nameAr.trim()}>{pending ? (ar ? "جارٍ الحفظ…" : "Saving…") : palette ? (ar ? "حفظ التغييرات" : "Save changes") : (ar ? "إنشاء اللوحة" : "Create palette")}</Button>
       {palette && <Button type="button" variant="ghost" onClick={onCancel}>{ar ? "إلغاء" : "Cancel"}</Button>}
     </div>
+    {!pending && <StillNeeded locale={locale} items={[!nameEn.trim() && (ar ? "الاسم بالإنجليزية" : "English name"), !nameAr.trim() && (ar ? "الاسم بالعربية" : "Arabic name")]} />}
     {status && <p role="alert" className="text-sm text-destructive">{status}</p>}
   </form>;
 }
