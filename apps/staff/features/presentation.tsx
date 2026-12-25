@@ -1,4 +1,5 @@
 /** Staff presentation controls for palettes, page business-type presets and quick actions. */
+import { ConfirmSheet } from "./screens/confirm-sheet";
 import { useState, type FormEvent } from "react";
 import { Copy, Archive, Pencil } from "lucide-react";
 import { EmptyState } from "@/apps/shared/data-state";
@@ -49,6 +50,7 @@ function PaletteRow({ palette, locale, onEdit, onChanged }: { palette: StaffPale
   const ar = locale === "ar";
   const [status, setStatus] = useState("");
   const name = ar ? palette.nameAr : palette.nameEn;
+  const [archiving, setArchiving] = useState(false);
   // a palette saved before the contrast check is shown to guests as its readable version (domain/palette-colors.ts)
   const fixed = readablePalette(palette.primaryColor, palette.secondaryColor);
   const readable = fixed.unchanged ? null : fixed;
@@ -62,10 +64,14 @@ function PaletteRow({ palette, locale, onEdit, onChanged }: { palette: StaffPale
       <div className="ms-auto flex gap-1">
         <Button type="button" size="sm" variant="ghost" onClick={onEdit}><Pencil aria-hidden="true" />{ar ? "تعديل" : "Edit"}</Button>
         <Button type="button" size="sm" variant="ghost" onClick={() => run(() => staffApi.clonePalette(palette.id, { nameEn: `${palette.nameEn} copy`, nameAr: `${palette.nameAr} نسخة` }), ar ? "تم النسخ." : "Palette cloned.")}><Copy aria-hidden="true" />{ar ? "نسخ" : "Clone"}</Button>
-        {palette.status === "active" && palette.id !== "default" && <Button type="button" size="sm" variant="ghost" onClick={() => run(() => staffApi.archivePalette(palette.id, palette.revision), ar ? "تمت الأرشفة." : "Palette archived.")}><Archive aria-hidden="true" />{ar ? "أرشفة" : "Archive"}</Button>}
+        {palette.status === "active" && palette.id !== "default" && <Button type="button" size="sm" variant="ghost" onClick={() => setArchiving(true)}><Archive aria-hidden="true" />{ar ? "أرشفة" : "Archive"}</Button>}
       </div>
     </div>
     {status && <p role="status" className="text-sm text-muted-foreground">{status}</p>}
+    <ConfirmSheet open={archiving} locale={locale} destructive title={ar ? <>أرشفة «<bdi>{name}</bdi>»؟</> : <>Archive “<bdi>{name}</bdi>”?</>} confirm={ar ? "أرشفة الألوان" : "Archive the colours"}
+      onClose={() => setArchiving(false)} onConfirm={() => void run(() => staffApi.archivePalette(palette.id, palette.revision), ar ? "تمت الأرشفة." : "Palette archived.")}>
+      <p>{ar ? "لا يمكن اختيارها أو نسخها أو استرجاعها بعد ذلك. تحتفظ الصفحات التي تستخدمها بألوانها." : "It can't be picked again, copied or brought back. Pages that use it keep their colours."}</p>
+    </ConfirmSheet>
   </li>;
 }
 
