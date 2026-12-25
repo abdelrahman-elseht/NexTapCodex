@@ -7,10 +7,8 @@ import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { createCashier, createLock, listCashiers, listLocks, revokeLock, updateCashier } from "../domain/counter";
 import { keepWithinPlan, staffOverPlan } from "../domain/staff-plan-keep";
-import { getProgram, lookupCard, loyaltySummary, pageTimezone, removeCard, saveProgram, setStampCount, type StampActor } from "../domain/loyalty";
-import { cardRound } from "../domain/loyalty-history";
-import { cardFacts } from "../domain/loyalty-move";
-import { moveCardRequest } from "./owner-loyalty-move";
+import { getProgram, loyaltySummary, removeCard, saveProgram, setStampCount, type StampActor } from "../domain/loyalty";
+import { guestCardRequest, moveCardRequest } from "./owner-loyalty-move";
 import { claimOrderByPhone, createCardLink, MAX_GROUP_MEMBERS, stampGroupLater, stampOrder } from "../domain/loyalty-guest";
 import { confirmWithStamp, orderStampKey, undoOrderStamp } from "../domain/loyalty-confirm";
 import { orderBook } from "../domain/order-book";
@@ -181,22 +179,7 @@ router.post(owner + "/remove-guest", async (context) => {
   return removed ? context.json({ removed: true }) : context.json({ error: "card_not_found" }, 404);
 });
 
-router.post(owner + "/guest-card", async (context) => {
-  const denied = await authorizeBranch(context, "loyalty");
-  if (denied) return denied;
-  const body = await input(context, z.object({ phone: z.string().min(1).max(40) }).strict());
-  const phone = normalizePhone(body.phone);
-  if (!phone) throw new DomainError("invalid_phone", 422);
-  const businessId = businessOf(context);
-  const key = await phoneKey(loyaltyPhoneSecret(context.env), businessId, phone);
-  const { card } = await lookupCard(context.env.DB, businessId, key, new Date());
-  if (!card) return context.json({ error: "card_not_found" }, 404);
-  // The latest stamps' dates, who gave the last one, the free items given in the last 90 days, the cafe's time zone for
-  // those times, and what a move of this card is conditional on.
-  const [round, facts, timezone] = await Promise.all([cardRound(context.env.DB, businessId, key), cardFacts(context.env.DB, businessId, key),
-    pageTimezone(context.env.DB, context.req.param("pageId") ?? "")]);
-  return context.json({ stamps: card.stamps, rewardsReady: card.rewardsReady, stampsNeeded: card.stampsNeeded, firstName: card.firstName, last3: card.last3, timezone, ...facts, ...round });
-});
+router.post(owner + "/guest-card", async (context) => (await authorizeBranch(context, "loyalty")) ?? guestCardRequest(context));
 
 // A guest changed number: their card moves to it (domain/loyalty-move.ts). The owner's alone.
 router.post(owner + "/move-card", async (context) => (await authorizeOwnerOnly(context)) ?? moveCardRequest(context));

@@ -1,15 +1,15 @@
-# Loyalty stamps page (partly approved; nothing built)
+# Loyalty stamps page (partly approved and partly built)
 
 Parent: [specs index](INDEX.md). Tasks L-1 to L-7 in [TASKS.md](TASKS.md) section 6; element list in [inventory/loyaltyteam.md](inventory/loyaltyteam.md), screens L1 to L5. Pictures with made-up content are in the project files, `design/loyalty/` (`draw-loyalty.mjs`).
 
-## Where the design stands (2026-12-25, nothing built)
+## Where the design stands (2026-12-25)
 
 | Part | State |
 |---|---|
-| Three tabs: Customers, Stamp card, Staff (الموظفين; was "Cashiers") | Approved, renamed 2026-12-25 |
-| Customer found: one press saves, with Undo | Approved |
-| Move a card to a new number, owner app only | Approved (rules below are for the build) |
-| Stamp card tab, "What is free?", a rule opened (`6-card-{en,ar}.png`) | Approved (2026-12-25) |
+| Three tabs: Customers, Stamp card, Staff (الموظفين; was "Cashiers") | Approved, renamed 2026-12-25; built, not live |
+| Customer found: one press saves, with Undo | Approved; built, not live |
+| Move a card to a new number, owner app only | Approved (rules below are for the build); built, not live |
+| Stamp card tab, "What is free?", a rule opened (`6-card-{en,ar}.png`) | Approved (2026-12-25); built, not live ("What is free?" follows the older drawing and changes when the new one is picked) |
 | Staff tab: add, rename, turn off, new PIN, locked cashier (L-2, L-3); cashier phones | Approved (2026-12-25) |
 | Customers tab: last 14 days with zero days, stamps to check (L-7) | To draw in full (in the tab picture only) |
 | First visit and stamps off, with the tabs | To draw |
