@@ -27,6 +27,8 @@ export type PublishBarProps = {
   conflict: boolean;
   liveUrl: string | null;
   onPublish: () => void;
+  /** What has to be done before Publish can work, said while the button waits. */
+  before?: string | undefined;
   /** A quieter button that sits above Publish. */
   extra?: ReactNode;
   /** Only why a save did not happen and what to do about it, for a footer that has its own main button. */
@@ -87,7 +89,7 @@ export function PagePublishBar(props: PublishBarProps) {
               <div className="flex flex-wrap gap-2">
                 {issue.missingSections.map((section) => (
                   <Button key={section} type="button" variant="outline" className="min-h-11" onClick={() => props.onOpen(section)}>
-                    {sectionTitle(section, locale, false)}
+                    {section === "contact-actions" ? t("Phone and links", "الأرقام والروابط") : sectionTitle(section, locale, false)}
                   </Button>
                 ))}
               </div>
@@ -116,6 +118,7 @@ export function PagePublishBar(props: PublishBarProps) {
                 {undo && <Button type="button" variant="link" className="min-h-11 shrink-0 px-1 font-semibold underline" data-help="identity.undo" onClick={undo}>{t("Undo", "تراجع")}</Button>}
               </div>
             )}
+            {props.before && !issue && <p role="status" className="text-center text-sm text-balance text-destructive">{props.before}</p>}
             {props.extra}
             <Button type="button" size="touch-lg" className="w-full text-base font-semibold" data-help="pages.publish" data-help-state={publishState}
               disabled={publishing} aria-busy={publishing} onClick={props.onPublish}>

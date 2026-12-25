@@ -85,6 +85,22 @@ describe("the owner's list", () => {
     expect(html).toContain('data-copy="EG00 1234"');
   });
 
+  it("draws no payment that has nothing to pay to", () => {
+    const html = renderSiteProfileBody(withContactEntries(old, [entry("instapay", ""), entry("bank", "  "), entry("vodafone-cash", "01098765432")]));
+    const tiles = [...html.matchAll(/<(?:a|button|div) class="pay"[^>]*>.*?<span dir="auto">([^<]*)<\/span>/g)].map((m) => m[1]);
+    expect(tiles).toEqual(["Vodafone Cash", "Cash at the door"]);
+  });
+
+  it("saves the same card from the footer, and draws no footer link when there is nothing to save", () => {
+    const footerSave = (model: BusinessProfileViewModel) => /<a href="#" class="footer-action" data-save-contact[ >]/.test(renderSiteProfileBody(model));
+    expect(footerSave(page)).toBe(true);
+    expect(renderSiteProfileBody(page)).not.toContain(".vcf");
+    expect(renderSiteProfileBody({ ...old, contact: { ...old.contact, vcard: "/card.vcf" } })).toContain('href="/card.vcf"');
+    const nothing = renderSiteProfileBody(withContactEntries({ ...old, contact: { phone: "" } }, [entry("location", "https://maps.google.com/?q=a", { contact: false })]));
+    expect(nothing).not.toContain("Save contact");
+    expect(nothing).not.toContain("contacts-btn");
+  });
+
   it("takes in a wallet number another screen wrote to the older field", () => {
     const changed = { ...page, vodafoneCash: { number: "01555555555" } };
     expect(contactEntries(changed).filter((e) => e.kind === "vodafone-cash").map((e) => e.value)).toEqual(["01555555555", "01022222222"]);

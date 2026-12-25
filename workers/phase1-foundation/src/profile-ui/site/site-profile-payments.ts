@@ -52,7 +52,8 @@ export function paymentTiles(model: Model): string[] {
   // Methods the list does not know stay as they were written.
   const known = /^\s*(instapay|إنستاباي|vodafone cash|فودافون كاش)\s*$/i;
   return [
-    ...contactEntries(model).filter((entry) => isPaymentKind(entry.kind)).map((entry) => {
+    // a way to pay with nothing to pay to is left off
+    ...contactEntries(model).filter((entry) => isPaymentKind(entry.kind) && entry.value.trim()).map((entry) => {
       const index = open.findIndex((wallet) => wallet.entryId === entry.id);
       return index < 0 ? paymentTile(entry, model) : walletTile(open[index]!, index, model);
     }),

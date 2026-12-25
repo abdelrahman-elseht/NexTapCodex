@@ -45,6 +45,8 @@ export function NumbersScreen({ payments, startAdding, locale, model, update, on
   const mine = (entry: ContactEntry) => isPaymentKind(entry.kind) === payments;
   const shown = entries.filter(mine);
   const ways = entries.filter((entry) => isPaymentKind(entry.kind));
+  // what customers see under Payment options: an entry with nothing to pay to is left off
+  const shownWays = hasContactList(model) ? ways.filter((entry) => entry.value.trim()).length + model.payments.filter((image) => !METHODS.test(image.alt)).length : model.payments.length;
   const orders = entries.find((entry) => entry.kind === "whatsapp")?.id;
   const second = model.languageSwitch ? (model.language === "ar" ? "en" : "ar") : null;
   // Methods an older page wrote in its own words: they stay on the page until removed here.
@@ -123,7 +125,7 @@ export function NumbersScreen({ payments, startAdding, locale, model, update, on
       {!payments && (
         <button type="button" onClick={onPayments} className="flex min-h-14 items-center gap-3 text-start font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
           <span className="flex-1">{t("How customers pay", "كيف يدفع العملاء")}</span>
-          <span className="text-sm text-muted-foreground">{countWords(hasContactList(model) ? ways.length : model.payments.length, locale,
+          <span className="text-sm text-muted-foreground">{countWords(shownWays, locale,
             { none: ["None yet", "لا يوجد بعد"], one: ["1 way", "طريقة واحدة"], two: "طريقتان", few: "طرق", many: ["ways", "طريقة"] })}</span>
           <ChevronRight aria-hidden="true" className="size-4 rtl:-scale-x-100" />
         </button>

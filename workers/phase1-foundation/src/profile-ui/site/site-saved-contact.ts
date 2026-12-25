@@ -2,7 +2,7 @@
 // (shell.js downloads it as it is). The owner's "Saved contact" screen reads the same list, so its preview is the truth.
 // Which entries go in is decided by their `contact` switch (domain/profile-contacts.ts).
 import type { BusinessProfileViewModel } from "../profile-view-model";
-import { contactEntries, contactHref, kindName, localWhatsapp, type ContactEntry } from "../../domain/profile-contacts";
+import { contactEntries, contactHref, hasContactList, kindName, localWhatsapp, type ContactEntry } from "../../domain/profile-contacts";
 import { escapeVCard, foldVCard } from "../../domain/contact";
 import { groupOpeningHours } from "./opening-hours-groups";
 import { pageCopy } from "./site-copy";
@@ -55,6 +55,13 @@ export function savedContactOf(model: BusinessProfileViewModel): SavedContact {
   if (saved?.description && model.about.body.trim()) card.notes.push(model.about.body.trim());
   if (saved?.note?.trim()) card.notes.push(saved.note.trim());
   return card;
+}
+
+/** Whether "Add to contacts" has anything to save: without it the page draws no band and no footer link. */
+export function hasSomethingToSave(model: BusinessProfileViewModel): boolean {
+  if (!hasContactList(model)) return Boolean(model.contact.vcard?.trim() || model.contact.phone.trim());
+  const card = savedContactOf(model);
+  return Boolean(card.phones.length || card.emails.length || card.links.length || card.notes.length);
 }
 
 /** The card as a .vcf file's text. */

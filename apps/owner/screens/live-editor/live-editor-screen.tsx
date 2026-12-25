@@ -15,6 +15,7 @@ import { ListOverview } from "./editors/list-overview";
 import { SectionEditor, isEditableSection, listTitle, sectionTitle } from "./editors/section-editor";
 import { EditorErrorBoundary } from "./editor-error-boundary";
 import { Button } from "@/apps/shared/components/ui/button";
+import { lacksNumber, needNumberText } from "./publish";
 import { editValidation } from "./validation";
 import { MorphDialog } from "./morph-dialog";
 import { useCloseWarning, useLeaveAsk } from "./leave-ask";
@@ -338,8 +339,11 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   /** The bar under the first screen, its lists and the screens that save by themselves. */
   const publishBar = (more: { onUndo?: (() => void) | undefined; onRetry?: (() => void) | undefined; savedText?: string | undefined; extra?: ReactNode; problemOnly?: boolean } = {}) => (
     <PagePublishBar locale={locale} status={draft.status} waiting={draft.unpublished} neverPublished={draft.draft?.publishedRevision === null && draft.publishState !== "published"}
-      savedSection={savedSection} publishing={draft.publishing || timesNotice.checking} slow={slowPublish} publishState={draft.publishState} issue={draft.publishIssue}
+      savedSection={savedSection} publishing={draft.publishing || timesNotice.checking} slow={slowPublish} publishState={draft.publishState}
+      // the refusal for a missing number goes away as soon as one is added
+      issue={model && !lacksNumber(model) && draft.publishIssue?.message === needNumberText(locale) ? null : draft.publishIssue}
       notice={draft.notice} conflict={draft.conflict} liveUrl={draft.liveUrl} onPublish={publishNow} onOpen={openSectionFromIssue}
+      before={model && lacksNumber(model) ? needNumberText(locale) : undefined}
       onKeepMine={() => void draft.keepMine()} onTakeLatest={draft.takeLatest} onDismiss={draft.dismissNotice}
       onRetry={model ? () => void commit(model) : undefined} {...more} />
   );
