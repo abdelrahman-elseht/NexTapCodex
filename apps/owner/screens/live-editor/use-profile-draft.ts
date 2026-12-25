@@ -226,6 +226,9 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
     if (patch) setModel((current) => current && { ...current, ...patch });
   }, [markUnpublished]);
 
+  /** A change shown on screen that the server has not taken. */
+  const hasUnsaved = useCallback(() => unsavedRef.current !== null, []);
+
   const dismissNotice = useCallback(() => { setNotice(""); setLiveUrl(null); }, []);
 
   /** After a conflict: save the owner's own version (or `content`, what it has become since) over the other one. */
@@ -250,5 +253,5 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
   /** The draft revision the server holds as far as this screen knows (after the load and each save). */
   const savedRevision = useCallback(() => revisionRef.current, []);
 
-  return { unpublished, markUnpublished, draft, model, loading, loadError, status, notice, liveUrl, dismissNotice, conflict: conflict !== null, keepMine, takeLatest, publishing, publishState, publishIssue, reload: load, commit, publish, adoptDraftRevision, flush, savedRevision, lastFailure };
+  return { unpublished, markUnpublished, draft, model, loading, loadError, status, notice, liveUrl, dismissNotice, conflict: conflict !== null, keepMine, takeLatest, publishing, publishState, publishIssue, reload: load, commit, publish, adoptDraftRevision, flush, savedRevision, lastFailure, hasUnsaved };
 }

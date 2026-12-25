@@ -123,7 +123,7 @@ export function PageHome(props: PageHomeProps) {
     );
   }
 
-  const title = view === "contact" ? t("Phone and links", "الهاتف والروابط") : view === "photos" ? t("Photos", "الصور") : t("Everything else", "كل الباقي");
+  const title = view === "contact" ? t("Phone and links", "الهاتف والروابط") : t("Everything else", "كل الباقي");
   return (
     <div className="mx-auto grid w-full max-w-[430px] gap-4 px-3 pt-2 pb-6" data-testid={`page-${view}`}>
       <header className="flex items-center gap-1">
@@ -136,12 +136,6 @@ export function PageHome(props: PageHomeProps) {
         <Group>
           <Row help="part.contact-actions" {...part("contact-actions", phoneValue(model, locale), t("Call, WhatsApp, directions, reviews", "الاتصال وواتساب والاتجاهات والتقييم"))} />
           <Row help="part.social-links" {...part("social-links", linkCount(model.socialLinks.length, locale))} />
-        </Group>
-      )}
-      {view === "photos" && (
-        <Group>
-          <Row help="part.gallery" {...part("gallery", photoCount(model.gallery.length, locale))} />
-          <Row help="part.profile-hero" {...part("profile-hero", undefined, t("Cover photo and logo", "صورة الغلاف والشعار"))} onPress={() => onView("identity")} />
         </Group>
       )}
       {view === "more" && <Everything {...props} part={part} />}

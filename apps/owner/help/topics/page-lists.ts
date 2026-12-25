@@ -1,6 +1,7 @@
-// Guest page lessons that add one card to a list on the page: a gallery photo, a service, a question or a branch.
+// Guest page lessons that add to a list on the page: gallery photos on their own screen, then one card for a service, a
+// question or a branch in its window.
 import type { Step, Topic, Words } from "../types";
-import { closeWindow, goPages, look, openPart, published, publishPage, saveWindow } from "./steps";
+import { closeWindow, goPages, look, openPart, published, publishPage, saveWindow, step, w } from "./steps";
 
 const add: Step = {
   kind: "see", anchor: "editor.add", appears: "editor.fields", screen: "pages",
@@ -15,9 +16,14 @@ const addCard = (id: string, title: Words, section: Parameters<typeof openPart>[
     saveWindow, closeWindow, publishPage()],
 });
 
-export const pageGallery = addCard("page-gallery", { en: "Add a gallery photo", ar: "ضيف صورة للمعرض" }, "gallery",
-  { name: { en: "Open the gallery", ar: "افتح المعرض" }, say: { en: "Tap Gallery.", ar: "دوس «معرض الصور»." } },
-  { en: "Pick or upload a photo, then tap Next.", ar: "اختار أو ارفع صورة، وبعدين دوس «التالي»." });
+export const pageGallery: Topic = {
+  id: "page-gallery", title: { en: "Add gallery photos", ar: "ضيف صور للمعرض" }, done: published,
+  steps: [goPages(),
+    step("see", "part.photos", w("Open your photos", "افتح الصور"), w("Tap Photos.", "دوس «الصور»."), { appears: "photos.add", screen: "pages" }),
+    look("photos.add", w("Add your photos", "ضيف صورك"), w("Tap Add photos, pick one or more, wait for them to show, then tap Next.", "دوس «إضافة صور»، اختار صورة أو أكتر، استنى لحد ما يظهروا، وبعدين دوس «التالي»."),
+      { line: w("They save by themselves. Undo takes them back.", "بيتحفظوا لوحدهم. «تراجع» بيشيلهم.") }),
+    publishPage()],
+};
 
 export const pageService = addCard("page-service", { en: "Add a service", ar: "ضيف خدمة" }, "services",
   { name: { en: "Open your services", ar: "افتح الخدمات" }, say: { en: "Tap Services.", ar: "دوس «الخدمات»." } },

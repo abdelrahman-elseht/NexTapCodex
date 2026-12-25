@@ -10,11 +10,9 @@ import { imageUrl, type EditorContext } from "./photo-picker";
 type Row = { title: string; thumb: string };
 
 function rowsFor(ctx: EditorContext, model: ProfileModel, section: string): Row[] {
-  const locale = ctx.locale;
   switch (section) {
     case "services": return model.services.map((item) => ({ title: item.title, thumb: imageUrl(ctx, item.image) }));
     case "reviews": return model.testimonials.map((item) => ({ title: item.author || item.quote, thumb: "" }));
-    case "gallery": return model.gallery.map((item, index) => ({ title: pick(locale, `Photo ${index + 1}`, `صورة ${index + 1}`), thumb: imageUrl(ctx, item) }));
     case "social-links": return model.socialLinks.map((item) => ({ title: item.label || item.href, thumb: "" }));
     case "branches": return model.branches.map((item) => ({ title: item.name, thumb: "" }));
     case "faq": return model.faqs.map((item) => ({ title: item.question, thumb: "" }));

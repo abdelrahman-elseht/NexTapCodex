@@ -32,6 +32,8 @@ export type PublishBarProps = {
   onDismiss: () => void;
   /** The last change on this screen can be taken back (screens that save by themselves). */
   onUndo?: (() => void) | undefined;
+  /** What the line beside Undo says instead of the usual "Saved", such as "Removed.". */
+  savedText?: string | undefined;
   /** A failed save can be sent again (screens with no window whose button does it). */
   onRetry?: (() => void) | undefined;
 };
@@ -49,7 +51,7 @@ export function PagePublishBar(props: PublishBarProps) {
   const undo = status === "saving" || status === "error" ? undefined : props.onUndo;
   const line = status === "saving" ? t("Saving…", "جارٍ الحفظ…")
     : status === "error" ? t("Not saved yet", "لم يُحفظ بعد")
-      : undo ? t("Saved. Customers don't see it yet.", "تم الحفظ. العملاء لا يرونه بعد.")
+      : undo ? props.savedText ?? t("Saved. Customers don't see it yet.", "تم الحفظ. العملاء لا يرونه بعد.")
       : props.neverPublished ? t("Your page is not online yet. Publish it for customers to see it.", "صفحتك ليست على الإنترنت بعد. انشرها ليراها العملاء.")
         : saved ? `${saved} ${t("Customers see it after you publish.", "يراه العملاء بعد النشر.")}`
           : t("You have changes customers don't see yet.", "عندك تعديلات لم يرها العملاء بعد.");

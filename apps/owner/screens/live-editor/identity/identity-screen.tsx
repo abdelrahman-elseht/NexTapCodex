@@ -14,9 +14,11 @@ import { GuestLanguageField } from "../editors/guest-language";
 import { PhotoPicker, type EditorContext } from "../editors/photo-picker";
 import type { ProfileModel } from "../profile-model";
 import { typedRating } from "./typed-rating";
-import { TopPicture } from "./top-picture";
-import type { PicturePart } from "./picture-html";
+import { useCloseWarning } from "../leave-ask";
+import { PagePicture, type PicturePartSpec } from "../picture/page-picture";
+import { TOP_CUT } from "../picture/picture-html";
 
+type PicturePart = "cover" | "logo" | "name" | "location" | "rating";
 type TextRow = "name" | "location" | "rating";
 type Row = PicturePart | "status" | "language";
 type Photo = "cover" | "logo";
@@ -38,14 +40,16 @@ export type IdentityScreenProps = {
   onBack: () => void;
   /** Today's window, which holds the second language's words. */
   onSecondLanguage: () => void;
+  /** The row open on arrival. */
+  start?: PicturePart | undefined;
   /** The bar under the screen; `onUndo` is there while the last change here can be taken back. */
   bar: (saved: { onUndo?: (() => void) | undefined }) => ReactNode;
 };
 
-export function IdentityScreen({ ctx, model, onCommit, onBack, onSecondLanguage, bar }: IdentityScreenProps) {
+export function IdentityScreen({ ctx, model, onCommit, onBack, onSecondLanguage, start, bar }: IdentityScreenProps) {
   const { locale } = ctx;
   const t = (en: string, ar: string) => pick(locale, en, ar);
-  const [open, setOpen] = useState<Row | null>(null);
+  const [open, setOpen] = useState<Row | null>(start ?? null);
   const [typed, setTyped] = useState("");
   const [error, setError] = useState("");
   const [saved, setSaved] = useState<Row | null>(null);
@@ -91,6 +95,8 @@ export function IdentityScreen({ ctx, model, onCommit, onBack, onSecondLanguage,
   leaving.current = saveTyped;
   useEffect(() => () => { leaving.current(); }, []);
   useEffect(() => { heading.current?.focus(); }, []);
+  // Still in the box, so saved nowhere yet.
+  useCloseWarning(() => isText(open) && typed.trim() !== String(modelRef.current[FIELD[open]] ?? ""));
 
   function show(row: Row | null) {
     setError("");
@@ -110,7 +116,16 @@ export function IdentityScreen({ ctx, model, onCommit, onBack, onSecondLanguage,
   const hasHours = Boolean(model.openingWeek?.intervals?.length || model.openingExceptions?.length);
   const presets = STATUS_PRESETS[model.language === "ar" ? "ar" : "en"];
   const statuses = model.openStatus && !presets.includes(model.openStatus) ? [...presets, model.openStatus] : presets;
-  const pending = Object.fromEntries((["cover", "logo"] as const).flatMap((slot) => (thumbs[slot].sending ? [[slot, thumbs[slot].url]] : [])));
+  const pending = ([["logo", ".site-hero-logo"], ["cover", ".site-hero-cover img"]] as const)
+    .flatMap(([slot, selector]) => (thumbs[slot].sending ? [{ selector, url: thumbs[slot].url }] : []));
+  // The cover is the whole top and lies under the others.
+  const pictureParts: PicturePartSpec<PicturePart>[] = [
+    { part: "cover", selector: ".site-hero", label: t("Change the cover photo", "تغيير صورة الغلاف"), inset: true },
+    { part: "logo", selector: ".site-hero-logo", label: t("Change the logo", "تغيير الشعار") },
+    { part: "name", selector: ".site-hero-name", label: t("Change the name", "تغيير الاسم") },
+    { part: "location", selector: ".site-hero-meta .site-hero-row:has(p:not([data-hours])):not(.site-hero-rating)", label: t("Change the location", "تغيير الموقع") },
+    { part: "rating", selector: ".site-hero-rating", label: t("Change the rating", "تغيير التقييم") },
+  ];
   const titles: Record<Row, string> = {
     cover: t("Cover photo", "صورة الغلاف"), logo: t("Logo", "الشعار"), name: t("Name", "الاسم"), location: t("Location", "الموقع"),
     rating: t("Rating", "التقييم"), status: t("Open or closed", "مفتوح أو مغلق"), language: t("Page language", "لغة الصفحة"),
@@ -137,8 +152,9 @@ export function IdentityScreen({ ctx, model, onCommit, onBack, onSecondLanguage,
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto" data-help="identity.fields">
         <div className="mx-auto grid w-full max-w-[430px] grid-cols-1 gap-3 px-4 py-3">
-          <TopPicture businessId={ctx.businessId} pageId={ctx.pageId} locale={locale} model={drawn} pending={pending}
-            marked={open && open !== "status" && open !== "language" ? open : null} maxHeight={typing ? "30dvh" : "max(180px, min(42dvh, calc(100dvh - 440px)))"} onPress={press} />
+          <PagePicture businessId={ctx.businessId} pageId={ctx.pageId} locale={locale} model={drawn} cut={TOP_CUT} testId="identity-picture" help="identity.picture"
+            title={t("The top of your page", "أعلى صفحتك")} parts={pictureParts} pending={pending} onPress={press}
+            marked={open && open !== "status" && open !== "language" ? open : null} maxHeight={typing ? "30dvh" : "max(180px, min(42dvh, calc(100dvh - 440px)))"} />
           {!open && <p className="text-center text-sm text-muted-foreground">{t("Press the picture or a line to change it", "اضغط على الصورة أو على سطر لتغييره")}</p>}
           {isText(open) && (
             <form className="grid gap-1.5" onSubmit={(event) => { event.preventDefault(); if (saveTyped()) show(null); }}>

@@ -48,9 +48,9 @@ First screen, hours and publish states, on 2026-12-25; not live. Code: [live edi
 
 - The other parts keep today's windows, opened from the lists behind "Phone and links", "Photos" and "Everything else". "Move, hide or edit on the page" opens today's page view.
 - Publish shows on the first screen and its lists only while customers are behind (`unpublishedChanges` in the draft read: page content, menu, style, stamps program, Wi-Fi form). The page view keeps its Publish button at all times.
-- The parts not redrawn yet save as today: the window's one button. Name, logo and cover saves by itself with Undo; the same is approved for Photos and the four lists, not built.
+- The parts not redrawn yet save as today: the window's one button. Name, logo and cover and Photos save by themselves with Undo; the same is approved for the four lists, not built.
 
-Closing an editor window by X, its edge or Escape, or leaving with Back, asks "Leave without saving?" when typed changes are not saved (added 2026-12-25). Cancel does not ask.
+Closing an editor window by X, its edge or Escape, or leaving with Back, asks "Leave without saving?" when typed changes are not saved (added 2026-12-25). Cancel does not ask. A reload or closing the tab also warns while a save failed, is on its way, a photo is uploading, or a name is still in its box.
 
 Differences from the drawings, to confirm with the owner:
 
@@ -117,6 +117,15 @@ Built on 2026-12-25, not live ([identity](../../../apps/owner/screens/live-edito
 - Pressing a photo opens it in place: move, change, fit, remove, and its extra photos.
 - Remove, add and move save by themselves, with "Undo" for the last one. Then "Publish changes".
 - Photos of services and locations, products, the logo and the bottom logo stay with their own part.
+
+Built on 2026-12-25, not live ([photos](../../../apps/owner/screens/live-editor/photos/INDEX.md)). It replaces today's gallery window. No customer page change. Differences from the drawings, to confirm with the owner:
+
+- A quiet line, "Use a photo you added before", keeps the photo library that today's gallery window had.
+- "Fit the picture" on a photo added on an earlier visit starts from the saved picture, so it can only zoom in.
+- "Add photos" is the main button only while nothing waits to be published. After a change it sits beside the count and "Publish" is the main button.
+- The button says "Publish", as on the other screens. The line beside "Undo" is grey text, not a green box.
+- A photo after the first also has "Move earlier".
+- While a photo is open the main button is "Done". The publish bar shows there only if a save failed or another phone changed the page.
 
 ## Services, reviews, locations and questions
 

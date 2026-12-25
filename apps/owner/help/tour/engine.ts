@@ -79,8 +79,8 @@ const has = (world: World, anchor: Anchor | undefined) => anchor !== undefined &
 const inPreview = (anchor: Anchor | undefined) => anchor?.startsWith("page.") === true;
 
 /** The list on Pages each row is in; a row not named here is on the first screen. */
-export const ROW_LIST: Partial<Record<Anchor, "part.more" | "part.contact" | "part.photos">> = {
-  "part.contact-actions": "part.contact", "part.social-links": "part.contact", "part.gallery": "part.photos",
+export const ROW_LIST: Partial<Record<Anchor, "part.more" | "part.contact">> = {
+  "part.contact-actions": "part.contact", "part.social-links": "part.contact",
   "part.profile-hero": "part.more", "part.add-contact": "part.more", "part.about": "part.more", "part.services": "part.more",
   "part.reviews": "part.more", "part.branches": "part.more", "part.faq": "part.more", "part.payment-options": "part.more",
   "part.profile-footer": "part.more", "part.wifi": "part.more", "part.catalog-products": "part.more",

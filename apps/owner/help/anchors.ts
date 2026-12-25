@@ -52,7 +52,7 @@ export const ANCHORS = [
   /** The Pages route (screens/live-editor/home/): `pages.screen` is the whole route, then the rows of its first screen and
    *  lists, and Back. */
   "pages.screen", "part.back", "part.update", "part.opening-hours", "part.photos", "part.contact", "part.more", "part.see",
-  "part.contact-actions", "part.social-links", "part.gallery", "part.profile-hero", "part.add-contact", "part.about",
+  "part.contact-actions", "part.social-links", "part.profile-hero", "part.add-contact", "part.about",
   "part.services", "part.reviews", "part.branches", "part.faq", "part.payment-options", "part.profile-footer", "part.wifi",
   "part.catalog-products", "part.catalog-offers", "part.catalog-import", "part.order-modes", "part.order-charges",
   "part.style", "part.timezone", "part.move",
@@ -64,6 +64,8 @@ export const ANCHORS = [
   "editor.fields",
   /** Name, logo and cover: its picture and rows (live-editor/identity/). */
   "identity.fields", "identity.name", "identity.logo", "identity.cover",
+  /** Photos: its "Add photos" button (live-editor/photos/). */
+  "photos.add",
   /** The Pages preview's box, the two buttons above it for words no part owns, and the special dates of the hours window. */
   "pages.preview", "pages.labels", "pages.messages", "hours.special",
   /** The one time choice of the page's style (plan-template.tsx): `template.set` says it was made before this visit. */

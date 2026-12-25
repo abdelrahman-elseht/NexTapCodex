@@ -38,7 +38,7 @@ export const pageLessonDocs: HelpDoc[] = [
     { en: "phone number whatsapp whats app call contact buttons mobile", ar: "تليفون تلفون موبايل رقم الرقم واتساب واتس اتصال تواصل" }),
   doc(details.pageLinks, { en: "add my directions or reviews link", ar: "أضيف لينك الاتجاهات أو التقييمات" },
     { en: "directions map location google maps reviews rating stars link", ar: "اتجاهات خريطة اللوكيشن لوكيشن جوجل تقييم التقييمات ريفيو لينك رابط" }),
-  doc(lists.pageGallery, { en: "add a gallery photo", ar: "أضيف صورة للمعرض" },
+  doc(lists.pageGallery, { en: "add gallery photos", ar: "أضيف صور للمعرض" },
     { en: "gallery photo picture image upload add", ar: "معرض المعرض صور صورة ارفع أضيف ضيف" }),
   doc(lists.pageService, { en: "add a service", ar: "أضيف خدمة" }, { en: "service services card cards add", ar: "خدمة الخدمات خدمات كارت كروت أضيف ضيف" }),
   doc(lists.pageQuestion, { en: "add a common question", ar: "أضيف سؤال شائع" },

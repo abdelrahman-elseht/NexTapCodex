@@ -6,7 +6,6 @@ import { BranchEditor } from "./branch-editor";
 import { CardItemEditor } from "./card-item-editor";
 import { ContactEditor } from "./contact-editor";
 import { FaqEditor } from "./faq-editor";
-import { GalleryEditor } from "./gallery-editor";
 import { HeroEditor } from "./hero-editor";
 import { HoursEditor } from "./hours-editor";
 import { PaymentsEditor } from "./payments-editor";
@@ -101,7 +100,6 @@ function sectionBody(section: string, props: EditorProps) {
     case "services": return <CardItemEditor {...props} section="services" />;
     case "reviews": return <ReviewEditor {...props} />;
     case "about": return <AboutEditor {...props} />;
-    case "gallery": return <GalleryEditor {...props} />;
     case "social-links": return <SocialEditor {...props} />;
     case "opening-hours": return <HoursEditor {...props} />;
     case "branches": return <BranchEditor {...props} />;

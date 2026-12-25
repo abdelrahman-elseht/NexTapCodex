@@ -2,12 +2,13 @@
 // Excludes card layout and the media screen (screens/media.tsx); uses the owner media endpoints and upload preparation.
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { ImagePlus } from "lucide-react";
-import { ownerGet, ownerPath, ownerRequest, ownerRequestErrorCode } from "@/apps/owner/api";
-import { COMPANION_SLOTS, OwnerMediaUploadError, PHOTO_SLOT_PIXELS, prepareOwnerPhoto, type PhotoSlot } from "@/apps/owner/media-upload";
+import { ownerGet, ownerPath, ownerRequestErrorCode } from "@/apps/owner/api";
+import { COMPANION_SLOTS, OwnerMediaUploadError, PHOTO_SLOT_PIXELS, type PhotoSlot } from "@/apps/owner/media-upload";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { cn } from "@/apps/shared/utils";
 import { PhotoCropScreen, type CropRect } from "./photo-crop-screen";
+import { uploadPhoto } from "./photo-upload";
 import { pick, type Locale } from "../copy";
 import type { ProfileImage } from "../profile-model";
 import type { OfferStart } from "./offer-start";
@@ -192,19 +193,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
     }).catch(() => undefined);
     const uploaded = startUpload();
     try {
-      const prepared = await prepareOwnerPhoto(file, slot, crop, windowCrop);
-      setMessage(pick(locale, "Uploading photo…", "جارٍ رفع الصورة…"));
-      const payload = new FormData();
-      payload.set("slot", prepared.slot);
-      payload.set("photo", prepared.photo.blob, prepared.photo.fileName);
-      if (prepared.photo.preview) payload.set("preview", prepared.photo.preview);
-      if (prepared.companion) payload.set("companion", prepared.companion.blob, prepared.companion.fileName);
-      // The cover's or logo's JPEG copy for link previews (WhatsApp shows no AVIF or WebP); absent when the browser made none.
-      if (prepared.share) payload.set("share", prepared.share.blob, prepared.share.fileName);
-      const created = await ownerRequest<LibraryAsset>(ownerPath(ctx.businessId, ctx.pageId, "/media"), {
-        method: "POST",
-        body: payload,
-      });
+      const created = await uploadPhoto(ctx, file, slot, crop, windowCrop, () => setMessage(pick(locale, "Uploading photo…", "جارٍ رفع الصورة…")));
       markFreshUpload(created.id);
       // The editor was closed while this uploaded: nothing will use the photo, so don't keep it.
       if (!mounted.current) { void removeFreshUploads(ctx.businessId, ctx.pageId, [created.id]); return; }

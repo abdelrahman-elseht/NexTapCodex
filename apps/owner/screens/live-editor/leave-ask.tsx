@@ -57,3 +57,18 @@ function Question({ locale, onStay, onLeave }: { locale: Locale; onStay: () => v
     </dialog>
   );
 }
+
+/** Reload and closing the tab get the browser's own question while `unsaved` says something would be lost. */
+export function useCloseWarning(unsaved: () => boolean) {
+  const latest = useRef(unsaved);
+  latest.current = unsaved;
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!latest.current()) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
+}
