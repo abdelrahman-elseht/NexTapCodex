@@ -170,8 +170,8 @@ const copy: Record<"en" | "ar", typeof en> = {
 
 // A pressed phone keeps the page's address and lives in the history's state, so leaving it is a move the guard must see.
 const phoneScreen = (pathname: string, state: unknown) => `${pathname}#${(state as { phone?: string } | null)?.phone ?? ""}`;
-// The phone view marks itself while something typed there is unsaved.
-const typedOnPhone = () => document.querySelector('[data-testid="phone-view"][data-busy]') !== null;
+// The phone view and each settings form mark themselves (data-busy) while something typed there is unsaved.
+const typedIn = (within: string) => document.querySelector(within) !== null;
 
 function formatDate(value: string, locale: "en" | "ar") {
   return dateClockTime(value, locale, { dateStyle: "medium" });
@@ -271,6 +271,13 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
 
   const openPhone = (id: string) => { setNotice(null); navigate({ pathname: location.pathname, search: location.search }, { state: { phone: id } }); };
   const closePhone = () => navigate(-1);
+
+  /** Between the list and a phone the settings stay on screen, so only the phone's own typing can be lost. */
+  function unsaved(to?: string) {
+    const staying = to?.startsWith(`${location.pathname}#`) === true;
+    if (!settled.current && typedIn('[data-testid="phone-view"][data-busy]')) return true;
+    return !staying && typedIn('[data-page="owner-pager-devices"] form[data-busy]');
+  }
 
   /** The + button reaches connect and the test ring from a phone's view or the other tab: show the phones, where they answer. */
   function showPhones() {
@@ -427,7 +434,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
 
   return (
     <div data-testid="owner-main" data-page="owner-pager-devices">
-      <LeaveGuard locale={locale} unsaved={() => !settled.current && typedOnPhone()} screenOf={phoneScreen} />
+      <LeaveGuard locale={locale} unsaved={unsaved} screenOf={phoneScreen} />
       {phone && (
         <PhoneView key={phone.id} locale={locale} pageName={t.title} device={phone} index={phoneIndex} tableCount={tableCount}
           added={formatDate(phone.createdAt, locale)} headingRef={headingRef} error={phoneError} busy={busy !== null}

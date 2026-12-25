@@ -10,6 +10,7 @@ import { cn } from "@/apps/shared/utils";
 import { PhotoCropScreen, type CropRect } from "./photo-crop-screen";
 import { pick, type Locale } from "../copy";
 import type { ProfileImage } from "../profile-model";
+import type { OfferStart } from "./offer-start";
 import type { PageCurrency } from "@/workers/phase1-foundation/src/domain/profile-visitor-settings";
 import { markFreshUpload, removeFreshUploads, startUpload } from "../fresh-uploads";
 
@@ -18,7 +19,9 @@ export type EditorContext = { businessId: string; pageId: string; locale: Locale
   /** The page's business type, for the type's default wording in placeholders (domain/business-type-wording.ts). */
   presetId?: string | null;
   /** The draft's checkout offers, so deleting a product can say which offers name it. */
-  orderDeals?: ReadonlyArray<{ productIds?: string[]; freeIds?: string[] }> };
+  orderDeals?: ReadonlyArray<{ productIds?: string[]; freeIds?: string[] }>;
+  /** Sales "What to do" opened an offer form: what to fill it with. */
+  offerStart?: OfferStart };
 
 /** A library photo. Each upload is made for one spot, so the library shows only photos of the spot's exact size. */
 type LibraryAsset = { id: string; contentType: string; companionAssetId?: string | null; width?: number | null; height?: number | null };

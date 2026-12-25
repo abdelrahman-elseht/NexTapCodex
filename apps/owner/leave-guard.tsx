@@ -11,7 +11,8 @@ type Guard = {
   win: Pick<Window, "addEventListener" | "removeEventListener" | "location" | "history">;
   /** Back and forward, heard before the router (history-first.ts). */
   hearHistory: typeof hearHistoryFirst;
-  unsaved: () => boolean;
+  /** `to` is the screen being moved to (screenOf), absent on reload and close. */
+  unsaved: (to?: string) => boolean;
   /** Ask the person; `go` carries on with the move they asked for. */
   ask: (go: () => void) => void;
   /** What counts as one screen; the path alone unless a screen also keeps a view in the history's state. */
@@ -35,7 +36,8 @@ export function guardLeaving({ navigator, win, hearHistory, unsaved, ask, screen
     const from = win.location.pathname;
     const path = typeof to === "string" ? new URL(to, `https://here${from}`).pathname : to.pathname ?? from;
     const go = () => { move.call(navigator, to, state, options); arrived(); };
-    if (screenOf(path, state) !== screen && unsaved()) ask(go); else go();
+    const next = screenOf(path, state);
+    if (next !== screen && unsaved(next)) ask(go); else go();
   };
   navigator.push = guarded(push);
   navigator.replace = guarded(replace);
@@ -43,7 +45,8 @@ export function guardLeaving({ navigator, win, hearHistory, unsaved, ask, screen
   // Back and forward have already moved the address when they are heard: go straight back, then ask.
   const moved = (event: Event) => {
     if (returning) { returning = false; event.stopImmediatePropagation(); return; }
-    if (leaving || here() === screen || !unsaved()) return arrived();
+    const next = here();
+    if (leaving || next === screen || !unsaved(next)) return arrived();
     event.stopImmediatePropagation();
     const now = position();
     const back = index !== undefined && now !== undefined && index !== now ? index - now : 1;
@@ -66,12 +69,12 @@ export function guardLeaving({ navigator, win, hearHistory, unsaved, ask, screen
   };
 }
 
-export function LeaveGuard({ locale, unsaved, screenOf }: { locale: "en" | "ar"; unsaved: () => boolean; screenOf?: Guard["screenOf"] }) {
+export function LeaveGuard({ locale, unsaved, screenOf }: { locale: "en" | "ar"; unsaved: Guard["unsaved"]; screenOf?: Guard["screenOf"] }) {
   const navigator = useContext(UNSAFE_NavigationContext)?.navigator;
   const latest = useRef(unsaved);
   latest.current = unsaved;
   const [move, setMove] = useState<{ go: () => void } | null>(null);
-  useEffect(() => navigator && guardLeaving({ navigator, win: window, hearHistory: hearHistoryFirst, unsaved: () => latest.current(), ask: (go) => setMove({ go }), screenOf }), [navigator]);
+  useEffect(() => navigator && guardLeaving({ navigator, win: window, hearHistory: hearHistoryFirst, unsaved: (to) => latest.current(to), ask: (go) => setMove({ go }), screenOf }), [navigator]);
   const text = (en: string, ar: string) => locale === "en" ? en : ar;
   return <AlertDialog open={move !== null} onOpenChange={(open) => { if (!open) setMove(null); }}>
     <AlertDialogContent>

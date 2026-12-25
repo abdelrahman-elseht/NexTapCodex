@@ -150,7 +150,7 @@ describe("the owner's offer builder", () => {
     const say = (deal: OrderDeal) => dealSentence(draftOf(deal), "en", name, "EGP");
     expect(say({ id: "a", kind: "buy_get", on: true, productIds: ["cappuccino", "flat-white"], freeIds: ["cardamom-bun"], buy: 1, get: 1, days: [5, 6] }))
       .toBe("Buy 1 of Cappuccino or Flat white, get 1 of Bun free · Sat, Fri");
-    expect(say({ id: "b", kind: "order_off", on: true, pct: 20, hours: [900, 1020], modes: ["pickup"] })).toBe("20% off the order · pickup only · 15:00 to 17:00");
+    expect(say({ id: "b", kind: "order_off", on: true, pct: 20, hours: [900, 1020], modes: ["pickup"] })).toBe("20% off the order · pickup only · 3:00 PM to 5:00 PM");
     expect(say({ id: "c", kind: "buy_get", on: true, productIds: ["cappuccino"], buy: 0, get: 0, pct: 15, minSubtotalMinor: 5000 })).toBe("Cappuccino at 15% off · orders of 50 EGP or more");
     expect(say({ id: "d", kind: "buy_get", on: true, productIds: ["cardamom-bun"], buy: 0, get: 1, minSubtotalMinor: 60_000, minAfterOffers: true }))
       .toBe("1 × Bun free · orders of 600 EGP or more after other discounts");

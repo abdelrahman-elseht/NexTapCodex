@@ -146,34 +146,62 @@ export function summarise(days: readonly ServerSalesDay[], today: string): Summa
   return sum;
 }
 
+/** The days one range earlier, the last one as it stood at this hour; null when they cannot be compared fairly. */
+function earlier(data: SalesData, range: SalesRange, weekday: number | null): ServerSalesDay[] | null {
+  if (range !== "7" && range !== "30") return null;
+  const size = Number(range), from = addDays(data.today, 1 - 2 * size), to = addDays(data.today, -size);
+  if (data.since === null || data.since > from) return null;
+  const days: ServerSalesDay[] = [];
+  for (const day of data.days) {
+    if (day.day < from || day.day > to || (weekday !== null && weekdayOf(day.day) !== weekday)) continue;
+    // a day in it with no saved money would make any comparison wrong
+    if (!day.sales) { if (day.confirmed) return null; continue; }
+    days.push(day.day < to ? day : upTo(day, data.hour));
+  }
+  return days;
+}
+/** A day as it stood at the end of that hour: what was confirmed, paid and sold by then. */
+function upTo(day: ServerSalesDay, last: number): ServerSalesDay {
+  const sales = day.sales!, by = <T,>(hours: Record<string, T>) => Object.fromEntries(Object.entries(hours).filter(([hour]) => Number(hour) <= last)) as Record<string, T>;
+  const sumOf = (hours: Record<string, number>) => Object.values(hours).reduce((total, value) => total + value, 0);
+  const hours = Object.fromEntries(Object.entries(sales.hours).map(([currency, each]) => [currency, by(each)]));
+  const count = by(sales.count);
+  const items = day.items.flatMap(([name, , minor, sold, extra]): ServerItem[] => {
+    const quantity = sumOf(by(sold));
+    const after = Object.entries(extra?.money ?? {}).reduce((total, [hour, value]) => total + (Number(hour) > last ? value : 0), 0);
+    return quantity ? [[name, quantity, minor - after, by(sold), ...(extra ? [{ ...extra, money: by(extra.money) }] : [])] as ServerItem] : [];
+  });
+  return { ...day, confirmed: sumOf(count), items,
+    sales: { ...sales, count, hours, total: Object.fromEntries(Object.entries(hours).map(([currency, each]) => [currency, sumOf(each)])), pairs: [] } };
+}
 /**
  * The money of the same days one range earlier, for "12% more than the 30 days before". Its last day is counted only up to
  * the hour it is now, as today is not over. Null for Today and All, and when the café's sales do not reach back that far.
  */
 export function moneyBefore(data: SalesData, range: SalesRange, weekday: number | null): Money | null {
-  if (range !== "7" && range !== "30") return null;
-  const size = Number(range), from = addDays(data.today, 1 - 2 * size), to = addDays(data.today, -size);
-  if (data.since === null || data.since > from) return null;
-  const money: Money = {};
-  for (const day of data.days) {
-    if (day.day < from || day.day > to || (weekday !== null && weekdayOf(day.day) !== weekday)) continue;
-    // a day in it with no saved money would make any comparison wrong
-    if (!day.sales) { if (day.confirmed) return null; continue; }
-    if (day.day < to) addMoney(money, day.sales.total);
-    else for (const [currency, hours] of Object.entries(day.sales.hours)) for (const [hour, minor] of Object.entries(hours)) if (Number(hour) <= data.hour) addMoney(money, { [currency]: minor });
-  }
-  return money;
+  const days = earlier(data, range, weekday);
+  return days && summarise(days, data.today).money;
 }
-/** One item's money in the same earlier days; null as above. */
+/** The same earlier days added up, to compare orders, what each paid and items; null as above. */
+export function summaryBefore(data: SalesData, range: SalesRange, weekday: number | null): Summary | null {
+  const days = earlier(data, range, weekday);
+  return days && summarise(days, data.today);
+}
+/** One item's money in the same earlier days; null as above, or when it did not sell then. */
 export function itemMoneyBefore(data: SalesData, range: SalesRange, weekday: number | null, key: string): number | null {
-  if (moneyBefore(data, range, weekday) === null) return null;
-  const size = Number(range), from = addDays(data.today, 1 - 2 * size), to = addDays(data.today, -size);
-  const item = summarise(data.days.filter((day) => day.day >= from && day.day <= to && (weekday === null || weekdayOf(day.day) === weekday)), data.today).items.get(key);
-  if (!item) return null;
-  // the last day only up to now, as for the whole page
-  const late = data.days.find((day) => day.day === to)?.items.find((row) => itemKey(row) === key);
-  const after = Object.entries(late?.[4]?.money ?? {}).reduce((total, [hour, value]) => total + (Number(hour) > data.hour ? value : 0), 0);
-  return item.minor - (weekday === null || weekdayOf(to) === weekday ? after : 0);
+  return summaryBefore(data, range, weekday)?.items.get(key)?.minor ?? null;
+}
+/** Orders that did not go through, in whole days up to yesterday and in as many days before them: 7, or 4 weeks when the
+ * page shows 30 days, as the read holds 60. Null for Today and All, or when the café's sales do not reach back that far. */
+export function lostCompared(data: SalesData, range: SalesRange, weekday: number | null): { now: number; before: number; days: number } | null {
+  if (range !== "7" && range !== "30") return null;
+  const size = range === "7" ? 7 : 28, middle = addDays(data.today, -size), from = addDays(data.today, -2 * size);
+  if (data.since === null || data.since > from) return null;
+  const count = (first: string, past: string) => {
+    const lost = summarise(data.days.filter((day) => day.day >= first && day.day < past && (weekday === null || weekdayOf(day.day) === weekday)), data.today).lost;
+    return lost.cancelled.orders + lost.waiting.orders;
+  };
+  return { now: count(middle, data.today), before: count(from, middle), days: size };
 }
 /** The change in whole percent; null when there is nothing to compare with, or in more than one currency. */
 export function change(now: Money, before: Money | null): number | null {

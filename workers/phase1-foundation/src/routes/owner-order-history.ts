@@ -7,12 +7,24 @@ import { Hono } from "hono";
 import type { AppVariables, Env } from "../env";
 import { orderBook } from "../domain/order-book";
 import { readHistory } from "../domain/order-history";
+import { validateOrderDeals, type OrderDeal } from "../domain/order-deals";
 import { readAdvice } from "../domain/order-advice";
 import { readRegulars, readSales } from "../domain/order-sales";
 import { authorizeBranch } from "./owner-pager";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const router = new Hono<App>();
+
+/** The published checkout offers; none when the page has none or they cannot be read. */
+function publishedDeals(text: string | null): OrderDeal[] {
+  try {
+    const deals: unknown = text ? JSON.parse(text) : undefined;
+    validateOrderDeals(deals);
+    return deals ?? [];
+  } catch {
+    return [];
+  }
+}
 
 router.get("/owner/businesses/:businessId/pages/:pageId/pager/history", async (context) => {
   context.header("cache-control", "private, no-store");
@@ -62,8 +74,11 @@ router.get("/owner/businesses/:businessId/pages/:pageId/pager/sales/advice", asy
   const denied = await authorizeBranch(context);
   if (denied) return denied;
   const pageId = context.req.param("pageId") ?? "";
-  const page = await context.env.DB.prepare("SELECT timezone FROM business_pages WHERE id=?").bind(pageId).first<{ timezone: string | null }>();
-  return context.json(await readAdvice(context.env.DB, orderBook(context.env, pageId), pageId, { timeZone: page?.timezone || "Africa/Cairo" }));
+  const page = await context.env.DB.prepare(`SELECT p.timezone AS timezone,
+      (SELECT json_extract(pp.snapshot_json,'$.profile.orderDeals') FROM page_publications pp WHERE pp.id=p.published_publication_id) AS deals
+    FROM business_pages p WHERE p.id=?`).bind(pageId).first<{ timezone: string | null; deals: string | null }>();
+  return context.json(await readAdvice(context.env.DB, orderBook(context.env, pageId), pageId,
+    { timeZone: page?.timezone || "Africa/Cairo", deals: publishedDeals(page?.deals ?? null) }));
 });
 
 router.get("/owner/businesses/:businessId/pages/:pageId/pager/sales/regulars", async (context) => {

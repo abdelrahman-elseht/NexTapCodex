@@ -2,6 +2,7 @@
 // from the daily totals. Only days the café is open count: a week day with sales in 3 of those 4 weeks.
 import { addDays, SLOT_HOURS, WEEK, weekdayOf } from "../sales";
 import { hour } from "../sales-copy";
+import { money } from "../sales-money";
 import { adviceCopy } from "./copy";
 import type { Suggestion } from "./types";
 
@@ -30,7 +31,10 @@ const quiet: Suggestion = ({ data, currency, locale, age }) => {
   }
   if (!worst) return null;
   const start = worst.slot * SLOT_HOURS;
-  return { kind: "do", id: "quiet", amount: Math.round(worst.gap * WEEKS_A_MONTH / 100) * 100, month: true,
-    line: t.quietLine(worst.weekday, hour(start, locale), hour(start + SLOT_HOURS, locale)), button: t.dayOffer(worst.weekday), go: "offers" };
+  // whole money, never rounded up
+  const amount = Math.floor(worst.gap * WEEKS_A_MONTH / 100) * 100;
+  return { kind: "do", id: "quiet", tone: "watch", sign: -1, tip: t.quietTip, amount, unit: t.quietUnit, title: t.quietName(worst.weekday, hour(start, locale), hour(start + SLOT_HOURS, locale)),
+    line: t.quietLine(worst.weekday, hour(start, locale), hour(start + SLOT_HOURS, locale), money(amount, currency, locale)), button: t.dayOffer(worst.weekday),
+    go: "offers", start: { kind: "day", weekday: worst.weekday, from: start, to: start + SLOT_HOURS } };
 };
 export default quiet;

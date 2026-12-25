@@ -17,7 +17,7 @@ import { loadCatalog, type CatalogState } from "./catalog-api";
 import { Field, Segmented, Switch } from "./controls";
 import { currencyLabel, pageCurrency } from "./currency";
 import { plainDigits, readWhole } from "@/apps/owner/number-text";
-import { SHORTCUTS, SHORTCUT_LABELS, dealNumberProblems, dealOf, dealSentence, draftFromShortcut, savableDeals, draftOf, sharedItemOffers, type DealDraft, type Shortcut } from "./order-deal-builder";
+import { SHORTCUTS, SHORTCUT_LABELS, dayDraft, dealNumberProblems, dealOf, dealSentence, draftFromShortcut, savableDeals, draftOf, sharedItemOffers, type DealDraft, type Shortcut } from "./order-deal-builder";
 import type { EditorProps } from "./types";
 
 // Saturday first, as the week reads in Egypt; values are Date.getDay() numbers.
@@ -29,8 +29,16 @@ export function OrderDealsEditor({ ctx, model, onChange }: EditorProps) {
   const { locale } = ctx;
   const say = (en: string, ar: string) => pick(locale, en, ar);
   const unit = currencyLabel(pageCurrency(model), locale);
-  const [drafts, setDrafts] = useState<DealDraft[]>(() => ((model.orderDeals as OrderDeal[] | undefined) ?? []).map(draftOf));
-  const [open, setOpen] = useState<string | null>(null);
+  const asked = ctx.offerStart?.kind === "day" ? ctx.offerStart : null;
+  // Opened from Sales: one more offer, filled with the quiet day and hours. It is kept only once the owner types a percent.
+  const [start] = useState(() => asked && ((model.orderDeals as OrderDeal[] | undefined)?.length ?? 0) < MAX_ORDER_DEALS
+    ? dayDraft(asked, `d${Date.now().toString(36)}`) : null);
+  const [drafts, setDrafts] = useState<DealDraft[]>(() => [...((model.orderDeals as OrderDeal[] | undefined) ?? []).map(draftOf), ...(start ? [start] : [])]);
+  // or one there is already, to change or switch off
+  const [change] = useState(() => ctx.offerStart?.kind === "deal" ? ctx.offerStart.id : null);
+  const [open, setOpen] = useState<string | null>(start?.id ?? change);
+  // The offers sit under the charges: bring the line about this one into view.
+  useEffect(() => { if (asked || change) document.getElementById("order-deal-start")?.scrollIntoView({ block: "start" }); }, []);
   const [catalog, setCatalog] = useState<CatalogState | null>(null);
 
   useEffect(() => {
@@ -132,6 +140,15 @@ export function OrderDealsEditor({ ctx, model, onChange }: EditorProps) {
         <h3 id="order-deals-title" className="text-base font-semibold">{say("Offers at checkout", "عروض الطلب")}</h3>
         <p className="text-sm text-muted-foreground">{say("Build any offer from what guests get and when it applies. Guests see it in the cart, and it applies by itself when the order fits.", "اصنع أي عرض مما يحصل عليه العميل ومتى يعمل. يظهر في السلة ويُطبَّق تلقائيًا عندما يناسبه الطلب.")}</p>
       </div>
+      {(asked || change) && (
+        <p id="order-deal-start" role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">
+          {change ? (drafts.some((draft) => draft.id === change)
+            ? say("The offer from your sales is open below. Change it or switch it off, press Done, then publish your page.", "العرض الذي ظهر في مبيعاتك مفتوح بالأسفل. عدّله أو أوقفه، ثم اضغط «تم»، ثم انشر صفحتك.")
+            : say("That offer is no longer here.", "هذا العرض لم يعد موجودًا."))
+            : start ? say("Filled in from your sales: the quiet day and hours. Type the percent off, press Done, then publish your page.", "ملأنا العرض من مبيعاتك باليوم والساعات الهادئة. اكتب نسبة الخصم، ثم اضغط «تم»، ثم انشر صفحتك.")
+            : say(`You already have ${MAX_ORDER_DEALS} offers here. Delete one to add another.`, `لديك ${MAX_ORDER_DEALS} عرضًا هنا بالفعل. احذف عرضًا لتضيف غيره.`)}
+        </p>
+      )}
       {drafts.map((draft, index) => {
         const result = results[index]!;
         const id = `deal-${draft.id}`;

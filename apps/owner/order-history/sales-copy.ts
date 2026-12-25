@@ -18,9 +18,19 @@ const en = {
   orders: "Orders", sales: "Sales", view: "Orders or sales", rangeLabel: "Days", weekLabel: "Week day", all: "All",
   ranges: { today: "Today", "7": "7 days", "30": "30 days", all: "All" },
   count: (n: number) => enCount(n, "order"),
-  average: (value: string) => `about ${value} each`,
+  average: (value: string, some = false) => some ? `about ${value} per priced order` : `about ${value} each`,
   unpriced: (n: number) => `${enCount(n, "order")} without a price, not in the money`,
-  change: (percent: number, range: "7" | "30") => percent === 0 ? `You made about the same as in the ${range} days before.` : `You made ${Math.abs(percent)}% ${percent > 0 ? "more" : "less"} than in the ${range} days before.`,
+  than: (range: "7" | "30", up: boolean) => `${up ? "more" : "less"} than the ${range} days before`,
+  sameMoney: (range: "7" | "30") => `About the same money as the ${range} days before`,
+  // why the money moved: how many orders, and what each one paid; `n` and `each` are 0 or empty when about the same
+  why: (n: number, up: boolean, each: string, eachUp: boolean) => {
+    const orders = n ? `${enCount(n, up ? "more order" : "fewer order", up ? "more orders" : "fewer orders")}` : "About the same number of orders";
+    const paid = each ? `each paid ${each} ${eachUp ? "more" : "less"}` : "each paid about the same";
+    return `${orders}, ${n && each && up !== eachUp ? "but" : "and"} ${paid}.`;
+  },
+  arrows: (range: "7" | "30") => `▲ ▼ compare with the ${range} days before.`,
+  lostChange: (n: number, up: boolean) => n ? `${n} ${up ? "more" : "fewer"}` : "No change",
+  lostCounts: (now: number, before: number, days: number) => days === 7 ? `${now} in the last 7 full days, ${before} in the 7 before.` : `${now} in the last 4 weeks up to yesterday, ${before} in the 4 before.`,
   itemChange: (percent: number) => percent === 0 ? "the same as before" : `${Math.abs(percent)}% ${percent > 0 ? "more" : "less"} than before`,
   confirmed: (n: number) => enCount(n, "confirmed order"),
   weekdays: (day: number, n: number) => enCount(n, DAYS.en.long[day]!),
@@ -69,6 +79,9 @@ const en = {
 
 export type SalesCopy = typeof en;
 
+// Arabic money ends with its own full stop ("ج.م."), so a sentence that ends in money takes no second one.
+const stop = (sentence: string) => sentence.replace(/(\.\u200f?)\.$/, "$1");
+const earlierDays = (range: "7" | "30") => range === "7" ? "الأيام السبعة السابقة" : "الثلاثين يومًا السابقة";
 const orders = (n: number) => arCount(n, ["طلب واحد", "طلبان", "طلبات", "طلبًا"]);
 const times = (n: number) => arCount(n, ["مرة واحدة", "مرتين", "مرات", "مرة"]);
 const lostArabic = (n: number) => n === 1 ? "طلب واحد لم يكتمل" : n === 2 ? "طلبان لم يكتملا" : `${n} ${n >= 11 ? "طلبًا" : "طلبات"} لم تكتمل`;
@@ -77,12 +90,18 @@ const ar: SalesCopy = {
   ranges: { today: "اليوم", "7": "7 أيام", "30": "30 يومًا", all: "الكل" },
   count: orders,
   confirmed: (n) => arCount(n, ["طلب مؤكد واحد", "طلبان مؤكدان", "طلبات مؤكدة", "طلبًا مؤكدًا"]),
-  average: (value) => `حوالي ${value} للطلب`,
+  average: (value, some) => some ? `حوالي ${value} للطلب المسعّر` : `حوالي ${value} للطلب`,
   unpriced: (n) => `${orders(n)} بدون سعر، خارج المبلغ`,
-  change: (percent, range) => {
-    const before = range === "7" ? "الأيام السبعة السابقة" : "الثلاثين يومًا السابقة";
-    return percent === 0 ? `مبيعاتك تقريبًا مثل ${before}.` : `مبيعاتك ${percent > 0 ? "أعلى" : "أقل"} بنسبة ${Math.abs(percent)}% من ${before}.`;
+  than: (range, up) => `${up ? "أكثر" : "أقل"} من ${earlierDays(range)}`,
+  sameMoney: (range) => `المبلغ تقريبًا مثل ${earlierDays(range)}`,
+  why: (n, up, each, eachUp) => {
+    const count = n ? arCount(n, ["طلب واحد", "طلبان", "طلبات", "طلبًا"]) + (up ? " أكثر" : " أقل") : "عدد الطلبات لم يتغير تقريبًا";
+    const paid = each ? `متوسط الطلب ${eachUp ? "أعلى" : "أقل"} بمبلغ ${each}` : "متوسط الطلب لم يتغير تقريبًا";
+    return stop(`${count}، ${n && each && up !== eachUp ? "لكن " : "و"}${paid}.`);
   },
+  arrows: (range) => `▲ ▼ مقارنة مع ${earlierDays(range)}.`,
+  lostChange: (n, up) => n ? `${n} ${up ? "أكثر" : "أقل"}` : "لم يتغير",
+  lostCounts: (now, before, days) => days === 7 ? `${now} في آخر 7 أيام كاملة، و${before} في السبعة التي قبلها.` : `${now} في آخر 4 أسابيع حتى أمس، و${before} في الأربعة التي قبلها.`,
   itemChange: (percent) => percent === 0 ? "مثل الفترة السابقة" : `${percent > 0 ? "أعلى" : "أقل"} بنسبة ${Math.abs(percent)}% من قبل`,
   weekdays: (day, n) => n === 1 ? `يوم ${bare(day)} واحد` : n === 2 ? `يوما ${bare(day)}` : `${n} ${n >= 11 ? "يوم" : "أيام"} ${bare(day)}`,
   usual: (value, day) => `في ${DAYS.ar.long[day]} المعتاد تبيع بمبلغ ${value}.`,
@@ -93,7 +112,7 @@ const ar: SalesCopy = {
   offerMost: (name) => `${name} هو العرض الأكثر استخدامًا.`,
   mealMost: (name) => `${name} هو أفضل عروض الوجبات.`,
   lostLine: (n) => `${lostArabic(n)}.`,
-  lostWorth: (n, value) => `${lostArabic(n)}، بقيمة ${value}.`,
+  lostWorth: (n, value) => stop(`${lostArabic(n)}، بقيمة ${value}.`),
   mostKind: { dine_in: "أغلب الطلبات من الطاولات.", delivery: "أغلب الطلبات للتوصيل.", pickup: "أغلب الطلبات للاستلام." },
   comeBack: (n) => n === 1 ? "عميل واحد يعود إليك." : n === 2 ? "عميلان يعودان إليك." : `${n} ${n >= 11 ? "عميلًا يعودون" : "عملاء يعودون"} إليك.`,
   moneyBy: { day: "المبيعات كل يوم", week: "المبيعات كل أسبوع", month: "المبيعات كل شهر" },

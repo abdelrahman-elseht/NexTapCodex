@@ -4,6 +4,7 @@
 // domain/order-deals.ts) and the cart math (public site cart-order.js).
 import { validateOrderDeals, type OrderDeal, type OrderDealKind, type OrderDealMode } from "@/workers/phase1-foundation/src/domain/order-deals";
 import { readHundredths, readWhole } from "@/apps/owner/number-text";
+import { wallTime } from "@/apps/shared/clock";
 import { pick, type Locale } from "../copy";
 
 /** What the owner types; numbers and times stay text until the offer is complete. */
@@ -64,6 +65,12 @@ export function draftFromShortcut(shortcut: Shortcut, id: string): DealDraft {
 }
 
 const toTime = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+
+/** A happy hour on one week day between two hours (0 to 24), as Sales asks for it: the percent is left for the owner. */
+export function dayDraft(start: { weekday: number; from: number; to: number }, id: string): DealDraft {
+  return { ...draftFromShortcut("happy_hour", id), days: [String(start.weekday)],
+    hourFrom: toTime(start.from * 60), hourTo: toTime(start.to % 24 * 60), off: "" };
+}
 const fromTime = (text: string) => {
   const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(text);
   return match ? Number(match[1]) * 60 + Number(match[2]) : null;
@@ -176,7 +183,7 @@ export function dealSentence(draft: DealDraft, locale: Locale, itemName: (id: st
       + (draft.kind === "buy_get" && draft.minAfter ? say(" after other discounts", " بعد الخصومات الأخرى") : "") : "",
     draft.modes.length && draft.modes.length < 3 ? draft.modes.map((mode) => pick(locale, ...MODE_NAMES[mode])).join(sep) + say(" only", " فقط") : "",
     draft.days.length && draft.days.length < 7 ? ["6", "0", "1", "2", "3", "4", "5"].filter((day) => draft.days.includes(day)).map((day) => pick(locale, ...DAY_NAMES[day]!)).join(sep) : "",
-    draft.hourFrom && draft.hourTo ? say(`${draft.hourFrom} to ${draft.hourTo}`, `من ${draft.hourFrom} إلى ${draft.hourTo}`) : "",
+    draft.hourFrom && draft.hourTo ? say(`${wallTime(draft.hourFrom, locale)} to ${wallTime(draft.hourTo, locale)}`, `من ${wallTime(draft.hourFrom, locale)} إلى ${wallTime(draft.hourTo, locale)}`) : "",
     draft.from || draft.to ? `${draft.from || "…"} → ${draft.to || "…"}` : "",
   ].filter(Boolean);
   return [reward, ...conditions].join(" · ");
