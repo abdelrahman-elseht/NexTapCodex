@@ -30,7 +30,7 @@ export const pageDocs: HelpDoc[] = [
         title: { en: "Choose when each type takes orders", ar: "اختار كل نوع بياخد طلبات إمتى" },
         line: { en: "Follows opening hours, Its own times, Always on or Off.", ar: "«زي مواعيد العمل» أو «مواعيد خاصة» أو «شغال دايمًا» أو «مقفول»." },
         tips: [{ en: "You can start or stop earlier or later.", ar: "تقدر تخليه يبدأ أو يقف بدري أو متأخر." }],
-        careful: [{ en: "A day marked closed, or Stop orders, closes a type even when it is Always on.", ar: "اليوم المتعلّم مقفول، أو وقف الطلبات، بيقفل النوع حتى لو شغال دايمًا." }],
+        careful: [{ en: "A day marked closed, or Stop orders, closes a type even when it is Always on.", ar: "اليوم المتعلّم مقفول، أو إيقاف الطلبات، بيقفل النوع حتى لو شغال دايمًا." }],
       },
       { title: { en: "Tap Done, then Publish", ar: "دوس «تم» وبعدين «نشر»" }, line: { en: "Guests see the times after publishing.", ar: "العملاء بيشوفوا المواعيد بعد النشر." } },
     ],

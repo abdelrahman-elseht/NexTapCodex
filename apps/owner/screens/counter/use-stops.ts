@@ -1,6 +1,6 @@
 // Whether orders are stopped, for the line on Orders and the row in More. Read when a cashier signs in, when the page
-// changes (so a change made in More shows), and on return to the app; never on a timer. The card that changes it is
-// order-stops/order-stops-card.tsx.
+// changes, and on return to the app; never on a timer. The card that changes it (order-stops/order-stops-card.tsx) hands
+// its answer to `update`, so the row in More follows at once.
 import { useEffect, useState } from "react";
 import { counterStopsSource } from "../../order-stops/sources";
 import { cardView, nextStopEnd, type OrderStopsAnswer } from "../../order-stops/texts";
@@ -25,6 +25,6 @@ export function useStops(base: string, onSignedOut: () => void, refreshKey: stri
   });
   const view = answer ? cardView(answer, Date.now()) : null;
   const stopped = view?.kind === "lines" ? view.lines.filter((line) => line.stop) : [];
-  return { answer, shown: Boolean(view && view.kind !== "hidden"), publishFirst: view?.kind === "publish_first", stopped };
+  return { answer, update: setAnswer, shown: Boolean(view && view.kind !== "hidden"), publishFirst: view?.kind === "publish_first", stopped };
 }
 export type Stops = ReturnType<typeof useStops>;

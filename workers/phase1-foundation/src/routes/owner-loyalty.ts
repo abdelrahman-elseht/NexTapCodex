@@ -13,7 +13,7 @@ import { claimOrderByPhone, createCardLink, MAX_GROUP_MEMBERS, stampGroupLater, 
 import { confirmWithStamp, orderStampKey, undoOrderStamp } from "../domain/loyalty-confirm";
 import { orderBook } from "../domain/order-book";
 import { publicPageUrl } from "../domain/public-page-url";
-import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey } from "../domain/loyalty-keys";
+import { cardPhone, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey } from "../domain/loyalty-keys";
 import { DomainError } from "../domain/errors";
 import { MAX_MIN_ORDER_MINOR } from "../domain/loyalty-minimum";
 import { authorizeBranch, branchAccess } from "./owner-pager";
@@ -262,7 +262,7 @@ export const confirmStampInput = z.object({ phone: z.string().min(1).max(40).opt
 
 /** Puts the number staff typed on a table order without one. Throws invalid_phone, or when the loyalty secret is missing. */
 export async function claimTypedNumber(context: OwnerContext, at: { businessId: string; pageId: string }, orderId: string, rawPhone: string, firstName: string | undefined): Promise<void> {
-  const phone = normalizePhone(rawPhone);
+  const phone = cardPhone(rawPhone);
   if (!phone) throw new DomainError("invalid_phone", 422);
   await claimOrderByPhone(context.env.DB, orderBook(context.env, at.pageId), { orderId, businessId: at.businessId, key: await phoneKey(loyaltyPhoneSecret(context.env), at.businessId, phone),
     last3: phone.slice(-3), firstName: firstName?.split(/\s+/)[0]?.slice(0, 40) ?? null }, new Date());

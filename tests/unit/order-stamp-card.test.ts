@@ -62,6 +62,11 @@ describe("guest card sharing", () => {
     expect(countMessage({ ar: true, stamps: 8, stampsNeeded: 8, rewardsReady: 1, reward: "مشروب مجاني" }))
       .toBe("أهلًا، شكرًا لك!\nهديتك جاهزة: مشروب مجاني. اعرض هذه الرسالة في زيارتك القادمة.");
   });
+  it("reads the free item inside the sentence, whatever the owner named it", () => {
+    const message = (reward: string, rewardsReady: number) => countMessage({ ar: false, stamps: 1, stampsNeeded: 8, rewardsReady, reward });
+    expect(message("A free Espresso", 0)).toContain("7 more to get: a free Espresso.");
+    expect(message("A free Espresso", 1)).toContain("Your free Espresso is ready.");
+  });
   it("reads a number typed with Arabic digits", () => {
     expect(latinDigits("٠١٠ ١٢٣ ٤٥٦٧٨")).toBe("010 123 45678");
     expect(latinDigits("۰۹۱۲")).toBe("0912");

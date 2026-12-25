@@ -97,7 +97,7 @@ Inventory: `cashier.md`, `waiter-and-pager.md`, `ownerhome.md` §8 to §10.
 | O-8 | Customer tries to cancel after confirm: refused, cashier not told | Missing | 2 | B | follow-up 6 |
 | O-9 | After Ready the row only says "Close"; cancelling from the list is gone | Missing | 1 | B | C11-a |
 | O-10 | Alerts blocked: "Turn on" does nothing and does not say how to allow them. Nothing warns when alerts are off and the app is closed | Missing | 1 | B, C | C5-a, C5-b |
-| O-11 | Camera refused: no way to type an order code or free-item code | Missing | 1 | B | C14-a, C15-a |
+| O-11 | Done, not live ([spec](CASHIER.md)): a photo of the code, and steps to allow the camera. Camera refused: no way to type an order code or free-item code | Missing | 1 | B | C14-a, C15-a |
 | O-12 | "Got it" does not confirm; say what happens next | Misleading | 1 | B | feedback F22 |
 | O-13 | "Ring gate" is a yellow page with no button; "Turn on ring" and "Turn on" alerts compete | Purpose | 2 | B | C3-a |
 | O-14 | Confirm and Ignore act at once with no undo | Missing | 2 | B | C10-b |
@@ -106,11 +106,11 @@ Inventory: `cashier.md`, `waiter-and-pager.md`, `ownerhome.md` §8 to §10.
 | O-17 | Newest order last and below the fold in the ring and the list. Keep oldest first for making; show that a new one came | Missing | 2 | B | C8-b |
 | O-18 | A known customer without a name reads "New guest" | Misleading | 2 | B | C17-a |
 | O-19 | No internet and an ended sign-in share one message; say the order is not confirmed yet | Misleading | 2 | B | C17-b |
-| O-20 | After "Stop orders" a delivery or pickup is still taken for 2 minutes, by design. Say so | Misleading | 2 | C | corrections |
+| O-20 | Done, not live: a line under the new stop says until when one can still arrive. After "Stop orders" a delivery or pickup is still taken for 2 minutes, by design. Say so | Misleading | 2 | C | corrections |
 | O-21 | No sold-out control on the cashier phone | Missing | 2 | B | missing 7 |
-| O-22 | The flag text says "this phone"; the rule is by address | Words | 3 | C | follow-up 6 |
+| O-22 | Done, not live. The flag text says "this phone"; the rule is by address | Words | 3 | C | follow-up 6 |
 | O-23 | At 1280 px the queue is one stretched column | Layout | 2 | B | follow-up 10 |
-| O-24 | PIN digits typed while the server answers are lost | Bug | 3 | C | C2-a |
+| O-24 | Done, not live. PIN digits typed while the server answers are lost | Bug | 3 | C | C2-a |
 
 Keep: typed numbers survive a ring; orders stay for the next shift; oldest first with "Due now"; cancel also takes the stamp back.
 
@@ -255,7 +255,7 @@ Inventory: `loyaltyteam.md`.
 | L-4 | Done, not live. The owner cannot give or take back a free item, or move a customer to a new number | Missing | 1 | B | L1-4, M-4 |
 | L-5 | Done, not live. Turning loyalty off with stamped customers gives no warning | Missing | 1 | B | round 2 |
 | L-6 | Done, not live. "Fix the boxes marked in red" with no red box when the minimum is too high | Feedback | 2 | B | round 2 |
-| L-7 | "Last 14 days" shows an all-time card count; days without stamps are missing | Misleading | 2 | B, C | A6-F3, A6-F4 |
+| L-7 | Done, not live. "Last 14 days" shows an all-time card count; days without stamps are missing | Misleading | 2 | B, C | A6-F3, A6-F4 |
 | T-1 | Done, not live (as "Stop all access"; a person stays listed). No "Remove from team"; every permission must be unticked | Missing | 1 | B | T1-4 |
 | T-2 | Done, not live. An expired invitation looks waiting | Misleading | 1 | B | T1-2 |
 | T-3 | Done, not live. Results of Resend, Revoke and Save access show at the top | Feedback | 1 | B | T1-1 |
@@ -302,6 +302,10 @@ Inventory: `staffapp.md`.
 Plain bugs fixed 2026-12-25 (no design change): S-8 (dropdowns, page kind and visibility, sign-up field names; card rows and number fields still wait for a design), S-11, S-12 (publish and visibility lines), S-15 (the old link is said to stop; a delivered state needs new data), S-16 (business directory), S-17. Also: saved lines that vanished with the reload, "Load more" replacing the cards, and staff search by role word. The rest of this table waits for the owner's picks.
 
 Picked 2026-12-25, S-1, closing a café's page: keep three buttons and ask before acting. The page screen says "Who can open this page" and how it is now, with **Open it**, **Hide for now** and **Turn off** (the current one greyed). Each press opens a bottom sheet with the page's name, what happens to customers and the owner, the reason, one confirm button and one way out. Nothing changes before the confirm. Not picked: one status line with both ways inside a sheet. The other one-press actions in S-1 are not decided.
+
+Picked 2026-12-25, S-3 and S-14, a business left with no page: a button on the business's first screen. It says there is no page yet and customers have nothing to open, with one button, **Add its main page**, that opens a bottom sheet (business type, page name, page address, the time zone as a closed line; **Create the page** or **Not now**). After it: the main page's address, "Not published yet" and **Open the page**. The new-business form can also start another business after a half-finished one. Not picked: the same form on Branches and pages. The screen says "business", not "café", as the app does.
+
+Picked 2026-12-25, S-1, a request for a new web address: **Approve** and **Reject** on each waiting request, under the title "New address requests". Each press opens a bottom sheet with both addresses, what happens, "Your reason", one confirm button and **Not now**. Approving: the new address starts working and the old one keeps working; the owner sees the reason. The "Select request" step and the page revision box go (the app fills the revision). Not picked: today's steps with a question added. Build not started yet.
 
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|

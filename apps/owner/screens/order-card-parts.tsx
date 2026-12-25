@@ -13,10 +13,11 @@ import { customerWords } from "./order-words";
 type Part = { card: OrderCard; cashier?: boolean | undefined; plain?: boolean | undefined };
 const worded = (cashier: boolean | undefined) => cashier ? customerWords : (text: string) => text;
 
-/** "Check before you make it": a flagged phone, or the same items again. */
+/** "Check before you make it": a flagged order (by the customer's phone, or by the internet address for a phone not seen
+ *  before: domain/pager-order-guard.ts), or the same items again. */
 export function OrderWarnings({ order, ar }: { order: PagerOrder; ar: boolean }) {
   return (<>
-    {order.flagged && <p role="note" className="rounded-md bg-amber-100 p-2 text-sm text-amber-950">{ar ? "تحقق قبل التحضير: هذا الهاتف تجاهل الموظفون طلبًا منه أو تجاوز حد الطلبات اليوم." : "Check before you make it: staff ignored an order from this phone, or it kept hitting the order limit, today."}</p>}
+    {order.flagged && <p role="note" className="rounded-md bg-amber-100 p-2 text-sm text-amber-950">{ar ? "تحقق قبل التحضير: تم مؤخرًا تجاهل أو إلغاء طلب من هذا الهاتف أو من اتصال الإنترنت نفسه، أو تكررت محاولات الطلب." : "Check before you make it: orders from this phone or the same internet connection were lately ignored, cancelled or tried too often."}</p>}
     {order.repeat && (
       <p role="note" className="rounded-md bg-amber-100 p-2 text-sm text-amber-950">
         {ar

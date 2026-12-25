@@ -9,7 +9,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Frame } from "../ui";
 import type { OrderStopsSource } from "./sources";
 import { StopSheet } from "./stop-sheet";
-import { cardView, chipName, copy, nextStopEnd, problemText, savedText, shortState, statusText, typeName,
+import { cardView, chipName, copy, lateArrivals, lateText, nextStopEnd, problemText, savedText, shortState, statusText, typeName,
   type Locale, type OrderStopsAnswer, type StopChange, type StopsProblem, type StopType } from "./texts";
 
 /** Without `publishHref` (the cashier phone) the card says the owner publishes. `frame` draws it as something other than a
@@ -50,6 +50,14 @@ export function OrderStopsCard({ locale, source, publishHref, variant, frame = c
     const timer = end === null ? undefined : window.setTimeout(ended, Math.min(end - Date.now() + 500, 2 ** 31 - 1));
     document.addEventListener("visibilitychange", redraw);
     return () => { window.clearTimeout(timer); document.removeEventListener("visibilitychange", redraw); };
+  });
+
+  // The line about an order already on its way leaves by itself, without the "stopped" note.
+  useEffect(() => {
+    const late = answer ? lateArrivals(answer.stops, Date.now()) : null;
+    if (!late) return;
+    const timer = window.setTimeout(() => setTick((value) => value + 1), Math.max(0, Math.min(late.until - Date.now() + 500, 2 ** 31 - 1)));
+    return () => window.clearTimeout(timer);
   });
 
   // Turn on removes its own button, so focus moves to what was saved; after the sheet it returns to "Stop orders".
@@ -93,6 +101,8 @@ export function OrderStopsCard({ locale, source, publishHref, variant, frame = c
   }
   const view = cardView(answer, Date.now());
   if (view.kind === "hidden") return null;
+  const late = lateArrivals(answer.stops, Date.now());
+  const lateLine = late && <p data-testid="order-stops-late" className="text-sm text-muted-foreground">{lateText(late, locale, answer.timezone, answer.booking)}</p>;
   const stopSheet = view.kind === "lines" && view.canStop && (
     <StopSheet open={sheet !== false} initial={typeof sheet === "string" ? sheet : undefined} onClose={() => { setSheet(false); setFailed(null); }} locale={locale}
       types={answer.orderTypes} booking={answer.booking} busy={busy} error={failed ? problemText(failed, locale, true) : ""} onStop={(next) => void change(next)} />
@@ -123,6 +133,7 @@ export function OrderStopsCard({ locale, source, publishHref, variant, frame = c
           {view.lines.filter((line) => line.stop).map(({ type, stop }) => (
             <p key={type} className="text-sm text-destructive">{`${chipName(type, locale, answer.booking)}: ${statusText(stop, locale, answer.timezone)}`}</p>
           ))}
+          {lateLine}
           <p role="status" className="sr-only">{busy ? t.saving : saved ? savedText(saved, locale, answer.booking) : ""}</p>
           {failed && sheet === false && <p role="alert" className="text-sm text-destructive">{problemText(failed, locale, true)}</p>}
           {stopSheet}
@@ -154,6 +165,7 @@ export function OrderStopsCard({ locale, source, publishHref, variant, frame = c
                 </li>
               ))}
             </ul>
+            {lateLine}
             {saved && <p ref={notice} tabIndex={-1} role="status" className="text-sm text-muted-foreground">{savedText(saved, locale, answer.booking)}</p>}
             {failed && !sheet && <p role="alert" className="text-sm text-destructive">{problemText(failed, locale, true)}</p>}
             {view.canStop && <>

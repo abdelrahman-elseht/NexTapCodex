@@ -20,6 +20,11 @@ export const STOP_DURATIONS = ["30_minutes", "today", "until_on"] as const;
 export type StopDuration = typeof STOP_DURATIONS[number];
 /** Times in ms. `until` null lasts until someone turns the type on again. */
 export type OrderStops = Partial<Record<OrderStopType, { from: number; until: number | null }>>;
+/**
+ * A delivery or pickup receipt may already be open when the owner stops orders or publishes shorter times: for this long
+ * after either, its order is still taken (domain/order-closed.ts), and the owner app says so under a new stop.
+ */
+export const BEGUN_BEFORE_MS = 2 * 60_000;
 
 /** In a publication's snapshot: 1 when that published page follows order times, so its script reads stops. */
 export const ORDER_PLAN_ON_PATH = "$.profile.orderPlan.on";

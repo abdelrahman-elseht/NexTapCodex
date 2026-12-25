@@ -17,7 +17,7 @@ import { operatingPageCondition } from "../domain/operating-pages";
 import { canonicalTableNumber, tableNumberWithin } from "../domain/pager-tables";
 import { addressKey, deviceKey, pageOfSlug, repeatKey } from "../domain/pager-order-guard";
 import { orderBook, type OrderClaim } from "../domain/order-book";
-import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
+import { cardPhone, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
 import { guestCard, isCardToken, groupMembersJson, MAX_GROUP_MEMBERS, orderCardToken, type GroupMemberClaim } from "../domain/loyalty-guest";
 import { guestStatus, isWinCode } from "../domain/loyalty-win";
 import { tierHasFeature } from "../domain/entitlements";
@@ -355,6 +355,7 @@ router.post("/api/pager/:slug/cancel", async (c) => {
 /** The order's claim for the one-tap stamp: the keyed phone hash, its last 3 digits and the first name. Null when the
  * loyalty secret is missing. */
 export async function orderClaim(env: Env, input: { businessId: string; phone: string; name: string }): Promise<OrderClaim | null> {
+  if (!cardPhone(input.phone)) return null;
   let secret: string;
   try { secret = loyaltyPhoneSecret(env); } catch { return null; }
   const firstName = input.name.trim().split(/\s+/)[0]?.slice(0, 40) || null;
@@ -374,7 +375,7 @@ async function groupClaims(env: Env, input: { businessId: string; owner: string 
   const seen = new Set(input.owner ? [input.owner] : []);
   const members: GroupMemberClaim[] = [];
   for (const member of input.members) {
-    const phone = normalizePhone(member.phone);
+    const phone = cardPhone(member.phone);
     if (!phone || seen.has(phone) || members.length >= Math.min(room, MAX_GROUP_MEMBERS)) continue;
     seen.add(phone);
     const firstName = (member.name ?? "").split(/\s+/)[0]?.slice(0, 40) || null;

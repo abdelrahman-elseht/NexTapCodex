@@ -19,6 +19,21 @@ const sectionByField: Record<string, string> = {
 
 export type PublishIssue = { message: string; missingSections: string[] };
 
+/** What the owner has to do when the page has no number to publish with (validatePublishableProfile). */
+export const needNumberText = (locale: Locale) => pick(locale,
+  "Before you publish, add a mobile or WhatsApp number. In Phone and links, add it and tick Calls or WhatsApp.",
+  "قبل النشر، أضف رقم موبايل أو واتساب. أضفه في «الأرقام والروابط» وعلّم على «المكالمات» أو «واتساب».");
+
+/** Whether publishing would be refused for want of that number, by the same check the Worker runs. */
+export function lacksNumber(model: unknown): boolean {
+  try {
+    validatePublishableProfile(model);
+    return false;
+  } catch (error) {
+    return error instanceof DomainError && missingFieldsOf(error).includes("contact-actions");
+  }
+}
+
 export function sectionForMissingField(field: string): string | null {
   return sectionByField[field] ?? null;
 }
@@ -112,6 +127,7 @@ export function publishIssueFrom(error: unknown, locale: Locale): PublishIssue {
   const code = typeof (error as { code?: unknown })?.code === "string" ? (error as { code: string }).code : "";
   if (code === "profile_view_invalid") {
     const missingSections = [...new Set(missingFieldsOf(error).map(sectionForMissingField).filter((id): id is string => Boolean(id)))];
+    if (missingSections.length === 1 && missingSections[0] === "contact-actions") return { message: needNumberText(locale), missingSections };
     return {
       message: missingSections.length ? pick(locale, "Your page is not ready to publish yet. Complete the sections listed below, then publish again.", "صفحتك ليست جاهزة للنشر بعد. أكمل الأقسام المذكورة أدناه ثم انشر مرة أخرى.") : pick(locale, "Your page could not be published. Review your business details and try again.", "\u062a\u0639\u0630\u0631 \u0646\u0634\u0631 \u0635\u0641\u062d\u062a\u0643. \u0631\u0627\u062c\u0639 \u0628\u064a\u0627\u0646\u0627\u062a \u0627\u0644\u0646\u0634\u0627\u0637 \u0648\u062d\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062e\u0631\u0649."),
       missingSections,

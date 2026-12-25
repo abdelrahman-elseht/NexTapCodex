@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardToken, cardTokenKey, cardTokenValid, hashPin, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey, verifyPin } from "../../workers/phase1-foundation/src/domain/loyalty-keys";
+import { cardPhone, cardToken, cardTokenKey, cardTokenValid, hashPin, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey, verifyPin } from "../../workers/phase1-foundation/src/domain/loyalty-keys";
 
 describe("loyalty phone keys", () => {
   it("gives every way of typing an Egyptian mobile number the same canonical form", () => {
@@ -14,6 +14,16 @@ describe("loyalty phone keys", () => {
     expect(normalizePhone("+44 7700 900123")).toBe("447700900123");
     expect(normalizePhone("0044 7700 900123")).toBe("447700900123");
     for (const bad of ["", "123", "abc01012345678", "0101234567890123456", "010+1234567", "(010)+1234567", "01012345678; DROP"]) expect(normalizePhone(bad), bad).toBeNull();
+  });
+
+  it("refuses a mistyped Egyptian number as a new card, but still reads it for an old one", () => {
+    for (const typo of ["0115002003", "010123456789"]) {
+      expect(cardPhone(typo), typo).toBeNull();
+      expect(normalizePhone(typo), typo).toBe(typo);
+    }
+    expect(cardPhone("+20 101 234 5678")).toBe("01012345678");
+    expect(cardPhone("10 1234 5678")).toBe("01012345678");
+    expect(cardPhone("+44 7700 900123")).toBe("447700900123");
   });
 
   it("hashes per business, and needs a real secret outside local runs", async () => {

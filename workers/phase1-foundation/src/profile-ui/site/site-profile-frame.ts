@@ -9,6 +9,7 @@ import { pageCopy } from "./site-copy";
 import { analyticsAttr, siteIconSrc } from "./site-profile-helpers";
 import { contactEntries, contactHref, hasContactList, isPaymentKind, kindName } from "../../domain/profile-contacts";
 import { contactIconSvg } from "../../domain/profile-contact-icons";
+import { hasSomethingToSave } from "./site-saved-contact";
 
 const actionGlyphs = {
   share: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>',
@@ -85,7 +86,10 @@ export function renderSiteFrame(model: BusinessProfileViewModel): string {
     '    <div class="footer-top" data-reveal>',
     `      <ul class="footer-actions" aria-label="${escapeHtml(copy("Profile"))}">`,
     `        ${footerAction("#", actionGlyphs.share, copy("Share profile"), ` data-share-profile data-copied="${escapeHtml(copy("Link copied"))}"`)}`,
-    `        ${footerAction(vcard ? safeHref(vcard) : "#", actionGlyphs.save, copy("Save contact"), vcard ? analyticsAttr(model.analyticsActions, "vcard") : "")}`,
+    // an older page's card file, else shell.js does what "Add to contacts" does (the owner's list is newer than any file);
+    // nothing to save, no link
+    vcard && !hasContactList(model) ? `        ${footerAction(safeHref(vcard), actionGlyphs.save, copy("Save contact"), analyticsAttr(model.analyticsActions, "vcard"))}`
+      : hasSomethingToSave(model) ? `        ${footerAction("#", actionGlyphs.save, copy("Save contact"), ` data-save-contact${vcard ? analyticsAttr(model.analyticsActions, "vcard") : ""}`)}` : "",
     `        ${footerAction(safeHref(model.actions.directions), actionGlyphs.directions, copy("Get directions"))}`,
     "      </ul>",
     `      ${footerSocials(model, copy)}`,

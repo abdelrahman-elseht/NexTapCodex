@@ -1,6 +1,6 @@
 # Cashier page, spec
 
-Status: **style chosen by the owner on 2026-12-24 (style 1, "first order open"); built, not live.** Not in this slice: O-11, O-21, O-22, O-24 and the note in O-20. Element list and measurements: [inventory/cashier.md](inventory/cashier.md). Tasks: O-1 to O-24 in [TASKS.md](TASKS.md).
+Status: **style chosen by the owner on 2026-12-24 (style 1, "first order open"); built, not live.** Not in this slice: O-21. O-11 built 2026-12-25 (below). Done after it (2026-12-25): O-22, O-24 and the note in O-20. Element list and measurements: [inventory/cashier.md](inventory/cashier.md). Tasks: O-1 to O-24 in [TASKS.md](TASKS.md).
 
 ## What the page is for
 
@@ -30,6 +30,15 @@ Number, minimum-bill box, "Add stamp"; then Find card, Scan free-item code, How 
 
 ### More
 Stop orders (with its state), Alerts and ring, Language, Help, Change cashier (sign out), Leave cashier mode (manager PIN). Blocked alerts say how to allow them. While alerts are off, a line on Orders says orders will not ring, with one button.
+
+## Camera will not open (O-11)
+
+Owner's pick, 2026-12-25: a photo and the explanation, both. **Assume the cashier knows nothing about phones**, here and on every cashier screen.
+
+- A red line, then one main button, "Take a photo of the code": the phone's own camera takes one picture and the code is read from it, for an order code and a free-item code. No server change. A typed code is not offered: an order's code holds the whole order.
+- When the camera was refused: under it, numbered steps for this phone (iPhone or Android, browser or installed app, which browser), each with a small picture of what to press, then "Try again" (`apps/owner/screens/counter/camera-help.tsx`). When it failed for another reason: close other apps that use the camera, then Try again.
+- The way on by hand and Cancel stay at the bottom.
+- Menu names come from public guides, not yet checked on real phones. The photo is not yet tried on a real phone.
 
 ## Rules
 - Tokens and existing components only; buttons at least 44 px; nothing covers a button. White space and thin lines, no cards inside cards.
