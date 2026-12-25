@@ -11,7 +11,7 @@ Parent: [specs index](INDEX.md). Tasks L-1 to L-7 in [TASKS.md](TASKS.md) sectio
 | Move a card to a new number, owner app only | Approved (rules below are for the build); built, not live |
 | Stamp card tab, "What is free?", a rule opened (`6-card-{en,ar}.png`) | Approved (2026-12-25); built, not live |
 | Staff tab: add, rename, turn off, new PIN, locked cashier (L-2, L-3); cashier phones | Approved (2026-12-25); built, not live |
-| Customers tab: last 14 days with zero days, stamps to check (L-7) | To draw in full (in the tab picture only) |
+| Customers tab: last 14 days with zero days, stamps to check (L-7) | Picked (2026-12-25): a "By staff / By day" switch; built, not live |
 | First visit and stamps off, with the tabs | Approved (2026-12-25); built, not live |
 | "What is free?": the free item picked from the menu (option 1) | Picked (2026-12-25); built, not live |
 
@@ -51,6 +51,18 @@ Pictures `free-item{,-more}-{en,ar}.png` (`draw-reward.mjs`), option 1.
 - The line opens "Pick the free item": "On my menu" (search, categories in the Products order, "Any from <category>") or "Only for stamps" (name in English and Arabic). A pick saves at once, with Undo.
 - Picking copies the item's name into the program's words; no database change.
 - Not built: "<item> is not on your menu now". The program keeps only words, so it cannot tell a removed item from words written only for stamps; it needs the picked item's id stored (a database change to ask the owner about).
+
+## The last 14 days (picked by the owner, 2026-12-25)
+
+The owner said the figures per staff member matter, must show without scrolling and must be tidier. Of two pictures (`last-14-days-staff-{en,ar}.png`) they picked **B, a switch**. Not chosen: A, the staff table with the days under it on one long page.
+
+- Under Find: "Check these stamps" when there is something to check (the newest one; "Show N more" opens the rest), then "Last 14 days".
+- A switch: **By staff** (first) and **By day**. Columns: stamps, free items, undone.
+- By staff: a line each, then "All". Stamps given in the owner's app show as "Owner app".
+- By day: Today, Yesterday, then dates, all 14 days; a day with no stamps shows 0, greyed.
+- Under it: how many customers have a card (all of them, not only these 14 days).
+- With no stamps at all: "No stamps yet.", no switch. With stamps off it shows only if there is something to show.
+- No new request and no database change: `/loyalty/summary?days=14` as before.
 
 ## Who and why
 

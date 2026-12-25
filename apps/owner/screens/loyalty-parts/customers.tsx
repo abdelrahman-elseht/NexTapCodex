@@ -1,6 +1,6 @@
 // Owns the Loyalty screen's Customers tab (docs/specs/ui-refactor/LOYALTY_SCREEN.md): find a customer's card by number,
 // fix it with one press each (with Undo), send it on WhatsApp, delete it, and the way to move it to a new number
-// (move-card.tsx). Under the search, the last 14 days as before. While stamps are off no card can be shown: the tab says
+// (move-card.tsx). Under the search, the last 14 days (last-days.tsx). While stamps are off no card can be shown: the tab says
 // so, offers "Turn stamps on", and a page to delete a card by its number. Requests go to routes/owner-loyalty.ts.
 import { useState, type FormEvent, useEffect } from "react";
 import { X } from "lucide-react";
@@ -8,7 +8,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { SheetTitle } from "@/apps/shared/components/ui/sheet";
 import { dateClockTime, zoneWords } from "@/apps/shared/clock";
-import { arCount, enCount } from "@/apps/shared/plural";
+import { arCount } from "@/apps/shared/plural";
 import { ownerPost } from "../../api";
 import { plainBox } from "../../number-text";
 import { BottomSheet } from "../catalog/sheet-parts";
@@ -18,6 +18,7 @@ import type { ContextProps } from "../../types";
 import { Line, SubHead, type LoyaltyView, type Saved } from "./bits";
 import { CustomerCard } from "./customer-card";
 import { errorCode, say } from "./errors";
+import { LastDays, staffName, type Summary } from "./last-days";
 import { MoveCard } from "./move-card";
 import { bareName, cardOf, inSentence, pressed, stampsWords, towardNext, type Press } from "./rules";
 
@@ -25,9 +26,6 @@ import { bareName, cardOf, inSentence, pressed, stampsWords, towardNext, type Pr
 // newest first. cardId, rewardsRedeemed, lastStampAt: what a move of this card is conditional on.
 export type GuestCard = { stamps: number; rewardsReady: number; stampsNeeded: number; firstName: string | null; last3: string;
   cardId: string; rewardsRedeemed: number; lastStampAt: string | null; timezone?: string; stampDates?: string[]; lastStampBy?: string | null; rewardDates?: string[] };
-// flags: a cashier who gave the same card more than 5 stamps in 7 days.
-export type Summary = { days: Array<{ day: string; stamps: number; rewards: number; undone: number }>; cashiers: Array<{ name: string; stamps: number; rewards: number; undone: number }>; cards: number;
-  flags?: Array<{ day: string; name: string; stamps: number; last3: string; firstName: string | null }> };
 /** What the search answered for one number. off: stamps are off, so no card is shown, only deleted. */
 export type Searched = { phone: string } & ({ kind: "found"; card: GuestCard; fresh?: number | null } | { kind: "none" } | { kind: "off" });
 
@@ -207,21 +205,8 @@ export function Customers({ businessId, pageId, locale, program, summary, view, 
   }
 
   const days = summary && summary.days.length > 0;
-  const lastDays = !found && summary && (program.enabled || days) && (
-    <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Last 14 days", "آخر ١٤ يومًا")} data-help="tour.loyalty.summary">
-      <h2 className="font-semibold">{tr("Last 14 days", "آخر ١٤ يومًا")}</h2>
-      <p className="text-sm text-muted-foreground">{tr(`${enCount(summary.cards, "guest card")} in total.`, `إجمالي بطاقات العملاء: ${summary.cards}.`)}</p>
-      {summary.days.length ? (
-        <table className="w-full text-sm">
-          <thead><tr className="text-start text-muted-foreground"><th className="text-start font-normal">{tr("Day", "اليوم")}</th><th className="text-start font-normal">{tr("Stamps", "الأختام")}</th><th className="text-start font-normal">{tr("Free items", "الهدايا")}</th><th className="text-start font-normal">{tr("Undone", "مُلغاة")}</th></tr></thead>
-          <tbody>{summary.days.map((day) => <tr key={day.day}><td dir="ltr" className="text-start">{day.day}</td><td>{day.stamps}</td><td>{day.rewards}</td><td>{day.undone}</td></tr>)}</tbody>
-        </table>
-      ) : <p className="text-sm">{tr("No stamps yet.", "لا توجد أختام بعد.")}</p>}
-      {summary.cashiers.length > 0 && <p className="text-sm">{summary.cashiers.map((cashier) => tr(`${cashier.name}: ${enCount(cashier.stamps, "stamp")}, ${enCount(cashier.rewards, "free item")}`, `${cashier.name}: ${arCount(cashier.stamps, ["ختم واحد", "ختمان", "أختام", "ختمًا"])}، ${arCount(cashier.rewards, ["هدية واحدة", "هديتان", "هدايا", "هدية"])}`)).join(" · ")}</p>}
-      {summary.flags?.length ? <ul className="grid gap-1 text-sm" aria-label={tr("Stamps to check", "أختام تحتاج مراجعة")}>{summary.flags.map((flag) => <li key={`${flag.day}${flag.name}${flag.last3}`}>
-        {tr(`Check: ${flag.name} gave ${flag.firstName ?? ""} •••${flag.last3} ${enCount(flag.stamps, "stamp")} in 7 days (${flag.day}).`, `راجع: ${flag.name} أعطى ${flag.firstName ?? ""} •••${flag.last3} ${arCount(flag.stamps, ["ختم واحد", "ختمين", "أختام", "ختمًا"])} في ٧ أيام (${flag.day}).`)}</li>)}</ul> : null}
-    </section>
-  );
+  // While stamps are off the line above already says how many customers have a card.
+  const lastDays = !found && summary && (program.enabled || days) && <LastDays ar={ar} summary={summary} showCards={program.enabled} />;
 
   if (!program.enabled) {
     return (
@@ -244,7 +229,7 @@ export function Customers({ businessId, pageId, locale, program, summary, view, 
   const lastAt = card?.stampDates?.at(-1) ?? card?.lastStampAt ?? null;
   const recent = lastAt !== null && Date.now() - Date.parse(lastAt) < 6 * 86_400_000;
   const lastStamp = lastAt && card ? `${dateClockTime(lastAt, locale, recent ? { weekday: "long" } : { day: "numeric", month: "long" }, card.timezone)}${card.timezone ? ` (${zoneWords(card.timezone, locale)})` : ""}` : null;
-  const by = card?.lastStampBy;
+  const by = card?.lastStampBy ? staffName(card.lastStampBy, ar) : null;
   const give = card ? pressed(card, needed, "give") : null;
 
   return (

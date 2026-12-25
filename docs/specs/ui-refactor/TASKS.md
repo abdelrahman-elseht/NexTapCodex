@@ -255,7 +255,7 @@ Inventory: `loyaltyteam.md`.
 | L-4 | Done, not live. The owner cannot give or take back a free item, or move a customer to a new number | Missing | 1 | B | L1-4, M-4 |
 | L-5 | Done, not live. Turning loyalty off with stamped customers gives no warning | Missing | 1 | B | round 2 |
 | L-6 | Done, not live. "Fix the boxes marked in red" with no red box when the minimum is too high | Feedback | 2 | B | round 2 |
-| L-7 | "Last 14 days" shows an all-time card count; days without stamps are missing | Misleading | 2 | B, C | A6-F3, A6-F4 |
+| L-7 | Done, not live. "Last 14 days" shows an all-time card count; days without stamps are missing | Misleading | 2 | B, C | A6-F3, A6-F4 |
 | T-1 | Done, not live (as "Stop all access"; a person stays listed). No "Remove from team"; every permission must be unticked | Missing | 1 | B | T1-4 |
 | T-2 | Done, not live. An expired invitation looks waiting | Misleading | 1 | B | T1-2 |
 | T-3 | Done, not live. Results of Resend, Revoke and Save access show at the top | Feedback | 1 | B | T1-1 |

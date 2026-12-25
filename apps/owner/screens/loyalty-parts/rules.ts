@@ -5,6 +5,7 @@ import { pageLoyalty } from "@/workers/phase1-foundation/src/domain/loyalty-page
 import { arCount } from "@/apps/shared/plural";
 import { typedDigits, type Program } from "../counter/counter-api";
 import { readWhole } from "../../number-text";
+import { bareName, inSentence } from "../guest-card-share";
 import { amountText } from "../loyalty-minimum";
 
 export type NumberKey = "stampsNeeded" | "cooldownMinutes" | "cashierDailyCap" | "undoMinutes";
@@ -52,10 +53,7 @@ export function mobileNumber(typed: string): boolean {
 
 // Words.
 
-/** The free item's name inside a sentence: "a free coffee", not "A free coffee". */
-export const inSentence = (reward: string) => reward.trim().replace(/^(An?|Free|The)\b/, (word) => word.toLowerCase());
-/** The name without its article, for "the free coffee" and "1 free coffee". */
-export const bareName = (reward: string) => inSentence(reward).replace(/^(a|an|the) /, "");
+export { bareName, inSentence };
 
 export const stampsWords = (count: number, ar: boolean) => ar ? arCount(count, ["ختم واحد", "ختمان", "أختام", "ختمًا"]) : `${count} ${count === 1 ? "stamp" : "stamps"}`;
 
