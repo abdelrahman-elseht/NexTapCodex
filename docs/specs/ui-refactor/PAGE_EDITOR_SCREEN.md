@@ -2,7 +2,7 @@
 
 Parent: [specs index](INDEX.md). Step 6 in [TASKS.md](TASKS.md). Today's editor: [inventory/editor.md](inventory/editor.md).
 
-Map: [State](#state-of-each-choice) · [Why](#why) · [First screen](#first-screen) · [Opening hours](#opening-hours) · [Numbers and links](#numbers-links-contact-footer-payments) · [Today and new](#today-and-new) · [Where everything goes](#where-everything-goes) · [Build rules](#build-rules) · [Build order](#proposed-build-order) · [Open](#not-chosen-yet)
+Map: [State](#state-of-each-choice) · [Why](#why) · [First screen](#first-screen) · [Opening hours](#opening-hours) · [Numbers and links](#numbers-links-contact-footer-payments) · [Lists](#services-reviews-locations-and-questions) · [Card button](#the-button-on-a-service-card) · [Today and new](#today-and-new) · [Where everything goes](#where-everything-goes) · [Build rules](#build-rules) · [Build order](#proposed-build-order) · [Open](#not-chosen-yet)
 
 ## State of each choice
 
@@ -20,7 +20,10 @@ Map: [State](#state-of-each-choice) · [Why](#why) · [First screen](#first-scre
 | Name, logo and cover: the real page picture with a list under it, made quicker, showing what is being done, with feedback | Chosen by the owner |
 | How that quicker list works (below), saving by itself and Undo included | Approved by the owner |
 | Photos: every photo in view with its extra photos (drawing A), several photos picked at once, saving by itself with Undo | Chosen by the owner |
-| Lists, page style and words, ordering and offers | **Not drawn or not approved yet** |
+| Services, reviews, locations, questions: one list under the live part of the page, a card opens in place (drawing A) | Chosen by the owner |
+| The card turns to its back while its back is edited; the button is named by the owner (never "Book now button" in the editor), with its place and a ready message that can be changed | Asked for by the owner |
+| How those two changes are drawn (pictures 24 and 25) | Sent, **not answered yet** |
+| Page style and words, ordering and offers | **Not drawn yet** |
 
 Turned down first: the real page with Edit marks, a list of all parts, and the page above its fields. Reason: hard to use, buttons compete, nothing to focus on.
 
@@ -76,6 +79,41 @@ The owner picked "a picture and a list" over a form, and asked for it to be bett
 - Remove, add and move save by themselves, with "Undo" for the last one. Then "Publish changes".
 - Photos of services and locations, products, the logo and the bottom logo stay with their own part.
 
+## Services, reviews, locations and questions
+
+One pattern for the four lists.
+
+- The customer's part of the page sits on top and changes while the owner types.
+- Under it, one row per card: its photo or mark, its name, and one line (price and text, the quote, the address, the answer). One button: "+ Add a service" (review, location, question).
+- Pressing a row opens the card in place, under the picture. "+ Add" opens the same, empty. No second window.
+- "Move up", "Move down" and "Remove" are inside the open card. Moving takes one press more than today's arrows; told to the owner.
+- Changes save by themselves, with "Undo" for the last one, then "Publish changes". Today's required fields stay; proposed: a new card is saved once it has them.
+- An empty list keeps today's note that the cards shown are examples.
+
+| Card | When open |
+|---|---|
+| Service | Photo, name, price, short description. Folded: "Back of the card" (points 1 to 3) and "Button on the card" |
+| Review | Stars (press one), what the customer said, name, note under the name (optional) |
+| Location | Photo (**new**), name, address, map link, what a press opens: the map or another link |
+| Question | Question, answer |
+
+- **Location photo:** the page can show one, but today's editor has no way to choose it, so such a location shows the cover photo. Check the upload path before building.
+- **Back title box:** today's editor has it, but the service card on the customer page never shows it (the back shows the service name). It leaves the editor; a stored value stays. Told to the owner.
+- **The card turns:** opening "Back of the card" or "Button on the card" turns that card in the picture to its back, with the customer page's own flip and timing (and no motion when the phone asks for less). Closing it turns it back.
+
+## The button on a service card
+
+The owner: do not call it "Book now button", since the owner can change its name, where it goes and, for WhatsApp, the message.
+
+- The folded row is "Button on the card" and shows its name and place, such as "Book now · WhatsApp". The button is always on the back of the card; there is no off switch.
+- "Words on the button": up to 18 characters. Empty means the page's own words ("Book now").
+- "It opens": WhatsApp, Call, SMS, Email or Link, and "Use the same as your other cards" (today's "Same as page").
+- The number, email or link. An empty number means the page's number; email and link must be filled.
+- WhatsApp, SMS and Email have a message. The box **starts filled** with the ready words, which the owner can change, with "+ Business name", "+ Service", "+ Price", "+ Branch", "+ Page link", "Use the first words again", and the message the guest will send shown under it. Today's ready messages stay, folded. Email also has a subject. Call and Link send no message.
+- If the message is left as the ready words, store nothing, so the card keeps following the page's message.
+
+Read in the code, not run: the button's words, the five places, the number or link, the message with those words and the live example all exist today (`editors/cta-fields.tsx`). New: the card turns, the box starts filled instead of showing grey text, and the name of the section.
+
 ## Orange Cash
 
 Build the same window as Vodafone Cash, with the full code `*7115*7*<wallet number>*<amount>#`.
@@ -130,7 +168,7 @@ Read in the code, not run.
 | "Show me this page", first-visit tour | Help ("?") |
 | Menu categories, products, sold out, menu import | Products page. Menu import needs a place there |
 
-Not in today's editor and not added: older versions, taking the page offline. Undo is approved on the name, logo and cover screen and on Photos, for the last change.
+Not in today's editor and not added: older versions, taking the page offline. Undo is approved on the name, logo and cover screen, on Photos and on the four lists, for the last change.
 
 ## Build rules
 
@@ -151,6 +189,6 @@ Not in today's editor and not added: older versions, taking the page offline. Un
 
 ## Not chosen yet
 
-The screens for name, logo and cover, photos, lists (services, reviews, locations, questions), page style and words, ordering and offers.
+The screens for page style and words, and ordering and offers (with the About, Wi-Fi and "Move or hide parts" rows). The page's default button words and message belong to page style and words.
 
 Before building: check that the app can tell that unpublished changes are waiting.
