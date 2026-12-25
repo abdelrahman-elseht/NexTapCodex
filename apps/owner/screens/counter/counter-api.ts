@@ -1,5 +1,6 @@
 // Owns the cashier screen's requests to the Worker's cashier routes (routes/owner-counter.ts). Plain fetch keeps this
 // part small, and keeps error details (the card on too_soon, the time on pin_locked) that the shared owner client drops.
+import { clearDevice, noteDeviceSignedIn } from "../../sign-out/device-data";
 export type CardView = { last3: string; firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number;
   rewardsRedeemed: number; nextStampAt: string | null; lastStampEventId: string | null };
 export type Program = { enabled: boolean; stampsNeeded: number; rewardEn: string; rewardAr: string; cooldownMinutes: number; cashierDailyCap: number; undoMinutes: number;
@@ -24,7 +25,9 @@ export async function counterCall<T>(path: string, body?: unknown, method = "POS
     return { ok: false, status: 0, error: "offline", body: {} };
   }
   const data = await response.json().catch(() => ({})) as Record<string, unknown>;
-  if (response.ok) return { ok: true, data: data as T };
+  if (response.ok) { noteDeviceSignedIn(); return { ok: true, data: data as T }; }
+  // the cashier screen runs on the owner's sign-in: once that is gone, so is the guests' data here
+  if (response.status === 401 && data.error === "unauthorized") void clearDevice(data.signedOut === true ? "all" : "guests");
   return { ok: false, status: response.status, error: typeof data.error === "string" ? data.error : "request_failed", body: data };
 }
 

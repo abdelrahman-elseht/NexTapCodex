@@ -10,7 +10,7 @@ import { LoadingState } from "@/apps/shared/data-state";
 import { cn } from "@/apps/shared/utils";
 import { ownerRequest, ownerRequestErrorCode } from "../api";
 import { contactUrl } from "../contact";
-import { signOutOwner } from "../session";
+import { useSignOut } from "../sign-out/use-sign-out";
 import { pathFor, textLink } from "../ui";
 import type { ContextProps, Me } from "../types";
 import { BottomSheet } from "./catalog/sheet-parts";
@@ -28,6 +28,7 @@ const words = {
     others: "Sign out the others", signing: "Signing out…", cancel: "Cancel", done: "Only this phone is signed in now.",
     failed: "That did not work. Check your connection and try again.",
     out: "Sign out of this phone",
+    cleared: "When those phones next open NexTap, guest details are removed from them, including orders older than 45 days saved only there.",
   },
   ar: {
     back: "رجوع", title: "حسابك", name: "اسمك", saved: "تم الحفظ", undo: "تراجع", retry: "حاول مرة أخرى",
@@ -41,6 +42,7 @@ const words = {
     others: "إخراج الأخرى", signing: "جارٍ تسجيل الخروج…", cancel: "إلغاء", done: "هذا الهاتف فقط هو المسجّل الآن.",
     failed: "لم ينجح ذلك. تحقق من الاتصال وحاول مرة أخرى.",
     out: "تسجيل الخروج من هذا الهاتف",
+    cleared: "عند فتح NexTap على تلك الهواتف تُمسح منها بيانات العملاء، ومنها الطلبات الأقدم من 45 يومًا المحفوظة عليها فقط.",
   },
 } as const;
 
@@ -132,13 +134,14 @@ export function OtherPhonesSheet({ locale, email, cashiers, pagers, onClose, onD
       <div className="grid max-h-[92dvh] gap-3 overflow-y-auto px-4 pt-5 pb-[calc(1rem+env(safe-area-inset-bottom))]">
         <SheetTitle className="text-xl font-semibold">{t.ask}</SheetTitle>
         <p className="text-sm">{t.who[0]}<bdi dir="ltr" className="[overflow-wrap:anywhere]">{email}</bdi>{t.who[1]}</p>
-        {(cashiers || pagers) && <div className="grid gap-2 rounded-xl bg-muted p-3.5 text-sm">
+        <div className="grid gap-2 rounded-xl bg-muted p-3.5 text-sm">
+          <p>{t.cleared}</p>
           {cashiers && <p>{t.cashiers}</p>}
           {pagers && <>
             <p>{t.rings}</p>
             <Link to={pagers} className={cn(textLink, "font-semibold underline underline-offset-4")}>{t.pagers}</Link>
           </>}
-        </div>}
+        </div>
         {failed && <p role="alert" className="text-sm text-destructive">{t.failed}</p>}
         <Button type="button" size="touch-lg" className="w-full text-base" disabled={busy} onClick={() => void signOut()}>{busy ? t.signing : t.others}</Button>
         <Button type="button" variant="secondary" size="touch-lg" className="w-full text-base" onClick={onClose}>{t.cancel}</Button>
@@ -155,6 +158,7 @@ export default function Account({ businessId, pageId, locale, me, onName, cashie
   const Back = ar ? ChevronRight : ChevronLeft, Forward = ar ? ChevronLeft : ChevronRight;
   const [asking, setAsking] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
+  const leave = useSignOut(locale);
   return (
     <div data-testid="owner-main" data-page="owner-account" className="mx-auto grid w-full max-w-lg gap-5">
       <div className="flex items-center gap-3">
@@ -179,9 +183,10 @@ export default function Account({ businessId, pageId, locale, me, onName, cashie
           <Forward aria-hidden="true" className="size-5 shrink-0" />
         </button>
         <p aria-live="polite" className={signedOut ? "text-sm font-semibold" : "sr-only"}>{signedOut ? t.done : ""}</p>
-        <Button type="button" variant="secondary" size="touch-lg" className="w-full text-base" onClick={() => void signOutOwner()}>
+        <Button type="button" variant="secondary" size="touch-lg" className="w-full text-base" disabled={leave.busy} onClick={leave.signOut}>
           <LogOut aria-hidden="true" className="rtl:rotate-180" />{t.out}
         </Button>
+        {leave.sheet}
         {asking && <OtherPhonesSheet locale={locale} email={me.email} cashiers={cashiers} pagers={pagers}
           onClose={() => setAsking(false)} onDone={() => { setAsking(false); setSignedOut(true); }} />}
       </>}

@@ -2,6 +2,7 @@
 import { ApiRequestError, createApiClient } from "@/apps/shared/api-client";
 import { noteCounterLocked } from "./counter-mode";
 import { isSignedOut, noteOwnerAnswer, noteOwnerEmail, noteOwnerSave, ownerSignIns } from "./session";
+import { noteDeviceSignedIn } from "./sign-out/device-data";
 import { hasOwnerErrorText, ownerErrorText } from "./error-text";
 import { batchingFetch, requestTally } from "./api-batch";
 import { SAVED_EVENT } from "./saved";
@@ -184,6 +185,7 @@ const api = createApiClient({
     learnFences(input, response);
     noteCounterLocked(response.status);
     noteOwnerAnswer(response.status, lastFailureBody, sentIn, method);
+    if (response.ok && !isSignedOut()) noteDeviceSignedIn();
     return response;
   },
 });

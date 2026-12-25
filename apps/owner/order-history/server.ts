@@ -78,7 +78,7 @@ export function totals(days: readonly ServerDay[], from: string): Totals {
 }
 
 /** This phone's orders from before the oldest day the read lists (all of them when it lists none), so none drop out of view. */
-export function olderOnPhone(kept: readonly KeptOrder[], since: string | null | undefined, listed: readonly HistoryRow[]): HistoryRow[] {
+export function olderOnPhone(kept: readonly KeptOrder[], since: string | null | undefined, listed: ReadonlyArray<{ id?: string | undefined }>): HistoryRow[] {
   const ids = new Set(listed.map((order) => order.id));
   return kept.flatMap((order): HistoryRow[] => {
     const day = phoneDay(order.receivedAt);

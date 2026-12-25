@@ -1,9 +1,10 @@
 // Owns the owner app's signed-out signal: a Worker answer of 401 "unauthorized" (no session, or it ran out) tells the shell
 // (workspace.tsx) to ask for the emailed code again. Other 401 codes, such as cashier mode's cashier_sign_in_required, are
 // not a lost session. Also owns what decides how the app comes back: whose page this is (the first email discovery answered
-// with), whether anything was typed on the screen now open, and the "Signed in again" line. Nothing here is stored on the
-// phone. Sign-out ends the session on the Worker, then reloads.
+// with), whether anything was typed on the screen now open, and the "Signed in again" line. Sign-out ends the session on
+// the Worker, clears this phone (sign-out/device-data.ts) and reloads; a lost session clears its guests' data too.
 import { useEffect, useSyncExternalStore } from "react";
+import { clearDevice } from "./sign-out/device-data";
 
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
@@ -36,6 +37,8 @@ export function noteOwnerAnswer(status: number, body: unknown, sentIn = signIns,
   if (signedOut) return;
   signedOut = true;
   back = false;
+  // `signedOut`: someone pressed Sign out (here, or "Sign out the others"); without it the session just ran out.
+  void clearDevice((body as { signedOut?: unknown }).signedOut === true ? "all" : "guests");
   changed();
 }
 
@@ -78,8 +81,15 @@ export function useOwnSignedInLine(shown: boolean): void {
   }, [shown]);
 }
 
-/** Ends this phone's session and starts the app again on the sign-in screen. */
+/** Ends this phone's session, clears the phone and starts the app again on the sign-in screen. Buttons go through
+ * sign-out/use-sign-out.tsx, which first says what only this phone has. */
 export async function signOutOwner(): Promise<void> {
-  await fetch("/owner/sign-out", { method: "POST", credentials: "same-origin" }).catch(() => undefined);
+  const answer = await fetch("/owner/sign-out", { method: "POST", credentials: "same-origin" }).catch(() => null);
+  // Only when the Worker ended it: offline this phone stays signed in and keeps what it has.
+  if (answer && (answer.ok || answer.status === 401)) {
+    // from here nothing more is sent, and a late answer cannot mark the phone signed in
+    signedOut = true;
+    await clearDevice("all");
+  }
   window.location.assign("/owner/");
 }

@@ -112,6 +112,20 @@ As built (2026-12-25, `apps/owner/screens/account.tsx`, `POST /owner/sign-out-ot
 - On wide screens, which have no More, "Your account" is a link at the foot of the side menu.
 - A cashier phone cannot sign the others out.
 
+## Signing out clears this phone, built 2026-12-25
+
+The coordinator's choice, not yet the user's: they asked which is better for the business and what it costs (neither way costs anything), so it can still be changed before launch.
+
+- What goes, on every way of signing out: kept orders (names, WhatsApp numbers, addresses), the cashier's list of opened orders, sales follow-up numbers and messages, lesson positions, and the unsaved setup draft. Language, counter mode, ring settings and the order-phone connection stay.
+- A phone connected for order alerts keeps getting them, with their details, but keeps none in Order history while signed out. A phone not connected has its order notifications closed.
+- Sign out on this phone: if it holds orders the account no longer lists (older than 45 days, or from before history was saved), a sheet says how many, offers "Download orders", then "Sign out". When the account cannot be asked, every order on the phone is counted and the sheet says it could not check. Offline, nothing is removed, since the phone is not signed out.
+- "Sign out the others": the other phone clears everything when it next opens NexTap. The sheet says so, including the old orders saved only there.
+- A session that only ran out (30 days unused) is not a sign-out: guest data goes, but orders older than 44 days and an unsaved setup draft stay for the next sign-in.
+- The Worker tells the two apart from the same session row it already reads (`401 unauthorized` with `signedOut: true`): no added query, no migration. An ended session's row now stays until its own end date instead of being removed at the next sign-in.
+- Not removed: the phone's browser history can still hold an order's address from a tapped notification. A phone that never opens NexTap again is not cleared.
+
+Code: `apps/owner/sign-out/`.
+
 ## Cashier phone picker (G-4), search chosen by the owner 2026-12-25
 
 The list of names with a search box above it. Picture: `picker-1-search-and-list-en.png` and `-ar.png` (the project's `design/account-help/`). Not chosen: search only, with no list.

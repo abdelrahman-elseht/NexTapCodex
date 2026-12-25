@@ -12,6 +12,7 @@ import { KEPT_CHANGED } from "../order-history/changed";
 import { counterRingWanted, setCounterRingWanted } from "./flag";
 import { Ringer } from "./ringer";
 import { ScreenAwake, type WakeState } from "./wake-lock";
+import { clearedAs } from "../sign-out/device-data";
 
 export const ORDER_MESSAGE = "nextap-pager-order";
 // Room for a busy burst (15 orders at once and more) without dropping the oldest unread order.
@@ -56,6 +57,7 @@ function readHandled(now = Date.now()): CounterOrder[] {
 }
 
 function saveHandled(list: CounterOrder[]): void {
+  if (clearedAs()) return; // signed out: titles and addresses of guests are not written back
   try { localStorage.setItem(HANDLED_KEY, JSON.stringify(list)); } catch { /* full or private: the list lives until the app closes */ }
 }
 
