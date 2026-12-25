@@ -1,6 +1,6 @@
 // Owns choosing a private media photo for one profile image field: pick from the page library or upload a new file.
 // Excludes card layout and the media screen (screens/media.tsx); uses the owner media endpoints and upload preparation.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ImagePlus } from "lucide-react";
 import { ownerGet, ownerPath, ownerRequest, ownerRequestErrorCode } from "@/apps/owner/api";
 import { COMPANION_SLOTS, OwnerMediaUploadError, PHOTO_SLOT_PIXELS, prepareOwnerPhoto, type PhotoSlot } from "@/apps/owner/media-upload";
@@ -104,8 +104,10 @@ export function imageUrl(ctx: EditorContext, image: ProfileImage | null): string
 }
 
 /** libraryLabel: a heading over the library photos (absent: none). windowCrop false: a catalog-slot photo skips the second,
- * item-window crop (its window file is centred on the card crop), for a photo no item window shows, such as a category's. */
-export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLabel, windowCrop = true }: {
+ * item-window crop (its window file is centred on the card crop), for a photo no item window shows, such as a category's.
+ * look: how the chosen photo and its button sit (absent: a thumbnail beside the button). "wide" is a banner with the button
+ * on it, as on a product's page; "tile" is one square to press, as in the new product window, with `beside` next to it. */
+export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLabel, windowCrop = true, look, beside }: {
   ctx: EditorContext;
   label: string;
   image: ProfileImage | null;
@@ -114,6 +116,8 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
   onChange: (next: ProfileImage) => void;
   libraryLabel?: string;
   windowCrop?: boolean;
+  look?: "wide" | "tile" | undefined;
+  beside?: ReactNode;
 }) {
   const { locale } = ctx;
   const [open, setOpen] = useState(false);
@@ -205,18 +209,26 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
     }
   }
 
+  const picture = pendingUrl ? <img src={pendingUrl} alt="" aria-busy="true" className="size-full animate-pulse object-cover" />
+    : url ? <img src={url} alt="" className="size-full object-cover" /> : <ImagePlus aria-hidden="true" className="size-6 text-muted-foreground" />;
+  const press = () => setOpen((value) => !value);
+  const chooseWords = url ? pick(locale, "Change photo", "تغيير الصورة") : pick(locale, "Choose photo", "اختيار صورة");
+
   return (
-    <div className="grid gap-2" data-help={`photo.${slot}`}>
-      <span className="text-sm font-medium">{label}</span>
-      <div className="flex items-center gap-3">
-        <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-muted">
-          {pendingUrl ? <img src={pendingUrl} alt="" aria-busy="true" className="size-full animate-pulse object-cover" />
-            : url ? <img src={url} alt="" className="size-full object-cover" /> : <ImagePlus aria-hidden="true" className="size-6 text-muted-foreground" />}
-        </div>
-        <Button ref={chooseButton} type="button" variant="outline" className="min-h-11" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-          {url ? pick(locale, "Change photo", "تغيير الصورة") : pick(locale, "Choose photo", "اختيار صورة")}
-        </Button>
+    <div className={cn("grid gap-2", look === "tile" && "content-start")} data-help={`photo.${slot}`}>
+      <span className={cn("text-sm font-medium", look && "sr-only")}>{label}</span>
+      {look === "tile" ? <div className="flex items-start gap-3"><button ref={chooseButton} type="button" aria-expanded={open} aria-label={chooseWords} onClick={press}
+        className={cn("flex size-24 shrink-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-xl bg-muted text-xs font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50", !url && !pendingUrl && "border border-dashed border-input bg-transparent")}>
+        {url || pendingUrl ? picture : <>{picture}<span>{pick(locale, "Add photo", "أضف صورة")}</span></>}
+      </button><div className="grid min-w-0 flex-1 gap-2">{beside}</div></div>
+      : look === "wide" ? <div className="relative">
+        <div className="flex h-40 w-full items-center justify-center overflow-hidden rounded-2xl bg-muted">{picture}</div>
+        <Button ref={chooseButton} type="button" variant="secondary" size="touch" className="absolute end-3 bottom-3 bg-background shadow-sm" aria-expanded={open} onClick={press}>{chooseWords}</Button>
       </div>
+      : <div className="flex items-center gap-3">
+        <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-muted">{picture}</div>
+        <Button ref={chooseButton} type="button" variant="outline" className="min-h-11" aria-expanded={open} onClick={press}>{chooseWords}</Button>
+      </div>}
       {open && (
         <div className="grid gap-3 rounded-xl border p-3">
           <label className="grid gap-1.5 text-sm">

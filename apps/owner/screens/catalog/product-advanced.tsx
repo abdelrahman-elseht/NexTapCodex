@@ -1,64 +1,113 @@
-// Owns editing product option groups, tags (shared picker), includes and free facts within the catalog product form.
-// The item's "Ready in" fact is edited by its own field (live-editor/editors/prep-time-field.tsx), so it is not listed here.
+// Owns the typed details on a product's page, each a quiet line with its current value: tags (shared picker), what is
+// included, facts, and the business's own fields. The item's "Ready in" fact has its own line (product-page.tsx).
 import { useState } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Checkbox } from "@/apps/shared/components/ui/checkbox";
 import { Input } from "@/apps/shared/components/ui/input";
+import { Textarea } from "@/apps/shared/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/apps/shared/components/ui/select";
 import { ProductTagsPicker } from "@/apps/owner/screens/live-editor/editors/product-tags-picker";
-import { productTagsFrom, withProductTags } from "@/apps/owner/screens/live-editor/editors/product-tags";
+import { productTagLabel, productTagsFrom, withProductTags } from "@/apps/owner/screens/live-editor/editors/product-tags";
 import { NumberInput } from "@/apps/owner/number-input";
-import { priceHint, readHundredths, readWhole } from "@/apps/owner/number-text";
+import { readDecimal } from "@/apps/owner/number-text";
 import { isPrepFact } from "@/workers/phase1-foundation/src/domain/prep-time";
-import { choiceLabel, isPricedChoice, type CatalogProduct, type Locale, type Localized, type OptionChoice } from "./catalog-model";
+import type { CatalogProduct, CustomField, Locale, Localized, OptionGroup } from "./catalog-model";
+import { QuietLine } from "./sheet-parts";
 
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
-type Props = { product: CatalogProduct; locale: Locale; onChange: (patch: Partial<CatalogProduct>) => void; onBad?: (box: string, bad: boolean) => void };
-const MAX_ADD_ON = 100_000_000;
-/** A choice's add-on in minor units; an empty box adds nothing. */
-const readAddOn = (typed: string): number | undefined => {
-  const minor = readHundredths(typed);
-  return minor === null ? 0 : minor !== undefined && minor <= MAX_ADD_ON ? minor : undefined;
-};
-const readMax = (typed: string): number | undefined => {
-  const value = readWhole(typed);
-  return value !== null && value !== undefined && value >= 1 && value <= 20 ? value : undefined;
-};
-const val = (item: unknown, locale: Locale) => typeof item === "string" ? item : item && typeof item === "object" ? String((item as Record<string, unknown>)[locale] ?? "") : "";
+const INCLUDES_MAX = 12, FACTS_MAX = 6;
 
-export function ProductAdvanced({ product, locale, onChange, onBad }: Props) {
+type Props = {
+  product: CatalogProduct; locale: Locale; language: Locale; onChange: (patch: Partial<CatalogProduct>) => void; onBad?: (box: string, bad: boolean) => void;
+  fields: CustomField[]; optionGroups: OptionGroup[];
+  /** Which line of the page is open. */
+  open: string | null; onToggle: (line: string) => void;
+};
+
+const linesOf = (items: Array<Partial<Localized>>, lang: Locale) => items.map((item) => item[lang] ?? "").join("\n").replace(/\n+$/, "");
+
+export function ProductAdvanced({ product, locale, language, onChange, onBad, fields, optionGroups, open, onToggle }: Props) {
   const details = product.details ?? {};
-  // A fact typed by hand as "Ready in" moves to its field only once the owner leaves it, never while they type.
+  const order = [language, language === "en" ? "ar" : "en"] as const;
+  // What is typed, kept as typed: a new empty line would vanish if it were read back from the item.
+  const [included, setIncluded] = useState(() => ({ en: linesOf(details.includes ?? [], "en"), ar: linesOf(details.includes ?? [], "ar") }));
+  // A fact typed by hand as "Ready in" moves to its own line only once the owner leaves it, never while they type.
   const [typingIn, setTypingIn] = useState<number | null>(null);
-  const prepAt = (details.facts ?? []).findIndex(isPrepFact);
-  const inField = prepAt >= 0 && prepAt !== typingIn && Object.values(details.facts![prepAt]!.value).some((value) => value?.trim()) ? prepAt : -1;
-  return <>
-    <section data-help="catalog.product.details" className="grid gap-2 sm:col-span-2" aria-label={text(locale, "Product details", "تفاصيل المنتج")}>
-      <h3 className="font-medium">{text(locale, "Product details", "تفاصيل المنتج")}</h3>
-      <ProductTagsPicker locale={locale} tags={productTagsFrom(details)} onChange={(tags) => onChange({ details: withProductTags(details, tags) })} />
-      <label className="grid gap-1 text-sm">{text(locale, "Includes (one per line, up to 12)", "يشمل (سطر لكل عنصر، حتى 12)")}
-        <textarea className="min-h-20 rounded-md border bg-background px-3 py-2 text-sm" value={(details.includes ?? []).map((item) => val(item, locale)).join("\n")} onChange={(event) => onChange({ details: { ...details, includes: event.target.value.split("\n").slice(0, 12).map((line) => ({ [locale]: line })) } })} />
-      </label>
-      {(details.facts ?? []).map((fact, index) => index === inField ? null : <div className="grid gap-2 sm:grid-cols-2" key={index} onFocus={() => setTypingIn(index)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setTypingIn(null); }}>{(["label", "value"] as const).map((key) => <label className="grid gap-1 text-sm" key={key}>{text(locale, key === "label" ? "Fact label" : "Fact value", key === "label" ? "عنوان المعلومة" : "قيمة المعلومة")}<Input maxLength={40} value={val(fact[key], locale)} onChange={(event) => onChange({ details: { ...details, facts: details.facts?.map((item, at) => at === index ? { ...item, [key]: { ...item[key], [locale]: event.target.value } } : item) } })} /></label>)}<Button type="button" variant="outline" onClick={() => onChange({ details: { ...details, facts: details.facts?.filter((_, at) => at !== index) } })}>{text(locale, "Remove fact", "حذف المعلومة")}</Button></div>)}
-      {(details.facts?.length ?? 0) < 6 && <Button type="button" variant="outline" onClick={() => onChange({ details: { ...details, facts: [...(details.facts ?? []), { label: { [locale]: "" }, value: { [locale]: "" } }] } })}>{text(locale, "Add fact", "إضافة معلومة")}</Button>}
-      {inField >= 0 && (details.facts?.length ?? 0) >= 6 && <p className="text-xs text-muted-foreground">{text(locale, "6 facts at most, counting Ready in.", "٦ معلومات بالكثير، ومنها «جاهز خلال».")}</p>}
-    </section>
-    <section data-help="catalog.product.options" className="grid gap-2 sm:col-span-2" aria-label={text(locale, "Option groups", "مجموعات الخيارات")}><h3 className="font-medium">{text(locale, "Options", "الخيارات")}</h3>
-      {/* Read by a lesson only: this product has no choices yet. */}
-      {!product.options.length && <span data-help="catalog.product.options.none" className="sr-only" />}
-      {product.options.map((group, index) => <fieldset key={group.id} className="grid gap-2 rounded-md border p-3 sm:grid-cols-2"><legend className="px-1 text-sm">{text(locale, "Option group", "مجموعة خيارات")}</legend>
-        {(["en", "ar"] as const).map((lang) => <label className="grid gap-1 text-sm" key={lang}>{lang === "en" ? "English group title" : "عنوان المجموعة بالعربية"}<Input dir={lang === "ar" ? "rtl" : undefined} maxLength={200} value={val(group.title, lang)} onChange={(event) => onChange({ options: product.options.map((item, at) => at === index ? { ...item, title: { ...item.title, [lang]: event.target.value } } : item) })} /></label>)}
-        <label className="grid gap-1 text-sm">{text(locale, "Selection", "طريقة الاختيار")}<select className="min-h-9 rounded-md border bg-background px-3 text-sm" value={group.selection ?? "single"} onChange={(event) => onChange({ options: product.options.map((item, at) => at === index ? event.target.value === "multi" ? { ...item, selection: "multi", max: item.max ?? 1, defaultValue: undefined } : { ...item, selection: "single", max: undefined } : item) })}><option value="single">{text(locale, "Single choice", "اختيار واحد")}</option><option value="multi">{text(locale, "Multiple choices", "اختيارات متعددة")}</option></select></label>
-        <label className="flex items-center gap-2 text-sm"><Checkbox checked={group.required ?? false} onCheckedChange={(checked) => onChange({ options: product.options.map((item, at) => at === index ? { ...item, required: Boolean(checked) } : item) })} />{text(locale, "Required", "مطلوب")}</label>
-        {(group.selection ?? "single") === "multi" && <label className="grid gap-1 text-sm">{text(locale, "Choose up to", "اختر حتى")}<NumberInput inputMode="numeric" value={String(group.max ?? 1)} read={readMax} onBad={(bad) => onBad?.(`max.${group.id}`, bad)} error={text(locale, "Enter a number from 1 to 20.", "اكتب رقم من ١ إلى ٢٠.")} onValue={(max) => { if (max !== null) onChange({ options: product.options.map((item, at) => at === index ? { ...item, max } : item) }); }} /><span className="text-xs text-muted-foreground">{text(locale, "Choices. The most a guest can pick in this group (1 to 20).", "خيارات. أقصى عدد يختاره العميل في هذه المجموعة (من ١ إلى ٢٠).")}</span></label>}
-        {group.values.map((choice: OptionChoice, at) => { const wrapped: { label: string | Partial<Localized>; priceMinorDelta?: number; soldOut?: boolean } = isPricedChoice(choice) ? choice : { label: choice }; const label = wrapped.label; const currentLabel = choiceLabel(choice, locale); const delta = wrapped.priceMinorDelta ?? 0; const mod = (change: Partial<{ label: string | Partial<Localized>; priceMinorDelta: number; soldOut: boolean }>) => onChange({ options: product.options.map((item, gi) => gi === index ? { ...item, values: item.values.map((entry, ci) => ci === at ? { ...wrapped, ...change } : entry), ...(typeof change.label === "string" && item.defaultValue === currentLabel ? { defaultValue: change.label } : {}) } : item) }); return <div className="grid gap-2 rounded border p-2 sm:col-span-2 sm:grid-cols-2" key={at}>
-          {(["en", "ar"] as const).map((lang) => <label className="grid gap-1 text-sm" key={lang}>{lang === "en" ? "English choice" : "الخيار بالعربية"}<Input dir={lang === "ar" ? "rtl" : undefined} maxLength={200} value={val(label, lang)} onChange={(event) => mod({ label: { ...(typeof label === "object" ? label : {}), [lang]: event.target.value } })} /></label>)}
-          <label className="grid gap-1 text-sm">{text(locale, "Price add-on", "إضافة للسعر")}<NumberInput value={(delta / 100).toFixed(2)} read={readAddOn} onBad={(bad) => onBad?.(`add-on.${group.id}.${at}`, bad)} error={priceHint(locale)} onValue={(amount) => { if (amount !== null) mod({ priceMinorDelta: amount }); }} /><span className="text-xs text-muted-foreground">{text(locale, "In page currency", "بعملة الصفحة")}</span></label>
-          <label data-help="catalog.product.choice.sold-out" className="flex items-center gap-2 text-sm"><Checkbox checked={wrapped.soldOut ?? false} onCheckedChange={(checked) => mod({ soldOut: Boolean(checked) })} />{text(locale, "Sold out", "نفد من المخزون")}</label>
-          <Button type="button" variant="outline" onClick={() => onChange({ options: product.options.map((item, gi) => gi === index ? { ...item, values: item.values.filter((_, ci) => ci !== at), defaultValue: undefined, ...(item.selection === "multi" ? { max: Math.max(1, Math.min(item.max ?? 1, item.values.length - 1)) } : {}) } : item) })}>{text(locale, "Remove choice", "حذف الخيار")}</Button></div>; })}
-        <Button type="button" variant="outline" onClick={() => onChange({ options: product.options.map((item, at) => at === index ? { ...item, values: [...item.values, { label: { [locale]: "" } }] } : item) })}>{text(locale, "Add choice", "إضافة خيار")}</Button>
-        <Button type="button" variant="destructive" onClick={() => onChange({ options: product.options.filter((_, at) => at !== index) })}>{text(locale, "Remove group", "حذف المجموعة")}</Button>
-      </fieldset>)}
-      <Button type="button" variant="outline" onClick={() => onChange({ options: [...product.options, { id: crypto.randomUUID(), title: { en: "", ar: "" }, values: [{ label: { en: "", ar: "" } }] }] })}>{text(locale, "Add option group", "إضافة مجموعة خيارات")}</Button>
-    </section>
-  </>;
+  const facts = details.facts ?? [];
+  const prepAt = facts.findIndex(isPrepFact);
+  const inField = prepAt >= 0 && prepAt !== typingIn && Object.values(facts[prepAt]!.value).some((value) => value?.trim()) ? prepAt : -1;
+  const shownFacts = facts.filter((_, index) => index !== inField);
+  const tags = productTagsFrom(details);
+  const factNames = shownFacts.map((fact) => fact.label[locale] || fact.label[language]).filter(Boolean);
+
+  function include(lang: Locale, value: string) {
+    const next = { ...included, [lang]: value };
+    setIncluded(next);
+    const en = next.en.split("\n"), ar = next.ar.split("\n");
+    const includes = Array.from({ length: Math.min(INCLUDES_MAX, Math.max(en.length, ar.length)) }, (_, at) => ({ ...(en[at] ? { en: en[at] } : {}), ...(ar[at] ? { ar: ar[at] } : {}) }));
+    onChange({ details: { ...details, includes } });
+  }
+  const setFact = (index: number, key: "label" | "value", lang: Locale, value: string) =>
+    onChange({ details: { ...details, facts: facts.map((item, at) => at === index ? { ...item, [key]: { ...item[key], [lang]: value } } : item) } });
+  const halfFact = (fact: (typeof facts)[number]) => {
+    const has = (entry: Partial<Localized>) => Boolean(entry.en?.trim() || entry.ar?.trim());
+    return (has(fact.label) || has(fact.value)) && !(fact.label[language]?.trim() && fact.value[language]?.trim());
+  };
+
+  function updateCustom(field: CustomField, value: unknown) {
+    const values = { ...(product.customFields ?? {}) };
+    if (value == null || value === "") delete values[field.fieldKey];
+    else values[field.fieldKey] = value;
+    onChange({ customFields: values });
+  }
+  const filledFields = fields.filter((field) => product.customFields?.[field.fieldKey] !== undefined).length;
+  const missingField = fields.some((field) => field.required && product.customFields?.[field.fieldKey] === undefined);
+  const includedCount = (details.includes ?? []).filter((item) => item.en?.trim() || item.ar?.trim()).length;
+
+  return <div data-help="catalog.product.details">
+    <QuietLine label={text(locale, "Tags", "الوسوم")} help="catalog.product.tags" value={tags.map((tag) => productTagLabel(tag, locale)).join(text(locale, ", ", "، ")) || text(locale, "None", "بلا")} open={open === "tags"} onToggle={() => onToggle("tags")}>
+      <ProductTagsPicker locale={locale} tags={tags} onChange={(next) => onChange({ details: withProductTags(details, next) })} />
+    </QuietLine>
+    <QuietLine label={text(locale, "What’s included", "ما يشمله")} help="catalog.product.includes" value={includedCount ? String(includedCount) : text(locale, "None", "بلا")} open={open === "includes"} onToggle={() => onToggle("includes")}>
+      <div className="grid gap-2">
+        <p className="text-xs text-muted-foreground">{text(locale, `One per line, up to ${INCLUDES_MAX}. The same line in both boxes is the same thing.`, `سطر لكل عنصر، حتى ${INCLUDES_MAX}. السطر نفسه في المربعين هو الشيء نفسه.`)}</p>
+        {order.map((lang) => <label key={lang} className="grid gap-1 text-sm">{lang === "en" ? text(locale, "In English", "بالإنجليزية") : text(locale, "In Arabic", "بالعربية")}
+          <Textarea dir={lang === "ar" ? "rtl" : "ltr"} rows={3} value={included[lang]} onChange={(event) => include(lang, event.target.value)} />
+        </label>)}
+      </div>
+    </QuietLine>
+    <QuietLine label={text(locale, "Facts", "معلومات")} help="catalog.product.facts" bad={shownFacts.some(halfFact)} value={factNames.join(text(locale, ", ", "، ")) || text(locale, "None", "بلا")} open={open === "facts"} onToggle={() => onToggle("facts")}>
+      <div className="grid gap-3">
+        {facts.map((fact, index) => index === inField ? null : <div key={index} className="grid gap-2 border-b pb-3" onFocus={() => setTypingIn(index)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setTypingIn(null); }}>
+          {(["label", "value"] as const).map((key) => <div key={key} className="grid gap-1">
+            <span className="text-sm">{key === "label" ? text(locale, "Fact label", "عنوان المعلومة") : text(locale, "Fact value", "قيمة المعلومة")}</span>
+            <div className="grid grid-cols-2 gap-2">{order.map((lang) => <Input key={lang} dir={lang === "ar" ? "rtl" : "ltr"} maxLength={40} value={fact[key][lang] ?? ""} className="h-11 min-w-0"
+              placeholder={lang === "en" ? "In English" : "بالعربية"} aria-label={`${key === "label" ? text(locale, "Fact label", "عنوان المعلومة") : text(locale, "Fact value", "قيمة المعلومة")}, ${lang === "en" ? text(locale, "English", "بالإنجليزية") : text(locale, "Arabic", "بالعربية")}`}
+              onChange={(event) => setFact(index, key, lang, event.target.value)} />)}</div>
+          </div>)}
+          {halfFact(fact) && <p className="text-sm text-destructive">{language === "en" ? text(locale, "Fill the label and the value in English.", "اكتب العنوان والقيمة بالإنجليزية.") : text(locale, "Fill the label and the value in Arabic.", "اكتب العنوان والقيمة بالعربية.")}</p>}
+          <Button type="button" variant="ghost" size="touch" className="justify-self-start" onClick={() => onChange({ details: { ...details, facts: facts.filter((_, at) => at !== index) } })}>{text(locale, "Remove fact", "حذف المعلومة")}</Button>
+        </div>)}
+        {facts.length < FACTS_MAX && <Button type="button" variant="outline" size="touch" data-help="catalog.product.facts.add" onClick={() => onChange({ details: { ...details, facts: [...facts, { label: {}, value: {} }] } })}>{text(locale, "Add fact", "إضافة معلومة")}</Button>}
+        {inField >= 0 && facts.length >= FACTS_MAX && <p className="text-xs text-muted-foreground">{text(locale, "6 facts at most, counting Ready in.", "٦ معلومات بالكثير، ومنها «جاهز خلال».")}</p>}
+      </div>
+    </QuietLine>
+    {fields.length > 0 && <QuietLine label={text(locale, "More details", "تفاصيل أخرى")} help="catalog.product.fields" bad={missingField}
+      value={missingField ? text(locale, "Something is missing", "ينقصها شيء") : filledFields ? String(filledFields) : text(locale, "None", "بلا")} open={open === "fields" || missingField} onToggle={() => onToggle("fields")}>
+      <div className="grid gap-3">
+        {fields.map((field) => {
+          const value = product.customFields?.[field.fieldKey];
+          const label = field.label[locale] || field.fieldKey;
+          const options = optionGroups.find((group) => group.id === field.optionGroupId)?.options ?? [];
+          return <label key={field.fieldKey} className="grid gap-1 text-sm">{label}{field.required ? " *" : ""}
+            {field.valueType === "boolean" ? <span className="flex items-center gap-2"><Checkbox checked={value === true} onCheckedChange={(checked) => updateCustom(field, checked)} />{label}</span>
+              : field.valueType === "select" ? <Select items={{ none: text(locale, "Choose…", "اختر…"), ...Object.fromEntries(options.map((option) => [option.value, option.label[locale] || option.value])) }} value={typeof value === "string" ? value : "none"} onValueChange={(nextValue) => updateCustom(field, nextValue === "none" ? null : nextValue)}><SelectTrigger aria-label={label} className="w-full"><SelectValue placeholder={text(locale, "Choose…", "اختر…")} /></SelectTrigger><SelectContent><SelectItem value="none">{text(locale, "Choose…", "اختر…")}</SelectItem>{options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label[locale] || option.value}</SelectItem>)}</SelectContent></Select>
+                : field.valueType === "multi_select" ? <select required={field.required} className="min-h-9 rounded-md border bg-background px-3 text-sm" multiple value={Array.isArray(value) ? value as string[] : []} onChange={(event) => updateCustom(field, Array.from(event.target.selectedOptions, (option) => option.value))}>{options.map((option) => <option key={option.value} value={option.value}>{option.label[locale] || option.value}</option>)}</select>
+                  : field.valueType === "number" ? <NumberInput required={field.required} value={value == null ? "" : String(value)} read={readDecimal} onBad={(bad) => onBad?.(`field.${field.fieldKey}`, bad)} error={text(locale, "Enter a number.", "أدخل رقمًا.")} onValue={(next) => updateCustom(field, next)} />
+                    : <Input required={field.required} type="text" value={value == null ? "" : String(value)} onChange={(event) => updateCustom(field, event.target.value)} />}
+          </label>;
+        })}
+      </div>
+    </QuietLine>}
+  </div>;
 }

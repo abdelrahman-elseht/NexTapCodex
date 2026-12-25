@@ -37,6 +37,12 @@ export function shortDay(utc: string, locale: Locale, now: number): string {
   return new Intl.DateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", near ? { weekday: locale === "ar" ? "long" : "short" } : { day: "numeric", month: "short" }).format(at);
 }
 
+/** The price a product's own offer gives right now; null when none runs or it cannot be told from the product. */
+export function offerPrice(offer: OfferSchedule | null, priceMinor: number | null, now = Date.now()): number | null {
+  if (!offer || priceMinor === null || !isOwnOffer(offer) || (offer.startsAtUtc && Date.parse(offer.startsAtUtc) > now) || (offer.endsAtUtc && Date.parse(offer.endsAtUtc) <= now)) return null;
+  return discounted(offer, priceMinor);
+}
+
 export type OfferCell = { label: string; value: string };
 
 /** The row's Offer part: its value, and when it runs or why customers do not see it yet. */

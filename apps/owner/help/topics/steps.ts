@@ -172,7 +172,7 @@ export const noProducts: NonNullable<Topic["missing"]> = {
 };
 
 export const noCategory = (body: Words): NonNullable<Topic["missing"]> => ({
-  when: "catalog.add-product.no-category", offer: "add-category",
+  when: "catalog.category.none", offer: "add-category",
   title: w("You have no category yet", "لسه ما عندكش فئة"), body,
   action: w("Add a category first", "ضيف فئة الأول"),
 });

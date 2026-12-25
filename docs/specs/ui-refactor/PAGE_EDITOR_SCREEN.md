@@ -2,7 +2,7 @@
 
 Parent: [specs index](INDEX.md). Step 6 in [TASKS.md](TASKS.md). Today's editor: [inventory/editor.md](inventory/editor.md).
 
-Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · [First screen](#first-screen) · [Opening hours](#opening-hours) · [Numbers and links](#numbers-links-contact-footer-payments) · [Lists](#services-reviews-locations-and-questions) · [Card button](#the-button-on-a-service-card) · [Style and words](#page-style-and-words) · [Today and new](#today-and-new) · [Where everything goes](#where-everything-goes) · [Build rules](#build-rules) · [Build order](#proposed-build-order) · [Open](#not-chosen-yet)
+Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · [First screen](#first-screen) · [Opening hours](#opening-hours) · [Numbers and links](#numbers-links-contact-footer-payments) · [Lists](#services-reviews-locations-and-questions) · [Card button](#the-button-on-a-service-card) · [Style and words](#page-style-and-words) · [Last rows](#ordering-about-wi-fi-and-parts) · [Today and new](#today-and-new) · [Where everything goes](#where-everything-goes) · [Build rules](#build-rules) · [Build order](#proposed-build-order) · [Open](#not-chosen-yet)
 
 ## State of each choice
 
@@ -26,7 +26,8 @@ Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · 
 | A switch "Use your page's number", on to begin with; off opens a box for another number | Asked for by the owner |
 | Page style and words: the five-row screen, language, words in one list (drawing A), the order message changed on the message itself, time zone search | Approved by the owner |
 | Where the page style is picked once setup is left behind | **Asked by the owner, not decided** |
-| Ordering and offers | **Not drawn yet** |
+| Ordering, fees and tax, About, Wi-Fi, move or hide parts | Drawn (pictures 32 to 35), **not answered yet** |
+| Offers at checkout | **Not drawn**; waits for the new "Make an offer" form |
 
 Turned down first: the real page with Edit marks, a list of all parts, and the page above its fields. Reason: hard to use, buttons compete, nothing to focus on.
 
@@ -154,6 +155,16 @@ Who and when: the owner, mostly while setting up, later to change a word or the 
 
 **Page style, not decided.** Read in the code: the owner picks once, and only staff change it after that. Setup has a style screen that shows each style with the café's own name, logo and cover (`onboarding/demo-page.ts`), and the setup step can be skipped. Today the editor keeps a style picker until one is picked, published or not. Recommended to the owner: no picker of its own in the editor; while no style is picked, the row opens setup's style screen and comes back; once picked, the row is gone. A style picked after publishing reaches customers at the next publish.
 
+## Ordering, About, Wi-Fi and parts
+
+**Proposed, not answered yet.** Pictures 32 to 35.
+
+- **Ordering:** one row per order type with a switch and when it takes orders; then "Fees and tax" and "Offers at checkout". A type opens to four choices (follows opening hours, its own times, always on, off), with start and stop offsets folded. Today's rules stay: at least one type on, only the types the business type offers, the warnings about hours.
+- **Fees and tax** (suggested, A): the bill of a 100 order as the guest pays it, one tab per order type; a press on a line changes it. The tax line also holds which types are taxed; on-site has the service fee, percent or flat. Currency is a row under the bill. B is a plain form.
+- **About:** the live part, heading, description.
+- **Wi-Fi:** network name, password, open network, ask visitors for details; their boxes folded. Today's days-kept setting and box types stay.
+- **Move or hide parts:** all 14 movable parts in one list, a switch to show or hide, a press for "Move up" and "Move down".
+
 ## Orange Cash
 
 Build the same window as Vodafone Cash, with the full code `*7115*7*<wallet number>*<amount>#`.
@@ -231,6 +242,6 @@ After step 1 and before step 2: the name, logo and cover screen, then Photos, th
 
 ## Not chosen yet
 
-Where the page style is picked (above), and the screens for ordering and offers (with the About, Wi-Fi and "Move or hide parts" rows).
+Where the page style is picked, the ordering, fees, About, Wi-Fi and parts screens (all above), and offers at checkout.
 
 The app can tell that unpublished changes wait: see [Built](#built-step-1).

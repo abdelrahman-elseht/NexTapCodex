@@ -47,9 +47,11 @@ type Props = {
   onSoldOut: (until: string | null) => void;
   /** Where the quick actions menu's "Mark items sold out" goes. */
   quickAction?: boolean;
+  /** For a product in no category: one press puts it in one. */
+  putIn?: { id: string; name: string }[] | undefined;
 };
 
-export function ProductRow({ businessId, pageId, locale, product, boxes, currency, offer, needsTitle, onBoxes, onChange, onOpen, onOffer, onSoldOut, quickAction }: Props) {
+export function ProductRow({ businessId, pageId, locale, product, boxes, currency, offer, needsTitle, onBoxes, onChange, onOpen, onOffer, onSoldOut, quickAction, putIn }: Props) {
   const [typingPrep, setTypingPrep] = useState(false);
   const soldOut = useSoldOut({ businessId, pageId, productId: product.id, until: product.soldOutUntilUtc, locale, onChange: onSoldOut });
   const title = nameOf(product, locale);
@@ -68,7 +70,7 @@ export function ProductRow({ businessId, pageId, locale, product, boxes, currenc
         <span className="order-2 grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)]">
           <span className="break-words font-semibold">{title}</span>
           {!product.visible && <span className="text-xs font-medium">{text(locale, "Hidden", "مخفي")}</span>}
-          {faults && <span className="text-xs font-medium text-destructive">{faults}</span>}
+          {faults && <span className="text-xs text-muted-foreground">{faults}</span>}
         </span>
         <ProductThumb businessId={businessId} pageId={pageId} locale={locale} product={product} className="order-1" />
       </button>
@@ -79,6 +81,11 @@ export function ProductRow({ businessId, pageId, locale, product, boxes, currenc
         onBlur={() => { if (!priceError && boxes?.price !== undefined) onBoxes({ price: undefined }); }}
         className="h-12 w-[min(7rem,32vw)] shrink-0 text-center text-base tabular-nums" />
     </div>
+    {putIn && putIn.length > 0 && <div role="group" aria-label={text(locale, `Put ${title} in a category`, `ضع ${title} في فئة`)} data-help="catalog.product.put-in" className="flex flex-wrap items-center gap-2">
+      <span className="text-xs text-muted-foreground">{text(locale, "Put it in:", "ضعه في:")}</span>
+      {putIn.map((category) => <button key={category.id} type="button" onClick={() => onChange({ categoryIds: [category.id] })}
+        className={cn("min-h-11 rounded-lg border px-3 text-sm font-medium hover:bg-muted", press)}>{category.name}</button>)}
+    </div>}
     <div className="flex flex-wrap gap-2">
       <button type="button" className={cn(cell, press, offerPart)} data-help="catalog.product.offer" disabled={!offer} onClick={onOffer}>
         <span className={cellLabel}>{offer?.label ?? text(locale, "Offer", "العرض")}</span>
