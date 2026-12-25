@@ -27,10 +27,10 @@ function shown(at: number, part: string) {
 
 describe("what Help home puts forward", () => {
   it.each([
-    [1, ["Pages", "Share & QR code", "Wi-Fi setup", "Home"]],
-    [2, ["Products", "Pages", "Wi-Fi setup", "Share & QR code"]],
-    [3, ["Products", "Pages", "Orders and cashiers", "Wi-Fi setup"]],
-    [4, ["Products", "Pages", "Orders and cashiers", "Wi-Fi setup"]],
+    [1, ["Your page", "Share & QR code", "Wi-Fi setup", "Home"]],
+    [2, ["Products", "Your page", "Wi-Fi setup", "Share & QR code"]],
+    [3, ["Products", "Your page", "Orders and cashiers", "Wi-Fi setup"]],
+    [4, ["Products", "Your page", "Orders and cashiers", "Wi-Fi setup"]],
   ])("shows tier %i the screens its owners open most", (at, screens) => {
     expect(shown(at, "tour.help.screens")).toEqual(screens);
   });

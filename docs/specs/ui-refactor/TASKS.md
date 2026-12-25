@@ -221,17 +221,17 @@ Step 1 of [PAGE_EDITOR_SCREEN.md](PAGE_EDITOR_SCREEN.md) is built (not live): fi
 
 ## 5 Home, menus, share, Wi-Fi, plan
 
-Inventory: `ownerhome.md`. Chosen shapes (not built): [Home](HOME_SCREEN.md), [menus](MENUS.md).
+Inventory: `ownerhome.md`. Chosen shapes, built and not live: [Home](HOME_SCREEN.md), [menus](MENUS.md).
 
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
-| H-1 | Home says nothing about: page live or not, changes not published, no staff phone ready, orders waiting | Missing | 1 | B | §6, §9 |
-| H-2 | Home is about 2 screens; "What do you want to do?" repeats the side menu and the + menu | Duplicate | 1 | B | §5, §6 |
-| H-3 | "Copy the editing link" and "Copy workspace link" are one link, and not the customers' one | Misleading | 1 | B | §5 |
+| H-1 | Done, not live. Home says nothing about: page live or not, changes not published, no staff phone ready, orders waiting | Missing | 1 | B | §6, §9 |
+| H-2 | Done, not live. Home is about 2 screens; "What do you want to do?" repeats the side menu and the + menu | Duplicate | 1 | B | §5, §6 |
+| H-3 | Done, not live. "Copy the editing link" and "Copy workspace link" are one link, and not the customers' one | Misleading | 1 | B | §5 |
 | H-4 | "Get your QR code" is ticked by opening the page | Misleading | 2 | B, C | §6 |
-| H-5 | Team members get an owner's Home with actions they cannot use | Misleading | 1 | B | §15 |
-| H-6 | If the business list fails, orders disappear from Home and the menu with no message | Misleading | 1 | B | §10 |
-| H-7 | The side menu, + menu and Actions overlap. Decide what each is for | Duplicate | 1 | B | §1 to §5 |
+| H-5 | Done, not live. Team members get an owner's Home with actions they cannot use | Misleading | 1 | B | §15 |
+| H-6 | Done, not live. If the business list fails, orders disappear from Home and the menu with no message | Misleading | 1 | B | §10 |
+| H-7 | Done, not live. The side menu, + menu and Actions overlap. Decide what each is for | Duplicate | 1 | B | §1 to §5 |
 | H-8 | Many businesses: no search; switching drops you on Home | Missing | 2 | B, C | §4 |
 | H-9 | Stopped orders: no reminder away from Home; "Rest of today" ends at 4 AM and does not say so | Missing | 2 | B | §7 |
 | H-10 | Share, print and download stay on while the page is not live | Misleading | 1 | B | §11 |

@@ -1,4 +1,4 @@
-# Menus: what the owner chose (2026-12-25, not built)
+# Menus: what the owner chose (2026-12-25, built 2026-12-24 UTC, not live)
 
 Parent: [specs index](INDEX.md). Task H-7 in [TASKS.md](TASKS.md). Today's menus: [ownerhome](inventory/ownerhome.md) §1 to §5, `apps/owner/workspace.tsx` (`navGroups`), `apps/owner/quick-actions-menu.tsx`.
 
@@ -74,3 +74,10 @@ Each entry that presses a control must have that control visible on its own scre
 - English and Arabic (RTL); the order of the bar mirrors.
 - Lessons, page tours and Help that point at the menu button or the + button (`nav.menu`, `tour.quick`) change with the page.
 - The cashier, waiter and customer pages are not affected.
+
+## As built
+
+- `apps/owner/bottom-bar.tsx` (the bar), `apps/owner/screens/more.tsx` (More), `apps/owner/destinations.ts` (every screen's name, icon and who may open it).
+- A team member's screens come from their grants on the page (`capabilities` in `/owner/discovery`). The server still checks every request.
+- `apps/owner/phone.css` sets `--nx-bar`, the bar's height while it shows. Anything pinned to the bottom of an owner screen on a phone sits at `bottom: var(--nx-bar, 0px)`.
+- Wider screens are as before: side menu, "Actions" and "Quick actions".

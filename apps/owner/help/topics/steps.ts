@@ -11,16 +11,17 @@ export const step = (kind: StepKind, anchor: Anchor, name: Words, say: Words, mo
 
 // Going to a screen.
 
-const MENU = { anchor: "nav.menu" as const, say: w("Tap the menu button.", "دوس على زرار القايمة.") };
+const MENU = { anchor: "nav.menu" as const, say: w("Tap More.", "دوس «المزيد».") };
 
-/** Opens a screen from the side menu (its button first on a phone). Done when `appears` is there. */
+/** Opens a screen from the menu: the side menu, or on a phone the bottom bar, with More first for a screen that is not on
+ *  the bar. Done when `appears` is there. */
 export const go = (screen: string, appears: Anchor, name: Words, say: Words, more: Partial<Step> = {}): Step =>
   step("see", `nav.${screen}` as Anchor, name, say, { appears, opens: screen, via: MENU, ...more });
 
 export const goProducts = (appears: Anchor = "catalog.list") =>
   go("catalog", appears, w("Go to Products", "روح للمنتجات"), w("Tap Products.", "دوس «المنتجات»."));
 export const goPages = (more: Partial<Step> = {}) =>
-  go("pages", "pages.screen", w("Go to Pages", "روح للصفحات"), w("Tap Pages.", "دوس «الصفحات»."), more);
+  go("pages", "pages.screen", w("Go to Your page", "روح لصفحتك"), w("Tap Your page.", "دوس «صفحتك»."), more);
 export const goMedia = () => go("media", "media.screen", w("Go to Media", "روح للوسائط"), w("Tap Media.", "دوس «الوسائط»."));
 export const goPlanned = () =>
   go("schedules", "schedules.new", w("Planned changes", "تغييرات مجدولة"), w("Tap Planned changes.", "دوس «تغييرات مجدولة»."));
@@ -95,7 +96,7 @@ export const publishPage = (more: Partial<Step> = {}): Step => done("pages.publi
     fine: w("This sends all your saved changes.", "ده هينشر كل تعديلاتك المحفوظة."),
     line: w("Now guests see your changes.", "دلوقتي العملاء بيشوفوا تعديلاتك."),
     careful: w("This sends all your saved page changes, not only this one.", "ده بينشر كل تعديلات الصفحة المحفوظة، مش التعديل ده بس."),
-    later: w("When you’re ready, tap Publish on Pages.", "لما تخلص، دوس «نشر» في «الصفحات»."),
+    later: w("When you’re ready, tap Publish on Your page.", "لما تخلص، دوس «نشر» في «صفحتك»."),
     ...more,
   });
 

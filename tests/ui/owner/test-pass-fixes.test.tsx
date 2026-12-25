@@ -12,8 +12,8 @@ import { AnalyticsReportView, NotInPlan, reportRows, trackingNames } from "@/app
 import type { TrackingOptions } from "@/apps/owner/screens/tracking/tracking-model";
 
 describe("update bar", () => {
-  it("sits at the bottom, above the quick-actions button, so it never covers the menu button", () => {
-    expect(UPDATE_BAR_CLASS).toContain("bottom-[calc(5rem");
+  it("sits at the bottom, above the phone's bottom bar, so it covers neither the bar nor the top menu", () => {
+    expect(UPDATE_BAR_CLASS).toContain("bottom-[calc(var(--nx-bar,env(safe-area-inset-bottom))+0.75rem)]");
     expect(UPDATE_BAR_CLASS).not.toMatch(/(^|\s)top-/);
   });
 

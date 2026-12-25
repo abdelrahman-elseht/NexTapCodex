@@ -1,5 +1,5 @@
 // Owns which part of the Pages route is open, kept in the address so the phone's Back returns to the first screen and
-// the side menu's "Pages" always opens it.
+// "Your page" in the menu always opens it.
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 /** home: "What do you want to change?". more, contact, photos: its lists. edit, see: the page itself. */

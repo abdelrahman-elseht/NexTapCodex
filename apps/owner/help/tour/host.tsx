@@ -150,8 +150,7 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
   useLayoutEffect(() => {
     const page = document.documentElement;
     if (running && size.bar && !aside) {
-      // The tour's part about the floating + button lifts it above the bar (tour.css).
-      page.setAttribute("data-help-bar", now?.anchor === "tour.quick" ? "quick" : "");
+      page.setAttribute("data-help-bar", "");
       page.style.setProperty("--nx-help-bar", `${size.bar}px`);
     } else page.removeAttribute("data-help-bar");
   });

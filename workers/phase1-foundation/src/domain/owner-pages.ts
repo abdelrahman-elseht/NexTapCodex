@@ -40,17 +40,21 @@ export interface OwnerBusinessDiscovery {
   businessId: string;
   name: string;
   membershipKind: "owner" | "staff";
-  pages: Array<{ pageId: string; pageKind: string; title: string; slug: string; operatesInStore: boolean }>;
+  pages: Array<{ pageId: string; pageKind: string; title: string; slug: string; operatesInStore: boolean;
+    /** A team member's grants on this page, so the app offers only the screens they can use; an owner has no list. */
+    capabilities?: string[] }>;
 }
 
 /** Lists active owner workspaces and only pages the mapped identity may read. */
 export async function listOwnerBusinessPages(db: D1Database, input: {
   identityId: string; issuer: string; subject: string;
 }): Promise<OwnerBusinessDiscovery[]> {
-  type DiscoveryRow = Omit<OwnerBusinessDiscovery, "pages"> & { pageId: string; pageKind: string; title: string; slug: string; operates: number };
+  type DiscoveryRow = Omit<OwnerBusinessDiscovery, "pages"> & { pageId: string; pageKind: string; title: string; slug: string; operates: number; capabilities: string | null };
   const rows = await db.prepare(`SELECT m.business_id AS businessId,b.name,m.membership_kind AS membershipKind,
       p.id AS pageId,p.page_kind AS pageKind,p.title,p.slug,
-      CASE WHEN ${operatingPageCondition("p")} THEN 1 ELSE 0 END AS operates
+      CASE WHEN ${operatingPageCondition("p")} THEN 1 ELSE 0 END AS operates,
+      CASE WHEN m.membership_kind='owner' THEN NULL ELSE (SELECT group_concat(x.capability) FROM owner_page_grants x
+        WHERE x.membership_id=m.id AND x.business_id=b.id AND x.page_id=p.id AND x.active=1) END AS capabilities
     FROM owner_identities i
     JOIN owner_memberships m ON m.identity_id=i.id AND m.active=1
     JOIN businesses b ON b.id=m.business_id AND b.status='active'
@@ -71,7 +75,8 @@ export async function listOwnerBusinessPages(db: D1Database, input: {
       business = { businessId: row.businessId, name: row.name, membershipKind: row.membershipKind, pages: [] };
       businesses.set(row.businessId, business);
     }
-    business.pages.push({ pageId: row.pageId, pageKind: row.pageKind, title: row.title, slug: row.slug, operatesInStore: row.operates === 1 });
+    business.pages.push({ pageId: row.pageId, pageKind: row.pageKind, title: row.title, slug: row.slug, operatesInStore: row.operates === 1,
+      ...(row.membershipKind === "staff" ? { capabilities: row.capabilities?.split(",").sort() ?? [] } : {}) });
   }
   return [...businesses.values()];
 }

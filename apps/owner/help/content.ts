@@ -18,7 +18,7 @@ export const SCREEN_NAMES: Record<HelpScreen, { en: string; ar: string; short?: 
   overview: { en: "Home", ar: "الرئيسية" },
   share: { en: "Share & QR code", ar: "المشاركة ورمز QR", short: { en: "Share & QR", ar: "المشاركة وQR" } },
   loyalty: { en: "Loyalty stamps", ar: "أختام الولاء", short: { en: "Loyalty", ar: "الولاء" } },
-  pages: { en: "Pages", ar: "الصفحات" },
+  pages: { en: "Your page", ar: "صفحتك" },
   wifi: { en: "Wi-Fi setup", ar: "إعداد Wi-Fi", short: { en: "Wi-Fi", ar: "الواي فاي" } },
   orders: { en: "Orders and cashiers", ar: "الطلبات والكاشير", short: { en: "Orders", ar: "الطلبات" } },
   schedules: { en: "Planned changes", ar: "تغييرات مجدولة" },

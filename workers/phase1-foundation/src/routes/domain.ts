@@ -24,6 +24,7 @@ import ownerRouter, { input, identifier, mediaAssetId, revision, scope } from ".
 import { ownerDiscoveryFenceHeaders } from "./owner-discovery-fences";
 import ownerProfileSettingsRouter from "./owner-profile-settings";
 import ownerShareRouter from "./owner-share";
+import ownerHomeRouter from "./owner-home";
 import ownerLateOrdersRouter from "./owner-late-orders";
 import staffAdminRouter from "./staff-admin";
 import staffTrackingRouter from "./staff-tracking";
@@ -80,6 +81,7 @@ app.use("/owner/discovery", ownerDiscoveryFenceHeaders);
 app.route('/', ownerRouter);
 app.route('/', ownerProfileSettingsRouter);
 app.route('/', ownerShareRouter);
+app.route('/', ownerHomeRouter);
 app.route('/', ownerLateOrdersRouter);
 
 app.post("/api/wifi-forms/:formId/leads", async (context) => {

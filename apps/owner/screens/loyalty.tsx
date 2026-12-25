@@ -188,7 +188,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
       : tr("Saved. Stamps are off now. Customers keep the stamps they have.", "تم الحفظ. الأختام متوقفة الآن، ويحتفظ العملاء بأختامهم.");
     const saved = !onPage ? (next.enabled ? tr("Saved. It works now.", "تم الحفظ. يعمل من الآن.") : done)
       : <>{`${done} ${tr("Your page changes when you publish.", "صفحتك تتغير بعد النشر.")}`}
-        <span className="block"><Link to={pathFor(businessId, pageId, "pages")} className={`${textLink} underline underline-offset-4`}>{tr("Go to Pages", "اذهب إلى الصفحات")}</Link></span></>;
+        <span className="block"><Link to={pathFor(businessId, pageId, "pages")} className={`${textLink} underline underline-offset-4`}>{tr("Go to Your page", "اذهب إلى صفحتك")}</Link></span></>;
     void report("save", act(() => ownerPut(businessId, pageId, "/loyalty/settings", next), saved, "program"));
   };
   const hint = (show: boolean | undefined, en: string, arabic: string) => (show ? <span className="text-xs text-destructive">{tr(en, arabic)}</span> : null);

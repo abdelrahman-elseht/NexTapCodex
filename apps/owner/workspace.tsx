@@ -1,7 +1,7 @@
 // Owns owner workspace navigation and route composition.
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
-import { BellRing, Building2, CircleHelp, Stamp, CalendarClock, ChartNoAxesCombined, FileText, Globe2, Image, LayoutDashboard, MapPin, Package, QrCode, ReceiptText, Settings, Shield, Users, Wifi, type LucideIcon } from "lucide-react";
+import { Building2, MapPin } from "lucide-react";
 import { AppShell } from "@/apps/shared/app-shell";
 import { EmptyState, LoadingState } from "@/apps/shared/data-state";
 import { LocaleProvider } from "@/apps/shared/locale";
@@ -17,10 +17,12 @@ import { OrderPage } from "./screens/order-page";
 import { readConfirm, type ConfirmReply } from "./screens/order-stamp";
 import { madeCalls } from "./screens/order-made";
 import { readOrderStamp, type OrderStampAnswer } from "./screens/guest-card-share";
-import { QuickActions, SCREEN_END_ROOM } from "./quick-actions";
+import { QuickActions } from "./quick-actions";
+import { BAR_ROOM, BottomBar } from "./bottom-bar";
 import { AppUpdateBanner } from "./app-update";
 import { BusinessSwitcher, businessSwitcherTrigger } from "./business-switcher";
 import { isCounterPhone } from "./counter-mode";
+import { offered, screenIcons, screenName, type Access, type ScreenId } from "./destinations";
 import { useCounterRingWanted } from "./counter-ring/flag";
 import { contactName, contactUrl } from "./contact";
 import { onOwnerSignedOut } from "./session";
@@ -37,6 +39,7 @@ const LoyaltySettings = lazy(() => import("./screens/loyalty"));
 const AccessLanding = lazy(() => import("./screens/access").then((m) => ({ default: m.AccessLanding })));
 const InvitationBlocked = lazy(() => import("./screens/access").then((m) => ({ default: m.InvitationBlocked })));
 const Overview = lazy(() => import("./screens/overview"));
+const More = lazy(() => import("./screens/more"));
 const Onboarding = lazy(() => import("./screens/onboarding/onboarding-screen"));
 const ShareScreen = lazy(() => import("./screens/share/share-screen"));
 const LiveEditor = lazy(() => import("./screens/live-editor/home/pages-route"));
@@ -78,55 +81,25 @@ export function navGroups(
   pageId: string,
   locale: "en" | "ar",
   showPagerDevices: boolean,
+  access: Access = null,
 ): NavigationGroup[] {
   const text = labels[locale];
   // Daily counter work comes first, in its own group, on a page that takes orders: a busy cashier finds it at the top.
-  const orders: Array<[string, Array<[string, string, LucideIcon]>]> = showPagerDevices
-    ? [[locale === "en" ? "Orders" : "الطلبات", [
-      ["order-history", locale === "en" ? "Order history" : "سجل الطلبات", ReceiptText],
-      ["loyalty", locale === "en" ? "Loyalty stamps" : "أختام الولاء", Stamp],
-      ["pager-devices", locale === "en" ? "Pager devices" : "أجهزة الاستدعاء", BellRing],
-    ]]]
-    : [];
-  const groups: Array<[string, Array<[string, string, LucideIcon]>]> = [
-    ...orders,
-    [text.groups[0], [["overview", text.overview, LayoutDashboard], ["share", locale === "en" ? "Share & QR code" : "المشاركة ورمز QR", QrCode], ["help", locale === "en" ? "How to use" : "طريقة الاستخدام", CircleHelp]]],
-    [
-      text.groups[1],
-      [
-        ["pages", text.pages, FileText],
-        ["catalog", text.catalog, Package],
-        ["schedules", text.schedules, CalendarClock],
-        ["media", text.media, Image],
-      ],
-    ],
-    [
-      text.groups[2],
-      [
-        ["analytics", text.analytics, ChartNoAxesCombined],
-        ["leads", text.leads, Users],
-        ["wifi", text.wifi, Wifi],
-      ],
-    ],
-    [
-      text.groups[3],
-      [
-        ["requests", text.requests, Globe2],
-        ["collaborators", text.collaborators, Shield],
-        ["usage", text.usage, Settings],
-      ],
-    ],
+  const groups: Array<[string, ScreenId[]]> = [
+    [locale === "en" ? "Orders" : "الطلبات", ["order-history", "loyalty", "pager-devices"]],
+    [text.groups[0], ["overview", "share", "help"]],
+    [text.groups[1], ["pages", "catalog", "schedules", "media"]],
+    [text.groups[2], ["analytics", "leads", "wifi"]],
+    [text.groups[3], ["requests", "collaborators", "usage"]],
   ];
-  return groups.map(([label, items], group) => ({
-    id: `group-${group}`,
-    label,
-    items: items.map(([id, itemLabel, icon]) => ({
-      id,
-      label: itemLabel,
-      href: pathFor(businessId, pageId, id),
-      icon,
-    })),
-  }));
+  return groups
+    .map(([label, screens]) => [label, screens.filter((screen) => offered(screen, showPagerDevices, access))] as const)
+    .filter(([, screens]) => screens.length > 0)
+    .map(([label, screens], group) => ({
+      id: `group-${group}`,
+      label,
+      items: screens.map((id) => ({ id, label: screenName(id, locale), href: pathFor(businessId, pageId, id), icon: screenIcons[id] })),
+    }));
 }
 
 /** One palette action per menu item, so the action menu and the side menu never drift apart. */
@@ -243,17 +216,21 @@ function OwnerWorkspace({
   // The screen still reports the backend's refusal if opened directly.
   const activePage = activeBusiness?.pages.find((page) => page.pageId === pageId);
   const runsPager = activePage?.operatesInStore ?? activePage?.pageKind === "branch";
+  // A team member is offered only the screens their grants on this page are of use for; an owner, everything.
+  const access: Access = useMemo(() => activeBusiness?.membershipKind === "staff" && activePage?.capabilities ? new Set(activePage.capabilities) : null,
+    [activeBusiness?.membershipKind, activePage?.capabilities]);
   // Known only once the page list is read, so the note never flashes while it loads.
   const branchOnly = Boolean(activePage) && !runsPager;
   // Ready and Cancel on a confirmed order (screens/order-made.tsx)
   const orderCalls = useMemo(() => madeCalls(ownerPath(businessId, pageId, "/pager/orders"), (path, body) => ownerRequest<unknown>(path, { method: "POST", body: JSON.stringify(body) })
     .then((data) => ({ data }), (error: unknown) => ({ error: ownerRequestErrorCode(error) }))), [businessId, pageId]);
   const navigation = useMemo(
-    () => navGroups(businessId, pageId, locale, runsPager),
-    [businessId, pageId, locale, runsPager],
+    () => navGroups(businessId, pageId, locale, runsPager, access),
+    [businessId, pageId, locale, runsPager, access],
   );
-  // The action menu is app-wide: every screen in the side menu, with the same names and groups in both languages, and the
-  // language switch. Actions for the screen you are on live in the + quick actions menu (quick-actions-menu.tsx).
+  // Wide screens' Actions menu is app-wide: every screen in the side menu, with the same names and groups in both
+  // languages, and the language switch. Actions for the screen you are on live in Quick actions (quick-actions-menu.tsx).
+  // A phone has neither: its bar at the bottom and More (bottom-bar.tsx, screens/more.tsx) reach every screen.
   const paletteActions = useMemo(() => [...paletteFromNavigation(navigation, navigate),
     { id: "switch-language", group: locale === "en" ? "General" : "عام", label: t.switchLanguage,
       onSelect: () => setLocale(locale === "en" ? "ar" : "en") }],
@@ -264,6 +241,24 @@ function OwnerWorkspace({
   const [idle, setIdle] = useState(false);
   useEffect(() => whenIdleAfterLoad(() => setIdle(true)), []);
   const showExportReminder = idle && runsPager && !liveEditorRoute && !/\/order-history(?:\/|$)/.test(location.pathname);
+  const switcher = (heading: boolean) => {
+    const pageName = heading && (activeBusiness?.pages.length ?? 0) > 1 ? activePage?.title : undefined;
+    return (
+      <BusinessSwitcher
+        discovery={discovery}
+        businessId={businessId}
+        activeName={activeBusiness?.name}
+        locale={locale}
+        showRetry={discoveryError !== null}
+        onRetry={() => void loadContextOptions()}
+        heading={heading}
+        pageName={pageName}
+        placeholder={businessSwitcherTrigger(activeBusiness?.name, locale, heading, pageName)}
+      />
+    );
+  };
+  // The orders being made: inside Home, and above Order history.
+  const made = activePage && idle && runsPager ? <ScreenBoundary ordersWaiting><Suspense fallback={null}><MadeOrders ar={locale === "ar"} pageId={pageId} base={ownerPath(businessId, pageId, "")} calls={orderCalls} /></Suspense></ScreenBoundary> : null;
   // One order covers the screen; what is under it stays as it was, and out of reach until the order is closed.
   const orderOpen = Boolean(activePage && readPagerOrder(location.hash));
   return (<>
@@ -281,17 +276,27 @@ function OwnerWorkspace({
           {t.switchLanguage}
         </Button>
       )}
+      // A phone's top bar names the business, which opens the switcher; the page's name too when there is more than one.
+      headerStart={liveEditorRoute ? null : switcher(true)}
+      bareOnPhone={liveEditorRoute}
+      bottomBar={<BottomBar businessId={businessId} pageId={pageId} screen={screenKey} locale={locale} runsPager={runsPager} access={access} />}
     >
       {isLocalDemoOwner && <LocalDemoOwnerNotice locale={locale} />}
+      {/* Without the list the app cannot tell whether this page takes orders, so say why they are missing. */}
+      {discoveryError && !liveEditorRoute && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm">
+          <p role="alert">{locale === "en" ? "Your business list did not load, so some screens may be missing." : "تعذر تحميل قائمة أنشطتك، وقد تكون بعض الشاشات مخفية."}</p>
+          <Button type="button" variant="outline" size="touch" onClick={() => void loadContextOptions()}>{locale === "en" ? "Try again" : "حاول مرة أخرى"}</Button>
+        </div>
+      )}
       {/* Orders that rang no phone (unrung/): a window, or its small line at the top while the owner is busy. */}
       {activePage && idle && runsPager && <ScreenBoundary ordersWaiting><Suspense fallback={null}><UnrungOrders key={`${businessId}/${pageId}`} businessId={businessId} pageId={pageId} locale={locale} /></Suspense></ScreenBoundary>}
       {!liveEditorRoute && (
       <div
-        className="mb-5 flex flex-wrap items-center justify-between gap-3"
+        className="mb-5 flex flex-wrap items-center justify-between gap-3 max-md:hidden"
         data-testid="owner-context"
       >
-        {/* On a phone the names take their own line and the controls the next, so nothing runs off the screen. */}
-        <div className="flex w-full min-w-0 items-center gap-2 text-xs text-muted-foreground sm:w-auto">
+        <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
           <Building2 aria-hidden="true" className="size-4 shrink-0" />
           {/* Names, not ids: the owner knows their business and page by name. */}
           <span className="truncate">
@@ -304,39 +309,31 @@ function OwnerWorkspace({
           </span>
         </div>
         <div className="flex min-w-0 max-w-full items-center gap-2">
-          <BusinessSwitcher
-            discovery={discovery}
-            businessId={businessId}
-            activeName={activeBusiness?.name}
-            locale={locale}
-            showRetry={discoveryError !== null}
-            onRetry={() => void loadContextOptions()}
-            placeholder={businessSwitcherTrigger(activeBusiness?.name, locale)}
-          />
+          {switcher(false)}
           {screenKey !== "help" && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} />}
         </div>
       </div>
       )}
-      {activePage && idle && runsPager && (screenKey === "overview" || screenKey === "order-history") && <ScreenBoundary ordersWaiting><Suspense fallback={null}><MadeOrders ar={locale === "ar"} pageId={pageId} base={ownerPath(businessId, pageId, "")} calls={orderCalls} /></Suspense></ScreenBoundary>}
+      {screenKey === "order-history" && made}
       {/* Lessons and page tours (help/); the host loads only when one is asked for or was left midway. */}
       {/* Extras: if one breaks it simply does not show; the screen under it stays. */}
       <ErrorBoundary resetKey={location.pathname} fallback={null}><HelpLauncher businessId={businessId} pageId={pageId} screen={screenKey} locale={locale} /></ErrorBoundary>
       {showExportReminder && <ErrorBoundary resetKey={location.pathname} fallback={null}><Suspense fallback={null}><ExportReminder pageId={pageId} locale={locale} /></Suspense></ErrorBoundary>}
-      {/* Not on Wi-Fi setup: its pinned Cancel and Done footer (EditorFooter) sits where the floating button would cover it.
-          Not on Help either: it would cover "Show me in the app". Not on Products: it would cover the Sold out switches and
-          the bottom button. */}
-      {!liveEditorRoute && screenKey !== "wifi" && screenKey !== "help" && screenKey !== "catalog" && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} floating />}
       {/* Keyed by screen so each screen rises in once when it opens (apps/owner/phone.css); the live editor keeps one key.
-          On a phone the screen ends with room for the floating quick actions button, so it covers no last line (Dec 15). */}
-      <div key={screenKey} className={liveEditorRoute ? undefined : screenKey === "catalog" ? "nx-screen" : `nx-screen ${SCREEN_END_ROOM}`}>
+          On a phone the screen ends with room for the bottom bar, so it covers no last line. */}
+      <div key={screenKey} className={liveEditorRoute ? undefined : `nx-screen ${BAR_ROOM}`}>
       <ScreenBoundary resetKey={location.pathname} menu>
       <Routes>
         <Route index element={<Navigate to="overview" replace />} />
         <Route
           path="overview"
           element={
-            <Suspense fallback={<LoadingState />}><Overview businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} /></Suspense>
+            <Suspense fallback={<LoadingState />}><Overview businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} access={access} made={made} /></Suspense>
           }
+        />
+        <Route
+          path="more"
+          element={<Suspense fallback={<LoadingState />}><More businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} access={access} /></Suspense>}
         />
         <Route
           path="share"
@@ -454,8 +451,6 @@ function OwnerWorkspace({
       </Routes>
       </ScreenBoundary>
       </div>
-      {/* Room under the last card so the floating Quick actions button never covers it on a phone. */}
-      {!liveEditorRoute && <div aria-hidden="true" className="h-20 md:hidden" />}
     </AppShell>
     </div>
     {/* A pager order opened from its notification; shown only once sign-in and access to this page are confirmed. */}

@@ -278,8 +278,8 @@ function Orders({ businessId, pageId, locale }: ContextProps) {
       )}
       {notice && <p role="status" className="mt-3 text-sm">{notice}</p>}
       {!nothing && (
-        // beside the phone's quick actions button (quick-actions.tsx), never under it
-        <div className="sticky bottom-0 mt-6 grid gap-2 bg-background py-3 pe-[4.5rem] md:pe-0">
+        // above the phone's bottom bar (bottom-bar.tsx), never under it
+        <div className="sticky bottom-[var(--nx-bar,0px)] mt-6 grid gap-2 bg-background py-3">
           <Button type="button" className="h-12 w-full text-base" data-quick-action="export-csv" data-help="tour.orders.save" disabled={busy || (!rows.length && complete)} onClick={() => void exportCsv(false)}>
             {busy ? t.getting : t.download}
           </Button>

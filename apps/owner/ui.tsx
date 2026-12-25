@@ -16,9 +16,9 @@ import {
 } from "@/apps/shared/components/ui/card";
 export const labels = {
   en: {
-    groups: ["Start", "Your page", "Customers", "Settings"],
+    groups: ["Start", "Content", "Customers", "Settings"],
     overview: "Home",
-    pages: "Pages",
+    pages: "Your page",
     catalog: "Products",
     schedules: "Planned changes",
     media: "Media",
@@ -53,9 +53,9 @@ export const labels = {
       "Local demo owner — synthetic data only. Changes in this session stay in the isolated local demo environment.",
   },
   ar: {
-    groups: ["البداية", "صفحتك", "العملاء", "الإعدادات"],
+    groups: ["البداية", "المحتوى", "العملاء", "الإعدادات"],
     overview: "الرئيسية",
-    pages: "الصفحات",
+    pages: "صفحتك",
     catalog: "المنتجات",
     schedules: "تغييرات مجدولة",
     media: "الوسائط",

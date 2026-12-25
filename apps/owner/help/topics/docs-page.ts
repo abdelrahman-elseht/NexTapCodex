@@ -1,7 +1,7 @@
 // The guest page (Pages): the general "change something" document (docs-page-lessons.ts has those with lessons). Button names are quoted as the app shows them.
 import type { HelpDoc } from "../types";
 
-const openPages = { shot: { screen: "overview", ring: "nav.pages" } as const, title: { en: "Open Pages", ar: "افتح «الصفحات»" } };
+const openPages = { shot: { screen: "overview", ring: "nav.pages" } as const, title: { en: "Open Your page", ar: "افتح «صفحتك»" } };
 
 export const pageDocs: HelpDoc[] = [
   {
@@ -25,7 +25,7 @@ export const pageDocs: HelpDoc[] = [
     title: { en: "When guests can order", ar: "العملاء يطلبوا إمتى" },
     words: { en: "order times hours when accept orders always on off own times closed", ar: "مواعيد الطلبات اوقات الطلب امتى شغال دايما مقفول مواعيد خاصة" },
     steps: [
-      { title: { en: "Open Pages, Everything else, then Order types and times", ar: "افتح «الصفحات»، وبعدين «كل الباقي»، وبعدين «أنواع الطلب ومواعيدها»" } },
+      { title: { en: "Open Your page, Everything else, then Order types and times", ar: "افتح «صفحتك»، وبعدين «كل الباقي»، وبعدين «أنواع الطلب ومواعيدها»" } },
       {
         title: { en: "Choose when each type takes orders", ar: "اختار كل نوع بياخد طلبات إمتى" },
         line: { en: "Follows opening hours, Its own times, Always on or Off.", ar: "«زي مواعيد العمل» أو «مواعيد خاصة» أو «شغال دايمًا» أو «مقفول»." },

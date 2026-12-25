@@ -17,9 +17,14 @@ function ownerSources(dir = "apps/owner"): string {
   }).join("\n");
 }
 
-describe("floating quick actions button", () => {
-  it("is not mounted on Wi-Fi setup or Products, where it would cover pinned controls", () => {
-    expect(readFileSync("apps/owner/workspace.tsx", "utf8")).toContain('{!liveEditorRoute && screenKey !== "wifi" && screenKey !== "help" && screenKey !== "catalog" && <QuickActions');
+describe("quick actions on a phone", () => {
+  it("has no floating button: it sits in the wide screens' context line only", () => {
+    const workspace = readFileSync("apps/owner/workspace.tsx", "utf8");
+    expect(workspace.match(/<QuickActions/g)).toHaveLength(1);
+    expect(workspace).toContain('flex-wrap items-center justify-between gap-3 max-md:hidden');
+  });
+  it("leaves Wi-Fi setup's pinned Cancel and Done above the bottom bar", () => {
+    expect(readFileSync("apps/owner/phone.css", "utf8")).toContain('[data-testid="owner-main"] [data-editor-footer]:not(dialog *) { bottom: var(--nx-bar)');
   });
 });
 

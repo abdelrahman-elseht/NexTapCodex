@@ -10,7 +10,7 @@ export const questionDocs: HelpDoc[] = [
     answer: [
       { en: "A saved change is for you only until you publish it.", ar: "التعديل المحفوظ ليك انت بس لحد ما تنشره." },
       { en: "For products, tap Publish changes at the bottom of Products.", ar: "للمنتجات، دوس «نشر التغييرات» تحت في «المنتجات».", need: { feature: "catalog" } },
-      { en: "For your page, tap Publish in Pages.", ar: "لصفحتك، دوس «نشر» في «الصفحات»." },
+      { en: "For your page, tap Publish in Your page.", ar: "لصفحتك، دوس «نشر» في «صفحتك»." },
     ],
   },
   {
@@ -19,7 +19,7 @@ export const questionDocs: HelpDoc[] = [
     words: { en: "old page not changed publish update", ar: "صفحة قديمة متغيرتش نشر تحديث زباين ضيوف" },
     answer: [
       { en: "A saved change is for you only until you publish it.", ar: "التعديل المحفوظ ليك انت بس لحد ما تنشره." },
-      { en: "For your page, tap Publish in Pages.", ar: "لصفحتك، دوس «نشر» في «الصفحات»." },
+      { en: "For your page, tap Publish in Your page.", ar: "لصفحتك، دوس «نشر» في «صفحتك»." },
     ],
   },
   {
@@ -74,7 +74,7 @@ export const questionDocs: HelpDoc[] = [
     id: "old-orders", screen: "orders", need: ORDERS, steps: [],
     title: { en: "Where did my old orders go?", ar: "الطلبات القديمة راحت فين؟" },
     words: { en: "old orders missing lost history", ar: "طلبات قديمة اختفت ضاعت السجل" },
-    answer: [{ en: "Open Order history and tap All. The list shows the last 45 days, and the money above it counts older days too.", ar: "افتح «سجل الطلبات» ودوس «الكل». القايمة بتعرض آخر 45 يوم، والفلوس اللي فوقها بتحسب الأيام الأقدم كمان." }],
+    answer: [{ en: "Open Orders and tap All. The list shows the last 45 days, and the money above it counts older days too.", ar: "افتح «الطلبات» ودوس «الكل». القايمة بتعرض آخر 45 يوم، والفلوس اللي فوقها بتحسب الأيام الأقدم كمان." }],
   },
   {
     id: "missing-button", screen: "overview", steps: [],
