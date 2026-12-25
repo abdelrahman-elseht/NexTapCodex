@@ -1,11 +1,11 @@
-// Covers where the Loyalty screen puts what a guest action answered: "Saved." under the part that was saved, not also
-// under Remove a guest, and the other way round; what "Save program" says for a change the guest page shows and for one it
-// does not; and the question before turning off the only active manager. Excludes the stamp rules (Worker tests). No DOM: the screen runs over a
-// small stand-in for React's state, with the owner API faked.
+// Covers what the Loyalty screen answers to a press: "Saved" with Undo on the Customers tab, one fix-count per press,
+// deleting a card, what a saved stamp rule says about the guest page, and the question before turning off the only active
+// manager. Excludes the stamp rules (Worker tests). No DOM: each part runs over a small stand-in for React's state, with the
+// owner API faked.
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const react = vi.hoisted(() => ({ slots: [] as unknown[], index: 0, effects: [] as (() => void)[], load: true }));
+const react = vi.hoisted(() => ({ slots: [] as unknown[], index: 0 }));
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
   useState: (initial: unknown) => {
@@ -13,15 +13,24 @@ vi.mock("react", async (original) => ({
     if (react.slots.length <= at) react.slots[at] = typeof initial === "function" ? (initial as () => unknown)() : initial;
     return [react.slots[at], (next: unknown) => { react.slots[at] = typeof next === "function" ? (next as (previous: unknown) => unknown)(react.slots[at]) : next; }];
   },
-  useEffect: (effect: () => void) => { if (react.load) react.effects.push(effect); },
+  useRef: (initial: unknown) => {
+    const at = react.index++;
+    if (react.slots.length <= at) react.slots[at] = { current: initial };
+    return react.slots[at];
+  },
+  useEffect: () => {},
 }));
 
 const api = vi.hoisted(() => ({ ownerGet: vi.fn(), ownerPost: vi.fn(), ownerPut: vi.fn(), ownerRequest: vi.fn() }));
 vi.mock("@/apps/owner/api", async (original) => ({ ...await original<typeof import("@/apps/owner/api")>(), ...api }));
-vi.mock("@/apps/owner/plan-features", async (original) => ({ ...await original<typeof import("@/apps/owner/plan-features")>(), usePlanFeatures: () => null }));
 vi.mock("@/apps/owner/table-orders", () => ({ useTakesTableOrders: () => false }));
 
-import LoyaltySettings from "@/apps/owner/screens/loyalty";
+import { OwnerConflictError } from "@/apps/owner/api";
+import type { Program } from "@/apps/owner/screens/counter/counter-api";
+import type { Saved } from "@/apps/owner/screens/loyalty-parts/bits";
+import { Cashiers, type Cashier } from "@/apps/owner/screens/loyalty-parts/cashiers";
+import { Customers } from "@/apps/owner/screens/loyalty-parts/customers";
+import { useProgramSave } from "@/apps/owner/screens/loyalty-parts/use-program-save";
 
 type Element = ReactElement<Record<string, unknown>>;
 const words = (node: unknown): string => typeof node === "string" ? node
@@ -29,118 +38,152 @@ const words = (node: unknown): string => typeof node === "string" ? node
   : node && typeof node === "object" && "props" in node ? words((node as Element).props.children) : "";
 const inside = (node: unknown): Element[] => Array.isArray(node) ? node.flatMap(inside)
   : node && typeof node === "object" && "props" in node ? [node as Element, ...inside((node as Element).props.children)] : [];
-function draw(): Element[] {
-  react.index = 0;
-  const gate = LoyaltySettings({ businessId: "b1", pageId: "p1", locale: "en" }) as Element;
-  const editor = gate.props.children as ReactElement<never> & { type: (props: never) => Element };
-  return inside(editor.type(editor.props));
-}
-const find = (test: (element: Element) => boolean) => draw().find(test)!;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-const tap = async (test: (element: Element) => boolean) => { (find(test).props.onClick as () => void)(); await settle(); };
-const type = (mark: string, value: string) => (find((element) => element.props["data-help"] === mark).props.onChange as (event: unknown) => void)({ target: { value } });
-const said = (part: string) => inside(find((element) => element.type === "section" && element.props["aria-label"] === part))
-  .filter((element) => element.props.role === "status" || element.props.role === "alert").map(words);
 
-const program = { enabled: true, stampsNeeded: 5, rewardEn: "Coffee", rewardAr: "قهوة", lineEn: "", lineAr: "", lineMode: "default", cooldownMinutes: 0, cashierDailyCap: 50, undoMinutes: 10, groupStamps: "owner", minOrderMinor: 0 };
-const manager = (id: string, active = true) => ({ id, name: id, role: "manager", active, lockedUntil: null });
-let cashiers: Array<ReturnType<typeof manager>> = [];
+const program: Program = { enabled: true, stampsNeeded: 5, rewardEn: "A free coffee", rewardAr: "قهوة", lineEn: "", lineAr: "", lineMode: "default", cooldownMinutes: 0, cashierDailyCap: 50, undoMinutes: 10, groupStamps: "owner", minOrderMinor: 0 };
+const place = { businessId: "b1", pageId: "p1", locale: "en" as const };
+const told: Array<Saved | null> = [];
+const tell = (saved: Saved | null) => { told.push(saved); };
 
-const open = async () => {
-  react.slots = []; react.effects = []; react.load = true;
-  api.ownerGet.mockReset().mockImplementation((_business, _page, path: string) => Promise.resolve(path.startsWith("/loyalty/settings")
-    ? { program, cashiers, phones: [] } : { cards: 1, days: [], cashiers: [], flags: [] }));
-  api.ownerPost.mockReset().mockImplementation((_business, _page, path: string) => Promise.resolve(path === "/loyalty/guest-card"
-    ? { last3: "123", stamps: 1, stampsNeeded: 5, rewardsReady: 0 } : {}));
+beforeEach(() => {
+  react.slots = []; told.length = 0;
+  api.ownerGet.mockReset().mockResolvedValue({ program });
+  api.ownerPost.mockReset().mockImplementation((_business, _page, path: string, body: { stamps?: number }) => Promise.resolve(path === "/loyalty/guest-card"
+    ? { last3: "123", firstName: "Laila", stamps: 1, stampsNeeded: 5, rewardsReady: 0 } : { after: body.stamps }));
   api.ownerPut.mockReset().mockResolvedValue({});
   api.ownerRequest.mockReset().mockResolvedValue({});
-  draw();
-  react.load = false;
-  react.effects.forEach((effect) => effect());
-  await settle();
-};
+});
 
-beforeEach(async () => { cashiers = []; await open(); });
+describe("a card on the Customers tab", () => {
+  const draw = () => {
+    react.index = 0;
+    return inside(Customers({ ...place, program, summary: null, view: null, openView: () => {}, back: () => {}, drop: () => {}, tell, onCardsChanged: () => {} }) as Element);
+  };
+  const find = (test: (element: Element) => boolean) => draw().find(test)!;
+  const marked = (mark: string) => find((element) => element.props["data-help"] === mark);
+  const button = (label: string) => find((element) => typeof element.props.onClick === "function" && words(element) === label);
+  const press = async (element: Element) => { (element.props.onClick as () => void)(); await settle(); };
+  const search = async () => {
+    (marked("loyalty.fix-phone").props.onChange as (event: unknown) => void)({ target: { value: "01000000123" } });
+    (marked("tour.loyalty.fix").props.onSubmit as (event: unknown) => void)({ preventDefault: () => {} });
+    await settle();
+  };
+  const sent = () => api.ownerPost.mock.calls.filter((call) => call[2] === "/loyalty/fix-count").map((call) => call[3]);
 
-describe("what a guest action answered", () => {
-  it("shows Saved. under Fix a guest's stamps only", async () => {
-    type("loyalty.fix-phone", "01000000123");
-    await tap((element) => element.props["data-help"] === "loyalty.fix-find");
-    await tap((element) => element.props["aria-label"] === "Add one stamp");
-    await tap((element) => typeof element.props.onClick === "function" && words(element) === "Save" && element.props.disabled === false);
-    await tap((element) => element.props["data-help"] === "loyalty.fix-confirm");
-    expect(said("Fix a guest's stamps")).toEqual(["Saved."]);
-    expect(said("Remove a guest")).toEqual([]);
+  it("saves one press at once, and Undo sends the old number", async () => {
+    await search();
+    await press(button("+ Add a stamp"));
+    expect(sent()).toEqual([{ phone: "01000000123", stamps: 2, from: 1 }]);
+    expect(told.at(-1)).toMatchObject({ title: "Saved", line: "Laila now has 2 stamps." });
+    told.at(-1)!.action!.run(); await settle();
+    expect(sent()[1]).toEqual({ phone: "01000000123", stamps: 1, from: 2 });
+    expect(told.at(-1)).toMatchObject({ title: "Undone" });
   });
 
-  it("shows Guest removed. under Remove a guest only", async () => {
-    type("loyalty.remove-phone", "01000000123");
-    await tap((element) => element.props["data-help"] === "loyalty.remove");
-    await tap((element) => element.props["data-help"] === "loyalty.remove-confirm");
-    expect(said("Remove a guest")).toEqual(["Guest removed."]);
-    expect(said("Fix a guest's stamps")).toEqual([]);
+  it("shows the card as it is now when someone else changed it first", async () => {
+    await search();
+    api.ownerPost.mockImplementation((_business, _page, path: string) => path === "/loyalty/fix-count"
+      ? Promise.reject(new OwnerConflictError("card_changed")) : Promise.resolve({ last3: "123", firstName: "Laila", stamps: 3, stampsNeeded: 5, rewardsReady: 0 }));
+    await press(button("+ Add a stamp"));
+    expect(words(find((element) => element.props.role === "alert"))).toBe("This card changed just now. Check it, then press again.");
+    expect(api.ownerPost.mock.calls.at(-1)![2]).toBe("/loyalty/guest-card");
+  });
+
+  it("deletes a card only from the question, and says it is gone", async () => {
+    await search();
+    await press(marked("loyalty.remove"));
+    expect(api.ownerPost.mock.calls.filter((call) => call[2] === "/loyalty/remove-guest")).toEqual([]);
+    await press(marked("loyalty.remove-confirm"));
+    expect(api.ownerPost.mock.calls.at(-1)!.slice(2)).toEqual(["/loyalty/remove-guest", { phone: "01000000123" }]);
+    expect(told.at(-1)).toMatchObject({ title: "Card deleted" });
   });
 });
 
-const box = (label: string) => find((element) => element.type === "label" && words(element).startsWith(label));
-const change = (label: string, value: string) => (inside(box(label).props.children).find((element) => element.props.onChange)!.props.onChange as (event: unknown) => void)({ target: { value } });
-const save = () => tap((element) => element.props["data-help"] === "loyalty.save");
-const pagesLink = () => inside(find((element) => element.props["aria-label"] === "Program")).filter((element) => words(element) === "Go to Your page" && element.props.to);
+describe("what a saved stamp rule answers", () => {
+  const save = async (patch: Partial<Program>) => {
+    react.index = 0;
+    await useProgramSave({ ...place, tell, onSaved: () => {} }).save(patch);
+    return told.at(-1)!;
+  };
+  const pages = "/owner/businesses/b1/pages/p1/pages";
 
-describe("what Save program answers", () => {
-  const onPage = "Saved. Stamping uses it now. Your page changes when you publish.Go to Your page";
-
-  it("says stamps are off and that customers keep theirs, not that stamping uses it", async () => {
-    (find((element) => element.props.type === "checkbox").props.onChange as (event: unknown) => void)({ target: { checked: false } });
-    await save();
-    expect(said("Program")).toEqual(["Saved. Stamps are off now. Customers keep the stamps they have. Your page changes when you publish.Go to Your page"]);
+  it("sends the whole program as it is on the server now, with the one change", async () => {
+    api.ownerGet.mockResolvedValue({ program: { ...program, rewardEn: "Cake" } });
+    await save({ cooldownMinutes: 30 });
+    expect(api.ownerPut.mock.calls[0]!.slice(2)).toEqual(["/loyalty/settings", { ...program, rewardEn: "Cake", cooldownMinutes: 30 }]);
   });
 
-  it.each<[string, () => void]>([
-    ["another number of stamps", () => (find((element) => element.props.id === "loyalty-stampsNeeded").props.onChange as (event: unknown) => void)({ target: { value: "9" } })],
-    ["another free item", () => change("Free item (English)", "Cake")],
-    ["no line", () => (inside(draw()).filter((element) => element.props.name === "loyalty-line")[2]!.props.onChange as () => void)()],
-    ["a stamp for each guest", () => (inside(draw()).filter((element) => element.props.name === "loyalty-group")[1]!.props.onChange as () => void)()],
-  ])("says the page waits for Publish after %s, with the way to Your page", async (_name, edit) => {
-    edit();
-    await save();
-    expect(said("Program")).toContain(onPage);
-    expect(pagesLink().map((link) => link.props.to)).toEqual(["/owner/businesses/b1/pages/p1/pages"]);
+  it("says stamps are off and that customers keep theirs", async () => {
+    expect((await save({ enabled: false })).line).toBe("Stamps are off now. Customers keep the stamps they have.");
   });
 
-  it("says it works now when the guest page shows nothing of the change", async () => {
-    (find((element) => element.props.id === "loyalty-cooldownMinutes").props.onChange as (event: unknown) => void)({ target: { value: "30" } });
-    await save();
-    expect(said("Program")).toContain("Saved. It works now.");
-    expect(pagesLink()).toEqual([]);
+  it.each<[string, Partial<Program>]>([
+    ["another number of stamps", { stampsNeeded: 9 }],
+    ["another free item", { rewardEn: "Cake" }],
+    ["no line", { lineMode: "off" }],
+    ["a stamp for each friend", { groupStamps: "members" }],
+  ])("says the page waits for Publish after %s, with the way to Your page", async (_name, patch) => {
+    const saved = await save(patch);
+    expect(saved.line).toBe("Your page changes when you publish.");
+    expect(saved.link!.to).toBe(pages);
+  });
+
+  it("says it works now when the guest page shows nothing of the change, and Undo puts the old value back", async () => {
+    const saved = await save({ cooldownMinutes: 30 });
+    expect(saved).toMatchObject({ title: "Saved", line: "It works now.", link: undefined });
+    api.ownerGet.mockResolvedValue({ program: { ...program, cooldownMinutes: 30 } });
+    saved.action!.run(); await settle(); await settle();
+    expect(api.ownerPut.mock.calls[1]![3]).toEqual(program);
+    expect(told.at(-1)).toMatchObject({ title: "Undone" });
+  });
+
+  it("writes nothing when the value is already saved", async () => {
+    await save({ stampsNeeded: 5 });
+    expect(api.ownerPut).not.toHaveBeenCalled();
+  });
+
+  it("says it was not saved and offers to try again", async () => {
+    api.ownerPut.mockRejectedValueOnce(new OwnerConflictError("loyalty_not_configured"));
+    const saved = await save({ cooldownMinutes: 30 });
+    expect(saved).toMatchObject({ title: "Not saved", failed: true });
+    saved.action!.run(); await settle(); await settle();
+    expect(told.at(-1)).toMatchObject({ title: "Saved" });
   });
 });
 
 describe("turning off a manager", () => {
   const question = "This is your only manager. Without one, no PIN can take a phone out of cashier mode.";
-  const button = (label: string) => (element: Element) => typeof element.props.onClick === "function" && words(element) === label && !element.props.disabled;
-  const load = async (staff: typeof cashiers) => { react.slots = []; react.effects = []; react.load = true; cashiers = staff; await open(); };
+  const manager = (id: string, active = true): Cashier => ({ id, name: id, role: "manager", active, lockedUntil: null });
+  const draw = (cashiers: Cashier[]) => {
+    react.index = 0;
+    return inside(Cashiers({ ...place, settings: { cashiers, phones: [] }, extras: false, reload: async () => {} }) as Element);
+  };
+  const asked = (cashiers: Cashier[]) => draw(cashiers).filter((element) => element.props.role === "alert").map(words);
+  const tap = async (cashiers: Cashier[], label: string) => {
+    (draw(cashiers).find((element) => typeof element.props.onClick === "function" && words(element) === label && !element.props.disabled)!.props.onClick as () => void)();
+    await settle();
+  };
 
   it("asks first for the only active one, and Keep leaves them on", async () => {
-    await load([manager("m1"), manager("old", false)]);
-    await tap(button("Turn off"));
-    expect(said("Cashiers")).toEqual([question]);
-    await tap(button("Keep"));
-    expect(said("Cashiers")).toEqual([]);
+    const staff = [manager("m1"), manager("old", false)];
+    await tap(staff, "Turn off");
+    expect(asked(staff)).toEqual([question]);
+    await tap(staff, "Keep");
+    expect(asked(staff)).toEqual([]);
     expect(api.ownerRequest).not.toHaveBeenCalled();
   });
 
   it("turns them off after Turn off anyway", async () => {
-    await load([manager("m1")]);
-    await tap(button("Turn off"));
-    await tap(button("Turn off anyway"));
+    const staff = [manager("m1")];
+    await tap(staff, "Turn off");
+    await tap(staff, "Turn off anyway");
     expect(api.ownerRequest).toHaveBeenCalledWith("/owner/businesses/b1/pages/p1/loyalty/cashiers/m1", { method: "PATCH", body: JSON.stringify({ active: false }) });
   });
 
   it("does not ask while another manager stays on", async () => {
-    await load([manager("m1"), manager("m2")]);
-    await tap(button("Turn off"));
+    const staff = [manager("m1"), manager("m2")];
+    await tap(staff, "Turn off");
     expect(api.ownerRequest).toHaveBeenCalledTimes(1);
-    expect(said("Cashiers")).not.toContain(question);
+    expect(asked(staff)).not.toContain(question);
   });
 });

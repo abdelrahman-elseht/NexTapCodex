@@ -6,7 +6,7 @@ import { initialState, reduce, view, type Event, type State, type Topics, type W
 import type { Step, Topic } from "@/apps/owner/help/types";
 
 const words = (en: string) => ({ en, ar: en });
-const step = (patch: Partial<Step> & Pick<Step, "kind" | "anchor">): Step => ({ title: words("t"), short: words("s"), say: words("say"), ...patch });
+const step = (patch: Omit<Partial<Step>, "kind" | "anchor"> & Pick<Step, "kind" | "anchor">): Step => ({ title: words("t"), short: words("s"), say: words("say"), ...patch });
 const world = (present: string[], patch: Partial<World> = {}): Event =>
   ({ type: "world", world: { screen: "pages", present, states: {}, item: null, preview: "ready", panel: "home", ...patch } });
 

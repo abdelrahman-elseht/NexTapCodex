@@ -13,9 +13,9 @@ export const loyaltySetupDoc: HelpDoc = {
   title: loyaltySetup.title,
   words: w("loyalty stamps program free item reward setup turn on start", "ولاء اختام برنامج هدية مجانية اعداد تشغيل ابدأ"),
   steps: fromLesson(loyaltySetup, {
-    2: { careful: [w("When stamps are on and published, your page asks guests for their WhatsApp number at checkout.", "لما الأختام تشتغل وتنشر، صفحتك بتطلب رقم واتساب العميل وقت الطلب.")] },
-    5: { tips: [
-      w("To fix a guest's stamps, or to delete a guest's card when they ask, use Fix a guest's stamps and Remove a guest on this screen.", "عشان تصلّح أختام عميل أو تمسح كارته لو طلب، استخدم «تصحيح أختام عميل» و«حذف عميل» في نفس الشاشة."),
+    3: { careful: [w("When stamps are on and published, your page asks guests for their WhatsApp number at checkout.", "لما الأختام تشتغل وتنشر، صفحتك بتطلب رقم واتساب العميل وقت الطلب.")] },
+    6: { tips: [
+      w("To fix a guest's stamps, move their card to a new number, or delete it when they ask, type their number on the Customers tab.", "عشان تصلّح أختام عميل أو تنقل كارته لرقم جديد أو تمسحه لو طلب، اكتب رقمه في «العملاء»."),
       w("A team member can change the program and fix a guest's count if you give them that in People & access. Cashier PINs and removing a guest stay yours.", "حد من فريقك يقدر يعدّل البرنامج ويصلّح الأختام لو إديته ده من «الأشخاص والصلاحيات». الأرقام السرية وحذف العميل ليك انت بس."),
     ] },
   }),

@@ -2,6 +2,7 @@
 // ranges and the 4 to 6 digit PIN. Excludes the screen's layout and server rules, which the Worker tests own.
 import { describe, expect, it } from "vitest";
 import { gapLimits, gapShown, pinOk, wholeIn } from "@/apps/owner/screens/loyalty";
+import { pressed } from "@/apps/owner/screens/loyalty-parts/rules";
 import { readFileSync } from "node:fs";
 
 describe("loyalty settings input", () => {
@@ -28,25 +29,40 @@ describe("loyalty settings input", () => {
     expect(pinOk("12a4")).toBe(false);
   });
 
-  it("shows the guest stamp correction flow in English and Arabic", () => {
-    const screen = readFileSync("apps/owner/screens/loyalty.tsx", "utf8");
-    for (const label of ["Fix a guest's stamps", "تصحيح أختام عميل", "Find", "بحث", "Save", "حفظ", "Confirm change", "تأكيد التغيير", "Saved.", "تم الحفظ.", "Change stamps from", "تغيير الأختام من"]) {
+  it("fixes, gives, deletes and moves a card from its number, in English and Arabic", () => {
+    const screen = readFileSync("apps/owner/screens/loyalty-parts/customers.tsx", "utf8");
+    for (const label of ["+ Add a stamp", "+ إضافة ختم", "− Remove one", "− إنقاص ختم", "Delete this card", "حذف هذه البطاقة", "Move to a new number", "نقل إلى رقم جديد"]) {
       expect(screen).toContain(label);
     }
-    expect(screen).toContain("/loyalty/guest-card");
-    expect(screen).toContain("/loyalty/fix-count");
-    expect(screen).toContain("fixStamps >= fixCard.stampsNeeded * 10");
+    for (const path of ["/loyalty/guest-card", "/loyalty/fix-count", "/loyalty/remove-guest"]) expect(screen).toContain(path);
   });
 
   it("lets the owner choose the checkout line: the program's own, their own text in English and Arabic (80 characters each), or none", () => {
-    const screen = readFileSync("apps/owner/screens/loyalty.tsx", "utf8");
-    for (const label of ["Line under the guest's number at checkout", "السطر تحت رقم العميل عند الطلب", "From my program", "من برنامجي", "My own text", "نص من عندي",
+    const screen = readFileSync("apps/owner/screens/loyalty-parts/rule-pages.tsx", "utf8");
+    for (const label of ["Words under the phone box", "الكلام تحت خانة الرقم", "From my program", "من برنامجي", "My own text", "نص من عندي",
       "No line", "بدون سطر", "Line (English)", "Line (Arabic)", "السطر (بالعربية)"]) {
       expect(screen).toContain(label);
     }
     expect(screen.match(/maxLength=\{80\}/g)).toHaveLength(2);
     // custom text needs both languages before it is saved
-    expect(screen).toContain('if (next.lineMode === "custom") { if (!next.lineEn) wrong.lineEn = true; if (!next.lineAr) wrong.lineAr = true; }');
+    expect(screen).toContain("if (english.trim() && arabic.trim()) save(");
+  });
+});
+
+describe("one press on a card", () => {
+  const card = (stamps: number) => ({ stamps, stampsNeeded: 8, rewardsReady: Math.floor(stamps / 8) });
+
+  it("adds or removes one stamp, and gives or takes back one card's worth", () => {
+    expect(pressed(card(5), 8, "add")).toEqual({ next: 6, back: 5 });
+    expect(pressed(card(5), 8, "remove")).toEqual({ next: 4, back: 5 });
+    expect(pressed(card(5), 8, "give")).toEqual({ next: 13, back: 5 });
+    expect(pressed(card(13), 8, "take")).toEqual({ next: 5, back: 13 });
+  });
+
+  it("stops at an empty card and at ten free items", () => {
+    expect(pressed(card(0), 8, "remove")).toBeNull();
+    expect(pressed(card(80), 8, "add")).toBeNull();
+    expect(pressed(card(73), 8, "give")).toBeNull();
   });
 });
 

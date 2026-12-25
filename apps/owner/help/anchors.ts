@@ -86,18 +86,21 @@ export const ANCHORS = [
   "order.types", "order.charges",
   "collaborators.invite",
   "requests.send",
-  "loyalty.program", "loyalty.on", "loyalty.stamps", "loyalty.reward", "loyalty.minimum", "loyalty.save",
+  "loyalty.screen", "loyalty.tab-customers", "loyalty.tab-card", "loyalty.tab-cashiers", "loyalty.back",
+  "loyalty.program", "loyalty.on", "loyalty.change", "loyalty.stamps", "loyalty.reward", "loyalty.minimum",
+  "loyalty.rule-wait", "loyalty.rule-minimum", "loyalty.rule-group", "loyalty.rule-limits",
   "loyalty.cashiers", "loyalty.cashier", "loyalty.add-cashier", "loyalty.counter-mode",
   /** `.ios`: an iPhone tab, which gets no notifications. `.blocked`: notifications are blocked. */
   "counter.ios", "counter.blocked", "pager.ios", "pager.blocked",
   "counter.nav-orders", "counter.nav-stamps", "counter.alerts", "counter.ring", "counter.ring-on", "counter.phone", "counter.stamp", "counter.find", "counter.card",
   "counter.new-guest", "counter.name", "counter.name-field", "counter.name-save",
   "pager.tabs", "pager.tab-settings", "pager.line-counter", "pager.line-tables", "pager.connect", "pager.counter", "pager.test", "pager.connected", "pager.counter-on", "pager.tables", "pager.tables-save", "pager.limits",
-  // Cashiers, cashier mode and stamps (screens/loyalty.tsx). `loyalty.is-on`/`is-off`: whether the box is ticked.
+  // Cashiers, cashier mode and stamps (screens/loyalty.tsx, screens/loyalty-parts/). `loyalty.is-on`/`is-off`: whether the
+  // switch is on.
   "loyalty.is-on", "loyalty.is-off", "loyalty.wait", "loyalty.cap", "loyalty.group", "loyalty.new-name", "loyalty.new-role",
   "loyalty.new-pin", "loyalty.staff", "loyalty.pin-input", "loyalty.pin-save", "loyalty.tables-input", "loyalty.tables-save", "loyalty.no-staff",
-  "loyalty.no-manager", "loyalty.no-phones", "loyalty.phones", "loyalty.remove-phone", "loyalty.remove", "loyalty.remove-confirm",
-  "loyalty.fix-phone", "loyalty.fix-find", "loyalty.fix-card", "loyalty.fix-confirm",
+  "loyalty.no-manager", "loyalty.no-phones", "loyalty.phones", "loyalty.remove", "loyalty.remove-confirm",
+  "loyalty.fix-phone", "loyalty.fix-find", "loyalty.fix-card",
   "collaborators.open", "collaborators.email", "collaborators.people", "collaborators.access", "collaborators.access-save", "collaborators.invites",
   "collaborators.nobody", "collaborators.no-invites",
   // Parts that only a page tour names (help/topics/tours.ts).

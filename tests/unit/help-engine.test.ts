@@ -6,7 +6,7 @@ import { initialState, reduce, view, type Event, type State, type Topics, type W
 import type { Step, Topic } from "@/apps/owner/help/types";
 
 const words = (en: string) => ({ en, ar: en });
-const step = (patch: Partial<Step> & Pick<Step, "kind" | "anchor">): Step => ({ title: words("t"), short: words("s"), say: words("say"), ...patch });
+const step = (patch: Omit<Partial<Step>, "kind" | "anchor"> & Pick<Step, "kind" | "anchor">): Step => ({ title: words("t"), short: words("s"), say: words("say"), ...patch });
 const addProduct: Topic = { id: "add-product", title: words("Add"), steps: [step({ kind: "tap", anchor: "catalog.list", on: "catalog.product.open" })] };
 const risky: Topic = { id: "delete", title: words("Delete"), steps: [step({ kind: "tap", anchor: "catalog.product.save", risky: { title: words("Delete {item}?"), lose: words("lost"), keep: words("keep") } })] };
 const tour: Topic = { id: "tour-catalog", tour: true, title: words("Tour"), steps: [step({ kind: "read", anchor: "catalog.publish" }), step({ kind: "read", anchor: "catalog.list" })] };

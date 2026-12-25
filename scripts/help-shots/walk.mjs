@@ -12,7 +12,6 @@ const PRESS = {
   "leads.confirm": /^(Delete|حذف)/,
   "offers.form": /^(Edit|تعديل|تحرير)$/,
   "offers.end.confirm": /End offer|إنهاء/,
-  "loyalty.fix-confirm": /^(Save|حفظ)$/,
 };
 /** A lit list whose own row button saves. */
 const PRESS_DONE = { "loyalty.staff": /Turn off|إيقاف/, "loyalty.phones": /Turn off|إيقاف/ };
@@ -112,11 +111,7 @@ async function act(page, step, { preview, where }) {
     else if (step.anchor === "pages.preview") await tapPart(page, preview, "page.about", where);
     // A style other than the one the page has: its preview brings up the Use button.
     else if (step.anchor === "template.choices") await page.locator('[data-help="template.choices"] button[data-template][aria-pressed="false"]').first().click();
-    // Save asks first, and only once the count differs from the card's.
-    else if (step.appears === "loyalty.fix-confirm") {
-      await (await findMarked(page, step.anchor, where)).getByRole("button").first().click();
-      await press(page, step.anchor, PRESS[step.appears], where);
-    } else if (step.anchor === "schedules.kind") {
+    else if (step.anchor === "schedules.kind") {
       await press(page, step.anchor, undefined, where);
       await page.getByRole("menuitem", { name: /^(Offer|عرض)$/ }).click();
     }

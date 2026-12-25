@@ -4,8 +4,10 @@ import type { Topic } from "../types";
 import { go, onePhoneRings, saving, step, w, worksNow } from "./steps";
 
 // Said word for word as the pictures and the tier test expect the screen's name (below tier 4 it has no stamps).
-const toLoyalty = (appears: Parameters<typeof go>[1]) => go("loyalty", appears, w("Open the cashier screen", "افتح شاشة الكاشير"),
-  w("Open Loyalty stamps", "افتح «أختام الولاء»"));
+const toLoyalty = go("loyalty", "loyalty.screen", w("Open the cashier screen", "افتح شاشة الكاشير"), w("Open Loyalty stamps", "افتح «أختام الولاء»"));
+/** The Cashiers tab. Below tier 4 the screen has no tabs and shows the cashiers already, so this step is skipped. */
+const toCashiers = (appears: Parameters<typeof go>[1]) => [toLoyalty,
+  step("see", "loyalty.tab-cashiers", w("Open Cashiers", "افتح «الكاشير»"), w("Tap Cashiers.", "دوس «الكاشير»."), { screen: "loyalty", appears })];
 const noStaff: NonNullable<Topic["missing"]> = {
   when: "loyalty.no-staff", offer: "add-cashier",
   title: w("No cashier yet", "لسه مفيش كاشير"), body: w("Add one first.", "ضيف واحد الأول."), action: w("Add a cashier", "ضيف كاشير"),
@@ -15,7 +17,7 @@ const onScreen = { screen: "loyalty" } as const;
 const person = (id: string, title: Topic["title"], role: Topic["title"], more: Partial<Topic> = {}): Topic => ({
   id, title,
   steps: [
-    toLoyalty("loyalty.new-name"),
+    ...toCashiers("loyalty.new-name"),
     step("fill", "loyalty.new-name", w("Type the name", "اكتب الاسم"), w("Type their name.", "اكتب اسمه."), { ...onScreen, shot: { value: "Sara" } }),
     step("tap", "loyalty.new-role", w("Choose the role", "اختار الدور"), role, { ...onScreen,
       next: w("Choose it in the list, then tap Next.", "اختاره من القايمة، وبعدين دوس «التالي».") }),
@@ -38,7 +40,7 @@ export const changePin: Topic = {
   title: w("Change a PIN", "تغيير الرقم السري"),
   missing: noStaff,
   steps: [
-    toLoyalty("loyalty.cashiers"),
+    ...toCashiers("loyalty.cashiers"),
     step("see", "loyalty.staff", w("Tap New PIN", "دوس «رقم جديد»"), w("Tap New PIN next to their name.", "دوس «رقم جديد» جنب اسمه."),
       { ...onScreen, appears: "loyalty.pin-input" }),
     step("fill", "loyalty.pin-input", w("Type the new PIN", "اكتب الرقم الجديد"), w("Type the new PIN, 4 to 6 digits.", "اكتب الرقم الجديد، من ٤ لـ ٦ أرقام."),
@@ -55,7 +57,7 @@ export const cashierOff: Topic = {
   title: w("Turn a cashier or waiter off or on", "إيقاف كاشير أو ويتر أو تشغيله"),
   missing: noStaff,
   steps: [
-    toLoyalty("loyalty.cashiers"),
+    ...toCashiers("loyalty.cashiers"),
     step("done", "loyalty.staff", w("Turn off or on", "إيقاف أو تشغيل"), w("Tap Turn off or Turn on next to them.", "دوس «إيقاف» أو «تشغيل» جنب اسمه."), {
       ...onScreen, ...saving,
       risky: {
@@ -74,7 +76,7 @@ export const waiterTables: Topic = {
   title: w("Set a waiter's tables", "طاولات الويتر"),
   missing: noStaff,
   steps: [
-    toLoyalty("loyalty.cashiers"),
+    ...toCashiers("loyalty.cashiers"),
     step("see", "loyalty.staff", w("Tap Tables", "دوس «الطاولات»"), w("Tap Tables next to the waiter.", "دوس «الطاولات» جنب الويتر."), { ...onScreen,
       appears: "loyalty.tables-input",
       careful: w("Tables shows only when your page takes table orders.", "«الطاولات» بتظهر بس لو صفحتك بتاخد طلبات على الطاولات.") }),
@@ -96,7 +98,7 @@ export const cashierMode: Topic = {
     action: w("Add a manager", "ضيف مدير"),
   },
   steps: [
-    toLoyalty("loyalty.counter-mode"),
+    ...toCashiers("loyalty.counter-mode"),
     step("done", "loyalty.counter-mode", w("Turn on cashier mode", "شغّل وضع الكاشير"), w("Tap Turn on cashier mode on this phone.", "دوس «شغّل وضع الكاشير على هذا الهاتف»."), {
       ...onScreen, ...saving, leaves: true,
       risky: {
@@ -119,7 +121,7 @@ export const counterPhoneOff: Topic = {
     title: w("No phone is in cashier mode", "مفيش موبايل في وضع الكاشير"), body: w("There is nothing to turn off.", "مفيش حاجة توقفها."), action: w("Done", "تمام"),
   },
   steps: [
-    toLoyalty("loyalty.cashiers"),
+    ...toCashiers("loyalty.cashiers"),
     step("done", "loyalty.phones", w("Turn the phone off", "وقّف الموبايل"), w("Tap Turn off next to that phone.", "دوس «إيقاف» جنب الموبايل ده."), {
       ...onScreen, ...saving,
       note: w("That phone opens your owner app again", "الموبايل ده هيفتح تطبيق المالك تاني"),

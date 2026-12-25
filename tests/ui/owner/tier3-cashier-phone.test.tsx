@@ -36,15 +36,18 @@ describe("tier 3 cashier phone in the owner app", () => {
     expect(readFileSync("apps/owner/screens/counter/staff-setup.tsx", "utf8")).toContain('feature="cashierRing" tier={defaultFeatureTiers.cashierRing}');
   });
 
-  it("keeps the program, guest tools, daily view and waiter tables off the tier 3 screen", () => {
+  it("keeps the stamp card, customers, daily view and waiter tables off the tier 3 screen", () => {
     const screen = readFileSync("apps/owner/screens/loyalty.tsx", "utf8");
-    expect(screen).toContain('cashierOnly ? Promise.resolve(null) : ownerGet<Summary>');
-    for (const part of ['{!cashierOnly && <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Program"',
-      '{!cashierOnly && <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Remove a guest"',
-      "{!cashierOnly && program.enabled && <section", "const waiterTables = extras && takesTableOrders === true;",
+    expect(screen).toContain('cashierOnly ? Promise.resolve() : ownerGet<Summary>');
+    // Tier 3 returns with the cashiers before any tab is drawn.
+    const tier3 = screen.slice(screen.indexOf("  if (cashierOnly) {"), screen.indexOf("  const tabs:"));
+    expect(tier3).toContain("{cashiers}");
+    expect(tier3).not.toMatch(/<Customers|<StampCard|role="tablist"/);
+    const cashiers = readFileSync("apps/owner/screens/loyalty-parts/cashiers.tsx", "utf8");
+    for (const part of ["const waiterTables = extras && takesTableOrders === true;",
       "{waiterTables && <Button type=\"button\" size=\"sm\" variant=\"outline\" onClick={() => setTablesFor",
       "{waiterTables && tablesFor?.id === cashier.id &&", '{waiterTables && <label className={field}>{tr("Tables (waiter)"']) {
-      expect(screen).toContain(part);
+      expect(cashiers).toContain(part);
     }
   });
 
