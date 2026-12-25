@@ -25,7 +25,7 @@ Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · 
 | How those two changes are drawn (pictures 24 and 25) | Approved by the owner |
 | A switch "Use your page's number", on to begin with; off opens a box for another number | Asked for by the owner |
 | Page style and words: the five-row screen, language, words in one list (drawing A), the order message changed on the message itself, time zone search | Approved by the owner |
-| Where the page style is picked once setup is left behind | **Asked by the owner, not decided** |
+| Where the page style is picked once setup is left behind | Asked by the owner; drawn below (pictures 54 and 55), not picked |
 | Ordering, fees and tax, About, Wi-Fi, move or hide parts, first drawing (pictures 32 to 35) | **Turned down** by the owner: they had to stop to work out what a screen wanted |
 | Ordering and fees drawn again, one question at a time (picture 40) | **Approved** by the owner, with the two changes below |
 | Order icons are the customer page's own (knife, moped, bag) | Asked for by the owner |
@@ -36,7 +36,8 @@ Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · 
 | Move or hide parts as a list (picture 47) | The owner asked for an easier way that shows the real final page |
 | Move or hide parts on the real page (pictures 48 and 49) | **Approved** by the owner: it must look exactly like the real page |
 | How the owner switches pages there (picture 50) | The owner asked; drawn with the guest's own bottom bar |
-| Offers at checkout | **Not drawn**; waits for the new "Make an offer" form |
+| Offers at checkout (pictures 51 to 53) | **Proposed**, waiting for the owner's pick |
+| Picking the page style from the first screen (pictures 54 and 55) | **Proposed**, waiting for the owner's pick |
 
 Turned down first: the real page with Edit marks, a list of all parts, and the page above its fields. Reason: hard to use, buttons compete, nothing to focus on.
 
@@ -162,7 +163,41 @@ Who and when: the owner, mostly while setting up, later to change a word or the 
 - **Card button message:** one row, the same screen as [the card button](#the-button-on-a-service-card), for all cards.
 - **Time zone:** type a city (today: one list of about 400 names, no search).
 
-**Page style, not decided.** Read in the code: the owner picks once, and only staff change it after that. Setup has a style screen that shows each style with the café's own name, logo and cover (`onboarding/demo-page.ts`), and the setup step can be skipped. Today the editor keeps a style picker until one is picked, published or not. Recommended to the owner: no picker of its own in the editor; while no style is picked, the row opens setup's style screen and comes back; once picked, the row is gone. A style picked after publishing reaches customers at the next publish.
+**Page style, proposed, not picked (pictures 54 and 55).** Read in the code: the owner picks once, only staff change it after that, the setup step can be skipped, and setup does not open by itself once the page is published.
+
+- No picker of its own in the editor. While no style is picked, the first screen's row "Choose your page style" opens setup's style screen (own name, logo and cover; colour circles; "See the full page"; search), without setup's steps bar.
+- "Use this style" asks once more, with today's words, then comes back to the first screen. The row is gone. On a published page, guests see the style after the next publish.
+- Afterwards the "Page style" row under Page style and words shows its name; a press shows that style, locked, with "To change it, contact NexTap". Not drawn.
+- Arabic: setup's own words on that screen are Egyptian speech; the pictures use formal Arabic. The build should use formal Arabic when the screen is opened from the page.
+- Other way, not recommended: send the owner back into setup at that step.
+
+## Offers at checkout
+
+**Proposed, waiting for the owner's pick (pictures 51 to 53).** Who and when: the owner, now and then, to start or stop an offer. Today: one long form of boxes, ticks and dates under the order charges, with eleven ready-made buttons under it. The new screens follow the same rules as the approved Make an offer card: pick, type one number, save.
+
+1. **Your offers.** "What do guests get when they order?" Each offer is a row with its on switch, then "+ New offer" and a closed line for two money-off offers on one order ("Guest gets both" or only the biggest one).
+2. **"What do you want to give?"** Three cards: money off the order, free delivery, free or cheaper items.
+3. **Money off:** the guest's bill on top, a big number with % or the currency, "On orders from", then closed lines When, Order types, Name guests see. "Save offer".
+4. **When:** all the time, or only some days or hours (days from Saturday, hours, first and last day).
+5. **Free or cheaper items:** "Which one?" with the five ready-made ones, then the bill, "They buy" and "They get free", and the items.
+
+| Today | New place |
+| --- | --- |
+| Ready-made: percent off the order, amount off, happy hour, pick-up discount | One "Money off" card (% or currency, When, Order types) |
+| Ready-made: free delivery | The "Free delivery" card |
+| Ready-made: buy 2 get 1, buy one get another, second half price, percent off some items, free gift | "Which one?" |
+| Start from scratch | Last line of "Which one?" (proposed, not drawn) |
+| Items picker, "all of a category" | Box "On which items" (as in other offers) |
+| Get other items; free or percent off; "count the total after other discounts" | Same card, only for the kinds that use them (not drawn) |
+| Minimum order | "On orders from" |
+| Order types, days, hours, first and last day, name | Closed lines |
+| On switch; state (on now, not on now, ended) | Offer row (proposed: state under the name) |
+| Delete | Bottom of the opened offer (not drawn) |
+| Two item offers share items | The same warning on the offer row (not drawn) |
+| Up to 20 offers | Unchanged; at 20 the list says to delete one |
+| Opened from Sales with a day or a deal | Opens that offer's card, filled in |
+
+Reached from Everything else → Ordering, as a closed line "Offers at checkout" (proposed, not drawn). Combos and item discounts stay under Offers, made from Sales. No change to the cart, the saved offer or the server is planned.
 
 ## Ordering, About, Wi-Fi and parts
 
@@ -261,6 +296,6 @@ After step 1 and before step 2: the name, logo and cover screen, then Photos, th
 
 ## Not chosen yet
 
-Where the page style is picked, the ordering, fees, About, Wi-Fi and parts screens (all above), and offers at checkout.
+Where the page style is picked and offers at checkout (both drawn above, waiting for a pick).
 
 The app can tell that unpublished changes wait: see [Built](#built-step-1).
