@@ -1,4 +1,5 @@
-/** Staff plan-tier assignment card. Owners never choose tiers; the Worker enforces capability, revision and audit. */
+/** Staff plan-tier assignment card. A change asks first, saying what starts and stops on the live pages (plan-change.ts).
+ * Owners never choose tiers; the Worker enforces capability, revision and audit. */
 import { useState, type FormEvent } from "react";
 import { EmptyState } from "@/apps/shared/data-state";
 import { Badge } from "@/apps/shared/components/ui/badge";
@@ -7,18 +8,20 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/app
 import { Input } from "@/apps/shared/components/ui/input";
 import { staffApi, type StaffPlanTier } from "./staff-api";
 import { StillNeeded } from "./screens/shared";
+import { ConfirmSheet } from "./screens/confirm-sheet";
+import { planChange } from "./plan-change";
 import { AsyncRegion as Region, failed, useRequest } from "./staff-state";
 import { arCount, enCount } from "@/apps/shared/plural";
 
 const tiers = [
   { tier: 1, images: "35", en: "Home page only", ar: "الصفحة الرئيسية فقط" },
   { tier: 2, images: "65", en: "Menu, cart, offers, group orders, waiter scan", ar: "المنيو والسلة والعروض وطلبات المجموعة ومسح الويتر" },
-  { tier: 3, images: "135", en: "Adds cashier ring, analytics & palette", ar: "يضيف رنين الكاشير والإحصائيات واختيار الألوان" },
+  { tier: 3, images: "135", en: "Adds cashier ring & analytics", ar: "يضيف رنين الكاشير والإحصائيات" },
   { tier: 4, images: "∞", en: "Adds loyalty & staff tools, unlimited images", ar: "يضيف الولاء وأدوات الموظفين وصور غير محدودة" },
 ] as const;
 
 /** onChanged lets the page refresh other cards that show the tier (the Overview "Business status" card). */
-export function PlanTierCard({ businessId, locale, onChanged }: { businessId: string; locale: "en" | "ar"; onChanged?: () => void }) {
+export function PlanTierCard({ businessId, businessName, livePages, locale, onChanged }: { businessId: string; businessName: string; livePages: number; locale: "en" | "ar"; onChanged?: () => void }) {
   const ar = locale === "ar";
   const plan = useRequest((signal) => staffApi.planTier(businessId, signal), `plan-tier:${businessId}`);
   // The saved message lives here, not in the form: the form remounts with the new revision and would drop it.
@@ -30,7 +33,7 @@ export function PlanTierCard({ businessId, locale, onChanged }: { businessId: st
     </CardHeader>
     <CardContent>
       <Region state={plan.state} retry={plan.reload} empty={<EmptyState title={ar ? "الخطة غير متاحة" : "Plan unavailable"} description={ar ? "لم يرجع الخادم بيانات الخطة." : "The service returned no plan details."} />}>
-        {(data) => <PlanTierForm key={data.revision} value={data} businessId={businessId} locale={locale} savedText={saved} onSaved={(text) => { setSaved(text); plan.reload(); onChanged?.(); }} />}
+        {(data) => <PlanTierForm key={data.revision} value={data} businessId={businessId} businessName={businessName} livePages={livePages} locale={locale} savedText={saved} onSaved={(text) => { setSaved(text); plan.reload(); onChanged?.(); }} />}
       </Region>
     </CardContent>
   </Card>;
@@ -41,19 +44,24 @@ export function planSavedText(pages: ReadonlyArray<{ republished: boolean; error
   const done = pages.filter((page) => page.republished).length;
   const failed = pages.filter((page) => page.error).length;
   if (!pages.length) return ar ? "تم تحديث الخطة. لا توجد صفحات منشورة بعد." : "Plan updated. No page is live yet.";
-  const base = ar ? `تم تحديث الخطة وإعادة نشر ${done} من ${arCount(pages.length, ["صفحة واحدة", "صفحتين", "صفحات", "صفحة"])}.` : `Plan updated. ${done} of ${enCount(pages.length, "live page")} republished.`;
+  const arPages = arCount(pages.length, ["صفحة واحدة", "صفحتين", "صفحات", "صفحة"]);
+  const base = ar ? `تم تحديث الخطة وإعادة نشر ${done === pages.length ? arPages : `${done} من ${arPages}`}.` : `Plan updated. ${done} of ${enCount(pages.length, "live page")} republished.`;
   return failed ? base + (ar ? ` لم يتم نشر ${arCount(failed, ["صفحة واحدة", "صفحتين", "صفحات", "صفحة"])}؛ انشر من تطبيق المالك.` : ` ${failed} kept the old version; publish ${failed === 1 ? "it" : "them"} from the owner app.`) : base;
 }
 
-export function PlanTierForm({ value, businessId, locale, savedText, onSaved }: { value: StaffPlanTier; businessId: string; locale: "en" | "ar"; savedText: string; onSaved: (text: string) => void }) {
+export function PlanTierForm({ value, businessId, businessName, livePages, locale, savedText, onSaved }: { value: StaffPlanTier; businessId: string; businessName: string; livePages: number; locale: "en" | "ar"; savedText: string; onSaved: (text: string) => void }) {
   const ar = locale === "ar";
   const [tier, setTier] = useState<number | null>(value.tier);
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState(false);
   const [status, setStatus] = useState(savedText);
   const unchanged = tier === value.tier;
-  async function save(event: FormEvent) {
+  const [asking, setAsking] = useState(false);
+  function ask(event: FormEvent) {
     event.preventDefault();
+    if (tier !== null && !unchanged && reason.trim()) setAsking(true);
+  }
+  async function save() {
     if (tier === null || unchanged || !reason.trim()) return;
     setPending(true); setStatus("");
     try {
@@ -63,7 +71,8 @@ export function PlanTierForm({ value, businessId, locale, savedText, onSaved }: 
       onSaved(text);
     } catch (error) { setStatus(failed(error).message); } finally { setPending(false); }
   }
-  return <form className="grid gap-4" onSubmit={save}>
+  const change = tier === null ? null : planChange(value.tier, tier, livePages, ar);
+  return <form className="grid gap-4" onSubmit={ask}>
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <span className="text-muted-foreground">{ar ? "الحالية:" : "Current:"}</span>
       <Badge variant={value.tier === null ? "outline" : "default"}>{value.tier === null ? (ar ? "غير محددة" : "Not assigned") : `${ar ? "الفئة" : "Tier"} ${value.tier}`}</Badge>
@@ -94,5 +103,14 @@ export function PlanTierForm({ value, businessId, locale, savedText, onSaved }: 
       {status && <p role="status" className="text-sm text-muted-foreground">{status}</p>}
     </div>
     {!pending && (!unchanged || reason !== "") && <StillNeeded locale={locale} items={[(unchanged || tier === null) && (ar ? "فئة أخرى" : "another tier"), !reason.trim() && (ar ? "السبب" : "the reason")]} />}
+    <ConfirmSheet open={asking} locale={locale} title={ar ? <>تغيير <bdi>{businessName}</bdi> إلى الفئة {tier}؟</> : <>Change <bdi>{businessName}</bdi> to Tier {tier}?</>}
+      confirm={ar ? "تغيير الخطة" : "Change the plan"} onClose={() => setAsking(false)} onConfirm={() => void save()}>
+      {change && <>
+        <p>{change.pages}</p>
+        {change.stops && <p><b className="text-foreground">{ar ? "يتوقف:" : "Stops:"}</b> {change.stops}</p>}
+        {change.starts && <p><b className="text-foreground">{ar ? "يبدأ:" : "Starts:"}</b> {change.starts}</p>}
+        <p>{change.photos}</p>
+      </>}
+    </ConfirmSheet>
   </form>;
 }

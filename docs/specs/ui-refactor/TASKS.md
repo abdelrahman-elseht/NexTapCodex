@@ -311,6 +311,12 @@ Picked 2026-12-25, S-1, the last three one-press actions: ask before all three, 
 
 Fixed 2026-12-25 (no design change): a double press on a confirm button sends one request; a second person answering a new-address request reads that it was already answered; S-9, a grey button now says underneath what is still needed (new business, missing main page, reason sheets and dialogs, planned change, card, branch, colour set, plan, business name, and the main page's Archive and a turned-off page's Publish). Buttons that are grey only because nothing changed yet (save type, layout, QR look, time zone, order charges) say nothing. Not yet checked by a separate tester.
 
+Picked 2026-12-25, S-4, a publish that fails: the reason and **Try again** sit in a red box right under **Publish saved draft**; after it works the same place says it was published. Not picked: a bar stuck to the bottom of the screen. Built 2026-12-25. Support & recovery cannot list failed publishes: nothing records them.
+
+Picked 2026-12-25, S-2, a plan change: **Update plan** first asks in a bottom sheet with the business name, how many live pages change now, what stops, what starts and the photo limit; **Change the plan** or **Not now**. Not picked: a warning above the button and one press. Built 2026-12-25; the answer after the change ("Plan updated …") now stays on screen, it used to vanish when the page read itself again. Colours are not named: every tier keeps them.
+
+Picked 2026-12-25, S-6, a new business: the list is only a list, and **New business** opens its own screen with Back (plan as four buttons, the time zone as a closed line). Not picked: a sheet over the list. Built 2026-12-25.
+
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
 | S-1 | Takedown, Publish schedule, Approve/Reject, Archive palette and Assign card act on one press | Missing | 1 | B, C | S32, S59, S78, S39, S73 |

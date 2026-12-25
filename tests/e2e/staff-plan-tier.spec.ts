@@ -21,6 +21,7 @@ test("staff assigns a plan tier with an audited reason and the owner sees the ne
   await page.getByLabel("Reason (required for the audit log)").fill("E2E plan change");
   const saved = page.waitForResponse((response) => response.url().endsWith("/plan-tier") && response.request().method() === "PUT");
   await update.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Change the plan" }).click();
   expect((await saved).status()).toBe(200);
   await expect(page.getByText(`Tier ${target}`, { exact: true }).first()).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath(`${testInfo.project.name}-staff-plan-tier.png`), fullPage: true });
