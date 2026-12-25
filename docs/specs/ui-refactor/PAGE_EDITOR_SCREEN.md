@@ -17,7 +17,9 @@ Map: [State](#state-of-each-choice) · [Why](#why) · [First screen](#first-scre
 | Arabic digits turn into English digits as they are typed | Asked for by the owner |
 | Adding should be easier still | Asked for by the owner; the one box below answers it |
 | First screen with "Phone and links", "Everything else", saved contact, bottom of the page, payments, the add box and the button rows, as drawn | Approved by the owner |
-| Name, logo and cover, photos, lists, page style and words, ordering and offers | **Not drawn or not approved yet** |
+| Name, logo and cover: the real page picture with a list under it, made quicker, showing what is being done, with feedback | Chosen by the owner |
+| How that quicker list works (below) | **Proposed, not approved** |
+| Photos, lists, page style and words, ordering and offers | **Not drawn or not approved yet** |
 
 Turned down first: the real page with Edit marks, a list of all parts, and the page above its fields. Reason: hard to use, buttons compete, nothing to focus on.
 
@@ -50,6 +52,19 @@ The person is the shop owner, on a phone, changing one thing between customers. 
 - **Quick buttons on the customer page** (chosen): one row holds up to 5. Rows fill with 5, and whatever is left in the last row shares its full width: 1 takes all of it, 2 take half each. So 6 is 5 and 1 wide, 7 is 5 and 2 halves, 9 is 5 and 4, 12 is 5, 5 and 2. This changes how today's 1 to 4 buttons look.
 
 Where one value is needed: orders go to the first WhatsApp number (told to the owner). Proposed: the cart shows the first Vodafone Cash number.
+
+## Name, logo and cover
+
+The owner picked "a picture and a list" over a form, and asked for it to be better and faster, to see what they are doing, and to get feedback. Proposed answer:
+
+- The real top of the page sits on top and changes while the owner types or picks a photo. The part being changed is marked.
+- Rows: Cover photo and Logo (small pictures), Name, Location, Rating. Pressing a row, or that part of the picture, opens it in place. No second screen.
+- "Done" on the keyboard saves. No Save button. The row says "Saved", a line says customers do not see it yet, with "Undo" for that last change.
+- A photo row opens "Take or upload a photo" and the owner's earlier photos. The new photo shows on the picture at once, with an upload bar; then the crop step as today.
+- "Publish changes" appears only after a change. Then "Your page is live" and "Open my page".
+- Rating is one typed number from 1 to 5, not stars plus ten buttons. Empty hides it.
+- Open or closed comes from the hours. The manual choices show only when no hours are set.
+- Guest page language moves to "Page style and words".
 
 ## Orange Cash
 
@@ -105,7 +120,7 @@ Read in the code, not run.
 | "Show me this page", first-visit tour | Help ("?") |
 | Menu categories, products, sold out, menu import | Products page. Menu import needs a place there |
 
-Not in today's editor and not added: undo, older versions, taking the page offline.
+Not in today's editor and not added: older versions, taking the page offline. Undo is only proposed, for the last change.
 
 ## Build rules
 
