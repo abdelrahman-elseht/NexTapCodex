@@ -4,6 +4,7 @@ import type { ScheduleKind } from "./schedules";
 import type { BusinessProfileViewModel, LiveOffers } from "../profile-ui/profile-view-model";
 import { offerStickerTextFor, parseOfferStickerText, type OfferStickerText } from "./offer-stickers";
 import { announcementText } from "./schedule-validation";
+import { isOneProductOffer } from "./offer-kind";
 
 export interface ScheduleSnapshotEffect {
   kind: ScheduleKind;
@@ -36,17 +37,18 @@ export function applyScheduleEffectsToSnapshot(input: {
   return { profile, catalog: input.catalog ? applyOfferEffectsToCatalog(input.catalog, input.effects) : null };
 }
 
-/** Applies live offer effects to a catalog: a product offer on each listed product, and fixed-price offers as catalog offers. Other kinds are ignored. */
+/** Applies live offer effects to a catalog: a product offer on each listed product, and bundles as catalog offers. Other kinds are ignored. */
 export function applyOfferEffectsToCatalog(catalog: PublishedCatalog, effects: ScheduleSnapshotEffect[]): PublishedCatalog {
   const offers = new Map<string, ProductOffer>();
   const bundles: BundleOffer[] = [];
   for (const effect of effects) {
     if (effect.kind !== "offer") continue;
     const offer = readOffer(effect.payload);
-    if (!isPerProductDiscount(offer.discount)) bundles.push({ ...offer, endsAtUtc: effect.endsAtUtc });
+    const discount = productDiscount(offer, catalog.products);
+    if (!discount) bundles.push({ ...offer, endsAtUtc: effect.endsAtUtc });
     else {
       const stickerText = offerStickerTextFor(offer.badge, offer.stickerText);
-      const copy: ProductOffer = { discount: offer.discount, badge: offer.badge, endsAtUtc: effect.endsAtUtc, ...(offer.title ? { title: offer.title } : {}), ...(offer.description ? { description: offer.description } : {}), stickerText };
+      const copy: ProductOffer = { discount, badge: offer.badge, endsAtUtc: effect.endsAtUtc, ...(offer.title ? { title: offer.title } : {}), ...(offer.description ? { description: offer.description } : {}), stickerText };
       for (const id of offer.productIds) offers.set(id, copy);
     }
   }
@@ -90,9 +92,19 @@ type OfferEffect = OfferPayload;
 type BundleOffer = OfferEffect & { endsAtUtc: string };
 type ProductOffer = { discount: { type: "percent" | "fixed"; value: number }; badge: OfferEffect["badge"]; endsAtUtc: string; title?: string; description?: string; stickerText?: OfferStickerText };
 
-/** Percent and amount-off offers apply to each product; a price offer is one bundle price. */
-function isPerProductDiscount(discount: OfferEffect["discount"]): discount is { type: "percent" | "fixed"; value: number } {
-  return discount.type !== "price";
+/**
+ * What an offer takes off each of its products, or null when it is a bundle with one price of its own. Percent and
+ * amount-off offers apply to each product. So does a new price set from one product (offer-kind.ts):
+ * it becomes that product's price, shown and charged with its choices however it is added. It is kept as the amount off
+ * today's price (none when the price is already as low), worked out again at each publish.
+ */
+function productDiscount(offer: OfferEffect, products: PublicCatalogProduct[]): ProductOffer["discount"] | null {
+  const { type, value } = offer.discount;
+  if (type !== "price") return { type, value };
+  if (!isOneProductOffer(offer)) return null;
+  const price = products.find((product) => product.id === offer.productIds[0])?.priceMinor;
+  // a product with no price of its own can only be sold at the bundle's
+  return typeof price === "number" ? { type: "fixed", value: Math.max(0, price - value) } : null;
 }
 
 /** A fixed-price offer over several products. Its struck-through price is the owner's original price, shown only when one was entered; it is dropped when a product is gone. */

@@ -1,9 +1,10 @@
-// Covers how live offers become product and catalog offers: per-product discounts keep their copy, and a price offer over several products becomes one catalog offer with its old total.
+// Covers how live offers become product and catalog offers: per-product discounts keep their copy, a new price on one product becomes that product's price, and a price offer over several products becomes one catalog offer with its old total.
 // Excludes schedule storage and activation (phase1-schedules.test.ts) and the public rendering (browser tests).
 import { describe, expect, it } from "vitest";
 import { applyOfferEffectsToCatalog, liveOffersOf, type ScheduleSnapshotEffect } from "@/workers/phase1-foundation/src/domain/schedule-effects";
 import type { PublishedCatalog } from "@/workers/phase1-foundation/src/domain/catalog";
 import { offerProductIds, validateOfferDisplay } from "@/workers/phase1-foundation/src/domain/schedule-offers";
+import { priceOrder } from "@/workers/phase1-foundation/src/domain/order-pricing";
 
 const catalog = {
   pageId: "page", revision: 1, categories: [],
@@ -80,5 +81,39 @@ describe("schedule offer bundles", () => {
     expect(() => validateOfferDisplay({ ...base, options: "drink" }, "en")).toThrow("invalid_offer");
     expect(() => validateOfferDisplay({ ...base, details: { tags: [{ en: "Combo" }] } }, "ar")).toThrow("invalid_offer");
     expect(() => validateOfferDisplay({ ...base, details: { tags: [{ en: "Combo", ar: "كومبو" }] } }, "ar")).not.toThrow();
+  });
+
+  it("makes a new price on one product that product's price, not a separate deal", () => {
+    const result = applyOfferEffectsToCatalog(catalog, [effect({ productIds: ["latte"], discount: { type: "price", value: 400 }, badge: "hot" })]);
+    expect(result.offers).toBeUndefined();
+    expect(result.products[0]?.offer).toMatchObject({ discount: { type: "fixed", value: 140 }, priceMinorBefore: 540, priceMinorAfter: 400, badge: "hot" });
+    expect(result.products[1]?.offer).toBeUndefined();
+  });
+
+  it("has the server charge the new price plus the choices, once per unit, until the offer ends", () => {
+    const latte = { ...catalog.products[0]!, categoryIds: ["drinks"], options: [{ id: "size", title: { en: "Size" }, values: [{ label: { en: "Large" }, priceMinorDelta: 100 }] }] };
+    const applied = applyOfferEffectsToCatalog({ ...catalog, products: [latte] }, [effect({ productIds: ["latte"], discount: { type: "price", value: 400 }, badge: null })]);
+    const source = { products: applied.products, categories: [{ id: "drinks" }], offers: [], liveOffers: liveOffersOf(applied), charges: null, deals: [], best: false, currency: "EGP" };
+    const total = (now: string) => priceOrder(source, [{ id: "latte", name: "Latte", quantity: 3, options: ["Size: Large"] }], { mode: "pickup", now: new Date(now), timeZone: "UTC", language: "en" })?.totalMinor;
+    expect(total("2026-12-01T00:00:00.000Z")).toBe(1500);
+    expect(total("2099-01-02T00:00:00.000Z")).toBe(1920);
+  });
+
+  it("never charges more than the price when the price has come down to the new price or below", () => {
+    const result = applyOfferEffectsToCatalog(catalog, [effect({ productIds: ["latte"], discount: { type: "price", value: 600 }, badge: null })]);
+    expect(result.offers).toBeUndefined();
+    expect(result.products[0]?.offer).toBeDefined();
+    expect(result.products[0]?.offer).not.toHaveProperty("priceMinorAfter");
+  });
+
+  it.each([
+    ["the old price shown on it", { priceMinorBefore: 700 }],
+    ["sticker words", { stickerText: { en: "SAVE", ar: "وفر" } }],
+    ["its own photo", { imageAssetId: "photo" }],
+    ["choices of its own", { options: [{ title: "Pick", values: ["A"] }] }],
+  ])("keeps a one-product bundle with %s as a deal of its own", (_name, extra) => {
+    const result = applyOfferEffectsToCatalog(catalog, [effect({ productIds: ["latte"], discount: { type: "price", value: 400 }, badge: null, title: "Deal", ...extra })]);
+    expect(result.offers).toHaveLength(1);
+    expect(result.products[0]?.offer).toBeUndefined();
   });
 });
