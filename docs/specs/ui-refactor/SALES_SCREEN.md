@@ -48,7 +48,7 @@ It is a page under Sales, opened from a row at the top ("‹ Sales" goes back). 
 | An item often ordered alone, and what is most often added to it (the amount assumes 1 in 10 adds it, and says so) | full orders | Make this offer | 100 orders |
 | A weekday's quiet hours against the same hours on other days | day rows by hour | Make an offer for that day | 4 weeks |
 
-### Seven more, chosen by the owner (2026-12-25, not built)
+### Seven more, chosen by the owner (2026-12-25, built, not deployed)
 
 Checked against the saved data in code (2026-12-25): all seven can be worked out with no database change, no new request and no extra write. Offer use needs the published offer list added to the read "What to do" already makes.
 
@@ -85,6 +85,17 @@ As built: `#sales/todo`, one file per suggestion in `apps/owner/order-history/ad
 - Quiet hours: 4 weeks of daily totals; only week days with sales in 3 of them; a two hour slot under 60% of the other days.
 - "a month" is used when 30 days of sales exist; before that "so far".
 - "Make an offer" opens the offer form in the page editor already filled in (`#offers=…`, `editors/offer-start.ts`): two items make a new bundle with both chosen and a title from their names, and the owner types the price; a quiet day and hours make a new checkout offer (under the charges) with the day and hours set, and the owner types the percent. An item no longer on the menu leaves the bundle empty and says which. Nothing is saved until Done, and guests see it only after Publish.
+- Every sentence says its amount and over what time. Money an offer could bring is never rounded up. On the Arabic page an item still on the menu has its Arabic name; a meal offer or a deleted item keeps the name the guest saw.
+
+The seven more, as built (they differ from the table above where said):
+
+- Busy hours: the coming day's busiest two hours over the same week day in the last 4 weeks, one line above the four; "See what sells then" lists the items.
+- Selling less: the last 4 weeks against the 4 before (not 30 days), sold 10 or more before and 70% or less now; needs 8 weeks.
+- Slow hours: in the last 30 days, two hours with 5 confirmed orders and 3 guest cancels, a usual wait of 5 minutes or more and half again the other hours'.
+- Ordered once: one confirmed order in the kept days and no order for 14 days; the list shows the 100 who paid most.
+- Price step: the best seller with 100 or more sold in 30 days, about 5% in whole money units.
+- Barely used offer: a running checkout offer used 3 times or fewer in 30 days, 14 days old. "Change or stop it" opens that offer's card.
+- Not selling: menu items with no sale in 30 days.
 
 ## Data
 

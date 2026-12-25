@@ -15,7 +15,7 @@ import { Answer, Bars, HourScale, Line, slotEnd, WeekGrid } from "../order-histo
 import { HowPart, ItemPart, ItemsPart, LostPart, mostKind, OffersPart } from "../order-history/sales-parts";
 import RegularsPart from "../order-history/sales-regulars";
 import { adviceCopy } from "../order-history/advice/copy";
-import AdvicePage, { type AdviceView } from "../order-history/advice/page";
+import AdvicePage, { ADVICE_VIEWS } from "../order-history/advice/page";
 import { pathFor } from "../ui";
 import { offerHash } from "./live-editor/editors/offer-start";
 
@@ -79,18 +79,20 @@ export default function Sales({ businessId, pageId, locale, cache }: ContextProp
   if (!data) return error || <LoadingState />;
 
   if (part === "todo") {
-    const view = (itemKey === "orders" || itemKey === "message" ? itemKey : "") as AdviceView;
+    const view = ADVICE_VIEWS.find((each) => each === itemKey) ?? "";
     const words = adviceCopy[locale];
     return (
       <section data-sales-part="todo">
         <button type="button" className="min-h-11 text-sm text-muted-foreground" onClick={() => back(view ? "sales/todo" : "sales")}>
           <span aria-hidden="true" className="inline-block rtl:-scale-x-100">‹</span> {view ? words.title : t.sales}
         </button>
-        <h2 className="mb-1 text-2xl font-semibold tracking-tight">{view === "orders" ? words.neverTitle : view === "message" ? words.stoppedTitle : words.title}</h2>
+        <h2 className="mb-1 text-2xl font-semibold tracking-tight">{view ? { orders: words.neverTitle, message: words.stoppedTitle, once: words.onceTitle, busy: words.busyPage, unsold: words.unsoldTitle }[view] : words.title}</h2>
         {error}
         {/* the offers window is in the page editor, which opens it from the address */}
         <AdvicePage businessId={businessId} pageId={pageId} locale={locale} data={data} currency={currency} view={view}
-          onOpen={(next) => open(`todo/${next}`)} onOffers={(start) => navigate(`${pathFor(businessId, pageId, "pages")}${offerHash(start)}`)} />
+          onOpen={(next) => open(`todo/${next}`)} onOffers={(start) => navigate(`${pathFor(businessId, pageId, "pages")}${offerHash(start)}`)}
+          onPhones={() => navigate(pathFor(businessId, pageId, "pager-devices"))}
+          onItem={(key) => { setRange("30"); setWeekday(null); open(`item/${encodeURIComponent(key)}`); }} />
       </section>
     );
   }

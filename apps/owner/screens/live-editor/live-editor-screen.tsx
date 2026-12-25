@@ -192,13 +192,13 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
   }
 
   // Sales "What to do" sends the owner here to make an offer: `#offers=...` opens the form already filled, once the page is
-  // read. A quiet day and hours go to the checkout offers (under the charges), two items to a new bundle.
+  // read. A quiet day and hours, or an offer to change, go to the checkout offers (under the charges); two items to a new bundle.
   const pageRead = Boolean(model);
   useEffect(() => {
     const asked = pageRead ? readOfferHash(window.location.hash) : null;
     if (!asked) return;
     window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
-    openSectionFromIssue(asked.start?.kind === "day" ? "order-charges" : "catalog-offers", asked.start);
+    openSectionFromIssue(asked.start?.kind === "day" || asked.start?.kind === "deal" ? "order-charges" : "catalog-offers", asked.start);
   }, [pageRead]);
 
   const active = dialog;
