@@ -2,7 +2,8 @@
 
 Parent: [owner screens index](../INDEX.md). The tabs and pages of the owner's "Loyalty stamps" screen; `../loyalty.tsx` is the screen itself (tabs, history, loading, plan). Spec: `docs/specs/ui-refactor/LOYALTY_SCREEN.md`. Requests go to `routes/owner-loyalty.ts`; stamp rules live in the Worker.
 
-- `customers.tsx`: the Customers tab. Find a card by number; one press adds, removes, gives or takes back and saves with Undo; delete with a question; send on WhatsApp; the last 14 days. While stamps are off: "Turn stamps on" and deleting a card by its number.
+- `customers.tsx`: the Customers tab. Find a card by number; one press adds, removes, gives or takes back and saves with Undo; delete with a question; send on WhatsApp; the last 14 days (`last-days.tsx`). While stamps are off: "Turn stamps on" and deleting a card by its number.
+- `last-days.tsx`: the last 14 days on the Customers tab: stamps to check, then a "By staff / By day" switch, days without stamps as 0, and how many customers have a card.
 - `customer-card.tsx`: a card as the owner sees it (name, number's end, stamps, what is left).
 - `move-card.tsx`: "Move to a new number", with the check that it is the same person and "Add them together".
 - `stamp-card.tsx`: the Stamp card tab: the first visit, the switch, the card and one line for each rule.

@@ -4,6 +4,7 @@
 // the server still holds and the server's progress is the one it started from; otherwise the server's version wins and the copy
 // is dropped. The write waits until the owner pauses, so typing never pays for it. Excludes the saves themselves (use-onboarding.ts).
 import { stableJson } from "@/apps/owner/autosave";
+import { clearedAs } from "@/apps/owner/sign-out/device-data";
 
 /** How long after the last change the copy is written. */
 export const LOCAL_COPY_DELAY_MS = 1200;
@@ -49,7 +50,7 @@ export function createLocalCopyWriter<Model, Snapshot>(store: Store | null, busi
   let latest: LocalCopy<Model, Snapshot> | null = null;
   const write = () => {
     timer = undefined;
-    if (!store || !latest) return;
+    if (!store || !latest || clearedAs() === "all") return;
     try { store.setItem(keyOf(businessId, pageId), JSON.stringify(latest)); } catch { /* storage full or blocked: the step-change save still covers it */ }
   };
   return {

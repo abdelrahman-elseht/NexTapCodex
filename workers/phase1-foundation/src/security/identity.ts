@@ -100,7 +100,8 @@ export const authenticateOwner: MiddlewareHandler<{ Bindings: Env; Variables: Ap
     return;
   }
   const claims = await resolveOwnerClaims(context);
-  if (!claims) return context.json({ error: "unauthorized" }, 401);
+  // `signedOut`: this session was ended by a sign-out, not by age; the app then clears the phone fully
+  if (!claims) return context.json({ error: "unauthorized", ...(context.get("sessionSignedOut") ? { signedOut: true } : {}) }, 401);
   if (claims.issuer === localOwnerDemo.issuer && claims.subject === localOwnerDemo.subject && claims.email === localOwnerDemo.email) {
     return context.json({ error: "local_owner_demo_unavailable" }, 503);
   }
@@ -130,7 +131,7 @@ export async function resolveOwnerClaims(context: Context<{ Bindings: Env; Varia
     const emailKey = email ? canonicalOwnerEmail(email) : null;
     return issuer && subject && email && emailKey ? { issuer, subject, email, emailKey } : null;
   }
-  const session = await ownerSessionClaims(context.env.DB, getCookie(context, OWNER_SESSION_COOKIE, "host"));
+  const session = await ownerSessionClaims(context.env.DB, getCookie(context, OWNER_SESSION_COOKIE, "host"), new Date(), () => context.set("sessionSignedOut", true));
   if (session) return session;
   return resolveVerifiedOwnerClaims(context);
 }

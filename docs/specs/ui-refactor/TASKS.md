@@ -255,7 +255,7 @@ Inventory: `loyaltyteam.md`.
 | L-4 | Done, not live. The owner cannot give or take back a free item, or move a customer to a new number | Missing | 1 | B | L1-4, M-4 |
 | L-5 | Done, not live. Turning loyalty off with stamped customers gives no warning | Missing | 1 | B | round 2 |
 | L-6 | Done, not live. "Fix the boxes marked in red" with no red box when the minimum is too high | Feedback | 2 | B | round 2 |
-| L-7 | "Last 14 days" shows an all-time card count; days without stamps are missing | Misleading | 2 | B, C | A6-F3, A6-F4 |
+| L-7 | Done, not live. "Last 14 days" shows an all-time card count; days without stamps are missing | Misleading | 2 | B, C | A6-F3, A6-F4 |
 | T-1 | Done, not live (as "Stop all access"; a person stays listed). No "Remove from team"; every permission must be unticked | Missing | 1 | B | T1-4 |
 | T-2 | Done, not live. An expired invitation looks waiting | Misleading | 1 | B | T1-2 |
 | T-3 | Done, not live. Results of Resend, Revoke and Save access show at the top | Feedback | 1 | B | T1-1 |
@@ -304,6 +304,10 @@ Plain bugs fixed 2026-12-25 (no design change): S-8 (dropdowns, page kind and vi
 Picked 2026-12-25, S-1, closing a café's page: keep three buttons and ask before acting. The page screen says "Who can open this page" and how it is now, with **Open it**, **Hide for now** and **Turn off** (the current one greyed). Each press opens a bottom sheet with the page's name, what happens to customers and the owner, the reason, one confirm button and one way out. Nothing changes before the confirm. Not picked: one status line with both ways inside a sheet. The other one-press actions in S-1 are not decided.
 
 Picked 2026-12-25, S-3 and S-14, a business left with no page: a button on the business's first screen. It says there is no page yet and customers have nothing to open, with one button, **Add its main page**, that opens a bottom sheet (business type, page name, page address, the time zone as a closed line; **Create the page** or **Not now**). After it: the main page's address, "Not published yet" and **Open the page**. The new-business form can also start another business after a half-finished one. Not picked: the same form on Branches and pages. The screen says "business", not "café", as the app does.
+
+Picked 2026-12-25, S-1, a request for a new web address: **Approve** and **Reject** on each waiting request, under the title "New address requests". Each press opens a bottom sheet with both addresses, what happens, "Your reason", one confirm button and **Not now**. Approving: the new address starts working and the old one keeps working; the owner sees the reason. The "Select request" step and the page revision box go (the app fills the revision). Not picked: today's steps with a question added. Built 2026-12-25; a decided request shows only the address that was asked.
+
+Picked 2026-12-25, S-1, the last three one-press actions: ask before all three, with a bottom sheet and **Not now**. Publishing a planned change says what it is and when customers see it (**Publish it**). Archiving a colour set says it cannot be picked, copied or brought back and that pages using it keep their colours (red **Archive the colours**). Assigning a card says which page a tap or scan opens from now (**Assign the card**). Nothing else on those screens changes. Not picked: ask only before archiving. Build not started yet.
 
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|

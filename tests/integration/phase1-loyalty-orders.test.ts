@@ -358,6 +358,13 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(await json(without)).toEqual({ accepted: true, orderId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM order_book WHERE claim_key IS NOT NULL").first("n")).toBe(1);
     expect((await call(`${counter}/orders/${await orderIdOf()}/stamp`, { body: { idempotencyKey: "number-0003" }, cookie })).status).toBe(404);
+    // One digit short of an Egyptian mobile: the order still goes, but starts no card; staff can type the right number.
+    expect((await order({ tableNumber: "7", customerName: "Omar", phone: "0101234567" })).status).toBe(202);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM order_book WHERE claim_key IS NOT NULL").first("n")).toBe(1);
+    const short = await orderIdOf();
+    expect((await call(`${counter}/orders/${short}/stamp`, { body: { idempotencyKey: "number-0004", phone: "0101234567" }, cookie })).status).toBe(422);
+    expect((await call(counter + "/stamp", { body: { phone: "0101234567", idempotencyKey: "number-0005" }, cookie })).status).toBe(422);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_cards").first("n")).toBe(1);
     // A number that cannot be one is refused before the order is saved.
     const before = await DB.prepare("SELECT COUNT(*) AS n FROM order_book").first("n");
     expect((await order({ tableNumber: "6", customerName: "Omar", phone: "12" })).status).toBe(422);

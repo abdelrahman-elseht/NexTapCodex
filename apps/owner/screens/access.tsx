@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { LockKeyhole, Building2, FileText } from "lucide-react";
 import { ownerRequest, OwnerAccessError } from "../api";
-import { noteOwnerAnswer, signOutOwner } from "../session";
+import { noteOwnerAnswer } from "../session";
+import { useSignOut } from "../sign-out/use-sign-out";
 import { labels, pathFor, asError, LocalDemoOwnerNotice, roleLabel } from "../ui";
 import type { DiscoveryBusiness } from "../types";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -29,6 +30,7 @@ export function AccessLanding({
     "loading" | "ready" | "error"
   >("loading");
   const [discoveryError, setDiscoveryError] = useState<Error | null>(null);
+  const leave = useSignOut(locale);
   const selectedBusiness = businesses.find(
     (business) => business.businessId === selectedBusinessId,
   );
@@ -160,7 +162,8 @@ export function AccessLanding({
             {noBusiness && (
               <div className="grid gap-3">
                 <p className="text-sm text-muted-foreground">{t.noBusiness}</p>
-                <Button type="button" size="touch" onClick={() => void signOutOwner()}>{t.otherEmail}</Button>
+                <Button type="button" size="touch" disabled={leave.busy} onClick={leave.signOut}>{t.otherEmail}</Button>
+                {leave.sheet}
                 {retry()}
               </div>
             )}

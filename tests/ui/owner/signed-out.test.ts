@@ -12,6 +12,43 @@ async function fresh() {
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
+describe("what stays on the phone", () => {
+  const storage = (rows: Record<string, string>) => ({
+    get length() { return Object.keys(rows).length; }, key: (index: number) => Object.keys(rows)[index] ?? null,
+    getItem: (key: string) => rows[key] ?? null, setItem: (key: string, value: string) => { rows[key] = value; }, removeItem: (key: string) => { delete rows[key]; },
+  });
+  const onPhone = () => ({ "nextap.owner.counterHandled": "[1]", "nextap.sales.sent.page1": "[\"+20100\"]", "nextap.sales.message.page1": "Hi",
+    "nextap.setup.biz.page1": "{}", "nextap.owner.unrung.opened": "[]", "nextap.help.v1.biz.page1": "{}", "nextap.help.v1.tours-offered": "[]",
+    "nextap.owner.locale": "ar", "nextap.pager.deviceId.page1": "device", "nextap.owner.counterRing": "1" });
+  const kept = ["nextap.help.v1.tours-offered", "nextap.owner.counterRing", "nextap.owner.locale", "nextap.owner.signedOut", "nextap.pager.deviceId.page1"];
+
+  it.each([
+    [{ error: "unauthorized", signedOut: true }, "all", []],
+    [{ error: "unauthorized" }, "guests", ["nextap.setup.biz.page1"]],
+  ])("clears guests after %o, and an unsaved setup draft only after a sign-out", async (body, how, extra) => {
+    const rows: Record<string, string> = onPhone();
+    vi.stubGlobal("localStorage", storage(rows));
+    const { session } = await fresh();
+    session.noteOwnerAnswer(401, body);
+    expect(Object.keys(rows).sort()).toEqual([...kept, ...extra].sort());
+    expect(rows["nextap.owner.signedOut"]).toBe(how);
+  });
+
+  it("keeps everything when signing out does not reach the Worker, and clears it when it does", async () => {
+    const rows: Record<string, string> = onPhone();
+    vi.stubGlobal("localStorage", storage(rows));
+    vi.stubGlobal("window", { location: { assign: vi.fn() } });
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline"); }));
+    const { session } = await fresh();
+    await session.signOutOwner();
+    expect(rows).toEqual(onPhone());
+    vi.stubGlobal("fetch", vi.fn(async () => json({ signedOut: true })));
+    await session.signOutOwner();
+    expect(Object.keys(rows).sort()).toEqual(kept);
+    expect(session.isSignedOut()).toBe(true);
+  });
+});
+
 describe("signed out with a page open", () => {
   it("sends nothing until the same person is back", async () => {
     const fetcher = vi.fn(async () => unauthorized());
