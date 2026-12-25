@@ -3,7 +3,7 @@ import { createContext, runInContext } from "node:vm";
 import qrcode from "qrcode-generator";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PASSES, qrReader, QR_WORKER, thicken } from "../../apps/owner/screens/counter/qr-reader";
+import { PASSES, qrReader, QR_WORKER, readPhoto, thicken } from "../../apps/owner/screens/counter/qr-reader";
 import { canScanFreeCodes } from "../../apps/owner/screens/counter/free-code-scan";
 import { OrderCodeScan } from "../../apps/owner/screens/counter/order-code-scan";
 
@@ -146,6 +146,23 @@ describe("the owner app's QR reader", () => {
     expect(await reader.read(video)).toEqual(["one", "two"]);
     reader.end();
     expect(made).toEqual([]);
+  });
+
+  it("reads a code from one photo, for a phone where the camera was refused, and frees the photo and the worker", async () => {
+    const { made } = phone(CODE);
+    const close = vi.fn();
+    vi.stubGlobal("createImageBitmap", async () => ({ width: 3000, height: 4000, close }));
+    expect(await readPhoto(new Blob(), () => undefined)).toEqual([CODE]);
+    expect(made[0]!.ended).toBe(true);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers nothing for a photo with no code, after trying the middle, its middle and the whole photo", async () => {
+    const { frames, cuts } = phone(null);
+    vi.stubGlobal("createImageBitmap", async () => ({ width: 1000, height: 2000, close: () => undefined }));
+    expect(await readPhoto(new Blob(), () => undefined)).toEqual([]);
+    expect(frames).toHaveLength(3 * PASSES.length);
+    expect([cuts[0], cuts[PASSES.length], cuts[2 * PASSES.length]]).toEqual([[0, 500, 1000], [200, 700, 600], [0, 0, 1000]]);
   });
 
   it("thickens a dark dot by the window's pixels, in grey", () => {
