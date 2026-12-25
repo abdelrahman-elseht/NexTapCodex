@@ -187,7 +187,8 @@ export function draftFor(editing: Editing, products: readonly CatalogProduct[], 
  * they are the ones in the page's language.
  */
 function newPrice(whole: OfferDraft, products: readonly CatalogProduct[], locale: Locale, pageLanguage: Locale): OfferDraft | null {
-  const { title, titleAr, description, descriptionAr, priceMinorBefore: _worked, ...rest } = whole;
+  const { title, titleAr, description, descriptionAr, ...rest } = whole;
+  delete rest.priceMinorBefore;
   const words = (main: string | undefined, arabic: string | undefined) => (pageLanguage === "ar" && arabic) || main;
   const name = words(title, titleAr), text = words(description, descriptionAr);
   const plain: OfferDraft = { ...rest, ...(name ? { title: name } : {}), ...(text ? { description: text } : {}) };
