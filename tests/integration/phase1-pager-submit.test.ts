@@ -540,12 +540,13 @@ describe("guest pager submission", () => {
       await publish([tea, { ...croissant, soldOutUntilUtc: at(1) }]);
       const soldOut = order(6000);
       const flagged = await submit(soldOut);
-      expect(flagged.status).toBe(409);
-      expect(await flagged.json()).toMatchObject({ error: "prices_changed", lines: [{ name: "Mint tea", lineMinor: 6000 }, { name: "Croissant", problem: "sold_out" }], totals: { totalMinor: 6000 } });
+      expect(flagged.status).toBe(429);
+      // answered with words that name it, so the guest knows what to remove (the guest page shows them and keeps the cart)
+      expect(await flagged.json()).toEqual({ error: "not_orderable", message: "Sold out: Croissant. Remove it from your order, then confirm again." });
       expect(await book.state(soldOut.idempotencyKey)).toBeNull();
       expect(await pushes()).toBe(rung);
 
-      // the guest confirms again with the server's lines (a fresh id): sent at the server's total
+      // the guest removes it and confirms again (a fresh id): sent at the server's total
       const again = await submit({ ...order(6000), items: items.slice(0, 1) });
       expect(again.status).toBe(202);
       expect(await again.json()).toMatchObject({ totals: { totalMinor: 6000 } });
@@ -556,10 +557,14 @@ describe("guest pager submission", () => {
       const only = { ...order(3200), items: items.slice(1) };
       const kept = await submit(only);
       expect(kept.status).toBe(429);
-      expect(await kept.json()).toEqual({ error: "not_orderable", message: "Not sent. Croissant is not available now. Remove it from your order." });
+      expect(await kept.json()).toEqual({ error: "not_orderable", message: "Sold out: Croissant. Remove it from your order, then confirm again." });
       expect(await book.state(only.idempotencyKey)).toBeNull();
       const arabic = await app.request(`${submitUrl}?l=ar`, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10", ...newPhone() }, body: JSON.stringify({ ...only, idempotencyKey: crypto.randomUUID() }) }, env);
-      expect(await arabic.json()).toMatchObject({ message: "لم يُرسل الطلب. «Croissant» غير متاح الآن، احذفه من طلبك." });
+      expect(await arabic.json()).toMatchObject({ message: "نفد: Croissant. احذف ما نفد من طلبك ثم اضغط تأكيد مرة أخرى." });
+      // the name is the one the guest's cart sent, so a guest reading the other language gets it in that language
+      const named = await app.request(`${submitUrl}?l=ar`, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10", ...newPhone() },
+        body: JSON.stringify({ ...order(6000), items: [items[0], { ...items[1], name: "كرواسون" }] }) }, env);
+      expect(await named.json()).toMatchObject({ message: "نفد: كرواسون. احذف ما نفد من طلبك ثم اضغط تأكيد مرة أخرى." });
       expect(await pushes()).toBe(rung + 1);
 
       // a guest page from before (no expectTotalMinor) keeps today's behaviour: sent, the sold-out line flagged for staff

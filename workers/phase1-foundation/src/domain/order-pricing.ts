@@ -26,7 +26,9 @@ type Bundle = { productIds: string[]; title?: string; priceMinor: number; endsAt
 export type PricingSource = { products: Product[]; categories: Array<{ id: string }>; offers: Bundle[]; liveOffers: { products?: Record<string, LiveProductOffer>; offers?: Bundle[] } | null;
   charges: OrderCharges | null; deals: OrderDeal[]; best: boolean; currency: string };
 export type PricingItem = { id?: string | undefined; name: string; quantity: number; options?: string[] | undefined };
-export type PricedLine = { name: string; quantity: number; options?: string[]; lineMinor?: number; problem?: "gone" | "sold_out" | "option" };
+export type PricedLine = { name: string; quantity: number; options?: string[]; lineMinor?: number; problem?: "gone" | "sold_out" | "option";
+  /** When a choice, not the item itself, is what sold out: that "Group: Choice" as the request sent it. */
+  soldChoice?: string };
 /** subtotalMinor: the priced lines before offers. Total = subtotal + service + tax + delivery fee - every offer's minor
  * (free delivery is an offer worth the fee). discountMinor: the item and whole-order offers, without free delivery. */
 export type PricedOrder = { lines: PricedLine[]; offers: Array<{ id: string; label: string; minor: number }>; subtotalMinor: number; discountMinor: number;
@@ -174,7 +176,7 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
     // each option line is "Group: Choice" in either language, cut as the guest's request cuts it
     let deltaMinor = 0;
     const optionMinors: number[] = [];
-    let problem: PricedLine["problem"];
+    let problem: PricedLine["problem"], soldChoice: string | undefined;
     const labels = [...(item.options ?? [])];
     // the groups as the guest page reads them (site-data.ts optionGroups, then catalog-data.js mapGroup)
     const groups = optionGroups(bundle ? bundle.options : product!.options) as Group[];
@@ -200,7 +202,7 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
         }
       }
       if (!match) { problem = "option"; break; }
-      if (match.soldOut) { problem = "sold_out"; break; }
+      if (match.soldOut) { problem = "sold_out"; soldChoice = option; break; }
       deltaMinor += match.delta;
       optionMinors.push(match.delta * item.quantity);
     }
@@ -208,7 +210,7 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
     // items need more choices than an order line carries, which that page could not ask for
     if (!problem && (groups.some((group) => group.required === true && !chosen.has(group))
       || (bundle && !bundle.item && offerChoicesOverLimit(bundle, source.products)))) problem = "option";
-    if (problem) { lines.push({ ...base, name, problem }); continue; }
+    if (problem) { lines.push({ ...base, name, problem, ...(soldChoice ? { soldChoice } : {}) }); continue; }
     // the line rounded once, in cart.js's own float steps (lineOf, then validItems' priceMinor), so both agree to the minor unit:
     // 20 x 20.05 at 50% is 200.50, not 20 x 10.03
     const major = Math.round(((bundle ? bundle.priceMinor : exactPriceOf(product!)) / 100 + deltaMinor / 100) * item.quantity * 100) / 100;

@@ -11,7 +11,7 @@ import { orderRecord } from "../domain/order-records";
 import { verifiedOfferLines } from "../domain/order-deals";
 import { isBookingType } from "../domain/business-type-wording";
 import { closedOrder } from "../domain/order-closed";
-import { orderPrepMinutes, priceOrder, pricingSource, PRICING_PATHS, stampTotalMinor } from "../domain/order-pricing";
+import { orderPrepMinutes, priceOrder, type PricedLine, pricingSource, PRICING_PATHS, stampTotalMinor } from "../domain/order-pricing";
 import { readyInMinutes } from "../domain/late-order";
 import { operatingPageCondition } from "../domain/operating-pages";
 import { canonicalTableNumber, tableNumberWithin } from "../domain/pager-tables";
@@ -74,8 +74,8 @@ const schema = z.object({
   members: z.array(z.object({ phone: z.string().max(40), name: z.string().trim().max(40).refine((value) => value === "" || oneLine.test(value)).optional() }).strict())
     .max(MAX_GROUP_MEMBERS).optional(),
   // The total the guest's cart showed, in minor units (site/cart.js). A priced order whose server total differs, or that has
-  // a line the page no longer offers, is refused with 409 prices_changed and the server's lines; without it (a guest page
-  // from before) the order goes on as before.
+  // a line the page no longer offers, is refused (429 with words for a sold-out line, else 409 prices_changed and the
+  // server's lines); without it (a guest page from before) the order goes on as before.
   expectTotalMinor: z.number().int().min(0).max(1e9).optional(),
 }).strict().superRefine((order, ctx) => {
   if (order.mode === "dine_in" && !order.tableNumber) ctx.addIssue({ code: "custom", path: ["tableNumber"], message: "required" });
@@ -187,11 +187,15 @@ router.post("/api/pager/:slug", async (c) => {
   // since (Job 8 items 1 and 2). When the guest's total is not the server's, or a line can no longer be ordered, nothing is
   // written and no phone rings: the guest's page shows the server's lines and totals and asks for Confirm again (with a new
   // idempotency key, as this one wrote nothing).
+  // A line that sold out is answered with words that name it instead, and the cart is kept for the guest to remove it: the
+  // page shows them as they are and reads nothing more.
   if (priced && totals && order.expectTotalMinor !== undefined && (priced.totalMinor !== order.expectTotalMinor || priced.lines.some((line) => line.problem))) {
     // With every line refused, the page would drop them all and hide its own message with the empty cart. Answer with words
     // it shows and keep the cart; nothing else is read for them.
-    const [first] = priced.lines;
-    if (first && priced.lines.every((line) => line.problem)) return c.json({ error: "not_orderable", message: notOrderable(first, asked === "ar" || asked === "en" ? asked : language) }, 429);
+    const [first] = priced.lines, said = asked === "ar" || asked === "en" ? asked : language;
+    const soldOut = soldOutWords(priced.lines, order.items, said);
+    if (soldOut) return c.json({ error: "not_orderable", message: soldOut }, 429);
+    if (first && priced.lines.every((line) => line.problem)) return c.json({ error: "not_orderable", message: notOrderable(first, said) }, 429);
     return c.json({ error: "prices_changed", lines: priced.lines, totals }, 409);
   }
   const push = c.env.VAPID_PUBLIC_KEY && c.env.VAPID_PRIVATE_KEY && c.env.VAPID_SUBJECT
@@ -274,6 +278,16 @@ router.post("/api/pager/:slug", async (c) => {
  * rings. Anyone else's copy of the id, an order still on its way, or one that never went through answers 429 as before.
  * Retries count only on their own key ("replay:", 6 a minute per order id), so a flood of one id stays a few reads.
  */
+/** "Sold out: ..." for the lines that ran out, each named as the guest's own cart sent it (so in the guest's language);
+ * null when none did. `lines` and `items` are in the same order. */
+function soldOutWords(lines: PricedLine[], items: Array<{ name: string }>, language: "en" | "ar"): string | null {
+  const names = [...new Set(lines.flatMap((line, at) => line.problem !== "sold_out" ? []
+    : [line.soldChoice ? `${items[at]!.name} (${line.soldChoice})` : items[at]!.name]))];
+  if (!names.length) return null;
+  if (language === "ar") return `نفد: ${names.join("، ")}. احذف ما نفد من طلبك ثم اضغط تأكيد مرة أخرى.`;
+  return `Sold out: ${names.join(", ")}. Remove ${names.length > 1 ? "them" : "it"} from your order, then confirm again.`;
+}
+
 /** Why an order with no line that can be taken was not sent, in the guest page's language. */
 function notOrderable(line: { name: string; problem?: string }, language: "en" | "ar"): string {
   if (line.problem === "option") return language === "ar" ? `لم يُرسل الطلب. اختيارات «${line.name}» تغيّرت: حدّث الصفحة، ثم احذفه وأضفه من جديد، أو اسأل فريق العمل.`
