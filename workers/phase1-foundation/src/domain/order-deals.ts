@@ -3,7 +3,7 @@
 // delivery; buy X of some items and get Y of the same or other items free or at a percent off (buy 0 discounts the get items
 // themselves, e.g. happy hour); or a percent or amount off the whole order. An optional owner name replaces the made-up label.
 // Owns their validation and the "is it on now" rule. Excludes the cart math (public/profile-assets/site/cart-order.js
-// `amounts`, which mirrors dealIsLive) and the owner editor (apps/owner/screens/live-editor/editors/order-deals-editor.tsx).
+// `amounts`, which mirrors dealIsLive) and the owner screens (apps/owner/screens/live-editor/checkout-offers/).
 // No server cost: deals ride in the published page data and the guest's phone applies them at checkout.
 import { DomainError } from "./errors";
 
@@ -39,6 +39,13 @@ export type OrderDeal = {
    * units of the items (every unit when get is 0) are discounted. */
   productIds?: string[];
   freeIds?: string[];
+  /** buy_get: a choice saved instead of productIds or freeIds: the whole menu, or every item of these categories, items
+   * added later included. The ids are filled in from the menu when the page is drawn and when an order is priced
+   * (resolveDealItems); the filled list is never stored. */
+  allItems?: true;
+  categoryIds?: string[];
+  freeAllItems?: true;
+  freeCategoryIds?: string[];
   buy?: number;
   get?: number;
   /** buy_get: percent off the given units, 1 to 99 (absent means free); order_off: percent off the order, 1 to 90. */
@@ -60,7 +67,7 @@ const isIdList = (value: unknown) => Array.isArray(value) && value.length >= 1 &
 
 const KEYS: Record<OrderDealKind, string[]> = {
   free_delivery: [],
-  buy_get: ["productIds", "freeIds", "buy", "get", "pct", "minAfterOffers"],
+  buy_get: ["productIds", "freeIds", "allItems", "categoryIds", "freeAllItems", "freeCategoryIds", "buy", "get", "pct", "minAfterOffers"],
   order_off: ["pct", "amountMinor"],
 };
 
@@ -99,11 +106,20 @@ export function validateOrderDeals(value: unknown): asserts value is OrderDeal[]
     }
     if (deal.minSubtotalMinor !== undefined && !isInt(deal.minSubtotalMinor, 1, MAX_MINOR)) fail();
     if (kind === "buy_get") {
-      if (!isInt(deal.buy, 0, 9) || !isInt(deal.get, deal.buy === 0 ? 0 : 1, 9) || !isIdList(deal.productIds)) fail();
+      if (!isInt(deal.buy, 0, 9) || !isInt(deal.get, deal.buy === 0 ? 0 : 1, 9)) fail();
+      // the items are said one way: a list, the whole menu or categories
+      const sides = [["productIds", "allItems", "categoryIds"], ["freeIds", "freeAllItems", "freeCategoryIds"]] as const;
+      const [bought, given] = sides.map(([list, all, categories]) => {
+        if (deal[list] !== undefined && !isIdList(deal[list])) fail();
+        if (deal[all] !== undefined && deal[all] !== true) fail();
+        if (deal[categories] !== undefined && !isIdList(deal[categories])) fail();
+        return [list, all, categories].filter((key) => deal[key] !== undefined).length;
+      });
+      if (bought !== 1 || given! > 1 || (given === 1 && deal.buy === 0) || (deal.allItems && deal.freeAllItems)) fail();
       if (deal.pct !== undefined && !isInt(deal.pct, 1, 99)) fail();
       if (deal.minAfterOffers !== undefined && (deal.minAfterOffers !== true || deal.minSubtotalMinor === undefined)) fail();
-      if (deal.freeIds !== undefined && (deal.buy === 0 || !isIdList(deal.freeIds)
-        || (deal.freeIds as string[]).some((id) => (deal.productIds as string[]).includes(id)))) fail();
+      const both = (a: unknown, b: unknown) => Array.isArray(a) && Array.isArray(b) && b.some((id) => a.includes(id));
+      if (both(deal.productIds, deal.freeIds) || both(deal.categoryIds, deal.freeCategoryIds)) fail();
     }
     if (kind === "order_off" && (deal.pct === undefined) === (deal.amountMinor === undefined)) fail();
     if (kind === "order_off" && deal.pct !== undefined && !isInt(deal.pct, 1, 90)) fail();
@@ -111,7 +127,37 @@ export function validateOrderDeals(value: unknown): asserts value is OrderDeal[]
   }
 }
 
-/** The phone's local date as YYYY-MM-DD (the cart reads it the same way). */
+type MenuProduct = { id: string; categoryIds?: readonly string[] | undefined };
+
+/** True when the offer says its items as the whole menu or as categories, so the ids come from the menu. */
+export const dealUsesMenu = (deal: OrderDeal): boolean => Boolean(deal.allItems || deal.categoryIds || deal.freeAllItems || deal.freeCategoryIds);
+
+/**
+ * The offers with their item ids filled in from the menu, for the guest page and for pricing an order: both must read the
+ * same ids, so both use this. An offer that lists its items one by one is returned as it is. When the items bought and the
+ * items given meet, the narrower choice keeps them (one by one, then categories, then the whole menu), so "buy any coffee
+ * or anything else, get a cookie" never gives the cookie for a cookie. An offer with no item left to buy or give is left out.
+ */
+export function resolveDealItems(deals: readonly OrderDeal[], menu: readonly MenuProduct[]): OrderDeal[] {
+  const side = (list: string[] | undefined, all: true | undefined, categories: string[] | undefined) => {
+    if (all) return { ids: menu.map((product) => product.id), breadth: 2 };
+    if (categories) return { ids: menu.filter((product) => product.categoryIds?.some((id) => categories.includes(id))).map((product) => product.id), breadth: 1 };
+    return list ? { ids: list, breadth: 0 } : null;
+  };
+  return deals.flatMap((deal) => {
+    if (!dealUsesMenu(deal)) return [deal];
+    const { allItems, categoryIds, freeAllItems, freeCategoryIds, ...rest } = deal;
+    const bought = side(deal.productIds, allItems, categoryIds), given = side(deal.freeIds, freeAllItems, freeCategoryIds);
+    let productIds = bought?.ids ?? [], freeIds = given?.ids;
+    if (bought && given) {
+      if (bought.breadth >= given.breadth) productIds = productIds.filter((id) => !given.ids.includes(id));
+      else freeIds = given.ids.filter((id) => !productIds.includes(id));
+    }
+    if (!productIds.length || (freeIds && !freeIds.length)) return [];
+    return [{ ...rest, productIds, ...(freeIds ? { freeIds } : {}) }];
+  });
+}
+
 /**
  * The page's stacking choice (profile-view field `orderDealsBestOnly`): absent means whole-order discounts (order_off) add up,
  * true means only the biggest live one applies. Item offers and free delivery apply on top either way.
@@ -120,6 +166,7 @@ export function validateOrderDealsBestOnly(value: unknown): asserts value is boo
   if (value !== undefined && typeof value !== "boolean") throw new DomainError("invalid_order_deals", 422);
 }
 
+/** The phone's local date as YYYY-MM-DD (the cart reads it the same way). */
 export function localDay(now: Date): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }

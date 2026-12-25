@@ -37,6 +37,7 @@ import type { PageView } from "./home/page-view";
 import { IdentityScreen } from "./identity/identity-screen";
 import { PhotosScreen } from "./photos/photos-screen";
 import { ListScreen } from "./lists/list-screen";
+import { CheckoutOffersScreen } from "./checkout-offers/offers-screen";
 import { isListView } from "./lists/list-kinds";
 import { AboutScreen } from "./about/about-screen";
 import { OrderingScreen, type OrderingAsk } from "./ordering/ordering-screen";
@@ -71,8 +72,8 @@ type DialogState = {
 
 
 /** Parts with a screen of their own instead of a window. */
-const SCREEN_OF: Partial<Record<string, PageView>> = { about: "about", wifi: "wifi", "order-modes": "ordering" };
-const OWN_SCREENS: ReadonlySet<PageView> = new Set(["identity", "photos", "about", "wifi", "wifi-ask", "ordering", "ordering-delivery", "ordering-tax", "ordering-service", "ordering-times"]);
+const SCREEN_OF: Partial<Record<string, PageView>> = { about: "about", wifi: "wifi", "order-modes": "ordering", "order-charges": "checkout-offers" };
+const OWN_SCREENS: ReadonlySet<PageView> = new Set(["identity", "photos", "checkout-offers", "about", "wifi", "wifi-ask", "ordering", "ordering-delivery", "ordering-tax", "ordering-service", "ordering-times"]);
 
 type Props = ContextProps & {
   onToggleLocale: () => void;
@@ -128,6 +129,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   const [adding, setAdding] = useState(false);
   /** The row "Name, logo and cover" opens on, when Photos sends the owner there for the cover. */
   const [identityStart, setIdentityStart] = useState<"cover" | undefined>(undefined);
+  /** What Sales asked "Offers at checkout" to open with. */
+  const [checkoutStart, setCheckoutStart] = useState<OfferStart | undefined>(undefined);
   // Before the Publish that starts ordering times, one short notice.
   const timesNotice = useOrderTimesNotice({ businessId, pageId, locale, flush: draft.flush, onChangeTimes: () => setView("ordering-times") });
   // Edit shows the page with Edit pills and example content; Customer view is the same draft rendered exactly as the
@@ -312,7 +315,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
     const asked = pageRead ? readOfferHash(window.location.hash) : null;
     if (!asked) return;
     window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
-    openSectionFromIssue(asked.start?.kind === "day" || asked.start?.kind === "deal" ? "order-charges" : "catalog-offers", asked.start);
+    if (asked.start?.kind === "day" || asked.start?.kind === "deal") { setCheckoutStart(asked.start); setView("checkout-offers"); return; }
+    openSectionFromIssue("catalog-offers", asked.start);
   }, [pageRead]);
 
   const active = dialog;
@@ -345,6 +349,11 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
           onBack={() => setView("back")} onCover={() => { setIdentityStart("cover"); setView("identity"); }} publishShown={draft.unpublished} troubled={draft.status === "error" || draft.conflict}
           bar={(saved) => publishBar({ ...saved, onRetry: () => void commit(model) })} />
       )}
+      {ownScreen === "checkout-offers" && model && (
+        <CheckoutOffersScreen ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null, ...(draft.draft?.timezone ? { timeZone: draft.draft.timezone } : {}) }} model={model} update={updateModel}
+          start={checkoutStart} onSaved={() => setSavedSection("order-charges")} onBack={() => { setCheckoutStart(undefined); setView("back"); }} troubled={draft.status === "error" || draft.conflict}
+          bar={(saved) => publishBar({ ...saved, onRetry: () => void commit(model) })} />
+      )}
       {ownScreen && isListView(ownScreen) && model && (
         <ListScreen key={ownScreen} section={ownScreen} start={listStart} ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }} model={model} update={updateModel}
           onSaved={() => setSavedSection(ownScreen)} onBack={() => { setListStart(undefined); setView("back"); }} publishShown={draft.unpublished} troubled={draft.status === "error" || draft.conflict}
@@ -362,7 +371,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
         <OrderingScreen ctx={screenCtx} ask={(ownScreen.slice("ordering-".length) || "main") as OrderingAsk} model={model} saving={profileSaving} trouble={draftTrouble()}
           writes={{ flush: () => draft.flush(), savedRevision: draft.savedRevision, adoptDraftRevision: draft.adoptDraftRevision, reload: draft.reload }}
           onAsk={(ask) => setView(`ordering-${ask}`)} onBack={() => setView("back")} onSaved={() => setSavedSection("ordering")}
-          onOffers={() => openPart("order-charges")} onOpenHours={() => openPart("opening-hours")} />
+          onOffers={() => setView("checkout-offers")} onOpenHours={() => openPart("opening-hours")} />
       )}
       {ownScreen && isContactView(ownScreen) && model && (
         <ContactScreen view={ownScreen} ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }} model={model} update={updateModel}

@@ -94,7 +94,7 @@ export type ProfileModel = {
   hiddenSections?: string[];
   /** Page currency code (EGP, SAR, ...); editors/currency.ts reads it, EGP when unset. */
   currency?: string | undefined;
-  /** Owner-made checkout offers (editors/order-deals-editor.tsx); mirror of the Worker's OrderDeal list. */
+  /** Owner-made checkout offers (checkout-offers/); mirror of the Worker's OrderDeal list. */
   orderDeals?: OrderDeal[] | undefined;
   /** True when the owner unticked "whole-order discounts add up": only the biggest one applies. */
   orderDealsBestOnly?: boolean | undefined;
