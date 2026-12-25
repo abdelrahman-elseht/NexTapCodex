@@ -36,7 +36,8 @@ Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · 
 | Move or hide parts as a list (picture 47) | The owner asked for an easier way that shows the real final page |
 | Move or hide parts on the real page (pictures 48 and 49) | **Approved** by the owner: it must look exactly like the real page |
 | How the owner switches pages there (picture 50) | The owner asked; drawn with the guest's own bottom bar |
-| Offers at checkout (pictures 51 to 53) | **Proposed**, waiting for the owner's pick |
+| Offers at checkout (pictures 51 to 53) | The owner liked them and asked for: making a new one of their own, easily; the choice to add up or not; every choice made clear with an example |
+| "Make your own" and the examples (pictures 56 to 58) | **Proposed**, waiting for the owner's pick |
 | Picking the page style from the first screen (pictures 54 and 55) | **Proposed**, waiting for the owner's pick |
 
 Turned down first: the real page with Edit marks, a list of all parts, and the page above its fields. Reason: hard to use, buttons compete, nothing to focus on.
@@ -181,13 +182,23 @@ Who and when: the owner, mostly while setting up, later to change a word or the 
 
 ## Offers at checkout
 
-**Proposed, waiting for the owner's pick (pictures 51 to 53).** Who and when: the owner, now and then, to start or stop an offer. Today: one long form of boxes, ticks and dates under the order charges, with eleven ready-made buttons under it. The new screens follow the same rules as the approved Make an offer card: pick, type one number, save.
+**Liked by the owner (pictures 51 to 53); the additions below them (56 to 58) are proposed.** Who and when: the owner, now and then, to start or stop an offer. Today: one long form of boxes, ticks and dates under the order charges, with eleven ready-made buttons under it. The new screens follow the same rules as the approved Make an offer card: pick, type one number, save.
 
 1. **Your offers.** "What do guests get when they order?" Each offer is a row with its on switch, then "+ New offer" and a closed line for two money-off offers on one order ("Guest gets both" or only the biggest one).
 2. **"What do you want to give?"** Three cards: money off the order, free delivery, free or cheaper items.
 3. **Money off:** the guest's bill on top, a big number with % or the currency, "On orders from", then closed lines When, Order types, Name guests see. "Save offer".
 4. **When:** all the time, or only some days or hours (days from Saturday, hours, first and last day).
 5. **Free or cheaper items:** "Which one?" with the five ready-made ones, then the bill, "They buy" and "They get free", and the items.
+
+### Make your own, and examples (pictures 56 to 58)
+
+- **A fourth card** under "What do you want to give?": "Make your own". Every card there, and every ready-made item offer, carries a one-line example with numbers.
+- **Question 1, "What must the guest do?"** Nothing; spend an amount; buy some items.
+- **Question 2, "What do they get?"** Money off, free delivery, or a free or cheaper item, under the sentence built so far.
+- **Only offers the cart can run today.** After "buy some items" the reward is an item (the next one free, a different item free, or the next one cheaper). After "nothing", an item reward is a percent off only, never every item free.
+- **"Is this what you want?"** One sentence that says the whole offer, the guest's bill as an example, closed lines, "Save offer".
+- **Add up or not** is asked only when the new offer and another money-off offer can meet on one order, with both totals worked out. It stays one setting for all money-off offers; free delivery and item offers always come on top.
+- **Examples must use the cart's own rules** (`cart-order.js` `amounts`): money-off offers apply one after another in list order, each on what is left (10% then 50 off 400 is 310; 50 first is 315), and free delivery counts the order after discounts.
 
 | Today | New place |
 | --- | --- |
