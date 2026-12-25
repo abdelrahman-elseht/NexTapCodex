@@ -1,6 +1,6 @@
 # Ordering
 
-Parent: [live editor](../INDEX.md). This folder owns "How do people get their order?" (routes `?view=ordering`, `ordering-delivery`, `-tax`, `-service`, `-times`; design in `docs/specs/ui-refactor/PAGE_EDITOR_SCREEN.md`). Excludes the checkout offers (their window, `../editors/order-deals-editor.tsx`), publishing and the guest cart.
+Parent: [live editor](../INDEX.md). This folder owns "How do people get their order?" (routes `?view=ordering`, `ordering-delivery`, `-tax`, `-service`, `-times`; design in `docs/specs/ui-refactor/PAGE_EDITOR_SCREEN.md`). Excludes the checkout offers ([checkout-offers](../checkout-offers/INDEX.md)), publishing and the guest cart.
 
 - `ordering-screen.tsx`: the order type cards (saved on press, at least one stays on) and the closed lines under them; picks the question shown.
 - `price-screen.tsx`: delivery price, tax and table service, each under the bill of a 100 order. Tax and service notes and their usual numbers (14, 12) show for Egyptian pounds only.

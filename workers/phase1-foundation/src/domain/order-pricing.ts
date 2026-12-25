@@ -4,7 +4,7 @@
 // on the phone; tests/unit/order-pricing.test.ts keeps the two equal. A line the page no longer offers (gone, sold out, a
 // choice that is not there) is named for staff and left out of the total, as the cart leaves it out.
 // Excludes the order route's checks (routes/pager.ts), the push format (pager-push.ts) and what staff screens draw.
-import { dealIsLive, dealLabel, minAfterOffersLast, validateOrderDeals, type OrderDeal, type OrderDealMode } from "./order-deals";
+import { dealIsLive, dealLabel, minAfterOffersLast, resolveDealItems, validateOrderDeals, type OrderDeal, type OrderDealMode } from "./order-deals";
 import type { OrderCharges } from "./order-charges";
 import { prepMinutesOf } from "./prep-time";
 import type { SoldDetail } from "./order-records";
@@ -207,7 +207,9 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
     if (optionMinors.length) sold[sold.length - 1] = { ...sold[sold.length - 1], optionMinors };
     priced.push({ productId: item.id!, priceMinor: unitMinor, qty: item.quantity });
   }
-  const amounts = orderAmounts(priced, source, input.mode, (deal) => dealIsLive(deal, now, input.timeZone, input.mode));
+  // an offer on the whole menu or on categories gets its ids from the same published menu the guest page filled them from
+  const offered = { ...source, deals: resolveDealItems(source.deals, source.products) };
+  const amounts = orderAmounts(priced, offered, input.mode, (deal) => dealIsLive(deal, now, input.timeZone, input.mode));
   return { lines, offers: amounts.applied.map(({ deal, minor }) => ({ id: deal.id, label: dealLabel(deal, language), minor })),
     subtotalMinor: amounts.subtotalMinor + amounts.discountMinor, discountMinor: amounts.discountMinor, serviceMinor: amounts.serviceMinor, taxMinor: amounts.taxMinor,
     deliveryFeeMinor: amounts.deliveryFeeMinor,

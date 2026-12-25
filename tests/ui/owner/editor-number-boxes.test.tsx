@@ -2,7 +2,7 @@
 // offers, card price): what gets stored, and that text which is not a number is marked at its box and changes nothing. Excludes the rule
 // itself (tests/unit/owner-number-text.test.ts) and layout. There is no DOM in these tests: the components run over a
 // small stand-in for React's state.
-import type { ReactElement, ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const react = vi.hoisted(() => ({
@@ -25,7 +25,9 @@ vi.mock("react", async (original) => ({
 }));
 
 import { CardItemEditor } from "@/apps/owner/screens/live-editor/editors/card-item-editor";
-import { OrderDealsEditor } from "@/apps/owner/screens/live-editor/editors/order-deals-editor";
+import { OfferCardBody } from "@/apps/owner/screens/live-editor/checkout-offers/offer-card";
+import { EMPTY_MENU, shapeOf } from "@/apps/owner/screens/live-editor/checkout-offers/offer-model";
+import { dealOf, draftOf, type DealDraft } from "@/apps/owner/screens/live-editor/editors/order-deal-builder";
 import { normalizeProfileModel } from "@/apps/owner/screens/live-editor/profile-normalize";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import type { EditorProps } from "@/apps/owner/screens/live-editor/editors/types";
@@ -33,7 +35,7 @@ import { PriceScreen } from "@/apps/owner/screens/live-editor/ordering/price-scr
 
 type Element = ReactElement<Record<string, unknown>>;
 type Editor = (props: EditorProps & { section: "services" }) => ReactNode;
-const OWN = new Set(["CardItemEditor", "PriceScreen", "OrderDealsEditor", "Price"]);
+const OWN = new Set(["CardItemEditor", "PriceScreen", "Card", "OfferCardBody", "Minimum", "NumberBox", "Price"]);
 
 let model: ProfileModel;
 let editor: Editor;
@@ -128,34 +130,40 @@ describe.each(["typed", "pasted"] as const)("card price, %s", (how) => {
   });
 });
 
+/** The offer card over one saved offer; every change that makes a complete offer lands in `model`, as Save offer would. */
+const offerCard: Editor = function Card() {
+  const [draft, setDraft] = useState<DealDraft>(() => draftOf(model.orderDeals![0]!));
+  return <OfferCardBody shape={shapeOf(draft)} draft={draft} open={() => undefined}
+    ctx={{ locale: "en", language: "en", unit: "EGP", nameUnit: "EGP", menu: EMPTY_MENU, deliveryFeeMinor: 0 }}
+    edit={(change) => {
+      const next = { ...draft, ...change };
+      const made = dealOf(next, "en");
+      setDraft(next);
+      if (typeof made !== "string") model = { ...model, orderDeals: [made] };
+    }} />;
+};
+
 describe("checkout offers", () => {
   beforeEach(() => {
-    editor = OrderDealsEditor as Editor;
+    editor = offerCard;
     model = { ...model, orderDeals: [{ id: "d1", kind: "order_off", on: true, pct: 10, minSubtotalMinor: 30_000 }] } as ProfileModel;
   });
-  const header = () => draw().find((element) => element.type === "button" && "aria-expanded" in element.props)!;
-  const open = () => (header().props.onClick as () => void)();
 
   it.each([["1,250", 125000], ["12,50", 1250], ["٣٠٠", 30000]])("reads a minimum of %j typed key by key", (text, minor) => {
-    open();
-    enter("deal-d1-min", text, "typed");
+    enter("offer-min", text, "typed");
     expect(model.orderDeals).toMatchObject([{ minSubtotalMinor: minor }]);
   });
 
-  it("marks a percent with a decimal at its box, and tells Done about it while the card is closed", () => {
-    open();
-    enter("deal-d1-off", "2.5", "typed");
-    expect(box("deal-d1-off").props.value).toBe("2.5");
-    expect(invalid("deal-d1-off")).toBe(true);
-    open();
-    expect(header().props["data-invalid"]).toBe("closed");
+  it("marks a percent with a decimal at its box and keeps what was typed", () => {
+    enter("offer-off", "2.5", "typed");
+    expect(box("offer-off").props.value).toBe("2.5");
+    expect(invalid("offer-off")).toBe(true);
   });
 
   it("does not cut a count of 10 down to 1", () => {
     model = { ...model, orderDeals: [{ id: "d1", kind: "buy_get", on: true, productIds: ["latte"], buy: 2, get: 1 }] } as ProfileModel;
-    open();
-    enter("deal-d1-buy", "10", "typed");
-    expect(box("deal-d1-buy").props.value).toBe("10");
-    expect(invalid("deal-d1-buy")).toBe(true);
+    enter("offer-buy", "10", "typed");
+    expect(box("offer-buy").props.value).toBe("10");
+    expect(invalid("offer-buy")).toBe(true);
   });
 });

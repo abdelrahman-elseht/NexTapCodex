@@ -1,7 +1,7 @@
 // Maps a BusinessProfileViewModel to the cart settings embedded in the site data (order types, charges, WhatsApp destination, receipt shop).
 // Owns that mapping only. Excludes the cart and receipt behaviour (public/profile-assets/site/cart.js, cart-order.js) and catalog data.
 import { isBookingType } from "../../domain/business-type-wording";
-import { dealHasEnded, minAfterOffersLast } from "../../domain/order-deals";
+import { dealHasEnded, minAfterOffersLast, resolveDealItems } from "../../domain/order-deals";
 import type { BusinessProfileViewModel } from "../profile-view-model";
 import type { LocalizedText, SiteCartSettings, SiteOrderModeId } from "./site-data";
 
@@ -15,12 +15,13 @@ const ORDER_MODE_LABELS: Record<SiteOrderModeId, LocalizedText> = {
 // A booking type (salon, clinic) sends its cart as a booking request through pickup (business-type-wording.ts).
 const BOOKING_LABEL: LocalizedText = { en: "Booking request", ar: "طلب حجز" };
 
-export function siteCartSettings(model: BusinessProfileViewModel): SiteCartSettings {
+/** menu: the products the page is drawn with, for offers on the whole menu or on categories. */
+export function siteCartSettings(model: BusinessProfileViewModel, menu: ReadonlyArray<{ id: string; categoryIds?: readonly string[] }> = []): SiteCartSettings {
   // presentation.preset.fulfilmentModes is already the owner's selection intersected with the business-type preset
   const offered: ReadonlyArray<string> = model.presentation?.preset.fulfilmentModes ?? ORDER_MODE_ORDER;
   // switched-on deals that have not ended ride with the charges; the phone checks dates and week days at checkout.
   // Item offers counted "after other discounts" go last: cart-order.js applies deals in this order.
-  const deals = minAfterOffersLast((model.orderDeals ?? []).filter((deal) => deal.on && !dealHasEnded(deal, new Date())));
+  const deals = resolveDealItems(minAfterOffersLast((model.orderDeals ?? []).filter((deal) => deal.on && !dealHasEnded(deal, new Date()))), menu);
   // best: 1 when the owner unticked "whole-order discounts add up" (cart-order.js then keeps only the biggest one)
   // tz: the café's time zone, so an offer's days and hours follow the café's clock, not the guest's phone (cart.js cafeNow)
   const charges: SiteCartSettings["charges"] = deals.length ? { ...model.orderCharges, deals, ...(model.orderDealsBestOnly ? { best: 1 as const } : {}),
