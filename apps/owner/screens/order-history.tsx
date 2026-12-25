@@ -3,7 +3,7 @@
 // the café's orders (one opens in place), and the download. Numbers and orders come from ../order-history/server.ts; this
 // phone's own list (../order-history/store.ts) covers orders the history does not list and a read that fails. Owns the CSV download/share and
 // clearing this phone's copy.
-import { clockTime } from "@/apps/shared/clock";
+import { clockTime, dateClockTime, zoneWords } from "@/apps/shared/clock";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -23,9 +23,9 @@ import { PageHeader } from "../ui";
 import type { ContextProps } from "../types";
 import { clearKeptOrders, KEPT_CHANGED, listKeptOrders, type KeptOrder } from "../order-history/store";
 import { buildOrderCsv, localStamp } from "../order-history/csv";
-import { canShareFiles, keepOnPhone, lastExportAt, markExported, saveCsv } from "../order-history/safety";
+import { cafeZone, canShareFiles, keepOnPhone, lastExportAt, markExported, saveCsv } from "../order-history/safety";
 import {
-  fromServer, loadHistory, money, onlyOnPhone, phoneDay, RANGES, rangeStart, shiftDay, totals,
+  cafeDay, fromServer, loadHistory, money, onlyOnPhone, RANGES, rangeStart, shiftDay, totals,
   type HistoryAnswer, type HistoryRow, type Range, type ServerDay,
 } from "../order-history/server";
 import { MADE_FOR_MS, pagerOrderHash } from "./pager-order";
@@ -49,7 +49,7 @@ const copy = {
     counts: (orders: number, cancelled: number, ignored: number, waiting: number, unpriced: number) => [enCount(orders, "order"),
       cancelled && `${cancelled} cancelled`, ignored && `${ignored} ignored`, waiting && `${waiting} not confirmed`, unpriced && `${unpriced} without a price`].filter(Boolean).join(" · "),
     basis: "From confirmed orders, delivery fees included.",
-    listed: (days: number) => `Orders, last ${days} days`,
+    listed: (days: number) => `Orders, last ${days} days`, times: (zone: string) => `Times are ${zone}.`,
     today: "Today", yesterday: "Yesterday", onPhone: "Only on this phone",
     state: { cancelled: "Cancelled", byGuest: "Cancelled by guest", ignored: "Ignored", waiting: "Not confirmed" },
     flag: "Check: it may be spam.", chat: "Chat", call: "Call", whatsapp: "WhatsApp", open: "Open order", closed: "Orders can be opened for 24 hours only.",
@@ -71,7 +71,7 @@ const copy = {
     counts: (orders: number, cancelled: number, ignored: number, waiting: number, unpriced: number) => [arCount(orders, ["طلب واحد", "طلبان", "طلبات", "طلبًا"]),
       cancelled && `ملغي: ${cancelled}`, ignored && `تم تجاهله: ${ignored}`, waiting && `لم يُؤكَّد: ${waiting}`, unpriced && `بدون سعر: ${unpriced}`].filter(Boolean).join(" · "),
     basis: "من الطلبات المؤكَّدة، شاملة رسوم التوصيل.",
-    listed: (days: number) => `طلبات آخر ${days} يومًا`,
+    listed: (days: number) => `طلبات آخر ${days} يومًا`, times: (zone: string) => `الأوقات ${zone}.`,
     today: "اليوم", yesterday: "أمس", onPhone: "على هذا الهاتف فقط",
     state: { cancelled: "ملغي", byGuest: "ألغاه العميل", ignored: "تم تجاهله", waiting: "لم يُؤكَّد" },
     flag: "تحقق: قد يكون طلبًا مزعجًا.", chat: "محادثة", call: "اتصال", whatsapp: "واتساب", open: "فتح الطلب", closed: "يمكن فتح الطلب خلال 24 ساعة فقط.",
@@ -180,7 +180,8 @@ function Orders({ businessId, pageId, locale }: ContextProps) {
   }, [hash, read]);
   useEffect(() => { setShown(PAGE); setOpenKey(null); setNotice(""); }, [range]);
 
-  const today = data?.today ?? phoneDay(Date.now());
+  const zone = data?.timeZone ?? cafeZone(pageId);
+  const today = data?.today ?? cafeDay(Date.now(), zone);
   const from = rangeStart(range, today);
   const inRange = (order: HistoryRow) => order.day >= from;
   const phoneOnly = onlyOnPhone(kept, data).filter(inRange);
@@ -216,7 +217,7 @@ function Orders({ businessId, pageId, locale }: ContextProps) {
       const orders = await all();
       // iPhone shares a file only straight from a tap, so after fetching it needs a second one
       if (share && !complete) { setNotice(t.ready); return; }
-      const file = new File([buildOrderCsv(orders, locale)], `orders-${localStamp(Date.now()).slice(0, 10)}.csv`, { type: "text/csv;charset=utf-8" });
+      const file = new File([buildOrderCsv(orders, locale)], `orders-${localStamp(Date.now(), zone).slice(0, 10)}.csv`, { type: "text/csv;charset=utf-8" });
       if (!(await saveCsv(file, share))) return;
       const start = from ? new Date(`${from}T00:00:00`).getTime() : 0;
       if (start === 0 || (lastExport !== null && start <= lastExport)) {
@@ -275,6 +276,7 @@ function Orders({ businessId, pageId, locale }: ContextProps) {
           )}
           {unread.length > 0 && <p role="alert" className="mt-4 text-sm text-destructive">{t.dayFailed(unread.join(locale === "ar" ? "، " : ", "))}</p>}
           {data && range === "all" && <h2 className="mt-6 text-sm font-semibold">{t.listed(data.keptDays)}</h2>}
+          {rows.length > 0 && zone && <p className="mt-4 text-xs text-muted-foreground">{t.times(zoneWords(zone, locale))}</p>}
           {/* a number above with no list under it is never "no orders": those were counted before orders were kept */}
           {!rows.length ? <p className="py-6 text-sm text-muted-foreground" data-help="tour.orders.list">{complete && sum?.orders && !unread.length ? t.countedOnly : range === "today" ? t.emptyToday : t.emptyRange}</p> : (
             <ul className="mt-4 border-t" data-help="tour.orders.list">
@@ -302,7 +304,7 @@ function Orders({ businessId, pageId, locale }: ContextProps) {
       )}
       {kept.length > 0 && (
         <div className="mt-2 grid justify-items-center gap-1 pb-4">
-          {lastExport !== null && <p className="text-xs text-muted-foreground">{t.lastDownload(localStamp(lastExport))}</p>}
+          {lastExport !== null && <p className="text-xs text-muted-foreground">{t.lastDownload(dateClockTime(lastExport, locale, { day: "numeric", month: "short" }, zone))}</p>}
           <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" data-help="tour.orders.clear" onClick={() => setConfirming(true)}>{t.clear}</Button>
         </div>
       )}
@@ -326,7 +328,7 @@ function Orders({ businessId, pageId, locale }: ContextProps) {
 export function OrderRow({ order, locale, open, onToggle, heading = null }: { order: HistoryRow; locale: "en" | "ar"; open: boolean; onToggle: () => void; heading?: string | null }) {
   const t = copy[locale];
   const navigate = useNavigate();
-  const time = clockTime(order.receivedAt, locale === "ar" ? "ar" : "en");
+  const time = clockTime(order.receivedAt, locale === "ar" ? "ar" : "en", cafeZone(order.pageId));
   const off = order.state === "cancelled" || order.state === "ignored";
   const word = order.byGuest ? t.state.byGuest : order.state === "cancelled" ? t.state.cancelled : order.state === "ignored" ? t.state.ignored : order.waiting ? t.state.waiting : null;
   const what = order.items.map((item) => `${item.q} ${item.n}`).join(locale === "ar" ? "، " : ", ");

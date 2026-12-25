@@ -1,4 +1,6 @@
-// Owns the order history CSV (UTF-8 with a BOM so Excel opens Arabic correctly). Pure; the screen saves or shares it.
+// Owns the order history CSV (UTF-8 with a BOM so Excel opens Arabic correctly), its times on the café's clock. Writes
+// nothing; the screen saves or shares it.
+import { cafeZone } from "./safety";
 import type { KeptOrder } from "./store";
 
 /** Quotes a cell; a cell that starts like a formula gets a leading ' so a spreadsheet never runs it. */
@@ -7,11 +9,11 @@ export function csvCell(value: string): string {
   return `"${safe.replaceAll('"', '""')}"`;
 }
 
-const pad = (value: number) => String(value).padStart(2, "0");
-/** The phone's own local time, as a spreadsheet sorts it: 2026-12-12 14:05. */
-export function localStamp(ms: number): string {
-  const date = new Date(ms);
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+/** A time on the café's clock (the phone's own without a zone), as a spreadsheet sorts it: 2026-12-12 14:05. */
+export function localStamp(ms: number, timeZone?: string): string {
+  const parts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", ...(timeZone ? { timeZone } : {}) }).formatToParts(ms);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((one) => one.type === type)!.value;
+  return `${part("year")}-${part("month")}-${part("day")} ${part("hour")}:${part("minute")}`;
 }
 
 const copy = {
@@ -33,7 +35,7 @@ export function itemsText(order: KeptOrder, locale: "en" | "ar"): string {
 export function buildOrderCsv(orders: KeptOrder[], locale: "en" | "ar"): string {
   const t = copy[locale];
   const rows = orders.map((order) => [
-    localStamp(order.receivedAt), t.type[order.mode ?? "table"], order.mode ? "" : order.table, order.name, order.phone ?? "", order.details ?? "", order.building ?? "", order.instructions ?? "",
+    localStamp(order.receivedAt, cafeZone(order.pageId)), t.type[order.mode ?? "table"], order.mode ? "" : order.table, order.name, order.phone ?? "", order.details ?? "", order.building ?? "", order.instructions ?? "",
     itemsText(order, locale), String(order.items.reduce((sum, item) => sum + item.q, 0)), order.note, order.byGuest ? t.byGuest : t.state[order.state ?? "open"], order.flagged ? t.yes : "", order.id ?? "",
   ]);
   return `\uFEFF${[t.head, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n")}\r\n`;
