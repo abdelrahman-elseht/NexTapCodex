@@ -3,6 +3,7 @@
 This folder owns route-level staff screen modules and the shared presentation controls used by them. It consumes staff API/state modules and shared application UI; it does not define backend contracts.
 
 - `workspace-overview.tsx`, `branches.tsx`, and `profile-factory.tsx` own the workspace routes. `business-lifecycle.tsx` owns overview name/archive controls; `business-settings.tsx` groups brand, profile QR (`qr-style-card.tsx`, lazy: the QR look owners print, a live preview, and plain per-page SVG/PNG downloads or a ZIP of all SVGs with a CSV), plan tier and name/archive cards for both Overview and the Settings route; `page-lifecycle.tsx` owns page row archive/restore dialogs.
+- `page-availability.tsx` owns who can open a page: the three choices on the page screen and the question each asks before it acts.
 - `operations.tsx` owns the operations route and its panels; `operations/slug-review.tsx` lists URL requests by page title and current → requested address and pre-fills the page revision for a decision.
 - `staff-access.tsx` owns staff access controls: search, per-person role and active changes confirmed in a dialog with the audit reason, the viewer's own row and the only active administrator locked. `staff-access-model.ts` holds its display rules (labels, row limits, change consequences, error wording); the Worker rechecks every write.
 - `shared.tsx` owns reusable screen header, field, page selector, contract notice, and operation error presentation.

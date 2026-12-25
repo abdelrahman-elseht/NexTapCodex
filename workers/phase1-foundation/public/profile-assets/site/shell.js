@@ -501,6 +501,13 @@
     }, { passive: true });
   })();
 
+  // Footer "Save contact" on a page with no card file: the same card as "Add to contacts".
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest?.('[data-save-contact]')) return;
+    e.preventDefault();
+    document.querySelector('.contacts-btn')?.click();
+  });
+
   // Footer "Share profile": the share sheet with the page address; without one, the address is copied and the label says so.
   document.addEventListener('click', async (e) => {
     const a = e.target.closest?.('[data-share-profile]');

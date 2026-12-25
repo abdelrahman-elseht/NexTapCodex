@@ -10,6 +10,8 @@ import { CUSTOMER_FRAME, EDIT_FRAME, litBox, watchFrame } from "./preview";
 export interface Measure {
   /** The lit control, if it is on screen. */
   target: Box | null;
+  /** The bar of buttons the control sits in (`data-help-keep`): the bubble covers none of it. */
+  keep?: Box;
   /** The page's own dialog is on top and the control is not in it. */
   aside: boolean;
   /** Any dialog or sheet of the page is open (closing one hands focus back to its button). */
@@ -82,10 +84,12 @@ export function usePageWatch({ active, screen, anchor, item, onWorld, onFrameTap
       modal.current = dialog?.tagName === "DIALOG" ? dialog as HTMLElement : null;
       const spot = at ? placeOf(at.element, at.frame) : null;
       const box = spot && (spot.visible ? litBox(spot.full, spot.visible) : spot.full);
+      const around = at && !at.frame ? found?.closest("[data-help-keep]")?.getBoundingClientRect() : undefined;
       const viewTop = Math.round(viewport?.offsetTop ?? 0);
       const viewBottom = Math.round(viewport ? viewTop + viewport.height : window.innerHeight);
       const next: Measure = {
         target: box ? { top: Math.round(box.top), left: Math.round(box.left), width: Math.round(box.width), height: Math.round(box.height) } : null,
+        ...(around ? { keep: { top: Math.round(around.top), left: Math.round(around.left), width: Math.round(around.width), height: Math.round(around.height) } } : {}),
         aside: Boolean(dialog && !(found && dialog.contains(found))),
         dialog: Boolean(dialog),
         modal: Boolean(modal.current),

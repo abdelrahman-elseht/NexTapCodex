@@ -10,7 +10,7 @@ import { openingScheduleData } from "./opening-schedule";
 import { LANGUAGE_SWITCH_ROOM, renderLanguageSwitch } from "./site-language-switch";
 import { contactAction, contactEntries, contactHref, hasContactList, isPaymentKind, kindName, type ContactEntry } from "../../domain/profile-contacts";
 import { contactIconSvg } from "../../domain/profile-contact-icons";
-import { savedContactOf, vcardText } from "./site-saved-contact";
+import { hasSomethingToSave, savedContactOf, vcardText } from "./site-saved-contact";
 
 // With the language switch on, the name's box gives the switch its room at the end of the bar.
 function brandBar(name: string, language: SiteCopyLanguage, switchHref: string | null): string {
@@ -107,9 +107,9 @@ const contactsIcon = '<svg class="contacts-ico" viewBox="0 0 24 24" aria-hidden=
 function contactsBand(model: BusinessProfileViewModel, ed: EditorMarks): string {
   const copy = pageCopy(model);
   const vcard = model.contact.vcard?.trim();
+  if (!hasSomethingToSave(model)) return "";
   const phone = model.contact.phone.trim();
   const card = hasContactList(model) ? savedContactOf(model) : null;
-  if (card ? !(card.phones.length || card.emails.length || card.links.length || card.notes.length) : !vcard && !phone) return "";
   const tracking = vcard ? analyticsAttr(model.analyticsActions, "vcard") : "";
   const name = escapeHtml(model.businessName);
   // Line breaks as character references, so nothing between here and the phone folds them into spaces.
