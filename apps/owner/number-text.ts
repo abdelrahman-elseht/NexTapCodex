@@ -20,7 +20,8 @@ export function plainBox(box: Pick<HTMLInputElement, "value" | "selectionStart" 
   if (plain === typed) return plain;
   const start = box.selectionStart, end = box.selectionEnd;
   box.value = plain;
-  if (start !== null && end !== null) box.setSelectionRange(plainDigits(typed.slice(0, start)).length, plainDigits(typed.slice(0, end)).length);
+  // Only a box with a cursor has places to keep.
+  if (typeof start === "number" && typeof end === "number") box.setSelectionRange(plainDigits(typed.slice(0, start)).length, plainDigits(typed.slice(0, end)).length);
   return plain;
 }
 
