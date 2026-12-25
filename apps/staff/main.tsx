@@ -23,10 +23,13 @@ function RouteLoading() { const locale = useLocale(); return <div role="status" 
 
 const BusinessDirectory = lazy(() => import("./features/business-directory").then((module) => ({ default: module.BusinessDirectory })));
 
+const NewBusinessScreen = lazy(() => import("./features/new-business").then((module) => ({ default: module.NewBusinessScreen })));
+
 function StaffRoutes() {
   const { businessId = "" } = useParams();
   return <Routes>
     <Route path="/" element={<Suspense fallback={<RouteLoading />}><BusinessDirectory /></Suspense>} />
+    <Route path="/new-business" element={<Suspense fallback={<RouteLoading />}><NewBusinessScreen /></Suspense>} />
     <Route path="/business/:businessId" element={<Suspense fallback={<RouteLoading />}><BusinessWorkspace /></Suspense>} />
     <Route path="/business/:businessId/branches" element={<Suspense fallback={<RouteLoading />}><BranchesScreen /></Suspense>} />
     <Route path="/business/:businessId/profile" element={<Suspense fallback={<RouteLoading />}><ProfileFactoryScreen /></Suspense>} />
@@ -58,7 +61,7 @@ function StaffApplication() {
   const navigation = staffNavigationFor(locale, activeBusinessId);
   const actions: PaletteAction[] = [
     { id: "directory", group: labels.shell.actionGroups[0], label: labels.shell.actions[0], onSelect: () => navigate("/"), icon: <Building2 aria-hidden="true" /> },
-    { id: "new-business", group: labels.shell.actionGroups[1], label: labels.shell.actions[1], onSelect: () => navigate("/#new-business"), icon: <Building2 aria-hidden="true" /> },
+    { id: "new-business", group: labels.shell.actionGroups[1], label: labels.shell.actions[1], onSelect: () => navigate("/new-business"), icon: <Building2 aria-hidden="true" /> },
     { id: "overview", group: labels.shell.actionGroups[2], label: labels.shell.actions[2], onSelect: () => navigate(activeBusinessId ? `/business/${activeBusinessId}` : "/"), icon: <LayoutDashboard aria-hidden="true" /> },
     { id: "profile", group: labels.shell.actionGroups[3], label: labels.shell.actions[3], onSelect: () => navigate(activeBusinessId ? `/business/${activeBusinessId}/profile` : "/"), icon: <FileCog aria-hidden="true" /> },
     { id: "help", group: labels.shell.actionGroups[4], label: labels.shell.actions[4], onSelect: () => { globalThis.location.href = "mailto:support@nextap.com"; }, icon: <CircleHelp aria-hidden="true" /> },

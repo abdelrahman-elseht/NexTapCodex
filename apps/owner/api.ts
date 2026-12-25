@@ -1,5 +1,6 @@
 // Owns owner endpoint paths, revision fences and typed transport; excludes identity issuance and Worker policy.
 import { ApiRequestError, createApiClient } from "@/apps/shared/api-client";
+import { isAccessOff, noteAccessList, noteRefusedSave } from "./access-off/store";
 import { noteCounterLocked } from "./counter-mode";
 import { isSignedOut, noteOwnerAnswer, noteOwnerEmail, noteOwnerSave, ownerSignIns } from "./session";
 import { noteDeviceSignedIn } from "./sign-out/device-data";
@@ -244,9 +245,10 @@ async function sendOwnerRequest<T>(
       response = await requestWithCurrentFences();
     } catch (error) {
       if (!(error instanceof ApiRequestError) || error.status !== 403 || error.code !== "stale_revision" || path === "/owner/discovery") throw error;
-      const refreshed = await api.request<{ businesses?: unknown }>("/owner/discovery");
+      const refreshed = await api.request<{ businesses?: unknown; email?: unknown }>("/owner/discovery");
       const businesses = "data" in refreshed ? refreshed.data?.businesses : undefined;
       if (Array.isArray(businesses)) learnDiscoveryFences(businesses as Parameters<typeof learnDiscoveryFences>[0]);
+      if ("data" in refreshed) noteAccessList(refreshed.data?.email, businesses);
       retried = true;
       response = await requestWithCurrentFences();
     }
@@ -255,11 +257,17 @@ async function sendOwnerRequest<T>(
       noteOwnerEmail((response.data as { email?: unknown } | null)?.email);
       const businesses = (response.data as { businesses?: unknown } | null)?.businesses;
       if (Array.isArray(businesses)) learnDiscoveryFences(businesses as Parameters<typeof learnDiscoveryFences>[0]);
+      noteAccessList((response.data as { email?: unknown } | null)?.email, businesses);
     }
     if ((init.method ?? "GET") !== "GET" && typeof window !== "undefined") window.dispatchEvent(new Event(SAVED_EVENT));
     return response.data;
   } catch (error) {
     if (error instanceof ApiRequestError && error.status === 403) {
+      const businessId = businessIdOf(path), pageId = /\/pages\/([^/?]+)/.exec(path)?.[1];
+      if (businessId && pageId && isAccessOff(businessId, decodeURIComponent(pageId))) {
+        if ((init.method ?? "GET") !== "GET") noteRefusedSave(businessId, decodeURIComponent(pageId));
+        throw new OwnerAccessError(403, ownerErrorText("access_off", ""), error.code);
+      }
       throw new OwnerAccessError(403, ownerErrorText(error.code === "stale_revision" || error.code === "feature_not_entitled" || error.code.startsWith("needs_publish_") ? error.code : "forbidden", ""), error.code);
     }
     if (error instanceof ApiRequestError && error.status === 401) {

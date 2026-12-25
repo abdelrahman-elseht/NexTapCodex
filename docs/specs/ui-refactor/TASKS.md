@@ -106,7 +106,7 @@ Inventory: `cashier.md`, `waiter-and-pager.md`, `ownerhome.md` §8 to §10.
 | O-17 | Newest order last and below the fold in the ring and the list. Keep oldest first for making; show that a new one came | Missing | 2 | B | C8-b |
 | O-18 | A known customer without a name reads "New guest" | Misleading | 2 | B | C17-a |
 | O-19 | No internet and an ended sign-in share one message; say the order is not confirmed yet | Misleading | 2 | B | C17-b |
-| O-20 | Done, not live: a line under the new stop says until when one can still arrive. After "Stop orders" a delivery or pickup is still taken for 2 minutes, by design. Say so | Misleading | 2 | C | corrections |
+| O-20 | Done, not live: a line under the new stop says until when one can still arrive, also under the closed row on Pager devices (chosen 2026-12-25). After "Stop orders" a delivery or pickup is still taken for 2 minutes, by design. Say so | Misleading | 2 | C | corrections |
 | O-21 | Done, not live. No sold-out control on the cashier phone | Missing | 2 | B | missing 7 |
 | O-22 | Done, not live. The flag text says "this phone"; the rule is by address | Words | 3 | C | follow-up 6 |
 | O-23 | At 1280 px the queue is one stretched column | Layout | 2 | B | follow-up 10 |
@@ -259,7 +259,7 @@ Inventory: `loyaltyteam.md`.
 | T-1 | Done, not live (as "Stop all access"; a person stays listed). No "Remove from team"; every permission must be unticked | Missing | 1 | B | T1-4 |
 | T-2 | Done, not live. An expired invitation looks waiting | Misleading | 1 | B | T1-2 |
 | T-3 | Done, not live. Results of Resend, Revoke and Save access show at the top | Feedback | 1 | B | T1-1 |
-| T-4 | Access removed while working: "Reload" does not help; no way to ask the owner | Missing | 2 | B | T3 |
+| T-4 | Done, not live ([spec](TEAM_SIGNIN_SCREEN.md)). Access removed while working: "Reload" does not help; no way to ask the owner | Missing | 2 | B | T3 |
 | T-5 | Done, not live. Build first. Taking a helper's orders away leaves their connected phone getting every new order. List the phones with Remove in the same step ([spec](TEAM_SIGNIN_SCREEN.md)) | Missing | 1 | Local test | TEAM_SIGNIN_SCREEN |
 | G-1 | Sign-in problems share one title; a lost connection reads as a bad invitation | Misleading | 1 | B | A1-1, A2-1 |
 | G-2 | Signed out while working: typed text is lost | Missing | 1 | B | S3-1 |
@@ -310,6 +310,12 @@ Picked 2026-12-25, S-1, a request for a new web address: **Approve** and **Rejec
 Picked 2026-12-25, S-1, the last three one-press actions: ask before all three, with a bottom sheet and **Not now**. Publishing a planned change says what it is and when customers see it (**Publish it**). Archiving a colour set says it cannot be picked, copied or brought back and that pages using it keep their colours (red **Archive the colours**). Assigning a card says which page a tap or scan opens from now (**Assign the card**). Nothing else on those screens changes. Not picked: ask only before archiving. Built 2026-12-25 (`screens/confirm-sheet.tsx`); the card sheet shows the page's name when a listed card already opens that page, else its ID, so it adds no request. Not yet checked by a separate tester.
 
 Fixed 2026-12-25 (no design change): a double press on a confirm button sends one request; a second person answering a new-address request reads that it was already answered; S-9, a grey button now says underneath what is still needed (new business, missing main page, reason sheets and dialogs, planned change, card, branch, colour set, plan, business name, and the main page's Archive and a turned-off page's Publish). Buttons that are grey only because nothing changed yet (save type, layout, QR look, time zone, order charges) say nothing. Not yet checked by a separate tester.
+
+Picked 2026-12-25, S-4, a publish that fails: the reason and **Try again** sit in a red box right under **Publish saved draft**; after it works the same place says it was published. Not picked: a bar stuck to the bottom of the screen. Built 2026-12-25. Support & recovery cannot list failed publishes: nothing records them.
+
+Picked 2026-12-25, S-2, a plan change: **Update plan** first asks in a bottom sheet with the business name, how many live pages change now, what stops, what starts and the photo limit; **Change the plan** or **Not now**. Not picked: a warning above the button and one press. Built 2026-12-25; the answer after the change ("Plan updated …") now stays on screen, it used to vanish when the page read itself again. Colours are not named: every tier keeps them.
+
+Picked 2026-12-25, S-6, a new business: the list is only a list, and **New business** opens its own screen with Back (plan as four buttons, the time zone as a closed line). Not picked: a sheet over the list. Built 2026-12-25.
 
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|

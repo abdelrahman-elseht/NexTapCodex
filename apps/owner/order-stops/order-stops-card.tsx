@@ -16,7 +16,7 @@ import { cardView, chipName, copy, lateArrivals, lateText, nextStopEnd, problemT
  *  card, with its state in short words (the settings line on the pager devices screen). `switches` is Home's short form:
  *  one button per order type, dark with a tick while open; pressing an open one opens the stop sheet, a stopped one turns on. */
 type Props = { locale: Locale; source: OrderStopsSource; publishHref?: string | undefined; variant?: "switches" | undefined;
-  frame?: (title: string, value: ReactNode, children: ReactNode) => ReactNode };
+  frame?: (title: string, value: ReactNode, children: ReactNode, note?: ReactNode) => ReactNode };
 const card: NonNullable<Props["frame"]> = (title, _value, children) => <Frame title={title}>{children}</Frame>;
 
 export function OrderStopsCard({ locale, source, publishHref, variant, frame = card }: Props) {
@@ -175,7 +175,7 @@ export function OrderStopsCard({ locale, source, publishHref, variant, frame = c
             </>}
           </div>
         )
-      ))}
+      ), lateLine)}
     </div>
   );
 }

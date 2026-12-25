@@ -13,7 +13,8 @@ export type HistoryDay = { day: string; orders: number; confirmed: number; cance
 export type HistoryOrder = SavedOrder & { day: string };
 /** `days` and `since` come with the first read only. `since`: the oldest day that has full orders, null when none has.
  * `more`: ask again with `before` set to it for older orders; null: none are left. */
-export type HistoryAnswer = { today: string; keptDays: number; days?: HistoryDay[]; since?: string | null; orders: HistoryOrder[]; more: string | null;
+/** `timeZone`: the café's, whose calendar every day here is on. */
+export type HistoryAnswer = { today: string; timeZone: string; keptDays: number; days?: HistoryDay[]; since?: string | null; orders: HistoryOrder[]; more: string | null;
   /** Days whose saved orders could not be read; their totals still count. Absent when every day was read. */
   failed?: string[] };
 /** A read brings whole days until it has at least this many orders. */
@@ -56,7 +57,7 @@ export async function readHistory(db: D1Database, book: { history(): Promise<Sav
     .filter((order) => order.sale)
     .sort((a, b) => b.day.localeCompare(a.day) || b.at - a.at || b.id.localeCompare(a.id));
   const failed = [...broken].filter((day) => day >= oldest).sort();
-  const answer: HistoryAnswer = { today, keptDays: ORDER_RECORD_DAYS, orders, more: more ? from : null, ...(failed.length ? { failed } : {}) };
+  const answer: HistoryAnswer = { today, timeZone: zone, keptDays: ORDER_RECORD_DAYS, orders, more: more ? from : null, ...(failed.length ? { failed } : {}) };
   if (!first) return answer;
   const days = new Map((await allStoredDays(db, pageId)).map((row) => [row.day, storedDay(row)]));
   for (const [day, list] of merged) {

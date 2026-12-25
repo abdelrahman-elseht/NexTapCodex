@@ -7,7 +7,6 @@ Status words: **built** means pushed to the work branch, not live. Where a drawi
 ## What has no picture yet
 
 - NexTap staff app: S-2, S-4, S-5, S-6, S-7, S-10, the rest of S-8. Draw them, the owner picks, then build. S-9 needs no pick.
-- Team: T-4 (access removed while working).
 - Onboarding: paused; its old drawings are not available and are drawn again (see `ONBOARDING.md`).
 - The landing page is paused and is not in the repository; the owner has its files.
 
@@ -15,7 +14,7 @@ Status words: **built** means pushed to the work branch, not live. Where a drawi
 
 | Pictures | Shows | Status |
 |---|---|---|
-| [todays-news-en](pictures/1-still-open/todays-news-en.webp), [todays-news-ar](pictures/1-still-open/todays-news-ar.webp) | Today's news, clearer: write it, until we close, opening hours | **Proposed, not approved, not built.** Ask the owner when you reach it; build it last |
+| [todays-news-en](pictures/1-still-open/todays-news-en.webp), [todays-news-ar](pictures/1-still-open/todays-news-ar.webp) | Today's news, clearer: write it, until we close, opening hours | **Approved 2026-12-25** (with "how long"). Build it last |
 | [free-item-more-en](pictures/1-still-open/free-item-more-en.webp), [free-item-more-ar](pictures/1-still-open/free-item-more-ar.webp) | Free item, other cases. The third phone warns that the item left the menu | Cases 1 and 2 built. **The warning is not built**: it needs a database change the owner has not approved |
 
 ## Page editor

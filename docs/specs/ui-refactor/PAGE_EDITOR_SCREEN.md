@@ -39,7 +39,7 @@ Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · 
 | "Make your own" offer, the add up question and an example on every choice (pictures 56 to 58), asked for by the owner | **Approved** by the owner |
 | Picking the page style once setup is left behind, from the first screen (pictures 54 and 55) | **Approved** by the owner |
 | Today's news redrawn (pictures 59 and 60) | The owner liked it, but the "today's hours" part was not clear; asked whether it clashes with other screens and is logically right |
-| Today's news, clearer (pictures 61 and 62) | **Proposed**, waiting for the owner's pick |
+| Today's news, clearer (pictures 61 and 62) | **Chosen** 2026-12-25, with "how long should guests see it", to build |
 
 Turned down first: the real page with Edit marks, a list of all parts, and the page above its fields. Reason: hard to use, buttons compete, nothing to focus on.
 
@@ -224,7 +224,7 @@ Built on 2026-12-25, not live ([look](../../../apps/owner/screens/live-editor/lo
 
 ## Today's news
 
-**Proposed, waiting for the owner's pick (pictures 61 and 62, which replace 59 and 60).** Who and when: the owner, often daily, to tell guests something. Today: a window with "Label", "When", "Message" and the question "Does this change today's hours?". Read in the code: guests see only the message, moving across the bar; the label and "When" are never shown to them.
+**Chosen 2026-12-25 (pictures 61 and 62, which replace 59 and 60; redrawn as the project's `design/page-editor/todays-news-en.png`).** Chosen: with "How long should guests see it?". Not chosen: only write and publish. "Change opening hours" opens the built Opening hours, which already has "Closed today" and "Different hours today" under "Holiday or special day"; no new screen for today. Who and when: the owner, often daily, to tell guests something. Today: a window with "Label", "When", "Message" and the question "Does this change today's hours?". Read in the code: guests see only the message, moving across the bar; the label and "When" are never shown to them.
 
 - The real news bar on top, changing while typing; "What is new today?" and one box with a pencil.
 - **"How long should guests see it?"** Until I remove it; until we close today (with the time); until a day I pick.
@@ -377,7 +377,7 @@ Read in the code, not run.
 | Save failed, changed on another phone (keep mine / use the other) | Same, on the screen being edited |
 | Loading, failed to load | Same |
 | Name, location, open state, rating, logo, cover | Everything else → Name, logo and cover (cover also under Photos) |
-| Today's news, closed today or other hours | Today's news; closed today or other hours move to Opening hours (proposed) |
+| Today's news, closed today or other hours | Today's news; closed today or other hours move to Opening hours |
 | Opening hours, same every day, special dates | Opening hours ("same every day" becomes "All days") |
 | Time zone | Everything else → Page style and words |
 | Gallery | Photos |
@@ -417,11 +417,11 @@ Not in today's editor and not added: older versions, taking the page offline. Un
 4. Built, not live: quick button rows on the customer page.
 5. Built, not live: page style and words, with picking the style.
 6. Built, not live: ordering, About, Wi-Fi. Then offers at checkout, move or hide parts.
-7. Today's news, once picked.
+7. Today's news (chosen 2026-12-25).
 
 ## For the build
 
-Every screen above is chosen except Today's news. The pictures are in the project files, `design/page-editor/`, by number.
+Every screen above is chosen. The pictures are in the project files, `design/page-editor/`, by number.
 
 | Screen | Pictures |
 | --- | --- |
@@ -434,7 +434,7 @@ Every screen above is chosen except Today's news. The pictures are in the projec
 | About, Wi-Fi, move or hide | 43 to 46, 48 to 50 |
 | Offers at checkout | 51 to 53, 56 to 58; redrawn as `offers-1` to `offers-4` |
 | Picking the page style | 54, 55 |
-| Today's news (proposed) | 61, 62 |
+| Today's news | 61, 62 |
 
 Where the pictures and this file differ, this file wins. Other numbers are earlier or turned-down drawings.
 

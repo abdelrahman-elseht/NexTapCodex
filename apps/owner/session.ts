@@ -44,6 +44,8 @@ export function noteOwnerAnswer(status: number, body: unknown, sentIn = signIns,
 
 /** Something was typed, ticked or picked on the screen now open. */
 export function noteOwnerTyped(): void { typed = true; }
+/** True when the screen now open holds something typed. */
+export const ownerTyped = () => typed;
 /** Another screen opened: what was typed on the last one has left the page. */
 export function noteOwnerScreen(): void { typed = false; }
 

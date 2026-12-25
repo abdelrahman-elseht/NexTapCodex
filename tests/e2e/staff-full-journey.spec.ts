@@ -62,9 +62,11 @@ test("staff creates a business, previews and publishes its page, searches media,
   const businessName = `Journey ${crypto.randomUUID()}`;
   const slug = `journey-${crypto.randomUUID().slice(0, 8)}`;
   await page.getByLabel("Business name").fill(businessName);
-  await page.getByLabel("Page title").fill("Main page");
-  await page.getByLabel("Page slug").fill(slug);
-  await page.getByLabel("Business timezone").fill("Africa/Cairo");
+  await page.locator("#new-business-type").selectOption({ index: 1 });
+  await page.getByLabel("Page name").fill("Main page");
+  await page.getByLabel("Page address").fill(slug);
+  await page.locator("#new-business summary").click();
+  await page.locator("#new-business-timezone").fill("Africa/Cairo");
   await page.getByLabel("Owner email (optional)").fill("journey-owner@example.test");
 
   const createButton = page.getByRole("button", { name: "Create business and page" });
@@ -91,6 +93,7 @@ test("staff creates a business, previews and publishes its page, searches media,
   expect(invitationHeaders[1]?.key).toBe(invitationHeaders[0]?.key);
   expect(invitationHeaders.map(({ revision }) => revision)).toEqual(["1", "1"]);
 
+  await page.getByLabel("Back to businesses").click();
   const directorySearch = page.locator("#staff-business-search");
   await directorySearch.fill(businessName);
   const businessLink = page.getByRole("link", { name: new RegExp(businessName) });

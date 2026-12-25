@@ -23,10 +23,16 @@ export function BusinessSettings({ businessId, locale, overviewState, reloadOver
   const [lifecycleNotice, setLifecycleNotice] = useState({ text: "", error: false });
   const labels = staffLabels[locale].overview;
   const brand = useRequest((signal) => staffApi.brand(businessId, signal), `brand:${businessId}`);
+  // The plan card stays up while the overview is read again, so what a plan change answered is not dropped with it.
+  const [seen, setSeen] = useState<StaffOverview | null>(null);
+  if (overviewState.status === "success" && overviewState.data !== seen) setSeen(overviewState.data);
+  const current = seen?.business.businessId === businessId ? seen : null;
   return <>
       <Card><CardHeader><CardTitle>{labels.brand}</CardTitle><CardDescription>{ar ? "إعدادات العمل المشتركة لكل الصفحات." : "Shared identity settings used by all pages in this business."}</CardDescription></CardHeader><CardContent><Region state={brand.state} retry={brand.reload} empty={<EmptyState title={ar ? "تعذر تحميل إعدادات العلامة" : "Brand settings unavailable"} description={ar ? "تعذر العثور على إعدادات العلامة الحالية." : "No current brand settings were returned."} />}>{(settings) => <BrandSettingsEditor value={settings} businessId={businessId} locale={locale} onStatus={setBrandStatus} onSaved={brand.reload} />}</Region>{brandStatus && <p role="status" className="mt-3 text-sm text-muted-foreground">{brandStatus}</p>}</CardContent></Card>
       <Card><CardHeader><CardTitle>{ar ? "رمز QR للصفحات" : "Profile QR code"}</CardTitle><CardDescription>{ar ? "شكل رمز QR الذي يطبعه أصحاب النشاط لكل فرع، وتنزيل رموز كل الصفحات." : "The look of the QR owners print for each branch, and downloads for every page."}</CardDescription></CardHeader><CardContent><Suspense fallback={<p className="text-sm text-muted-foreground">{ar ? "جارٍ التحميل…" : "Loading…"}</p>}><QrStyleCard businessId={businessId} locale={locale} /></Suspense></CardContent></Card>
-      {overviewState.status === "success" && overviewState.data.business.status !== "archived" && <PlanTierCard businessId={businessId} locale={locale} onChanged={reloadOverview} />}
+      {current && current.business.status !== "archived" && <PlanTierCard businessId={businessId} businessName={current.business.name}
+        livePages={current.pages.filter((page) => page.publicationVersion > 0 && page.availabilityState === "available" && !page.archivedAt).length}
+        locale={locale} onChanged={reloadOverview} />}
       <Region state={overviewState} retry={reloadOverview} empty={null}>{(data) => <BusinessLifecycle business={data.business} businessId={businessId} locale={locale} notice={lifecycleNotice} onNotice={setLifecycleNotice} onSaved={reloadOverview} />}</Region>
   </>;
 }

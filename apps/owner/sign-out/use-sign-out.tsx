@@ -37,5 +37,5 @@ export function useSignOut(locale: "en" | "ar") {
       <button type="button" className="-m-2 min-h-11 shrink-0 p-2 font-semibold underline underline-offset-4" onClick={() => setStayed(false)}>{locale === "ar" ? "إغلاق" : "Close"}</button>
     </div>}
   </>;
-  return { signOut: () => void signOut(), busy, sheet };
+  return { signOut: () => void signOut(), busy, sheet, asking: ask !== null };
 }

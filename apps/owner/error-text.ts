@@ -11,6 +11,7 @@ const known: Record<string, Words> = {
   idempotency_conflict: { en: "This was already sent with different details. Try again.", ar: "أُرسل هذا من قبل بتفاصيل مختلفة. حاول مرة أخرى." },
   palette_already_chosen: { en: "Your colors are already set. To change them, contact NexTap.", ar: "ألوانك محددة بالفعل. لتغييرها تواصل مع NexTap." },
   palette_not_available: { en: "That palette isn't available anymore. Pick another one.", ar: "لوحة الألوان هذه لم تعد متاحة. اختر غيرها." },
+  access_off: { en: "The owner turned off your access.", ar: "أوقف صاحب النشاط صلاحيتك." },
   forbidden: { en: "You don't have access to this. Ask the business owner.", ar: "ليست لديك صلاحية لهذا. اسأل مالك النشاط." },
   unauthorized: { en: "You were signed out. Try again.", ar: "تم تسجيل خروجك. حاول مرة أخرى." },
   not_found: { en: "This couldn't be found. It may have been removed.", ar: "تعذّر العثور على هذا. ربما تم حذفه." },

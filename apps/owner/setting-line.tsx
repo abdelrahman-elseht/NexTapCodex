@@ -7,8 +7,10 @@ import type { Anchor } from "./help/anchors";
 
 export type LineState = { open: boolean; onToggle: () => void };
 
-export function SettingLine({ id, name, value, open, onToggle, "data-help": mark, children }: LineState & {
+export function SettingLine({ id, name, value, open, onToggle, "data-help": mark, note, children }: LineState & {
   id: string; name: string; value: ReactNode; "data-help"?: Anchor; children: ReactNode;
+  /** Said under the line while it is closed. */
+  note?: ReactNode;
 }) {
   return (
     <div className="border-b" data-setting={id}>
@@ -20,6 +22,7 @@ export function SettingLine({ id, name, value, open, onToggle, "data-help": mark
           <ChevronRight aria-hidden="true" className={cn("size-4 shrink-0 transition-transform motion-reduce:transition-none", open ? "rotate-90" : "rtl:rotate-180")} />
         </span>
       </button>
+      {!open && note && <div className="pb-3">{note}</div>}
       <div id={`setting-${id}-body`} role="group" aria-labelledby={`setting-${id}`} hidden={!open} className="pb-4">{children}</div>
     </div>
   );
