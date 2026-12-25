@@ -42,17 +42,17 @@ The card as the customer has it, the last stamp with who gave it, and the last f
 | Give or take back a free item | Yes, tried on a local copy | `POST /loyalty/fix-count`, plus or minus one card's worth of stamps (0 to ten cards) |
 | Move a card to a new number | No route | `fix-count` answers 404 for a number with no card. See "Moving a card" |
 
-## Moving a card to a new number (wanted by the owner 2026-12-25; who may do it: proposed, owner app only)
+## Moving a card to a new number (screen approved 2026-12-25; owner app only)
 
 The owner wants the stamps to follow a customer who changed number, the old card gone, and a person checking the card is theirs.
 
 - Check: by eye, no box to paste a link in. The screen warns "Check it is really them" (show the café's WhatsApp message with the card, or ask name and last visit) and needs a tick. No code can reach a number they no longer have, and no SMS service is added.
-- Who: only the owner app (owner only), never the cashier phone (recommended after their question; a cashier-mode phone already gets `counter_locked` for every other route). A manager's PIN leaves cashier mode, as today.
+- Who: only the owner app (owner only), never the cashier phone (a cashier-mode phone already gets `counter_locked` for every other route). A manager's PIN leaves cashier mode, as today.
 - Opened from a new line under the customer's card, "Move to a new number". Pictures `5-move-{en,ar}.png` (`draw-move.mjs`).
 - Cost estimate (not measured): 1 request and a few D1 rows written per move (a move onto an existing card also re-points that card's history rows). Even 500 businesses x 10 moves x 30 rows a month is 150,000 rows against 50 million included: $0 extra.
 - By hand today, with no new work: the cashier stamps the new number once, the owner adds the rest and deletes the old card. The history is lost.
 
-### Rules so no stamp is lost or doubled (proposed; from reading the code, not run)
+### Rules so no stamp is lost or doubled (for the build; from reading the code, not run)
 
 One new owner-only route, no database change, one D1 batch (all or nothing), every write conditional on what the screen showed (card still under the old number, same stamps, same free items used), and an audit record.
 
@@ -78,13 +78,13 @@ Stamps off: a card cannot be shown, so it cannot be moved (same as fixing the co
 | Give or take back a free item | Yes, tried on a local copy | `POST /loyalty/fix-count`, plus or minus one card's worth of stamps (0 to ten cards) |
 | Move a card to a new number | No route | `fix-count` answers 404 for a number with no card. See "Moving a card" |
 
-## Moving a card to a new number (wanted by the owner 2026-12-25; who may do it: proposed, owner app only)
+## Moving a card to a new number (screen approved 2026-12-25; owner app only)
 
 The owner wants the stamps to follow a customer who changed number, the old card deleted, and real proof that the card is theirs.
 
 - Proof: the card link the café sent to the old number on WhatsApp (`#card=` token, purpose "card"). It holds the old card's key and is signed, so the server can check it. A token answered to an order (purpose "view") is refused: anyone can type any number in an order. No code can be sent to a number they no longer have, and no SMS service is added.
 - The owner wants a person to check it is really them. A link is not required: the move screen warns "Check it is really them" (show the café's WhatsApp message with the card, or ask name and last visit), needs a tick, then "Move N stamps", with Undo. No box to paste a link in; the check is by eye.
-- Who: only the owner app (owner only), never the cashier phone (recommended after their question; a cashier-mode phone already gets `counter_locked` for every other route). A manager's PIN leaves cashier mode, as today.
+- Who: only the owner app (owner only), never the cashier phone (a cashier-mode phone already gets `counter_locked` for every other route). A manager's PIN leaves cashier mode, as today.
 - Opened from a new line under the customer's card, "Move to a new number". Pictures `5-move-{en,ar}.png` (`draw-move.mjs`).
 - If the new number already has a card, say the total and ask before adding them together; that move has no Undo.
 - One new owner-only route, no database change: change the card's `phone_key` and last 3 digits; its history follows the card. If the new number already has a card, add the stamps together. Write an audit record.
