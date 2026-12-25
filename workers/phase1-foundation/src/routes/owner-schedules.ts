@@ -13,9 +13,11 @@ const router = new Hono<App>();
 router.get(owner + "/schedules", async (context) => {
   const denied = await authorizeOwnerRoute(context, "schedule:manage");
   if (denied) return denied;
-  return context.json({ schedules: await listSchedules(context.env.DB, {
-    businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "",
-  }) });
+  const pageId = context.req.param("pageId") ?? "";
+  const schedules = await listSchedules(context.env.DB, { businessId: context.req.param("businessId") ?? "", pageId });
+  // the café's clock: the screen shows and takes every dated time on it
+  const page = await context.env.DB.prepare("SELECT timezone FROM business_pages WHERE id = ?").bind(pageId).first<{ timezone: string | null }>();
+  return context.json({ schedules, timezone: page?.timezone || "Africa/Cairo" });
 });
 
 router.put(owner + "/schedules/:scheduleId", async (context) => {

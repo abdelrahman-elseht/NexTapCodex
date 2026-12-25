@@ -20,7 +20,7 @@ export function useOffers({ businessId, pageId, locale, timeZone, productName, s
   /** Saves what the page holds before an offer, so the offer is set on the price on screen. Answers why it could not. */
   saveMenu: () => Promise<string | null>;
 }) {
-  const ctx = { businessId, pageId, locale };
+  const ctx = { businessId, pageId, locale, timeZone };
   const changedElsewhere = text(locale, "Offers were changed somewhere else. Close this to see them, or save again to use yours.", "تغيّرت العروض من مكان آخر. أغلق النافذة لرؤيتها، أو احفظ مرة أخرى لتستخدم عرضك.");
   // Null: not read (no right to plan changes, or the request failed). The products still work.
   const [offers, setOffers] = useState<OfferSchedule[] | null>(null);

@@ -10,6 +10,7 @@ import { ownerGet, ownerPost, ownerPut } from "../api";
 import { labels, asError, PageHeader, Frame } from "../ui";
 import { PublishingLabel, publishUnconfirmed, publishUnconfirmedText, slowPublishText, useSlowPublish } from "../publish-feedback";
 import { utcToLocalInput, localInputToUtc, utcOffsetAt } from "@/apps/owner/schedule-time";
+import { zoneWords } from "@/apps/shared/clock";
 import type { ContextProps, Schedule } from "../types";
 import { Input } from "@/apps/shared/components/ui/input";
 import { OwnerScheduleDraftFields, emptyScheduleDraft, ownerScheduleDraft, readOwnerScheduleFields, type OwnerScheduleKind } from "@/apps/owner/schedule-editor";
@@ -39,6 +40,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
   const [editorOpen, setEditorOpen] = useState(false);
   const [kind, setKind] = useState<OwnerScheduleKind>("weekly_hours");
   const [timezone, setTimezone] = useState("Africa/Cairo");
+  const [cafeZone, setCafeZone] = useState("Africa/Cairo");
   const [allDay, setAllDay] = useState(false);
   const [selectedUtcOffset, setSelectedUtcOffset] = useState("");
   // Owners pick dates and times in the page's time zone; the API gets UTC instants.
@@ -63,12 +65,13 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
     setLoading(true);
     setError(null);
     try {
-      const result = await ownerGet<{ schedules: Schedule[] }>(
+      const result = await ownerGet<{ schedules: Schedule[]; timezone?: string }>(
         businessId,
         pageId,
         "/schedules",
       );
       setItems(result.schedules);
+      setCafeZone(result.timezone || "Africa/Cairo");
       return result.schedules;
     } catch (e) {
       setError(asError(e));
@@ -94,11 +97,13 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
     setSelected(schedule ?? null);
     const nextKind = schedule?.kind ?? "weekly_hours";
     setKind(nextKind);
-    setTimezone(schedule?.timezone ?? "Africa/Cairo");
+    // weekly hours mean what their own zone says; dates are moments, shown on the café's clock
+    const zone = schedule?.kind === "weekly_hours" ? schedule.timezone : cafeZone;
+    setTimezone(zone);
     setAllDay(schedule?.allDay ?? false);
     setSelectedUtcOffset(schedule?.selectedUtcOffset ?? "");
-    setStartLocal(utcToLocalInput(schedule?.startsAtUtc, schedule?.timezone ?? "Africa/Cairo"));
-    setEndLocal(utcToLocalInput(schedule?.endsAtUtc, schedule?.timezone ?? "Africa/Cairo"));
+    setStartLocal(utcToLocalInput(schedule?.startsAtUtc, zone));
+    setEndLocal(utcToLocalInput(schedule?.endsAtUtc, zone));
     setDraft(schedule?.draft ?? emptyScheduleDraft(nextKind));
     setNotice(""); setFormNotice(""); setShowResult(false);
   }
@@ -284,7 +289,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
                     {scheduleKindLabel(item.kind, locale)}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {scheduleWhenLabel(item, locale)}
+                    {scheduleWhenLabel({ ...item, timezone: cafeZone }, locale)}
                   </p>
                 </div>
                 <Badge variant="secondary">{scheduleStateLabel(item.state, locale, item.onPage)}</Badge>
@@ -393,7 +398,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
                 />
               </label>
               <p className="text-xs text-muted-foreground sm:col-span-2">
-                {locale === "en" ? `Times are in ${timezone}.` : `الأوقات بتوقيت ${timezone}.`}
+                {locale === "en" ? `Times are ${zoneWords(timezone, locale)}.` : `الأوقات ${zoneWords(timezone, locale)}.`}
               </p>
             </div>
           )}
