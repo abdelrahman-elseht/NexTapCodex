@@ -13,7 +13,7 @@ export type ServerOrder = {
   who?: { name?: string; phone?: string; details?: string; building?: string; instructions?: string; note?: string };
 };
 export type ServerDay = { day: string; orders: number; confirmed: number; cancelled: number; ignored: number; money: Record<string, number>; unpriced: number };
-export type HistoryAnswer = { today: string; keptDays: number; days?: ServerDay[]; since?: string | null; orders: ServerOrder[]; more: string | null; failed?: string[] };
+export type HistoryAnswer = { today: string; timeZone?: string; keptDays: number; days?: ServerDay[]; since?: string | null; orders: ServerOrder[]; more: string | null; failed?: string[] };
 
 export const loadHistory = (businessId: string, pageId: string, before?: string) =>
   ownerGet<HistoryAnswer>(businessId, pageId, `/pager/history${before ? `?before=${before}` : ""}`);
@@ -62,6 +62,9 @@ export function phoneDay(at: number): string {
   const date = new Date(at);
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
+/** The café's calendar day of a time, the one the history's days are on; the phone's own until a read names the zone. */
+export const cafeDay = (at: number, timeZone: string | undefined): string =>
+  timeZone ? new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at) : phoneDay(at);
 /** The first day of a range ending today; empty for "all". */
 export const rangeStart = (range: Range, today: string): string => range === "all" ? "" : range === "today" ? today : shiftDay(today, 1 - Number(range));
 
@@ -78,7 +81,7 @@ export function totals(days: readonly ServerDay[], from: string): Totals {
 }
 
 /** What a read of the history has brought: `known` are the ids this phone kept when the read was asked. */
-export type HistoryRead = { since: string | null; more: string | null; failed: readonly string[]; known: ReadonlySet<string>; orders: readonly HistoryRow[] };
+export type HistoryRead = { timeZone?: string | undefined; since: string | null; more: string | null; failed: readonly string[]; known: ReadonlySet<string>; orders: readonly HistoryRow[] };
 
 /** This phone's orders that the account's history does not list, compared by order id, so none drop out of view. A day the
  * history holds is judged only once it is loaded (and readable), and an order that arrived after the read only by the next
@@ -86,7 +89,7 @@ export type HistoryRead = { since: string | null; more: string | null; failed: r
 export function onlyOnPhone(kept: readonly KeptOrder[], read: HistoryRead | null): HistoryRow[] {
   const listed = new Set(read?.orders.map((order) => order.id));
   return kept.flatMap((order): HistoryRow[] => {
-    const day = phoneDay(order.receivedAt), row = { ...order, day };
+    const day = cafeDay(order.receivedAt, read?.timeZone), row = { ...order, day };
     if (order.id && listed.has(order.id)) return [];
     // the history has no full order at all, or none this old
     if (!read?.since || day < read.since) return [row];

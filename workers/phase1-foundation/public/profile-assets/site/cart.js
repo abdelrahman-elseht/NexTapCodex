@@ -213,11 +213,11 @@
     };
     const syncConfirm = () => {
       const button = summaryEl.querySelector('.cart-confirm');
-      const hint = summaryEl.querySelector('.cart-confirm-hint');
       if (!button) return;
       const incomplete = missingDetails().length > 0;
-      button.setAttribute('aria-disabled', incomplete);
-      if (hint) hint.hidden = !incomplete;
+      // also dimmed while a line is sold out (a tap says which); the hint under the button is only about the details
+      button.setAttribute('aria-disabled', incomplete || !!ITEMS.find(it => it.out));
+      button.nextElementSibling.hidden = !incomplete;
     };
 
     // what the phone may offer to fill in for each field (its saved name and address), with fitting keyboard hints
@@ -337,8 +337,7 @@
       if (ITEMS.length && JSON.stringify(orderAmounts(mode)) !== priced) paintOrder();
       const input = document.getElementById('cart-pickup');
       if (!input) return;
-      const min = pickupMin();
-      if (input.min !== min) input.min = min;
+      input.min = pickupMin();
       syncConfirm();
     };
     setInterval(refreshPickup, 30000);
@@ -351,7 +350,7 @@
       input.min = pickupMin();
       // a pickup row half under the navbar moves up into view as its picker opens
       const row = input.parentElement;
-      window.SiteGlide?.reveal(detailsEl.closest('.page'), () => { const r = row.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
+      window.SiteGlide?.reveal(detailsEl.closest('.page'), () => { return row.getBoundingClientRect(); });
       if (e.target === input) return;
       input.focus({ preventScroll: true });   // so closing the picker blurs it and the chevron flips back
       try { input.showPicker(); } catch { /* the focus opens it */ }
@@ -527,8 +526,8 @@
         const product = PRODUCTS.find(candidate => candidate.id === item.productId);
         item.showOptions = product?.enhanced;   // truthy when the item window has rich options
         // out: the line's item is sold out (catalog-data.js, or menu-refresh.js on an open page, then Cart.sync); never stored,
-        // cleared by the next restore once the item is back. The line stays out of the total (validItems) and out of the
-        // order sent and the waiter code (pager-request.js body); menu-refresh.js writes "Sold out" after its name.
+        // cleared by the next restore once the item is back. The line stays out of the total (validItems), and Confirm is dimmed
+        // and only says which item is sold out until the line is removed; menu-refresh.js writes "Sold out" after its name.
         item.out = product?.soldOut;
         item.options = item.options.map(option => {
           const choice = product?.options.find(group => group.label === option.name)?.choices.find(candidate => candidate.label === option.value);
@@ -753,6 +752,8 @@
       if (button.disabled) return;
       // an order line carries 8 choices at most (pager-request.js, the order route): a 9th is never dropped without a word
       const it = ITEMS.find(it => it.options[8]); if (it) return say(SiteCopy.t('Choose up to {max}', { max: 8 }) + ': ' + it.name);
+      // a sold-out line is never left off an order without a word: nothing is sent until the guest removes it
+      const gone = ITEMS.find(it => it.out); if (gone) return say(SiteCopy.t('Sold out') + ': ' + gone.name);
       // 40 lines at most in one order (the order route's limit): more is refused here with a line, never cut (job 7 item 7)
       if (ITEMS.length > 40) { say(SiteCopy.t('An order can have up to 40 different items. Remove some and send them as a second order.')); return; }
       const missing = missingDetails();
@@ -771,8 +772,7 @@
         ['name', 'address', 'building'].forEach(key => { if (details[key].trim()) latest[key] = details[key].trim(); });
         localStorage.setItem(GUEST_KEY, JSON.stringify(latest));
       } catch { /* storage is optional */ }
-      const isOnsite = SEGMENTS[mode].id === 'dine_in';
-      if (isOnsite) {
+      if (SEGMENTS[mode].id === 'dine_in') {
         say('');
         const input = detailsEl.querySelector('#table-number');
         const error = detailsEl.querySelector('#table-number-error');
@@ -903,11 +903,7 @@
       const finish = () => { if (!finished) { finished = true; done(); } };
       row.classList.add('is-vanishing');
       scatterDust(row, 10, 0, 24, 24, 16);
-      row.addEventListener('transitionend', function onEnd(ev) {
-        if (ev.target !== row || ev.propertyName !== 'height') return;
-        row.removeEventListener('transitionend', onEnd);
-        finish();
-      });
+      row.addEventListener('transitionend', ev => { if (ev.target === row && ev.propertyName === 'height') finish(); });
       setTimeout(finish, 800);   // fallback if the transition never fires
     };
 
@@ -956,8 +952,7 @@
       const item = ITEMS[Number(row.dataset.index)];
       if (!item || row.classList.contains('is-vanishing')) return;   // already going
       if (row === openRow) openRow = null;
-      const lastOne = ITEMS.length === 1;
-      if (lastOne) vaporizeSections();   // the order sections dissolve together with the last row
+      if (ITEMS.length === 1) vaporizeSections();   // the order sections dissolve together with the last row
       vaporizeRow(row, () => {
         capNoteKey = null;
         ITEMS.splice(ITEMS.indexOf(item), 1);

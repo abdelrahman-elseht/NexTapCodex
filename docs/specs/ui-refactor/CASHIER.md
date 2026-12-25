@@ -47,6 +47,8 @@ Owner's pick, 2026-12-25: **any signed-in cashier** (not managers only). Built, 
 - More, "Sold out today", with how many items are sold out. Its own page: Back, one line of help, a search, the menu by category.
 - One button with words per item: "Sold out" (نفد). A sold-out item says "Sold out until 4 AM" in red and offers a dark "Sell again" (إعادة البيع). After a change, a line with Undo.
 - The list is what customers see now (the live page), not the unpublished draft. A change republishes the live page, as the owner's switch does, and comes back by itself at 4 AM.
+- The server takes a cashier's change only for an item on that list: one the owner has hidden is refused.
+- Sold out while it is already in a customer's cart: the line stays out of the total, Confirm is dimmed, and a tap says "Sold out: <item>" and sends nothing until the line is removed.
 - Not saved, or saved but not shown to customers yet: said on the item's own row. Never silent.
 - No new storage. Who marked it is not recorded (the owner's switch records none either).
 

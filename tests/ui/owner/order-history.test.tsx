@@ -86,6 +86,9 @@ describe("order history numbers", () => {
     expect(onlyOnPhone(phone, { ...read, failed: ["2026-12-10"] }).map((order) => order.id)).toEqual(["old"]);
     expect(onlyOnPhone(phone, { ...read, since: null, orders: [] }).map((order) => order.id)).toEqual(["o1", "mine", "just-arrived", "old", "moved-zone"]);
     expect(onlyOnPhone(phone, null)).toHaveLength(5);
+    // after the café's midnight an order is today's there, whatever the phone's own zone says
+    const night = Date.parse("2026-12-12T22:30:00Z");
+    expect(onlyOnPhone([kept("late", night)], { ...read, known: new Set(["late"]), timeZone: "Africa/Cairo" }).map((order) => order.day)).toEqual(["2026-12-13"]);
   });
 
   it("drops .00 from a whole amount only", () => {
