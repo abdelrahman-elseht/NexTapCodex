@@ -307,6 +307,8 @@ Picked 2026-12-25, S-3 and S-14, a business left with no page: a button on the b
 
 Picked 2026-12-25, S-1, a request for a new web address: **Approve** and **Reject** on each waiting request, under the title "New address requests". Each press opens a bottom sheet with both addresses, what happens, "Your reason", one confirm button and **Not now**. Approving: the new address starts working and the old one keeps working; the owner sees the reason. The "Select request" step and the page revision box go (the app fills the revision). Not picked: today's steps with a question added. Built 2026-12-25; a decided request shows only the address that was asked.
 
+Picked 2026-12-25, S-1, the last three one-press actions: ask before all three, with a bottom sheet and **Not now**. Publishing a planned change says what it is and when customers see it (**Publish it**). Archiving a colour set says it cannot be picked, copied or brought back and that pages using it keep their colours (red **Archive the colours**). Assigning a card says which page a tap or scan opens from now (**Assign the card**). Nothing else on those screens changes. Not picked: ask only before archiving. Build not started yet.
+
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
 | S-1 | Takedown, Publish schedule, Approve/Reject, Archive palette and Assign card act on one press | Missing | 1 | B, C | S32, S59, S78, S39, S73 |
