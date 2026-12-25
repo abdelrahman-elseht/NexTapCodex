@@ -33,7 +33,8 @@ Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · 
 | The wording of the two notes (pictures 41 and 42) | Approved by the owner |
 | About, on its own (pictures 43 and 44) | **Approved** by the owner: the place to change the title must be obvious, and an empty About stays on the picture |
 | Wi-Fi drawn again (pictures 45 and 46) | **Approved** by the owner |
-| Move or hide parts drawn again (picture 47) | Sent, **not answered yet** |
+| Move or hide parts as a list (picture 47) | The owner asked for an easier way that shows the real final page |
+| Move or hide parts on the real page (pictures 48 and 49) | Sent, **not answered yet**; recommended |
 | Offers at checkout | **Not drawn**; waits for the new "Make an offer" form |
 
 Turned down first: the real page with Edit marks, a list of all parts, and the page above its fields. Reason: hard to use, buttons compete, nothing to focus on.
@@ -171,7 +172,8 @@ Who and when: the owner, mostly while setting up, later to change a word or the 
 - **Order times, pressed (not sent yet):** "When do you take orders?" While we are open, day and night, or chosen times; "Stop a bit before closing" closed. Off is the card on the first screen.
 - **About:** the real About part on top, changing while typing; "What do you want guests to know about you?"; a labelled **Title** box with a pencil (filled with "About {business}"), then a labelled **Your words** box. With nothing written, the part stays on the picture with its title and a dashed "Your words will show here"; guests still do not see an empty About, as today. Picture 44.
 - **Wi-Fi:** the guest's own Wi-Fi window on top (name, password, code), changing while typing; "What is your Wi-Fi?"; Network name and Password boxes with pencils, "It has no password"; "Ask guests for their details first" as a switch, and when on a box "You ask: ..." that opens the questions under the guest's form (each must fill or can skip, add one, days kept, 1 to 7). Nothing written yet: the window stays, with empty places.
-- **Move or hide parts (proposed):** "What shows on your page?" One list, top to bottom, of all 14 movable parts; each row has ≡ to drag, a small picture of the part, its name and a switch (off shows "Hidden"). For anyone who cannot drag, pressing ≡ offers "Move up" and "Move down". Picture 47.
+- **Move or hide parts (proposed, recommended):** the real page, as guests see it, with one line: "Press a part to move or hide it". A pressed part is framed, the others fade, and three big buttons take the bottom: "Move up", "Move down", "Hide"; a move shows at once with "Undo". A hidden part leaves a strip "... is hidden from guests" with "Show", seen by the owner only. Today's page view already sends move and hide from the page, so this mostly restyles it. Pictures 48 and 49.
+- **Move or hide parts (other choice):** one list of all 14 movable parts with ≡ to drag, a small picture, the name and a switch. Picture 47.
 
 ### Tax and service
 
