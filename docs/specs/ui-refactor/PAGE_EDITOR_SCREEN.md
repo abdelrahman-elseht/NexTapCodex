@@ -1,4 +1,4 @@
-# Page editor ("Your page"): what the owner chose (2026-12-25, all screens chosen)
+# Page editor ("Your page"): what the owner chose (2026-12-25)
 
 Parent: [specs index](INDEX.md). Step 6 in [TASKS.md](TASKS.md). Today's editor: [inventory/editor.md](inventory/editor.md).
 
@@ -38,6 +38,7 @@ Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · 
 | Offers at checkout (pictures 51 to 53) | **Approved** by the owner, with the additions below |
 | "Make your own" offer, the add up question and an example on every choice (pictures 56 to 58), asked for by the owner | **Approved** by the owner |
 | Picking the page style once setup is left behind, from the first screen (pictures 54 and 55) | **Approved** by the owner |
+| Today's news redrawn (pictures 59 and 60) | **Proposed**, waiting for the owner's pick |
 
 Turned down first: the real page with Edit marks, a list of all parts, and the page above its fields. Reason: hard to use, buttons compete, nothing to focus on.
 
@@ -181,6 +182,19 @@ Who and when: the owner, mostly while setting up, later to change a word or the 
 - Arabic: setup's own words on that screen are Egyptian speech; the pictures use formal Arabic. The build should use formal Arabic when the screen is opened from the page.
 - Not picked: sending the owner back into setup at that step.
 
+## Today's news
+
+**Proposed, waiting for the owner's pick (pictures 59 and 60).** Who and when: the owner, often daily, to tell guests something. Today: a window with "Label", "When", "Message" and the hours question. Read in the code: guests see only the message, moving across the bar; the label and "When" are never shown to them.
+
+- The real news bar on top, changing while typing; "What is new today?" and one box with a pencil.
+- **"How long should guests see it?"** Until I remove it; only today; until a day I pick. The last says in words when it goes away.
+- **Until I remove it** is today's news on the page: saved with the page, shown to guests on "Publish".
+- **Only today, or a picked day,** is a planned announcement (already in Planned changes): starts now, ends at midnight on the page's clock, shown by "Show it to guests" without publishing the page. No server change is planned. If an earlier standing news is on the page, it comes back afterwards, and the sentence must say so.
+- "Today's hours: no change" is a closed line that opens today's question (no, closed, different hours) with today's rules. Hours are saved with the page and need "Publish", also when the news is timed; the screen must say so.
+- "Remove the news" when there is news. With none, the bar stays in the picture, empty.
+- "Label" and "When" leave the screen; stored values stay.
+- Not drawn: the second language's text (a closed line on a two-language page), and a timed news already running (show when it ends, with "Stop it now").
+
 ## Offers at checkout
 
 **Approved by the owner (pictures 51 to 53 and 56 to 58).** Lines marked "proposed" or "not drawn" are details the pictures do not settle. Who and when: the owner, now and then, to start or stop an offer. Today: one long form of boxes, ticks and dates under the order charges, with eleven ready-made buttons under it. The new screens follow the same rules as the approved Make an offer card: pick, type one number, save.
@@ -314,10 +328,11 @@ Not in today's editor and not added: older versions, taking the page offline. Un
 4. Quick button rows on the customer page, as its own step, with tests of older pages.
 5. Page style and words, with picking the style.
 6. Ordering with offers at checkout, About, Wi-Fi, move or hide parts.
+7. Today's news, once picked.
 
 ## For the build
 
-Every screen above is chosen. The pictures are in the project files, `design/page-editor/`, by number.
+Every screen above is chosen except Today's news. The pictures are in the project files, `design/page-editor/`, by number.
 
 | Screen | Pictures |
 | --- | --- |
@@ -330,6 +345,7 @@ Every screen above is chosen. The pictures are in the project files, `design/pag
 | About, Wi-Fi, move or hide | 43 to 46, 48 to 50 |
 | Offers at checkout | 51 to 53, 56 to 58 |
 | Picking the page style | 54, 55 |
+| Today's news (proposed) | 59, 60 |
 
 Where the pictures and this file differ, this file wins. Other numbers are earlier or turned-down drawings.
 
@@ -337,7 +353,6 @@ Where the pictures and this file differ, this file wins. Other numbers are earli
 
 | Point | Proposed |
 | --- | --- |
-| Today's news (never drawn) | Keep today's window and fields: label, when, message, and whether today's hours change. Opened from its row |
 | Words shown on the menu and the cart | The picture on top follows the tab, using the page's own bottom bar |
 | Order message lines a delivery example does not show | A closed line "Lines for other orders" under the message, same box |
 | Table service as percent or flat; currency | A % or currency switch beside the number; currency as a closed line on the prices screen |
