@@ -8,7 +8,7 @@ Boundary: The Team page, a person's page and T-5 are built (`apps/owner/screens/
 
 - Approved: T-5 phone removal, the Team page, one person's page with roles (built).
 - Approved, to build (2026-12-25): G-2, sign-in opens over the page so typed text stays (below).
-- Still to draw, one screen at a time: T-4; G-1 sign-in messages; G-3 account page (chosen below, not built); G-4 cashier phone picker search; K-1, K-2; K-3 (formal Arabic, chosen below).
+- Still to draw, one screen at a time: T-4; G-1 sign-in messages; G-3 account page (chosen below, not built); G-4 cashier phone picker (search chosen below, grouping being chosen); K-1, K-2; K-3 (formal Arabic, chosen below).
 
 ## Signed out while typing (G-2), approved by the owner 2026-12-25
 
@@ -89,3 +89,11 @@ A page of its own. Pictures: `account-1-own-page-en.png` and `-ar.png` (the proj
 - "Sign out of this phone" is today's sign-out. Sign out in the café-name menu stays.
 - Needs one small server addition, no database change: end every other session of this email (`owner_sessions`). The email comes from the same `/owner/discovery` addition as G-2.
 - Arabic is formal (below).
+
+## Cashier phone picker (G-4), search chosen by the owner 2026-12-25
+
+The list of names with a search box above it. Picture: `picker-1-search-and-list-en.png` and `-ar.png` (the project's `design/account-help/`). Not chosen: search only, with no list.
+
+- The search box appears when there are more than 7 businesses. Typing keeps the matching names; no match says so and offers "Show all". Arabic digits and alef forms match their plain forms.
+- Picking a name keeps today's question, "Make this phone a staff phone for NAME?".
+- The owner also asked for the names to be grouped by the details already saved. Being chosen: by type of business, as buttons or as headings. The type is saved on each page (`business_type_preset_id`) and is not yet in `/owner/discovery`: one more column on that query, no new request, no database change.
