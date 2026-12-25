@@ -86,9 +86,9 @@ const copy = {
   },
 };
 
-type Loaded = { today: string; keptDays: number; days: ServerDay[]; since: string | null; orders: HistoryRow[]; more: string | null; failed: string[]; known: Set<string> };
+type Loaded = { today: string; timeZone?: string | undefined; keptDays: number; days: ServerDay[]; since: string | null; orders: HistoryRow[]; more: string | null; failed: string[]; known: Set<string> };
 
-const loaded = (answer: HistoryAnswer, pageId: string, known: Set<string>): Loaded => ({ known, today: answer.today, keptDays: answer.keptDays, days: answer.days ?? [], since: answer.since ?? null,
+const loaded = (answer: HistoryAnswer, pageId: string, known: Set<string>): Loaded => ({ known, today: answer.today, timeZone: answer.timeZone, keptDays: answer.keptDays, days: answer.days ?? [], since: answer.since ?? null,
   orders: answer.orders.map((order) => fromServer(order, pageId)), more: answer.more, failed: answer.failed ?? [] });
 /** A later read added to what is loaded: its orders, and any day it could not read. */
 const added = (data: Loaded, next: HistoryAnswer, pageId: string): Loaded => ({ ...data, orders: [...data.orders, ...next.orders.map((order) => fromServer(order, pageId))],
