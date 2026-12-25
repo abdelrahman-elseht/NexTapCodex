@@ -33,11 +33,19 @@ Not drawn, and need their place in the build: the bill's lines (deals, service, 
 - The cashier's code on the template's own colours is a deep gold (#76551D to #8a6524), a separate commit on 2026-12-24 decided by the coordinating session. The library's pale gold on white read 0 of 24 modelled camera frames with the cashier app's reader worker, the deep gold 14 to 20. Cafés keep their own colours, which read 11 to 21 of 24. Fewer frames read as the order gets longer. A model of a camera, not a real one; Android's built-in reader was not tried.
 - Not checked: real phones, camera scans, iOS Safari, screen readers, the cashier's real scanner.
 
+## Giving a waiter the page (X-8, O-56)
+
+Owner's pick, 2026-12-25: a link and QR beside the staff phones. Built, not live.
+
+- Pager devices, Phones tab, under the connect button: a line "Waiter page". Opened: one sentence, the QR code, the link, "Send the link" (where the phone can) and "Copy link".
+- Shown only where the waiter page exists: its static copy is written on publish for tier 2 and up, with a menu and table orders (`GET …/share?waiter`, `routes/owner-share.ts`). One file look, no new storage.
+- Under "Done" on the waiter page: "Done only moves it in your own list. The cashier and other waiters are not told." (coordinator's choice, below).
+
 ## Still open
 
 - A line carries at most 8 choices (`site/pager-request.js`, and the order route). A 9th was left off the order without a word. Since 2026-12-24 Confirm stops instead, with "Choose up to 8: <item>" (`site/cart.js`, no size raise, no request). The item window still lets the 9th be picked. Carrying more than 8 would change the order route, both staff apps, the push size and the code, and is not done.
 - A choice over 60 letters ("Group: Choice") is cut. The order's priced lines (cashier, owner, staff, history) and the waiter page end it with "…". An order with no published prices, and a scan by an older app, still show it unmarked.
-- "Done" changes this phone only (O-50). Coordinator's choice, 2026-12-25 (not picked by the owner; they can change it): it stays that way, because sharing it needs new requests from a page with no sign-in and server work, and the owner ruled out options that add cost. To build with the waiter link (X-8): the page says in plain words that Done is only on this phone.
+- "Done" changes this phone only (O-50). Coordinator's choice, 2026-12-25 (not picked by the owner; they can change it): it stays that way, because sharing it needs new requests from a page with no sign-in and server work, and the owner ruled out options that add cost. Built 2026-12-25 with the waiter link (X-8): the page says so under the Done button.
 - O-51 (no alert for a new order) is not solved by this shape.
 
 ## Already with the cashier
