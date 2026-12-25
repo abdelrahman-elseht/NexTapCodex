@@ -202,6 +202,7 @@ function OwnerWorkspace({
   const [isLocalDemoOwner, setIsLocalDemoOwner] = useState(false);
   const [discoveryError, setDiscoveryError] = useState<Error | null>(null);
   const [me, setMe] = useState<Me | null>(null);
+  const [listRead, setListRead] = useState(false);
   const activeBusiness = discovery.find(
     (business) => business.businessId === businessId,
   );
@@ -225,6 +226,7 @@ function OwnerWorkspace({
         );
       }
       setDiscovery(result.businesses);
+      setListRead(true);
       setMe(result.email ? { email: result.email, name: result.displayName ?? null } : null);
       setIsLocalDemoOwner(result.isLocalDemoOwner);
     } catch (error) {
@@ -239,9 +241,11 @@ function OwnerWorkspace({
   // The screen still reports the backend's refusal if opened directly.
   const activePage = activeBusiness?.pages.find((page) => page.pageId === pageId);
   const runsPager = activePage?.operatesInStore ?? activePage?.pageKind === "branch";
-  // A team member is offered only the screens their grants on this page are of use for; an owner, everything.
-  const access: Access = useMemo(() => activeBusiness?.membershipKind === "staff" && activePage?.capabilities ? new Set(activePage.capabilities) : null,
-    [activeBusiness?.membershipKind, activePage?.capabilities]);
+  // A team member is offered only the screens their grants on this page are of use for; an owner, everything. The list holds
+  // no page for someone with no access to it, so once it is read, a page missing from it grants nothing.
+  const noPage = listRead && !activePage;
+  const access: Access = useMemo(() => noPage ? new Set<string>() : activeBusiness?.membershipKind === "staff" && activePage?.capabilities ? new Set(activePage.capabilities) : null,
+    [noPage, activeBusiness?.membershipKind, activePage?.capabilities]);
   // Known only once the page list is read, so the note never flashes while it loads.
   const branchOnly = Boolean(activePage) && !runsPager;
   // Ready and Cancel on a confirmed order (screens/order-made.tsx)

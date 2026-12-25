@@ -169,7 +169,10 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
   const lift = Math.max(measure.height - measure.viewBottom, 0);
   const headerHeight = measure.within === "page" ? document.querySelector("header")?.getBoundingClientRect().bottom ?? 0 : 0;
   const area: Area = { top: measure.viewTop + headerHeight, bottom: measure.viewBottom - size.bar, width: measure.width };
-  const spot = target && size.bubble ? place(target, { width: size.width, height: size.bubble }, area, above) : null;
+  // Beside a bar of buttons the bubble clears the whole bar, without an arrow: it would point at the button in between.
+  const keep = target ? measure.keep : undefined;
+  const beside = target && size.bubble ? place(keep ?? target, { width: size.width, height: size.bubble }, area, above) : null;
+  const spot = beside && keep ? { ...beside, arrow: null } : beside;
   // Waiting for Next with nothing left to light (a button that became a spinner): the bubble stays, above the bar.
   const loose = running && !measure.aside && !target && now?.next
     ? { top: area.bottom - size.bubble - GAP, left: Math.max((area.width - size.width) / 2, 0), arrow: null, arrowLeft: 0, offScreen: false } : null;

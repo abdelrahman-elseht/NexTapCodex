@@ -30,10 +30,10 @@ export function wrongBox(root: ParentNode, held: HTMLElement | null, viewportWid
     .find((box) => !box.closest(`[${HELP_ROOT}]`) && isShown(box, viewportWidth)) ?? null;
 }
 
-/** The box with its label and its own error line: the nearest ancestor that is its label or holds it. */
+/** The box with its label and its own error line: the nearest ancestor that is its label, holds it, or holds the error. */
 function fieldOf(box: HTMLElement): HTMLElement {
-  for (let node: HTMLElement | null = box, up = 0; node && up < 3; node = node.parentElement, up++) {
-    if (node.tagName === "LABEL" || (box.id && node.querySelector(`label[for="${box.id}"]`))) return node;
+  for (let node: HTMLElement | null = box, up = 0; node && up < 3 && !node.matches('dialog, [role="dialog"]'); node = node.parentElement, up++) {
+    if (node.tagName === "LABEL" || (box.id && node.querySelector(`label[for="${box.id}"]`)) || node.querySelector(':scope > [role="alert"]')) return node;
   }
   return box;
 }
@@ -42,8 +42,9 @@ function fieldOf(box: HTMLElement): HTMLElement {
 export function locate(root: ParentNode, anchor: string, item: string | null, viewportWidth: number, wrong: HTMLElement | null = null): { element: HTMLElement; frame: HTMLIFrameElement | null } | null {
   if (anchor === WRONG_BOX) return wrong && { element: fieldOf(wrong), frame: null };
   if (!anchor.startsWith("page.")) {
-    const element = findAnchor(root, anchor, item, viewportWidth);
-    return element && { element, frame: null };
+    const found = findAnchor(root, anchor, item, viewportWidth);
+    // A box marked wrong is lit with its error line, so the bubble never sits on what has to be read.
+    return found && { element: found.getAttribute("aria-invalid") === "true" ? fieldOf(found) : found, frame: null };
   }
   const preview = readPreview(root, (frame) => isShown(frame, viewportWidth));
   const element = preview?.doc && previewParts(preview.doc, anchor)[0];
