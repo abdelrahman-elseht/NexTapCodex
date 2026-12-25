@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../../../workers/phase1-foundation/src/index";
 import type { Env } from "../../../../workers/phase1-foundation/src/env";
+import { readOwnerHome } from "../../../../workers/phase1-foundation/src/domain/owner-home";
+import type { SavedOrder } from "../../../../workers/phase1-foundation/src/domain/order-records";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
 const headers = { "content-type": "application/json", "x-local-test-owner": "owner-subject",
@@ -67,7 +69,7 @@ describe("owner draft page API", () => {
     await env.DB.prepare("INSERT INTO owner_page_grants(membership_id,business_id,page_id,capability,revision,updated_at) VALUES('om','b','p','page:read',1,'now')").run();
     response = await app.request(path, { headers }, env);
     expect(await response.json()).toEqual({ isLocalDemoOwner: false, displayName: null, businesses: [{ businessId: "b", name: "Business", membershipKind: "staff", fences: { grantRevision: 3, serviceRevision: 2 },
-      pages: [{ pageId: "p", pageKind: "main", title: "Page", slug: "page", operatesInStore: false }] }] });
+      pages: [{ pageId: "p", pageKind: "main", title: "Page", slug: "page", operatesInStore: false, capabilities: ["page:read"] }] }] });
 
     await env.DB.prepare("UPDATE owner_memberships SET active=0 WHERE id='om'").run();
     response = await app.request(path, { headers }, env);
@@ -76,6 +78,45 @@ describe("owner draft page API", () => {
     await env.DB.prepare("UPDATE owner_service_settings SET enabled=0 WHERE business_id='b'").run();
     response = await app.request(path, { headers }, env);
     expect(await response.json()).toEqual({ isLocalDemoOwner: false, displayName: null, businesses: [] });
+  });
+
+  it("answers Home's one read with counts only, and nothing a team member's grants do not allow", async () => {
+    const path = "/owner/businesses/b/pages/p/home";
+    expect((await app.request(path, {}, env)).status).toBe(401);
+    const response = await app.request(path, { headers }, env);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    // A tier 1 page that was never published: no orders, no phones, nothing waiting.
+    expect(await response.json()).toMatchObject({ live: false, unpublished: false, canPublish: true, staffPhone: null, today: null,
+      soldOut: 0, planned: null, signups: 0, locked: ["catalog", "cashierRing", "loyalty"] });
+
+    await env.DB.prepare("UPDATE owner_memberships SET membership_kind='staff' WHERE id='om'").run();
+    await env.DB.prepare("INSERT INTO owner_page_grants(membership_id,business_id,page_id,capability,revision,updated_at) VALUES('om','b','p','page:read',1,'now')").run();
+    const member = await app.request(path, { headers: { ...headers, "x-owner-page-grant-revision": "1" } }, env);
+    expect(await member.json()).toMatchObject({ canPublish: false, staffPhone: null, today: null, planned: null, signups: null });
+  });
+
+  it("tells Home today's money, the waiting orders and whether a staff phone can ring", async () => {
+    const snapshot = JSON.stringify({ draftRevision: 1, profile: { language: "en", contact: { whatsapp: "+201001234567" } } });
+    await env.DB.batch([
+      env.DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='b'"),
+      env.DB.prepare("INSERT INTO page_publications(id,page_id,business_id,version,snapshot_json,manifest_json,html_key,html_sha256,html_bytes,verified_at,created_at) VALUES('pub','p','b',1,?,'{}','k',?,0,'now','now')").bind(snapshot, "0".repeat(64)),
+      env.DB.prepare("UPDATE business_pages SET published_publication_id='pub' WHERE id='p'"),
+    ]);
+    const now = new Date("2026-12-12T10:00:00Z");
+    const order = (id: string, at: string, state: SavedOrder["state"]): SavedOrder => ({ id, at: Date.parse(at), state, kind: "pickup",
+      sale: { table: "", items: [], prices: { subtotal: 900, service: 0, tax: 0, delivery: 0, total: 900, currency: "EGP" } } } as unknown as SavedOrder);
+    const book = { history: async () => [order("1", "2026-12-12T09:00:00Z", "confirmed"), order("2", "2026-12-12T09:30:00Z", "waiting" as SavedOrder["state"]),
+      order("3", "2026-12-10T09:00:00Z", "confirmed")] };
+    const read = () => readOwnerHome(env.DB, book, { businessId: "b", pageId: "p", identityId: "oi", demoOwner: false, now });
+    expect(await read()).toMatchObject({ live: true, staffPhone: "none", today: { orders: 2, waiting: 1, money: { EGP: 900 } } });
+
+    await env.DB.prepare("INSERT INTO pager_push_subscriptions(id,page_id,endpoint,p256dh,auth,created_at,updated_at) VALUES('d','p','https://push.example/d','k','a','now','now')").run();
+    expect((await read()).staffPhone).toBe("ready");
+
+    // A team member who may not edit the page hears nothing about its orders or phones.
+    await env.DB.prepare("UPDATE owner_memberships SET membership_kind='staff' WHERE id='om'").run();
+    expect(await read()).toMatchObject({ staffPhone: null, today: null });
   });
 
   it("reads plan and image usage for the authenticated owner business only", async () => {

@@ -1,4 +1,4 @@
-# Home: what the owner chose (2026-12-25, not built)
+# Home: what the owner chose (2026-12-25, built 2026-12-24 UTC, not live)
 
 Parent: [specs index](INDEX.md). Tasks: section 5 of [TASKS.md](TASKS.md) (H-1 to H-7). What Home holds today: [ownerhome](inventory/ownerhome.md) §6 and `apps/owner/screens/overview.tsx`; nothing there may be lost.
 
@@ -33,3 +33,14 @@ A mix of three drawings: what needs the owner, today and the order switches, and
 - Lessons, Help and `data-help` anchors change with the page.
 
 The menus are chosen: [MENUS.md](MENUS.md).
+
+## As built
+
+Screen: `apps/owner/screens/overview.tsx` and `screens/home/`. One read, `GET /owner/businesses/:businessId/pages/:pageId/home` (`workers/phase1-foundation/src/domain/owner-home.ts`), counts only. It leaves in the same batch as the switches' and setup card's reads, and is asked again only when an order reaches this phone or the app comes back to the screen.
+
+Different from the drawing, because the app cannot know more:
+
+- Waiting changes have no count. The line says "Changes not published".
+- Under "No staff phone can ring" it says that new orders show in the app and no phone rings (orders are kept since F-4).
+- The order switches list only the order types the page offers. The on-site one is "Table"; its stop window says "On-site".
+- The setup card is one folded line once setup is finished, and open while it is unfinished.

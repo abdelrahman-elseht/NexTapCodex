@@ -282,6 +282,13 @@ function OwnerWorkspace({
       bottomBar={<BottomBar businessId={businessId} pageId={pageId} screen={screenKey} locale={locale} runsPager={runsPager} access={access} />}
     >
       {isLocalDemoOwner && <LocalDemoOwnerNotice locale={locale} />}
+      {/* Without the list the app cannot tell whether this page takes orders, so say why they are missing. */}
+      {discoveryError && !liveEditorRoute && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm">
+          <p role="alert">{locale === "en" ? "Your business list did not load, so some screens may be missing." : "تعذر تحميل قائمة أنشطتك، وقد تكون بعض الشاشات مخفية."}</p>
+          <Button type="button" variant="outline" size="touch" onClick={() => void loadContextOptions()}>{locale === "en" ? "Try again" : "حاول مرة أخرى"}</Button>
+        </div>
+      )}
       {/* Orders that rang no phone (unrung/): a window, or its small line at the top while the owner is busy. */}
       {activePage && idle && runsPager && <ScreenBoundary ordersWaiting><Suspense fallback={null}><UnrungOrders key={`${businessId}/${pageId}`} businessId={businessId} pageId={pageId} locale={locale} /></Suspense></ScreenBoundary>}
       {!liveEditorRoute && (
