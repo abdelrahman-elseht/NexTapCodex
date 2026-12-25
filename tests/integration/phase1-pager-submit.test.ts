@@ -441,6 +441,14 @@ describe("guest pager submission", () => {
       expect((await submit(delivery({ instructions: "x".repeat(101) }))).status).toBe(400);
     });
 
+    it("tells a delivery guest with too many waiting orders about their orders, not about a table", async () => {
+      await addSubscription("s1");
+      await env.DB.prepare("INSERT OR REPLACE INTO business_counter_settings (business_id, table_waiting_max, phone_gap_minutes, updated_at) SELECT business_id, 1, 0, '2026-01-01T00:00:00Z' FROM business_pages LIMIT 1").run();
+      expect((await submit(delivery())).status).toBe(202);
+      const second = await submit(delivery({ items: [{ name: "Coffee", quantity: 1 }] }));
+      expect(await second.json()).toMatchObject({ reason: "table", message: "You already have orders waiting. Please contact us before you send another." });
+    });
+
     it("sends staff only the published offers that are live today, named by the server", async () => {
       await addSubscription("s1");
       const orderDeals = [{ id: "bogo", kind: "buy_get", on: true, buy: 1, get: 1, productIds: ["p1"] }, { id: "fd", kind: "free_delivery", on: true },

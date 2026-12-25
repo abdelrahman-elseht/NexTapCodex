@@ -352,7 +352,7 @@ function OwnerWorkspace({
       {showExportReminder && <ErrorBoundary resetKey={location.pathname} fallback={null}><Suspense fallback={null}><ExportReminder pageId={pageId} locale={locale} /></Suspense></ErrorBoundary>}
       {/* Keyed by screen so each screen rises in once when it opens (apps/owner/phone.css); the live editor keeps one key.
           On a phone the screen ends with room for the bottom bar, so it covers no last line. */}
-      <div key={screenKey} className={liveEditorRoute ? undefined : `nx-screen ${BAR_ROOM}`}>
+      <div key={screenKey} className={liveEditorRoute ? "nx-full" : `nx-screen ${BAR_ROOM}`}>
       <ScreenBoundary resetKey={location.pathname} menu>
       <Routes>
         <Route index element={<Navigate to="overview" replace />} />

@@ -299,6 +299,12 @@ Whole menu and categories need one small server change, approved with the screen
 - Deploy the Worker before the app, so the new fields are accepted.
 - The Ordering screen's "Offers at checkout" line opens these screens, and the old long form is removed.
 
+**What "On orders from" counts**, as the guest's cart does it:
+
+- Money off: the total after free or cheaper items come off.
+- Free delivery: the total after all discounts. A new card starts at 200; an empty box makes every delivery free.
+- Offers about items: the total before any offer, unless "Count the total after other discounts" is on.
+
 ## Ordering, About, Wi-Fi and parts
 
 **Ordering, About, Wi-Fi and moving parts on the real page are approved.** The first drawing was turned down as not easy. The rule from that: **each screen asks one everyday question in its title, shows today's answer in plain words, and has one thing to do; rare things are closed lines that show their value.** Pictures 40 to 50.
