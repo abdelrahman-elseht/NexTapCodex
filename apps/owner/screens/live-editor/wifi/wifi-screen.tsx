@@ -55,7 +55,7 @@ export function WifiScreen(props: WifiScreenProps) {
   }
   const picture = (shown: WifiWindow) => <Picture ctx={ctx} model={model} shown={shown} />;
   if (asking) {
-    return <WifiAsk locale={locale} language={model.language} form={wifi.form} state={wifi.state} save={wifi.saveForm} settled={wifi.settled} picture={picture} onBack={props.onBackFromAsk}
+    return <WifiAsk locale={locale} language={model.language} form={wifi.form} state={wifi.state} save={wifi.saveForm} settled={wifi.settled} clashed={wifi.clashed} reset={wifi.reset} picture={picture} onBack={props.onBackFromAsk}
       onAnswers={() => void navigate(pathFor(ctx.businessId, ctx.pageId, "leads"))} />;
   }
   return <Network {...props} wifi={wifi} picture={picture} />;
@@ -89,11 +89,21 @@ function Network({ ctx, onBack, onAsk, wifi, picture }: WifiScreenProps & { wifi
     setPassword(network.password ?? "");
   }, [network.ssid, network.password]);
 
+  // The owner chose between this phone's change and another phone's: the boxes show what was chosen.
+  useEffect(() => {
+    const chosen = wifi.reset.network;
+    if (!chosen) return;
+    setSsid(chosen.ssid);
+    setPassword(chosen.password ?? "");
+    setOpen(chosen.password === null && chosen.ssid.trim() !== "");
+    setTouched(true);
+  }, [wifi.reset.version]);
+
   const typed = { ssid, password: open ? null : password };
   const ssidError = ssidProblem(ssid, locale), passwordError = passwordProblem(typed.password, locale);
   const good = !ssidError && !passwordError;
   const nothing = !network.ssid && !ssid.trim() && !password;
-  const unsaved = touched && network.entitled && !nothing;
+  const unsaved = touched && network.entitled && !nothing && !(ssid.trim() === network.ssid && typed.password === network.password);
 
   async function saveTyped(): Promise<boolean> {
     if (!unsaved) return wifi.settled();
@@ -108,7 +118,8 @@ function Network({ ctx, onBack, onAsk, wifi, picture }: WifiScreenProps & { wifi
   useEffect(() => () => { void leaving.current(); }, []);
   useSaveOnPageLeave(() => unsaved && saveTyped());
   const leave = useLeaveAsk({ open: true, visit: 1, working: NOTHING }, NOTHING, locale, () => onBack?.());
-  useEffect(() => { if (unsaved && !good) leave.typed(); else leave.stored(); });
+  // Leaving before choosing would drop what was typed, so it asks first.
+  useEffect(() => { if ((unsaved && !good) || wifi.clashed) leave.typed(); else leave.stored(); });
   useCloseWarning(() => unsaved);
 
   const shownPassword = open ? null : password;

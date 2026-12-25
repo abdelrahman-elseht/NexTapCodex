@@ -465,7 +465,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
         )}
         {onPage && draft.notice && (
           <div role="status" aria-live="polite" className="absolute inset-x-3 top-2 z-10 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-background/95 px-3 py-2 text-sm shadow ring-1 ring-foreground/10">
-            <span className="min-w-0 flex-1">{draft.notice}</span>
+            {/* Wide buttons drop to their own line instead of squeezing the words into a column. */}
+            <span className="min-w-48 flex-1">{draft.notice}</span>
             {draft.liveUrl && (
               <a href={draft.liveUrl} target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-4">
                 {pick(locale, "Open the live page", "افتح الصفحة المنشورة")}
@@ -527,7 +528,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
                   onMessage={() => undefined}
                 />
               )}
-              {view === "edit" && model && (
+              {view === "edit" && model && !draft.conflict && (
                 <ArrangeToast locale={locale} last={arrange.last} status={draft.status} onUndo={arrange.undo} onRetry={() => void commit(model)} />
               )}
               {(!visibleLoaded || draft.loading) && (

@@ -12,7 +12,7 @@ import { useSaveOnPageLeave } from "../use-save-on-page-leave";
 import type { ProfileModel } from "../profile-model";
 import { TextBox, ValueLine } from "../question-screen/answers";
 import { QuestionScreen, type SaveState } from "../question-screen/question-screen";
-import { daysOk, MAX_FIELDS, type FieldType, type WifiField, type WifiForm } from "./use-wifi";
+import { daysOk, MAX_FIELDS, type FieldType, type WifiField, type WifiForm, type WifiReset } from "./use-wifi";
 import type { WifiWindow } from "./wifi-picture";
 
 const TYPES: Array<{ value: FieldType; en: string; ar: string }> = [
@@ -23,9 +23,11 @@ const TYPES: Array<{ value: FieldType; en: string; ar: string }> = [
 ];
 const NOTHING = {} as ProfileModel;
 
-export function WifiAsk({ locale, language, form, state, save, settled, picture, onBack, onAnswers }: {
+export function WifiAsk({ locale, language, form, state, save, settled, clashed, reset, picture, onBack, onAnswers }: {
   locale: Locale; language: string; form: WifiForm; state: SaveState; save: (next: WifiForm) => Promise<boolean>;
   settled: () => Promise<boolean>;
+  /** Another phone saved first and the owner has not chosen yet; `reset` carries what was chosen. */
+  clashed: boolean; reset: WifiReset;
   picture: (shown: WifiWindow) => ReactNode; onBack: () => void; onAnswers: () => void;
 }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
@@ -34,6 +36,13 @@ export function WifiAsk({ locale, language, form, state, save, settled, picture,
   const [open, setOpen] = useState<string | null>(null);
   const [daysOpen, setDaysOpen] = useState(false);
   const [checked, setChecked] = useState(false);
+
+  useEffect(() => {
+    if (!reset.form) return;
+    setFields(reset.form.fields);
+    setDays(String(reset.form.retentionDays));
+    setOpen(null);
+  }, [reset.version]);
 
   const kept = readWhole(days);
   const keep = typeof kept === "number" && daysOk(kept) ? kept : null;
@@ -52,7 +61,7 @@ export function WifiAsk({ locale, language, form, state, save, settled, picture,
   useEffect(() => () => { leaving.current(); }, []);
   useSaveOnPageLeave(() => leaving.current());
   const leave = useLeaveAsk({ open: true, visit: 1, working: NOTHING }, NOTHING, locale, onBack);
-  useEffect(() => { if (changed && !good) leave.typed(); else leave.stored(); });
+  useEffect(() => { if ((changed && !good) || clashed) leave.typed(); else leave.stored(); });
   useCloseWarning(() => changed);
 
   const change = (next: WifiField[]) => { setFields(next); void commit(next); };

@@ -13,6 +13,9 @@ export type SaveState = {
   /** Why the last save did not go through, for a save that is not the page draft's. */
   message?: string | undefined;
   retry?: (() => void) | undefined;
+  /** Another phone saved first: which version stays. */
+  onKeepMine?: (() => void) | undefined;
+  onTakeLatest?: (() => void) | undefined;
 };
 
 export function QuestionScreen({ locale, testId, onBack, picture, title, sub, children, foot, onDone, save, trouble }: {
@@ -69,6 +72,12 @@ export function QuestionScreen({ locale, testId, onBack, picture, title, sub, ch
           {trouble || (save.status === "error" ? (
             <div role="alert" className="grid gap-2 text-sm text-destructive">
               <p>{save.message ?? t("Not saved yet", "لم يُحفظ بعد")}</p>
+              {save.onKeepMine && save.onTakeLatest && (
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" className="min-h-11" onClick={save.onKeepMine}>{t("Keep my change", "احتفظ بتعديلي")}</Button>
+                  <Button type="button" variant="outline" className="min-h-11 text-foreground" onClick={save.onTakeLatest}>{t("Use the other version", "استخدم النسخة الأخرى")}</Button>
+                </div>
+              )}
               {save.retry && <Button type="button" variant="outline" className="min-h-11 justify-self-start text-foreground" onClick={save.retry}>{t("Try again", "حاول مرة أخرى")}</Button>}
             </div>
           ) : save.status !== "idle" && (

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { OwnerAccessError, OwnerConflictError, ownerGet, ownerPut } from "@/apps/owner/api";
 import { asError } from "@/apps/owner/ui";
 import { pick, type Locale } from "../copy";
+import { mergeDraft } from "../merge-draft";
 import type { EditorContext } from "../editors/photo-picker";
 import { renderWifiQrSvg } from "../editors/wifi-qr-svg";
 import type { SaveState } from "../question-screen/question-screen";
@@ -14,6 +15,9 @@ export type WifiField = { name: string; type: FieldType; required: boolean; labe
 export type WifiForm = { revision: number; assigned: boolean; enabled: boolean; retentionDays: number; fields: WifiField[] };
 export type Network = { ssid: string; password: string | null };
 type LoadedNetwork = Network & { draftRevision: number; entitled: boolean };
+
+/** What the screen's boxes are put back to after the owner chose between this phone's change and another phone's. */
+export type WifiReset = { version: number; network?: Network | undefined; form?: WifiForm | undefined };
 
 export const MAX_FIELDS = 20;
 export const daysOk = (days: number) => Number.isInteger(days) && days >= 1 && days <= 7;
@@ -57,48 +61,71 @@ export function useWifi(ctx: EditorContext, writes: WifiWrites, onSaved: () => v
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   const writesRef = useRef(writes);
   writesRef.current = writes;
+  // What this phone typed while another phone's save stands in its way. Nothing is sent until the owner chooses.
+  const clash = useRef<{ network?: Network; form?: WifiForm } | null>(null);
+  const [clashed, setClashed] = useState(false);
+  const [reset, setReset] = useState<WifiReset>({ version: 0 });
+  // The choice is made later than the save that asked for it, so it calls the current function.
+  const chooseRef = useRef<(keep: boolean) => Promise<void>>(() => Promise.resolve());
 
+  const fetchSaved = useCallback(() => Promise.all([
+    ownerGet<WifiForm>(businessId, pageId, "/wifi-form"),
+    ownerGet<LoadedNetwork>(businessId, pageId, "/wifi-network"),
+  ]), [businessId, pageId]);
+  const take = useCallback(([formValue, networkValue]: [WifiForm, LoadedNetwork]) => {
+    stored.current = { form: formValue, network: { ssid: networkValue.ssid, password: networkValue.password } };
+    setForm(formValue);
+    setNetwork(networkValue);
+  }, []);
   const read = useCallback(async () => {
     setLoadError(null);
     try {
-      const [formValue, networkValue] = await Promise.all([
-        ownerGet<WifiForm>(businessId, pageId, "/wifi-form"),
-        ownerGet<LoadedNetwork>(businessId, pageId, "/wifi-network"),
-      ]);
-      stored.current = { form: formValue, network: { ssid: networkValue.ssid, password: networkValue.password } };
-      setForm(formValue);
-      setNetwork(networkValue);
+      take(await fetchSaved());
     } catch (error) {
       setLoadError(asError(error).message);
     }
-  }, [businessId, pageId]);
+  }, [fetchSaved, take]);
   useEffect(() => { void read(); }, [read]);
 
-  const write = useCallback((job: () => Promise<void>): Promise<boolean> => {
+  /** The save could not go through because of another phone: the two choices. */
+  const ask = useCallback((error: unknown) => setState({
+    status: "error", message: words(error, locale),
+    onKeepMine: () => { void chooseRef.current(true); }, onTakeLatest: () => { void chooseRef.current(false); },
+  }), [locale]);
+
+  const write = useCallback((mine: { network?: Network; form?: WifiForm }, job: () => Promise<void>): Promise<boolean> => {
+    if (clash.current) {
+      Object.assign(clash.current, mine);
+      return Promise.resolve(false);
+    }
     setState({ status: "saving" });
     const run = chain.current.then(async () => {
+      // A save queued behind the one that clashed waits for the choice too.
+      if (clash.current) {
+        Object.assign(clash.current, mine);
+        return false;
+      }
       try {
         await job();
         setState({ status: "saved" });
         onSaved();
         return true;
       } catch (error) {
-        setState({
-          status: "error", message: words(error, locale),
-          retry: error instanceof OwnerConflictError
-            ? () => { setState({ status: "idle" }); chain.current = Promise.resolve(true); void writesRef.current.reload().then(read); }
-            : () => { void write(job); },
-        });
+        if (error instanceof OwnerConflictError) {
+          clash.current = { ...mine };
+          setClashed(true);
+          ask(error);
+        } else setState({ status: "error", message: words(error, locale), retry: () => { void write(mine, job); } });
         return false;
       }
     });
     chain.current = run;
     return run;
-  }, [locale, onSaved, read]);
+  }, [locale, onSaved, ask]);
 
   const saveNetwork = useCallback((next: Network): Promise<boolean> => {
     const value = { ssid: next.ssid.trim(), password: next.password };
-    return write(async () => {
+    return write({ network: value }, async () => {
       const now = stored.current.network;
       if (value.ssid === now.ssid && value.password === now.password) return;
       const qrSvg = wifiCode(value);
@@ -114,7 +141,7 @@ export function useWifi(ctx: EditorContext, writes: WifiWrites, onSaved: () => v
   const saveForm = useCallback((next: WifiForm): Promise<boolean> => {
     const value = { ...next, fields: next.fields.map((field) => ({ ...field, label: field.label.trim() })) };
     setForm(value);
-    return write(async () => {
+    return write({ form: value }, async () => {
       const now = stored.current.form!;
       if (JSON.stringify({ ...value, revision: now.revision }) === JSON.stringify(now)) return;
       const result = await ownerPut<{ revision?: number }>(businessId, pageId, "/wifi-form",
@@ -126,8 +153,42 @@ export function useWifi(ctx: EditorContext, writes: WifiWrites, onSaved: () => v
     });
   }, [write, businessId, pageId]);
 
+  /** After a clash, as on the money questions: this phone's own changes go on top of the other phone's save, or the other
+   *  version is shown and this one is dropped. */
+  chooseRef.current = async (keep) => {
+    const mine = clash.current;
+    if (!mine) return;
+    setState({ status: "saving" });
+    const base = stored.current;
+    let latest: [WifiForm, LoadedNetwork];
+    try {
+      latest = await fetchSaved();
+      await writesRef.current.reload();
+    } catch (error) {
+      ask(error);
+      return;
+    }
+    take(latest);
+    clash.current = null;
+    setClashed(false);
+    chain.current = Promise.resolve(true);
+    const theirs = { form: latest[0], network: { ssid: latest[1].ssid, password: latest[1].password } };
+    if (!keep) {
+      setState({ status: "idle" });
+      setReset((current) => ({ version: current.version + 1, ...theirs }));
+      return;
+    }
+    const next = {
+      network: mine.network && mergeDraft(base.network, mine.network, theirs.network),
+      form: mine.form && mergeDraft(base.form!, mine.form, theirs.form),
+    };
+    setReset((current) => ({ version: current.version + 1, ...next }));
+    if (next.network) void saveNetwork(next.network);
+    if (next.form) void saveForm(next.form);
+  };
+
   /** How the save on its way, or the last one, ended. A box saves when it is left, so Done asks here too. */
   const settled = useCallback((): Promise<boolean> => chain.current.then((ok) => ok !== false), []);
 
-  return { form, network, loadError, reload: read, state, saveNetwork, saveForm, settled };
+  return { form, network, loadError, reload: read, state, saveNetwork, saveForm, settled, clashed, reset };
 }
