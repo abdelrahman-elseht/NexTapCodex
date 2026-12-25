@@ -8,8 +8,11 @@ const harness = `
   import { lazy, Suspense, useState } from "react";
   import { createRoot } from "react-dom/client";
   import { LocaleProvider } from "@/apps/shared/locale";
-  import { ScreenBoundary } from "@/apps/shared/screen-error";
+  import { latePart, ScreenBoundary } from "@/apps/shared/screen-error";
   const Broken = lazy(() => Promise.reject(new TypeError("Failed to fetch dynamically imported module")));
+  // a part beside the screen whose file only loads with a connection
+  const Late = latePart(() => navigator.onLine && !location.search.includes("gone")
+    ? Promise.resolve({ default: () => <p id="late">Being made</p> }) : Promise.reject(new TypeError("Failed to fetch dynamically imported module")));
   const locale = location.search.includes("ar") ? "ar" : "en";
   const orders = location.search.includes("orders");
   function App() {
@@ -21,7 +24,11 @@ const harness = `
       </ScreenBoundary></main>
     </LocaleProvider>;
   }
-  createRoot(document.getElementById("root")).render(<App />);
+  function Beside() {
+    const [shown, setShown] = useState(false);
+    return <LocaleProvider locale={locale}><button onClick={() => setShown(true)}>Show part</button>{shown && <Late />}</LocaleProvider>;
+  }
+  createRoot(document.getElementById("root")).render(location.search.includes("late") ? <Beside /> : <App />);
 `;
 
 describe("a screen that cannot open", () => {
@@ -89,5 +96,22 @@ describe("a screen that cannot open", () => {
     await expectBrowser(page.getByRole("button", { name: "Reload" })).toBeVisible();
     await page.goto("http://app.test/?orders-ar");
     await expectBrowser(page.getByRole("alert")).toContainText("طلبات في الانتظار");
+  });
+
+  it("says nothing about a part that could not load offline, and loads it when the connection returns", async () => {
+    await page.goto("http://app.test/?late");
+    await context.setOffline(true);
+    await page.getByRole("button", { name: "Show part" }).click();
+    await page.waitForTimeout(300);
+    await expectBrowser(page.getByRole("alert")).toHaveCount(0);
+    await context.setOffline(false);
+    await expectBrowser(page.locator("#late")).toHaveText("Being made");
+    expect(loads).toBe(1);
+  });
+
+  it("still says orders may be waiting when a part fails with a connection", async () => {
+    await page.goto("http://app.test/?late&gone");
+    await page.getByRole("button", { name: "Show part" }).click();
+    await expectBrowser(page.getByRole("alert")).toContainText("Orders may be waiting");
   });
 });

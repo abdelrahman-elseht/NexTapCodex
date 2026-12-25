@@ -1,9 +1,9 @@
 /**
  * What a person sees when part of an app crashes or its file cannot load, instead of a blank page. `ErrorBoundary` shows a
- * fallback and recovers when `resetKey` changes; `ScreenBoundary` is that with the plain words and a button that reloads.
- * Nothing reloads by itself, and nothing wraps the children while they work.
+ * fallback and recovers when `resetKey` changes; `ScreenBoundary` is that with the plain words and a button that reloads;
+ * `latePart` is for what loads by itself beside the screen. Nothing reloads by itself, and nothing wraps the children while they work.
  */
-import { Component, useState, type ReactNode } from "react";
+import { Component, lazy, Suspense, useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "./components/ui/button";
 import { useLocale } from "./locale";
@@ -47,4 +47,36 @@ export function ScreenError({ menu, ordersWaiting }: { menu?: boolean | undefine
 
 export function ScreenBoundary({ resetKey, menu, ordersWaiting, children }: { resetKey?: string; menu?: boolean; ordersWaiting?: boolean; children: ReactNode }) {
   return <ErrorBoundary resetKey={resetKey} fallback={<ScreenError menu={menu} ordersWaiting={ordersWaiting} />}>{children}</ErrorBoundary>;
+}
+
+/** Offline, the file may simply not be on the phone yet: nothing is said, and it is asked for again with the connection. */
+function PartFailed({ again }: { again: () => void }) {
+  const [offline] = useState(() => globalThis.navigator?.onLine === false);
+  useEffect(() => {
+    if (!offline) return;
+    if (navigator.onLine) { again(); return; }
+    window.addEventListener("online", again, { once: true });
+    return () => window.removeEventListener("online", again);
+  }, [offline, again]);
+  return offline ? null : <ScreenError ordersWaiting />;
+}
+
+/** A part nobody asked for that loads after the page, about orders (those being made, those that rang no phone, the ring).
+ * Online, a failure says orders may be waiting, as an order screen does; see PartFailed for offline. */
+export function latePart<P extends object>(load: () => Promise<{ default: ComponentType<P> }>) {
+  // one lazy part for every place and visit, replaced only after it failed offline
+  let current = { Part: lazy(load), tries: 0 };
+  return function LatePart(props: P) {
+    const [shown, setShown] = useState(() => current);
+    const { Part, tries } = shown;
+    const again = useCallback(() => {
+      if (current.tries === tries) current = { Part: lazy(load), tries: tries + 1 };
+      setShown(current);
+    }, [tries]);
+    return (
+      <ErrorBoundary resetKey={String(tries)} fallback={<PartFailed again={again} />}>
+        <Suspense fallback={null}><Part {...(props as P & Record<string, never>)} /></Suspense>
+      </ErrorBoundary>
+    );
+  };
 }

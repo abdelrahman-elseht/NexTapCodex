@@ -1,6 +1,6 @@
 // Owns Order history's numbers in the app: what the Worker's history read answers (domain/order-history.ts), its orders in
 // the shape the cards and the CSV already take, the time ranges, a range's money and counts, and which of this phone's own
-// orders are older than anything the read lists; also the whole of a very big order for its page. Pure but for the two reads.
+// orders the read does not list; also the whole of a very big order for its page. Pure but for the two reads.
 import { ownerGet } from "../api";
 import { cleanPagerOrder, type PagerOrder, type PagerOrderItem } from "../screens/pager-order";
 import type { KeptOrder, KeptState } from "./store";
@@ -77,12 +77,21 @@ export function totals(days: readonly ServerDay[], from: string): Totals {
   return sum;
 }
 
-/** This phone's orders from before the oldest day the read lists (all of them when it lists none), so none drop out of view. */
-export function olderOnPhone(kept: readonly KeptOrder[], since: string | null | undefined, listed: readonly HistoryRow[]): HistoryRow[] {
-  const ids = new Set(listed.map((order) => order.id));
+/** What a read of the history has brought: `known` are the ids this phone kept when the read was asked. */
+export type HistoryRead = { since: string | null; more: string | null; failed: readonly string[]; known: ReadonlySet<string>; orders: readonly HistoryRow[] };
+
+/** This phone's orders that the account's history does not list, compared by order id, so none drop out of view. A day the
+ * history holds is judged only once it is loaded (and readable), and an order that arrived after the read only by the next
+ * one. All of them when nothing was read. */
+export function onlyOnPhone(kept: readonly KeptOrder[], read: HistoryRead | null): HistoryRow[] {
+  const listed = new Set(read?.orders.map((order) => order.id));
   return kept.flatMap((order): HistoryRow[] => {
-    const day = phoneDay(order.receivedAt);
-    return (since && day >= since) || (order.id && ids.has(order.id)) ? [] : [{ ...order, day }];
+    const day = phoneDay(order.receivedAt), row = { ...order, day };
+    if (order.id && listed.has(order.id)) return [];
+    // the history has no full order at all, or none this old
+    if (!read?.since || day < read.since) return [row];
+    const judged = order.id && read.known.has(order.id) && (read.more === null || day >= read.more) && !read.failed.includes(day);
+    return judged ? [row] : [];
   });
 }
 

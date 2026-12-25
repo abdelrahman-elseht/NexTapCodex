@@ -165,6 +165,11 @@ describe("Phase 1 owner service contracts", () => {
     expect(approved.status).toBe(200);
     expect(await env.DB.prepare("SELECT slug,kind FROM slug_registry WHERE page_id='slug-page' ORDER BY kind")
       .all()).toMatchObject({ results: [{ slug: "old-profile", kind: "alias" }, { slug: "new-profile", kind: "canonical" }] });
+    // A second person answering the same request reads that it was answered, not that it is gone.
+    const second = await app.request(`/admin/businesses/slug-business/slug-change-requests/${requestBody.id}/decision`, { method: "POST", headers: admin,
+      body: JSON.stringify({ decision: "rejected", reason: "Rejected", expectedRevision: 1 }) }, env);
+    expect(second.status).toBe(409);
+    expect(await second.json()).toEqual({ error: "slug_request_conflict" });
   });
 
   it("grants the seeded local test administrator slug review", async () => {

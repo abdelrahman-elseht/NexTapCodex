@@ -5,7 +5,7 @@ import { Building2, MapPin } from "lucide-react";
 import { AppShell } from "@/apps/shared/app-shell";
 import { EmptyState, LoadingState } from "@/apps/shared/data-state";
 import { LocaleProvider } from "@/apps/shared/locale";
-import { ErrorBoundary, ScreenBoundary } from "@/apps/shared/screen-error";
+import { ErrorBoundary, latePart, ScreenBoundary } from "@/apps/shared/screen-error";
 import type { NavigationGroup } from "@/apps/shared/types";
 import type { PaletteAction } from "@/apps/shared/action-palette";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -32,8 +32,8 @@ import { whenIdleAfterLoad } from "@/apps/shared/when-idle";
 // A phone in cashier mode loads only this screen (and never the rest of the owner app).
 // Shown in place of everything when the Worker says this phone is signed out.
 const OwnerSignIn = lazy(() => import("./screens/sign-in"));
-const MadeOrders = lazy(() => import("./order-history/made-orders"));
-const UnrungOrders = lazy(() => import("./unrung/owner"));
+const MadeOrders = latePart(() => import("./order-history/made-orders"));
+const UnrungOrders = latePart(() => import("./unrung/owner"));
 const CashierApp = lazy(() => import("./screens/counter/cashier-app"));
 const StaffSetup = lazy(() => import("./screens/counter/staff-setup"));
 const LoyaltySettings = lazy(() => import("./screens/loyalty"));
@@ -59,7 +59,7 @@ const UrlRequests = lazy(() => import("./screens/url-requests"));
 const Collaborators = lazy(() => import("./screens/collaborators"));
 const Help = lazy(() => import("./screens/help"));
 // Counter mode (looping ring for new orders, counter-ring/) loads only on a phone that turned it on.
-const CounterRingHost = lazy(() => import("./counter-ring/counter-ring-host"));
+const CounterRingHost = latePart(() => import("./counter-ring/counter-ring-host"));
 const OwnerPlanUsage = lazy(() => import("./plan-usage").then((m) => ({ default: m.OwnerPlanUsage })));
 export { parseCatalogPriceMinor, validateOwnerCatalog } from "./screens/catalog";
 
@@ -150,7 +150,7 @@ export function OwnerApplication() {
     <LocaleProvider locale={locale}>
       <AppUpdateBanner locale={locale} />
       {/* Counter mode's looping ring sits above both the owner app and cashier mode. */}
-      {counterRing && <ScreenBoundary ordersWaiting><Suspense fallback={null}><CounterRingHost locale={locale} /></Suspense></ScreenBoundary>}
+      {counterRing && <CounterRingHost locale={locale} />}
       {/* Catches what has no nearer boundary, so the page is never left blank. */}
       <ScreenBoundary resetKey={pathname} ordersWaiting={counterPhone && !signedOut}>
       {signedOut && !againAs ? (
@@ -287,7 +287,7 @@ function OwnerWorkspace({
     );
   };
   // The orders being made: inside Home, and above Order history.
-  const made = activePage && idle && runsPager ? <ScreenBoundary ordersWaiting><Suspense fallback={null}><MadeOrders ar={locale === "ar"} pageId={pageId} base={ownerPath(businessId, pageId, "")} calls={orderCalls} /></Suspense></ScreenBoundary> : null;
+  const made = activePage && idle && runsPager ? <MadeOrders ar={locale === "ar"} pageId={pageId} base={ownerPath(businessId, pageId, "")} calls={orderCalls} /> : null;
   // One order covers the screen; what is under it stays as it was, and out of reach until the order is closed.
   const orderOpen = Boolean(activePage && readPagerOrder(location.hash));
   return (<>
@@ -321,7 +321,7 @@ function OwnerWorkspace({
         </div>
       )}
       {/* Orders that rang no phone (unrung/): a window, or its small line at the top while the owner is busy. */}
-      {activePage && idle && offered("order-history", runsPager, access) && <ScreenBoundary ordersWaiting><Suspense fallback={null}><UnrungOrders key={`${businessId}/${pageId}`} businessId={businessId} pageId={pageId} locale={locale} /></Suspense></ScreenBoundary>}
+      {activePage && idle && offered("order-history", runsPager, access) && <UnrungOrders key={`${businessId}/${pageId}`} businessId={businessId} pageId={pageId} locale={locale} />}
       {!liveEditorRoute && (
       <div
         className="mb-5 flex flex-wrap items-center justify-between gap-3 max-md:hidden"
@@ -397,7 +397,9 @@ function OwnerWorkspace({
         <Route
           path="schedules"
           element={
-            !mayUse("schedules", access) ? <NoAccessNote locale={locale} /> : <Suspense fallback={<LoadingState />}><Schedules
+            // Waits for the page list, so someone without this screen never sees it, or its New schedule, first.
+            !listRead && !discoveryError ? <LoadingState />
+              : !mayUse("schedules", access) ? <NoAccessNote locale={locale} /> : <Suspense fallback={<LoadingState />}><Schedules
               businessId={businessId}
               pageId={pageId}
               locale={locale}

@@ -8,7 +8,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/apps/shared/components/ui/she
 import { presetNames } from "../presentation";
 import { staffApi } from "../staff-api";
 import { failed } from "../staff-state";
-import { Field } from "./shared";
+import { Field, StillNeeded } from "./shared";
 
 const words = {
   en: {
@@ -96,6 +96,7 @@ export function MissingMainPage({ businessId, businessName, missing, locale, onC
           </details>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <Button type="submit" size="touch-lg" disabled={pending || !preset || !title.trim() || !slug.trim() || !timezone.trim()}>{pending ? text.creating : text.create}</Button>
+          {!pending && <StillNeeded locale={locale} items={[!preset && text.type.toLowerCase(), !title.trim() && text.name.toLowerCase(), !slug.trim() && text.address.toLowerCase(), !timezone.trim() && text.zone.toLowerCase()]} />}
           <Button type="button" size="touch-lg" variant="secondary" disabled={pending} onClick={() => setOpen(false)}>{text.later}</Button>
         </form>
       </SheetContent>

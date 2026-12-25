@@ -309,6 +309,8 @@ Picked 2026-12-25, S-1, a request for a new web address: **Approve** and **Rejec
 
 Picked 2026-12-25, S-1, the last three one-press actions: ask before all three, with a bottom sheet and **Not now**. Publishing a planned change says what it is and when customers see it (**Publish it**). Archiving a colour set says it cannot be picked, copied or brought back and that pages using it keep their colours (red **Archive the colours**). Assigning a card says which page a tap or scan opens from now (**Assign the card**). Nothing else on those screens changes. Not picked: ask only before archiving. Built 2026-12-25 (`screens/confirm-sheet.tsx`); the card sheet shows the page's name when a listed card already opens that page, else its ID, so it adds no request. Not yet checked by a separate tester.
 
+Fixed 2026-12-25 (no design change): a double press on a confirm button sends one request; a second person answering a new-address request reads that it was already answered; S-9, a grey button now says underneath what is still needed (new business, missing main page, reason sheets and dialogs, planned change, card, branch, colour set, plan, business name, and the main page's Archive and a turned-off page's Publish). Buttons that are grey only because nothing changed yet (save type, layout, QR look, time zone, order charges) say nothing. Not yet checked by a separate tester.
+
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
 | S-1 | Takedown, Publish schedule, Approve/Reject, Archive palette and Assign card act on one press | Missing | 1 | B, C | S32, S59, S78, S39, S73 |

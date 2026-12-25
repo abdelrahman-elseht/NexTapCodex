@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { OrderRow } from "@/apps/owner/screens/order-history";
-import { fromServer, money, olderOnPhone, rangeStart, totals, type HistoryRow, type ServerDay, type ServerOrder } from "@/apps/owner/order-history/server";
+import { fromServer, money, onlyOnPhone, rangeStart, totals, type HistoryRow, type ServerDay, type ServerOrder } from "@/apps/owner/order-history/server";
 import { buildOrderCsv } from "@/apps/owner/order-history/csv";
 import type { KeptOrder } from "@/apps/owner/order-history/store";
 
@@ -72,13 +72,20 @@ describe("order history numbers", () => {
     expect(totals(days, rangeStart("all", "2026-12-12"))).toMatchObject({ orders: 20, money: { EGP: 3000 } });
   });
 
-  it("keeps this phone's older orders in view, and never an order twice", () => {
+  it("keeps in view what only this phone has, by order id, and never an order twice", () => {
     const kept = (id: string, receivedAt: number): KeptOrder => ({ key: id, id, pageId: "p", table: "1", name: "", items: [], note: "", truncated: 0, receivedAt });
-    const before = new Date(2026, 10, 1, 12).getTime();
-    const phone = [kept("o1", at), kept("newer", at), kept("old", before), kept("moved-zone", before)];
+    const before = new Date(2026, 10, 1, 12).getTime(), recent = new Date(2026, 11, 10, 12).getTime();
+    const phone = [kept("o1", at), kept("mine", recent), kept("just-arrived", recent), kept("old", before), kept("moved-zone", before)];
     const listed = [fromServer(server(), "p"), fromServer(server({ id: "moved-zone" }), "p")];
-    expect(olderOnPhone(phone, "2026-12-01", listed).map((order) => [order.id, order.day])).toEqual([["old", "2026-11-01"]]);
-    expect(olderOnPhone(phone, null, []).map((order) => order.id)).toEqual(["o1", "newer", "old", "moved-zone"]);
+    const known = new Set(["o1", "mine", "old", "moved-zone"]);
+    const read = { since: "2026-12-01", more: null, failed: [], known, orders: listed };
+    // a day the account lists still shows what it does not hold; what came after the read waits for the next one
+    expect(onlyOnPhone(phone, read).map((order) => [order.id, order.day])).toEqual([["mine", "2026-12-10"], ["old", "2026-11-01"]]);
+    // a day not loaded yet, or one that could not be read, is not judged
+    expect(onlyOnPhone(phone, { ...read, more: "2026-12-11" }).map((order) => order.id)).toEqual(["old"]);
+    expect(onlyOnPhone(phone, { ...read, failed: ["2026-12-10"] }).map((order) => order.id)).toEqual(["old"]);
+    expect(onlyOnPhone(phone, { ...read, since: null, orders: [] }).map((order) => order.id)).toEqual(["o1", "mine", "just-arrived", "old", "moved-zone"]);
+    expect(onlyOnPhone(phone, null)).toHaveLength(5);
   });
 
   it("drops .00 from a whole amount only", () => {

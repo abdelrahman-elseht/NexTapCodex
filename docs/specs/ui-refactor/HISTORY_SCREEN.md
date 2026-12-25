@@ -16,7 +16,7 @@ The owner first picked daily sales money with the list on each phone, then the s
 - A pressed line opens in place: items with options, note, address, offers, total, WhatsApp Chat and Call, and "Open order" for 24 hours, then a line that says so. One at a time.
 - One large button, "Download orders", for the chosen range; Share where the phone can share files.
 - "Clear this phone's copy" at the end, in red, only on a phone that has orders of its own.
-- Orders a phone kept from before the server had any are listed after the others, under "Older orders on this phone".
+- Orders a phone kept that the history does not list (compared by order id, and only once their day is loaded) are listed after the others, under "Only on this phone".
 - A read that fails shows the phone's own list and "Try again".
 
 The old note about losing orders (`keep-notice.tsx`) is removed on purpose.
