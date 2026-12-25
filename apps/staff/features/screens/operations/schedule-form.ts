@@ -49,3 +49,23 @@ export function datedFormValues(record: { allDay: boolean; startsAtUtc: string |
   const endDay = end.slice(0, 10);
   return { start: start.slice(0, 10), end: endDay && end.endsWith("T00:00") ? previousDay(endDay) : endDay };
 }
+
+const needed = {
+  weekly_hours: ["at least one open day", "يوم عمل واحد على الأقل"], availability_override: ["open or closed", "مفتوح أو مغلق"],
+  offer: ["the offer details", "تفاصيل العرض"], english: ["the announcement in English", "نص الإعلان بالإنجليزية"],
+  arabic: ["the announcement in Arabic", "نص الإعلان بالعربية"], timezone: ["the time zone", "المنطقة الزمنية"],
+} as const;
+
+/** What keeps Save grey. The browser refuses an empty required field without a word, so each one is named here. */
+export function draftMissing(kind: "weekly_hours" | "availability_override" | "announcement" | "offer", draft: string, timezone: string, locale: StaffLocale): string[] {
+  const keys: Array<keyof typeof needed> = [];
+  if (kind === "announcement") {
+    let message: { en?: unknown; ar?: unknown } | undefined;
+    try { message = (JSON.parse(draft) as { message?: typeof message } | null)?.message; } catch { message = undefined; }
+    const empty = (text: unknown) => typeof text !== "string" || !text.trim();
+    if (empty(message?.en)) keys.push("english");
+    if (empty(message?.ar)) keys.push("arabic");
+  } else if (!draft.trim()) keys.push(kind);
+  if (!timezone.trim()) keys.push("timezone");
+  return keys.map((key) => needed[key][locale === "ar" ? 1 : 0]);
+}

@@ -15,7 +15,7 @@ import { ConfirmSheet } from "../confirm-sheet";
 import { NoRight, useAllowed } from "../../staff-rights";
 import { OfferFields, validateOfferDraft, type OfferDraft } from "@/apps/shared/offer-fields";
 import { scheduleKindLabel, scheduleStateLabel, scheduleSummaryLines } from "./schedule-summary";
-import { datedFormValues, datedTimes } from "./schedule-form";
+import { datedFormValues, datedTimes, draftMissing } from "./schedule-form";
 
 /** A publish answer for a page never published: weekly hours answer no publication, the others say so. */
 /** Weekly hours and a change that already started reach customers at once; the rest wait for their start. */
@@ -26,11 +26,6 @@ function unpublishedPage(data: unknown): boolean {
   const answer = data as { publication?: unknown; pagePublished?: boolean } | null;
   return answer?.publication === null || answer?.pagePublished === false;
 }
-
-const draftNeeded = {
-  weekly_hours: ["at least one open day", "يوم عمل واحد على الأقل"], availability_override: ["open or closed", "مفتوح أو مغلق"],
-  announcement: ["the announcement", "نص الإعلان"], offer: ["the offer details", "تفاصيل العرض"],
-} as const;
 
 export function PageSchedules({ businessId, locale }: { businessId: string; locale: "en" | "ar" }) {
   const [selectedPageId, setSelectedPageId] = useState("");
@@ -51,6 +46,7 @@ export function PageSchedules({ businessId, locale }: { businessId: string; loca
   // A reload keeps the address and not the picked page: drop the stale part and show the picker.
   useEffect(() => { if (!selectedPageId && params.has("change")) setParams({}, { replace: true }); }, [selectedPageId, params, setParams]);
   const canEdit = useAllowed("edit"); const canPublish = useAllowed("publish");
+  const missing = draftMissing(kind, draft, timezone, locale);
   async function save(event: FormEvent) { event.preventDefault(); if (!selectedPageId) return; const id = scheduleId || crypto.randomUUID(); if (kind === "offer" && validateOfferDraft(parseDraft(draft)).length) { setFormMessage(ar ? "أصلح حقول العرض قبل الحفظ." : "Fix the offer fields before saving."); return; } const dated = kind === "weekly_hours" || (kind === "announcement" && !start && !end) ? null : datedTimes({ allDay, start, end, timezone }, locale); if (dated && "problem" in dated) { setFormMessage(dated.problem); return; } setPending(true); setFormMessage(""); try { const current = records.find((record) => record.id === id); const payload = { kind, expectedRevision: Number(current?.revision ?? 0), expectedGeneration: Number(current?.generation ?? 0), timezone, allDay: Boolean(dated) && allDay, draft: JSON.parse(draft) as unknown, ...(dated ?? {}), idempotencyKey: crypto.randomUUID() }; await staffApi.saveSchedule(businessId, selectedPageId, id, payload); edit(null); setListMessage(ar ? "حُفظت المسودة. انشرها من القائمة." : "Draft saved. Publish it from the list."); schedules.reload(); closeForm(); } catch (error) { setFormMessage(operationError(error, ar, schedules.reload)); } finally { setPending(false); } }
   /** Loads a schedule into the editor, or clears it for a new one (null). */
   function edit(record: StaffSchedule | null) {
@@ -83,8 +79,8 @@ export function PageSchedules({ businessId, locale }: { businessId: string; loca
         <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm"><span>{ar ? "المنطقة الزمنية" : "Time zone"}</span><bdi dir="ltr" className="text-muted-foreground">{timezone}</bdi></summary>
         <Field id="schedule-timezone" label={ar ? "المنطقة الزمنية" : "Time zone"} value={timezone} onChange={setTimezone} required help={ar ? "الأوقات أعلاه بهذا التوقيت، مثل Africa/Cairo." : "The times above are in this time zone, for example Africa/Cairo."} />
       </details>
-      <Button type="submit" size="touch-lg" disabled={pending || !draft.trim() || !canEdit}>{pending ? (ar ? "جارٍ الحفظ…" : "Saving…") : ar ? "حفظ المسودة" : "Save draft"}</Button>
-      {!pending && canEdit && <StillNeeded locale={locale} items={[!draft.trim() && draftNeeded[kind][ar ? 1 : 0]]} />}
+      <Button type="submit" size="touch-lg" disabled={pending || missing.length > 0 || !canEdit}>{pending ? (ar ? "جارٍ الحفظ…" : "Saving…") : ar ? "حفظ المسودة" : "Save draft"}</Button>
+      {!pending && canEdit && <StillNeeded locale={locale} items={missing} />}
       {rights}
       {formMessage && <p role="status" className="text-sm text-muted-foreground">{formMessage}</p>}
       <p className="text-xs text-muted-foreground">{ar ? "يُحفظ كمسودة. انشره من القائمة." : "Saved as a draft. Publish it from the list."}</p>

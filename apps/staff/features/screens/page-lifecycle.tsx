@@ -26,7 +26,7 @@ export function PageLifecycleAction({ businessId, page, businessArchived, locale
   const title = archived ? (ar ? "استعادة الصفحة؟" : "Restore this page?") : (ar ? "أرشفة الصفحة؟" : "Archive this page?");
   const consequences = archived
     ? [ar ? "سيعود الرابط والمنشورات إلى حالة الإتاحة السابقة." : "Its route and publication return to the saved availability state."]
-    : [ar ? "ستصبح الصفحة غير متاحة للعامة مع الاحتفاظ بالرابط والمنشورات." : "The page becomes unavailable publicly; its slug and publications remain reserved."];
+    : [ar ? "ستصبح الصفحة غير متاحة للعامة مع الاحتفاظ بالرابط والمنشورات." : "Customers can no longer open the page. Its address and what was published are kept."];
   return <div className="grid justify-items-end gap-1"><Button type="button" size="sm" variant={archived ? "outline" : "destructive"}
     disabled={!canPublish || (!archived && page.pageKind === "main" && !businessArchived)} onClick={() => { setReason(""); setOpen(true); }}>
     {archived ? (ar ? "استعادة" : "Restore") : (ar ? "أرشفة" : "Archive")}</Button>

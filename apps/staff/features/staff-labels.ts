@@ -2,23 +2,23 @@
 export const staffLabels = {
   en: {
     navigation: {
-      workspace: "Workspace", directory: "Business directory", overview: "Overview", branches: "Branches & pages", profile: "Profile factory",
-      operations: "Operations", grants: "Owner grants", media: "Media", publish: "Schedules & publish", analytics: "Analytics", leads: "Leads",
+      workspace: "Workspace", directory: "Business directory", overview: "Overview", branches: "Branches & pages", profile: "Page details",
+      operations: "Operations", grants: "Owner invitations", media: "Media", publish: "Schedules & publish", analytics: "Analytics", leads: "Leads",
       admin: "Administration", cards: "Cards", manufacturing: "Manufacturing", "slug-review": "Address requests", audit: "Audit log", recovery: "Support & recovery", palettes: "Color palettes", access: "Staff access", settings: "Settings",
     },
-    directory: { title: "Business directory", description: "Find businesses available within your staff grants.", business: "Business", status: "Status", branches: "Branches", updated: "Last updated", newBusiness: "New business", businesses: "Businesses", results: "Business results", start: "Start a business" },
+    directory: { title: "Business directory", description: "Find a business you can work on.", business: "Business", status: "Status", branches: "Branches", updated: "Last updated", newBusiness: "New business", businesses: "Businesses", results: "Business results", start: "Start a business" },
     overview: { title: "Business overview", context: "Selected business", status: "Business status", activity: "Recent activity", branches: "Branches & pages", brand: "Business brand", refresh: "Refresh" },
-    shell: { groups: ["Workspace", "Operations", "Administration"], actions: ["Open business directory", "Create business", "Business overview", "Open profile factory", "Contact NexTap support"], actionGroups: ["Workspace", "Workspace", "Selected business", "Selected business", "Help"], switchArabic: "Switch language to Arabic", switchEnglish: "Switch language to English", loading: "Loading…", unavailable: "This staff page is not available.", return: "Return to workspace" },
+    shell: { groups: ["Workspace", "Operations", "Administration"], actions: ["Open business directory", "Create business", "Business overview", "Open page details", "Contact NexTap support"], actionGroups: ["Workspace", "Workspace", "Selected business", "Selected business", "Help"], switchArabic: "Switch language to Arabic", switchEnglish: "Switch language to English", loading: "Loading…", unavailable: "This staff page is not available.", return: "Return to workspace" },
   },
   ar: {
     navigation: {
-      workspace: "مساحة العمل", directory: "دليل الأنشطة", overview: "نظرة عامة", branches: "الفروع والصفحات", profile: "مصنع الملفات",
-      operations: "العمليات", grants: "صلاحيات المالكين", media: "الوسائط", publish: "الجداول والنشر", analytics: "التحليلات", leads: "العملاء المحتملون",
+      workspace: "مساحة العمل", directory: "دليل الأنشطة", overview: "نظرة عامة", branches: "الفروع والصفحات", profile: "تفاصيل الصفحة",
+      operations: "العمليات", grants: "دعوات المالكين", media: "الوسائط", publish: "الجداول والنشر", analytics: "التحليلات", leads: "العملاء المحتملون",
       admin: "الإدارة", cards: "البطاقات", manufacturing: "التصنيع", "slug-review": "طلبات العنوان", audit: "سجل التدقيق", recovery: "الدعم والاسترداد", palettes: "لوحات الألوان", access: "صلاحيات الفريق", settings: "الإعدادات",
     },
-    directory: { title: "دليل الأنشطة", description: "ابحث عن الأنشطة التجارية المتاحة ضمن صلاحياتك.", business: "النشاط التجاري", status: "الحالة", branches: "الفروع", updated: "آخر تحديث", newBusiness: "نشاط تجاري جديد", businesses: "الأنشطة التجارية", results: "نتائج البحث عن الأنشطة", start: "بدء نشاط تجاري" },
+    directory: { title: "دليل الأنشطة", description: "ابحث عن نشاط يمكنك العمل عليه.", business: "النشاط التجاري", status: "الحالة", branches: "الفروع", updated: "آخر تحديث", newBusiness: "نشاط تجاري جديد", businesses: "الأنشطة التجارية", results: "نتائج البحث عن الأنشطة", start: "بدء نشاط تجاري" },
     overview: { title: "نظرة عامة", context: "النشاط المحدد", status: "حالة النشاط", activity: "النشاط الأخير", branches: "الفروع والصفحات", brand: "هوية النشاط التجاري", refresh: "تحديث" },
-    shell: { groups: ["مساحة العمل", "العمليات", "الإدارة"], actions: ["فتح دليل الأنشطة", "إنشاء نشاط تجاري", "نظرة عامة على النشاط", "فتح مصنع الملفات", "التواصل مع دعم NexTap"], actionGroups: ["مساحة العمل", "مساحة العمل", "النشاط المحدد", "النشاط المحدد", "المساعدة"], switchArabic: "التبديل إلى العربية", switchEnglish: "التبديل إلى الإنجليزية", loading: "جارٍ التحميل…", unavailable: "صفحة فريق العمل هذه غير متاحة.", return: "العودة إلى مساحة العمل" },
+    shell: { groups: ["مساحة العمل", "العمليات", "الإدارة"], actions: ["فتح دليل الأنشطة", "إنشاء نشاط تجاري", "نظرة عامة على النشاط", "فتح تفاصيل الصفحة", "التواصل مع دعم NexTap"], actionGroups: ["مساحة العمل", "مساحة العمل", "النشاط المحدد", "النشاط المحدد", "المساعدة"], switchArabic: "التبديل إلى العربية", switchEnglish: "التبديل إلى الإنجليزية", loading: "جارٍ التحميل…", unavailable: "صفحة فريق العمل هذه غير متاحة.", return: "العودة إلى مساحة العمل" },
   },
 } as const;
 
