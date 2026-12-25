@@ -8,7 +8,7 @@ Boundary: The Team page, a person's page and T-5 are built (`apps/owner/screens/
 
 - Approved: T-5 phone removal, the Team page, one person's page with roles (built).
 - Approved, to build (2026-12-25): G-2, sign-in opens over the page so typed text stays (below).
-- Still to draw, one screen at a time: T-4; G-1 sign-in messages; G-3 account page (chosen below, not built); G-4 cashier phone picker (chosen below, not built); K-1 (works today, below); K-2 (being chosen); K-3 (formal Arabic, chosen below).
+- Still to draw, one screen at a time: T-4; G-1 sign-in messages; G-3 account page (chosen below, not built); G-4 cashier phone picker (chosen below, not built); K-1 (works today, below); K-2 (chosen below, not built); K-3 (formal Arabic, chosen below).
 
 ## Signed out while typing (G-2), approved by the owner 2026-12-25
 
@@ -103,3 +103,15 @@ The list of names with a search box above it. Picture: `picker-1-search-and-list
 ## A lesson after a reload (K-1), checked 2026-12-25
 
 Nothing to design. On a local copy, "Change a price" and "Set up loyalty stamps" were reloaded midway: both offered "Continue: NAME?" with "Continue" and "Stop", also when the app reopened on Home. The old finding did not happen again.
+
+## A lesson after a failed save (K-2), chosen by the owner 2026-12-25
+
+Seen on a local copy: "Set up loyalty stamps" with 99 stamps, Save pressed at the free-item step. The page marked the stamps box in red; the lesson still said "Tap the free item boxes."
+
+Chosen: the lesson goes to the box with the problem. Picture: `lesson-failed-save-en.png` and `-ar.png` (the project's `design/account-help/`), option A. Not chosen: the bubble closes and only the bottom bar speaks.
+
+- At any step, when a save fails and the page marks a box wrong (`aria-invalid`), the lesson lights the first such box and says in red: "Not saved. Fix this number, then press Save program." (the box and the button named as they are on that screen). The bar reads "Fix the number". Arabic: «لم يتم الحفظ. صحّح هذا الرقم، ثم اضغط «حفظ البرنامج».»
+- Once the box is fixed the lesson goes back to the Save step.
+- A failure with no marked box (no connection, a server refusal) stays as today, on the Save button.
+- App only: no server or database change.
+- The pictures use today's Loyalty page. The new Loyalty tabs save by themselves; the rule is the same wherever a save fails.
