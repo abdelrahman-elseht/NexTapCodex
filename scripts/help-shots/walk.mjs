@@ -4,18 +4,15 @@ import { findMarked, goTo, marked, reveal, settle } from "./browser.mjs";
 
 /** The button pressed inside a lit list to bring up what the step waits for. */
 const PRESS = {
-  "loyalty.pin-input": /New PIN|رقم جديد/,
-  "loyalty.tables-input": /^(Tables|الطاولات)$/,
   "collaborators.access": /@/,
   "schedules.form": /New schedule|جدول جديد|^(Edit|تحرير)$/,
   "schedules.confirm": /Cancel schedule|إلغاء الجدول/,
   "leads.confirm": /^(Delete|حذف)/,
   "offers.form": /^(Edit|تعديل|تحرير)$/,
   "offers.end.confirm": /End offer|إنهاء/,
-  "loyalty.fix-confirm": /^(Save|حفظ)$/,
 };
 /** A lit list whose own row button saves. */
-const PRESS_DONE = { "loyalty.staff": /Turn off|إيقاف/, "loyalty.phones": /Turn off|إيقاف/ };
+const PRESS_DONE = { "loyalty.phones": /Turn off|إيقاف/ };
 /** Screens that save by themselves show Publish only once something changed, so reading these changes something. */
 const CHANGES = {
   "order.types": (page) => page.locator('[data-help="order.types"] button').last().click(),
@@ -118,13 +115,9 @@ async function act(page, step, { preview, where }) {
     if (step.anchor.startsWith("page.")) await tapPart(page, preview, step.anchor, where);
     // Any part opens a window; closing it leaves the part's Move and Hide bar.
     else if (step.anchor === "pages.preview") await tapPart(page, preview, "page.about", where);
-    // A style other than the one the page has: its preview brings up the Use button.
-    else if (step.anchor === "template.choices") await page.locator('[data-help="template.choices"] button[data-template][aria-pressed="false"]').first().click();
-    // Save asks first, and only once the count differs from the card's.
-    else if (step.appears === "loyalty.fix-confirm") {
-      await (await findMarked(page, step.anchor, where)).getByRole("button").first().click();
-      await press(page, step.anchor, PRESS[step.appears], where);
-    } else if (step.anchor === "schedules.kind") {
+    // "Use this style" brings up the question that chooses it.
+    else if (step.anchor === "template.choices") await page.locator('[data-help="template.choices"]').getByRole("button", { name: /^(Use this style|استخدم هذا الشكل)$/ }).click();
+    else if (step.anchor === "schedules.kind") {
       await press(page, step.anchor, undefined, where);
       await page.getByRole("menuitem", { name: /^(Offer|عرض)$/ }).click();
     }

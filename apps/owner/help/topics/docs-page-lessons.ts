@@ -9,7 +9,7 @@ import * as orders from "./page-orders";
 
 const doc = (lesson: Topic, job: Words, words: Words, need?: Need): HelpDoc => lessonDoc(lesson, "pages", words, need, { job });
 
-const messages = doc(details.pageButtonMessages, { en: "change the button messages", ar: "أغيّر رسائل الأزرار" },
+const messages = doc(details.pageButtonMessages, { en: "change the WhatsApp messages", ar: "أغيّر رسائل واتساب" },
   { en: "whatsapp message text order button book now booking reserve call link", ar: "واتساب واتس رسالة الطلب زر زرار احجز حجز اتصال لينك كلام" }, CART);
 
 const orderTypes = doc(orders.orderTypes, { en: "offer delivery or pickup", ar: "أشغّل التوصيل أو الاستلام" },

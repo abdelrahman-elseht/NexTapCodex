@@ -249,12 +249,12 @@ Inventory: `loyaltyteam.md`.
 
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
-| L-1 | The page is 3.7 screens, 5.2 with 12 cashiers: rules, cashiers, phones and fixes together | Crowded | 1 | B | round 2 |
-| L-2 | A cashier cannot be renamed (the server allows it) or removed (no route) | Missing | 1 | B, C | L1-3 |
-| L-3 | A cashier locked by wrong PINs is not shown; "New PIN" unlocks them but nothing says so | Missing | 1 | B | round 2 |
-| L-4 | The owner cannot give or take back a free item, or move a customer to a new number | Missing | 1 | B | L1-4, M-4 |
-| L-5 | Turning loyalty off with stamped customers gives no warning | Missing | 1 | B | round 2 |
-| L-6 | "Fix the boxes marked in red" with no red box when the minimum is too high | Feedback | 2 | B | round 2 |
+| L-1 | Done, not live. The page is 3.7 screens, 5.2 with 12 cashiers: rules, cashiers, phones and fixes together | Crowded | 1 | B | round 2 |
+| L-2 | Done, not live. A cashier cannot be renamed (the server allows it) or removed (no route) | Missing | 1 | B, C | L1-3 |
+| L-3 | Done, not live. A cashier locked by wrong PINs is not shown; "New PIN" unlocks them but nothing says so | Missing | 1 | B | round 2 |
+| L-4 | Done, not live. The owner cannot give or take back a free item, or move a customer to a new number | Missing | 1 | B | L1-4, M-4 |
+| L-5 | Done, not live. Turning loyalty off with stamped customers gives no warning | Missing | 1 | B | round 2 |
+| L-6 | Done, not live. "Fix the boxes marked in red" with no red box when the minimum is too high | Feedback | 2 | B | round 2 |
 | L-7 | "Last 14 days" shows an all-time card count; days without stamps are missing | Misleading | 2 | B, C | A6-F3, A6-F4 |
 | T-1 | Done, not live (as "Stop all access"; a person stays listed). No "Remove from team"; every permission must be unticked | Missing | 1 | B | T1-4 |
 | T-2 | Done, not live. An expired invitation looks waiting | Misleading | 1 | B | T1-2 |
@@ -388,7 +388,7 @@ Each step: pictures to choose from, spec, build, tests, real pictures in both la
 2. Which missing screens (X-1 to X-14) do we add?
 3. ~~Do we start saving daily sales totals (a database change)?~~ Decided 2026-12-24: yes, then full orders for 45 days, see [HISTORY_SCREEN.md](HISTORY_SCREEN.md). Built, not deployed.
 4. ~~No staff phone connected (F-4)~~ Decided 2026-12-24, see section 0.
-5. Help and app Arabic: formal or everyday?
+5. Help and app Arabic: formal or everyday? Answered 2026-12-25: formal and simple ([spec](TEAM_SIGNIN_SCREEN.md)).
 6. Should a waiter's "Done" be seen by the cashier and other waiters (O-50, O-53)?
 
 ## Browser tests that already failed

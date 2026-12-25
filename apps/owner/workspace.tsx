@@ -25,7 +25,8 @@ import { isCounterPhone } from "./counter-mode";
 import { mayUse, offered, pressesInSales, screenIcons, screenName, type Access, type ScreenId } from "./destinations";
 import { useCounterRingWanted } from "./counter-ring/flag";
 import { contactName, contactUrl } from "./contact";
-import { onOwnerSignedOut } from "./session";
+import { noteOwnerScreen, ownerEmail, useOwnerSignedOut } from "./session";
+import { SignedOutCover, SignedInAgainNote } from "./signed-out-cover";
 import { HelpLauncher } from "./help/launcher";
 import { whenIdleAfterLoad } from "@/apps/shared/when-idle";
 // A phone in cashier mode loads only this screen (and never the rest of the owner app).
@@ -123,8 +124,10 @@ export function OwnerApplication() {
   const leaveCounter = useCallback(() => { setCounterPhoneOn(false); navigate("/owner/", { replace: true }); }, [navigate]);
   usePagerOpenMessages();
   const counterRing = useCounterRingWanted();
-  const [signedOut, setSignedOut] = useState(false);
-  useEffect(() => onOwnerSignedOut(() => setSignedOut(true)), []);
+  // Signed out with a page open: it stays as it is, typed text and all, under the sign-in. With nothing open yet (the
+  // app never heard who this is), the sign-in is the whole screen.
+  const signedOut = useOwnerSignedOut();
+  const againAs = signedOut ? ownerEmail() : null;
   useEffect(() => {
     document.documentElement.lang = locale;
     document.documentElement.dir = locale === "ar" ? "rtl" : "ltr";
@@ -136,7 +139,7 @@ export function OwnerApplication() {
       {counterRing && <ScreenBoundary ordersWaiting><Suspense fallback={null}><CounterRingHost locale={locale} /></Suspense></ScreenBoundary>}
       {/* Catches what has no nearer boundary, so the page is never left blank. */}
       <ScreenBoundary resetKey={pathname} ordersWaiting={counterPhone && !signedOut}>
-      {signedOut ? (
+      {signedOut && !againAs ? (
         <Suspense fallback={<LoadingState />}>
           <OwnerSignIn locale={locale} setLocale={setLocale} onSignedIn={() => window.location.reload()} />
         </Suspense>
@@ -164,6 +167,8 @@ export function OwnerApplication() {
       </Routes>
       )}
       </ScreenBoundary>
+      {againAs && <SignedOutCover locale={locale} setLocale={setLocale} email={againAs} />}
+      <SignedInAgainNote locale={locale} />
     </LocaleProvider>
   );
 }
@@ -238,6 +243,8 @@ function OwnerWorkspace({
   // The live editor shows the customer page full height; its own bar carries the language toggle.
   const liveEditorRoute = /\/pages\/[^/]+\/pages(?:\/|$)/.test(location.pathname);
   const screenKey = /\/pages\/[^/]+\/([^/]+)/.exec(location.pathname)?.[1] ?? "";
+  // A layout effect: before the new screen's own requests, which may be the ones that find the session gone.
+  useLayoutEffect(() => { noteOwnerScreen(); }, [screenKey, pageId]);
   const [idle, setIdle] = useState(false);
   useEffect(() => whenIdleAfterLoad(() => setIdle(true)), []);
   const showExportReminder = idle && runsPager && !liveEditorRoute && !/\/order-history(?:\/|$)/.test(location.pathname);

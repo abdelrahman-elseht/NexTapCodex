@@ -576,6 +576,88 @@ describe("loyalty stamps and cashier mode", () => {
     expect((await call("/owner/businesses/loyal-business/pages/loyal-missing/loyalty/fix-count", { body: { phone, stamps: 4 } })).status).toBe(403);
   });
 
+  it("adds or removes only on the card the screen showed", async () => {
+    const { cookie, mona } = await lockedPhone({ cooldownMinutes: 0 });
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    await call(counter + "/stamp", { body: { phone, firstName: "Ali", idempotencyKey: "from-stamp-0001" }, cookie });
+    const stale = await call(settings + "/fix-count", { body: { phone, stamps: 3, from: 0 } });
+    expect(stale.status).toBe(409);
+    expect(await json(stale)).toEqual({ error: "card_changed" });
+    expect((await json(await call(settings + "/guest-card", { body: { phone } }))).stamps).toBe(1);
+    expect(await json(await call(settings + "/fix-count", { body: { phone, stamps: 2, from: 1 } }))).toEqual({ before: 1, after: 2 });
+  });
+
+  describe("moving a card to a new number", () => {
+    const newPhone = "01112223344";
+    type Json = Awaited<ReturnType<typeof json>>;
+    const seenOf = (card: Json) => ({ cardId: card.cardId as string, stamps: card.stamps as number, rewardsRedeemed: card.rewardsRedeemed as number,
+      lastStampAt: card.lastStampAt as string | null });
+    const find = async (number: string) => json(await call(settings + "/guest-card", { body: { phone: number } }));
+    const move = (body: unknown, more: { cookie?: string; headers?: Record<string, string> } = {}) => call(settings + "/move-card", { body, ...more });
+    async function stamped(numbers: Array<[string, number]>) {
+      const { cookie, mona } = await lockedPhone({ cooldownMinutes: 0 });
+      await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+      let n = 0;
+      for (const [number, count] of numbers) {
+        for (let i = 0; i < count; i += 1) {
+          n += 1;
+          expect((await call(counter + "/stamp", { body: { phone: number, firstName: "Ali", idempotencyKey: `move-stamp-${String(n).padStart(4, "0")}` }, cookie })).status).toBe(201);
+        }
+      }
+      return { cookie };
+    }
+
+    it("moves the card with its history, answers a second press as done, and moves it back for Undo", async () => {
+      await stamped([[phone, 2]]);
+      const card = await find(phone);
+      const moved = await move({ from: phone, to: newPhone, seen: seenOf(card) });
+      expect(moved.status).toBe(200);
+      const answer = await json(moved);
+      expect(answer).toMatchObject({ done: true, merged: false, card: { cardId: card.cardId, stamps: 2, last3: "344", firstName: "Ali" } });
+      expect((await call(settings + "/guest-card", { body: { phone } })).status).toBe(404);
+      expect(await find(newPhone)).toMatchObject({ cardId: card.cardId, stamps: 2 });
+      expect(await json(await move({ from: phone, to: newPhone, seen: seenOf(card) }))).toMatchObject({ done: true, already: true });
+      const audit = await DB.prepare("SELECT actor_id,metadata_json FROM audit_events WHERE operation='loyalty_card_moved'").all<{ actor_id: string; metadata_json: string }>();
+      expect(audit.results).toHaveLength(1);
+      expect(audit.results[0]!.actor_id).toBe("loyal-owner-id");
+      expect(JSON.parse(audit.results[0]!.metadata_json)).toEqual({ from_last3: "678", to_last3: "344", stamps: 2, merged: false });
+      expect(await json(await move({ from: newPhone, to: phone, seen: seenOf(answer.card) }))).toMatchObject({ done: true, card: { last3: "678", stamps: 2 } });
+    });
+
+    it("refuses a card used since the screen showed it, the same number, and anyone but the owner", async () => {
+      const { cookie } = await stamped([[phone, 1]]);
+      const card = await find(phone);
+      const request = { from: phone, to: newPhone, seen: seenOf(card) };
+      expect((await move(request, { cookie })).status).toBe(423);
+      expect((await move(request, { headers: headersFor("stranger") })).status).toBe(403);
+      expect(await json(await move({ ...request, to: phone }))).toEqual({ error: "same_number" });
+      expect((await move({ ...request, to: "hello" })).status).toBe(422);
+      expect((await call(counter + "/stamp", { body: { phone, idempotencyKey: "move-later-0001" }, cookie })).status).toBe(201);
+      const used = await move(request);
+      expect(used.status).toBe(409);
+      expect(await json(used)).toEqual({ error: "card_used" });
+      expect((await find(phone)).stamps).toBe(2);
+    });
+
+    it("asks before adding two cards together, then keeps one with every stamp and its history", async () => {
+      await stamped([[phone, 2], [newPhone, 2]]);
+      const card = await find(phone);
+      const request = { from: phone, to: newPhone, seen: seenOf(card) };
+      const asked = await json(await move(request));
+      expect(asked).toMatchObject({ done: false, total: 4, other: { stamps: 2, last3: "344" } });
+      expect((await find(phone)).stamps).toBe(2);
+      const into = { cardId: asked.other.cardId, stamps: asked.other.stamps, rewardsRedeemed: asked.other.rewardsRedeemed };
+      expect(await json(await move({ ...request, into }))).toMatchObject({ done: true, merged: true, card: { cardId: into.cardId, stamps: 4, rewardsReady: 1 } });
+      expect((await call(settings + "/guest-card", { body: { phone } })).status).toBe(404);
+      expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_cards").first("n")).toBe(1);
+      expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events WHERE card_id=?").bind(into.cardId).first("n")).toBe(4);
+      const again = await move({ ...request, into });
+      expect(again.status).toBe(409);
+      expect(await json(again)).toEqual({ error: "card_moved" });
+      expect((await find(newPhone)).stamps).toBe(4);
+    });
+  });
+
   it("stops a cashier at the daily cap and refuses everything while the program is off", async () => {
     const { cookie, mona } = await lockedPhone({ cashierDailyCap: 1 });
     await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
@@ -599,6 +681,13 @@ describe("loyalty stamps and cashier mode", () => {
     expect(left.status).toBe(200);
     expect(left.headers.get("set-cookie")).toMatch(/nextap_counter=;/);
     expect((await call(settings + "/settings", { cookie })).status).toBe(200);
+  });
+
+  it("sends the café's time zone with the settings only while someone is locked", async () => {
+    const { cookie, mona } = await lockedPhone();
+    expect(await json(await call(settings + "/settings"))).not.toHaveProperty("timezone");
+    for (let n = 0; n < 5; n += 1) await call(counter + "/sign-in", { body: { cashierId: mona, pin: "0000" }, cookie });
+    expect(await json(await call(settings + "/settings"))).toMatchObject({ timezone: "Africa/Cairo" });
   });
 
   it("counts every wrong PIN sent at the same moment, so a burst never gets past the limit", async () => {
@@ -628,7 +717,8 @@ describe("loyalty stamps and cashier mode", () => {
     const phones = (await json(await call(settings + "/settings"))).phones as Array<{ id: string }>;
     for (const [method, path, body] of [["PUT", "/settings", program], ["POST", "/cashiers", { name: "Sara", role: "manager", pin: "2468" }],
       ["PATCH", "/cashiers/" + mona, { pin: "4321" }], ["DELETE", "/counter-phones/" + phones[0]!.id, undefined],
-      ["POST", "/remove-guest", { phone }], ["POST", "/fix-count", { phone, stamps: 50 }]] as const) {
+      ["POST", "/remove-guest", { phone }], ["POST", "/fix-count", { phone, stamps: 50 }],
+      ["POST", "/move-card", { from: phone, to: "01112223344", seen: { cardId: "x", stamps: 0, rewardsRedeemed: 0, lastStampAt: null } }]] as const) {
       const refused = await call(settings + path, { method, body, headers: collaborator });
       expect(refused.status, path).toBe(403);
       expect(await json(refused)).toEqual({ error: "owner_only" });

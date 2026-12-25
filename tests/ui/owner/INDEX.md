@@ -28,7 +28,8 @@ It excludes Worker route/domain acceptance, shared runtime tests, and cross-role
 - `list-cards.test.ts`: how a list screen saves its cards: a new card once complete, move, remove, Undo, a save sent again.
 - `editor-done.test.tsx`: Done in the page editor windows (invalid box, waiting for the save, failure and retry, a late answer).
 - `leave-guard.test.ts`: when leaving unsaved typing asks first.
-- `loyalty-settings.test.ts`: Loyalty stamps screen input rules (leading zeros, Arabic digits, number ranges, 4 to 6 digit PINs).
+- `signed-out.test.ts`: signed out with a page open: nothing is sent, when the page is kept, back and forward.
+- `loyalty-settings.test.ts`: Loyalty stamps screen input rules (leading zeros, Arabic digits, number ranges, 4 to 6 digit PINs) and what one press on a card changes.
 - `help-features.test.ts`: what How to use reads for a business (no cart hides orders and stamps; stamps off and no delivery read from settings; a failed read shows the topic).
 - `option-default-removed.test.tsx`: the catalog option editor offers no default choice control (English and Arabic) and keeps selection, Required and the multi-choice limit.
 - `onboarding-autosave.test.ts`: the setup wizard's low-cost auto-save with fake timers: the 2 s debounce sends one request for several edits, an unchanged value sends nothing, the progress body carries only what changed, a step change flushes, a hidden tab and `pagehide` flush with keepalive (under 64 KB), and a 409 reloads instead of overwriting.
@@ -45,4 +46,4 @@ It excludes Worker route/domain acceptance, shared runtime tests, and cross-role
 - `live-editor-save-queue.test.ts`: the live editor on a slow connection: Publish and a second edit wait for the running save and use the revision it returns; Publish stops when the last save failed.
 - `schedule-publish-words.test.tsx`: what Planned changes says after Publish schedule (runs now, later start, page never published), and the state lessons read.
 - `menu-contact.test.tsx`: the link at the bottom of the side menu: Contact NexTap with Help's WhatsApp chat in the owner app (English and Arabic), the email link where an app passes none (the staff app).
-- `loyalty-notice.test.tsx`: where the Loyalty screen puts what an action answered, what Save program says (page waits for Publish, or works now), and the question before turning off the only manager.
+- `loyalty-notice.test.tsx`: what the Loyalty screen answers to a press (Saved with Undo, delete), what a saved rule says (page waits for Publish, or works now), and the question before turning off the only manager.

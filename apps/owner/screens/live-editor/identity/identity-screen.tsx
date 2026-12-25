@@ -10,17 +10,17 @@ import { Input } from "@/apps/shared/components/ui/input";
 import { cn } from "@/apps/shared/utils";
 import { pick } from "../copy";
 import { Segmented } from "../editors/controls";
-import { GuestLanguageField } from "../editors/guest-language";
 import { PhotoPicker, type EditorContext } from "../editors/photo-picker";
 import type { ProfileModel } from "../profile-model";
 import { typedRating } from "./typed-rating";
 import { useCloseWarning } from "../leave-ask";
 import { PagePicture, type PicturePartSpec } from "../picture/page-picture";
 import { TOP_CUT } from "../picture/picture-html";
+import { secondTextShown } from "../translations/translation-fields";
 
 type PicturePart = "cover" | "logo" | "name" | "location" | "rating";
 type TextRow = "name" | "location" | "rating";
-type Row = PicturePart | "status" | "language";
+type Row = PicturePart | "status";
 type Photo = "cover" | "logo";
 
 const FIELD = { name: "businessName", location: "location", rating: "rating" } as const;
@@ -28,7 +28,7 @@ const STATUS_PRESETS = { en: ["Open today", "Open now", "Closed today"], ar: ["�
 // Written out in full: Help lessons point at these rows, and its test looks for each marker by name.
 const MARKS: Record<Row, { help: string }> = {
   cover: { help: "identity.cover" }, logo: { help: "identity.logo" }, name: { help: "identity.name" }, location: { help: "identity.location" },
-  rating: { help: "identity.rating" }, status: { help: "identity.status" }, language: { help: "identity.language" },
+  rating: { help: "identity.rating" }, status: { help: "identity.status" },
 };
 const isText = (row: Row | null): row is TextRow => row === "name" || row === "location" || row === "rating";
 
@@ -128,7 +128,7 @@ export function IdentityScreen({ ctx, model, onCommit, onBack, onSecondLanguage,
   ];
   const titles: Record<Row, string> = {
     cover: t("Cover photo", "صورة الغلاف"), logo: t("Logo", "الشعار"), name: t("Name", "الاسم"), location: t("Location", "الموقع"),
-    rating: t("Rating", "التقييم"), status: t("Open or closed", "مفتوح أو مغلق"), language: t("Page language", "لغة الصفحة"),
+    rating: t("Rating", "التقييم"), status: t("Open or closed", "مفتوح أو مغلق"),
   };
   const values: Partial<Record<Row, ReactNode>> = {
     name: model.businessName, location: model.location || t("Not set", "غير محدد"),
@@ -138,7 +138,7 @@ export function IdentityScreen({ ctx, model, onCommit, onBack, onSecondLanguage,
       : thumbs[slot].url ? <img src={thumbs[slot].url} alt="" className={cn("h-11 object-cover", slot === "logo" ? "w-11 rounded-full" : "w-16 rounded-md")} />
         : <ImagePlus aria-hidden="true" className="size-6" />])),
   };
-  const rows: Row[] = ["cover", "logo", "name", "location", "rating", ...(hasHours ? [] : ["status" as const]), "language"];
+  const rows: Row[] = ["cover", "logo", "name", "location", "rating", ...(hasHours ? [] : ["status" as const])];
   const typing = isText(open);
 
   return (
@@ -154,7 +154,7 @@ export function IdentityScreen({ ctx, model, onCommit, onBack, onSecondLanguage,
         <div className="mx-auto grid w-full max-w-[430px] grid-cols-1 gap-3 px-4 py-3">
           <PagePicture businessId={ctx.businessId} pageId={ctx.pageId} locale={locale} model={drawn} cut={TOP_CUT} testId="identity-picture" help="identity.picture"
             title={t("The top of your page", "أعلى صفحتك")} parts={pictureParts} pending={pending} onPress={press}
-            marked={open && open !== "status" && open !== "language" ? open : null} maxHeight={typing ? "30dvh" : "max(180px, min(42dvh, calc(100dvh - 440px)))"} />
+            marked={open && open !== "status" ? open : null} maxHeight={typing ? "30dvh" : "max(180px, min(42dvh, calc(100dvh - 440px)))"} />
           {!open && <p className="text-center text-sm text-muted-foreground">{t("Press the picture or a line to change it", "اضغط على الصورة أو على سطر لتغييره")}</p>}
           {isText(open) && (
             <form className="grid gap-1.5" onSubmit={(event) => { event.preventDefault(); if (saveTyped()) show(null); }}>
@@ -190,19 +190,6 @@ export function IdentityScreen({ ctx, model, onCommit, onBack, onSecondLanguage,
                       onChange={(openStatus) => save("status", { openStatus })} />
                   </div>
                 )}
-                {row === "language" && open === row && (
-                  <div className="grid gap-3 pb-3">
-                    <GuestLanguageField ctx={ctx} model={model} onChange={(next) => {
-                      const changed = (Object.keys(next) as Array<keyof ProfileModel>).filter((key) => next[key] !== model[key]);
-                      save("language", Object.fromEntries(changed.map((key) => [key, next[key]])) as Partial<ProfileModel>);
-                    }} />
-                    {model.languageSwitch && (
-                      <Button type="button" variant="outline" className="min-h-11" onClick={onSecondLanguage}>
-                        {model.language === "ar" ? t("English text for the name and location", "النص الإنجليزي للاسم والموقع") : t("Arabic text for the name and location", "النص العربي للاسم والموقع")}
-                      </Button>
-                    )}
-                  </div>
-                )}
                 {/* Kept while closed: an upload goes on when another row is opened. */}
                 {(row === "cover" || row === "logo") && (
                   <div className={cn("pb-3", open !== row && "hidden")}>
@@ -218,6 +205,11 @@ export function IdentityScreen({ ctx, model, onCommit, onBack, onSecondLanguage,
               </li>
             ))}
           </ul>
+          {secondTextShown(model) && !typing && (
+            <Button type="button" variant="outline" className="min-h-11" onClick={onSecondLanguage}>
+              {model.language === "ar" ? t("English text for the name and location", "النص الإنجليزي للاسم والموقع") : t("Arabic text for the name and location", "النص العربي للاسم والموقع")}
+            </Button>
+          )}
           {undone && <p role="status" className="text-center text-sm text-muted-foreground">{t("Undone.", "تم التراجع.")}</p>}
         </div>
       </div>

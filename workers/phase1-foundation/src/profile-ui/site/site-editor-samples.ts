@@ -2,6 +2,7 @@
 // Owns which sections are sampled and the sample catalog offer. Excludes markup (site-editor-marks.ts) and the public page, which never uses samples.
 import { northsideDemoProfile } from "../demo-fixtures";
 import type { BusinessProfileViewModel } from "../profile-view-model";
+import { isPaymentKind } from "../../domain/profile-contacts";
 
 export interface EditorSamples {
   model: BusinessProfileViewModel;
@@ -27,7 +28,9 @@ export function withEditorSamples(view: BusinessProfileViewModel): EditorSamples
     result.rating = samples.rating;
     sections.add("profile-hero");
   }
-  const noContact = !view.contact?.phone && !view.contact?.whatsapp && !view.contact?.vcard;
+  // The owner's own list of numbers and links is never mixed with sample numbers.
+  const listed = view.contactEntries ?? [];
+  const noContact = !listed.length && !view.contact?.phone && !view.contact?.whatsapp && !view.contact?.vcard;
   use("add-contact", noContact, { contact: samples.contact });
   use("contact-actions", noContact, { contact: samples.contact });
   use("update", !view.update?.message, { update: samples.update! });
@@ -39,7 +42,7 @@ export function withEditorSamples(view: BusinessProfileViewModel): EditorSamples
   use("opening-hours", !view.openingHours?.length, { openingHours: samples.openingHours });
   use("branches", !view.branches?.length, { branches: samples.branches });
   use("faq", !view.faqs?.length, { faqs: samples.faqs });
-  use("payment-options", !view.payments?.length, { payments: samples.payments });
+  use("payment-options", !view.payments?.length && !listed.some((entry) => isPaymentKind(entry.kind)), { payments: samples.payments });
   if (!view.wifi && samples.wifi) use("wifi", true, { wifi: samples.wifi });
   return { model: result, sections };
 }

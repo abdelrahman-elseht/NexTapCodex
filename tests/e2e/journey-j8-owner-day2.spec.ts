@@ -120,10 +120,11 @@ test("J8 the owner changes stamps per free item on the loyalty screen and the gu
     await setLoyalty(request, cafe, { stampsNeeded: 5 });
     await openOwner(page, ownerRoute(cafe, "loyalty"));
     await expect(page.getByTestId("owner-main")).toHaveAttribute("data-page", "owner-loyalty", { timeout: 20_000 });
-    const box = page.locator("#loyalty-stampsNeeded");
-    await expect(box).toHaveValue("5", { timeout: 15_000 });
-    await box.fill("9");
-    await page.getByRole("button", { name: "Save program" }).click();
+    await page.getByRole("tab", { name: "Stamp card" }).click();
+    await expect(page.getByRole("tabpanel")).toContainText("5 stamps = ", { timeout: 15_000 });
+    await page.getByRole("button", { name: "Change" }).click();
+    const more = page.getByRole("button", { name: "One stamp more" });
+    for (let step = 5; step < 9; step += 1) await more.click();
     await expect(page.getByText("Your page changes when you publish.")).toBeVisible({ timeout: 10_000 });
     await shot(page, SPEC, "04-loyalty-saved");
     const saved = await ownerApi(request, cafe).get<{ program: { stampsNeeded: number } }>("/loyalty/settings");

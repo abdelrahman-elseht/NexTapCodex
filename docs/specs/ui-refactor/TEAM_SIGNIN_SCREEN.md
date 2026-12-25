@@ -2,13 +2,14 @@
 
 Purpose: What the owner chose for the People & access page, sign-in messages, the account page and Help (T-1 to T-4, G-1 to G-4, K-1 to K-3 in [TASKS.md](TASKS.md)).
 
-Boundary: The Team page, a person's page and T-5 are built (`apps/owner/screens/collaborators.tsx`, `screens/team/`), not live. Sign-in, the account page and Help are designs only. What the pages hold today: [loyalty, team, help, sign-in](inventory/loyaltyteam.md).
+Boundary: The Team page, a person's page and T-5 are built (`apps/owner/screens/collaborators.tsx`, `screens/team/`), not live. Signing in over an open page (G-2) and the sign-in messages (G-1) are built, not live; the account page and Help are designs only. What the pages hold today: [loyalty, team, help, sign-in](inventory/loyaltyteam.md).
 
 ## Where this stands (2026-12-25)
 
 - Approved: T-5 phone removal, the Team page, one person's page with roles (built).
-- Approved, to build (2026-12-25): G-2, sign-in opens over the page so typed text stays (below).
-- Still to draw, one screen at a time: T-4; G-1 sign-in messages; G-3 account page; G-4 cashier phone picker search; K-1, K-2; K-3 (ask once: formal or everyday Arabic, one short example of each).
+- Built (2026-12-25), not live: G-2, sign-in opens over the page so typed text stays, and G-1, the sign-in messages (both below).
+- Chosen, to build (2026-12-25): G-3 account page, G-4 cashier phone picker, K-2 lesson after a failed save, K-3 formal Arabic (all below). K-1 already works.
+- Still to draw, one screen at a time: T-4.
 
 ## Signed out while typing (G-2), approved by the owner 2026-12-25
 
@@ -20,6 +21,19 @@ Run 2026-12-25 on a local copy: a product description was typed, "Save changes" 
 - Another email: reload, so nobody sees the last person's page. Sign-in itself does not change (same code, same 30 days).
 - Needs one small server addition, no database change: `/owner/discovery` returns the signed-in email, so the app can compare.
 - Text is still lost if the app is closed or reloaded while signed out.
+
+As built (2026-12-25, `apps/owner/signed-out-cover.tsx`, `session.ts`), beyond the above:
+
+- While signed out the app sends nothing. Back and forward are undone, and Escape does nothing.
+- "Signed in again. Press Save changes." stands above a product's Save button. Other screens say a general line at the top for 8 seconds.
+- With nothing typed and no save refused on the screen now open (only its reads failed), signing in loads the app again instead.
+- With nothing open yet (first visit), the sign-in is the whole screen, as before.
+- A ringing counter-mode phone gets a "Stop the ring" button on the cover.
+
+## Sign-in messages (G-1), built 2026-12-25 (words only, no drawing)
+
+- The page chooser says its own cause: "This email has no business yet" (with "Use another email" and "Try again"), or "Your businesses didn't load" (with "Try again"). "Sign-in is managed by your business" is gone.
+- An invitation that got no answer says "We couldn't reach NexTap" and that the invitation is not lost; a server fault says "NexTap had a problem". Only a refusal says the invitation does not work.
 
 ## Build first: level 1 fix, taking orders away must take the phone too (T-5)
 
@@ -72,3 +86,46 @@ Asked and approved by the owner 2026-12-25: switches, so one person does not get
 - Below tier 4 only one phone rings (`phonesForTier`), so a helper adds no ring. On tier 4 each connected phone adds one push for each order it rings for.
 - A connected phone is not tied to a person (`pager_push_subscriptions`): see T-5 above.
 - A permission for orders apart from page editing needs a database migration (the CHECK list on `owner_page_grants`) and a server change.
+
+## Arabic in the app and Help (K-3), chosen by the owner 2026-12-25
+
+Formal and simple Arabic, everywhere. Help, lessons and tour cards are rewritten from everyday Egyptian, and any everyday wording left in the app is made formal. Not chosen: everyday Egyptian. Example: «كيف نساعدك؟», not «محتاج مساعدة في إيه؟».
+
+## Account page (G-3), chosen by the owner 2026-12-25
+
+A page of its own. Pictures: `account-1-own-page-en.png` and `-ar.png` (the project's `design/account-help/`). Not chosen: a few lines at the bottom of More with no new page.
+
+- The first line of More shows the name and email (with no name: the email) and opens "Your account".
+- "Your name": a box with a pencil. It saves by itself, with "Saved" and Undo (today's `PUT /owner/profile-name`).
+- "Email you sign in with": shown, not editable. "To use another email, message NexTap." with the Contact NexTap link. No screen changes an email, so NexTap does it by hand. An account holds no phone number.
+- "Lost a phone?" opens a sheet: "Sign out your other phones? Every other phone and computer signed in with EMAIL is signed out. This phone stays in." Buttons "Sign out the others" and "Cancel". After it, a short note: "Only this phone is signed in now."
+- The owner also reads in that sheet: "Your cashier phones are signed out too. Sign in on each one again." A cashier phone works on the sign-in of whoever set it up (`requireCounter` in `routes/owner-counter.ts`, read in code, not run).
+- "Sign out of this phone" is today's sign-out. Sign out in the café-name menu stays.
+- Needs one small server addition, no database change: end every other session of this email (`owner_sessions`). The email comes from the same `/owner/discovery` addition as G-2.
+- Arabic is formal (below).
+
+## Cashier phone picker (G-4), search chosen by the owner 2026-12-25
+
+The list of names with a search box above it. Picture: `picker-1-search-and-list-en.png` and `-ar.png` (the project's `design/account-help/`). Not chosen: search only, with no list.
+
+- The search box appears when there are more than 7 businesses. Typing keeps the matching names; no match says so and offers "Show all". Arabic digits and alef forms match their plain forms.
+- Picking a name keeps today's question, "Make this phone a staff phone for NAME?".
+- Grouped by type of business, as buttons under the search (chosen 2026-12-25; not chosen: headings in one list). "All" first with its count, then each type with its count: Cafés and food, Markets, Pharmacies, Salons, Clothing, Clinics, Offices, Other. Picture: `picker-3-by-type-en.png` and `-ar.png`, option A.
+- The buttons show only when there are at least 2 types among the names. Typing searches all names. Arabic: «الكل، مطاعم وكافيهات، سوبر ماركت، صيدليات، صالونات، ملابس، عيادات، مكاتب، أخرى».
+- The type is saved on each page (`business_type_preset_id`; use the page the phone would be set up for) and is not yet in `/owner/discovery`: one more column on that query, no new request, no database change.
+
+## A lesson after a reload (K-1), checked 2026-12-25
+
+Nothing to design. On a local copy, "Change a price" and "Set up loyalty stamps" were reloaded midway: both offered "Continue: NAME?" with "Continue" and "Stop", also when the app reopened on Home. The old finding did not happen again.
+
+## A lesson after a failed save (K-2), chosen by the owner 2026-12-25
+
+Seen on a local copy: "Set up loyalty stamps" with 99 stamps, Save pressed at the free-item step. The page marked the stamps box in red; the lesson still said "Tap the free item boxes."
+
+Chosen: the lesson goes to the box with the problem. Picture: `lesson-failed-save-en.png` and `-ar.png` (the project's `design/account-help/`), option A. Not chosen: the bubble closes and only the bottom bar speaks.
+
+- At any step, when a save fails and the page marks a box wrong (`aria-invalid`), the lesson lights the first such box and says in red: "Not saved. Fix this number, then press Save program." (the box and the button named as they are on that screen). The bar reads "Fix the number". Arabic: «لم يتم الحفظ. صحّح هذا الرقم، ثم اضغط «حفظ البرنامج».»
+- Once the box is fixed the lesson goes back to the Save step.
+- A failure with no marked box (no connection, a server refusal) stays as today, on the Save button.
+- App only: no server or database change.
+- The pictures use today's Loyalty page. The new Loyalty tabs save by themselves; the rule is the same wherever a save fails.

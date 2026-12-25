@@ -7,6 +7,8 @@ import { defaultFooterWord } from "../../domain/profile-labels";
 import { publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
 import { pageCopy } from "./site-copy";
 import { analyticsAttr, siteIconSrc } from "./site-profile-helpers";
+import { contactEntries, contactHref, hasContactList, isPaymentKind, kindName } from "../../domain/profile-contacts";
+import { contactIconSvg } from "../../domain/profile-contact-icons";
 
 const actionGlyphs = {
   share: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>',
@@ -27,9 +29,26 @@ function footerAction(href: string, glyph: string, label: string, attrs = ""): s
   return `<li><a href="${href}" class="footer-action"${attrs}>${glyph}<span>${escapeHtml(label)}</span></a></li>`;
 }
 
+// WhatsApp in the footer's line style (its sprite mark has colors of its own).
+const whatsappGlyph = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l1.65-4.95A9 9 0 1 1 7.95 19.35z"/><path d="M9 10a.5.5 0 0 0 1 0V9a.5.5 0 0 0-1 0v1a5 5 0 0 0 5 5h1a.5.5 0 0 0 0-1h-1a.5.5 0 0 0 0 1"/></svg>';
+
+/** The icons the owner chose for the bottom of the page, once there is a list of numbers and links. */
+function footerEntries(model: BusinessProfileViewModel): string[] {
+  const language = model.language === "ar" ? "ar" : "en";
+  return contactEntries(model).flatMap((entry) => {
+    const href = contactHref(entry);
+    if (!entry.footer || !href || isPaymentKind(entry.kind)) return [];
+    const platform = socialPlatform({ href, icon: entry.kind });
+    const drawn = contactIconSvg(entry.kind);
+    const glyph = entry.kind === "whatsapp" ? whatsappGlyph : socialGlyphs[entry.kind]
+      ?? drawn.replace("<svg ", drawn.includes('fill="currentColor"') ? '<svg class="ico-fill" ' : "<svg ");
+    return [`<li><a href="${safeHref(href)}" aria-label="${escapeHtml(entry.name?.trim() || kindName(entry.kind, language))}" class="footer-social"${analyticsAttr(model.analyticsActions, `social:${platform}`)}>${glyph}</a></li>`];
+  });
+}
+
 /** Social icons from the owner's links; a link with neither a built-in glyph nor an icon file is left out. */
 function footerSocials(model: BusinessProfileViewModel, copy: (key: string) => string): string {
-  const items = model.socialLinks.flatMap((link) => {
+  const items = hasContactList(model) ? footerEntries(model) : model.socialLinks.flatMap((link) => {
     const platform = socialPlatform({ href: link.href, icon: link.label });
     const icon = siteIconSrc(link.icon);
     const glyph = socialGlyphs[platform] ?? (icon ? `<img src="${escapeHtml(icon)}" alt="">` : "");
@@ -49,6 +68,7 @@ export function renderSiteFrame(model: BusinessProfileViewModel): string {
   const stretched = /[\u0600-\u06FF]/.test(word) || word.length > 9;
   const wordmark = escapeHtml(word);
   const vcard = model.contact.vcard?.trim();
+  const note = model.footerText?.trim();
   return [
     '<!-- The gradient for the footer wordmark, written once (every footer copy points at it). -->',
     '<svg width="0" height="0" focusable="false" aria-hidden="true" style="position:absolute">',
@@ -76,6 +96,7 @@ export function renderSiteFrame(model: BusinessProfileViewModel): string {
     "      </svg>",
     "    </p>",
     '    <div class="footer-bottom" data-reveal>',
+    note ? `      <p dir="auto" class="footer-text">${escapeHtml(note)}</p>` : "",
     '      <div class="footer-meta">',
     `        <p class="footer-notice">© ${new Date().getFullYear()}</p>`,
     `        <p class="footer-powered">${escapeHtml(copy("Powered by"))} <svg class="footer-powered-logo" width="104" height="11" viewBox="0 0 104 11" preserveAspectRatio="none" data-asset-icon="nextap-logo" role="img" aria-label="NexTap"></svg></p>`,

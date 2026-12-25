@@ -24,6 +24,8 @@
 @media (prefers-reduced-motion: no-preference) {
   .nx-open { animation: nx-screen-in 0.18s cubic-bezier(0.2, 0, 0, 1) backwards; }
   .nx-rise { animation: nx-screen-in 0.18s cubic-bezier(0.2, 0, 0, 1) backwards; }
+  /* A stamp just added to a card (screens/loyalty-parts/). */
+  .nx-pop { animation: nx-pop 0.24s cubic-bezier(0.2, 0, 0, 1) backwards; }
   .nx-row { display: grid; animation: nx-screen-in 0.18s ease-out backwards; }
   .nx-row-out { animation: nx-row-out 0.18s ease-in forwards; }
   .nx-row-out > div { overflow: hidden; }
@@ -32,6 +34,7 @@
 }
 @keyframes nx-row-out { from { grid-template-rows: 1fr; opacity: 1; } to { grid-template-rows: 0fr; opacity: 0; } }
 @keyframes nx-hold { to { transform: scaleX(0); } }
+@keyframes nx-pop { from { opacity: 0; transform: scale(0.6); } }
 
 /* One order's page (screens/order-page.tsx): counter mode's button sits at the bottom corner, so the order's buttons end above it. */
 body:has([data-testid="counter-pill"]) [data-testid="order-page-foot"] { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)) !important; }

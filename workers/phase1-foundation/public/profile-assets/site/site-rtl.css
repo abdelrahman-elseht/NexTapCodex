@@ -69,7 +69,7 @@ html[dir="rtl"] .cart-sum-row small { direction: ltr; unicode-bidi: isolate; }
 /* The Instagram field is a URL: it reads left to right, with its Arabic placeholder after the domain. */
 html[dir="rtl"] .pay-input[type="url"] { direction: ltr; text-align: right; }
 /* The Vodafone dial code is left-to-right text: it stays in its order and keeps the Arabic alignment. */
-html[dir="rtl"] #vf-code { direction: ltr; text-align: right; unicode-bidi: isolate; }
+html[dir="rtl"] .pay-code { direction: ltr; text-align: right; unicode-bidi: isolate; }
 
 /* Rolling numbers keep left-to-right digit order inside Arabic text (otherwise 3.60 reads as 06.3). Arabic faces set digits high
    in a 1em line: they are lowered into the rolling window (--flow-dip) and the number raised by as much, the same way, so the two cancel exactly. Layout containment would

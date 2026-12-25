@@ -18,11 +18,11 @@ export async function getPublishedContact(db: D1Database, slug: string) {
   return { name: values.businessName, phone: values.contact.phone, email: values.contact.email };
 }
 
-function escapeVCard(value: string): string {
+export function escapeVCard(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/\r\n?|\n/g, "\\n").replace(/[;,]/g, "\\$&");
 }
 
-function foldVCard(line: string): string {
+export function foldVCard(line: string): string {
   const encoder = new TextEncoder();
   let result = "";
   let length = 0;

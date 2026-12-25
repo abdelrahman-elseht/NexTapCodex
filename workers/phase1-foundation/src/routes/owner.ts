@@ -180,7 +180,7 @@ router.get("/owner/discovery", authenticateOwner, async (context) => {
       .bind(localOwnerDemo.businessId, localOwnerDemo.pageId)
       .first<{ name: string; title: string; slug: string; pageKind: string; operates: number }>();
     if (!row) return context.json({ error: "local_owner_demo_unavailable" }, 503);
-    return context.json({ isLocalDemoOwner: true, displayName: await getOwnerDisplayName(context.env.DB, actor.identityId), businesses: [{ businessId: localOwnerDemo.businessId, name: row.name,
+    return context.json({ isLocalDemoOwner: true, email: actor.email, displayName: await getOwnerDisplayName(context.env.DB, actor.identityId), businesses: [{ businessId: localOwnerDemo.businessId, name: row.name,
       membershipKind: "owner", pages: [{ pageId: localOwnerDemo.pageId, pageKind: row.pageKind, title: row.title, slug: row.slug, operatesInStore: row.operates === 1 }] }] });
   }
   const listed = await listOwnerBusinessPages(context.env.DB, {
@@ -190,7 +190,8 @@ router.get("/owner/discovery", authenticateOwner, async (context) => {
   const lock = context.get("counterLock");
   const businesses = lock ? listed.filter((business) => business.businessId === lock.businessId)
     .map((business) => ({ ...business, pages: business.pages.filter((page) => page.pageId === lock.pageId) })) : listed;
-  return context.json({ isLocalDemoOwner: false, displayName: await getOwnerDisplayName(context.env.DB, actor.identityId), businesses });
+  // The email lets the app tell, after signing in again, whether the same person came back (the owner app's signed-out cover).
+  return context.json({ isLocalDemoOwner: false, email: actor.email, displayName: await getOwnerDisplayName(context.env.DB, actor.identityId), businesses });
 });
 
 router.get(owner + "/draft", async (context) => {

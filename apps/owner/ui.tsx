@@ -32,23 +32,28 @@ export const labels = {
     switchLanguage: "العربية",
     signInBlocked:
       "Tap the button below. If you are not signed in yet, we will email a sign-in code to the address that received this invitation, then you can redeem it here.",
+    invitationInvalidTitle: "This invitation doesn't work",
     invitationFailed:
       "This invitation could not be redeemed. Check that you signed in with the invited email and that the invitation is still active, then ask the business owner to resend it if needed.",
+    invitationOfflineTitle: "We couldn't reach NexTap",
+    invitationOffline: "Your invitation is not lost. Check your internet connection, then try again.",
+    invitationServerTitle: "NexTap had a problem",
+    invitationServer: "Your invitation is not lost. Wait a minute, then try again.",
+    tryAgain: "Try again",
     redeemInvitation: "Redeem invitation",
     redeemingInvitation: "Redeeming invitation…",
     invitationReady: "After redemption, your available business pages will appear in the owner workspace.",
-    blockedTitle: "Business access required",
     demoAccessTitle: "Choose a demo page",
-    blockedBody:
-      "Sign in with the email address your invitation was sent to. We email you a 6-digit code.",
-    ownerRecovery:
-      "If you own this business and no page appears, ask NexTap support to link the email you sign in with to an active owner membership. If you were invited as a collaborator, ask the business owner to invite that same email and assign page access. After your access is updated, return here and retry.",
-    discoveryUnavailable:
-      "We could not read your business access list. Check that you are signed in, then retry. If the problem continues, ask NexTap support to check the owner service connection.",
+    openingTitle: "Opening NexTap",
+    openTitle: "Open your business",
+    noBusinessTitle: "This email has no business yet",
+    noBusiness:
+      "Sign in with the email your invitation was sent to. If this is your business, ask NexTap support to add this email to it.",
+    otherEmail: "Use another email",
+    loadFailedTitle: "Your businesses didn't load",
+    loadFailed: "Check your internet connection, then try again. If it keeps happening, tell NexTap support.",
     sessionRequired:
       "You are signed out on this phone. Sign in again with the email code, then retry here.",
-    identityNotMapped:
-      "You are signed in, but this email is not linked to an active business membership. If you own the business, ask NexTap support to link this email to an owner membership. If you are a collaborator, ask the business owner to invite this email and assign a page.",
     demoOwnerNotice:
       "Local demo owner — synthetic data only. Changes in this session stay in the isolated local demo environment.",
   },
@@ -69,23 +74,28 @@ export const labels = {
     switchLanguage: "English",
     signInBlocked:
       "اضغط الزر أدناه. إذا لم تكن مسجلًا الدخول بعد، فسنرسل رمز دخول إلى البريد الذي تلقى هذه الدعوة، ثم يمكنك استردادها هنا.",
+    invitationInvalidTitle: "هذه الدعوة لا تعمل",
     invitationFailed:
       "تعذر استرداد الدعوة. تحقق من تسجيل الدخول بالبريد المدعو وأن الدعوة ما زالت فعالة، ثم اطلب من مالك النشاط إعادة إرسالها عند الحاجة.",
+    invitationOfflineTitle: "تعذر الوصول إلى NexTap",
+    invitationOffline: "دعوتك لم تضِع. تحقق من اتصالك بالإنترنت ثم حاول مرة أخرى.",
+    invitationServerTitle: "حدثت مشكلة في NexTap",
+    invitationServer: "دعوتك لم تضِع. انتظر دقيقة ثم حاول مرة أخرى.",
+    tryAgain: "حاول مرة أخرى",
     redeemInvitation: "استرداد الدعوة",
     redeemingInvitation: "جارٍ استرداد الدعوة…",
     invitationReady: "بعد الاسترداد، ستظهر صفحات النشاط المتاحة في مساحة عمل المالك.",
-    blockedTitle: "يلزم الوصول إلى النشاط التجاري",
     demoAccessTitle: "اختر صفحة تجريبية",
-    blockedBody:
-      "سجّل الدخول بالبريد الإلكتروني الذي وصلتك عليه الدعوة. سنرسل لك رمزًا من 6 أرقام.",
-    ownerRecovery:
-      "إذا كنت مالك النشاط ولم تظهر أي صفحة، فاطلب من دعم NexTap ربط البريد الذي تسجل الدخول به بعضوية مالك نشطة. إذا دُعيت كمتعاون، فاطلب من مالك النشاط دعوة البريد نفسه وتعيين صلاحية الصفحة. بعد تحديث الصلاحية، عُد إلى هنا وأعد المحاولة.",
-    discoveryUnavailable:
-      "تعذر قراءة قائمة صلاحياتك للنشاط التجاري. تأكد من تسجيل الدخول ثم أعد المحاولة. إذا استمرت المشكلة، فاطلب من دعم NexTap التحقق من اتصال خدمة المالك.",
+    openingTitle: "جارٍ فتح NexTap",
+    openTitle: "افتح نشاطك التجاري",
+    noBusinessTitle: "لا يوجد نشاط مرتبط بهذا البريد",
+    noBusiness:
+      "سجّل الدخول بالبريد الذي وصلتك عليه الدعوة. وإذا كان النشاط نشاطك فاطلب من دعم NexTap إضافة هذا البريد إليه.",
+    otherEmail: "استخدم بريدًا آخر",
+    loadFailedTitle: "تعذر تحميل أنشطتك",
+    loadFailed: "تحقق من اتصالك بالإنترنت ثم حاول مرة أخرى. وإذا تكرر ذلك فأبلغ دعم NexTap.",
     sessionRequired:
       "تم تسجيل خروجك على هذا الهاتف. سجّل الدخول مجددًا برمز البريد، ثم أعد المحاولة هنا.",
-    identityNotMapped:
-      "تم تسجيل الدخول، لكن هذا البريد غير مرتبط بعضوية نشطة في نشاط تجاري. إذا كنت المالك، فاطلب من دعم NexTap ربط هذا البريد بعضوية مالك. وإذا كنت متعاوناً، فاطلب من مالك النشاط دعوة هذا البريد وتعيين صفحة له.",
     demoOwnerNotice:
       "جلسة مالك تجريبية محلية — بيانات اصطناعية فقط. تبقى تغييرات هذه الجلسة ضمن بيئة العرض المحلية المعزولة.",
   },

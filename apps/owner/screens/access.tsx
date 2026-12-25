@@ -3,13 +3,13 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { LockKeyhole, Building2, FileText } from "lucide-react";
 import { ownerRequest, OwnerAccessError } from "../api";
-import { noteOwnerAnswer } from "../session";
+import { noteOwnerAnswer, signOutOwner } from "../session";
 import { labels, pathFor, asError, LocalDemoOwnerNotice, roleLabel } from "../ui";
 import type { DiscoveryBusiness } from "../types";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/apps/shared/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/apps/shared/components/ui/alert";
-import { EmptyState, LoadingState } from "@/apps/shared/data-state";
+import { LoadingState } from "@/apps/shared/data-state";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/apps/shared/components/ui/dropdown-menu";
 
 export function AccessLanding({
@@ -84,6 +84,15 @@ export function AccessLanding({
   useEffect(() => {
     void loadDiscovery();
   }, []);
+  // Each cause has its own title and next step (G-1): no business for this email, or the list did not load.
+  const noBusiness = !isLocalDemoOwner && (discoveryStatus === "ready" && businesses.length === 0
+    || discoveryStatus === "error" && discoveryError instanceof OwnerAccessError && discoveryError.status === 403);
+  const loadFailed = discoveryStatus === "error" && !noBusiness;
+  const title = isLocalDemoOwner ? t.demoAccessTitle : noBusiness ? t.noBusinessTitle : loadFailed ? t.loadFailedTitle
+    : businesses.length ? t.openTitle : t.openingTitle;
+  const retry = () => (
+    <Button type="button" size="touch" variant={noBusiness ? "outline" : "default"} onClick={() => void loadDiscovery()}>{t.tryAgain}</Button>
+  );
   function enter() {
     if (selectedBusiness && selectedPage)
       navigate(
@@ -118,29 +127,19 @@ export function AccessLanding({
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <LockKeyhole aria-hidden="true" />
-            {isLocalDemoOwner ? t.demoAccessTitle : businesses.length ? (locale === "en" ? "Open your business" : "افتح نشاطك التجاري") : t.blockedTitle}
+            {title}
           </CardTitle>
         </CardHeader>
         <CardContent className="grid gap-5">
           {isLocalDemoOwner && <LocalDemoOwnerNotice locale={locale} />}
-          {!isLocalDemoOwner && !businesses.length && (
-            <Alert>
-              <AlertTitle>
-                {locale === "en"
-                  ? "Sign-in is managed by your business"
-                  : "يدير نشاطك التجاري تسجيل الدخول"}
-              </AlertTitle>
-              <AlertDescription>
-                {t.blockedBody} {t.signInBlocked}
-              </AlertDescription>
-            </Alert>
-          )}
           <div className="grid gap-3" data-testid="owner-discovery">
-            <p className="text-sm font-medium">
-              {locale === "en"
-                ? "Choose a business page you can access"
-                : "اختر صفحة نشاط تجاري يمكنك الوصول إليها"}
-            </p>
+            {businesses.length > 0 && (
+              <p className="text-sm font-medium">
+                {locale === "en"
+                  ? "Choose a business page you can access"
+                  : "اختر صفحة نشاط تجاري يمكنك الوصول إليها"}
+              </p>
+            )}
             {discoveryStatus === "loading" && (
               <LoadingState
                 label={
@@ -150,48 +149,20 @@ export function AccessLanding({
                 }
               />
             )}
-            {discoveryStatus === "error" && discoveryError && (
+            {loadFailed && (
               <div className="grid gap-3" role="alert">
-                <p className="text-sm text-destructive">
-                  {discoveryError instanceof OwnerAccessError
-                    ? discoveryError.status === 401
-                      ? t.sessionRequired
-                      : t.identityNotMapped
-                    : t.discoveryUnavailable}
+                <p className="text-sm text-muted-foreground">
+                  {discoveryError instanceof OwnerAccessError && discoveryError.status === 401 ? t.sessionRequired : t.loadFailed}
                 </p>
-                <Button
-                  type="button"
-                  size="touch"
-                  variant="outline"
-                  onClick={() => void loadDiscovery()}
-                >
-                  {locale === "en"
-                    ? "Retry access check"
-                    : "إعادة محاولة التحقق"}
-                </Button>
+                {retry()}
               </div>
             )}
-            {discoveryStatus === "ready" && businesses.length === 0 && (
-              <EmptyState
-                title={
-                  locale === "en"
-                    ? "No business pages are assigned to this account"
-                    : "لا توجد صفحات نشاط تجاري معيّنة لهذا الحساب"
-                }
-                description={t.ownerRecovery}
-                action={
-                  <Button
-                    type="button"
-                    size="touch"
-                    variant="outline"
-                    onClick={() => void loadDiscovery()}
-                  >
-                    {locale === "en"
-                      ? "Retry access check"
-                      : "إعادة محاولة التحقق"}
-                  </Button>
-                }
-              />
+            {noBusiness && (
+              <div className="grid gap-3">
+                <p className="text-sm text-muted-foreground">{t.noBusiness}</p>
+                <Button type="button" size="touch" onClick={() => void signOutOwner()}>{t.otherEmail}</Button>
+                {retry()}
+              </div>
             )}
             {discoveryStatus === "ready" && businesses.length > 0 && (
               <>
@@ -313,38 +284,45 @@ export function InvitationBlocked({ locale }: { locale: "en" | "ar" }) {
   const t = labels[locale];
   const { token = "" } = useParams();
   const navigate = useNavigate();
-  const [status, setStatus] = useState<"ready" | "redeeming" | "error">("ready");
+  const [status, setStatus] = useState<"ready" | "redeeming" | "invalid" | "offline" | "server">("ready");
   async function redeem() {
     setStatus("redeeming");
+    let response: Response;
     try {
-      const response = await fetch("/owner/invitations/redeem", {
+      response = await fetch("/owner/invitations/redeem", {
         method: "POST",
         headers: { "content-type": "application/json" },
         credentials: "same-origin",
         body: JSON.stringify({ token }),
       });
-      if (!response.ok) {
-        // A signed-out phone gets the emailed-code sign-in; after it, this page reloads and the owner taps again.
-        noteOwnerAnswer(response.status, await response.json().catch(() => null));
-        throw new Error("invitation_redemption_failed");
-      }
-      navigate("/", { replace: true });
     } catch {
-      setStatus("error");
+      // No answer at all: the invitation was never judged, so it is not called a bad one (G-1).
+      setStatus("offline");
+      return;
     }
+    if (response.ok) {
+      navigate("/", { replace: true });
+      return;
+    }
+    // A signed-out phone gets the emailed-code sign-in; after it, this page reloads and the owner taps again.
+    noteOwnerAnswer(response.status, await response.json().catch(() => null));
+    setStatus(response.status >= 500 || response.status === 429 ? "server" : "invalid");
   }
+  const problem = status === "invalid" ? [t.invitationInvalidTitle, t.invitationFailed]
+    : status === "offline" ? [t.invitationOfflineTitle, t.invitationOffline]
+    : status === "server" ? [t.invitationServerTitle, t.invitationServer] : null;
   return (
     <div className="mx-auto grid min-h-svh max-w-xl content-center gap-4 p-4">
-      <Alert variant={status === "error" ? "destructive" : "default"}>
-        <AlertTitle>{status === "error" ? t.blockedTitle : t.redeemInvitation}</AlertTitle>
+      <Alert variant={status === "invalid" ? "destructive" : "default"}>
+        <AlertTitle>{problem ? problem[0] : t.redeemInvitation}</AlertTitle>
         <AlertDescription>
-          {status === "error" ? t.invitationFailed : `${t.signInBlocked} ${t.invitationReady}`}
+          {problem ? problem[1] : `${t.signInBlocked} ${t.invitationReady}`}
         </AlertDescription>
       </Alert>
-      <Button type="button" onClick={() => void redeem()} disabled={status === "redeeming" || !token}>
-        {status === "redeeming" ? t.redeemingInvitation : t.redeemInvitation}
+      <Button type="button" size="touch" onClick={() => void redeem()} disabled={status === "redeeming" || !token}>
+        {status === "redeeming" ? t.redeemingInvitation : status === "offline" || status === "server" ? t.tryAgain : t.redeemInvitation}
       </Button>
-      <Button nativeButton={false} render={<Link to="/" />}>
+      <Button nativeButton={false} size="touch" variant="outline" render={<Link to="/" />}>
         {locale === "en" ? "Return to access" : "العودة إلى الوصول"}
       </Button>
     </div>

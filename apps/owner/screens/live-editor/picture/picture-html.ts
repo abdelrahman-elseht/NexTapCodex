@@ -11,13 +11,16 @@ export type PictureCut = {
   head: boolean;
   /** Changes the cut part before it is shown, such as a dashed place where nothing is written yet. */
   adjust?: (doc: Document) => void;
+  /** The page's own template the part is filled from, which its scripts would do: the footer. */
+  template?: string;
 };
 
 export const TOP_CUT: PictureCut = { target: ".site-hero", head: true };
 export const GALLERY_CUT: PictureCut = { target: "section:has(.gallery-card)", head: false };
+export const FOOTER_CUT: PictureCut = { target: "#footer-host", head: false, template: "#footer-tpl" };
 
 /** What the part needs from elsewhere in the page: scripts, styles and the icons' drawings its lines point to. */
-const NEEDED = "symbol, style, link";
+const NEEDED = "symbol, style, link, linearGradient";
 
 /** Removes the siblings on one side of the path to the part, keeping what the part needs. */
 function removeBeside(doc: Document, part: Element, side: "previousElementSibling" | "nextElementSibling", keep: (element: Element) => boolean) {
@@ -35,6 +38,8 @@ export function pictureDocument(html: string, cut: PictureCut): Document | null 
   const doc = new DOMParser().parseFromString(html, "text/html");
   const part = doc.querySelector(cut.target);
   if (!part) return null;
+  const filling = cut.template ? doc.querySelector<HTMLTemplateElement>(cut.template) : null;
+  if (filling) part.replaceChildren(doc.importNode(filling.content, true));
   doc.querySelector("#preloader")?.remove();
   // Drawn with examples (an empty list): the editor's own "+ Add" cards are not part of the picture.
   for (const card of doc.querySelectorAll(".nextap-editor-add-card")) card.remove();

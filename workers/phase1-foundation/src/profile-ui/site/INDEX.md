@@ -33,3 +33,5 @@ Arabic (RTL): inline offsets use `inlineStart` (`site-profile-helpers.ts`): `lef
 Navigation: Parent [profile-ui](../INDEX.md); static files [profile-assets/site](../../../public/profile-assets/site/INDEX.md); repository map [FOLDERS_INDEX.md](../../../../../../FOLDERS_INDEX.md).
 
 Owner words: `site-copy.ts` `pageCopy(model)` puts the owner's renamed titles and buttons (`labels`, domain/profile-labels.ts) over the built-in words, escaped; the menu and cart ones also go to the page's scripts through the site data `copy`. `site-cta.ts` builds each service card's Book now link at publish (the owner's target, address and filled message), so `services.js` no longer builds it on the phone.
+
+Numbers and links: `site-profile-payments.ts` draws the tiles of the Payment options band, `site-saved-contact.ts` writes what "Add to contacts" saves (the owner's screen reads the same list), and `site-wallet-window.ts` makes one window per mobile wallet from the static one in `site-body-overlays.ts`.

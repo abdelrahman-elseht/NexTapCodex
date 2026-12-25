@@ -25,7 +25,6 @@ import { appendBlankItem, isListSection, moveItem, moveSection, removeItem, setS
 import { pageCurrency } from "./editors/currency";
 import { isMovableSection, type ProfileModel } from "./profile-model";
 import { SampleNote } from "./sample-note";
-import { OwnerPlanTemplate } from "@/apps/owner/plan-template";
 import { TopBar, type PreviewMode } from "./top-bar";
 import { useProfileDraft } from "./use-profile-draft";
 import { useOrderTimesNotice } from "./order-times-notice";
@@ -43,6 +42,9 @@ import { AboutScreen } from "./about/about-screen";
 import { OrderingScreen, type OrderingAsk } from "./ordering/ordering-screen";
 import { WifiScreen } from "./wifi/wifi-screen";
 import { wifiWrites } from "./wifi/wifi-writes";
+import { ContactScreen, contactViewOf, isContactView } from "./contact/contact-screen";
+import { isLookView, LookScreens } from "./look/look-screens";
+import { useStyleChoice } from "./look/use-style-choice";
 
 type DialogState = {
   open: boolean;
@@ -80,6 +82,9 @@ type Props = ContextProps & {
   onProducts?: () => void;
 };
 
+/** The "Page style and words" screen a part of the page opens. */
+const lookViewOf = (section: string) => (section === "page-labels" ? "words" : section === "visitor-messages" ? "messages" : null);
+
 export default function LiveEditor({ businessId, pageId, locale, onToggleLocale, view: addressView, onView, onProducts }: Props) {
   const editRef = useRef<PreviewHandle>(null);
   const customerRef = useRef<PreviewHandle>(null);
@@ -93,7 +98,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   const mode: PreviewMode = view === "see" ? "customer" : "edit";
   const setMode = (next: PreviewMode) => setView(next === "customer" ? "see" : "edit");
   const [savedSection, setSavedSection] = useState<string | null>(null);
-  const [styleWaiting, setStyleWaiting] = useState(false);
+  const style = useStyleChoice(businessId);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   /** Section ids that show example cards in Edit (from the Edit frame's ready message); Customer view hides them. */
   const [samples, setSamples] = useState<ReadonlySet<string>>(new Set());
@@ -119,6 +124,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   };
   /** The card a list screen opens with, when the owner pressed it on the page. */
   const [listStart, setListStart] = useState<number | "new" | undefined>(undefined);
+  /** "+ Add" pressed on the page: the numbers and links screen opens on its add box. */
+  const [adding, setAdding] = useState(false);
   /** The row "Name, logo and cover" opens on, when Photos sends the owner there for the cover. */
   const [identityStart, setIdentityStart] = useState<"cover" | undefined>(undefined);
   // Before the Publish that starts ordering times, one short notice.
@@ -173,6 +180,10 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
     if (isListView(section)) return openList(section);
     const screen = SCREEN_OF[section];
     if (screen) return setView(screen);
+    const contact = contactViewOf(section);
+    if (contact) return setView(contact);
+    const look = lookViewOf(section);
+    if (look) return setView(look);
     if (isExternalSection(section)) {
       setDialog({ open: true, section, index: null, isNew: false, origin: null, working: model, item: null, context: null, saved: false, validationVisible: false, visit: ++visits.current, ...(offerStart ? { offerStart } : {}) });
       return;
@@ -208,7 +219,11 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
     }
     if (message.section === "profile-hero") return setView("identity");
     if (message.section === "gallery") return setView("photos");
+    const look = lookViewOf(message.section);
+    if (look) return setView(look);
     if (isListView(message.section)) return openList(message.section, message.action === "add" ? "new" : typeof message.item === "number" ? message.item : undefined);
+    const contact = contactViewOf(message.section);
+    if (contact) { setAdding(message.action === "add"); return setView(contact); }
     if (!isEditableSection(message.section)) return;
     const index = typeof message.item === "number" ? message.item : null;
     if (message.action === "add") {
@@ -269,6 +284,11 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
     if (isListView(section)) return openList(section);
     const screen = SCREEN_OF[section];
     if (screen) return setView(screen);
+    // A missing number is fixed where numbers are typed, not on the saved contact's screen.
+    const contact = section === "add-contact" ? "contact" : contactViewOf(section);
+    if (contact) return setView(contact);
+    const look = lookViewOf(section);
+    if (look) return setView(look);
     if (onPage) {
       setMode("edit");
       editFrame()?.contentDocument?.querySelector(`[data-edit-section="${section}"]`)?.scrollIntoView({ block: "center" });
@@ -277,7 +297,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   }
 
   /** A part with a screen of its own, drawn in place of the first screen and its lists. */
-  const ownScreen = !onPage && (OWN_SCREENS.has(view) || isListView(view)) && model && !draft.loadError ? view : null;
+  const ownScreen = !onPage && (OWN_SCREENS.has(view) || isListView(view) || isContactView(view) || isLookView(view)) && model && !draft.loadError ? view : null;
   const publishNow = () => void timesNotice.guard(() => void draft.publish());
   /** What a question screen saves into the draft with. */
   const profileSaving = { onCommit: commit, status: draft.status };
@@ -344,6 +364,20 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
           onAsk={(ask) => setView(`ordering-${ask}`)} onBack={() => setView("back")} onSaved={() => setSavedSection("ordering")}
           onOffers={() => openPart("order-charges")} onOpenHours={() => openPart("opening-hours")} />
       )}
+      {ownScreen && isContactView(ownScreen) && model && (
+        <ContactScreen view={ownScreen} ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }} model={model} update={updateModel}
+          onSaved={setSavedSection} onBack={() => { setAdding(false); setView("back"); }} onView={(next) => { setAdding(false); setView(next); }} publishShown={draft.unpublished}
+          startAdding={adding} onFooterLogo={() => openEditor("profile-footer", null, null, model, false)}
+          bar={(saved) => publishBar({ ...saved, onRetry: () => void commit(model) })} />
+      )}
+      {ownScreen && isLookView(ownScreen) && model && (
+        <LookScreens view={ownScreen} ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }} model={model} update={updateModel}
+          choice={style} onView={setView} onSaved={setSavedSection} onProducts={onProducts} publishShown={draft.unpublished} troubled={draft.status === "error" || draft.conflict}
+          onChosen={() => { setSavedSection("style"); draft.markUnpublished(); reloadPreviews(); setView("back"); }}
+          bar={(saved) => publishBar({ ...saved, onRetry: () => void commit(model) })} />
+      )}
+      {/* Says a lesson's "Use this style" was done, on whichever screen follows. */}
+      {style.chosenNow && <span className="sr-only" data-help-report="template.use" data-help-state="saved">{pick(locale, "Your style is set.", "تم تحديد شكل صفحتك.")}</span>}
       {!onPage && !ownScreen && (
         <>
           <div className="min-h-0 flex-1 overflow-y-auto">
@@ -362,7 +396,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
               </div>
             ) : (
               <PageHome businessId={businessId} locale={locale} view={view} model={model} ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }}
-                samples={samples} styleWaiting={styleWaiting} onView={setView} onOpen={openPart} onToggleLocale={onToggleLocale} onProducts={onProducts} />
+                samples={samples} styleWaiting={style.waiting} onView={setView} onOpen={openPart} onToggleLocale={onToggleLocale} onProducts={onProducts} />
             )}
           </div>
           {model && !draft.loadError && publishBar()}
@@ -436,11 +470,6 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
           </div>
         ) : (
           <div className="flex min-h-0 w-full flex-1 flex-col md:w-[390px] md:flex-none">
-            {/* The page as customers see it carries no controls; the style card stays loaded to say whether a choice waits. */}
-            <div className={mode === "edit" ? "contents" : "hidden"}>
-              <OwnerPlanTemplate key={businessId} businessId={businessId} locale={locale}
-                onChoice={(canChoose, chosenNow) => { setStyleWaiting(canChoose && !chosenNow); if (chosenNow) { draft.markUnpublished(); reloadPreviews(); } }} />
-            </div>
             <SampleNote
               locale={locale}
               mode={mode}

@@ -5,7 +5,7 @@
 // tests/e2e/site-templates-pick.spec.ts --project=desktop-chromium --workers=1. Tests run in order and depend on each other.
 import { expect, test, type BrowserContext, type Page, type Request } from "@playwright/test";
 import {
-  BIZ, BRIEF_ORDER, SLUG, TEMPLATE_COUNT, WORKER, ownerId, cardSwatch, cardTab, closeDialog, counterOf, dialogOf, evidenceDir, expectFreshBusiness, expectNoFindings,
+  BIZ, BRIEF_ORDER, SLUG, TEMPLATE_COUNT, WORKER, ownerId, cardSwatch, cardTab, closeDialog, counterOf, dialogOf, editorUrl, evidenceDir, expectFreshBusiness, expectNoFindings,
   expectedPrimary, guestFacts, nextButton, observe, openEditor, openTemplate, ownerPalettes, previewFacts, saveJson, templateById, useButton, waitPreviewLoaded,
   type Finding,
 } from "./site-templates-helpers";
@@ -160,6 +160,7 @@ test("4 publish: the guest page shows espresso (colour, heading font and its fil
   const expected = expectedPrimary("espresso");
   await page.setViewportSize({ width: 390, height: 844 });
   await openEditor(page);
+  await page.goto(editorUrl);
   await page.getByRole("button", { name: "Publish whole page" }).click();
   await expect.poll(async () => (await (await page.request.get(`${WORKER}/b/${SLUG}`)).text()).includes(`--primary:${expected.shown}`), { timeout: 120_000, intervals: [1500], message: "the published page never carried the espresso colour" }).toBe(true);
   const rows: Record<string, unknown> = {};

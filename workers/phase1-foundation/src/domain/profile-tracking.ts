@@ -4,25 +4,15 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { featureMinimumTier, getEntitlements, tierHasFeature } from "./entitlements";
+import { socialPlatform, socialPlatforms } from "./profile-tracking-platform";
+import { contactAction, contactEntries, contactHref, hasContactList, isPaymentKind, kindName } from "./profile-contacts";
 
-const socialPlatforms = ["instagram", "facebook", "tiktok", "x", "youtube", "linkedin", "snapchat", "telegram", "website", "other"] as const;
+export { socialPlatform };
 type LocalizedLabel = { en: string; ar: string };
 export interface TrackingOption { id: string; label: LocalizedLabel; kind: "action" | "product"; title?: LocalizedLabel; category?: LocalizedLabel; thumbnail?: { mediaAssetId: string; contentType: string } | null }
 export interface TrackingOptionGroup { id: string; label: LocalizedLabel; options: TrackingOption[] }
 /** The page's counted buttons and items with their names. `enabled` is false when the tier has no analytics pack. */
 export interface TrackingOptions { enabled: boolean; requiredTier: number; groups: TrackingOptionGroup[] }
-
-export function socialPlatform(link: { href?: string; icon?: string }): typeof socialPlatforms[number] {
-  const source = `${link.href ?? ""} ${link.icon ?? ""}`.toLowerCase();
-  if (/\b(?:x\.com|twitter\.com)\b/.test(source)) return "x";
-  if (/\b(?:t\.me|telegram)\b/.test(source)) return "telegram";
-  for (const platform of socialPlatforms.slice(0, 3).concat(socialPlatforms.slice(4, 7))) if (source.includes(platform)) return platform;
-  try {
-    const host = new URL(link.href ?? "").hostname.toLowerCase().replace(/^www\./, "");
-    if (host && !["instagram.com", "facebook.com", "tiktok.com", "youtube.com", "linkedin.com", "snapchat.com", "t.me"].some((domain) => host === domain || host.endsWith(`.${domain}`))) return "website";
-  } catch { /* An invalid or relative link is classified as other. */ }
-  return "other";
-}
 
 export function paymentMethod(alt: string): string {
   const normalized = alt.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
@@ -69,6 +59,20 @@ export function pageActionGroups(profile: Record<string, unknown>, catalogAllowe
     addAction("page", "booking", { en: "Book now (email or link)", ar: "احجز الآن (بريد أو رابط)" });
   }
   if (nonempty(pageActions.reviews) || array(profile.testimonials).length) addAction("page", "reviews", { en: "Reviews", ar: "التقييمات" });
+  // The owner's list adds buttons the older fields don't name (a second number, a menu link, Orange Cash).
+  if (hasContactList(profile)) {
+    const counted = new Set(groups.flatMap((group) => group.options.map((option) => option.id)));
+    for (const entry of contactEntries(profile)) {
+      const payment = isPaymentKind(entry.kind);
+      if (payment ? false : !entry.buttons || !contactHref(entry)) continue;
+      const name = { en: kindName(entry.kind, "en"), ar: kindName(entry.kind, "ar") };
+      const id = payment ? `pay:${paymentMethod(name.en)}` : contactAction(entry);
+      if (counted.has(id)) continue;
+      counted.add(id);
+      const group = payment ? "payments" : id === "phone" || id === "whatsapp" ? "contact" : id === "directions" ? "location" : id.startsWith("social:") ? "social" : "page";
+      addAction(group, id, id.startsWith("social:") ? localizedPlatform(id.slice(7)) : name);
+    }
+  }
   if (catalogAllowed) addAction("page", "catalog", { en: "Catalog", ar: "الكتالوج" });
   if (record(profile.wifi).slug) addAction("page", "wifi", { en: "Wi-Fi", ar: "واي فاي" });
   return groups;

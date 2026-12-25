@@ -19,11 +19,12 @@ const ar: typeof en = {
 export const hostWords: Record<Locale, typeof en> = { en, ar };
 
 /** Said on the way back to a part of the preview, whatever the lesson (engine.ts). */
-export const detourWords: Record<"edit" | "tab" | "back" | "part.more" | "part.contact", Words> = {
+export const detourWords: Record<"edit" | "tab" | "back" | "part.more" | "part.contact" | "part.look", Words> = {
   edit: { en: "Tap Edit.", ar: "دوس «تعديل»." },
   back: { en: "Tap Back.", ar: "دوس «رجوع»." },
   "part.more": { en: "Tap Everything else.", ar: "دوس «كل الباقي»." },
-  "part.contact": { en: "Tap Phone and links.", ar: "دوس «الهاتف والروابط»." },
+  "part.contact": { en: "Tap Phone and links.", ar: "دوس «الأرقام والروابط»." },
+  "part.look": { en: "Tap Page style and words.", ar: "اضغط «شكل الصفحة والكلام»." },
   tab: { en: "Tap this tab at the bottom.", ar: "دوس على التبويب ده تحت." },
 };
 

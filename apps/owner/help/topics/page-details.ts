@@ -58,14 +58,14 @@ export const pagePayments = change("page-payments", { en: "Choose how guests can
     { en: "Tap the ways guests can pay, then tap Next.", ar: "دوس على طرق الدفع اللي عندك، وبعدين دوس «التالي»." }));
 
 const words = look("editor.fields", { en: "Type your words", ar: "اكتب كلامك" },
-  { en: "Type your own words, then tap Next.", ar: "اكتب كلامك، وبعدين دوس «التالي»." },
-  { line: { en: "Leave a box empty to keep the words shown in it.", ar: "سيب الخانة فاضية عشان الكلام اللي ظاهر فيها يفضل." } });
+  { en: "Tap the words you want, type your own, then tap Next.", ar: "اضغط على الكلمات التي تريد تغييرها، واكتب كلماتك، ثم اضغط «التالي»." },
+  { line: { en: "Use the first words again brings NexTap's words back.", ar: "«استخدم الكلمات الأولى» يعيد كلمات NexTap." } });
 
 export const pageButtonTexts = change("page-button-texts", { en: "Change button and title words", ar: "تغيير كلام الأزرار والعناوين" },
-  { kind: "see", anchor: "pages.labels", appears: "editor.fields", screen: "pages", title: { en: "Open the words", ar: "افتح النصوص" },
-    short: { en: "Open the words", ar: "افتح النصوص" }, say: { en: "Tap Button and title text.", ar: "دوس «نصوص الأزرار والعناوين»." } }, words);
+  { kind: "see", anchor: "pages.labels", appears: "editor.fields", screen: "pages", title: { en: "Open the words", ar: "افتح الكلمات" },
+    short: { en: "Open the words", ar: "افتح الكلمات" }, say: { en: "Tap Words on your page.", ar: "اضغط «الكلمات على صفحتك»." } }, words);
 
-export const pageButtonMessages = change("page-button-messages", { en: "Change the button messages", ar: "تغيير رسائل الأزرار" },
+export const pageButtonMessages = change("page-button-messages", { en: "Change the WhatsApp messages", ar: "تغيير رسائل واتساب" },
   { kind: "see", anchor: "pages.messages", appears: "editor.fields", screen: "pages", title: { en: "Open the messages", ar: "افتح الرسائل" },
-    short: { en: "Open the messages", ar: "افتح الرسائل" }, say: { en: "Tap Button messages.", ar: "دوس «رسائل الأزرار»." } },
-  { ...words, careful: { en: "The messages are written in your page's language. Guests see them before they press send.", ar: "الرسايل بتتكتب بلغة صفحتك. العميل بيشوفها قبل ما يبعت." } });
+    short: { en: "Open the messages", ar: "افتح الرسائل" }, say: { en: "Tap WhatsApp messages.", ar: "اضغط «رسائل واتساب»." } },
+  { ...words, careful: { en: "Guests see the message before they press send.", ar: "يرى العميل الرسالة قبل أن يرسلها." } });

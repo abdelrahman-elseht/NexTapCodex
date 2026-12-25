@@ -35,7 +35,7 @@ Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · 
 | Move or hide parts as a list (picture 47) | The owner asked for an easier way that shows the real final page |
 | Move or hide parts on the real page (pictures 48 and 49) | **Approved** by the owner: it must look exactly like the real page |
 | How the owner switches pages there (picture 50) | The owner asked; drawn with the guest's own bottom bar |
-| Offers at checkout (pictures 51 to 53) | **Approved** by the owner, with the additions below |
+| Offers at checkout (pictures 51 to 53) | **Approved** by the owner, with the additions below. Drawn again the same day with the details that were not drawn, and **approved** with them; whole menu and category choices include items added later |
 | "Make your own" offer, the add up question and an example on every choice (pictures 56 to 58), asked for by the owner | **Approved** by the owner |
 | Picking the page style once setup is left behind, from the first screen (pictures 54 and 55) | **Approved** by the owner |
 | Today's news redrawn (pictures 59 and 60) | The owner liked it, but the "today's hours" part was not clear; asked whether it clashes with other screens and is logically right |
@@ -89,6 +89,14 @@ The person is the shop owner, on a phone, changing one thing between customers. 
 
 Where one value is needed: orders go to the first WhatsApp number (told to the owner). Proposed: the cart shows the first Vodafone Cash number.
 
+Built on 2026-12-25, not live ([contact](../../../apps/owner/screens/live-editor/contact/INDEX.md)), with the quick button rows. It replaces today's phone, social links and payment windows. No database change: the list is new fields in the page's saved profile. To confirm with the owner:
+- A page that never used the new screens shows and saves what it did before: the older fields are read as the list, and the saved contact keeps the phone only until the owner turns others on.
+- A social link with its own button is not shown again under Social links.
+- "Footer logo" stays as a row under Bottom of your page.
+- A new wallet number that starts with 012 is ticked for Orange Cash, any other for Vodafone Cash.
+- InstaPay: a link opens, a number or name is copied by a tap.
+- The cart still shows the first Vodafone Cash number.
+
 ## Name, logo and cover
 
 The owner picked "a picture and a list" over a form, and asked for it to be better and faster, to see what they are doing, and to get feedback. Approved:
@@ -106,7 +114,7 @@ Built on 2026-12-25, not live ([identity](../../../apps/owner/screens/live-edito
 
 - The upload bar moves but shows no percentage: the app cannot measure how much has been sent.
 - The button says "Publish", as on the first screen, not "Publish changes".
-- A "Page language" row stays here until "Page style and words" is built. With the Arabic and English button on, it also opens today's window for the second language's name and location.
+- The "Page language" row moved to [Page style and words](#page-style-and-words). With the Arabic and English button on, a button here still opens today's window for the second language's name and location.
 - While a box or a photo row is open there is no Publish button, so only one main button shows. A picked photo closes its row.
 - The picture includes the page's top bar with the name.
 
@@ -203,6 +211,14 @@ Who and when: the owner, mostly while setting up, later to change a word or the 
 - Arabic: setup's own words on that screen are Egyptian speech; the pictures use formal Arabic. The build should use formal Arabic when the screen is opened from the page.
 - Not picked: sending the owner back into setup at that step.
 
+Built on 2026-12-25, not live ([look](../../../apps/owner/screens/live-editor/look/INDEX.md)). No customer page change and no migration. Differences and choices, to confirm with the owner:
+
+- Words and messages show in the language guests see first. With both languages, each box has a second box for the other language, and the picture stays in the first one.
+- The order message shows one delivery example. The seven parts it does not use are under "Lines for other orders", closed.
+- The card button message has a second box for the other language instead of the translate button.
+- "Everything else" has one row, "Page style and words".
+- The help lessons for these parts say the new steps. Their pictures are not remade yet.
+
 ## Today's news
 
 **Proposed, waiting for the owner's pick (pictures 61 and 62, which replace 59 and 60).** Who and when: the owner, often daily, to tell guests something. Today: a window with "Label", "When", "Message" and the question "Does this change today's hours?". Read in the code: guests see only the message, moving across the bar; the label and "When" are never shown to them.
@@ -220,7 +236,7 @@ Who and when: the owner, mostly while setting up, later to change a word or the 
 
 ## Offers at checkout
 
-**Approved by the owner (pictures 51 to 53 and 56 to 58).** Lines marked "proposed" or "not drawn" are details the pictures do not settle. Who and when: the owner, now and then, to start or stop an offer. Today: one long form of boxes, ticks and dates under the order charges, with eleven ready-made buttons under it. The new screens follow the same rules as the approved Make an offer card: pick, type one number, save.
+**Approved by the owner (pictures 51 to 53 and 56 to 58), and again on 2026-12-25 as redrawn in `design/page-editor/offers-1` to `offers-4` (English and Arabic)**, which settle the details the first pictures left open. Who and when: the owner, now and then, to start or stop an offer. Today: one long form of boxes, ticks and dates under the order charges, with eleven ready-made buttons under it. The new screens follow the same rules as the approved Make an offer card: pick, type one number, save.
 
 1. **Your offers.** "What do guests get when they order?" Each offer is a row with its on switch, then "+ New offer" and a closed line for two money-off offers on one order ("Guest gets both" or only the biggest one).
 2. **"What do you want to give?"** Money off the order, free delivery, free or cheaper items, and [make your own](#make-your-own-and-examples-pictures-56-to-58).
@@ -244,17 +260,32 @@ Who and when: the owner, mostly while setting up, later to change a word or the 
 | Ready-made: free delivery | The "Free delivery" card |
 | Ready-made: buy 2 get 1, buy one get another, second half price, percent off some items, free gift | "Which one?" |
 | Start from scratch | "Make your own" |
-| Items picker, "all of a category" | Box "On which items" (as in other offers) |
-| Get other items; free or percent off; "count the total after other discounts" | Same card, only for the kinds that use them (not drawn) |
+| Items picker, "all of a category" | Box "On which items": [whole menu, categories or items](#on-which-items) |
+| Get other items; free or percent off; "count the total after other discounts" | Same card, only for the kinds that use them |
 | Minimum order | "On orders from" |
 | Order types, days, hours, first and last day, name | Closed lines |
-| On switch; state (on now, not on now, ended) | Offer row (proposed: state under the name) |
-| Delete | Bottom of the opened offer (not drawn) |
-| Two item offers share items | The same warning on the offer row (not drawn) |
+| On switch; state (on now, not on now, ended) | Offer row, the state under the name: "On now", "Not on now" with when, "Off", "Ended on" with the date |
+| Delete | "Delete this offer" at the bottom of the opened offer, then "Offer deleted" with Undo |
+| Two item offers share items | The same warning on the later offer's row |
 | Up to 20 offers | Unchanged; at 20 the list says to delete one |
 | Opened from Sales with a day or a deal | Opens that offer's card, filled in |
 
-Reached from Everything else → Ordering, as a closed line "Offers at checkout" (proposed, not drawn). Combos and item discounts stay under Offers, made from Sales. No change to the cart, the saved offer or the server is planned.
+Reached from Everything else → Ordering, as a closed line "Offers at checkout" with how many are on. Combos and item discounts stay under Offers, made from Sales.
+
+- **Cards not in the first pictures** (`offers-3`): free delivery, buy one get another, second half price, percent off some items and free gift use the money-off layout (the bill, then only the boxes that offer needs, then closed lines). "When" says "Right away" and "No end" for no first or last day.
+- **Name guests see:** the card fills it in. The cart's own default differs (for example "Discount 10%"), so save the filled name.
+- **No offers yet:** one example and "+ New offer". At 20 offers the button is off and the line says to delete one.
+
+### On which items
+
+Approved 2026-12-25 (`offers-4`), for every offer about items, "Make your own" included. Three tabs: **Whole menu** (items added later join), **Categories** (one or more; their new items join) and **Items** (search, grouped by category; up to 50, as today).
+
+Whole menu and categories need one small server change, approved with the screens. No migration and no change to the guest's scripts.
+
+- The offer saves the choice (the whole menu, or category ids), not the item list. Items picked one by one are saved as today.
+- The server fills in the item ids when it renders the guest page (and previews) and when it prices an order, from the menu it already has in both places. The filled list is never stored in D1, so the 50-item check on saved offers stays. Every menu publish already rebuilds the page.
+- Deploy the Worker before an app that saves the new fields. Test that the cart's total equals the server's.
+- Cost estimate (500 cafés × 600 orders a day; timed outside Cloudflare, not built): no new requests or D1 reads or writes, $0.001 to $0.02 a month of CPU, about 0.3 to 2 KB more compressed page for a 100-item menu.
 
 ## Ordering, About, Wi-Fi and parts
 
@@ -292,6 +323,8 @@ Build the same window as Vodafone Cash, with the full code `*7115*7*<wallet numb
 **It must be tried on a real Orange line before going live.** The `7` is copied from Vodafone's menu and may be another number at Orange. Fallback: `#7115#`, from Orange's [own page](https://www.orange.eg/en/services/orange-financial-services) (read 2026-12-25), which opens a menu; the window then gives the wallet number to copy and a button that dials the code.
 
 Keep the whole code in one place that is easy to change. Never ask for a PIN. Try "Open dialer" on an iPhone and an Android.
+
+Built on 2026-12-25 with the full code, in `profile-ui/site/site-wallet-window.ts`. **Not yet tried on a real Orange line.**
 
 ## Today and new
 
@@ -356,9 +389,9 @@ Not in today's editor and not added: older versions, taking the page offline. Un
 
 1. Built, not live: first screen, opening hours, publish states; name, logo and cover.
 2. Built, not live: Photos; services, reviews, locations and questions.
-3. Phone and links, saved contact, bottom of page, payments.
-4. Quick button rows on the customer page, as its own step, with tests of older pages.
-5. Page style and words, with picking the style.
+3. Built, not live: phone and links, saved contact, bottom of page, payments.
+4. Built, not live: quick button rows on the customer page.
+5. Built, not live: page style and words, with picking the style.
 6. Built, not live: ordering, About, Wi-Fi. Then offers at checkout, move or hide parts.
 7. Today's news, once picked.
 
@@ -375,7 +408,7 @@ Every screen above is chosen except Today's news. The pictures are in the projec
 | Page style and words | 27 to 31 |
 | Ordering, tax and service | 40 to 42 |
 | About, Wi-Fi, move or hide | 43 to 46, 48 to 50 |
-| Offers at checkout | 51 to 53, 56 to 58 |
+| Offers at checkout | 51 to 53, 56 to 58; redrawn as `offers-1` to `offers-4` |
 | Picking the page style | 54, 55 |
 | Today's news (proposed) | 61, 62 |
 
@@ -388,11 +421,7 @@ Where the pictures and this file differ, this file wins. Other numbers are earli
 | Words shown on the menu and the cart | The picture on top follows the tab, using the page's own bottom bar |
 | Order message lines a delivery example does not show | A closed line "Lines for other orders" under the message, same box |
 | Table service as percent or flat; currency | A % or currency switch beside the number; currency as a closed line on the prices screen |
-| Free delivery offer card | Like money off: the bill, "On orders from", closed lines |
-| Offer variants: another item, percent off, minimum, "count after other discounts" | On the items card, shown only for the kinds that use them |
-| Open, delete and warn on an offer | A row opens its kind's card; "Delete offer" at the bottom; state and the shared-items warning under the name |
 | The locked page style | The style's preview, its name, a lock and "To change it, contact NexTap" |
 | "Ordering" and "Menu and offers" rows | Stay in Everything else as built in step 1; today's two ordering rows become one |
-| "Offers at checkout" row | A closed line on the ordering screen, with how many are on |
 
 The app can tell that unpublished changes wait: see [Built](#built-step-1).

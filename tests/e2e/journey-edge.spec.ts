@@ -175,7 +175,7 @@ test("E5 an invalid or expired invitation link says so, can be retried, and neve
 });
 
 // ------------------------------------------------------------------ E6
-test("E6 the owner's session ends mid-edit: the save is refused, the sign-in screen shows (the form closes and typed text is lost, as accepted), the page stays usable", async ({ page, request }) => {
+test("E6 the owner's session ends mid-edit: the save is refused, the sign-in covers the page and the form under it keeps the typed text", async ({ page, request }) => {
   test.slow();
   const cafe = await createCafe(request, { tier: 2, menu: 3, name: `Session Owner ${uid()}` });
   await openOwner(page, ownerRoute(cafe, "catalog"));
@@ -191,9 +191,9 @@ test("E6 the owner's session ends mid-edit: the save is refused, the sign-in scr
   await shot(page, SPEC, "e6-01-owner-session-ended");
   record(SPEC, "e6-owner-session", { message: shownText.slice(0, 200), formStillOpen: await form.count() });
   await expect(main.getByText("Added Typed before the session ended.")).toHaveCount(0);
-  // Owner accepted 2026-12-17: the add-product form closes and the typed text is lost when the session ends; the sign-in screen is shown instead.
-  await expect(page.getByText("Sign in to NexTap")).toBeVisible();
-  await expect(form).toHaveCount(0);
+  // Owner approved 2026-12-25 (G-2): the page stays under the sign-in, so what was typed is still there.
+  await expect(page.getByTestId("owner-signed-out-cover")).toContainText("What you typed is still here.");
+  await expect(form.locator('input[value="Typed before the session ended"]')).toHaveCount(1);
   expired = false;
 });
 

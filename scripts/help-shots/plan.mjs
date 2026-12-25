@@ -14,6 +14,9 @@ export async function records(root) {
     preview: { sections: anchors.PAGE_SECTIONS, panels: anchors.PREVIEW_PANELS, selector: preview.previewSelector, lists: engine.ROW_LIST } };
 }
 
+/** Controls whose own step saves, with no Save button after it (the stamp card's switch and rules). */
+const SAVES_AT_ONCE = /^loyalty\.(on|minimum|wait|cap|group)$/;
+
 /** For each lesson picture name, the step it is taken at. Fixed by the lessons alone, so one topic's run agrees with a full run. */
 function sources({ docs, lessons, names }) {
   const best = new Map();
@@ -81,7 +84,7 @@ export function plan(found, only) {
     const steps = byLesson.get(lesson);
     if (!steps) continue;
     // Saves made on the way to its last picture change the demo data.
-    const writes = lesson.steps.slice(0, Math.max(...steps.keys())).some((step) => step.kind === "done");
+    const writes = lesson.steps.slice(0, Math.max(...steps.keys())).some((step) => step.kind === "done" || SAVES_AT_ONCE.test(step.anchor));
     jobs.push({ lesson: id, writes, names: [...steps.values()], phone: { unchosen: id === "page-style" },
       run: (shoot, page, locale) => walk(shoot, page, { lesson, wanted: steps, locale, preview }) });
   }

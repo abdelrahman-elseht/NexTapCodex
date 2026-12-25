@@ -1,6 +1,7 @@
 // Owns the owner app's local mirror of the profile-view section content and the editor section ids.
 // Excludes Worker rendering, validation rules (those live in profile-section-editor.tsx), and API transport.
 // Mirrors workers/phase1-foundation/src/profile-ui/profile-view-model.ts BusinessProfileViewModel; keep field names in sync.
+import type { ContactEntry } from "@/workers/phase1-foundation/src/domain/profile-contacts";
 import type { OrderDeal } from "@/workers/phase1-foundation/src/domain/order-deals";
 import type { ProfileCta } from "@/workers/phase1-foundation/src/domain/profile-cta";
 import type { ProfileLabels } from "@/workers/phase1-foundation/src/domain/profile-labels";
@@ -83,6 +84,12 @@ export type ProfileModel = {
   vodafoneCash?: { number: string } | undefined;
   paymentDetailsNote?: string | undefined;
   footerLogo: ProfileImage;
+  /** Every number and link with where each shows (contact/; Worker: domain/profile-contacts.ts). */
+  contactEntries?: ContactEntry[] | undefined;
+  /** What else "Add to contacts" saves (contact/saved-contact-screen.tsx). */
+  savedContact?: { hours?: boolean; description?: boolean; note?: string; i18n?: Partial<Record<"en" | "ar", { note?: string }>> } | undefined;
+  /** The owner's own line at the bottom of the page. */
+  footerText?: string | undefined;
   sectionOrder?: string[];
   hiddenSections?: string[];
   /** Page currency code (EGP, SAR, ...); editors/currency.ts reads it, EGP when unset. */

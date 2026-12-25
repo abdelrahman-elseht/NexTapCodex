@@ -105,7 +105,7 @@ test("owner discovers permitted business pages and can retry a failed access che
   const successfulDiscovery = page.waitForResponse((response) =>
     new URL(response.url()).pathname === "/owner/discovery" && response.status() === 200,
   );
-  await page.getByRole("button", { name: "Retry access check" }).click();
+  await page.getByRole("button", { name: "Try again" }).click();
   expect((await successfulDiscovery).status()).toBe(200);
   expect(interceptedDiscovery?.businesses).toEqual(withChoice.businesses);
   await expect(page.getByRole("button", { name: "Choose business" })).toBeVisible();
@@ -134,7 +134,8 @@ test("owner discovery shows an explicit empty-access state", {
     body: JSON.stringify({ businesses: [], isLocalDemoOwner: false }),
   }));
   await page.goto("http://127.0.0.1:4194/");
-  await expect(page.getByTestId("owner-discovery").getByText("No business pages are assigned to this account")).toBeVisible();
+  await expect(page.getByTestId("owner-discovery").getByText("Sign in with the email your invitation was sent to.")).toBeVisible();
+  await expect(page.getByText("This email has no business yet")).toBeVisible();
   await expect(page.getByRole("button", { name: "Open workspace" })).toBeHidden();
   await page.unrouteAll({ behavior: "wait" });
 });

@@ -4,6 +4,7 @@ import { DomainError } from "./errors";
 import { COUNTED_IMAGE_SQL, UNCOUNTED_IMAGE_KEYS, assertImageLimit, getEntitlements } from "./entitlements";
 import { validateProfileQuickActions, type QuickActionsPerRow } from "./profile-quick-actions";
 import { validateVodafoneCashNumber } from "./profile-vodafone-cash";
+import { validateProfileContacts, withStoredPayments } from "./profile-contacts";
 import { validateProfileVisitorSettings } from "./profile-visitor-settings";
 import { validateOrderCharges } from "./order-charges";
 import { validateOrderDeals, validateOrderDealsBestOnly } from "./order-deals";
@@ -25,6 +26,7 @@ export async function updateSection(
     validateProfileSocialHandles(input.content);
     validateProfileContentFields(input.content);
     validateVodafoneCashNumber(input.content);
+    validateProfileContacts(input.content);
     validateProfileVisitorSettings(input.content);
     validateProfileTranslations(input.content);
     validateProfileLabels(input.content);
@@ -84,7 +86,7 @@ function withStoredOwnerFields(content: unknown, storedJson: string): unknown {
   for (const field of OWNER_ONLY_PROFILE_FIELDS) {
     if (field in stored) next[field] = stored[field]; else delete next[field];
   }
-  return next;
+  return withStoredPayments(next, stored);
 }
 
 export async function setQuickActionsPerRow(db: D1Database, input: {
@@ -122,6 +124,7 @@ export async function createSection(
     validateProfileRatings(input.content);
     validateProfileSocialHandles(input.content);
     validateProfileContentFields(input.content);
+    validateProfileContacts(input.content);
     validateProfileTranslations(input.content);
     validateProfileLabels(input.content);
     validateProfileCtas(input.content);

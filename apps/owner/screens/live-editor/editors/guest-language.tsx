@@ -48,7 +48,10 @@ export function missingNote(locale: Locale, missing: PageLanguage, texts: number
     `${parts} بلا نص ب${name} بعد، لذلك يراها الزوار ب${written}. أضفه من ${where}.`);
 }
 
-export function GuestLanguageField({ ctx, model, onChange }: Pick<EditorProps, "ctx" | "model" | "onChange">) {
+export function GuestLanguageField({ ctx, model, onChange, note: withNote = true }: Pick<EditorProps, "ctx" | "model" | "onChange"> & {
+  /** False where the screen lists the missing texts itself. */
+  note?: boolean;
+}) {
   const { locale, businessId, pageId } = ctx;
   const mode = guestLanguageMode(model);
   const first = guestLanguageOf(model);
@@ -56,19 +59,19 @@ export function GuestLanguageField({ ctx, model, onChange }: Pick<EditorProps, "
   const otherShown = mode === "both" || mode === other;
   const [gaps, setGaps] = useState<CatalogLanguageGaps | null>(null);
   useEffect(() => {
-    if (!otherShown || gaps) return;
+    if (!otherShown || !withNote || gaps) return;
     let live = true;
     // menu names only matter once guests can see the other language; a failed read only leaves the menu out of the note
     ownerGet<CatalogLanguageGaps>(businessId, pageId, "/catalog/language-gaps").then((value) => { if (live) setGaps(value); }, () => undefined);
     return () => { live = false; };
-  }, [otherShown, gaps, businessId, pageId]);
+  }, [otherShown, withNote, gaps, businessId, pageId]);
 
   const languages = (["ar", "en"] as const).map((value) => ({ value, label: languageName(value, locale) }));
   const help = mode === "both"
     ? pick(locale, `Guests see ${languageName(first, locale)} first and can switch with the EN/ع button.`,
       `يرى الزوار ${languageName(first, locale)} أولًا ويمكنهم التبديل بزر EN/ع.`)
     : pick(locale, `Guests see your page in ${languageName(mode, locale)} only.`, `يرى الزوار صفحتك ب${languageName(mode, locale)} فقط.`);
-  const note = otherShown ? missingNote(locale, other, pageMissingCount(model, other), gaps?.products[other] ?? 0) : "";
+  const note = otherShown && withNote ? missingNote(locale, other, pageMissingCount(model, other), gaps?.products[other] ?? 0) : "";
 
   return (
     <div className="grid gap-2">
