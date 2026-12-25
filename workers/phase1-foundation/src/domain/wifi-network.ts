@@ -2,6 +2,7 @@
 // Never log Wi-Fi credentials or echo them in errors.
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
+import { wifiNetworkPart } from "./content-print";
 import { updateSection } from "./drafts";
 
 export interface WifiNetwork {
@@ -59,7 +60,7 @@ export async function getOwnerWifiNetwork(db: D1Database, input: { businessId: s
 }
 
 export async function saveOwnerWifiNetwork(db: D1Database, input: {
-  businessId: string; pageId: string; actorId: string; expectedRevision: number; network: WifiNetwork;
+  businessId: string; pageId: string; actorId: string; expectedRevision: number; network: WifiNetwork; after?: string[] | undefined;
 }): Promise<{ draftRevision: number }> {
   if (!(await isWifiEntitled(db, input.businessId))) throw new DomainError("wifi_leads_not_entitled", 403);
   const row = await db.prepare(`SELECT s.content_json AS content FROM page_sections s
@@ -79,7 +80,8 @@ export async function saveOwnerWifiNetwork(db: D1Database, input: {
   // The code always matches the saved network: a save without one removes the old code, and the page draws the QR instead.
   if (input.network.qrSvg) wifi.qrSvg = input.network.qrSvg; else delete wifi.qrSvg;
   const draftRevision = await updateSection(db, { businessId: input.businessId, pageId: input.pageId, sectionKind: "profile-view",
-    content: { ...profile, wifi }, expectedRevision: input.expectedRevision, actorId: input.actorId });
+    content: { ...profile, wifi }, expectedRevision: input.expectedRevision, actorId: input.actorId,
+    after: input.after, printed: (stored) => wifiNetworkPart((stored.wifi ?? {}) as StoredWifi) });
   return { draftRevision };
 }
 

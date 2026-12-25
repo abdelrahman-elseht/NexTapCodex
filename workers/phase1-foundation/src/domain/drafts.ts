@@ -15,7 +15,9 @@ import { validateProfileLabels } from "./profile-labels";
 import { validateProfileCtas } from "./profile-cta";
 import { contentPrint } from "./content-print";
 
-type SectionUpdate = { pageId: string; businessId: string; sectionKind: string; content: unknown; expectedRevision: number; actorId: string; ownerOnlyFieldsLocked?: boolean; after?: string[] | undefined };
+type SectionUpdate = { pageId: string; businessId: string; sectionKind: string; content: unknown; expectedRevision: number; actorId: string; ownerOnlyFieldsLocked?: boolean; after?: string[] | undefined;
+  /** The part of the stored content the `after` prints were taken of; the whole of it when not given. */
+  printed?: ((stored: Record<string, unknown>) => unknown) | undefined };
 
 /** `after`: prints of the same phone's saves, sent from `expectedRevision`, that had not answered when this one left (the
  *  page was closing). This one is taken whether they landed or not, and still refused when the page was saved by anyone else. */
@@ -60,7 +62,8 @@ async function writeSection(db: D1Database, input: SectionUpdate): Promise<numbe
   if (!section) throw new DomainError("section_not_found", 404);
   if (ahead > 0) {
     // What is stored must be one of those earlier saves, or someone else saved.
-    if (!input.after!.includes(contentPrint(JSON.parse(section.content_json)))) throw new DomainError("revision_conflict", 409);
+    const stored = JSON.parse(section.content_json) as Record<string, unknown>;
+    if (!input.after!.includes(contentPrint(input.printed ? input.printed(stored) : stored))) throw new DomainError("revision_conflict", 409);
     input = { ...input, expectedRevision: page.draft_revision };
   }
   if (input.ownerOnlyFieldsLocked && input.sectionKind === "profile-view") input = { ...input, content: withStoredOwnerFields(input.content, section.content_json) };
