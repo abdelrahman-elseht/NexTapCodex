@@ -163,13 +163,13 @@ self.addEventListener("push", (event) => {
   // Words follow the phone's language: Arabic phones get Arabic, every other phone English.
   const ar = String(self.navigator?.language ?? "").toLowerCase().startsWith("ar");
   const words = ar ? { test: "اختبار الرنين", table: "طاولة", order: "طلب جديد", flag: "تحقق: قد يكون طلبًا مزعجًا", repeat: "قد يكون طلبًا مكررًا", delivery: "توصيل", pickup: "استلام", note: "ملاحظة",
-    more: (n) => `المزيد من الأصناف: ${n}`, total: "الإجمالي", gone: "لم يعد في القائمة", not_on_menu: "ليس في القائمة", sold_out: "نفد", option: "اختيار ليس في القائمة" }
+    more: (n) => `المزيد من الأصناف: ${n}`, total: "الإجمالي", gone: "لم يعد في القائمة", not_on_menu: "ليس في القائمة", sold_out: "نفد", option: "اختيار ناقص أو ليس في القائمة", unchecked: "لم يتم التحقق من السعر والاختيارات" }
     : { test: "Test ring", table: "Table", order: "New order", flag: "Check: possible spam", repeat: "Possible repeat", delivery: "Delivery", pickup: "Pickup", note: "Note",
-      more: (n) => `+${n} more ${n === 1 ? "item" : "items"}`, total: "Total", gone: "No longer on the menu", not_on_menu: "Not on the menu", sold_out: "Sold out", option: "Choice not on the menu" };
+      more: (n) => `+${n} more ${n === 1 ? "item" : "items"}`, total: "Total", gone: "No longer on the menu", not_on_menu: "Not on the menu", sold_out: "Sold out", option: "Choice missing or not on the menu", unchecked: "Price and choices not checked" };
   // One item per line, so the notification reads as a list on the lock screen. A priced order's line the page no longer
   // offers (`x`) says why; it is left out of the total.
   // Names (up to the server's 80 letters) show whole; an option list, address or building too long for a lock screen is cut at a word with "…".
-  const summary = (Array.isArray(payload.items) ? payload.items : []).map((item) => `${item.q ?? 1} × ${item.n ?? ""}${Array.isArray(item.o) && item.o.length ? ` (${clipWords(item.o.join(", "), 120)})` : ""}${["gone", "sold_out", "option", "not_on_menu"].includes(item.x) ? ` ⚠ ${words[item.x]}` : ""}`).concat(Number(payload.truncated) > 0 ? [words.more(Number(payload.truncated))] : []).join("\n");
+  const summary = (Array.isArray(payload.items) ? payload.items : []).map((item) => `${item.q ?? 1} × ${item.n ?? ""}${Array.isArray(item.o) && item.o.length ? ` (${clipWords(item.o.join(", "), 120)})` : ""}${["gone", "sold_out", "option", "not_on_menu", "unchecked"].includes(item.x) ? ` ⚠ ${words[item.x]}` : ""}`).concat(Number(payload.truncated) > 0 ? [words.more(Number(payload.truncated))] : []).join("\n");
   // A tap opens this order on the page that sent it. Ids are checked so the address stays inside the owner app.
   const pagePath = safeId(payload.b) && safeId(payload.p)
     ? `/owner/businesses/${payload.b}/pages/${payload.p}/pager-devices` : "/owner/";
