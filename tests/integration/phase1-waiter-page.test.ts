@@ -67,6 +67,18 @@ describe("waiter scan page on the static host", () => {
     const published = await request(`${base}/publish`, "POST", { expectedDraftRevision: 1, operationId: "waiter-1", idempotencyKey: "waiter-1" });
     expect(published.status, await published.clone().text()).toBe(200);
 
+    // The owner's Pager devices screen gets the page's address, only because the page exists.
+    await DB.batch([
+      DB.prepare(`INSERT INTO owner_identities(id,issuer,subject,verified_email,email_key,created_at,updated_at)
+        VALUES ('oi','https://owner.cloudflareaccess.com','owner-subject','owner@example.test','owner@example.test','now','now')`),
+      DB.prepare("INSERT INTO owner_memberships(id,identity_id,business_id,membership_kind,grant_revision,created_at,updated_at) VALUES ('om','oi','waiter-business','owner',1,'now','now')"),
+    ]);
+    const share = await app.request("/owner/businesses/waiter-business/pages/waiter-page/share?waiter", { headers: {
+      "x-local-test-owner": "owner-subject", "x-local-test-owner-email": "owner@example.test", "x-owner-grant-revision": "1",
+      "x-owner-service-revision": "1", "x-owner-assignment-revision": "1", "x-owner-module-revision": "1", "x-owner-page-grant-revision": "0" } },
+      { ...env, OWNER_ACCESS_ISSUER: "https://owner.cloudflareaccess.com", OWNER_ACCESS_AUD: "owner-audience" });
+    expect(await share.json()).toMatchObject({ waiterUrl: "/b/waiter-cafe/waiter" });
+
     // The guest page knows it may show the table code (tier 2 and up) ...
     const guestPage = await (await PUBLIC_OUTPUT.get("b/waiter-cafe"))!.text();
     expect(guestPage).toContain('"waiter":1');

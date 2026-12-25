@@ -65,6 +65,8 @@ describe("profile QR: owner Share per branch and staff QR look", () => {
     expect(main.headers.get("cache-control")).toBe("private, no-store");
     expect(await main.json()).toEqual({ businessName: "New business", style: DEFAULT_QR_STYLE, logoFile: null,
       page: { pageId: "np", pageKind: "main", title: "Main", slug: "main", url: "/b/main", live: false } });
+    // no published page, so no waiter page to hand out
+    expect(await (await app.request("/owner/businesses/nb/pages/np/share?waiter", { headers: owner }, env)).json()).toMatchObject({ waiterUrl: null });
     const branch = await app.request(`/owner/businesses/nb/pages/${await branchId()}/share`, { headers: owner }, env);
     expect(branch.status).toBe(200);
     expect(await branch.json()).toMatchObject({ page: { pageKind: "branch", title: "Downtown", url: "/b/downtown" } });

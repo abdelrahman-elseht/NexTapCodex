@@ -51,3 +51,14 @@ body:has([data-testid="counter-pill"]) [data-testid="order-page-foot"] { padding
   /* While a lesson or tour runs, its bar is at the very bottom and the menu sits on top of it, so it can be pointed at. */
   html[data-help-bar] [data-owner-bar] { bottom: var(--nx-help-bar); padding-bottom: 0.375rem; }
 }
+
+/* The page editor is exactly one screen high (.nx-full, workspace.tsx). Whatever the app puts above it, such as the line
+ * about orders that rang no phone, takes its room from the editor, so its bottom buttons stay above the menu. */
+#main-content:has(> .nx-full) { display: flex; flex: none; flex-direction: column; height: calc(100dvh - var(--nx-bar, 0px)); }
+#main-content > .nx-full { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.nx-full > [data-testid="owner-main"] { flex: 1; min-height: 0; }
+html[data-help-bar] #main-content:has(> .nx-full) { height: calc(100dvh - var(--nx-bar, 0px) - var(--nx-help-bar)); }
+@media (min-width: 48rem) {
+  #main-content:has(> .nx-full) { height: calc(100dvh - 3.5rem); }
+  html[data-help-bar] #main-content:has(> .nx-full) { height: calc(100dvh - 3.5rem - var(--nx-help-bar)); }
+}

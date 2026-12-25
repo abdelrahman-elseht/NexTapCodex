@@ -95,8 +95,8 @@ export function OfferCardBody({ shape, draft, ctx, edit, open, warning }: {
           <PercentOrAmount value={draft.offBy} unit={unit} label={say("Percent or amount", "نسبة أو مبلغ")} onChange={(offBy) => edit({ offBy })} />
         </div>
       )}
-      {shape === "money" && <Minimum draft={draft} ctx={ctx} edit={edit} label={say("On orders from", "على الطلبات من")} error={problems.min} hint={say("Leave empty for every order.", "اتركه فارغًا ليشمل كل الطلبات.")} />}
-      {shape === "delivery" && <Minimum draft={draft} ctx={ctx} edit={edit} big label={say("On orders from", "على الطلبات من")} error={problems.min} hint={say("Leave empty for every delivery order.", "اتركه فارغًا ليشمل كل طلبات التوصيل.")} />}
+      {shape === "money" && <Minimum draft={draft} ctx={ctx} edit={edit} label={say("On orders from", "على الطلبات من")} error={problems.min} hint={say("Counted after free or cheaper items come off. Leave empty for every order.", "يُحسب بعد خصم المنتجات المجانية أو المخفَّضة. اتركه فارغًا ليشمل كل الطلبات.")} />}
+      {shape === "delivery" && <Minimum draft={draft} ctx={ctx} edit={edit} big label={say("On orders from", "على الطلبات من")} error={problems.min} hint={say("Counted after all discounts. Clear the box to make every delivery free.", "يُحسب بعد كل الخصومات. امسح الخانة ليصبح التوصيل مجانيًا لكل الطلبات.")} />}
       {buys && (
         <div className="grid grid-cols-2 gap-3">
           {box("buy", say("They buy", "يشتري"))}

@@ -32,7 +32,7 @@
     notCode: 'هذا ليس كود طلب.', added: 'أُضيف الطلب.', already: 'هذا الطلب موجود في قائمتك.', close: 'إغلاق',
     table: 'طاولة {t}', open: 'مفتوحة', doneHere: 'تمت · على هذا الهاتف', done: 'تم', reopen: 'إعادة فتح', show: 'إلى الكاشير',
     whatsapp: 'أرسل على واتساب', showText: 'دع الكاشير يمسح هذا الكود.', remove: 'حذف', removeAsk: 'تحذف هذا الطلب من هذا الهاتف؟ لا توجد نسخة أخرى منه.',
-    removeYes: 'حذف الطلب', keepIt: 'الإبقاء عليه', removed: 'حُذف الطلب.', movedDone: 'نُقل الطلب إلى «تمت».', reopened: 'أُعيد فتح الطلب.',
+    removeYes: 'حذف الطلب', keepIt: 'الإبقاء عليه', removed: 'حُذف الطلب.', movedDone: 'نُقل الطلب إلى «تمت».', doneOnly: 'زر «تم» ينقل الطلب في قائمتك أنت فقط. لا يعلم به الكاشير ولا باقي النوادل.', reopened: 'أُعيد فتح الطلب.',
     bill: 'الفاتورة', got: 'وصل الطلب إلى الكاشير.', notKnown: 'لا نعرف إن كان الطلب وصل إلى الكاشير. تأكد منه.', orderedAt: 'طُلب الساعة {t}', now: 'الآن', mins: '{n} د', hours: '{n} س',
     missing: 'بعض الأصناف غير موجودة في المنيو الآن، فالإجمالي غير مكتمل.', notOnMenu: 'غير موجود في المنيو',
     soldOut: 'نفد', soldNote: 'بعض الأصناف نفدت الآن، وهي خارج الإجمالي. راجع العميل.', check: 'راجع هذا الطلب',
@@ -51,7 +51,7 @@
     notCode: 'This is not an order code.', added: 'Order added.', already: 'This order is already in your list.', close: 'Close',
     table: 'Table {t}', open: 'Open', doneHere: 'Done · on this phone', done: 'Done', reopen: 'Reopen', show: 'To cashier',
     whatsapp: 'Send on WhatsApp', showText: 'Let the cashier scan this code.', remove: 'Remove', removeAsk: 'Remove this order from this phone? There is no other copy.',
-    removeYes: 'Remove order', keepIt: 'Keep it', removed: 'Order removed.', movedDone: 'Order moved to Done.', reopened: 'Order reopened.',
+    removeYes: 'Remove order', keepIt: 'Keep it', removed: 'Order removed.', movedDone: 'Order moved to Done.', doneOnly: 'Done only moves it in your own list. The cashier and other waiters are not told.', reopened: 'Order reopened.',
     bill: 'The bill', got: 'Already with the cashier.', notKnown: 'Not known if the cashier has it. Check with them.', orderedAt: 'Ordered at {t}', now: 'now', mins: '{n} min', hours: '{n} h',
     missing: 'Some items are not on the menu now, so the total is incomplete.', notOnMenu: 'Not on the menu',
     soldOut: 'Sold out', soldNote: 'Some items are sold out now, so they are left out of the total. Check with the guest.', check: 'Check this order',
@@ -370,7 +370,7 @@ ${sums ? `<div class="wp-sum wp-total"><span>${esc(W.total)}</span><span>${esc(m
 ${bill(entry, view)}${warnings(view)}
 <div class="qr"><canvas></canvas></div><p class="wp-hint">${esc(W.showText)}</p>
 <button class="main" type="button" data-w="whatsapp">${esc(W.whatsapp)}</button>
-<div class="wp-pair"><button type="button" data-w="toggle">${esc(entry.done ? W.reopen : W.done)}</button><button type="button" data-w="remove">${esc(W.remove)}</button></div></div>`, false);
+<div class="wp-pair"><button type="button" data-w="toggle">${esc(entry.done ? W.reopen : W.done)}</button><button type="button" data-w="remove">${esc(W.remove)}</button></div>${entry.done ? '' : `<p class="wp-sub">${esc(W.doneOnly)}</p>`}</div>`, false);
     const swarm = globalThis.GoldQrSwarm, canvas = dialog.querySelector('canvas');
     const size = Math.max(220, Math.min(320, window.innerWidth - 80));
     // a café on its own colours draws the code in them (data-qr, dark on white). The template draws a deep gold: on this

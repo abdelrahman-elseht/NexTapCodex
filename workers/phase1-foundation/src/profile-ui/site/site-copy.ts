@@ -200,6 +200,7 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Please wait a moment and try again": "يرجى الانتظار قليلًا ثم المحاولة مرة أخرى",
   "Too many orders from this network. Try again in {s} s": "طلبات كثيرة من هذه الشبكة. حاول مرة أخرى بعد {s} ث",
   "This table already has orders waiting. Please ask a staff member.": "هذه الطاولة لديها طلبات قيد الانتظار. من فضلك اسأل أحد الموظفين.",
+  "You already have orders waiting. Please contact us before you send another.": "لديك طلبات قيد الانتظار بالفعل. يرجى التواصل معنا قبل إرسال طلب آخر.",
   "You just sent an order. You can send another in {n} min.": "لقد أرسلت طلبًا للتو. يمكنك إرسال طلب آخر بعد {n} دقيقة.",
   "Table numbers here go from 1 to {max}": "أرقام الطاولات هنا من 1 إلى {max}",
   "This receipt lists everything you ordered. Show it to the waiter or any staff member so they know what to bring.": "يتضمن هذا الإيصال كل ما طلبته. أرِه للنادل أو لأي موظف ليعرفوا ما يجب إحضاره.",
