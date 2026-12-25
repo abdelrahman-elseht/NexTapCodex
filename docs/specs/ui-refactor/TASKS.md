@@ -303,6 +303,8 @@ Plain bugs fixed 2026-12-25 (no design change): S-8 (dropdowns, page kind and vi
 
 Picked 2026-12-25, S-1, closing a café's page: keep three buttons and ask before acting. The page screen says "Who can open this page" and how it is now, with **Open it**, **Hide for now** and **Turn off** (the current one greyed). Each press opens a bottom sheet with the page's name, what happens to customers and the owner, the reason, one confirm button and one way out. Nothing changes before the confirm. Not picked: one status line with both ways inside a sheet. The other one-press actions in S-1 are not decided.
 
+Picked 2026-12-25, S-3 and S-14, a business left with no page: a button on the business's first screen. It says there is no page yet and customers have nothing to open, with one button, **Add its main page**, that opens a bottom sheet (business type, page name, page address, the time zone as a closed line; **Create the page** or **Not now**). After it: the main page's address, "Not published yet" and **Open the page**. The new-business form can also start another business after a half-finished one. Not picked: the same form on Branches and pages. The screen says "business", not "café", as the app does.
+
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
 | S-1 | Takedown, Publish schedule, Approve/Reject, Archive palette and Assign card act on one press | Missing | 1 | B, C | S32, S59, S78, S39, S73 |
