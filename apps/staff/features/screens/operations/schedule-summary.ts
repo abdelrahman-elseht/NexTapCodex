@@ -23,15 +23,15 @@ const time = (minute: number) => minute >= 1440 ? "24:00" : `${String(Math.floor
 const isObject = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
 /** "From … to …" for records that have a date range; null when neither end is set. */
-function dateRange(record: Pick<StaffSchedule, "startsAtUtc" | "endsAtUtc">, locale: StaffLocale): string | null {
+function dateRange(record: Pick<StaffSchedule, "startsAtUtc" | "endsAtUtc"> & { timezone?: string }, locale: StaffLocale): string | null {
   if (!record.startsAtUtc && !record.endsAtUtc) return null;
-  const from = formatStaffDate(record.startsAtUtc, locale);
-  const to = formatStaffDate(record.endsAtUtc, locale);
+  const from = formatStaffDate(record.startsAtUtc, locale, record.timezone);
+  const to = formatStaffDate(record.endsAtUtc, locale, record.timezone);
   return locale === "ar" ? `من ${from} إلى ${to}` : `From ${from} to ${to}`;
 }
 
 /** Lines that say what the schedule does, in the staff member's language. Never raw JSON. */
-export function scheduleSummaryLines(record: Pick<StaffSchedule, "kind" | "state" | "draft" | "startsAtUtc" | "endsAtUtc" | "cancelledAt">, locale: StaffLocale): string[] {
+export function scheduleSummaryLines(record: Pick<StaffSchedule, "kind" | "state" | "draft" | "startsAtUtc" | "endsAtUtc" | "cancelledAt"> & { timezone?: string }, locale: StaffLocale): string[] {
   const ar = locale === "ar";
   const draft = record.draft;
   const lines: string[] = [];
@@ -59,7 +59,7 @@ export function scheduleSummaryLines(record: Pick<StaffSchedule, "kind" | "state
     lines.push(`${products} · ${discount}`);
   }
   if (record.kind !== "weekly_hours") { const range = dateRange(record, locale); if (range) lines.push(range); }
-  if (record.state === "cancelled" && record.cancelledAt) lines.push(ar ? `أُلغي في ${formatStaffDate(record.cancelledAt, locale)}` : `Cancelled on ${formatStaffDate(record.cancelledAt, locale)}`);
+  if (record.state === "cancelled" && record.cancelledAt) lines.push(ar ? `أُلغي في ${formatStaffDate(record.cancelledAt, locale, record.timezone)}` : `Cancelled on ${formatStaffDate(record.cancelledAt, locale, record.timezone)}`);
   if (!lines.length) lines.push(ar ? "لا توجد تفاصيل محفوظة." : "No details saved.");
   return lines;
 }

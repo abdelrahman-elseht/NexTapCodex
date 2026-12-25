@@ -107,7 +107,7 @@ export function BusinessTypeControl({ businessId, page, locale, status, onStatus
     <Region state={presets.state} retry={presets.reload} empty={<EmptyState title={ar ? "لا توجد أنواع" : "No business types"} />}>
       {(data) => { const selected = data.presets.find((preset) => preset.id === presetId); return <form className="grid gap-3" onSubmit={save}>
         <label className="grid gap-1.5 text-sm font-medium" htmlFor="business-type-select">{ar ? "النوع" : "Type"}
-          <Select value={presetId} onValueChange={(next) => setPresetId(next ?? current)}><SelectTrigger id="business-type-select" className="w-full sm:w-72"><SelectValue /></SelectTrigger><SelectContent>{data.presets.map((preset) => <SelectItem key={preset.id} value={preset.id}>{presetNames[preset.id]?.[locale] ?? preset.id}</SelectItem>)}</SelectContent></Select>
+          <Select items={data.presets.map((preset) => ({ value: preset.id, label: presetNames[preset.id]?.[locale] ?? preset.id }))} value={presetId} onValueChange={(next) => setPresetId(next ?? current)}><SelectTrigger id="business-type-select" className="w-full sm:w-72"><SelectValue /></SelectTrigger><SelectContent>{data.presets.map((preset) => <SelectItem key={preset.id} value={preset.id}>{presetNames[preset.id]?.[locale] ?? preset.id}</SelectItem>)}</SelectContent></Select>
         </label>
         {selected && <PresetSummary preset={selected} locale={locale} />}
         <div className="flex flex-wrap items-center gap-3"><Button type="submit" disabled={pending || presetId === current}>{pending ? (ar ? "جارٍ الحفظ…" : "Saving…") : (ar ? "حفظ نوع النشاط" : "Save business type")}</Button>{status && <p role="status" className="text-sm text-muted-foreground">{status}</p>}</div>

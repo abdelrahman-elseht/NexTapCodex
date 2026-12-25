@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/app
 import { chooseOnsiteService, isOnsiteServiceKey } from "@/apps/shared/order-charges-service";
 import { hasTwoDecimals, validateOrderCharges, type OrderCharges } from "@/workers/phase1-foundation/src/domain/order-charges";
 import { staffApi } from "./staff-api";
-import { failed, useRequest } from "./staff-state";
+import { failed, StaffErrorState, useRequest } from "./staff-state";
 
 type Locale = "en" | "ar";
 const keys = ["onsite.taxPercent", "onsite.servicePercent", "onsite.serviceFeeMinor", "delivery.taxPercent", "delivery.deliveryFeeMinor", "pickup.taxPercent"] as const;
@@ -39,12 +39,12 @@ const signature = (draft: Draft) => keys.map((path) => (draft.enabled.has(path) 
 
 const labels = { en: { title: "Order charges", desc: "Choose charges for each order type. Disabled charges are omitted.", onsite: "On-site", delivery: "Delivery", pickup: "Pickup", tax: "Tax", service: "Service charge", flatService: "Flat service fee", fee: "Delivery fee", save: "Save order charges", percentError: "Enter a percentage greater than 0 and at most 100, with up to 2 decimal places.", feeError: "Enter a positive amount up to EGP 1,000,000.", saved: "Order charges saved to the draft.", unchanged: "Change a charge to save." }, ar: { title: "رسوم الطلب", desc: "اختر الرسوم لكل نوع طلب. لن تُحفظ الرسوم غير المفعّلة.", onsite: "داخل المكان", delivery: "التوصيل", pickup: "الاستلام", tax: "الضريبة", service: "رسوم الخدمة", flatService: "رسوم خدمة ثابتة", fee: "رسوم التوصيل", save: "حفظ رسوم الطلب", percentError: "أدخل نسبة أكبر من 0 وحتى 100، بمنزلتين عشريتين كحد أقصى.", feeError: "أدخل مبلغاً موجباً لا يتجاوز 1,000,000 جنيه.", saved: "تم حفظ رسوم الطلب في المسودة.", unchanged: "غيّر أحد الرسوم لتتمكن من الحفظ." } } as const;
 
-export function StaffOrderChargesEditor({ locale, initial, onSave }: { locale: Locale; initial: OrderCharges; onSave: (charges: OrderCharges) => Promise<void> }) {
+export function StaffOrderChargesEditor({ locale, initial, saved = false, onSave }: { locale: Locale; initial: OrderCharges; saved?: boolean; onSave: (charges: OrderCharges) => Promise<void> }) {
   const t = labels[locale];
   const ar = locale === "ar";
   const [draft, setDraft] = useState(() => decode(initial));
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<string>(saved ? t.saved : "");
   const [pending, setPending] = useState(false);
   const [savedSignature, setSavedSignature] = useState(() => signature(decode(initial)));
   const changed = signature(draft) !== savedSignature;
@@ -148,10 +148,11 @@ export function StaffOrderChargesEditor({ locale, initial, onSave }: { locale: L
   );
 }
 
-export function StaffOrderChargesControl({ businessId, pageId, locale, onSaved }: { businessId: string; pageId: string; locale: Locale; onSaved: () => void }) {
+export function StaffOrderChargesControl({ businessId, pageId, locale, saved, onSaved }: { businessId: string; pageId: string; locale: Locale; saved: boolean; onSaved: () => void }) {
   const data = useRequest((signal) => staffApi.orderCharges(businessId, pageId, signal), `order-charges:${businessId}:${pageId}`);
   const [revision, setRevision] = useState(0);
   useEffect(() => { if (data.state.status === "success") setRevision(data.state.data.draftRevision); }, [data.state]);
+  if (data.state.status === "error") return <Card><CardHeader><CardTitle>{labels[locale].title}</CardTitle></CardHeader><CardContent><StaffErrorState error={data.state.error} locale={locale} onRetry={data.reload} /></CardContent></Card>;
   if (data.state.status !== "success") return null;
-  return <StaffOrderChargesEditor key={`${pageId}:${revision}`} locale={locale} initial={data.state.data.orderCharges} onSave={async (charges) => { const result = await staffApi.saveOrderCharges(businessId, pageId, { expectedRevision: revision, orderCharges: charges }); setRevision(result.data.draftRevision); onSaved(); }} />;
+  return <StaffOrderChargesEditor key={`${pageId}:${revision}`} locale={locale} saved={saved} initial={data.state.data.orderCharges} onSave={async (charges) => { const result = await staffApi.saveOrderCharges(businessId, pageId, { expectedRevision: revision, orderCharges: charges }); setRevision(result.data.draftRevision); onSaved(); }} />;
 }

@@ -18,7 +18,7 @@ describe("owner invitation states", () => {
   it("says what to do next for an expired invitation and a failed email", () => {
     expect(invitationDetail({ ...invitation, expiresAt: "2026-12-01T12:00:00.000Z" }, "expired", "en")).toContain("Send a new invitation to the same email.");
     expect(deliveryMessage("sent", "en")).toEqual({ text: "Invitation sent.", error: false });
-    expect(deliveryMessage("sent", "en", true).text).toBe("Invitation sent again.");
+    expect(deliveryMessage("sent", "en", true).text).toBe("Invitation sent again. The old link no longer works.");
     expect(deliveryMessage("failed", "ar")).toMatchObject({ error: true, text: expect.stringContaining("إرسال مرة أخرى") });
   });
 });

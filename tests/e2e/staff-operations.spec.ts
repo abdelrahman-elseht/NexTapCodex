@@ -59,7 +59,7 @@ test("staff can search, assign, filter, and deactivate a card", {
   await expect(page.getByText(new RegExp(`${batch.batchCode} · Synthetic Profile · revision 2`))).toBeVisible();
   const stateFilter = page.getByRole("combobox", { name: "State" });
   await stateFilter.click();
-  await page.getByRole("option", { name: "active", exact: true }).click();
+  await page.getByRole("option", { name: "Active", exact: true }).click();
   await expect(page.getByText(new RegExp(`${card.serial} · active`))).toBeVisible();
   await page.getByRole("button", { name: "Manage" }).click();
   await page.getByLabel("Audit reason").fill("E2E deactivation");
@@ -68,7 +68,7 @@ test("staff can search, assign, filter, and deactivate a card", {
   await expect(confirmation).toContainText("Deactivate this card?");
   await confirmation.getByRole("button", { name: "Deactivate card", exact: true }).click();
   await stateFilter.click();
-  await page.getByRole("option", { name: "disabled", exact: true }).click();
+  await page.getByRole("option", { name: "Deactivated", exact: true }).click();
   await expect(page.getByText(new RegExp(`${card.serial} · disabled`))).toBeVisible();
   await captureLocaleEvidence(page, testInfo, "staff-cards");
 });
@@ -97,7 +97,7 @@ test("staff can search business media and use page-scoped upload and delete cont
 }, async ({ page }, testInfo) => {
   await openStaffRoute(page, "media");
   await page.getByRole("combobox", { name: "Upload target page" }).click();
-  await page.getByRole("option", { name: /Synthetic Profile · page-test-001/ }).click();
+  await page.getByRole("option", { name: /Synthetic Profile · \/synthetic-profile/ }).click();
   await page.getByRole("button", { name: "Set upload page" }).click();
   await expect(page.getByLabel("Search this business's media")).toBeVisible();
 
@@ -143,7 +143,7 @@ test("staff can publish a schedule and confirm its cancellation", {
 
   await openStaffRoute(page, "schedules");
   await page.getByRole("combobox", { name: "Page" }).click();
-  await page.getByRole("option", { name: /Synthetic Profile · page-test-001/ }).click();
+  await page.getByRole("option", { name: /Synthetic Profile · \/synthetic-profile/ }).click();
   await page.getByRole("button", { name: "Load schedules" }).click();
   const schedule = page.locator("li").filter({ hasText: scheduleId });
   await expect(schedule).toBeVisible();
