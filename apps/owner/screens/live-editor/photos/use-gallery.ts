@@ -48,6 +48,13 @@ export function movedCard(gallery: GalleryImage[], card: number, step: -1 | 1): 
   return next;
 }
 
+/** The photos a new one must differ from: every card, or one card's own photo and those under it. */
+export function alreadyThere(gallery: GalleryImage[], under: string | null, photo: ProfileImage): boolean {
+  const card = under === null ? undefined : gallery.find((one) => keyOf(one) === under);
+  const beside: ProfileImage[] = under === null ? gallery : card ? [card, ...(card.extras ?? [])] : [];
+  return beside.some((one) => keyOf(one) === keyOf(photo));
+}
+
 /** How many of the chosen files still fit: the gallery's different photos, and under one card its extra photos. */
 export function roomFor(gallery: GalleryImage[], card: number | null): number {
   const inGallery = MAX_GALLERY_PHOTOS - galleryPhotoCount(gallery);
@@ -120,8 +127,7 @@ export function useGallery(ctx: EditorContext, gallery: GalleryImage[], update: 
         if (problem) { setMessage(`${file.name}: ${problem}`); continue; }
         const photo = await send(file, await centred(file));
         // The same file again is the same stored photo, so a second place for it would only repeat it.
-        const beside: ProfileImage[] = under === null ? latest.current : latest.current.find((one) => keyOf(one) === under)?.extras ?? [];
-        if (beside.some((one) => keyOf(one) === keyOf(photo))) { repeats += 1; continue; }
+        if (alreadyThere(latest.current, under, photo)) { repeats += 1; continue; }
         // In the page from here on, saved or not: the bar says a failed save, and Undo must still take it out.
         added.push(photo.mediaAssetId!);
         await apply((now) => {

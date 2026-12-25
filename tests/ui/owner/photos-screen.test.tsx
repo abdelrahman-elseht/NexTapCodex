@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { EditorContext } from "@/apps/owner/screens/live-editor/editors/photo-picker";
 import { PhotosScreen } from "@/apps/owner/screens/live-editor/photos/photos-screen";
-import { movedCard, roomFor, withoutPhoto, withPhoto } from "@/apps/owner/screens/live-editor/photos/use-gallery";
+import { alreadyThere, movedCard, roomFor, withoutPhoto, withPhoto } from "@/apps/owner/screens/live-editor/photos/use-gallery";
 import { normalizeProfileModel } from "@/apps/owner/screens/live-editor/profile-normalize";
 import type { GalleryImage, ProfileImage } from "@/apps/owner/screens/live-editor/profile-model";
 
@@ -28,6 +28,14 @@ describe("gallery changes on the Photos screen", () => {
     expect(names(movedCard(gallery, 1, -1))).toEqual(["b", "a+a1+a2", "c+c1"]);
     expect(movedCard(gallery, 0, -1)).toBe(gallery);
     expect(movedCard(gallery, 2, 1)).toBe(gallery);
+  });
+
+  it("does not add a photo twice, a card's own photo included", () => {
+    expect(alreadyThere(gallery, "assets/a.avif", photo("a"))).toBe(true);
+    expect(alreadyThere(gallery, "assets/a.avif", photo("a2"))).toBe(true);
+    expect(alreadyThere(gallery, "assets/a.avif", photo("b"))).toBe(false);
+    expect(alreadyThere(gallery, null, photo("b"))).toBe(true);
+    expect(alreadyThere(gallery, null, photo("a1"))).toBe(false);
   });
 
   it("counts the room left: 30 photos in all and 14 under one", () => {
