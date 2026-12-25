@@ -5,7 +5,7 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 // Covers the owner "Sold out today" switch through the Worker: it saves at once, republishes the live page, and the guest
-// page data carries when it turns itself off. Excludes the reset-time rules (tests/unit/catalog-sold-out.test.ts).
+// page data carries when it turns itself off; and the same switch on a cashier phone. Excludes the reset-time rules (tests/unit/catalog-sold-out.test.ts).
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
@@ -88,6 +88,39 @@ describe("owner Sold out today switch", () => {
     const cleared = await app.request(`${base}/catalog/products/latte/sold-out`, { method: "PUT", headers: owner,
       body: JSON.stringify({ soldOut: false, idempotencyKey: "sold-out-3" }) }, env);
     expect(await cleared.json()).toMatchObject({ soldOutUntilUtc: null, live: true });
+    expect((await siteData()).catalog?.products.find((product) => product.id === "latte")?.soldOutUntilUtc).toBeUndefined();
+  });
+
+  it("lets a signed-in cashier mark a live item sold out from the counter phone", async () => {
+    const save = async (expectedRevision: number, products: Array<[string, string]>) => (await app.request("/admin/businesses/nb/pages/np/catalog", { method: "PUT", headers: staff,
+      body: JSON.stringify({ expectedRevision, products: products.map(([id, ar]) => ({ id, productCode: id, title: { en: id, ar }, options: [], priceMinor: 100, visible: true, priceVisible: true })) }) }, env)).status;
+    expect(await save(1, [["latte", "لاتيه"]])).toBe(200);
+    expect((await app.request("/admin/businesses/nb/pages/np/catalog/publish", { method: "POST", headers: staff, body: JSON.stringify({ expectedRevision: 2 }) }, env)).status).toBe(200);
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T4' WHERE id='nb'").run();
+    const post = (path: string, body: unknown, cookie = "") => app.request(base + path, { method: "POST",
+      headers: { ...owner, ...(cookie ? { cookie: `nextap_counter=${cookie}` } : {}) }, body: JSON.stringify(body) }, env);
+    const mona = (await (await post("/loyalty/cashiers", { name: "Mona", role: "cashier", pin: "1234" })).json() as { id: string }).id;
+    await post("/loyalty/cashiers", { name: "Omar", role: "manager", pin: "9876" });
+    const cookie = /nextap_counter=([^;]+)/.exec((await post("/loyalty/counter-phones", { label: "Front" })).headers.get("set-cookie") ?? "")![1]!;
+    const counter = (path: string, body?: unknown) => app.request(`${base}/counter/sold-out${path}`, { method: body ? "PUT" : "GET",
+      headers: { ...owner, cookie: `nextap_counter=${cookie}` }, ...(body ? { body: JSON.stringify(body) } : {}) }, env);
+
+    expect((await counter("")).status).toBe(401);
+    expect((await counter("/latte", { soldOut: true, idempotencyKey: "too-early" })).status).toBe(401);
+    expect((await post("/counter/sign-in", { cashierId: mona, pin: "1234" }, cookie)).status).toBe(200);
+    expect(await (await counter("")).json()).toEqual({ published: false, categories: [], products: [] });
+    expect((await app.request("/admin/businesses/nb/pages/np/publish", { method: "POST", headers: staff,
+      body: JSON.stringify({ expectedDraftRevision: 1, operationId: "first-publish", idempotencyKey: "first-publish" }) }, env)).status).toBe(200);
+    // an item only in the unpublished draft is not offered to the cashier
+    expect(await save(2, [["latte", "لاتيه"], ["mocha", "موكا"]])).toBe(200);
+    const list = async () => await (await counter("")).json() as { products: Array<{ id: string; soldOutUntilUtc?: string }> };
+    expect((await list()).products).toEqual([{ id: "latte", title: { en: "latte", ar: "لاتيه" }, categoryIds: [] }]);
+
+    const marked = await (await counter("/latte", { soldOut: true, idempotencyKey: "cashier-1" })).json() as { soldOutUntilUtc: string; live: boolean };
+    expect(marked.live).toBe(true);
+    expect((await siteData()).catalog?.products.find((product) => product.id === "latte")?.soldOutUntilUtc).toBe(marked.soldOutUntilUtc);
+    expect((await list()).products[0]?.soldOutUntilUtc).toBe(marked.soldOutUntilUtc);
+    expect(await (await counter("/latte", { soldOut: false, idempotencyKey: "cashier-2" })).json()).toMatchObject({ soldOutUntilUtc: null, live: true });
     expect((await siteData()).catalog?.products.find((product) => product.id === "latte")?.soldOutUntilUtc).toBeUndefined();
   });
 

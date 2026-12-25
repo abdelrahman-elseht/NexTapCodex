@@ -53,25 +53,25 @@ describe("the Orders now card", () => {
     expect(cafeClock(at, "en", "Asia/Riyadh")).toBe("8:30 PM");
     expect(cafeClock(at, "en", "Not/AZone")).toBe("7:30 PM");
     expect(statusText({ from: 1, until: at }, "en", "Africa/Cairo")).toBe("Stopped until 7:30 PM");
-    expect(statusText({ from: 1, until: at }, "ar", "Africa/Cairo")).toBe("واقف لحد 7:30 م");
+    expect(statusText({ from: 1, until: at }, "ar", "Africa/Cairo")).toBe("متوقف حتى الساعة 7:30 م");
     expect(statusText({ from: 1, until: null }, "en", "Africa/Cairo")).toBe("Stopped until you turn it on");
-    expect(statusText({ from: 1, until: null }, "ar", "Africa/Cairo")).toBe("واقف لحد ما تشغّله");
+    expect(statusText({ from: 1, until: null }, "ar", "Africa/Cairo")).toBe("متوقف حتى تشغّله");
     expect([statusText(null, "en", "Africa/Cairo"), statusText(null, "ar", "Africa/Cairo")]).toEqual(["Open", "مفتوح"]);
   });
 
   it("names what the button and the saved note did, a booking request by its own name", () => {
     expect(stopButtonText("delivery", "en", false)).toBe("Stop delivery");
-    expect(stopButtonText("delivery", "ar", false)).toBe("وقف التوصيل");
-    expect(stopButtonText("all", "ar", false)).toBe("وقف كل الطلبات");
+    expect(stopButtonText("delivery", "ar", false)).toBe("إيقاف التوصيل");
+    expect(stopButtonText("all", "ar", false)).toBe("إيقاف كل الطلبات");
     expect(stopButtonText(null, "en", false)).toBe("Choose what to stop");
     expect([typeName("pickup", "en", true), typeName("pickup", "en", false), typeName("delivery", "en", true)]).toEqual(["Booking requests", "Pickup", "Delivery"]);
     expect(savedText({ action: "resume", type: "delivery" }, "en", false)).toBe("Delivery: turned on.");
-    expect(savedText({ action: "stop", type: "all", duration: "today" }, "ar", false)).toBe("كل الطلبات: اتوقف.");
+    expect(savedText({ action: "stop", type: "all", duration: "today" }, "ar", false)).toBe("كل الطلبات: تم الإيقاف.");
   });
 
   it("says a change was not saved, and that the phone is offline", () => {
     expect(problemText("conflict", "en", true)).toBe("Not saved. Try again.");
     expect(problemText("offline", "en", true)).toContain("No internet connection. Not saved.");
-    expect(problemText("offline", "ar", false)).toContain("مفيش إنترنت");
+    expect(problemText("offline", "ar", false)).toContain("لا يوجد اتصال بالإنترنت");
   });
 });

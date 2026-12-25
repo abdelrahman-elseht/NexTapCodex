@@ -1,6 +1,6 @@
 # Cashier page, spec
 
-Status: **style chosen by the owner on 2026-12-24 (style 1, "first order open"); built, not live.** Not in this slice: O-11, O-21. Done after it (2026-12-25): O-22, O-24 and the note in O-20. Element list and measurements: [inventory/cashier.md](inventory/cashier.md). Tasks: O-1 to O-24 in [TASKS.md](TASKS.md).
+Status: **style chosen by the owner on 2026-12-24 (style 1, "first order open"); built, not live.** O-11 and O-21 built 2026-12-25 (below). Done after it (2026-12-25): O-22, O-24 and the note in O-20. Element list and measurements: [inventory/cashier.md](inventory/cashier.md). Tasks: O-1 to O-24 in [TASKS.md](TASKS.md).
 
 ## What the page is for
 
@@ -29,14 +29,33 @@ Full red screen with the order large: "Confirm order" is the main button, "Later
 Number, minimum-bill box, "Add stamp"; then Find card, Scan free-item code, How stamps work. Everything after a card is found stays as it is. A known customer with no name reads "Customer •••456", not "New guest".
 
 ### More
-Stop orders (with its state), Alerts and ring, Language, Help, Change cashier (sign out), Leave cashier mode (manager PIN). Blocked alerts say how to allow them. While alerts are off, a line on Orders says orders will not ring, with one button.
+Stop orders (with its state), Sold out today (below), Alerts and ring, Language, Help, Change cashier (sign out), Leave cashier mode (manager PIN). Blocked alerts say how to allow them. While alerts are off, a line on Orders says orders will not ring, with one button.
+
+## Camera will not open (O-11)
+
+Owner's pick, 2026-12-25: a photo and the explanation, both. **Assume the cashier knows nothing about phones**, here and on every cashier screen.
+
+- A red line, then one main button, "Take a photo of the code": the phone's own camera takes one picture and the code is read from it, for an order code and a free-item code. No server change. A typed code is not offered: an order's code holds the whole order.
+- When the camera was refused: under it, numbered steps for this phone (iPhone or Android, browser or installed app, which browser), each with a small picture of what to press, then "Try again" (`apps/owner/screens/counter/camera-help.tsx`). When it failed for another reason: close other apps that use the camera, then Try again.
+- The way on by hand and Cancel stay at the bottom.
+- Menu names come from public guides, not yet checked on real phones. The photo is not yet tried on a real phone.
+
+## Sold out today (O-21)
+
+Owner's pick, 2026-12-25: **any signed-in cashier** (not managers only). Built, not live.
+
+- More, "Sold out today", with how many items are sold out. Its own page: Back, one line of help, a search, the menu by category.
+- One button with words per item: "Sold out" (نفد). A sold-out item says "Sold out until 4 AM" in red and offers a dark "Sell again" (إعادة البيع). After a change, a line with Undo.
+- The list is what customers see now (the live page), not the unpublished draft. A change republishes the live page, as the owner's switch does, and comes back by itself at 4 AM.
+- Not saved, or saved but not shown to customers yet: said on the item's own row. Never silent.
+- No new storage. Who marked it is not recorded (the owner's switch records none either).
 
 ## Rules
 - Tokens and existing components only; buttons at least 44 px; nothing covers a button. White space and thin lines, no cards inside cards.
 - Movement: short, in place, off when the person asked for less motion. Rows leave and arrive smoothly; the button answers in its own place.
 - English and Arabic equal, right to left included; «العميل», formal Arabic, "customer" in English on this page.
 - Wide screens: list on one side, the open order on the other.
-- No server change in this slice. The window for orders that rang no phone (F-4) was a later slice, approved and built after it: [UNRUNG_ORDERS.md](UNRUNG_ORDERS.md).
+- No server change in the first slice (Sold out today, added later, has its own routes). The window for orders that rang no phone (F-4) was a later slice, approved and built after it: [UNRUNG_ORDERS.md](UNRUNG_ORDERS.md).
 - Help topics, lessons and `data-help` anchors change with the page.
 
 ## Where everything went

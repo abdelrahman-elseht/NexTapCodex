@@ -4,7 +4,7 @@ export const staffLabels = {
     navigation: {
       workspace: "Workspace", directory: "Business directory", overview: "Overview", branches: "Branches & pages", profile: "Profile factory",
       operations: "Operations", grants: "Owner grants", media: "Media", publish: "Schedules & publish", analytics: "Analytics", leads: "Leads",
-      admin: "Administration", cards: "Cards", manufacturing: "Manufacturing", "slug-review": "URL review", audit: "Audit log", recovery: "Support & recovery", palettes: "Color palettes", access: "Staff access", settings: "Settings",
+      admin: "Administration", cards: "Cards", manufacturing: "Manufacturing", "slug-review": "Address requests", audit: "Audit log", recovery: "Support & recovery", palettes: "Color palettes", access: "Staff access", settings: "Settings",
     },
     directory: { title: "Business directory", description: "Find businesses available within your staff grants.", business: "Business", status: "Status", branches: "Branches", updated: "Last updated", newBusiness: "New business", businesses: "Businesses", results: "Business results", start: "Start a business" },
     overview: { title: "Business overview", context: "Selected business", status: "Business status", activity: "Recent activity", branches: "Branches & pages", brand: "Business brand", refresh: "Refresh" },
@@ -14,7 +14,7 @@ export const staffLabels = {
     navigation: {
       workspace: "مساحة العمل", directory: "دليل الأنشطة", overview: "نظرة عامة", branches: "الفروع والصفحات", profile: "مصنع الملفات",
       operations: "العمليات", grants: "صلاحيات المالكين", media: "الوسائط", publish: "الجداول والنشر", analytics: "التحليلات", leads: "العملاء المحتملون",
-      admin: "الإدارة", cards: "البطاقات", manufacturing: "التصنيع", "slug-review": "مراجعة الروابط", audit: "سجل التدقيق", recovery: "الدعم والاسترداد", palettes: "لوحات الألوان", access: "صلاحيات الفريق", settings: "الإعدادات",
+      admin: "الإدارة", cards: "البطاقات", manufacturing: "التصنيع", "slug-review": "طلبات العنوان", audit: "سجل التدقيق", recovery: "الدعم والاسترداد", palettes: "لوحات الألوان", access: "صلاحيات الفريق", settings: "الإعدادات",
     },
     directory: { title: "دليل الأنشطة", description: "ابحث عن الأنشطة التجارية المتاحة ضمن صلاحياتك.", business: "النشاط التجاري", status: "الحالة", branches: "الفروع", updated: "آخر تحديث", newBusiness: "نشاط تجاري جديد", businesses: "الأنشطة التجارية", results: "نتائج البحث عن الأنشطة", start: "بدء نشاط تجاري" },
     overview: { title: "نظرة عامة", context: "النشاط المحدد", status: "حالة النشاط", activity: "النشاط الأخير", branches: "الفروع والصفحات", brand: "هوية النشاط التجاري", refresh: "تحديث" },

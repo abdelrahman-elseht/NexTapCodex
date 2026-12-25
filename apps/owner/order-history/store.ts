@@ -66,6 +66,38 @@ export function listKeptOrders(pageId: string): Promise<KeptOrder[]> {
   });
 }
 
+/** Every page's kept orders on this phone, newest first. */
+export function listAllKeptOrders(): Promise<KeptOrder[]> {
+  return withStore<KeptOrder[]>("readonly", (store, finish) => {
+    store.index("at").getAll().onsuccess = (event) => {
+      const rows = (event.target as IDBRequest<Array<Record<string, unknown>>>).result ?? [];
+      finish(rows.filter((row) => row && typeof row.p === "string" && typeof row.k === "string" && !row.stub).reverse().map((row) => keptOrder(row, row.p as string)));
+    };
+  });
+}
+
+/** While this row is here the phone is signed out and public/pager-sw.js keeps no order (the same name there). */
+const SIGNED_OUT_ROW = "signed-out";
+
+/** Signing out: removes the kept orders and leaves the worker its note. `keepBefore`: orders that arrived before it stay,
+ * since only this phone has them; null removes all. */
+export function forgetOrders(keepBefore: number | null): Promise<void> {
+  return withStore<void>("readwrite", (store) => {
+    store.openCursor().onsuccess = (event) => {
+      const cursor = (event.target as IDBRequest<IDBCursorWithValue | null>).result;
+      if (!cursor) { store.put({ k: SIGNED_OUT_ROW, stub: true }); return; }
+      const row = cursor.value as { receivedAt?: unknown; stub?: unknown };
+      if (keepBefore === null || row.stub || !(typeof row.receivedAt === "number" && row.receivedAt < keepBefore)) cursor.delete();
+      cursor.continue();
+    };
+  });
+}
+
+/** Signed in again: the worker keeps orders from now on. */
+export function keepOrdersAgain(): Promise<void> {
+  return withStore<void>("readwrite", (store) => { store.delete(SIGNED_OUT_ROW); });
+}
+
 /** This page's kept orders that arrived after `since` (ms), newest first. Reads only those rows. */
 export function listKeptSince(pageId: string, since: number): Promise<KeptOrder[]> {
   return withStore<KeptOrder[]>("readonly", (store, finish) => {

@@ -150,7 +150,7 @@ async function keepHeld(payload) {
   // `unrung`: it may be hours old, so the cashier's New keeps it longer than a pushed one (orders/tabs.ts)
   const record = { ...historyRecord(order, orderId, payload), unrung: true };
   const cancelled = await keepOrder(record);
-  return cancelled === undefined ? { kept: false } : { kept: true, cancelled: cancelled || calledOff.has(orderId), order, b: record.b, p: record.p };
+  return cancelled === undefined || cancelled === null ? { kept: false } : { kept: true, cancelled: cancelled || calledOff.has(orderId), order, b: record.b, p: record.p };
 }
 
 // Orders whose cancel push this worker got: the order's own push may still be on its way, or about to show.
@@ -248,6 +248,7 @@ self.addEventListener("push", (event) => {
 // Kept in IndexedDB on this phone only, for ORDER_DAYS days and at most ORDER_MAX orders (oldest go first). Never rejects,
 // so a full or blocked store can't stop the notification. The app reads it in order-history/store.ts (same names).
 // `byGuest`: the guest cancelled it while it waited. `stub`: that news came before the order, which replaces the stub.
+// A "signed-out" row (order-history/store.ts, written at sign-out) means this phone keeps no order; its alerts still show.
 const ORDER_DAYS = 60;
 const ORDER_MAX = 5000;
 function inOrders(work) {
@@ -273,8 +274,11 @@ function inOrders(work) {
 /** Resolves true when the guest had cancelled this order before it got here. */
 function keepOrder(record) {
   return inOrders((store, cancelled) => {
-    store.get(record.k).onsuccess = (read) => {
-      const row = read.target.result;
+    let row;
+    store.get(record.k).onsuccess = (read) => { row = read.target.result; };
+    store.get("signed-out").onsuccess = (note) => {
+      // null: not kept, and not a failure either
+      if (note.target.result) { cancelled(row?.byGuest ? true : null); return; }
       if (row?.byGuest) {
         cancelled();
         if (row.stub) store.put({ ...record, state: "cancelled", byGuest: true });

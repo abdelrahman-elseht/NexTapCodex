@@ -10,7 +10,7 @@ import type { AppVariables, Env } from "../env";
 import { basicStaffIds, checkPin, findLock, linkStaffPhonePush, listCashiers, revokeLock, signInCashier } from "../domain/counter";
 import { upsertPagerSubscription } from "../domain/pager-subscriptions";
 import { subscriptionInput } from "./owner-pager";
-import { cardTokenKey, cardTokenValid, counterTokenHash, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
+import { cardPhone, cardTokenKey, cardTokenValid, counterTokenHash, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
 import { getProgram, lookupCard, redeemReward, renameCard, stampCard, undoStamp } from "../domain/loyalty";
 import { featureMinimumTier, tierHasFeature } from "../domain/entitlements";
 import { DomainError } from "../domain/errors";
@@ -86,7 +86,7 @@ export async function requireCounter(context: OwnerContext, need: "phone" | "rin
 }
 
 async function cardKey(context: OwnerContext, rawPhone: string): Promise<{ key: string; last3: string }> {
-  const phone = normalizePhone(rawPhone);
+  const phone = cardPhone(rawPhone);
   if (!phone) throw new DomainError("invalid_phone", 422);
   return { key: await phoneKey(loyaltyPhoneSecret(context.env), context.req.param("businessId") ?? "", phone), last3: phone.slice(-3) };
 }
@@ -226,7 +226,7 @@ router.post(counter + "/orders/scan", async (context) => {
   // What the scanned order says, the same for the staff's push and for the record on its row (domain/order-records.ts).
   const content = { tableNumber: order.tableNumber,
     ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.note ? { note: order.note } : {}),
-    ...(stamp ? { stamp: true } : !phone && page.loyaltyOn === 1 ? { stampByPhone: true } : {}),
+    ...(stamp ? { stamp: true } : page.loyaltyOn === 1 ? { stampByPhone: true } : {}),
     // the same push as a priced guest order (routes/pager.ts): line prices or flags, the offers with amounts, the totals
     ...(priced && totals ? { ...(priced.offers.length ? { offers: priced.offers.map((offer) => offer.label), offerMinors: priced.offers.map((offer) => offer.minor) } : {}), prices: totals } : {}),
     items: priced ? priced.lines.map((line) => ({ name: line.name, quantity: line.quantity, ...(line.options ? { options: line.options } : {}),

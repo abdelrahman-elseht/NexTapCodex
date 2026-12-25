@@ -150,7 +150,7 @@ export type StaffTapReport = { timeZone: string } & ({ status: "not_in_plan"; re
   | { status: "available"; countedThrough: string | null; days: TapDay[] });
 
 /** One owner URL request as the staff list shows it; page fields are null when the page is gone. */
-export interface StaffSlugRequest { id: string; pageId: string; proposedSlug: string; reason: string; status: string; decisionReason: string | null; createdAt: string; decidedAt: string | null; pageTitle: string | null; currentSlug: string | null; pageRevision: number | null }
+export interface StaffSlugRequest { id: string; pageId: string; proposedSlug: string; reason: string; status: string; decisionReason: string | null; createdAt: string; decidedAt: string | null; pageTitle: string | null; currentSlug: string | null; pageRevision: number | null; pageLive: number | null }
 
 export const staffApi = {
   staffAccess(signal?: AbortSignal) {

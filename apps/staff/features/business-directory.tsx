@@ -29,7 +29,7 @@ function restoreNewBusinessSetup(): Partial<NewBusinessSetup> {
 }
 
 /** `onChanged` runs after each submit that created or finished a business, so the directory above lists it without a reload. */
-function CreateBusiness({ onChanged }: { onChanged: () => void }) {
+function CreateBusiness({ onChanged, onAnother }: { onChanged: () => void; onAnother: () => void }) {
   const locale = useLocale();
   const [restored] = useState(restoreNewBusinessSetup);
   const [name, setName] = useState(restored.name ?? "");
@@ -83,7 +83,8 @@ function CreateBusiness({ onChanged }: { onChanged: () => void }) {
         await staffApi.createMainPage(createdBusinessId, {
           pageId: `page-${crypto.randomUUID()}`, title: pageTitle.trim(), slug: slug.trim(),
           language: locale, templateId: "profile-default", initialProfile: { businessName: name.trim() }, timezone: timezone.trim(), businessTypePresetId: presetId,
-        });
+        // Added meanwhile from the business's own screen, or by a first try that did succeed.
+        }).catch((error: unknown) => { if (failed(error, locale).code !== "main_page_exists") throw error; });
         mainPageReady = true;
         setPageCreated(true);
       }
@@ -133,6 +134,7 @@ function CreateBusiness({ onChanged }: { onChanged: () => void }) {
     </div>
     {status && <p className="text-sm" role="status">{status}</p>}
     <Button type="submit" size="touch" disabled={pending || complete || (!businessId && !name.trim()) || (!pageCreated && (!pageTitle.trim() || !slug.trim() || !timezone.trim() || !presetId))}><Building2 aria-hidden="true" />{pending ? (locale === "ar" ? "جارٍ الإعداد…" : "Setting up…") : locale === "ar" ? complete ? "تم إعداد النشاط" : pageCreated ? "إعادة محاولة الدعوة" : businessId ? "إعادة محاولة الصفحة الرئيسية" : "إنشاء النشاط والصفحة" : complete ? "Setup complete" : pageCreated ? "Retry owner invitation" : businessId ? "Retry main page" : "Create business and page"}</Button>
+    {businessId && <Button type="button" size="touch" variant="outline" disabled={pending} onClick={onAnother}>{locale === "ar" ? "بدء نشاط آخر" : "Start another business"}</Button>}
   </form>;
 }
 
@@ -144,6 +146,7 @@ export function BusinessDirectory() {
   const labels = staffLabels[locale].directory;
   const [query, setQuery] = useState("");
   const [showArchived, setShowArchived] = useState(false);
+  const [newRound, setNewRound] = useState(0);
   const search = useDebouncedValue(query.trim());
   const { state, reload } = useRequest((signal) => staffApi.listBusinesses(search, signal, showArchived), `directory:${search}:${showArchived}`);
   const records = state.status === "success" ? state.data.businesses : [];
@@ -169,6 +172,6 @@ export function BusinessDirectory() {
         </>}
       </AsyncRegion>
     </CardContent></Card>
-    <Card id="new-business"><CardHeader><CardTitle>{ar ? "بدء نشاط تجاري" : "Start a business"}</CardTitle><CardDescription>{ar ? "إنشاء النشاط يتطلب صلاحية التعديل؛ إعداد الصفحة الأولى والقالب يأتيان بعد ذلك." : "Business creation requires edit access. First-page and template setup follow as separate steps."}</CardDescription></CardHeader><CardContent><CreateBusiness onChanged={reload} /></CardContent></Card>
+    <Card id="new-business"><CardHeader><CardTitle>{ar ? "بدء نشاط تجاري" : "Start a business"}</CardTitle><CardDescription>{ar ? "إنشاء النشاط يتطلب صلاحية التعديل؛ إعداد الصفحة الأولى والقالب يأتيان بعد ذلك." : "Business creation requires edit access. First-page and template setup follow as separate steps."}</CardDescription></CardHeader><CardContent><CreateBusiness key={newRound} onChanged={reload} onAnother={() => { sessionStorage.removeItem(newBusinessSetupKey); setNewRound(newRound + 1); }} /></CardContent></Card>
   </div>;
 }

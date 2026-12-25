@@ -97,7 +97,7 @@ Inventory: `cashier.md`, `waiter-and-pager.md`, `ownerhome.md` §8 to §10.
 | O-8 | Customer tries to cancel after confirm: refused, cashier not told | Missing | 2 | B | follow-up 6 |
 | O-9 | After Ready the row only says "Close"; cancelling from the list is gone | Missing | 1 | B | C11-a |
 | O-10 | Alerts blocked: "Turn on" does nothing and does not say how to allow them. Nothing warns when alerts are off and the app is closed | Missing | 1 | B, C | C5-a, C5-b |
-| O-11 | Camera refused: no way to type an order code or free-item code | Missing | 1 | B | C14-a, C15-a |
+| O-11 | Done, not live ([spec](CASHIER.md)): a photo of the code, and steps to allow the camera. Camera refused: no way to type an order code or free-item code | Missing | 1 | B | C14-a, C15-a |
 | O-12 | "Got it" does not confirm; say what happens next | Misleading | 1 | B | feedback F22 |
 | O-13 | "Ring gate" is a yellow page with no button; "Turn on ring" and "Turn on" alerts compete | Purpose | 2 | B | C3-a |
 | O-14 | Confirm and Ignore act at once with no undo | Missing | 2 | B | C10-b |
@@ -107,7 +107,7 @@ Inventory: `cashier.md`, `waiter-and-pager.md`, `ownerhome.md` §8 to §10.
 | O-18 | A known customer without a name reads "New guest" | Misleading | 2 | B | C17-a |
 | O-19 | No internet and an ended sign-in share one message; say the order is not confirmed yet | Misleading | 2 | B | C17-b |
 | O-20 | Done, not live: a line under the new stop says until when one can still arrive. After "Stop orders" a delivery or pickup is still taken for 2 minutes, by design. Say so | Misleading | 2 | C | corrections |
-| O-21 | No sold-out control on the cashier phone | Missing | 2 | B | missing 7 |
+| O-21 | Done, not live. No sold-out control on the cashier phone | Missing | 2 | B | missing 7 |
 | O-22 | Done, not live. The flag text says "this phone"; the rule is by address | Words | 3 | C | follow-up 6 |
 | O-23 | At 1280 px the queue is one stretched column | Layout | 2 | B | follow-up 10 |
 | O-24 | Done, not live. PIN digits typed while the server answers are lost | Bug | 3 | C | C2-a |
@@ -255,7 +255,7 @@ Inventory: `loyaltyteam.md`.
 | L-4 | Done, not live. The owner cannot give or take back a free item, or move a customer to a new number | Missing | 1 | B | L1-4, M-4 |
 | L-5 | Done, not live. Turning loyalty off with stamped customers gives no warning | Missing | 1 | B | round 2 |
 | L-6 | Done, not live. "Fix the boxes marked in red" with no red box when the minimum is too high | Feedback | 2 | B | round 2 |
-| L-7 | "Last 14 days" shows an all-time card count; days without stamps are missing | Misleading | 2 | B, C | A6-F3, A6-F4 |
+| L-7 | Done, not live. "Last 14 days" shows an all-time card count; days without stamps are missing | Misleading | 2 | B, C | A6-F3, A6-F4 |
 | T-1 | Done, not live (as "Stop all access"; a person stays listed). No "Remove from team"; every permission must be unticked | Missing | 1 | B | T1-4 |
 | T-2 | Done, not live. An expired invitation looks waiting | Misleading | 1 | B | T1-2 |
 | T-3 | Done, not live. Results of Resend, Revoke and Save access show at the top | Feedback | 1 | B | T1-1 |
@@ -303,6 +303,12 @@ Plain bugs fixed 2026-12-25 (no design change): S-8 (dropdowns, page kind and vi
 
 Picked 2026-12-25, S-1, closing a café's page: keep three buttons and ask before acting. The page screen says "Who can open this page" and how it is now, with **Open it**, **Hide for now** and **Turn off** (the current one greyed). Each press opens a bottom sheet with the page's name, what happens to customers and the owner, the reason, one confirm button and one way out. Nothing changes before the confirm. Not picked: one status line with both ways inside a sheet. The other one-press actions in S-1 are not decided.
 
+Picked 2026-12-25, S-3 and S-14, a business left with no page: a button on the business's first screen. It says there is no page yet and customers have nothing to open, with one button, **Add its main page**, that opens a bottom sheet (business type, page name, page address, the time zone as a closed line; **Create the page** or **Not now**). After it: the main page's address, "Not published yet" and **Open the page**. The new-business form can also start another business after a half-finished one. Not picked: the same form on Branches and pages. The screen says "business", not "café", as the app does.
+
+Picked 2026-12-25, S-1, a request for a new web address: **Approve** and **Reject** on each waiting request, under the title "New address requests". Each press opens a bottom sheet with both addresses, what happens, "Your reason", one confirm button and **Not now**. Approving: the new address starts working and the old one keeps working; the owner sees the reason. The "Select request" step and the page revision box go (the app fills the revision). Not picked: today's steps with a question added. Built 2026-12-25; a decided request shows only the address that was asked.
+
+Picked 2026-12-25, S-1, the last three one-press actions: ask before all three, with a bottom sheet and **Not now**. Publishing a planned change says what it is and when customers see it (**Publish it**). Archiving a colour set says it cannot be picked, copied or brought back and that pages using it keep their colours (red **Archive the colours**). Assigning a card says which page a tap or scan opens from now (**Assign the card**). Nothing else on those screens changes. Not picked: ask only before archiving. Build not started yet.
+
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
 | S-1 | Takedown, Publish schedule, Approve/Reject, Archive palette and Assign card act on one press | Missing | 1 | B, C | S32, S59, S78, S39, S73 |
@@ -332,7 +338,7 @@ Screens or places that do not exist today. Each needs the owner's yes before it 
 | X-1 | One order, on its own | Owner, cashier | Orders open on a settings page | O-30 to O-34 |
 | X-2 | Is everything ready? (page live, phones ringing, orders open) | Owner | Orders can be refused without anyone knowing | H-1, F-4 |
 | X-3 | End of day: orders, money, cancelled | Owner | Asked daily, not answered | O-60, O-61, N-4 |
-| X-4 | Sold out today | Owner, cashier | No list, not on the cashier phone | O-21, P-6 |
+| X-4 | Sold out today | Owner, cashier | On the cashier phone since 2026-12-25 (O-21), not live; no owner list | O-21, P-6 |
 | X-5 | Older versions and undo for the page | Owner | A mistake cannot be taken back | E-3 |
 | X-6 | Order types, times and charges, from the menu | Owner | Hidden behind the cart | E-4 |
 | X-7 | My account | Owner | Email, phone, other devices | G-3 |
@@ -343,6 +349,8 @@ Screens or places that do not exist today. Each needs the owner's yes before it 
 | X-12 | All branches together | Owner with branches | Each branch is separate | N-5 |
 | X-13 | Cafés that need help today | NexTap staff | Checked one by one | S-13 |
 | X-14 | First day for a new cashier or team member | Cashier, member | No first steps by role | H-5 |
+
+Owner's pick, 2026-12-25: add only X-8, the waiter page's link and QR beside the staff phones, shown only where a waiter page exists. No added cost. X-5 is not wanted now. X-8 is waiting to be built.
 
 ## Misleading screens and words
 
@@ -393,7 +401,7 @@ Each step: pictures to choose from, spec, build, tests, real pictures in both la
 3. ~~Do we start saving daily sales totals (a database change)?~~ Decided 2026-12-24: yes, then full orders for 45 days, see [HISTORY_SCREEN.md](HISTORY_SCREEN.md). Built, not deployed.
 4. ~~No staff phone connected (F-4)~~ Decided 2026-12-24, see section 0.
 5. Help and app Arabic: formal or everyday? Answered 2026-12-25: formal and simple ([spec](TEAM_SIGNIN_SCREEN.md)).
-6. Should a waiter's "Done" be seen by the cashier and other waiters (O-50, O-53)?
+6. Should a waiter's "Done" be seen by the cashier and other waiters (O-50, O-53)? Coordinator's choice, 2026-12-25 (the owner can change it): no, it stays on that waiter's phone and the page says so. To build with X-8.
 
 ## Browser tests that already failed
 

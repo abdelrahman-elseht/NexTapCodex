@@ -61,7 +61,7 @@ function fakeIndexedDb() {
     }
     function objectStore(name: string) {
       const store = stores.get(name)!;
-      const sorted = (field: string) => [...store.rows.entries()].sort((a, b) => Number(a[1][field]) - Number(b[1][field]));
+      const sorted = (field: string) => [...store.rows.entries()].filter(([, row]) => row[field] !== undefined).sort((a, b) => Number(a[1][field]) - Number(b[1][field]));
       return {
         add: (row: Row) => request(() => { store.rows.set(String(row[store.keyPath]), structuredClone(row)); }, () => store.rows.has(String(row[store.keyPath]))),
         put: (row: Row) => request(() => { store.rows.set(String(row[store.keyPath]), structuredClone(row)); }),
@@ -264,6 +264,38 @@ describe("pager orders kept on the phone by the service worker", () => {
     const broken = loadWorker({ open: () => { const req: Req = {}; later(() => req.onerror?.({})); return req; } });
     await broken.push(tableOrder);
     expect([...none.notifications, ...broken.notifications]).toEqual(["Table 4 · Mona", "Table 4 · Mona"]);
+  });
+});
+
+describe("signing out clears the orders kept on this phone", () => {
+  const signedOutPhone = async (keepBefore: number | null) => {
+    const idb = fakeIndexedDb(), sw = loadWorker(idb);
+    await sw.push(tableOrder);
+    await sw.push({ ...tableOrder, table: "7", p: "page2", o: id(2), at: Date.now() - 50 * 86_400_000 });
+    vi.stubGlobal("indexedDB", idb);
+    vi.stubGlobal("IDBKeyRange", keyRange);
+    const store = await import("@/apps/owner/order-history/store");
+    expect((await store.listAllKeptOrders()).map((row) => [row.pageId, row.table])).toEqual([["page1", "4"], ["page2", "7"]]);
+    await store.forgetOrders(keepBefore);
+    return { idb, sw, store };
+  };
+
+  it("removes every order, and keeps none that arrives until a sign-in; the alert still shows", async () => {
+    const { idb, sw, store } = await signedOutPhone(null);
+    expect(idb.rows()).toEqual([{ k: "signed-out", stub: true }]);
+    await sw.push({ ...tableOrder, table: "9", o: id(3) });
+    expect(sw.notifications.at(-1)).toBe("Table 9 · Mona");
+    expect(await sw.held({ ...tableOrder, o: id(5) })).toEqual({ kept: false });
+    expect(await store.listAllKeptOrders()).toEqual([]);
+    expect(idb.rows()).toHaveLength(1);
+    await store.keepOrdersAgain();
+    await sw.push({ ...tableOrder, o: id(4) });
+    expect((await store.listAllKeptOrders()).map((row) => row.id)).toEqual([id(4)]);
+  });
+
+  it("keeps only what is older than the given time when the session merely ran out", async () => {
+    const { store } = await signedOutPhone(Date.now() - 44 * 86_400_000);
+    expect((await store.listAllKeptOrders()).map((row) => row.id)).toEqual([id(2)]);
   });
 });
 
