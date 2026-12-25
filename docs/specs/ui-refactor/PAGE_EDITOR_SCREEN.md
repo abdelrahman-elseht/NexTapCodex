@@ -2,7 +2,7 @@
 
 Parent: [specs index](INDEX.md). Step 6 in [TASKS.md](TASKS.md). Today's editor: [inventory/editor.md](inventory/editor.md).
 
-Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · [First screen](#first-screen) · [Opening hours](#opening-hours) · [Numbers and links](#numbers-links-contact-footer-payments) · [Today and new](#today-and-new) · [Where everything goes](#where-everything-goes) · [Build rules](#build-rules) · [Build order](#proposed-build-order) · [Open](#not-chosen-yet)
+Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · [First screen](#first-screen) · [Opening hours](#opening-hours) · [Numbers and links](#numbers-links-contact-footer-payments) · [Lists](#services-reviews-locations-and-questions) · [Card button](#the-button-on-a-service-card) · [Today and new](#today-and-new) · [Where everything goes](#where-everything-goes) · [Build rules](#build-rules) · [Build order](#proposed-build-order) · [Open](#not-chosen-yet)
 
 ## State of each choice
 
@@ -20,7 +20,11 @@ Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · 
 | Name, logo and cover: the real page picture with a list under it, made quicker, showing what is being done, with feedback | Chosen by the owner |
 | How that quicker list works (below), saving by itself and Undo included | Approved by the owner |
 | Photos: every photo in view with its extra photos (drawing A), several photos picked at once, saving by itself with Undo | Chosen by the owner |
-| Lists, page style and words, ordering and offers | **Not drawn or not approved yet** |
+| Services, reviews, locations, questions: one list under the live part of the page, a card opens in place (drawing A) | Chosen by the owner |
+| The card turns to its back while its back is edited; the button is named by the owner (never "Book now button" in the editor), with its place and a ready message that can be changed | Asked for by the owner |
+| How those two changes are drawn (pictures 24 and 25) | Approved by the owner |
+| A switch "Use your page's number", on to begin with; off opens a box for another number | Asked for by the owner |
+| Page style and words, ordering and offers | **Not drawn yet** |
 
 Turned down first: the real page with Edit marks, a list of all parts, and the page above its fields. Reason: hard to use, buttons compete, nothing to focus on.
 
@@ -90,6 +94,51 @@ The owner picked "a picture and a list" over a form, and asked for it to be bett
 - Remove, add and move save by themselves, with "Undo" for the last one. Then "Publish changes".
 - Photos of services and locations, products, the logo and the bottom logo stay with their own part.
 
+## Services, reviews, locations and questions
+
+One pattern for the four lists.
+
+- The customer's part of the page sits on top and changes while the owner types.
+- Under it, one row per card: its photo or mark, its name, and one line (price and text, the quote, the address, the answer). One button: "+ Add a service" (review, location, question).
+- Pressing a row opens the card in place, under the picture. "+ Add" opens the same, empty. No second window.
+- "Move up", "Move down" and "Remove" are inside the open card. Moving takes one press more than today's arrows; told to the owner.
+- Changes save by themselves, with "Undo" for the last one, then "Publish changes". Today's required fields stay; proposed: a new card is saved once it has them.
+- An empty list keeps today's note that the cards shown are examples.
+
+| Card | When open |
+|---|---|
+| Service | Photo, name, price, short description. Folded: "Back of the card" (points 1 to 3) and "Button on the card" |
+| Review | Stars (press one), what the customer said, name, note under the name (optional) |
+| Location | Photo (**new**), name, address, map link, what a press opens: the map or another link |
+| Question | Question, answer |
+
+- **Location photo:** the page can show one, but today's editor has no way to choose it, so such a location shows the cover photo. Check the upload path before building.
+- **Back title box:** today's editor has it, but the service card on the customer page never shows it (the back shows the service name). It leaves the editor; a stored value stays. Told to the owner.
+- **The card turns:** opening "Back of the card" or "Button on the card" turns that card in the picture to its back, with the customer page's own flip and timing (and no motion when the phone asks for less). Closing it turns it back.
+
+## The button on a service card
+
+The owner: do not call it "Book now button", since the owner can change its name, where it goes and, for WhatsApp, the message.
+
+- The folded row is "Button on the card" and shows its name and place, such as "Book now · WhatsApp". The button is always on the back of the card; there is no off switch.
+- "Words on the button": up to 18 characters. Empty means the page's own words ("Book now").
+- "It opens": WhatsApp, Call, SMS, Email or Link, and "Use the same as your other cards" (today's "Same as page").
+- **The number:** a switch "Use your page's number", with that number shown, **on to begin with** (the owner). Off opens a box for another number. Email and link have their own box, which must be filled.
+- WhatsApp, SMS and Email have a message. The box **starts filled** with the ready words, which the owner can change, with "+ Business name", "+ Service", "+ Price", "+ Branch", "+ Page link", "Use the first words again", and the message the guest will send shown under it. Today's ready messages stay, folded. Email also has a subject. Call and Link send no message.
+- If the message is left as the ready words, store nothing, so the card keeps following the page's message.
+
+Read in the code, not run: the button's words, the five places, the number or link, the message with those words and the live example all exist today (`editors/cta-fields.tsx`). New: the card turns, the box starts filled instead of showing grey text, and the name of the section.
+
+## The number switch
+
+The owner: by default use the number already in use; elsewhere it is a switch, on to begin with, and turning it off opens the number.
+
+- Read as: every place that would ask for a phone or WhatsApp number again shows the switch instead. Today those are the card button and the page's own button (WhatsApp, Call, SMS). A new place that asks for one does the same.
+- The page's number is today's rule: for WhatsApp the page's WhatsApp number, else its phone; for Call and SMS its phone. With several numbers, the first of that kind.
+- On: the number box stays in view, with the page's number in grey, not editable, so the owner can check it (the owner). Off: the same box opens for another number. A page with no number yet: the switch is off and the box is open (proposed).
+- On: store no number, so a later change to the page's number follows. Off and left empty: the same as on.
+- Payments are not switched by this: there the number is typed once and ticked for each use, so money never goes to a number the owner did not tick.
+
 ## Orange Cash
 
 Build the same window as Vodafone Cash, with the full code `*7115*7*<wallet number>*<amount>#`.
@@ -144,7 +193,7 @@ Read in the code, not run.
 | "Show me this page", first-visit tour | Help ("?") |
 | Menu categories, products, sold out, menu import | Products page. Menu import needs a place there |
 
-Not in today's editor and not added: older versions, taking the page offline. Undo is approved on the name, logo and cover screen and on Photos, for the last change.
+Not in today's editor and not added: older versions, taking the page offline. Undo is approved on the name, logo and cover screen, on Photos and on the four lists, for the last change.
 
 ## Build rules
 
@@ -167,6 +216,6 @@ After step 1 and before step 2: the name, logo and cover screen, then Photos, th
 
 ## Not chosen yet
 
-The screens for photos, lists (services, reviews, locations, questions), page style and words, ordering and offers.
+The screens for page style and words, and ordering and offers (with the About, Wi-Fi and "Move or hide parts" rows). The page's default button words and message belong to page style and words.
 
 The app can tell that unpublished changes wait: see [Built](#built-step-1).
