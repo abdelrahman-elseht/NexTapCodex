@@ -2,7 +2,7 @@
 
 Purpose: The shape the owner chose for the list on the Products page, where prices, offers, ready times and sold out are changed (P-3, P-4, P-8, P-9).
 
-Boundary: The list is built (2026-12-24, not deployed): `apps/owner/screens/catalog/`. Chosen below and not built yet: the category headings under "All" (they come with category editing), the product card, the add window, category editing, and the sticker’s own words and picture in the offer sheet (it offers the built-in styles). Until then the product’s own page, the add form and the categories panel keep today’s fields. Tasks: section 3 of [TASKS.md](TASKS.md). What the page held before: [products](inventory/products.md); nothing there may be lost.
+Boundary: The list, the product page, the add window and category editing are built (2026-12-25, not deployed): `apps/owner/screens/catalog/`. Not built: the owner's own sticker picture (it needs a server change). Tasks: section 3 of [TASKS.md](TASKS.md). What the page held before: [products](inventory/products.md).
 
 ## Chosen on 2026-12-24: everything on every product
 
@@ -47,7 +47,7 @@ Refused: opening the whole product card empty, and choosing several photos first
 ## Offer rules that stay as today
 
 - Percent off (whole number, 1 to 90) or a new price below the normal price.
-- A new price set on one product is that product's price on the customer page while the offer runs: the item shows it struck against the old price and charges it plus its choices, with no separate deal card. Bundles made in the Offers editor stay deal cards.
+- A new price set on one product is that product's price on the customer page while the offer runs: the item shows it struck against the old price and charges it plus its choices. It keeps its deal card in the offers rows, which opens the item itself. Bundles made in the Offers editor stay deals of their own.
 - Empty start means now. Empty end means 7 days after the start. The end must be after the start and after now.
 - Title up to 80 characters, text up to 160, one sticker.
 
@@ -57,24 +57,40 @@ Refused: opening the whole product card empty, and choosing several photos first
 - Products customers cannot see (no category, a missing name) are grouped at the top under "Customers don't see these".
 - On phones the round quick actions button is gone and the bottom bar replaces the side menu ([MENUS.md](MENUS.md)); "Publish" sits above the bar.
 
-## Where each thing on today's list goes
+## Where each thing went (built)
 
-| Today | New place |
+| Before | Now |
 |---|---|
-| Row: name, price or "No price", sold out, hidden, "Needs a title", "Not shown: no category" | The product's block; the two faults in the group at the top |
-| Price, Ready in, Sold out today | On the block |
-| Offer (only in the page editor today) | On the block, and still in the page editor |
-| Photo, names, descriptions, choices | On the product card |
-| Category, hidden, details, tags, facts, includes, code, custom fields, duplicate, delete, up and down | From the product card (place not drawn yet) |
+| Row: name, price or "No price", sold out, hidden, "Needs a title", "Not shown: no category" | The product's block in the list; faults at the top under "Customers don't see these", in quiet text |
+| No category: find the product, open it, choose | One press on "Put it in:" in that group, then "Save changes" |
+| Product code (read only) | "Product code" line on the product page; filled in when added, and can be changed |
+| Photo (choose, change) | Top of the product page; the square in the add window |
+| English and Arabic title and description, price | "Edit" under the name (the price also stays in the list's box) |
+| Category | "Category" line, as chips. An item already in several categories keeps them |
+| Ready in, Hidden from customers, Sold out today | Their own lines on the product page (Ready in and Sold out also on the list) |
+| Tags, facts, what's included, custom fields | The "Tags", "Facts", "What's included" and "More details" lines |
+| Option groups: name in both languages, selection, "up to", Required | The group box's "Edit": name, "Must the customer pick?", "How many can they pick?", "Up to" |
+| Choices: name in both languages, added price, sold out, add, remove | The same window. A choice can now also be an item from the menu |
+| A choice's own photo | Kept as stored. It could not be changed here before either (page editor) |
+| Save changes (per product) | The one button at the bottom |
+| Duplicate, Delete | Bottom of the product page |
+| Up, Down | "Place in the list" line; it moves the item among those under the same heading |
 | Add product form | The "+ Add" window |
-| Categories | The headings in the list, their "Edit" and "+ New category" |
-| Suggested fields | Place not drawn yet |
-| Publish products and its result lines | The bottom button and the line above it |
-| How to do this, Show me this page | "?" |
+| Offer (page editor only) | List block and product page, with the sticker; still in the page editor |
+| Category panel: names, photo, up, down, delete, add, save | "Edit" on a heading and "+ New category"; each window saves by itself |
+| Suggested fields | Bottom of the list, as before |
+| Publish and its result lines | The bottom button and the line above it |
+
+The product data has no separate allergen field: allergens are tags or facts, as before.
 
 ## Choices made while building
 
 - "?" holds "How to do this" and "Show me this page".
 - An offer that holds other products, or was built in the Offers editor, is only shown on the product, with a way to Pages.
-- A new offer that starts now reaches customers with the next "Publish changes"; one with a later start begins by itself. Publishing from this page puts it on the customer page (read in the server code and checked in the browser before release).
+- A new offer that starts now reaches customers with the next "Publish changes"; one with a later start begins by itself.
 - Deleting a product ends its own offer.
+- Only the name in the page's language is required (the add form used to require both).
+- A new optional "only one" group is stored as "up to 1", because the customer page cannot clear a single choice once picked. Stored groups keep their form.
+- An order holds 8 choices for one item. More than 8 required groups cannot be added; when everything allowed is more than 8, a note says so.
+- A save is refused on the screen when a product code is empty or repeated (the server refused it already).
+- Deleting a category in use asks where its items go, moves them and deletes it in one press. With no other category it asks to add one first.

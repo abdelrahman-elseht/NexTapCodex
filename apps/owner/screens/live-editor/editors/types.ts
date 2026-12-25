@@ -11,6 +11,8 @@ export type EditorProps = {
   index: number | null;
   onChange: (next: ProfileModel) => void;
   onFieldTouched?: () => void;
+  /** Opening hours: how many days are picked, for the window's button. */
+  onPickedDays?: (count: number) => void;
 };
 
 export type { EditorContext };

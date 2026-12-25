@@ -4,6 +4,7 @@
 // Empty-field layout rule (suspected bug: with no update text the quick-action row floats over the gold "Add to contacts" band):
 // the quick-action tiles must start below the bottom of that band, and below the update band when there is one.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { addProductWindow, typeNewProduct } from "./add-product";
 import { createCafe, evidenceDir, hasHorizontalScroll, isPhoneProject, MOBILE, openOwner, openStaff, OWNER_APP, ownerRoute, record, rewriteProfile, shot, staffApi, uid, WORKER, type CafeOptions } from "./journey-helpers";
 import { armRing, createLiveCafe, createStaff, deliverToCounter, lockCounterPhone, openCounterPhone, setLoyalty, signInCashier } from "./journey-cashier";
 import { addItem, assertQuickRowBelowBands, assertTilesInsideScreen, cartBadge, openGuest, sendTableOrder, smallTargets, stampText, tab, topLayout, waitReady } from "./journey-guest";
@@ -102,15 +103,11 @@ test("E2 the owner's save fails mid-way: the form keeps what was typed, nothing 
   await page.route("**/owner/businesses/**/catalog", (route) => (down && route.request().method() === "PUT" ? route.abort("internetdisconnected") : route.fallback()));
   const main = page.getByTestId("owner-main");
   await expect(main).toHaveAttribute("data-page", "owner-catalog", { timeout: 30_000 });
-  await main.getByRole("button", { name: "Add", exact: true }).click();
-  const form = main.getByRole("form", { name: "Add product" });
-  await form.getByLabel("Product code").fill("OFFLINE-1");
-  await form.getByLabel("English title").fill("Saved after the outage");
-  await form.getByLabel("Arabic title").fill("بعد الانقطاع");
-  await page.getByRole("button", { name: "Add product" }).click();
+  const form = await typeNewProduct(page, { en: "Saved after the outage", ar: "بعد الانقطاع" });
+  await form.getByRole("button", { name: "Add and close" }).click();
   await page.waitForTimeout(1500);
-  await expect(main.getByText("Product added to the catalog draft")).toHaveCount(0);
-  const failureText = (await main.getByRole("alert").allInnerTexts()).join(" | ") || (await main.getByRole("status").allInnerTexts()).join(" | ");
+  await expect(main.getByText("Added Saved after the outage.")).toHaveCount(0);
+  const failureText = (await form.getByRole("status").allInnerTexts()).join(" | ");
   await shot(page, SPEC, "e2-01-save-failed");
   const kept = await form.getByLabel("English title").inputValue();
   record(SPEC, "e2-offline-owner", { failureText: failureText.slice(0, 200), typedTextKept: kept });
@@ -118,9 +115,9 @@ test("E2 the owner's save fails mid-way: the form keeps what was typed, nothing 
   expect(kept, "the typed title is still in the form").toBe("Saved after the outage");
   down = false;
   const saved = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/catalog") && response.request().method() === "PUT");
-  await page.getByRole("button", { name: "Add product" }).click();
+  await form.getByRole("button", { name: "Add and close" }).click();
   expect((await saved).ok()).toBeTruthy();
-  await expect(main.getByText("Product added to the catalog draft")).toBeVisible({ timeout: 10_000 });
+  await expect(main.getByText("Added Saved after the outage.")).toBeVisible({ timeout: 10_000 });
 });
 
 // ------------------------------------------------------------------ E4
@@ -186,16 +183,14 @@ test("E6 the owner's session ends mid-edit: the save is refused, the sign-in scr
   await page.route("**/owner/businesses/**", (route) => (expired && route.request().method() !== "GET" ? route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "unauthorized" }) }) : route.fallback()));
   const main = page.getByTestId("owner-main");
   await expect(main).toHaveAttribute("data-page", "owner-catalog", { timeout: 30_000 });
-  const form = main.getByRole("form", { name: "Add product" });
-  await form.getByLabel("Product code").fill("EXPIRED-1");
-  await form.getByLabel("English title").fill("Typed before the session ended");
-  await form.getByLabel("Arabic title").fill("كتب قبل انتهاء الجلسة");
-  await page.getByRole("button", { name: "Add product" }).click();
+  const form = addProductWindow(page);
+  await typeNewProduct(page, { en: "Typed before the session ended", ar: "كتب قبل انتهاء الجلسة" });
+  await form.getByRole("button", { name: "Add and close" }).click();
   await page.waitForTimeout(1500);
   const shownText = (await page.locator("[role=alert], [role=status]").allInnerTexts()).join(" | ");
   await shot(page, SPEC, "e6-01-owner-session-ended");
   record(SPEC, "e6-owner-session", { message: shownText.slice(0, 200), formStillOpen: await form.count() });
-  await expect(main.getByText("Product added to the catalog draft")).toHaveCount(0);
+  await expect(main.getByText("Added Typed before the session ended.")).toHaveCount(0);
   // Owner accepted 2026-12-17: the add-product form closes and the typed text is lost when the session ends; the sign-in screen is shown instead.
   await expect(page.getByText("Sign in to NexTap")).toBeVisible();
   await expect(form).toHaveCount(0);
@@ -247,7 +242,7 @@ test("E7 keyboard only: the owner publishes the whole page and the cashier answe
   test.setTimeout(240_000);
   const { cafe, sink } = await createLiveCafe(request, { name: `Keyboard Cafe ${uid()}`, menu: 4 });
   try {
-    // owner: the live editor's Publish whole page button
+    // owner: the Publish button on the Pages first screen, there because a change waits
     await rewriteProfile(request, cafe, { name: cafe.name, profile: { update: { label: "UPDATE", age: "NOW", message: `Keyboard check ${uid()}` } } });
     await openOwner(page, ownerRoute(cafe, "pages"));
     await page.route(/\/@(fs|vite|id)\//, (route) => route.continue());
@@ -259,11 +254,15 @@ test("E7 keyboard only: the owner publishes the whole page and the cashier answe
     });
     await page.reload();
     await expect(page.locator('[data-testid="live-editor-preview"]')).toBeAttached({ timeout: 30_000 });
-    const found = await tabUntil(page, (label) => /Publish whole page/.test(label));
-    expect(found, "Tab reaches Publish whole page").toBe(true);
+    const found = await tabUntil(page, (label) => /^\s*Publish\s*$/.test(label));
+    expect(found, "Tab reaches Publish").toBe(true);
     const ring = await focusRing(page);
     await shot(page, SPEC, "e7-01-owner-publish-focused");
     const published = page.waitForResponse((response) => /\/publish/.test(new URL(response.url()).pathname) && response.request().method() === "POST", { timeout: 30_000 });
+    await page.keyboard.press("Enter");
+    // The first Publish with ordering times says so first (order-times-notice.tsx); its Publish has the focus.
+    const notice = page.getByRole("dialog").getByRole("button", { name: "Publish", exact: true });
+    await expect(notice).toBeFocused();
     await page.keyboard.press("Enter");
     const publishStatus = (await published).status();
     record(SPEC, "e7-owner-publish", { focusRing: ring, publishStatus });

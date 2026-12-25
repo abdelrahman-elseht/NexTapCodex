@@ -1,15 +1,21 @@
-// Covers the owner's category chip photo field (owner decision 2026-12-16): each category in the Catalog screen's panel
+// Covers the owner's category chip photo field (owner decision 2026-12-16): a category's window on the Products screen
 // shows a Photo picker (upload, or choose from the page's product photos) in English and Arabic, a chosen photo can be
 // removed, and the save sends the photo only when one is set. Excludes the upload pipeline (photo-picker.tsx) and the
 // server save (tests/integration/phase2-schema/catalog-category-photo.test.ts).
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { CategoriesPanel } from "@/apps/owner/screens/catalog/categories-panel";
+import { CategorySheet, categorySaveBlocked } from "@/apps/owner/screens/catalog/category-sheet";
 import { toCatalogPayload, type CatalogCategory } from "@/apps/owner/screens/catalog/catalog-model";
 import { CategoryPhotoField } from "@/apps/owner/screens/live-editor/editors/category-photo-field";
 import { PhotoPicker } from "@/apps/owner/screens/live-editor/editors/photo-picker";
-import { categorySaveBlocked } from "@/apps/owner/screens/catalog/categories-panel";
+
+// The window itself is drawn in place: a portal renders nothing without a browser.
+vi.mock("@/apps/owner/screens/catalog/sheet-parts", async (original) => ({
+  ...await original<typeof import("@/apps/owner/screens/catalog/sheet-parts")>(),
+  BottomSheet: ({ children }: { children: ReactNode }) => <>{children}</>,
+  SheetFrame: ({ children }: { children: ReactNode }) => <>{children}</>,
+}));
 
 const drinks: CatalogCategory = { id: "drinks", title: { en: "Drinks", ar: "مشروبات" } };
 const withPhoto: CatalogCategory = { ...drinks, imageAssetId: "photo-1", imageContentType: "image/webp" };
@@ -23,8 +29,9 @@ function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
 }
 
 describe("category photo", () => {
-  it("shows a photo picker on each category of the Catalog screen, in English and Arabic", () => {
-    const panel = (locale: "en" | "ar") => renderToStaticMarkup(<CategoriesPanel businessId="b1" pageId="p1" categories={[drinks]} products={[]} locale={locale} saving={false} onChange={vi.fn()} onSave={vi.fn()} />);
+  it("shows a photo picker in a category's window, in English and Arabic", () => {
+    const panel = (locale: "en" | "ar") => renderToStaticMarkup(<CategorySheet businessId="b1" pageId="p1" locale={locale} pageLanguage={undefined} categories={[drinks]} products={[]}
+      category={drinks} saving={false} onSave={vi.fn()} onClose={vi.fn()} onDirty={vi.fn()} />);
     expect(panel("en")).toContain("Choose photo");
     expect(panel("en")).toContain("Without one, the menu shows a photo of a product in this category.");
     expect(panel("ar")).toContain("اختيار صورة");

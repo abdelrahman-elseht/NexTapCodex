@@ -142,6 +142,8 @@ export function readPreview(root: ParentNode, shown: (element: Element) => boole
   if (!frame) return null;
   const customer = root.querySelector(CUSTOMER_FRAME);
   if (customer && shown(customer)) return { frame, doc: null, state: "customer" as const };
+  // Kept loaded behind the Pages lists, out of sight: nothing in it can be pointed at.
+  if (!shown(frame)) return null;
   const doc = frame.contentDocument;
   if (!doc || doc.readyState !== "complete" || !doc.querySelector(".nextap-editor-toolbar")) return { frame, doc: null, state: "loading" as const };
   const tab = Number(doc.querySelector(".tab[aria-current=page]")?.getAttribute("data-index") ?? 0);

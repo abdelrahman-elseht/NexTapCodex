@@ -1,5 +1,6 @@
 // Owns the top of the Products page and the list under it: title with help and Add, the search box, the category tabs,
-// and the products, those customers cannot see first. The rows are product-row.tsx.
+// the products customers cannot see, then the rest under their category headings, each with "Add here" and Edit, and
+// "New category". The rows are product-row.tsx.
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { CircleHelp, Plus, Search } from "lucide-react";
@@ -41,25 +42,51 @@ export const matches = (product: CatalogProduct, query: string): boolean => {
   return !wanted || [product.title.en, product.title.ar, product.productCode].some((value) => plainWords(value ?? "").includes(wanted));
 };
 
+/** The heading a product is listed under: the first of the menu's categories it is in, or none. */
+export const headingOf = (product: CatalogProduct, categories: CatalogCategory[]): string => categories.find((category) => product.categoryIds?.includes(category.id))?.id ?? "";
+
 type Props = {
   locale: Locale; products: CatalogProduct[]; categories: CatalogCategory[];
+  onAddHere: (categoryId: string) => void; onEditCategory: (categoryId: string) => void; onNewCategory: () => void;
   /** Ids of products without the title the page needs. */
   untitled: ReadonlySet<string>;
   query: string; onQuery: (query: string) => void; tab: string; onTab: (tab: string) => void;
-  row: (product: CatalogProduct, first: boolean) => ReactNode;
+  /** `putIn`: the categories offered to a product that is in none. */
+  row: (product: CatalogProduct, first: boolean, putIn?: { id: string; name: string }[]) => ReactNode;
 };
 
-export function ProductList({ locale, products, categories, untitled, query, onQuery, tab, onTab, row }: Props) {
+export function ProductList({ locale, products, categories, untitled, query, onQuery, tab, onTab, onAddHere, onEditCategory, onNewCategory, row }: Props) {
   const chosen = categories.some((category) => category.id === tab) ? tab : "all";
+  const searching = Boolean(query.trim());
   const found = products.filter((product) => matches(product, query) && (chosen === "all" || product.categoryIds?.includes(chosen)));
   const faulty = (product: CatalogProduct) => !product.categoryIds?.length || untitled.has(product.id);
   const unseen = chosen === "all" ? found.filter(faulty) : [];
   const rest = chosen === "all" ? found.filter((product) => !faulty(product)) : found;
-  const first = (unseen[0] ?? rest[0])?.id;
+  const groups = chosen === "all"
+    ? categories.map((category) => ({ category, rows: rest.filter((product) => headingOf(product, categories) === category.id) })).filter((group) => !searching || group.rows.length)
+    : categories.filter((category) => category.id === chosen).map((category) => ({ category, rows: rest }));
+  const first = (unseen[0] ?? groups.find((group) => group.rows.length)?.rows[0] ?? rest[0])?.id;
+  const nameOfCategory = (category: CatalogCategory) => category.title[locale] || category.title.en || category.title.ar || category.id;
 
-  if (!products.length) return <div data-help="catalog.empty"><EmptyState title={text(locale, "No products in this catalog", "لا توجد منتجات في هذا الكتالوج")} description={text(locale, "Press Add to add the first product.", "اضغط «إضافة» لإضافة أول منتج.")} /></div>;
+  const headings = groups.map(({ category, rows }) => <section key={category.id} aria-label={nameOfCategory(category)}>
+    <div data-help="catalog.category.heading" data-help-item={category.id} className="mt-5 flex flex-wrap items-center gap-x-1">
+      <h2 className="min-w-0 flex-1 basis-28 break-words text-base font-semibold">{nameOfCategory(category)} <span className="font-normal text-muted-foreground tabular-nums">· {rows.length}</span></h2>
+      <Button type="button" variant="ghost" size="touch" data-help="catalog.category.add-here" className="font-semibold" aria-label={text(locale, `Add a product to ${nameOfCategory(category)}`, `أضف منتجًا إلى ${nameOfCategory(category)}`)} onClick={() => onAddHere(category.id)}><Plus aria-hidden="true" />{text(locale, "Add here", "أضف هنا")}</Button>
+      <Button type="button" variant="ghost" size="touch" data-help="catalog.category.edit" className="font-semibold" aria-label={text(locale, `Edit the category ${nameOfCategory(category)}`, `عدّل فئة ${nameOfCategory(category)}`)} onClick={() => onEditCategory(category.id)}>{text(locale, "Edit", "تعديل")}</Button>
+    </div>
+    {rows.map((product) => row(product, product.id === first))}
+  </section>);
+  const newCategory = !searching && <Button type="button" variant="outline" data-help="catalog.category.add" data-quick-action="add-category" className="mt-4 min-h-11 w-full border-dashed font-semibold" onClick={onNewCategory}>
+    <Plus aria-hidden="true" />{text(locale, "New category", "فئة جديدة")}</Button>;
+
+  if (!products.length) return <div data-help="catalog.categories">
+    <div data-help="catalog.empty"><EmptyState title={text(locale, "No products in this catalog", "لا توجد منتجات في هذا الكتالوج")} description={text(locale, "Press Add to add the first product.", "اضغط «إضافة» لإضافة أول منتج.")} /></div>
+    {headings}{newCategory}
+  </div>;
 
   return <div data-help="catalog.list">
+    {/* Read by the lessons that need a category to work on. */}
+    {!categories.length && <span className="sr-only" data-help="catalog.category.none">{text(locale, "There are no categories yet.", "لا توجد فئات بعد.")}</span>}
     <label className="relative block">
       <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input type="search" data-help="catalog.search" value={query} onChange={(event) => onQuery(event.target.value)}
@@ -67,19 +94,18 @@ export function ProductList({ locale, products, categories, untitled, query, onQ
         className="h-12 border-0 bg-muted ps-10 text-base" />
     </label>
     {categories.length > 0 && <div role="group" aria-label={text(locale, "Categories", "الفئات")} className="-mx-1 mt-2 flex gap-1 overflow-x-auto px-1 py-1">
-      {[{ id: "all", name: text(locale, "All", "الكل") }, ...categories.map((category) => ({ id: category.id, name: category.title[locale] || category.title.en || category.title.ar || category.id }))].map((entry) =>
+      {[{ id: "all", name: text(locale, "All", "الكل") }, ...categories.map((category) => ({ id: category.id, name: nameOfCategory(category) }))].map((entry) =>
         <button key={entry.id} type="button" aria-pressed={chosen === entry.id} onClick={() => onTab(entry.id)}
           className={cn("min-h-11 shrink-0 rounded-lg px-4 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.97]",
             chosen === entry.id ? "bg-foreground text-background" : "hover:bg-muted")}>{entry.name}</button>)}
     </div>}
     {unseen.length > 0 && <section className="mt-3" aria-label={text(locale, "Customers don’t see these", "العملاء لا يرون هذه")}>
-      <h2 className="text-sm font-semibold text-destructive">{text(locale, "Customers don’t see these", "العملاء لا يرون هذه")}</h2>
-      {unseen.map((product) => row(product, product.id === first))}
+      <h2 className="text-sm font-semibold">{text(locale, "Customers don’t see these", "العملاء لا يرون هذه")}</h2>
+      {unseen.map((product) => row(product, product.id === first, product.categoryIds?.length ? undefined : categories.map((category) => ({ id: category.id, name: nameOfCategory(category) }))))}
     </section>}
-    {unseen.length > 0 && rest.length > 0 && <h2 className="mt-5 text-sm font-semibold">{text(locale, "On your menu", "في قائمتك")}</h2>}
-    {rest.map((product) => row(product, product.id === first))}
-    {!found.length && <div className="grid justify-items-center gap-2 py-8 text-center">
-      <p className="text-sm text-muted-foreground">{query.trim() ? text(locale, "No product matches this search.", "لا يوجد منتج يطابق البحث.") : text(locale, "No products in this category.", "لا توجد منتجات في هذه الفئة.")}</p>
+    <div data-help="catalog.categories">{headings}{newCategory}</div>
+    {!found.length && (searching || !groups.length) && <div className="grid justify-items-center gap-2 py-8 text-center">
+      <p className="text-sm text-muted-foreground">{searching ? text(locale, "No product matches this search.", "لا يوجد منتج يطابق البحث.") : text(locale, "No products in this category.", "لا توجد منتجات في هذه الفئة.")}</p>
       <Button type="button" variant="outline" size="touch" onClick={() => { onQuery(""); onTab("all"); }}>{text(locale, "Show all products", "اعرض كل المنتجات")}</Button>
     </div>}
   </div>;

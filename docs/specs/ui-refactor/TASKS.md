@@ -162,7 +162,7 @@ Built on 2026-12-24, not live ([spec](WAITER_SCREEN.md)): O-52, O-58, and the co
 
 ## 3 Products, photos, planned changes
 
-Inventory: `products.md`. Chosen shape of the list (not built): [PRODUCTS_SCREEN.md](PRODUCTS_SCREEN.md).
+Inventory: `products.md`. Chosen shape, built (not live): [PRODUCTS_SCREEN.md](PRODUCTS_SCREEN.md).
 
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
@@ -195,6 +195,8 @@ Keep: Sold out is 2 presses and live at once; the Save button on a product row a
 ## 4 Page editor
 
 Inventory: `editor.md`.
+
+Step 1 of [PAGE_EDITOR_SCREEN.md](PAGE_EDITOR_SCREEN.md) is built (not live): first screen, several days at once, publish states. It covers E-1 (the style card is in the page view only) and the closed-days part of E-10. The rest is open.
 
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
@@ -362,7 +364,7 @@ After each slice: remake the pictures with `node scripts/help-shots.mjs` (about 
 
 The owner approved starting with step 1 and chose the cashier design; the order of the later steps was shown to them and can still change.
 
-State on 2026-12-24: step 1 done (F-4 built after the cashier page, not live). Step 3 started: cashier page and waiter page built (not live), one-order screen, connected phones and order history styles chosen (not built). Step 4 started: the Products list built (not live; the product card, add window and category editing chosen, not built). All other steps not started.
+State on 2026-12-24: step 1 done (F-4 built after the cashier page, not live). Step 3 started: cashier page and waiter page built (not live), one-order screen, connected phones and order history styles chosen (not built). Step 4 started: the Products list, product page, add window and category editing built (not live). All other steps not started.
 
 | Step | What | Why here |
 |---|---|---|

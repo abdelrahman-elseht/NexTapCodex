@@ -1,36 +1,24 @@
 // Owns the sheet that opens from a product's Offer on the list: no offer, percent off or a new price, what the customer
 // pays, the start and end, and the title, text and label. The choice and its saving belong to use-offers.ts. An offer
 // that also holds other products or was built in the Offers editor is only shown, so it is never changed by accident.
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronDown } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { Sheet, SheetContent, SheetTitle } from "@/apps/shared/components/ui/sheet";
-import { cn } from "@/apps/shared/utils";
 import { plainBox } from "@/apps/owner/number-text";
 import { clockTime } from "@/apps/shared/clock";
 import { pathFor } from "../../ui";
-import { Chips, Field, Segmented } from "../live-editor/editors/controls";
-import { OFFER_BADGES, offerAmountProblem, type OfferChoice } from "../live-editor/editors/offer-fields";
+import { Field, Segmented } from "../live-editor/editors/controls";
+import { offerAmountProblem, type OfferChoice } from "../live-editor/editors/offer-fields";
 import type { OfferSchedule } from "../live-editor/editors/offers-api";
 import { customerPays, isOwnOffer, money, shortDay } from "./offer-view";
 import { nameOf, ProductThumb } from "./product-row";
+import { QuietLine } from "./sheet-parts";
+import { StickerPicker } from "./sticker";
 import type { CatalogProduct, Locale } from "./catalog-model";
 
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
-
-/** A quiet line with its current value; pressing it opens its fields in place. */
-function Line({ label, value, open, onToggle, help, children }: { label: string; value: string; open: boolean; onToggle: () => void; help: string; children: ReactNode }) {
-  return <div className="border-t">
-    <button type="button" aria-expanded={open} data-help={help} onClick={onToggle} className="flex min-h-12 w-full items-center justify-between gap-3 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-      <span className="text-sm font-medium">{label}</span>
-      <span className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground"><span className="truncate">{value}</span>
-        <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0", open && "rotate-180")} /></span>
-    </button>
-    {open && <div className="pb-3">{children}</div>}
-  </div>;
-}
 
 function whenShown(value: string | undefined, locale: Locale): string | null {
   const at = value ? new Date(value) : null;
@@ -54,8 +42,10 @@ export function OfferSheet({ businessId, pageId, locale, currency, product, offe
   const problem = choice.mode !== "none" && choice.amount.trim() ? offerAmountProblem(choice, locale) : null;
   const tooHigh = choice.mode === "price" && pays !== null && product.priceMinor !== null && pays >= product.priceMinor;
   const amountLabel = choice.mode === "percent" ? text(locale, "Percent off", "نسبة الخصم") : text(locale, "New price", "السعر الجديد");
-  const words = [choice.title, choice.description].filter((entry) => entry?.trim()).join(" · ")
-    || OFFER_BADGES.find((badge) => badge.value === choice.badge)?.[locale] || text(locale, "None", "بلا");
+  const words = [choice.title, choice.description].filter((entry) => entry?.trim()).join(" · ") || text(locale, "None", "بلا");
+  // The sticker the customer sees: no kind picked shows as the "Off" one.
+  const badge = choice.badge ?? "discount";
+  const percent = pays !== null && product.priceMinor ? Math.round((1 - pays / product.priceMinor) * 100) : null;
 
   return <Sheet open onOpenChange={(next) => { if (!next && !busy) onClose(); }}>
     <SheetContent side="bottom" dir={locale === "ar" ? "rtl" : "ltr"} showCloseButton={false} className="mx-auto max-h-[92dvh] w-full max-w-lg gap-0 rounded-t-2xl">
@@ -92,18 +82,19 @@ export function OfferSheet({ businessId, pageId, locale, currency, product, offe
               : pays !== null && <p className="text-sm text-muted-foreground">{product.priceMinor === null
                 ? text(locale, `Customer pays ${money(pays)}.`, `يدفع العميل ${money(pays)}.`)
                 : text(locale, `Customer pays ${money(pays)} instead of ${money(product.priceMinor)}.`, `يدفع العميل ${money(pays)} بدلًا من ${money(product.priceMinor)}.`)}</p>}
+            <StickerPicker locale={locale} badge={badge} words={choice.stickerText} percent={percent} onBadge={(next) => set({ badge: next })} onWords={(stickerText) => set({ stickerText })} />
             <div>
-              <Line label={text(locale, "Starts", "يبدأ")} help="catalog.offer.starts" value={whenShown(choice.startsAt, locale) ?? text(locale, "Now", "الآن")} open={open === "starts"} onToggle={() => toggle("starts")}>
+              <QuietLine label={text(locale, "Starts", "يبدأ")} help="catalog.offer.starts" value={whenShown(choice.startsAt, locale) ?? text(locale, "Now", "الآن")} open={open === "starts"} onToggle={() => toggle("starts")}>
                 <Input type="datetime-local" aria-label={text(locale, "Starts", "يبدأ")} value={choice.startsAt ?? ""} onChange={(event) => set({ startsAt: event.target.value })} className="h-11" />
                 <p className="mt-1 text-xs text-muted-foreground">{text(locale, "Empty means now.", "فارغ يعني الآن.")}</p>
-              </Line>
-              <Line label={text(locale, "Ends", "ينتهي")} help="catalog.offer.ends" value={whenShown(choice.endsAt, locale) ?? text(locale, "After 7 days", "بعد 7 أيام")} open={open === "ends"} onToggle={() => toggle("ends")}>
+              </QuietLine>
+              <QuietLine label={text(locale, "Ends", "ينتهي")} help="catalog.offer.ends" value={whenShown(choice.endsAt, locale) ?? text(locale, "After 7 days", "بعد 7 أيام")} open={open === "ends"} onToggle={() => toggle("ends")}>
                 <Input type="datetime-local" aria-label={text(locale, "Ends", "ينتهي")} value={choice.endsAt ?? ""} onChange={(event) => set({ endsAt: event.target.value })} className="h-11" />
                 <p className="mt-1 text-xs text-muted-foreground">{offer
                   ? text(locale, "Empty keeps the end it has now.", "الفارغ يُبقي موعد الانتهاء الحالي.")
                   : text(locale, "Empty means 7 days after the start.", "فارغ يعني بعد 7 أيام من البداية.")}</p>
-              </Line>
-              <Line label={text(locale, "Title, text, label", "العنوان والنص والشارة")} help="catalog.offer.words" value={words} open={open === "words"} onToggle={() => toggle("words")}>
+              </QuietLine>
+              <QuietLine label={text(locale, "Title and text", "العنوان والنص")} help="catalog.offer.words" value={words} open={open === "words"} onToggle={() => toggle("words")}>
                 <div className="grid gap-3">
                   <Field id="offer-title" label={text(locale, "Title (optional)", "العنوان (اختياري)")}>
                     <Input id="offer-title" value={choice.title ?? ""} maxLength={80} onChange={(event) => set({ title: event.target.value })} className="h-11" />
@@ -111,10 +102,8 @@ export function OfferSheet({ businessId, pageId, locale, currency, product, offe
                   <Field id="offer-description" label={text(locale, "Description (optional)", "الوصف (اختياري)")}>
                     <Input id="offer-description" value={choice.description ?? ""} maxLength={160} onChange={(event) => set({ description: event.target.value })} className="h-11" />
                   </Field>
-                  <Chips label={text(locale, "Badge", "الشارة")} selected={choice.badge ? [choice.badge] : []} options={OFFER_BADGES.map((badge) => ({ value: badge.value, label: badge[locale] }))}
-                    onToggle={(badge) => set({ badge: choice.badge === badge ? null : badge })} />
                 </div>
-              </Line>
+              </QuietLine>
             </div>
           </>}
           {choice.mode === "none" && offer && <p className="text-sm text-muted-foreground">{offer.onPage

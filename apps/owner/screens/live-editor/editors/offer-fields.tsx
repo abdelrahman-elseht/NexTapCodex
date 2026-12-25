@@ -3,13 +3,15 @@
 // Excludes saving (offers-api.ts) and the catalog price itself (catalog-api.ts); converts between the form and the stored offer draft.
 import { Input } from "@/apps/shared/components/ui/input";
 import { pick, type Locale } from "../copy";
+import { offerStickerTextFor, type OfferStickerText } from "@/workers/phase1-foundation/src/domain/offer-stickers";
 import type { OfferBadge, OfferDraft, OfferSchedule, OfferWindow } from "./offers-api";
 import { Chips, Field, Segmented } from "./controls";
 import { plainDigits, readHundredths, readWhole } from "@/apps/owner/number-text";
 
 export type OfferMode = "none" | "percent" | "price";
 /** startsAt and endsAt are the device's local date and time as a date-time box shows them ("2026-12-14T09:00"); empty means now, and 7 days. */
-export type OfferChoice = { mode: OfferMode; amount: string; badge: OfferBadge | null; title?: string; description?: string; startsAt?: string; endsAt?: string };
+/** stickerText: the words on the sticker, at most 16 letters a language; absent means the kind's own words. */
+export type OfferChoice = { mode: OfferMode; amount: string; badge: OfferBadge | null; title?: string; description?: string; startsAt?: string; endsAt?: string; stickerText?: OfferStickerText };
 
 export const NO_OFFER: OfferChoice = { mode: "none", amount: "", badge: null };
 
@@ -19,7 +21,7 @@ export function choiceFrom(offer: OfferSchedule | null, priceMinor: number | nul
   const { discount, badge, title = "", description = "" } = offer.draft;
   const startsAt = localInputFrom(offer.startsAtUtc);
   const endsAt = localInputFrom(offer.endsAtUtc);
-  const when = { ...(startsAt ? { startsAt } : {}), ...(endsAt ? { endsAt } : {}) };
+  const when = { ...(startsAt ? { startsAt } : {}), ...(endsAt ? { endsAt } : {}), ...(offer.draft.stickerText ? { stickerText: offer.draft.stickerText } : {}) };
   if (discount.type === "percent") return { mode: "percent", amount: String(discount.value), badge, title, description, ...when };
   if (discount.type === "price") return { mode: "price", amount: String(discount.value / 100), badge, title, description, ...when };
   const newPriceMinor = priceMinor === null ? 0 : Math.max(0, priceMinor - discount.value);
@@ -73,7 +75,11 @@ export function draftFromChoice(choice: OfferChoice, productIds: string[], price
   const description = (choice.description ?? "").trim();
   if (title.length > 80) throw new Error(pick(locale, "The title can be up to 80 characters.", "العنوان حتى 80 حرفًا."));
   if (description.length > 160) throw new Error(pick(locale, "The description can be up to 160 characters.", "الوصف حتى 160 حرفًا."));
-  const copy = { ...(title ? { title } : {}), ...(description ? { description } : {}) };
+  // One language typed: the other takes the kind's own words, since a sticker carries both.
+  const words = choice.stickerText && (choice.stickerText.en.trim() || choice.stickerText.ar.trim()) ? choice.stickerText : null;
+  const own = offerStickerTextFor(choice.badge);
+  const stickerText = words ? { en: words.en.trim() || own.en, ar: words.ar.trim() || own.ar } : null;
+  const copy = { ...(title ? { title } : {}), ...(description ? { description } : {}), ...(stickerText ? { stickerText } : {}) };
   const problem = offerAmountProblem(choice, locale);
   if (problem) throw new Error(problem);
   if (choice.mode === "percent") return { productIds, discount: { type: "percent", value: readWhole(choice.amount)! }, badge: choice.badge, ...copy };

@@ -1,16 +1,16 @@
-// Owns catalog loading, revision-fenced writes, add-product compatibility, what waits to be saved or published, and the
-// composition of the list, a product's page, the add form and the offer sheet.
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+// Owns catalog loading, revision-fenced writes, what waits to be saved or published, and the composition of the list, a
+// product's page, and the windows for a new product, a category, a product's choices and its offer.
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Plus } from "lucide-react";
 import { ErrorState, LoadingState } from "@/apps/shared/data-state";
 import { Button } from "@/apps/shared/components/ui/button";
 import { ownerBusinessRequest, ownerGet, ownerPost, ownerPut } from "../../api";
 import { asError, labels } from "../../ui";
 import { FeatureGate } from "../../plan-features";
 import type { ContextProps } from "../../types";
-import { CategoriesPanel } from "./categories-panel";
-import { addSuggestedFieldRequest, duplicateProduct, notOnGuestMenu, parseCatalogPriceMinor, reorder, saveCatalogDraftRequest, pageLanguageOfDraft, validateCatalogDraft, validateOwnerCatalog, type CatalogDraft, type CatalogProduct, type CustomField, type Locale, type OptionGroup } from "./catalog-model";
-import { ProductCard } from "./product-card";
+import { CategorySheet } from "./category-sheet";
+import { addSuggestedFieldRequest, duplicateProduct, notOnGuestMenu, parseCatalogPriceMinor, saveCatalogDraftRequest, pageLanguageOfDraft, toCatalogPayload, validateCatalogDraft, validateOwnerCatalog, type CatalogCategory, type CatalogDraft, type CatalogProduct, type CustomField, type Locale, type OptionGroup } from "./catalog-model";
+import { ProductPage } from "./product-page";
 import { content, keepTypedSince, sendDraft, useProductSaves } from "./save-changes";
 import { LeaveGuard } from "../../leave-guard";
 import { SuggestedFields, type FieldSuggestion } from "./suggested-fields";
@@ -18,11 +18,13 @@ import { createSingleRun } from "../../publish-feedback";
 import { catalogPublishOutcome, CatalogPublishStatus, type CatalogPublishAnswer, type CatalogPublishOutcome } from "./publish-status";
 import { arCount } from "@/apps/shared/plural";
 import { currencyLabel, pageCurrency } from "../live-editor/editors/currency";
-import { AddProductForm, NO_NEW_PRODUCT } from "./add-product";
+import { AddProductWindow, newProductTyped, NO_NEW_PRODUCT } from "./add-product";
 import { priceBoxProblem, prepBoxProblem, type Boxes } from "./boxes";
 import { OfferSheet } from "./offer-sheet";
-import { isOwnOffer, offerCell, waitingOffers } from "./offer-view";
-import { ProductList, ProductsHeader } from "./product-list";
+import { isOwnOffer, offerCell, offerPrice, waitingOffers } from "./offer-view";
+import { OptionFlow } from "./option-flow";
+import { addButton } from "./sheet-parts";
+import { headingOf, ProductList, ProductsHeader } from "./product-list";
 import { nameOf, ProductRow } from "./product-row";
 import { PublishBar, waitingLine } from "./publish-bar";
 import { useOffers } from "./use-offers";
@@ -61,6 +63,12 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const [boxes, setBoxes] = useState<Record<string, Boxes>>({});
   // Products whose own page holds a number that is not one: their page stays in place, hidden, so what was typed stays.
   const [badCards, setBadCards] = useState<string[]>([]);
+  // The open windows: a product's choices, and a category (null id: a new one).
+  const [flow, setFlow] = useState<{ productId: string; groupId?: string } | null>(null);
+  const [categoryOpen, setCategoryOpen] = useState<{ id: string | null } | null>(null);
+  const [addMessage, setAddMessage] = useState({ text: "", problem: false });
+  // For the lessons: what the last "Save category" did.
+  const [categorySaved, setCategorySaved] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   // What was saved on this screen since the last publish, by name; after a reload only the server's numbers are known.
   const [changed, setChanged] = useState<string[]>([]);
   const [publishedRevision, setPublishedRevision] = useState<number | undefined>(undefined);
@@ -68,7 +76,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const [error, setError] = useState<Error | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  // For the lessons: what "Add product" did, and what the last Duplicate, Delete or Up/Down did (they save at once, and
+  // For the lessons: what "Add and close" did, and what the last Duplicate, Delete or Up/Down did (they save at once, and
   // their button can be gone by then).
   const [added, setAdded] = useState("idle");
   const [listed, setListed] = useState({ of: "catalog.product.duplicate", state: "idle" });
@@ -77,11 +85,11 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const [publishOutcome, setPublishOutcome] = useState<CatalogPublishOutcome | null>(null);
   const [publishOnce] = useState(createSingleRun);
   const savedContent = useRef("");
-  // What the server holds, and a category name typed but not added: leaving asks while the screen holds more than that.
+  // What the server holds, and a window with something typed: leaving asks while the screen holds more than that.
   const storedContent = useRef("");
   const storedCategories = useRef<CatalogDraft["categories"]>([]);
-  const categoryTyped = useRef(false);
-  // Products with a number box that holds something else (product-card.tsx).
+  const windowTyped = useRef(false);
+  // Products with a number box that holds something else (product-page.tsx).
   const badNumbers = useRef(new Set<string>());
   const noticeRef = useRef<HTMLParagraphElement>(null);
   const [blockedSave, setBlockedSave] = useState(0);
@@ -107,8 +115,8 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   } });
 
   async function load() {
-    setLoading(true); setError(null); setPublishOutcome(null); saves.reset(); unanswered.current.clear(); badNumbers.current.clear(); categoryTyped.current = false;
-    setNewProduct(NO_NEW_PRODUCT); setBoxes({}); setBadCards([]); setChanged([]);
+    setLoading(true); setError(null); setPublishOutcome(null); saves.reset(); unanswered.current.clear(); badNumbers.current.clear(); windowTyped.current = false;
+    setNewProduct(NO_NEW_PRODUCT); setBoxes({}); setBadCards([]); setChanged([]); setFlow(null); setCategoryOpen(null);
     try {
       // Asked together, so they leave as one request (api-batch.ts); the offers are not needed for the menu to work.
       const [value, defs, page, presetList] = await Promise.all([
@@ -164,7 +172,8 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
       if (refused) setNotice(""); else setBlockedSave((count) => count + 1);
       return false;
     }
-    const invalidCustomField = validateOwnerCatalog(next, definitions, locale);
+    // Checked as it will be sent: a blank second-language line is left out, not refused.
+    const invalidCustomField = validateOwnerCatalog(toCatalogPayload(next), definitions, locale, pageLanguage);
     if (invalidCustomField) { if (refused) setNotice(""); say(invalidCustomField); return false; }
     setSaving(true); setNotice(""); setPublishOutcome(null);
     const sentFrom = catalog!;
@@ -197,24 +206,49 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
     });
   }
 
-  async function createProduct(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (!catalog) return;
+  /** "Add and next" keeps the window open for another; "Add and close" returns to the list. */
+  async function addProduct(close: boolean) {
+    if (!catalog) return;
+    const named = (value: { en: string; ar: string }) => Boolean(pageLanguage ? value[pageLanguage] : value.en || value.ar);
+    const fail = (words: string) => { setAddMessage({ text: words, problem: true }); setAdded("failed"); };
+    const language = pageLanguage === "ar" ? text(locale, "in Arabic", "بالعربية") : pageLanguage === "en" ? text(locale, "in English", "بالإنجليزية") : "";
+    const title = { en: newProduct.titleEn.trim(), ar: newProduct.titleAr.trim() };
     const priceMinor = parseCatalogPriceMinor(newProduct.price);
-    if (!newProduct.code.trim() || !newProduct.titleEn.trim() || !newProduct.titleAr.trim() || priceMinor === undefined) {
-      setNotice(text(locale, "Enter a code and both titles; price must be a non-negative amount.", "أدخل الرمز والعنوانين، ويجب أن يكون السعر صفرًا أو أكثر.")); setAdded("failed"); return;
+    if (!named(title)) return fail(text(locale, `Type the name ${language} first.`, `اكتب الاسم ${language} أولًا.`));
+    if (priceMinor === undefined) return fail(text(locale, "Price must be at least 0, with up to two decimal places.", "يجب ألا يقل السعر عن 0 وألا يتجاوز منزلتين عشريتين."));
+    // Customers only see products inside a category: the typed new one, else the chosen one, else the first.
+    let categories = catalog.categories;
+    let categoryId = categories.find((category) => category.id === newProduct.categoryId)?.id ?? categories[0]?.id;
+    if (newProduct.newCategory) {
+      const name = { en: newProduct.newCategory.en.trim(), ar: newProduct.newCategory.ar.trim() };
+      if (!named(name)) return fail(text(locale, `Name the new category ${language}.`, `اكتب اسم الفئة الجديدة ${language}.`));
+      const category: CatalogCategory = { id: crypto.randomUUID(), title: name };
+      categories = [...categories, category]; categoryId = category.id;
     }
-    // Customers only see products inside a category, so a new product goes into the chosen one (the first category by default).
-    const categoryId = catalog.categories.some((category) => category.id === newProduct.categoryId) ? newProduct.categoryId : catalog.categories[0]?.id;
-    const product: CatalogProduct = { id: crypto.randomUUID(), productCode: newProduct.code.trim(), title: { en: newProduct.titleEn.trim(), ar: newProduct.titleAr.trim() }, options: [], priceMinor, visible: true, priceVisible: priceMinor !== null, categoryIds: categoryId ? [categoryId] : [], customFields: {} };
-    setAdded("saving");
-    const saved = await saveDraft({ ...catalog, products: [...catalog.products, product] });
+    // The code is filled in for the owner; they can change it on the product's page.
+    const id = crypto.randomUUID();
+    const product: CatalogProduct = { id, productCode: `P-${id.slice(0, 8).toUpperCase()}`, title, options: newProduct.options, priceMinor, visible: true, priceVisible: priceMinor !== null,
+      categoryIds: categoryId ? [categoryId] : [], customFields: {}, ...(newProduct.imageAssetId ? { imageAssetId: newProduct.imageAssetId, imageContentType: newProduct.imageContentType ?? null } : {}) };
+    setAdded("saving"); setAddMessage({ text: "", problem: false });
+    let why = "";
+    const saved = await saveDraft({ ...catalog, categories, products: [...catalog.products, product] }, (words) => { why = words; });
     setAdded(saved ? "saved" : "failed");
-    if (saved) {
-      setNewProduct({ ...NO_NEW_PRODUCT, categoryId: newProduct.categoryId });
-      setNotice(text(locale, "Product added to the catalog draft", "تمت إضافة المنتج إلى مسودة الكتالوج"));
+    if (!saved) return setAddMessage({ text: why, problem: true });
+    setNewProduct({ ...NO_NEW_PRODUCT, categoryId: categoryId ?? "" });
+    const added = nameOf(product, locale);
+    if (close) {
+      setNotice(text(locale, `Added ${added}. Only you see it until you publish.`, `تمت إضافة ${added}. انت بس اللي شايفه لحد ما تنشر.`));
       // Back to the list, where the new product can be seen.
-      setQuery(""); setTab(categoryId ?? "all"); view.close();
-    }
+      setQuery(""); setTab("all"); view.close();
+    } else setAddMessage({ text: text(locale, `Added ${added}. Type the next one.`, `تمت إضافة ${added}. اكتب اللي بعده.`), problem: false });
+  }
+
+  async function saveCategories(categories: CatalogCategory[], products: CatalogProduct[]): Promise<string | null> {
+    let why = "";
+    setCategorySaved("saving");
+    const saved = await saveDraft({ ...catalog!, categories, products }, (words) => { why = words; });
+    setCategorySaved(saved ? "saved" : "failed");
+    return saved ? null : why || text(locale, "Not saved. Try again.", "متحفظش. حاول تاني.");
   }
 
   async function addSuggestedField(suggestion: FieldSuggestion) {
@@ -236,8 +270,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   function unsavedMenu() {
     return catalog !== null && (badIds().size > 0 || content(catalog) !== storedContent.current);
   }
-  const unsaved = () => catalog !== null && ([newProduct.code, newProduct.titleEn, newProduct.titleAr, newProduct.price].some((value) => value.trim())
-    || categoryTyped.current || unsavedMenu() || offers.unsaved(catalog.products));
+  const unsaved = () => catalog !== null && (newProductTyped(newProduct) || windowTyped.current || unsavedMenu() || offers.unsaved(catalog.products));
 
   function changeProduct(updated: CatalogProduct) {
     setCatalog((current) => {
@@ -252,10 +285,26 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
 
   const untitled = new Set(catalog ? Object.keys(validateCatalogDraft(catalog, locale, pageLanguage)).filter((key) => key.includes(":title.")).map((key) => key.split(":")[0]!) : []);
   const openProduct = products.find((product) => product.id === view.product) ?? null;
-  const onList = !openProduct && !view.adding;
+  // The new-product window opens over the list, so the list stays where it was.
+  const onList = !openProduct;
   const unit = currencyLabel(currency, locale);
-  const listSave = saves.states[LIST_SAVE];
-  const toSave = onList && (unsavedMenu() || listSave?.status === "saving");
+  // The bottom button saves the whole draft either way; a product's page keeps its own saved or failed state.
+  const saveKey = openProduct?.id ?? LIST_SAVE;
+  const barSave = saves.states[saveKey];
+  const toSave = unsavedMenu() || barSave?.status === "saving" || barSave?.status === "failed";
+  const openTitleMissing = openProduct !== null && untitled.has(openProduct.id);
+  // Up and Down move a product among the ones listed under the same heading.
+  const mates = openProduct && catalog ? products.filter((product) => headingOf(product, catalog.categories) === headingOf(openProduct, catalog.categories)) : [];
+  function move(offset: -1 | 1) {
+    const at = mates.findIndex((product) => product.id === openProduct!.id), other = mates[at + offset];
+    if (!other) return;
+    changeList("catalog.product.place.moves", products.map((product) => product.id === openProduct!.id ? other : product.id === other.id ? openProduct! : product));
+  }
+  function add(categoryId: string | null) {
+    setAdded("idle"); setAddMessage({ text: "", problem: false });
+    setNewProduct((now) => ({ ...now, categoryId: categoryId ?? now.categoryId, ...(categoryId ? { newCategory: null } : {}) }));
+    view.openAdd();
+  }
   const offerWaiting = offers.offers && !unpublishedPage.current ? waitingOffers(offers.offers) : [];
   const menuWaiting = catalog !== null && catalog.revision !== publishedRevision;
   const waiting = [...changed, ...offerWaiting.flatMap((offer) => offer.draft.productIds.slice(0, 1).map((id) => text(locale, `${productName(id)} offer`, `عرض ${productName(id)}`)))];
@@ -264,47 +313,60 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
 
   return <div data-testid="owner-main" data-page="owner-catalog">
     <LeaveGuard locale={locale} unsaved={unsaved} />
-    {onList ? <ProductsHeader locale={locale} title={labels[locale].catalog} onAdd={catalog && !loading && !error ? () => { setAdded("idle"); setNewProduct((now) => ({ ...now, categoryId: tab === "all" ? now.categoryId : tab })); view.openAdd(); } : null} />
-      : <Button type="button" variant="secondary" size="touch" className="mb-3" data-help="catalog.back" onClick={view.close}><Back aria-hidden="true" />{labels[locale].catalog}</Button>}
+    {onList ? <ProductsHeader locale={locale} title={labels[locale].catalog} onAdd={catalog && !loading && !error ? () => add(tab === "all" ? null : tab) : null} />
+      : <Button type="button" variant="ghost" size="touch" className="mb-2 -ms-3 font-semibold" data-help="catalog.back" onClick={view.close}><Back aria-hidden="true" />{labels[locale].catalog}</Button>}
     {/* What a lesson is told by controls that are gone by the time the answer comes. */}
     <span hidden data-help-report={listed.of} data-help-state={listed.state} />
     <span hidden data-help-report="catalog.add-product.save" data-help-state={added} />
+    <span hidden data-help-report="catalog.categories.save" data-help-state={categorySaved} />
+    <span hidden data-help-report="catalog.category.delete.yes" data-help-state={categorySaved} />
     <span hidden data-help-report="catalog.publish" data-help-state={publishState} />
-    {onList && <span hidden data-help-report="catalog.product.save" data-help-state={listSave?.status ?? "idle"} />}
+    <span hidden data-help-report="catalog.product.save" data-help-state={barSave?.status ?? "idle"} />
     <span hidden data-help-report="catalog.offer.save" data-help-state={offers.state} />
     {notice && <p ref={noticeRef} role="status" className="mb-3 text-sm">{notice}</p>}
     {loading ? <LoadingState label={locale === "ar" ? "جارٍ تحميل الكتالوج" : "Loading catalog"} /> : error || !catalog ? <ErrorState error={{ code: "catalog_load_failed", message: error?.message ?? "" }} onRetry={() => void load()} /> : <>
       {/* One column that may be narrower than its content, so the sideways category tabs scroll instead of widening the page. */}
       <div hidden={!onList} className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <ProductList locale={locale} products={products} categories={catalog.categories} untitled={untitled} query={query} onQuery={setQuery} tab={tab} onTab={setTab}
-          row={(product, first) => <ProductRow key={product.id} businessId={businessId} pageId={pageId} locale={locale} product={product} currency={unit} boxes={boxes[product.id]}
+          onAddHere={add} onEditCategory={(id) => setCategoryOpen({ id })} onNewCategory={() => setCategoryOpen({ id: null })}
+          row={(product, first, putIn) => <ProductRow key={product.id} putIn={putIn} businessId={businessId} pageId={pageId} locale={locale} product={product} currency={unit} boxes={boxes[product.id]}
             offer={offers.offers ? offerCell(offers.offerOf(product.id), product.priceMinor, locale) : null} needsTitle={untitled.has(product.id)} quickAction={first}
             onBoxes={(patch) => { typeBoxes(product.id, patch); edited(product.id); }}
             onChange={(patch) => { edited(product.id); changeProduct({ ...product, ...patch }); }}
             onSoldOut={(until) => setCatalog((current) => current && { ...current, products: current.products.map((item) => item.id === product.id ? { ...item, soldOutUntilUtc: until } : item) })}
             onOpen={() => view.openProduct(product.id)} onOffer={() => offers.open(product.id)} />} />
-        <CategoriesPanel businessId={businessId} pageId={pageId} categories={catalog.categories} products={products} locale={locale} saving={saving} onChange={(categories) => setCatalog((current) => current ? { ...current, categories } : current)} onSave={() => saveDraft(catalog)} onPending={(typed) => { categoryTyped.current = typed; }} />
         <SuggestedFields suggestions={suggestions} fields={definitions.customFields} locale={locale} saving={saving} onAdd={(suggestion) => void addSuggestedField(suggestion)} />
       </div>
       {products.map((product, index) => (product.id === openProduct?.id || badCards.includes(product.id)) && <div key={product.id} hidden={product.id !== openProduct?.id}>
-        <ProductCard businessId={businessId} pageId={pageId} product={product} index={index} count={products.length} categories={catalog.categories} fields={definitions.customFields} optionGroups={definitions.optionGroups} locale={locale} errors={validationErrors} saving={saving}
-          onChange={changeProduct} boxes={boxes[product.id] ?? {}} onBoxes={(patch) => typeBoxes(product.id, patch)}
-          save={saves.states[product.id]} onEdit={() => edited(product.id)}
+        <ProductPage businessId={businessId} pageId={pageId} locale={locale} pageLanguage={pageLanguage} currency={unit} product={product} products={products}
+          categories={catalog.categories} fields={definitions.customFields} optionGroups={definitions.optionGroups} errors={validationErrors} saving={saving}
+          onChange={changeProduct} onEdit={() => edited(product.id)} onEditGroup={(groupId) => setFlow({ productId: product.id, groupId })}
+          boxes={boxes[product.id] ?? {}} onBoxes={(patch) => typeBoxes(product.id, patch)}
+          place={{ at: mates.findIndex((entry) => entry.id === product.id), count: mates.length }} onMove={move}
+          offer={offers.offers ? offerCell(offers.offerOf(product.id), product.priceMinor, locale) : null} schedule={offers.offers ? offers.offerOf(product.id) : null}
+          offerPays={offerPrice(offers.offerOf(product.id), product.priceMinor)} onOffer={() => offers.open(product.id)}
           unseenByGuests={unpublishedPage.current || unseen.current.has(product.id)}
           offerNote={offers.offerOf(product.id) && isOwnOffer(offers.offerOf(product.id)!) ? text(locale, "Its offer ends too.", "وعرضه هينتهي كمان.") : undefined}
           onBadNumber={(id, bad) => { if (bad) badNumbers.current.add(id); else badNumbers.current.delete(id); setBadCards((now) => bad === now.includes(id) ? now : bad ? [...now, id] : now.filter((entry) => entry !== id)); }}
-          onSave={() => void saves.run(product.id, (refused) => saveDraft(catalog, refused))}
           onDuplicate={() => { const copy = duplicateProduct(product, new Set(catalog.products.map((item) => item.productCode))); changeList("catalog.product.duplicate", [...catalog.products.slice(0, index + 1), copy, ...catalog.products.slice(index + 1)]); }}
           onDelete={() => changeList("catalog.product.delete.confirm", catalog.products.filter((item) => item.id !== product.id), async () => {
             view.close();
             await offers.endFor(product.id).catch((reason) => setNotice(text(locale, `Deleted, but its offer is still there: ${asError(reason).message}`, `اتمسح، بس العرض لسه موجود: ${asError(reason).message}`)));
-          })}
-          onMove={(offset) => changeList("catalog.product.actions", reorder(catalog.products, index, offset))} />
+          })} />
       </div>)}
-      {view.adding && <AddProductForm locale={locale} value={newProduct} categories={catalog.categories} saving={saving} state={added} onChange={setNewProduct} onSubmit={(event) => void createProduct(event)} />}
+      {view.adding && !openProduct && <AddProductWindow businessId={businessId} pageId={pageId} locale={locale} pageLanguage={pageLanguage} currency={unit} value={newProduct}
+        categories={catalog.categories} products={products} saving={saving} state={added} message={addMessage.text} problem={addMessage.problem}
+        onChange={(next) => { setAddMessage({ text: "", problem: false }); setNewProduct(next); }} onAdd={(close) => void addProduct(close)} onClose={view.close} onDirty={(dirty) => { windowTyped.current = dirty; }} />}
+      {categoryOpen && <CategorySheet businessId={businessId} pageId={pageId} locale={locale} pageLanguage={pageLanguage} categories={catalog.categories} products={products}
+        category={catalog.categories.find((category) => category.id === categoryOpen.id) ?? null} saving={saving} onSave={saveCategories} onClose={() => setCategoryOpen(null)} onDirty={(dirty) => { windowTyped.current = dirty; }} />}
+      {flow && openProduct?.id === flow.productId && <OptionFlow businessId={businessId} pageId={pageId} locale={locale} pageLanguage={pageLanguage} currency={unit}
+        itemId={openProduct.id} itemName={nameOf(openProduct, locale)} products={products} options={openProduct.options} groupId={flow.groupId}
+        onChange={(options) => { edited(openProduct.id); changeProduct({ ...openProduct, options }); }} onClose={() => setFlow(null)} onDirty={(dirty) => { windowTyped.current = dirty; }} />}
       <PublishBar locale={locale} statusShown={publishing || publishOutcome !== null}
         status={<CatalogPublishStatus businessId={businessId} pageId={pageId} locale={locale} publishing={publishing} outcome={publishOutcome} newerChanges={publishOutcome !== null && "sent" in publishOutcome && draftContent(catalog) !== publishOutcome.sent} />}
-        save={toSave ? { state: listSave, disabled: saving || badIds().size > 0, problem: badIds().size ? text(locale, "Fix the number marked in red first.", "صلّح الرقم المعلّم بالأحمر الأول.") : "", onSave: () => void saves.run(LIST_SAVE, (refused) => saveDraft(catalog, refused)) } : null}
+        extra={openProduct && <Button type="button" variant="outline" data-help="catalog.product.options.add" className={addButton} onClick={() => setFlow({ productId: openProduct.id })}><Plus aria-hidden="true" />{text(locale, "Add to this item", "أضف إلى هذا الصنف")}</Button>}
+        saved={barSave?.status === "saved" && !barSave.published}
+        save={toSave ? { state: barSave, disabled: saving || badIds().size > 0 || openTitleMissing, problem: badIds().size ? text(locale, "Fix the number marked in red first.", "صلّح الرقم المعلّم بالأحمر الأول.") : openTitleMissing ? text(locale, "This item needs a name first.", "الصنف محتاج اسم الأول.") : "", onSave: () => void saves.run(saveKey, (refused) => saveDraft(catalog, refused)) } : null}
         publish={!unsavedMenu() && (menuWaiting || offerWaiting.length || publishing) ? { state: publishState, busy: publishing, disabled: saving || publishing, waiting: waitingLine(waiting, locale), onPublish: () => void publish() } : null} />
       {sheetProduct && <OfferSheet businessId={businessId} pageId={pageId} locale={locale} currency={unit} product={sheetProduct} productName={productName}
         offer={offers.offerOf(sheetProduct.id)} choice={offers.choiceOf(sheetProduct)} onChoice={(choice) => offers.type(sheetProduct.id, choice)}

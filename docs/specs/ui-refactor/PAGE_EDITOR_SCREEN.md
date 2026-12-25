@@ -1,8 +1,8 @@
-# Page editor ("Your page"): what the owner chose (2026-12-25, not built)
+# Page editor ("Your page"): what the owner chose (2026-12-25, step 1 built)
 
 Parent: [specs index](INDEX.md). Step 6 in [TASKS.md](TASKS.md). Today's editor: [inventory/editor.md](inventory/editor.md).
 
-Map: [State](#state-of-each-choice) · [Why](#why) · [First screen](#first-screen) · [Opening hours](#opening-hours) · [Numbers and links](#numbers-links-contact-footer-payments) · [Lists](#services-reviews-locations-and-questions) · [Card button](#the-button-on-a-service-card) · [Today and new](#today-and-new) · [Where everything goes](#where-everything-goes) · [Build rules](#build-rules) · [Build order](#proposed-build-order) · [Open](#not-chosen-yet)
+Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · [First screen](#first-screen) · [Opening hours](#opening-hours) · [Numbers and links](#numbers-links-contact-footer-payments) · [Lists](#services-reviews-locations-and-questions) · [Card button](#the-button-on-a-service-card) · [Style and words](#page-style-and-words) · [Last rows](#ordering-about-wi-fi-and-parts) · [Today and new](#today-and-new) · [Where everything goes](#where-everything-goes) · [Build rules](#build-rules) · [Build order](#proposed-build-order) · [Open](#not-chosen-yet)
 
 ## State of each choice
 
@@ -24,9 +24,26 @@ Map: [State](#state-of-each-choice) · [Why](#why) · [First screen](#first-scre
 | The card turns to its back while its back is edited; the button is named by the owner (never "Book now button" in the editor), with its place and a ready message that can be changed | Asked for by the owner |
 | How those two changes are drawn (pictures 24 and 25) | Approved by the owner |
 | A switch "Use your page's number", on to begin with; off opens a box for another number | Asked for by the owner |
-| Page style and words, ordering and offers | **Not drawn yet** |
+| Page style and words: the five-row screen, language, words in one list (drawing A), the order message changed on the message itself, time zone search | Approved by the owner |
+| Where the page style is picked once setup is left behind | **Asked by the owner, not decided** |
+| Ordering, fees and tax, About, Wi-Fi, move or hide parts | Drawn (pictures 32 to 35), **not answered yet** |
+| Offers at checkout | **Not drawn**; waits for the new "Make an offer" form |
 
 Turned down first: the real page with Edit marks, a list of all parts, and the page above its fields. Reason: hard to use, buttons compete, nothing to focus on.
+
+## Built: step 1
+
+First screen, hours and publish states, on 2026-12-25; not live. Code: [live editor](../../../apps/owner/screens/live-editor/INDEX.md), [first screen](../../../apps/owner/screens/live-editor/home/INDEX.md). No customer page change and no migration.
+
+- The other parts keep today's windows, opened from the lists behind "Phone and links", "Photos" and "Everything else". "Move, hide or edit on the page" opens today's page view.
+- Publish shows on the first screen and its lists only while customers are behind (`unpublishedChanges` in the draft read: page content, menu, style, stamps program, Wi-Fi form). The page view keeps its Publish button at all times.
+- Saving is today's: the window's one button saves. Saving by itself with Undo is approved for the name, logo and cover screen and for Photos only.
+
+Differences from the drawings, to confirm with the owner:
+
+- Rows show the first photo or a plain icon, not a small piece of the page.
+- The hours window also has a "Time zone" line.
+- Days picked together get one time. A day that already has two times keeps both unless it is picked; the window cannot add a second time.
 
 ## Why
 
@@ -44,7 +61,7 @@ The person is the shop owner, on a phone, changing one thing between customers. 
 - "Which days?" day chips and "All days". Then one "Opens" and one "Closes" time, and "Closed these days".
 - "Your week" shows the result. "Holiday or special day" sits below.
 - One button: "Save for N days".
-- Proposed: if the picked days include a closed day, say so before it opens (task E-10).
+- Built: if the picked days include a closed day, the window says so before saving opens it (task E-10).
 
 ## Numbers, links, contact, footer, payments
 
@@ -125,6 +142,29 @@ The owner: by default use the number already in use; elsewhere it is a switch, o
 - On: store no number, so a later change to the page's number follows. Off and left empty: the same as on.
 - Payments are not switched by this: there the number is typed once and ticked for each use, so money never goes to a number the owner did not tick.
 
+## Page style and words
+
+Who and when: the owner, mostly while setting up, later to change a word or the language. Pictures 27 to 31.
+
+- One screen with the page on top and five rows: Page style, Language, Words on your page, WhatsApp messages, Time zone. Button: "See my page".
+- **Language:** Arabic, English or both, which comes first, and the note about texts missing in the other language with a way to write them.
+- **Words on your page:** one list under the live part of the page, in four tabs (Buttons, Titles, Menu, Cart). Each row shows the current word and where it is. A press opens one box, with "Use the first words again". All 29 words of today's long form stay. A word on the home page is marked in the picture; how menu and cart words are shown was not drawn.
+- **Order message:** the message is shown as it arrives. A press on a line opens its box. Grey parts come from the order. All 15 parts of today's form must stay reachable: the lines a delivery example does not show (on-site and pick-up lines, service charge, tax) still need their place, not drawn.
+- **Card button message:** one row, the same screen as [the card button](#the-button-on-a-service-card), for all cards.
+- **Time zone:** type a city (today: one list of about 400 names, no search).
+
+**Page style, not decided.** Read in the code: the owner picks once, and only staff change it after that. Setup has a style screen that shows each style with the café's own name, logo and cover (`onboarding/demo-page.ts`), and the setup step can be skipped. Today the editor keeps a style picker until one is picked, published or not. Recommended to the owner: no picker of its own in the editor; while no style is picked, the row opens setup's style screen and comes back; once picked, the row is gone. A style picked after publishing reaches customers at the next publish.
+
+## Ordering, About, Wi-Fi and parts
+
+**Proposed, not answered yet.** Pictures 32 to 35.
+
+- **Ordering:** one row per order type with a switch and when it takes orders; then "Fees and tax" and "Offers at checkout". A type opens to four choices (follows opening hours, its own times, always on, off), with start and stop offsets folded. Today's rules stay: at least one type on, only the types the business type offers, the warnings about hours.
+- **Fees and tax** (suggested, A): the bill of a 100 order as the guest pays it, one tab per order type; a press on a line changes it. The tax line also holds which types are taxed; on-site has the service fee, percent or flat. Currency is a row under the bill. B is a plain form.
+- **About:** the live part, heading, description.
+- **Wi-Fi:** network name, password, open network, ask visitors for details; their boxes folded. Today's days-kept setting and box types stay.
+- **Move or hide parts:** all 14 movable parts in one list, a switch to show or hide, a press for "Move up" and "Move down".
+
 ## Orange Cash
 
 Build the same window as Vodafone Cash, with the full code `*7115*7*<wallet number>*<amount>#`.
@@ -198,8 +238,10 @@ Not in today's editor and not added: older versions, taking the page offline. Un
 2. Phone and links, saved contact, bottom of page, payments.
 3. Quick button rows on the customer page, as its own step, with tests of older pages.
 
+After step 1 and before step 2: the name, logo and cover screen, then Photos, then services, reviews, locations and questions (coordinator's order, 2026-12-25).
+
 ## Not chosen yet
 
-The screens for page style and words, and ordering and offers (with the About, Wi-Fi and "Move or hide parts" rows). The page's default button words and message belong to page style and words.
+Where the page style is picked, the ordering, fees, About, Wi-Fi and parts screens (all above), and offers at checkout.
 
-Before building: check that the app can tell that unpublished changes are waiting.
+The app can tell that unpublished changes wait: see [Built](#built-step-1).

@@ -172,7 +172,8 @@
       const groups = (bundle.options || []).map(mapGroup);
       const details = mapDetails(bundle.details);
       offers.push(offer({
-        cartProductId: `__bundle_offer_${bundleIndex}`,
+        // a new price on one item (bundle.item) is a card that opens that item
+        cartProductId: bundle.item || `__bundle_offer_${bundleIndex}`,
         priceMinor: bundle.priceMinor,
         ...(Number.isSafeInteger(bundle.priceMinorBefore) ? { was: bundle.priceMinorBefore / 100 } : {}),
         ...(bundle.badge && { badge: bundle.badge }),

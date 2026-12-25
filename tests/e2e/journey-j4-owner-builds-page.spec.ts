@@ -5,6 +5,7 @@ import { expect, test } from "@playwright/test";
 import {
   createCafe, evidenceDir, isPhoneProject, MOBILE, openOwner, ownerApi, ownerRoute, record, republish, rewriteProfile, saveVideo, shot, uid, type Json,
 } from "./journey-helpers";
+import { typeNewProduct } from "./add-product";
 import { addItem, cartBadge, openGuest, tab, topLayout, waitReady } from "./journey-guest";
 import { siteTemplates } from "../../workers/phase1-foundation/src/domain/site-templates";
 
@@ -28,20 +29,15 @@ test("J4 owner builds the page and the guest sees the texts, 13 items with photo
     about: { heading: "Our story", body: "Roasted in small batches and served warm, every morning in Zamalek." },
   } });
 
-  // the owner screen: add a product with the Add product form (code, English and Arabic title, price)
+  // the owner screen: add a product in the new-product window (English and Arabic title, price)
   await openOwner(page, ownerRoute(cafe, "catalog"));
   const main = page.getByTestId("owner-main");
   await expect(main).toHaveAttribute("data-page", "owner-catalog", { timeout: 20_000 });
-  await main.getByRole("button", { name: "Add", exact: true }).click();
-  const form = main.getByRole("form", { name: "Add product" });
-  await form.getByLabel("Product code").fill("UI-MINT-TEA");
-  await form.getByLabel("English title").fill("Journey mint tea");
-  await form.getByLabel("Arabic title").fill("شاي بالنعناع");
-  await form.getByLabel("Price (optional)").fill("2.75");
+  const form = await typeNewProduct(page, { en: "Journey mint tea", ar: "شاي بالنعناع", price: "2.75" });
   const saved = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/catalog") && response.request().method() === "PUT");
-  await page.getByRole("button", { name: "Add product" }).click();
+  await form.getByRole("button", { name: "Add and close" }).click();
   expect((await saved).ok()).toBeTruthy();
-  await expect(main.getByRole("status")).toContainText("Product added to the catalog draft");
+  await expect(main.getByRole("status")).toContainText("Added Journey mint tea.");
   await shot(page, SPEC, "01-owner-added-product");
 
   // order types and the one-time template pick (olive) through the owner routes

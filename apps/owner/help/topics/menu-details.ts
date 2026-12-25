@@ -1,13 +1,13 @@
 // Products lessons for what a guest can choose or read on an item: facts and tags, sizes and extras, one choice sold out.
 import type { Topic } from "../types";
-import { change, changed, goProducts, noProducts, openProduct, publishProducts, saveProduct, w } from "./steps";
+import { change, changed, goProducts, noProducts, openProduct, publishProducts, saveProduct, step, w } from "./steps";
 
 export const productDetails: Topic = {
   id: "product-details", title: w("Add facts and tags", "إضافة معلومات ووسوم"), done: changed, missing: noProducts,
   steps: [
     goProducts(), openProduct,
     change("catalog.product.details", w("Tags and facts", "الوسوم والمعلومات"),
-      w("Tap a tag, or Add fact.", "دوس على وسم أو «إضافة معلومة»."),
+      w("Tap Tags or Facts, and fill them in.", "دوس «الوسوم» أو «معلومات» واملاهم."),
       w("Finish your tags and facts. Then tap Next.", "خلّص الوسوم والمعلومات. وبعدين دوس «التالي»."),
       { line: w("Write each fact in both languages.", "اكتب كل معلومة بالعربي والإنجليزي.") }),
     saveProduct, publishProducts(),
@@ -18,10 +18,10 @@ export const productChoices: Topic = {
   id: "product-choices", title: w("Sizes, extras and choices", "المقاسات والإضافات والاختيارات"), done: changed, missing: noProducts,
   steps: [
     goProducts(), openProduct,
-    change("catalog.product.options", w("Add the choices", "ضيف الاختيارات"),
-      w("Tap Add option group.", "دوس «إضافة مجموعة خيارات»."),
-      w("Fill the names in both languages. Then tap Next.", "اكتب الأسماء بالعربي والإنجليزي. وبعدين دوس «التالي»."),
-      { line: w("One group per question, like Size or Extras. Each choice can add to the price.", "مجموعة لكل سؤال، زي المقاس أو الإضافات. وكل اختيار ممكن يزوّد على السعر.") }),
+    change("catalog.product.options.add", w("Add the choices", "ضيف الاختيارات"),
+      w("Tap Add to this item.", "دوس «أضف إلى هذا الصنف»."),
+      w("Pick what you are adding, fill it in and tap Done. Then tap Next.", "اختار هتضيف إيه، املاه ودوس «تم». وبعدين دوس «التالي»."),
+      { line: w("A size they must pick, extras they can skip, or other items from your menu.", "مقاس لازم يختاره، أو إضافات يقدر يتخطاها، أو أصناف تانية من قايمتك.") }),
     saveProduct, publishProducts(),
   ],
 };
@@ -36,12 +36,16 @@ export const soldOutChoice: Topic = {
   },
   steps: [
     goProducts(), openProduct,
+    step("see", "catalog.product.group.edit", w("Open the group", "افتح المجموعة"), w("Tap Edit on the group with that choice.", "دوس «تعديل» على المجموعة اللي فيها الاختيار."),
+      { screen: "catalog", appears: "catalog.option.group" }),
     {
-      kind: "tap", anchor: "catalog.product.options", on: "catalog.product.choice.sold-out", screen: "catalog", shot: { ring: "catalog.product.choice.sold-out" },
+      kind: "tap", anchor: "catalog.option.group", on: "catalog.option.sold-out", screen: "catalog", shot: { ring: "catalog.option.sold-out" },
       title: w("Mark the choice", "علّم على الاختيار"), short: w("Sold out", "نفد"),
-      say: w("Tap Sold out under that choice.", "دوس «نفد من المخزون» تحت الاختيار ده."),
+      say: w("Tick Sold out under that choice.", "علّم «نفد» تحت الاختيار ده."),
       careful: w("It stays sold out until you untick it, save and publish.", "بيفضل خلصان لحد ما تشيل العلامة وتحفظ وتنشر."),
+      line: w("An item taken from your menu is sold out when that item is.", "الصنف اللي من قايمتك بيخلص لما الصنف نفسه يخلص."),
     },
+    step("see", "catalog.option.done", w("Close the group", "اقفل المجموعة"), w("Tap Done.", "دوس «تم»."), { screen: "catalog", gone: true }),
     saveProduct, publishProducts(),
   ],
 };

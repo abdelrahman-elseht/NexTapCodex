@@ -1,9 +1,8 @@
 // Covers the owner catalog option editor after the "default choice" control was removed (owner, Dec 16): the guest page opens
 // every group empty, so the control did nothing. Excludes the guest page (tests/unit/site-item-window-picks.test.ts).
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ProductAdvanced } from "@/apps/owner/screens/catalog/product-advanced";
 import type { CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
+import { productPageHtml } from "./product-page-html";
 
 const product: CatalogProduct = {
   id: "p1", productCode: "latte", title: { en: "Latte", ar: "لاتيه" }, priceMinor: 5000, visible: true, priceVisible: true,
@@ -15,17 +14,15 @@ const product: CatalogProduct = {
 
 describe("owner option editor", () => {
   it.each(["en", "ar"] as const)("offers no default choice control in %s, for a group with or without a stored default", (locale) => {
-    const html = renderToStaticMarkup(<ProductAdvanced product={product} locale={locale} onChange={() => {}} />);
+    const html = productPageHtml(product, locale);
     expect(html).not.toContain("Default choice");
     expect(html).not.toContain("No default");
     expect(html).not.toContain("الخيار الافتراضي");
     expect(html).not.toContain("بلا خيار افتراضي");
   });
 
-  it("still shows the rest of each group: selection, Required, and the limit of a multiple-choice group", () => {
-    const html = renderToStaticMarkup(<ProductAdvanced product={product} locale="en" onChange={() => {}} />);
-    expect(html).toContain("Selection");
-    expect(html).toContain("Required");
-    expect(html).toContain("Choose up to");
+  it("still shows the rest of each group: Required or Optional, and how many can be chosen", () => {
+    const html = productPageHtml(product);
+    for (const words of ["Required", "Choose 1", "Optional", "Choose up to 2"]) expect(html).toContain(words);
   });
 });

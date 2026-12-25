@@ -2,7 +2,7 @@
 // The offers window can ring Publish: the rest of the screen dims, as in a lesson, until the next tap or key.
 // One row on every width; the switch is icon-only on mobile. Excludes draft state and publishing logic; the screen passes state and handlers.
 import { useEffect, useRef } from "react";
-import { Eye, Pencil } from "lucide-react";
+import { ChevronLeft, Eye, Pencil } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
 import { PublishingLabel, publishingText } from "../../publish-feedback";
@@ -12,7 +12,7 @@ import type { SaveStatus } from "./use-profile-draft";
 /** Edit: the page with Edit pills and example content. Customer: the page exactly as customers will see it, with the unpublished changes. */
 export type PreviewMode = "edit" | "customer";
 
-export function TopBar({ locale, title, status, mode, publishing, publishState = "idle", disabled, onToggleLocale, onModeChange, onPublish, ringPublish, onRingDone }: {
+export function TopBar({ locale, title, status, mode, publishing, publishState = "idle", disabled, onToggleLocale, onModeChange, onPublish, ringPublish, onRingDone, onBack }: {
   locale: Locale;
   title: string;
   status: SaveStatus;
@@ -26,6 +26,8 @@ export function TopBar({ locale, title, status, mode, publishing, publishState =
   onPublish: () => void;
   ringPublish?: boolean;
   onRingDone?: () => void;
+  /** Back to the first screen. */
+  onBack?: () => void;
 }) {
   const publish = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -49,6 +51,11 @@ export function TopBar({ locale, title, status, mode, publishing, publishState =
   ];
   return (
     <header className="flex items-center gap-2 border-b px-3 py-2 md:px-4">
+      {onBack && (
+        <Button type="button" variant="ghost" size="touch-icon" className="shrink-0" data-help="part.back" aria-label={pick(locale, "Back", "رجوع")} onClick={onBack}>
+          <ChevronLeft aria-hidden="true" className="rtl:-scale-x-100" />
+        </Button>
+      )}
       <div className="grid min-w-0 flex-1">
         <h1 dir="auto" className="truncate text-base font-semibold tracking-tight md:text-lg">{title}</h1>
         <p role="status" aria-live="polite" className={cn("truncate text-xs", status === "error" ? "text-destructive" : "text-muted-foreground")}>

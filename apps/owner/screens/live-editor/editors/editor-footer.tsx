@@ -20,8 +20,10 @@ export function stopAtInvalid(root: HTMLElement | null | undefined): boolean {
   return true;
 }
 
-export function EditorFooter({ locale, error, canDelete, onCancel, onDone, onDelete, deleteWarning, failure }: {
+export function EditorFooter({ locale, error, canDelete, onCancel, onDone, onDelete, deleteWarning, failure, only }: {
   locale: Locale;
+  /** One large button with these words in place of Cancel and Done (opening hours: closing the window is Cancel). */
+  only?: string;
   /** Why the last Done did not save, shown by the button, with any choice it needs; a choice saves like Done does. */
   failure?: { message: string; choices?: Array<{ label: string; onPress: () => void | Promise<boolean> }> } | null;
   /** What else the delete touches, said in the confirm (job 7: a product used elsewhere was deleted with no word of it). */
@@ -67,7 +69,11 @@ export function EditorFooter({ locale, error, canDelete, onCancel, onDone, onDel
         </div>
       )}
       {!error && uploading && <p role="status" className="text-sm text-muted-foreground">{pick(locale, "Wait for the photo to finish uploading.", "انتظر حتى ينتهي رفع الصورة.")}</p>}
-      {confirming ? (
+      {only ? (
+        <Button type="button" data-help="editor.done" className="min-h-14 w-full text-base" disabled={Boolean(error) || uploading || saving} aria-busy={saving} onClick={(event) => done(event.currentTarget)}>
+          {saving ? pick(locale, "Saving…", "جارٍ الحفظ…") : only}
+        </Button>
+      ) : confirming ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-medium">{pick(locale, "Delete this card? This cannot be undone.", "هل تريد حذف هذه البطاقة؟ لا يمكن التراجع عن ذلك.")}</p>
           {deleteWarning && <p role="alert" className="basis-full text-sm text-destructive">{deleteWarning}</p>}

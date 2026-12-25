@@ -26,7 +26,7 @@ export const pageLessonDocs: HelpDoc[] = [
   orderTypes,
   orderCharges,
   doc(details.pageName, { en: "change my business name or area", ar: "أغيّر اسم النشاط أو المكان" },
-    { en: "page name title location area address shop cafe rename", ar: "اسم الاسم المحل الكافيه المكان المنطقة العنوان" }),
+    { en: "page name title location area address shop cafe rename", ar: "اسم الاسم المحل الكافيه المكان المنطقة العنوان اسم الصفحة" }),
   doc(details.pageLogo, { en: "change my logo", ar: "أغيّر اللوجو" }, { en: "logo brand picture photo image", ar: "لوجو اللوجو شعار صورة" }),
   doc(details.pageCover, { en: "change the cover photo", ar: "أغيّر صورة الغلاف" },
     { en: "cover header background banner photo picture image", ar: "غلاف الغلاف كفر خلفية صورة كبيرة" }),
