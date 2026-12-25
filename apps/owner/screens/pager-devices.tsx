@@ -1,9 +1,11 @@
-// Owner route screen for the pager devices of a page that runs in-store (a branch, or the main page with no branches): connect this browser, list, remove, and test ring;
-// below tier 4, when over the plan, it also shows the "Choose what to keep" card (../keep-within-plan.tsx).
-// Owns the pager device screen state and copy only; browser support checks and device API calls live in ../pager-devices.ts.
+// Owner route screen for the pager devices of a page that runs in-store (a branch, or the main page with no branches), in two
+// tabs (docs/specs/ui-refactor/PHONES_SCREEN.md). Phones: the connected phones, which one rings, the test ring and connecting
+// this browser; a pressed phone opens on its own (name, tables, Save, Remove). Order settings: one line per setting, opening
+// in place. Below tier 4, when over the plan, it also shows the "Choose what to keep" card (../keep-within-plan.tsx).
+// Owns the screen state and copy only; browser support checks and device API calls live in ../pager-devices.ts.
 import { dateClockTime } from "@/apps/shared/clock";
-import { useEffect, useRef, useState } from "react";
-import { Badge } from "@/apps/shared/components/ui/badge";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/apps/shared/components/ui/button";
 import {
   AlertDialog,
@@ -15,8 +17,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/apps/shared/components/ui/alert-dialog";
-import { EmptyState, LoadingState, ErrorState } from "@/apps/shared/data-state";
-import { asError, pathFor, PageHeader, Frame } from "../ui";
+import { LoadingState, ErrorState } from "@/apps/shared/data-state";
+import { cn } from "@/apps/shared/utils";
+import { asError, pathFor, PageHeader } from "../ui";
 import { tap, TapHit } from "../haptic";
 import {
   connectThisDevice,
@@ -28,57 +31,66 @@ import {
   saveTableCount,
   savePagerDevice,
   testRing,
+  thisPhoneHasPush,
   type PagerDevice,
   type PagerSupport,
 } from "../pager-devices";
-import { DeviceSection, SectionNote, TableCountForm, sectionCopy } from "./pager-sections";
+import { PhoneRow, PhoneView, RingNote, TableCountForm, sectionCopy } from "./pager-sections";
 import type { ContextProps } from "../types";
+import { pagerName } from "../pager-name";
+import { SettingLine, type LineState } from "../setting-line";
 import { CounterRingCard } from "../counter-ring/counter-ring-card";
 import { CounterOrdersChoice } from "../counter-ring/counter-orders-choice";
 import { LateMinutesChoice } from "../counter-ring/late-minutes-choice";
 import { ReadyBufferChoice } from "../counter-ring/ready-buffer-choice";
 import { OrderLimitsChoice } from "../counter-ring/order-limits-choice";
+import { useCounterRing } from "../counter-ring/store";
 import { FeatureLock, lockedTier, usePlanFeatures } from "../plan-features";
 import { ringCopy } from "../counter-ring/copy";
 import { KeepWithinPlan } from "../keep-within-plan";
 import { useTakesTableOrders } from "../table-orders";
 import { OrderStopsCard } from "../order-stops/order-stops-card";
 import { ownerStopsSource } from "../order-stops/sources";
-import { arCount } from "@/apps/shared/plural";
 
 type Notice = { text: string; error: boolean };
 type Busy = "connect" | "remove" | "test" | "tables" | "device" | null;
+type Tab = "phones" | "settings";
 
 const en = {
-  title: "Pager devices",
+  title: pagerName.en,
   description:
     "Waiters have no login. Connect each waiter's phone once; it keeps ringing after they log out.",
-  thisBrowser: "This browser",
+  tabs: "Phones and order settings",
+  phonesTab: "Phones",
+  settingsTab: "Order settings",
   unsupported:
     "This browser cannot receive pager alerts, so it cannot be a pager device. Use a current Chrome, Edge, Firefox or Safari.",
   iosHomeScreen:
     "On iPhone or iPad, tap Share, then Add to Home Screen. Open the added app and connect it there.",
   denied:
     "Notifications are blocked for this site. Allow notifications in the browser's site settings, then reload this page.",
-  connect: "Connect this device",
+  connect: "Connect this phone",
   connectAgain: "Connect again",
   connecting: "Connecting…",
-  connected: "This device is connected.",
-  ringsHere: "This device is connected and rings for new orders.",
-  devices: "Connected devices",
-  thisDevice: "This device",
-  added: "Added",
-  remove: "Remove",
-  removeTitle: "Remove this device?",
+  connected: "This phone is connected.",
+  ringsHere: "This phone is connected and rings for new orders.",
+  connectedQuiet: "This phone is connected but does not ring on your plan.",
+  willNotRing: "This phone is on the list but will not ring. Allow notifications, then tap Connect again.",
+  lost: "This phone was disconnected. Connect it again so it rings.",
+  removeTitle: "Remove this phone?",
   removeBody:
-    "It will stop ringing for pager alerts. The waiter can connect it again later.",
-  keep: "Keep device",
-  confirmRemove: "Remove device",
-  removed: "Device removed.",
-  emptyTitle: "No devices connected",
-  emptyBody: "Connect a waiter's phone with the button above.",
-  testRing: "Send test ring",
+    "It will stop ringing for new orders. It can be connected again later.",
+  removeLast: "It is the only connected phone: after this, no phone rings for new orders.",
+  keep: "Keep phone",
+  confirmRemove: "Remove phone",
+  removed: "Phone removed.",
+  saved: "Saved.",
+  emptyTitle: "No phone is connected",
+  emptyBody: "Connect the phone of whoever takes orders, so it rings when an order comes.",
+  testRing: "Send a test ring",
   testing: "Sending…",
+  testSent: "Test ring sent.",
+  noneRang: "No phone is connected.",
   loading: "Loading pager devices",
   loadFailed: "Pager devices could not be loaded.",
   notConfigured:
@@ -92,40 +104,49 @@ const en = {
   subscriptionIncomplete: "This browser did not finish setting up alerts. Reload the page and try again.",
   permissionDenied: "Notifications are blocked for this site. Allow them in the browser settings, then try again.",
   pushUnavailable: "This browser cannot receive pager alerts. Use a current Chrome, Edge, Firefox or Safari.",
+  stopOrders: "Stop orders",
+  counterOn: "On",
+  counterOff: "Off",
+  noLimit: "No limit",
 };
 
 const copy: Record<"en" | "ar", typeof en> = {
   en,
   ar: {
-    title: "أجهزة الاستدعاء",
+    title: pagerName.ar,
     description:
       "لا يملك النوادل تسجيل دخول. اربط هاتف كل نادل مرة واحدة؛ سيستمر الجرس في العمل بعد تسجيل خروجه.",
-    thisBrowser: "هذا المتصفح",
+    tabs: "الهواتف وإعدادات الطلبات",
+    phonesTab: "الهواتف",
+    settingsTab: "إعدادات الطلبات",
     unsupported:
       "هذا المتصفح لا يستقبل تنبيهات الاستدعاء، لذلك لا يمكن أن يكون جهاز استدعاء. استخدم أحدث إصدار من Chrome أو Edge أو Firefox أو Safari.",
     iosHomeScreen:
       "على iPhone أو iPad، اضغط مشاركة ثم إضافة إلى الشاشة الرئيسية. افتح التطبيق المضاف واربط الجهاز من هناك.",
     denied:
       "الإشعارات محظورة لهذا الموقع. اسمح بالإشعارات من إعدادات الموقع في المتصفح، ثم أعد تحميل الصفحة.",
-    connect: "ربط هذا الجهاز",
+    connect: "ربط هذا الهاتف",
     connectAgain: "ربط مرة أخرى",
     connecting: "جار الربط…",
-    connected: "تم ربط هذا الجهاز.",
-    ringsHere: "هذا الجهاز مرتبط ويرن عند وصول طلب جديد.",
-    devices: "الأجهزة المرتبطة",
-    thisDevice: "هذا الجهاز",
-    added: "أضيف في",
-    remove: "إزالة",
-    removeTitle: "إزالة هذا الجهاز؟",
+    connected: "تم ربط هذا الهاتف.",
+    ringsHere: "هذا الهاتف مرتبط ويرن عند وصول طلب جديد.",
+    connectedQuiet: "هذا الهاتف مرتبط لكنه لا يرن في باقتك.",
+    willNotRing: "هذا الهاتف في القائمة لكنه لن يرن. اسمح بالإشعارات ثم اضغط ربط مرة أخرى.",
+    lost: "تم فصل هذا الهاتف. اربطه مرة أخرى حتى يرن.",
+    removeTitle: "إزالة هذا الهاتف؟",
     removeBody:
-      "سيتوقف الجهاز عن استقبال تنبيهات الاستدعاء. يمكن للنادل ربطه مرة أخرى لاحقاً.",
-    keep: "الاحتفاظ بالجهاز",
-    confirmRemove: "إزالة الجهاز",
-    removed: "تمت إزالة الجهاز.",
-    emptyTitle: "لا توجد أجهزة مرتبطة",
-    emptyBody: "اربط هاتف نادل باستخدام الزر أعلاه.",
+      "سيتوقف عن الرنين للطلبات الجديدة. يمكن ربطه مرة أخرى لاحقاً.",
+    removeLast: "هو الهاتف المرتبط الوحيد: بعد ذلك لن يرن أي هاتف للطلبات الجديدة.",
+    keep: "الاحتفاظ بالهاتف",
+    confirmRemove: "إزالة الهاتف",
+    removed: "تمت إزالة الهاتف.",
+    saved: "تم الحفظ.",
+    emptyTitle: "لا يوجد هاتف مرتبط",
+    emptyBody: "اربط هاتف من يستقبل الطلبات حتى يرن عند وصول طلب.",
     testRing: "إرسال جرس تجريبي",
     testing: "جار الإرسال…",
+    testSent: "تم إرسال الجرس التجريبي.",
+    noneRang: "لا يوجد هاتف مرتبط.",
     loading: "جار تحميل أجهزة الاستدعاء",
     loadFailed: "تعذر تحميل أجهزة الاستدعاء.",
     notConfigured:
@@ -139,6 +160,10 @@ const copy: Record<"en" | "ar", typeof en> = {
     subscriptionIncomplete: "لم يكمل المتصفح إعداد التنبيهات. أعد تحميل الصفحة وحاول مرة أخرى.",
     permissionDenied: "الإشعارات محظورة لهذا الموقع. اسمح بها من إعدادات المتصفح ثم حاول مرة أخرى.",
     pushUnavailable: "لا يستطيع هذا المتصفح استقبال تنبيهات الاستدعاء. استخدم إصدارًا حديثًا من Chrome أو Edge أو Firefox أو Safari.",
+    stopOrders: "إيقاف الطلبات",
+    counterOn: "يعمل",
+    counterOff: "متوقف",
+    noLimit: "بلا حد",
   },
 };
 
@@ -146,19 +171,18 @@ function formatDate(value: string, locale: "en" | "ar") {
   return dateClockTime(value, locale, { dateStyle: "medium" });
 }
 
-function ringResult(delivered: number, locale: "en" | "ar") {
-  if (locale === "en") {
-    if (delivered === 0) return "No devices connected.";
-    return `Rang ${delivered} ${delivered === 1 ? "device" : "devices"}.`;
-  }
-  if (delivered === 0) return "لا توجد أجهزة مرتبطة.";
-  return `رنّ ${arCount(delivered, ["جهاز واحد", "جهازان", "أجهزة", "جهازًا"])}.`;
-}
-
 export default function PagerDevices({ businessId, pageId, locale }: ContextProps) {
   const t = copy[locale];
+  const navigate = useNavigate();
+  const location = useLocation();
+  // A pressed phone is its own step in the browser's history, so Back returns to the list.
+  const phoneId = (location.state as { phone?: string } | null)?.phone ?? null;
+  const [tab, setTab] = useState<Tab>("phones");
+  const [openLine, setOpenLine] = useState<string | null>(null);
   const [support, setSupport] = useState<PagerSupport | null>(null);
   const [devices, setDevices] = useState<PagerDevice[] | null>(null);
+  const [lost, setLost] = useState(false);
+  const [noPush, setNoPush] = useState(false);
   const [tableCount, setTableCount] = useState<number | null>(null);
   const [ringRemote, setRingRemote] = useState<boolean | null>(null);
   const [loadError, setLoadError] = useState<Error | null>(null);
@@ -167,16 +191,23 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
   // For the lessons: what saving the number of tables last did.
   const [tablesState, setTablesState] = useState("idle");
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [tablesNotice, setTablesNotice] = useState<Notice | null>(null);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<PagerDevice | null>(null);
   const noticeRef = useRef<HTMLParagraphElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const lastPhone = useRef<string | null>(null);
+  const ring = useCounterRing();
   // Live orders, the ring and the number of tables come with tier 3; a second phone, waiter sections, late orders and order limits with tier 4.
   const plan = usePlanFeatures(businessId);
   const ringLock = lockedTier(plan, "cashierRing");
   const staffLock = lockedTier(plan, "staffExtras");
   // Until the plan is read, the controls a plan may lock stay hidden (Dec 15: they flashed on a locked tier).
   const planLoading = plan === undefined;
+  const ringOpen = !planLoading && ringLock === null;
   // A page without on-site orders has no tables: no table count and no waiter sections (the cashier answers every order).
   const tables = useTakesTableOrders(businessId, pageId);
+  const sections = !planLoading && staffLock === null && tables !== false;
 
   // Worker codes become readable sentences; anything else keeps its own message.
   function errorText(e: unknown) {
@@ -194,6 +225,9 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
     try {
       const result = await listPagerDevices(businessId, pageId);
       setDevices(result.devices);
+      setLost(result.lost);
+      // asked of this browser only, so a phone that lost its push subscription does not look connected
+      setNoPush(result.devices.some((device) => device.thisDevice) && !(await thisPhoneHasPush()));
       setTableCount(result.tableCount);
       setRingRemote(result.counterRingRemote);
       setLoadError(null);
@@ -211,12 +245,31 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
     setDevices(null);
     void reload();
   }, [businessId, pageId]);
+  // Arriving again (the menu, or "Connect" on the orders window) starts on the phones.
+  useEffect(() => { if (!phoneId) setTab("phones"); }, [location.key]);
   // Move focus to each action's result so keyboard and screen reader users hear it.
   useEffect(() => {
     if (notice) noticeRef.current?.focus();
   }, [notice]);
+  const phoneIndex = devices?.findIndex((device) => device.id === phoneId) ?? -1;
+  const phone = phoneIndex >= 0 ? devices![phoneIndex]! : null;
+  useEffect(() => {
+    setPhoneError(null);
+    if (phone) { lastPhone.current = phone.id; headingRef.current?.focus(); return; }
+    if (lastPhone.current) document.getElementById(`phone-row-${lastPhone.current}`)?.focus();
+    lastPhone.current = null;
+  }, [phone?.id]);
 
+  const openPhone = (id: string) => { setNotice(null); navigate({ pathname: location.pathname, search: location.search }, { state: { phone: id } }); };
+  const closePhone = () => navigate(-1);
+
+  /** The + button reaches connect and the test ring from a phone's view or the other tab: show the phones, where they answer. */
+  function showPhones() {
+    if (phoneId) closePhone();
+    setTab("phones");
+  }
   async function connect() {
+    showPhones();
     setBusy("connect");
     setNotice(null);
     try {
@@ -237,11 +290,13 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
     if (!target) return;
     setBusy("remove");
     setNotice(null);
+    setPhoneError(null);
     try {
       await removePagerDevice(businessId, pageId, target.id);
+      if (target.id === phoneId) closePhone();
       setNotice({ text: t.removed, error: false });
     } catch (e) {
-      setNotice({ text: errorText(e), error: true });
+      setPhoneError(errorText(e));
     } finally {
       setPendingRemove(null);
       await fetchDevices();
@@ -250,15 +305,15 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
   }
   async function changeTableCount(value: number | null) {
     setBusy("tables");
-    setNotice(null);
+    setTablesNotice(null);
     setTablesState("saving");
     try {
       const result = await saveTableCount(businessId, pageId, value);
-      setNotice({ text: sectionCopy(locale).savedCount(value, result.clipped), error: false });
+      setTablesNotice({ text: sectionCopy(locale).savedCount(value, result.clipped), error: false });
       setTablesState("saved");
     } catch (e) {
       setTablesState("failed");
-      setNotice({ text: errorText(e), error: true });
+      setTablesNotice({ text: errorText(e), error: true });
     } finally {
       await fetchDevices();
       setBusy(null);
@@ -267,23 +322,25 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
   async function changeDevice(id: string, value: { label: string | null; tables?: string | null }) {
     setBusy("device");
     setNotice(null);
+    setPhoneError(null);
     try {
       await savePagerDevice(businessId, pageId, id, value);
       await fetchDevices();
-      return true;
+      closePhone();
+      setNotice({ text: t.saved, error: false });
     } catch (e) {
-      setNotice({ text: errorText(e), error: true });
-      return false;
+      setPhoneError(errorText(e));
     } finally {
       setBusy(null);
     }
   }
   async function sendTestRing() {
+    showPhones();
     setBusy("test");
     setNotice(null);
     try {
       const result = await testRing(businessId, pageId);
-      setNotice({ text: ringResult(result.delivered, locale), error: false });
+      setNotice({ text: result.delivered ? t.testSent : t.noneRang, error: false });
     } catch (e) {
       setNotice({ text: errorText(e), error: true });
     } finally {
@@ -291,7 +348,9 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
     }
   }
 
-  const thisConnected = devices?.some((device) => device.thisDevice) ?? false;
+  const thisDevice = devices?.find((device) => device.thisDevice);
+  const thisConnected = thisDevice !== undefined;
+  const broken = thisConnected && (support === "denied" || noPush);
   // For the lessons: why this phone cannot connect, and the button only where it can.
   const barrier = support === "ios-needs-home-screen" ? { help: "pager.ios" } : support === "denied" ? { help: "pager.blocked" } : undefined;
   const connectMark = barrier ? undefined : { help: "pager.connect" };
@@ -300,8 +359,23 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
     "ios-needs-home-screen": t.iosHomeScreen,
     denied: t.denied,
   };
+  const line = (id: string): LineState => ({ open: openLine === id, onToggle: () => setOpenLine(openLine === id ? null : id) });
+  const tabs: Array<{ id: Tab; label: string; help?: string }> = [{ id: "phones", label: devices ? `${t.phonesTab} · ${devices.length}` : t.phonesTab },
+    { id: "settings", label: t.settingsTab, help: "pager.tab-settings" }];
+  const onTabKeys = (event: KeyboardEvent) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    const next: Tab = tab === "phones" ? "settings" : "phones";
+    event.preventDefault();
+    setTab(next);
+    document.getElementById(`pager-tab-${next}`)?.focus();
+  };
+  const said = notice && (
+    <p ref={noticeRef} tabIndex={-1} role={notice.error ? "alert" : "status"} className={`text-sm ${notice.error ? "text-destructive" : ""}`}>
+      {notice.text}
+    </p>
+  );
 
-  function renderDevices() {
+  function renderPhones() {
     if (loading && devices === null) return <LoadingState label={t.loading} />;
     if (devices === null) {
       return loadError ? (
@@ -311,128 +385,121 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
         />
       ) : null;
     }
-    if (devices.length === 0) {
-      return <EmptyState title={t.emptyTitle} description={t.emptyBody} />;
-    }
     return (
-      <div className="grid gap-2">
+      <div className="grid gap-3">
         {loadError && (
           <p role="alert" className="text-sm text-destructive">
             {errorText(loadError)}
           </p>
         )}
-        <ul className="grid">
-          {devices.map((device, index) => {
-            const addedOn = `${t.added} ${formatDate(device.createdAt, locale)}`;
-            return (
-              <li
-                key={device.id}
-                className="flex flex-wrap items-start justify-between gap-3 border-b py-3 last:border-b-0"
-              >
-                <div className="grid min-w-0 flex-1 gap-1">
-                  <DeviceSection locale={locale} device={device} index={index} tableCount={tableCount} busy={busy !== null}
-                    canEdit={!planLoading && ringLock === null} sections={staffLock === null && tables !== false}
-                    onSave={(value) => changeDevice(device.id, value)} />
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    <span>{addedOn}</span>
-                    {device.thisDevice && (
-                      <Badge variant="secondary">{t.thisDevice}</Badge>
-                    )}
-                  </div>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy !== null}
-                  aria-label={`${t.remove}: ${addedOn}`}
-                  onClick={() => setPendingRemove(device)}
-                >
-                  {t.remove}
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-        {tables !== false && !planLoading && staffLock === null && <SectionNote locale={locale} devices={devices} tableCount={tableCount} />}
+        {devices.length === 0 ? (
+          <div className="grid gap-1 py-6 text-center" data-testid="no-phones">
+            <p className="font-medium">{t.emptyTitle}</p>
+            <p className="text-sm text-muted-foreground">{t.emptyBody}</p>
+          </div>
+        ) : <>
+          <ul className="grid">
+            {devices.map((device, index) => (
+              <PhoneRow key={device.id} locale={locale} device={device} index={index} sections={sections}
+                quiet={ringLock !== null || device.quiet === true} onOpen={() => openPhone(device.id)} />
+            ))}
+          </ul>
+          {ringOpen && <RingNote locale={locale} devices={tables === false ? devices.map((device) => ({ ...device, tables: null })) : devices}
+            tableCount={tableCount} oneOnly={staffLock !== null} />}
+          {ringOpen && <Button type="button" variant="link" className="h-11 justify-self-start px-0" disabled={busy !== null}
+            data-quick-action="test-ring" data-help="pager.test" onClick={() => void sendTestRing()}>
+            {busy === "test" ? t.testing : t.testRing}
+          </Button>}
+        </>}
       </div>
     );
   }
 
   return (
     <div data-testid="owner-main" data-page="owner-pager-devices">
-      <PageHeader title={t.title} description={t.description} help={{ topic: "pager", locale }} />
-      {notice && (
-        <p
-          ref={noticeRef}
-          tabIndex={-1}
-          role={notice.error ? "alert" : "status"}
-          className={`mb-3 text-sm ${notice.error ? "text-destructive" : ""}`}
-        >
-          {notice.text}
-        </p>
+      {phone && (
+        <PhoneView key={phone.id} locale={locale} pageName={t.title} device={phone} index={phoneIndex} tableCount={tableCount}
+          added={formatDate(phone.createdAt, locale)} headingRef={headingRef} error={phoneError} busy={busy !== null}
+          note={ringLock !== null || phone.quiet ? sectionCopy(locale).quiet : null}
+          canEdit={ringOpen} sections={sections} onBack={closePhone} onRemove={() => setPendingRemove(phone)}
+          onSave={(value) => void changeDevice(phone.id, value)} />
       )}
-      <div className="grid gap-4">
-        <OrderStopsCard locale={locale} source={ownerStopsSource(businessId, pageId)} publishHref={pathFor(businessId, pageId, "pages")} />
-        {!planLoading && staffLock !== null && <KeepWithinPlan businessId={businessId} pageId={pageId} locale={locale} onDone={() => void fetchDevices()} />}
-        <Frame title={t.thisBrowser}>
-          <div className="grid justify-items-start gap-3">
+      {/* Kept mounted under a phone's view, so nothing is read again on the way back. */}
+      <div hidden={phone !== null}>
+        <PageHeader title={t.title} description={t.description} help={{ topic: "pager", locale }} />
+        <div role="tablist" aria-label={t.tabs} data-help="pager.tabs" onKeyDown={onTabKeys} className="mb-4 grid grid-cols-2 gap-2">
+          {tabs.map(({ id, label, help }) => (
+            <button key={id} type="button" role="tab" id={`pager-tab-${id}`} aria-selected={tab === id} aria-controls={`pager-panel-${id}`}
+              tabIndex={tab === id ? 0 : -1} data-help={help} onClick={() => setTab(id)}
+              className={cn("min-h-12 rounded-lg px-2 text-sm font-medium transition-transform active:scale-[0.98]",
+                tab === id ? "bg-primary text-primary-foreground" : "bg-muted text-foreground")}>{label}</button>
+          ))}
+        </div>
+
+        <div role="tabpanel" id="pager-panel-phones" aria-labelledby="pager-tab-phones" hidden={tab !== "phones"} className="grid gap-4">
+          {!planLoading && staffLock !== null && <KeepWithinPlan businessId={businessId} pageId={pageId} locale={locale} onDone={() => void fetchDevices()} />}
+          <div data-help="tour.pager.devices">{renderPhones()}</div>
+          {said}
+          <div className="grid gap-2">
             {support && supportText[support] && (
               <p className="text-sm" data-help={barrier?.help}>{supportText[support]}</p>
             )}
-            {thisConnected && <p data-help="pager.connected" className="text-sm font-medium">{t.ringsHere}</p>}
+            {/* A plan that rings no phone, or not this one, comes first: allowing notifications would not change it. */}
+            {ringLock !== null ? null
+              : thisDevice?.quiet ? <p data-help="pager.connected" className="text-center text-sm text-muted-foreground">{t.connectedQuiet}</p>
+              : broken ? <p role="alert" className="text-sm text-destructive">{t.willNotRing}</p>
+              : thisConnected ? <p data-help="pager.connected" className="text-center text-sm text-muted-foreground">{t.ringsHere}</p>
+              : lost ? <p role="alert" className="text-sm text-destructive">{t.lost}</p> : null}
             {planLoading ? null : ringLock !== null ? <FeatureLock feature="cashierRing" tier={ringLock} locale={locale} />
               : staffLock !== null && !thisConnected && (devices?.length ?? 0) >= 1 ? <FeatureLock feature="staffExtras" tier={staffLock} locale={locale} />
-              : <>
-            {/* Once connected, the button stays for a reconnect (new permission, new phone setup) but reads as the quiet choice. */}
-            <Button
-              type="button"
-              variant={thisConnected ? "outline" : "default"}
-              className="relative"
-              data-quick-action="connect-device"
-              data-help={connectMark?.help}
-              onClick={() => { tap(); void connect(); }}
-              disabled={support !== "ok" || busy !== null}
-            >
-              {busy === "connect" ? t.connecting : thisConnected ? t.connectAgain : t.connect}
-              <TapHit />
-            </Button>
+              : (
+                // Once connected, the button stays for a reconnect (new permission, new phone setup) but reads as the quiet choice.
+                <Button
+                  type="button"
+                  size="touch-lg"
+                  variant={thisConnected && !broken ? "ghost" : "default"}
+                  className="relative w-full text-base"
+                  data-quick-action="connect-device"
+                  data-help={connectMark?.help}
+                  onClick={() => { tap(); void connect(); }}
+                  disabled={support !== "ok" || busy !== null}
+                >
+                  {busy === "connect" ? t.connecting : thisConnected ? t.connectAgain : t.connect}
+                  <TapHit />
+                </Button>
+              )}
+          </div>
+        </div>
+
+        <div role="tabpanel" id="pager-panel-settings" aria-labelledby="pager-tab-settings" hidden={tab !== "settings"} className="grid gap-4">
+          {!planLoading && ringLock !== null && <FeatureLock feature="cashierRing" tier={ringLock} locale={locale} />}
+          <div className="border-t empty:hidden">
+            <OrderStopsCard locale={locale} source={ownerStopsSource(businessId, pageId)} publishHref={pathFor(businessId, pageId, "pages")}
+              frame={(_title, value, children) => <SettingLine id="stops" name={t.stopOrders} value={value} {...line("stops")}>{children}</SettingLine>} />
+            {ringOpen && <SettingLine id="counter" name={ringCopy[locale].title} value={ring.wanted ? t.counterOn : t.counterOff} data-help="pager.line-counter" {...line("counter")}>
+              <div className="grid gap-4">
+                <CounterRingCard locale={locale} connected={thisConnected} />
+                <CounterOrdersChoice locale={locale} ringRemote={ringRemote} onSave={async (value) => {
+                  try { await saveCounterRingRemote(businessId, pageId, value); setRingRemote(value); return true; } catch { return false; }
+                }} />
+              </div>
+            </SettingLine>}
+            {ringOpen && tables === true && <SettingLine id="tables" name={sectionCopy(locale).tables} value={tableCount ?? t.noLimit} data-help="pager.line-tables" {...line("tables")}>
+              <div className="grid gap-2">
+                <TableCountForm locale={locale} tableCount={tableCount} busy={busy === "tables"} state={tablesState} onSave={changeTableCount} />
+                {tablesNotice && <p role={tablesNotice.error ? "alert" : "status"} className={`text-sm ${tablesNotice.error ? "text-destructive" : ""}`}>{tablesNotice.text}</p>}
+              </div>
+            </SettingLine>}
+            {ringOpen && <ReadyBufferChoice locale={locale} businessId={businessId} pageId={pageId} line={line("ready")} />}
+            {ringOpen && staffLock === null && <>
+              <LateMinutesChoice locale={locale} businessId={businessId} pageId={pageId} line={line("late")} />
+              <OrderLimitsChoice locale={locale} businessId={businessId} pageId={pageId} line={line("limits")} />
             </>}
           </div>
-        </Frame>
-        {!planLoading && ringLock === null && <Frame title={ringCopy[locale].title}>
-          <div className="grid gap-4" data-quick-action="counter-mode">
-            <CounterRingCard locale={locale} connected={thisConnected} />
-            <CounterOrdersChoice locale={locale} ringRemote={ringRemote} onSave={async (value) => {
-              try { await saveCounterRingRemote(businessId, pageId, value); setRingRemote(value); return true; } catch { return false; }
-            }} />
-            <ReadyBufferChoice locale={locale} businessId={businessId} pageId={pageId} />
-            {staffLock !== null ? <FeatureLock feature="staffExtras" tier={staffLock} locale={locale} /> : <>
-              <LateMinutesChoice locale={locale} businessId={businessId} pageId={pageId} />
-              <OrderLimitsChoice locale={locale} businessId={businessId} pageId={pageId} />
-            </>}
-          </div>
-        </Frame>}
-        {tables === true && <Frame title={sectionCopy(locale).tables}>
-          {planLoading ? null : ringLock !== null ? <FeatureLock feature="cashierRing" tier={ringLock} locale={locale} />
-            : <TableCountForm locale={locale} tableCount={tableCount} busy={busy === "tables"} state={tablesState} onSave={changeTableCount} />}
-        </Frame>}
-        <Frame
-          title={t.devices}
-          action={!planLoading && ringLock === null &&
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy !== null || devices === null}
-              data-quick-action="test-ring"
-              data-help="pager.test"
-              onClick={() => void sendTestRing()}
-            >
-              {busy === "test" ? t.testing : t.testRing}
-            </Button>
-          }
-        >
-          <div data-help="tour.pager.devices">{renderDevices()}</div>
-        </Frame>
+          {ringOpen && staffLock !== null && <FeatureLock feature="staffExtras" tier={staffLock} locale={locale} />}
+        </div>
+        {/* The + button's "Counter mode" opens its line on the other tab. */}
+        {ringOpen && <button type="button" hidden data-quick-action="counter-mode" onClick={() => { setTab("settings"); setOpenLine("counter"); }} />}
       </div>
       <AlertDialog
         open={pendingRemove !== null}
@@ -443,7 +510,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t.removeTitle}</AlertDialogTitle>
-            <AlertDialogDescription>{t.removeBody}</AlertDialogDescription>
+            <AlertDialogDescription>{t.removeBody}{devices?.length === 1 ? ` ${t.removeLast}` : ""}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy !== null}>{t.keep}</AlertDialogCancel>

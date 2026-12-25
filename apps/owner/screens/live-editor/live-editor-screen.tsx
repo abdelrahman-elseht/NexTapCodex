@@ -227,6 +227,14 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   /** A self-saving editor wrote something customers do not see yet. */
   const externalSaved = (section: string) => { setSavedSection(section); draft.markUnpublished(); };
 
+  // Sales "What to do" sends the owner here to make an offer: `#offers` opens the offers window once the page is read.
+  const pageRead = Boolean(model);
+  useEffect(() => {
+    if (!pageRead || window.location.hash !== "#offers") return;
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    openSectionFromIssue("catalog-offers");
+  }, [pageRead]);
+
   const active = dialog;
   const validation = active ? editValidation(active.section, active.working, active.index, locale) : null;
   const contactWindow = active?.section === "add-contact" || active?.section === "contact-actions";

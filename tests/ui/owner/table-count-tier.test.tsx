@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import PagerDevices from "@/apps/owner/screens/pager-devices";
-import { DeviceSection } from "@/apps/owner/screens/pager-sections";
+import { PhoneRow, PhoneView } from "@/apps/owner/screens/pager-sections";
 import { defaultFeatureTiers, type PlanFeature, type PlanFeatureState } from "@/apps/owner/plan-features";
 import { cashierDocs, tableDoc } from "@/apps/owner/help/topics/docs-cashiers";
 import { visibleDocs, type HelpContext } from "@/apps/owner/help/visible";
@@ -31,12 +31,15 @@ describe("number of tables and the plan", () => {
   });
 
   it("shows no saved waiter section on a phone when the plan has no sections", () => {
-    const device = { id: "d1", label: "Front", tables: "1-3", createdAt: "2026-12-15T00:00:00Z", thisDevice: false } as Parameters<typeof DeviceSection>[0]["device"];
-    const row = (sections: boolean) => renderToStaticMarkup(<DeviceSection locale="en" device={device} index={0} tableCount={10} busy={false} sections={sections} onSave={async () => true} />);
+    const device = { id: "d1", label: "Front", tables: "1-3", createdAt: "2026-12-15T00:00:00Z", thisDevice: false };
+    const row = (sections: boolean) => renderToStaticMarkup(<PhoneRow locale="en" device={device} index={0} sections={sections} quiet={false} onOpen={() => undefined} />);
     expect(row(false)).toContain("All tables");
-    expect(row(false)).not.toContain("1, 3");
-    expect(row(false)).not.toContain("Tables 1-3");
-    expect(row(true)).toContain("Tables 1-3");
+    expect(row(false)).not.toContain("1 to 3");
+    expect(row(true)).toContain("Tables 1 to 3");
+    const view = (sections: boolean) => renderToStaticMarkup(<PhoneView locale="en" pageName="Pager devices" device={device} index={0} tableCount={10} added="15 Dec"
+      busy={false} sections={sections} onSave={() => undefined} onBack={() => undefined} onRemove={() => undefined} />);
+    expect(view(false)).not.toContain("Tables it rings for");
+    expect(view(true)).toContain("Tables it rings for");
   });
 
   it("gives tier 3 the table-count help and keeps waiter tables for tier 4", () => {

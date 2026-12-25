@@ -11,7 +11,7 @@ Boundary: A list of what exists, what is wrong and what is proposed. It approves
 - [Cashier page, spec](CASHIER.md): the chosen design, its rules and where every old element went.
 - [One-order screen, spec](ORDER_SCREEN.md): the chosen design and where every old element went; built, not live.
 - [Waiter page, spec](WAITER_SCREEN.md): the owner's chosen shape and how it was built; not live.
-- [Connected phones page, spec](PHONES_SCREEN.md): the owner's chosen shape; not built.
+- [Connected phones page, spec](PHONES_SCREEN.md): the owner's chosen shape, built in two tabs; not live.
 - [Products page, spec](PRODUCTS_SCREEN.md): the owner's chosen shape of the list; not built.
 - [Order history page, spec](HISTORY_SCREEN.md): the owner's choice (full orders on the server for 45 days, daily sales money); built, not deployed.
 - [Home, spec](HOME_SCREEN.md): the owner's chosen mix for Home; not built.

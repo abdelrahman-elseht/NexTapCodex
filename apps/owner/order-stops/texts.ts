@@ -33,6 +33,17 @@ export function cardView(answer: OrderStopsAnswer, now: number): CardView {
   return { kind: "lines", canStop: answer.canStop, lines };
 }
 
+/** The card in a few words, for its line in the order settings: a stopped type is named so it is seen without opening. */
+export function shortState(view: Exclude<CardView, { kind: "hidden" }>, locale: Locale, booking: boolean): string {
+  const en = locale === "en";
+  if (view.kind === "publish_first") return en ? "Publish first" : "انشر الصفحة أولًا";
+  const stopped = view.lines.filter((line) => line.stop);
+  if (!stopped.length) return en ? "All open" : "الكل مفتوح";
+  if (stopped.length === view.lines.length && stopped.length > 1) return en ? "All stopped" : "الكل متوقف";
+  const names = stopped.map((line) => typeName(line.type, locale, booking)).join(en ? ", " : "، ");
+  return en ? `${names} stopped` : `${names}: متوقف`;
+}
+
 /** The next time a running stop ends, so the screen can turn it to Open by the clock; null when none will. */
 export function nextStopEnd(stops: OrderStops, now: number): number | null {
   const ends = Object.values(stops).map((stop) => stop.until).filter((until): until is number => until !== null && until > now);
@@ -99,14 +110,14 @@ export function problemText(problem: StopsProblem, locale: Locale, saving: boole
 export const copy = {
   en: {
     title: "Orders now", stop: "Stop orders", turnOn: "Turn on", saving: "Saving…", what: "What stops?", howLong: "Until when?",
-    cancel: "Cancel", retry: "Try again",
+    cancel: "Cancel", retry: "Try again", notLoaded: "Not loaded",
     publishFirst: "Publish your page once. After that you can stop orders.", publish: "Open your page and publish",
     ownerPublishes: "The owner needs to publish the page once from their phone. Then orders can be stopped.",
     turnOnName: (name: string) => `Turn on: ${name}`,
   },
   ar: {
     title: "الطلبات دلوقتي", stop: "وقف الطلبات", turnOn: "شغّل", saving: "جارٍ الحفظ…", what: "إيه اللي هيقف؟", howLong: "لحد إمتى؟",
-    cancel: "إلغاء", retry: "حاول مرة أخرى",
+    cancel: "إلغاء", retry: "حاول مرة أخرى", notLoaded: "متحمّلتش",
     publishFirst: "انشر صفحتك مرة واحدة، وبعدها تقدر توقف الطلبات.", publish: "افتح صفحتك وانشرها",
     ownerPublishes: "صاحب المكان لازم ينشر الصفحة مرة من موبايله، وبعدها تقدروا توقفوا الطلبات.",
     turnOnName: (name: string) => `شغّل: ${name}`,

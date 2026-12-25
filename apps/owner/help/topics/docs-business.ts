@@ -51,11 +51,11 @@ export const businessDocs: HelpDoc[] = [
     steps: [
       {
         need: ORDERS,
-        title: { en: "Stop orders ringing on a phone: in Pager devices tap Remove, then Remove device", ar: "عشان الطلبات متبقاش ترن على موبايل: من «أجهزة الاستدعاء» دوس «إزالة»، وبعدين «إزالة الجهاز»" },
+        title: { en: "Stop orders ringing on a phone: in Pager devices tap the phone, then Remove phone", ar: "عشان الطلبات متبقاش ترن على موبايل: من «أجهزة الاستدعاء» دوس على الموبايل، وبعدين «إزالة الهاتف»" },
       },
       {
         need: ORDERS,
-        title: { en: "Stop the counter ring: in Pager devices tap Turn off under Counter mode", ar: "عشان توقف رنة الكاونتر: من «أجهزة الاستدعاء» دوس «إيقاف» تحت «وضع الكاونتر»" },
+        title: { en: "Stop the counter ring: in Pager devices tap Order settings, Counter mode, then Turn off", ar: "عشان توقف رنة الكاونتر: من «أجهزة الاستدعاء» دوس «إعدادات الطلبات» و«وضع الكاونتر»، وبعدين «إيقاف»" },
         line: { en: "The screen then sleeps as usual.", ar: "بعدها الشاشة بتطفي عادي." },
       },
       {
