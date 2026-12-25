@@ -2,8 +2,11 @@
 // "Your page" in the menu always opens it.
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
-/** home: "What do you want to change?". more, contact, photos: its lists. services, reviews, branches, faq: a list of cards. identity: "Name, logo and cover". edit, see: the page itself. */
-export const PAGE_VIEWS = ["home", "more", "contact", "photos", "identity", "services", "reviews", "branches", "faq", "edit", "see"] as const;
+/** home: "What do you want to change?". more, contact, photos: its lists. services, reviews, branches, faq: a list of cards.
+ *  identity: "Name, logo and cover". about, wifi, wifi-ask, ordering and ordering-*: the screens that ask one question each.
+ *  edit, see: the page itself. */
+export const PAGE_VIEWS = ["home", "more", "contact", "photos", "identity", "services", "reviews", "branches", "faq", "edit", "see", "about", "wifi", "wifi-ask",
+  "ordering", "ordering-delivery", "ordering-tax", "ordering-service", "ordering-times"] as const;
 export type PageView = (typeof PAGE_VIEWS)[number];
 
 export function pageViewOf(value: string | null): PageView {

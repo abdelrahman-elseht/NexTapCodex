@@ -269,6 +269,15 @@ Reached from Everything else → Ordering, as a closed line "Offers at checkout"
 - **Switching pages there:** the guest's own bottom bar stays (home, menu, cart), as in today's page view, so "Done" sits at the top. Moving and hiding is for home parts; on menu and cart a press changes the thing pressed. Picture 50.
 - Not picked: one list of all 14 movable parts with ≡ to drag and a switch (picture 47).
 
+Built on 2026-12-25, not live: ordering with tax, service and order times ([ordering](../../../apps/owner/screens/live-editor/ordering/INDEX.md)), About ([about](../../../apps/owner/screens/live-editor/about/INDEX.md)) and Wi-Fi ([Wi-Fi](../../../apps/owner/screens/live-editor/wifi/INDEX.md)). No customer page change and no database change. Choices made while building, to confirm with the owner:
+
+- One "Ordering" row on the first screen replaces "Order types and times" and "Charges and offers". "Offers at checkout" is a closed line on the ordering screen that opens today's window until its own screens are built.
+- These screens have no Publish button: Done saves what is left and goes back, where Publish is. A press saves at once, a typed box when it is left. There is no Undo here.
+- Currency is a closed line on the delivery, tax and service screens. Percent or one amount is a two-way choice under table service.
+- 14% and 12% are filled in only for pages priced in Egyptian pounds, and only when the owner presses Yes. A page set up with different tax per order type keeps them until the owner types a new number.
+- About's second language opens today's window from a button under the words.
+- The Wi-Fi password is shown as typed, as on the guest's window.
+
 ### Tax and service
 
 - **Start values:** tax 14% on, as setup already does (`DEFAULT_TAX`); table service off, 12 filled in when turned on. Both can be changed. Proposed: these and the notes show only for a page priced in Egyptian pounds, and saved values are never overwritten.
@@ -350,7 +359,7 @@ Not in today's editor and not added: older versions, taking the page offline. Un
 3. Phone and links, saved contact, bottom of page, payments.
 4. Quick button rows on the customer page, as its own step, with tests of older pages.
 5. Page style and words, with picking the style.
-6. Ordering with offers at checkout, About, Wi-Fi, move or hide parts.
+6. Built, not live: ordering, About, Wi-Fi. Then offers at checkout, move or hide parts.
 7. Today's news, once picked.
 
 ## For the build

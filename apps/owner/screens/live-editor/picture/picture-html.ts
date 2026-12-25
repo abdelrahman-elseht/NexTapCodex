@@ -9,6 +9,8 @@ export type PictureCut = {
   target: string;
   /** Keep the page's top bar over it; only the top of the page has one above it. */
   head: boolean;
+  /** Changes the cut part before it is shown, such as a dashed place where nothing is written yet. */
+  adjust?: (doc: Document) => void;
 };
 
 export const TOP_CUT: PictureCut = { target: ".site-hero", head: true };
@@ -43,6 +45,7 @@ export function pictureDocument(html: string, cut: PictureCut): Document | null 
   const still = doc.createElement("style");
   still.textContent = "html{overflow:hidden;scrollbar-width:none}body{margin:0;pointer-events:none}";
   doc.head.appendChild(still);
+  cut.adjust?.(doc);
   return doc;
 }
 

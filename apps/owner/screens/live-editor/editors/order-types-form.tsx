@@ -25,7 +25,7 @@ const KINDS: Array<[TimesKind | "off", string, string]> = [
   ["off", "Off", "مقفول"],
 ];
 
-function Buffer({ locale, name, label, value, side, sides, onValue, onSide }: {
+export function Buffer({ locale, name, label, value, side, sides, onValue, onSide }: {
   locale: Locale; name: string; label: string; value: string; side: Side; sides: Array<[Side, string]>;
   onValue: (value: string) => void; onSide: (side: Side) => void;
 }) {

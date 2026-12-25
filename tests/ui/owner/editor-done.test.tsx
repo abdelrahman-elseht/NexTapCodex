@@ -85,15 +85,15 @@ beforeEach(() => {
   react.slots.clear();
   draft.commit.mockReset();
   draft.conflict = false;
-  draft.model = normalizeProfileModel({ about: { heading: "About", body: "Old" }, socialLinks: [{ label: "Instagram", href: "https://instagram.com/x" }] }, "ltr");
+  draft.model = normalizeProfileModel({ update: { label: "Today", message: "Old" }, socialLinks: [{ label: "Instagram", href: "https://instagram.com/x" }] }, "ltr");
 });
 
 describe("Done in a page editor window", () => {
   /** Types in the open window, and draws again as React would. */
-  const retype = (body: string) => { const now = editing()!; now.onChange({ ...now.model, about: { ...now.model.about, body } }); screen(); };
+  const retype = (body: string) => { const now = editing()!; now.onChange({ ...now.model, update: { ...now.model.update!, message: body } }); screen(); };
 
   it("keeps the window until the save answers, then closes it", async () => {
-    tap("about"); retype("New");
+    tap("update"); retype("New");
     const answer = slowSave();
     const done = footer().onDone();
     expect(dialog()!.props.open).toBe(true);
@@ -103,11 +103,11 @@ describe("Done in a page editor window", () => {
   });
 
   it("stays with the typed text and the reason when the save fails, and closes on the next try", async () => {
-    tap("about"); retype("New");
+    tap("update"); retype("New");
     draft.commit.mockResolvedValueOnce(false);
     await footer().onDone();
     expect(dialog()!.props.open).toBe(true);
-    expect(editing()!.model.about.body).toBe("New");
+    expect(editing()!.model.update!.message).toBe("New");
     expect(footer().failure?.message).toBe("No internet. Your change is not saved.");
     expect(footer().failure?.choices).toBeUndefined();
     draft.commit.mockResolvedValueOnce(true);
@@ -116,14 +116,14 @@ describe("Done in a page editor window", () => {
   });
 
   it("asks which version to keep when the page was saved elsewhere", async () => {
-    tap("about"); retype("Mine");
+    tap("update"); retype("Mine");
     draft.commit.mockImplementationOnce(async () => { draft.conflict = true; return false; });
     await footer().onDone();
     expect(footer().failure?.choices?.map((choice) => choice.label)).toEqual(["Keep my change", "Use the other version"]);
     retype("Mine, fixed");
     draft.keepMine.mockResolvedValueOnce(true);
     await footer().failure!.choices![0]!.onPress();
-    expect(draft.keepMine).toHaveBeenLastCalledWith(expect.objectContaining({ about: expect.objectContaining({ body: "Mine, fixed" }) }));
+    expect(draft.keepMine).toHaveBeenLastCalledWith(expect.objectContaining({ update: expect.objectContaining({ message: "Mine, fixed" }) }));
     expect(dialog()!.props.open).toBe(false);
   });
 
@@ -138,20 +138,20 @@ describe("Done in a page editor window", () => {
   });
 
   it("leaves a window opened meanwhile alone when a closed one's save answers", async () => {
-    tap("about");
+    tap("update");
     const answer = slowSave();
     const done = footer().onDone();
     footer().onCancel();
     expect(dialog()!.props.open).toBe(false);
-    tap("about"); retype("Typed in the second window");
+    tap("update"); retype("Typed in the second window");
     answer(true);
     await done;
     expect(dialog()!.props.open).toBe(true);
-    expect(editing()!.model.about.body).toBe("Typed in the second window");
+    expect(editing()!.model.update!.message).toBe("Typed in the second window");
   });
 
   it("keeps what was typed while the save ran", async () => {
-    tap("about");
+    tap("update");
     const answer = slowSave();
     const done = footer().onDone();
     retype("Typed during the save");

@@ -35,6 +35,7 @@ export function savedWords(section: string | null, locale: Locale): string {
   const named: Record<string, [string, string]> = {
     "opening-hours": ["Opening hours saved.", "تم حفظ المواعيد."],
     update: ["Today's news saved.", "تم حفظ خبر اليوم."],
+    ordering: ["Ordering saved.", "تم حفظ إعدادات الطلب."],
   };
   if (!section) return "";
   if (named[section]) return pick(locale, ...named[section]);

@@ -85,7 +85,7 @@ export const ROW_LIST: Partial<Record<Anchor, "part.more" | "part.contact">> = {
   "part.reviews": "part.more", "part.branches": "part.more", "part.faq": "part.more", "part.payment-options": "part.more",
   "part.profile-footer": "part.more", "part.wifi": "part.more", "part.catalog-products": "part.more",
   "part.catalog-offers": "part.more", "part.catalog-import": "part.more", "part.order-modes": "part.more",
-  "part.order-charges": "part.more", "part.style": "part.more", "part.timezone": "part.more", "part.move": "part.more",
+  "part.style": "part.more", "part.timezone": "part.more", "part.move": "part.more",
   "pages.labels": "part.more", "pages.messages": "part.more",
 };
 const isRow = (anchor: Anchor) => anchor.startsWith("part.") || anchor === "pages.labels" || anchor === "pages.messages";

@@ -171,8 +171,7 @@ function Everything({ businessId, locale, model, samples, onView, onOpen, onProd
       )}
       {has("cart") && (
         <Group title={t("Ordering", "الطلب")}>
-          <Row help="part.order-modes" {...part("order-modes", (model.orderModes ?? []).map((mode) => modeNames[mode]).join(t(", ", "، ")) || undefined, sectionTitle("order-modes", locale, false))} />
-          <Row help="part.order-charges" {...part("order-charges", undefined, sectionTitle("order-charges", locale, false))} />
+          <Row help="part.order-modes" {...part("order-modes", (model.orderModes ?? []).map((mode) => modeNames[mode]).join(t(", ", "، ")) || undefined, t("How people order, tax and times", "طريقة الطلب والضريبة والمواعيد"))} />
         </Group>
       )}
       <Group title={t("Page style and words", "شكل الصفحة والكلام")}>

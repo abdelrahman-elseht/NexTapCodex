@@ -54,7 +54,7 @@ export const ANCHORS = [
   "pages.screen", "part.back", "part.update", "part.opening-hours", "part.photos", "part.contact", "part.more", "part.see",
   "part.contact-actions", "part.social-links", "part.profile-hero", "part.add-contact", "part.about",
   "part.services", "part.reviews", "part.branches", "part.faq", "part.payment-options", "part.profile-footer", "part.wifi",
-  "part.catalog-products", "part.catalog-offers", "part.catalog-import", "part.order-modes", "part.order-charges",
+  "part.catalog-products", "part.catalog-offers", "part.catalog-import", "part.order-modes",
   "part.style", "part.timezone", "part.move",
   /** Only while nothing on the page waits to be published. */
   "pages.live",
@@ -83,7 +83,7 @@ export const ANCHORS = [
   "requests.slug", "requests.reason",
   /** `leads.confirm` says saving | saved | failed. */
   "leads.export", "leads.list", "leads.empty", "leads.confirm",
-  "order.types", "order.charges",
+  "order.types", "order.charges", "ordering.tax",
   "collaborators.invite",
   "requests.send",
   "loyalty.program", "loyalty.on", "loyalty.stamps", "loyalty.reward", "loyalty.minimum", "loyalty.save",
@@ -108,7 +108,7 @@ export const ANCHORS = [
   "tour.help.search", "tour.help.screens", "tour.help.jobs", "tour.help.questions", "tour.help.contact",
   "tour.schedules.about", "tour.schedules.list", "tour.media.about", "tour.media.library", "tour.media.delete",
   "tour.stats.about", "tour.stats.locked", "tour.stats.taps", "tour.sales.presses", "tour.leads.filters", "tour.leads.list",
-  "tour.wifi.keep", "tour.requests.name", "tour.requests.status", "tour.team.people", "tour.team.invites",
+  "tour.requests.name", "tour.requests.status", "tour.team.people", "tour.team.invites",
   "tour.usage.contact", "tour.usage.plan", "tour.usage.features",
 ] as const;
 

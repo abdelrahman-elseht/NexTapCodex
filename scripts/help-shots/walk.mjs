@@ -16,6 +16,14 @@ const PRESS = {
 };
 /** A lit list whose own row button saves. */
 const PRESS_DONE = { "loyalty.staff": /Turn off|إيقاف/, "loyalty.phones": /Turn off|إيقاف/ };
+/** Screens that save by themselves show Publish only once something changed, so reading these changes something. */
+const CHANGES = {
+  "order.types": (page) => page.locator('[data-help="order.types"] button').last().click(),
+  "wifi.section": async (page) => {
+    await page.locator("#wifi-password").fill("guest-wifi-2026");
+    await page.locator("#wifi-password").press("Tab");
+  },
+};
 /** Taps that open the phone's own questions; nothing later in these lessons needs their answer. */
 const ASKS_THE_PHONE = new Set(["pager.connect", "pager.counter"]);
 const SUCCESS = ["saved", "published", "sent", "offline"];
@@ -97,7 +105,7 @@ async function choose(page, anchor, where) {
 
 async function act(page, step, { preview, where }) {
   if (step.via?.over && await shown(page, step.via.anchor)) { await press(page, step.via.anchor, undefined, where); await settle(page); }
-  if (step.kind === "read") return;
+  if (step.kind === "read") return CHANGES[step.anchor]?.(page);
   if (step.kind === "fill") return (await input(page, step.anchor, where)).press("Tab");
   if (step.kind === "see") {
     if (step.gone) {

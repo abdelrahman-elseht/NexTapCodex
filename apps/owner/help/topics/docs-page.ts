@@ -25,7 +25,7 @@ export const pageDocs: HelpDoc[] = [
     title: { en: "When guests can order", ar: "العملاء يطلبوا إمتى" },
     words: { en: "order times hours when accept orders always on off own times closed", ar: "مواعيد الطلبات اوقات الطلب امتى شغال دايما مقفول مواعيد خاصة" },
     steps: [
-      { title: { en: "Open Your page, Everything else, then Order types and times", ar: "افتح «صفحتك»، وبعدين «كل الباقي»، وبعدين «أنواع الطلب ومواعيدها»" } },
+      { title: { en: "Open Your page, Everything else, then Ordering", ar: "افتح «صفحتك»، وبعدين «كل الباقي»، وبعدين «الطلب»" } },
       {
         title: { en: "Choose when each type takes orders", ar: "اختار كل نوع بياخد طلبات إمتى" },
         line: { en: "Follows opening hours, Its own times, Always on or Off.", ar: "«زي مواعيد العمل» أو «مواعيد خاصة» أو «شغال دايمًا» أو «مقفول»." },

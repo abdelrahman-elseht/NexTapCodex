@@ -13,7 +13,7 @@ import { ReviewEditor } from "./review-editor";
 import { SocialEditor } from "./social-editor";
 import type { EditorProps } from "./types";
 import { UpdateEditor } from "./update-editor";
-import { OrderChargesEditor } from "./order-charges-editor";
+import { OrderDealsEditor } from "./order-deals-editor";
 import { FooterLogoEditor } from "./footer-logo-editor";
 import { isExternalSection } from "./external-editor";
 import { VisitorMessagesEditor } from "./visitor-messages-editor";
@@ -34,7 +34,7 @@ export function sectionTitle(section: string, locale: Locale, isNew: boolean): s
     "catalog-categories": ["Categories", "الفئات"],
     "catalog-offers": ["Offers", "العروض"],
     "catalog-import": ["Import catalog", "استيراد الكتالوج"],
-    "order-charges": ["Charges and offers", "الرسوم والعروض"],
+    "order-charges": ["Offers at checkout", "العروض عند الطلب"],
     "visitor-messages": ["Button messages", "رسائل الأزرار"],
     "page-labels": ["Button and title text", "نصوص الأزرار والعناوين"],
     "order-modes": ["Order types and times", "أنواع الطلب ومواعيدها"],
@@ -105,7 +105,7 @@ function sectionBody(section: string, props: EditorProps) {
     case "branches": return <BranchEditor {...props} />;
     case "faq": return <FaqEditor {...props} />;
     case "payment-options": return <PaymentsEditor {...props} />;
-    case "order-charges": return <OrderChargesEditor {...props} />;
+    case "order-charges": return <OrderDealsEditor {...props} />;
     case "visitor-messages": return <VisitorMessagesEditor {...props} />;
     case "page-labels": return <PageLabelsEditor {...props} />;
     default:

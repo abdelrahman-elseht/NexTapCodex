@@ -17,9 +17,9 @@ const orderTypes = doc(orders.orderTypes, { en: "offer delivery or pickup", ar: 
 
 const orderCharges = tipped(doc(orders.orderCharges, { en: "set delivery fee, tax or currency", ar: "أحدد التوصيل أو الضريبة أو العملة" },
   { en: "currency tax vat service charge delivery fee money offers checkout free delivery discount", ar: "عملة العملة جنيه ضريبة قيمة مضافة خدمة رسوم التوصيل دليفري فلوس عروض خصم" }, CART), [
-  { en: "The window shows the total of a 100 order for each order type, so you can check it before you publish.", ar: "الشباك بيعرض إجمالي طلب بـ ١٠٠ لكل نوع طلب، عشان تراجعه قبل النشر." },
-  { en: "Under the charges, Offers at checkout adds offers such as free delivery or a percent off above a minimum order.", ar: "تحت الرسوم، «عروض الطلب» بتضيف عروض زي التوصيل المجاني أو خصم فوق حد أدنى للطلب." },
-  { en: "The delivery fee box shows only when Delivery is on.", ar: "خانة رسوم التوصيل بتظهر بس لما «توصيل» يكون شغال.", need: { setting: "delivery" } },
+  { en: "Each money screen shows the bill of a 100 order, so you can check it before you publish.", ar: "كل شاشة فلوس بتعرض فاتورة طلب بـ ١٠٠، عشان تراجعها قبل النشر." },
+  { en: "On Ordering, Offers at checkout adds offers such as free delivery or a percent off above a minimum order.", ar: "في «الطلب»، «العروض عند الطلب» بتضيف عروض زي التوصيل المجاني أو خصم فوق حد أدنى للطلب." },
+  { en: "Delivery price shows only when Delivery is on.", ar: "«سعر التوصيل» بيظهر بس لما «توصيل» يكون شغال.", need: { setting: "delivery" } },
 ]);
 
 export const pageLessonDocs: HelpDoc[] = [

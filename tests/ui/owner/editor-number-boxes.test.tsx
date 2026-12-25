@@ -1,5 +1,5 @@
-// Covers the page editor's number boxes typed key by key and pasted (order charges, checkout offers, card price): what
-// Done would store, and that text which is not a number is marked at its box and changes nothing. Excludes the rule
+// Covers the page editor's number boxes typed key by key and pasted (delivery price, tax, table service, checkout
+// offers, card price): what gets stored, and that text which is not a number is marked at its box and changes nothing. Excludes the rule
 // itself (tests/unit/owner-number-text.test.ts) and layout. There is no DOM in these tests: the components run over a
 // small stand-in for React's state.
 import type { ReactElement, ReactNode } from "react";
@@ -20,18 +20,20 @@ vi.mock("react", async (original) => ({
     return [value, (next: unknown) => { react.slots.set(key, typeof next === "function" ? (next as (previous: unknown) => unknown)(react.slots.get(key)) : next); }];
   },
   useEffect: () => undefined,
+  useRef: (initial: unknown) => react.slot(() => ({ current: initial }))[1],
+  useContext: () => undefined,
 }));
 
 import { CardItemEditor } from "@/apps/owner/screens/live-editor/editors/card-item-editor";
-import { OrderChargesEditor } from "@/apps/owner/screens/live-editor/editors/order-charges-editor";
 import { OrderDealsEditor } from "@/apps/owner/screens/live-editor/editors/order-deals-editor";
 import { normalizeProfileModel } from "@/apps/owner/screens/live-editor/profile-normalize";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import type { EditorProps } from "@/apps/owner/screens/live-editor/editors/types";
+import { PriceScreen } from "@/apps/owner/screens/live-editor/ordering/price-screen";
 
 type Element = ReactElement<Record<string, unknown>>;
 type Editor = (props: EditorProps & { section: "services" }) => ReactNode;
-const OWN = new Set(["CardItemEditor", "OrderChargesEditor", "OrderDealsEditor"]);
+const OWN = new Set(["CardItemEditor", "PriceScreen", "OrderDealsEditor", "Price"]);
 
 let model: ProfileModel;
 let editor: Editor;
@@ -56,7 +58,7 @@ function draw(): Element[] {
   return found;
 }
 const box = (id: string) => draw().find((element) => element.props.id === id && element.props.onChange)!;
-const change = (id: string, value: string) => (box(id).props.onChange as (event: unknown) => void)({ target: { value } });
+const change = (id: string, value: string) => (box(id).props.onChange as (event: unknown) => void)({ target: { value }, currentTarget: { value, selectionStart: null, selectionEnd: null } });
 /** One key at a time into the box, each after what it shows by then. */
 const typeIn = (id: string, text: string) => [...text].forEach((key) => change(id, `${box(id).props.value as string}${key}`));
 const enter = (id: string, text: string, how: "typed" | "pasted") => { change(id, ""); if (how === "typed") typeIn(id, text); else change(id, text); };
@@ -67,42 +69,46 @@ beforeEach(() => {
   model = normalizeProfileModel({ services: [{ id: "s1", title: "Latte", description: "", image: { src: "x.webp", alt: "Latte" }, price: "60.00 EGP" }] }, "ltr");
 });
 
-/** The example's lines as they read, without the title. */
-const totals = () => draw().filter((element) => element.type === "p" && String(element.props.className).includes("tabular-nums")).map((element) => (element.props.children as unknown[]).join(""));
+const PRICE_BOXES = { delivery: "charge-delivery-fee", tax: "charge-tax", service: "charge-onsite-service" } as const;
+/** One of the money screens over the page's charges; every save lands in `model`. */
+const priceScreen = (what: keyof typeof PRICE_BOXES): Editor => function Price(props) {
+  return <PriceScreen ctx={props.ctx} what={what} on={["delivery", "onsite", "pickup"]} booking={false} model={model} state={{ status: "idle" }}
+    save={async (next) => { model = next; return true; }} settle={async () => true} onBack={() => undefined} />;
+};
+const leaveBox = (id: string) => (box(id).props.onBlur as () => void)();
+const marked = (id: string) => box(id).props.error !== undefined;
+const charged = { delivery: { taxPercent: 14, deliveryFeeMinor: 1500 }, onsite: { taxPercent: 14, servicePercent: 12 } };
 
-describe("the order charges example", () => {
-  it("shows the totals, and none while a number is wrong", () => {
-    editor = OrderChargesEditor as Editor;
-    change("charge-tax", "14"); change("charge-onsite-service", "12"); change("charge-delivery-fee", "15");
-    const right = ["On-site: total 127.68 EGP", "Delivery: total 129 EGP", "Pickup: total 114 EGP"];
-    expect(totals()).toEqual(right);
-    change("charge-tax", "140");
-    expect(totals()).toEqual([]);
-    expect(draw().some((element) => element.props.children === "Fix the number in red to see the totals.")).toBe(true);
-    change("charge-tax", "14");
-    expect(totals()).toEqual(right);
-  });
-});
-
-describe.each(["typed", "pasted"] as const)("order charges, %s", (how) => {
-  beforeEach(() => { editor = OrderChargesEditor as Editor; });
-
-  it.each([["12,50", 1250], ["12،50", 1250], ["1,250", 125000], ["١٬٢٥٠", 125000], ["1,250.50", 125050], ["١٥", 1500]])("stores a delivery fee of %j", (text, minor) => {
+describe.each(["typed", "pasted"] as const)("delivery price, tax and table service, %s", (how) => {
+  it.each([["12,50", 1250], ["12،50", 1250], ["1,250", 125000], ["١٬٢٥٠", 125000], ["1,250.50", 125050], ["١٥", 1500]])("stores a delivery price of %j", (text, minor) => {
+    editor = priceScreen("delivery");
     enter("charge-delivery-fee", text, how);
+    leaveBox("charge-delivery-fee");
     expect(model.orderCharges).toEqual({ delivery: { deliveryFeeMinor: minor } });
-    expect(invalid("charge-delivery-fee")).toBe(false);
+    expect(marked("charge-delivery-fee")).toBe(false);
   });
 
-  it("marks text that is not an amount and keeps the letters in the box", () => {
+  it("marks text that is not a percent, keeps the letters in the box and saves nothing", () => {
+    editor = priceScreen("tax");
+    model = { ...model, orderCharges: charged } as ProfileModel;
     enter("charge-tax", "14 ج.م", how);
+    leaveBox("charge-tax");
     expect(box("charge-tax").props.value).toBe("14 ج.م");
-    expect(invalid("charge-tax")).toBe(true);
+    expect(marked("charge-tax")).toBe(true);
+    expect(model.orderCharges).toEqual(charged);
   });
 
-  it.each(["charge-tax", "charge-onsite-service", "charge-delivery-fee"])("takes 0 in %s as no charge", (id) => {
-    enter(id, "٠", how);
-    expect(invalid(id)).toBe(false);
-    expect(model.orderCharges).toEqual({});
+  it.each([
+    ["tax", { delivery: { deliveryFeeMinor: 1500 }, onsite: { servicePercent: 12 } }],
+    ["service", { delivery: { taxPercent: 14, deliveryFeeMinor: 1500 }, onsite: { taxPercent: 14 } }],
+    ["delivery", { delivery: { taxPercent: 14 }, onsite: { taxPercent: 14, servicePercent: 12 } }],
+  ] as const)("takes 0 as no charge on the %s screen and leaves the other charges alone", (what, left) => {
+    editor = priceScreen(what);
+    model = { ...model, orderCharges: charged } as ProfileModel;
+    enter(PRICE_BOXES[what], "٠", how);
+    expect(marked(PRICE_BOXES[what])).toBe(false);
+    leaveBox(PRICE_BOXES[what]);
+    expect(model.orderCharges).toEqual(left);
   });
 });
 

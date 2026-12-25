@@ -105,8 +105,7 @@ export const tours: readonly Topic[] = [
   ]),
   tour("wifi", w("Wi-Fi setup", "إعداد الواي فاي"), [
     part("wifi.section", w("Network", "الشبكة"), w("Your Wi-Fi name and password, which guests get.", "اسم وباسورد الواي فاي اللي العملاء هياخدوهم.")),
-    part("wifi.ask", w("Visitor form", "نموذج الزوار"), w("Ask guests for details before they see the password.", "اطلب بيانات من العميل قبل ما يشوف الباسورد.")),
-    part("tour.wifi.keep", w("Keep data", "حفظ البيانات"), w("Guests' details delete themselves after this many days.", "بيانات العملاء بتتمسح لوحدها بعد الأيام دي.")),
+    part("wifi.ask", w("Visitor form", "نموذج الزوار"), w("Ask guests for details first. Their answers delete themselves within 7 days.", "اطلب بيانات العميل الأول. الإجابات بتتمسح لوحدها خلال ٧ أيام.")),
     part("editor.done", w("Done", "تم"), w("Saves it. Guests see it after you publish.", "بيحفظ، والعملاء يشوفوه بعد ما تنشر الصفحة.")),
   ]),
   tour("requests", w("Change page link", "تغيير رابط الصفحة"), [

@@ -1,7 +1,7 @@
 // Owns "Order types and times": loading the page's order types and ordering times, holding the owner's changes and saving
 // both in one draft write (PUT /order-modes, which also moves the profile draft revision). At least one type stays on.
 // Excludes what is drawn (order-types-form.tsx), the working out (order-times-model.ts), order charges
-// (order-charges-editor.tsx) and the preset itself.
+// (../ordering) and the preset itself.
 import { useEffect, useState } from "react";
 import { OwnerConflictError, ownerGet, ownerPut } from "@/apps/owner/api";
 import { asError } from "@/apps/owner/ui";

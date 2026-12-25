@@ -1,6 +1,6 @@
 # Live page editor
 
-Parent: [owner screens index](../INDEX.md). This folder owns the owner Pages route: its first screen ([home](home/INDEX.md)), "Name, logo and cover" ([identity](identity/INDEX.md)), "Photos" ([photos](photos/INDEX.md)) and the four lists ([lists](lists/INDEX.md)), which save by themselves with Undo and draw the page live ([picture](picture/INDEX.md)), the customer preview of the draft page, the bridge events it sends, the card and section dialogs, and saving the profile-view draft. It excludes public page rendering (the Worker owns it) and the Wi-Fi, media, and catalog screens.
+Parent: [owner screens index](../INDEX.md). This folder owns the owner Pages route: its first screen ([home](home/INDEX.md)), "Name, logo and cover" ([identity](identity/INDEX.md)), "Photos" ([photos](photos/INDEX.md)) and the four lists ([lists](lists/INDEX.md)), which save by themselves with Undo and draw the page live ([picture](picture/INDEX.md)), the screens that ask one question each (ordering: [ordering](ordering/INDEX.md), [about](about/INDEX.md), [Wi-Fi](wifi/INDEX.md), on the shell in [question-screen](question-screen/INDEX.md)), the customer preview of the draft page, the bridge events it sends, the card and section dialogs, and saving the profile-view draft. It excludes public page rendering (the Worker owns it) and the media and catalog screens.
 
 Route entry: `home/pages-route.tsx` (lazy-loaded from `apps/owner/workspace.tsx`), which reads the open part from the address and draws `live-editor-screen.tsx`. Contract: scratchpad `editor-contract.md` (preview URL, bridge messages, section ids).
 
@@ -24,4 +24,4 @@ Route entry: `home/pages-route.tsx` (lazy-loaded from `apps/owner/workspace.tsx`
 - `copy.ts`: English and Arabic helper.
 - `editors/`: one editor body per section group; see [editors index](editors/INDEX.md).
 - `translations/`: the page's second language: the Arabic text / English text button at the top of each section editor (with the Arabic and English button on), its morph panel with per-section keywords and suggestions; see [translations index](translations/INDEX.md).
-- Self-saving editors (catalog, offers, Wi-Fi form) do not use the profile draft; they are routed by `editors/external-editor.tsx`.
+- Self-saving editors (catalog, offers) do not use the profile draft; they are routed by `editors/external-editor.tsx`.

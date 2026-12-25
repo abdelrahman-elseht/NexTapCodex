@@ -13,7 +13,7 @@ const identityHeaders = {
   "x-owner-page-grant-revision": "0",
 };
 
-// The Pages screen is the live editor: the owner taps the About part of their own page, changes it in its window and presses
+// The Pages screen is the live editor: the owner taps the About part of their own page, changes it on the About screen and presses
 // Done, which saves the profile-view draft.
 test("owner page editor keeps a stale local draft and reloads the current revision", {
   tag: "@domain:owner-pages @risk:high @env:local @mutation:write",
@@ -26,10 +26,10 @@ test("owner page editor keeps a stale local draft and reloads the current revisi
   const editor = page.getByTestId("owner-main");
   await expect(editor).toHaveAttribute("data-page", "owner-pages");
   const preview = page.frameLocator('[data-testid="live-editor-preview"]');
-  const aboutWindow = page.getByRole("dialog");
-  const headingField = aboutWindow.getByLabel("Heading (optional)");
-  const bodyField = aboutWindow.getByLabel("Description");
-  const cancel = aboutWindow.getByRole("button", { name: "Cancel", exact: true });
+  const about = page.getByTestId("page-about");
+  const headingField = about.getByLabel("Title");
+  const bodyField = about.getByLabel("Your words");
+  const back = about.getByRole("button", { name: "Back", exact: true });
   // Taps before the saved page and the preview's Edit marks are there are dropped.
   async function ready() {
     await expect(page.getByText("Saved privately")).toBeVisible();
@@ -43,14 +43,12 @@ test("owner page editor keeps a stale local draft and reloads the current revisi
     await openAbout();
     await expect(headingField).toHaveValue(value.heading);
     await expect(bodyField).toHaveValue(value.body);
-    await cancel.click();
-    await expect(aboutWindow).toBeHidden();
+    await back.click();
+    await expect(about).toBeHidden();
   }
   await ready();
   await openAbout();
   const staleDraft = { heading: "Unsubmitted owner draft", body: "Keep this text after conflict." };
-  await headingField.fill(staleDraft.heading);
-  await bodyField.fill(staleDraft.body);
 
   const read = await page.request.get(
     `${workerOrigin}/owner/businesses/biz-test-001/pages/page-test-001/draft`,
@@ -77,16 +75,21 @@ test("owner page editor keeps a stale local draft and reloads the current revisi
   const staleSave = page.waitForResponse((response) =>
     new URL(response.url()).pathname.endsWith("/sections/profile-view") && response.request().method() === "PUT",
   );
-  await aboutWindow.getByRole("button", { name: "Done", exact: true }).click();
+  await headingField.fill(staleDraft.heading);
+  await bodyField.fill(staleDraft.body);
+  await about.getByRole("button", { name: "Done", exact: true }).click();
   expect((await staleSave).status()).toBe(409);
-  await expect(editor.getByRole("status").filter({ hasText: "changed on another phone or tab" })).toContainText("Your last change isn't saved yet.");
-  // The window stays open with the typed text and asks which version stays.
+  await expect(about.getByRole("status").filter({ hasText: "changed on another phone or tab" })).toContainText("Your last change isn't saved yet.");
+  // The screen stays with the typed text and asks which version stays.
   await expect(headingField).toHaveValue(staleDraft.heading);
   await expect(bodyField).toHaveValue(staleDraft.body);
-  await expect(aboutWindow.getByRole("button", { name: "Keep my change" })).toBeVisible();
+  await expect(about.getByRole("button", { name: "Keep my change" })).toBeVisible();
 
-  await aboutWindow.getByRole("button", { name: "Use the other version" }).click();
-  await expect(aboutWindow).toBeHidden();
+  await about.getByRole("button", { name: "Use the other version" }).click();
+  // The boxes follow the other version, and leaving does not write the old text over it.
+  await expect(headingField).toHaveValue(competingContent.heading);
+  await expect(bodyField).toHaveValue(competingContent.body);
+  await back.click();
   await expectAbout(competingContent);
 
   await page.reload();
