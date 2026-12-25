@@ -251,7 +251,7 @@ Inventory: `loyaltyteam.md`.
 |---|---|---|---|---|---|
 | L-1 | The page is 3.7 screens, 5.2 with 12 cashiers: rules, cashiers, phones and fixes together | Crowded | 1 | B | round 2 |
 | L-2 | A cashier cannot be renamed (the server allows it) or removed (no route) | Missing | 1 | B, C | L1-3 |
-| L-3 | A cashier locked by wrong PINs is not shown; "New PIN" unlocks them but nothing says so | Missing | 1 | B | round 2 |
+| L-3 | Done, not live. A cashier locked by wrong PINs is not shown; "New PIN" unlocks them but nothing says so | Missing | 1 | B | round 2 |
 | L-4 | Done, not live. The owner cannot give or take back a free item, or move a customer to a new number | Missing | 1 | B | L1-4, M-4 |
 | L-5 | Done, not live. Turning loyalty off with stamped customers gives no warning | Missing | 1 | B | round 2 |
 | L-6 | Done, not live. "Fix the boxes marked in red" with no red box when the minimum is too high | Feedback | 2 | B | round 2 |

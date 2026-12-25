@@ -10,7 +10,7 @@ Parent: [specs index](INDEX.md). Tasks L-1 to L-7 in [TASKS.md](TASKS.md) sectio
 | Customer found: one press saves, with Undo | Approved; built, not live |
 | Move a card to a new number, owner app only | Approved (rules below are for the build); built, not live |
 | Stamp card tab, "What is free?", a rule opened (`6-card-{en,ar}.png`) | Approved (2026-12-25); built, not live ("What is free?" follows the older drawing and changes when the new one is picked) |
-| Staff tab: add, rename, turn off, new PIN, locked cashier (L-2, L-3); cashier phones | Approved (2026-12-25) |
+| Staff tab: add, rename, turn off, new PIN, locked cashier (L-2, L-3); cashier phones | Approved (2026-12-25); built, not live |
 | Customers tab: last 14 days with zero days, stamps to check (L-7) | To draw in full (in the tab picture only) |
 | First visit and stamps off, with the tabs | Approved (2026-12-25) |
 | "What is free?": the free item picked from the menu | Asked, waiting for the owner's pick |
