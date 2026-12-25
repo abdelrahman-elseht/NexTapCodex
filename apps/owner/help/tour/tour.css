@@ -18,6 +18,10 @@ html[data-help-bar] [data-page="owner-pages"] :has(> div > iframe[data-testid="l
 html[data-help-bar] [data-page="owner-pages"] div:has(> iframe[data-testid="live-editor-preview"]) {
   min-height: min(32rem, calc(100dvh - var(--nx-help-bar) - 9rem));
 }
+/* A sheet or a bar that sits at the bottom of the screen ends above the lesson bar, so no button is under it. */
+html[data-help-bar] [data-slot="sheet-content"][data-side="bottom"] { bottom: var(--nx-help-bar); max-height: calc(92dvh - var(--nx-help-bar)) !important; }
+html[data-help-bar] [data-slot="sheet-content"][data-side="bottom"] > * { max-height: calc(92dvh - var(--nx-help-bar)) !important; }
+html[data-help-bar] [data-testid="cashier-bottom"], html[data-help-bar] [data-footer-bar] { bottom: var(--nx-help-bar); }
 /* Inside the editor window (a native modal): it ends above the lesson bar, so Done is never under it. Its own dimmed
    background is already there, so the lesson dims it less. */
 /* `!important`: a full screen window (the page style) sets its padding and height inline. */
