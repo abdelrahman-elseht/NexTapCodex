@@ -290,7 +290,7 @@ function OwnerWorkspace({
         </div>
       )}
       {/* Orders that rang no phone (unrung/): a window, or its small line at the top while the owner is busy. */}
-      {activePage && idle && runsPager && <ScreenBoundary ordersWaiting><Suspense fallback={null}><UnrungOrders key={`${businessId}/${pageId}`} businessId={businessId} pageId={pageId} locale={locale} /></Suspense></ScreenBoundary>}
+      {activePage && idle && offered("order-history", runsPager, access) && <ScreenBoundary ordersWaiting><Suspense fallback={null}><UnrungOrders key={`${businessId}/${pageId}`} businessId={businessId} pageId={pageId} locale={locale} /></Suspense></ScreenBoundary>}
       {!liveEditorRoute && (
       <div
         className="mb-5 flex flex-wrap items-center justify-between gap-3 max-md:hidden"

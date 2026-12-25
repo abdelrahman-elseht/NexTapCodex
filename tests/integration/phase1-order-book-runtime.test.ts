@@ -375,11 +375,18 @@ describe("the staff's live connection for an order that rang no phone", () => {
     expect(await status("/owner/businesses/live-business/pages/other-page/counter/live", asCashier())).not.toBe(101);
     expect(await status(`/owner/businesses/other-business/pages/live-page/pager/live${fences}`, asOwner())).not.toBe(101);
     expect(await status(`/owner/businesses/live-business/pages/other-page/pager/live${fences}`, asOwner())).not.toBe(101);
+    // the same address as a plain request answers what the connection would, for an app whose connection was refused
+    const asked = async (path: string, headers: Record<string, string>) => (await miniflare.dispatchFetch(`http://cafe.test${path}`, { headers })).status;
+    const reading = { "x-local-test-owner": asOwner()["x-local-test-owner"]!, "x-local-test-owner-email": asOwner()["x-local-test-owner-email"]! };
+    expect(await asked(`${base}/pager/live${fences}`, reading)).toBe(426);
+    expect(await asked(`${base}/pager/live?g=9&s=1&a=1&m=1&pg=0`, reading)).toBe(403);
+    expect(await asked(`${base}/pager/live${fences}`, {})).toBe(401);
     // somebody else's sign-in, and stale fences
     const stranger = { "x-local-test-owner": "stranger", "x-local-test-owner-email": "stranger@example.test", ...origin };
     expect(await status(`${base}/pager/live${fences}`, stranger)).not.toBe(101);
     expect(await status(`${base}/pager/live?g=9&s=1&a=1&m=1&pg=0`, asOwner())).toBe(403);
     expect((await post(`${base}/counter/sign-out`, {}, { ...owner, ...cashier })).status).toBeLessThan(300);
     expect(await status(`${base}/counter/live`, asCashier())).toBe(401);
+    expect((await miniflare.dispatchFetch(`http://cafe.test${base}/counter/live`, { headers: asCashier() })).status).toBe(401);
   });
 });

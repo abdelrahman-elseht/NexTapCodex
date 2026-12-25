@@ -75,7 +75,12 @@ test("owner page editor retains edits after an offline save and reloads the pers
   await expect(editor.getByRole("status").filter({ hasText: "Couldn't reach NexTap" })).toBeVisible();
   await expect(editor.getByText("Not saved yet", { exact: true })).toBeVisible();
   expect(droppedSaves).toBe(1);
-  // The edit is still there, and can be sent again.
+  // The window stays open with the typed text and says why.
+  await expect(aboutWindow.getByRole("alert")).toContainText("Couldn't reach NexTap");
+  await expect(headingField).toHaveValue(localEdits.heading);
+  await cancel.click();
+  await expect(aboutWindow).toBeHidden();
+  // Closed, the edit is still there, and can be sent again.
   await openAbout();
   await expect(headingField).toHaveValue(localEdits.heading);
   await expect(bodyField).toHaveValue(localEdits.body);

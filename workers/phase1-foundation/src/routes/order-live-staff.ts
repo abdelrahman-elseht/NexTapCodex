@@ -1,6 +1,8 @@
 // Owns the staff's live connection for orders that rang no phone (docs/specs/ui-refactor/UNRUNG_ORDERS.md): one WebSocket from
 // the cashier's phone or from the owner app, behind the same sign-in and page checks as their other order reads and with the
-// app's own Origin, handed to the page's order book object (order-book-unrung.ts). Without the object it answers 501.
+// app's own Origin, handed to the page's order book object (order-book-unrung.ts). Without the object it answers 501. The
+// same address asked as a plain request runs the same sign-in and page checks and answers 426: how an app learns why its
+// connection was refused (apps/owner/unrung/live.ts askAccess).
 import { Hono, type Context } from "hono";
 import type { AppVariables, Env } from "../env";
 import { hasOwnOrigin } from "../security/request-guards";
@@ -15,10 +17,12 @@ const router = new Hono<App>();
 const fenceNames = { "x-owner-grant-revision": "g", "x-owner-service-revision": "s", "x-owner-assignment-revision": "a",
   "x-owner-module-revision": "m", "x-owner-page-grant-revision": "pg" } as Record<string, string>;
 
-function refused(context: Context<App>): Response | null {
-  if (context.req.header("Upgrade") !== "websocket") return context.json({ error: "websocket_required" }, 426);
-  return hasOwnOrigin(context.req.raw) ? null : context.json({ error: "cross_site_request" }, 403);
-}
+const upgrading = (context: Context<App>) => context.req.header("Upgrade") === "websocket";
+const plain = (context: Context<App>) => context.json({ error: "websocket_required" }, 426);
+/** A browser names its page's Origin on every WebSocket; a plain same-origin read carries none, and another site cannot
+ * read its answer. */
+const crossSite = (context: Context<App>) => upgrading(context) && !hasOwnOrigin(context.req.raw)
+  ? context.json({ error: "cross_site_request" }, 403) : null;
 
 async function open(context: Context<App>, pageId: string, role: StaffRole, cashierPhone: boolean): Promise<Response> {
   const book = context.env.ORDER_BOOK;
@@ -28,16 +32,18 @@ async function open(context: Context<App>, pageId: string, role: StaffRole, cash
 }
 
 router.get(page + "/counter/live", async (context) => {
-  const denied = refused(context) ?? await requireCounter(context, "ring");
+  const denied = crossSite(context) ?? await requireCounter(context, "ring");
   if (denied) return denied;
+  if (!upgrading(context)) return plain(context);
   return open(context, context.get("counterLock")!.pageId, "cashier", true);
 });
 
 router.get(page + "/pager/live", async (context) => {
-  const early = refused(context);
+  const early = crossSite(context);
   if (early) return early;
   const access = await branchAccess(context, "cashierRing", (name) => context.req.query(fenceNames[name] ?? ""));
   if ("denied" in access) return access.denied;
+  if (!upgrading(context)) return plain(context);
   const pageId = context.req.param("pageId") ?? "";
   // With no cashier phone set up the owner is shown a new order at once, not after the cashier's three minutes.
   const cashier = await context.env.DB.prepare("SELECT 1 AS x FROM counter_locks WHERE page_id=? AND revoked_at IS NULL LIMIT 1").bind(pageId).first();
