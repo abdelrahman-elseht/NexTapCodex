@@ -107,8 +107,8 @@ async function act(page, step, { preview, where }) {
     if (step.anchor.startsWith("page.")) await tapPart(page, preview, step.anchor, where);
     // Any part opens a window; closing it leaves the part's Move and Hide bar.
     else if (step.anchor === "pages.preview") await tapPart(page, preview, "page.about", where);
-    // A style other than the one the page has: its preview brings up the Use button.
-    else if (step.anchor === "template.choices") await page.locator('[data-help="template.choices"] button[data-template][aria-pressed="false"]').first().click();
+    // "Use this style" brings up the question that chooses it.
+    else if (step.anchor === "template.choices") await page.locator('[data-help="template.choices"]').getByRole("button", { name: /^(Use this style|استخدم هذا الشكل)$/ }).click();
     else if (step.anchor === "schedules.kind") {
       await press(page, step.anchor, undefined, where);
       await page.getByRole("menuitem", { name: /^(Offer|عرض)$/ }).click();

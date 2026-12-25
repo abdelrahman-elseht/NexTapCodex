@@ -114,7 +114,7 @@ Built on 2026-12-25, not live ([identity](../../../apps/owner/screens/live-edito
 
 - The upload bar moves but shows no percentage: the app cannot measure how much has been sent.
 - The button says "Publish", as on the first screen, not "Publish changes".
-- A "Page language" row stays here until "Page style and words" is built. With the Arabic and English button on, it also opens today's window for the second language's name and location.
+- The "Page language" row moved to [Page style and words](#page-style-and-words). With the Arabic and English button on, a button here still opens today's window for the second language's name and location.
 - While a box or a photo row is open there is no Publish button, so only one main button shows. A picked photo closes its row.
 - The picture includes the page's top bar with the name.
 
@@ -210,6 +210,14 @@ Who and when: the owner, mostly while setting up, later to change a word or the 
 - Afterwards the "Page style" row under Page style and words shows its name; a press shows that style, locked, with "To change it, contact NexTap". Not drawn.
 - Arabic: setup's own words on that screen are Egyptian speech; the pictures use formal Arabic. The build should use formal Arabic when the screen is opened from the page.
 - Not picked: sending the owner back into setup at that step.
+
+Built on 2026-12-25, not live ([look](../../../apps/owner/screens/live-editor/look/INDEX.md)). No customer page change and no migration. Differences and choices, to confirm with the owner:
+
+- Words and messages show in the language guests see first. With both languages, each box has a second box for the other language, and the picture stays in the first one.
+- The order message shows one delivery example. The seven parts it does not use are under "Lines for other orders", closed.
+- The card button message has a second box for the other language instead of the translate button.
+- "Everything else" has one row, "Page style and words".
+- The help lessons for these parts say the new steps. Their pictures are not remade yet.
 
 ## Today's news
 
@@ -374,7 +382,7 @@ Not in today's editor and not added: older versions, taking the page offline. Un
 2. Built, not live: Photos; services, reviews, locations and questions.
 3. Built, not live: phone and links, saved contact, bottom of page, payments.
 4. Built, not live: quick button rows on the customer page.
-5. Page style and words, with picking the style.
+5. Built, not live: page style and words, with picking the style.
 6. Ordering with offers at checkout, About, Wi-Fi, move or hide parts.
 7. Today's news, once picked.
 

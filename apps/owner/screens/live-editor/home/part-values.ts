@@ -36,6 +36,11 @@ export function savedWords(section: string | null, locale: Locale): string {
     "payment-options": ["Ways to pay saved.", "تم حفظ طرق الدفع."],
     "add-contact": ["Saved contact saved.", "تم حفظ جهة الاتصال."],
     "profile-footer": ["Bottom of your page saved.", "تم حفظ أسفل الصفحة."],
+    style: ["Style saved.", "تم حفظ الشكل."],
+    language: ["Language saved.", "تم حفظ اللغة."],
+    "page-labels": ["Words saved.", "تم حفظ الكلمات."],
+    "visitor-messages": ["Messages saved.", "تم حفظ الرسائل."],
+    timezone: ["Time zone saved.", "تم حفظ المنطقة الزمنية."],
   };
   if (!section) return "";
   if (named[section]) return pick(locale, ...named[section]);

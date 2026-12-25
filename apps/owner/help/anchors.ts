@@ -56,6 +56,8 @@ export const ANCHORS = [
   "part.services", "part.reviews", "part.branches", "part.faq", "part.payment-options", "part.profile-footer", "part.wifi",
   "part.catalog-products", "part.catalog-offers", "part.catalog-import", "part.order-modes", "part.order-charges",
   "part.style", "part.timezone", "part.move",
+  /** "Page style and words" (live-editor/look/), under Everything else: the rows above it are on that screen. */
+  "part.look",
   /** Only while nothing on the page waits to be published. */
   "pages.live",
   /** `editor.done` answers a lesson with saving | saved | failed, also after its window closed (editors/done-result.tsx). */

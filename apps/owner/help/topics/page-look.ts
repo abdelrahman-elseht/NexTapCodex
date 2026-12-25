@@ -41,22 +41,22 @@ export const pageStyle: Topic = {
     {
       kind: "see", anchor: "part.style", appears: "template.choices", screen: "pages",
       title: { en: "Open the styles", ar: "افتح الأشكال" }, short: { en: "Page style", ar: "شكل الصفحة" },
-      say: { en: "Tap Page style.", ar: "دوس «شكل الصفحة»." },
+      say: { en: "Tap Choose your page style.", ar: "اضغط «اختر شكل صفحتك»." },
     },
     {
       kind: "see", anchor: "template.choices", appears: "template.use", screen: "pages",
-      title: { en: "Look at a style", ar: "شوف شكل" }, short: { en: "Look at a style", ar: "شوف شكل" },
-      say: { en: "Tap a style to look at it.", ar: "دوس على أي شكل عشان تشوفه." },
+      title: { en: "Look at the styles", ar: "شاهد الأشكال" }, short: { en: "Look at the styles", ar: "شاهد الأشكال" },
+      say: { en: "Swipe to a style you like, then tap Use this style.", ar: "مرّر حتى تصل إلى شكل يعجبك، ثم اضغط «استخدم هذا الشكل»." },
     },
     {
       kind: "done", anchor: "template.use", screen: "pages",
       title: { en: "Choose it, once only", ar: "اختاره، مرة واحدة بس" }, short: { en: "Choose it", ar: "اختاره" },
-      say: { en: "If you are sure, tap Use this template.", ar: "لو متأكد، دوس «استخدم هذا القالب»." },
+      say: { en: "If you are sure, tap Use this style.", ar: "إذا كنت متأكدًا، اضغط «استخدم هذا الشكل»." },
       careful: { en: "You can choose once. After that, only NexTap can change it.", ar: "تقدر تختار مرة واحدة بس. بعدها NexTap بس يقدر يغيره." },
       risky: {
-        title: { en: "If you are sure, tap Use this template.", ar: "لو متأكد، دوس «استخدم هذا القالب»." },
+        title: { en: "If you are sure, tap Use this style.", ar: "إذا كنت متأكدًا، اضغط «استخدم هذا الشكل»." },
         lose: { en: "After this, only NexTap can change your style.", ar: "بعد كده NexTap بس يقدر يغير الشكل." },
-        keep: { en: "Not sure? Close this window. Your page stays as it is.", ar: "مش متأكد؟ اقفل الشباك. صفحتك هتفضل زي ما هي." },
+        keep: { en: "Not sure? Tap Look at others. Your page stays as it is.", ar: "لست متأكدًا؟ اضغط «شاهد أشكالًا أخرى». صفحتك تبقى كما هي." },
       },
     },
     publishPage(),

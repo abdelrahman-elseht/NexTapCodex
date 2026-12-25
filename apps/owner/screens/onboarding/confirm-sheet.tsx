@@ -5,7 +5,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { useSlowPublish } from "@/apps/owner/publish-feedback";
 import { Sheet, SheetContent } from "@/apps/shared/components/ui/sheet";
 
-export type ConfirmAction = { label: string; onPress: () => void; variant?: "default" | "outline" | "ghost"; disabled?: boolean; /** Its work is running: the button shows a spinner. */ busy?: boolean };
+export type ConfirmAction = { label: string; onPress: () => void; variant?: "default" | "outline" | "ghost"; disabled?: boolean; /** Its work is running: the button shows a spinner. */ busy?: boolean; /** Lesson marker. */ help?: string };
 type BodyProps = { title: string; body: string; actions: ConfirmAction[]; error?: string; /** Shown when a busy action takes long. */ slowText?: string };
 
 /** The sheet's content on its own, so it renders (and is tested) without the dialog around it. */
@@ -19,7 +19,7 @@ export function ConfirmBody({ title, body, actions, error, slowText }: BodyProps
       <div className="mt-1 grid gap-2">
         {actions.map((action, index) => (
           // by place, not by words: the button keeps the focus when its words change to "Publishing…"
-          <Button key={index} type="button" size="touch" variant={action.variant ?? "default"} className="h-12 text-base" disabled={action.disabled} aria-busy={action.busy} onClick={action.onPress}>
+          <Button key={index} type="button" size="touch" variant={action.variant ?? "default"} className="h-12 text-base" data-help={action.help} disabled={action.disabled} aria-busy={action.busy} onClick={action.onPress}>
             {action.busy && <Loader2 aria-hidden="true" className="motion-safe:animate-spin" />}
             {action.label}
           </Button>

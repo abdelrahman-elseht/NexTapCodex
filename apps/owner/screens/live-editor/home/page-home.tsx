@@ -10,7 +10,6 @@ import type { Anchor } from "../../../help/anchors";
 import { pick, type Locale } from "../copy";
 import { listTitle, sectionTitle } from "../editors/section-editor";
 import { hoursSummary } from "../editors/hours-days";
-import { timezoneOf } from "../editors/hours-model";
 import { imageUrl, type EditorContext } from "../editors/photo-picker";
 import type { ProfileModel } from "../profile-model";
 import type { PageView } from "./page-view";
@@ -28,10 +27,10 @@ type RowProps = {
 };
 
 /** One large row of the first screen: its picture, its name, what it holds now. */
-function BigRow({ help, title, value, mark, onPress, icon, image }: RowProps) {
+function BigRow({ help, title, value, mark, onPress, icon, image, outlined = false }: RowProps & { outlined?: boolean }) {
   return (
-    <button type="button" data-help={help} onClick={onPress} className="flex min-h-[4.5rem] w-full items-center gap-3 rounded-2xl bg-muted p-3 text-start outline-none transition-transform focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.98] motion-reduce:transition-none">
-      <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-background [&>svg]:size-5">
+    <button type="button" data-help={help} onClick={onPress} className={`${outlined ? "border-2 border-foreground bg-background" : "bg-muted"} flex min-h-[4.5rem] w-full items-center gap-3 rounded-2xl p-3 text-start outline-none transition-transform focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.98] motion-reduce:transition-none`}>
+      <span aria-hidden="true" className={`flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl ${outlined ? "bg-muted" : "bg-background"} [&>svg]:size-5`}>
         {image ? <img src={image} alt="" className="size-full object-cover" /> : icon}
       </span>
       <span className="grid min-w-0 flex-1">
@@ -105,7 +104,7 @@ export function PageHome(props: PageHomeProps) {
         </header>
         <h1 className="text-2xl leading-tight font-bold tracking-tight">{t("What do you want to change?", "ماذا تريد أن تغيّر؟")}</h1>
         {props.styleWaiting && (
-          <BigRow help="part.style" title={t("Choose your page style", "اختر شكل صفحتك")} value={t("You choose it once", "تختاره مرة واحدة")} icon={<Palette />} onPress={() => onView("edit")} />
+          <BigRow help="part.style" outlined title={t("Choose your page style", "اختر شكل صفحتك")} value={t("You choose it once", "تختاره مرة واحدة")} icon={<Palette />} onPress={() => onView("style")} />
         )}
         <div className="grid gap-2">
           <BigRow help="part.update" title={t("Today's news", "خبر اليوم")} value={newsValue(model, locale)} mark={mark("update")} icon={<Megaphone />} onPress={() => onOpen("update")} />
@@ -136,7 +135,7 @@ export function PageHome(props: PageHomeProps) {
   );
 }
 
-function Everything({ businessId, locale, model, samples, onView, onOpen, onProducts, part }: PageHomeProps & { part: PartOf }) {
+function Everything({ businessId, locale, model, samples, onView, onProducts, part }: PageHomeProps & { part: PartOf }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const plan = usePlanFeatures(businessId);
   const has = (feature: "cart" | "catalog" | "offers") => lockedTier(plan, feature) === null;
@@ -168,11 +167,8 @@ function Everything({ businessId, locale, model, samples, onView, onOpen, onProd
           <Row help="part.order-charges" {...part("order-charges", undefined, sectionTitle("order-charges", locale, false))} />
         </Group>
       )}
-      <Group title={t("Page style and words", "شكل الصفحة والكلام")}>
-        <Row help="part.style" title={t("Page style", "شكل الصفحة")} onPress={() => onView("edit")} />
-        <Row help="pages.labels" title={sectionTitle("page-labels", locale, false)} onPress={() => onOpen("page-labels")} />
-        <Row help="pages.messages" title={sectionTitle("visitor-messages", locale, false)} onPress={() => onOpen("visitor-messages")} />
-        <Row help="part.timezone" title={t("Time zone", "المنطقة الزمنية")} value={timezoneOf(model).replace(/_/g, " ")} onPress={() => onOpen("opening-hours")} />
+      <Group>
+        <Row help="part.look" title={t("Page style and words", "شكل الصفحة والكلام")} value={t("Style, language, words, messages and time zone", "الشكل واللغة والكلمات والرسائل والمنطقة الزمنية")} onPress={() => onView("look")} />
       </Group>
       <Group>
         <Row help="part.move" title={t("Move, hide or edit on the page", "حرّك أو أخفِ أو عدّل من الصفحة")} value={t("Your page, tap a part to change it", "صفحتك، دوس على أي جزء لتغييره")} onPress={() => onView("edit")} />

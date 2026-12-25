@@ -21,7 +21,7 @@ describe("name, logo and cover", () => {
     "reads the rating box %j as %j", (typed, stored) => { expect(typedRating(typed)).toBe(stored); });
 
   it("shows the open-or-closed row only while no hours are set", () => {
-    expect(rows(screen("en", model()))).toEqual(["cover", "logo", "name", "location", "rating", "status", "language"]);
+    expect(rows(screen("en", model()))).toEqual(["cover", "logo", "name", "location", "rating", "status"]);
     const hours = Array.from({ length: 7 }, () => ({ open: true, start: "09:00", end: "17:00" }));
     expect(rows(screen("en", withRows(model(), hours, "Africa/Cairo")))).not.toContain("status");
   });

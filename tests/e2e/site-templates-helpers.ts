@@ -19,6 +19,8 @@ export const SLUG = "synthetic-profile";
 export const ownerId = { "x-local-test-owner": "phase2-owner", "x-local-test-owner-email": "owner@example.test" };
 export const staffId = { "x-local-test-staff": "test-admin" };
 export const editorUrl = `${OWNER_ORIGIN}/owner/businesses/${BIZ}/pages/${PAGE}/pages?view=edit`;
+/** Where the picker these specs drive is: Plan & usage (the page editor picks on its own style screen). */
+export const pickerUrl = `${OWNER_ORIGIN}/owner/businesses/${BIZ}/pages/${PAGE}/usage`;
 
 export type Lang = "en" | "ar";
 export const GROUP_ORDER: SiteTemplateGroup[] = ["calm", "bold", "street", "bright"];
@@ -153,11 +155,9 @@ export async function routeStaffApp(page: Page) {
 // Owner app navigation ------------------------------------------------------------------------------------------------------
 export async function openEditor(page: Page, options: Parameters<typeof routePreview>[1] = {}) {
   await routeOwnerApp(page, options);
-  await page.goto(editorUrl);
-  await expect(page.getByTestId("owner-main")).toHaveAttribute("data-page", "owner-pages", { timeout: 60_000 });
+  await page.goto(pickerUrl);
+  await expect(page.getByTestId("owner-main")).toHaveAttribute("data-page", "owner-usage", { timeout: 60_000 });
   await expect(page.locator("[data-template]").first()).toBeVisible({ timeout: 60_000 });
-  // The editor mounts its second (customer view) iframe once its own preview has loaded; iframe baselines are taken after that.
-  await expect(page.getByTestId("live-editor-customer-preview"), "the live editor finished loading its own previews").toHaveCount(1, { timeout: 60_000 });
 }
 export async function setOwnerLanguage(page: Page, lang: Lang) {
   if (await page.evaluate(() => document.documentElement.lang) === lang) return;
@@ -165,7 +165,7 @@ export async function setOwnerLanguage(page: Page, lang: Lang) {
   await page.locator(`button[lang="${lang}"]`).first().click();
   await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe(lang);
 }
-/** The picker card on the editor page (not the dialog): tabs `#picker-<group>-tab`, panel `#picker-<group>-panel`. */
+/** The picker card on the usage page (not the dialog): tabs `#picker-<group>-tab`, panel `#picker-<group>-panel`. */
 export const cardTab = (page: Page, group: SiteTemplateGroup) => page.locator(`#picker-${group}-tab`);
 export const cardSwatch = (page: Page, id: string) => page.locator(`#picker-${templateById(id).group}-panel [data-template="${id}"]`);
 export const dialogOf = (page: Page) => page.locator("dialog[open]");

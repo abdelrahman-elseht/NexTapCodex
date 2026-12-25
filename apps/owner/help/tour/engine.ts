@@ -79,14 +79,14 @@ const has = (world: World, anchor: Anchor | undefined) => anchor !== undefined &
 const inPreview = (anchor: Anchor | undefined) => anchor?.startsWith("page.") === true;
 
 /** The list on Pages each row is in; a row not named here is on the first screen. */
-export const ROW_LIST: Partial<Record<Anchor, "part.more" | "part.contact">> = {
+export const ROW_LIST: Partial<Record<Anchor, "part.more" | "part.contact" | "part.look">> = {
   "part.contact-actions": "part.contact", "part.social-links": "part.contact",
   "part.profile-hero": "part.more", "part.add-contact": "part.more", "part.about": "part.more", "part.services": "part.more",
   "part.reviews": "part.more", "part.branches": "part.more", "part.faq": "part.more", "part.payment-options": "part.more",
   "part.profile-footer": "part.more", "part.wifi": "part.more", "part.catalog-products": "part.more",
   "part.catalog-offers": "part.more", "part.catalog-import": "part.more", "part.order-modes": "part.more",
-  "part.order-charges": "part.more", "part.style": "part.more", "part.timezone": "part.more", "part.move": "part.more",
-  "pages.labels": "part.more", "pages.messages": "part.more",
+  "part.order-charges": "part.more", "part.look": "part.more", "part.move": "part.more",
+  "part.style": "part.look", "part.timezone": "part.look", "pages.labels": "part.look", "pages.messages": "part.look",
 };
 const isRow = (anchor: Anchor) => anchor.startsWith("part.") || anchor === "pages.labels" || anchor === "pages.messages";
 
@@ -95,8 +95,8 @@ const isRow = (anchor: Anchor) => anchor.startsWith("part.") || anchor === "page
 function detour(world: World, anchor: Anchor): { anchor: Anchor; say: Step["say"] } | null {
   if (has(world, anchor)) return null;
   if (isRow(anchor) && world.screen === "pages") {
-    const list = ROW_LIST[anchor];
-    if (list && has(world, list)) return { anchor: list, say: detourWords[list] };
+    // a list inside a list: the nearest one on screen is the next tap
+    for (let list = ROW_LIST[anchor]; list; list = ROW_LIST[list]) if (has(world, list)) return { anchor: list, say: detourWords[list] };
     return anchor !== "part.back" && has(world, "part.back") ? { anchor: "part.back", say: detourWords.back } : null;
   }
   if (!inPreview(anchor)) return null;
