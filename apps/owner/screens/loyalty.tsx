@@ -16,7 +16,7 @@ import { typedDigits, type Program } from "./counter/counter-api";
 import { KeepWithinPlan } from "../keep-within-plan";
 import { useTakesTableOrders } from "../table-orders";
 import { minorFromTyped, typedFromMinor } from "./loyalty-minimum";
-import { readWhole } from "../number-text";
+import { plainBox, readWhole } from "../number-text";
 import { arCount, enCount } from "@/apps/shared/plural";
 
 /** tables: a waiter's tables ("1-5,8"); null for a cashier who takes every table. */
@@ -268,7 +268,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
           <div className={field}><label htmlFor="loyalty-min-order">{tr("Minimum order for a stamp", "الحد الأدنى للطلب لإعطاء ختم")}</label>
             <div className="flex items-center gap-2">
               <Input id="loyalty-min-order" data-help="loyalty.minimum" className="w-28" type="text" inputMode="decimal" dir="ltr" value={minDraft} placeholder="0" aria-invalid={bad.minOrder ? true : undefined}
-                aria-describedby="loyalty-min-order-help" onChange={(event) => { setMinDraft(event.target.value); setBad({ ...bad, minOrder: undefined }); }} />
+                aria-describedby="loyalty-min-order-help" onChange={(event) => { setMinDraft(plainBox(event.target)); setBad({ ...bad, minOrder: undefined }); }} />
               {unitText("in your page's money", "بعملة صفحتك")}</div>
             <span id="loyalty-min-order-help" className="text-xs text-muted-foreground">{tr(
               "Orders under this amount get no stamp. Leave it empty or 0 for every order. An order from your page is checked on its total without delivery; for a stamp by phone number, the cashier confirms the bill reached it.",
