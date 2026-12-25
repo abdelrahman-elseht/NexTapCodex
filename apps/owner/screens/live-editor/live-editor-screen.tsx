@@ -327,7 +327,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
     <PagePublishBar locale={locale} status={draft.status} waiting={draft.unpublished} neverPublished={draft.draft?.publishedRevision === null && draft.publishState !== "published"}
       savedSection={savedSection} publishing={draft.publishing || timesNotice.checking} slow={slowPublish} publishState={draft.publishState} issue={draft.publishIssue}
       notice={draft.notice} conflict={draft.conflict} liveUrl={draft.liveUrl} onPublish={publishNow} onOpen={openSectionFromIssue}
-      onKeepMine={() => void draft.keepMine()} onTakeLatest={draft.takeLatest} onDismiss={draft.dismissNotice} {...more} />
+      onKeepMine={() => void draft.keepMine()} onTakeLatest={draft.takeLatest} onDismiss={draft.dismissNotice}
+      onRetry={model ? () => void commit(model) : undefined} {...more} />
   );
 
   /** For a question screen: why the draft did not save, and the choices after another phone changed the page. */
@@ -336,7 +337,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   return (
     <div data-testid="owner-main" data-page="owner-pages" data-help="pages.screen" className="relative -m-4 flex h-[calc(100dvh-var(--nx-bar,0px))] min-h-0 flex-col sm:-m-6 md:h-[calc(100dvh-3.5rem)]">
       {ownScreen === "identity" && model && (
-        <IdentityScreen start={identityStart} ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }} model={model} onCommit={commit}
+        <IdentityScreen start={identityStart} unsaved={draft.hasUnsaved} ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }} model={model} onCommit={commit}
           onBack={() => { setIdentityStart(undefined); setView("back"); }} onSecondLanguage={() => openPart("profile-hero")}
           bar={(saved) => publishBar({ ...saved, onRetry: () => void commit(model) })} />
       )}
@@ -346,7 +347,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
           bar={(saved) => publishBar({ ...saved, onRetry: () => void commit(model) })} />
       )}
       {ownScreen && isListView(ownScreen) && model && (
-        <ListScreen key={ownScreen} section={ownScreen} start={listStart} ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }} model={model} update={updateModel}
+        <ListScreen key={ownScreen} section={ownScreen} start={listStart} pageUnsaved={draft.hasUnsaved} ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }} model={model} update={updateModel}
           onSaved={() => setSavedSection(ownScreen)} onBack={() => { setListStart(undefined); setView("back"); }} publishShown={draft.unpublished} troubled={draft.status === "error" || draft.conflict}
           bar={(saved) => publishBar({ ...saved, onRetry: () => void commit(model) })} />
       )}

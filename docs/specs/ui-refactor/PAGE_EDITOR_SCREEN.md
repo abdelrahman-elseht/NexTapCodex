@@ -167,7 +167,8 @@ Built on 2026-12-25, not live ([lists](../../../apps/owner/screens/live-editor/l
 - A location with its own photo also has "Use the cover photo instead".
 - The phone's own Back leaves the list, not only the open card; what was typed is saved first.
 - A hidden part is still drawn, with a line saying customers do not see it.
-- The number switch also shows for the page's own button (Button messages).
+- The number switch also shows for the page's own button (Button messages). Off with an empty box says under it that the page's number is used.
+- "Keep my change" after a clash keeps what the other phone changed, and this phone wins only where both changed the same thing.
 
 ## The button on a service card
 

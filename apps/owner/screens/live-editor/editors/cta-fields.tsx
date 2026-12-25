@@ -104,7 +104,9 @@ export function CtaFields({ locale, model, kind, cta, onCta, message, onMessage,
             onCheckedChange={(on) => { setAnother(!on); if (on) onCta(withCtaPart(cta, "address", undefined)); }} />
         )}
         <Field id={id} label={to === "whatsapp" ? pick(locale, "WhatsApp number", "رقم واتساب") : pick(locale, "Phone number", "رقم الهاتف")}
-          {...(problem && !usesPage ? { error: problem } : {})}>
+          {...(problem && !usesPage ? { error: problem } : {})}
+          {...(!usesPage && !cta?.address?.trim() ? { hint: fallback ? pick(locale, "Left empty, your page's number is used.", "إذا تركته فارغًا يُستخدم رقم صفحتك.")
+            : pick(locale, "Your page has no number yet. Type one here.", "لا يوجد رقم في صفحتك بعد. اكتبه هنا.") } : {})}>
           <Input id={id} dir="ltr" className="h-11 text-base rtl:text-right" inputMode="tel" autoComplete="off" disabled={usesPage}
             value={usesPage ? fallback : cta?.address ?? ""}
             // A number of the card's own goes with its own target, so it is checked as that kind of number.
