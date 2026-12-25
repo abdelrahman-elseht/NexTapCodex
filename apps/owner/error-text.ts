@@ -34,6 +34,7 @@ const known: Record<string, Words> = {
   needs_publish_dates_waiting: { en: "This offer has a date change that was saved and not published, so changing it needs “Publish changes”. Ask the business owner.", ar: "في هذا العرض تغيير في الموعد حُفظ ولم يُنشر، لذلك تغييره يحتاج صلاحية «نشر التغييرات». اسأل مالك النشاط." },
   needs_publish_cancel: { en: "Customers already see this, so ending it needs “Publish changes”. Ask the business owner.", ar: "العملاء يرون هذا الآن، لذلك إنهاؤه يحتاج صلاحية «نشر التغييرات». اسأل مالك النشاط." },
   needs_publish_now: { en: "Putting it on the page now needs “Publish changes”. Ask the business owner.", ar: "وضعه على الصفحة الآن يحتاج صلاحية «نشر التغييرات». اسأل مالك النشاط." },
+  needs_publish_sold_out: { en: "Changing “Sold out” needs “Publish changes”, because customers see it at once. Ask the business owner.", ar: "تغيير «نفد اليوم» يحتاج صلاحية «نشر التغييرات»، لأن العملاء يرونه فورًا. اسأل مالك النشاط." },
   feature_not_entitled: { en: "Your plan doesn't include this. Ask NexTap to change your plan.", ar: "باقتك لا تشمل هذا. اطلب من NexTap تغيير باقتك." },
   too_soon: { en: "Please wait a moment before trying again.", ar: "انتظر قليلًا قبل المحاولة مرة أخرى." },
   pin_locked: { en: "Too many wrong PINs. Wait a few minutes and try again.", ar: "محاولات PIN خاطئة كثيرة. انتظر بضع دقائق وحاول مرة أخرى." },

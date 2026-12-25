@@ -104,3 +104,9 @@ export async function authorizeOwnerPreview(context: OwnerContext): Promise<Resp
     .bind(businessId, pageId, actor.identityId, actor.issuer, actor.subject).first();
   return allowed ? null : context.json({ error: "forbidden" }, 403);
 }
+
+/** A plain "no" to a second right goes out under a code that names it; a stale or missing fence goes back as it is. */
+export async function namedRefusal(context: OwnerContext, denied: Response, need: string): Promise<Response> {
+  const plain = denied.status === 403 && (await denied.clone().json() as { error?: string }).error !== "stale_revision";
+  return plain ? context.json({ error: need }, 403) : denied;
+}

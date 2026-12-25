@@ -551,6 +551,14 @@ describe("what a publish carries", () => {
       await refused(save(headers, "a", "tea", { startsAtUtc: soon(-60), endsAtUtc: later }, moved), "needs_publish_dates_waiting");
     });
 
+    it("says that marking an item sold out needs Publish changes, and marks nothing", async () => {
+      await grant(MENU);
+      const headers = await helper();
+      await refused(call(`${ownerRoot}/catalog/products/cake/sold-out`, "PUT", { soldOut: true, idempotencyKey: "h-sold" }, headers), "needs_publish_sold_out");
+      const { products } = await ok<{ products: Array<{ id: string; soldOutUntilUtc?: string | null }> }>(call(`${ownerRoot}/catalog`, "GET", undefined, owner));
+      expect(products.find((product) => product.id === "cake")?.soldOutUntilUtc ?? null).toBeNull();
+    });
+
     it("with Publish changes too handles offers fully", async () => {
       await grant([...MENU, "page:publish"]);
       const headers = await helper();
