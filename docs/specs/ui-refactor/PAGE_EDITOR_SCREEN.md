@@ -18,7 +18,7 @@ Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · 
 | Adding should be easier still | Asked for by the owner; the one box below answers it |
 | First screen with "Phone and links", "Everything else", saved contact, bottom of the page, payments, the add box and the button rows, as drawn | Approved by the owner |
 | Name, logo and cover: the real page picture with a list under it, made quicker, showing what is being done, with feedback | Chosen by the owner |
-| How that quicker list works (below) | **Proposed, not approved** |
+| How that quicker list works (below), with saving by itself and Undo on that screen | Approved by the owner (2026-12-25); not built |
 | Photos, lists, page style and words, ordering and offers | **Not drawn or not approved yet** |
 
 Turned down first: the real page with Edit marks, a list of all parts, and the page above its fields. Reason: hard to use, buttons compete, nothing to focus on.
@@ -29,7 +29,7 @@ First screen, hours and publish states, on 2026-12-25; not live. Code: [live edi
 
 - The other parts keep today's windows, opened from the lists behind "Phone and links", "Photos" and "Everything else". "Move, hide or edit on the page" opens today's page view.
 - Publish shows on the first screen and its lists only while customers are behind (`unpublishedChanges` in the draft read: page content, menu, style, stamps program, Wi-Fi form). The page view keeps its Publish button at all times.
-- Saving is today's: the window's one button saves. Autosave with Undo is still only proposed.
+- Saving is today's: the window's one button saves. Saving by itself with Undo is approved for the name, logo and cover screen only.
 
 Differences from the drawings, to confirm with the owner:
 
@@ -69,7 +69,7 @@ Where one value is needed: orders go to the first WhatsApp number (told to the o
 
 ## Name, logo and cover
 
-The owner picked "a picture and a list" over a form, and asked for it to be better and faster, to see what they are doing, and to get feedback. Proposed answer:
+The owner picked "a picture and a list" over a form, and asked for it to be better and faster, to see what they are doing, and to get feedback. The answer, approved:
 
 - The real top of the page sits on top and changes while the owner types or picks a photo. The part being changed is marked.
 - Rows: Cover photo and Logo (small pictures), Name, Location, Rating. Pressing a row, or that part of the picture, opens it in place. No second screen.
@@ -134,7 +134,7 @@ Read in the code, not run.
 | "Show me this page", first-visit tour | Help ("?") |
 | Menu categories, products, sold out, menu import | Products page. Menu import needs a place there |
 
-Not in today's editor and not added: older versions, taking the page offline. Undo is only proposed, for the last change.
+Not in today's editor and not added: older versions, taking the page offline. Undo is for the last change, on the name, logo and cover screen.
 
 ## Build rules
 
@@ -153,8 +153,10 @@ Not in today's editor and not added: older versions, taking the page offline. Un
 2. Phone and links, saved contact, bottom of page, payments.
 3. Quick button rows on the customer page, as its own step, with tests of older pages.
 
+The name, logo and cover screen is built after step 1 and before step 2 (coordinator's order, 2026-12-25).
+
 ## Not chosen yet
 
-The screens for name, logo and cover, photos, lists (services, reviews, locations, questions), page style and words, ordering and offers.
+The screens for photos, lists (services, reviews, locations, questions), page style and words, ordering and offers.
 
 The app can tell that unpublished changes wait: see [Built](#built-step-1).
