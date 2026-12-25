@@ -3,6 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
+import { readOwnerHome } from "../../workers/phase1-foundation/src/domain/owner-home";
 import { getOwnerDraftPage } from "../../workers/phase1-foundation/src/domain/owner-pages";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 
@@ -43,6 +44,9 @@ describe("unpublished changes", () => {
     } as unknown as Env;
     const post = (path: string, body: unknown) => app.request(path, { method: "POST", headers, body: JSON.stringify(body) }, env);
     const waiting = async () => (await getOwnerDraftPage(env.DB, { businessId: "wait-business", pageId: "wait-page" })).unpublishedChanges;
+    // Home reads the same rule, only for a live page.
+    const home = async () => (await readOwnerHome(env.DB, { history: async () => [] },
+      { businessId: "wait-business", pageId: "wait-page", identityId: "none", demoOwner: true, now: new Date() })).unpublished;
     let publishes = 0;
     const publish = async () => {
       publishes += 1;
@@ -56,8 +60,10 @@ describe("unpublished changes", () => {
     expect((await post("/admin/businesses/wait-business/pages", { pageId: "wait-page", title: "Waiting page",
       slug: "wait-page", language: "en", templateId: "profile-default", initialProfile: profile })).status).toBe(201);
     expect(await waiting()).toBe(true);
+    expect(await home()).toBe(false);
     await publish();
     expect(await waiting()).toBe(false);
+    expect(await home()).toBe(false);
 
     // A saved edit the live page does not have.
     await DB.prepare("UPDATE page_sections SET content_json=json_set(content_json,'$.location','Elsewhere') WHERE page_id='wait-page' AND section_kind='profile-view'").run();
@@ -68,6 +74,8 @@ describe("unpublished changes", () => {
     // The stamps line is carried by the page from its last publish.
     await DB.prepare("INSERT INTO loyalty_programs (business_id,enabled,updated_at) VALUES ('wait-business',1,'2999-01-01T00:00:00.000Z')").run();
     expect(await waiting()).toBe(true);
+    // Home says it too: its own shorter rule used to miss this.
+    expect(await home()).toBe(true);
     await DB.prepare("UPDATE loyalty_programs SET updated_at='2000-01-01T00:00:00.000Z'").run();
     expect(await waiting()).toBe(false);
 
