@@ -107,7 +107,7 @@ Inventory: `cashier.md`, `waiter-and-pager.md`, `ownerhome.md` §8 to §10.
 | O-18 | A known customer without a name reads "New guest" | Misleading | 2 | B | C17-a |
 | O-19 | No internet and an ended sign-in share one message; say the order is not confirmed yet | Misleading | 2 | B | C17-b |
 | O-20 | Done, not live: a line under the new stop says until when one can still arrive. After "Stop orders" a delivery or pickup is still taken for 2 minutes, by design. Say so | Misleading | 2 | C | corrections |
-| O-21 | No sold-out control on the cashier phone | Missing | 2 | B | missing 7 |
+| O-21 | Done, not live. No sold-out control on the cashier phone | Missing | 2 | B | missing 7 |
 | O-22 | Done, not live. The flag text says "this phone"; the rule is by address | Words | 3 | C | follow-up 6 |
 | O-23 | At 1280 px the queue is one stretched column | Layout | 2 | B | follow-up 10 |
 | O-24 | Done, not live. PIN digits typed while the server answers are lost | Bug | 3 | C | C2-a |
@@ -334,7 +334,7 @@ Screens or places that do not exist today. Each needs the owner's yes before it 
 | X-1 | One order, on its own | Owner, cashier | Orders open on a settings page | O-30 to O-34 |
 | X-2 | Is everything ready? (page live, phones ringing, orders open) | Owner | Orders can be refused without anyone knowing | H-1, F-4 |
 | X-3 | End of day: orders, money, cancelled | Owner | Asked daily, not answered | O-60, O-61, N-4 |
-| X-4 | Sold out today | Owner, cashier | No list, not on the cashier phone | O-21, P-6 |
+| X-4 | Sold out today | Owner, cashier | On the cashier phone since 2026-12-25 (O-21), not live; no owner list | O-21, P-6 |
 | X-5 | Older versions and undo for the page | Owner | A mistake cannot be taken back | E-3 |
 | X-6 | Order types, times and charges, from the menu | Owner | Hidden behind the cart | E-4 |
 | X-7 | My account | Owner | Email, phone, other devices | G-3 |

@@ -1,7 +1,8 @@
 // Owns "Sold out today": a branch marks an item it has run out of. Stored outside the catalog draft (catalog_sold_out),
 // applied to the catalog wherever the page is built (publication and owner previews) as soldOutUntilUtc on the product.
 // It turns itself off at 04:00 branch time on the next business day: the guest page compares soldOutUntilUtc with the
-// clock, so no job has to clear it. Excludes the republish that makes a change live (route) and page rendering.
+// clock, so no job has to clear it. Also lists the live page's items for the cashier phone. Excludes the republish that
+// makes a change live (route) and page rendering.
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { getEffectiveCatalogPageId } from "./catalog";
@@ -90,4 +91,27 @@ export function applySoldOut<T extends { products: Array<{ id: string }> }>(cata
 /** Loads and applies in one step, for the places that build a page from a catalog. */
 export async function withSoldOut<T extends { products: Array<{ id: string }> }>(db: D1Database, pageId: string, catalog: T, now = new Date()): Promise<T> {
   return applySoldOut(catalog, await loadSoldOut(db, pageId, now));
+}
+
+type Title = Partial<Record<"en" | "ar", string>>;
+export type SoldOutList = { published: boolean; categories: Array<{ id: string; title: Title }>;
+  products: Array<{ id: string; title: Title; categoryIds: string[]; soldOutUntilUtc?: string }> };
+
+/** What a cashier marks: the items customers see now (the live publication's catalog, so no unpublished draft), each with
+ *  whether it is sold out at `now`. `published` is false for a page that is not published. */
+export async function liveSoldOutList(db: D1Database, businessId: string, pageId: string, now: Date): Promise<SoldOutList> {
+  const row = await db.prepare(`SELECT json_extract(pp.snapshot_json,'$.catalog.categories') AS categories,
+      json_extract(pp.snapshot_json,'$.catalog.products') AS products
+    FROM business_pages p JOIN page_publications pp ON pp.id=p.published_publication_id
+    WHERE p.id=? AND p.business_id=? AND p.deleted_at IS NULL`)
+    .bind(pageId, businessId).first<{ categories: string | null; products: string | null }>();
+  if (!row) return { published: false, categories: [], products: [] };
+  const categories = JSON.parse(row.categories ?? "[]") as SoldOutList["categories"];
+  const products = JSON.parse(row.products ?? "[]") as Array<SoldOutList["products"][number] & { visible?: boolean }>;
+  const soldOut = await loadSoldOut(db, pageId, now);
+  return { published: true, categories: categories.map(({ id, title }) => ({ id, title })),
+    products: products.filter((product) => product.visible !== false).map(({ id, title, categoryIds }) => {
+      const until = soldOut.get(id);
+      return { id, title, categoryIds: categoryIds ?? [], ...(until ? { soldOutUntilUtc: until } : {}) };
+    }) };
 }

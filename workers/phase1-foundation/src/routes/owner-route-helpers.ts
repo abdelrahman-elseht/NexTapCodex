@@ -3,6 +3,8 @@ import type { Context } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { authorizeOwnerPage } from "../security/authorization";
+import { getBusinessEntitlements } from "../domain/entitlements";
+import { DomainError } from "../domain/errors";
 import { localOwnerDemo } from "../security/identity";
 import { MEDIA_ASSET_ID_MAX_LENGTH } from "../domain/media-slots";
 
@@ -49,6 +51,12 @@ export async function authorizeOwnerRoute(context: OwnerContext, capability: str
   context.header(fenceScope ? `x-owner-${fenceScope}-module-revision` : "x-owner-module-revision", String(result.moduleRevision));
   context.header(fenceScope ? `x-owner-${fenceScope}-page-grant-revision` : "x-owner-page-grant-revision", String(result.pageGrantRevision ?? 0));
   return null;
+}
+
+/** The business's plan must hold the menu (catalog); refused with catalog_not_entitled otherwise. */
+export async function requireCatalogEntitlement(context: OwnerContext) {
+  const entitlements = await getBusinessEntitlements(context.env.DB, context.req.param("businessId") ?? "");
+  if (entitlements.catalog) return entitlements; else throw new DomainError("catalog_not_entitled", 403);
 }
 
 /** True when the signed-in owner-app user is the business's owner (not a collaborator with page access). One D1 read. */

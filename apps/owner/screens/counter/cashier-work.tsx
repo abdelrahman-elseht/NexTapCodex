@@ -11,7 +11,7 @@ import { BottomBar, type Page } from "./bottom-bar";
 import { counterBase, counterCall, type CounterState, type Lock } from "./counter-api";
 import { canScanFreeCodes } from "./free-code-scan";
 import { CashierHeader } from "./header";
-import { MorePage, type StopsSection } from "./more-page";
+import { MorePage, type MoreSection } from "./more-page";
 import { OrderCodeScan } from "./order-code-scan";
 import { answers } from "./orders/answers";
 import { OrdersPage, type OrdersView } from "./orders/orders-page";
@@ -19,9 +19,11 @@ import { setStaff } from "./orders/session";
 import { onAskToShow } from "./orders/show";
 import { keyOf } from "./orders/tabs";
 import { useOrders } from "./orders/use-orders";
+import { SoldOutToast } from "./sold-out-page";
 import { StampsPage } from "./stamps-page";
 import { StatusLines } from "./status-lines";
 import { useAlerts } from "./use-alerts";
+import { useSoldOut } from "./use-sold-out";
 import { useStamps } from "./use-stamps";
 import { useStops } from "./use-stops";
 
@@ -40,7 +42,7 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
   const navigate = useNavigate();
   const ring = useCounterRing();
   const [page, setPage] = useState<Page>("orders");
-  const [section, setSection] = useState<StopsSection | null>(null);
+  const [section, setSection] = useState<MoreSection | null>(null);
   const [view, setView] = useState<OrdersView>({ tab: null, open: {} });
   const [linked, setLinked] = useState<{ order: PagerOrder; at: number } | null>(null);
   const [show, setShow] = useState<string | null>(null);
@@ -50,11 +52,12 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
   const { alerts, turnOn } = useAlerts(lock, state);
   const stops = useStops(base, onSignedOut, `${page} ${section}`);
   const orders = useOrders({ base, pageId, linked });
+  const soldOut = useSoldOut(base, page === "more" && help === null, onSignedOut);
   // only while it is still in that tab: an order whose answer moved it away is no longer on screen
   const openEntry = view.tab ? orders.tabs[view.tab].find((entry) => entry.key === view.open[view.tab!]) : undefined;
   const stamps = useStamps({ ar, base, state, order: openEntry?.order, onSignedOut });
 
-  const go = (next: Page, unfold: StopsSection | null = null) => {
+  const go = (next: Page, unfold: MoreSection | null = null) => {
     if (next !== page) { void answers.flush(); stamps.setScanning(false); window.scrollTo?.(0, 0); }
     setPage(next);
     setSection(unfold);
@@ -108,12 +111,13 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
         ) : (
           <div className="mx-auto max-w-md">
             <MorePage ar={ar} base={base} name={state.signedIn?.name ?? ""} alerts={alerts} turnOn={turnOn} stops={stops} open={section} onOpen={setSection}
-              setLocale={setLocale} onHelp={() => navigate("/owner/help")} onSignOut={signOut} onLeave={onLeave} onSignedOut={onSignedOut} />
+              setLocale={setLocale} onHelp={() => navigate("/owner/help")} onSignOut={signOut} onLeave={onLeave} onSignedOut={onSignedOut} soldOut={soldOut} />
           </div>
         )}
       </main>
       {!helping && <BottomBar ar={ar} page={page} onPage={(next) => go(next)} stamps={loyalty} orders={orders} onShow={showOrder}
-        onScreen={page === "orders" ? openEntry?.key : undefined} above={unrung.line} />}
+        onScreen={page === "orders" ? openEntry?.key : undefined}
+        above={soldOut.toast ? <>{unrung.line}<SoldOutToast ar={ar} soldOut={soldOut} /></> : unrung.line} />}
       {unrung.window}
       <HelpLauncher businessId="counter" pageId={pageId} screen="counter" locale={locale} counter aside={ring.orders.length > 0 || (ring.wanted && !ring.armed) || helping} />
     </>
