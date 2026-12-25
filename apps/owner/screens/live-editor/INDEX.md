@@ -1,6 +1,6 @@
 # Live page editor
 
-Parent: [owner screens index](../INDEX.md). This folder owns the owner Pages route: its first screen ([home](home/INDEX.md)), "Name, logo and cover" ([identity](identity/INDEX.md)), "Photos" ([photos](photos/INDEX.md)) and the four lists ([lists](lists/INDEX.md)), which save by themselves with Undo and draw the page live ([picture](picture/INDEX.md)), the customer preview of the draft page, the bridge events it sends, the card and section dialogs, and saving the profile-view draft. It excludes public page rendering (the Worker owns it) and the Wi-Fi, media, and catalog screens.
+Parent: [owner screens index](../INDEX.md). This folder owns the owner Pages route: its first screen ([home](home/INDEX.md)), "Name, logo and cover" ([identity](identity/INDEX.md)), "Photos" ([photos](photos/INDEX.md)) and the four lists ([lists](lists/INDEX.md)), which save by themselves with Undo and draw the page live ([picture](picture/INDEX.md)), numbers, links, saved contact, the bottom of the page and payments ([contact](contact/INDEX.md)), the customer preview of the draft page, the bridge events it sends, the card and section dialogs, and saving the profile-view draft. It excludes public page rendering (the Worker owns it) and the Wi-Fi, media, and catalog screens.
 
 Route entry: `home/pages-route.tsx` (lazy-loaded from `apps/owner/workspace.tsx`), which reads the open part from the address and draws `live-editor-screen.tsx`. Contract: scratchpad `editor-contract.md` (preview URL, bridge messages, section ids).
 

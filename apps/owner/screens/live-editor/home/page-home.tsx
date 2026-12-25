@@ -14,7 +14,7 @@ import { timezoneOf } from "../editors/hours-model";
 import { imageUrl, type EditorContext } from "../editors/photo-picker";
 import type { ProfileModel } from "../profile-model";
 import type { PageView } from "./page-view";
-import { cardCount, firstWords, isHidden, linkCount, newsValue, phoneValue, photoCount } from "./part-values";
+import { cardCount, firstWords, isHidden, newsValue, phoneValue, photoCount } from "./part-values";
 
 type RowProps = {
   help: Anchor;
@@ -112,7 +112,7 @@ export function PageHome(props: PageHomeProps) {
           <BigRow help="part.opening-hours" title={t("Opening hours", "ساعات العمل")} value={hoursSummary(model, locale)} mark={mark("opening-hours")} icon={<Clock />} onPress={() => onOpen("opening-hours")} />
           <BigRow help="part.photos" title={t("Photos", "الصور")} value={photoCount(model.gallery.length, locale)} mark={example("gallery")} icon={<ImageIcon />}
             image={photo.src || photo.mediaAssetId ? imageUrl(ctx, photo) : undefined} onPress={() => onView("photos")} />
-          <BigRow help="part.contact" title={t("Phone and links", "الهاتف والروابط")} value={phoneValue(model, locale)} icon={<Phone />} onPress={() => onView("contact")} />
+          <BigRow help="part.contact" title={t("Phone and links", "الأرقام والروابط")} value={phoneValue(model, locale)} icon={<Phone />} onPress={() => onView("contact")} />
         </div>
         <ul className="grid divide-y">
           <Row help="part.more" title={t("Everything else", "كل الباقي")} icon={<List />} onPress={() => onView("more")} />
@@ -123,21 +123,14 @@ export function PageHome(props: PageHomeProps) {
     );
   }
 
-  const title = view === "contact" ? t("Phone and links", "الهاتف والروابط") : t("Everything else", "كل الباقي");
   return (
     <div className="mx-auto grid w-full max-w-[430px] gap-4 px-3 pt-2 pb-6" data-testid={`page-${view}`}>
       <header className="flex items-center gap-1">
         <Button type="button" variant="ghost" size="touch-icon" data-help="part.back" aria-label={t("Back", "رجوع")} onClick={() => onView("home")}>
           <ChevronLeft aria-hidden="true" className="rtl:-scale-x-100" />
         </Button>
-        <h1 className="text-lg font-semibold tracking-tight">{title}</h1>
+        <h1 className="text-lg font-semibold tracking-tight">{t("Everything else", "كل الباقي")}</h1>
       </header>
-      {view === "contact" && (
-        <Group>
-          <Row help="part.contact-actions" {...part("contact-actions", phoneValue(model, locale), t("Call, WhatsApp, directions, reviews", "الاتصال وواتساب والاتجاهات والتقييم"))} />
-          <Row help="part.social-links" {...part("social-links", linkCount(model.socialLinks.length, locale))} />
-        </Group>
-      )}
       {view === "more" && <Everything {...props} part={part} />}
     </div>
   );
@@ -152,14 +145,14 @@ function Everything({ businessId, locale, model, samples, onView, onOpen, onProd
     <>
       <Group title={t("Your page", "صفحتك")}>
         <Row help="part.profile-hero" {...part("profile-hero", model.businessName, t("Name, logo and cover", "الاسم والشعار والغلاف"))} onPress={() => onView("identity")} />
-        <Row help="part.add-contact" {...part("add-contact", undefined, t("Saved contact", "جهة الاتصال المحفوظة"))} />
+        <Row help="part.add-contact" {...part("add-contact", undefined, t("Saved contact", "جهة الاتصال المحفوظة"))} onPress={() => onView("saved-contact")} />
         <Row help="part.about" {...part("about", firstWords(model.about.body, locale, ["Not written yet", "لم تُكتب بعد"]), sectionTitle("about", locale, false))} />
         <Row help="part.services" {...part("services", cardCount(samples.has("services") ? 0 : model.services.length, locale))} />
         <Row help="part.reviews" {...part("reviews", cardCount(samples.has("reviews") ? 0 : model.testimonials.length, locale))} />
         <Row help="part.branches" {...part("branches", cardCount(samples.has("branches") ? 0 : model.branches.length, locale), t("Locations", "الفروع"))} />
         <Row help="part.faq" {...part("faq", cardCount(samples.has("faq") ? 0 : model.faqs.length, locale), t("Questions", "الأسئلة"))} />
-        <Row help="part.payment-options" {...part("payment-options", undefined, sectionTitle("payment-options", locale, false))} />
-        <Row help="part.profile-footer" {...part("profile-footer", undefined, t("Bottom of your page", "أسفل صفحتك"))} />
+        <Row help="part.payment-options" {...part("payment-options", undefined, sectionTitle("payment-options", locale, false))} onPress={() => onView("payments")} />
+        <Row help="part.profile-footer" {...part("profile-footer", undefined, t("Bottom of your page", "أسفل صفحتك"))} onPress={() => onView("page-bottom")} />
         <Row help="part.wifi" {...part("wifi", undefined, sectionTitle("wifi", locale, false))} />
       </Group>
       {has("catalog") && (

@@ -39,6 +39,7 @@ import { IdentityScreen } from "./identity/identity-screen";
 import { PhotosScreen } from "./photos/photos-screen";
 import { ListScreen } from "./lists/list-screen";
 import { isListView } from "./lists/list-kinds";
+import { ContactScreen, contactViewOf, isContactView } from "./contact/contact-screen";
 
 type DialogState = {
   open: boolean;
@@ -111,6 +112,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   };
   /** The card a list screen opens with, when the owner pressed it on the page. */
   const [listStart, setListStart] = useState<number | "new" | undefined>(undefined);
+  /** "+ Add" pressed on the page: the numbers and links screen opens on its add box. */
+  const [adding, setAdding] = useState(false);
   /** The row "Name, logo and cover" opens on, when Photos sends the owner there for the cover. */
   const [identityStart, setIdentityStart] = useState<"cover" | undefined>(undefined);
   // Before the Publish that starts ordering times, one short notice.
@@ -163,6 +166,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   function openPart(section: string, offerStart?: OfferStart | null) {
     if (!model) return;
     if (isListView(section)) return openList(section);
+    const contact = contactViewOf(section);
+    if (contact) return setView(contact);
     if (isExternalSection(section)) {
       setDialog({ open: true, section, index: null, isNew: false, origin: null, working: model, item: null, context: null, saved: false, validationVisible: false, visit: ++visits.current, ...(offerStart ? { offerStart } : {}) });
       return;
@@ -196,6 +201,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
     if (message.section === "profile-hero") return setView("identity");
     if (message.section === "gallery") return setView("photos");
     if (isListView(message.section)) return openList(message.section, message.action === "add" ? "new" : typeof message.item === "number" ? message.item : undefined);
+    const contact = contactViewOf(message.section);
+    if (contact) { setAdding(message.action === "add"); return setView(contact); }
     if (!isEditableSection(message.section)) return;
     const index = typeof message.item === "number" ? message.item : null;
     if (message.action === "add") {
@@ -254,6 +261,9 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
     if (section === "profile-hero") return setView("identity");
     if (section === "gallery") return setView("photos");
     if (isListView(section)) return openList(section);
+    // A missing number is fixed where numbers are typed, not on the saved contact's screen.
+    const contact = section === "add-contact" ? "contact" : contactViewOf(section);
+    if (contact) return setView(contact);
     if (onPage) {
       setMode("edit");
       editFrame()?.contentDocument?.querySelector(`[data-edit-section="${section}"]`)?.scrollIntoView({ block: "center" });
@@ -262,7 +272,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   }
 
   /** A part with a screen of its own, drawn in place of the first screen and its lists. */
-  const ownScreen = !onPage && (view === "identity" || view === "photos" || isListView(view)) && model && !draft.loadError ? view : null;
+  const ownScreen = !onPage && (view === "identity" || view === "photos" || isListView(view) || isContactView(view)) && model && !draft.loadError ? view : null;
   const publishNow = () => void timesNotice.guard(() => void draft.publish());
   /** A self-saving editor wrote something customers do not see yet. */
   const externalSaved = (section: string) => { setSavedSection(section); draft.markUnpublished(); };
@@ -307,6 +317,12 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
       {ownScreen && isListView(ownScreen) && model && (
         <ListScreen key={ownScreen} section={ownScreen} start={listStart} ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }} model={model} update={updateModel}
           onSaved={() => setSavedSection(ownScreen)} onBack={() => { setListStart(undefined); setView("back"); }} publishShown={draft.unpublished} troubled={draft.status === "error" || draft.conflict}
+          bar={(saved) => publishBar({ ...saved, onRetry: () => void commit(model) })} />
+      )}
+      {ownScreen && isContactView(ownScreen) && model && (
+        <ContactScreen view={ownScreen} ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }} model={model} update={updateModel}
+          onSaved={setSavedSection} onBack={() => { setAdding(false); setView("back"); }} onView={(next) => { setAdding(false); setView(next); }} publishShown={draft.unpublished}
+          startAdding={adding} onFooterLogo={() => openEditor("profile-footer", null, null, model, false)}
           bar={(saved) => publishBar({ ...saved, onRetry: () => void commit(model) })} />
       )}
       {!onPage && !ownScreen && (

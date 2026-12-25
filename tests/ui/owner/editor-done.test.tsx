@@ -85,7 +85,7 @@ beforeEach(() => {
   react.slots.clear();
   draft.commit.mockReset();
   draft.conflict = false;
-  draft.model = normalizeProfileModel({ about: { heading: "About", body: "Old" }, socialLinks: [{ label: "Instagram", href: "https://instagram.com/x" }] }, "ltr");
+  draft.model = normalizeProfileModel({ about: { heading: "About", body: "Old" } }, "ltr");
 });
 
 describe("Done in a page editor window", () => {
@@ -127,14 +127,10 @@ describe("Done in a page editor window", () => {
     expect(dialog()!.props.open).toBe(false);
   });
 
-  it("goes back to the list after a list card is saved, not before", async () => {
+  it("opens the numbers and links screen for a tap on a link, with no window", () => {
     tap("social-links", 0);
-    const answer = slowSave();
-    const done = footer().onDone();
-    expect(editing()).toBeDefined();
-    answer(true);
-    await done;
-    expect(named(screen(), "ListOverview")).toBeDefined();
+    expect(dialog()).toBeUndefined();
+    expect(named(screen(), "ContactScreen")).toBeDefined();
   });
 
   it("leaves a window opened meanwhile alone when a closed one's save answers", async () => {

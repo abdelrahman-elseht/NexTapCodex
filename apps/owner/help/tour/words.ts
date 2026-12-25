@@ -23,7 +23,7 @@ export const detourWords: Record<"edit" | "tab" | "back" | "part.more" | "part.c
   edit: { en: "Tap Edit.", ar: "دوس «تعديل»." },
   back: { en: "Tap Back.", ar: "دوس «رجوع»." },
   "part.more": { en: "Tap Everything else.", ar: "دوس «كل الباقي»." },
-  "part.contact": { en: "Tap Phone and links.", ar: "دوس «الهاتف والروابط»." },
+  "part.contact": { en: "Tap Phone and links.", ar: "دوس «الأرقام والروابط»." },
   tab: { en: "Tap this tab at the bottom.", ar: "دوس على التبويب ده تحت." },
 };
 

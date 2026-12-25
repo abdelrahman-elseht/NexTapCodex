@@ -15,9 +15,6 @@ export function countWords(count: number, locale: Locale, words: { none: [string
 export const photoCount = (count: number, locale: Locale) => countWords(count, locale,
   { none: ["No photos yet", "لا توجد صور بعد"], one: ["1 photo", "صورة واحدة"], two: "صورتان", few: "صور", many: ["photos", "صورة"] });
 
-export const linkCount = (count: number, locale: Locale) => countWords(count, locale,
-  { none: ["No links yet", "لا توجد روابط بعد"], one: ["1 link", "رابط واحد"], two: "رابطان", few: "روابط", many: ["links", "رابطًا"] });
-
 export const cardCount = (count: number, locale: Locale) => countWords(count, locale,
   { none: ["Nothing added yet", "لم تُضف شيئًا بعد"], one: ["1 added", "واحد مضاف"], two: "اثنان مضافان", few: "مضافة", many: ["added", "مضافًا"] });
 
@@ -35,6 +32,10 @@ export function savedWords(section: string | null, locale: Locale): string {
   const named: Record<string, [string, string]> = {
     "opening-hours": ["Opening hours saved.", "تم حفظ المواعيد."],
     update: ["Today's news saved.", "تم حفظ خبر اليوم."],
+    "contact-actions": ["Phone and links saved.", "تم حفظ الأرقام والروابط."],
+    "payment-options": ["Ways to pay saved.", "تم حفظ طرق الدفع."],
+    "add-contact": ["Saved contact saved.", "تم حفظ جهة الاتصال."],
+    "profile-footer": ["Bottom of your page saved.", "تم حفظ أسفل الصفحة."],
   };
   if (!section) return "";
   if (named[section]) return pick(locale, ...named[section]);

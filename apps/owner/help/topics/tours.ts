@@ -70,7 +70,7 @@ export const tours: readonly Topic[] = [
     part("part.update", w("Today's news", "خبر اليوم"), w("A short line customers see on your page.", "سطر قصير العملاء بيشوفوه في صفحتك.")),
     part("part.opening-hours", w("Opening hours", "ساعات العمل"), w("Set several days at once.", "حدد كذا يوم مرة واحدة.")),
     part("part.photos", w("Photos", "الصور"), w("Your gallery and cover photo.", "معرض صورك وصورة الغلاف.")),
-    part("part.contact", w("Phone and links", "الهاتف والروابط"), w("Your numbers, directions, reviews and social links.", "أرقامك والاتجاهات والتقييمات ولينكات السوشيال.")),
+    part("part.contact", w("Phone and links", "الأرقام والروابط"), w("Your numbers, directions, reviews and social links.", "أرقامك والاتجاهات والتقييمات ولينكات السوشيال.")),
     part("part.more", w("Everything else", "كل الباقي"), w("Every other part of your page.", "كل أجزاء صفحتك التانية.")),
     part("part.see", w("See my page", "عرض صفحتي"), w("See it as customers will, before you publish.", "شوفها زي العميل قبل ما تنشر.")),
     part("pages.publish", w("Publish", "نشر"), w("Customers see your changes only after this.", "العملاء مش بيشوفوا تعديلاتك غير بعد ما تنشر.")),
