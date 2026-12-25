@@ -1,95 +1,120 @@
-/* Owner preview editor bridge for the prototype page: edit pills (with their Example and Hidden tags), the section toolbar, and parent messaging.
-   Loaded only when html[data-nextap-editor]; it never mutates profile data. The markers it reads are set by
+/* Owner preview editor bridge: the page as guests see it, on which a press changes or picks a part, plus parent messaging.
+   On Home a pressed band is framed, the rest fades, and a bar at the bottom moves or hides it; a hidden band leaves a strip
+   with Show. Everything else (the top of the page, Menu, Cart) opens its editor at once. Loaded only when
+   html[data-nextap-editor]; it never changes profile data. The markers it reads are set by
    src/profile-ui/site/site-editor-marks.ts (server) and public/profile-assets/site/editor-marks.js (catalog).
    Message contract: apps/owner/screens/live-editor/bridge-messages.ts (do not change without the owner app). */
-/* global document, parent, location, innerWidth, innerHeight, addEventListener, requestAnimationFrame, getComputedStyle, MutationObserver, performance, URLSearchParams */
+/* global document, parent, location, window, innerHeight, addEventListener, requestAnimationFrame, getComputedStyle, matchMedia, MutationObserver, performance, URLSearchParams */
 (() => {
   "use strict";
   // The owner's own app language (the Edit frame's ?ui=en|ar), not the page's: an Arabic owner editing an English page
-  // still reads Arabic pills. Without it (an old link), the page language decides as before.
+  // still reads Arabic words. Without it (an old link), the page language decides.
   const ui = new URLSearchParams(location.search).get("ui");
   const ar = (ui === "ar" || ui === "en" ? ui : document.documentElement.lang) === "ar";
   const labels = ar
-    ? { edit: "تعديل", add: "+ إضافة", example: "مثال", hidden: "مخفي", up: "لأعلى", down: "لأسفل", hide: "إخفاء", show: "إظهار" }
-    : { edit: "Edit", add: "+ Add", example: "Example", hidden: "Hidden", up: "Move up", down: "Move down", hide: "Hide", show: "Show" };
-  // Human names for the selection toolbar; a raw section id must never show to the owner.
+    ? { change: "تغيير", close: "إغلاق", up: "تحريك لأعلى", down: "تحريك لأسفل", hide: "إخفاء", show: "إظهار", hidden: "مخفي عن العملاء: {part}" }
+    : { change: "Change", close: "Close", up: "Move up", down: "Move down", hide: "Hide", show: "Show", hidden: "{part} is hidden from guests" };
+  // Human names for the bar and the hidden strips; a raw section id must never show to the owner.
   const sectionNames = ar
-    ? { "profile-hero": "بيانات النشاط", "add-contact": "زر حفظ جهة الاتصال", "contact-actions": "أزرار التواصل", update: "شريط التحديث", services: "الخدمات", "top-picks": "الاختيارات المميزة", reviews: "التقييمات", about: "نبذة عنا", gallery: "معرض الصور", "social-links": "روابط التواصل", "opening-hours": "ساعات العمل", branches: "الفروع", faq: "الأسئلة الشائعة", "payment-options": "طرق الدفع", "profile-footer": "شعار التذييل", wifi: "الواي فاي", "order-charges": "الرسوم والعروض", "order-modes": "نوع الطلب", "visitor-messages": "رسائل الأزرار", "catalog-products": "المنتجات", "catalog-categories": "الفئات", "catalog-offers": "العروض" }
-    : { "profile-hero": "Business details", "add-contact": "Save contact button", "contact-actions": "Contact buttons", update: "Update banner", services: "Services", "top-picks": "Top picks", reviews: "Reviews", about: "About", gallery: "Gallery", "social-links": "Social links", "opening-hours": "Opening hours", branches: "Branches", faq: "FAQs", "payment-options": "Payment options", "profile-footer": "Footer logo", wifi: "Wi-Fi", "order-charges": "Charges and offers", "order-modes": "Order type", "visitor-messages": "Button messages", "catalog-products": "Products", "catalog-categories": "Categories", "catalog-offers": "Offers" };
-  const movable = new Set(["add-contact", "update", "contact-actions", "services", "top-picks", "reviews", "about", "gallery", "social-links", "opening-hours", "branches", "faq", "payment-options", "wifi"]);
+    ? { "profile-hero": "بيانات النشاط", "add-contact": "زر حفظ جهة الاتصال", "contact-actions": "أزرار التواصل", update: "شريط التحديث", services: "الخدمات", "top-picks": "الاختيارات المميزة", reviews: "التقييمات", about: "نبذة عنا", gallery: "معرض الصور", "social-links": "روابط التواصل", "opening-hours": "ساعات العمل", branches: "الفروع", faq: "الأسئلة", "payment-options": "طرق الدفع", "profile-footer": "شعار التذييل", wifi: "الواي فاي", "order-charges": "الرسوم والعروض", "order-modes": "نوع الطلب", "visitor-messages": "رسائل الأزرار", "catalog-products": "المنتجات", "catalog-categories": "الفئات", "catalog-offers": "العروض" }
+    : { "profile-hero": "Business details", "add-contact": "Save contact button", "contact-actions": "Contact buttons", update: "Update banner", services: "Services", "top-picks": "Top picks", reviews: "Reviews", about: "About", gallery: "Gallery", "social-links": "Social links", "opening-hours": "Opening hours", branches: "Locations", faq: "Questions", "payment-options": "Payment options", "profile-footer": "Footer logo", wifi: "Wi-Fi", "order-charges": "Charges and offers", "order-modes": "Order type", "visitor-messages": "Button messages", "catalog-products": "Products", "catalog-categories": "Categories", "catalog-offers": "Offers" };
+  // The bands of Home, the parts that can move and be hidden on the page guests see (site-profile-bands.ts). The parts of
+  // the top (contacts, news, quick buttons) and the footer have a fixed place: a press changes them.
+  const movable = new Set(["services", "top-picks", "reviews", "about", "gallery", "social-links", "opening-hours", "branches", "faq", "payment-options"]);
   // Tab index to panel name, as the bottom navigation orders them (shell.js).
   const panels = ["home", "catalog", "cart"];
-  const pencil = "M3 17.25V21h3.75L17.8 9.95l-3.75-3.75L3 17.25zM20.7 7.05a1 1 0 0 0 0-1.4l-2.35-2.35a1 1 0 0 0-1.4 0l-1.8 1.8 3.75 3.75z";
-  const arrowUp = "M6 15l6-6 6 6";
-  const arrowDown = "M6 9l6 6 6-6";
-  const rtl = () => document.documentElement.dir === "rtl";
+  const arrowUp = "M12 19V5M6 11l6-6 6 6";
+  const arrowDown = "M12 5v14M6 13l6 6 6-6";
+  const eyeOff = "M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-2.9 3.7M6.6 6.6C3.7 8.4 2 12 2 12s3.5 7 10 7a9.6 9.6 0 0 0 4.3-1M9.9 9.9a3 3 0 0 0 4.2 4.2";
+  const cross = "M6 6l12 12M18 6L6 18";
   const send = (message) => parent.postMessage(message, location.origin);
+  const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   // Preview reloads must not restore an old horizontal page offset: the 390px prototype canvas can
-  // temporarily widen the document during a dialog morph, which otherwise shifts fixed editor pills.
+  // temporarily widen the document during a dialog morph.
   if ("scrollRestoration" in globalThis.history) globalThis.history.scrollRestoration = "manual";
   globalThis.scrollTo(0, globalThis.scrollY);
+  const root = document.documentElement;
+  root.dataset.arrange = "true";
 
-  // Each editable section owns one pill (tagged "Example" when it shows sample content). Pills are fixed-position
-  // overlays in body, outside the zoomed .app, so they never change the page layout and are measured in screen pixels.
-  const marks = new Map();
-  let selected = null;
+  // The pressed band: framed by one fixed box whose shadow fades everything else, with the bar over the bottom of the page.
+  let picked = null;
+  let pickedItem = null;
   let frame = 0;
   let following = 0;
+  let followUntil = 0;
 
+  const veil = document.createElement("div");
+  veil.className = "nextap-arrange-frame";
+  veil.hidden = true;
   const toolbar = document.createElement("div");
   toolbar.className = "nextap-editor-toolbar";
+  toolbar.dir = ar ? "rtl" : "ltr";
   toolbar.hidden = true;
-  document.body.append(toolbar);
+  document.body.append(veil, toolbar);
 
   function svgIcon(path, size) {
     return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${path}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   }
 
-  function toolbarButton(label, onClick, path) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.setAttribute("aria-label", label);
-    button.title = label;
-    if (path) button.innerHTML = svgIcon(path, 15);
-    else button.textContent = label;
-    button.addEventListener("click", onClick);
-    return button;
+  function button(label, onClick, path) {
+    const made = document.createElement("button");
+    made.type = "button";
+    if (path) made.innerHTML = svgIcon(path, 22);
+    const text = document.createElement("span");
+    text.textContent = label;
+    made.append(text);
+    made.addEventListener("click", onClick);
+    return made;
   }
 
   // The cart's confirm button is drawn by cart.js after the page loads, so it is tagged here: a tap on it edits the words
   // of the WhatsApp messages (Book now and the order). The empty cart's "Browse the menu" button is not it.
-  // The "+ Add" cards (site-editor-marks.ts on the server, editor-marks.js for the catalog) and the example offer are written in
-  // English (editor-marks.js has a tight size budget), so they are put in the owner's language here, once each (data-ui marks them done).
-  const markWords = ar
-    ? { "nextap-editor-add-product": ["إضافة منتج", "+ إضافة"], "nextap-editor-add-chip": ["إضافة فئة", "+ إضافة"], "nextap-editor-add-offer": ["إضافة عرض", "+ إضافة عرض"] }
-    : null;
-  function localizeMarks() {
-    if (!markWords) return;
-    for (const node of document.querySelectorAll(".nextap-editor-add-card:not([data-ui]),.nextap-editor-add-chip:not([data-ui])")) {
-      node.dataset.ui = "ar";
-      const words = markWords[[...node.classList].find((name) => name in markWords)] || ["إضافة", "+ إضافة"];
-      node.setAttribute("aria-label", words[0]);
-      const text = node.querySelector("span");
-      if (text) text.textContent = words[1];
-    }
-    const sample = document.querySelector(".offer.nextap-editor-sample:not([data-ui])");
-    if (sample) {
-      sample.dataset.ui = "ar";
-      const title = sample.querySelector(".offer-title");
-      const detail = sample.querySelector(".offer-detail");
-      if (title) title.textContent = "مثال على عرض";
-      if (detail) detail.textContent = "يظهر حتى تضيف عرضًا.";
-    }
-  }
   const tagLate = () => {
     for (const button of document.querySelectorAll("#cart-summary .cart-confirm:not(.cart-browse):not([data-edit-section])")) button.dataset.editSection = "visitor-messages";
-    localizeMarks();
   };
   const targets = () => { tagLate(); return [...document.querySelectorAll("[data-edit-section]")]; };
   const sectionOf = (node) => node?.closest?.("[data-edit-section]");
   // Catalog product sections open the add window by default (a product is added to a category).
   const primaryAction = (name) => (name === "catalog-products" ? "add" : "edit");
-  const primaryLabel = (name) => (primaryAction(name) === "add" ? labels.add : labels.edit);
+
+  // editor-marks.js puts an example offer on a menu with none; guests see no offers there, so the band goes again, as
+  // catalog.js leaves it.
+  const exampleOffer = document.querySelector(".offer.nextap-editor-sample");
+  if (exampleOffer && root.dataset.editReal === "true") {
+    const offers = exampleOffer.parentElement;
+    offers.replaceChildren();
+    offers.parentElement.style.display = "none";
+    const hero = offers.closest(".hero");
+    if (hero) hero.style.height = "auto";
+  }
+
+  const isHidden = (band) => band.dataset.editHidden === "true";
+  /** The bands of Home the owner can see on this page, in their order: drawn ones and hidden ones (as their strips). */
+  const bands = () => [...document.querySelectorAll("#page-home .band[data-edit-section]")].filter((band) => movable.has(band.dataset.editSection));
+  const seen = () => bands().filter((band) => isHidden(band) || !band.hidden);
+  const stripOf = (name) => document.querySelector(`.nextap-arrange-strip[data-strip="${name}"]`);
+
+  // A hidden band keeps its place as a strip only the owner sees.
+  function syncStrips() {
+    for (const band of bands()) {
+      const name = band.dataset.editSection;
+      let strip = stripOf(name);
+      if (!isHidden(band)) { strip?.remove(); continue; }
+      if (!strip) {
+        strip = document.createElement("div");
+        strip.className = "nextap-arrange-strip";
+        strip.dataset.strip = name;
+        strip.dir = ar ? "rtl" : "ltr";
+        const box = document.createElement("div");
+        box.innerHTML = svgIcon(eyeOff, 18);
+        const text = document.createElement("span");
+        text.textContent = labels.hidden.replace("{part}", sectionNames[name] || name);
+        box.append(text, button(labels.show, () => send({ type: "nextap-editor:section", section: name, action: "show" })));
+        strip.append(box);
+      }
+      if (strip.nextElementSibling !== band) band.before(strip);
+    }
+  }
 
   // A section is not shown when it sits in a hidden element or in a bottom-navigation page that is not the open one.
   function isShown(node) {
@@ -111,111 +136,25 @@
     return { left, top, right, bottom, x: left, y: top, width: right - left, height: bottom - top };
   }
 
-  function place(element, left, top) {
-    const x = Math.max(6, Math.min(innerWidth - element.offsetWidth - 6, left));
-    const y = Math.max(6, Math.min(innerHeight - element.offsetHeight - 6, top));
-    element.style.left = `${x}px`;
-    element.style.top = `${y}px`;
-  }
-
-  // Try the section corners and top edge, skipping positions that cover its controls or the bottom navigation.
-  function pillBox(el, rect, section) {
-    if (rect.bottom < 40 || rect.top > innerHeight - 40) return null;
-    const nav = document.querySelector(".tabbar")?.getBoundingClientRect();
-    // clientWidth excludes the scrollbar, so a pill never sits under it in a narrow frame
-    const viewWidth = document.documentElement.clientWidth || innerWidth;
-    const right = rtl() ? rect.left + 6 : rect.right - el.offsetWidth - 6;
-    const left = rtl() ? rect.right - el.offsetWidth - 6 : rect.left + 6;
-    const candidates = [
-      { left: right, top: rect.top + 6 },
-      { left: right, top: rect.top - el.offsetHeight - 4 },
-      { left, top: rect.top + 6 },
-      { left, top: rect.top - el.offsetHeight - 4 },
-    ];
-    const controls = [...(section?.querySelectorAll?.("a,button,input,textarea,select,[role=button]") ?? [])]
-      .map((control) => control.getBoundingClientRect())
-      .filter((box) => box.width && box.height);
-    return candidates.find((candidate) => {
-      const { left: x, top: y } = candidate;
-      if (x < 6 || x + el.offsetWidth > viewWidth - 6 || y < 6 || y + el.offsetHeight > innerHeight - 6) return false;
-      if (nav && nav.height && y + el.offsetHeight > nav.top && y < nav.bottom) return false;
-      return !controls.some((control) => x < control.right && x + el.offsetWidth > control.left && y < control.bottom && y + el.offsetHeight > control.top);
-    }) ?? null;
-  }
-
-  function createMark(section) {
-    const pill = document.createElement("button");
-    pill.type = "button";
-    pill.className = "nextap-editor-pill";
-    pill.innerHTML = `${svgIcon(pencil, 14)}<span>${primaryLabel(section.dataset.editSection)}</span>`;
-    pill.addEventListener("click", (event) => {
-      event.stopPropagation();
-      choose(section, null, primaryAction(section.dataset.editSection), null, contextOf(section));
-    });
-    document.body.append(pill);
-    const mark = { pill };
-    marks.set(section, mark);
-    return mark;
-  }
-
-  function syncHiddenLabel(mark, section) {
-    const label = mark.pill.querySelector(".nextap-editor-hidden");
-    const isHidden = section.dataset.editHidden === "true";
-    mark.pill.classList.toggle("is-hidden", isHidden);
-    if (isHidden && !label) {
-      const chip = document.createElement("span");
-      chip.className = "nextap-editor-hidden";
-      chip.textContent = labels.hidden;
-      mark.pill.append(chip);
-    } else if (!isHidden && label) label.remove();
-  }
-
-  // "Example" sits inside the section's Edit pill (like "Hidden"), so it never floats over the section's own cards.
-  function syncSampleLabel(mark, section) {
-    const label = mark.pill.querySelector(".nextap-editor-sample-tag");
-    const isSample = section.dataset.editSample === "true";
-    if (isSample && !label) {
-      const tag = document.createElement("span");
-      tag.className = "nextap-editor-sample-tag";
-      tag.textContent = labels.example;
-      mark.pill.append(tag);
-    } else if (!isSample && label) label.remove();
-  }
-
+  // The frame follows its band while the page scrolls or the band moves.
   function refresh() {
     frame = 0;
-    for (const [section, mark] of marks) {
-      if (section.isConnected) continue;
-      mark.pill.remove();
-      marks.delete(section);
-    }
-    for (const section of targets()) {
-      const mark = marks.get(section) ?? createMark(section);
-      // Tags first: the pill's width decides where it fits.
-      syncHiddenLabel(mark, section);
-      syncSampleLabel(mark, section);
-      const rect = rectOf(section);
-      const box = isShown(section) ? pillBox(mark.pill, rect, section) : null;
-      mark.pill.hidden = !box;
-      if (box) place(mark.pill, box.left, box.top);
-    }
-    if (selected) {
-      const rect = rectOf(selected);
-      toolbar.hidden = !isShown(selected) || !rect.width;
-      if (!toolbar.hidden) place(toolbar, rtl() ? rect.left + 6 : rect.right - toolbar.offsetWidth - 6, rect.top + 6);
-    }
+    if (picked && (!picked.isConnected || !isShown(picked) || isHidden(picked))) unpick();
+    if (!picked) return;
+    const rect = rectOf(picked);
+    Object.assign(veil.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
   }
 
   function schedule() {
     if (!frame) frame = requestAnimationFrame(refresh);
   }
 
-  // A bottom-navigation switch and its slide take about a second; pills follow the moving pages until it settles.
+  // A bottom-navigation switch, a move and a scroll take up to about a second; the frame follows until they settle.
   function follow(ms) {
-    const until = performance.now() + ms;
+    followUntil = Math.max(followUntil, performance.now() + ms);
     const step = () => {
       schedule();
-      if (performance.now() < until) following = requestAnimationFrame(step);
+      if (performance.now() < followUntil) following = requestAnimationFrame(step);
       else following = 0;
     };
     if (!following) following = requestAnimationFrame(step);
@@ -235,29 +174,110 @@
 
   function choose(section, item, action, targetNode, context) {
     if (!section) return;
-    selected = section;
     const name = section.dataset.editSection;
     const match = item === null ? null : [...section.querySelectorAll("[data-edit-item]")].find((node) => node.dataset.editItem === String(item));
-    const anchor = targetNode || match || section;
-    const rect = rectOf(anchor);
-    const label = document.createElement("span");
-    label.className = "nextap-editor-toolbar-label";
-    label.textContent = sectionNames[name] || name;
-    const buttons = [label, toolbarButton(primaryLabel(name), () => send({ type: "nextap-editor:select", section: name, item: null, action: primaryAction(name), context: contextOf(section) }), pencil)];
-    if (movable.has(name)) {
-      const toggle = section.dataset.editHidden === "true" ? "show" : "hide";
-      buttons.push(
-        toolbarButton(labels.up, () => send({ type: "nextap-editor:section", section: name, action: "move-up" }), arrowUp),
-        toolbarButton(labels.down, () => send({ type: "nextap-editor:section", section: name, action: "move-down" }), arrowDown),
-        toolbarButton(labels[toggle], () => send({ type: "nextap-editor:section", section: name, action: toggle })),
-      );
-    }
-    toolbar.replaceChildren(...buttons);
-    toolbar.hidden = false;
-    place(toolbar, rtl() ? rect.left + 6 : rect.right - toolbar.offsetWidth - 6, rect.top + 6);
+    const rect = rectOf(targetNode || match || section);
     // Catalog ids are strings; profile list indexes are numbers (bridge-messages.ts).
     const itemValue = item === null ? null : name.startsWith("catalog-") ? String(item) : Number(item);
     send({ type: "nextap-editor:select", section: name, item: itemValue, action, context: context ?? null, rect: { x: rect.left, y: rect.top, width: rect.width, height: rect.height } });
+  }
+
+  function unpick() {
+    if (!picked) return;
+    picked = null;
+    veil.hidden = true;
+    toolbar.hidden = true;
+  }
+
+  // The bar: the part's name between Close and Change, then Move up, Move down and Hide. It covers the bottom navigation,
+  // so Close (or a second press on the part) brings that back.
+  function drawBar() {
+    const name = picked.dataset.editSection;
+    const order = seen();
+    const at = order.indexOf(picked);
+    const move = (step, action) => () => {
+      const past = seen()[seen().indexOf(picked) + step];
+      if (past) send({ type: "nextap-editor:section", section: name, action, past: past.dataset.editSection });
+    };
+    const label = document.createElement("span");
+    label.className = "nextap-editor-toolbar-label";
+    label.textContent = sectionNames[name] || name;
+    const change = button(labels.change, () => choose(picked, pickedItem, "edit", null, contextOf(picked)));
+    change.className = "nextap-editor-change";
+    const up = button(labels.up, move(-1, "move-up"), arrowUp);
+    const down = button(labels.down, move(1, "move-down"), arrowDown);
+    up.disabled = at <= 0;
+    down.disabled = at >= order.length - 1;
+    const close = button("", unpick, cross);
+    close.className = "nextap-editor-close";
+    close.setAttribute("aria-label", labels.close);
+    // A keyboard user's place in the bar is kept when it is drawn again.
+    const focused = document.hasFocus() ? [...toolbar.children].indexOf(document.activeElement) : -1;
+    // The help lessons find the first four by their order (apps/owner/help/tour/preview.ts).
+    toolbar.replaceChildren(label, change, up, down, button(labels.hide, () => send({ type: "nextap-editor:section", section: name, action: "hide" }), eyeOff), close);
+    const again = toolbar.children[focused];
+    if (again) (again.disabled ? toolbar.children[focused === 2 ? 3 : 2] : again).focus();
+  }
+
+  // Scrolls the page so the pressed or moved band shows between the top of the page and the bar.
+  function reveal(band) {
+    const page = band.closest(".page");
+    if (!page) return;
+    const box = page.getBoundingClientRect();
+    const rect = rectOf(band);
+    // Room under the band for the bar and the owner app's Undo line.
+    const bottom = innerHeight - toolbar.offsetHeight - 64;
+    const need = rect.top < box.top ? rect.top - box.top : rect.bottom > bottom ? Math.min(rect.bottom - bottom, rect.top - box.top) : 0;
+    if (Math.abs(need) < 2 || !box.height) return;
+    const px = need * (page.clientHeight / box.height);
+    if (window.SiteGlide) window.SiteGlide.by(page, px);
+    else page.scrollTop += px;
+    follow(900);
+  }
+
+  function pick(band, item) {
+    if (picked === band && pickedItem === item) return unpick();
+    picked = band;
+    pickedItem = item;
+    drawBar();
+    toolbar.hidden = false;
+    veil.hidden = false;
+    refresh();
+    reveal(band);
+  }
+
+  // The owner app holds the order and what is hidden (after a move, hide, show or undo). The bands are put that way at once,
+  // each gliding from where it was, so nothing loads again.
+  function arrange(order, hidden) {
+    const current = bands();
+    if (!current.length) return;
+    const movers = () => [...bands(), ...document.querySelectorAll(".nextap-arrange-strip")];
+    const before = new Map(movers().map((node) => [node, node.getBoundingClientRect().top]));
+    const sorted = order.map((name) => current.find((band) => band.dataset.editSection === name)).filter(Boolean);
+    const rest = current.filter((band) => !sorted.includes(band));
+    const after = current[current.length - 1].nextSibling;
+    const parentNode = current[0].parentNode;
+    const next = [...sorted, ...rest];
+    if (next.some((band, index) => band !== current[index])) for (const band of next) parentNode.insertBefore(band, after);
+    for (const band of next) {
+      if (hidden.includes(band.dataset.editSection)) band.dataset.editHidden = "true";
+      else delete band.dataset.editHidden;
+    }
+    syncStrips();
+    // Measured before the parts start sliding, so it reads where the moved part ends up.
+    if (picked && !isHidden(picked)) {
+      drawBar();
+      reveal(picked);
+    }
+    if (!still()) for (const node of movers()) {
+      const box = node.getBoundingClientRect();
+      // getBoundingClientRect is in screen pixels, translate in the zoomed page's own.
+      const scale = node.offsetWidth ? box.width / node.offsetWidth : 1;
+      const from = before.has(node) ? (before.get(node) - box.top) / scale : 0;
+      if (from) node.animate?.({ translate: [`0 ${from}px`, "0 0"] }, { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
+      else if (!before.has(node)) node.animate?.({ opacity: [0, 1] }, { duration: 200 });
+    }
+    follow(400);
   }
 
   // Panel switch through the bottom navigation: the tab buttons carry data-index (shell.js).
@@ -271,19 +291,31 @@
 
   addEventListener("scroll", schedule, true);
   addEventListener("resize", schedule);
-  // The prototype scrolls inside .stage and its pages (capture catches them). Tab switches slide the pages, so the pills follow for a moment.
+  // The prototype scrolls inside .stage and its pages (capture catches them). Tab switches slide the pages, so the frame
+  // follows for a moment.
   document.addEventListener("click", (event) => {
-    if (event.target.closest?.(".tab")) follow(1000);
+    if (!event.target.closest?.(".tab")) return;
+    unpick();
+    follow(1000);
   });
   new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+  // The owner app's line above the page names the open tab: a tap or a swipe changes it.
+  let panel = activePanel();
+  const tabs = new MutationObserver(() => {
+    if (activePanel() === panel) return;
+    panel = activePanel();
+    unpick();
+    send({ type: "nextap-editor:panel", panel });
+  });
+  for (const tab of document.querySelectorAll(".tab")) tabs.observe(tab, { attributes: true, attributeFilter: ["aria-current"] });
 
-  // Taps that edit: section clicks and their items. Controls that keep their normal behaviour pass through: the order type
+  // Taps: section clicks and their items. Controls that keep their normal behaviour pass through: the order type
   // segment and the customer inputs, SEE MORE, and the bottom navigation (not inside a section, so it is never intercepted).
   document.addEventListener("click", (event) => {
-    if (event.target.closest?.(".nextap-editor-toolbar,.nextap-editor-pill")) return;
+    if (event.target.closest?.(".nextap-editor-toolbar,.nextap-arrange-strip,.tabbar")) return;
     if (event.target.closest?.("input,textarea,select,.cart-seg,.see-more,[data-see-more]")) return;
     const section = sectionOf(event.target);
-    if (!section) return;
+    if (!section) return unpick();
     const add = event.target.closest?.("[data-editor-action=add]");
     const item = event.target.closest?.("[data-edit-item]");
     event.preventDefault();
@@ -292,12 +324,39 @@
       choose(section, null, "add", add, contextOf(add) ?? contextOf(section));
       return;
     }
+    if (movable.has(section.dataset.editSection) && section.matches("#page-home .band")) {
+      pick(section, item && section.contains(item) ? item.dataset.editItem : null);
+      return;
+    }
+    unpick();
     if (item && section.contains(item)) {
       choose(section, item.dataset.editItem, "edit", item, null);
       return;
     }
     choose(section, null, primaryAction(section.dataset.editSection), null, contextOf(section));
   }, true);
+
+  // Each part is also reached with the keyboard: Enter or Space presses it, Escape lets a picked one go. A wrapper with
+  // no box of its own lends its first child.
+  for (const section of targets()) {
+    const node = getComputedStyle(section).display === "contents" ? section.firstElementChild : section;
+    if (!node || node.matches("a,button,input,select,textarea,[tabindex]")) continue;
+    node.tabIndex = 0;
+    node.dataset.editFocus = "true";
+    node.setAttribute("role", "group");
+    node.setAttribute("aria-label", sectionNames[section.dataset.editSection] || section.dataset.editSection);
+  }
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && picked) {
+      const was = picked;
+      unpick();
+      was.focus();
+    }
+    if ((event.key !== "Enter" && event.key !== " ") || !event.target.dataset?.editFocus) return;
+    event.preventDefault();
+    event.target.click();
+    if (picked) toolbar.querySelector("button:nth-of-type(2):not(:disabled),button:nth-of-type(3)")?.focus();
+  });
 
   // Links and dialog triggers that are not sections (product cards and Wi-Fi live in sections; this covers the rest) do nothing in the editor.
   document.addEventListener("click", (event) => {
@@ -314,20 +373,20 @@
   addEventListener("message", (event) => {
     if (event.origin !== location.origin || event.source !== parent) return;
     const message = event.data;
-    if (message?.type === "nextap-editor:highlight") {
-      const section = targets().find((node) => node.dataset.editSection === message.section);
-      if (section) choose(section, message.item ?? null, "edit", null, contextOf(section));
-    }
+    if (message?.type === "nextap-editor:arrange" && Array.isArray(message.order) && Array.isArray(message.hidden)) arrange(message.order, message.hidden);
+    if (message?.type === "nextap-editor:unpick") unpick();
     if (message?.type === "nextap-editor:panel" && panels.includes(message.panel)) showPanel(message.panel);
   });
 
-  schedule();
-  // One entry per section id; a section is a sample when any of its elements shows sample content.
-  const sampleIds = new Set(targets().filter((node) => node.dataset.editSample === "true").map((node) => node.dataset.editSection));
-  const ids = [...new Set(targets().map((node) => node.dataset.editSection))];
+  syncStrips();
+  // One entry per section id; a section is a sample when any of its elements shows sample content, or when the page has
+  // nothing of it (the server's list: the preview draws the page as guests see it, without examples).
+  const sampleIds = new Set([...targets().filter((node) => node.dataset.editSample === "true").map((node) => node.dataset.editSection),
+    ...(root.dataset.editSamples || "").split(" ").filter(Boolean), ...(exampleOffer && root.dataset.editReal === "true" ? ["catalog-offers"] : [])]);
+  const ids = [...new Set([...targets().map((node) => node.dataset.editSection), ...sampleIds])];
   send({
     type: "nextap-editor:ready",
-    panel: activePanel(),
+    panel,
     sections: ids.map((id) => ({ id, sample: sampleIds.has(id) })),
   });
   requestAnimationFrame(() => globalThis.scrollTo(0, globalThis.scrollY));

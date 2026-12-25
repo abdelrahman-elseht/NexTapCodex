@@ -1,17 +1,39 @@
-/* Owner preview affordances; the public page layout is unchanged. Pills, chips and the toolbar are fixed overlays in body, so they never move the page.
-   Sit below the bottom navigation (z-index 4) so tabs stay clickable. Add cards are real page elements, so they keep the prototype's card sizes. */
-.nextap-editor-pill,.nextap-editor-toolbar{position:fixed;z-index:3;box-sizing:border-box}
-.nextap-editor-pill[hidden],.nextap-editor-toolbar[hidden]{display:none}
-.nextap-editor-hidden{margin-inline-start:3px;color:#64748b;font-weight:500}
-/* "Example" tag inside an Edit pill whose section shows sample content (set apart by a thin rule, not a second floating chip). */
-.nextap-editor-sample-tag{margin-inline-start:2px;padding-inline-start:7px;border-inline-start:1px solid #e2e8f0;color:#64748b;font-weight:500}
-.nextap-editor-pill{display:flex;align-items:center;gap:5px;height:28px;padding:0 9px;border:1px solid #e2e8f0;border-radius:999px;background:#fff;color:#1f2937;box-shadow:0 2px 8px #0f172a24;font:600 12px/1 system-ui,sans-serif;cursor:pointer;white-space:nowrap}
-.nextap-editor-pill.is-hidden{opacity:.45}
-.nextap-editor-toolbar{display:flex;gap:4px;padding:4px;border:1px solid #dbe3ee;border-radius:12px;background:#fff;color:#172033;box-shadow:0 2px 10px #0f172a24;font:600 13px/1 system-ui,sans-serif}
-.nextap-editor-toolbar-label{align-self:center;padding:0 8px;color:#475569;white-space:nowrap}
-.nextap-editor-toolbar button{display:grid;place-items:center;min-width:32px;min-height:30px;padding:0 7px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;cursor:pointer}
-.nextap-editor-toolbar button:hover,.nextap-editor-toolbar button:focus-visible{background:#eff6ff;outline:2px solid #2563eb}
-[data-edit-hidden=true]{opacity:.45}
+/* Owner preview. Under html[data-arrange] (set by editor-bridge.js) the page looks as guests see it: no "+ Add" cards, and
+   a hidden band becomes a strip. The frame and the bar are fixed overlays in body, so they never move the page. */
+html[data-arrange] [data-edit-hidden=true],html[data-arrange] .nextap-editor-add-card,html[data-arrange] .nextap-editor-add-chip{display:none!important}
+/* Pictures of one part (the owner app's lists) have no bridge and keep a hidden part dimmed. */
+html:not([data-arrange]) [data-edit-hidden=true]{opacity:.45}
+
+/* The pressed part: framed, and its shadow fades the rest. Below the bottom navigation (z-index 4), which stays clear. */
+.nextap-arrange-frame{position:fixed;z-index:3;box-sizing:border-box;border:3px solid #15803d;box-shadow:0 0 0 200vmax #fff9;pointer-events:none;animation:nextap-arrange-in .18s ease-out}
+.nextap-arrange-frame[hidden],.nextap-editor-toolbar[hidden]{display:none}
+@keyframes nextap-arrange-in{from{opacity:0}}
+@keyframes nextap-arrange-up{from{translate:0 100%}}
+
+/* The bar takes the bottom of the screen: the part's name and Change, then three big buttons. */
+.nextap-editor-toolbar{position:fixed;z-index:5;inset:auto 0 0;box-sizing:border-box;display:grid;grid-template-columns:repeat(3,1fr);align-items:center;gap:8px;padding:6px 12px 12px;border-top:1px solid #e5e5e5;background:#fff;color:#171717;font:600 14px/1.2 system-ui,sans-serif;animation:nextap-arrange-up .2s ease-out}
+.nextap-editor-toolbar-label{grid-area:1/2;justify-self:center;color:#525252;white-space:nowrap}
+.nextap-editor-toolbar button{display:grid;justify-items:center;align-content:center;gap:6px;min-height:68px;padding:8px 4px;border:0;border-radius:14px;background:#f5f5f5;box-shadow:none;color:inherit;font:inherit;cursor:pointer;touch-action:manipulation;transition:transform .12s}
+.nextap-editor-toolbar .nextap-editor-change{grid-area:1/3;justify-self:end;min-height:40px;padding:0 14px;border-radius:10px}
+.nextap-editor-toolbar .nextap-editor-close{grid-area:1/1;justify-self:start;min-width:44px;min-height:40px;padding:0;background:transparent}
+.nextap-editor-close span{display:none}
+.nextap-editor-toolbar button:hover,.nextap-arrange-strip button:hover{box-shadow:none;filter:none}
+.nextap-editor-toolbar button:hover{background:#f5f5f5}
+.nextap-editor-toolbar .nextap-editor-close:hover{background:transparent}
+.nextap-editor-toolbar button:active,.nextap-arrange-strip button:active{transform:scale(.96)}
+.nextap-editor-toolbar button:disabled{color:#a3a3a3;cursor:default;transform:none}
+.nextap-editor-toolbar button:focus-visible,.nextap-arrange-strip button:focus-visible{outline:2px solid #171717;outline-offset:2px}
+
+[data-edit-focus]:focus-visible{outline:3px solid #15803d;outline-offset:-3px}
+
+/* A hidden part, seen by the owner only. */
+.nextap-arrange-strip{box-sizing:border-box;width:100%;padding:10px 12px;background:#fff;color:#525252}
+.nextap-arrange-strip>div{display:flex;align-items:center;gap:10px;box-sizing:border-box;padding:10px 10px 10px 14px;border:2px dashed #bdbdbd;border-radius:14px;font:500 15px/1.3 system-ui,sans-serif}
+.nextap-arrange-strip[dir=rtl]>div{padding:10px 14px 10px 10px}
+.nextap-arrange-strip svg{flex:none}
+.nextap-arrange-strip span{flex:1;min-width:0}
+.nextap-arrange-strip button{flex:none;min-height:44px;padding:0 18px;border:0;border-radius:10px;background:#171717;color:#fff;font:600 15px/1 system-ui,sans-serif;cursor:pointer;touch-action:manipulation;transition:transform .12s}
+@media (prefers-reduced-motion:reduce){.nextap-arrange-frame,.nextap-editor-toolbar{animation:none}.nextap-editor-toolbar button,.nextap-arrange-strip button{transition:none}}
 
 /* "+ Add" cards: dashed outline in the card's own corner radius, sized by the list they sit in. */
 .nextap-editor-add-card{flex:0 0 132px;display:grid;place-items:center;box-sizing:border-box;min-height:100px;border:1.5px dashed currentColor;border-radius:12px;color:inherit;font:600 14px/1 system-ui,sans-serif;cursor:pointer}

@@ -10,7 +10,7 @@ import type { EditorContext } from "./editors/photo-picker";
 import { readOfferHash, type OfferStart } from "./editors/offer-start";
 import { ExternalEditor, isExternalSection } from "./editors/external-editor";
 import { EditorFooter } from "./editors/editor-footer";
-import { clearDone, DoneReport, followDone } from "./editors/done-result";
+import { clearDone, DoneReport } from "./editors/done-result";
 import { ListOverview } from "./editors/list-overview";
 import { SectionEditor, isEditableSection, listTitle, sectionTitle } from "./editors/section-editor";
 import { EditorErrorBoundary } from "./editor-error-boundary";
@@ -21,9 +21,9 @@ import { useCloseWarning, useLeaveAsk } from "./leave-ask";
 import { uploadsInFlight } from "./fresh-uploads";
 import { ownerPath } from "@/apps/owner/api";
 import { PreviewFrame, type PreviewHandle } from "./preview-frame";
-import { appendBlankItem, isListSection, moveItem, moveSection, removeItem, setSectionHidden } from "./model-updates";
+import { appendBlankItem, isListSection, moveItem, removeItem } from "./model-updates";
 import { pageCurrency } from "./editors/currency";
-import { isMovableSection, type ProfileModel } from "./profile-model";
+import type { ProfileModel } from "./profile-model";
 import { SampleNote } from "./sample-note";
 import { TopBar, type PreviewMode } from "./top-bar";
 import { useProfileDraft } from "./use-profile-draft";
@@ -43,6 +43,8 @@ import { AboutScreen } from "./about/about-screen";
 import { OrderingScreen, type OrderingAsk } from "./ordering/ordering-screen";
 import { WifiScreen } from "./wifi/wifi-screen";
 import { wifiWrites } from "./wifi/wifi-writes";
+import { ArrangeHeader, ArrangeToast } from "./arrange/arrange-bar";
+import { useArrange } from "./arrange/use-arrange";
 import { ContactScreen, contactViewOf, isContactView } from "./contact/contact-screen";
 import { isLookView, LookScreens } from "./look/look-screens";
 import { useStyleChoice } from "./look/use-style-choice";
@@ -113,7 +115,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   shownRef.current = dialog;
   const visits = useRef(0);
   const [failed, setFailed] = useState<{ visit: number; message: string } | null>(null);
-  const draft = useProfileDraft({ businessId, pageId, locale, onDraftChanged: () => reloadPreviews() });
+  const draft = useProfileDraft({ businessId, pageId, locale, onDraftChanged: () => reloadPreviews(arrange.needsLoad()) });
   const slowPublish = useSlowPublish(draft.publishing);
   const { model, commit } = draft;
   // The screens that save by themselves change the page as it is when the change lands, such as after a long upload.
@@ -123,6 +125,13 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
     if (!latestModel.current) return Promise.resolve(false);
     return commit(latestModel.current = change(latestModel.current));
   };
+  const arrange = useArrange({ frame: editRef, model: model ?? null, status: draft.status, update: updateModel });
+  // Leaving the pressed page lets go of the pressed part and its Undo line.
+  useEffect(() => {
+    if (view === "edit") return;
+    editRef.current?.post({ type: "nextap-editor:unpick" });
+    arrange.forget();
+  }, [view]);
   /** The card a list screen opens with, when the owner pressed it on the page. */
   const [listStart, setListStart] = useState<number | "new" | undefined>(undefined);
   /** "+ Add" pressed on the page: the numbers and links screen opens on its add box. */
@@ -144,8 +153,14 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   // A window or a card opening forgets the last Done's answer.
   useEffect(() => { if (dialog?.open) clearDone(); }, [dialog?.open, dialog?.section, dialog?.index]);
 
-  /** After a save: the view on screen reloads now and the other one shortly after, so it is current when switched to. */
-  function reloadPreviews() {
+  /** After a save: the view on screen reloads now and the other one shortly after, so it is current when switched to. The
+   *  editing view is left as it is when it already shows the change (`edit` false). */
+  function reloadPreviews(edit = true) {
+    if (edit) arrange.needsLoad();
+    else {
+      customerRef.current?.reload();
+      return;
+    }
     const [shown, other] = mode === "customer" ? [customerRef, editRef] : [editRef, customerRef];
     shown.current?.reload();
     if (backgroundReloadRef.current !== null) window.clearTimeout(backgroundReloadRef.current);
@@ -197,18 +212,12 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   function handleBridge(message: BridgeMessage) {
     if (message.type === "nextap-editor:ready") {
       setSamples(new Set(message.sections.filter((entry) => entry.sample).map((entry) => entry.id)));
+      arrange.ready(message.panel);
       return;
     }
+    if (message.type === "nextap-editor:panel") return arrange.switched(message.panel);
     if (!model) return;
-    if (message.type === "nextap-editor:section") {
-      if (!isMovableSection(message.section)) return;
-      const next = message.action === "hide" || message.action === "show"
-        ? setSectionHidden(model, message.section, message.action === "hide")
-        : moveSection(model, message.section, message.action === "move-up" ? -1 : 1);
-      // Told like a window's Done, under the toolbar, so a lesson knows the change was saved.
-      followDone(commit(next), "page.toolbar");
-      return;
-    }
+    if (message.type === "nextap-editor:section") return arrange.press(message.section, message.action, message.past);
     // The cart's summary lines are answered on the ordering screen; the offers have their row there.
     const screen = message.section === "order-charges" ? "ordering" : SCREEN_OF[message.section];
     if (screen) return setView(screen);
@@ -331,7 +340,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
     <PagePublishBar locale={locale} status={draft.status} waiting={draft.unpublished} neverPublished={draft.draft?.publishedRevision === null && draft.publishState !== "published"}
       savedSection={savedSection} publishing={draft.publishing || timesNotice.checking} slow={slowPublish} publishState={draft.publishState} issue={draft.publishIssue}
       notice={draft.notice} conflict={draft.conflict} liveUrl={draft.liveUrl} onPublish={publishNow} onOpen={openSectionFromIssue}
-      onKeepMine={() => void draft.keepMine()} onTakeLatest={draft.takeLatest} onDismiss={draft.dismissNotice} {...more} />
+      onKeepMine={() => void draft.keepMine()} onTakeLatest={draft.takeLatest} onDismiss={draft.dismissNotice}
+      onRetry={model ? () => void commit(model) : undefined} {...more} />
   );
 
   /** For a question screen: why the draft did not save, and the choices after another phone changed the page. */
@@ -340,7 +350,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   return (
     <div data-testid="owner-main" data-page="owner-pages" data-help="pages.screen" className="relative -m-4 flex h-[calc(100dvh-var(--nx-bar,0px))] min-h-0 flex-col sm:-m-6 md:h-[calc(100dvh-3.5rem)]">
       {ownScreen === "identity" && model && (
-        <IdentityScreen start={identityStart} ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }} model={model} onCommit={commit}
+        <IdentityScreen start={identityStart} unsaved={draft.hasUnsaved} ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }} model={model} onCommit={commit}
           onBack={() => { setIdentityStart(undefined); setView("back"); }} onSecondLanguage={() => openPart("profile-hero")}
           bar={(saved) => publishBar({ ...saved, onRetry: () => void commit(model) })} />
       )}
@@ -355,13 +365,13 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
           bar={(saved) => publishBar({ ...saved, onRetry: () => void commit(model) })} />
       )}
       {ownScreen && isListView(ownScreen) && model && (
-        <ListScreen key={ownScreen} section={ownScreen} start={listStart} ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }} model={model} update={updateModel}
+        <ListScreen key={ownScreen} section={ownScreen} start={listStart} pageUnsaved={draft.hasUnsaved} ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }} model={model} update={updateModel}
           onSaved={() => setSavedSection(ownScreen)} onBack={() => { setListStart(undefined); setView("back"); }} publishShown={draft.unpublished} troubled={draft.status === "error" || draft.conflict}
           bar={(saved) => publishBar({ ...saved, onRetry: () => void commit(model) })} />
       )}
       {ownScreen === "about" && model && (
         <AboutScreen ctx={screenCtx} model={model} saving={profileSaving} trouble={draftTrouble()} onBack={() => setView("back")} onSaved={() => setSavedSection("about")}
-          onSecondLanguage={(current) => openEditor("about", null, null, current, false)} />
+          onLanguage={() => setView("language")} />
       )}
       {ownScreen?.startsWith("wifi") && model && (
         <WifiScreen ctx={screenCtx} model={model} writes={wifiWrites(draft, () => latestModel.current)} asking={ownScreen === "wifi-ask"} onAsk={() => setView("wifi-ask")}
@@ -413,7 +423,10 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
       )}
       {/* The page stays loaded behind the lists, so it opens at once and can say which parts are examples. */}
       <div className={onPage ? "flex min-h-0 flex-1 flex-col" : "pointer-events-none invisible absolute inset-0 flex flex-col overflow-hidden"}>
-      <TopBar
+      {/* Editing on the page has one line and Done; "See my page" keeps the top bar. */}
+      {view === "edit" ? (
+        <ArrangeHeader locale={locale} panel={arrange.panel} emptyMenu={samples.has("catalog-products")} onBack={() => setView("back")} onProducts={onProducts} />
+      ) : <TopBar
         locale={locale}
         title={model?.businessName || labels[locale].pages}
         status={draft.status}
@@ -427,7 +440,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
         onBack={() => setView("home")}
         ringPublish={ringPublish}
         onRingDone={() => setRingPublish(false)}
-      />
+      />}
       <div className="relative flex min-h-0 flex-1 justify-center md:pb-4">
         {onPage && slowPublish && (
           <p role="status" className="absolute inset-x-3 top-2 z-10 rounded-lg bg-background/95 px-3 py-2 text-sm shadow ring-1 ring-foreground/10">{slowPublishText(locale)}</p>
@@ -479,12 +492,13 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
           </div>
         ) : (
           <div className="flex min-h-0 w-full flex-1 flex-col md:w-[390px] md:flex-none">
-            <SampleNote
-              locale={locale}
-              mode={mode}
-              samples={samples}
-              onAdd={(section) => openSectionFromIssue(section)}
-            />
+            {mode === "customer" && (
+              <SampleNote
+                locale={locale}
+                samples={samples}
+                onAdd={(section) => openSectionFromIssue(section)}
+              />
+            )}
             <div
               ref={frameBoxRef}
               data-help="pages.preview"
@@ -492,7 +506,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
             >
               <PreviewFrame
                 ref={editRef}
-                src={ownerPath(businessId, pageId, `/preview?ui=${locale}`)}
+                src={ownerPath(businessId, pageId, `/preview?ui=${locale}&real=1`)}
                 title={pick(locale, "Your page, ready to edit", "صفحتك جاهزة للتعديل")}
                 hidden={mode !== "edit"}
                 onLoaded={() => setEditLoaded(true)}
@@ -508,6 +522,9 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
                   onLoaded={() => setCustomerLoaded(true)}
                   onMessage={() => undefined}
                 />
+              )}
+              {view === "edit" && model && (
+                <ArrangeToast locale={locale} last={arrange.last} status={draft.status} onUndo={arrange.undo} onRetry={() => void commit(model)} />
               )}
               {(!visibleLoaded || draft.loading) && (
                 <div className="absolute inset-0 flex items-center justify-center bg-background p-4">
@@ -542,7 +559,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
               // A save that answers after its window was closed must not close the one open now.
               onSaved={() => { leave.stored(); externalSaved(active.section); if (shownRef.current?.visit === active.visit) closeDialog(); reloadPreviews(); }}
               onChanged={() => { leave.stored(); externalSaved(active.section); reloadPreviews(); }}
-              onShowPublish={() => { ringAfterClose.current = true; closeDialog(); }}
+              // The pressed page has no Publish button: the first screen has it.
+              onShowPublish={() => { ringAfterClose.current = true; closeDialog(); if (view === "edit") setView("back"); }}
               onCancel={closeDialog}
               onLeftCard={leave.stored}
             />

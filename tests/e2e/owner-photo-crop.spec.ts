@@ -219,10 +219,10 @@ async function openLiveEditor(page: Page) {
   await expect(page.getByTestId("owner-main")).toHaveAttribute("data-page", "owner-overview", { timeout: 20_000 });
   await page.goto(liveEditorUrl);
   await expect(page.getByTestId("live-editor-preview")).toBeVisible({ timeout: 20_000 });
-  // The editor drops preview clicks until the saved page model has loaded; the status line appears with it.
-  await expect(page.getByText("Saved privately")).toBeVisible({ timeout: 20_000 });
-  // The preview's editor bridge marks sections with "Edit" pills once it is running; clicks before that are not handled.
-  await expect(page.frameLocator('[data-testid="live-editor-preview"]').locator(".nextap-editor-pill").first()).toBeAttached({ timeout: 20_000 });
+  // The editor drops preview clicks until the saved page model has loaded and the preview's editor bridge (which adds the
+  // bar for a pressed part) is running.
+  await expect(page.getByText("Loading your page")).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.frameLocator('[data-testid="live-editor-preview"]').locator(".nextap-editor-toolbar")).toBeAttached({ timeout: 20_000 });
 }
 
 // Runs the action that starts an upload and returns the media POST's response. When none comes (the photo is still

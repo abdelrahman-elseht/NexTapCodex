@@ -1,13 +1,15 @@
 // Owns one same-origin preview iframe: bridge message intake, scroll-preserving reload, and its load signal.
 // Excludes what the messages mean for the page (the screen decides) and the preview markup, which the Worker renders.
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
-import { parseBridgeMessage, type BridgeMessage, type PreviewPanel } from "./bridge-messages";
+import { parseBridgeMessage, type BridgeMessage, type PreviewCommand, type PreviewPanel } from "./bridge-messages";
 
 export type PreviewHandle = {
   /** Reloads the draft preview and restores the scroll position after it loads. */
   reload: () => void;
   /** The panel the preview last reported as active (home, catalog or cart). */
   panel: () => PreviewPanel | null;
+  /** Tells the preview's bridge something; dropped while the frame is loading. */
+  post: (command: PreviewCommand) => void;
 };
 
 type Props = {
@@ -47,6 +49,7 @@ export const PreviewFrame = forwardRef<PreviewHandle, Props>(function PreviewFra
         if (restore && restore !== message.panel) frame.contentWindow?.postMessage({ type: "nextap-editor:panel", panel: restore }, window.location.origin);
         panelRef.current = restore ?? message.panel;
       }
+      if (message.type === "nextap-editor:panel") panelRef.current = message.panel;
       onMessageRef.current(message);
     }
     window.addEventListener("message", handle);
@@ -63,6 +66,9 @@ export const PreviewFrame = forwardRef<PreviewHandle, Props>(function PreviewFra
     },
     panel() {
       return panelRef.current;
+    },
+    post(command) {
+      frameRef.current?.contentWindow?.postMessage(command, window.location.origin);
     },
   }), []);
 

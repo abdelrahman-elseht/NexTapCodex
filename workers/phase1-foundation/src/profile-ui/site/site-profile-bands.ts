@@ -8,7 +8,7 @@ import { socialPlatform } from "../../domain/profile-tracking";
 import { contactEntries, contactHref, hasContactList, isLinkKind } from "../../domain/profile-contacts";
 import { contactIconSvg } from "../../domain/profile-contact-icons";
 import { analyticsAttr, inlineStart, openStatusParts, paragraphsOf, siteGlyph, siteImageSources, sitePreviewClass, sitePreviewStyle, starCount } from "./site-profile-helpers";
-import { addCard, itemAttr, publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
+import { addCard, itemAttr, offersAdding, publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
 import { pageCopy } from "./site-copy";
 import { groupOpeningHours } from "./opening-hours-groups";
 import { openingScheduleData } from "./opening-schedule";
@@ -69,7 +69,7 @@ function serviceCard(service: ProfileService, index: number, model: Model, ed: E
 
 function servicesBand(model: Model, ed: EditorMarks): string {
   const copy = pageCopy(model);
-  if (!model.services.length && !ed.on) return "";
+  if (!model.services.length && !offersAdding(ed)) return "";
   const cards = model.services.map((service, index) => serviceCard(service, index, model, ed)).join("");
   return `<section class="band"${sectionAttrs(ed, "services", true)} style="height:302px; background:var(--secondary);"><h2 class="h2 pop-sb">${copy("Services")}</h2><div class="carousel" data-carousel data-dots="services-dots" aria-label="${copy("Services")}">${cards}${addCard(ed, "")}</div><div class="photo-dots services-dots" id="services-dots" aria-hidden="true"></div></section>`;
 }
@@ -104,13 +104,13 @@ function reviewCard(review: Model["testimonials"][number], index: number, ed: Ed
 
 function reviewsBand(model: Model, ed: EditorMarks): string {
   const copy = pageCopy(model);
-  if (!model.testimonials.length && !ed.on) return "";
+  if (!model.testimonials.length && !offersAdding(ed)) return "";
   return `<section class="band"${sectionAttrs(ed, "reviews", true)} style="min-height:252px; padding-bottom:23.7px; background:var(--primary);"${analyticsAttr(model.analyticsActions, "reviews")}><h2 class="h2 pop-md" style="color:var(--white);">${copy("Reviews")}</h2><div class="carousel" data-carousel style="gap:10px;" aria-label="${copy("Reviews")}">${model.testimonials.map((review, index) => reviewCard(review, index, ed)).join("")}${addCard(ed, "")}</div></section>`;
 }
 
 function aboutBand(model: Model, ed: EditorMarks): string {
   const paragraphs = paragraphsOf(model.about.body);
-  if (!paragraphs.length && !ed.on) return "";
+  if (!paragraphs.length && !offersAdding(ed)) return "";
   // Arabic pages default to "عن <name>", English pages to "About <name>".
   const defaultHeading = model.language === "ar" ? `عن ${model.businessName}` : `About ${model.businessName}`;
   const heading = model.about.heading?.trim() || defaultHeading;
@@ -125,7 +125,7 @@ function aboutBand(model: Model, ed: EditorMarks): string {
 // are ready when the window opens. The owner preview keeps plain cards.
 function galleryBand(model: Model, ed: EditorMarks): string {
   const copy = pageCopy(model);
-  if (!model.gallery.length && !ed.on) return "";
+  if (!model.gallery.length && !offersAdding(ed)) return "";
   const cards = model.gallery.map((image, index) => {
     const picture = `<img class="product-photo${sitePreviewClass(image)}"${ed.on ? "" : ' data-part="image"'}${siteImageSources(model.mediaBasePath, image)}${sitePreviewStyle(image)} alt="${escapeHtml(image.alt)}"${ed.on ? "" : ' loading="lazy" decoding="async"'}${!ed.on && index < 2 ? ' fetchpriority="high"' : ""}>`;
     if (ed.on) return `<div class="gallery-card"${itemAttr(ed, index)}>${picture}</div>`;
@@ -143,7 +143,7 @@ function socialBand(model: Model, ed: EditorMarks): string {
   const links = stored ? contactEntries(model).filter((entry) => isLinkKind(entry.kind)) : [];
   const buttons = new Set(links.filter((entry) => entry.buttons).map((entry) => contactHref(entry)));
   const shown = model.socialLinks.map((link, index) => ({ link, index })).filter(({ link }) => !buttons.has(link.href));
-  if (!shown.length && !ed.on) return "";
+  if (!shown.length && !offersAdding(ed)) return "";
   const many = shown.length > 4;
   const tiles = shown.map(({ link, index }) => {
     const platform = socialPlatform({ href: link.href, icon: link.label });
@@ -169,7 +169,7 @@ function socialBand(model: Model, ed: EditorMarks): string {
 
 function hoursBand(model: Model, ed: EditorMarks): string {
   const copy = pageCopy(model);
-  if (!model.openingHours.length && !ed.on) return "";
+  if (!model.openingHours.length && !offersAdding(ed)) return "";
   // The top line is the open status with "Open" in front ("Open until 5:00 PM", "مفتوح حتى 5:00 PM"); other statuses show as written.
   const raw = openStatusParts(model.openStatus);
   const until = /^until (.+)$/.exec(raw.detail);
@@ -185,7 +185,7 @@ function hoursBand(model: Model, ed: EditorMarks): string {
 
 function locationsBand(model: Model, ed: EditorMarks): string {
   const copy = pageCopy(model);
-  if (!model.branches.length && !ed.on) return "";
+  if (!model.branches.length && !offersAdding(ed)) return "";
   const cards = model.branches.map((branch, index) => {
     // A tap opens the branch's map or the owner's other link. The owner preview keeps a plain card so taps edit it.
     const href = ed.on ? "" : branchHref(branch);
@@ -210,7 +210,7 @@ const hiddenBand = (id: string) => `<section class="band" id="${id}" hidden></se
 
 function faqBand(model: Model, ed: EditorMarks): string {
   const copy = pageCopy(model);
-  if (!model.faqs.length && !ed.on) return hiddenBand("faq-band");
+  if (!model.faqs.length && !offersAdding(ed)) return hiddenBand("faq-band");
   const items = model.faqs.map((faq, index) => {
     const n = index + 1;
     return [
@@ -229,7 +229,7 @@ function faqBand(model: Model, ed: EditorMarks): string {
 function paymentBand(model: Model, ed: EditorMarks): string {
   const copy = pageCopy(model);
   const methods = paymentTiles(model);
-  if (!methods.length && !ed.on) return hiddenBand("payment-band");
+  if (!methods.length && !offersAdding(ed)) return hiddenBand("payment-band");
   // More than three ways to pay take more rows.
   const many = methods.length > 3;
   const size = many ? "min-height:115px" : "height:115px";

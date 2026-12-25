@@ -27,7 +27,7 @@ export function insertItem(model: ProfileModel, section: ListView, index: number
   return withItems(model, section, items);
 }
 
-export function useList({ section, model, update, onSaved, locale, start }: {
+export function useList({ section, model, update, onSaved, locale, start, pageUnsaved }: {
   section: ListView;
   model: ProfileModel;
   /** Saves a change made to the page as it is now; true when the server took it. */
@@ -36,6 +36,8 @@ export function useList({ section, model, update, onSaved, locale, start }: {
   locale: "en" | "ar";
   /** The card open on arrival, when the owner pressed it on the page. */
   start?: number | "new" | undefined;
+  /** The server did not take an earlier save, so Done sends the page again even with nothing new typed. */
+  pageUnsaved?: (() => boolean) | undefined;
 }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const visits = useRef(0);
@@ -73,7 +75,7 @@ export function useList({ section, model, update, onSaved, locale, start }: {
     if (!open) return Promise.resolve(true);
     if (!unsaved()) {
       if (open.isNew) return Promise.resolve(false);
-      return failed.current ? save((now) => now) : saving.current;
+      return failed.current || pageUnsaved?.() ? save((now) => now) : saving.current;
     }
     if (problemOf(open)) return Promise.resolve(false);
     const before = stored.current!;

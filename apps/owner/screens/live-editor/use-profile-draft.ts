@@ -3,11 +3,13 @@
 // and at once on `flush` (a step change, a hidden tab or a closing page, the last two with keepalive); a 409 then reloads the draft from the server instead of overwriting it.
 // Excludes rendering, preview frame control, and editor state; saves go through the owner API only.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { OwnerConflictError, ownerGet, ownerPut } from "@/apps/owner/api";
+import { OwnerAccessError, OwnerConflictError, ownerGet, ownerPut } from "@/apps/owner/api";
 import { createAutosaver, keepaliveFits, type Autosaver } from "@/apps/owner/autosave";
+import { useSignedInAgain } from "@/apps/owner/session";
 import { asError } from "@/apps/owner/ui";
 import type { Draft } from "@/apps/owner/types";
 import { pick, type Locale } from "./copy";
+import { mergeDraft } from "./merge-draft";
 import type { ProfileModel } from "./profile-model";
 import { removeFreshUploads, unusedFreshUploads } from "./fresh-uploads";
 import { normalizeProfileModel } from "./profile-normalize";
@@ -40,6 +42,9 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
   const markUnpublished = useCallback(() => { savesRef.current += 1; setUnpublished(true); }, []);
 
   const revisionRef = useRef(0);
+  // The page as this phone last had it from the server: what differs from it is this phone's own change.
+  const baseRef = useRef<ProfileModel | null>(null);
+  const signedOutRef = useRef(false);
   const sequenceRef = useRef(0);
   const queueRef = useRef<Promise<void>>(Promise.resolve());
   // Publish stops on these: how many saves failed, what the last failure said, and (without auto-save, whose saver keeps
@@ -66,6 +71,7 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
     revisionRef.current = next.draftRevision;
     unsavedRef.current = null; // the screen shows the server's version again
     const loaded = normalizeProfileModel(section.content, next.direction);
+    baseRef.current = loaded;
     setDraft(next);
     setModel(loaded);
     // An older Worker does not say: offer Publish rather than hide a waiting change.
@@ -110,6 +116,8 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
       const body = { expectedRevision: revisionRef.current, content };
       const result = await ownerPut<{ revision: number }>(businessId, pageId, "/sections/profile-view", body, { keepalive: keepalive && keepaliveFits(JSON.stringify(body)) });
       revisionRef.current = result.revision;
+      baseRef.current = content;
+      signedOutRef.current = false;
       unsavedRef.current = null;
       markUnpublished();
       setStatus("saved");
@@ -151,6 +159,7 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
         }
         return false;
       }
+      signedOutRef.current = error instanceof OwnerAccessError && error.status === 401;
       setStatus("error");
       failed(asError(error).message);
       return false;
@@ -221,6 +230,7 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
   /** Other endpoints that write the profile draft (order types, Wi-Fi network) return the new draft revision; adopt it so the next save is not fenced out. */
   const adoptDraftRevision = useCallback((revision: number, patch?: Partial<ProfileModel>) => {
     revisionRef.current = revision;
+    if (patch && baseRef.current) baseRef.current = { ...baseRef.current, ...patch };
     markUnpublished();
     // What that endpoint wrote into the profile is taken into this screen's copy, or its next save would write the old value back.
     if (patch) setModel((current) => current && { ...current, ...patch });
@@ -231,11 +241,16 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
 
   const dismissNotice = useCallback(() => { setNotice(""); setLiveUrl(null); }, []);
 
-  /** After a conflict: save the owner's own version (or `content`, what it has become since) over the other one. */
+  /** After a conflict: save what this phone changed (in `content`, what it has become since) on top of the other save. */
   const keepMine = useCallback((content?: ProfileModel): Promise<boolean> => {
     if (!conflict) return Promise.resolve(false);
+    const mine = content ?? conflict.mine;
+    const section = conflict.latest.sections.find((item) => item.kind === "profile-view");
+    const theirs = section?.content ? normalizeProfileModel(section.content, conflict.latest.direction) : null;
+    const next = theirs && baseRef.current ? mergeDraft(baseRef.current, mine, theirs) : mine;
+    baseRef.current = theirs ?? baseRef.current;
     revisionRef.current = conflict.latest.draftRevision;
-    return commit(content ?? conflict.mine);
+    return commit(next);
   }, [conflict, commit]);
   /** After a conflict: show the version saved elsewhere and drop the owner's unsaved edit. */
   const takeLatest = useCallback(() => {
@@ -246,6 +261,13 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
     setNotice("");
     onDraftChangedRef.current?.();
   }, [conflict, applyDraft]);
+
+  // Signed in again over a change the sign-out stopped. Nothing is sent by itself; the old line would not be true any more.
+  const back = useSignedInAgain();
+  const unsent = back && signedOutRef.current && unsavedRef.current !== null;
+  useEffect(() => {
+    if (unsent) setNotice(pick(localeRef.current, "Signed in again. Your change is not saved yet.", "تم تسجيل الدخول. تعديلك لم يُحفظ بعد."));
+  }, [unsent]);
 
   /** Why the last save that failed did, for the window that sent it. */
   const lastFailure = useCallback(() => failureRef.current.message, []);

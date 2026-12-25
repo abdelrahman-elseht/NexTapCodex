@@ -167,7 +167,8 @@ Built on 2026-12-25, not live ([lists](../../../apps/owner/screens/live-editor/l
 - A location with its own photo also has "Use the cover photo instead".
 - The phone's own Back leaves the list, not only the open card; what was typed is saved first.
 - A hidden part is still drawn, with a line saying customers do not see it.
-- The number switch also shows for the page's own button (Button messages).
+- The number switch also shows for the page's own button (Button messages). Off with an empty box says under it that the page's number is used.
+- "Keep my change" after a clash keeps what the other phone changed, and this phone wins only where both changed the same thing.
 
 ## The button on a service card
 
@@ -309,6 +310,11 @@ Whole menu and categories need one small server change, approved with the screen
 - **Move or hide parts:** the real page, as guests see it, with one line: "Press a part to move or hide it". A pressed part is framed, the others fade, and three big buttons take the bottom: "Move up", "Move down", "Hide"; a move shows at once with "Undo". A hidden part leaves a strip "... is hidden from guests" with "Show", seen by the owner only. Today's page view already sends move and hide from the page, so this mostly restyles it. Pictures 48 and 49.
 - **Switching pages there:** the guest's own bottom bar stays (home, menu, cart), as in today's page view, so "Done" sits at the top. Moving and hiding is for home parts; on menu and cart a press changes the thing pressed. Picture 50.
 - Not picked: one list of all 14 movable parts with ≡ to drag and a switch (picture 47).
+- **Built (2026-12-25)**, in `apps/owner/screens/live-editor/arrange/` and the preview's editor bridge. Where it says more than the choice above:
+  - Only the parts under the contact buttons can move or be hidden, because only those do so on the guest page. A press on the top of the page or the footer opens its editor.
+  - The bar also has "Change" (opens the pressed part) and ✕ (lets the part go, which brings the guest's bottom bar back).
+  - The page is drawn as guests see it: no "+ Add" cards and no examples. Empty parts are added from Everything else.
+  - Publish and the language button are not on this screen; "Done" returns to where they are.
 
 Built on 2026-12-25, not live: ordering with tax, service and order times ([ordering](../../../apps/owner/screens/live-editor/ordering/INDEX.md)), About ([about](../../../apps/owner/screens/live-editor/about/INDEX.md)) and Wi-Fi ([Wi-Fi](../../../apps/owner/screens/live-editor/wifi/INDEX.md)). No customer page change and no database change. Choices made while building, to confirm with the owner:
 
@@ -316,7 +322,7 @@ Built on 2026-12-25, not live: ordering with tax, service and order times ([orde
 - These screens have no Publish button: Done saves what is left and goes back, where Publish is. A press saves at once, a typed box when it is left. There is no Undo here.
 - Currency is a closed line on the delivery, tax and service screens. Percent or one amount is a two-way choice under table service.
 - 14% and 12% are filled in only for pages priced in Egyptian pounds, and only when the owner presses Yes. A page set up with different tax per order type keeps them until the owner types a new number.
-- About's second language opens today's window from a button under the words.
+- About in two languages (asked by the owner): one screen with a switch, العربية and English, each with its own title and words, and the picture in the language being written. A language left empty hides About for guests reading it (the one-language-per-view rule). A closed line shows the page's language and opens that choice.
 - The Wi-Fi password is shown as typed, as on the guest's window.
 
 ### Tax and service

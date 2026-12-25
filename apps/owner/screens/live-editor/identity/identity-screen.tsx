@@ -44,9 +44,11 @@ export type IdentityScreenProps = {
   start?: PicturePart | undefined;
   /** The bar under the screen; `onUndo` is there while the last change here can be taken back. */
   bar: (saved: { onUndo?: (() => void) | undefined }) => ReactNode;
+  /** A change on screen that the server did not take, so saving the same words again must still send them. */
+  unsaved?: (() => boolean) | undefined;
 };
 
-export function IdentityScreen({ ctx, model, onCommit, onBack, onSecondLanguage, start, bar }: IdentityScreenProps) {
+export function IdentityScreen({ ctx, model, onCommit, onBack, onSecondLanguage, start, bar, unsaved }: IdentityScreenProps) {
   const { locale } = ctx;
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const [open, setOpen] = useState<Row | null>(start ?? null);
@@ -64,12 +66,13 @@ export function IdentityScreen({ ctx, model, onCommit, onBack, onSecondLanguage,
   function save(row: Row, patch: Partial<ProfileModel>) {
     const current = modelRef.current;
     const keys = Object.keys(patch) as Array<keyof ProfileModel>;
-    if (keys.every((key) => JSON.stringify(current[key]) === JSON.stringify(patch[key]))) return;
+    const changes = keys.some((key) => JSON.stringify(current[key]) !== JSON.stringify(patch[key]));
+    if (!changes && !unsaved?.()) return;
     const before = Object.fromEntries(keys.map((key) => [key, current[key]])) as Partial<ProfileModel>;
     const next = { ...current, ...patch };
     modelRef.current = next;
     setSaved(null); setLast(null); setUndone(false);
-    void onCommit(next).then((ok) => { if (ok) { setSaved(row); setLast({ row, before }); } });
+    void onCommit(next).then((ok) => { if (ok) { setSaved(row); if (changes) setLast({ row, before }); } });
   }
 
   function undo() {

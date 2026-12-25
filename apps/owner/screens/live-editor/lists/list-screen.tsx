@@ -32,6 +32,7 @@ export type ListScreenProps = {
   onBack: () => void;
   /** The card open on arrival, when the owner pressed it on the page. */
   start?: number | "new" | undefined;
+  pageUnsaved?: (() => boolean) | undefined;
   /** The bar's Publish button is there, so it is the one main button and "Add" is the quieter one. */
   publishShown: boolean;
   /** A save failed or clashed: the bar says so, even while a card is open. */
@@ -41,12 +42,12 @@ export type ListScreenProps = {
 
 const typingIn = (element: Element | null) => Boolean(element?.matches("textarea, input:not([type=checkbox]):not([type=radio]):not([type=file])"));
 
-export function ListScreen({ section, ctx, model, update, onSaved, onBack, start, publishShown, troubled, bar }: ListScreenProps) {
+export function ListScreen({ section, ctx, model, update, onSaved, onBack, start, publishShown, troubled, bar, pageUnsaved }: ListScreenProps) {
   const { locale } = ctx;
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const words = LIST_WORDS[section];
   const items = itemsOf(model, section);
-  const list = useList({ section, model, update, onSaved, locale, start });
+  const list = useList({ section, model, update, onSaved, locale, start, pageUnsaved });
   const { card } = list;
   // The back of the service card or its button, opened from the card.
   const [part, setPart] = useState<CardPart>(null);
@@ -98,6 +99,9 @@ export function ListScreen({ section, ctx, model, update, onSaved, onBack, start
     setBusy(false);
     if (saved) list.close();
   }
+
+  // What was typed in a saved card cannot be saved as it is, the other boxes' words included.
+  const blocked = Boolean(card && !card.isNew && list.problem && list.unsaved());
 
   // What the picture shows: the saved page, with the open card as it is being typed. A hidden part is drawn all the same.
   const hidden = (model.hiddenSections ?? []).includes(section);
@@ -188,9 +192,9 @@ export function ListScreen({ section, ctx, model, update, onSaved, onBack, start
           <div className="mx-auto grid w-full max-w-[430px] gap-2">
             {/* A save that failed or clashed says so here; "Saved" would not be true beside it. */}
             {troubled && bar({ problemOnly: true })}
-            {!troubled && undoLine}
+            {!troubled && !blocked && undoLine}
             {undone}
-            {list.problem && <p role="alert" className={cn("text-center text-sm", card.isNew ? "text-muted-foreground" : "text-destructive")}>{list.problem}</p>}
+            {list.problem && <p role="alert" className={cn("text-center text-sm", card.isNew ? "text-muted-foreground" : "text-destructive")}>{blocked && `${t("Not saved yet.", "لم يُحفظ بعد.")} `}{list.problem}</p>}
             {uploading && <p role="status" className="text-center text-sm text-muted-foreground">{t("Wait for the photo to finish uploading.", "انتظر حتى ينتهي رفع الصورة.")}</p>}
             <Button type="button" size="touch-lg" className="w-full text-base font-semibold" data-help="editor.done" disabled={Boolean(list.problem) || uploading || busy} aria-busy={busy} onClick={() => void done()}>
               {busy ? t("Saving…", "جارٍ الحفظ…") : t("Done", "تم")}
