@@ -28,7 +28,7 @@ export function SheetFrame({ locale, title, onClose, footer, help, children }: {
       <SheetTitle className="min-w-0 flex-1 break-words text-lg font-semibold">{title}</SheetTitle>
       <Button type="button" variant="secondary" size="touch-icon" data-help="catalog.sheet.close" aria-label={text(locale, "Close", "إغلاق")} onClick={onClose}><X aria-hidden="true" className="size-5" /></Button>
     </div>
-    <div className="grid min-h-0 content-start gap-4 overflow-y-auto overscroll-contain px-4 pb-4">{children}</div>
+    <div className="grid min-h-0 grid-cols-[minmax(0,1fr)] content-start gap-4 overflow-y-auto overscroll-contain px-4 pb-4">{children}</div>
     {footer && <div className="grid gap-2 border-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">{footer}</div>}
   </div>;
 }

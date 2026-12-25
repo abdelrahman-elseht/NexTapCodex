@@ -11,22 +11,24 @@ import { productTagLabel, productTagsFrom, withProductTags } from "@/apps/owner/
 import { NumberInput } from "@/apps/owner/number-input";
 import { readDecimal } from "@/apps/owner/number-text";
 import { isPrepFact } from "@/workers/phase1-foundation/src/domain/prep-time";
-import type { CatalogProduct, CustomField, Locale, Localized, OptionGroup } from "./catalog-model";
+import { INCLUDES_MAX, type CatalogProduct, type CustomField, type Locale, type Localized, type OptionGroup } from "./catalog-model";
 import { QuietLine } from "./sheet-parts";
 
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
-const INCLUDES_MAX = 12, FACTS_MAX = 6;
+const FACTS_MAX = 6;
 
 type Props = {
   product: CatalogProduct; locale: Locale; language: Locale; onChange: (patch: Partial<CatalogProduct>) => void; onBad?: (box: string, bad: boolean) => void;
   fields: CustomField[]; optionGroups: OptionGroup[];
+  /** Why "What's included" cannot be saved as typed. */
+  includesError?: string | undefined;
   /** Which line of the page is open. */
   open: string | null; onToggle: (line: string) => void;
 };
 
 const linesOf = (items: Array<Partial<Localized>>, lang: Locale) => items.map((item) => item[lang] ?? "").join("\n").replace(/\n+$/, "");
 
-export function ProductAdvanced({ product, locale, language, onChange, onBad, fields, optionGroups, open, onToggle }: Props) {
+export function ProductAdvanced({ product, locale, language, onChange, onBad, fields, optionGroups, includesError, open, onToggle }: Props) {
   const details = product.details ?? {};
   const order = [language, language === "en" ? "ar" : "en"] as const;
   // What is typed, kept as typed: a new empty line would vanish if it were read back from the item.
@@ -44,7 +46,8 @@ export function ProductAdvanced({ product, locale, language, onChange, onBad, fi
     const next = { ...included, [lang]: value };
     setIncluded(next);
     const en = next.en.split("\n"), ar = next.ar.split("\n");
-    const includes = Array.from({ length: Math.min(INCLUDES_MAX, Math.max(en.length, ar.length)) }, (_, at) => ({ ...(en[at] ? { en: en[at] } : {}), ...(ar[at] ? { ar: ar[at] } : {}) }));
+    // Every line is kept: one past the limit is refused with words, never dropped without telling.
+    const includes = Array.from({ length: Math.max(en.length, ar.length) }, (_, at) => ({ ...(en[at] ? { en: en[at] } : {}), ...(ar[at] ? { ar: ar[at] } : {}) }));
     onChange({ details: { ...details, includes } });
   }
   const setFact = (index: number, key: "label" | "value", lang: Locale, value: string) =>
@@ -68,11 +71,12 @@ export function ProductAdvanced({ product, locale, language, onChange, onBad, fi
     <QuietLine label={text(locale, "Tags", "الوسوم")} help="catalog.product.tags" value={tags.map((tag) => productTagLabel(tag, locale)).join(text(locale, ", ", "، ")) || text(locale, "None", "بلا")} open={open === "tags"} onToggle={() => onToggle("tags")}>
       <ProductTagsPicker locale={locale} tags={tags} onChange={(next) => onChange({ details: withProductTags(details, next) })} />
     </QuietLine>
-    <QuietLine label={text(locale, "What’s included", "ما يشمله")} help="catalog.product.includes" value={includedCount ? String(includedCount) : text(locale, "None", "بلا")} open={open === "includes"} onToggle={() => onToggle("includes")}>
+    <QuietLine label={text(locale, "What’s included", "ما يشمله")} help="catalog.product.includes" bad={Boolean(includesError)} value={includedCount ? String(includedCount) : text(locale, "None", "بلا")} open={open === "includes" || Boolean(includesError)} onToggle={() => onToggle("includes")}>
       <div className="grid gap-2">
         <p className="text-xs text-muted-foreground">{text(locale, `One per line, up to ${INCLUDES_MAX}. The same line in both boxes is the same thing.`, `سطر لكل عنصر، حتى ${INCLUDES_MAX}. السطر نفسه في المربعين هو الشيء نفسه.`)}</p>
+        {includesError && <p role="alert" className="text-sm text-destructive">{includesError}</p>}
         {order.map((lang) => <label key={lang} className="grid gap-1 text-sm">{lang === "en" ? text(locale, "In English", "بالإنجليزية") : text(locale, "In Arabic", "بالعربية")}
-          <Textarea dir={lang === "ar" ? "rtl" : "ltr"} rows={3} value={included[lang]} onChange={(event) => include(lang, event.target.value)} />
+          <Textarea dir={lang === "ar" ? "rtl" : "ltr"} rows={3} value={included[lang]} aria-invalid={Boolean(includesError)} onChange={(event) => include(lang, event.target.value)} />
         </label>)}
       </div>
     </QuietLine>
