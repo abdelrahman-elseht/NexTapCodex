@@ -36,6 +36,7 @@ import {
   type PagerSupport,
 } from "../pager-devices";
 import { PhoneRow, PhoneView, RingNote, TableCountForm, sectionCopy } from "./pager-sections";
+import { WaiterLink } from "./waiter-link";
 import type { ContextProps } from "../types";
 import { pagerName } from "../pager-name";
 import { LeaveGuard } from "../leave-guard";
@@ -487,6 +488,8 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
                 </Button>
               )}
           </div>
+          {/* only on a page that runs in-store (its phones were read); the line itself shows only where a waiter page exists */}
+          {devices !== null && <WaiterLink businessId={businessId} pageId={pageId} locale={locale} {...line("waiter")} />}
         </div>
 
         <div role="tabpanel" id="pager-panel-settings" aria-labelledby="pager-tab-settings" hidden={tab !== "settings"} className="grid gap-4">

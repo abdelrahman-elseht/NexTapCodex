@@ -135,17 +135,17 @@ Keep: typed numbers survive a ring; orders stay for the next shift; oldest first
 
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
-| O-50 | "Done" hides the card on that phone only | Misleading | 1 | B | W-F2 |
+| O-50 | Done, not live: the page now says so. "Done" hides the card on that phone only | Misleading | 1 | B | W-F2 |
 | O-51 | No alert for a new order on a phone that only has this page | Missing | 1 | C | W-F1 |
 | O-52 | A wrong or repeated card cannot be removed | Missing | 1 | B | W-F4 |
 | O-53 | Cancelled or changed orders are not shown; two waiters cannot see each other's work | Missing | 2 | C | W-F6, W-F9 |
 | O-54 | 13 cards are 5.6 screens, with no count or search | Crowded | 2 | B | W-F5 |
 | O-55 | A new or lost phone starts empty | Missing | 2 | C | W-F8 |
-| O-56 | The owner has no visible way to give a waiter this page | Missing | 2 | C, unsure | W-F10 |
+| O-56 | Done, not live. The owner has no visible way to give a waiter this page | Missing | 2 | C, unsure | W-F10 |
 | O-57 | No "call the waiter" or "bill" request from a table | Missing | 2 | C | W-F7 |
 | O-58 | Arabic uses «الضيف» here and «العميل» elsewhere; the page has an invalid `font` line | Words | 3 | B | Help spec list |
 
-Built on 2026-12-24, not live ([spec](WAITER_SCREEN.md)): O-52, O-58, and the count and short rows of O-54 (no search). O-50 stays open.
+Built on 2026-12-24, not live ([spec](WAITER_SCREEN.md)): O-52, O-58, and the count and short rows of O-54 (no search). O-50 was closed on 2026-12-25 by saying so on the page.
 
 ### Order history
 
@@ -342,7 +342,7 @@ Screens or places that do not exist today. Each needs the owner's yes before it 
 | X-5 | Older versions and undo for the page | Owner | A mistake cannot be taken back | E-3 |
 | X-6 | Order types, times and charges, from the menu | Owner | Hidden behind the cart | E-4 |
 | X-7 | My account | Owner | Email, phone, other devices | G-3 |
-| X-8 | Give a waiter their page | Owner | No visible way | O-56 |
+| X-8 | Give a waiter their page | Owner | On Pager devices since 2026-12-25, not live | O-56 |
 | X-9 | Type a code when the camera fails | Cashier | Scanning is the only way | O-11 |
 | X-10 | Activity: who changed what | Owner | Nothing shows it | H-17 |
 | X-11 | Something went wrong (general) | Everyone | Possible blank page | F-16 |
@@ -350,7 +350,7 @@ Screens or places that do not exist today. Each needs the owner's yes before it 
 | X-13 | Cafés that need help today | NexTap staff | Checked one by one | S-13 |
 | X-14 | First day for a new cashier or team member | Cashier, member | No first steps by role | H-5 |
 
-Owner's pick, 2026-12-25: add only X-8, the waiter page's link and QR beside the staff phones, shown only where a waiter page exists. No added cost. X-5 is not wanted now. X-8 is waiting to be built.
+Owner's pick, 2026-12-25: add only X-8, the waiter page's link and QR beside the staff phones, shown only where a waiter page exists. No added cost. X-5 is not wanted now. X-8 built 2026-12-25, not live.
 
 ## Misleading screens and words
 
@@ -401,7 +401,7 @@ Each step: pictures to choose from, spec, build, tests, real pictures in both la
 3. ~~Do we start saving daily sales totals (a database change)?~~ Decided 2026-12-24: yes, then full orders for 45 days, see [HISTORY_SCREEN.md](HISTORY_SCREEN.md). Built, not deployed.
 4. ~~No staff phone connected (F-4)~~ Decided 2026-12-24, see section 0.
 5. Help and app Arabic: formal or everyday? Answered 2026-12-25: formal and simple ([spec](TEAM_SIGNIN_SCREEN.md)).
-6. Should a waiter's "Done" be seen by the cashier and other waiters (O-50, O-53)? Coordinator's choice, 2026-12-25 (the owner can change it): no, it stays on that waiter's phone and the page says so. To build with X-8.
+6. Should a waiter's "Done" be seen by the cashier and other waiters (O-50, O-53)? Coordinator's choice, 2026-12-25 (the owner can change it): no, it stays on that waiter's phone and the page says so. Built with X-8, 2026-12-25.
 
 ## Browser tests that already failed
 
