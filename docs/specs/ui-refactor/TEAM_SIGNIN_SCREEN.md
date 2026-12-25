@@ -8,7 +8,7 @@ Boundary: The Team page, a person's page and T-5 are built (`apps/owner/screens/
 
 - Approved: T-5 phone removal, the Team page, one person's page with roles (built).
 - Approved, to build (2026-12-25): G-2, sign-in opens over the page so typed text stays (below).
-- Still to draw, one screen at a time: T-4; G-1 sign-in messages; G-3 account page; G-4 cashier phone picker search; K-1, K-2; K-3 (formal Arabic, chosen below).
+- Still to draw, one screen at a time: T-4; G-1 sign-in messages; G-3 account page (chosen below, not built); G-4 cashier phone picker search; K-1, K-2; K-3 (formal Arabic, chosen below).
 
 ## Signed out while typing (G-2), approved by the owner 2026-12-25
 
@@ -76,3 +76,16 @@ Asked and approved by the owner 2026-12-25: switches, so one person does not get
 ## Arabic in the app and Help (K-3), chosen by the owner 2026-12-25
 
 Formal and simple Arabic, everywhere. Help, lessons and tour cards are rewritten from everyday Egyptian, and any everyday wording left in the app is made formal. Not chosen: everyday Egyptian. Example: «كيف نساعدك؟», not «محتاج مساعدة في إيه؟».
+
+## Account page (G-3), chosen by the owner 2026-12-25
+
+A page of its own. Pictures: `account-1-own-page-en.png` and `-ar.png` (the project's `design/account-help/`). Not chosen: a few lines at the bottom of More with no new page.
+
+- The first line of More shows the name and email (with no name: the email) and opens "Your account".
+- "Your name": a box with a pencil. It saves by itself, with "Saved" and Undo (today's `PUT /owner/profile-name`).
+- "Email you sign in with": shown, not editable. "To use another email, message NexTap." with the Contact NexTap link. No screen changes an email, so NexTap does it by hand. An account holds no phone number.
+- "Lost a phone?" opens a sheet: "Sign out your other phones? Every other phone and computer signed in with EMAIL is signed out. This phone stays in." Buttons "Sign out the others" and "Cancel". After it, a short note: "Only this phone is signed in now."
+- The owner also reads in that sheet: "Your cashier phones are signed out too. Sign in on each one again." A cashier phone works on the sign-in of whoever set it up (`requireCounter` in `routes/owner-counter.ts`, read in code, not run).
+- "Sign out of this phone" is today's sign-out. Sign out in the café-name menu stays.
+- Needs one small server addition, no database change: end every other session of this email (`owner_sessions`). The email comes from the same `/owner/discovery` addition as G-2.
+- Arabic is formal (below).
