@@ -18,12 +18,12 @@ The owner (or a manager) sets the card up once, adds a cashier now and then, and
 
 The page keeps reading `/loyalty/settings` and `/loyalty/summary?days=14`: no new request, no database change.
 
-## The customer found (proposed)
+## The customer found
 
 The card as the customer has it, the last stamp with who gave it, and the last free item.
 
-1. **Recommended: one press saves, with Undo.** "Add a stamp", "Remove one", "Give a free item". Each press is one `fix-count`; Undo sends the old number.
-2. **Change, then Save.** A minus and plus, then "Save: 6 stamps". Close to today.
+1. **Chosen (2026-12-25, their "تمام ماشي" read as yes): one press saves, with Undo.** "Add a stamp", "Remove one", "Give a free item". Each press is one `fix-count`; Undo sends the old number.
+2. Not chosen: **change, then Save.** A minus and plus, then "Save: 6 stamps". Close to today.
 
 - The buttons name the program's own free item; the pictures use a coffee.
 - "Give a free item" adds one card's worth of stamps; while one is waiting the button takes it back.
@@ -40,7 +40,18 @@ The card as the customer has it, the last stamp with who gave it, and the last f
 | Remove a cashier | No route | "Turn off"; turned-off people go under one closed line |
 | Unlock a cashier | Yes, read in code | A new PIN clears the lock |
 | Give or take back a free item | Yes, tried on a local copy | `POST /loyalty/fix-count`, plus or minus one card's worth of stamps (0 to ten cards) |
-| Move a card to a new number | No route | `fix-count` answers 404 for a number with no card. Needs a new route (no database change). Extra, not planned |
+| Move a card to a new number | No route | `fix-count` answers 404 for a number with no card. See "Moving a card" |
+
+## Moving a card to a new number (asked by the owner 2026-12-25, proposed, rule not picked)
+
+The owner wants the stamps to follow a customer who changed number, the old card deleted, and real proof that the card is theirs.
+
+- Proof: the card link the café sent to the old number on WhatsApp (`#card=` token, purpose "card"). It holds the old card's key and is signed, so the server can check it. A token answered to an order (purpose "view") is refused: anyone can type any number in an order. No code can be sent to a number they no longer have, and no SMS service is added.
+- Without a link: the owner sees name, count and last stamp, asks, and decides (recommended), or the move is refused. Not picked yet.
+- One new owner-only route, no database change: change the card's `phone_key` and last 3 digits; its history follows the card. If the new number already has a card, add the stamps together. Write an audit record.
+- The old link and free-item code stop working, because the token holds the old key (read in code, not run).
+- Cost estimate (not measured): 1 request and about 5 D1 rows written per move. 500 businesses x 10 moves a month is 5,000 requests and 25,000 rows written, against 10 million and 50 million included in the paid plan: $0 extra.
+- By hand today, with no new work: the cashier stamps the new number once, the owner adds the rest and deletes the old card. The history is lost.
 
 ## Nothing may be lost
 
