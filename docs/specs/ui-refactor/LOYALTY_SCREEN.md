@@ -2,6 +2,27 @@
 
 Parent: [specs index](INDEX.md). Tasks L-1 to L-7 in [TASKS.md](TASKS.md) section 6; element list in [inventory/loyaltyteam.md](inventory/loyaltyteam.md), screens L1 to L5. Pictures with made-up content are in the project files, `design/loyalty/` (`draw-loyalty.mjs`).
 
+## Where the design stands (2026-12-25, nothing built)
+
+| Part | State |
+|---|---|
+| Three tabs: Customers, Stamp card, Cashiers | Approved |
+| Customer found: one press saves, with Undo | Approved |
+| Move a card to a new number, owner app only | Approved (rules below are for the build) |
+| Stamp card tab, "What is free?", a rule opened (`6-card-{en,ar}.png`) | Sent, waiting for the owner |
+| Cashiers tab: add, rename, turn off, new PIN, locked cashier (L-2, L-3); cashier phones | To draw |
+| Customers tab: last 14 days with zero days, stamps to check (L-7) | To draw in full (in the tab picture only) |
+| First visit and stamps off, with the tabs | To draw |
+
+Pictures and scripts are outside the repo, in the project files `design/loyalty/` (`parts.mjs` holds the shared look).
+
+## Stamp card tab (proposed, waiting)
+
+- Switch at the top saves at once, shows "N customers have a card", Undo (L-5). Then the card as customers see it, with "Change". Then "Rules", closed lines showing their value: time between two stamps, smallest order, words under the phone box, friends ordering together, cashier limits (stamps a day, minutes to undo). Each line opens its own small page with the same choices as today (the words line keeps From my program / My own text / No line, both languages).
+- "What is free?": stamps needed (2 to 20), name in English and Arabic, the card updates as you change; says what happens to cards already stamped (fewer or more needed).
+- Every change saves by itself (same `PUT /loyalty/settings`), "Saved" with Undo; "Your page changes when you publish" (with a way to Your page) only when the page's line or group choice changes.
+- L-6: a wrong value turns its own box red with the reason (smallest order: up to 1,000,000) and is not saved.
+
 ## Who and why
 
 The owner (or a manager) sets the card up once, adds a cashier now and then, and comes back when a customer says their stamps are wrong. Today it is one page of about four phone screens: rules, cashiers, cashier mode, 14 days, remove and fix, with finding a customer at the very bottom.
@@ -105,5 +126,3 @@ The owner wants the stamps to follow a customer who changed number, the old card
 | Plan below tier 4: cashier part only, "Choose what to keep" | Only the cashier part; the card stays on top. Not drawn yet |
 | Plan lock for tiers 1 and 2 | Unchanged. Not drawn |
 | "Your page changes when you publish" | With the Saved message |
-
-Not drawn yet: the stamp card rules (with L-6), the cashiers tab (L-2), the 14 days and stamps to check.
