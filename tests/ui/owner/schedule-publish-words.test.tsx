@@ -40,8 +40,12 @@ function draw(): Element[] {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const press = (find: (element: Element) => boolean) => (draw().find(find)!.props.onClick as () => void)();
 
-const saved = (kind: string) => ({ id: "s1", kind, revision: 1, generation: 0, state: "draft", timezone: "Africa/Cairo", allDay: false,
-  startsAtUtc: null, endsAtUtc: null, draft: kind === "weekly_hours" ? [] : {} });
+/** `kind` may name the offer's discount type after a colon. */
+const saved = (name: string) => {
+  const [kind, discount] = name.split(":");
+  return { id: "s1", kind, revision: 1, generation: 0, state: "draft", timezone: "Africa/Cairo", allDay: false,
+    startsAtUtc: null, endsAtUtc: null, draft: kind === "weekly_hours" ? [] : discount ? { discount: { type: discount, value: 10 }, productIds: ["p"] } : {} };
+};
 const listed = (record: Record<string, unknown>) => (_business: string, _page: string, path: string) =>
   Promise.resolve(path === "/schedules" ? { schedules: [record] } : { products: [] });
 const tapPublish = async () => { press((element) => element.props["data-help"] === "schedules.publish"); await settle(); };
@@ -90,6 +94,10 @@ describe("what Publish schedule says", () => {
       "Saved. Once your page is published, guests see it when its time comes.", "تم الحفظ. بعد نشر صفحتك، يظهر للعملاء في موعده."],
     ["weekly hours on a published page", "weekly_hours", { publication: { publicationId: "p" } }, "published", ...NOW],
     ["weekly hours on a page never published", "weekly_hours", { publication: null }, "offline", ...AFTER_PUBLISH],
+    ["a percent offer on a published page", "offer:percent", { state: "active", pagePublished: true }, "published",
+      "Schedule published. Guests now see the discount on its items in the menu.", "تم نشر الجدول. يرى العملاء الخصم الآن على أصنافه في القائمة."],
+    ["a later amount off on a published page", "offer:fixed", { state: "scheduled", pagePublished: true }, "sent",
+      "Saved. When its time comes, the discount shows by itself on its items in the menu.", "تم الحفظ. يظهر الخصم من تلقاء نفسه في موعده على أصنافه في القائمة."],
   ] as const)("tells the truth about %s", async (_name, kind, answer, state, english, arabic) => {
     expect(await publish(kind, answer)).toEqual({ state, notice: english });
     react.slots = []; react.effects = []; react.ran = false; locale = "ar";
