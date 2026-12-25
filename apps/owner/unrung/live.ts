@@ -1,13 +1,14 @@
 // The staff app's one live connection for orders that rang no phone: open only while the app is on screen, opened again with
 // growing waits when it drops, and never polled. A waiting connection costs nothing (the Worker's object sleeps and answers
-// "ping" by itself). Tested in tests/unit/owner-unrung.test.ts.
+// "ping" by itself). A refused one (signed out, no right to this page's orders) is not tried again until the app is next
+// shown or the network returns. Tested in tests/unit/owner-unrung.test.ts.
 
 /** The Worker closes an older connection with this so the app signs in to it again: reconnect at once. */
 export const REAUTHORIZE = 4001;
 const PING_MS = 75_000;
 const FIRST_WAIT_MS = 1_000;
 const MAX_WAIT_MS = 60_000;
-/** Refused over and over (signed out, plan changed): try rarely. */
+/** Failing over and over: try rarely. */
 const LONG_WAIT_MS = 5 * 60_000;
 
 export function waitFor(attempt: number): number {
@@ -16,16 +17,35 @@ export function waitFor(attempt: number): number {
 
 export type Live = { send: (message: string) => void; close: () => void };
 
-export function connectLive({ url, onMessage, onRefused }: {
+/** Whether this app may open the connection: `true`, `false` (refused), `"stale"` (the revision fences in the address are
+ * old) or `undefined` (the Worker could not be asked). A WebSocket tells a page nothing about why it was refused, so the
+ * same address is asked as a plain request: the Worker runs the same sign-in and page checks, then answers 426
+ * (routes/order-live-staff.ts). A signed-out app behind Cloudflare Access is sent to its sign-in page instead. */
+export async function askAccess(path: string): Promise<boolean | "stale" | undefined> {
+  try {
+    const response = await fetch(path, { credentials: "same-origin", redirect: "manual", cache: "no-store" });
+    if (response.status === 426) return true;
+    if (response.type === "opaqueredirect") return false;
+    if (![401, 403, 404].includes(response.status)) return undefined;
+    const body = await response.json().catch(() => null) as { error?: unknown } | null;
+    return body?.error === "stale_revision" ? "stale" : false;
+  } catch {
+    return undefined;
+  }
+}
+
+export function connectLive({ url, onMessage, mayConnect }: {
   /** Read at each connect, so changed revision fences are used. */ url: () => string;
   onMessage: (data: unknown) => void;
-  /** The connection closed without ever opening; called once until one opens again. */ onRefused?: () => void;
+  /** Asked when a connection closes without ever opening, until it gets an answer; `false` stops the tries. */
+  mayConnect?: () => Promise<boolean | undefined>;
 }): Live {
   let socket: WebSocket | null = null;
   let attempt = 0;
   let waiting = 0;
   let pinging = 0;
   let answered = true;
+  let asked = false;
   let refused = false;
   let closed = false;
   const onScreen = () => document.visibilityState === "visible";
@@ -40,9 +60,17 @@ export function connectLive({ url, onMessage, onRefused }: {
     try { old.close(1000); } catch { /* already closing */ }
   };
   const retry = (wait: number) => { stop(); if (!closed && onScreen()) waiting = window.setTimeout(open, wait); };
+  const ask = () => {
+    if (!mayConnect || asked) return;
+    asked = true;
+    void mayConnect().then((may) => {
+      if (may === undefined) asked = false; // no answer: asked again at the next failure
+      else if (!may && asked) { refused = true; stop(); }
+    });
+  };
   function open() {
     stop();
-    if (closed || !onScreen()) return;
+    if (closed || refused || !onScreen()) return;
     let one: WebSocket;
     try { one = new WebSocket(url()); } catch { retry(waitFor(attempt++)); return; }
     let opened = false;
@@ -61,17 +89,19 @@ export function connectLive({ url, onMessage, onRefused }: {
       answered = true;
       // a message, not just an open socket, shows the Worker took this connection
       attempt = 0;
-      refused = false;
+      asked = false;
       if (event.data !== "pong") onMessage(event.data);
     };
     one.onclose = (event: CloseEvent) => {
       if (event.code === REAUTHORIZE) { retry(0); return; }
-      if (!opened && !refused) { refused = true; onRefused?.(); }
       retry(waitFor(attempt++));
+      if (!opened) ask();
     };
   }
-  const shown = () => { if (onScreen()) { attempt = 0; open(); } else stop(); };
-  const online = () => { attempt = 0; open(); };
+  // the app is shown again, or the network is back: one fresh try, whatever the last answer was
+  const again = () => { attempt = 0; asked = false; refused = false; open(); };
+  const shown = () => { if (onScreen()) again(); else stop(); };
+  const online = () => again();
   document.addEventListener("visibilitychange", shown);
   window.addEventListener("online", online);
   open();

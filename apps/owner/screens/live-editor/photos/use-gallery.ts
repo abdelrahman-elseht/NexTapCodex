@@ -113,11 +113,15 @@ export function useGallery(ctx: EditorContext, gallery: GalleryImage[], update: 
     const thumbs = chosen.map((file) => URL.createObjectURL(file));
     const added: string[] = [];
     setBatch({ total: chosen.length, done: 0, thumbs });
+    let repeats = 0;
     for (const file of chosen) {
       try {
         const problem = await photoFileProblem(file, locale);
-        if (problem) { setMessage(problem); continue; }
+        if (problem) { setMessage(`${file.name}: ${problem}`); continue; }
         const photo = await send(file, await centred(file));
+        // The same file again is the same stored photo, so a second place for it would only repeat it.
+        const beside: ProfileImage[] = under === null ? latest.current : latest.current.find((one) => keyOf(one) === under)?.extras ?? [];
+        if (beside.some((one) => keyOf(one) === keyOf(photo))) { repeats += 1; continue; }
         // In the page from here on, saved or not: the bar says a failed save, and Undo must still take it out.
         added.push(photo.mediaAssetId!);
         await apply((now) => {
@@ -135,6 +139,7 @@ export function useGallery(ctx: EditorContext, gallery: GalleryImage[], update: 
     }
     setBatch(null);
     thumbs.forEach((url) => URL.revokeObjectURL(url));
+    if (repeats) setMessage(t(`Already there, not added again: ${repeats}.`, `موجودة من قبل ولم تُضف مرة أخرى: ${repeats}.`));
     if (added.length) {
       const isAdded = (image: ProfileImage) => added.includes(image.mediaAssetId ?? "");
       setLast({

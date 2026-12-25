@@ -3,6 +3,7 @@
 // Excludes saving (offers-api.ts) and the catalog price itself (catalog-api.ts); converts between the form and the stored offer draft.
 import { Input } from "@/apps/shared/components/ui/input";
 import { pick, type Locale } from "../copy";
+import { zoneWords } from "@/apps/shared/clock";
 import { localInputToUtc, utcToLocalInput } from "@/apps/shared/schedule-time";
 import { offerStickerTextFor, type OfferStickerText } from "@/workers/phase1-foundation/src/domain/offer-stickers";
 import type { OfferBadge, OfferDraft, OfferSchedule, OfferWindow } from "./offers-api";
@@ -10,7 +11,7 @@ import { Chips, Field, Segmented } from "./controls";
 import { plainDigits, readHundredths, readWhole } from "@/apps/owner/number-text";
 
 export type OfferMode = "none" | "percent" | "price";
-/** startsAt and endsAt are the device's local date and time as a date-time box shows them ("2026-12-14T09:00"); empty means now, and 7 days. */
+/** startsAt and endsAt are a local date and time as a date-time box shows them ("2026-12-14T09:00"); empty means now, and 7 days. */
 /** stickerText: the words on the sticker, at most 16 letters a language; absent means the kind's own words. */
 export type OfferChoice = { mode: OfferMode; amount: string; badge: OfferBadge | null; title?: string; description?: string; startsAt?: string; endsAt?: string; stickerText?: OfferStickerText };
 
@@ -100,7 +101,9 @@ export const OFFER_BADGES: Array<{ value: OfferBadge; en: string; ar: string }> 
 ];
 
 /** `unit` is the page currency label for the new-price field. */
-export function OfferFields({ locale, unit, value, onChange, dates = false }: { locale: Locale; unit: string; value: OfferChoice; onChange: (next: OfferChoice) => void; dates?: boolean }) {
+export function OfferFields({ locale, unit, value, onChange, timeZone }: { locale: Locale; unit: string; value: OfferChoice; onChange: (next: OfferChoice) => void;
+  /** Given, the start and end boxes show, on this place's clock (choiceFrom and windowFromChoice take the same). */
+  timeZone?: string }) {
   // An empty box is told at save; what is typed is checked at once.
   const amountProblem = value.mode !== "none" && value.amount.trim() ? offerAmountProblem(value, locale) : null;
   return (
@@ -130,12 +133,12 @@ export function OfferFields({ locale, unit, value, onChange, dates = false }: { 
           </Field>
         </>
       )}
-      {dates && value.mode !== "none" && (
+      {timeZone && value.mode !== "none" && (
         <div className="grid grid-cols-2 gap-3">
-          <Field id="offer-starts" label={pick(locale, "Starts", "يبدأ")} hint={pick(locale, "Empty means now.", "فارغ يعني الآن.")}>
+          <Field id="offer-starts" label={pick(locale, "Starts", "يبدأ")} hint={`${zoneWords(timeZone, locale)}. ${pick(locale, "Empty means now.", "فارغ يعني الآن.")}`}>
             <Input id="offer-starts" type="datetime-local" value={value.startsAt ?? ""} onChange={(event) => onChange({ ...value, startsAt: event.target.value })} className="min-h-11" />
           </Field>
-          <Field id="offer-ends" label={pick(locale, "Ends", "ينتهي")} hint={pick(locale, "Empty means 7 days later.", "فارغ يعني بعد 7 أيام.")}>
+          <Field id="offer-ends" label={pick(locale, "Ends", "ينتهي")} hint={`${zoneWords(timeZone, locale)}. ${pick(locale, "Empty means 7 days later.", "فارغ يعني بعد 7 أيام.")}`}>
             <Input id="offer-ends" type="datetime-local" value={value.endsAt ?? ""} onChange={(event) => onChange({ ...value, endsAt: event.target.value })} className="min-h-11" />
           </Field>
         </div>

@@ -19,6 +19,8 @@ import { markFreshUpload, removeFreshUploads, startUpload } from "../fresh-uploa
 export type EditorContext = { businessId: string; pageId: string; locale: Locale; currency?: PageCurrency;
   /** The page's business type, for the type's default wording in placeholders (domain/business-type-wording.ts). */
   presetId?: string | null;
+  /** The café's time zone, for times typed in a window; absent means Cairo. */
+  timeZone?: string;
   /** The draft's checkout offers, so deleting a product can say which offers name it. */
   orderDeals?: ReadonlyArray<{ productIds?: string[]; freeIds?: string[] }>;
   /** Sales "What to do" opened an offer form: what to fill it with. */

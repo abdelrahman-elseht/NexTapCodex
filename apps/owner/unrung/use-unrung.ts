@@ -5,21 +5,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { KEPT_CHANGED } from "../order-history/changed";
 import { cleanPagerOrder } from "../screens/pager-order";
 import { keepHeldOrder } from "./keep";
-import { connectLive, socketUrl, type Live } from "./live";
+import { askAccess, connectLive, socketUrl, type Live } from "./live";
 import { hello, NOTHING, put, readStaffMessage, remove, type Unrung } from "./state";
 
-export function useUnrung({ path, role, active, onRefused, onGone }: {
+export function useUnrung({ path, role, active, onStale, onGone }: {
   /** The route and its query, read at each connect. */ path: () => string;
   role: "cashier" | "owner";
   /** Signed in, on a plan and page that takes orders. */ active: boolean;
-  onRefused?: () => void;
+  /** The fences in the address are old: they are read again. */ onStale?: () => void;
   /** Orders answered elsewhere (`cancelled`: by the customer). */ onGone?: (ids: string[], cancelled: boolean) => void;
 }): { unrung: Unrung } {
   const [unrung, setUnrung] = useState<Unrung>(NOTHING);
   const current = useRef(unrung);
   const live = useRef<Live | null>(null);
-  const calls = useRef({ path, onRefused, onGone });
-  calls.current = { path, onRefused, onGone };
+  const calls = useRef({ path, onStale, onGone });
+  calls.current = { path, onStale, onGone };
   const change = useCallback((next: (state: Unrung) => Unrung) => { current.current = next(current.current); setUnrung(current.current); }, []);
 
   useEffect(() => {
@@ -49,7 +49,13 @@ export function useUnrung({ path, role, active, onRefused, onGone }: {
         });
       }
     };
-    live.current = connectLive({ url: () => socketUrl(calls.current.path()), onMessage, onRefused: () => calls.current.onRefused?.() });
+    const mayConnect = async () => {
+      const may = await askAccess(calls.current.path());
+      if (may !== "stale") return may;
+      calls.current.onStale?.();
+      return undefined;
+    };
+    live.current = connectLive({ url: () => socketUrl(calls.current.path()), onMessage, mayConnect });
     return () => { stopped = true; live.current?.close(); live.current = null; change(() => NOTHING); };
   }, [active, role, change]);
 

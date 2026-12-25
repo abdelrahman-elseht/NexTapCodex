@@ -4,6 +4,9 @@ const workerOrigin = "http://127.0.0.1:8787";
 
 /** Sends same-origin application API calls through the synthetic local Worker. */
 export async function proxyLocalWorker(page: Page, identity: Record<string, string>) {
+  // A route cannot touch a WebSocket. Signed in for real, its handshake carries the sign-in cookie as any request does, so
+  // the staff apps' live connection gets the same identity here.
+  await page.setExtraHTTPHeaders(identity);
   await page.route(/https?:\/\/127\.0\.0\.1:419[34]\/.*|https?:\/\/localhost:419[34]\/.*|^\/(admin|owner|api)\//, async (route) => {
     const request = route.request();
     const source = new URL(request.url());
