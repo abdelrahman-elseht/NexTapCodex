@@ -1,7 +1,7 @@
 // Owner route screen "Order history" (docs/specs/ui-refactor/HISTORY_SCREEN.md), with a switch to Sales (sales.tsx). The
 // orders view: a time range, its sales money and counts,
 // the café's orders (one opens in place), and the download. Numbers and orders come from ../order-history/server.ts; this
-// phone's own list (../order-history/store.ts) covers older orders and a read that fails. Owns the CSV download/share and
+// phone's own list (../order-history/store.ts) covers orders the history does not list and a read that fails. Owns the CSV download/share and
 // clearing this phone's copy.
 import { clockTime } from "@/apps/shared/clock";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -25,7 +25,7 @@ import { clearKeptOrders, KEPT_CHANGED, listKeptOrders, type KeptOrder } from ".
 import { buildOrderCsv, localStamp } from "../order-history/csv";
 import { canShareFiles, keepOnPhone, lastExportAt, markExported, saveCsv } from "../order-history/safety";
 import {
-  fromServer, loadHistory, money, olderOnPhone, phoneDay, RANGES, rangeStart, shiftDay, totals,
+  fromServer, loadHistory, money, onlyOnPhone, phoneDay, RANGES, rangeStart, shiftDay, totals,
   type HistoryAnswer, type HistoryRow, type Range, type ServerDay,
 } from "../order-history/server";
 import { MADE_FOR_MS, pagerOrderHash } from "./pager-order";
@@ -50,7 +50,7 @@ const copy = {
       cancelled && `${cancelled} cancelled`, ignored && `${ignored} ignored`, waiting && `${waiting} not confirmed`, unpriced && `${unpriced} without a price`].filter(Boolean).join(" · "),
     basis: "From confirmed orders, delivery fees included.",
     listed: (days: number) => `Orders, last ${days} days`,
-    today: "Today", yesterday: "Yesterday", onPhone: "Older orders on this phone",
+    today: "Today", yesterday: "Yesterday", onPhone: "Only on this phone",
     state: { cancelled: "Cancelled", byGuest: "Cancelled by guest", ignored: "Ignored", waiting: "Not confirmed" },
     flag: "Check: it may be spam.", chat: "Chat", call: "Call", whatsapp: "WhatsApp", open: "Open order", closed: "Orders can be opened for 24 hours only.",
     download: "Download orders", share: "Share", getting: "Getting the orders…", ready: "Ready. Press Share again.", more: "Show more",
@@ -72,7 +72,7 @@ const copy = {
       cancelled && `ملغي: ${cancelled}`, ignored && `تم تجاهله: ${ignored}`, waiting && `لم يُؤكَّد: ${waiting}`, unpriced && `بدون سعر: ${unpriced}`].filter(Boolean).join(" · "),
     basis: "من الطلبات المؤكَّدة، شاملة رسوم التوصيل.",
     listed: (days: number) => `طلبات آخر ${days} يومًا`,
-    today: "اليوم", yesterday: "أمس", onPhone: "طلبات أقدم على هذا الهاتف",
+    today: "اليوم", yesterday: "أمس", onPhone: "على هذا الهاتف فقط",
     state: { cancelled: "ملغي", byGuest: "ألغاه العميل", ignored: "تم تجاهله", waiting: "لم يُؤكَّد" },
     flag: "تحقق: قد يكون طلبًا مزعجًا.", chat: "محادثة", call: "اتصال", whatsapp: "واتساب", open: "فتح الطلب", closed: "يمكن فتح الطلب خلال 24 ساعة فقط.",
     download: "تنزيل الطلبات", share: "مشاركة", getting: "جارٍ جلب الطلبات…", ready: "جاهز. اضغط «مشاركة» مرة أخرى.", more: "عرض المزيد",
@@ -86,9 +86,9 @@ const copy = {
   },
 };
 
-type Loaded = { today: string; keptDays: number; days: ServerDay[]; since: string | null; orders: HistoryRow[]; more: string | null; failed: string[] };
+type Loaded = { today: string; keptDays: number; days: ServerDay[]; since: string | null; orders: HistoryRow[]; more: string | null; failed: string[]; known: Set<string> };
 
-const loaded = (answer: HistoryAnswer, pageId: string): Loaded => ({ today: answer.today, keptDays: answer.keptDays, days: answer.days ?? [], since: answer.since ?? null,
+const loaded = (answer: HistoryAnswer, pageId: string, known: Set<string>): Loaded => ({ known, today: answer.today, keptDays: answer.keptDays, days: answer.days ?? [], since: answer.since ?? null,
   orders: answer.orders.map((order) => fromServer(order, pageId)), more: answer.more, failed: answer.failed ?? [] });
 /** A later read added to what is loaded: its orders, and any day it could not read. */
 const added = (data: Loaded, next: HistoryAnswer, pageId: string): Loaded => ({ ...data, orders: [...data.orders, ...next.orders.map((order) => fromServer(order, pageId))],
@@ -145,9 +145,12 @@ function Orders({ businessId, pageId, locale }: ContextProps) {
 
   const read = useCallback(async () => {
     readAt.current = Date.now();
-    void listKeptOrders(pageId).then(setKept, () => setKept([]));
+    // listed before the history is asked: what the phone had then, the answer should hold
+    const listing = listKeptOrders(pageId).catch((): KeptOrder[] => []);
+    void listing.then(setKept);
     try {
-      const next = loaded(await loadHistory(businessId, pageId), pageId);
+      const had = await listing;
+      const next = loaded(await loadHistory(businessId, pageId), pageId, new Set(had.flatMap((order) => order.id ? [order.id] : [])));
       // older days already fetched stay on the screen
       setData((before) => !before || next.more === null || (before.more !== null && before.more >= next.more) ? next
         : { ...next, orders: [...next.orders, ...before.orders.filter((order) => order.day < next.more!)], more: before.more,
@@ -180,10 +183,10 @@ function Orders({ businessId, pageId, locale }: ContextProps) {
   const today = data?.today ?? phoneDay(Date.now());
   const from = rangeStart(range, today);
   const inRange = (order: HistoryRow) => order.day >= from;
-  const phoneOnly = olderOnPhone(kept, data?.since, data?.orders ?? []).filter(inRange);
+  const phoneOnly = onlyOnPhone(kept, data).filter(inRange);
   const listed = (data?.orders ?? []).filter(inRange);
   const complete = !data || covered(data.more, from);
-  // the phone's older orders come after the last of the café's, once those are all here
+  // the orders only this phone has come after the last of the café's, once those are all here
   const rows = complete ? [...listed, ...phoneOnly] : listed;
 
   /** Fetches the range's remaining days; the orders it gives are the ones to download. */
@@ -192,7 +195,7 @@ function Orders({ businessId, pageId, locale }: ContextProps) {
     let full = data;
     while (!covered(full.more, from)) full = added(full, await loadHistory(businessId, pageId, full.more!), pageId);
     if (full !== data) setData(full);
-    return [...full.orders.filter(inRange), ...olderOnPhone(kept, data.since, full.orders).filter(inRange)];
+    return [...full.orders.filter(inRange), ...onlyOnPhone(kept, full).filter(inRange)];
   };
 
   const showMore = async () => {

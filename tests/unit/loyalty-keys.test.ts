@@ -17,11 +17,15 @@ describe("loyalty phone keys", () => {
   });
 
   it("refuses a mistyped Egyptian number as a new card, but still reads it for an old one", () => {
-    for (const typo of ["0115002003", "010123456789"]) {
+    for (const typo of ["0115002003", "010123456789", "20115002003", "2001150020030"]) {
       expect(cardPhone(typo), typo).toBeNull();
       expect(normalizePhone(typo), typo).toBe(typo);
     }
     expect(cardPhone("+20 101 234 5678")).toBe("01012345678");
+    expect(cardPhone("201012345678")).toBe("01012345678");
+    for (const typo of ["20 11 5002 003", "+20 11 5002 003"]) expect(cardPhone(typo), typo).toBeNull();
+    // a Cairo landline written with the country code is not a mistyped mobile
+    expect(cardPhone("20 2 2345 6789")).toBe("20223456789");
     expect(cardPhone("10 1234 5678")).toBe("01012345678");
     expect(cardPhone("+44 7700 900123")).toBe("447700900123");
   });
