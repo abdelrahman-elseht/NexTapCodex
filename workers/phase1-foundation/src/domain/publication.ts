@@ -189,7 +189,12 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   // The analytics pack (T3/T4): every button marked and the tap counter on the page; other tiers get neither.
   effective.profile.analyticsPageId = page.id;
   // Checkout offers run on the café's clock (the same zone the server checks them in, routes/pager.ts), not the guest's phone.
-  effective.profile.pageTimeZone = page.timezone ?? "Africa/Cairo";
+  // The owner's own pick of a zone wins over the page's clock and over hours a planned change wrote; no pick, no change.
+  const picked = pickedZone(effective.profile.cafeTimeZone);
+  if (picked) {
+    effective.profile.pageTimeZone = picked;
+    if (effective.profile.openingWeek) effective.profile.openingWeek = { ...effective.profile.openingWeek, timezone: picked };
+  } else effective.profile.pageTimeZone = page.timezone ?? "Africa/Cairo";
   // When guests' orders can be sent: the same plan goes into the snapshot (the order route) and the page data (the phone).
   const orderHoursOn = input.ownerPublish === true || page.order_hours_on === 1;
   effective.profile.orderPlan = compileOrderPlan(effective.profile, { now: new Date(), on: orderHoursOn }).plan;
@@ -308,11 +313,17 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     manifestKey, manifestSha256: manifestSha, manifestBytes: manifestBytes.byteLength,
   };
   await activatePublication(env.DB, input, request, response, snapshot, manifest, storedAt, page, catalogRevision, media,
-    input.source === "live" ? null : content.json, readAt);
+    input.source === "live" ? null : content.json, readAt, input.source === "live" || picked === page.timezone ? null : picked);
   // The static host's b/<slug> copies follow the new pointer, and only this page's URLs are purged. A failure here leaves the
   // queue row that activation wrote, and the cron finishes it; the publication itself is already live in D1.
   const staticSynced = await refreshStaticPage(env, page.id, { sha256, bytes });
   return { ...response, replayed: false, staticSynced };
+}
+
+/** A real time zone the owner picked, else null. */
+function pickedZone(value: unknown): string | null {
+  if (typeof value !== "string" || !value) return null;
+  try { new Intl.DateTimeFormat("en", { timeZone: value }); return value; } catch { return null; }
 }
 
 function loadProfile(row: { json: string; language: "en" | "ar" }, mediaIds: ReadonlySet<string>, mediaBasePath: string): BusinessProfileViewModel {
@@ -358,6 +369,8 @@ async function activatePublication(
   publishedContent: string | null,
   /** When this publish began reading the page. */
   readAt: string,
+  /** The zone the owner picked, when this publish moves the page's clock to it. */
+  zone: string | null,
 ): Promise<void> {
   // The pointer update also guards a first publish: no schedule may have changed since it read them, because a planned
   // start completes without publishing while the page has no publication.
@@ -408,6 +421,8 @@ async function activatePublication(
       )`)
       .bind(crypto.randomUUID(), input.actorId, input.auditOperation ?? "publication.activate", input.businessId, response.publicationId,
         JSON.stringify({ pageId: input.pageId, version: response.version }), createdAt, input.pageId, response.publicationId),
+    ...(zone ? [db.prepare("UPDATE business_pages SET timezone = ? WHERE id = ? AND published_publication_id = ?")
+      .bind(zone, input.pageId, response.publicationId)] : []),
     ...(input.scheduledTransition ? [
       db.prepare(`UPDATE page_schedules SET state = ?, revision = revision + 1, updated_at = ?
         WHERE id = ? AND page_id = ? AND generation = ? AND state = ? AND EXISTS
