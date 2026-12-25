@@ -17,7 +17,7 @@ export const fakeOrderDoc: HelpDoc = {
     {
       title: w("Tap Ignore", "دوس «تجاهل»"),
       line: w("It is the small text under Confirm order. On the cashier phone, Undo at the bottom works for 5 seconds.", "هتلاقيه كلمة صغيرة تحت «تأكيد الطلب». على موبايل الكاشير، «تراجع» تحت متاح لمدة ٥ ثواني."),
-      careful: [w("The guest's page says the order was not accepted. Once sent, you cannot take this back.", "صفحة العميل هتقول إن الطلب متقبلش، وبعد ما يتبعت مينفعش ترجع فيها.")],
+      careful: [w("The guest's page says the order was not accepted. It is not counted in your sales. Once sent, you cannot take this back.", "صفحة العميل هتقول إن الطلب متقبلش، ومش هيتحسب في المبيعات. وبعد ما يتبعت مينفعش ترجع فيها.")],
       tips: [w("For a day, new orders from that phone carry a warning to check them.", "لمدة يوم، طلبات نفس الموبايل بتيجي ومعاها تنبيه تراجعها.")],
     },
   ],

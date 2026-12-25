@@ -6,7 +6,12 @@ const lesson = (id: string, title: Topic["title"], steps: Topic["steps"], more: 
   ({ id, title, steps, done: changed, missing: noProducts, ...more });
 
 export const addProduct = lesson("add-product", w("Add a product", "إضافة منتج"), [
-  goProducts("catalog.add-product"),
+  goProducts("catalog.add"),
+  {
+    kind: "see", anchor: "catalog.add", appears: "catalog.add-product", screen: "catalog",
+    title: w("Tap Add", "دوس «إضافة»"), short: w("Add", "إضافة"),
+    say: w("Tap Add, at the top.", "دوس «إضافة» فوق."),
+  },
   {
     kind: "fill", anchor: "catalog.add-product.code", screen: "catalog", shot: { value: "T1" },
     title: w("Type a short code", "اكتب رمز قصير"), short: w("Product code", "رمز المنتج"),
@@ -34,7 +39,7 @@ export const addProduct = lesson("add-product", w("Add a product", "إضافة �
     ...onlyYou,
     fine: w("It goes into the category shown. Change it above if you need.", "هيتحط في الفئة اللي ظاهرة. غيّرها من فوق لو حبيت."),
     line: w("It is saved for you only. Guests do not see it yet.", "بيتحفظ ليك انت بس. العملاء لسه مش شايفينه."),
-    failed: w("Not added. Read why above, fix it, then tap Add product.", "متضافش. اقرا السبب فوق، صلّحه، ودوس «إضافة منتج»."),
+    failed: w("Not added. Read why at the top, fix it, then tap Add product.", "متضافش. اقرا السبب فوق، صلّحه، ودوس «إضافة منتج»."),
   }),
   publishProducts(),
 ], {
@@ -75,9 +80,9 @@ export const hideProduct = lesson("hide-product", w("Hide an item", "إخفاء 
 ]);
 
 export const soldOut = lesson("sold-out", w("An item runs out", "صنف خلص"), [
-  goProducts(), openProduct,
+  goProducts(),
   done("catalog.product.sold-out", "catalog", w("Sold out today", "نفد اليوم"),
-    w("Tap Sold out today. A published page shows it at once.", "دوس «نفد اليوم». لو صفحتك منشورة، بيظهر على طول."), {
+    w("Turn on Sold out, under the item. A published page shows it at once.", "شغّل «نفد» تحت الصنف. لو صفحتك منشورة، بيظهر على طول."), {
       fine: w("It turns itself off at 4 in the morning.", "بيرجع لوحده الساعة ٤ الفجر."),
       line: w("On a published page, guests see it right away. You can also do this from the item on your page.", "لو صفحتك منشورة، العملاء بيشوفوه على طول. وممكن تعملها كمان من الصنف في صفحتك."),
     }),

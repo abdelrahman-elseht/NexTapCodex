@@ -91,7 +91,7 @@ function harness(options: { mode?: "delivery" | "pickup" | "dine_in"; rules?: bo
     SiteCopy: { t: (key: string) => siteCopy(options.lang ?? "en")(key) },
     __nextapSiteData: { publicPageSlug: "cafe", catalog: { pageId: "p1" }, ...(options.loyalty ? { loyalty: options.loyalty } : {}) },
     SiteCartOrder: { fromStored: (saved: { lines?: unknown[] } | null) => (saved?.lines ?? null) },
-    encodeURIComponent, JSON, Promise, String, Array, Object,
+    encodeURIComponent, JSON, Promise, String, Array, Object, Blob,
   };
   context.globalThis = context;
   createContext(context);
@@ -290,6 +290,17 @@ describe("phone.js on checkout", () => {
       body: { mode: "delivery", phone: "01012345678", details: "12 Nile St", building: "Apt 4", instructions: "Gate code 55", note: "No onions, please", items: [{ name: "Latte", quantity: 1 }] } });
     expect(h.store.get("nextap:card:cafe")).toBe("T".repeat(43));
     expect(JSON.parse(h.store.get("nextap:guest")!)).toMatchObject({ phone: "010 1234 5678" });
+  });
+
+  // a browser refuses a keepalive send over 64 KB without sending anything
+  it.each([["Arabic", "ق", true], ["Chinese", "茶", false]])("sends the biggest %s order, keeping it alive past the page only when the browser allows", async (_, letter, keepalive) => {
+    const lines = Array.from({ length: 40 }, () => ({ name: letter.repeat(80), qty: 1, options: Array.from({ length: 8 }, () => ({ name: "n", value: letter.repeat(57) })) }));
+    const h = harness({ store: { "nextap:cart:p1": JSON.stringify({ lines }) } });
+    h.inputs.get("cart-phone")!.value = "01012345678";
+    h.receipt().tap();
+    await h.flush();
+    expect(h.requests).toHaveLength(1);
+    expect(h.requests[0]!.keepalive).toBe(keepalive);
   });
 
   it("hands an order the server saved to the cart, which keeps it on the page until staff confirm it", async () => {

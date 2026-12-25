@@ -8,7 +8,7 @@ import { isLate } from "../../../counter-ring/late";
 import { orderHeading } from "../../order-lines";
 import type { OrderRecord } from "./session";
 import { overdue, type Entry, type Tab } from "./tabs";
-import { dueText, itemsLine, problemText, readySince, sinceText, type Locale } from "./words";
+import { dueText, itemsLine, moreItems, problemText, readySince, sinceText, type Locale } from "./words";
 
 const LEAVE_MS = 180;
 const moves = () => typeof window !== "undefined" && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -64,6 +64,7 @@ export function OrderRow({ entry, tab, locale, now, lateUrl, lateMinutes, record
         {/* where a delivery goes, or when a pickup is wanted: a delivery has no name to tell it by */}
         {order?.mode && order.details && <span className="truncate text-sm"><bdi>{order.details}</bdi></span>}
         <span className="line-clamp-2 text-sm break-words text-muted-foreground" dir="auto">{order ? itemsLine(order, locale) : entry.body}</span>
+        {order && order.truncated > 0 && <span className="text-sm text-muted-foreground">{moreItems(order.truncated, locale)}</span>}
         {cancelled && <span className="text-sm font-medium text-destructive">{ar ? "ألغى العميل هذا الطلب." : "The customer cancelled this order."}</span>}
         {entry.hold === "failed" && <span className="text-sm font-medium text-destructive">{problemText(entry.problem ?? "failed", ar)}</span>}
         {noStamp && <span className="text-sm font-medium text-amber-700">{ar ? "بدون ختم" : "No stamp"}</span>}

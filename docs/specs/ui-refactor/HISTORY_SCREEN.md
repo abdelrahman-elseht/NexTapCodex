@@ -13,7 +13,7 @@ The owner first picked daily sales money with the list on each phone, then the s
 - Today, 7 days, 30 days, All. The chosen one is dark with white text.
 - The money large, one line under it (orders, cancelled, ignored, not confirmed, without a price), then "From confirmed orders, delivery fees included."
 - One quiet line per order: where and who, items, amount and time. Cancelled and ignored ones are grey and say so.
-- A pressed line opens in place: items with options, note, address, offers, total, WhatsApp Chat and Call, and "Open order" for 24 hours. One at a time.
+- A pressed line opens in place: items with options, note, address, offers, total, WhatsApp Chat and Call, and "Open order" for 24 hours, then a line that says so. One at a time.
 - One large button, "Download orders", for the chosen range; Share where the phone can share files.
 - "Clear this phone's copy" at the end, in red, only on a phone that has orders of its own.
 - Orders a phone kept from before the server had any are listed after the others, under "Older orders on this phone".

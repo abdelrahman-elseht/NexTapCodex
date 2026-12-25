@@ -13,7 +13,7 @@ import type { StampNote } from "./loyalty-win";
 import * as made from "./order-book-made";
 import { writeRow } from "./order-book-row";
 import { writeDays, type DayTotals } from "./order-book-nightly";
-import { HISTORY_COLUMNS, recordText, savedOrder, type HistoryRow, type OrderRecord, type SavedOrder } from "./order-records";
+import { HISTORY_COLUMNS, recordText, savedOrder, type HistoryRow, type OrderRecord, type OrderSale, type SavedOrder } from "./order-records";
 import {
   addressFlagWindowMs, flagAfterBlocked, flagAfterCancelled, flagAfterIgnored, flagWindowMs, guestCancelWindowMs, repeatWindowMs,
   tableKey, waitingWindowMs, type GuardResult, type MarkResult,
@@ -58,6 +58,8 @@ export type GuestOrderView = { state: GuestOrderState; soon?: true; note?: Stamp
 
 /** What every caller of one page's orders uses: the object's RPC stub and the class below have the same methods. */
 export interface OrderBookApi {
+  /** The lines of one order of this page that still waits, or came since `sinceMs`; null for any other. Lines only: no name, number or address. */
+  lines(orderId: string, sinceMs: number): Promise<OrderSale["items"] | null>;
   guard(input: GuardInput): Promise<GuardResult>;
   takeScanned(input: { table: string; device: string; orderId: string; now?: number; claim?: OrderClaim | null; timeZone?: string | null; stampTotalMinor?: number | null;
     readyInMinutes?: number | null; record?: OrderRecord | null }): Promise<"taken" | "already" | "cancelled">;
@@ -352,6 +354,12 @@ export class OrderBook implements OrderBookApi {
   savePush(orderId: string, device: string, push: string) { return made.savePush(this.sql, this.pageId, orderId, device, push); }
   staffCancel(orderId: string, by: string, sinceMs: number, now = Date.now()) { return made.staffCancel(this.sql, this.pageId, orderId, by, sinceMs, now); }
   stampRemoved(orderId: string) { return made.stampRemoved(this.sql, this.pageId, orderId); }
+
+  async lines(orderId: string, sinceMs: number) {
+    const row = (await this.sql.all<HistoryRow>(`SELECT ${HISTORY_COLUMNS} FROM order_book WHERE id=? AND page_id=? AND state<>'blocked' AND (state='waiting' OR created_at>=?)`,
+      orderId, this.pageId, sinceMs))[0];
+    return (row && savedOrder(row).sale?.items) || null;
+  }
 
   async history(): Promise<SavedOrder[]> {
     return (await this.sql.all<HistoryRow>(`SELECT ${HISTORY_COLUMNS} FROM order_book WHERE page_id=? AND state<>'blocked'`, this.pageId)).map(savedOrder);

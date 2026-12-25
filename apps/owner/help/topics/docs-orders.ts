@@ -41,7 +41,7 @@ export const orderDocs: HelpDoc[] = [
       {
         title: { en: "Tap Confirm order", ar: "دوس «تأكيد الطلب»" },
         line: { en: "On your phone the order stays open, with the bar at Making.", ar: "على موبايلك الطلب بيفضل مفتوح والشريط على «قيد التحضير»." },
-        careful: [{ en: "Tap Ignore only for a fake order: the guest's page then says it was not accepted.", ar: "«تجاهل» للطلب الوهمي بس: صفحة العميل هتقول إن الطلب متقبلش." },
+        careful: [{ en: "Tap Ignore only for a fake order: the guest's page then says it was not accepted, and it is not counted in your sales.", ar: "«تجاهل» للطلب الوهمي بس: صفحة العميل هتقول إن الطلب متقبلش، ومش هيتحسب في المبيعات." },
           { en: "On the cashier phone, Undo at the bottom works for 5 seconds after Confirm or Ignore.", ar: "على موبايل الكاشير، «تراجع» تحت متاح لمدة ٥ ثواني بعد التأكيد أو التجاهل." }],
       },
       { title: { en: "Prepare the order", ar: "جهّز الطلب" } },

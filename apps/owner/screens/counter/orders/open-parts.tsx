@@ -7,6 +7,7 @@ import { cn } from "@/apps/shared/utils";
 import { callLink, whatsappLink } from "../../guest-card-share";
 import { OrderLines, orderHeading } from "../../order-lines";
 import type { PagerOrder } from "../../pager-order";
+import { cashierLines, useWholeOrder } from "../../whole-order";
 import { clock, type Locale } from "./words";
 
 export const headingId = (key: string) => `order-${key.replace(/[^\w-]/g, "")}`;
@@ -20,11 +21,15 @@ export function OrderHead({ order, title, locale, at, children }: { order: Pager
   );
 }
 
-/** The items; a delivery or pickup shows its number too, as staff need it to reach the customer. A table's is in Details. */
-export const Items = ({ order, locale, money }: { order: PagerOrder; locale: Locale; money: boolean }) => <>
-  <OrderLines order={order} locale={locale} roomy money={money} />
-  {order.mode && <CustomerNumber order={order} ar={locale === "ar"} />}
-</>;
+/** The items; a delivery or pickup shows its number too, as staff need it to reach the customer. A table's is in Details.
+ * `base`: the cashier phone's address, to read the rest of an order too big for its notification. */
+export function Items({ order, locale, money, base }: { order: PagerOrder; locale: Locale; money: boolean; base: string }) {
+  const lines = useWholeOrder(order, cashierLines(base));
+  return <>
+    <OrderLines order={lines} locale={locale} roomy money={money} />
+    {order.mode && <CustomerNumber order={order} ar={locale === "ar"} />}
+  </>;
+}
 
 /** The plain text buttons under the main one. */
 export const textButton = "px-0 text-base text-muted-foreground";

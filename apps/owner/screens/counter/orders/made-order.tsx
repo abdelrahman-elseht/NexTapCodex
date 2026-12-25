@@ -35,7 +35,7 @@ export function MadeOrder({ entry, again, tab, place, now, onAnswered }: Props) 
     return (
       <article aria-labelledby={at} data-testid="open-order" data-order-key={entry.key} className="nx-open grid gap-3 py-2">
         <OrderHead order={entry.order} title={entry.title} locale={locale} at={at} />
-        {entry.order && <Items order={entry.order} locale={locale} money={false} />}
+        {entry.order && <Items order={entry.order} locale={locale} money={false} base={place.base} />}
         <p role="status" className="text-sm text-muted-foreground">{place.ar ? "لم يُرسل التأكيد بعد." : "The confirm is not sent yet."}</p>
       </article>
     );
@@ -72,7 +72,7 @@ function SentOrder({ entry, again, tab, place, now, onAnswered }: Props) {
           : past !== null ? <span className={past > 0 ? "font-semibold text-destructive" : ""}>{dueText(past, ar)}</span>
             : <span>{sinceText(entry.marks.doneAt ?? entry.at, now, ar)}</span>}
       </OrderHead>
-      <Items order={order} locale={locale} money={details} />
+      <Items order={order} locale={locale} money={details} base={base} />
       <OrderWarnings order={order} ar={ar} />
       {status && <p role="status" className="rounded-md bg-muted p-2 text-sm font-medium">{customerWords(status)}</p>}
       {tab === "making" ? <>

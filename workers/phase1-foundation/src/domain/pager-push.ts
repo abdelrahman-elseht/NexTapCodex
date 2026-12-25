@@ -44,8 +44,7 @@ export function formatPagerPayload(message: PagerMessage): Uint8Array {
     const visible = items.slice(0, count).map((i) => ({ n: i.name, q: i.quantity, ...(i.options?.length ? { o: i.options } : {}),
       ...(i.minor !== undefined ? { p: i.minor } : {}), ...(i.problem ? { x: i.problem } : {}) }));
     const remain = items.length - count;
-    // the totals stay whole when lines are cut: the last line shown names how many more there are
-    if (remain && visible.length) { const last = visible[visible.length - 1]!; visible[visible.length - 1] = { ...last, n: `${last.n} +${remain} more items` }; }
+    // the totals stay whole when lines are cut: `truncated` counts the lines left out, and each screen says it in its own language
     const candidate = { ...base, items: visible, ...(remain ? { truncated: remain } : {}) };
     const encoded = new TextEncoder().encode(JSON.stringify(candidate));
     if (encoded.length <= 3993) return encoded;
