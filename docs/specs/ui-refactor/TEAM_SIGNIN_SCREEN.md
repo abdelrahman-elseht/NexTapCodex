@@ -8,7 +8,7 @@ Boundary: The Team page, a person's page and T-5 are built (`apps/owner/screens/
 
 - Approved: T-5 phone removal, the Team page, one person's page with roles (built).
 - Approved, to build (2026-12-25): G-2, sign-in opens over the page so typed text stays (below).
-- Still to draw, one screen at a time: T-4; G-1 sign-in messages; G-3 account page; G-4 cashier phone picker search; K-1, K-2; K-3 (ask once: formal or everyday Arabic, one short example of each).
+- Still to draw, one screen at a time: T-4; G-1 sign-in messages; G-3 account page; G-4 cashier phone picker search; K-1, K-2; K-3 (formal Arabic, chosen below).
 
 ## Signed out while typing (G-2), approved by the owner 2026-12-25
 
@@ -72,3 +72,7 @@ Asked and approved by the owner 2026-12-25: switches, so one person does not get
 - Below tier 4 only one phone rings (`phonesForTier`), so a helper adds no ring. On tier 4 each connected phone adds one push for each order it rings for.
 - A connected phone is not tied to a person (`pager_push_subscriptions`): see T-5 above.
 - A permission for orders apart from page editing needs a database migration (the CHECK list on `owner_page_grants`) and a server change.
+
+## Arabic in the app and Help (K-3), chosen by the owner 2026-12-25
+
+Formal and simple Arabic, everywhere. Help, lessons and tour cards are rewritten from everyday Egyptian, and any everyday wording left in the app is made formal. Not chosen: everyday Egyptian. Example: «كيف نساعدك؟», not «محتاج مساعدة في إيه؟».
