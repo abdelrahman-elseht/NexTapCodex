@@ -371,7 +371,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
       )}
       {ownScreen === "about" && model && (
         <AboutScreen ctx={screenCtx} model={model} saving={profileSaving} trouble={draftTrouble()} onBack={() => setView("back")} onSaved={() => setSavedSection("about")}
-          onSecondLanguage={(current) => openEditor("about", null, null, current, false)} />
+          onLanguage={() => setView("language")} />
       )}
       {ownScreen?.startsWith("wifi") && model && (
         <WifiScreen ctx={screenCtx} model={model} writes={wifiWrites(draft, () => latestModel.current)} asking={ownScreen === "wifi-ask"} onAsk={() => setView("wifi-ask")}

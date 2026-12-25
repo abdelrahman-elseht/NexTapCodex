@@ -322,7 +322,7 @@ Built on 2026-12-25, not live: ordering with tax, service and order times ([orde
 - These screens have no Publish button: Done saves what is left and goes back, where Publish is. A press saves at once, a typed box when it is left. There is no Undo here.
 - Currency is a closed line on the delivery, tax and service screens. Percent or one amount is a two-way choice under table service.
 - 14% and 12% are filled in only for pages priced in Egyptian pounds, and only when the owner presses Yes. A page set up with different tax per order type keeps them until the owner types a new number.
-- About's second language opens today's window from a button under the words.
+- About in two languages (asked by the owner): one screen with a switch, العربية and English, each with its own title and words, and the picture in the language being written. A language left empty hides About for guests reading it (the one-language-per-view rule). A closed line shows the page's language and opens that choice.
 - The Wi-Fi password is shown as typed, as on the guest's window.
 
 ### Tax and service
