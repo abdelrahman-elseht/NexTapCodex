@@ -36,8 +36,8 @@ const SCREENS: Record<string, { en: Copy; ar: Copy }> = {
     ar: { title: "الدعم والاسترداد", subtitle: "عمليات النشر غير المكتملة وإصلاحات الكتالوج." },
   },
   "slug-review": {
-    en: { title: "New address requests", subtitle: "" },
-    ar: { title: "طلبات العنوان الجديد", subtitle: "" },
+    en: { title: "New address requests", subtitle: "Approve or reject each new web address." },
+    ar: { title: "طلبات العنوان الجديد", subtitle: "الموافقة على كل عنوان ويب جديد أو رفضه." },
   },
   access: {
     en: { title: "Staff access", subtitle: "Staff members and what each one can do." },
