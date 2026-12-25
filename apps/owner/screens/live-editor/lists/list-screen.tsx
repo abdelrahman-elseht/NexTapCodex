@@ -18,7 +18,10 @@ import type { CardPart } from "../editors/types";
 import { subscribeUploads, uploadsInFlight } from "../fresh-uploads";
 import { LeaveQuestion, useCloseWarning } from "../leave-ask";
 import { PagePicture } from "../picture/page-picture";
+import { LanguageSwitch, languagesShown, pageIn } from "../translations/language-view";
+import { translatedText, withTranslation, type PageLanguage } from "../translations/translation-fields";
 import type { ProfileModel } from "../profile-model";
+import { CardLanguageFields } from "./card-language";
 import { itemsOf, LIST_CUTS, LIST_WORDS, rowOf, standIn, type ListView } from "./list-kinds";
 import { showCard } from "./list-picture";
 import { putItem, useList } from "./use-list";
@@ -32,6 +35,7 @@ export type ListScreenProps = {
   onBack: () => void;
   /** The card open on arrival, when the owner pressed it on the page. */
   start?: number | "new" | undefined;
+  pageUnsaved?: (() => boolean) | undefined;
   /** The bar's Publish button is there, so it is the one main button and "Add" is the quieter one. */
   publishShown: boolean;
   /** A save failed or clashed: the bar says so, even while a card is open. */
@@ -41,17 +45,28 @@ export type ListScreenProps = {
 
 const typingIn = (element: Element | null) => Boolean(element?.matches("textarea, input:not([type=checkbox]):not([type=radio]):not([type=file])"));
 
-export function ListScreen({ section, ctx, model, update, onSaved, onBack, start, publishShown, troubled, bar }: ListScreenProps) {
+export function ListScreen({ section, ctx, model, update, onSaved, onBack, start, publishShown, troubled, bar, pageUnsaved }: ListScreenProps) {
   const { locale } = ctx;
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const words = LIST_WORDS[section];
   const items = itemsOf(model, section);
-  const list = useList({ section, model, update, onSaved, locale, start });
+  const list = useList({ section, model, update, onSaved, locale, start, pageUnsaved });
   const { card } = list;
   // The back of the service card or its button, opened from the card.
   const [part, setPart] = useState<CardPart>(null);
   const [asking, setAsking] = useState<(() => void) | null>(null);
   const [busy, setBusy] = useState(false);
+  // The language the open card is written in: a saved card starts in the one guests see first, a new one in the page's
+  // own, which is the one it cannot be saved without.
+  const languages = languagesShown(model);
+  const [picked, setPicked] = useState<{ index: number; language: PageLanguage } | null>(null);
+  const openedIn = useRef<{ index: number; language: PageLanguage } | null>(null);
+  if (!card) openedIn.current = null;
+  else if (openedIn.current?.index !== card.index) openedIn.current = { index: card.index, language: card.isNew ? model.language : languages[0]! };
+  const wanted = picked && picked.index === card?.index ? picked.language : openedIn.current?.language;
+  const language = wanted && languages.includes(wanted) ? wanted : model.language;
+  const foreign = language !== model.language;
+  useEffect(() => { if (!card) setPicked(null); }, [!card]);
   const uploading = useSyncExternalStore(subscribeUploads, uploadsInFlight, () => 0) > 0;
   const root = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -99,6 +114,9 @@ export function ListScreen({ section, ctx, model, update, onSaved, onBack, start
     if (saved) list.close();
   }
 
+  // What was typed in a saved card cannot be saved as it is, the other boxes' words included.
+  const blocked = Boolean(card && !card.isNew && list.problem && list.unsaved());
+
   // What the picture shows: the saved page, with the open card as it is being typed. A hidden part is drawn all the same.
   const hidden = (model.hiddenSections ?? []).includes(section);
   const drawn = useMemo(() => {
@@ -106,7 +124,19 @@ export function ListScreen({ section, ctx, model, update, onSaved, onBack, start
     return hidden ? { ...shown, hiddenSections: shown.hiddenSections!.filter((id) => id !== section) } : shown;
   }, [model, section, hidden, card?.item, card?.index]);
   const examples = itemsOf(drawn, section).length === 0;
-  const index = card?.index ?? null;
+  // The open card's picture is the page in the language being written. A service with no name there yet is given a
+  // stand-in, or the picture would not have the card at all; the other unnamed ones are left off, as guests get it.
+  const two = Boolean(card) && languages.length > 1;
+  const pictured = useMemo(() => {
+    const at = card?.index ?? null;
+    if (!two) return { model: drawn, index: at };
+    if (section !== "services" || !foreign || at === null) return { model: pageIn(drawn, language), index: at };
+    const name = { id: `services.${at}.title`, spot: ["services", at], field: "title", label: ["Name", "الاسم"] as [string, string] };
+    const named = translatedText(drawn, name, language).trim() ? drawn : withTranslation(drawn, name, language, language === "ar" ? "الاسم" : "Name");
+    const before = named.services.slice(0, at).filter((service) => (service as { i18n?: Partial<Record<PageLanguage, { title?: string }>> }).i18n?.[language]?.title?.trim()).length;
+    return { model: pageIn(named, language), index: before };
+  }, [drawn, two, foreign, language, section, card?.index]);
+  const index = pictured.index;
   const turned = part !== null;
   const arrange = useCallback((doc: Document) => showCard(doc, { section, target: LIST_CUTS[section].target, index, turned }), [section, index, turned]);
 
@@ -133,15 +163,22 @@ export function ListScreen({ section, ctx, model, update, onSaved, onBack, start
       </header>
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto grid w-full max-w-[430px] grid-cols-1 gap-3 px-4 py-3">
-          <PagePicture businessId={ctx.businessId} pageId={ctx.pageId} locale={locale} model={drawn} cut={LIST_CUTS[section]} testId="list-picture" help="list.picture"
+          <PagePicture key={two ? language : "page"} businessId={ctx.businessId} pageId={ctx.pageId} locale={locale} model={pictured.model} cut={LIST_CUTS[section]} testId="list-picture" help="list.picture"
             title={t(...words.picture)} examples={examples} arrange={arrange} maxHeight={card ? "28dvh" : "34dvh"} />
           {hidden && <p className="text-center text-sm text-muted-foreground">{t("Customers don't see this part: it is hidden.", "لا يرى العملاء هذا الجزء لأنه مخفي.")}</p>}
           {card ? (
             <div className="grid gap-4 border-t-2 border-foreground pt-3" data-help="editor.fields" onClick={saveSoon} onBlur={saveSoon}
               onKeyDown={(event) => { if (event.key === "Enter" && (event.target as Element).matches("input")) saveSoon(); }}>
+              {two && !part && !uploading && <LanguageSwitch locale={locale} value={language} languages={languages}
+                onChange={(next) => { saveSoon(); setPicked({ index: card.index, language: next }); }} />}
               <div>
-                <SectionEditor key={card.visit} section={section} ctx={ctx} index={card.index} model={putItem(model, section, card.index, card.item)}
-                  onChange={(next) => list.type(itemsOf(next, section)[card.index]!)} part={part} onPart={(next) => { saveSoon(); setPart(next); }} />
+                {foreign && !part ? (
+                  <CardLanguageFields key={`${card.visit}-${language}`} section={section} ctx={ctx} index={card.index} language={language}
+                    model={putItem(model, section, card.index, card.item)} onChange={(next) => list.type(itemsOf(next, section)[card.index]!)} />
+                ) : (
+                  <SectionEditor key={card.visit} section={section} translate={false} ctx={ctx} index={card.index} model={putItem(model, section, card.index, card.item)}
+                    onChange={(next) => list.type(itemsOf(next, section)[card.index]!)} part={part} onPart={(next) => { saveSoon(); setPart(next); }} />
+                )}
               </div>
               {!part && !card.isNew && (
                 <div className="grid grid-cols-3 gap-2">
@@ -188,9 +225,9 @@ export function ListScreen({ section, ctx, model, update, onSaved, onBack, start
           <div className="mx-auto grid w-full max-w-[430px] gap-2">
             {/* A save that failed or clashed says so here; "Saved" would not be true beside it. */}
             {troubled && bar({ problemOnly: true })}
-            {!troubled && undoLine}
+            {!troubled && !blocked && undoLine}
             {undone}
-            {list.problem && <p role="alert" className={cn("text-center text-sm", card.isNew ? "text-muted-foreground" : "text-destructive")}>{list.problem}</p>}
+            {list.problem && <p role="alert" className={cn("text-center text-sm", card.isNew ? "text-muted-foreground" : "text-destructive")}>{blocked && `${t("Not saved yet.", "لم يُحفظ بعد.")} `}{list.problem}{foreign && ` ${model.language === "ar" ? t("It is under العربية.", "تجده تحت العربية.") : t("It is under English.", "تجده تحت English.")}`}</p>}
             {uploading && <p role="status" className="text-center text-sm text-muted-foreground">{t("Wait for the photo to finish uploading.", "انتظر حتى ينتهي رفع الصورة.")}</p>}
             <Button type="button" size="touch-lg" className="w-full text-base font-semibold" data-help="editor.done" disabled={Boolean(list.problem) || uploading || busy} aria-busy={busy} onClick={() => void done()}>
               {busy ? t("Saving…", "جارٍ الحفظ…") : t("Done", "تم")}

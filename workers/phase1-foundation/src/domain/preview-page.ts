@@ -42,6 +42,8 @@ export type PreviewContext = {
 export type PreviewOptions = {
   /** The page as guests see it (no editor marks or examples), in the guests' first language. */
   customer: boolean;
+  /** The editor's preview draws the page as guests see it: the marks stay, the examples and "+ Add" cards do not. */
+  asGuests?: boolean;
   /** Show the guests' other language (customer view, language switch on). */
   lang?: string | null;
   /** Open the customer view in this language instead of the guests' first one (the setup wizard shows the page in the owner's language).
@@ -84,7 +86,7 @@ export function previewPageHtml(content: Partial<BusinessProfileViewModel> & { o
   const shown = showSecond ? translatedProfile(guest, second) : options.customer ? withoutBlankServices(withoutTranslations(guest)) : withoutTranslations(guest);
   if (second) shown.languageSwitchHref = (options.languageSwitchHref ?? defaultSwitchHref)(second, showSecond);
   const styled = siteTemplates.find((entry) => entry.id === options.template)?.id;
-  return template.renderProfile(shown, { editor: !options.customer, catalog: context.catalog, siteTemplateId: styled ?? presentation.siteTemplate ?? null });
+  return template.renderProfile(shown, { editor: !options.customer, asGuests: options.asGuests ?? false, catalog: context.catalog, siteTemplateId: styled ?? presentation.siteTemplate ?? null });
 }
 
 /** Whether the plan includes the catalog (the preview hides it otherwise). */

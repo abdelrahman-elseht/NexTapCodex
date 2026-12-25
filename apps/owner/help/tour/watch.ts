@@ -3,7 +3,7 @@
 // until two agree.
 import { useEffect, useRef, useState } from "react";
 import type { World } from "./engine";
-import { HELP_ROOT, locate, placeOf, readWorld, topDialog } from "./dom";
+import { HELP_ROOT, locate, placeOf, readWorld, topDialog, wrongBox } from "./dom";
 import type { Box } from "./place";
 import { CUSTOMER_FRAME, EDIT_FRAME, litBox, watchFrame } from "./preview";
 
@@ -41,6 +41,8 @@ export function usePageWatch({ active, screen, anchor, item, onWorld, onFrameTap
   const modal = useRef<HTMLElement | null>(null);
   const wanted = useRef({ screen, anchor, onWorld, onFrameTap, onFrameKey });
   wanted.current = { screen, anchor, onWorld, onFrameTap, onFrameKey };
+  /** The box the page marks wrong, if one is on screen. */
+  const marked = useRef<HTMLElement | null>(null);
   const schedule = useRef<() => void>(() => undefined);
   const last = useRef({ world: "", measure: "" });
 
@@ -66,9 +68,10 @@ export function usePageWatch({ active, screen, anchor, item, onWorld, onFrameTap
       const { screen: now, anchor: lit, onWorld: report } = wanted.current;
       const viewport = window.visualViewport;
       const width = document.documentElement.clientWidth || window.innerWidth;
-      const world = readWorld(document, now, item.current, width);
+      marked.current = wrongBox(document, marked.current, width);
+      const world = readWorld(document, now, item.current, width, marked.current);
       item.current = world.item;
-      const at = lit ? locate(document, lit, world.item, width) : null;
+      const at = lit ? locate(document, lit, world.item, width, marked.current) : null;
       const found = at?.element ?? null;
       element.current = found;
       frameOf.current = at?.frame ?? null;
@@ -104,7 +107,7 @@ export function usePageWatch({ active, screen, anchor, item, onWorld, onFrameTap
     });
     changes.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
     const passive = { capture: true, passive: true } as const;
-    const events = ["scroll", "resize", "transitionend", "animationend", "toggle"];
+    const events = ["scroll", "resize", "transitionend", "animationend", "toggle", "focusin", "focusout"];
     events.forEach((name) => window.addEventListener(name, again, passive));
     window.visualViewport?.addEventListener("resize", again);
     window.visualViewport?.addEventListener("scroll", again);

@@ -18,7 +18,8 @@ const TranslatePanel = lazy(() => import("./translate-panel"));
 export const languageTextLabel = (language: "en" | "ar", locale: "en" | "ar") =>
   language === "ar" ? pick(locale, "Arabic text", "النص العربي") : pick(locale, "English text", "النص الإنجليزي");
 
-export function TranslateButton({ section, ctx, model, index, onChange }: EditorProps & { section: string }) {
+/** `label`: the second language's boxes are already on screen, so the button only offers the suggestions. */
+export function TranslateButton({ section, ctx, model, index, onChange, label: named }: EditorProps & { section: string; label?: string }) {
   const { locale } = ctx;
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [origin, setOrigin] = useState<PreviewRect | null>(null);
@@ -29,7 +30,7 @@ export function TranslateButton({ section, ctx, model, index, onChange }: Editor
   if (!fields.length) return null;
   const target = otherLanguage(model.language);
   const missing = missingCount(model, fields, target);
-  const label = languageTextLabel(target, locale);
+  const label = named ?? languageTextLabel(target, locale);
   const status = missing
     ? pick(locale, `${missing} to write`, `${missing} متبقي`)
     : pick(locale, "Done", "مكتمل");
@@ -49,7 +50,7 @@ export function TranslateButton({ section, ctx, model, index, onChange }: Editor
       >
         <Languages aria-hidden="true" className="size-5 shrink-0 text-primary" />
         <span className="flex-1 font-medium">{label}</span>
-        <span className={cn("rounded-full px-2 py-0.5 text-xs", missing ? "bg-primary/10 text-primary" : "text-muted-foreground")}>{status}</span>
+        {!named && <span className={cn("rounded-full px-2 py-0.5 text-xs", missing ? "bg-primary/10 text-primary" : "text-muted-foreground")}>{status}</span>}
       </button>
       {mounted && (
         <MorphDialog

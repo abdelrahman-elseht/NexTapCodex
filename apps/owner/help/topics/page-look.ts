@@ -1,7 +1,7 @@
 // Guest page lessons about the whole page: move or hide a part, the one time style, the guest's view, publishing, and
 // deleting a photo nothing uses.
 import type { Topic } from "../types";
-import { closeWindow, goMedia, goPages, onlyYou, published, publishPage, savingDraft, w } from "./steps";
+import { goMedia, goPages, onlyYou, published, publishPage, savingDraft, w } from "./steps";
 
 export const pageMoveSection: Topic = {
   id: "page-move-section",
@@ -14,19 +14,23 @@ export const pageMoveSection: Topic = {
       say: { en: "Tap Move, hide or edit on the page.", ar: "دوس «حرّك أو أخفِ أو عدّل من الصفحة»." },
     },
     {
-      kind: "see", anchor: "pages.preview", appears: "editor.close", screen: "pages",
+      kind: "see", anchor: "pages.preview", appears: "page.toolbar", screen: "pages",
       title: { en: "Pick the part", ar: "اختار الجزء" }, short: { en: "Pick the part", ar: "اختار الجزء" },
       say: { en: "Tap the part you want to move or hide.", ar: "دوس على الجزء اللي عايز تحركه أو تخفيه." },
-      fine: { en: "Pick one below your business name.", ar: "اختار جزء تحت اسم نشاطك." },
+      fine: { en: "Pick one below the contact buttons.", ar: "اختار جزء تحت أزرار التواصل." },
     },
-    closeWindow,
     {
       kind: "done", anchor: "page.toolbar", screen: "pages",
       title: { en: "Move it or hide it", ar: "حركه أو اخفيه" }, short: { en: "Move or hide", ar: "حرك أو اخفي" },
-      say: { en: "Tap an arrow to move it, or Hide.", ar: "دوس على سهم عشان تحركه، أو «إخفاء»." },
+      say: { en: "Tap Move up, Move down or Hide.", ar: "دوس «تحريك لأعلى» أو «تحريك لأسفل» أو «إخفاء»." },
       ...onlyYou,
       line: { en: "A hidden part keeps its words. Show brings it back.", ar: "الجزء المخفي بيفضل كلامه زي ما هو. «إظهار» بيرجعه." },
       ...savingDraft,
+    },
+    {
+      kind: "tap", anchor: "part.back", screen: "pages",
+      title: { en: "Go back", ar: "ارجع" }, short: { en: "Back", ar: "رجوع" },
+      say: { en: "Tap Back, the arrow.", ar: "دوس «رجوع»، السهم." },
     },
     publishPage(),
   ],

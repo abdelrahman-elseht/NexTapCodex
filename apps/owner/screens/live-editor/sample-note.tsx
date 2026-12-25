@@ -1,19 +1,17 @@
-// Owns the one-line note above the preview that explains example content: in Edit, that parts marked Example are
-// placeholders; in Customer view, which parts customers won't see yet, with a way back to add them.
-// Excludes deciding which sections are examples (the Edit preview reports that) and opening editors (the screen does).
+// Owns the one-line note above the Customer view naming the parts customers won't see yet (they have nothing in them),
+// with a way to add them.
+// Excludes deciding which parts are empty (the Edit preview reports that) and opening editors (the screen does).
 import { Button } from "@/apps/shared/components/ui/button";
 import { listTitle } from "./editors/section-editor";
 import { pick, type Locale } from "./copy";
-import type { PreviewMode } from "./top-bar";
 
 const NAMED = 3;
 
 type Props = {
   locale: Locale;
-  mode: PreviewMode;
-  /** Section ids that show example content in Edit, in page order. */
+  /** Section ids with nothing of the owner's in them, in page order. */
   samples: ReadonlySet<string>;
-  /** Opens the first missing section in Edit. */
+  /** Opens the first missing section. */
   onAdd: (section: string) => void;
 };
 
@@ -27,7 +25,7 @@ export function missingList(sections: readonly string[], locale: Locale): string
   return pick(locale, `${names.slice(0, -1).join(", ")} and ${last}`, `${names.slice(0, -1).join("، ")} و${last}`);
 }
 
-export function SampleNote({ locale, mode, samples, onAdd }: Props) {
+export function SampleNote({ locale, samples, onAdd }: Props) {
   const sections = [...samples];
   if (sections.length === 0) return null;
   const first = sections[0]!;
@@ -37,24 +35,14 @@ export function SampleNote({ locale, mode, samples, onAdd }: Props) {
       data-testid="live-editor-sample-note"
       className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-xs text-muted-foreground md:px-1"
     >
-      {mode === "edit" ? (
-        <p className="min-w-0 flex-1">
-          {pick(locale,
-            "Parts marked Example show sample content. Customers won't see them until you add your own.",
-            "الأجزاء المعلّمة بكلمة «مثال» تعرض محتوى تجريبيًا، ولن يراها العملاء حتى تضيف محتواك.")}
-        </p>
-      ) : (
-        <>
-          <p className="min-w-0 flex-1">
-            {pick(locale,
-              `Customers won't see ${missingList(sections, locale)} until you add them. Edit shows examples there.`,
-              `لن يرى العملاء ${missingList(sections, locale)} حتى تضيفها. وضع التعديل يعرض أمثلة مكانها.`)}
-          </p>
-          <Button type="button" variant="outline" size="sm" onClick={() => onAdd(first)}>
-            {pick(locale, "Add in Edit", "أضف في التعديل")}
-          </Button>
-        </>
-      )}
+      <p className="min-w-0 flex-1">
+        {pick(locale,
+          `Customers won't see ${missingList(sections, locale)} until you add them.`,
+          `لن يرى العملاء ${missingList(sections, locale)} حتى تضيفها.`)}
+      </p>
+      <Button type="button" variant="outline" size="sm" onClick={() => onAdd(first)}>
+        {pick(locale, "Add", "أضف")}
+      </Button>
     </div>
   );
 }

@@ -11,7 +11,7 @@ import type { PaletteAction } from "@/apps/shared/action-palette";
 import { Button } from "@/apps/shared/components/ui/button";
 import { ownerPath, ownerRequest, ownerRequestErrorCode } from "./api";
 import { labels, pathFor, asError, LocalDemoOwnerNotice } from "./ui";
-import type { DiscoveryBusiness } from "./types";
+import type { DiscoveryBusiness, Me } from "./types";
 import { readPagerOrder, usePagerOpenMessages } from "./screens/pager-order";
 import { OrderPage } from "./screens/order-page";
 import { readConfirm, type ConfirmReply } from "./screens/order-stamp";
@@ -41,6 +41,7 @@ const AccessLanding = lazy(() => import("./screens/access").then((m) => ({ defau
 const InvitationBlocked = lazy(() => import("./screens/access").then((m) => ({ default: m.InvitationBlocked })));
 const Overview = lazy(() => import("./screens/overview"));
 const More = lazy(() => import("./screens/more"));
+const Account = lazy(() => import("./screens/account"));
 const Onboarding = lazy(() => import("./screens/onboarding/onboarding-screen"));
 const ShareScreen = lazy(() => import("./screens/share/share-screen"));
 const LiveEditor = lazy(() => import("./screens/live-editor/home/pages-route"));
@@ -200,6 +201,7 @@ function OwnerWorkspace({
   const [discovery, setDiscovery] = useState<DiscoveryBusiness[]>([]);
   const [isLocalDemoOwner, setIsLocalDemoOwner] = useState(false);
   const [discoveryError, setDiscoveryError] = useState<Error | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
   const activeBusiness = discovery.find(
     (business) => business.businessId === businessId,
   );
@@ -210,6 +212,8 @@ function OwnerWorkspace({
       const result = await ownerRequest<{
         businesses: DiscoveryBusiness[];
         isLocalDemoOwner: boolean;
+        email?: string;
+        displayName?: string | null;
       }>("/owner/discovery");
       if (
         !result ||
@@ -221,6 +225,7 @@ function OwnerWorkspace({
         );
       }
       setDiscovery(result.businesses);
+      setMe(result.email ? { email: result.email, name: result.displayName ?? null } : null);
       setIsLocalDemoOwner(result.isLocalDemoOwner);
     } catch (error) {
       setDiscoveryError(asError(error));
@@ -290,6 +295,8 @@ function OwnerWorkspace({
       actions={paletteActions}
       // The bottom of the side menu opens the same WhatsApp chat as Help's contact button.
       contact={{ href: contactUrl("help", locale), label: contactName[locale] }}
+      // Wider screens have no More, so "Your account" is beside it.
+      account={{ href: pathFor(businessId, pageId, "account"), label: locale === "en" ? "Your account" : "حسابك" }}
       // The language switch sits in the top bar on every screen (the live editor's own bar carries its own).
       headerEnd={liveEditorRoute ? null : (
         <Button type="button" variant="outline" size="sm" onClick={() => setLocale(locale === "en" ? "ar" : "en")} lang={locale === "en" ? "ar" : "en"}>
@@ -353,7 +360,14 @@ function OwnerWorkspace({
         />
         <Route
           path="more"
-          element={<Suspense fallback={<LoadingState />}><More businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} access={access} /></Suspense>}
+          element={<Suspense fallback={<LoadingState />}><More businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} access={access} me={me} /></Suspense>}
+        />
+        <Route
+          path="account"
+          element={<Suspense fallback={<LoadingState />}><Account businessId={businessId} pageId={pageId} locale={locale} me={me}
+            onName={(name) => setMe((now) => now && { ...now, name })}
+            cashiers={discovery.some((business) => business.membershipKind === "owner" && business.pages.some((page) => page.operatesInStore))}
+            pagers={offered("pager-devices", runsPager, access) ? pathFor(businessId, pageId, "pager-devices") : null} /></Suspense>}
         />
         <Route
           path="share"

@@ -1,12 +1,14 @@
-// Owns the owner sign-in HTTP side: ask for a code, check it (sets the session cookie), sign out. Rules and limits live in
-// security/owner-sign-in.ts. Answers never say whether an address has an account. The cookie is host-only, HttpOnly,
-// Secure and SameSite=Strict, so another site can neither read it nor make the owner's phone send it.
+// Owns the owner sign-in HTTP side: ask for a code, check it (sets the session cookie), sign out this phone or all the
+// others. Rules and limits live in security/owner-sign-in.ts. Answers never say whether an address has an account. The
+// cookie is host-only, HttpOnly, Secure and SameSite=Strict, so another site can neither read it nor make the owner's
+// phone send it.
 import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { canonicalOwnerEmail } from "../security/identity";
-import { checkSignInCode, OWNER_SESSION_COOKIE, OWNER_SESSION_COOKIE_DAYS, requestSignInCode, revokeOwnerSession } from "../security/owner-sign-in";
+import { checkSignInCode, OWNER_SESSION_COOKIE, OWNER_SESSION_COOKIE_DAYS, requestSignInCode, revokeOtherOwnerSessions, revokeOwnerSession } from "../security/owner-sign-in";
+import { counterGate } from "./owner-counter";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const router = new Hono<App>();
@@ -60,6 +62,13 @@ router.post("/owner/sign-out", async (context) => {
   await revokeOwnerSession(context.env.DB, getCookie(context, OWNER_SESSION_COOKIE, "host"));
   deleteCookie(context, OWNER_SESSION_COOKIE, { path: "/", secure: true, prefix: "host" });
   return context.json({ signedOut: true });
+});
+
+// Gated like the owner routes: this router is mounted before them, and a phone in cashier mode must not sign the owner out.
+router.post("/owner/sign-out-others", counterGate, async (context) => {
+  context.header("cache-control", "private, no-store");
+  if (!await revokeOtherOwnerSessions(context.env.DB, getCookie(context, OWNER_SESSION_COOKIE, "host"))) return context.json({ error: "unauthorized" }, 401);
+  return context.json({ signedOutOthers: true });
 });
 
 export default router;

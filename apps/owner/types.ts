@@ -55,6 +55,8 @@ export type DiscoveryPage = {
   capabilities?: string[];
   title: string;
   slug: string;
+  /** The page's business type (restaurant, pharmacy, ...), for the staff phone list. */
+  businessTypePresetId?: string | null;
 };
 export type DiscoveryBusiness = {
   businessId: string;
@@ -64,5 +66,8 @@ export type DiscoveryBusiness = {
   pages: DiscoveryPage[];
 };
 
+
+/** Who is signed in here, from `/owner/discovery`. `name` is what they typed about themselves, if anything. */
+export type Me = { name: string | null; email: string };
 
 export type ContextProps = { businessId: string; pageId: string; locale: "en" | "ar" };

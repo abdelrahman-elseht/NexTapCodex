@@ -21,7 +21,7 @@ import { sitePageData } from "./site-page-data";
 import { siteCartSettings } from "./site-cart-settings";
 import type { PublishedCatalog } from "../../domain/catalog";
 import { withEditorSamples } from "./site-editor-samples";
-import { publicMarks, type EditorMarks } from "./site-editor-marks";
+import { guestAttrs, publicMarks, type EditorMarks } from "./site-editor-marks";
 import { SITE_COPY_AR, localizeStaticMarkup, siteCopy, type SiteCopyLanguage } from "./site-copy";
 import { siteMessages } from "./site-messages";
 import { siteShareMetaTags } from "./site-share-meta";
@@ -219,22 +219,22 @@ function editorOverlays(overlays: string): string {
 }
 
 /** pageUrl: the page's own absolute https address (its /b/<slug> URL), used for the link preview's og:url and absolute og:image. */
-export function renderSitePage(input: BusinessProfileViewModel, options: { editor?: boolean; siteData?: SiteData; catalog?: PublishedCatalog | null; publicPageSlug?: string | null; scriptBundle?: boolean; pageUrl?: string | null; version?: boolean; siteTemplateId?: string | null } = {}): string {
+export function renderSitePage(input: BusinessProfileViewModel, options: { editor?: boolean; siteData?: SiteData; catalog?: PublishedCatalog | null; publicPageSlug?: string | null; scriptBundle?: boolean; pageUrl?: string | null; version?: boolean; siteTemplateId?: string | null; asGuests?: boolean } = {}): string {
   // The business type's wording (titles, buttons, Book now message) fills what the owner left unset (business-type-wording.ts).
   const presetId = input.presentation?.preset.id;
   const typed = withBusinessTypeWording(input, presetId);
   // The page's own address also fills the {link} placeholder of a Book now message (site-cta.ts).
   const model = options.pageUrl && !typed.pageUrl ? { ...typed, pageUrl: options.pageUrl } : typed;
-  const editor = options.editor === true;
+  const editor = options.editor === true, asGuests = editor && options.asGuests === true;
   const bundle = options.scriptBundle === true && !editor;
   const language: SiteCopyLanguage = model.language === "ar" ? "ar" : "en";
   const copy = siteCopy(language);
   const catalogEnabled = model.catalogEnabled !== false && model.presentation?.preset.sections.catalog !== false;
   const cartEnabled = catalogEnabled && model.presentation?.preset.sections.cart !== false;
-  // The owner preview shows example content for empty sections and an empty catalog; the public page never does.
+  // The owner preview shows examples for empty sections and an empty catalog, never the public page or a preview asGuests.
   const samples = editor ? withEditorSamples(model) : null;
-  const pageModel = samples?.model ?? model;
-  const marks: EditorMarks = samples ? { on: true, samples: samples.sections, hidden: new Set() } : publicMarks;
+  const pageModel = (asGuests ? null : samples?.model) ?? model;
+  const marks: EditorMarks = samples ? { on: true, asGuests, samples: asGuests ? new Set() : samples.sections, hidden: new Set() } : publicMarks;
   const sampleCatalog = editor && catalogEnabled && !(options.catalog?.products.length);
   const catalogLabel = language === "ar" ? `${model.businessName} ${copy("Catalog")}` : `${model.businessName} catalog`;
   const search = businessTypeSearch(presetId, language);
@@ -252,7 +252,7 @@ export function renderSitePage(input: BusinessProfileViewModel, options: { edito
   const palette = template.id !== "classic"
     ? sitePalette({ primary: template.colors.main, secondary: template.colors.accent })
     : sitePalette(model.presentation?.palette);
-  const builtData = options.siteData ?? (sampleCatalog ? siteDataForProfile(pageModel, undefined, options.publicPageSlug ?? null) : siteDataForProfile(pageModel, options.catalog, options.publicPageSlug ?? null));
+  const builtData = options.siteData ?? (sampleCatalog && !asGuests ? siteDataForProfile(pageModel, undefined, options.publicPageSlug ?? null) : siteDataForProfile(pageModel, options.catalog, options.publicPageSlug ?? null));
   // A café on its own palette (owner, Dec 15): the Wi-Fi QR is drawn in its colours, N mark included (data-qr, read by
   // gold-qr-swarm.js), so the page leaves out the stored SVG, which the owner app draws in NexTap's gold.
   let siteData = builtData;
@@ -282,7 +282,7 @@ export function renderSitePage(input: BusinessProfileViewModel, options: { edito
     deferScripts: !editor,
     fontSheetInBody: !editor && language !== "ar" && template.id === "classic",
     language, editor,
-    htmlAttrs: sampleCatalog ? ' data-edit-sample-catalog="true"' : "",
+    htmlAttrs: asGuests ? guestAttrs(samples!.sections, sampleCatalog) : sampleCatalog ? ' data-edit-sample-catalog="true"' : "",
     palette,
     templateVars: template.vars,
     templateStyle: template.style + sitePriceStyle(options.siteTemplateId, siteData.currency), templateFonts: template.fontStyle,

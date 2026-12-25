@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { LayoutDashboard, LifeBuoy, LogOut } from "lucide-react";
+import { CircleUser, LayoutDashboard, LifeBuoy, LogOut } from "lucide-react";
 import { ActionPalette, type PaletteAction } from "./action-palette";
 import type { NavigationGroup, SessionIdentity } from "./types";
 import {
@@ -29,11 +29,13 @@ export interface AppShellProps {
   bareOnPhone?: boolean;
   /** The link at the bottom of the side menu, opened in a new tab (the owner app's WhatsApp contact); without it, "Help" by email. */
   contact?: { href: string; label: string };
+  /** The signed-in person's own page, at the bottom of the side menu. */
+  account?: { href: string; label: string };
   children: ReactNode;
 }
 
 /** Responsive authenticated workspace chrome. Mobile uses the shipped sidebar Sheet. */
-export function AppShell({ applicationName, navigation, identity, actions = [], onSignOut, headerEnd, bottomBar, headerStart, bareOnPhone, contact, children }: AppShellProps) {
+export function AppShell({ applicationName, navigation, identity, actions = [], onSignOut, headerEnd, bottomBar, headerStart, bareOnPhone, contact, account, children }: AppShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const isMobile = useIsMobile();
   const location = useLocation();
@@ -73,6 +75,7 @@ export function AppShell({ applicationName, navigation, identity, actions = [], 
         </SidebarContent>
         <SidebarFooter className="border-t p-3">
           {identity && <p className="truncate px-2 text-xs text-muted-foreground">{identity.displayName ?? identity.email ?? identity.role}</p>}
+          {account && <Link to={account.href} aria-current={location.pathname === account.href ? "page" : undefined} className="flex min-h-11 items-center gap-2 px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><CircleUser aria-hidden="true" className="size-4" />{account.label}</Link>}
           {onSignOut && <Button type="button" variant="ghost" className="w-full justify-start" onClick={onSignOut}><LogOut aria-hidden="true" />{ar ? "تسجيل الخروج" : "Sign out"}</Button>}
           <a href={contact?.href ?? "mailto:support@nextap.com"} {...(contact && { target: "_blank", rel: "noreferrer" })} className="flex min-h-11 items-center gap-2 px-2 text-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><LifeBuoy aria-hidden="true" />{contact?.label ?? (ar ? "المساعدة" : "Help")}</a>
         </SidebarFooter>

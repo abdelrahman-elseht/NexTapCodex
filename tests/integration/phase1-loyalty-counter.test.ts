@@ -346,6 +346,8 @@ describe("loyalty stamps and cashier mode", () => {
     ]);
     const pagesOf = (body: unknown) => (body as { businesses: Array<{ businessId: string; pages: Array<{ pageId: string }> }> }).businesses
       .flatMap((business) => business.pages.map((p) => `${business.businessId}/${p.pageId}`)).sort();
+    // A cashier phone cannot sign the owner's other phones out, though that route sits outside the owner routes.
+    expect((await call("/owner/sign-out-others", { method: "POST", cookie })).status).toBe(423);
     const lockedView = await call("/owner/discovery", { cookie });
     expect(lockedView.status).toBe(200);
     expect(pagesOf(await json(lockedView))).toEqual(["loyal-business/loyal-branch"]);

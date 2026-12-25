@@ -9,3 +9,4 @@ Parent: [owner screens](../INDEX.md). The whole screen a phone locked to cashier
 - `more-page.tsx`: Stop orders, Alerts and ring, Language, Help, Change cashier, Leave cashier mode.
 - `free-code-scan.tsx`: the free-item code scan (rear camera; `qr-reader.ts` reads it). `order-code-scan.tsx`: the scan of a customer's order code (`NXO1:`), then Send to the kitchen. `share-card.tsx`: the WhatsApp message button. `counter-api.ts`: the requests (`keepalive` for a send that must survive a closing page).
 - `staff-setup.tsx`: `/owner/staff`, which turns a phone into a staff phone (not part of cashier mode's screen).
+- `staff-place-list.tsx`: that screen's list of businesses when there is more than one, with a search box above 7 names and buttons by type of business.

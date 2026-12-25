@@ -2,7 +2,7 @@
 // going back, pausing, failure, a missing item with its offered lesson, stop and resume. Events in, state out.
 import { describe, expect, it } from "vitest";
 import { changePrice } from "@/apps/owner/help/topics/menu";
-import { initialState, reduce, view, type Event, type State, type Topics, type World } from "@/apps/owner/help/tour/engine";
+import { initialState, reduce, view, WRONG_BOX, type Event, type State, type Topics, type World } from "@/apps/owner/help/tour/engine";
 import type { Step, Topic } from "@/apps/owner/help/types";
 
 const words = (en: string) => ({ en, ar: en });
@@ -233,5 +233,38 @@ describe("a window that is filled in, then saved", () => {
     const ready = send(blocked, inWindow([]));
     expect(view(ready, only)).toMatchObject({ next: true });
     expect(send(ready, { type: "next" }).step).toBe(1);
+  });
+});
+
+describe("a save stopped by a box the page marks wrong (K-2)", () => {
+  const set: Topic = { id: "set", title: words("Set"), steps: [
+    step({ kind: "tap", anchor: "catalog.add-product.price", screen: "catalog", next: words("next") }),
+    step({ kind: "done", anchor: "catalog.add-product.save", screen: "catalog", say: words("Tap Add and close."), failed: words("Read why.") }),
+  ] };
+  const only: Topics = { set };
+  const page = (save: string, wrong = false) => ({ type: "world", world: { screen: "catalog", item: null, present: ["catalog.add-product.price", "catalog.add-product.save"],
+    states: { "catalog.add-product.save": save }, ...(wrong ? { wrong: { number: true }, labels: { "catalog.add-product.save": "Add and close" } } : {}) } satisfies World }) as Event;
+  const go = (state: State, ...events: Event[]) => events.reduce((current, event) => reduce(current, event, only), state);
+  const begun = () => go(initialState, page("idle"), { type: "open", topicId: "set" }, { type: "start" });
+
+  it("goes from any step to the save, lights the box and names the button", () => {
+    const state = go(begun(), page("failed", true));
+    expect(state.step).toBe(1);
+    expect(view(state, only)).toMatchObject({ anchor: WRONG_BOX, failed: true, wrong: true,
+      say: { en: "Not saved. Fix this number, then press Add and close.", ar: "لم يتم الحفظ. صحّح هذا الرقم، ثم اضغط «Add and close»." },
+      short: { en: "Fix the number", ar: "صحّح الرقم" } });
+  });
+
+  it("asks for the save again once the box is fixed, and ends when it saves", () => {
+    const fixed = go(begun(), page("failed", true), page("failed"));
+    expect(view(fixed, only)).toMatchObject({ anchor: "catalog.add-product.save", failed: false, say: { en: "Tap Add and close." } });
+    expect(go(fixed, page("saving"), page("saved"))).toMatchObject({ status: "done", outcome: "saved" });
+  });
+
+  it("keeps the reason on the save button when no box is marked, also after a box was fixed", () => {
+    expect(view(go(begun(), { type: "tap", anchor: "catalog.add-product.price" }, { type: "next" }, page("saving"), page("failed")), only))
+      .toMatchObject({ anchor: "catalog.add-product.save", failed: true, say: { en: "Read why." } });
+    const again = go(begun(), page("failed", true), page("failed"), page("saving"), page("failed"));
+    expect(view(again, only)).toMatchObject({ anchor: "catalog.add-product.save", failed: true, say: { en: "Read why." } });
   });
 });

@@ -74,13 +74,14 @@ export function listTitle(section: string, locale: Locale): string {
   return pair ? pick(locale, pair[0], pair[1]) : sectionTitle(section, locale, false);
 }
 
-/** The section's editor, with the second-language button above it when the page has the language switch on. */
-export function SectionEditor({ section, ...props }: EditorProps & { section: string }) {
+/** The section's editor, with the second-language button above it when the page has the language switch on. A screen that
+ * shows the second language itself passes `translate={false}`. */
+export function SectionEditor({ section, translate = true, ...props }: EditorProps & { section: string; translate?: boolean }) {
   const body = sectionBody(section, props);
   if (!body) return null;
   return (
     <>
-      <TranslateButton section={section} {...props} />
+      {translate && <TranslateButton section={section} {...props} />}
       {body}
     </>
   );

@@ -13,7 +13,7 @@ import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-mode
 const model = () => normalizeProfileModel({ language: "en", businessName: "Kiosk", rating: "4.9" }, "ltr");
 const screen = (locale: "en" | "ar", shown: ProfileModel) => renderToStaticMarkup(
   <IdentityScreen ctx={{ locale, businessId: "b", pageId: "p" } as EditorContext} model={shown} onCommit={async () => true}
-    onBack={() => undefined} onSecondLanguage={() => undefined} bar={() => null} />);
+    onBack={() => undefined} bar={() => null} />);
 const rows = (html: string) => [...html.matchAll(/data-help="identity\.(cover|logo|name|location|rating|status|language)"/g)].map((match) => match[1]);
 
 describe("name, logo and cover", () => {

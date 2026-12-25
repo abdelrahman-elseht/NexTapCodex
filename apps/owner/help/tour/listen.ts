@@ -46,12 +46,18 @@ export function useOwnerActions({ active, item, dispatch, onEscape, remeasure }:
       const held = field.current;
       if (!held || held.element !== event.target) return;
       field.current = null;
-      const finished = fieldFinished(held);
-      if (!finished || finished.type !== "fill") return;
-      // Every marker around the field, so a lesson may name the field or the group it is in.
+      // Every marker around the field, so a lesson may name the field or the group it is in. Read now: the field's window
+      // may close.
+      const anchors: string[] = [];
       for (let marked = held.element.closest("[data-help]"); marked; marked = marked.parentElement?.closest("[data-help]") ?? null) {
-        latest.current.dispatch({ ...finished, anchor: marked.getAttribute("data-help")! });
+        anchors.push(marked.getAttribute("data-help")!);
       }
+      // A box that checks itself when left marks itself wrong only after this event, so look once it has.
+      setTimeout(() => {
+        const finished = fieldFinished(held);
+        if (!finished || finished.type !== "fill") return;
+        for (const anchor of anchors) latest.current.dispatch({ ...finished, anchor });
+      }, 0);
     };
     const key = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented) latest.current.onEscape();
