@@ -27,12 +27,19 @@ vi.mock("react", async (original) => ({
 const api = vi.hoisted(() => ({ ownerGet: vi.fn(), ownerPut: vi.fn(), ownerPost: vi.fn(), ownerBusinessRequest: vi.fn() }));
 vi.mock("@/apps/owner/api", async (original) => ({ ...await original<typeof import("@/apps/owner/api")>(), ...api }));
 
+// The address holds which part of the page is open (use-view.ts); here a plain value does.
+const shown = vi.hoisted(() => ({ product: null as string | null, adding: false }));
+vi.mock("@/apps/owner/screens/catalog/use-view", () => ({ useView: () => ({
+  product: shown.product, adding: shown.adding,
+  openProduct: (id: string) => { shown.product = id; }, openAdd: () => { shown.adding = true; }, close: () => { shown.product = null; shown.adding = false; },
+}) }));
+
 import { OwnerConflictError } from "@/apps/owner/api";
 import Catalog from "@/apps/owner/screens/catalog/index";
 import type { CatalogCategory, CatalogProduct, Locale } from "@/apps/owner/screens/catalog/catalog-model";
 
 type Element = ReactElement<Record<string, unknown>>;
-const OWN = new Set(["CatalogEditor", "ProductCard", "SaveChanges"]);
+const OWN = new Set(["CatalogEditor", "ProductList", "ProductRow", "ProductCard", "SaveChanges", "PublishBar", "AddProductForm"]);
 
 const product = (id: string, patch: Partial<CatalogProduct> = {}): CatalogProduct =>
   ({ id, productCode: id, title: { en: id, ar: "شاي" }, options: [], priceMinor: 500, visible: true, priceVisible: true, categoryIds: [], ...patch });
@@ -68,22 +75,26 @@ function draw(): Element[] {
 const words = (node: unknown): string => typeof node === "string" ? node
   : Array.isArray(node) ? node.map(words).join("")
   : node && typeof node === "object" && "props" in node ? words((node as Element).props.children) : "";
-const card = (id: string) => draw().find((element) => element.props["data-help-item"] === id)!;
-/** The product's card as drawn now: its Save button, the line under it and its price input. */
+/** The start of a product's own page among what is drawn. */
+const pageStart = (all: Element[], id: string) => all.findIndex((element) => element.props["data-help-item"] === id && String(element.props["data-testid"]).startsWith("product-"));
+/** Opens the product's page: its Save button, the line under it and its price input. */
 function view(id: string) {
+  shown.product = id;
   const all = draw();
-  const at = all.findIndex((element) => element.props["data-help-item"] === id);
+  const at = pageStart(all, id);
   const inside = all.slice(at);
   const button = inside.find((element) => element.props["data-help"] === "catalog.product.save")!;
   const line = inside.find((element) => element.props["aria-live"] === "polite")!;
   const price = inside.find((element) => element.props["data-help"] === "catalog.product.price")!;
-  return { button, state: button.props["data-help-state"], label: words(button), line: words(line), price };
+  return { all: inside, button, state: button.props["data-help-state"], label: words(button), line: words(line), price };
 }
 const press = (element: Element) => { if (!element.props.disabled) (element.props.onClick as () => void)(); };
 const type = (element: Element, value: string) => (element.props.onChange as (event: unknown) => void)({ target: { value } });
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const pageNotice = () => draw().filter((element) => element.props.role === "status").map(words).join("");
 const publishButton = () => draw().find((element) => element.props["data-help"] === "catalog.publish")!;
+/** What a lesson is told: the button is gone once nothing waits. */
+const published = () => draw().find((element) => element.props["data-help-report"] === "catalog.publish")!.props["data-help-state"];
 
 /** What the Worker answers a draft save with: the sent products, at the next revision. */
 function accept(_business: string, _page: string, _path: string, body: { products: CatalogProduct[] }) {
@@ -100,7 +111,7 @@ async function open(products: CatalogProduct[], language: Locale = "en") {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  react.slots.clear(); effectDeps = new Map();
+  react.slots.clear(); effectDeps = new Map(); shown.product = null; shown.adding = false;
   Object.values(api).forEach((mock) => mock.mockReset());
   api.ownerGet.mockImplementation((_business: string, _page: string, path: string) => Promise.resolve(
     path === "/catalog" ? stored : path === "/catalog/definitions" ? { customFields: [], optionGroups: [] } : {}));
@@ -163,9 +174,9 @@ describe("Save changes changes in place", () => {
     await open([product("tea"), product("cake", { title: { en: "", ar: "" } })]);
     press(view("tea").button);
     await wait(400);
-    expect(view("tea")).toMatchObject({ state: "failed", line: "Not saved. Nothing was saved: 1 product needs a fix first. It is open and marked in red." });
+    expect(view("tea")).toMatchObject({ state: "failed", line: "Not saved. Nothing was saved: 1 product needs a fix first. Press its name." });
     expect(api.ownerPut).not.toHaveBeenCalled();
-    expect(card("cake").props.open).toBe(true);
+    expect(words(view("cake").all)).toContain("Needs a title");
     expect(pageNotice()).toBe("");
   });
 
@@ -223,12 +234,12 @@ describe("Publish products outcome", () => {
     let release!: () => void;
     api.ownerPost.mockImplementation(() => new Promise<void>((resolve) => { release = resolve; }).then(answer));
     press(publishButton());
-    expect(publishButton().props["data-help-state"]).toBe("publishing");
+    expect(published()).toBe("publishing");
     release();
     await wait(0);
-    expect(publishButton().props["data-help-state"]).toBe(outcome);
+    expect(published()).toBe(outcome);
     type(view("tea").price, "6");
-    expect(publishButton().props["data-help-state"]).toBe("idle");
+    expect(published()).toBe("idle");
   });
 
   it("keeps the answer of the publish that went through when a second press is refused", async () => {
@@ -237,7 +248,7 @@ describe("Publish products outcome", () => {
     const button = publishButton();
     press(button); press(button);
     await wait(0);
-    expect(publishButton().props["data-help-state"]).toBe("published");
+    expect(published()).toBe("published");
   });
 
   it("stops saying only the owner sees a saved product once it is published", async () => {
@@ -251,18 +262,22 @@ describe("Publish products outcome", () => {
   });
 });
 
-it("marks the products list, each product's opening row and, with no products, the empty list for lessons", async () => {
-  await open([product("tea")]);
+it("marks the products list, each product's row and its page and, with no products, the empty list for lessons", async () => {
+  await open([product("tea", { categoryIds: [] })]);
   const marks = () => draw().map((element) => element.props["data-help"]).filter(Boolean);
-  // The demo catalogue here has no category, so the add form carries that marker too.
-  const addForm = ["catalog.add-product", "catalog.add-product.code", "catalog.add-product.price", "catalog.add-product.en", "catalog.add-product.ar",
-    "catalog.add-product.no-category", "catalog.add-product.save"];
-  expect(marks()).toEqual(["catalog.publish", "catalog.list", "catalog.product", "catalog.product.open", "catalog.product.words", "catalog.product.price",
+  // What waits (the stand-in names no published menu), then the list and its one row.
+  const row = ["catalog.product", "catalog.product.open", "catalog.product.price", "catalog.product.offer", "catalog.product.ready", "catalog.product.sold-out"];
+  expect(marks()).toEqual(["catalog.list", "catalog.search", ...row, "catalog.publish"]);
+  shown.product = "tea";
+  expect(marks()).toEqual(["catalog.back", "catalog.list", "catalog.search", ...row, "catalog.product", "catalog.product.open", "catalog.product.words", "catalog.product.price",
     "catalog.product.category", "catalog.product.hidden", "catalog.product.save", "catalog.product.actions", "catalog.product.duplicate",
-    "catalog.product.delete", "catalog.product.delete.confirm", ...addForm]);
-  react.slots.clear(); effectDeps = new Map();
+    "catalog.product.delete", "catalog.product.delete.confirm", "catalog.publish"]);
+  shown.product = null; shown.adding = true;
+  expect(marks()).toEqual(["catalog.back", "catalog.list", "catalog.search", ...row, "catalog.add-product", "catalog.add-product.code", "catalog.add-product.price",
+    "catalog.add-product.en", "catalog.add-product.ar", "catalog.add-product.no-category", "catalog.add-product.save", "catalog.publish"]);
+  react.slots.clear(); effectDeps = new Map(); shown.adding = false;
   await open([]);
-  expect(marks()).toEqual(["catalog.publish", "catalog.empty", ...addForm]);
+  expect(marks()).toEqual(["catalog.empty", "catalog.publish"]);
 });
 
 type Draft = { expectedRevision: number; categories: CatalogCategory[]; products: CatalogProduct[] };
@@ -316,17 +331,17 @@ it("keeps what was typed while a save ran, on any product or category, and saves
   let answer!: () => void;
   api.ownerPut.mockImplementation(fenced).mockImplementationOnce((...args: Parameters<typeof fenced>) =>
     new Promise((resolve) => { answer = () => resolve(fenced(...args)); }));
-  const titled = (value: string) => draw().find((element) => element.props.value === value && element.props.maxLength === 200)!;
+  const titled = (id: string, value: string) => view(id).all.find((element) => element.props.value === value && element.props.maxLength === 200)!;
   const categories = () => draw().find((element) => typeof element.type === "function" && element.type.name === "CategoriesPanel")!.props as
     unknown as { categories: CatalogCategory[]; onChange: (next: CatalogCategory[]) => void };
   press(view("tea").button);
-  type(titled("tea"), "Green tea");
-  type(titled("cake"), "Big cake");
+  type(titled("tea", "tea"), "Green tea");
+  type(titled("cake", "cake"), "Big cake");
   categories().onChange([{ id: "hot", title: { en: "Hot", ar: "" } }]);
   answer();
   await wait(400);
-  expect(titled("Green tea")).toBeDefined();
-  expect(titled("Big cake")).toBeDefined();
+  expect(titled("tea", "Green tea")).toBeDefined();
+  expect(titled("cake", "Big cake")).toBeDefined();
   expect(categories().categories).toMatchObject([{ id: "hot" }]);
   expect(view("tea")).toMatchObject({ state: "idle", label: "Save changes" });
   await save("tea");
@@ -341,7 +356,7 @@ it("sends one publish request for a double press", async () => {
   press(button); press(button);
   await wait(0);
   expect(api.ownerPost).toHaveBeenCalledTimes(1);
-  expect(publishButton().props["data-help-state"]).toBe("published");
+  expect(published()).toBe("published");
 });
 
 it.each([
@@ -358,7 +373,7 @@ it.each([
   api.ownerPost.mockResolvedValue({ referenceStatus: "active", guestPage });
   press(publishButton());
   await wait(0);
-  expect(publishButton().props["data-help-state"]).toBe(state);
+  expect(published()).toBe(state);
   // One message for one publish: the panel under the button says what guests see (publish-status.tsx), the page notice nothing.
   expect(draw().find((element) => typeof element.type === "function" && element.type.name === "CatalogPublishStatus")!.props.outcome).toMatchObject({ kind: guestPage });
   expect(pageNotice()).toBe("");
@@ -367,17 +382,10 @@ it.each([
 
 describe("sold out today around a save", () => {
   const UNTIL = "2999-01-01T02:00:00.000Z";
-  const row = (id: string) => {
-    const all = draw();
-    return words(all.slice(all.findIndex((element) => element.props["data-help-item"] === id))
-      .find((element) => element.props["data-help"] === "catalog.product.open"));
-  };
-  const soldOutSwitch = (id: string) => {
-    const all = draw();
-    return all.slice(all.findIndex((element) => element.props["data-help-item"] === id))
-      .find((element) => typeof element.type === "function" && element.type.name === "SoldOutSwitch")!.props as
-      unknown as { onChange: (until: string | null) => void };
-  };
+  const row = (id: string) => words(view(id).all.find((element) => element.props["data-help"] === "catalog.product.open"))
+    + String(view(id).price.props.value);
+  const soldOutSwitch = (id: string) => view(id).all.find((element) => typeof element.type === "function" && element.type.name === "SoldOutSwitch")!.props as
+    unknown as { onChange: (until: string | null) => void };
   /** A save that answers when told to, without soldOutUntilUtc, as PUT /catalog does. */
   const held = () => {
     let answer!: () => void;
@@ -416,13 +424,10 @@ describe("sold out today around a save", () => {
 });
 
 /** The first element after the product's card that matches. */
-const inCard = (id: string, match: (element: Element) => boolean) => {
-  const all = draw();
-  return all.slice(all.findIndex((element) => element.props["data-help-item"] === id)).find(match)!;
-};
+const inCard = (id: string, match: (element: Element) => boolean) => view(id).all.find(match)!;
 const named = (name: string) => (element: Element) => typeof element.type === "function" && element.type.name === name;
 
-describe("a product's row", () => {
+describe("the top of a product's page", () => {
   const listed = { categoryIds: ["c"], title: { en: "Tea", ar: "شاي" } };
   const summaryOf = () => inCard("tea", (element) => element.props["data-help"] === "catalog.product.open");
 

@@ -63,9 +63,9 @@ test("owner discovers an assigned page, edits and publishes its catalog, and rel
     await categories.getByLabel("English category name").last().fill(categoryName.en);
     await categories.getByLabel("Arabic category name").last().fill(categoryName.ar);
     await categories.getByRole("button", { name: /^(Add category|إضافة فئة)$/ }).click();
-    // Each product is a collapsed disclosure group named by its product code.
+    // A row's photo and name open the product's own page, a group named by its product code.
+    await catalogPage.getByTestId("row-synthetic-item").locator('[data-help="catalog.product.open"]').click();
     const product = catalogPage.getByRole("group", { name: "synthetic-item", exact: true });
-    await product.locator("summary").click();
     await product.getByLabel("English title").fill(productTitle.en);
     await product.getByLabel("Arabic title").fill(productTitle.ar);
     await product.getByRole("combobox", { name: "Category" }).click();
@@ -74,14 +74,13 @@ test("owner discovers an assigned page, edits and publishes its catalog, and rel
     const saveResponse = page.waitForResponse((response) =>
       new URL(response.url()).pathname.endsWith("/catalog") && response.request().method() === "PUT",
     );
-    await product.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
     expect((await saveResponse).ok()).toBeTruthy();
-    await expect(product.locator('[data-help="catalog.product.save"]')).toHaveAttribute("data-help-state", "saved");
 
     const publishResponse = page.waitForResponse((response) =>
       new URL(response.url()).pathname.endsWith("/catalog/publish") && response.request().method() === "POST",
     );
-    await page.getByRole("button", { name: "Publish products" }).click();
+    await page.getByRole("button", { name: "Publish changes" }).click();
     expect((await publishResponse).ok()).toBeTruthy();
     await expect(page.getByTestId("catalog-publish-status")).toContainText("Published. Your customers see it now.");
 
@@ -98,8 +97,8 @@ test("owner discovers an assigned page, edits and publishes its catalog, and rel
 
     await page.reload();
     await expect(page.getByTestId("owner-main")).toHaveAttribute("data-page", "owner-catalog");
-    // The title also appears in the raw-JSON panel, so check the saved product's own summary row.
-    await expect(product.locator("summary")).toContainText(productTitle.en, { timeout: 20_000 });
+    // The product's own page is still open after a reload; its name line holds the saved title.
+    await expect(product.locator('[data-help="catalog.product.open"]')).toContainText(productTitle.en, { timeout: 20_000 });
 
     const deniedPage = await page.request.get(
       `${workerOrigin}/owner/businesses/biz-test-001/pages/page-test-001/draft`,

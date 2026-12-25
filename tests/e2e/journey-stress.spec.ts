@@ -39,6 +39,7 @@ test("S-a 100 products in 12 categories: 20 added in the owner screen, the edito
   const uiTimes: number[] = [];
   for (let index = 1; index <= 20; index += 1) {
     const started = Date.now();
+    await main.getByRole("button", { name: "Add", exact: true }).click();
     await form.getByLabel("Product code").fill(`UI-STRESS-${String(index).padStart(2, "0")}`);
     await form.getByLabel("English title").fill(`Owner added ${index}`);
     await form.getByLabel("Arabic title").fill(`صنف المالك ${index}`);
@@ -328,6 +329,7 @@ test("S-e two owner tabs on one catalog: the second save is told the page change
     await expect(mainOne).toHaveAttribute("data-page", "owner-catalog", { timeout: 30_000 });
     await expect(mainTwo).toHaveAttribute("data-page", "owner-catalog", { timeout: 30_000 });
     const add = async (page: typeof one, code: string, title: string) => {
+      await page.getByTestId("owner-main").getByRole("button", { name: "Add", exact: true }).click();
       const form = page.getByTestId("owner-main").getByRole("form", { name: "Add product" });
       await form.getByLabel("Product code").fill(code);
       await form.getByLabel("English title").fill(title);

@@ -16,7 +16,7 @@ import { TEXT_LIMITS, offerDescriptionMax } from "../text-limits";
 import { EditorFooter } from "./editor-footer";
 import { OfferCard, offerStartsLine } from "./offer-card";
 import type { EditorContext } from "./photo-picker";
-import { endOffer, listOffers, offerWindowFor, readOfferPage, saveOffer, type OfferBadge, type OfferPage, type OfferSchedule } from "./offers-api";
+import { endOffer, listOffers, offerConflict, offerWindowFor, readOfferPage, saveOffer, type OfferBadge, type OfferPage, type OfferSchedule } from "./offers-api";
 import { currencyLabel } from "./currency";
 import { followDone } from "./done-result";
 import { PhotoPicker } from "./photo-picker";
@@ -53,6 +53,8 @@ export const OFFER_TAGS = [
   { id: "share", en: "Share", ar: "للمشاركة" },
   { id: "breakfast", en: "Breakfast", ar: "فطور" },
 ] as const;
+export { offerConflict };
+
 export const READY_IN_LABEL = { en: "Ready in", ar: "جاهز خلال" } as const;
 
 /** Why the bundle's "Ready in" box cannot be used, or null (an empty box is fine). */
@@ -112,30 +114,6 @@ export function bundleDraftFrom(value: Pick<Editing, "productIds" | "title" | "d
     ...(details ? { details } : {}),
     ...(options.length ? { options } : {}),
   };
-}
-
-/**
- * The message for products the draft shares with another running offer, or null. The owner removes them there (or ends
- * that offer) first, so no offer is ever left with text and a price that no longer match its items.
- */
-export function offerConflict(productIds: readonly string[], window: { startsAtUtc: string; endsAtUtc: string }, offers: readonly Pick<OfferSchedule, "id" | "draft" | "startsAtUtc" | "endsAtUtc">[], editingId: string | null, productName: (id: string) => string, locale: "en" | "ar"): string | null {
-  const start = Date.parse(window.startsAtUtc);
-  const end = Date.parse(window.endsAtUtc);
-  for (const other of offers) {
-    if (other.id === editingId) continue;
-    // as the server checks it (schedules.ts hasScheduleOverlap): only offers whose times overlap share products
-    const otherStart = other.startsAtUtc ? Date.parse(other.startsAtUtc) : -Infinity;
-    const otherEnd = other.endsAtUtc ? Date.parse(other.endsAtUtc) : Infinity;
-    if (!(otherStart < end && otherEnd > start)) continue;
-    const shared = other.draft.productIds.filter((id) => productIds.includes(id));
-    if (shared.length === 0) continue;
-    const names = shared.map(productName).join(pick(locale, ", ", "، "));
-    const offerName = other.draft.title || other.draft.productIds.map(productName).join(pick(locale, " + ", " + "));
-    return pick(locale,
-      `${names} is already in the offer "${offerName}". Remove it there or end that offer first, so its text and price still match.`,
-      `${names} موجود بالفعل في عرض "${offerName}". أزله من هناك أو أنهِ ذلك العرض أولًا، حتى يبقى نصه وسعره مطابقين.`);
-  }
-  return null;
 }
 
 /** The "Ready in" minutes saved on an offer, as the owner typed them; empty when the offer has none. */

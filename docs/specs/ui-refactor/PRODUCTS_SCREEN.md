@@ -2,7 +2,7 @@
 
 Purpose: The shape the owner chose for the list on the Products page, where prices, offers, ready times and sold out are changed (P-3, P-4, P-8, P-9).
 
-Boundary: A design choice, not built. Tasks: section 3 of [TASKS.md](TASKS.md). What the page holds today: [products](inventory/products.md) and `apps/owner/screens/catalog/`; nothing there may be lost.
+Boundary: The list is built (2026-12-24, not deployed): `apps/owner/screens/catalog/`. Chosen below and not built yet: the category headings under "All" (they come with category editing), the product card, the add window, category editing, and the sticker’s own words and picture in the offer sheet (it offers the built-in styles). Until then the product’s own page, the add form and the categories panel keep today’s fields. Tasks: section 3 of [TASKS.md](TASKS.md). What the page held before: [products](inventory/products.md); nothing there may be lost.
 
 ## Chosen on 2026-12-24: everything on every product
 
@@ -50,7 +50,7 @@ Refused: opening the whole product card empty, and choosing several photos first
 - Empty start means now. Empty end means 7 days after the start. The end must be after the start and after now.
 - Title up to 80 characters, text up to 160, one sticker.
 
-## Proposed, not yet answered
+## Built as proposed, the owner has not answered
 
 - One large button at the bottom is always the next step: save what was typed, then "Publish changes". None when nothing is waiting.
 - Products customers cannot see (no category, a missing name) are grouped at the top under "Customers don't see these".
@@ -71,10 +71,9 @@ Refused: opening the whole product card empty, and choosing several photos first
 | Publish products and its result lines | The bottom button and the line above it |
 | How to do this, Show me this page | "?" |
 
-## For the build
+## Choices made while building
 
-- Offers are schedules of kind "offer" (`screens/live-editor/editors/offers-api.ts`). Reading them is one more read on this page; it can join the page's batched request.
-- Saving an offer waits for a publish. Check that publishing from this page puts it on the customer page, and say so truthfully if it does not.
-- A product can also sit in a bundle offer; editing it from a product must not change the bundle by accident.
-- Photos on the blocks add picture requests; load them lazily.
-- Lessons, Help and `data-help` anchors change with the page.
+- "?" holds "How to do this" and "Show me this page".
+- An offer that holds other products, or was built in the Offers editor, is only shown on the product, with a way to Pages.
+- A new offer that starts now reaches customers with the next "Publish changes"; one with a later start begins by itself. Publishing from this page puts it on the customer page (read in the server code and checked in the browser before release).
+- Deleting a product ends its own offer.

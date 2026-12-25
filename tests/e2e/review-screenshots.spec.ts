@@ -170,9 +170,8 @@ test.describe("review screenshots @review", () => {
       await page.goto(`${ownerWorkspace}/catalog`);
       const main = page.getByTestId("owner-main");
       await expect(main).toHaveAttribute("data-page", "owner-catalog", { timeout: 20_000 });
-      const product = main.locator('details[data-testid^="product-"]').first();
-      await product.locator("summary").click();
-      await expect(product).toHaveAttribute("open", "");
+      await main.locator('[data-testid^="row-"] [data-help="catalog.product.open"]').first().click();
+      await expect(main.locator('[data-testid^="product-"]').first()).toBeVisible();
     });
     await page.unrouteAll({ behavior: "wait" });
   });

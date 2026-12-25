@@ -9,7 +9,7 @@ export const questionDocs: HelpDoc[] = [
     words: { en: "old price not changed publish update", ar: "سعر قديم متغيرش نشر تحديث زباين ضيوف" },
     answer: [
       { en: "A saved change is for you only until you publish it.", ar: "التعديل المحفوظ ليك انت بس لحد ما تنشره." },
-      { en: "For products, tap Publish products in Products.", ar: "للمنتجات، دوس «نشر المنتجات» في «المنتجات».", need: { feature: "catalog" } },
+      { en: "For products, tap Publish changes at the bottom of Products.", ar: "للمنتجات، دوس «نشر التغييرات» تحت في «المنتجات».", need: { feature: "catalog" } },
       { en: "For your page, tap Publish in Pages.", ar: "لصفحتك، دوس «نشر» في «الصفحات»." },
     ],
   },
@@ -67,7 +67,7 @@ export const questionDocs: HelpDoc[] = [
     words: { en: "item product missing hidden not showing category", ar: "صنف منتج مش ظاهر مخفي اختفي فئة قسم" },
     answer: [
       { en: "Check it is in a category and Hidden from customers is not ticked.", ar: "اتأكد إنه جوه فئة ومش متعلّم عليه إنه مخفي عن العملاء." },
-      { en: "Then tap Publish products.", ar: "وبعدين دوس «نشر المنتجات»." },
+      { en: "Then tap Publish changes.", ar: "وبعدين دوس «نشر التغييرات»." },
     ],
   },
   {

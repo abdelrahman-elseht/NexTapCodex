@@ -23,7 +23,8 @@ function sources({ docs, lessons, names }) {
     let saves = 0;
     steps.forEach((step, index) => {
       const name = names.lessonShotName(steps, index);
-      const rank = saves * 100 + index;
+      // Products shows Publish only once something waits, so its picture is taken after a save.
+      const rank = (step.anchor === "catalog.publish" && !saves ? 1000 : saves * 100) + index;
       if (!best.has(name) || rank < best.get(name).rank) best.set(name, { lesson: lessons[doc.lesson], index, rank });
       if (step.kind === "done") saves += 1;
     });

@@ -1,0 +1,104 @@
+// Owns one product on the Products list: its photo and name (which open the product's page), the price box, and the strip
+// with Offer, Ready in and Sold out today. Emits draft updates; the offer is changed in its sheet (offer-sheet.tsx).
+import { useState } from "react";
+import { ImageIcon } from "lucide-react";
+import { Input } from "@/apps/shared/components/ui/input";
+import { cn } from "@/apps/shared/utils";
+import { plainBox } from "@/apps/owner/number-text";
+import { Switch } from "../live-editor/editors/controls";
+import { useSoldOut } from "../live-editor/editors/sold-out-switch";
+import { imageUrl } from "../live-editor/editors/photo-picker";
+import { hasPrepRoom, prepMinutesOf, prepWordsOf } from "@/workers/phase1-foundation/src/domain/prep-time";
+import { priceBoxProblem, prepBoxProblem, priceText, prepText, typedPrep, typedPrice, type Boxes } from "./boxes";
+import type { CatalogProduct, Locale } from "./catalog-model";
+import type { OfferCell } from "./offer-view";
+
+const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
+export const nameOf = (product: CatalogProduct, locale: Locale) => product.title[locale] || product.title.en || product.title.ar || product.productCode;
+
+/** The product's small photo, loaded only when it nears the screen. */
+export function ProductThumb({ businessId, pageId, locale, product, className }: {
+  businessId: string; pageId: string; locale: Locale; product: CatalogProduct; className?: string;
+}) {
+  const src = product.imageAssetId ? imageUrl({ businessId, pageId, locale }, { src: "", alt: "", mediaAssetId: product.imageAssetId,
+    ...(product.imageContentType ? { mediaContentType: product.imageContentType } : {}) }) : "";
+  return <span className={cn("flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted", className)}>
+    {src ? <img src={src} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+      : <ImageIcon aria-hidden="true" className="size-5 text-muted-foreground" />}
+  </span>;
+}
+
+const cell = "grid min-h-14 min-w-0 content-center justify-items-start rounded-lg bg-muted px-3 py-1.5 text-start";
+const cellLabel = "w-full break-words text-xs leading-4 text-muted-foreground";
+const cellValue = "w-full truncate text-sm font-semibold tabular-nums";
+const press = "outline-none transition-transform focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.97] disabled:opacity-60";
+
+type Props = {
+  businessId: string; pageId: string; locale: Locale; product: CatalogProduct; boxes: Boxes | undefined; currency: string;
+  /** Null when the offers could not be read: the part says so and does nothing. */
+  offer: OfferCell | null;
+  /** The product's title is missing, so a save is refused until it has one. */
+  needsTitle: boolean;
+  onBoxes: (patch: Boxes) => void; onChange: (patch: Partial<CatalogProduct>) => void; onOpen: () => void; onOffer: () => void;
+  onSoldOut: (until: string | null) => void;
+  /** Where the quick actions menu's "Mark items sold out" goes. */
+  quickAction?: boolean;
+};
+
+export function ProductRow({ businessId, pageId, locale, product, boxes, currency, offer, needsTitle, onBoxes, onChange, onOpen, onOffer, onSoldOut, quickAction }: Props) {
+  const [typingPrep, setTypingPrep] = useState(false);
+  const soldOut = useSoldOut({ businessId, pageId, productId: product.id, until: product.soldOutUntilUtc, locale, onChange: onSoldOut });
+  const title = nameOf(product, locale);
+  const priceError = priceBoxProblem(boxes, locale), prepError = prepBoxProblem(boxes, locale);
+  const minutes = prepMinutesOf(product.details), words = prepWordsOf(product.details ?? {}, locale), room = hasPrepRoom(product.details);
+  const prepShown = prepError ? boxes!.prep! : words ?? (minutes === null ? "+" : text(locale, `${minutes} min`, `${minutes} دقيقة`));
+  const faults = [
+    needsTitle && text(locale, "Needs a title", "محتاج عنوان"),
+    !product.categoryIds?.length && text(locale, "Not shown: no category", "لا يظهر: بلا فئة"),
+  ].filter(Boolean).join(" · ");
+
+  return <div role="group" aria-label={title} className="grid gap-2 border-b py-3" data-testid={`row-${product.productCode}`} data-help="catalog.product" data-help-item={product.id}>
+    <div className="flex items-center gap-3">
+      <button type="button" data-help="catalog.product.open" onClick={onOpen} className={cn("flex min-w-0 flex-1 items-center gap-3 rounded-lg text-start", press)}>
+        {/* The name has its own line; a lesson reads it from this first child. */}
+        <span className="order-2 grid min-w-0 flex-1">
+          <span className="break-words font-semibold">{title}</span>
+          {!product.visible && <span className="text-xs font-medium">{text(locale, "Hidden", "مخفي")}</span>}
+          {faults && <span className="text-xs font-medium text-destructive">{faults}</span>}
+        </span>
+        <ProductThumb businessId={businessId} pageId={pageId} locale={locale} product={product} className="order-1" />
+      </button>
+      <Input data-help="catalog.product.price" inputMode="decimal" autoComplete="off" value={priceText(product, boxes)} placeholder={text(locale, "Price", "السعر")}
+        aria-label={text(locale, `Price of ${title} (${currency})`, `سعر ${title} (${currency})`)} aria-invalid={Boolean(priceError)}
+        onChange={(event) => { const typed = plainBox(event.target); onBoxes({ price: typed }); const patch = typedPrice(typed); if (patch) onChange(patch); }}
+        // Left as a usable price, the box shows it the usual way again.
+        onBlur={() => { if (!priceError && boxes?.price !== undefined) onBoxes({ price: undefined }); }}
+        className="h-12 w-28 shrink-0 text-center text-base tabular-nums" />
+    </div>
+    <div className="grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_auto] gap-2">
+      <button type="button" className={cn(cell, press)} data-help="catalog.product.offer" disabled={!offer} onClick={onOffer}>
+        <span className={cellLabel}>{offer?.label ?? text(locale, "Offer", "العرض")}</span>
+        <span className={cellValue}>{offer?.value ?? text(locale, "Not available", "غير متاح")}</span>
+      </button>
+      {typingPrep && room ? <label className={cn(cell, "border-2 border-foreground bg-background")}>
+        <span className={cellLabel}>{text(locale, "Ready in (minutes)", "جاهز خلال (دقيقة)")}</span>
+        <input data-help="catalog.product.ready.input" autoFocus inputMode="numeric" autoComplete="off" value={prepText(product, boxes)} aria-invalid={Boolean(prepError)}
+          onChange={(event) => { const typed = plainBox(event.target); onBoxes({ prep: typed }); const patch = typedPrep(product, typed, locale); if (patch) onChange(patch); }}
+          onBlur={() => { setTypingPrep(false); if (!prepError && boxes?.prep !== undefined) onBoxes({ prep: undefined }); }}
+          onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
+          className="w-full min-w-0 bg-transparent text-base font-semibold tabular-nums outline-none" />
+      </label> : <button type="button" className={cn(cell, press, prepError && "ring-2 ring-destructive")} data-help="catalog.product.ready" disabled={!room} onClick={() => setTypingPrep(true)}>
+        <span className={cellLabel}>{text(locale, "Ready in", "جاهز خلال")}</span>
+        <span className={cellValue}>{room ? prepShown : text(locale, "6 facts, full", "المعلومات ممتلئة")}</span>
+      </button>}
+      <div className="flex min-h-14 items-center gap-1 rounded-lg bg-muted ps-3 pe-1" aria-busy={soldOut.busy} data-help="catalog.product.sold-out" data-help-state={soldOut.state}
+        data-quick-action={quickAction ? "sold-out" : undefined}>
+        <span aria-hidden="true" className="w-9 text-xs leading-4 text-muted-foreground">{text(locale, "Sold out", "نفد")}</span>
+        <Switch checked={soldOut.soldOut} onCheckedChange={(next) => void soldOut.toggle(next)} label={text(locale, `Sold out today: ${title}`, `نفد اليوم: ${title}`)} />
+      </div>
+    </div>
+    {priceError && <p role="alert" className="text-sm text-destructive">{priceError}</p>}
+    {prepError && <p role="alert" className="text-sm text-destructive">{prepError}</p>}
+    {soldOut.note && <p role={soldOut.failed ? "alert" : "status"} className={cn("text-sm", soldOut.failed ? "text-destructive" : "text-muted-foreground")}>{soldOut.note}</p>}
+  </div>;
+}
