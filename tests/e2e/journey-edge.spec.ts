@@ -265,6 +265,10 @@ test("E7 keyboard only: the owner publishes the whole page and the cashier answe
     await shot(page, SPEC, "e7-01-owner-publish-focused");
     const published = page.waitForResponse((response) => /\/publish/.test(new URL(response.url()).pathname) && response.request().method() === "POST", { timeout: 30_000 });
     await page.keyboard.press("Enter");
+    // The first Publish with ordering times says so first (order-times-notice.tsx); its Publish has the focus.
+    const notice = page.getByRole("dialog").getByRole("button", { name: "Publish", exact: true });
+    await expect(notice).toBeFocused();
+    await page.keyboard.press("Enter");
     const publishStatus = (await published).status();
     record(SPEC, "e7-owner-publish", { focusRing: ring, publishStatus });
     expect(ring.visible, `owner Publish shows a focus ring (${ring.detail})`).toBe(true);
