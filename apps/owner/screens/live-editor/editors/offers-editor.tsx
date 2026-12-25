@@ -33,8 +33,10 @@ type Props = {
   /** Close the window and point at the editor's Publish button. */
   onShowPublish: () => void;
   onCancel: () => void;
+  /** An offer's card was left, so nothing typed is waiting: closing the window must not ask. */
+  onLeftCard?: (() => void) | undefined;
 };
-export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel }: Props) {
+export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel, onLeftCard }: Props) {
   const { locale } = ctx;
   const [catalog, setCatalog] = useState<CatalogState | null>(null);
   const [offers, setOffers] = useState<OfferSchedule[] | null>(null);
@@ -165,7 +167,7 @@ export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel 
     const saved = editing.offer;
     return (
       <OfferForm key={formOpened.current} ctx={ctx} products={catalog.products} offers={offers} page={page} editing={editing} setEditing={setEditing}
-        note={note} problem={problem} onBack={() => { setEditing(null); setAsking(null); }} onSave={save} onOpen={startEdit}
+        note={note} problem={problem} onBack={() => { setEditing(null); setAsking(null); onLeftCard?.(); }} onSave={save} onOpen={(offer) => { startEdit(offer); onLeftCard?.(); }}
         ending={saved && <OfferCard bare locale={locale} offer={saved} name={saved.draft.title ?? ""} products="" summary=""
           asking={asking?.id === saved.id} ending={ending} error={asking?.id === saved.id ? asking.error : null}
           onAsk={() => ask(saved.id)} onKeep={() => ask(null)} onEnd={() => void end(saved)} />} />

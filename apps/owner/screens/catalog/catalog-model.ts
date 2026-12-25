@@ -95,6 +95,9 @@ export function pageLanguageOfDraft(draft: { sections?: Array<{ kind?: string; c
  * The server's rule (domain/catalog-validation.ts): the page's language title is required, the other language is optional. `pageLanguage` is the page's language;
  * when the screen does not know it, at least one title is required (an item with none is refused whichever language the page has).
  */
+/** The server's limits on "What's included" (domain/catalog-validation.ts validateDetails). Blank lines are not sent. */
+export const INCLUDES_MAX = 12, INCLUDE_LINE_MAX = 80;
+
 export function validateCatalogDraft(draft: CatalogDraft, locale: Locale, pageLanguage?: Locale): Record<string, string> {
   const errors: Record<string, string> = {};
   // The server refuses a save with a missing or repeated code (domain/catalog-validation.ts).
@@ -112,6 +115,9 @@ export function validateCatalogDraft(draft: CatalogDraft, locale: Locale, pageLa
       const message = locale === "en" ? "Enter a title in English or Arabic." : "أدخل عنوانًا بالإنجليزية أو بالعربية.";
       errors[`${product.id}:title.en`] = message; errors[`${product.id}:title.ar`] = message;
     }
+    const lines = (product.details?.includes ?? []).filter((line) => line.en?.trim() || line.ar?.trim());
+    if (lines.length > INCLUDES_MAX) errors[`${product.id}:includes`] = locale === "en" ? `Up to ${INCLUDES_MAX} lines. Remove ${lines.length - INCLUDES_MAX} to save.` : `حتى ${INCLUDES_MAX} سطرًا. احذف الزائد (${lines.length - INCLUDES_MAX}) للحفظ.`;
+    else if (lines.some((line) => (line.en?.trim().length ?? 0) > INCLUDE_LINE_MAX || (line.ar?.trim().length ?? 0) > INCLUDE_LINE_MAX)) errors[`${product.id}:includes`] = locale === "en" ? `Each line can be up to ${INCLUDE_LINE_MAX} letters.` : `كل سطر حتى ${INCLUDE_LINE_MAX} حرفًا.`;
     if (product.priceMinor !== null && (!Number.isInteger(product.priceMinor) || product.priceMinor < 0)) {
       errors[`${product.id}:priceMinor`] = locale === "en" ? "Price must be at least 0." : "يجب ألا يقل السعر عن 0.";
     }

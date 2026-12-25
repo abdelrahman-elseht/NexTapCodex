@@ -93,6 +93,7 @@ export function ProductTagsPicker({ locale, tags, onChange }: Props) {
             );
           })}
         </div>
+        {full && !problem && <p role="status" className="text-sm text-muted-foreground">{problemText("limit", locale)}</p>}
         <div className="grid gap-2">
           <Input
             aria-label={pick(locale, "Your tag in English", "وسمك بالإنجليزية")}

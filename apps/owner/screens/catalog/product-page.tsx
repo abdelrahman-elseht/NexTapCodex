@@ -86,7 +86,8 @@ export function ProductPage(props: ProductPageProps) {
   const percent = offerPays !== null && product.priceMinor ? Math.round((1 - offerPays / product.priceMinor) * 100) : null;
   const Next = locale === "ar" ? ChevronLeft : ChevronRight;
 
-  return <div role="group" aria-label={product.productCode} className="grid gap-3" data-testid={`product-${product.productCode}`} data-help="catalog.product" data-help-item={product.id}>
+  // One column that may be narrower than its content, so a long value on a quiet line is cut, not pushed off the screen.
+  return <div role="group" aria-label={product.productCode} className="grid grid-cols-[minmax(0,1fr)] gap-3" data-testid={`product-${product.productCode}`} data-help="catalog.product" data-help-item={product.id}>
     <PhotoPicker ctx={{ businessId, pageId, locale }} slot="catalog" look="wide" label={text(locale, "Photo", "الصورة")} alt={title}
       image={product.imageAssetId ? { src: "", alt: title, mediaAssetId: product.imageAssetId, ...(product.imageContentType ? { mediaContentType: product.imageContentType } : {}) } : null}
       onChange={(next) => set({ imageAssetId: next.mediaAssetId ?? null, imageContentType: next.mediaContentType ?? null })} />
@@ -157,7 +158,7 @@ export function ProductPage(props: ProductPageProps) {
       <div data-help="catalog.product.hidden" className="border-t py-2">
         <SwitchRow checked={!product.visible} onCheckedChange={(hidden) => set({ visible: !hidden })} label={text(locale, "Hidden from customers", "مخفي عن العملاء")} />
       </div>
-      <ProductAdvanced product={product} locale={locale} language={language} onChange={set} onBad={markBox} fields={props.fields} optionGroups={props.optionGroups} open={open} onToggle={toggle} />
+      <ProductAdvanced product={product} locale={locale} language={language} onChange={set} onBad={markBox} fields={props.fields} optionGroups={props.optionGroups} includesError={errors[`${product.id}:includes`]} open={open} onToggle={toggle} />
       <QuietLine label={text(locale, "Product code", "رمز المنتج")} help="catalog.product.code" bad={Boolean(codeError)} value={product.productCode || text(locale, "Missing", "ناقص")} open={open === "code" || Boolean(codeError)} onToggle={() => toggle("code")}>
         <Input dir="ltr" maxLength={80} value={product.productCode} aria-label={text(locale, "Product code", "رمز المنتج")} aria-invalid={Boolean(codeError)} className="h-11" onChange={(event) => set({ productCode: event.target.value })} />
         {codeError && <p role="alert" className="mt-1 text-sm text-destructive">{codeError}</p>}

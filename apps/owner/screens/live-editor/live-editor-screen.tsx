@@ -17,6 +17,7 @@ import { EditorErrorBoundary } from "./editor-error-boundary";
 import { Button } from "@/apps/shared/components/ui/button";
 import { editValidation } from "./validation";
 import { MorphDialog } from "./morph-dialog";
+import { useLeaveAsk } from "./leave-ask";
 import { ownerPath } from "@/apps/owner/api";
 import { PreviewFrame, type PreviewHandle } from "./preview-frame";
 import { appendBlankItem, isListSection, moveItem, moveSection, removeItem, setSectionHidden } from "./model-updates";
@@ -185,6 +186,9 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   function closeDialog() {
     setDialog((current) => (current ? { ...current, open: false } : current));
   }
+
+  // The window's X, edge and Escape ask first when typed changes would be lost.
+  const leave = useLeaveAsk(dialog, model ?? null, locale, closeDialog);
 
   /** Done waits for the save. Saved: after a list item the window returns to that section's list so the next card needs no
    *  new tap, other sections close. Not saved: the window stays with what was typed and says why, and Done tries again. */
@@ -408,7 +412,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
           origin={active.origin}
           title={title}
           locale={locale}
-          onRequestClose={closeDialog}
+          onRequestClose={leave.request}
           onClosed={() => {
             setDialog(null);
             if (ringAfterClose.current) { ringAfterClose.current = false; setRingPublish(true); }
@@ -416,19 +420,22 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
           }}
         >
           {isExternalSection(active.section) ? (
+            <div className="contents" onInput={leave.typed}>
             <ExternalEditor
               section={active.section}
               ctx={{ businessId, pageId, locale, currency: pageCurrency(model), presetId: draft.draft?.businessTypePresetId ?? null, ...(model.orderDeals ? { orderDeals: model.orderDeals as NonNullable<EditorContext["orderDeals"]> } : {}), ...(active.offerStart ? { offerStart: active.offerStart } : {}) }}
               item={active.item}
               context={active.context}
-              onDraftRevision={(revision, patch) => { setSavedSection(active.section); draft.adoptDraftRevision(revision, patch); }}
+              onDraftRevision={(revision, patch) => { leave.stored(); setSavedSection(active.section); draft.adoptDraftRevision(revision, patch); }}
               onOpenSection={openSectionFromIssue}
               // A save that answers after its window was closed must not close the one open now.
-              onSaved={() => { externalSaved(active.section); if (shownRef.current?.visit === active.visit) closeDialog(); reloadPreviews(); }}
-              onChanged={() => { externalSaved(active.section); reloadPreviews(); }}
+              onSaved={() => { leave.stored(); externalSaved(active.section); if (shownRef.current?.visit === active.visit) closeDialog(); reloadPreviews(); }}
+              onChanged={() => { leave.stored(); externalSaved(active.section); reloadPreviews(); }}
               onShowPublish={() => { ringAfterClose.current = true; closeDialog(); }}
               onCancel={closeDialog}
+              onLeftCard={leave.stored}
             />
+            </div>
           ) : (
           <>
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
@@ -489,6 +496,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
           )}
         </MorphDialog>
       )}
+      {leave.question}
       {timesNotice.sheet}
       <DoneReport />
     </div>

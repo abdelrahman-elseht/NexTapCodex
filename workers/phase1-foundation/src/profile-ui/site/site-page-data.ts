@@ -9,7 +9,7 @@ export interface SitePageData {
   vodafoneCash: string | null;
   /** Wi-Fi lead form and network details; null hides the Wi-Fi window. */
   wifi: WifiVisitorViewModel | null;
-  /** The About text as one line, shown under the empty cart; empty when the page has none. */
+  /** The About text as one line, shown under the empty cart; empty when the page has none or the owner hid About. */
   aboutText: string;
 }
 
@@ -30,6 +30,6 @@ export function sitePageData(model: BusinessProfileViewModel): SitePageData {
     businessName: model.businessName,
     vodafoneCash: model.vodafoneCash?.number ?? null,
     wifi: siteWifiData(model.wifi),
-    aboutText: model.about.body.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean).join(" "),
+    aboutText: model.hiddenSections?.includes("about") ? "" : model.about.body.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean).join(" "),
   };
 }

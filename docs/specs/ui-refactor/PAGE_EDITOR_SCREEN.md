@@ -50,6 +50,8 @@ First screen, hours and publish states, on 2026-12-25; not live. Code: [live edi
 - Publish shows on the first screen and its lists only while customers are behind (`unpublishedChanges` in the draft read: page content, menu, style, stamps program, Wi-Fi form). The page view keeps its Publish button at all times.
 - The parts not redrawn yet save as today: the window's one button. Name, logo and cover saves by itself with Undo; the same is approved for Photos and the four lists, not built.
 
+Closing an editor window by X, its edge or Escape, or leaving with Back, asks "Leave without saving?" when typed changes are not saved (added 2026-12-25). Cancel does not ask.
+
 Differences from the drawings, to confirm with the owner:
 
 - Rows show the first photo or a plain icon, not a small piece of the page.
