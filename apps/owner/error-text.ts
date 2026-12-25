@@ -12,7 +12,7 @@ const known: Record<string, Words> = {
   palette_already_chosen: { en: "Your colors are already set. To change them, contact NexTap.", ar: "ألوانك محددة بالفعل. لتغييرها تواصل مع NexTap." },
   palette_not_available: { en: "That palette isn't available anymore. Pick another one.", ar: "لوحة الألوان هذه لم تعد متاحة. اختر غيرها." },
   forbidden: { en: "You don't have access to this. Ask the business owner.", ar: "ليست لديك صلاحية لهذا. اسأل مالك النشاط." },
-  unauthorized: { en: "You're signed out. Open your access link again.", ar: "تم تسجيل خروجك. افتح رابط الدخول مرة أخرى." },
+  unauthorized: { en: "You were signed out. Try again.", ar: "تم تسجيل خروجك. حاول مرة أخرى." },
   not_found: { en: "This couldn't be found. It may have been removed.", ar: "تعذّر العثور على هذا. ربما تم حذفه." },
   page_not_found: { en: "This page couldn't be found.", ar: "تعذّر العثور على هذه الصفحة." },
   business_not_found: { en: "This business couldn't be found.", ar: "تعذّر العثور على هذا النشاط." },

@@ -1,7 +1,7 @@
 // Owns owner endpoint paths, revision fences and typed transport; excludes identity issuance and Worker policy.
 import { ApiRequestError, createApiClient } from "@/apps/shared/api-client";
 import { noteCounterLocked } from "./counter-mode";
-import { noteOwnerAnswer } from "./session";
+import { isSignedOut, noteOwnerAnswer, noteOwnerEmail, noteOwnerSave, ownerSignIns } from "./session";
 import { hasOwnerErrorText, ownerErrorText } from "./error-text";
 import { batchingFetch, requestTally } from "./api-batch";
 import { SAVED_EVENT } from "./saved";
@@ -170,11 +170,20 @@ if (typeof window !== "undefined" && import.meta.env?.DEV) (window as unknown as
 
 const api = createApiClient({
   fetcher: async (input, init) => {
+    const method = init?.method ?? "GET", sentIn = ownerSignIns();
+    // While signed out nothing is sent: what was typed must not leave by itself, nor on the session of someone who has
+    // since signed in from another tab. Each request is answered as the Worker would answer it.
+    if (isSignedOut()) {
+      noteOwnerAnswer(401, { error: "unauthorized" }, sentIn, method);
+      lastFailureBody = { error: "unauthorized" };
+      return Response.json(lastFailureBody, { status: 401 });
+    }
+    if (method !== "GET") noteOwnerSave();
     const response = await send(input, init);
     lastFailureBody = response.ok ? null : await response.clone().json().catch(() => null);
     learnFences(input, response);
     noteCounterLocked(response.status);
-    noteOwnerAnswer(response.status, lastFailureBody);
+    noteOwnerAnswer(response.status, lastFailureBody, sentIn, method);
     return response;
   },
 });
@@ -241,6 +250,7 @@ async function sendOwnerRequest<T>(
     }
     if (!("data" in response)) throw new Error(response.message);
     if (path === "/owner/discovery") {
+      noteOwnerEmail((response.data as { email?: unknown } | null)?.email);
       const businesses = (response.data as { businesses?: unknown } | null)?.businesses;
       if (Array.isArray(businesses)) learnDiscoveryFences(businesses as Parameters<typeof learnDiscoveryFences>[0]);
     }

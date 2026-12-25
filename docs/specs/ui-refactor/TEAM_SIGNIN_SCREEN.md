@@ -2,14 +2,14 @@
 
 Purpose: What the owner chose for the People & access page, sign-in messages, the account page and Help (T-1 to T-4, G-1 to G-4, K-1 to K-3 in [TASKS.md](TASKS.md)).
 
-Boundary: The Team page, a person's page and T-5 are built (`apps/owner/screens/collaborators.tsx`, `screens/team/`), not live. Sign-in, the account page and Help are designs only. What the pages hold today: [loyalty, team, help, sign-in](inventory/loyaltyteam.md).
+Boundary: The Team page, a person's page and T-5 are built (`apps/owner/screens/collaborators.tsx`, `screens/team/`), not live. Signing in over an open page (G-2) and the sign-in messages (G-1) are built, not live; the account page and Help are designs only. What the pages hold today: [loyalty, team, help, sign-in](inventory/loyaltyteam.md).
 
 ## Where this stands (2026-12-25)
 
 - Approved: T-5 phone removal, the Team page, one person's page with roles (built).
-- Approved, to build (2026-12-25): G-2, sign-in opens over the page so typed text stays (below).
+- Built (2026-12-25), not live: G-2, sign-in opens over the page so typed text stays, and G-1, the sign-in messages (both below).
 - Chosen, to build (2026-12-25): G-3 account page, G-4 cashier phone picker, K-2 lesson after a failed save, K-3 formal Arabic (all below). K-1 already works.
-- Still to draw, one screen at a time: T-4; G-1 sign-in messages.
+- Still to draw, one screen at a time: T-4.
 
 ## Signed out while typing (G-2), approved by the owner 2026-12-25
 
@@ -21,6 +21,19 @@ Run 2026-12-25 on a local copy: a product description was typed, "Save changes" 
 - Another email: reload, so nobody sees the last person's page. Sign-in itself does not change (same code, same 30 days).
 - Needs one small server addition, no database change: `/owner/discovery` returns the signed-in email, so the app can compare.
 - Text is still lost if the app is closed or reloaded while signed out.
+
+As built (2026-12-25, `apps/owner/signed-out-cover.tsx`, `session.ts`), beyond the above:
+
+- While signed out the app sends nothing. Back and forward are undone, and Escape does nothing.
+- "Signed in again. Press Save changes." stands above a product's Save button. Other screens say a general line at the top for 8 seconds.
+- With nothing typed and no save refused on the screen now open (only its reads failed), signing in loads the app again instead.
+- With nothing open yet (first visit), the sign-in is the whole screen, as before.
+- A ringing counter-mode phone gets a "Stop the ring" button on the cover.
+
+## Sign-in messages (G-1), built 2026-12-25 (words only, no drawing)
+
+- The page chooser says its own cause: "This email has no business yet" (with "Use another email" and "Try again"), or "Your businesses didn't load" (with "Try again"). "Sign-in is managed by your business" is gone.
+- An invitation that got no answer says "We couldn't reach NexTap" and that the invitation is not lost; a server fault says "NexTap had a problem". Only a refusal says the invitation does not work.
 
 ## Build first: level 1 fix, taking orders away must take the phone too (T-5)
 

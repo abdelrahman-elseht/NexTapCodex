@@ -28,6 +28,7 @@ It excludes Worker route/domain acceptance, shared runtime tests, and cross-role
 - `list-cards.test.ts`: how a list screen saves its cards: a new card once complete, move, remove, Undo, a save sent again.
 - `editor-done.test.tsx`: Done in the page editor windows (invalid box, waiting for the save, failure and retry, a late answer).
 - `leave-guard.test.ts`: when leaving unsaved typing asks first.
+- `signed-out.test.ts`: signed out with a page open: nothing is sent, when the page is kept, back and forward.
 - `loyalty-settings.test.ts`: Loyalty stamps screen input rules (leading zeros, Arabic digits, number ranges, 4 to 6 digit PINs).
 - `help-features.test.ts`: what How to use reads for a business (no cart hides orders and stamps; stamps off and no delivery read from settings; a failed read shows the topic).
 - `option-default-removed.test.tsx`: the catalog option editor offers no default choice control (English and Arabic) and keeps selection, Required and the multi-choice limit.

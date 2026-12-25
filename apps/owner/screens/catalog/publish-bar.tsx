@@ -5,6 +5,7 @@ import { Loader2, RotateCw } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
 import { PublishingLabel } from "../../publish-feedback";
+import { useOwnSignedInLine, useSignedInAgain } from "../../session";
 import type { SaveState } from "./save-changes";
 import type { Locale } from "./catalog-model";
 
@@ -35,13 +36,17 @@ type Props = {
 
 export function PublishBar({ locale, status, statusShown, save, publish, extra, saved }: Props) {
   const shown = statusShown || save !== null || publish !== null || Boolean(extra);
-  const saving = save?.state?.status === "saving", failed = save?.state?.status === "failed";
+  // Just signed in again over this page: the save that was refused is not "failed" any more, only still to be pressed.
+  const back = useSignedInAgain() && save !== null;
+  useOwnSignedInLine(back);
+  const saving = save?.state?.status === "saving", failed = !back && save?.state?.status === "failed";
   return <div className={shown ? "sticky bottom-[var(--nx-bar,0px)] z-30 -mx-4 -mb-4 mt-4 border-t bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:-mx-6 sm:-mb-6 sm:px-6" : undefined} data-testid="catalog-bar">
     {status}
     {extra && <div className={save || publish ? "mb-2" : undefined}>{extra}</div>}
     {save ? <div className="grid gap-1.5">
       <p aria-live="polite" className={cn("text-center text-sm", failed || save.problem ? "text-destructive" : "text-muted-foreground")}>
-        {save.problem || (save.state?.status === "failed" ? `${text(locale, "Not saved.", "متحفظش.")} ${save.state.reason}` : text(locale, "Not saved yet.", "لسه متحفظش."))}
+        {save.problem || (back ? text(locale, "Signed in again. Press Save changes.", "تم تسجيل الدخول. اضغط «حفظ التغييرات».")
+          : save.state?.status === "failed" ? `${text(locale, "Not saved.", "متحفظش.")} ${save.state.reason}` : text(locale, "Not saved yet.", "لسه متحفظش."))}
       </p>
       <Button type="button" size="touch-lg" variant={failed ? "outline" : "default"} data-help="catalog.product.save" data-help-state={save.state?.status ?? "idle"}
         className={cn("w-full text-base font-semibold", failed && "border-destructive text-destructive hover:text-destructive")}
