@@ -5,7 +5,7 @@ import { Check } from "lucide-react";
 import { Input } from "@/apps/shared/components/ui/input";
 import { cn } from "@/apps/shared/utils";
 import { pick } from "../copy";
-import { withTimezone } from "../editors/hours-days";
+import { pickTimezone } from "../editors/hours-days";
 import { timezoneOf } from "../editors/hours-model";
 import { Footer, LookFrame, type LookProps } from "./frame";
 import { cityName, findZones, timeIn } from "./zones";
@@ -30,7 +30,7 @@ export function ZoneScreen(props: LookProps & { onSee: () => void }) {
             const on = zone === current;
             return (
               <li key={zone} className="grid">
-                <button type="button" aria-pressed={on} data-zone={zone} onClick={() => { setQuery(""); void saved.save("timezone", (page) => withTimezone(page, zone)); }}
+                <button type="button" aria-pressed={on} data-zone={zone} onClick={() => { setQuery(""); void saved.save("timezone", (page) => pickTimezone(page, zone)); }}
                   className={cn("flex min-h-14 w-full items-center gap-3 rounded-xl px-3 py-1.5 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50", on ? "bg-primary text-primary-foreground" : "active:bg-muted")}>
                   <span className="grid min-w-0 flex-1">
                     <span className="truncate font-semibold">{cityName(zone, locale)}</span>

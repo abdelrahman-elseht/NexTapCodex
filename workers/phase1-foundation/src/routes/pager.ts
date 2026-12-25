@@ -189,9 +189,9 @@ router.post("/api/pager/:slug", async (c) => {
   // idempotency key, as this one wrote nothing).
   if (priced && totals && order.expectTotalMinor !== undefined && (priced.totalMinor !== order.expectTotalMinor || priced.lines.some((line) => line.problem))) {
     // With every line refused, the page would drop them all and hide its own message with the empty cart. Answer with words
-    // it shows and keep the cart; `closed` makes it take a new id, as this one wrote nothing.
+    // it shows and keep the cart; nothing else is read for them.
     const [first] = priced.lines;
-    if (first && priced.lines.every((line) => line.problem)) return c.json({ error: "not_orderable", closed: true, message: notOrderable(first, asked === "ar" || asked === "en" ? asked : language) }, 429);
+    if (first && priced.lines.every((line) => line.problem)) return c.json({ error: "not_orderable", message: notOrderable(first, asked === "ar" || asked === "en" ? asked : language) }, 429);
     return c.json({ error: "prices_changed", lines: priced.lines, totals }, 409);
   }
   const push = c.env.VAPID_PUBLIC_KEY && c.env.VAPID_PRIVATE_KEY && c.env.VAPID_SUBJECT
