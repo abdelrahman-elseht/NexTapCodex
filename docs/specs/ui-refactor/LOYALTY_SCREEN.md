@@ -44,6 +44,42 @@ The card as the customer has it, the last stamp with who gave it, and the last f
 
 ## Moving a card to a new number (wanted by the owner 2026-12-25; who may do it: proposed, owner app only)
 
+The owner wants the stamps to follow a customer who changed number, the old card gone, and a person checking the card is theirs.
+
+- Check: by eye, no box to paste a link in. The screen warns "Check it is really them" (show the café's WhatsApp message with the card, or ask name and last visit) and needs a tick. No code can reach a number they no longer have, and no SMS service is added.
+- Who: only the owner app (owner only), never the cashier phone (recommended after their question; a cashier-mode phone already gets `counter_locked` for every other route). A manager's PIN leaves cashier mode, as today.
+- Opened from a new line under the customer's card, "Move to a new number". Pictures `5-move-{en,ar}.png` (`draw-move.mjs`).
+- Cost estimate (not measured): 1 request and a few D1 rows written per move (a move onto an existing card also re-points that card's history rows). Even 500 businesses x 10 moves x 30 rows a month is 150,000 rows against 50 million included: $0 extra.
+- By hand today, with no new work: the cashier stamps the new number once, the owner adds the rest and deletes the old card. The history is lost.
+
+### Rules so no stamp is lost or doubled (proposed; from reading the code, not run)
+
+One new owner-only route, no database change, one D1 batch (all or nothing), every write conditional on what the screen showed (card still under the old number, same stamps, same free items used), and an audit record.
+
+| Case | Rule |
+|---|---|
+| New number has no card | Change the card's `phone_key` and last 3 digits. The row and its id stay, so history, free items and a free-item code already on the customer's phone still work. The old card link stops; "Send the card to the new number" gives the new one. |
+| New number already has a card | Show that card's name and count and the total, then "Add them together". No Undo. Keep the new number's card: add the old stamps (first converted to today's stamps needed, as a stamp does) and free items used, re-point history, delete the old card. |
+| Pressed twice, or two phones | The second write matches nothing under the old number. If this card is already at that number, answer done; else "This card already moved". Nothing is added twice. The button is busy after one press. |
+| Undo after the card was used | Undo works only while stamps, free items used and last stamp are as the move left them. Otherwise "Used since the move" and nothing changes; the owner fixes it by moving again or changing the count. |
+| A free item waiting | It is part of the stamp count, so it moves (or adds) with it. |
+| Wrong new number typed | A valid mobile, not the old one. The tick line reads the whole number back. A card already there shows its name before anything is added. Undo right after. |
+| An order still waiting under the old number (up to 24 hours) | Stamping it starts a new card under the old number. Move again to add it. |
+
+Stamps off: a card cannot be shown, so it cannot be moved (same as fixing the count).
+
+## What the server allows today
+
+| Wish | Today | How |
+|---|---|---|
+| Rename a cashier | Yes, tried on a local copy | `PATCH /loyalty/cashiers/:id` with `name` |
+| Remove a cashier | No route | "Turn off"; turned-off people go under one closed line |
+| Unlock a cashier | Yes, read in code | A new PIN clears the lock |
+| Give or take back a free item | Yes, tried on a local copy | `POST /loyalty/fix-count`, plus or minus one card's worth of stamps (0 to ten cards) |
+| Move a card to a new number | No route | `fix-count` answers 404 for a number with no card. See "Moving a card" |
+
+## Moving a card to a new number (wanted by the owner 2026-12-25; who may do it: proposed, owner app only)
+
 The owner wants the stamps to follow a customer who changed number, the old card deleted, and real proof that the card is theirs.
 
 - Proof: the card link the café sent to the old number on WhatsApp (`#card=` token, purpose "card"). It holds the old card's key and is signed, so the server can check it. A token answered to an order (purpose "view") is refused: anyone can type any number in an order. No code can be sent to a number they no longer have, and no SMS service is added.
