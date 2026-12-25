@@ -89,6 +89,14 @@ The person is the shop owner, on a phone, changing one thing between customers. 
 
 Where one value is needed: orders go to the first WhatsApp number (told to the owner). Proposed: the cart shows the first Vodafone Cash number.
 
+Built on 2026-12-25, not live ([contact](../../../apps/owner/screens/live-editor/contact/INDEX.md)), with the quick button rows. It replaces today's phone, social links and payment windows. No database change: the list is new fields in the page's saved profile. To confirm with the owner:
+- A page that never used the new screens shows and saves what it did before: the older fields are read as the list, and the saved contact keeps the phone only until the owner turns others on.
+- A social link with its own button is not shown again under Social links.
+- "Footer logo" stays as a row under Bottom of your page.
+- A new wallet number that starts with 012 is ticked for Orange Cash, any other for Vodafone Cash.
+- InstaPay: a link opens, a number or name is copied by a tap.
+- The cart still shows the first Vodafone Cash number.
+
 ## Name, logo and cover
 
 The owner picked "a picture and a list" over a form, and asked for it to be better and faster, to see what they are doing, and to get feedback. Approved:
@@ -299,6 +307,8 @@ Build the same window as Vodafone Cash, with the full code `*7115*7*<wallet numb
 
 Keep the whole code in one place that is easy to change. Never ask for a PIN. Try "Open dialer" on an iPhone and an Android.
 
+Built on 2026-12-25 with the full code, in `profile-ui/site/site-wallet-window.ts`. **Not yet tried on a real Orange line.**
+
 ## Today and new
 
 Read in the code, not run.
@@ -362,8 +372,8 @@ Not in today's editor and not added: older versions, taking the page offline. Un
 
 1. Built, not live: first screen, opening hours, publish states; name, logo and cover.
 2. Built, not live: Photos; services, reviews, locations and questions.
-3. Phone and links, saved contact, bottom of page, payments.
-4. Quick button rows on the customer page, as its own step, with tests of older pages.
+3. Built, not live: phone and links, saved contact, bottom of page, payments.
+4. Built, not live: quick button rows on the customer page.
 5. Page style and words, with picking the style.
 6. Ordering with offers at checkout, About, Wi-Fi, move or hide parts.
 7. Today's news, once picked.
