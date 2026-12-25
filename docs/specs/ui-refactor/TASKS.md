@@ -350,6 +350,8 @@ Screens or places that do not exist today. Each needs the owner's yes before it 
 | X-13 | Cafés that need help today | NexTap staff | Checked one by one | S-13 |
 | X-14 | First day for a new cashier or team member | Cashier, member | No first steps by role | H-5 |
 
+Owner's pick, 2026-12-25: add only X-8, the waiter page's link and QR beside the staff phones, shown only where a waiter page exists. No added cost. X-5 is not wanted now. X-8 is waiting to be built.
+
 ## Misleading screens and words
 
 Every task of kind "Misleading", worst first:
