@@ -1,5 +1,6 @@
 // Owns reading and writing the guest Wi-Fi: the network (GET and PUT /wifi-network, with the code drawn in this browser)
-// and the form guests fill first (GET and PUT /wifi-form), one write at a time and after the screen's other saves.
+// and the form guests fill first (GET and PUT /wifi-form), one write at a time and after the screen's other saves; as the
+// page is closed or hidden what waits leaves at once (../page-closing.ts).
 // Excludes what is asked (wifi-screen.tsx, wifi-ask.tsx) and visitor answers (../../leads.tsx).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OwnerAccessError, OwnerConflictError, ownerGet, ownerPut } from "@/apps/owner/api";
@@ -8,7 +9,10 @@ import { pick, type Locale } from "../copy";
 import { mergeDraft } from "../merge-draft";
 import type { EditorContext } from "../editors/photo-picker";
 import { renderWifiQrSvg } from "../editors/wifi-qr-svg";
+import { createLeavingQueue, sendNoted, usePageClosing } from "../page-closing";
 import type { SaveState } from "../question-screen/question-screen";
+import { createSavesOnWay } from "../saves-on-way";
+import { wifiFormPart, wifiNetworkPart } from "@/workers/phase1-foundation/src/domain/content-print";
 
 export type FieldType = "text" | "email" | "phone" | "number";
 export type WifiField = { name: string; type: FieldType; required: boolean; label: string };
@@ -58,7 +62,9 @@ export function useWifi(ctx: EditorContext, writes: WifiWrites, onSaved: () => v
   const [loadError, setLoadError] = useState<string | null>(null);
   const [state, setState] = useState<SaveState>({ status: "idle" });
   const stored = useRef<{ form: WifiForm | null; network: Network }>({ form: null, network: { ssid: "", password: null } });
-  const chain = useRef<Promise<unknown>>(Promise.resolve());
+  const [queue] = useState(createLeavingQueue);
+  const [onWay] = useState(() => ({ network: createSavesOnWay(), form: createSavesOnWay() }));
+  const closing = usePageClosing(queue.push);
   const writesRef = useRef(writes);
   writesRef.current = writes;
   // What this phone typed while another phone's save stands in its way. Nothing is sent until the owner chooses.
@@ -93,13 +99,13 @@ export function useWifi(ctx: EditorContext, writes: WifiWrites, onSaved: () => v
     onKeepMine: () => { void chooseRef.current(true); }, onTakeLatest: () => { void chooseRef.current(false); },
   }), [locale]);
 
-  const write = useCallback((mine: { network?: Network; form?: WifiForm }, job: () => Promise<void>): Promise<boolean> => {
+  const write = useCallback((kind: "network" | "form", mine: { network?: Network; form?: WifiForm }, job: () => Promise<void>): Promise<boolean> => {
     if (clash.current) {
       Object.assign(clash.current, mine);
       return Promise.resolve(false);
     }
     setState({ status: "saving" });
-    const run = chain.current.then(async () => {
+    return queue.add(kind, async () => {
       // A save queued behind the one that clashed waits for the choice too.
       if (clash.current) {
         Object.assign(clash.current, mine);
@@ -112,46 +118,48 @@ export function useWifi(ctx: EditorContext, writes: WifiWrites, onSaved: () => v
         return true;
       } catch (error) {
         if (error instanceof OwnerConflictError) {
-          clash.current = { ...mine };
+          clash.current = Object.assign(clash.current ?? {}, mine);
           setClashed(true);
           ask(error);
-        } else setState({ status: "error", message: words(error, locale), retry: () => { void write(mine, job); } });
+        } else setState({ status: "error", message: words(error, locale), retry: () => { void write(kind, mine, job); } });
         return false;
       }
-    });
-    chain.current = run;
-    return run;
-  }, [locale, onSaved, ask]);
+    }, closing());
+  }, [locale, onSaved, ask, queue, closing]);
 
   const saveNetwork = useCallback((next: Network): Promise<boolean> => {
     const value = { ssid: next.ssid.trim(), password: next.password };
-    return write({ network: value }, async () => {
+    return write("network", { network: value }, async () => {
       const now = stored.current.network;
-      if (value.ssid === now.ssid && value.password === now.password) return;
+      if (!onWay.network.unknown() && value.ssid === now.ssid && value.password === now.password) return;
       const qrSvg = wifiCode(value);
-      await writesRef.current.flush();
-      const result = await ownerPut<{ draftRevision: number }>(businessId, pageId, "/wifi-network",
-        { expectedRevision: writesRef.current.savedRevision(), ...value, qrSvg }, { keepalive: true });
+      // A closing page cannot wait: the screen's other saves may never answer.
+      if (!closing()) await writesRef.current.flush();
+      const result = await sendNoted(onWay.network, wifiNetworkPart({ ...value, qrSvg }), writesRef.current.savedRevision(),
+        (fence) => ownerPut<{ draftRevision: number }>(businessId, pageId, "/wifi-network", { ...fence, ...value, qrSvg }, { keepalive: true }));
+      if (!result) return;
       stored.current.network = value;
       setNetwork((current) => current && { ...current, ...value });
       writesRef.current.adoptNetwork(result.draftRevision, { ...value, qrSvg });
     });
-  }, [write, businessId, pageId]);
+  }, [write, onWay, closing, businessId, pageId]);
 
   const saveForm = useCallback((next: WifiForm): Promise<boolean> => {
     const value = { ...next, fields: next.fields.map((field) => ({ ...field, label: field.label.trim() })) };
     setForm(value);
-    return write({ form: value }, async () => {
+    return write("form", { form: value }, async () => {
       const now = stored.current.form!;
-      if (JSON.stringify({ ...value, revision: now.revision }) === JSON.stringify(now)) return;
-      const result = await ownerPut<{ revision?: number }>(businessId, pageId, "/wifi-form",
-        { expectedRevision: now.revision, enabled: value.enabled, retentionDays: value.retentionDays, fields: value.fields }, { keepalive: true });
+      if (!onWay.form.unknown() && JSON.stringify({ ...value, revision: now.revision }) === JSON.stringify(now)) return;
+      const result = await sendNoted(onWay.form, wifiFormPart(value), now.revision,
+        (fence) => ownerPut<{ revision?: number }>(businessId, pageId, "/wifi-form",
+          { ...fence, enabled: value.enabled, retentionDays: value.retentionDays, fields: value.fields }, { keepalive: true }));
+      if (!result) return;
       // The next save must name the revision the server holds now.
-      const fresh = typeof result?.revision === "number" ? { ...value, revision: result.revision } : await ownerGet<WifiForm>(businessId, pageId, "/wifi-form");
+      const fresh = typeof result.revision === "number" ? { ...value, revision: result.revision } : await ownerGet<WifiForm>(businessId, pageId, "/wifi-form");
       stored.current.form = fresh;
       setForm(fresh);
     });
-  }, [write, businessId, pageId]);
+  }, [write, onWay, businessId, pageId]);
 
   /** After a clash, as on the money questions: this phone's own changes go on top of the other phone's save, or the other
    *  version is shown and this one is dropped. */
@@ -171,7 +179,9 @@ export function useWifi(ctx: EditorContext, writes: WifiWrites, onSaved: () => v
     take(latest);
     clash.current = null;
     setClashed(false);
-    chain.current = Promise.resolve(true);
+    queue.reset();
+    onWay.network.forget();
+    onWay.form.forget();
     const theirs = { form: latest[0], network: { ssid: latest[1].ssid, password: latest[1].password } };
     if (!keep) {
       setState({ status: "idle" });
@@ -188,7 +198,7 @@ export function useWifi(ctx: EditorContext, writes: WifiWrites, onSaved: () => v
   };
 
   /** How the save on its way, or the last one, ended. A box saves when it is left, so Done asks here too. */
-  const settled = useCallback((): Promise<boolean> => chain.current.then((ok) => ok !== false), []);
+  const settled = useCallback((): Promise<boolean> => queue.settled(), [queue]);
 
   return { form, network, loadError, reload: read, state, saveNetwork, saveForm, settled, clashed, reset };
 }

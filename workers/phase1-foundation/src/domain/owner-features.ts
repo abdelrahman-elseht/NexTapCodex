@@ -1,5 +1,6 @@
 // Owns Wi-Fi lead invariants and the owner read of the counted buttons and items; excludes authentication and rendering.
 import type { D1Database } from "@cloudflare/workers-types";
+import { contentPrint, wifiFormPart } from "./content-print";
 import { DomainError } from "./errors";
 import { getTrackingOptions, type TrackingOptions } from "./profile-tracking";
 
@@ -21,10 +22,26 @@ export async function getOwnerWifiForm(db: D1Database, input: {
     fields: row ? JSON.parse(row.fields) as WifiFormField[] : [] };
 }
 
-export async function saveOwnerWifiForm(db: D1Database, input: {
+type WifiFormSave = {
   identityId: string; issuer: string; subject: string; businessId: string; pageId: string; expectedRevision: number;
   enabled: boolean; retentionDays: number; fields: WifiFormField[];
-}): Promise<{ id: string; revision: number; assigned: boolean; enabled: boolean; retentionDays: number; fields: WifiFormField[] }> {
+  /** Prints of the same phone's saves, sent from `expectedRevision`, that had not answered when this one left (drafts.ts). */
+  after?: string[] | undefined;
+};
+type WifiFormSaved = { id: string; revision: number; assigned: boolean; enabled: boolean; retentionDays: number; fields: WifiFormField[] };
+
+export async function saveOwnerWifiForm(db: D1Database, input: WifiFormSave): Promise<WifiFormSaved> {
+  // One of the earlier saves may land between this one's read and its write: read again, once for each.
+  for (let again = input.after?.length ?? 0; ; again -= 1) {
+    try {
+      return await writeWifiForm(db, input);
+    } catch (error) {
+      if (again <= 0) throw error;
+    }
+  }
+}
+
+async function writeWifiForm(db: D1Database, input: WifiFormSave): Promise<WifiFormSaved> {
   await assertOwnerWifiPage(db, input);
   if (!Number.isInteger(input.expectedRevision) || input.expectedRevision < 0 || !Number.isInteger(input.retentionDays) ||
       input.retentionDays < 1 || input.retentionDays > 7 || input.fields.length > 20 ||
@@ -33,9 +50,16 @@ export async function saveOwnerWifiForm(db: D1Database, input: {
         !["text", "email", "phone", "number"].includes(field.type) || !field.label.trim() || field.label.length > 80)) {
     throw new DomainError("invalid_wifi_fields", 400);
   }
-  const current = await db.prepare("SELECT id,revision FROM wifi_forms WHERE page_id=?")
-    .bind(input.pageId).first<{ id: string; revision: number }>();
-  if ((current?.revision ?? 0) !== input.expectedRevision) throw new DomainError("revision_conflict", 409);
+  const current = await db.prepare("SELECT id,revision,enabled,retention_days AS retentionDays,fields_json AS fields FROM wifi_forms WHERE page_id=?")
+    .bind(input.pageId).first<{ id: string; revision: number; enabled: number; retentionDays: number; fields: string }>();
+  const ahead = (current?.revision ?? 0) - input.expectedRevision;
+  if (ahead !== 0) {
+    // What is stored must be one of those earlier saves, or someone else saved.
+    const earlier = current && ahead > 0 && ahead <= (input.after?.length ?? 0) && input.after!.includes(contentPrint(wifiFormPart(
+      { enabled: current.enabled === 1, retentionDays: current.retentionDays, fields: JSON.parse(current.fields) as WifiFormField[] })));
+    if (!earlier) throw new DomainError("revision_conflict", 409);
+    input = { ...input, expectedRevision: current.revision };
+  }
   const now = new Date().toISOString();
   const id = current?.id ?? crypto.randomUUID();
   const next = input.expectedRevision + 1;

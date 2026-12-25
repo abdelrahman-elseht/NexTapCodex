@@ -14,6 +14,8 @@ export const identifier = z.string().min(1).max(200);
 /** A stored photo's id, which is longer than other ids (MEDIA_ASSET_ID_MAX_LENGTH). */
 export const mediaAssetId = z.string().min(1).max(MEDIA_ASSET_ID_MAX_LENGTH);
 export const revision = z.number().int().positive();
+/** Prints of the same phone's saves that had not answered when this one left (domain/drafts.ts). */
+export const afterPrints = z.array(z.string().max(40)).min(1).max(16).optional();
 
 export async function input<T>(context: OwnerContext, schema: z.ZodType<T>): Promise<T> {
   return schema.parse(await context.req.json());

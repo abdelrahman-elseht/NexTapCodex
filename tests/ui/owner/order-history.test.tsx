@@ -2,7 +2,7 @@
 // shape, a range's money and counts, the phone's older orders and whole amounts without ".00". No real customers.
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { OrderRow } from "@/apps/owner/screens/order-history";
 import { fromServer, money, onlyOnPhone, rangeStart, totals, type HistoryRow, type ServerDay, type ServerOrder } from "@/apps/owner/order-history/server";
 import { buildOrderCsv } from "@/apps/owner/order-history/csv";
@@ -25,6 +25,14 @@ describe("owner order history row", () => {
     expect(html).toContain("9:30 AM");
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain("No sugar");
+  });
+
+  it("says the café's time and puts it in the download, once this phone knows the café's zone", () => {
+    vi.stubGlobal("localStorage", { getItem: (key: string) => key === "nextap-cafe-zone:p" ? "Africa/Cairo" : null });
+    const order = fromServer(server({ at: Date.parse("2026-12-12T22:30:00Z") }), "p");
+    expect(render(order, "en")).toContain("12:30 AM");
+    expect(buildOrderCsv([order], "en")).toContain('"2026-12-13 00:30"');
+    vi.unstubAllGlobals();
   });
 
   it("opens in place with options, note and total, and offers the order's page only while it can still be used", () => {

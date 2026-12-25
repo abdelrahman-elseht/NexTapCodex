@@ -5,7 +5,7 @@ import type { KeptOrder } from "./store";
 import { Button } from "@/apps/shared/components/ui/button";
 import { countKeptSince, listKeptOrders } from "./store";
 import { buildOrderCsv, localStamp } from "./csv";
-import { whereOpenSafe, dismissReminder, lastExportAt, markExported, prefersShare, reminderDue, remindedToday, saveCsv } from "./safety";
+import { cafeZone, whereOpenSafe, dismissReminder, lastExportAt, markExported, prefersShare, reminderDue, remindedToday, saveCsv } from "./safety";
 import { arCount, enCount } from "@/apps/shared/plural";
 
 const words = {
@@ -36,7 +36,7 @@ export default function ExportReminder({ pageId, locale }: { pageId: string; loc
   const later = () => { dismissReminder(pageId); setWaiting([]); };
   const save = async () => {
     const now = Date.now();
-    const file = new File([buildOrderCsv(waiting, locale)], `orders-${localStamp(now).slice(0, 10)}.csv`, { type: "text/csv;charset=utf-8" });
+    const file = new File([buildOrderCsv(waiting, locale)], `orders-${localStamp(now, cafeZone(pageId)).slice(0, 10)}.csv`, { type: "text/csv;charset=utf-8" });
     if (!(await saveCsv(file, prefersShare()))) return;
     // Up to the newest order in the file, so an order that came while the bar was open waits for the next download.
     markExported(pageId, waiting.reduce((newest, order) => Math.max(newest, order.receivedAt), 0));

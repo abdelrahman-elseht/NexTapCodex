@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
+import { contentPrint, orderModesPart, wifiFormPart, wifiNetworkPart } from "../../workers/phase1-foundation/src/domain/content-print";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
 
@@ -158,6 +159,35 @@ describe("owner profile settings: Wi-Fi network, order types, sparse drafts", ()
       body: JSON.stringify({ expectedRevision: 1, ssid: "Cafe", password: null }) }, env);
     expect(notEntitled.status).toBe(403);
     expect(await notEntitled.json()).toEqual({ error: "wifi_leads_not_entitled" });
+  });
+
+  it("takes a save sent as the page closed, whether the earlier one landed or not, and refuses it after anyone else's", async () => {
+    const put = async (path: string, body: object) => app.request(`${base}${path}`, { method: "PUT",
+      headers: { ...owner, "x-owner-wifi-form-module-revision": "1" }, body: JSON.stringify(body) }, env);
+    const { draftRevision: from } = await (await app.request(`${base}/wifi-network`, { headers: owner }, env)).json() as { draftRevision: number };
+    const first = { ssid: "Cafe", password: "first-pass-1" }, second = { ssid: "Cafe", password: "second-pass-2" };
+    const after = [contentPrint(wifiNetworkPart(first))];
+
+    // Neither has landed: the newer one is taken from the same revision.
+    expect((await put("/wifi-network", { expectedRevision: from, ...first })).status).toBe(200);
+    // The earlier one landed first: taken too.
+    expect((await put("/wifi-network", { expectedRevision: from, ...second, after })).status).toBe(200);
+    // What is stored is no longer the earlier one: someone else saved.
+    expect((await put("/wifi-network", { expectedRevision: from, ssid: "Old", password: null, after })).status).toBe(409);
+
+    const modes = { orderModes: ["pickup"], orderTimes: {} };
+    const revision = (await (await app.request(`${base}/order-modes`, { headers: owner }, env)).json() as { draftRevision: number }).draftRevision;
+    expect((await put("/order-modes", { expectedRevision: revision, ...modes })).status).toBe(200);
+    const later = { expectedRevision: revision, orderModes: ["pickup"], orderTimes: { pickup: { kind: "always" } } };
+    expect((await put("/order-modes", { ...later, after: [contentPrint(orderModesPart(["delivery"], {}))] })).status).toBe(409);
+    expect((await put("/order-modes", { ...later, after: [contentPrint(orderModesPart(modes.orderModes, modes.orderTimes))] })).status).toBe(200);
+
+    const form = { enabled: true, retentionDays: 3, fields: [{ name: "name", type: "text" as const, required: true, label: "Your name" }] };
+    const start = (await (await app.request(`${base}/wifi-form`, { headers: { ...owner, "x-owner-wifi-form-module-revision": "1" } }, env)).json() as { revision: number }).revision;
+    expect((await put("/wifi-form", { expectedRevision: start, ...form })).status).toBe(200);
+    const next = { expectedRevision: start, ...form, retentionDays: 4 };
+    expect((await put("/wifi-form", next)).status).toBe(409);
+    expect((await put("/wifi-form", { ...next, after: [contentPrint(wifiFormPart(form))] })).status).toBe(200);
   });
 
   it("stores a non-empty subset of the preset order types and rejects anything else", async () => {
