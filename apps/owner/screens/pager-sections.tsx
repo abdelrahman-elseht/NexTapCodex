@@ -222,7 +222,8 @@ export function TableCountForm({ locale, tableCount, busy, state, onSave }: {
   const [value, setValue] = useState(tableCount ? String(tableCount) : "");
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { setValue(tableCount ? String(tableCount) : ""); }, [tableCount]);
-  const changed = value !== (tableCount ? String(tableCount) : "");
+  // as a number, so "08" for 8 is no change and unreadable text is one
+  const changed = readWhole(value) !== tableCount;
   const submit = () => {
     const count = readWhole(value);
     if (count === undefined || (count !== null && (count < 1 || count > maxTableCount))) { setError(t.countInvalid); return; }
@@ -230,7 +231,7 @@ export function TableCountForm({ locale, tableCount, busy, state, onSave }: {
     void onSave(count);
   };
   return (
-    <form className="grid gap-2" data-help="tour.pager.tables" onSubmit={(event) => { event.preventDefault(); submit(); }}>
+    <form className="grid gap-2" data-help="tour.pager.tables" data-busy={changed ? "" : undefined} onSubmit={(event) => { event.preventDefault(); submit(); }}>
       <label htmlFor="pager-table-count" className="text-sm font-medium">{t.tableCount}</label>
       <div className="flex flex-wrap items-center gap-2">
         <Input id="pager-table-count" data-help="pager.tables" className="h-11 w-28 text-base" inputMode="numeric" autoComplete="off" placeholder={t.noLimit} value={value}

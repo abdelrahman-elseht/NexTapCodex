@@ -128,4 +128,12 @@ describe("a view kept in the history's state, as a phone's page is", () => {
     navigator.replace({ pathname: path });
     expect(questions.length).toBe(1);
   });
+
+  it("says where the move goes, so a screen can ask only about what that move drops", () => {
+    stop();
+    const seen: Array<string | undefined> = [];
+    stop = guardLeaving({ navigator, win, hearHistory, unsaved: (to) => { seen.push(to); return false; }, ask: (next) => questions.push(next) });
+    navigator.push({ pathname: "/owner/businesses/b/pages/p/media" });
+    expect(seen).toEqual(["/owner/businesses/b/pages/p/media"]);
+  });
 });

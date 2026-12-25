@@ -34,7 +34,7 @@ export function DefaultReadyChoice({ locale, initial, onSave }: { locale: "en" |
   };
   const minutes = parseDefaultReady(typed);
   return (
-    <form className="grid gap-2 border-t pt-3 text-sm" data-testid="default-ready-choice" noValidate
+    <form className="grid gap-2 border-t pt-3 text-sm" data-testid="default-ready-choice" data-busy={on && minutes !== saved ? "" : undefined} noValidate
       onSubmit={(event) => { event.preventDefault(); if (minutes === null) setState("invalid"); else void save(minutes); }}>
       <p className="font-medium">{t.title}</p>
       <p id="default-ready-help" className="text-muted-foreground">{t.help}</p>
