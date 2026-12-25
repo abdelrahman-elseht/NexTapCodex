@@ -32,7 +32,7 @@ export const goTo = (screen: string, appears: Anchor, menu: Words) => go(screen,
 // Looking and changing.
 
 export const openProduct = step("see", "catalog.list", w("Open the item", "افتح الصنف"), w("Tap the item you want.", "دوس على الصنف اللي عايزه."),
-  { appears: "catalog.product.price", screen: "catalog", shot: { ring: "catalog.product.open" } });
+  { appears: "catalog.product.words", screen: "catalog", shot: { ring: "catalog.product.open" } });
 
 /** A tap on a part of the Pages preview, which opens its editor window. */
 export const openPart = (section: PageSection, appears: Anchor, name: Words, say: Words): Step =>
@@ -97,13 +97,13 @@ export const publishPage = (more: Partial<Step> = {}): Step => done("pages.publi
 
 /** The step that reaches guests from Products; the owner may answer "Not yet". */
 export const publishProducts = (more: Partial<Step> = {}): Step => done("catalog.publish", "catalog", w("Publish", "انشر"),
-  w("Publish now? Tap Publish products.", "تنشر دلوقتي؟ دوس «نشر المنتجات»."), {
+  w("Publish now? Tap Publish changes.", "تنشر دلوقتي؟ دوس «نشر التغييرات»."), {
     ...publishing,
     ...notSent,
     fine: w("This sends all your saved product changes.", "ده هينشر كل تعديلات المنتجات المحفوظة."),
     line: w("Now guests see it.", "دلوقتي العملاء بيشوفوه."),
     careful: w("This sends all your saved product changes, not only this one.", "ده بينشر كل تعديلات المنتجات المحفوظة، مش التعديل ده بس."),
-    later: w("When you’re ready, tap Publish products.", "لما تخلص، دوس «نشر المنتجات»."),
+    later: w("When you’re ready, tap Publish changes on Products.", "لما تخلص، دوس «نشر التغييرات» في «المنتجات»."),
     ...more,
   });
 

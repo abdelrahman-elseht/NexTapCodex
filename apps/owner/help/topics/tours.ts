@@ -75,9 +75,11 @@ export const tours: readonly Topic[] = [
     part("pages.preview", w("Your page", "صفحتك"), w("Tap any part of your page to change it.", "دوس على أي حتة في صفحتك عشان تغيّرها.")),
   ]),
   tour("catalog", w("Products", "المنتجات"), [
+    part("catalog.list", w("Your products", "منتجاتك"), w("Type a new price here. Tap a name for the rest.", "اكتب سعر جديد هنا. ودوس على الاسم للباقي.")),
+    part("catalog.product.offer", w("Offers", "العروض"), w("Put an item on offer, with a start and an end.", "اعمل عرض على صنف، ببداية ونهاية.")),
+    part("catalog.product.sold-out", w("Sold out", "نفد"), w("Ran out? Switch it on. Guests see it at once.", "خلص؟ شغّله. العملاء بيشوفوه على طول.")),
+    part("catalog.add", w("Add a product", "إضافة منتج"), w("Add something new: name, price, category.", "ضيف حاجة جديدة: اسم وسعر وفئة.")),
     part("catalog.publish", w("Publish", "النشر"), w("Guests see your changes only after this.", "العملاء مش بيشوفوا تعديلاتك غير بعد ما تنشر.")),
-    part("catalog.list", w("Your products", "منتجاتك"), w("Tap a product to change its price or photo.", "دوس على المنتج تغيّر سعره أو صورته.")),
-    part("catalog.add-product", w("Add a product", "إضافة منتج"), w("Add something new: name, price, category.", "ضيف حاجة جديدة: اسم وسعر وفئة.")),
     part("catalog.categories", w("Categories", "الفئات"), w("Guests only see products that are in a category.", "العملاء بيشوفوا بس المنتجات اللي جوه فئة.")),
   ]),
   tour("schedules", w("Planned changes", "تغييرات مجدولة"), [

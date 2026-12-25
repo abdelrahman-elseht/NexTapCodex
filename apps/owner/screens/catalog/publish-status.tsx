@@ -1,4 +1,4 @@
-// Owns the lines under the Products header while publishing and after it: what is true for guests now, with a link there.
+// Owns the lines above the Products page's bottom button while publishing and after it: what is true for guests now, with a link there.
 // Also turns the publish answer, or its failure, into what is shown. Excludes sending it (index.tsx) and the busy label (../../publish-feedback.tsx).
 import { Link } from "react-router-dom";
 import { publishingText, publishUnconfirmed, publishUnconfirmedText, slowPublishText, useSlowPublish } from "../../publish-feedback";
@@ -34,7 +34,7 @@ export function CatalogPublishStatus({ businessId, pageId, locale, publishing, o
   const shown = slow || outcome !== null;
   // The live region stays in the page while empty, so a screen reader announces what appears in it (no role="status": the
   // screen's notice line above it is the one status).
-  return <div aria-live="polite" data-testid="catalog-publish-status" className={shown ? "-mt-3 mb-4 grid gap-1 rounded-lg border p-3 text-sm" : "sr-only"}>
+  return <div aria-live="polite" data-testid="catalog-publish-status" className={shown ? "mb-3 grid gap-1 text-sm" : "sr-only"}>
     {publishing && <p className="sr-only">{publishingText(locale)}</p>}
     {slow && <p>{slowPublishText(locale)}</p>}
     {outcome?.kind === "live" && <p className="font-medium">{t("Published. Your customers see it now.", "اتنشر. العملاء شايفينه دلوقتي.")}</p>}

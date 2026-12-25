@@ -16,7 +16,9 @@ const run = (state: State, ...events: Event[]) => events.reduce((current, event)
 const world = (screen: string, present: string[] = [], states: Record<string, string> = {}, item: string | null = null): Event =>
   ({ type: "world", world: { screen, present, states, item } satisfies World });
 const home = world("overview", ["nav.menu"]);
-const list = world("catalog", ["catalog.list", "catalog.publish"]);
+const list = world("catalog", ["catalog.list", "catalog.publish", "catalog.product.price"]);
+// The list with no price box in sight, as on a product's own page or while the list loads again.
+const bare = world("catalog", ["catalog.list", "catalog.publish"]);
 const open = (states: Record<string, string> = {}, item = "p1") =>
   world("catalog", ["catalog.list", "catalog.publish", "catalog.product.price", "catalog.product.save"], states, item);
 const fill: Event = { type: "fill", anchor: "catalog.product.price", value: "5" };
@@ -37,30 +39,30 @@ describe("change a price", () => {
 
   it("skips the menu steps when the owner is already on Products", () => {
     expect(started(list)).toMatchObject({ status: "running", step: 1 });
-    expect(started(open())).toMatchObject({ status: "running", step: 2 });
+    expect(started(open())).toMatchObject({ status: "running", step: 1 });
   });
 
-  it("keeps the typed value for the later words, and returns to Open a product when it is closed", () => {
+  it("keeps the typed value for the later words, and returns to the price box when it is out of sight", () => {
     const save = atSave();
-    expect(save).toMatchObject({ step: 3, value: "5" });
-    expect(run(save, list).step).toBe(1);
+    expect(save).toMatchObject({ step: 2, value: "5" });
+    expect(run(save, bare).step).toBe(2);
     // the same product again: the typed price is still in it
-    expect(run(save, list, open()).step).toBe(3);
-    // another product: its price has not been typed
-    expect(run(save, list, open({}, "p2")).step).toBe(2);
+    expect(run(save, bare, open()).step).toBe(2);
+    // one Save covers every price on the list, so another product's row changes nothing
+    expect(run(save, bare, open({}, "p2")).step).toBe(2);
   });
 
   it("counts a save only when the button changes to saved, and shows the wait meanwhile", () => {
     const stale = run(started(open({ "catalog.product.save": "saved" })), fill);
-    expect(stale.step).toBe(3);
+    expect(stale.step).toBe(2);
     const busy = run(stale, open({ "catalog.product.save": "saving" }));
     expect(view(busy, topics)).toMatchObject({ busy: true, say: { en: "Wait a moment." } });
-    expect(run(busy, open({ "catalog.product.save": "saved" }))).toMatchObject({ step: 4, checkpoint: 4, outcome: "saved" });
+    expect(run(busy, open({ "catalog.product.save": "saved" }))).toMatchObject({ step: 3, checkpoint: 3, outcome: "saved" });
   });
 
   it("keeps the step on failure and says it instead of the instruction", () => {
     const failed = run(atSave(), open({ "catalog.product.save": "saving" }), open({ "catalog.product.save": "failed" }));
-    expect(failed).toMatchObject({ status: "running", step: 3, checkpoint: 0 });
+    expect(failed).toMatchObject({ status: "running", step: 2, checkpoint: 0 });
     expect(view(failed, topics)).toMatchObject({ failed: true, say: { en: "Not saved. Read why, then try again." } });
   });
 
@@ -83,19 +85,19 @@ describe("change a price", () => {
 describe("left midway", () => {
   it("pauses when the owner leaves the screen, and the unsaved price is typed again", () => {
     const paused = run(atSave(), home);
-    expect(paused).toMatchObject({ status: "paused", step: 3, filled: null });
+    expect(paused).toMatchObject({ status: "paused", step: 2, filled: null });
     const back = run(paused, { type: "continue" });
     expect(back).toMatchObject({ status: "running", step: 0 });
-    expect(run(back, list, open()).step).toBe(2);
+    expect(run(back, list, open()).step).toBe(1);
   });
 
   it("returns to publishing after a reload when the price was already saved", () => {
-    const restored = run(initialState, { type: "restore", topicId: "change-price", step: 4, checkpoint: 4 }, home);
-    expect(restored).toMatchObject({ status: "paused", step: 4 });
+    const restored = run(initialState, { type: "restore", topicId: "change-price", step: 3, checkpoint: 3 }, home);
+    expect(restored).toMatchObject({ status: "paused", step: 3 });
     const back = run(restored, { type: "continue" });
     expect(back.step).toBe(0);
-    expect(run(back, list).step).toBe(4);
-    expect(view(run(back, list), topics)?.note).toEqual(changePrice.steps[4]!.noteNoValue);
+    expect(run(back, list).step).toBe(3);
+    expect(view(run(back, list), topics)?.note).toEqual(changePrice.steps[3]!.noteNoValue);
   });
 
   it("ignores a saved place that no longer exists", () => {
@@ -188,7 +190,7 @@ describe("publish now, or not yet", () => {
   it("asks at the publish step, only after a save and only while nothing is going on", () => {
     expect(offered(atSave())).toBe(false);
     expect(offered(atPublish())).toBe(true);
-    expect(view(atPublish(), topics)!.say.en).toBe("Publish now? Tap Publish products.");
+    expect(view(atPublish(), topics)!.say.en).toBe("Publish now? Tap Publish changes.");
     for (const state of ["publishing", "failed"]) {
       const busy = run(atPublish(), open({ "catalog.publish": "publishing" }), ...(state === "failed" ? [open({ "catalog.publish": "failed" })] : []));
       expect(offered(busy), state).toBe(false);
@@ -198,14 +200,14 @@ describe("publish now, or not yet", () => {
 
   it("ends the lesson without publishing, on the publish step, with nothing left to continue", () => {
     const done = run(atPublish(), later);
-    expect(done).toMatchObject({ status: "done", outcome: "later", step: 4 });
-    expect(run(done, list, open({ "catalog.publish": "published" }))).toMatchObject({ status: "done", outcome: "later", step: 4 });
+    expect(done).toMatchObject({ status: "done", outcome: "later", step: 3 });
+    expect(run(done, list, open({ "catalog.publish": "published" }))).toMatchObject({ status: "done", outcome: "later", step: 3 });
     expect(run(done, { type: "continue" })).toBe(done);
     expect(run(done, { type: "finish" })).toMatchObject({ status: "idle", topicId: null });
   });
 
   it("is still offered after a reload, because the save came before it", () => {
-    const back = run(initialState, open(), { type: "restore", topicId: "change-price", step: 4, checkpoint: 4 }, { type: "continue" });
+    const back = run(initialState, open(), { type: "restore", topicId: "change-price", step: 3, checkpoint: 3 }, { type: "continue" });
     expect(run(back, later)).toMatchObject({ status: "done", outcome: "later" });
   });
 

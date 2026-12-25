@@ -41,7 +41,7 @@ export const orderDocs: HelpDoc[] = [
       {
         title: { en: "Tap Confirm order", ar: "دوس «تأكيد الطلب»" },
         line: { en: "On your phone the order stays open, with the bar at Making.", ar: "على موبايلك الطلب بيفضل مفتوح والشريط على «قيد التحضير»." },
-        careful: [{ en: "Tap Ignore only for a fake order: the guest's page then says it was not accepted.", ar: "«تجاهل» للطلب الوهمي بس: صفحة العميل هتقول إن الطلب متقبلش." },
+        careful: [{ en: "Tap Ignore only for a fake order: the guest's page then says it was not accepted, and it is not counted in your sales.", ar: "«تجاهل» للطلب الوهمي بس: صفحة العميل هتقول إن الطلب متقبلش، ومش هيتحسب في المبيعات." },
           { en: "On the cashier phone, Undo at the bottom works for 5 seconds after Confirm or Ignore.", ar: "على موبايل الكاشير، «تراجع» تحت متاح لمدة ٥ ثواني بعد التأكيد أو التجاهل." }],
       },
       { title: { en: "Prepare the order", ar: "جهّز الطلب" } },
@@ -150,6 +150,11 @@ export const orderDocs: HelpDoc[] = [
         title: { en: "Tap a row at the bottom for more", ar: "دوس على سطر من اللي تحت للتفاصيل" },
         line: { en: "Items, Offers, Lost orders, How people order and Regular customers.", ar: "«الأصناف» و«العروض» و«الطلبات الضائعة» و«طريقة الطلب» و«العملاء الدائمون»." },
         tips: [{ en: "Regular customers counts orders that came with a phone number.", ar: "«العملاء الدائمون» بيحسب الطلبات اللي جت برقم تليفون." }],
+      },
+      {
+        title: { en: "Tap What to do now at the top", ar: "دوس على «ماذا تفعل الآن» فوق" },
+        line: { en: "It shows what could bring more money, the biggest first. A part appears when there are enough orders.", ar: "بيوريك إيه ممكن يزود فلوسك، الأكبر الأول. كل جزء بيظهر لما الطلبات تكفي." },
+        tips: [{ en: "Message them opens WhatsApp one person at a time. You press send.", ar: "«أرسل لهم رسالة» بيفتح واتساب لشخص واحد كل مرة. إنت اللي بتدوس إرسال." }],
       },
     ],
   },

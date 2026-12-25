@@ -29,7 +29,7 @@ export const SCREEN_NAMES: Record<HelpScreen, { en: string; ar: string; short?: 
 /** Where each screen's picture is taken (scripts/help-shots.mjs): the route, and the marker it starts at when the top
  *  of the screen says too little. `cashier-phone` is the Loyalty screen as tier 3 has it. */
 export const SCREEN_PICTURES: Record<HelpScreen | "cashier-phone", { route: string; from?: Anchor }> = {
-  catalog: { route: "catalog", from: "catalog.publish" },
+  catalog: { route: "catalog" },
   overview: { route: "overview" },
   share: { route: "share", from: "share.qr" },
   loyalty: { route: "loyalty", from: "loyalty.program" },

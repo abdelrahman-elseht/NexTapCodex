@@ -1,9 +1,9 @@
 // Menu (Products) documents. A topic with a live lesson shows that lesson's steps, so the two cannot disagree.
 import type { HelpDoc } from "../types";
-import { changePrice } from "./menu";
+import { changePrice, productOffer, readyTime } from "./menu";
 import { soldOut } from "./menu-items";
 import { menuJobDocs } from "./docs-menu-jobs";
-import { fromLesson } from "./from-lesson";
+import { fromLesson, lessonDoc } from "./from-lesson";
 
 export const menuDocs: HelpDoc[] = [
   {
@@ -18,7 +18,11 @@ export const menuDocs: HelpDoc[] = [
     title: soldOut.title,
     job: { en: "mark an item sold out", ar: "أقول إن صنف خلص" },
     words: { en: "sold out finished not available stock gone today", ar: "خلص نفد خلصان مش موجود مفيش مخزون النهارده صنف" },
-    steps: fromLesson(soldOut, { 3: { tips: [{ en: "It turns itself off at 4 in the morning the next day, so you don't have to remember.", ar: "بيرجع لوحده الساعة ٤ الفجر تاني يوم، فمش لازم تفتكر." }] } }),
+    steps: fromLesson(soldOut, { 2: { tips: [{ en: "It turns itself off at 4 in the morning the next day, so you don't have to remember.", ar: "بيرجع لوحده الساعة ٤ الفجر تاني يوم، فمش لازم تفتكر." }] } }),
   },
+  lessonDoc(productOffer, "catalog", { en: "offer discount percent off new price start end product item deal", ar: "عرض خصم تخفيض سعر جديد بداية نهاية صنف منتج" },
+    { feature: "offers" }, { job: { en: "put one item on offer", ar: "أعمل عرض على صنف" } }),
+  lessonDoc(readyTime, "catalog", { en: "ready time preparation minutes wait countdown item product", ar: "وقت التحضير جاهز خلال دقيقة دقايق انتظار صنف" },
+    { feature: "catalog" }, { job: { en: "set how long an item takes", ar: "أحدد الصنف بياخد قد إيه" } }),
   ...menuJobDocs,
 ];

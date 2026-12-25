@@ -103,8 +103,8 @@ describe("help topics", () => {
   });
 
   it("quotes the app's own button names", () => {
-    const [, , , save, publish] = topics["change-price"]!.steps;
-    for (const [step, en, ar] of [[save!, "Save changes", "حفظ التغييرات"], [publish!, "Publish products", "نشر المنتجات"]] as const) {
+    const [, , save, publish] = topics["change-price"]!.steps;
+    for (const [step, en, ar] of [[save!, "Save changes", "حفظ التغييرات"], [publish!, "Publish changes", "نشر التغييرات"]] as const) {
       expect(step.say.en).toContain(en);
       expect(step.say.ar).toContain(`«${ar}»`);
       expect(app).toContain(`"${en}"`);

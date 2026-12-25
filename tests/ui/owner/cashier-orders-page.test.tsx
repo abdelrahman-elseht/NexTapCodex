@@ -42,6 +42,7 @@ describe("the cashier's Orders page", () => {
     for (const tab of ['New <span class="tabular-nums">3</span>', 'Making <span class="tabular-nums">1</span>', 'Ready <span class="tabular-nums">0</span>']) expect(html).toContain(tab);
     expect(count(html, 'data-testid="confirm-order"')).toBe(1);
     expect(count(html, 'data-testid="ignore-order"')).toBe(1);
+    expect(count(html, "For a fake order. Not counted in sales.")).toBe(1);
   });
 
   it("shows what needs a person before Confirm without Details, and keeps the money and number under it", () => {
