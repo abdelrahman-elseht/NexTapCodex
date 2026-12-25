@@ -48,22 +48,30 @@ It is a page under Sales, opened from a row at the top ("‹ Sales" goes back). 
 | An item often ordered alone, and what is most often added to it (the amount assumes 1 in 10 adds it, and says so) | full orders | Make this offer | 100 orders |
 | A weekday's quiet hours against the same hours on other days | day rows by hour | Make an offer for that day | 4 weeks |
 
-### Three more, chosen by the owner (2026-12-25, not built)
+### Seven more, chosen by the owner (2026-12-25, not built)
 
-Checked against the saved data in code (2026-12-25): all three can be worked out with no database change, no new request and no extra write.
+Checked against the saved data in code (2026-12-25): all seven can be worked out with no database change, no new request and no extra write. Offer use needs the published offer list added to the read "What to do" already makes.
 
 | Part | Worked out from | Button | Shows from |
 |---|---|---|---|
 | The busy hours of the coming day and what usually sells then ("Friday 8 to 10 PM you usually sell 35 lattes") | daily totals the app already has: orders per hour and each item's quantity per hour, same week day over 4 weeks | See what sells then | that week day has sales in 3 of the last 4 weeks |
 | An item that sold clearly less in the last 30 days than the 30 before, and the money that is | daily totals the app already reads (60 days): each item by id, quantity and money | Open the item | 60 days of days that carry item ids |
 | An hour when orders wait long to be confirmed and guests cancel | the full orders "What to do" already reads (30 days): order time, confirm time, who cancelled, price | Add a phone | 2 weeks |
+| People with one order in the kept days and none for 14 days, and what those orders were worth | the full orders (45 days), by phone number | Message them (same list and "Don't message") | 3 weeks |
+| The best selling item with a small price step ("EGP 3 more on latte is EGP 1,260 a month, if sales stay the same") | daily totals the app has: quantity in 30 days; the step is about 5% of its average price | Open the item | 30 days and 100 sold (the build's choice) |
+| An offer that is on and barely used ("used 3 times in 30 days") | daily totals by offer id, and the published order offers (on, with `from` and `to`) | Change or stop it | the offer's `from` date, or its first use, is 14 days old |
+| Menu items with no sale in 30 days | daily totals and the menu the Sales page reads (the "never sold" list already does this) | See them | 30 days of sales |
 
 Limits to keep in the words:
 
 - Falling item: only an item on the current menu that already sold in the earlier 30 days. Sold-out days are not saved, so never say why it fell. The money is the items' line price, before order offers, service and tax.
+- People with one order: only what is kept is known, so say "one order in the last 45 days", not "never came back". Table orders count only when the guest left a number.
+- Price step: an estimate, always with "if sales stay the same". Never say a higher price sells the same.
+- Offer use: order offers only (meal offers are sold as items). A new offer with no start date and no use yet is left out, because its age is not saved.
+- Unsold items: when an item was added is not saved, so a new one can be in the list. No button hides or deletes them in one press.
 - Slow hour: a guest cancel keeps no cancel time in the saved order, so say how long confirmed orders of that hour waited and, beside it, how many guests cancelled; never that they cancelled because they waited. The amount is what those cancelled orders were worth. A café that presses Confirm late looks slow.
 
-Only the 4 biggest amounts show at a time. The busy-hours part has no amount, so it is not ranked: it is one line above them (the build's choice, not the owner's).
+Only the 4 biggest amounts show at first; a "More" row opens the others. Parts with no amount are not ranked: busy hours is one line above the four, and the barely used offer and unsold items are under "More" (the build's choice, not the owner's).
 
 Too little data shows when the part will be ready, never a guess. Words never say one thing causes another. `ignored` means staff marked the order fake: it is not an unanswered or lost order.
 
