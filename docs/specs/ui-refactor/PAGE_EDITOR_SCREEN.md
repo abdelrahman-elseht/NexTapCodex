@@ -38,7 +38,8 @@ Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · 
 | Offers at checkout (pictures 51 to 53) | **Approved** by the owner, with the additions below |
 | "Make your own" offer, the add up question and an example on every choice (pictures 56 to 58), asked for by the owner | **Approved** by the owner |
 | Picking the page style once setup is left behind, from the first screen (pictures 54 and 55) | **Approved** by the owner |
-| Today's news redrawn (pictures 59 and 60) | **Proposed**, waiting for the owner's pick |
+| Today's news redrawn (pictures 59 and 60) | The owner liked it, but the "today's hours" part was not clear; asked whether it clashes with other screens and is logically right |
+| Today's news, clearer (pictures 61 and 62) | **Proposed**, waiting for the owner's pick |
 
 Turned down first: the real page with Edit marks, a list of all parts, and the page above its fields. Reason: hard to use, buttons compete, nothing to focus on.
 
@@ -193,13 +194,15 @@ Who and when: the owner, mostly while setting up, later to change a word or the 
 
 ## Today's news
 
-**Proposed, waiting for the owner's pick (pictures 59 and 60).** Who and when: the owner, often daily, to tell guests something. Today: a window with "Label", "When", "Message" and the hours question. Read in the code: guests see only the message, moving across the bar; the label and "When" are never shown to them.
+**Proposed, waiting for the owner's pick (pictures 61 and 62, which replace 59 and 60).** Who and when: the owner, often daily, to tell guests something. Today: a window with "Label", "When", "Message" and the question "Does this change today's hours?". Read in the code: guests see only the message, moving across the bar; the label and "When" are never shown to them.
 
 - The real news bar on top, changing while typing; "What is new today?" and one box with a pencil.
-- **"How long should guests see it?"** Until I remove it; only today; until a day I pick. The last says in words when it goes away.
+- **"How long should guests see it?"** Until I remove it; until we close today (with the time); until a day I pick.
 - **Until I remove it** is today's news on the page: saved with the page, shown to guests on "Publish".
-- **Only today, or a picked day,** is a planned announcement (already in Planned changes): starts now, ends at midnight on the page's clock, shown by "Show it to guests" without publishing the page. No server change is planned. If an earlier standing news is on the page, it comes back afterwards, and the sentence must say so.
-- "Today's hours: no change" is a closed line that opens today's question (no, closed, different hours) with today's rules. Hours are saved with the page and need "Publish", also when the news is timed; the screen must say so.
+- **The other two** are a planned announcement (already in Planned changes): starts now and is shown by "Show it to guests" without publishing the page. No server change is planned. It ends at today's closing time (the next morning for a place open past midnight; midnight when closed today or without hours), or at the end of the picked day. An earlier standing news comes back afterwards, and the sentence must say so.
+- **No hours question here.** A box says what guests see today ("Open, 8:00 AM to 6:00 PM") with "Change opening hours", which opens today's part of Opening hours (closed today, different hours today: the same special date the old question wrote). Hours have one place.
+- **Why:** the old question changed the same thing as Opening hours. In the first redraw it could also show a news at once while its hours change still waited for "Publish", and "gone at midnight" was wrong for a place open late.
+- The box must tell the truth: with a planned open or closed change running, it says that and when it ends; with no hours, it says so.
 - "Remove the news" when there is news. With none, the bar stays in the picture, empty.
 - "Label" and "When" leave the screen; stored values stay.
 - Not drawn: the second language's text (a closed line on a two-language page), and a timed news already running (show when it ends, with "Stop it now").
@@ -297,7 +300,7 @@ Read in the code, not run.
 | Save failed, changed on another phone (keep mine / use the other) | Same, on the screen being edited |
 | Loading, failed to load | Same |
 | Name, location, open state, rating, logo, cover | Everything else → Name, logo and cover (cover also under Photos) |
-| Today's news, closed today or other hours | Today's news |
+| Today's news, closed today or other hours | Today's news; closed today or other hours move to Opening hours (proposed) |
 | Opening hours, same every day, special dates | Opening hours ("same every day" becomes "All days") |
 | Time zone | Everything else → Page style and words |
 | Gallery | Photos |
@@ -354,7 +357,7 @@ Every screen above is chosen except Today's news. The pictures are in the projec
 | About, Wi-Fi, move or hide | 43 to 46, 48 to 50 |
 | Offers at checkout | 51 to 53, 56 to 58 |
 | Picking the page style | 54, 55 |
-| Today's news (proposed) | 59, 60 |
+| Today's news (proposed) | 61, 62 |
 
 Where the pictures and this file differ, this file wins. Other numbers are earlier or turned-down drawings.
 
