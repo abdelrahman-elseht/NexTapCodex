@@ -79,13 +79,14 @@ export default function Overview({ businessId, pageId, locale, runsPager = false
         <Suspense fallback={null}><PublishLine key={pageId} businessId={businessId} pageId={pageId} locale={locale} draftRevision={summary.draftRevision} waiting={summary.unpublished} onDone={read} /></Suspense>
       )}
       {summary?.today && <HomeToday businessId={businessId} pageId={pageId} locale={locale} today={summary.today} />}
-      {runsPager && mayEdit && (
+      {/* When the page could not be checked at all, one "Try again" above says it; the reads below would only repeat it. */}
+      {!failed && runsPager && mayEdit && (
         <div className="empty:hidden" data-help="tour.home.orders">
           <OrderStopsCard variant="switches" locale={locale} source={ownerStopsSource(businessId, pageId)} publishHref={pathFor(businessId, pageId, "pages")} />
         </div>
       )}
       {made && <div className="empty:hidden [&>details]:mb-0">{made}</div>}
-      <div className="empty:hidden [&>div]:mb-0"><OnboardingHome businessId={businessId} pageId={pageId} locale={locale} /></div>
+      {!failed && <div className="empty:hidden [&>div]:mb-0"><OnboardingHome businessId={businessId} pageId={pageId} locale={locale} /></div>}
       <HomeTiles businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} access={access} summary={summary} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <ShowPage />
