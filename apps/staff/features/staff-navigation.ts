@@ -20,7 +20,7 @@ export const staffNavigation: NavigationGroup[] = [
   { id: "admin", label: "Administration", items: [
     { id: "cards", label: "Cards", href: "/business/:businessId/cards", icon: BadgeCheck },
     { id: "manufacturing", label: "Manufacturing", href: "/business/:businessId/manufacturing", icon: Factory },
-    { id: "slug-review", label: "URL review", href: "/business/:businessId/slug-review", icon: Link2 },
+    { id: "slug-review", label: "Address requests", href: "/business/:businessId/slug-review", icon: Link2 },
     { id: "audit", label: "Audit log", href: "/business/:businessId/audit", icon: Activity },
     { id: "recovery", label: "Support & recovery", href: "/business/:businessId/recovery", icon: LifeBuoy },
     { id: "palettes", label: "Color palettes", href: "/palettes", icon: Palette },

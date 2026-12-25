@@ -48,19 +48,20 @@ test("staff can search, assign, filter, and deactivate a card", {
 
   await openStaffRoute(page, "cards");
   await page.getByLabel("Search serial or batch").fill(card.serial);
-  await expect(page.getByText(new RegExp(`${card.serial} · inactive`))).toBeVisible();
+  await expect(page.getByText(new RegExp(`${card.serial} · Not in use`))).toBeVisible();
   const manageButton = page.getByRole("button", { name: "Manage" });
   expect((await manageButton.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await manageButton.click();
   await page.getByLabel("Target page ID").fill(pageId);
   await page.getByLabel("Audit reason").fill("E2E assignment");
   await page.getByRole("button", { name: "Assign card" }).click();
-  await expect(page.getByText(new RegExp(`${card.serial} · active`))).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Assign the card" }).click();
+  await expect(page.getByText(new RegExp(`${card.serial} · Active`))).toBeVisible();
   await expect(page.getByText(new RegExp(`${batch.batchCode} · Synthetic Profile · revision 2`))).toBeVisible();
   const stateFilter = page.getByRole("combobox", { name: "State" });
   await stateFilter.click();
   await page.getByRole("option", { name: "Active", exact: true }).click();
-  await expect(page.getByText(new RegExp(`${card.serial} · active`))).toBeVisible();
+  await expect(page.getByText(new RegExp(`${card.serial} · Active`))).toBeVisible();
   await page.getByRole("button", { name: "Manage" }).click();
   await page.getByLabel("Audit reason").fill("E2E deactivation");
   await page.getByRole("button", { name: "Deactivate card" }).click();
@@ -69,7 +70,7 @@ test("staff can search, assign, filter, and deactivate a card", {
   await confirmation.getByRole("button", { name: "Deactivate card", exact: true }).click();
   await stateFilter.click();
   await page.getByRole("option", { name: "Deactivated", exact: true }).click();
-  await expect(page.getByText(new RegExp(`${card.serial} · disabled`))).toBeVisible();
+  await expect(page.getByText(new RegExp(`${card.serial} · Deactivated`))).toBeVisible();
   await captureLocaleEvidence(page, testInfo, "staff-cards");
 });
 
@@ -130,12 +131,14 @@ test("staff can publish a schedule and confirm its cancellation", {
   tag: "@story:ADM-SCHEDULE-01 @domain:staff-schedules @risk:high @env:local @mutation:write",
 }, async ({ page }, testInfo) => {
   const scheduleId = `e2e-schedule-${crypto.randomUUID()}`;
+  // The list shows what a change says, not its id, so each run writes its own words.
+  const notice = `Synthetic scheduled notice ${scheduleId.slice(-8)}`;
   const saveResponse = await page.request.put(`${workerOrigin}/admin/businesses/${businessId}/pages/${pageId}/schedules/${scheduleId}`, {
     headers: staffHeaders,
     data: {
       kind: "announcement", expectedRevision: 0, expectedGeneration: 0,
       timezone: "Africa/Cairo", allDay: false,
-      draft: { message: { en: "Synthetic scheduled notice", ar: "إعلان تجريبي" } },
+      draft: { message: { en: notice, ar: "إعلان تجريبي" } },
       idempotencyKey: `e2e-save-${crypto.randomUUID()}`,
     },
   });
@@ -145,16 +148,18 @@ test("staff can publish a schedule and confirm its cancellation", {
   await page.getByRole("combobox", { name: "Page" }).click();
   await page.getByRole("option", { name: /Synthetic Profile · \/synthetic-profile/ }).click();
   await page.getByRole("button", { name: "Load schedules" }).click();
-  const schedule = page.locator("li").filter({ hasText: scheduleId });
+  const schedule = page.locator("li").filter({ hasText: notice }).first();
   await expect(schedule).toBeVisible();
   await schedule.getByRole("button", { name: "Publish schedule" }).click();
-  await expect(schedule).toContainText("scheduled");
+  await page.getByRole("dialog").getByRole("button", { name: "Publish it" }).click();
+  // It names no start, so publishing puts it live at once.
+  await expect(schedule).toContainText(/· (live|scheduled)/i);
 
   await schedule.getByRole("button", { name: "Cancel schedule" }).click();
   const confirmation = page.getByRole("alertdialog");
   await expect(confirmation).toBeVisible();
   await confirmation.getByRole("button", { name: /cancel schedule/i }).click();
-  await expect(schedule).toContainText("cancelled");
+  await expect(schedule).toContainText(/· cancelled/i);
   await expect(schedule.getByRole("button", { name: "Cancel schedule" })).toHaveCount(0);
   await captureLocaleEvidence(page, testInfo, "staff-schedules");
 });

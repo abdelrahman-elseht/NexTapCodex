@@ -5,7 +5,7 @@ import { pagerRecipients } from "./pager-tables";
 import { tierHasFeature } from "./entitlements";
 // A priced order (domain/order-pricing.ts) gives each line its price for the quantity (`p`, in minor units) or, for a line
 // the page no longer offers, why (`x`: gone, sold_out, option or not_on_menu); unpriced orders (an old guest page) carry neither.
-export type PagerItem = { name: string; quantity: number; options?: string[]; minor?: number; problem?: "gone" | "sold_out" | "option" | "not_on_menu" };
+export type PagerItem = { name: string; quantity: number; options?: string[]; minor?: number; problem?: "gone" | "sold_out" | "option" | "not_on_menu" | "unchecked" };
 /** A priced order's totals in minor units, sent as `pr` {s, sv, tx, df, t, c}: subtotal before offers, service, tax, delivery
  * fee, total after every offer, and the currency. The offers (`of`) then carry their amounts in `om`, in the same order. */
 export type PagerPrices = { subtotalMinor: number; serviceMinor: number; taxMinor: number; deliveryFeeMinor: number; totalMinor: number; currency: string };

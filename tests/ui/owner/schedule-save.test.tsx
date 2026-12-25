@@ -20,6 +20,7 @@ vi.mock("@/apps/owner/api", async (original) => ({ ...await original<typeof impo
 
 import Schedules from "@/apps/owner/screens/schedules";
 import { ownerErrorText } from "@/apps/owner/error-text";
+import { LeaveGuard } from "@/apps/owner/leave-guard";
 import { ApiRequestError } from "@/apps/shared/api-client";
 
 type Element = ReactElement<Record<string, unknown>>;
@@ -67,5 +68,30 @@ describe("Save draft in Planned changes", () => {
     await saveClosedDates();
     const form = find((element) => element.props["data-help"] === "schedules.form");
     expect(words(inside(form).find((element) => element.props.role === "status"))).toBe(said);
+  });
+});
+
+describe("leaving Planned changes", () => {
+  const unsaved = () => (find((element) => element.type === LeaveGuard).props.unsaved as () => boolean)();
+  const type = (value: string) => (draw().filter((element) => element.props.type === "datetime-local")[0]!.props.onChange as (event: unknown) => void)({ target: { value } });
+
+  it("asks only while the open form holds something not saved", async () => {
+    api.ownerPut.mockResolvedValue({ id: "s1", kind: "offer", revision: 1, generation: 0, state: "draft" });
+    expect(unsaved()).toBe(false);
+    (find((element) => element.props["data-help"] === "schedules.new").props.onClick as () => void)();
+    (find((element) => typeof element.props.onClick === "function" && words(element) === "Offer").props.onClick as () => void)();
+    // a type chosen and nothing typed yet
+    expect(unsaved()).toBe(false);
+    type("2027-01-05T00:00");
+    expect(unsaved()).toBe(true);
+    type("");
+    expect(unsaved()).toBe(false);
+    await saveClosedDates();
+    expect(api.ownerPut).toHaveBeenCalledTimes(1);
+    expect(unsaved()).toBe(false);
+    type("2027-02-01T00:00");
+    expect(unsaved()).toBe(true);
+    (find((element) => words(element) === "Close editor" && typeof element.props.onClick === "function").props.onClick as () => void)();
+    expect(unsaved()).toBe(false);
   });
 });

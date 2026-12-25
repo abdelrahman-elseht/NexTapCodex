@@ -1,4 +1,4 @@
-// The cashier's More page: stop orders (its state on the row), alerts and the ring, language, help, changing the cashier
+// The cashier's More page: stop orders (its state on the row), sold out today (its own page), alerts and the ring, language, help, changing the cashier
 // and leaving cashier mode. One row each, divided by thin lines.
 import { useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -8,8 +8,11 @@ import { OrderStopsCard } from "../../order-stops/order-stops-card";
 import { counterStopsSource } from "../../order-stops/sources";
 import { typeName } from "../../order-stops/texts";
 import { Button } from "@/apps/shared/components/ui/button";
+import { arCount, enCount } from "@/apps/shared/plural";
 import { cn } from "@/apps/shared/utils";
+import { SoldOutPage } from "./sold-out-page";
 import type { Alerts } from "./use-alerts";
+import type { SoldOut } from "./use-sold-out";
 import type { Stops } from "./use-stops";
 
 function Row({ label, detail, onPress, open, testId, danger }: { label: string; detail?: ReactNode; onPress: () => void; open?: boolean; testId: string; danger?: boolean }) {
@@ -25,11 +28,12 @@ function Row({ label, detail, onPress, open, testId, danger }: { label: string; 
   );
 }
 
-export type StopsSection = "stops" | "alerts";
+export type MoreSection = "stops" | "alerts" | "sold-out";
 
-export function MorePage({ ar, base, name, alerts, turnOn, stops, open, onOpen, setLocale, onHelp, onSignOut, onLeave, onSignedOut }: {
+export function MorePage({ ar, base, name, alerts, turnOn, stops, open, onOpen, setLocale, onHelp, onSignOut, onLeave, onSignedOut, soldOut }: {
   ar: boolean; base: string; name: string; alerts: Alerts; turnOn: () => Promise<void>; stops: Stops;
-  /** The section unfolded; kept above so a line on Orders can open it. */ open: StopsSection | null; onOpen: (section: StopsSection | null) => void;
+  /** The section unfolded; kept above so a line on Orders can open it. */ open: MoreSection | null; onOpen: (section: MoreSection | null) => void;
+  soldOut: SoldOut;
   setLocale: (value: "en" | "ar") => void; onHelp: () => void; onSignOut: () => Promise<void>; onLeave: () => void; onSignedOut: () => void;
 }) {
   const tr = (en: string, arabic: string) => (ar ? arabic : en);
@@ -37,7 +41,7 @@ export function MorePage({ ar, base, name, alerts, turnOn, stops, open, onOpen, 
   const [leavingSession, setLeavingSession] = useState(false);
   const off = alerts === "off" || alerts === "failed" || alerts === "blocked" || alerts === "ios";
   const stopped = stops.stopped.map((line) => typeName(line.type, ar ? "ar" : "en", stops.answer!.booking)).join(ar ? "، " : ", ");
-  const toggle = (section: StopsSection) => onOpen(open === section ? null : section);
+  const toggle = (section: MoreSection) => onOpen(open === section ? null : section);
   // the row above the card says what the card just changed, with no second request
   const source = counterStopsSource(base, onSignedOut);
   const stopsSource = { ...source, change: async (change: Parameters<typeof source.change>[0]) => {
@@ -45,6 +49,7 @@ export function MorePage({ ar, base, name, alerts, turnOn, stops, open, onOpen, 
     if ("data" in reply) stops.update(reply.data);
     return reply;
   } };
+  if (open === "sold-out") return <SoldOutPage ar={ar} soldOut={soldOut} onBack={() => onOpen(null)} />;
   return (
     <div className="grid gap-2" data-testid="cashier-more">
     <h1 className="text-2xl font-bold">{tr("More", "المزيد")}</h1>
@@ -56,6 +61,8 @@ export function MorePage({ ar, base, name, alerts, turnOn, stops, open, onOpen, 
           {open === "stops" && <div className="pb-3"><OrderStopsCard locale={ar ? "ar" : "en"} source={stopsSource} /></div>}
         </section>
       )}
+      <Row testId="more-sold-out" label={tr("Sold out today", "نفد اليوم")} onPress={() => { onOpen("sold-out"); window.scrollTo?.(0, 0); }}
+        detail={soldOut.count ? (ar ? arCount(soldOut.count, ["صنف واحد", "صنفان", "أصناف", "صنفًا"]) : enCount(soldOut.count, "item")) : undefined} />
       <section>
         <Row testId="more-alerts" label={tr("Alerts and ring", "التنبيهات والرنين")} open={open === "alerts"} onPress={() => toggle("alerts")} danger={off || !ring.wanted}
           detail={off ? tr("Alerts off", "التنبيهات متوقفة") : ring.wanted ? tr("Ring on", "الرنين يعمل") : tr("Ring off", "الرنين متوقف")} />

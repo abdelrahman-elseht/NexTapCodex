@@ -91,7 +91,7 @@ export function summarise(orders: readonly SavedOrder[], hourOf: (at: number) =>
     });
     const basket = new Set<string>();
     for (const line of order.sale?.items ?? []) {
-      if (line.x) continue;   // left out of the total: not sold
+      if (line.x && line.x !== "unchecked") continue;   // left out of the total: not sold (an unchecked line was ordered, only not priced)
       // by the menu item's id; a meal offer (its place in the menu can change) and a line with no id by name
       const key = line.m ? `m:${line.n}` : line.k ? `i:${line.k}` : `n:${line.n}`;
       let item = items.get(key);

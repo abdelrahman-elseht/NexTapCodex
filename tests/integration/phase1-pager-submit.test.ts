@@ -485,9 +485,10 @@ describe("guest pager submission", () => {
       const payload = JSON.parse(new TextDecoder().decode(formatPagerPayload((await sent()).at(-1)!)));
       expect(payload).toMatchObject({ items: [{ n: "Mint tea", q: 2, p: 6000 }, { n: "Latte", p: 6500 }, { n: "Waffle", p: 3500 }, { n: "Cake", x: "sold_out" }, { n: "Latte", x: "option" }],
         of: ["Discount 10%"], om: [1600], pr: { s: 16000, tx: 2016, df: 2500, t: 18916, c: "EGP" } });
-      // a guest page from before server pricing (no item ids) still sends its order as before: the names it sent, no prices
-      expect((await submit(delivery({ items: [{ name: "Tea (old name)", quantity: 2 }] }))).status).toBe(202);
-      expect((await sent()).at(-1)).toMatchObject({ items: [{ name: "Tea (old name)", quantity: 2 }] });
+      // a guest page from before server pricing (no item ids) still sends its order: the names it sent, no prices, and each
+      // line marked as not checked, also when another line has its id
+      expect((await submit(delivery({ items: [{ name: "Tea (old name)", quantity: 2 }, { id: "tea", name: "Mint tea", quantity: 1 }] }))).status).toBe(202);
+      expect((await sent()).at(-1)).toMatchObject({ items: [{ name: "Tea (old name)", quantity: 2, problem: "unchecked" }, { name: "Mint tea", problem: "unchecked" }] });
       expect((await sent()).at(-1)).not.toHaveProperty("prices");
       // an item id longer than any the menu uses is refused
       expect((await submit(delivery({ items: [{ id: "x".repeat(65), name: "Tea", quantity: 1 }] }))).status).toBe(400);
@@ -540,6 +541,17 @@ describe("guest pager submission", () => {
       const again = await submit({ ...order(6000), items: items.slice(0, 1) });
       expect(again.status).toBe(202);
       expect(await again.json()).toMatchObject({ totals: { totalMinor: 6000 } });
+      expect(await pushes()).toBe(rung + 1);
+
+      // the only line cannot be taken: the page would empty the cart and hide its own message, so the answer carries words
+      // it shows with the cart kept, in the page's language, and `closed` so that the next Confirm takes a new id
+      const only = { ...order(3200), items: items.slice(1) };
+      const kept = await submit(only);
+      expect(kept.status).toBe(429);
+      expect(await kept.json()).toEqual({ error: "not_orderable", closed: true, message: "Not sent. Croissant is not available now. Remove it from your order." });
+      expect(await book.state(only.idempotencyKey)).toBeNull();
+      const arabic = await app.request(`${submitUrl}?l=ar`, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10", ...newPhone() }, body: JSON.stringify({ ...only, idempotencyKey: crypto.randomUUID() }) }, env);
+      expect(await arabic.json()).toMatchObject({ message: "لم يُرسل الطلب. «Croissant» غير متاح الآن، احذفه من طلبك." });
       expect(await pushes()).toBe(rung + 1);
 
       // a guest page from before (no expectTotalMinor) keeps today's behaviour: sent, the sold-out line flagged for staff

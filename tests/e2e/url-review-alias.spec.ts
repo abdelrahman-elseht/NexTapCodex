@@ -13,17 +13,13 @@ test("approved canonical URL retains its alias and a colliding slug leaves state
   await page.getByLabel("Reason").fill("Verify canonical URL and retained alias.");
   await page.getByRole("button", { name: "Send request" }).click();
   await expect(page.getByRole("status").filter({ hasText: "URL change request sent." })).toBeVisible();
-  const before = await request.get(`${worker}/admin/businesses/biz-test-001/overview`, { headers: { "x-local-test-staff": "test-admin" } });
-  const beforeData = await before.json() as { pages: Array<{ pageId: string; draftRevision: number }> };
-  const revision = beforeData.pages.find((entry) => entry.pageId === "page-test-001")!.draftRevision;
   await page.unrouteAll({ behavior: "wait" });
   await proxyLocalWorker(page, { "x-local-test-staff": "test-admin" });
   await page.goto("http://127.0.0.1:4193/business/biz-test-001/slug-review");
   const row = page.locator("li").filter({ hasText: candidate });
-  await row.getByRole("button", { name: "Select request" }).click();
-  await page.getByLabel("Current page revision").fill(String(revision));
-  await page.getByLabel("Decision reason").fill("Approve alias coverage check.");
-  await page.getByRole("button", { name: "Approve request" }).click();
+  await row.getByRole("button", { name: "Approve", exact: true }).click();
+  await page.getByLabel("Your reason").fill("Approve alias coverage check.");
+  await page.getByRole("button", { name: "Approve the address" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Request approved." })).toBeVisible();
   for (const slug of [candidate, "synthetic-profile"]) {
     const response = await request.get(`${worker}/local/live/b/${slug}`);
