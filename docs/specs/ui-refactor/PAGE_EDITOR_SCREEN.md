@@ -36,8 +36,8 @@ Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · 
 | Move or hide parts as a list (picture 47) | The owner asked for an easier way that shows the real final page |
 | Move or hide parts on the real page (pictures 48 and 49) | **Approved** by the owner: it must look exactly like the real page |
 | How the owner switches pages there (picture 50) | The owner asked; drawn with the guest's own bottom bar |
-| Offers at checkout (pictures 51 to 53) | The owner liked them and asked for: making a new one of their own, easily; the choice to add up or not; every choice made clear with an example |
-| "Make your own" and the examples (pictures 56 to 58) | **Proposed**, waiting for the owner's pick |
+| Offers at checkout (pictures 51 to 53) | **Approved** by the owner, with the additions below |
+| "Make your own" offer, the add up question and an example on every choice (pictures 56 to 58), asked for by the owner | **Approved** by the owner |
 | Picking the page style from the first screen (pictures 54 and 55) | **Proposed**, waiting for the owner's pick |
 
 Turned down first: the real page with Edit marks, a list of all parts, and the page above its fields. Reason: hard to use, buttons compete, nothing to focus on.
@@ -184,7 +184,7 @@ Who and when: the owner, mostly while setting up, later to change a word or the 
 
 ## Offers at checkout
 
-**Liked by the owner (pictures 51 to 53); the additions below them (56 to 58) are proposed.** Who and when: the owner, now and then, to start or stop an offer. Today: one long form of boxes, ticks and dates under the order charges, with eleven ready-made buttons under it. The new screens follow the same rules as the approved Make an offer card: pick, type one number, save.
+**Approved by the owner (pictures 51 to 53 and 56 to 58).** Lines marked "proposed" or "not drawn" are details the pictures do not settle. Who and when: the owner, now and then, to start or stop an offer. Today: one long form of boxes, ticks and dates under the order charges, with eleven ready-made buttons under it. The new screens follow the same rules as the approved Make an offer card: pick, type one number, save.
 
 1. **Your offers.** "What do guests get when they order?" Each offer is a row with its on switch, then "+ New offer" and a closed line for two money-off offers on one order ("Guest gets both" or only the biggest one).
 2. **"What do you want to give?"** Three cards: money off the order, free delivery, free or cheaper items.
@@ -317,6 +317,6 @@ After step 1 and before step 2: the name, logo and cover screen, then Photos, th
 
 ## Not chosen yet
 
-Where the page style is picked and offers at checkout (both drawn above, waiting for a pick).
+Where the page style is picked (drawn above, waiting for a pick).
 
 The app can tell that unpublished changes wait: see [Built](#built-step-1).
