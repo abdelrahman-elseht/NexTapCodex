@@ -2,13 +2,15 @@
 // from the published page the guest ordered from, the checkout offers are applied on the café's clock, and staff get the
 // line prices and totals. The guest's cart (public site cart-order.js amounts, catalog-data.js prices) does the same math
 // on the phone; tests/unit/order-pricing.test.ts keeps the two equal. A line the page no longer offers (gone, sold out, a
-// choice that is not there) is named for staff and left out of the total, as the cart leaves it out.
+// choice that is not there, a required choice that is missing) is named for staff and left out of the total, so no order
+// is taken without its required choices.
 // Excludes the order route's checks (routes/pager.ts), the push format (pager-push.ts) and what staff screens draw.
 import { dealIsLive, dealLabel, minAfterOffersLast, resolveDealItems, validateOrderDeals, type OrderDeal, type OrderDealMode } from "./order-deals";
 import type { OrderCharges } from "./order-charges";
 import { prepMinutesOf } from "./prep-time";
 import type { SoldDetail } from "./order-records";
 import { optionGroups } from "../profile-ui/site/site-data";
+import { offerChoicesOverLimit } from "./offer-options";
 
 /** The published page's parts that set prices: one D1 json_extract with these paths, in this order (routes/pager.ts). */
 export const PRICING_PATHS = ["$.catalog.products", "$.catalog.categories", "$.catalog.offers", "$.profile.liveOffers", "$.profile.orderCharges",
@@ -16,11 +18,11 @@ export const PRICING_PATHS = ["$.catalog.products", "$.catalog.categories", "$.c
 
 type Text = string | { en?: string; ar?: string } | undefined;
 type Choice = { label?: Text; priceMinorDelta?: number; soldOut?: boolean; productId?: string } | Text;
-type Group = { title?: Text; values?: Choice[] };
+type Group = { title?: Text; values?: Choice[]; required?: boolean };
 type Product = { id: string; title?: Text; productCode?: string; options?: unknown; categoryIds?: string[]; priceMinor?: number | null; visible?: boolean; priceVisible?: boolean;
   offer?: LiveProductOffer; soldOutUntilUtc?: string; details?: Parameters<typeof prepMinutesOf>[0] };
 type LiveProductOffer = { priceMinorBefore?: number; priceMinorAfter?: number; discount?: { type: "percent" | "fixed"; value: number }; endsAtUtc: string };
-type Bundle = { productIds: string[]; title?: string; priceMinor: number; endsAtUtc: string; options?: unknown };
+type Bundle = { productIds: string[]; title?: string; priceMinor: number; endsAtUtc: string; options?: unknown[]; item?: string };
 export type PricingSource = { products: Product[]; categories: Array<{ id: string }>; offers: Bundle[]; liveOffers: { products?: Record<string, LiveProductOffer>; offers?: Bundle[] } | null;
   charges: OrderCharges | null; deals: OrderDeal[]; best: boolean; currency: string };
 export type PricingItem = { id?: string | undefined; name: string; quantity: number; options?: string[] | undefined };
@@ -174,10 +176,12 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
     const optionMinors: number[] = [];
     let problem: PricedLine["problem"];
     const labels = [...(item.options ?? [])];
+    // the groups as the guest page reads them (site-data.ts optionGroups, then catalog-data.js mapGroup)
+    const groups = optionGroups(bundle ? bundle.options : product!.options) as Group[];
+    const chosen = new Set<Group>();
     for (const [index, option] of labels.entries()) {
       let match: { delta: number; soldOut: boolean } | null = null;
-      // the groups as the guest page reads them (site-data.ts optionGroups, then catalog-data.js mapGroup)
-      for (const group of optionGroups(bundle ? bundle.options : product!.options) as Group[]) {
+      for (const group of groups) {
         for (const choice of group.values ?? []) {
           const record = isObject(choice) && Object.prototype.hasOwnProperty.call(choice, "label") ? choice as Exclude<Choice, Text> : null;
           const linked = typeof record?.productId === "string" ? byId.get(record.productId) : undefined;
@@ -186,18 +190,24 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
           const names = [false, true].map((other) => `${text(group.title, language, other)}: ${(linked && text(linked.title, language, other)) || text(record ? record.label : choice as Text, language, other)}`);
           const full = names.find((candidate) => cut(candidate) === option.trim());
           if (full === undefined) continue;
+          chosen.add(group);
+          // two groups can read the same: the first prices the line, and both count as picked
+          if (match) break;
           if (Array.from(full.trim()).length > 60) labels[index] = marked(option);
           match = { delta: record && Number.isSafeInteger(record.priceMinorDelta) ? record.priceMinorDelta! : linkedOk ? priceOf(linked!)! : 0,
             soldOut: Boolean(record) && (record!.soldOut === true || (typeof record!.productId === "string" && !linkedOk)) };
           break;
         }
-        if (match) break;
       }
       if (!match) { problem = "option"; break; }
       if (match.soldOut) { problem = "sold_out"; break; }
       deltaMinor += match.delta;
       optionMinors.push(match.delta * item.quantity);
     }
+    // a required choice left open (a cart kept from before the item asked for it), or an offer on an older page whose
+    // items need more choices than an order line carries, which that page could not ask for
+    if (!problem && (groups.some((group) => group.required === true && !chosen.has(group))
+      || (bundle && !bundle.item && offerChoicesOverLimit(bundle, source.products)))) problem = "option";
     if (problem) { lines.push({ ...base, name, problem }); continue; }
     // the line rounded once, in cart.js's own float steps (lineOf, then validItems' priceMinor), so both agree to the minor unit:
     // 20 x 20.05 at 50% is 200.50, not 20 x 10.03

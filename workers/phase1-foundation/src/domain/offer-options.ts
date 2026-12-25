@@ -1,10 +1,11 @@
 // Owns the choices an offer's window asks for when the offer is its own entry (a meal deal, or one item with its own photo
 // or line): each item's choices (size, extras), then the offer's own. The guest page and the order's server price both
-// read the offer's groups as saved on the published page, so composing them at publish keeps the two equal. Pure.
+// read the offer's groups as saved on the published page, so composing them at publish keeps the two equal. Also owns which
+// offers ask for more than one order line carries: the save, the publish, the order's price and the owner's list use it. Pure.
 import type { PublicCatalogProduct } from "./catalog";
 import { optionGroups, type LocalizedText, type SiteOptionGroup } from "../profile-ui/site/site-data";
 
-/** An order line carries 8 choices (routes/pager.ts, cart.js): an offer that needs more could never be ordered. */
+/** An order line carries 8 choices (routes/pager.ts, cart.js). */
 const LINE_CHOICES = 8;
 /** The order line keeps 60 characters of "Group: Choice" (pager-request.js). */
 const LINE_TEXT = 60;
@@ -48,21 +49,35 @@ function named(product: PublicCatalogProduct, group: SiteOptionGroup, products: 
 const sameTitle = (a: SiteOptionGroup, b: SiteOptionGroup) =>
   LANGUAGES.some((language) => textIn(a.title, language).toLowerCase() === textIn(b.title, language).toLowerCase());
 
+type OfferChoices = { productIds: readonly string[]; options?: unknown[] | undefined };
+type Item = { id: string; options?: unknown };
+
+const membersOf = <T extends Item>(offer: OfferChoices, products: readonly T[]): T[] =>
+  offer.productIds.flatMap((id) => products.find((product) => product.id === id) ?? []);
+
+/** An item's groups inside the offer: with one item, a group the offer defines under the same name replaces the item's. */
+const itemGroups = (product: Item, items: number, own: readonly SiteOptionGroup[]) => optionGroups(product.options)
+  .filter((group) => items > 1 || !own.some((mine) => sameTitle(mine, group)));
+
 /**
- * The offer's option groups with its items' groups in front. With several items each group says whose it is. With one
- * item, a group the offer defines under the same name replaces the item's. When the required groups would be more than an
- * order line can carry, the offer keeps only its own, so it can still be ordered.
+ * Whether the offer asks for more required choices than one order line carries, so it could only be ordered with some
+ * missing. Such an offer cannot be saved, is left off a publish, and is refused in an order from an older page.
  */
-export function offerOptionGroups(offer: { productIds: readonly string[]; options?: unknown[] | undefined }, products: readonly PublicCatalogProduct[]): unknown[] | undefined {
+export function offerChoicesOverLimit(offer: OfferChoices, products: readonly Item[]): boolean {
   const own = optionGroups(offer.options);
-  const members = offer.productIds.flatMap((id) => products.find((product) => product.id === id) ?? []);
+  const members = membersOf(offer, products);
+  const groups = [...members.flatMap((product) => itemGroups(product, members.length, own)), ...own];
+  return groups.filter((group) => group.required).length > LINE_CHOICES;
+}
+
+/** The offer's option groups with its items' groups in front. With several items each group says whose it is. */
+export function offerOptionGroups(offer: OfferChoices, products: readonly PublicCatalogProduct[]): unknown[] | undefined {
+  const own = optionGroups(offer.options);
+  const members = membersOf(offer, products);
   const taken = new Set<string>();
-  const items = members.flatMap((product, index) => optionGroups(product.options)
-    .filter((group) => members.length > 1 || !own.some((mine) => sameTitle(mine, group)))
+  const items = members.flatMap((product, index) => itemGroups(product, members.length, own)
     // selection is written out so the page treats the group as a full one and lists the choice on the cart line
     .map((group) => ({ ...group, id: `item${index}-${group.id}`, selection: group.selection ?? "single" as const,
       title: members.length > 1 ? named(product, group, products, taken) : group.title })));
-  if (!items.length) return offer.options;
-  const groups = [...items, ...own];
-  return groups.filter((group) => group.required).length > LINE_CHOICES ? offer.options : groups;
+  return items.length ? [...items, ...own] : offer.options;
 }

@@ -5,7 +5,7 @@ import type { BusinessProfileViewModel, LiveOffers } from "../profile-ui/profile
 import { offerStickerTextFor, parseOfferStickerText, type OfferStickerText } from "./offer-stickers";
 import { announcementText } from "./schedule-validation";
 import { isOneProductOffer } from "./offer-kind";
-import { offerOptionGroups } from "./offer-options";
+import { offerChoicesOverLimit, offerOptionGroups } from "./offer-options";
 
 export interface ScheduleSnapshotEffect {
   kind: ScheduleKind;
@@ -112,9 +112,10 @@ function productDiscount(offer: OfferEffect, products: PublicCatalogProduct[]): 
   return typeof price === "number" ? { type: "fixed", value: Math.max(0, price - value) } : null;
 }
 
-/** A fixed-price offer over several products. Its struck-through price is the owner's original price, shown only when one was entered; it is dropped when a product is gone. */
+/** A fixed-price offer over several products. Its struck-through price is the owner's original price, shown only when one was entered; it is dropped when a product is gone, or when its items now need more required choices than an order can carry. */
 function bundleOffer(bundle: BundleOffer, products: PublicCatalogProduct[]): PublishedOffer[] {
   if (bundle.productIds.some((id) => !products.some((product) => product.id === id))) return [];
+  if (!bundle.item && offerChoicesOverLimit(bundle, products)) return [];
   const stickerText = offerStickerTextFor(bundle.badge, bundle.stickerText);
   // a new price's card opens the item itself, which asks for its own choices
   const options = bundle.item ? bundle.options : offerOptionGroups(bundle, products);

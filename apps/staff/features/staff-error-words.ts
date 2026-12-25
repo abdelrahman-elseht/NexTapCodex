@@ -135,6 +135,7 @@ const words: Record<string, Words> = {
   timezone_offset_required: ["That time happens twice because the clocks move that day. Choose which one.", "هذا الوقت يتكرر لأن الساعة تتغير في ذلك اليوم. حدد أيهما تقصد."],
   invalid_weekly_hours: ["Check the opening hours: each day needs a start before its end, with no overlaps.", "راجع مواعيد العمل: يجب أن يبدأ كل يوم قبل نهايته دون تداخل."],
   ...each("invalid_offer invalid_offer_products", "Check the offer: choose products and a discount.", "راجع العرض: اختر المنتجات والخصم."),
+  ...each("invalid_offer_choices", "This offer would ask guests for more than 8 required choices. Take some items out, or make a choice optional.", "سيطلب هذا العرض من العميل أكثر من 8 اختيارات إلزامية. أزل بعض الأصناف أو اجعل أحد الاختيارات اختياريًا."),
   announcement_text_required: ["Write the announcement text.", "اكتب نص الإعلان."],
   announcement_too_long: ["The announcement is too long. Shorten it.", "نص الإعلان طويل. اختصره."],
   ...each("invalid_analytics_range invalid_utc_day invalid_lead_date_range", "Choose a valid date range: the start must not be after the end.", "اختر فترة صحيحة: يجب ألا تكون البداية بعد النهاية."),

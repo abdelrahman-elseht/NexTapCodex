@@ -40,6 +40,7 @@ const known: Record<string, Words> = {
   pager_not_configured: { en: "Order alerts aren't set up for this page yet.", ar: "تنبيهات الطلبات غير مُعدة لهذه الصفحة بعد." },
   invalid_catalog_options: { en: "Check the product choices: each needs a name.", ar: "راجع خيارات المنتج: كل خيار يحتاج اسمًا." },
   invalid_offer: { en: "Check the offer: pick products and a discount.", ar: "راجع العرض: اختر المنتجات والخصم." },
+  invalid_offer_choices: { en: "This offer would ask guests for more than 8 required choices, and 8 is the most one offer can ask. Take some items out, or make a choice optional.", ar: "سيطلب هذا العرض من العميل أكثر من 8 اختيارات إلزامية، وأقصى ما يطلبه العرض الواحد 8. أزل بعض الأصناف أو اجعل أحد الاختيارات اختياريًا." },
   invalid_offer_products: { en: "Check the offer: pick products and a discount.", ar: "راجع العرض: اختر المنتجات والخصم." },
   catalog_product_limit: { en: `A menu can have up to ${CATALOG_PRODUCT_LIMIT} products. Remove one before adding another.`, ar: `يمكن أن تحتوي القائمة على ${CATALOG_PRODUCT_LIMIT} منتج كحد أقصى. احذف منتجًا قبل إضافة آخر.` },
   catalog_snapshot_too_large: { en: "The menu is too large. Remove some items or shorten their texts.", ar: "القائمة أكبر من اللازم. احذف بعض العناصر أو اختصر نصوصها." },

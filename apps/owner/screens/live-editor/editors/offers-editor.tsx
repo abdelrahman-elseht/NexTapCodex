@@ -13,6 +13,8 @@ import { pick } from "../copy";
 import { loadCatalog, type CatalogState } from "./catalog-api";
 import { OfferCard, offerStartsLine } from "./offer-card";
 import type { EditorContext } from "./photo-picker";
+import { isOneProductOffer } from "@/workers/phase1-foundation/src/domain/offer-kind";
+import { offerChoicesOverLimit } from "@/workers/phase1-foundation/src/domain/offer-options";
 import { endOffer, listOffers, offerConflict, offerWindowFor, readOfferPage, saveOffer, type OfferPage, type OfferSchedule } from "./offers-api";
 import { followDone } from "./done-result";
 import { localInputToUtc } from "@/apps/shared/schedule-time";
@@ -85,6 +87,14 @@ export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel,
   const summary = (offer: OfferSchedule) => offer.draft.discount.type === "percent" ? `-${offer.draft.discount.value}%`
     : offer.draft.discount.type === "fixed" ? pick(locale, "Amount off", "قيمة الخصم")
     : offer.draft.productIds.length === 1 ? pick(locale, "New price", "سعر جديد") : pick(locale, "Bundle price", "سعر الحزمة");
+
+  // An offer saved before its items asked this much (or before the limit): kept off the page, so the owner is told.
+  const blocked = (offer: OfferSchedule) => {
+    const { discount, productIds } = offer.draft;
+    if (discount.type !== "price" || (isOneProductOffer(offer.draft) && typeof catalog.products.find((entry) => entry.id === productIds[0])?.priceMinor === "number")) return null;
+    return offerChoicesOverLimit(offer.draft, catalog.products)
+      ? pick(locale, "Guests can’t order it: it asks for more than 8 required choices.", "لا يستطيع العملاء طلبه: يتطلب أكثر من 8 اختيارات إلزامية.") : null;
+  };
 
   function startEdit(offer: OfferSchedule | null) {
     formOpened.current += 1;
@@ -189,7 +199,7 @@ export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel,
         const names = offer.draft.productIds.map(productName).join(pick(locale, ", ", "، "));
         return (
           <OfferCard key={offer.id} locale={locale} offer={offer} name={(locale === "ar" && offer.draft.titleAr) || offer.draft.title || names} products={offer.draft.title ? names : ""} summary={summary(offer)}
-            starts={offerStartsLine(offer, page, locale)} asking={asking?.id === offer.id} ending={ending} error={asking?.id === offer.id ? asking.error : null}
+            starts={offerStartsLine(offer, page, locale)} blocked={blocked(offer)} asking={asking?.id === offer.id} ending={ending} error={asking?.id === offer.id ? asking.error : null}
             onEdit={offer.draft.discount.type === "price" ? () => startEdit(offer) : undefined}
             onAsk={() => ask(offer.id)} onKeep={() => ask(null)} onEnd={() => void end(offer)} />
         );

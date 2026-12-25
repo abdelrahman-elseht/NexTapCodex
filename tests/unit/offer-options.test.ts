@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PublishedCatalog } from "../../workers/phase1-foundation/src/domain/catalog";
-import { offerOptionGroups } from "../../workers/phase1-foundation/src/domain/offer-options";
+import { offerChoicesOverLimit, offerOptionGroups } from "../../workers/phase1-foundation/src/domain/offer-options";
+import { validateOfferProducts } from "../../workers/phase1-foundation/src/domain/schedule-offers";
 import { priceOrder, type PricingSource } from "../../workers/phase1-foundation/src/domain/order-pricing";
 import { applyOfferEffectsToCatalog } from "../../workers/phase1-foundation/src/domain/schedule-effects";
 import { optionGroups } from "../../workers/phase1-foundation/src/profile-ui/site/site-data";
@@ -16,6 +17,7 @@ const mocha = item("mocha", "Mocha", "موكا", [size, extras]);
 const cake = item("cake", "Cheesecake", "تشيز كيك");
 const catalog = { pageId: "p", revision: 1, categories: [{ id: "c", title: { en: "Coffee" }, position: 1 }], products: [latte, mocha, cake] } as unknown as PublishedCatalog;
 const groups = (offer: { productIds: string[]; options?: unknown[] }) => optionGroups(offerOptionGroups(offer, catalog.products));
+const at = { mode: "dine_in" as const, now: new Date("2026-12-25T10:00:00Z"), timeZone: "Africa/Cairo", language: "en" as const };
 const titles = (offer: { productIds: string[]; options?: unknown[] }) => groups(offer).map((group) => group.title.en);
 
 describe("an offer's own window asks for its items' choices", () => {
@@ -36,9 +38,38 @@ describe("an offer's own window asks for its items' choices", () => {
     expect(offerOptionGroups({ productIds: ["cake"] }, catalog.products)).toBeUndefined();
   });
 
-  it("keeps the offer orderable when its items need more choices than an order line carries", () => {
-    const many = Array.from({ length: 9 }, (_, index) => item(`d${index}`, `Drink ${index}`, `مشروب ${index}`, [size]));
-    expect(offerOptionGroups({ productIds: many.map((product) => product.id) }, many as unknown as PublishedCatalog["products"])).toBeUndefined();
+  it("knows an offer that needs more required choices than an order line carries, leaves it off the page and refuses it from an older page", () => {
+    const drinks = Array.from({ length: 9 }, (_, index) => item(`d${index}`, `Drink ${index}`, `مشروب ${index}`, [size]));
+    const many = { ...catalog, products: drinks } as unknown as PublishedCatalog;
+    const productIds = drinks.map((product) => product.id);
+    expect(offerChoicesOverLimit({ productIds: productIds.slice(0, 8) }, many.products)).toBe(false);
+    expect(offerChoicesOverLimit({ productIds }, many.products)).toBe(true);
+    // one required group of the offer's own counts too
+    expect(offerChoicesOverLimit({ productIds: productIds.slice(0, 8), options: [{ id: "cup", title: { en: "Cup" }, required: true, values: ["Here"] }] }, many.products)).toBe(true);
+    const payload = { productIds, discount: { type: "price", value: 20000 }, badge: "combo", title: "Nine drinks" };
+    const published = applyOfferEffectsToCatalog(many, [{ kind: "offer", generation: 1, timezone: "Africa/Cairo", endsAtUtc: "2099-01-01T00:00:00Z", payload }]);
+    expect(published.offers).toEqual([]);
+    // a page published before this: the offer is there with no item groups, so the guest was asked nothing
+    const older = { products: many.products, categories: many.categories, offers: [{ productIds, title: "Nine drinks", priceMinor: 20000, endsAtUtc: "2099-01-01T00:00:00Z" }],
+      liveOffers: null, charges: null, deals: [], best: false, currency: "EGP" } as unknown as PricingSource;
+    expect(priceOrder(older, [{ id: "__bundle_offer_0", name: "Nine drinks", quantity: 1 }], at)?.lines[0]?.problem).toBe("option");
+  });
+
+  it("refuses to save it, and still saves a percent offer over the same items", async () => {
+    const rows = Array.from({ length: 9 }, (_, index) => ({ id: `d${index}`, options_json: JSON.stringify([size]), price_minor: 6000 }));
+    const db = { prepare: () => ({ bind: () => ({ all: async () => ({ results: rows }), first: async () => ({ language: "en" }) }) }) } as unknown as Parameters<typeof validateOfferProducts>[0];
+    const save = (type: string, value: number) => validateOfferProducts(db, "pg", { productIds: rows.map((row) => row.id), discount: { type, value }, title: "Nine drinks" });
+    await expect(save("price", 20000)).rejects.toMatchObject({ code: "invalid_offer_choices", status: 400 });
+    await expect(save("percent", 10)).resolves.toBeUndefined();
+  });
+
+  it("refuses a line whose required choice is missing, as from a cart kept from before the item asked for it", () => {
+    const source = { products: catalog.products, categories: catalog.categories, offers: [], liveOffers: null, charges: null, deals: [], best: false, currency: "EGP" } as unknown as PricingSource;
+    const order = (options?: string[]) => priceOrder(source, [{ id: "latte", name: "Latte", quantity: 1, ...(options ? { options } : {}) }], at)!.lines[0]!.problem;
+    expect(order()).toBe("option");
+    expect(order(["Extras: Cream"])).toBe("option");
+    expect(order(["Size: Small"])).toBeUndefined();
+    expect(order(["الحجم: كبير"])).toBeUndefined();
   });
 
   it("cuts a long item name so the order line still holds the choice, and never gives two groups one name", () => {
@@ -55,7 +86,7 @@ describe("an offer's own window asks for its items' choices", () => {
     const source = { products: published.products, categories: published.categories, offers: published.offers, liveOffers: null,
       charges: null, deals: [], best: false, currency: "EGP" } as unknown as PricingSource;
     const priced = priceOrder(source, [{ id: "__bundle_offer_0", name: "Two coffees", quantity: 1, options: ["Latte – Size: Large", "Mocha – Size: Small", "Mocha – Extras: Cream"] }],
-      { mode: "dine_in", now: new Date("2026-12-25T10:00:00Z"), timeZone: "Africa/Cairo", language: "en" });
+      at);
     expect(priced?.lines[0]).toMatchObject({ lineMinor: 9000 + 1500 + 500 });
     expect(priced?.lines[0]?.problem).toBeUndefined();
   });

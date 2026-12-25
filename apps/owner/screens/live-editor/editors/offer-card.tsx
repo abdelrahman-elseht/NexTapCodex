@@ -31,11 +31,13 @@ type Props = {
   /** Only the way to end it, as "Name and more" shows it under the offer's own fields. */
   bare?: boolean;
   starts?: string | null | undefined;
+  /** Why guests cannot order it, when they cannot. */
+  blocked?: string | null | undefined;
   asking: boolean; ending: boolean; error: string | null;
   onEdit?: (() => void) | undefined; onAsk: () => void; onKeep: () => void; onEnd: () => void;
 };
 
-export function OfferCard({ locale, offer, name, products, summary, starts, asking, ending, error, onEdit, onAsk, onKeep, onEnd, bare }: Props) {
+export function OfferCard({ locale, offer, name, products, summary, starts, blocked, asking, ending, error, onEdit, onAsk, onKeep, onEnd, bare }: Props) {
   const keep = useRef<HTMLButtonElement>(null);
   const endOfferButton = useRef<HTMLButtonElement>(null);
   const returning = useRef(false);
@@ -84,6 +86,7 @@ export function OfferCard({ locale, offer, name, products, summary, starts, aski
         </div>
       ) : (
         <>
+        {blocked && <p key="blocked" className="text-sm font-medium text-destructive">{blocked}</p>}
         {starts && <p key="starts" className="text-sm font-medium">{starts}</p>}
         <div key="actions" className="flex gap-2">
           {onEdit && <Button type="button" variant="outline" className="min-h-11 flex-1" onClick={onEdit}>{pick(locale, "Edit", "تعديل")}</Button>}

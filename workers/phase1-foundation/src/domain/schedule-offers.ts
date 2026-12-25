@@ -3,15 +3,28 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { validateDetails, validateOptions } from "./catalog-validation";
 import { parseOfferStickerText } from "./offer-stickers";
+import { isOneProductOffer } from "./offer-kind";
+import { offerChoicesOverLimit } from "./offer-options";
 
 export async function validateOfferProducts(db: D1Database, pageId: string, draft: unknown): Promise<void> {
   const productIds = offerProductIds(draft);
   const placeholders = productIds.map(() => "?").join(", ");
-  const products = await db.prepare(`SELECT id FROM catalog_products WHERE page_id = ? AND id IN (${placeholders})`)
-    .bind(pageId, ...productIds).all<{ id: string }>();
+  const products = await db.prepare(`SELECT id, options_json, price_minor FROM catalog_products WHERE page_id = ? AND id IN (${placeholders})`)
+    .bind(pageId, ...productIds).all<{ id: string; options_json: string; price_minor: number | null }>();
   if ((products.results ?? []).length !== productIds.length) throw new DomainError("invalid_offer_products", 400);
   const page = await db.prepare("SELECT language FROM business_pages WHERE id = ?").bind(pageId).first<{ language: string | null }>();
   validateOfferDisplay(draft, page?.language === "ar" ? "ar" : "en");
+  assertOrderable(draft as OfferShape, products.results ?? []);
+}
+
+type OfferShape = Parameters<typeof isOneProductOffer>[0] & { discount: { type: string }; options?: unknown[] };
+
+/** An offer that is its own entry asks for its items' choices (schedule-effects.ts): refused when one order line cannot
+ *  carry the required ones. Percent, amount-off and one item's new price sit on the item itself, so nothing is added. */
+function assertOrderable(offer: OfferShape, rows: Array<{ id: string; options_json: string; price_minor: number | null }>): void {
+  if (offer.discount.type !== "price" || (isOneProductOffer(offer) && typeof rows[0]?.price_minor === "number")) return;
+  const products = rows.map((row) => ({ id: row.id, options: JSON.parse(row.options_json) as unknown }));
+  if (offerChoicesOverLimit(offer, products)) throw new DomainError("invalid_offer_choices", 400);
 }
 
 /** A bundle's own tags, facts and option groups follow the product rules, in the page language. */

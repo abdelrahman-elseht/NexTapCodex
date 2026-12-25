@@ -16,7 +16,7 @@ const publicDir = new URL("../../workers/phase1-foundation/public/profile-assets
 const context = createContext({ URL });
 for (const file of ["profile-cart-routing.js", "site/cart-order.js", "site/catalog-data.js"]) runInContext(readFileSync(new URL(file, publicDir), "utf8"), context);
 type Choice = { id: string; label: string; price: number; soldOut: boolean };
-type Group = { label: string; choices: Choice[]; selection: string; max?: number };
+type Group = { label: string; choices: Choice[]; selection: string; max?: number; required?: boolean };
 type Mapped = { PRODUCTS: Array<{ id: string; name: string; price: number; options: Group[]; soldOut?: boolean }>; OFFERS: Array<{ cartProductId?: string; title: string; priceMinor?: number; options?: Group[]; soldOut?: boolean }> };
 const guest = context as unknown as {
   SiteCatalogData: { map(data: unknown, now: number): Mapped };
@@ -83,7 +83,8 @@ describe("server order price", () => {
         const item = items[Math.floor(next() * items.length)]!;
         const chosen = item.options.flatMap((group) => {
           const open = group.choices.filter((choice) => !choice.soldOut);
-          const count = group.selection === "multi" ? Math.floor(next() * ((group.max ?? 1) + 1)) : next() < 0.8 ? 1 : 0;
+          const picks = group.selection === "multi" ? Math.floor(next() * ((group.max ?? 1) + 1)) : next() < 0.8 ? 1 : 0;
+          const count = group.required ? Math.max(1, picks) : picks;   // the window adds nothing with a required group open
           return open.sort(() => next() - 0.5).slice(0, count).map((choice) => ({ name: group.label, value: choice.label, price: choice.price }));
         });
         return { productId: item.id, name: item.name, qty: 1 + Math.floor(next() * 4), chosen,
