@@ -64,7 +64,7 @@ The owner (or a manager) sets the card up once, adds a cashier now and then, and
 - Stamp card: the on/off switch, the card as customers see it, then the rules. Turning stamps off saves at once and says how many customers have a card, with Undo (L-5).
 - Staff: each person, turned-off people under one line, "Add a cashier", cashier phones.
 - A locked cashier shows above the tabs, on every tab, with the time the lock ends and "Give a new PIN" (L-3), so a tab cannot hide it.
-- First visit: the empty card, one sentence and "Turn stamps on". Not drawn with tabs yet.
+- First visit: the empty card, one sentence and "Turn stamps on". Approved 2026-12-25 with the tabs there from the start.
 
 The page keeps reading `/loyalty/settings` and `/loyalty/summary?days=14`: no new request, no database change.
 
@@ -108,7 +108,7 @@ One new owner-only route, no database change, one D1 batch (all or nothing), eve
 
 | Case | Rule |
 |---|---|
-| New number has no card | Change the card's `phone_key` and last 3 digits. The row and its id stay, so history, free items and a free-item code already on the customer's phone still work. The old card link stops; "Send the card to the new number" gives the new one. |
+| New number has no card | Change the card's `phone_key` and last 3 digits. The row and its id stay, so history, free items and an order's one-time free-item code still work. The old card link and its free-item page stop, because they hold the old key; "Send the card to the new number" gives the new link. |
 | New number already has a card | Show that card's name and count and the total, then "Add them together". No Undo. Keep the new number's card: add the old stamps (first converted to today's stamps needed, as a stamp does) and free items used, re-point history, delete the old card. |
 | Pressed twice, or two phones | The second write matches nothing under the old number. If this card is already at that number, answer done; else "This card already moved". Nothing is added twice. The button is busy after one press. |
 | Undo after the card was used | Undo works only while stamps, free items used and last stamp are as the move left them. Otherwise "Used since the move" and nothing changes; the owner fixes it by moving again or changing the count. |
@@ -117,30 +117,6 @@ One new owner-only route, no database change, one D1 batch (all or nothing), eve
 | An order still waiting under the old number (up to 24 hours) | Stamping it starts a new card under the old number. Move again to add it. |
 
 Stamps off: a card cannot be shown, so it cannot be moved (same as fixing the count).
-
-## What the server allows today
-
-| Wish | Today | How |
-|---|---|---|
-| Rename a cashier | Yes, tried on a local copy | `PATCH /loyalty/cashiers/:id` with `name` |
-| Remove a cashier | No route | "Turn off"; turned-off people go under one closed line |
-| Unlock a cashier | Yes, read in code | A new PIN clears the lock |
-| Give or take back a free item | Yes, tried on a local copy | `POST /loyalty/fix-count`, plus or minus one card's worth of stamps (0 to ten cards) |
-| Move a card to a new number | No route | `fix-count` answers 404 for a number with no card. See "Moving a card" |
-
-## Moving a card to a new number (screen approved 2026-12-25; owner app only)
-
-The owner wants the stamps to follow a customer who changed number, the old card deleted, and real proof that the card is theirs.
-
-- Proof: the card link the café sent to the old number on WhatsApp (`#card=` token, purpose "card"). It holds the old card's key and is signed, so the server can check it. A token answered to an order (purpose "view") is refused: anyone can type any number in an order. No code can be sent to a number they no longer have, and no SMS service is added.
-- The owner wants a person to check it is really them. A link is not required: the move screen warns "Check it is really them" (show the café's WhatsApp message with the card, or ask name and last visit), needs a tick, then "Move N stamps", with Undo. No box to paste a link in; the check is by eye.
-- Who: only the owner app (owner only), never the cashier phone (a cashier-mode phone already gets `counter_locked` for every other route). A manager's PIN leaves cashier mode, as today.
-- Opened from a new line under the customer's card, "Move to a new number". Pictures `5-move-{en,ar}.png` (`draw-move.mjs`).
-- If the new number already has a card, say the total and ask before adding them together; that move has no Undo.
-- One new owner-only route, no database change: change the card's `phone_key` and last 3 digits; its history follows the card. If the new number already has a card, add the stamps together. Write an audit record.
-- The old link and free-item code stop working, because the token holds the old key (read in code, not run).
-- Cost estimate (not measured): 1 request and about 5 D1 rows written per move. 500 businesses x 10 moves a month is 5,000 requests and 25,000 rows written, against 10 million and 50 million included in the paid plan: $0 extra.
-- By hand today, with no new work: the cashier stamps the new number once, the owner adds the rest and deletes the old card. The history is lost.
 
 ## Nothing may be lost
 
