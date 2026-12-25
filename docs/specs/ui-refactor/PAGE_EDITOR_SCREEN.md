@@ -310,6 +310,11 @@ Whole menu and categories need one small server change, approved with the screen
 - **Move or hide parts:** the real page, as guests see it, with one line: "Press a part to move or hide it". A pressed part is framed, the others fade, and three big buttons take the bottom: "Move up", "Move down", "Hide"; a move shows at once with "Undo". A hidden part leaves a strip "... is hidden from guests" with "Show", seen by the owner only. Today's page view already sends move and hide from the page, so this mostly restyles it. Pictures 48 and 49.
 - **Switching pages there:** the guest's own bottom bar stays (home, menu, cart), as in today's page view, so "Done" sits at the top. Moving and hiding is for home parts; on menu and cart a press changes the thing pressed. Picture 50.
 - Not picked: one list of all 14 movable parts with ≡ to drag and a switch (picture 47).
+- **Built (2026-12-25)**, in `apps/owner/screens/live-editor/arrange/` and the preview's editor bridge. Where it says more than the choice above:
+  - Only the parts under the contact buttons can move or be hidden, because only those do so on the guest page. A press on the top of the page or the footer opens its editor.
+  - The bar also has "Change" (opens the pressed part) and ✕ (lets the part go, which brings the guest's bottom bar back).
+  - The page is drawn as guests see it: no "+ Add" cards and no examples. Empty parts are added from Everything else.
+  - Publish and the language button are not on this screen; "Done" returns to where they are.
 
 Built on 2026-12-25, not live: ordering with tax, service and order times ([ordering](../../../apps/owner/screens/live-editor/ordering/INDEX.md)), About ([about](../../../apps/owner/screens/live-editor/about/INDEX.md)) and Wi-Fi ([Wi-Fi](../../../apps/owner/screens/live-editor/wifi/INDEX.md)). No customer page change and no database change. Choices made while building, to confirm with the owner:
 

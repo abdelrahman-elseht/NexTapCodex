@@ -64,14 +64,9 @@ describe("owner page editor in Arabic", () => {
   const bridge = readFileSync(new URL("../../../workers/phase1-foundation/public/profile-assets/editor/editor-bridge.js", import.meta.url), "utf8");
   const editor = readFileSync(new URL("../../../apps/owner/screens/live-editor/live-editor-screen.tsx", import.meta.url), "utf8");
 
-  it("opens the Edit frame with the owner's language, and the pills follow it, not the page's", () => {
-    expect(editor).toContain("ownerPath(businessId, pageId, `/preview?ui=${locale}`)");
+  it("opens the Edit frame with the owner's language, and the bar and strips follow it, not the page's", () => {
+    expect(editor).toContain("ownerPath(businessId, pageId, `/preview?ui=${locale}&real=1`)");
     expect(bridge).toContain('new URLSearchParams(location.search).get("ui")');
     expect(bridge).toContain('(ui === "ar" || ui === "en" ? ui : document.documentElement.lang) === "ar"');
-  });
-
-  it("puts the English + Add cards and example offer into Arabic", () => {
-    expect(bridge).toContain('".nextap-editor-add-card:not([data-ui]),.nextap-editor-add-chip:not([data-ui])"');
-    for (const words of ["إضافة منتج", "إضافة فئة", "+ إضافة عرض", "مثال على عرض"]) expect(bridge).toContain(words);
   });
 });

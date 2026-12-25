@@ -97,7 +97,6 @@ export const PICTURE_SIZES: Readonly<Record<string, readonly [width: number, hei
   "pager-devices_pager-tables-save": [780, 476],
   "pager-devices_pager-test": [780, 476],
   "pages_editor-add": [780, 476],
-  "pages_editor-close": [780, 476],
   "pages_editor-done": [780, 476],
   "pages_editor-fields": [780, 476],
   "pages_field-bundle-price": [780, 476],

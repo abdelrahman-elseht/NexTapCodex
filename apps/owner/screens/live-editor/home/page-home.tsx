@@ -170,7 +170,7 @@ function Everything({ businessId, locale, model, samples, onView, onProducts, pa
         <Row help="part.look" title={t("Page style and words", "شكل الصفحة والكلام")} value={t("Style, language, words, messages and time zone", "الشكل واللغة والكلمات والرسائل والمنطقة الزمنية")} onPress={() => onView("look")} />
       </Group>
       <Group>
-        <Row help="part.move" title={t("Move, hide or edit on the page", "حرّك أو أخفِ أو عدّل من الصفحة")} value={t("Your page, tap a part to change it", "صفحتك، دوس على أي جزء لتغييره")} onPress={() => onView("edit")} />
+        <Row help="part.move" title={t("Move, hide or edit on the page", "حرّك أو أخفِ أو عدّل من الصفحة")} value={t("Your page, tap a part to change it", "صفحتك، اضغط على أي جزء لتغييره")} onPress={() => onView("edit")} />
       </Group>
     </>
   );

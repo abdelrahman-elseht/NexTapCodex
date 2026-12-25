@@ -34,11 +34,13 @@ test("owner page editor retains edits after an offline save and reloads the pers
   const back = about.getByRole("button", { name: "Back", exact: true });
   // Taps before the saved page and the preview's Edit marks are there are dropped.
   async function ready() {
-    await expect(page.getByText("Saved privately")).toBeVisible();
-    await expect(preview.locator(".nextap-editor-pill").first()).toBeAttached();
+    await expect(page.getByText("Loading your page")).toHaveCount(0);
+    await expect(preview.locator(".nextap-editor-toolbar")).toBeAttached();
   }
   async function openAbout() {
-    await preview.locator('[data-edit-section="about"]').click();
+    // A part of Home is picked first; Change in the bar at the bottom opens its window.
+    if (await preview.locator(".nextap-editor-change").isHidden()) await preview.locator('[data-edit-section="about"] h2').click();
+    await preview.locator(".nextap-editor-change").click();
     await expect(headingField).toBeVisible();
   }
   await ready();
