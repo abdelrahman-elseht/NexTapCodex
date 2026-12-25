@@ -157,7 +157,7 @@ export function OrderTypesForm({ locale, data, selected, forms, stops, now, last
       {unavailable && <p className={note}>{pick(locale, `Not offered for this business type: ${unavailable}.`, `مش متاح لنوع النشاط ده: ${unavailable}.`)}</p>}
       <ul className="grid gap-1 text-sm text-muted-foreground">
         <li>{pick(locale, "A day marked closed closes every type, even Always on.", "اليوم المتعلّم مقفول بيقفل كل الأنواع، حتى الشغال دايمًا.")}</li>
-        <li>{pick(locale, "Stop orders closes a type too, even Always on.", "وقف الطلبات بيقفل النوع برضه، حتى لو شغال دايمًا.")}</li>
+        <li>{pick(locale, "Stop orders closes a type too, even Always on.", "إيقاف الطلبات بيقفل النوع برضه، حتى لو شغال دايمًا.")}</li>
         <li>{pick(locale, "Guests see this after you publish.", "العملاء هيشوفوا ده بعد النشر.")}</li>
       </ul>
     </div>

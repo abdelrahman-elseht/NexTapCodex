@@ -80,20 +80,20 @@ export function cafeClock(at: number, locale: Locale, timezone: string): string 
 export function statusText(stop: Stop | null, locale: Locale, timezone: string): string {
   const en = locale === "en";
   if (!stop) return en ? "Open" : "مفتوح";
-  if (stop.until === null) return en ? "Stopped until you turn it on" : "واقف لحد ما تشغّله";
+  if (stop.until === null) return en ? "Stopped until you turn it on" : "متوقف حتى تشغّله";
   const at = cafeClock(stop.until, locale, timezone);
-  return en ? `Stopped until ${at}` : `واقف لحد ${at}`;
+  return en ? `Stopped until ${at}` : `متوقف حتى الساعة ${at}`;
 }
 
 type Names = { en: string; ar: string; stopEn: string; stopAr: string };
 const types: Record<StopType, Names> = {
-  all: { en: "All orders", ar: "كل الطلبات", stopEn: "Stop all orders", stopAr: "وقف كل الطلبات" },
-  dine_in: { en: "On-site", ar: "الطلب داخل المكان", stopEn: "Stop on-site orders", stopAr: "وقف الطلب داخل المكان" },
-  delivery: { en: "Delivery", ar: "التوصيل", stopEn: "Stop delivery", stopAr: "وقف التوصيل" },
-  pickup: { en: "Pickup", ar: "الاستلام", stopEn: "Stop pickup", stopAr: "وقف الاستلام" },
+  all: { en: "All orders", ar: "كل الطلبات", stopEn: "Stop all orders", stopAr: "إيقاف كل الطلبات" },
+  dine_in: { en: "On-site", ar: "الطلب داخل المكان", stopEn: "Stop on-site orders", stopAr: "إيقاف الطلب داخل المكان" },
+  delivery: { en: "Delivery", ar: "التوصيل", stopEn: "Stop delivery", stopAr: "إيقاف التوصيل" },
+  pickup: { en: "Pickup", ar: "الاستلام", stopEn: "Stop pickup", stopAr: "إيقاف الاستلام" },
 };
 // A salon's or clinic's page sends its booking request through pickup (domain/business-type-wording.ts).
-const bookingNames: Names = { en: "Booking requests", ar: "الحجز", stopEn: "Stop booking requests", stopAr: "وقف الحجز" };
+const bookingNames: Names = { en: "Booking requests", ar: "الحجز", stopEn: "Stop booking requests", stopAr: "إيقاف الحجز" };
 const namesOf = (type: StopType, booking: boolean) => booking && type === "pickup" ? bookingNames : types[type];
 
 export const typeName = (type: StopType, locale: Locale, booking: boolean) => namesOf(type, booking)[locale];
@@ -103,32 +103,32 @@ export const chipName = (type: StopType, locale: Locale, booking: boolean) =>
 
 /** The sheet's button says what it will do; with nothing chosen it says to choose. */
 export function stopButtonText(type: StopType | null, locale: Locale, booking: boolean): string {
-  if (!type) return locale === "en" ? "Choose what to stop" : "اختار إيه اللي هيقف";
+  if (!type) return locale === "en" ? "Choose what to stop" : "اختر ما تريد إيقافه";
   const names = namesOf(type, booking);
   return locale === "en" ? names.stopEn : names.stopAr;
 }
 
 export const durations: ReadonlyArray<{ id: StopDuration; en: string; ar: string }> = [
   { id: "30_minutes", en: "30 minutes", ar: "30 دقيقة" },
-  { id: "today", en: "Rest of today", ar: "باقي النهارده" },
-  { id: "until_on", en: "Until I turn it on", ar: "لحد ما أشغّلها" },
+  { id: "today", en: "Rest of today", ar: "بقية اليوم" },
+  { id: "until_on", en: "Until I turn it on", ar: "حتى أشغّلها" },
 ];
 
 /** After a change, read out by screen readers. */
 export function savedText(change: StopChange, locale: Locale, booking: boolean): string {
   const name = typeName(change.type, locale, booking);
-  if (change.action === "stop") return locale === "en" ? `${name}: stopped.` : `${name}: اتوقف.`;
-  return locale === "en" ? `${name}: turned on.` : `${name}: اتشغّل.`;
+  if (change.action === "stop") return locale === "en" ? `${name}: stopped.` : `${name}: تم الإيقاف.`;
+  return locale === "en" ? `${name}: turned on.` : `${name}: تم التشغيل.`;
 }
 
 export function problemText(problem: StopsProblem, locale: Locale, saving: boolean): string {
   const en = locale === "en";
   if (problem === "offline") {
-    if (saving) return en ? "No internet connection. Not saved. Try again." : "مفيش إنترنت. ما اتحفظش. جرّب تاني.";
-    return en ? "No internet connection. Orders could not be read." : "مفيش إنترنت. ما قدرناش نقرا حالة الطلبات.";
+    if (saving) return en ? "No internet connection. Not saved. Try again." : "لا يوجد اتصال بالإنترنت. لم يتم الحفظ. حاول مرة أخرى.";
+    return en ? "No internet connection. Orders could not be read." : "لا يوجد اتصال بالإنترنت. تعذرت قراءة حالة الطلبات.";
   }
-  if (!saving) return en ? "Orders could not be read." : "ما قدرناش نقرا حالة الطلبات.";
-  return en ? "Not saved. Try again." : "ما اتحفظش. جرّب تاني.";
+  if (!saving) return en ? "Orders could not be read." : "تعذرت قراءة حالة الطلبات.";
+  return en ? "Not saved. Try again." : "لم يتم الحفظ. حاول مرة أخرى.";
 }
 
 export const copy = {
@@ -141,11 +141,11 @@ export const copy = {
     taking: "Taking orders", chipOpen: (name: string) => `${name}: open. Stop`, chipStopped: (name: string, status: string) => `${name}: ${status}. Turn on`,
   },
   ar: {
-    title: "الطلبات دلوقتي", stop: "وقف الطلبات", turnOn: "شغّل", saving: "جارٍ الحفظ…", what: "إيه اللي هيقف؟", howLong: "لحد إمتى؟",
-    cancel: "إلغاء", retry: "حاول مرة أخرى", notLoaded: "متحمّلتش",
-    publishFirst: "انشر صفحتك مرة واحدة، وبعدها تقدر توقف الطلبات.", publish: "افتح صفحتك وانشرها",
-    ownerPublishes: "صاحب المكان لازم ينشر الصفحة مرة من موبايله، وبعدها تقدروا توقفوا الطلبات.",
-    turnOnName: (name: string) => `شغّل: ${name}`,
+    title: "الطلبات الآن", stop: "إيقاف الطلبات", turnOn: "تشغيل", saving: "جارٍ الحفظ…", what: "ما الذي تريد إيقافه؟", howLong: "حتى متى؟",
+    cancel: "إلغاء", retry: "حاول مرة أخرى", notLoaded: "لم يتم التحميل",
+    publishFirst: "انشر صفحتك مرة واحدة، وبعدها يمكنك إيقاف الطلبات.", publish: "افتح صفحتك وانشرها",
+    ownerPublishes: "يجب أن ينشر صاحب المكان الصفحة مرة واحدة من هاتفه، وبعدها يمكن إيقاف الطلبات.",
+    turnOnName: (name: string) => `تشغيل: ${name}`,
     taking: "استقبال الطلبات", chipOpen: (name: string) => `${name}: مفتوح. إيقاف`, chipStopped: (name: string, status: string) => `${name}: ${status}. تشغيل`,
   },
 };

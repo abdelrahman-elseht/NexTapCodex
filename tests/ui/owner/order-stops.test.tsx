@@ -27,13 +27,13 @@ describe("the Stop orders sheet", () => {
     for (const label of ["What stops?", "All orders", "On-site", "Delivery", "Until when?", "30 minutes", "Rest of today", "Until I turn it on"]) expect(html).toContain(label);
     expect(html).not.toContain("Pickup");
     const arabic = form("ar", ["dine_in", "delivery", "pickup"]);
-    for (const label of ["إيه اللي هيقف؟", "كل الطلبات", "الطلب داخل المكان", "التوصيل", "الاستلام", "لحد إمتى؟", "30 دقيقة", "باقي النهارده", "لحد ما أشغّلها"]) expect(arabic).toContain(label);
+    for (const label of ["ما الذي تريد إيقافه؟", "كل الطلبات", "الطلب داخل المكان", "التوصيل", "الاستلام", "حتى متى؟", "30 دقيقة", "بقية اليوم", "حتى أشغّلها"]) expect(arabic).toContain(label);
   });
 
   it("asks nothing about the type when the page offers one, and the button names it", () => {
     const html = form("ar", ["delivery"]);
     expect(html).not.toContain('name="stop-type"');
-    expect(submit(html)[1]).toBe("وقف التوصيل");
+    expect(submit(html)[1]).toBe("إيقاف التوصيل");
     expect(submit(html)[0]).not.toContain('disabled=""');
   });
 });
