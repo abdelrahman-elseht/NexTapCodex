@@ -32,7 +32,7 @@ type Props = {
 export function PublishBar({ locale, status, statusShown, save, publish }: Props) {
   const shown = statusShown || save !== null || publish !== null;
   const saving = save?.state?.status === "saving", failed = save?.state?.status === "failed";
-  return <div className={shown ? "sticky bottom-0 z-30 -mx-4 -mb-4 mt-4 border-t bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:-mx-6 sm:-mb-6 sm:px-6" : undefined} data-testid="catalog-bar">
+  return <div className={shown ? "sticky bottom-[var(--nx-bar,0px)] z-30 -mx-4 -mb-4 mt-4 border-t bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:-mx-6 sm:-mb-6 sm:px-6" : undefined} data-testid="catalog-bar">
     {status}
     {save ? <div className="grid gap-1.5">
       <p aria-live="polite" className={cn("text-center text-sm", failed || save.problem ? "text-destructive" : "text-muted-foreground")}>
