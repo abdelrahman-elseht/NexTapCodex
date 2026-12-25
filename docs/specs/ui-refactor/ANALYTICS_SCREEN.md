@@ -1,4 +1,4 @@
-# Analytics: where the numbers live (proposed, not chosen, not built)
+# Analytics: where the numbers live (A chosen 2026-12-25, not built)
 
 Parent: [specs index](INDEX.md). Tasks: section 7 of [TASKS.md](TASKS.md) (N-1 to N-7; N-8 belongs to the NexTap staff app). What the Stats page holds today: [analytics inventory](inventory/analytics.md), screen A1 and A2. Pictures (drawings on the running app, made-up numbers) are in the project files, `design/analytics/numbers-{en,ar}.png`.
 
@@ -10,15 +10,13 @@ The owner opens numbers to see how the café is doing. Orders and money are on S
 
 Saved numbers only. No new counting, no database change, no new request. Reuse the Sales parts (`order-history/sales-charts.tsx` `Line` and `Answer`, the part pattern `#sales/<part>`).
 
-## The two arrangements (owner to pick)
+## Chosen: A, one place for numbers
 
-**A (recommended): one place for numbers.** Sales gets one more line, "Page presses" / «الضغط على صفحتك», which opens as its own part. Stats stops being a separate page. Where Sales cannot be reached (a page that takes no orders, or a member with "See analytics" and no page editing), More keeps an entry that opens the same content. A member with page editing and no "See analytics" sees no line. A new café with no orders must still reach the line.
+The owner picked A on 2026-12-25. Sales gets one more line, "Page presses" / «الضغط على صفحتك», which opens as its own part (`#sales/<part>`). Stats stops being a separate page. Where Sales cannot be reached (a page that takes no orders, or a member with "See analytics" and no page editing), More keeps an entry that opens the same content. A member with page editing and no "See analytics" sees no line. A new café with no orders must still reach the line. (B, Stats kept as a small page of its own, was not picked.)
 
-**B: Stats stays, made small.** The same content as its own page under More, with a line that leads to Sales.
+The content: "Last 30 days, up to yesterday"; the total presses on buttons; the four most pressed buttons and "Show all" (zeros included); the three most opened items, said to be opened and not sold, and "Show all"; when today's presses show. Below tier 3, the current "comes with tier 3" words.
 
-The content, both ways: "Last 30 days, up to yesterday"; the total presses on buttons; the four most pressed buttons and "Show all" (zeros included); the three most opened items, said to be opened and not sold, and "Show all"; when today's presses show. Below tier 3, the current "comes with tier 3" words.
-
-## Removed, needs the owner's yes (both ways)
+## Removed with A
 
 The busiest hours card. Sales "Busy times" covers it. Lost: the sentence "Yesterday, your busiest hour was …", and busy hours for a member who has "See analytics" but no page editing.
 
@@ -34,7 +32,7 @@ The busiest hours card. Sales "Busy times" covers it. Lost: the sentence "Yester
 | N-6 "Menu item", Arabic zero, + button | + button gone on phones; the other two open | "Deleted item"; words for zero, not «٠» |
 | N-7 different day clocks | Wi-Fi sign-ups dates are still UTC | filter them on the café's day (server filter only) |
 
-## Extra, not drawn: compare presses with the 30 days before
+## Extra, not approved (do not build): compare presses with the 30 days before
 
 Same request and same one query over `page_tap_days` (primary key `page_id, day, …`), summing 60 days in two columns. Worst case taken: 500 businesses, each opening once a day, 100 items tapped every day: 15,000 opens × 3,000 extra rows = 45 million rows read a month, 0.2% of the 25 billion included on the Workers Paid plan (beyond it $0.001 a million; [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)). Risk: it changes a report read that needs a test. Up is green, down is red, with a sign, as on Sales.
 

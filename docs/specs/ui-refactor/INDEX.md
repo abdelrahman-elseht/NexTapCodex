@@ -17,7 +17,7 @@ Boundary: A list of what exists, what is wrong and what is proposed. It approves
 - [Home, spec](HOME_SCREEN.md): the owner's chosen mix for Home; not built.
 - [Menus, spec](MENUS.md): the owner's chosen bottom bar, and where every old menu entry goes; not built.
 - [Sales page, spec](SALES_SCREEN.md): the owner's chosen charts and sections; built, not deployed.
-- [Analytics, spec](ANALYTICS_SCREEN.md): where the page numbers live; proposed, waiting for the owner's pick.
+- [Analytics, spec](ANALYTICS_SCREEN.md): page presses become a line in Sales (chosen); not built.
 - [AUTO_MESSAGES.md](AUTO_MESSAGES.md): proposed later step, automatic WhatsApp messages with the café's own Meta account.
 - [Page editor, spec](PAGE_EDITOR_SCREEN.md): every screen of the owner's page as chosen; first screen, hours and name, logo and cover built, not live.
 - [Loyalty stamps page, spec](LOYALTY_SCREEN.md): three tabs chosen, the rest being chosen; not built.
