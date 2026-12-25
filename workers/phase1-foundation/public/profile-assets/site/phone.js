@@ -138,7 +138,9 @@
       const at = value('cart-pickup');   // the server judges a pickup by its time
       // saved by the server: the order waits on this page until staff confirm it, as a table order does (cart.js SiteCartSent)
       // resolves true when the server refused the order as closed or stopped: cart.js then keeps WhatsApp shut
-      globalThis.SiteOrderSending = fetch(at ? `${endpoint}&at=${at}` : endpoint, { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      // keepalive lets the send outlive the page, but a browser refuses it outright past 64 KB: a very big order goes without
+      const json = JSON.stringify(body);
+      globalThis.SiteOrderSending = fetch(at ? `${endpoint}&at=${at}` : endpoint, { method: 'POST', keepalive: new Blob([json]).size < 6e4, headers: { 'content-type': 'application/json' }, body: json })
         .then(response => response.json().then(reply => {
           // nothing was saved: the receipt closes as Cancel closes it, the guest reads why under Confirm with the cart
           // as it was, and the page reads the running stops at once

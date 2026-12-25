@@ -35,6 +35,12 @@ export async function wifiLeadLimited(context: Context<App>): Promise<boolean> {
 const router = new Hono<App>();
 const deviceCookie = "nx_pager";
 const oneLine = /^[^\p{Cc}]+$/u;
+/** The order body's size limit: just above the biggest order the page can send (40 lines, each with an 80 character name
+ * and 8 choices of 60, a full delivery form and 30 group members, in the widest characters: about 101,500 bytes). */
+export const ORDER_BODY_MAX_BYTES = 104 * 1024;
+/** A line's name or choice. The page cuts these by characters (pager-request.js), so an emoji counts as one here too,
+ * although it is two of a string's units. */
+const lineText = (max: number) => z.string().trim().min(1).max(max * 2).refine((value) => [...value].length <= max);
 // mode: a table order (dine_in, the default) or a delivery or pickup order, which staff see like a table order while the
 // guest also sends the WhatsApp copy. A delivery or pickup order needs the guest's WhatsApp number (phone) and has no table.
 const schema = z.object({
@@ -61,8 +67,8 @@ const schema = z.object({
   offers: z.array(z.string().regex(/^[a-z0-9-]{1,24}$/)).max(10).optional(),
   // Each line's item id (the product, or __bundle_offer_N for a bundle) lets the server price the order from the published
   // page (domain/order-pricing.ts); the name stays for staff when the item has left the menu, and for older servers.
-  items: z.array(z.object({ id: z.string().min(1).max(64).optional(), name: z.string().trim().min(1).max(80), quantity: z.number().int().min(1).max(99),
-    options: z.array(z.string().trim().min(1).max(60)).max(8).optional() }).strict()).min(1).max(40),
+  items: z.array(z.object({ id: z.string().min(1).max(64).optional(), name: lineText(80), quantity: z.number().int().min(1).max(99),
+    options: z.array(lineText(60)).max(8).optional() }).strict()).min(1).max(40),
   // A group order (table orders only): the other guests at the table who sent their items to this phone by QR
   // (group-cart.js) with a WhatsApp number. Never shown to staff; used only for stamps when the owner chose "members".
   members: z.array(z.object({ phone: z.string().max(40), name: z.string().trim().max(40).refine((value) => value === "" || oneLine.test(value)).optional() }).strict())
@@ -88,11 +94,11 @@ router.post("/api/pager/:slug", async (c) => {
   const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
   if (!c.env.PAGER_PHONE_LIMITER || !c.env.PAGER_ORDER_IP_LIMITER || !c.env.PAGER_ORDER_PAGE_LIMITER || !c.env.PAGER_DEDUPE_LIMITER) return c.json({ error: "staff_unavailable" }, 503);
   // Reject declared oversize bodies before reading them; the byte check below still covers chunked bodies.
-  if (Number(c.req.header("Content-Length") ?? 0) > 8192) return c.json({ error: "invalid_request" }, 400);
+  if (Number(c.req.header("Content-Length") ?? 0) > ORDER_BODY_MAX_BYTES) return c.json({ error: "invalid_request" }, 400);
   let body: unknown;
   try {
     const raw = await c.req.text();
-    if (new TextEncoder().encode(raw).length > 8192) return c.json({ error: "invalid_request" }, 400);
+    if (new TextEncoder().encode(raw).length > ORDER_BODY_MAX_BYTES) return c.json({ error: "invalid_request" }, 400);
     body = JSON.parse(raw);
   } catch { return c.json({ error: "invalid_request" }, 400); }
   const parsed = schema.safeParse(body);

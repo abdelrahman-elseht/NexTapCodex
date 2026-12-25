@@ -34,9 +34,11 @@ Times are written with AM and PM, ص and م (`apps/shared/clock.ts`). Both langu
 - An item is followed by its menu id, so a rename keeps one row under the newest name. A meal offer is followed by its name.
 - Regular customers is separate code (`sales-regulars.tsx`, `readRegulars` and its route) and can be removed alone.
 
-## What to do: proposed, waiting for the owner's OK (2026-12-24)
+## What to do: chosen by the owner (2026-12-24, not built)
 
 The owner found figures that lead to nothing (such as average order with and without a stamp card) worthless. Keep a part only when it answers "what will I do differently tomorrow, and what is it worth?". Pictures: `design/history/charts-4-what-to-do-{ar,en}.png` (`draw-useful.mjs`), made-up numbers. Each part is one amount, one sentence and one button, largest amount first.
+
+It is a page under Sales, opened from a row at the top ("‹ Sales" goes back). It replaces the planned loyalty figures page (`charts-3-*`), which is not to be built. The rows already built on Sales stay as they are.
 
 | Part | Worked out from | Button | Shows from |
 |---|---|---|---|
@@ -47,7 +49,7 @@ The owner found figures that lead to nothing (such as average order with and wit
 
 Too little data shows when the part will be ready, never a guess. Words never say one thing causes another. `ignored` means staff marked the order fake: it is not an unanswered or lost order.
 
-How "Message them" sends (one WhatsApp at a time by the owner, free, recommended; or WhatsApp's paid business service) is asked and not answered. Nothing sends by itself. Before any list goes live, every live page must be published again, because pages published earlier still show the old "only for this order" sentence.
+"Message them" (chosen by the owner): a list of the people, each with a button that opens WhatsApp with the café's message ready; the owner presses send. Free, one person at a time, nothing sends by itself and no paid WhatsApp service is used. Each person can be skipped ("Don't message"), kept on that phone only: sharing the skip between owner phones needs a new table, which is not approved. A later, separate step (not to be built yet): [AUTO_MESSAGES.md](AUTO_MESSAGES.md). Before any list goes live, every live page must be published again, because pages published earlier still show the old "only for this order" sentence.
 
 ## Data
 
