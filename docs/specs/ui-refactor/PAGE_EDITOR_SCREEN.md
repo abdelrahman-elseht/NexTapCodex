@@ -2,7 +2,7 @@
 
 Parent: [specs index](INDEX.md). Step 6 in [TASKS.md](TASKS.md). Today's editor: [inventory/editor.md](inventory/editor.md).
 
-Map: [State](#state-of-each-choice) · [Why](#why) · [First screen](#first-screen) · [Opening hours](#opening-hours) · [Numbers and links](#numbers-links-contact-footer-payments-proposed) · [Today and new](#today-and-new) · [Where everything goes](#where-everything-goes) · [Build rules](#build-rules) · [Build order](#proposed-build-order) · [Open](#not-chosen-yet)
+Map: [State](#state-of-each-choice) · [Why](#why) · [First screen](#first-screen) · [Opening hours](#opening-hours) · [Numbers and links](#numbers-links-contact-footer-payments) · [Today and new](#today-and-new) · [Where everything goes](#where-everything-goes) · [Build rules](#build-rules) · [Build order](#proposed-build-order) · [Open](#not-chosen-yet)
 
 ## State of each choice
 
@@ -11,10 +11,13 @@ Map: [State](#state-of-each-choice) · [Why](#why) · [First screen](#first-scre
 | First screen "What do you want to change?" | Chosen. The owner answered "ok" to two drawings; read as the recommended one (the second) |
 | One time for several days at once | Asked for by the owner |
 | As many numbers, links and payment numbers as wanted, more icons, saved contact with notes, announcement, footer text and links, more quick buttons | Asked for by the owner |
-| Quick buttons: up to 5 in a row, always filling the full width; with more, no button stands alone | Chosen by the owner |
+| Quick buttons: 5 to a row; each row, the last one too, fills the full width | Chosen by the owner |
+| All icons listed in groups under the add box | Asked for by the owner |
+| Orange Cash: `*7115*7*number*amount#`, same window as Vodafone Cash | Chosen by the owner; **must be tried on a real Orange line before going live** |
 | Arabic digits turn into English digits as they are typed | Asked for by the owner |
 | Adding should be easier still | Asked for by the owner; the one box below answers it |
-| How those screens look, and the even rows above 5 | **Proposed, not approved** |
+| First screen with "Phone and links", "Everything else", saved contact, bottom of the page, payments, the add box and the button rows, as drawn | Approved by the owner |
+| Name, logo and cover, photos, lists, page style and words, ordering and offers | **Not drawn or not approved yet** |
 
 Turned down first: the real page with Edit marks, a list of all parts, and the page above its fields. Reason: hard to use, buttons compete, nothing to focus on.
 
@@ -24,7 +27,7 @@ The person is the shop owner, on a phone, changing one thing between customers. 
 
 ## First screen
 
-- Title "What do you want to change?" and big rows: Today's news, Opening hours, Photos, then a fourth row (proposed: **Phone and links**; it was "Name, logo and contacts").
+- Title "What do you want to change?" and big rows: Today's news, Opening hours, Photos, then **Phone and links**.
 - One quiet row "Everything else". One button "See my page".
 - Publish shows only after something changed.
 - Every screen has one focus and one main button.
@@ -36,23 +39,25 @@ The person is the shop owner, on a phone, changing one thing between customers. 
 - One button: "Save for N days".
 - Proposed: if the picked days include a closed day, say so before it opens (task E-10).
 
-## Numbers, links, contact, footer, payments (proposed)
+## Numbers, links, contact, footer, payments
 
-- **Phone and links** is one list. "+ Add" opens one box: "Type or paste a number or a link". A link is recognised and gets its icon by itself. A number is typed once, then ticked for what it is used for: calls, WhatsApp, Vodafone Cash, Orange Cash, InstaPay (more than one at once). A few icons sit under the box, and "All icons" opens them in groups: call and message (mobile, landline, WhatsApp, Telegram, Messenger, SMS, email); social (Instagram, Facebook, TikTok, YouTube, Snapchat, X, LinkedIn, Threads, Pinterest); work (website, GitHub, Behance, Dribbble); places (location, Google reviews, menu, other link); payment (InstaPay, Vodafone Cash, Orange Cash, bank, PayPal).
+- **Phone and links** is one list. "+ Add" opens one box: "Type or paste a number or a link". A link is recognised and gets its icon by itself. A number is typed once, then ticked for what it is used for: calls, WhatsApp, Vodafone Cash, Orange Cash, InstaPay (more than one at once). Under the box, every icon is listed in groups, one under another, so someone who prefers to pick can scroll to it: call and message (mobile, landline, WhatsApp, Telegram, Messenger, SMS, email); social (Instagram, Facebook, TikTok, YouTube, Snapchat, X, LinkedIn, Threads, Pinterest); work (website, GitHub, Behance, Dribbble); places (location, Google reviews, menu, other link); payment (InstaPay, Vodafone Cash, Orange Cash, bank, PayPal).
 - Each entry has a value, an optional name ("Delivery", "Branch 2") and three switches: buttons on your page, saved contact, bottom of your page. A new entry shows on the buttons and in the saved contact without asking; the switches are one press away.
 - **Saved contact** shows what the customer's phone will save. Notes hold the opening hours, the description and the owner's own note, each optional.
 - **Bottom of your page:** the big word, the owner's own text and the chosen links.
-- **How customers pay:** several Vodafone Cash and InstaPay entries, each with a name.
+- **How customers pay:** several Vodafone Cash, Orange Cash and InstaPay entries, each with a name.
 - **Announcement:** stays as "Today's news" on the first screen.
-- **Quick buttons on the customer page** (the rule up to 5 is chosen): one row holds up to 5 and they share its full width: 1 takes all of it, 2 take half each, and so on. This changes how today's 1 to 4 buttons look. Proposed above 5: the fewest rows, split evenly, the longer rows first: 6 is 3 and 3, 7 is 4 and 3, 11 is 4, 4 and 3, 12 is 4, 4 and 4.
+- **Quick buttons on the customer page** (chosen): one row holds up to 5. Rows fill with 5, and whatever is left in the last row shares its full width: 1 takes all of it, 2 take half each. So 6 is 5 and 1 wide, 7 is 5 and 2 halves, 9 is 5 and 4, 12 is 5, 5 and 2. This changes how today's 1 to 4 buttons look.
 
-Proposed where one value is needed: orders go to the first WhatsApp number, and the cart shows the first Vodafone Cash number.
+Where one value is needed: orders go to the first WhatsApp number (told to the owner). Proposed: the cart shows the first Vodafone Cash number.
 
 ## Orange Cash
 
-Orange's [own page](https://www.orange.eg/en/services/orange-financial-services) (read 2026-12-25): dial `#7115#`, choose money transfer, enter the number, then the amount, confirm, PIN. The owner wrote the code as `*7115*`; the page shows `#7115#`, so build with that.
+Build the same window as Vodafone Cash, with the full code `*7115*7*<wallet number>*<amount>#`.
 
-It differs from Vodafone Cash, where today's page builds one code with the number and amount (`*9*7*number*amount#`). Proposed Orange Cash window: the wallet number with "Copy number", and a button that opens the dialer with `#7115#`. Never ask for a PIN. Not tried on a real Orange line or an iPhone.
+**It must be tried on a real Orange line before going live.** The `7` is copied from Vodafone's menu and may be another number at Orange. Fallback: `#7115#`, from Orange's [own page](https://www.orange.eg/en/services/orange-financial-services) (read 2026-12-25), which opens a menu; the window then gives the wallet number to copy and a button that dials the code.
+
+Keep the whole code in one place that is easy to change. Never ask for a PIN. Try "Open dialer" on an iPhone and an Android.
 
 ## Today and new
 
@@ -116,7 +121,7 @@ Not in today's editor and not added: undo, older versions, taking the page offli
 ## Proposed build order
 
 1. First screen, opening hours, publish states. No customer page change.
-2. Phone and links, saved contact, bottom of page, payments (needs the approval above).
+2. Phone and links, saved contact, bottom of page, payments.
 3. Quick button rows on the customer page, as its own step, with tests of older pages.
 
 ## Not chosen yet
