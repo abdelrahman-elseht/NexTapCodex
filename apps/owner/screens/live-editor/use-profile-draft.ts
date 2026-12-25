@@ -294,8 +294,8 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
     const theirs = section?.content ? normalizeProfileModel(section.content, conflict.latest.direction) : null;
     const next = theirs && baseRef.current ? mergeDraft(baseRef.current, mine, theirs) : mine;
     baseRef.current = theirs ?? baseRef.current;
-    revisionRef.current = conflict.latest.draftRevision;
     onWay.forget();
+    revisionRef.current = conflict.latest.draftRevision;
     return commit(next);
   }, [conflict, commit]);
   /** After a conflict: show the version saved elsewhere and drop the owner's unsaved edit. */
