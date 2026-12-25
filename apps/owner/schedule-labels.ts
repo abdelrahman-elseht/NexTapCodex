@@ -49,17 +49,24 @@ export function scheduleWhenLabel(item: { kind: OwnerScheduleKind; timezone: str
 }
 
 /** What Publish schedule did. `published`: guests see it now (weekly hours, or a start that is now or past). `sent`:
- *  they get it by itself at its time. `offline`: the page was never published, so it waits for the owner's first Publish. */
-export function schedulePublishOutcome(input: { startsLater: boolean; pagePublished: boolean }, locale: Locale): { state: "published" | "sent" | "offline"; notice: string } {
-  const ar = locale === "ar";
+ *  they get it by itself at its time. `offline`: the page was never published, so it waits for the owner's first Publish.
+ *  `onItems`: a percent or amount off, which shows on each of its items in the menu and not as an offer of its own, so
+ *  the words say where to look. */
+export function schedulePublishOutcome(input: { startsLater: boolean; pagePublished: boolean; onItems?: boolean }, locale: Locale): { state: "published" | "sent" | "offline"; notice: string } {
+  const say = (en: string, ar: string) => locale === "ar" ? ar : en;
+  const items = input.onItems;
   if (input.startsLater) {
     return input.pagePublished
-      ? { state: "sent", notice: ar ? "تم الحفظ. سيظهر للعملاء من تلقاء نفسه في موعده." : "Saved. It will show by itself when its time comes." }
-      : { state: "offline", notice: ar ? "تم الحفظ. بعد نشر صفحتك، يظهر للعملاء في موعده." : "Saved. Once your page is published, guests see it when its time comes." };
+      ? { state: "sent", notice: items ? say("Saved. When its time comes, the discount shows by itself on its items in the menu.", "تم الحفظ. يظهر الخصم من تلقاء نفسه في موعده على أصنافه في القائمة.")
+        : say("Saved. It will show by itself when its time comes.", "تم الحفظ. سيظهر للعملاء من تلقاء نفسه في موعده.") }
+      : { state: "offline", notice: items ? say("Saved. Once your page is published, guests see the discount on its items in the menu when its time comes.", "تم الحفظ. بعد نشر صفحتك، يرى العملاء الخصم في موعده على أصنافه في القائمة.")
+        : say("Saved. Once your page is published, guests see it when its time comes.", "تم الحفظ. بعد نشر صفحتك، يظهر للعملاء في موعده.") };
   }
   return input.pagePublished
-    ? { state: "published", notice: ar ? "تم نشر الجدول. يراه العملاء الآن." : "Schedule published. Guests see it now." }
-    : { state: "offline", notice: ar ? "تم الحفظ. يظهر للعملاء بعد نشر صفحتك." : "Saved. Guests see it once your page is published." };
+    ? { state: "published", notice: items ? say("Schedule published. Guests now see the discount on its items in the menu.", "تم نشر الجدول. يرى العملاء الخصم الآن على أصنافه في القائمة.")
+      : say("Schedule published. Guests see it now.", "تم نشر الجدول. يراه العملاء الآن.") }
+    : { state: "offline", notice: items ? say("Saved. Once your page is published, guests see the discount on its items in the menu.", "تم الحفظ. بعد نشر صفحتك، يرى العملاء الخصم على أصنافه في القائمة.")
+      : say("Saved. Guests see it once your page is published.", "تم الحفظ. يظهر للعملاء بعد نشر صفحتك.") };
 }
 
 /** Why the draft can't be saved yet, in the owner's language, or "" when it can. Mirrors the server's save rules. */

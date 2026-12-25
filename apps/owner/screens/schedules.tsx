@@ -16,6 +16,7 @@ import { Input } from "@/apps/shared/components/ui/input";
 import { OwnerScheduleDraftFields, emptyScheduleDraft, ownerScheduleDraft, readOwnerScheduleFields, type OwnerScheduleKind } from "@/apps/owner/schedule-editor";
 import { ownerScheduleSaveEnvelope } from "@/apps/owner/schedule-envelope";
 import { validateOfferDraft } from "@/apps/shared/offer-fields";
+import { LeaveGuard } from "../leave-guard";
 import { announcementOverlap, scheduleIsClosed, scheduleKindLabel, schedulePublishOutcome, scheduleRefusalText, scheduleSaveProblem, scheduleStateLabel, scheduleWhenLabel } from "@/apps/owner/schedule-labels";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/apps/shared/components/ui/alert-dialog";
 
@@ -105,8 +106,17 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
     setStartLocal(utcToLocalInput(schedule?.startsAtUtc, zone));
     setEndLocal(utcToLocalInput(schedule?.endsAtUtc, zone));
     setDraft(schedule?.draft ?? emptyScheduleDraft(nextKind));
+    setKept({
+      fields: JSON.stringify([schedule?.allDay ?? false, zone, utcToLocalInput(schedule?.startsAtUtc, zone), utcToLocalInput(schedule?.endsAtUtc, zone)]),
+      draft: schedule ? JSON.stringify(schedule.draft ?? emptyScheduleDraft(nextKind)) : null,
+    });
     setNotice(""); setFormNotice(""); setShowResult(false);
   }
+  // What the editor held when it was opened or last saved; leaving the screen with anything else asks first
+  // (leave-guard.tsx). A new schedule's draft (null) is compared with the empty one of the type now chosen.
+  const [kept, setKept] = useState<{ fields: string; draft: string | null }>({ fields: "", draft: null });
+  const fields = JSON.stringify([allDay, timezone, startLocal, endLocal]);
+  const unsaved = () => editorOpen && (fields !== kept.fields || JSON.stringify(draft) !== (kept.draft ?? JSON.stringify(emptyScheduleDraft(kind))));
   const startsAtUtc = localInputToUtc(startLocal, timezone);
   const endsAtUtc = localInputToUtc(endLocal, timezone);
   const saveProblem = scheduleSaveProblem({ kind, startsAtUtc, endsAtUtc, draft }, locale);
@@ -140,6 +150,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
         }),
       );
       setSelected(saved);
+      setKept({ fields, draft: JSON.stringify(draft) });
       setDraftIdempotencyKey("");
       setSaveState("saved");
       setFormNotice(
@@ -172,7 +183,8 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
         },
       );
       // Weekly hours answer the publication, null for a page never published; the others say whether the page is online.
-      const outcome = schedulePublishOutcome({ startsLater: result?.state === "scheduled",
+      const discount = selected.kind === "offer" ? (selected.draft as { discount?: { type?: string } } | null)?.discount?.type : undefined;
+      const outcome = schedulePublishOutcome({ startsLater: result?.state === "scheduled", onItems: discount === "percent" || discount === "fixed",
         pagePublished: selected.kind === "weekly_hours" ? result?.publication !== null : result?.pagePublished === true }, locale);
       setPublishState(outcome.state);
       setFormNotice(outcome.notice);
@@ -227,6 +239,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
   const topNotice = notice || (editorOpen ? "" : formNotice);
   return (
     <div data-testid="owner-main" data-page="owner-schedules">
+      <LeaveGuard locale={locale} unsaved={unsaved} />
       <PageHeader
         title={labels[locale].schedules}
         data-help="tour.schedules.about"

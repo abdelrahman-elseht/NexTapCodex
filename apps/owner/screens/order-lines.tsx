@@ -12,11 +12,11 @@ import { arCount, enCount } from "@/apps/shared/plural";
 const words = {
   en: { table: (t: string) => `Table ${t}`, delivery: "Delivery", pickup: "Pickup", address: "Delivery address", building: "Building / floor / apartment", pickupTime: "Pickup", instructions: "Delivery instructions",
     note: "Note", offers: "Offers", none: "No items in this order.", more: (n: number) => `${enCount(n, "more item")} did not fit in the notification.`,
-    gone: "No longer on the menu, not in the total", not_on_menu: "Not on the menu, not in the total", sold_out: "Sold out, not in the total", option: "A choice is not on the menu, not in the total",
+    gone: "No longer on the menu, not in the total", not_on_menu: "Not on the menu, not in the total", sold_out: "Sold out, not in the total", option: "A choice is missing or not on the menu, not in the total. Ask the customer.", unchecked: "Price and choices not checked. Ask the customer.",
     subtotal: "Subtotal", service: "Service", tax: "Tax", deliveryFee: "Delivery fee", total: "Total" },
   ar: { table: (t: string) => `طاولة ${t}`, delivery: "توصيل", pickup: "استلام", address: "عنوان التوصيل", building: "المبنى / الطابق / الشقة", pickupTime: "الاستلام", instructions: "تعليمات التوصيل",
     note: "ملاحظة", offers: "العروض", none: "لا توجد أصناف في هذا الطلب.", more: (n: number) => `لم تتسع الرسالة لعرض ${arCount(n, ["صنف آخر", "صنفين آخرين", "أصناف أخرى", "صنفًا آخر"])}.`,
-    gone: "لم يعد في القائمة، ليس في الإجمالي", not_on_menu: "ليس في القائمة، ليس في الإجمالي", sold_out: "نفد، ليس في الإجمالي", option: "اختيار ليس في القائمة، ليس في الإجمالي",
+    gone: "لم يعد في القائمة، ليس في الإجمالي", not_on_menu: "ليس في القائمة، ليس في الإجمالي", sold_out: "نفد، ليس في الإجمالي", option: "اختيار ناقص أو ليس في القائمة، ليس في الإجمالي. راجع العميل.", unchecked: "لم يتم التحقق من السعر والاختيارات. راجع العميل.",
     subtotal: "المجموع الفرعي", service: "الخدمة", tax: "الضريبة", deliveryFee: "رسوم التوصيل", total: "الإجمالي" },
 };
 

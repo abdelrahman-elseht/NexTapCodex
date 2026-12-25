@@ -37,7 +37,7 @@ Not drawn, and need their place in the build: the bill's lines (deals, service, 
 
 - A line carries at most 8 choices (`site/pager-request.js`, and the order route). A 9th was left off the order without a word. Since 2026-12-24 Confirm stops instead, with "Choose up to 8: <item>" (`site/cart.js`, no size raise, no request). The item window still lets the 9th be picked. Carrying more than 8 would change the order route, both staff apps, the push size and the code, and is not done.
 - A choice over 60 letters ("Group: Choice") is cut. The order's priced lines (cashier, owner, staff, history) and the waiter page end it with "…". An order with no published prices, and a scan by an older app, still show it unmarked.
-- "Done" still changes this phone only (O-50). Whether the cashier and other waiters see it is an open decision in [TASKS.md](TASKS.md) and needs server work.
+- "Done" changes this phone only (O-50). Coordinator's choice, 2026-12-25 (not picked by the owner; they can change it): it stays that way, because sharing it needs new requests from a page with no sign-in and server work, and the owner ruled out options that add cost. To build with the waiter link (X-8): the page says in plain words that Done is only on this phone.
 - O-51 (no alert for a new order) is not solved by this shape.
 
 ## Already with the cashier

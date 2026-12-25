@@ -350,6 +350,8 @@ Screens or places that do not exist today. Each needs the owner's yes before it 
 | X-13 | Cafés that need help today | NexTap staff | Checked one by one | S-13 |
 | X-14 | First day for a new cashier or team member | Cashier, member | No first steps by role | H-5 |
 
+Owner's pick, 2026-12-25: add only X-8, the waiter page's link and QR beside the staff phones, shown only where a waiter page exists. No added cost. X-5 is not wanted now. X-8 is waiting to be built.
+
 ## Misleading screens and words
 
 Every task of kind "Misleading", worst first:
@@ -399,7 +401,7 @@ Each step: pictures to choose from, spec, build, tests, real pictures in both la
 3. ~~Do we start saving daily sales totals (a database change)?~~ Decided 2026-12-24: yes, then full orders for 45 days, see [HISTORY_SCREEN.md](HISTORY_SCREEN.md). Built, not deployed.
 4. ~~No staff phone connected (F-4)~~ Decided 2026-12-24, see section 0.
 5. Help and app Arabic: formal or everyday? Answered 2026-12-25: formal and simple ([spec](TEAM_SIGNIN_SCREEN.md)).
-6. Should a waiter's "Done" be seen by the cashier and other waiters (O-50, O-53)?
+6. Should a waiter's "Done" be seen by the cashier and other waiters (O-50, O-53)? Coordinator's choice, 2026-12-25 (the owner can change it): no, it stays on that waiter's phone and the page says so. To build with X-8.
 
 ## Browser tests that already failed
 

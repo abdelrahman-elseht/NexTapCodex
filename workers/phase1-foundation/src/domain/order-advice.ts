@@ -49,7 +49,7 @@ const DAY_MS = 86_400_000;
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
 const addMoney = (into: Money, currency: string, minor: number) => { into[currency] = (into[currency] ?? 0) + minor; };
 /** The lines of an order that were sold. */
-const sold = (order: SavedOrder): RecordLine[] => order.sale?.items.filter((line) => !line.x) ?? [];
+const sold = (order: SavedOrder): RecordLine[] => order.sale?.items.filter((line) => !line.x || line.x === "unchecked") ?? [];
 const keyOf = (line: RecordLine) => line.k ?? line.n;
 const itemOf = (line: RecordLine): AloneItem => ({ ...(line.k ? { id: line.k } : {}), name: line.n });
 
