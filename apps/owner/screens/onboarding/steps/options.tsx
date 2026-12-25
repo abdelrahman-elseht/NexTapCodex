@@ -6,6 +6,7 @@ import { Trash2 } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { parseCatalogPriceMinor } from "@/apps/owner/screens/catalog/catalog-model";
+import { plainBox } from "@/apps/owner/number-text";
 import { CheckCard, INPUT_CLASS, Labeled } from "../check-card";
 import type { OnboardingCopy } from "../copy";
 import { pickOneTitle, type AddOnCard } from "../options";
@@ -51,7 +52,7 @@ function Body({ t, card, sections, onEdit, onMove }: { t: OnboardingCopy; card: 
           <div key={index} className="grid grid-cols-[1fr_6rem_auto] items-end gap-2" data-choice>
             <Labeled label={o.fields.choice}><Input dir="auto" value={name} className={INPUT_CLASS} onChange={(event) => onEdit(card.uid, { names: put(card.names, index, event.target.value) })} /></Labeled>
             <Labeled label={o.fields.price}><Input dir="ltr" inputMode="decimal" value={card.prices[index] ?? ""} aria-invalid={badPrice} className={`${INPUT_CLASS} ${badPrice ? "border-2 border-red-600 bg-red-50" : ""}`}
-              onChange={(event) => onEdit(card.uid, { prices: put(card.prices, index, event.target.value) })} /></Labeled>
+              onChange={(event) => onEdit(card.uid, { prices: put(card.prices, index, plainBox(event.target)) })} /></Labeled>
             <button type="button" aria-label={o.removeChoice} disabled={card.names.length <= 1} onClick={() => onEdit(card.uid, { names: card.names.filter((_, at) => at !== index), prices: card.prices.filter((_, at) => at !== index) })}
               className="flex size-12 items-center justify-center rounded-[10px] border text-muted-foreground disabled:opacity-40"><Trash2 aria-hidden="true" className="size-4" /></button>
           </div>
