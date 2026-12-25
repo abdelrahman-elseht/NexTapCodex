@@ -151,6 +151,11 @@ export const orderDocs: HelpDoc[] = [
         line: { en: "Items, Offers, Lost orders, How people order and Regular customers.", ar: "«الأصناف» و«العروض» و«الطلبات الضائعة» و«طريقة الطلب» و«العملاء الدائمون»." },
         tips: [{ en: "Regular customers counts orders that came with a phone number.", ar: "«العملاء الدائمون» بيحسب الطلبات اللي جت برقم تليفون." }],
       },
+      {
+        title: { en: "Tap What to do now at the top", ar: "دوس على «ماذا تفعل الآن» فوق" },
+        line: { en: "It shows what could bring more money, the biggest first. A part appears when there are enough orders.", ar: "بيوريك إيه ممكن يزود فلوسك، الأكبر الأول. كل جزء بيظهر لما الطلبات تكفي." },
+        tips: [{ en: "Message them opens WhatsApp one person at a time. You press send.", ar: "«أرسل لهم رسالة» بيفتح واتساب لشخص واحد كل مرة. إنت اللي بتدوس إرسال." }],
+      },
     ],
   },
   cashiersDoc,

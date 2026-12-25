@@ -25,7 +25,7 @@ export type DayPair = [first: number, second: number, orders: number];
 /** `total`: confirmed orders' money (delivery fee, service and tax included); `unpriced`: confirmed orders that came with no
  * price; `hours`: the money of each local hour; `count`: confirmed orders of each hour. `lost.waiting`: never answered. */
 export type DaySales = { total: Money; unpriced: number; hours: Record<string, Money>; count: Record<string, number>;
-  lost: { cancelled: Lost; ignored: Lost; waiting: Lost; ignoredHours: Record<string, number> };
+  lost: { cancelled: Lost; ignored: Lost; waiting: Lost };
   modes: { dine_in: ModeTotals; delivery: ModeTotals; pickup: ModeTotals }; tables: Record<string, number>; offers: DayOffer[]; pairs: DayPair[] };
 
 /** `id`: the menu item's, so a renamed item stays one item; `meal`: a meal offer, `members` the items in it; `money`: its
@@ -44,7 +44,7 @@ type Building = { name: string; quantity: number; minor: number; hours: Record<s
   money: Record<string, number>; options: Map<string, [string, number, number]> };
 
 export function summarise(orders: readonly SavedOrder[], hourOf: (at: number) => number): DaySummary {
-  const sales: DaySales = { total: {}, unpriced: 0, hours: {}, count: {}, lost: { cancelled: [0, {}], ignored: [0, {}], waiting: [0, {}], ignoredHours: {} },
+  const sales: DaySales = { total: {}, unpriced: 0, hours: {}, count: {}, lost: { cancelled: [0, {}], ignored: [0, {}], waiting: [0, {}] },
     modes: { dine_in: [0, 0, {}], delivery: [0, 0, {}], pickup: [0, 0, {}] }, tables: {}, offers: [], pairs: [] };
   const day: DaySummary = { orders: 0, confirmed: 0, cancelled: 0, ignored: 0, dineIn: 0, delivery: 0, pickup: 0, stamped: 0, byHour: new Array<number>(24).fill(0),
     medianConfirmSeconds: null, sales, items: [] };
@@ -60,7 +60,7 @@ export function summarise(orders: readonly SavedOrder[], hourOf: (at: number) =>
       const lost = sales.lost[order.state];
       lost[0] += 1;
       if (prices) add(lost[1], prices.currency, prices.total);
-      if (order.state === "ignored") { day.ignored += 1; bump(sales.lost.ignoredHours, hour); }
+      if (order.state === "ignored") day.ignored += 1;
       if (order.state === "cancelled") day.cancelled += 1;
       continue;
     }

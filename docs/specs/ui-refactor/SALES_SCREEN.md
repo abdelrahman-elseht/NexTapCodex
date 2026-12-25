@@ -34,7 +34,7 @@ Times are written with AM and PM, ص and م (`apps/shared/clock.ts`). Both langu
 - An item is followed by its menu id, so a rename keeps one row under the newest name. A meal offer is followed by its name.
 - Regular customers is separate code (`sales-regulars.tsx`, `readRegulars` and its route) and can be removed alone.
 
-## What to do: chosen by the owner (2026-12-24, not built)
+## What to do: chosen by the owner (2026-12-24, built, not deployed)
 
 The owner found figures that lead to nothing (such as average order with and without a stamp card) worthless. Keep a part only when it answers "what will I do differently tomorrow, and what is it worth?". Pictures: `design/history/charts-4-what-to-do-{ar,en}.png` (`draw-useful.mjs`), made-up numbers. Each part is one amount, one sentence and one button, largest amount first.
 
@@ -50,6 +50,15 @@ It is a page under Sales, opened from a row at the top ("‹ Sales" goes back). 
 Too little data shows when the part will be ready, never a guess. Words never say one thing causes another. `ignored` means staff marked the order fake: it is not an unanswered or lost order.
 
 "Message them" (chosen by the owner): a list of the people, each with a button that opens WhatsApp with the café's message ready; the owner presses send. Free, one person at a time, nothing sends by itself and no paid WhatsApp service is used. Each person can be skipped ("Don't message"), kept on that phone only: sharing the skip between owner phones needs a new table, which is not approved. A later, separate step (not to be built yet): [AUTO_MESSAGES.md](AUTO_MESSAGES.md). Before any list goes live, every live page must be published again, because pages published earlier still show the old "only for this order" sentence.
+
+As built: `#sales/todo`, one file per suggestion in `apps/owner/order-history/advice/` (a new one is a new file listed in its `index.ts`). One extra read, only when the page is opened (`GET …/pager/sales/advice`, `domain/order-advice.ts`); nothing is written.
+
+- Never confirmed: the 30 days before today; "See these orders" lists the newest 50. The two hours are named when they hold 3 orders and 40% of them.
+- Stopped: 3 or more confirmed orders on 2 days or more with one phone number, silent for 14 days and three times their usual gap. The month's money is what they paid per 30 days they were ordering, never more than they paid.
+- Ordered alone: the last 30 days, the item alone at least 10 times and the second item with it at least 3 times. Meal offers are left out.
+- Quiet hours: 4 weeks of daily totals; only week days with sales in 3 of them; a two hour slot under 60% of the other days.
+- "a month" is used when 30 days of sales exist; before that "so far".
+- "Make an offer" opens the offers window of the page editor; the owner picks the items there (nothing is filled in for them).
 
 ## Data
 
