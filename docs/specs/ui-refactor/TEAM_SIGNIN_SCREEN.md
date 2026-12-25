@@ -2,13 +2,14 @@
 
 Purpose: What the owner chose for the People & access page, sign-in messages, the account page and Help (T-1 to T-4, G-1 to G-4, K-1 to K-3 in [TASKS.md](TASKS.md)).
 
-Boundary: The Team page, a person's page and T-5 are built (`apps/owner/screens/collaborators.tsx`, `screens/team/`), not live. Signing in over an open page (G-2) and the sign-in messages (G-1) are built, not live; the account page and Help are designs only. What the pages hold today: [loyalty, team, help, sign-in](inventory/loyaltyteam.md).
+Boundary: The Team page, a person's page and T-5 are built (`apps/owner/screens/collaborators.tsx`, `screens/team/`), not live. Signing in over an open page (G-2) and the sign-in messages (G-1) are built, not live, and so are the account page, the phone picker and the lesson after a failed save. What the pages hold today: [loyalty, team, help, sign-in](inventory/loyaltyteam.md).
 
 ## Where this stands (2026-12-25)
 
 - Approved: T-5 phone removal, the Team page, one person's page with roles (built).
 - Built (2026-12-25), not live: G-2, sign-in opens over the page so typed text stays, and G-1, the sign-in messages (both below).
-- Chosen, to build (2026-12-25): G-3 account page, G-4 cashier phone picker, K-2 lesson after a failed save, K-3 formal Arabic (all below). K-1 already works.
+- Built (2026-12-25), not live: G-3 account page, G-4 cashier phone picker, K-2 lesson after a failed save (all below). K-1 already works.
+- Chosen, to build: K-3, formal Arabic for the older words (below). The new words above are already formal.
 - Still to draw, one screen at a time: T-4.
 
 ## Signed out while typing (G-2), approved by the owner 2026-12-25
@@ -104,6 +105,13 @@ A page of its own. Pictures: `account-1-own-page-en.png` and `-ar.png` (the proj
 - Needs one small server addition, no database change: end every other session of this email (`owner_sessions`). The email comes from the same `/owner/discovery` addition as G-2.
 - Arabic is formal (below).
 
+As built (2026-12-25, `apps/owner/screens/account.tsx`, `POST /owner/sign-out-others`), beyond the above:
+
+- Signing out other phones does not stop order alerts: a phone's alerts are not tied to its sign-in. The sheet says so and links to Pager devices, where the phone is removed. This line was added while building, not chosen by the owner.
+- The cashier line shows only when the owner has an in-store page. "Undo" shows only when there was a name before.
+- On wide screens, which have no More, "Your account" is a link at the foot of the side menu.
+- A cashier phone cannot sign the others out.
+
 ## Cashier phone picker (G-4), search chosen by the owner 2026-12-25
 
 The list of names with a search box above it. Picture: `picker-1-search-and-list-en.png` and `-ar.png` (the project's `design/account-help/`). Not chosen: search only, with no list.
@@ -113,6 +121,8 @@ The list of names with a search box above it. Picture: `picker-1-search-and-list
 - Grouped by type of business, as buttons under the search (chosen 2026-12-25; not chosen: headings in one list). "All" first with its count, then each type with its count: Cafés and food, Markets, Pharmacies, Salons, Clothing, Clinics, Offices, Other. Picture: `picker-3-by-type-en.png` and `-ar.png`, option A.
 - The buttons show only when there are at least 2 types among the names. Typing searches all names. Arabic: «الكل، مطاعم وكافيهات، سوبر ماركت، صيدليات، صالونات، ملابس، عيادات، مكاتب، أخرى».
 - The type is saved on each page (`business_type_preset_id`; use the page the phone would be set up for) and is not yet in `/owner/discovery`: one more column on that query, no new request, no database change.
+
+Built 2026-12-25 (`apps/owner/screens/counter/staff-place-list.tsx`).
 
 ## A lesson after a reload (K-1), checked 2026-12-25
 
@@ -129,3 +139,8 @@ Chosen: the lesson goes to the box with the problem. Picture: `lesson-failed-sav
 - A failure with no marked box (no connection, a server refusal) stays as today, on the Save button.
 - App only: no server or database change.
 - The pictures use today's Loyalty page. The new Loyalty tabs save by themselves; the rule is the same wherever a save fails.
+
+As built (2026-12-25, `apps/owner/help/tour/`):
+
+- The Loyalty boxes no longer have a save button, so a wrong value there saves nothing. Seen in the running app on "Add a product" with a wrong price instead.
+- A lesson now reads a box after it has checked itself. Before, "Smallest order for a stamp" said "Saved" for an amount that was refused.

@@ -10,6 +10,7 @@ import { ownerErrorText } from "../../error-text";
 import { setCounterPhone } from "../../counter-mode";
 import type { DiscoveryBusiness } from "../../types";
 import { defaultFeatureTiers, FeatureLock } from "../../plan-features";
+import { StaffPlaceList, type PlaceFilter } from "./staff-place-list";
 
 /** Why setup stopped: the plan has no staff phones ("locked"), no owner session ("signIn"), else the Worker's error code
  * (manager_pin_required, one_phone_below_tier_4, ...), "offline", or "no_page" for an account with no business page. */
@@ -49,14 +50,16 @@ export function StaffSetupProblem({ reason, place, locale }: { reason: string; p
   );
 }
 
-export type StaffPhonePlace = { businessId: string; pageId: string; name: string };
+/** `businessType`: the type saved on the page the phone would be set up for. */
+export type StaffPhonePlace = { businessId: string; pageId: string; name: string; businessType?: string | null };
 /** Where a staff phone can be set up: each business the person owns (else each they can reach), at its in-store page.
  * With more than one, the person picks (e2e Dec 15: the first business was taken without asking). */
 export function staffPhonePlaces(businesses: DiscoveryBusiness[]): StaffPhonePlace[] {
   const owned = businesses.filter((b) => b.membershipKind === "owner");
   return (owned.length ? owned : businesses).flatMap((business) => {
     const page = business.pages.find((p) => p.operatesInStore) ?? business.pages[0];
-    return page ? [{ businessId: business.businessId, pageId: page.pageId, name: business.name || page.title }] : [];
+    return page ? [{ businessId: business.businessId, pageId: page.pageId, name: business.name || page.title,
+      ...(page.businessTypePresetId ? { businessType: page.businessTypePresetId } : {}) }] : [];
   });
 }
 
@@ -79,6 +82,8 @@ export default function StaffSetup({ locale }: { locale: "en" | "ar" }) {
   const [failed, setFailed] = useState<null | { reason: string; place: StaffPhonePlace | null }>(null);
   const [places, setPlaces] = useState<StaffPhonePlace[] | null>(null);
   const [busy, setBusy] = useState(false);
+  // What was searched or chosen in the list, kept while a name is being confirmed.
+  const [filter, setFilter] = useState<PlaceFilter>({ query: "", type: "all" });
   // The business the person picked; nothing is set up until they confirm it (job 7: one tap, or just opening the link with
   // one business, made the phone a staff phone at once).
   const [chosen, setChosen] = useState<StaffPhonePlace | null>(null);
@@ -112,17 +117,12 @@ export default function StaffSetup({ locale }: { locale: "en" | "ar" }) {
     // runs once per language
   }, [ar]);
   return (
-    <main className="mx-auto grid min-h-dvh max-w-sm content-center gap-4 p-6 text-center" data-testid="staff-setup">
+    <main className={`mx-auto grid min-h-dvh max-w-sm gap-4 p-6 text-center ${!failed && !chosen && places ? "content-start pt-10" : "content-center"}`} data-testid="staff-setup">
       {failed ? <StaffSetupProblem reason={failed.reason} place={failed.place} locale={locale} /> : chosen ? (
         <StaffPhoneConfirm place={chosen} ar={ar} busy={busy} onConfirm={() => void setUp(chosen)}
           onBack={places && places.length > 1 ? () => setChosen(null) : undefined} />
       ) : places ? (
-        <>
-          <p className="text-sm">{ar ? "لأي نشاط هذا الهاتف؟" : "Which business is this staff phone for?"}</p>
-          {places.map((place) => (
-            <Button key={place.businessId} type="button" variant="outline" disabled={busy} onClick={() => setChosen(place)}>{place.name}</Button>
-          ))}
-        </>
+        <StaffPlaceList places={places} locale={locale} filter={filter} onFilter={setFilter} disabled={busy} onPick={setChosen} />
       ) : <p className="text-sm text-muted-foreground">{ar ? "جارٍ تجهيز هاتف الموظفين…" : "Setting up the staff phone…"}</p>}
     </main>
   );

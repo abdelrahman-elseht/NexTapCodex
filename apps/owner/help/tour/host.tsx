@@ -163,15 +163,18 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
 
   const target = running && !aside && !measure.aside ? measure.target : null;
   const failed = Boolean(now?.failed);
+  // After a failure the app's own error is under the control, so the bubble goes above it. A wrong box is lit with its
+  // error line, so the bubble goes under it as usual.
+  const above = failed && !now?.wrong;
   const lift = Math.max(measure.height - measure.viewBottom, 0);
   const headerHeight = measure.within === "page" ? document.querySelector("header")?.getBoundingClientRect().bottom ?? 0 : 0;
   const area: Area = { top: measure.viewTop + headerHeight, bottom: measure.viewBottom - size.bar, width: measure.width };
-  const spot = target && size.bubble ? place(target, { width: size.width, height: size.bubble }, area, failed) : null;
+  const spot = target && size.bubble ? place(target, { width: size.width, height: size.bubble }, area, above) : null;
   // Waiting for Next with nothing left to light (a button that became a spinner): the bubble stays, above the bar.
   const loose = running && !measure.aside && !target && now?.next
     ? { top: area.bottom - size.bubble - GAP, left: Math.max((area.width - size.width) / 2, 0), arrow: null, arrowLeft: 0, offScreen: false } : null;
 
-  const bringIntoView = () => { if (element.current) reveal(element.current, frameOf.current, size.bubble, area, failed); };
+  const bringIntoView = () => { if (element.current) reveal(element.current, frameOf.current, size.bubble, area, above); };
   // Once for each new control (and after a failure, or when the keyboard opens or closes), so the owner's own scrolling
   // is left alone.
   const broughtFor = useRef<{ control: Element | null; keyboard: boolean; failed: boolean }>({ control: null, keyboard: false, failed: false });
@@ -184,7 +187,7 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
   }, [target, size.bubble, size.bar, measure.keyboard, failed]);
 
   // Inside a window the app's own message can sit out of sight in its list, which the lesson keeps from being scrolled.
-  useEffect(() => { if (failed) modal.current?.querySelector('[role="alert"]')?.scrollIntoView({ block: "center" }); }, [failed]);
+  useEffect(() => { if (failed && !now?.wrong) modal.current?.querySelector('[role="alert"]')?.scrollIntoView({ block: "center" }); }, [failed]);
 
   const itemName = () => findAnchor(document, "catalog.product.open", item.current, window.innerWidth)?.firstElementChild?.textContent ?? "";
   const value = state.value === null ? "" : shownValue(state.value);

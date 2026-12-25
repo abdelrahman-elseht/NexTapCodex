@@ -26,6 +26,8 @@ export interface OwnerBusinessDiscovery {
   name: string;
   membershipKind: "owner" | "staff";
   pages: Array<{ pageId: string; pageKind: string; title: string; slug: string; operatesInStore: boolean;
+    /** The page's business type, for the staff phone list; absent for the local demo owner. */
+    businessTypePresetId?: string | null;
     /** A team member's grants on this page, so the app offers only the screens they can use; an owner has no list. */
     capabilities?: string[] }>;
 }
@@ -34,9 +36,9 @@ export interface OwnerBusinessDiscovery {
 export async function listOwnerBusinessPages(db: D1Database, input: {
   identityId: string; issuer: string; subject: string;
 }): Promise<OwnerBusinessDiscovery[]> {
-  type DiscoveryRow = Omit<OwnerBusinessDiscovery, "pages"> & { pageId: string; pageKind: string; title: string; slug: string; operates: number; capabilities: string | null };
+  type DiscoveryRow = Omit<OwnerBusinessDiscovery, "pages"> & { pageId: string; pageKind: string; title: string; slug: string; operates: number; businessTypePresetId: string | null; capabilities: string | null };
   const rows = await db.prepare(`SELECT m.business_id AS businessId,b.name,m.membership_kind AS membershipKind,
-      p.id AS pageId,p.page_kind AS pageKind,p.title,p.slug,
+      p.id AS pageId,p.page_kind AS pageKind,p.title,p.slug,p.business_type_preset_id AS businessTypePresetId,
       CASE WHEN ${operatingPageCondition("p")} THEN 1 ELSE 0 END AS operates,
       CASE WHEN m.membership_kind='owner' THEN NULL ELSE (SELECT group_concat(x.capability) FROM owner_page_grants x
         WHERE x.membership_id=m.id AND x.business_id=b.id AND x.page_id=p.id AND x.active=1) END AS capabilities
@@ -61,6 +63,7 @@ export async function listOwnerBusinessPages(db: D1Database, input: {
       businesses.set(row.businessId, business);
     }
     business.pages.push({ pageId: row.pageId, pageKind: row.pageKind, title: row.title, slug: row.slug, operatesInStore: row.operates === 1,
+      businessTypePresetId: row.businessTypePresetId,
       ...(row.membershipKind === "staff" ? { capabilities: row.capabilities?.split(",").sort() ?? [] } : {}) });
   }
   return [...businesses.values()];

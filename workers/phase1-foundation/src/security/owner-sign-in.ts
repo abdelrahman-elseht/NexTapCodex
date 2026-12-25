@@ -136,6 +136,16 @@ export async function revokeOwnerSession(db: D1Database, token: string | undefin
     .bind(now.toISOString(), await sha256Hex(token)).run();
 }
 
+/** "Lost a phone?": ends every other session of the address this cookie signed in with, cashier phones included (they run
+ *  on such a session). False when the cookie is not a live session, and then nothing is ended. */
+export async function revokeOtherOwnerSessions(db: D1Database, token: string | undefined, now = new Date()): Promise<boolean> {
+  const claims = await ownerSessionClaims(db, token, now);
+  if (!claims || !token) return false;
+  await db.prepare("UPDATE owner_sessions SET revoked_at=? WHERE email_key=? AND token_digest<>? AND revoked_at IS NULL")
+    .bind(now.toISOString(), claims.emailKey, await sha256Hex(token)).run();
+  return true;
+}
+
 /** An address may get a code when it has an active owner identity or an open invitation. */
 async function mayReceiveCode(db: D1Database, emailKey: string, now: string): Promise<boolean> {
   const row = await db.prepare(`SELECT 1 AS ok WHERE EXISTS (SELECT 1 FROM owner_identities WHERE email_key=? AND active=1)
