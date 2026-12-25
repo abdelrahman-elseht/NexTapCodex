@@ -113,6 +113,11 @@ describe("a table order and a type that is closed or stopped", () => {
     expect([t.slip.innerHTML, t.sentOrders, t.checks, t.lost()]).toEqual(["", [], [undefined], "{}"]);
   });
 
+  it("forgets the id when nothing in the cart can be ordered, and reads nothing more", async () => {
+    const t = await tap(429, { error: "not_orderable", message: "Not sent. Latte is not available now. Remove it from your order." });
+    expect([t.said[1], t.checks, t.lost(), t.asked.length]).toEqual(["Not sent. Latte is not available now. Remove it from your order.", [], "{}", 1]);
+  });
+
   it("keeps the id after the network's shared limit, and takes an order the book already has as sent", async () => {
     const limited = await tap(429, { error: "order_limit", message: "You just sent an order. You can send another in {n} min.", n: 2 });
     expect([limited.checks, limited.lost()]).toEqual([[], '{"sig":"s","key":"k"}']);
