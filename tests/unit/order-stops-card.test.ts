@@ -1,7 +1,7 @@
 // The pure part of the "Orders now" card (apps/owner/order-stops/texts.ts): which lines it shows, a stop that has ended,
 // the café's clock and the words. What is drawn is tests/ui/owner/order-stops.test.tsx.
 import { describe, expect, it } from "vitest";
-import { cafeClock, cardView, nextStopEnd, problemText, runningStop, savedText, statusText, stopButtonText, typeName, type OrderStopsAnswer } from "@/apps/owner/order-stops/texts";
+import { cafeClock, cardView, lateArrivals, lateText, nextStopEnd, problemText, runningStop, savedText, statusText, stopButtonText, typeName, type OrderStopsAnswer } from "@/apps/owner/order-stops/texts";
 
 const now = Date.parse("2026-12-24T17:00:00Z");   // 7 PM in Cairo (winter)
 const answer = (over: Partial<OrderStopsAnswer> = {}): OrderStopsAnswer => ({ stops: {}, timezone: "Africa/Cairo", pageFollowsTimes: true,
@@ -22,6 +22,18 @@ describe("the Orders now card", () => {
     expect(runningStop({ delivery: { from: 1, until: null } }, "delivery", end)).not.toBeNull();
     expect(nextStopEnd({ ...stopped, pickup: { from: 1, until: now + 60_000 }, dine_in: { from: 1, until: null } }, now)).toBe(now + 60_000);
     expect(nextStopEnd(stopped, end)).toBeNull();
+  });
+
+  it("says for 2 minutes that a delivery or pickup already being sent can still arrive, never a table order", () => {
+    const from = now - 60_000, until = now + 60_000;
+    const stops = { delivery: { from, until: null }, pickup: { from: from - 60_000, until: null }, dine_in: { from, until: null } };
+    expect(lateArrivals(stops, now)).toEqual({ types: ["delivery"], until });
+    expect(lateArrivals(stops, until)).toBeNull();
+    expect(lateArrivals({ dine_in: { from, until: null } }, now)).toBeNull();
+    expect(lateText({ types: ["delivery"], until }, "en", "Africa/Cairo", false))
+      .toBe("A delivery a customer was already sending can still arrive until 7:01 PM.");
+    expect(lateText({ types: ["delivery", "pickup"], until }, "ar", "Africa/Cairo", true))
+      .toBe("قد يصل طلب توصيل أو حجز كان العميل قد بدأ إرساله، حتى الساعة 7:01 م.");
   });
 
   it("stays away below the live-order tier unless a type is still stopped, and then offers no stop", () => {

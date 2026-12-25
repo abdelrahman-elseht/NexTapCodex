@@ -1,6 +1,6 @@
 # Cashier page, spec
 
-Status: **style chosen by the owner on 2026-12-24 (style 1, "first order open"); built, not live.** Not in this slice: O-11, O-21, O-22, O-24 and the note in O-20. Element list and measurements: [inventory/cashier.md](inventory/cashier.md). Tasks: O-1 to O-24 in [TASKS.md](TASKS.md).
+Status: **style chosen by the owner on 2026-12-24 (style 1, "first order open"); built, not live.** Not in this slice: O-11, O-21. Done after it (2026-12-25): O-22, O-24 and the note in O-20. Element list and measurements: [inventory/cashier.md](inventory/cashier.md). Tasks: O-1 to O-24 in [TASKS.md](TASKS.md).
 
 ## What the page is for
 

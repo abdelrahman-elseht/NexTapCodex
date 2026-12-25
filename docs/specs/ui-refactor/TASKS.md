@@ -106,11 +106,11 @@ Inventory: `cashier.md`, `waiter-and-pager.md`, `ownerhome.md` §8 to §10.
 | O-17 | Newest order last and below the fold in the ring and the list. Keep oldest first for making; show that a new one came | Missing | 2 | B | C8-b |
 | O-18 | A known customer without a name reads "New guest" | Misleading | 2 | B | C17-a |
 | O-19 | No internet and an ended sign-in share one message; say the order is not confirmed yet | Misleading | 2 | B | C17-b |
-| O-20 | After "Stop orders" a delivery or pickup is still taken for 2 minutes, by design. Say so | Misleading | 2 | C | corrections |
+| O-20 | Done, not live: a line under the new stop says until when one can still arrive. After "Stop orders" a delivery or pickup is still taken for 2 minutes, by design. Say so | Misleading | 2 | C | corrections |
 | O-21 | No sold-out control on the cashier phone | Missing | 2 | B | missing 7 |
-| O-22 | The flag text says "this phone"; the rule is by address | Words | 3 | C | follow-up 6 |
+| O-22 | Done, not live. The flag text says "this phone"; the rule is by address | Words | 3 | C | follow-up 6 |
 | O-23 | At 1280 px the queue is one stretched column | Layout | 2 | B | follow-up 10 |
-| O-24 | PIN digits typed while the server answers are lost | Bug | 3 | C | C2-a |
+| O-24 | Done, not live. PIN digits typed while the server answers are lost | Bug | 3 | C | C2-a |
 
 Keep: typed numbers survive a ring; orders stay for the next shift; oldest first with "Due now"; cancel also takes the stamp back.
 

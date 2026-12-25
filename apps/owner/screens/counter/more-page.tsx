@@ -38,6 +38,13 @@ export function MorePage({ ar, base, name, alerts, turnOn, stops, open, onOpen, 
   const off = alerts === "off" || alerts === "failed" || alerts === "blocked" || alerts === "ios";
   const stopped = stops.stopped.map((line) => typeName(line.type, ar ? "ar" : "en", stops.answer!.booking)).join(ar ? "، " : ", ");
   const toggle = (section: StopsSection) => onOpen(open === section ? null : section);
+  // the row above the card says what the card just changed, with no second request
+  const source = counterStopsSource(base, onSignedOut);
+  const stopsSource = { ...source, change: async (change: Parameters<typeof source.change>[0]) => {
+    const reply = await source.change(change);
+    if ("data" in reply) stops.update(reply.data);
+    return reply;
+  } };
   return (
     <div className="grid gap-2" data-testid="cashier-more">
     <h1 className="text-2xl font-bold">{tr("More", "المزيد")}</h1>
@@ -46,7 +53,7 @@ export function MorePage({ ar, base, name, alerts, turnOn, stops, open, onOpen, 
         <section>
           <Row testId="more-stops" label={tr("Stop orders", "إيقاف الطلبات")} open={open === "stops"} onPress={() => toggle("stops")} danger={Boolean(stopped)}
             detail={stops.publishFirst ? tr("Not published", "الصفحة غير منشورة") : stopped ? tr(`Stopped: ${stopped}`, `متوقف: ${stopped}`) : tr("All open", "كلها مفتوحة")} />
-          {open === "stops" && <div className="pb-3"><OrderStopsCard locale={ar ? "ar" : "en"} source={counterStopsSource(base, onSignedOut)} /></div>}
+          {open === "stops" && <div className="pb-3"><OrderStopsCard locale={ar ? "ar" : "en"} source={stopsSource} /></div>}
         </section>
       )}
       <section>

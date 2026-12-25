@@ -1,7 +1,7 @@
 // The pure part of "Stop orders" on the owner app's screens: which lines the card shows, when a stop has ended, the
 // café's clock and every English and Arabic word. Excludes requests (sources.ts) and what is drawn (order-stops-card.tsx,
 // stop-sheet.tsx). "Open" here only means not stopped, not that the café is open by its hours.
-import type { OrderStops, OrderStopType, StopDuration } from "@/workers/phase1-foundation/src/domain/order-stops";
+import { BEGUN_BEFORE_MS, type OrderStops, type OrderStopType, type StopDuration } from "@/workers/phase1-foundation/src/domain/order-stops";
 
 export type Locale = "en" | "ar";
 export type { OrderStopType, StopDuration };
@@ -42,6 +42,27 @@ export function shortState(view: Exclude<CardView, { kind: "hidden" }>, locale: 
   if (stopped.length === view.lines.length && stopped.length > 1) return en ? "All stopped" : "الكل متوقف";
   const names = stopped.map((line) => typeName(line.type, locale, booking)).join(en ? ", " : "، ");
   return en ? `${names} stopped` : `${names}: متوقف`;
+}
+
+/** A delivery or pickup stopped a moment ago: the server still takes one a customer was already sending, until `until`.
+ *  Null once that time passed. Table orders stop at once. */
+export function lateArrivals(stops: OrderStops, now: number): { types: OrderStopType[]; until: number } | null {
+  const fresh = (["delivery", "pickup"] as const).flatMap((type) => {
+    const stop = runningStop(stops, type, now);
+    return stop && now - stop.from < BEGUN_BEFORE_MS ? [{ type, until: stop.from + BEGUN_BEFORE_MS }] : [];
+  });
+  return fresh.length ? { types: fresh.map((each) => each.type), until: Math.max(...fresh.map((each) => each.until)) } : null;
+}
+
+export function lateText(late: { types: OrderStopType[]; until: number }, locale: Locale, timezone: string, booking: boolean): string {
+  const at = cafeClock(late.until, locale, timezone);
+  const delivery = late.types.includes("delivery"), pickup = late.types.includes("pickup");
+  if (locale === "en") {
+    const what = delivery && pickup ? (booking ? "delivery or booking" : "delivery or pickup") : delivery ? "delivery" : booking ? "booking" : "pickup";
+    return `A ${what} a customer was already sending can still arrive until ${at}.`;
+  }
+  const what = delivery && pickup ? (booking ? "توصيل أو حجز" : "توصيل أو استلام") : delivery ? "توصيل" : booking ? "حجز" : "استلام";
+  return `قد يصل طلب ${what} كان العميل قد بدأ إرساله، حتى الساعة ${at}.`;
 }
 
 /** The next time a running stop ends, so the screen can turn it to Open by the clock; null when none will. */
