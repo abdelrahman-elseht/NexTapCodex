@@ -13,7 +13,9 @@ import type { SavedOrder } from "./order-records";
 import { readOrderStops } from "./order-stops";
 
 export type HomeSummary = {
-  live: boolean; takenDown: boolean;
+  live: boolean;
+  /** NexTap turned the page off (taken down or temporarily disabled). The owner's own planned closing is not this. */
+  takenDown: boolean;
   /** Saved page or product changes customers do not see yet; false before the first publish. */
   unpublished: boolean;
   draftRevision: number;
@@ -34,7 +36,7 @@ export type HomeSummary = {
 
 type Row = {
   draftRevision: number; availability: string; published: string | null; timezone: string | null; planTier: string | null;
-  operates: number; kind: string | null; capabilities: string | null; pageChanged: number; catalogChanged: number; soldOut: number; phones: number;
+  operates: number; plannedClosing: number; kind: string | null; capabilities: string | null; pageChanged: number; catalogChanged: number; soldOut: number; phones: number;
 };
 
 export async function readOwnerHome(db: D1Database, book: { history(): Promise<SavedOrder[]> }, input: {
@@ -42,6 +44,9 @@ export async function readOwnerHome(db: D1Database, book: { history(): Promise<S
 }): Promise<HomeSummary> {
   const { businessId, pageId, now } = input, nowIso = now.toISOString();
   const row = await db.prepare(`SELECT p.draft_revision AS draftRevision, p.availability_state AS availability, p.published_publication_id AS published,
+      CASE WHEN p.availability_state='unavailable' THEN EXISTS (SELECT 1 FROM page_schedules s
+        WHERE s.page_id=p.id AND s.schedule_kind='availability_override' AND json_extract(s.published_json,'$.state')='closed'
+          AND (s.state='active' OR (s.state='scheduled' AND s.starts_at_utc<=? AND s.ends_at_utc>?))) ELSE 0 END AS plannedClosing,
       p.timezone, b.plan_tier AS planTier, CASE WHEN ${operatingPageCondition("p")} THEN 1 ELSE 0 END AS operates, m.membership_kind AS kind,
       (SELECT group_concat(g.capability) FROM owner_page_grants g WHERE g.membership_id=m.id AND g.business_id=b.id AND g.page_id=p.id AND g.active=1) AS capabilities,
       (${PAGE_BEHIND_SQL}) AS pageChanged,
@@ -52,7 +57,7 @@ export async function readOwnerHome(db: D1Database, book: { history(): Promise<S
     FROM business_pages p JOIN businesses b ON b.id=p.business_id
     LEFT JOIN owner_memberships m ON m.business_id=b.id AND m.identity_id=? AND m.active=1
     WHERE p.id=? AND p.business_id=? AND p.deleted_at IS NULL`)
-    .bind(nowIso, input.identityId, pageId, businessId).first<Row>();
+    .bind(nowIso, nowIso, nowIso, input.identityId, pageId, businessId).first<Row>();
   if (!row) throw new DomainError("page_not_found", 404);
   const owner = input.demoOwner || row.kind === "owner";
   const granted = new Set(row.capabilities?.split(",") ?? []);
@@ -60,7 +65,8 @@ export async function readOwnerHome(db: D1Database, book: { history(): Promise<S
   const has = (feature: PlanFeature) => tierHasFeature(row.planTier, feature);
   const zone = row.timezone || "Africa/Cairo";
   const today = dayIn(now.getTime(), zone);
-  const live = Boolean(row.published) && row.availability !== "takedown";
+  const turnedOff = row.availability === "takedown" || (row.availability === "unavailable" && !row.plannedClosing);
+  const live = Boolean(row.published) && !turnedOff;
   const takesOrders = row.operates === 1 && has("cashierRing");
 
   let staffPhone: HomeSummary["staffPhone"] = null;
@@ -89,7 +95,7 @@ export async function readOwnerHome(db: D1Database, book: { history(): Promise<S
   }
   const locked: PlanFeature[] = (["catalog", "cashierRing", "loyalty"] as const).filter((feature) => !has(feature));
   return {
-    live, takenDown: row.availability === "takedown",
+    live, takenDown: turnedOff,
     unpublished: live && (row.pageChanged === 1 || (has("catalog") && row.catalogChanged === 1)),
     draftRevision: Number(row.draftRevision), canPublish: may("page:publish"), staffPhone, today: orders,
     soldOut: Number(row.soldOut), planned, signups, locked,
