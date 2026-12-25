@@ -32,10 +32,9 @@
   const countText = card => (card && card.state === 'card' && card.stampsNeeded > 0
     ? words.count(card.stamps, card.stampsNeeded) + (card.rewardsReady > 0 ? ` · ${words.ready(ar ? card.rewardAr : card.rewardEn)}` : '') + `. ${words.add}`
     : '');
-  // the notes under the number: with loyalty on, the owner's line (when there is one) and the privacy sentence; otherwise
-  // that the number is for the order only
+  // the note under the number: the owner's loyalty line, when loyalty is on and there is one
   const copy = key => globalThis.SiteCopy.t(key);   // the Arabic of these lines is in the page's copy map (site-copy.ts)
-  const noteLines = program => (program ? [program.line?.[ar ? 'ar' : 'en'], copy('We only use your number for this order and your stamps.')] : [copy('For your order only')]).filter(Boolean);
+  const noteLines = program => [program?.line?.[ar ? 'ar' : 'en']].filter(Boolean);
   // what a saved order leaves on this phone: the number (it fills the field next time), the card token the server answers
   // with, and the kept count marked out of date (three reads left to see this order's stamp)
   const remember = (number, reply) => {
@@ -47,7 +46,7 @@
     write(STAMPS_KEY, { ...(was?.t === t ? was : {}), at: Date.now(), t, d: 3 });   // another number's count is not this guest's
   };
 
-  // the same inset field as the cart's own (cart.js detailsHTML), with the loyalty notes under it; on-site it says optional
+  // the same inset field as the cart's own (cart.js detailsHTML), with the loyalty line under it; on-site it says optional
   const fieldHTML = (value, count, optional = false) => `
         <div class="cart-box cart-box-soft">
           <div class="cart-box-left">

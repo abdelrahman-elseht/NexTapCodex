@@ -318,7 +318,7 @@ describe("what the Worker says of the orders this phone confirmed (received)", (
     vi.useRealTimers();
     expect([(await row(id(1))).readyAt, (await row(id(4))).gotAt, (await row(id(4))).readyAt]).toEqual([first, first, undefined]);
     expect((await store.listKeptOrders("page1")).map((one) => one.id).sort()).toEqual([id(1), id(4)]);
-    expect(await store.keptOrderMarks(id(4))).toEqual({ state: "done", gotAt: first });
+    expect(await store.keptOrderMarks(id(4))).toEqual({ state: "done", doneAt: expect.any(Number), gotAt: first });
     await store.markKeptClosed(id(1));
     expect((await row(id(1))).closedAt).toEqual(expect.any(Number));
   });

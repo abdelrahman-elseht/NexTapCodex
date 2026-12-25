@@ -2,7 +2,7 @@
 
 Purpose: What the owner chose for Order history (O-60 to O-65): where the numbers come from, the shape of the page and what is kept.
 
-Boundary: Built on 2026-12-24, not deployed. The page is `apps/owner/screens/order-history.tsx` with `apps/owner/order-history/`; the server side is `domain/order-records.ts`, `order-book-nightly.ts`, `order-history-store.ts`, `order-history.ts` and `routes/owner-order-history.ts`. The view of best sellers and busy times is not designed and not built.
+Boundary: Built on 2026-12-24, not deployed. The page is `apps/owner/screens/order-history.tsx` with `apps/owner/order-history/`; the server side is `domain/order-records.ts`, `order-book-nightly.ts`, `order-history-store.ts`, `order-history.ts` and `routes/owner-order-history.ts`. Its second view, Sales, is in [SALES_SCREEN.md](SALES_SCREEN.md).
 
 ## Chosen on 2026-12-24
 
@@ -23,12 +23,12 @@ The old note about losing orders (`keep-notice.tsx`) is removed on purpose.
 
 ## What counts as sales
 
-Confirmed orders only (a stamp confirms too). The amount is what the customer pays: items with their paid extras, offers taken off, service, tax and delivery fee. Cancelled, ignored and unanswered orders are not counted. An order with no server price is counted as an order and said as "without a price". Lines the menu no longer offers are not counted as sold.
+Confirmed orders only (a stamp confirms too). The amount is what the customer pays: items with their paid extras, offers taken off, service, tax and delivery fee. Cancelled, ignored and unanswered orders are not counted. An order with no server price, or whose every line has no price (gone, sold out, a choice no longer on the menu), is counted as an order and said as "without a price", never as EGP 0. Lines the menu no longer offers are not counted as sold.
 
 ## How it is kept
 
 - The order's record is one more column on its row in the page's order book (object schema version 7), written with the order: no extra request and no extra row.
-- The nightly run packs each past local day's orders (gzip, about 66 bytes an order in a test of 600 made-up orders) into `page_order_records` (migration `0058_order_history.sql`), and adds money, sold items and their hours to `page_order_days`. One batch, so a failed run writes nothing and is tried again an hour later. A day is rebuilt from its saved orders and the rows together, so a repeated or late run counts nothing twice.
+- The nightly run packs each past local day's orders (gzip, roughly 30 to 70 bytes an order in tests with made-up orders) into `page_order_records` (migration `0058_order_history.sql`), and adds money, sold items and their hours to `page_order_days`. One batch, so a failed run writes nothing and is tried again an hour later. A day is rebuilt from its saved orders and the rows together, so a repeated or late run counts nothing twice. A saved day that cannot be read is left out of the list and named on the screen; its totals still show, the nightly run never writes over it, and the Worker logs the day and the kind of error, never its content.
 - Today's orders are read from the order book when the page opens.
 - Full orders are deleted after 45 days (`ORDER_RECORD_DAYS`, the one setting; the 03 UTC cron run, `scheduled-work.ts`). Daily totals, sold items and hours name nobody and stay, so best sellers and busy times can be shown for older days.
 - A nightly database backup, kept 30 days, and D1 Time Travel can still hold a deleted order for up to 30 more days.
@@ -46,4 +46,4 @@ Apply migration 0058 first, then the staff Worker (it owns the order book), then
 
 ## Sales view
 
-Chosen, not built: [SALES_SCREEN.md](SALES_SCREEN.md).
+Built, not deployed: [SALES_SCREEN.md](SALES_SCREEN.md).

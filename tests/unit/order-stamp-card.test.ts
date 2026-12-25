@@ -90,15 +90,15 @@ describe("order card layout", () => {
     const { renderToStaticMarkup } = await import("react-dom/server");
     const { createElement } = await import("react");
     const { MemoryRouter } = await import("react-router-dom");
-    const { PagerOrderCard } = await import("../../apps/owner/screens/pager-order");
+    const { OrderPage } = await import("../../apps/owner/screens/order-page");
     const hash = encode({ table: "", name: "Ali", items: [{ n: "Tea", q: 1 }], id, mode: "delivery", phone: "01012345678", details: "12 Nile St", stamp: true, receivedAt: 1 });
     const html = (onStamp?: () => Promise<never>) => renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [`/x${hash}`] },
-      createElement(PagerOrderCard, { locale: "en", onMark: async () => ({}), ...(onStamp ? { onStamp } : {}) })));
+      createElement(OrderPage, { locale: "en", onMark: async () => ({}), ...(onStamp ? { onStamp } : {}) })));
     const shown = html(async () => { throw new Error("not called"); });
     expect(shown).toContain("Delivery · Ali");
     expect(shown).toContain('href="https://wa.me/201012345678"');
     expect(shown).toContain('Delivery address: </span><span dir="auto">12 Nile St</span>');
-    expect(shown).toContain("Confirm also adds this number&#x27;s loyalty stamp.");
+    expect(shown).toMatch(/Confirm also adds 1 stamp to <bdi dir="ltr">010•••678</);
     // one button for both (owner, Dec 22): the separate Stamp button shows only after a confirm that gave no stamp
     expect(shown).toContain(">Confirm order<");
     expect(shown).not.toContain("Stamp loyalty card");
@@ -109,9 +109,9 @@ describe("order card layout", () => {
     const { renderToStaticMarkup } = await import("react-dom/server");
     const { createElement } = await import("react");
     const { MemoryRouter } = await import("react-router-dom");
-    const { PagerOrderCard } = await import("../../apps/owner/screens/pager-order");
+    const { OrderPage } = await import("../../apps/owner/screens/order-page");
     const render = (order: Record<string, unknown>, locale: "en" | "ar" = "en", stamp = true) => renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [`/x${encode(order)}`] },
-      createElement(PagerOrderCard, { locale, onMark: async () => ({}), ...(stamp ? { onStamp: async () => ({ ok: false as const, error: "offline" }) } : {}) })));
+      createElement(OrderPage, { locale, onMark: async () => ({}), ...(stamp ? { onStamp: async () => ({ ok: false as const, error: "offline" }) } : {}) })));
     const table = { table: "4", name: "Sara", items: [{ n: "Tea", q: 1 }], id, stampByPhone: true, receivedAt: 1 };
     const shown = render(table);
     expect(shown).toContain("Loyalty card: guest&#x27;s WhatsApp number");
@@ -157,7 +157,7 @@ describe("a guest-cancelled order on the staff card", () => {
     const parts = read("order-card-parts.tsx");
     for (const part of ["canStamp && !cancelled && !stamped && !stampedBefore && typing", "canStamp && !cancelled && order?.groupStamps", "!stamped && !typing && !cancelled && ("]) expect(parts).toContain(part);
     // and the card draws those three from there, not its own
-    for (const part of ["<GroupStamps card={card} />", "<LoyaltyNumberForm card={card}", "<StampRetry card={card} />"]) expect(read("pager-order.tsx")).toContain(part);
+    for (const part of ["<GroupStamps card={card}", "<LoyaltyNumberForm card={card}", "<StampRetry card={card} />"]) expect(read("order-page.tsx")).toContain(part);
     expect(read("order-card-state.ts")).toContain('if (answer.error === "order_cancelled") { setAlready({ by: "", guestCancelled: true }); return; }');
   });
 });

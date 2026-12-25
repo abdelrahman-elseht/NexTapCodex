@@ -1,6 +1,6 @@
 # UI refactor: the full task list
 
-Status: **reading finished; section 0 fixed on 2026-12-24 (F-4 last); cashier page, one-order screen, waiter page, connected phones, order history and Products list styles chosen (see [CASHIER.md](CASHIER.md), [ORDER_SCREEN.md](ORDER_SCREEN.md), [WAITER_SCREEN.md](WAITER_SCREEN.md), [PHONES_SCREEN.md](PHONES_SCREEN.md), [HISTORY_SCREEN.md](HISTORY_SCREEN.md) and [PRODUCTS_SCREEN.md](PRODUCTS_SCREEN.md)), no other design approved.** The owner chooses each design from pictures first.
+Status: **reading finished; section 0 fixed on 2026-12-24 (F-4 last); cashier page, one-order screen, waiter page, connected phones, order history, Products list, Home, menu styles and the page editor's first screen chosen (see [CASHIER.md](CASHIER.md), [ORDER_SCREEN.md](ORDER_SCREEN.md), [WAITER_SCREEN.md](WAITER_SCREEN.md), [PHONES_SCREEN.md](PHONES_SCREEN.md), [HISTORY_SCREEN.md](HISTORY_SCREEN.md), [PRODUCTS_SCREEN.md](PRODUCTS_SCREEN.md), [HOME_SCREEN.md](HOME_SCREEN.md), [MENUS.md](MENUS.md) and [PAGE_EDITOR_SCREEN.md](PAGE_EDITOR_SCREEN.md)), no other design approved.** The owner chooses each design from pictures first.
 
 Read on: staging of 2026-12-24 (merge `985be2c2`), locally, at 390 px, and where noted 320 px and 1280 px, in English and Arabic.
 
@@ -118,11 +118,11 @@ Keep: typed numbers survive a ring; orders stay for the next shift; oldest first
 
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
-| O-30 | The order opens on top of the Pager devices settings. Give an order its own screen | Purpose | 1 | B | pictures oa1 to oa12 |
-| O-31 | One main button per step: Confirm, then Ready. Today "Send on WhatsApp" and "Ready" are both black | Competing | 1 | B | oa1 |
-| O-32 | Without loyalty the card closes on Confirm, taking Ready and Cancel with it, and says nothing | Missing | 1 | B, C | P-F26, P-F29 |
-| O-33 | Confirm also adds the stamp; make that visible before the press | Feedback | 2 | B | P-F27 |
-| O-34 | Orders older than 24 h hide Ready and Cancel with no reason | Missing | 2 | B | P-F28 |
+| O-30 | Done, not live. The order opens on top of the Pager devices settings. Give an order its own screen | Purpose | 1 | B | pictures oa1 to oa12 |
+| O-31 | Done, not live. One main button per step: Confirm, then Ready. Today "Send on WhatsApp" and "Ready" are both black | Competing | 1 | B | oa1 |
+| O-32 | Done, not live. Without loyalty the card closes on Confirm, taking Ready and Cancel with it, and says nothing | Missing | 1 | B, C | P-F26, P-F29 |
+| O-33 | Done, not live. Confirm also adds the stamp; make that visible before the press | Feedback | 2 | B | P-F27 |
+| O-34 | Done, not live. Orders older than 24 h hide Ready and Cancel with no reason | Missing | 2 | B | P-F28 |
 | O-35 | With counter mode off, a new order changes nothing on the owner's page; with it on, the ring covers the screen, even while typing | Missing | 1 | B | ownerhome §7 |
 | O-36 | Pager devices has four separate Saves plus limits, tables, ready times and stop orders on one page | Crowded | 1 | B | feedback part 5 |
 | O-37 | Turning cashier mode off asks nothing and opens the full app | Missing | 1 | B | Help spec list |
@@ -219,7 +219,7 @@ Inventory: `editor.md`.
 
 ## 5 Home, menus, share, Wi-Fi, plan
 
-Inventory: `ownerhome.md`.
+Inventory: `ownerhome.md`. Chosen shapes (not built): [Home](HOME_SCREEN.md), [menus](MENUS.md).
 
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|

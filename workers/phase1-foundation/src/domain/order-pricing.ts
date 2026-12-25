@@ -7,6 +7,7 @@
 import { dealIsLive, dealLabel, minAfterOffersLast, validateOrderDeals, type OrderDeal, type OrderDealMode } from "./order-deals";
 import type { OrderCharges } from "./order-charges";
 import { prepMinutesOf } from "./prep-time";
+import type { SoldDetail } from "./order-records";
 import { optionGroups } from "../profile-ui/site/site-data";
 
 /** The published page's parts that set prices: one D1 json_extract with these paths, in this order (routes/pager.ts). */
@@ -27,7 +28,9 @@ export type PricedLine = { name: string; quantity: number; options?: string[]; l
 /** subtotalMinor: the priced lines before offers. Total = subtotal + service + tax + delivery fee - every offer's minor
  * (free delivery is an offer worth the fee). discountMinor: the item and whole-order offers, without free delivery. */
 export type PricedOrder = { lines: PricedLine[]; offers: Array<{ id: string; label: string; minor: number }>; subtotalMinor: number; discountMinor: number;
-  serviceMinor: number; taxMinor: number; deliveryFeeMinor: number; totalMinor: number; currency: string };
+  serviceMinor: number; taxMinor: number; deliveryFeeMinor: number; totalMinor: number; currency: string;
+  /** For the café's sales totals only (order-records.ts): never sent to the guest or the push. */
+  detail: SoldDetail };
 /** The total a loyalty minimum counts: the order without any delivery fee. Not totalMinor - deliveryFeeMinor: with free
  * delivery the total already has no fee, though deliveryFeeMinor still says what it was. */
 export const stampTotalMinor = (priced: Pick<PricedOrder, "subtotalMinor" | "discountMinor" | "serviceMinor" | "taxMinor">) => priced.subtotalMinor - priced.discountMinor + priced.serviceMinor + priced.taxMinor;
@@ -65,7 +68,10 @@ const text = (value: Text, language: "en" | "ar", other = false): string => {
   return value?.[order[0]!]?.trim() || value?.[order[1]!]?.trim() || "";
 };
 /** What the guest's request keeps of an option line: 60 characters (pager-request.js limit). */
-const cut = (value: string) => Array.from(value.trim()).slice(0, 60).join("");
+// trimmed again after the cut: the order routes trim what they take, so a choice whose 60th character is a space still matches
+const cut = (value: string) => Array.from(value.trim()).slice(0, 60).join("").trim();
+/** What staff read for a choice the order had to cut: it ends with "…", still within 60. */
+const marked = (option: string) => `${Array.from(option).slice(0, 59).join("").trimEnd()}…`;
 const CHARGE_KEYS = { dine_in: "onsite", delivery: "delivery", pickup: "pickup" } as const;
 
 /** calculateOrderCharges of profile-cart-routing.js: service, then tax over subtotal and service, both rounded half up. */
@@ -151,6 +157,7 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
   const bundles = (source.liveOffers ? source.liveOffers.offers : source.offers) ?? [];
   const lines: PricedLine[] = [];
   const priced: Array<Unit & { qty: number }> = [];
+  const sold: Array<SoldDetail["lines"][number]> = [];
   for (const item of items) {
     const base = { quantity: item.quantity, ...(item.options?.length ? { options: item.options } : {}) };
     const bundleIndex = /^__bundle_offer_(\d{1,3})$/.exec(item.id!)?.[1];
@@ -158,12 +165,16 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
     const product = bundle ? undefined : byId.get(item.id!);
     const members = bundle?.productIds.map((id) => byId.get(id)).filter((member): member is Product => Boolean(member)) ?? [];
     const name = bundle ? bundle.title || members.map((member) => text(member.title, language)).join(" + ") : product ? text(product.title, language) || product.productCode || item.name : item.name;
+    // a meal offer is known by the items in it (its place in the menu's list can change), an item by its id
+    sold.push(bundle ? { members: members.map((member) => member.id) } : product ? { id: product.id } : {});
     if (bundle ? !(Date.parse(bundle.endsAtUtc) > at) || !members.length : !shown(product)) { lines.push({ ...base, name, problem: "gone" }); continue; }
     if (bundle ? members.some(soldOut) : soldOut(product!)) { lines.push({ ...base, name, problem: "sold_out" }); continue; }
     // each option line is "Group: Choice" in either language, cut as the guest's request cuts it
     let deltaMinor = 0;
+    const optionMinors: number[] = [];
     let problem: PricedLine["problem"];
-    for (const option of item.options ?? []) {
+    const labels = [...(item.options ?? [])];
+    for (const [index, option] of labels.entries()) {
       let match: { delta: number; soldOut: boolean } | null = null;
       // the groups as the guest page reads them (site-data.ts optionGroups, then catalog-data.js mapGroup)
       for (const group of optionGroups(bundle ? bundle.options : product!.options) as Group[]) {
@@ -173,7 +184,9 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
           const linkedOk = linked ? orderable(linked) : false;
           // a choice that is another item shows that item's name (catalog-data.js linkedItem), in either language
           const names = [false, true].map((other) => `${text(group.title, language, other)}: ${(linked && text(linked.title, language, other)) || text(record ? record.label : choice as Text, language, other)}`);
-          if (!names.some((candidate) => cut(candidate) === option.trim())) continue;
+          const full = names.find((candidate) => cut(candidate) === option.trim());
+          if (full === undefined) continue;
+          if (Array.from(full.trim()).length > 60) labels[index] = marked(option);
           match = { delta: record && Number.isSafeInteger(record.priceMinorDelta) ? record.priceMinorDelta! : linkedOk ? priceOf(linked!)! : 0,
             soldOut: Boolean(record) && (record!.soldOut === true || (typeof record!.productId === "string" && !linkedOk)) };
           break;
@@ -183,18 +196,20 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
       if (!match) { problem = "option"; break; }
       if (match.soldOut) { problem = "sold_out"; break; }
       deltaMinor += match.delta;
+      optionMinors.push(match.delta * item.quantity);
     }
     if (problem) { lines.push({ ...base, name, problem }); continue; }
     // the line rounded once, in cart.js's own float steps (lineOf, then validItems' priceMinor), so both agree to the minor unit:
     // 20 x 20.05 at 50% is 200.50, not 20 x 10.03
     const major = Math.round(((bundle ? bundle.priceMinor : exactPriceOf(product!)) / 100 + deltaMinor / 100) * item.quantity * 100) / 100;
     const unitMinor = major * 100 / item.quantity;
-    lines.push({ ...base, name, lineMinor: Math.round(unitMinor * item.quantity) });
+    lines.push({ ...base, ...(labels.length ? { options: labels } : {}), name, lineMinor: Math.round(unitMinor * item.quantity) });
+    if (optionMinors.length) sold[sold.length - 1] = { ...sold[sold.length - 1], optionMinors };
     priced.push({ productId: item.id!, priceMinor: unitMinor, qty: item.quantity });
   }
   const amounts = orderAmounts(priced, source, input.mode, (deal) => dealIsLive(deal, now, input.timeZone, input.mode));
   return { lines, offers: amounts.applied.map(({ deal, minor }) => ({ id: deal.id, label: dealLabel(deal, language), minor })),
     subtotalMinor: amounts.subtotalMinor + amounts.discountMinor, discountMinor: amounts.discountMinor, serviceMinor: amounts.serviceMinor, taxMinor: amounts.taxMinor,
     deliveryFeeMinor: amounts.deliveryFeeMinor,
-    totalMinor: amounts.totalMinor, currency: source.currency };
+    totalMinor: amounts.totalMinor, currency: source.currency, detail: { lines: sold, offerIds: amounts.applied.map(({ deal }) => deal.id) } };
 }

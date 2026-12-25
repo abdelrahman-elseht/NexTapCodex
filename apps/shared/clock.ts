@@ -15,6 +15,12 @@ export function dateClockTime(at: At, locale: ClockLocale, date: Intl.DateTimeFo
   return `${day}${locale === "ar" ? "،" : ","} ${clockTime(at, locale, timeZone)}`;
 }
 
+/** A whole hour, 0 to 23, as people say it: "8 PM", "8 م". */
+export function hourName(hour: number, locale: ClockLocale): string {
+  const at = ((hour % 24) + 24) % 24;
+  return `${at % 12 || 12} ${at < 12 ? (locale === "ar" ? "ص" : "AM") : locale === "ar" ? "م" : "PM"}`;
+}
+
 /** An "HH:MM" wall time as people say it: "9:00 AM". */
 export function wallTime(time: string, locale: ClockLocale): string {
   const hour = Number(time.slice(0, 2));

@@ -1,6 +1,6 @@
 # One-order screen, spec
 
-Status: **style chosen by the owner on 2026-12-24 (style A, "like the cashier page", with the step bar of style B); not built.** Build it after the orders that ring no phone ([UNRUNG_ORDERS.md](UNRUNG_ORDERS.md)), because both touch the order screens. Tasks O-30 to O-34 and missing screen X-1 in [TASKS.md](TASKS.md).
+Status: **style chosen by the owner on 2026-12-24 (style A, "like the cashier page", with the step bar of style B); built the same day, not live.** Code: `apps/owner/screens/order-page.tsx`. Tasks O-30 to O-34 and missing screen X-1 in [TASKS.md](TASKS.md).
 
 ## What the page is for
 
@@ -20,14 +20,40 @@ A page of its own, in the shape of the [cashier page](CASHIER.md):
 
 Not chosen: the bill and the loyalty number always open on the page, and a sheet over the screen the owner was on.
 
-## Nothing may be lost
+## Where everything went
 
-Everything on today's card keeps a place: see `apps/owner/screens/pager-order.tsx` and [inventory/waiter-and-pager.md](inventory/waiter-and-pager.md). These were not drawn and need their place in the build: the stamp result with Undo and the WhatsApp message, stamp retry and the minimum-bill button, group cards, "already confirmed on another phone", the cancel question and its result, "Not saved. Try again", a cancelled order, and orders older than 24 hours.
+The list of what the old card held is in [inventory/waiter-and-pager.md](inventory/waiter-and-pager.md).
+
+| Old card | New place |
+|---|---|
+| A card on top of Pager devices | A page that covers the screen; the screen under it stays as it was and cannot be pressed |
+| Close | "‹ Orders" at the top, and Close as the main button when nothing is left to do. From Pager devices (where a notification lands) it goes to order history, else back to where it was opened |
+| Heading, Late badge, "Received at" | Title; how long ago, or "Late" in red, under it; "Received at" at the end of the page |
+| Items, options, warnings on a line | The items. Prices per line and the totals are in the Bill line |
+| Note, address, building, instructions, offers | On the page: the note behind a side bar, the rest as plain lines |
+| Guest's number, WhatsApp, Call | On the page, under the address |
+| Flagged and possible repeat | Above the items |
+| Group cards, loyalty number, stamp result with Undo and WhatsApp, stamp retry, minimum-bill button, "no stamp", "already given" | Loyalty stamp line. It shows its value closed, and opens by itself for a group order, a stamp or a stamp problem |
+| Confirm, "Show the stamp", Ignore (fake order) | Main button with the total; "Ignore" as text under it |
+| "Confirm also adds this number's loyalty stamp" | Above the button, with the number masked |
+| Ready, what reached the guest, "your order is ready" on WhatsApp, Received | Main button "Ready, tell the guest"; the answer under the title |
+| Cancel order, its question and result | Text under the main button |
+| Already confirmed (on another phone, or by name), guest or staff cancel, ignored | A grey line under the title |
+| Not saved, try again | Above the main button |
+| More than 24 hours old | A line says why Ready and Cancel are gone |
+
+## Changes in behaviour
+
+- The page stays open after Confirm, with or without a stamp. Before, it closed when there was no stamp, taking Ready and Cancel with it.
+- Ignore closes the page, as before, unless another phone had already answered.
+- For half a second after the main button changes, a press does nothing, so a double tap cannot confirm and then announce Ready.
 
 ## Open
 
-- Whether Confirm and Ignore wait five seconds with Undo, as on the cashier page (proposed).
-- Wide screens.
-- Fix with the build: after Confirm, the loyalty box still says to type the number before confirming (`order-card-parts.tsx`).
+- Whether Confirm and Ignore wait five seconds with Undo, as on the cashier page (proposed, not built).
+- Wide screens: one narrow column in the middle for now.
 
-Help lessons and `data-help` anchors change with the page.
+## Known limits, older than this page
+
+- The customer page sends at most 8 choices per item (`site/pager-request.js`).
+- A notification holds about 4,000 bytes, so a very large order arrives without its last lines. As this page opens on such an order, it reads them from the order history, once; an order that arrived whole asks for nothing. Without internet, when the read is refused or fails, or when the order is no longer on the server, the page keeps what arrived and says how many lines are missing. The cashier's screens still show only what arrived.

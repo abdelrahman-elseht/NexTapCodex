@@ -1,4 +1,4 @@
-# Sales page: what the owner chose (2026-12-24, not built)
+# Sales page: what the owner chose (2026-12-24; built, not deployed)
 
 Parent: [specs index](INDEX.md). The second view of Order history ([HISTORY_SCREEN.md](HISTORY_SCREEN.md)), with a switch "Orders | Sales". Pictures with made-up numbers are in the project files, `design/history/charts-*.png` (`draw-charts.mjs`).
 
@@ -17,15 +17,49 @@ The owner opens it to see what sells and when. Today Order history gives money a
    - **Offers:** each order offer with times used, money of those orders and money off; each meal offer with number sold and money.
    - **Lost orders:** cancelled and not answered, count and money.
    - **How people order:** tables, delivery, pickup; busiest tables; usual time to confirm.
-   - **Regular customers:** delivery and pickup orders grouped by phone number, 3 orders or more in the range, at most 45 days back. A table order has no phone, so it is left out.
+   - **Regular customers:** orders with a phone number grouped by it, 3 orders or more in the range, at most 45 days back. Delivery and pickup always have one; a table order has one when the guest left a WhatsApp number (loyalty on). A number staff type later at stamping is not on the order.
 
 Times are written with AM and PM, ص and م (`apps/shared/clock.ts`). Both languages, RTL.
 
+## As built
+
+- The screen is `apps/owner/screens/sales.tsx`, opened by the switch on Order history; the view and the open part are in the address (`#sales/items`), so Back closes them. It opens on 30 days.
+- One read (`GET …/pager/sales`) brings 60 days of daily totals, the menu's item names and the first day with money; changing range, week day or part reads nothing. "All" reads once more (`?all=1`). Regular customers reads only when opened. Numbers are added up in `apps/owner/order-history/sales.ts`.
+- Each part says its answer first in one plain sentence ("Thursday is your best day.", "Latte sells most."), then the numbers; the detail opens on a press. The owner's test (2026-12-24): a café owner understands it without being told.
+- With a week day chosen (or Today), dates, hour bars and top items take the place of money by day and the week grid.
+- The change is shown for 7 and 30 days only, when sales reach back that far; the earlier period's last day is counted up to the current hour.
+- "Orders" counts confirmed orders, and the headline says "confirmed orders". With a week day chosen, the days counted and listed are those an order came in, so a day with none confirmed shows 0. On the Arabic page an item still on the menu has its Arabic name, a deleted one keeps the name it sold under; choices and order offers keep the words of the guest's order. A cancelled or unanswered order is under Lost orders; one still waiting today is not lost yet. An order staff ignored as fake is not lost money: it is only counted, in one line under Lost orders.
+- The grid's hours start after the longest quiet stretch, in two-hour rows. A square's day is the calendar day, so 1 AM after Thursday evening is Friday.
+- Money by day shows weeks past 45 days and months past half a year.
+- An item is followed by its menu id, so a rename keeps one row under the newest name. A meal offer is followed by its name.
+- Regular customers is separate code (`sales-regulars.tsx`, `readRegulars` and its route) and can be removed alone.
+
+## What to do: chosen by the owner (2026-12-24, not built)
+
+The owner found figures that lead to nothing (such as average order with and without a stamp card) worthless. Keep a part only when it answers "what will I do differently tomorrow, and what is it worth?". Pictures: `design/history/charts-4-what-to-do-{ar,en}.png` (`draw-useful.mjs`), made-up numbers. Each part is one amount, one sentence and one button, largest amount first.
+
+It is a page under Sales, opened from a row at the top ("‹ Sales" goes back). It replaces the planned loyalty figures page (`charts-3-*`), which is not to be built. The rows already built on Sales stay as they are.
+
+| Part | Worked out from | Button | Shows from |
+|---|---|---|---|
+| Orders never confirmed (still waiting when the day ended) | day rows, plus their money (new field) | See these orders | the first day |
+| Regulars who stopped (3 or more orders, then silent far longer than usual) | full orders with a phone number | Message them | 3 weeks |
+| An item often ordered alone, and what is most often added to it (the amount assumes 1 in 10 adds it, and says so) | full orders | Make this offer | 100 orders |
+| A weekday's quiet hours against the same hours on other days | day rows by hour | Make an offer for that day | 4 weeks |
+
+Too little data shows when the part will be ready, never a guess. Words never say one thing causes another. `ignored` means staff marked the order fake: it is not an unanswered or lost order.
+
+"Message them" (chosen by the owner): a list of the people, each with a button that opens WhatsApp with the café's message ready; the owner presses send. Free, one person at a time, nothing sends by itself and no paid WhatsApp service is used. Each person can be skipped ("Don't message"), kept on that phone only: sharing the skip between owner phones needs a new table, which is not approved. A later, separate step (not to be built yet): [AUTO_MESSAGES.md](AUTO_MESSAGES.md). Before any list goes live, every live page must be published again, because pages published earlier still show the old "only for this order" sentence.
+
 ## Data
 
-The day rows (`page_order_days`, [order-records.ts](../../../workers/phase1-foundation/src/domain/order-records.ts) `DaySummary`) already hold orders and money by hour, items with number, money and hours, counts per order type and the usual confirm time. They stay after 45 days.
+The day rows (`page_order_days`, [order-day-summary.ts](../../../workers/phase1-foundation/src/domain/order-day-summary.ts)) hold all of it as keys in `sales_json` and `items_json`: no new column, migration or request, and no extra write for an order. Each order's record gained the item ids, a meal offer's items, what each option added and the offer ids (bytes on the order's own row). Lists are capped. Days counted before this is live show as orders only.
 
-Not in the day rows yet, only in the full orders (45 days). Add these to the day summary **before the first deploy**, so no day is missing them and no new column or request is needed: lost money, offers, which lines are meal offers, money per order type, orders per table, chosen options per item, items bought together. Keep each list capped so a row stays far below D1's 2 MB.
+## Known limits
+
+- Items bought together keep the 500 most common pairs of each day, so a rare item can list fewer partners.
+- An item's money is its lines' price before order offers, service and tax. A café that changes currency would add the two currencies' item money together.
+- A café with several branches sees one branch at a time, as in Order history.
 
 ## Not included
 

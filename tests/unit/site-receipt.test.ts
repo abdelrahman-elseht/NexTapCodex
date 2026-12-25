@@ -23,7 +23,7 @@ const tapConfirm = (parts: Record<string, unknown> = {}, heard: string[] = []) =
     JSON, Object, String, Number, Math, crypto, localStorage: { getItem: () => null, setItem: () => undefined }, setTimeout: (run: () => void, ms: number) => timers.push([run, ms]),
     summaryEl: { addEventListener: (_type: string, hear: typeof tap) => { tap = hear; }, querySelector: element },
     detailsEl: { querySelector: (query: string) => query === "#cart-phone" ? null : element() },
-    ITEMS: [{}], SEGMENTS: [{ id: "dine_in" }, { id: "delivery" }], mode: 0, details: { name: "", address: "", building: "", tableNumber: "" }, GUEST_KEY: "guest",
+    ITEMS: [{ options: [] }], SEGMENTS: [{ id: "dine_in" }, { id: "delivery" }], mode: 0, details: { name: "", address: "", building: "", tableNumber: "" }, GUEST_KEY: "guest",
     missingDetails: () => [], say: () => undefined, SitePagerRequest: { endpoint: () => "/api/pager/made-up" }, SITE_RAW: {}, AT_TABLE: true,
     orderBody: () => ({ sig: "s", body: { idempotencyKey: "k" } }), orderAmounts: () => ({ deals: [], totalMinor: 100 }),
     fetch: () => { heard.push("order sent"); return new Promise(() => undefined); },

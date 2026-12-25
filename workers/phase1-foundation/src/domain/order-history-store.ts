@@ -2,7 +2,8 @@
 // migration 0058). Every statement names the page. The rules over them are order-records.ts, order-book-nightly.ts and
 // order-history.ts. A pack holds customers' names and numbers: nothing here logs a row or an error's message.
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
-import { oldestKeptDay, packOrders, shiftDay, unpackOrders, type DaySummary, type SavedOrder } from "./order-records";
+import type { DaySummary } from "./order-day-summary";
+import { oldestKeptDay, packOrders, shiftDay, unpackOrders, type SavedOrder } from "./order-records";
 
 /** A day's totals as they are stored. */
 export type StoredDay = { day: string; orders: number; confirmed: number; cancelled: number; ignored: number; blocked: number; sales: string | null };
@@ -19,19 +20,38 @@ export async function allStoredDays(db: D1Database, pageId: string): Promise<Sto
   return (await db.prepare(`${STORED_DAY} ORDER BY day`).bind(pageId).all<StoredDay>()).results ?? [];
 }
 
+/** A day's totals with the parts the Sales page reads. */
+export type StoredSalesDay = StoredDay & { byHour: string; confirmSeconds: number | null; items: string | null };
+
+/** The days from `from` on (every day without it), oldest first: the Sales page's one read of the totals. */
+export async function storedSalesDays(db: D1Database, pageId: string, from: string | null): Promise<StoredSalesDay[]> {
+  return (await db.prepare(`SELECT day,orders,confirmed,cancelled,ignored,blocked,sales_json AS sales,by_hour AS byHour,median_confirm_seconds AS confirmSeconds,
+      items_json AS items FROM page_order_days WHERE page_id=? AND day>=? ORDER BY day`).bind(pageId, from ?? "").all<StoredSalesDay>()).results ?? [];
+}
+
 /** The days that have a pack, newest first, from `from` up to before `before`, with their order counts. */
 export async function packedDays(db: D1Database, pageId: string, from: string, before: string): Promise<Array<{ day: string; orders: number }>> {
   return (await db.prepare("SELECT day,SUM(orders) AS orders FROM page_order_records WHERE page_id=? AND day>=? AND day<? GROUP BY day ORDER BY day DESC")
     .bind(pageId, from, before).all<{ day: string; orders: number }>()).results ?? [];
 }
 
-/** The saved orders of each day from `from` to `to`, both included. */
-export async function readPacks(db: D1Database, pageId: string, from: string, to: string): Promise<Map<string, SavedOrder[]>> {
-  const rows = await db.prepare("SELECT day,data FROM page_order_records WHERE page_id=? AND day>=? AND day<=? ORDER BY day,part")
-    .bind(pageId, from, to).all<{ day: string; data: number[] | ArrayBuffer }>();
+/** The saved orders of each day from `from` to `to`, both included. A part that cannot be read is left out and its day is
+ * added to `broken`: the caller shows the rest, and never writes over that day. Only the error's name is logged, as a
+ * message can quote the order. */
+export async function readPacks(db: D1Database, pageId: string, from: string, to: string, broken = new Set<string>()): Promise<Map<string, SavedOrder[]>> {
+  const rows = await db.prepare("SELECT day,part,data FROM page_order_records WHERE page_id=? AND day>=? AND day<=? ORDER BY day,part")
+    .bind(pageId, from, to).all<{ day: string; part: number; data: number[] | ArrayBuffer }>();
   const days = new Map<string, SavedOrder[]>();
   for (const row of rows.results ?? []) {
-    const orders = await unpackOrders(row.data);
+    let orders: SavedOrder[];
+    try {
+      orders = await unpackOrders(row.data);
+      if (!Array.isArray(orders)) throw new TypeError("not_a_list");
+    } catch (error) {
+      broken.add(row.day);
+      console.error(JSON.stringify({ code: "order_pack_unreadable", pageId, day: row.day, part: row.part, cause: error instanceof Error ? error.name : "unknown" }));
+      continue;
+    }
     const day = days.get(row.day);
     if (day) day.push(...orders); else days.set(row.day, orders);
   }

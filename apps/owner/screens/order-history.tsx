@@ -1,9 +1,10 @@
-// Owner route screen "Order history" (docs/specs/ui-refactor/HISTORY_SCREEN.md): a time range, its sales money and counts,
+// Owner route screen "Order history" (docs/specs/ui-refactor/HISTORY_SCREEN.md), with a switch to Sales (sales.tsx). The
+// orders view: a time range, its sales money and counts,
 // the café's orders (one opens in place), and the download. Numbers and orders come from ../order-history/server.ts; this
 // phone's own list (../order-history/store.ts) covers older orders and a read that fails. Owns the CSV download/share and
 // clearing this phone's copy.
 import { clockTime } from "@/apps/shared/clock";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/apps/shared/components/ui/button";
 import {
@@ -30,6 +31,9 @@ import {
 import { MADE_FOR_MS, pagerOrderHash } from "./pager-order";
 import { OrderLines, orderHeading } from "./order-lines";
 import { callLink, whatsappLink } from "./guest-card-share";
+import type { SalesCache } from "./sales";
+
+const Sales = lazy(() => import("./sales"));
 
 const PAGE = 30;
 /** A push or a mark reads the list again at most this often. */
@@ -39,6 +43,7 @@ const copy = {
   en: {
     title: "Order history",
     description: "Your sales and orders.",
+    view: "Orders or sales", orders: "Orders", sales: "Sales",
     ranges: { today: "Today", "7": "7 days", "30": "30 days", all: "All" } as Record<Range, string>,
     counts: (orders: number, cancelled: number, ignored: number, waiting: number, unpriced: number) => [enCount(orders, "order"),
       cancelled && `${cancelled} cancelled`, ignored && `${ignored} ignored`, waiting && `${waiting} not confirmed`, unpriced && `${unpriced} without a price`].filter(Boolean).join(" · "),
@@ -53,10 +58,12 @@ const copy = {
     failed: "Couldn't load your orders.", failedPhone: "Couldn't load your orders. Showing what this phone has.", retry: "Try again",
     clear: "Clear this phone's copy", clearTitle: "Clear the orders saved on this phone?", clearBody: "This removes this phone's copy. It can't be undone.",
     keep: "Keep", confirm: "Clear", cleared: (n: number) => `${enCount(n, "order")} removed from this phone.`, broke: "That didn't work. Try again.",
+    dayFailed: (days: string) => `Couldn't load the orders of ${days}. That money is still counted.`,
   },
   ar: {
     title: "سجل الطلبات",
     description: "المبيعات والطلبات.",
+    view: "الطلبات أو المبيعات", orders: "الطلبات", sales: "المبيعات",
     ranges: { today: "اليوم", "7": "7 أيام", "30": "30 يومًا", all: "الكل" } as Record<Range, string>,
     counts: (orders: number, cancelled: number, ignored: number, waiting: number, unpriced: number) => [arCount(orders, ["طلب واحد", "طلبان", "طلبات", "طلبًا"]),
       cancelled && `ملغي: ${cancelled}`, ignored && `تم تجاهله: ${ignored}`, waiting && `لم يُؤكَّد: ${waiting}`, unpriced && `بدون سعر: ${unpriced}`].filter(Boolean).join(" · "),
@@ -71,17 +78,48 @@ const copy = {
     failed: "تعذّر تحميل الطلبات.", failedPhone: "تعذّر تحميل الطلبات. المعروض هو ما على هذا الهاتف.", retry: "أعد المحاولة",
     clear: "مسح نسخة هذا الهاتف", clearTitle: "مسح الطلبات المحفوظة على هذا الهاتف؟", clearBody: "يحذف هذا نسخة الهاتف. لا يمكن التراجع.",
     keep: "إبقاء", confirm: "مسح", cleared: (n: number) => `تم حذف ${arCount(n, ["طلب واحد", "طلبين", "طلبات", "طلبًا"])} من هذا الهاتف.`, broke: "لم ينجح ذلك. حاول مرة أخرى.",
+    dayFailed: (days: string) => `تعذّر تحميل طلبات ${days}. مبالغها ما زالت محسوبة.`,
   },
 };
 
-type Loaded = { today: string; keptDays: number; days: ServerDay[]; since: string | null; orders: HistoryRow[]; more: string | null };
+type Loaded = { today: string; keptDays: number; days: ServerDay[]; since: string | null; orders: HistoryRow[]; more: string | null; failed: string[] };
 
 const loaded = (answer: HistoryAnswer, pageId: string): Loaded => ({ today: answer.today, keptDays: answer.keptDays, days: answer.days ?? [], since: answer.since ?? null,
-  orders: answer.orders.map((order) => fromServer(order, pageId)), more: answer.more });
+  orders: answer.orders.map((order) => fromServer(order, pageId)), more: answer.more, failed: answer.failed ?? [] });
+/** A later read added to what is loaded: its orders, and any day it could not read. */
+const added = (data: Loaded, next: HistoryAnswer, pageId: string): Loaded => ({ ...data, orders: [...data.orders, ...next.orders.map((order) => fromServer(order, pageId))],
+  more: next.more, failed: [...new Set([...data.failed, ...(next.failed ?? [])])] });
 /** Whether every order of a range starting at `from` is loaded. */
 const covered = (more: string | null, from: string) => more === null || (from !== "" && more <= from);
 
-export default function OrderHistory({ businessId, pageId, locale }: ContextProps) {
+/** The page's two views. "Sales" is in the address (#sales), so the phone's Back button returns to the orders. */
+export default function OrderHistory(props: ContextProps) {
+  const t = copy[props.locale];
+  const { hash, state } = useLocation();
+  const navigate = useNavigate();
+  const sales = hash === "#sales" || hash.startsWith("#sales/");
+  const cache: SalesCache = useRef(new Map());
+  const show = (next: boolean) => {
+    if (next === sales) return;
+    if (next) navigate({ hash: "sales" }, { state: { fromOrders: true } });
+    else if ((state as { fromOrders?: boolean } | null)?.fromOrders) navigate(-1);
+    else navigate({ hash: "" }, { replace: true });
+  };
+  return (
+    <div data-testid="owner-main" data-page="owner-order-history">
+      <PageHeader title={t.title} description={t.description} help={{ topic: sales ? "sales" : "history", locale: props.locale }} />
+      {!hash.startsWith("#sales/") && (
+        <div className="mb-3 grid grid-cols-2 gap-2" role="group" aria-label={t.view} data-help="tour.orders.view">
+          <Button type="button" className="h-11" variant={sales ? "secondary" : "default"} aria-pressed={!sales} onClick={() => show(false)}>{t.orders}</Button>
+          <Button type="button" className="h-11" variant={sales ? "default" : "secondary"} aria-pressed={sales} onClick={() => show(true)}>{t.sales}</Button>
+        </div>
+      )}
+      {sales ? <Suspense fallback={<LoadingState />}><Sales key={props.pageId} {...props} cache={cache} /></Suspense> : <Orders {...props} />}
+    </div>
+  );
+}
+
+function Orders({ businessId, pageId, locale }: ContextProps) {
   const t = copy[locale];
   const [data, setData] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
@@ -104,7 +142,8 @@ export default function OrderHistory({ businessId, pageId, locale }: ContextProp
       const next = loaded(await loadHistory(businessId, pageId), pageId);
       // older days already fetched stay on the screen
       setData((before) => !before || next.more === null || (before.more !== null && before.more >= next.more) ? next
-        : { ...next, orders: [...next.orders, ...before.orders.filter((order) => order.day < next.more!)], more: before.more });
+        : { ...next, orders: [...next.orders, ...before.orders.filter((order) => order.day < next.more!)], more: before.more,
+          failed: [...new Set([...next.failed, ...before.failed.filter((day) => day < next.more!)])] });
       setFailed(false);
     } catch { setFailed(true); }
   }, [businessId, pageId]);
@@ -142,14 +181,10 @@ export default function OrderHistory({ businessId, pageId, locale }: ContextProp
   /** Fetches the range's remaining days; the orders it gives are the ones to download. */
   const all = async (): Promise<HistoryRow[]> => {
     if (!data) return phoneOnly;
-    let orders = data.orders, more = data.more;
-    while (!covered(more, from)) {
-      const next = await loadHistory(businessId, pageId, more!);
-      orders = [...orders, ...next.orders.map((order) => fromServer(order, pageId))];
-      more = next.more;
-    }
-    if (more !== data.more) setData({ ...data, orders, more });
-    return [...orders.filter(inRange), ...olderOnPhone(kept, data.since, orders).filter(inRange)];
+    let full = data;
+    while (!covered(full.more, from)) full = added(full, await loadHistory(businessId, pageId, full.more!), pageId);
+    if (full !== data) setData(full);
+    return [...full.orders.filter(inRange), ...olderOnPhone(kept, data.since, full.orders).filter(inRange)];
   };
 
   const showMore = async () => {
@@ -158,8 +193,7 @@ export default function OrderHistory({ businessId, pageId, locale }: ContextProp
     if (!data || complete || wanted <= rows.length) return;
     setBusy(true);
     try {
-      const next = await loadHistory(businessId, pageId, data.more!);
-      setData({ ...data, orders: [...data.orders, ...next.orders.map((order) => fromServer(order, pageId))], more: next.more });
+      setData(added(data, await loadHistory(businessId, pageId, data.more!), pageId));
     } catch { setNotice(t.broke); }
     setBusy(false);
   };
@@ -201,11 +235,11 @@ export default function OrderHistory({ businessId, pageId, locale }: ContextProp
   const dayName = (day: string) => day === today ? t.today : day === shiftDay(today, -1) ? t.yesterday
     : new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(Date.parse(`${day}T00:00:00Z`));
   const visible = rows.slice(0, shown);
+  const unread = (data?.failed ?? []).filter((day) => day >= from).map(dayName);
   const olderAt = complete ? listed.length : rows.length;
 
   return (
-    <div data-testid="owner-main" data-page="owner-order-history">
-      <PageHeader title={t.title} description={t.description} help={{ topic: "history", locale }} />
+    <>
       {failed && (
         <div role="alert" className="mb-4 grid justify-items-start gap-2">
           <p className="text-sm text-destructive">{kept.length ? t.failedPhone : t.failed}</p>
@@ -226,6 +260,7 @@ export default function OrderHistory({ businessId, pageId, locale }: ContextProp
               {big && <p className="text-xs text-muted-foreground">{t.basis}</p>}
             </section>
           )}
+          {unread.length > 0 && <p role="alert" className="mt-4 text-sm text-destructive">{t.dayFailed(unread.join(locale === "ar" ? "، " : ", "))}</p>}
           {data && range === "all" && <h2 className="mt-6 text-sm font-semibold">{t.listed(data.keptDays)}</h2>}
           {!rows.length ? <p className="py-6 text-sm text-muted-foreground" data-help="tour.orders.list">{range === "today" ? t.emptyToday : t.emptyRange}</p> : (
             <ul className="mt-4 border-t" data-help="tour.orders.list">
@@ -269,7 +304,7 @@ export default function OrderHistory({ businessId, pageId, locale }: ContextProp
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   );
 }
 
