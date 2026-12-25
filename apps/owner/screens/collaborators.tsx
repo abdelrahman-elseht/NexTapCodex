@@ -13,6 +13,7 @@ import type { ContextProps } from "../types";
 import { Input } from "@/apps/shared/components/ui/input";
 import { Skeleton } from "@/apps/shared/components/ui/skeleton";
 import { arCount, enCount } from "@/apps/shared/plural";
+import { RemovePhones, takesOrdersAway } from "./team/remove-phones";
 
 const accessCount = (count: number, locale: "en" | "ar") => locale === "en" ? `${enCount(count, "kind")} of access on this page`
   : `${arCount(count, ["صلاحية واحدة", "صلاحيتان", "صلاحيات", "صلاحية"])} على هذه الصفحة`;
@@ -46,6 +47,8 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
   const [inviteRowState, setInviteRowState] = useState("idle");
   const [selectedMember, setSelectedMember] = useState("");
   const [grantChoices, setGrantChoices] = useState<string[]>([]);
+  // Set after a save takes a helper's orders away: their phone keeps ringing until the owner removes it.
+  const [removePhones, setRemovePhones] = useState(false);
   async function load() {
     setLoading(true);
     setError(null);
@@ -172,6 +175,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
         locale === "en" ? "Page access updated." : "تم تحديث صلاحيات الصفحة.",
       );
       setAccessState("saved");
+      if (takesOrdersAway(person.grants.filter((grant) => grant.pageId === pageId && grant.active).map((grant) => grant.capability), grantChoices)) setRemovePhones(true);
       setSelectedMember("");
       await load();
     } catch (e) {
@@ -428,6 +432,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
           )}
         </Frame>
       </div>
+      {removePhones && <RemovePhones businessId={businessId} pageId={pageId} locale={locale} onClose={() => setRemovePhones(false)} />}
       <Alert className="mt-4">
         <Shield aria-hidden="true" />
         <AlertTitle>

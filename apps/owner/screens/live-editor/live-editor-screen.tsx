@@ -445,7 +445,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
             <div className="contents" onInput={leave.typed}>
             <ExternalEditor
               section={active.section}
-              ctx={{ businessId, pageId, locale, currency: pageCurrency(model), presetId: draft.draft?.businessTypePresetId ?? null, ...(model.orderDeals ? { orderDeals: model.orderDeals as NonNullable<EditorContext["orderDeals"]> } : {}), ...(active.offerStart ? { offerStart: active.offerStart } : {}) }}
+              ctx={{ businessId, pageId, locale, currency: pageCurrency(model), presetId: draft.draft?.businessTypePresetId ?? null, ...(draft.draft?.timezone ? { timeZone: draft.draft.timezone } : {}), ...(model.orderDeals ? { orderDeals: model.orderDeals as NonNullable<EditorContext["orderDeals"]> } : {}), ...(active.offerStart ? { offerStart: active.offerStart } : {}) }}
               item={active.item}
               context={active.context}
               onDraftRevision={(revision, patch) => { leave.stored(); setSavedSection(active.section); draft.adoptDraftRevision(revision, patch); }}

@@ -4,6 +4,23 @@ Purpose: What the owner chose for the People & access page, sign-in messages, th
 
 Boundary: Designs only, nothing built. Build T-5 first. What the pages hold today: [loyalty, team, help, sign-in](inventory/loyaltyteam.md).
 
+## Where this stands (2026-12-25)
+
+- Approved, to build: T-5 phone removal, the Team page, one person's page with roles.
+- Waiting for the owner's answer: G-2, typed text kept when signed out (below).
+- Still to draw, one screen at a time: T-4; G-1 sign-in messages; G-3 account page; G-4 cashier phone picker search; K-1, K-2; K-3 (ask once: formal or everyday Arabic, one short example of each).
+
+## Signed out while typing (G-2), proposed
+
+Run 2026-12-25 on a local copy: a product description was typed, "Save changes" got 401, and the sign-in screen replaced the page. Signing in reloads the app (`onSignedIn` in `workspace.tsx`), so the text is lost.
+
+- Keep the screen mounted and cover it completely (opaque, above every open window, not clickable). Nothing is written to the phone.
+- The cover is today's emailed-code sign-in with "You were signed out. What you typed is still here." and the email filled in.
+- Same email: the cover closes, a line says to press Save. Nothing saves or publishes by itself.
+- Another email: reload, so nobody sees the last person's page. Sign-in itself does not change (same code, same 30 days).
+- Needs one small server addition, no database change: `/owner/discovery` returns the signed-in email, so the app can compare.
+- Text is still lost if the app is closed or reloaded while signed out.
+
 ## Build first: level 1 fix, taking orders away must take the phone too (T-5)
 
 Confirmed 2026-12-25 on a local test copy (real routes, real migrations, pushes captured): a helper with `page:edit` connected a phone; the owner removed all access. The helper was then refused history and could not connect again, but **the next order was still pushed to that phone**. Removing the phone with `DELETE /owner/businesses/:businessId/pages/:pageId/pager/subscriptions/:id` stopped it.

@@ -63,6 +63,8 @@ export function productDeleteWarning(productId: string, products: ReadonlyArray<
 export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }: Props) {
   const { locale } = ctx;
   const unit = currencyLabel(ctx.currency, locale);
+  // Offer times are the café's, whatever zone the owner's phone is in, as on the offer card and the product page.
+  const timeZone = ctx.timeZone || "Africa/Cairo";
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [productId] = useState(() => item ?? crypto.randomUUID());
@@ -91,7 +93,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
         const existing = item ? catalog.products.find((product) => product.id === item) ?? null : null;
         const product = existing ?? blankProduct(productId, context?.category, catalog.categories);
         const existingOffer = offers.find((entry) => entry.draft.productIds.includes(product.id)) ?? null;
-        const choice = choiceFrom(existingOffer, product.priceMinor);
+        const choice = choiceFrom(existingOffer, product.priceMinor, timeZone);
         setLoaded({ catalog, offers });
         setTitle(product.title[locale]);
         setOtherTitle(product.title[locale === "en" ? "ar" : "en"] ?? "");
@@ -137,7 +139,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
     let offerWindow: Partial<OfferWindow> = {};
     try {
       offerDraft = draftFromChoice(offer, [productId], priceMinor, locale);
-      if (offerDraft) offerWindow = windowFromChoice(offer, new Date(), locale);
+      if (offerDraft) offerWindow = windowFromChoice(offer, new Date(), locale, timeZone);
     } catch (reason) {
       return refuse(asError(reason).message);
     }
@@ -236,7 +238,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
           <SizeChartEditor locale={locale} chart={sizeChart} onChange={setSizeChart} shared={chartShared} onShared={setChartShared} />
         )}
         <OptionGroupsEditor locale={locale} groups={options} setGroups={setOptions} items={catalog.products} excludeId={productId} photoCtx={ctx} />
-        <OfferFields locale={locale} unit={unit} value={offer} onChange={setOffer} dates />
+        <OfferFields locale={locale} unit={unit} value={offer} onChange={setOffer} timeZone={timeZone} />
         <SwitchRow checked={visible} onCheckedChange={setVisible} label={pick(locale, "Show on the page", "إظهار في الصفحة")} />
         {!isNew && <SoldOutSwitch businessId={ctx.businessId} pageId={ctx.pageId} productId={productId} until={existing?.soldOutUntilUtc} locale={locale} />}
       </div>
