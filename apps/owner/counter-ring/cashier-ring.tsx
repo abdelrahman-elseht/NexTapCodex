@@ -11,6 +11,7 @@ import { sessionState, subscribeSession } from "../screens/counter/orders/sessio
 import { askToShow } from "../screens/counter/orders/show";
 import { linesOf } from "../screens/counter/orders/tabs";
 import { masked } from "../screens/counter/orders/words";
+import { cashierLines, useWholeOrder } from "../screens/whole-order";
 import { ringCopy } from "./copy";
 import { isLate, useLateMinutes, useLateTick } from "./late";
 import { LateBadge } from "./late-badge";
@@ -34,6 +35,10 @@ export default function CashierRing({ locale }: { locale: "en" | "ar" }) {
   const shown = Boolean(state.wanted && state.ringing && queue.length);
   const since = useRef(0);
   useEffect(() => { if (shown) since.current = Date.now(); }, [shown]);
+  const lone = shown && queue.length === 1 ? linesOf(queue[0]!) : null;
+  const under = lone ? /^\/owner\/businesses\/[^/]+\/pages\/[^/#]+\//.exec(queue[0]!.url ?? "")?.[0] : undefined;
+  // an order too big for its notification is read in full while it rings (signed-in cashiers; others see what arrived)
+  const whole = useWholeOrder(lone, staff && under ? cashierLines(`${under}counter`) : undefined);
   if (!state.wanted) return null;
   if (!shown) return state.armed ? null : <TapGate locale={locale} waiting={queue.length} />;
 
@@ -72,7 +77,7 @@ export default function CashierRing({ locale }: { locale: "en" | "ar" }) {
               {lines ? orderHeading(lines, locale) : order.test ? t.test : order.title || t.newOrder}
             </p>
             {lines ? <>
-              <OrderLines order={lines} locale={locale} large onRed money={false} />
+              <OrderLines order={whole ?? lines} locale={locale} large onRed money={false} />
               <div className="grid gap-2 text-amber-950"><OrderWarnings order={lines} ar={ar} /></div>
               {quick && stamp && lines.phone && <p className="text-base">{tr("Also adds 1 stamp to ", "يضيف أيضًا ختمًا إلى ")}<span dir="ltr">{masked(lines.phone)}</span></p>}
               {quick && staff?.loyalty && lines.stampByPhone && <p className="text-base">{tr("You can add the stamp after, in Making.", "يمكنك إضافة الختم بعد ذلك من قيد التحضير.")}</p>}
