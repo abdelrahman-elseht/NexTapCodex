@@ -52,7 +52,7 @@ export function ReadyBufferChoice({ locale, businessId, pageId, line }: { locale
   return (
     <SettingLine id="ready" name={t.line} value={<span><bdi dir="ltr">+{saved}</bdi> {unit}</span>} {...line}>
     <div className="grid gap-3">
-      <form className="grid gap-2 text-sm" data-testid="ready-buffer-choice" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+      <form className="grid gap-2 text-sm" data-testid="ready-buffer-choice" data-busy={minutes !== saved ? "" : undefined} onSubmit={(event) => { event.preventDefault(); void save(); }}>
         <label htmlFor="ready-buffer" className="font-medium">{t.title}</label>
         <p className="text-muted-foreground">{t.help}</p>
         <div className="flex flex-wrap items-center gap-2">

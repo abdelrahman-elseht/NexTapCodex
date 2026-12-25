@@ -40,7 +40,7 @@ export function LateMinutesChoice({ locale, businessId, pageId, line }: { locale
   const value = locale === "ar" ? arCount(saved, ["دقيقة واحدة", "دقيقتان", "دقائق", "دقيقة"]) : `${saved} min`;
   return (
     <SettingLine id="late" name={locale === "ar" ? "متأخر بعد" : "Late after"} value={value} {...line}>
-    <form className="grid gap-2 text-sm" data-testid="late-minutes-choice" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+    <form className="grid gap-2 text-sm" data-testid="late-minutes-choice" data-busy={minutes !== saved ? "" : undefined} onSubmit={(event) => { event.preventDefault(); void save(); }}>
       <p className="text-muted-foreground">{t.lateHelp}</p>
       <div className="flex flex-wrap items-center gap-2">
         <Input id="late-minutes" inputMode="numeric" autoComplete="off" dir="ltr" aria-label={t.lateLabel}

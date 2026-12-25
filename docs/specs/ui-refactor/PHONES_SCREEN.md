@@ -23,7 +23,7 @@ Two other shapes were shown and not chosen: one page with phones first, and a ta
 | Send test ring | Phones tab, as text under the list |
 | Shared and uncovered tables | Under the list, with which phone rings |
 | Keep within your plan | Top of the Phones tab |
-| Stop orders, counter mode (sound, choices), number of tables, ready time, late after, order limits | Order settings tab, one line each with its value; one opens at a time, in place, with its own Save |
+| Stop orders, counter mode (sound, choices), number of tables, ready time, late after, order limits | Order settings tab, one line each with its value; one opens at a time, in place, with its own Save. Leaving the page with a number typed and not saved asks first |
 | + button: Connect this device, Send test ring, Counter mode | On wider screens, same entries; each opens the right tab. Phones have the bottom bar instead, and the page's own buttons |
 | Lessons and page tour | Updated to the two tabs, with new pictures |
 
