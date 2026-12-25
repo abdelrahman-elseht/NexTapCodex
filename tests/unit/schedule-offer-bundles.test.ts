@@ -108,7 +108,7 @@ describe("schedule offer bundles", () => {
 
   it("keeps the owner's sticker words on a product's own new price", () => {
     const result = applyOfferEffectsToCatalog(catalog, [effect({ productIds: ["latte"], discount: { type: "price", value: 400 }, badge: "hot", stickerText: { en: "SAVE", ar: "وفر" } })]);
-    expect(result.offers).toBeUndefined();
+    expect(result.offers).toMatchObject([{ item: "latte", stickerText: { en: "SAVE", ar: "وفر" } }]);
     expect(result.products[0]?.offer).toMatchObject({ priceMinorAfter: 400, stickerText: { en: "SAVE", ar: "وفر" } });
   });
 
