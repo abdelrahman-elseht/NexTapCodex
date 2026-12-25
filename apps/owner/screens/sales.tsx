@@ -130,7 +130,7 @@ export default function Sales({ businessId, pageId, locale, cache }: ContextProp
 
   return (
     <section data-sales-part="">
-      <ul className="mb-3 border-b"><Line name={adviceCopy[locale].title} under={adviceCopy[locale].rowUnder} onPress={() => open("todo")} /></ul>
+      <ul className="mb-3"><Line name={adviceCopy[locale].title} under={adviceCopy[locale].rowUnder} onPress={() => open("todo")} /></ul>
       <div className="grid grid-cols-4 gap-2" role="group" aria-label={t.rangeLabel}>
         {SALES_RANGES.map((each) => (
           <Button key={each} type="button" className="h-11 px-1" variant={range === each ? "default" : "secondary"} aria-pressed={range === each} onClick={() => setRange(each)}>{t.ranges[each]}</Button>

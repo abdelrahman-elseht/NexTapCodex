@@ -108,7 +108,7 @@ function Messages({ pageId, locale, today, people, skipped, onSkip }: {
           return (
             <li key={person.phone} className="flex items-center justify-between gap-3 border-b py-3">
               <div className="min-w-0">
-                <p className="font-semibold" dir="auto">{person.name || <span dir="ltr">{person.phone}</span>}</p>
+                <p className="font-semibold">{person.name ? <bdi>{person.name}</bdi> : <bdi dir="ltr">{person.phone}</bdi>}</p>
                 <p className="text-sm text-muted-foreground">{t.lastOrder(daysBetween(person.lastDay, today))}</p>
                 <button type="button" className="min-h-11 text-sm text-muted-foreground underline" onClick={() => onSkip(new Set([...skipped, person.phone]))}>{t.skip}</button>
               </div>
