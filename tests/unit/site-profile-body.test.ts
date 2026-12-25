@@ -13,6 +13,7 @@ import { validateProfileContentFields } from "../../workers/phase1-foundation/sr
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { renderSitePage } from "../../workers/phase1-foundation/src/profile-ui/site/render-site-page";
+import { sitePageData } from "../../workers/phase1-foundation/src/profile-ui/site/site-page-data";
 
 // The demo with its live offers removed: a page with no catalog has no Top picks band.
 const withoutLiveOffers = (): BusinessProfileViewModel => {
@@ -48,6 +49,12 @@ const sparse: BusinessProfileViewModel = {
 const sectionHeadings = ["Services", "Top picks", "Reviews", "Gallery", "Social links", "Opening hours", "Locations", "FAQs", "Payment options"];
 
 describe("bound site profile body", () => {
+  it("keeps a hidden About out of the empty cart too", () => {
+    const model: BusinessProfileViewModel = { ...sparse, about: { body: "We bake every morning." } };
+    expect(sitePageData(model).aboutText).toBe("We bake every morning.");
+    expect(sitePageData({ ...model, hiddenSections: ["about"] }).aboutText).toBe("");
+  });
+
   it("puts the first-paint gate in the head before stylesheets", () => {
     const html = renderSitePage(northsideDemoProfile);
     const head = html.slice(html.indexOf("<head>"), html.indexOf("</head>"));
