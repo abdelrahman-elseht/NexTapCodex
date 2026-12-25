@@ -2,7 +2,7 @@
 // browser. It never taps, types or saves anything; it only follows what the owner does, as reported by the host.
 import { PAGE_SECTIONS, type Anchor, type PageSection, type PreviewPanel } from "../anchors";
 import type { Lack, Step, Topic } from "../types";
-import { detourWords } from "./words";
+import { detourWords, wrongBoxWords } from "./words";
 
 export type Topics = Readonly<Record<string, Topic>>;
 
@@ -24,7 +24,14 @@ export interface World {
   preview?: "loading" | "ready" | "customer";
   /** The tab the preview shows. */
   panel?: PreviewPanel;
+  /** The page marks a box wrong (`aria-invalid`), and whether it takes a number. */
+  wrong?: { number: boolean };
+  /** What a button reads while the save it reports has failed. */
+  labels?: Readonly<Record<string, string>>;
 }
+
+/** Stands for that box where a step names a marker: it has none of its own (dom.ts `locate`). */
+export const WRONG_BOX = "[wrong]";
 
 export type Status = "idle" | "ready" | "running" | "paused" | "missing" | "done";
 
@@ -47,6 +54,8 @@ export interface State {
   waiting: boolean;
   /** A page tour: the owner pressed Next or Back, so the tour no longer starts again from the first part there is. */
   moved?: boolean;
+  /** A save failed on a marked box and the lesson went to it: once fixed it asks for the save again, not for the reason. */
+  fixing?: boolean;
   /** `offline`: published, but the page itself never was, so guests see nothing yet. `later`: the owner said "Not yet". */
   outcome: "saved" | "published" | "sent" | "offline" | "later" | null;
   /** Lessons to return to after one offered for a missing thing. */
@@ -125,6 +134,10 @@ function canWait(state: State, step: Step | undefined) {
   return Boolean(step?.later) && state.checkpoint > 0 && now !== null && !BUSY.has(now) && now !== "failed";
 }
 
+/** The save that failed and left a box marked wrong, whichever step the lesson is on. */
+const stoppedSave = (world: World, topic: Topic) =>
+  world.wrong ? topic.steps.findIndex((step) => stateOf(world, step) === "failed") : -1;
+
 /** Moves to a step, remembering what its control said on arrival. */
 function at(state: State, topic: Topic, step: number): State {
   return { ...state, step, seen: stateOf(state.world, topic.steps[step]), before: null, waiting: false };
@@ -157,6 +170,10 @@ function settle(start: State, topics: Topics): State {
   if (!topic || state.status !== "running") return state;
   if (topic.tour) return settleTour(state, topic);
   const world = state.world;
+  // A box stopped the save: the lesson waits on that save, showing the box, whichever step it was on.
+  const stopped = stoppedSave(world, topic);
+  if (stopped >= 0) return { ...(stopped === state.step ? state : at(state, topic, stopped)), seen: "failed", jump: null, fixing: true };
+  if (state.fixing && stateOf(world, topic.steps[state.step]) !== "failed") state = { ...state, fixing: false };
   // A job that removed the last thing (the last counter phone, the last waiting invitation) is done, not missing.
   const lack = [topic.missing ?? []].flat().find((one) => has(world, one.when));
   if (lack && !answers(stateOf(world, topic.steps[state.step]), state.seen)) return { ...state, status: "missing", lack };
@@ -279,17 +296,20 @@ export function view(state: State, topics: Topics) {
     || (world.preview === "loading" && (inPreview(step.anchor) || step.anchor === "pages.preview"));
   const now = stateOf(world, step);
   const busy = now !== null && BUSY.has(now) ? step.busy : undefined;
-  const failed = now === "failed" ? step.failed : undefined;
+  const wrong = now === "failed" && !topic.tour ? world.wrong : undefined;
+  // Once the box is fixed the step asks for the save again, in its own words.
+  const failed = wrong ? wrongBoxWords(wrong.number, world.labels?.[step.anchor]).say : now === "failed" && !state.fixing ? step.failed : undefined;
   return {
     topic, step,
+    wrong: Boolean(wrong),
     parts: topic.tour ? partsOf(topic, world) : [],
-    anchor: loading ? null : hidden ? hidden.anchor : step.anchor,
+    anchor: wrong ? WRONG_BOX : loading ? null : hidden ? hidden.anchor : step.anchor,
     say: after ?? failed ?? (busy ? busy.say : hidden ? hidden.say : step.say),
     note: after || failed ? undefined : busy ? busy.note : step.note && (state.value === null && step.noteNoValue ? step.noteNoValue : step.note),
     unseen: Boolean(busy ? busy.unseen : step.unseen),
     // The small line belongs to the step's own control, not to the way there.
     fine: after || busy || failed || hidden ? undefined : step.fine,
-    short: busy ? busy.short : step.short,
+    short: wrong ? wrongBoxWords(wrong.number).short : busy ? busy.short : step.short,
     busy: Boolean(busy),
     failed: Boolean(failed),
     later: canWait(state, step),

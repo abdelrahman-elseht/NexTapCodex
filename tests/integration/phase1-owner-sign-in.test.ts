@@ -118,6 +118,28 @@ describe("owner sign-in by emailed code", () => {
     expect(sent).toHaveLength(2);
   });
 
+  it("signs out the address's other phones and keeps the one that asked (lost a phone)", async () => {
+    await invite("owner@example.test");
+    await invite("other@example.test", "other");
+    const signIn = async (email: string) => {
+      await env.DB.prepare("DELETE FROM owner_sign_in_codes").run();
+      await askCode(email);
+      return sessionCookie(await verify(email, lastCode()));
+    };
+    const lost = await signIn("owner@example.test"), mine = await signIn("owner@example.test"), somebody = await signIn("other@example.test");
+    const signedIn = async (cookie: string) => Boolean(await ownerSessionClaims(env.DB, cookie.slice(cookie.indexOf("=") + 1)));
+    const signOutOthers = (cookie?: string) => app.request("/owner/sign-out-others", { method: "POST", headers: cookie ? { cookie } : {} }, env);
+    expect((await signOutOthers()).status).toBe(401);
+    const answer = await signOutOthers(mine);
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toEqual({ signedOutOthers: true });
+    expect(answer.headers.get("set-cookie")).toBeNull();
+    expect(await Promise.all([lost, mine, somebody].map(signedIn))).toEqual([false, true, true]);
+    // A phone that was signed out cannot sign anyone out.
+    expect((await signOutOthers(lost)).status).toBe(401);
+    expect(await signedIn(mine)).toBe(true);
+  });
+
   it("signs an older Access identity in as itself, so its memberships carry over", async () => {
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO owner_identities (id,issuer,subject,verified_email,email_key,active,created_at,updated_at)
