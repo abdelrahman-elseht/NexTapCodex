@@ -147,9 +147,15 @@ test("staff can publish a schedule and confirm its cancellation", {
   await openStaffRoute(page, "schedules");
   await page.getByRole("combobox", { name: "Page" }).click();
   await page.getByRole("option", { name: /Synthetic Profile · \/synthetic-profile/ }).click();
-  await page.getByRole("button", { name: "Load schedules" }).click();
   const schedule = page.locator("li").filter({ hasText: notice }).first();
   await expect(schedule).toBeVisible();
+  // A change opens on its own screen, and Back returns to the list with the page still picked.
+  await schedule.getByRole("button", { name: "Edit" }).click();
+  await expect(page.getByRole("heading", { name: "Edit planned change" })).toBeVisible();
+  await expect(page.getByLabel("Announcement in English")).toHaveValue(notice);
+  await page.goBack();
+  await page.getByRole("button", { name: "New planned change" }).click();
+  await page.getByRole("button", { name: "Back to planned changes" }).click();
   await schedule.getByRole("button", { name: "Publish schedule" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Publish it" }).click();
   // It names no start, so publishing puts it live at once.

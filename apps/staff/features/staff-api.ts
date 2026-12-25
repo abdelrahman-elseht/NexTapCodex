@@ -24,6 +24,7 @@ export interface StaffBusiness {
   updatedAt?: string;
 }
 
+export type StaffMe = { role: StaffAccessRecord["role"]; capabilities: string[]; addressRequests: boolean };
 export type StaffAccessRecord = { subject: string; role: "administrator" | "publisher" | "editor" | "inventory" | "auditor"; active: number; updatedAt: string; capabilities: string[] };
 
 export interface StaffBranch {
@@ -153,6 +154,10 @@ export type StaffTapReport = { timeZone: string } & ({ status: "not_in_plan"; re
 export interface StaffSlugRequest { id: string; pageId: string; proposedSlug: string; reason: string; status: string; decisionReason: string | null; createdAt: string; decidedAt: string | null; pageTitle: string | null; currentSlug: string | null; pageRevision: number | null; pageLive: number | null }
 
 export const staffApi = {
+  /** The signed-in staff member's role, for greying what it may not do (staff-rights.tsx). */
+  me(signal?: AbortSignal) {
+    return api.get<StaffMe>("/admin/me", requestOptions(signal)).then(unwrap);
+  },
   staffAccess(signal?: AbortSignal) {
     return api.get<{ staff: StaffAccessRecord[]; viewer?: string }>("/admin/staff-access", requestOptions(signal)).then(unwrap);
   },

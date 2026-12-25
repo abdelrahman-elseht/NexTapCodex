@@ -9,3 +9,5 @@ Important files: `owner-loyalty-move.ts` (the guest card looked up by number, `P
 Navigation: Parent [source index](../INDEX.md); related [security index](../security/INDEX.md); repository map [FOLDERS_INDEX.md](../../../../FOLDERS_INDEX.md).
 
 `owner-order-history.ts`: `GET .../pages/:pageId/pager/history`, the café's orders, money and counts, and `GET .../pager/sales` (daily totals and menu names) with `.../pager/sales/regulars`, all behind `page:edit` on that page.
+
+`staff-me.ts` (`GET /admin/me`) answers the signed-in staff member's role, rights and whether they may answer address requests, so the staff app can grey what a route would refuse.

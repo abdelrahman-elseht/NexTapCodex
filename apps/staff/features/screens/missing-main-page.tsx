@@ -8,6 +8,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/apps/shared/components/ui/she
 import { presetNames } from "../presentation";
 import { staffApi } from "../staff-api";
 import { failed } from "../staff-state";
+import { NoRight, useAllowed } from "../staff-rights";
 import { Field, StillNeeded } from "./shared";
 
 const words = {
@@ -31,6 +32,7 @@ const words = {
 export function MissingMainPage({ businessId, businessName, missing, locale, onCreated }: {
   businessId: string; businessName: string; missing: boolean | null; locale: "en" | "ar"; onCreated: () => void;
 }) {
+  const canEdit = useAllowed("edit");
   const [open, setOpen] = useState(false);
   const [preset, setPreset] = useState(""); const [title, setTitle] = useState(""); const [slug, setSlug] = useState("");
   const [timezone, setTimezone] = useState("Africa/Cairo");
@@ -72,7 +74,8 @@ export function MissingMainPage({ businessId, businessName, missing, locale, onC
         <h2 className="text-lg font-semibold">{text.none}</h2>
         <p className="text-sm text-muted-foreground">{text.why}</p>
       </div>
-      <Button type="button" size="touch-lg" onClick={start}><Plus aria-hidden="true" />{text.add}</Button>
+      <Button type="button" size="touch-lg" disabled={!canEdit} onClick={start}><Plus aria-hidden="true" />{text.add}</Button>
+      <NoRight right="edit" does={["add its main page", "بإضافة صفحته الرئيسية"]} locale={locale} />
     </>}
     {toast && <p role="status" className="fixed inset-x-4 bottom-4 z-40 mx-auto max-w-lg rounded-xl bg-foreground p-4 text-sm font-semibold text-background">{text.done}</p>}
     <Sheet open={open} onOpenChange={(next) => { if (!pending) setOpen(next); }}>

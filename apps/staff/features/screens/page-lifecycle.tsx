@@ -4,11 +4,13 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { staffApi } from "../staff-api";
 import { failed } from "../staff-state";
 import { LifecycleDialog } from "./shared";
+import { useAllowed } from "../staff-rights";
 
 export function PageLifecycleAction({ businessId, page, businessArchived, locale, onSaved }: {
   businessId: string; page: { pageId: string; pageKind: string; revision: number; archivedAt: string | null };
   businessArchived: boolean; locale: "en" | "ar"; onSaved: () => void;
 }) {
+  const canPublish = useAllowed("publish");
   const ar = locale === "ar"; const archived = Boolean(page.archivedAt);
   const [open, setOpen] = useState(false); const [reason, setReason] = useState(""); const [pending, setPending] = useState(false);
   const [message, setMessage] = useState(""); const [error, setError] = useState(false);
@@ -26,7 +28,7 @@ export function PageLifecycleAction({ businessId, page, businessArchived, locale
     ? [ar ? "سيعود الرابط والمنشورات إلى حالة الإتاحة السابقة." : "Its route and publication return to the saved availability state."]
     : [ar ? "ستصبح الصفحة غير متاحة للعامة مع الاحتفاظ بالرابط والمنشورات." : "The page becomes unavailable publicly; its slug and publications remain reserved."];
   return <div className="grid justify-items-end gap-1"><Button type="button" size="sm" variant={archived ? "outline" : "destructive"}
-    disabled={!archived && page.pageKind === "main" && !businessArchived} onClick={() => { setReason(""); setOpen(true); }}>
+    disabled={!canPublish || (!archived && page.pageKind === "main" && !businessArchived)} onClick={() => { setReason(""); setOpen(true); }}>
     {archived ? (ar ? "استعادة" : "Restore") : (ar ? "أرشفة" : "Archive")}</Button>
     {!archived && page.pageKind === "main" && !businessArchived && <span className="text-xs text-muted-foreground">{ar ? "لأرشفتها، أرشف النشاط كله." : "To archive it, archive the whole business."}</span>}
     {message && <span role={error ? "alert" : "status"} className="text-xs text-muted-foreground">{message}</span>}

@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/app
 import { staffApi, type StaffOverview } from "../staff-api";
 import { AsyncRegion as Region, failed, useRequest, type LoadState } from "../staff-state";
 import { PlanTierCard } from "../plan-tier";
+import { NoRight, useAllowed } from "../staff-rights";
 import { PalettePicker } from "../presentation";
 import { BusinessLifecycle } from "./business-lifecycle";
 import { formatStaffDate, staffLabels } from "../staff-labels";
@@ -16,7 +17,7 @@ import type { StaffBusinessMediaAsset } from "../staff-api";
 // The QR drawing code loads only when Settings opens, never with the staff app's first screen.
 const QrStyleCard = lazy(() => import("./qr-style-card"));
 
-/** Brand, plan tier, and business name/archive cards; the caller owns the overview request so a rename refreshes its header too. */
+/** Brand, QR code, plan tier, and business name/archive cards of the Settings screen. */
 export function BusinessSettings({ businessId, locale, overviewState, reloadOverview }: { businessId: string; locale: "en" | "ar"; overviewState: LoadState<StaffOverview>; reloadOverview: () => void }) {
   const ar = locale === "ar";
   const [brandStatus, setBrandStatus] = useState("");
@@ -32,11 +33,12 @@ export function BusinessSettings({ businessId, locale, overviewState, reloadOver
       <Card><CardHeader><CardTitle>{ar ? "رمز QR للصفحات" : "Profile QR code"}</CardTitle><CardDescription>{ar ? "شكل رمز QR الذي يطبعه أصحاب النشاط لكل فرع، وتنزيل رموز كل الصفحات." : "The look of the QR owners print for each branch, and downloads for every page."}</CardDescription></CardHeader><CardContent><Suspense fallback={<p className="text-sm text-muted-foreground">{ar ? "جارٍ التحميل…" : "Loading…"}</p>}><QrStyleCard businessId={businessId} locale={locale} /></Suspense></CardContent></Card>
       {current && current.business.status !== "archived" && <PlanTierCard businessId={businessId} businessName={current.business.name}
         livePages={current.pages.filter((page) => page.publicationVersion > 0 && page.availabilityState === "available" && !page.archivedAt).length}
-        locale={locale} onChanged={reloadOverview} />}
+        planTier={current.business.planTier} locale={locale} onChanged={reloadOverview} />}
       <Region state={overviewState} retry={reloadOverview} empty={null}>{(data) => <BusinessLifecycle business={data.business} businessId={businessId} locale={locale} notice={lifecycleNotice} onNotice={setLifecycleNotice} onSaved={reloadOverview} />}</Region>
   </>;
 }
 export function BrandSettingsEditor({ value, businessId, locale, onStatus, onSaved }: { value: { revision: number; paletteId: string; logoAssetId: string | null; coverAssetId: string | null; siteTemplateId?: string | null; ownerTemplateChosenAt?: string | null }; businessId: string; locale: "en" | "ar"; onStatus: (message: string) => void; onSaved: () => void }) {
+  const canEdit = useAllowed("edit");
   const [revision, setRevision] = useState(value.revision); const [paletteId, setPaletteId] = useState<string>(value.paletteId); const [siteTemplateId, setSiteTemplateId] = useState<string | null>(value.siteTemplateId ?? null); const [logoAssetId, setLogoAssetId] = useState(value.logoAssetId ?? ""); const [coverAssetId, setCoverAssetId] = useState(value.coverAssetId ?? ""); const [status, setStatus] = useState(""); const [pending, setPending] = useState(false); const ar = locale === "ar";
   // Photos already uploaded to this business's pages: the logo and cover are picked from them, by page, size and date.
   const media = useRequest((signal) => staffApi.businessMedia(businessId, "", signal), `brand-photos:${businessId}`);
@@ -55,7 +57,8 @@ export function BrandSettingsEditor({ value, businessId, locale, onStatus, onSav
   {siteTemplateId !== null && <p className="text-xs text-muted-foreground">{ar ? "تُستخدم ألوان القالب" : "The template's colours are used"}</p>}
     <PhotoChoice id="business-logo-asset" label={ar ? "الشعار" : "Logo"} value={logoAssetId} onChange={setLogoAssetId} photos={photos} locale={locale} />
     <PhotoChoice id="business-cover-asset" label={ar ? "صورة الغلاف" : "Cover photo"} value={coverAssetId} onChange={setCoverAssetId} photos={photos} locale={locale} />
-    <div className="flex flex-wrap items-center gap-3"><Button type="submit" disabled={pending || (paletteId === value.paletteId && siteTemplateId === (value.siteTemplateId ?? null) && logoAssetId === (value.logoAssetId ?? "") && coverAssetId === (value.coverAssetId ?? ""))}>{pending ? (ar ? "جارٍ الحفظ…" : "Saving…") : ar ? "حفظ العلامة" : "Save brand settings"}</Button>{status && <p role="status" className="text-sm text-muted-foreground">{status}</p>}</div>
+    <div className="flex flex-wrap items-center gap-3"><Button type="submit" disabled={!canEdit || pending || (paletteId === value.paletteId && siteTemplateId === (value.siteTemplateId ?? null) && logoAssetId === (value.logoAssetId ?? "") && coverAssetId === (value.coverAssetId ?? ""))}>{pending ? (ar ? "جارٍ الحفظ…" : "Saving…") : ar ? "حفظ العلامة" : "Save brand settings"}</Button>{status && <p role="status" className="text-sm text-muted-foreground">{status}</p>}</div>
+    <NoRight right="edit" does={["change the brand", "بتغيير العلامة"]} locale={locale} />
   </form>;
 }
 

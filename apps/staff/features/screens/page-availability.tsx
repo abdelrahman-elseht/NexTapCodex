@@ -6,6 +6,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/apps/shared
 import { staffApi } from "../staff-api";
 import { failed } from "../staff-state";
 import { Field, StillNeeded } from "./shared";
+import { NoRight, useAllowed } from "../staff-rights";
 
 export type PageState = "available" | "unavailable" | "takedown";
 type Page = { id: string; title: string; availabilityState: string; publicationVersion?: number | null };
@@ -49,6 +50,7 @@ const words = {
 export function AvailabilityControl({ businessId, page, locale, status, onStatus, onSaved }: {
   businessId: string; page: Page; locale: "en" | "ar"; status: string; onStatus: (message: string) => void; onSaved: () => void;
 }) {
+  const canPublish = useAllowed("publish");
   const [asked, setAsked] = useState<PageState | null>(null);
   const [reason, setReason] = useState(""); const [pending, setPending] = useState(false); const [error, setError] = useState("");
   const text = words[locale];
@@ -73,8 +75,9 @@ export function AvailabilityControl({ businessId, page, locale, status, onStatus
     </div>
     <div className="flex flex-wrap gap-2">
       {(["available", "unavailable", "takedown"] as const).map((state) => <Button key={state} type="button" size="touch"
-        variant={state === "takedown" ? "destructive" : "outline"} disabled={current === state} onClick={() => ask(state)}>{text.button[state]}</Button>)}
+        variant={state === "takedown" ? "destructive" : "outline"} disabled={!canPublish || current === state} onClick={() => ask(state)}>{text.button[state]}</Button>)}
     </div>
+    <NoRight right="publish" does={["open, hide or turn off a page", "بفتح الصفحة أو إخفائها أو إيقافها"]} locale={locale} />
     {status && <p className="text-sm" role="status">{status}</p>}
     <Sheet open={asked !== null} onOpenChange={(open) => { if (!open && !pending) setAsked(null); }}>
       <SheetContent side="bottom" showCloseButton={false} className="mx-auto max-h-[90dvh] max-w-lg overflow-y-auto rounded-t-2xl">

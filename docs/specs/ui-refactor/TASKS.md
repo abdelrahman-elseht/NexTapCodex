@@ -317,6 +317,12 @@ Picked 2026-12-25, S-2, a plan change: **Update plan** first asks in a bottom sh
 
 Picked 2026-12-25, S-6, a new business: the list is only a list, and **New business** opens its own screen with Back (plan as four buttons, the time zone as a closed line). Not picked: a sheet over the list. Built 2026-12-25.
 
+Picked 2026-12-25, S-5, the business Overview: it shows what is live (business status, recent activity, pages) and one **Business settings** line that opens Settings; brand, QR code, plan, name and archive are only in Settings. Not picked: keeping them on Overview folded into lines.
+
+Picked 2026-12-25, S-7, a planned change: the schedules screen is the page picker, **New planned change** and the list; New and **Edit** open the form on its own screen with Back, and saving returns to the list. Not picked: the form opening under the button.
+
+Picked 2026-12-25, S-10, no right: an action the staff role may not use stays visible, grey, with a line underneath naming the role and who to ask. Not picked: hiding it.
+
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
 | S-1 | Takedown, Publish schedule, Approve/Reject, Archive palette and Assign card act on one press | Missing | 1 | B, C | S32, S59, S78, S39, S73 |

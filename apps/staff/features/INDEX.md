@@ -11,6 +11,7 @@ It consumes the shared application runtime and existing Worker contracts. It doe
 - `screens.tsx` re-exports the established screen test/import surface.
 - `analytics-export.ts` names the tap report's buttons and menu items, writes its day-by-day CSV, shows the page's local days as readable dates and fills in the default last-7-days range; page views are not counted here.
 - `staff-navigation.ts` builds the sidebar links; business links stay hidden until a business is picked.
+- `staff-rights.tsx` reads the signed-in role once (`GET /admin/me`) and owns the line under a button that role may not use; the Worker still checks every write.
 - `staff-screens.ts` holds each operations screen's own title and subtitle in English and Arabic (no shared stand-in subtitle; an unknown screen reads as business settings in the staff member's language).
 - `staff-error-words.ts` has the plain English and Arabic sentence for every code the service can send, and `failed()`, which turns any error into those words (an unknown code keeps its code and request id for support).
 - `staff-wording.ts` turns codes the service returns (audit actions, plan tiers, statuses, page kinds, card states, the Profile factory page facts) into plain English and Arabic. Display only; ids stay in hover titles.

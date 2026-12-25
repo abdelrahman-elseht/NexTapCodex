@@ -7,6 +7,7 @@ import { chooseOnsiteService, isOnsiteServiceKey } from "@/apps/shared/order-cha
 import { hasTwoDecimals, validateOrderCharges, type OrderCharges } from "@/workers/phase1-foundation/src/domain/order-charges";
 import { staffApi } from "./staff-api";
 import { failed, StaffErrorState, useRequest } from "./staff-state";
+import { NoRight, useAllowed } from "./staff-rights";
 
 type Locale = "en" | "ar";
 const keys = ["onsite.taxPercent", "onsite.servicePercent", "onsite.serviceFeeMinor", "delivery.taxPercent", "delivery.deliveryFeeMinor", "pickup.taxPercent"] as const;
@@ -40,6 +41,7 @@ const signature = (draft: Draft) => keys.map((path) => (draft.enabled.has(path) 
 const labels = { en: { title: "Order charges", desc: "Choose charges for each order type. Disabled charges are omitted.", onsite: "On-site", delivery: "Delivery", pickup: "Pickup", tax: "Tax", service: "Service charge", flatService: "Flat service fee", fee: "Delivery fee", save: "Save order charges", percentError: "Enter a percentage greater than 0 and at most 100, with up to 2 decimal places.", feeError: "Enter a positive amount up to EGP 1,000,000.", saved: "Order charges saved to the draft.", unchanged: "Change a charge to save." }, ar: { title: "رسوم الطلب", desc: "اختر الرسوم لكل نوع طلب. لن تُحفظ الرسوم غير المفعّلة.", onsite: "داخل المكان", delivery: "التوصيل", pickup: "الاستلام", tax: "الضريبة", service: "رسوم الخدمة", flatService: "رسوم خدمة ثابتة", fee: "رسوم التوصيل", save: "حفظ رسوم الطلب", percentError: "أدخل نسبة أكبر من 0 وحتى 100، بمنزلتين عشريتين كحد أقصى.", feeError: "أدخل مبلغاً موجباً لا يتجاوز 1,000,000 جنيه.", saved: "تم حفظ رسوم الطلب في المسودة.", unchanged: "غيّر أحد الرسوم لتتمكن من الحفظ." } } as const;
 
 export function StaffOrderChargesEditor({ locale, initial, saved = false, onSave }: { locale: Locale; initial: OrderCharges; saved?: boolean; onSave: (charges: OrderCharges) => Promise<void> }) {
+  const canEdit = useAllowed("edit");
   const t = labels[locale];
   const ar = locale === "ar";
   const [draft, setDraft] = useState(() => decode(initial));
@@ -138,11 +140,11 @@ export function StaffOrderChargesEditor({ locale, initial, saved = false, onSave
               })}
             </fieldset>
           ))}
-          <Button type="submit" disabled={pending || !changed} aria-describedby={changed ? undefined : "staff-charges-unchanged"}>{pending ? (ar ? "جارٍ الحفظ…" : "Saving…") : t.save}</Button>
+          <Button type="submit" disabled={!canEdit || pending || !changed} aria-describedby={changed ? undefined : "staff-charges-unchanged"}>{pending ? (ar ? "جارٍ الحفظ…" : "Saving…") : t.save}</Button>
           {!changed && !message && <p id="staff-charges-unchanged" className="text-xs text-muted-foreground">{t.unchanged}</p>}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
-        </form>
+        <NoRight right="edit" does={["change order charges", "بتغيير رسوم الطلب"]} locale={locale} /></form>
       </CardContent>
     </Card>
   );

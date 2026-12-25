@@ -1,10 +1,11 @@
-// Owns staff business details and archive/restore controls shown in the business overview.
+// Owns staff business details and archive/restore controls shown in business Settings.
 import { useState, type FormEvent } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/apps/shared/components/ui/card";
 import { staffApi } from "../staff-api";
 import { failed } from "../staff-state";
 import { Field, LifecycleDialog, StillNeeded } from "./shared";
+import { NoRight, useAllowed } from "../staff-rights";
 
 export type LifecycleNotice = { text: string; error: boolean };
 export function BusinessLifecycle({ business, businessId, locale, notice, onNotice, onSaved }: {
@@ -13,6 +14,7 @@ export function BusinessLifecycle({ business, businessId, locale, notice, onNoti
   notice: LifecycleNotice; onNotice: (notice: LifecycleNotice) => void; onSaved: () => void;
 }) {
   const ar = locale === "ar";
+  const canEdit = useAllowed("edit"); const canArchive = useAllowed("entitlement:manage");
   const [name, setName] = useState(business.name); const [reason, setReason] = useState("");
   const [action, setAction] = useState<"edit" | "archive" | "restore" | null>(null);
   const [pending, setPending] = useState(false);
@@ -36,13 +38,15 @@ export function BusinessLifecycle({ business, businessId, locale, notice, onNoti
       <Card><CardHeader><CardTitle>{ar ? "تفاصيل النشاط" : "Business details"}</CardTitle><CardDescription>{ar ? "عدّل الاسم مع تسجيل السبب." : "Edit the business name with an audited reason."}</CardDescription></CardHeader><CardContent>
         <form className="grid gap-3" onSubmit={request}><Field id="business-details-name" label={ar ? "اسم النشاط" : "Business name"} value={name} onChange={setName} required />
           <Field id="business-details-reason" label={ar ? "سبب التعديل" : "Reason for change"} value={reason} onChange={setReason} required />
-          <Button type="submit" disabled={pending || !reason.trim() || name.trim() === business.name}>{ar ? "تعديل الاسم" : "Save name"}</Button>
-          {!pending && (reason !== "" || name !== business.name) && <StillNeeded locale={locale} items={[name.trim() === business.name && (ar ? "اسم جديد" : "a new name"), !reason.trim() && (ar ? "سبب التعديل" : "the reason")]} />}
+          <Button type="submit" disabled={!canEdit || pending || !reason.trim() || name.trim() === business.name}>{ar ? "تعديل الاسم" : "Save name"}</Button>
+          <NoRight right="edit" does={["change the business name", "بتغيير اسم النشاط"]} locale={locale} />
+          {canEdit && !pending && (reason !== "" || name !== business.name) && <StillNeeded locale={locale} items={[name.trim() === business.name && (ar ? "اسم جديد" : "a new name"), !reason.trim() && (ar ? "سبب التعديل" : "the reason")]} />}
         </form>
       </CardContent></Card>
       <Card><CardHeader><CardTitle>{ar ? "منطقة الإجراءات الخطرة" : "Danger zone"}</CardTitle><CardDescription>{ar ? "الأرشفة قابلة للعكس ولا تحذف البيانات." : "Archiving is reversible and keeps the business data."}</CardDescription></CardHeader><CardContent className="grid gap-3">
         <p className="text-sm text-muted-foreground">{archive ? (ar ? "الأرشفة توقف ظهور الصفحات والوصول إلى مساحة العمل." : "Archiving hides pages and suspends owner workspace access.") : (ar ? "الاستعادة تعيد الوصول وظهور الصفحات بحسب حالتها السابقة." : "Restore returns access and each page’s prior public availability.")}</p>
-        <Button type="button" variant={archive ? "destructive" : "outline"} disabled={pending} onClick={() => { setReason(""); setAction(archive ? "archive" : "restore"); }}>{archive ? (ar ? "أرشفة النشاط" : "Archive business") : (ar ? "استعادة النشاط" : "Restore business")}</Button>
+        <Button type="button" variant={archive ? "destructive" : "outline"} disabled={!canArchive || pending} onClick={() => { setReason(""); setAction(archive ? "archive" : "restore"); }}>{archive ? (ar ? "أرشفة النشاط" : "Archive business") : (ar ? "استعادة النشاط" : "Restore business")}</Button>
+        <NoRight right="entitlement:manage" does={["archive or restore a business", "بأرشفة النشاط أو استعادته"]} locale={locale} />
       </CardContent></Card>
     </div>
     {notice.text && <p role={notice.error ? "alert" : "status"} className="text-sm">{notice.text}</p>}

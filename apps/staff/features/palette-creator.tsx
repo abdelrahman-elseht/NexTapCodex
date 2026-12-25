@@ -15,6 +15,7 @@ import {
 import { staffApi, type StaffPalette } from "./staff-api";
 import { failed } from "./staff-state";
 import { StillNeeded } from "./screens/shared";
+import { useAllowed } from "./staff-rights";
 
 type Locale = "en" | "ar";
 const pageNames: Record<PalettePage, [string, string]> = {
@@ -99,6 +100,7 @@ export function PaletteChecks({ pairs, locale }: { pairs: PairResult[]; locale: 
 
 /** Create or edit form. Saves the readable colours, never the raw input. */
 export function PaletteCreator({ palette, locale, onDone, onCancel }: { palette: StaffPalette | null; locale: Locale; onDone: (message: string) => void; onCancel: () => void }) {
+  const canManage = useAllowed("palettes:manage");
   const ar = locale === "ar";
   const [nameEn, setNameEn] = useState(palette?.nameEn ?? "");
   const [nameAr, setNameAr] = useState(palette?.nameAr ?? "");
@@ -142,10 +144,10 @@ export function PaletteCreator({ palette, locale, onDone, onCancel }: { palette:
     <PaletteChecks pairs={result.pairs} locale={locale} />
     {!result.passes && <p role="alert" className="text-sm text-destructive">{ar ? "لا يمكن جعل هذه الألوان مقروءة. جرّب لون علامة أغمق أو لون تمييز آخر." : "These colours can't be made readable. Try a darker brand colour or another accent."}</p>}
     <div className="flex flex-wrap items-center gap-2">
-      <Button type="submit" disabled={pending || !result.passes || !nameEn.trim() || !nameAr.trim()}>{pending ? (ar ? "جارٍ الحفظ…" : "Saving…") : palette ? (ar ? "حفظ التغييرات" : "Save changes") : (ar ? "إنشاء اللوحة" : "Create palette")}</Button>
+      <Button type="submit" disabled={!canManage || pending || !result.passes || !nameEn.trim() || !nameAr.trim()}>{pending ? (ar ? "جارٍ الحفظ…" : "Saving…") : palette ? (ar ? "حفظ التغييرات" : "Save changes") : (ar ? "إنشاء اللوحة" : "Create palette")}</Button>
       {palette && <Button type="button" variant="ghost" onClick={onCancel}>{ar ? "إلغاء" : "Cancel"}</Button>}
     </div>
-    {!pending && <StillNeeded locale={locale} items={[!nameEn.trim() && (ar ? "الاسم بالإنجليزية" : "English name"), !nameAr.trim() && (ar ? "الاسم بالعربية" : "Arabic name")]} />}
+    {canManage && !pending && <StillNeeded locale={locale} items={[!nameEn.trim() && (ar ? "الاسم بالإنجليزية" : "English name"), !nameAr.trim() && (ar ? "الاسم بالعربية" : "Arabic name")]} />}
     {status && <p role="alert" className="text-sm text-destructive">{status}</p>}
   </form>;
 }

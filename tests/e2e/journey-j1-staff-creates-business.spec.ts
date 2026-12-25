@@ -136,7 +136,7 @@ test("J1 a page address that is already taken is refused with a clear message an
   await prepareStaffPage(page, `Second ${id}`, "x");
   await fillSetupForm(page, { name: `Second ${id}`, slug, type: "restaurant", title: "Main page", email: "" });
   await submit(page).click();
-  await expect(page.locator("#new-business").getByRole("status")).toContainText("page address is taken or not valid", { timeout: 20_000 });
+  await expect(page.locator("#new-business").getByRole("status")).toContainText(/business was created; only its page is missing\. That page address is taken or not valid/i, { timeout: 20_000 });
   await shot(page, SPEC, "07-slug-taken");
   const count = await page.request.get(`${WORKER}/admin/businesses?search=${encodeURIComponent(`Second ${id}`)}`, { headers: { "x-local-test-staff": "test-admin" } });
   const body = await count.json() as { businesses: Array<{ name: string }> };

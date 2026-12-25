@@ -9,6 +9,7 @@ import { Input } from "@/apps/shared/components/ui/input";
 import { staffApi, type StaffPlanTier } from "./staff-api";
 import { StillNeeded } from "./screens/shared";
 import { ConfirmSheet } from "./screens/confirm-sheet";
+import { NoRight, useAllowed } from "./staff-rights";
 import { planChange } from "./plan-change";
 import { AsyncRegion as Region, failed, useRequest } from "./staff-state";
 import { arCount, enCount } from "@/apps/shared/plural";
@@ -20,8 +21,33 @@ const tiers = [
   { tier: 4, images: "∞", en: "Adds loyalty & staff tools, unlimited images", ar: "يضيف الولاء وأدوات الموظفين وصور غير محدودة" },
 ] as const;
 
-/** onChanged lets the page refresh other cards that show the tier (the Overview "Business status" card). */
-export function PlanTierCard({ businessId, businessName, livePages, locale, onChanged }: { businessId: string; businessName: string; livePages: number; locale: "en" | "ar"; onChanged?: () => void }) {
+type PlanCardProps = { businessId: string; businessName: string; livePages: number; locale: "en" | "ar"; onChanged?: () => void };
+
+/** A role that may not change plans is shown the tiers, grey, with the current one: the plan read itself is refused to it. */
+export function PlanTierCard({ planTier, ...props }: PlanCardProps & { planTier: string | null }) {
+  return useAllowed("entitlement:manage") ? <EditablePlanCard {...props} /> : <LockedPlanCard planTier={planTier} locale={props.locale} />;
+}
+
+function LockedPlanCard({ planTier, locale }: { planTier: string | null; locale: "en" | "ar" }) {
+  const ar = locale === "ar";
+  return <Card>
+    <CardHeader><CardTitle>{ar ? "خطة الاشتراك" : "Plan tier"}</CardTitle></CardHeader>
+    <CardContent className="grid gap-4">
+      <fieldset className="grid gap-2 sm:grid-cols-2" disabled>
+        <legend className="sr-only">{ar ? "الفئة الحالية" : "Current tier"}</legend>
+        {tiers.map((option) => <label key={option.tier} className="flex items-start gap-3 rounded-lg border p-3 text-sm text-muted-foreground has-[:checked]:border-muted-foreground">
+          <input type="radio" name="plan-tier" className="mt-1" checked={planTier === `T${option.tier}`} readOnly />
+          <span className="grid gap-0.5"><span className="font-medium">{ar ? "الفئة" : "Tier"} {option.tier}</span><span>{ar ? option.ar : option.en} · {option.images} {ar ? "صورة" : "images"}</span></span>
+        </label>)}
+      </fieldset>
+      <Button type="button" className="justify-self-start" disabled>{ar ? "تحديث الخطة" : "Update plan"}</Button>
+      <NoRight right="entitlement:manage" does={["change the plan", "بتغيير الخطة"]} locale={locale} />
+    </CardContent>
+  </Card>;
+}
+
+/** onChanged lets the page read the business again after a change. */
+function EditablePlanCard({ businessId, businessName, livePages, locale, onChanged }: PlanCardProps) {
   const ar = locale === "ar";
   const plan = useRequest((signal) => staffApi.planTier(businessId, signal), `plan-tier:${businessId}`);
   // The saved message lives here, not in the form: the form remounts with the new revision and would drop it.

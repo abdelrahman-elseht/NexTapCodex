@@ -12,6 +12,13 @@ vi.mock("react", async (original) => ({
     return [react.slots[at], (next: unknown) => { react.slots[at] = next; }];
   },
   useEffect: () => undefined,
+  useContext: () => null,
+}));
+// The address decides whether the list or the form is drawn.
+const address = vi.hoisted(() => ({ params: new URLSearchParams() }));
+vi.mock("react-router-dom", () => ({
+  useSearchParams: () => [address.params, (next: Record<string, string>) => { address.params = new URLSearchParams(next); }],
+  useNavigate: () => () => undefined,
 }));
 vi.mock("@/apps/staff/features/staff-state", async (original) => ({
   ...await original<typeof import("@/apps/staff/features/staff-state")>(),
@@ -37,24 +44,29 @@ const forms = () => draw().filter((element) => element.type === "form");
 const change = (element: (found: Element) => boolean, value: string, name = "onChange") => (draw().find(element)!.props[name] as (next: string) => void)(value);
 const chooseKind = (kind: string) => change((element) => typeof element.props.onValueChange === "function", kind, "onValueChange");
 
-beforeEach(() => { react.slots = []; api.saveSchedule.mockReset().mockResolvedValue({}); });
+/** Picks a page and opens the new change's own screen. */
+function openNewChange() {
+  change((element) => element.props.label === "Page" && typeof element.props.onChange === "function", "p1");
+  const add = draw().find((element) => typeof element.props.onClick === "function" && JSON.stringify(element.props.children).includes("New planned change"))!;
+  (add.props.onClick as () => void)();
+}
+
+beforeEach(() => { react.slots = []; address.params = new URLSearchParams(); api.saveSchedule.mockReset().mockResolvedValue({}); });
 
 describe("staff schedule form, open or closed for dates", () => {
   it("saves Closed, as the box shows, though an announcement was typed before the kind was changed", async () => {
-    change((element) => element.props.label === "Page" && typeof element.props.onChange === "function", "p1");
-    (forms()[0]!.props.onSubmit as (submitted: unknown) => void)(event);
+    openNewChange();
     change((element) => typeof element.props.products === "object" && element.props.kind === "announcement", JSON.stringify({ message: { en: "Sale", ar: "" } }));
     chooseKind("availability_override");
     change((element) => element.props.id === "schedule-start", "2027-01-05T00:00");
     change((element) => element.props.id === "schedule-end", "2027-01-06T00:00");
-    await (forms()[1]!.props.onSubmit as (submitted: unknown) => Promise<void>)(event);
+    await (forms()[0]!.props.onSubmit as (submitted: unknown) => Promise<void>)(event);
     expect(api.saveSchedule.mock.calls.map((call) => (call[3] as { draft: unknown }).draft)).toEqual([{ state: "closed" }]);
   });
 
   it("brings back what was typed for a kind after another kind was tried", () => {
     const typed = JSON.stringify({ message: { en: "Sale", ar: "" } });
-    change((element) => element.props.label === "Page" && typeof element.props.onChange === "function", "p1");
-    (forms()[0]!.props.onSubmit as (submitted: unknown) => void)(event);
+    openNewChange();
     change((element) => typeof element.props.products === "object" && element.props.kind === "announcement", typed);
     chooseKind("weekly_hours");
     chooseKind("announcement");

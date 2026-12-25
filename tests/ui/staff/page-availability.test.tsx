@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const react = vi.hoisted(() => ({ slots: [] as unknown[], index: 0 }));
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
+  // no rights read here: unknown rights block nothing
+  useContext: () => null,
   useState: (initial: unknown) => {
     const at = react.index++;
     if (react.slots.length <= at) react.slots[at] = initial;
