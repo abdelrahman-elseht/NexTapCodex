@@ -27,7 +27,8 @@ function sentences(value: unknown): Array<{ en: string; ar: string }> {
 
 describe("help topics", () => {
   const app = sources("apps/owner") + sources("apps/shared");
-  const menu = navGroups("b", "p", "en", true).flatMap((group) => group.items.map((item) => `nav.${item.id}`));
+  // both menus: a page that takes orders has no "Page presses" entry, it is a part of Sales
+  const menu = [...new Set([true, false].flatMap((store) => navGroups("b", "p", "en", store).flatMap((group) => group.items.map((item) => `nav.${item.id}`))))];
   /** `page.*` is found in the preview's markup (tests/ui/owner/help-preview.test.ts); `field.*` and `photo.*` are made
    *  from a field's id and a photo picker's slot. */
   const marked = (anchor: string) => {

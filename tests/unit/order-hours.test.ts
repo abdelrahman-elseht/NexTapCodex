@@ -1,11 +1,10 @@
-// Owns the "Busiest hours" numbers (workers/phase1-foundation/src/domain/order-hours.ts) and their owner-app wording
-// (apps/owner/screens/order-hours.tsx latestLine, hourName): hours added over days, ties to the earlier hour, broken rows
-// read as empty, the café's own days (not UTC), the newest counted day called "Yesterday", and the tier 3 plan check.
+// Owns the busiest order hours read (workers/phase1-foundation/src/domain/order-hours.ts): hours added over days, ties to
+// the earlier hour, broken rows read as empty, the café's own days (not UTC) and the tier 3 plan check. The owner app no
+// longer shows the card; the route stays for apps not yet updated.
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import type { D1Database } from "@cloudflare/workers-types";
 import { busiestHours, pageOrderHours, readByHour } from "../../workers/phase1-foundation/src/domain/order-hours";
-import { hourName, latestLine } from "../../apps/owner/screens/order-hours";
 
 const hours = (entries: Record<number, number>) => Array.from({ length: 24 }, (_, hour) => entries[hour] ?? 0);
 
@@ -66,15 +65,5 @@ describe("busiest order hours", () => {
       .toMatchObject({ status: "not_in_plan", requiredTier: 3 });
     await expect(pageOrderHours(database("T4").db, { businessId: "biz", pageId: "branch", lastDays: 91 })).rejects.toMatchObject({ code: "invalid_analytics_range" });
     expect(await pageOrderHours(database("T4").db, { businessId: "other-biz", pageId: "branch", lastDays: 7 })).toBeNull();
-  });
-
-  it("words the newest day for the owner: Yesterday when it is, else the date", () => {
-    const latestDay = { day: "2026-12-18", busiest: [{ hour: 21, orders: 12 }], byHour: hours({ 21: 12 }), orders: 12, daysWithOrders: 1 };
-    expect(latestLine({ yesterday: "2026-12-18", latestDay }, "en")).toBe("Yesterday, your busiest hour was 9 PM (12 orders).");
-    expect(latestLine({ yesterday: "2026-12-18", latestDay }, "ar")).toContain("أمس");
-    expect(latestLine({ yesterday: "2026-12-19", latestDay }, "en")).toBe("Friday, December 18, your busiest hour was 9 PM (12 orders).");
-    expect(latestLine({ yesterday: "2026-12-18", latestDay: null }, "en")).toBeNull();
-    expect(hourName(0, "en")).toBe("12 AM");
-    expect(hourName(13, "en")).toBe("1 PM");
   });
 });

@@ -25,9 +25,16 @@ export const mayUse = (screen: string, access: Access): boolean => {
   return access === null || !need || access.has(need);
 };
 
+const reachable = (screen: string, runsPager: boolean, access: Access): boolean =>
+  (runsPager || !STORE_SCREENS.has(screen)) && mayUse(screen, access);
+
+/** "Page presses" is a part of Sales, a view of Order history, for whoever can open both; it has no menu entry of its own. */
+export const pressesInSales = (runsPager: boolean, access: Access): boolean =>
+  reachable("order-history", runsPager, access) && mayUse("analytics", access);
+
 /** The screens this person is offered on this page. */
 export const offered = (screen: string, runsPager: boolean, access: Access): boolean =>
-  (runsPager || !STORE_SCREENS.has(screen)) && mayUse(screen, access);
+  reachable(screen, runsPager, access) && !(screen === "analytics" && pressesInSales(runsPager, access));
 
 export function screenName(screen: ScreenId, locale: "en" | "ar"): string {
   const t = labels[locale], en = locale === "en";

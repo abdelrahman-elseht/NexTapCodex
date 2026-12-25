@@ -12,6 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 
 
 import type { ContextProps, Lead } from "../types";
+import { phoneDay, shiftDay } from "../order-history/server";
 import { Input } from "@/apps/shared/components/ui/input";
 
 export default function Leads({ businessId, pageId, locale }: ContextProps) {
@@ -23,14 +24,9 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [formId, setFormId] = useState("");
-  const [fromDay, setFromDay] = useState(() => {
-    const day = new Date();
-    day.setUTCDate(day.getUTCDate() - 6);
-    return day.toISOString().slice(0, 10);
-  });
-  const [throughDay, setThroughDay] = useState(() =>
-    new Date().toISOString().slice(0, 10),
-  );
+  // The phone's own calendar; the server reads the days on the café's clock and allows a day either way.
+  const [fromDay, setFromDay] = useState(() => shiftDay(phoneDay(Date.now()), -6));
+  const [throughDay, setThroughDay] = useState(() => phoneDay(Date.now()));
   const [pending, setPending] = useState("");
   const [fieldLabels, setFieldLabels] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
@@ -166,31 +162,23 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
           </DropdownMenu>
         </div>
         <label className="grid gap-1 text-sm">
-          {locale === "en" ? "From (UTC)" : "من (التوقيت العالمي UTC)"}
+          {locale === "en" ? "From" : "من"}
           <Input
             type="date"
-            aria-label={
-              locale === "en"
-                ? "From date UTC"
-                : "تاريخ البداية بالتوقيت العالمي"
-            }
+            aria-label={locale === "en" ? "From date" : "تاريخ البداية"}
             value={fromDay}
             max={throughDay}
             onChange={(e) => setFromDay(e.target.value)}
           />
         </label>
         <label className="grid gap-1 text-sm">
-          {locale === "en" ? "Through (UTC)" : "إلى (التوقيت العالمي UTC)"}
+          {locale === "en" ? "Through" : "إلى"}
           <Input
             type="date"
-            aria-label={
-              locale === "en"
-                ? "Through date UTC"
-                : "تاريخ النهاية بالتوقيت العالمي"
-            }
+            aria-label={locale === "en" ? "Through date" : "تاريخ النهاية"}
             value={throughDay}
             min={fromDay}
-            max={new Date().toISOString().slice(0, 10)}
+            max={phoneDay(Date.now())}
             onChange={(e) => setThroughDay(e.target.value)}
           />
         </label>
@@ -213,8 +201,8 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
         </Button>
         <p className="text-xs text-muted-foreground sm:col-span-2 xl:col-span-5">
           {locale === "en"
-            ? "Pick up to seven days (dates are in UTC). Only visitors of this page are listed."
-            : "اختر حتى سبعة أيام (التواريخ بالتوقيت العالمي UTC). تظهر هنا زيارات هذه الصفحة فقط."}
+            ? "Pick up to seven days. Only visitors of this page are listed."
+            : "اختر حتى سبعة أيام. تظهر هنا زيارات هذه الصفحة فقط."}
         </p>
       </div>
       {notice && (

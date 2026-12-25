@@ -11,7 +11,8 @@ It excludes Worker route/domain acceptance, shared runtime tests, and cross-role
 - `tier-test-fixes.test.tsx`: fixes from the Dec 15 tier test pass (staff phone setup lock, pager screen while the plan loads and on tier 2, the phone Edit button, room under the quick-actions button).
 - `table-count-tier.test.tsx`: the number of tables opens at tier 3 with the pager (card, help topic); waiter sections stay tier 4.
 - `pager-phones.test.tsx`: the connected phones screen's words (tables as people say them, which phone rings, the stop-orders line).
-- `test-pass-fixes.test.tsx`: fixes from the Dec 12 phone test pass (update bar at the bottom, Schedules editor closed on open, plain labels for roles, media, errors, page access and invite results, the action menu listing every menu page, and analytics numbers).
+- `test-pass-fixes.test.tsx`: fixes from the Dec 12 phone test pass (update bar at the bottom, Schedules editor closed on open, plain labels for roles, media, errors, page access and invite results, and the action menu listing every menu page).
+- `presses.test.tsx`: "Page presses" (what people pressed on the page): names, zeros, removed buttons and items, the words that say a press is not a sale, Show all, the plan lock, and where the entry stands (a part of Sales, or the menu for those who cannot reach Sales).
 - `quick-actions-typing.test.ts`: the floating + button hides while a text field, text area or select has focus and returns on blur.
 - `order-text.test.tsx`: long item names wrap whole on the staff order card; a scanned line not on the menu says so (English and Arabic).
 - `quick-actions.test.ts`: the + quick actions follow the screen (own entries per screen, none for the screen itself, pager screens hidden off in-store pages, every pressed control marked on a screen) and the Media library names each photo by the spot it was cropped for.

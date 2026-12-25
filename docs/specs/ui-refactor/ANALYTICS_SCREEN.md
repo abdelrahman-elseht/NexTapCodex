@@ -1,4 +1,4 @@
-# Analytics: where the numbers live (A chosen 2026-12-25, not built)
+# Analytics: where the numbers live (A chosen 2026-12-25; built, not deployed)
 
 Parent: [specs index](INDEX.md). Tasks: section 7 of [TASKS.md](TASKS.md) (N-1 to N-7; N-8 belongs to the NexTap staff app). What the Stats page holds today: [analytics inventory](inventory/analytics.md), screen A1 and A2. Pictures (drawings on the running app, made-up numbers) are in the project files, `design/analytics/numbers-{en,ar}.png`.
 
@@ -39,3 +39,13 @@ Same request and same one query over `page_tap_days` (primary key `page_id, day,
 ## With the build
 
 The "Stats" tour (`tour.stats.*`), Help and `data-help` marks change in the same slice. Nothing from screen A1 is dropped other than the card above.
+
+## As built (2026-12-25)
+
+- `apps/owner/order-history/presses.tsx` is the content, used by Sales (`#sales/presses`, last row, also with no orders and when the orders cannot be read) and by `screens/analytics.tsx` on the old `…/analytics` address. That address moves to Sales for whoever can open it there; `destinations.ts` `pressesInSales` decides both that and the menu entry.
+- Reads are the two Stats made (`…/tracking/report`, `…/tracking`), only when the part is opened; Sales reads no orders for it. The row on Sales has a fixed sentence, "What people press on your page.", not the drawing's "WhatsApp was pressed most", so opening Sales reads nothing more.
+- "Last 30 days, up to yesterday": the app asks for 31 days ending today, and today is never added up.
+- Words: a button that left the page is "Removed button"; an item no longer shown is "Deleted or hidden item" (the read cannot tell which); zero is "Not pressed" / «لم يُضغط»; under the total, "A press is not a call or a sale."; "most" is not said for a tie. "Counted through <date>" stays under the list. A failed read of the names now shows the error instead of unnamed rows.
+- Dropped with the card: `screens/order-hours.tsx`. The server route `…/orders/hours` stays for apps not yet updated. The old "Numbers aren't connected yet" text could not be reached and is gone.
+- Wi-Fi sign-ups: From and Through are days on the café's clock (`routes/owner.ts`), starting from the phone's own date; one day of difference either way is accepted. NexTap's staff pages still use UTC.
+

@@ -96,8 +96,9 @@ const added = (data: Loaded, next: HistoryAnswer, pageId: string): Loaded => ({ 
 /** Whether every order of a range starting at `from` is loaded. */
 const covered = (more: string | null, from: string) => more === null || (from !== "" && more <= from);
 
-/** The page's two views. "Sales" is in the address (#sales), so the phone's Back button returns to the orders. */
-export default function OrderHistory(props: ContextProps) {
+/** The page's two views. "Sales" is in the address (#sales), so the phone's Back button returns to the orders.
+ * `presses`: whether this person may see the page's presses, a part of Sales. */
+export default function OrderHistory({ presses = true, ...props }: ContextProps & { presses?: boolean }) {
   const t = copy[props.locale];
   const { hash, state } = useLocation();
   const navigate = useNavigate();
@@ -118,7 +119,7 @@ export default function OrderHistory(props: ContextProps) {
           <Button type="button" className="h-11" variant={sales ? "default" : "secondary"} aria-pressed={sales} onClick={() => show(true)}>{t.sales}</Button>
         </div>
       )}
-      {sales ? <Suspense fallback={<LoadingState />}><Sales key={props.pageId} {...props} cache={cache} /></Suspense> : <Orders {...props} />}
+      {sales ? <Suspense fallback={<LoadingState />}><Sales key={props.pageId} {...props} presses={presses} cache={cache} /></Suspense> : <Orders {...props} />}
     </div>
   );
 }

@@ -38,11 +38,15 @@ export const ownerDocs: HelpDoc[] = [
     { words: { en: "sign ups signups leads visitors list download export csv excel emails phones", ar: "تسجيلات التسجيلات العملاء اللي سجلوا قايمة تنزيل تصدير اكسل ايميلات ارقام" } }),
   doc("wifi", wifi.signupDelete, { en: "delete a sign-up", ar: "أمسح تسجيل" },
     { words: { en: "delete remove erase sign up signup lead visitor data privacy", ar: "مسح امسح حذف تسجيل بيانات عميل خصوصية" } }),
-  short("stats", { en: "Read your stats", ar: "اقرا الإحصائيات" }, { en: "see how my page is doing", ar: "أشوف صفحتي عاملة إيه" },
-    { words: { en: "stats statistics analytics visits taps views busiest hours numbers report", ar: "احصائيات الإحصائيات إحصاءات زيارات ضغطات مشاهدات ارقام تقرير الزحمة" } }, [
-      { title: { en: "Open Stats in the menu", ar: "افتح «الإحصائيات» من القايمة" } },
+  short("stats", { en: "See what people press on your page", ar: "شوف العملاء بيدوسوا على إيه في صفحتك" }, { en: "see how my page is doing", ar: "أشوف صفحتي عاملة إيه" },
+    { words: { en: "page presses stats statistics analytics visits taps views buttons items opened numbers report", ar: "الضغط على صفحتك ضغطات احصائيات الإحصائيات إحصاءات زيارات مشاهدات ارقام تقرير الأزرار الأصناف" } }, [
       {
-        title: { en: "Read Last 30 days and the busiest hours for orders", ar: "اقرا «آخر 30 يوماً» وساعات زحمة الطلبات" },
+        title: { en: "Open Order history, tap Sales, then Page presses at the bottom", ar: "افتح «سجل الطلبات» ودوس «المبيعات»، وبعدين «الضغط على صفحتك» تحت" },
+        tips: [{ en: "If your page takes no orders, open Page presses in the menu.", ar: "لو صفحتك مش بتاخد طلبات، افتح «الضغط على صفحتك» من القايمة." }],
+      },
+      {
+        title: { en: "Read the buttons pressed and the items opened", ar: "اقرا الأزرار اللي اتداس عليها والأصناف اللي اتفتحت" },
+        line: { en: "An opened item is not a sale. Tap Show all to see the rest.", ar: "فتح الصنف مش معناه إنه اتباع. دوس «عرض الكل» تشوف الباقي." },
         tips: [{ en: "The numbers are counted once a night, so today is not in them yet.", ar: "الأرقام بتتحسب مرة كل ليلة، فالنهارده لسه مش فيها." }],
       },
     ], { feature: "analyticsPack" }),

@@ -22,7 +22,7 @@ import { BAR_ROOM, BottomBar } from "./bottom-bar";
 import { AppUpdateBanner } from "./app-update";
 import { BusinessSwitcher, businessSwitcherTrigger } from "./business-switcher";
 import { isCounterPhone } from "./counter-mode";
-import { offered, screenIcons, screenName, type Access, type ScreenId } from "./destinations";
+import { mayUse, offered, pressesInSales, screenIcons, screenName, type Access, type ScreenId } from "./destinations";
 import { useCounterRingWanted } from "./counter-ring/flag";
 import { contactName, contactUrl } from "./contact";
 import { onOwnerSignedOut } from "./session";
@@ -375,11 +375,10 @@ function OwnerWorkspace({
         <Route
           path="analytics"
           element={
-            <Suspense fallback={<LoadingState />}><Analytics
-              businessId={businessId}
-              pageId={pageId}
-              locale={locale}
-            /></Suspense>
+            // Waits for the page list, so an old Stats link never draws this screen and then moves to Sales.
+            !discovery.length && !discoveryError ? <LoadingState />
+              : pressesInSales(runsPager, access) ? <Navigate to={{ pathname: pathFor(businessId, pageId, "order-history"), hash: "sales/presses" }} replace />
+                : <Suspense fallback={<LoadingState />}><Analytics businessId={businessId} pageId={pageId} locale={locale} /></Suspense>
           }
         />
         <Route
@@ -410,7 +409,7 @@ function OwnerWorkspace({
         />
         <Route
           path="order-history"
-          element={branchOnly ? <BranchOnlyNote locale={locale} /> : <Suspense fallback={<LoadingState />}><OrderHistory businessId={businessId} pageId={pageId} locale={locale} /></Suspense>}
+          element={branchOnly ? <BranchOnlyNote locale={locale} /> : <Suspense fallback={<LoadingState />}><OrderHistory businessId={businessId} pageId={pageId} locale={locale} presses={mayUse("analytics", access)} /></Suspense>}
         />
         <Route
           path="loyalty"

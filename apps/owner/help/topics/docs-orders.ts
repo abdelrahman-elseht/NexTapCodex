@@ -148,7 +148,7 @@ export const orderDocs: HelpDoc[] = [
       },
       {
         title: { en: "Tap a row at the bottom for more", ar: "دوس على سطر من اللي تحت للتفاصيل" },
-        line: { en: "Items, Offers, Lost orders, How people order and Regular customers.", ar: "«الأصناف» و«العروض» و«الطلبات الضائعة» و«طريقة الطلب» و«العملاء الدائمون»." },
+        line: { en: "Items, Offers, Lost orders, How people order, Regular customers and Page presses.", ar: "«الأصناف» و«العروض» و«الطلبات الضائعة» و«طريقة الطلب» و«العملاء الدائمون» و«الضغط على صفحتك»." },
         tips: [{ en: "Regular customers counts orders that came with a phone number.", ar: "«العملاء الدائمون» بيحسب الطلبات اللي جت برقم تليفون." }],
       },
       {

@@ -18,7 +18,7 @@ A bar at the bottom of every owner screen:
 
 - No heading: Share & QR code, Planned changes
 - Orders: Loyalty stamps, Pager devices
-- Customers: Stats, Wi-Fi sign-ups
+- Customers: Wi-Fi sign-ups, and Page presses only for those who cannot open it inside Sales ([ANALYTICS_SCREEN.md](ANALYTICS_SCREEN.md))
 - Settings: Media, Wi-Fi setup, Change page link, People & access, Plan & usage, How to use, Contact NexTap
 
 The open tab is dark with white text. The side menu, the "Actions" button and the round + button are removed on phones. Wider screens keep the side menu; whether they also keep "Actions" and "Quick actions" was not asked, so they stay as today.
@@ -40,7 +40,8 @@ The open tab is dark with white text. The side menu, the "Actions" button and th
 | How to use | More, and a Home tile |
 | Pages | Your page |
 | Products | Products |
-| Planned changes, Media, Stats, Wi-Fi sign-ups | More |
+| Planned changes, Media, Wi-Fi sign-ups | More |
+| Stats | Orders → Sales → Page presses (More only without orders or without page editing) |
 | Wi-Fi setup, Change page link, People & access, Plan & usage | More |
 | Contact NexTap | More |
 | The "NexTap Owner" logo link | gone |

@@ -271,7 +271,7 @@ Inventory: `loyaltyteam.md`.
 
 ## 7 Numbers (analytics)
 
-Inventory: `analytics.md`.
+Inventory: `analytics.md`. Owner side built 2026-12-25 ([ANALYTICS_SCREEN.md](ANALYTICS_SCREEN.md)): N-1, N-2, N-3, N-6 done, N-7 done for the owner app; open: an all-branches view (N-5, needs a new read), the staff app (N-7, N-8).
 
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|

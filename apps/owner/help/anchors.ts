@@ -107,7 +107,7 @@ export const ANCHORS = [
   "tour.share.branches", "tour.share.link",
   "tour.help.search", "tour.help.screens", "tour.help.jobs", "tour.help.questions", "tour.help.contact",
   "tour.schedules.about", "tour.schedules.list", "tour.media.about", "tour.media.library", "tour.media.delete",
-  "tour.stats.about", "tour.stats.locked", "tour.stats.taps", "tour.stats.hours", "tour.leads.filters", "tour.leads.list",
+  "tour.stats.about", "tour.stats.locked", "tour.stats.taps", "tour.sales.presses", "tour.leads.filters", "tour.leads.list",
   "tour.wifi.keep", "tour.requests.name", "tour.requests.status", "tour.team.people", "tour.team.invites",
   "tour.usage.contact", "tour.usage.plan", "tour.usage.features",
 ] as const;

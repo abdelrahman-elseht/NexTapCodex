@@ -32,6 +32,7 @@ export const tours: readonly Topic[] = [
     part("tour.orders.list", w("Orders", "الطلبات"), w("Your orders. Tap one to see everything in it.", "طلباتك. دوس على أي واحد تشوف كل تفاصيله.")),
     part("tour.orders.save", w("Download orders", "تنزيل الطلبات"), w("Saves these orders as a file.", "بينزّل الطلبات دي في ملف.")),
     part("tour.orders.clear", w("Clear this phone's copy", "مسح نسخة هذا الهاتف"), w("Removes the orders saved on this phone. There is no undo.", "بيمسح الطلبات المحفوظة على الموبايل ده، ومفيش رجوع.")),
+    part("tour.sales.presses", w("Page presses", "الضغط على صفحتك"), w("What guests press on your page, counted overnight.", "العملاء بيدوسوا على إيه في صفحتك. العدّ بالليل.")),
   ]),
   tour("loyalty", w("Loyalty stamps", "أختام الولاء"), [
     HELP_LINK,
@@ -92,11 +93,10 @@ export const tours: readonly Topic[] = [
     part("tour.media.library", w("Your photos", "صورك"), w("Your photos, and whether your page uses each one.", "كل صورك، ومكتوب كل واحدة مستخدمة ولا لأ.")),
     part("tour.media.delete", w("Delete", "حذف"), w("Only photos your page does not use can be deleted.", "تقدر تمسح بس الصور اللي الصفحة مش بتستخدمها.")),
   ]),
-  tour("analytics", w("Stats", "الإحصائيات"), [
+  tour("analytics", w("Page presses", "الضغط على صفحتك"), [
     part("tour.stats.locked", w("Tap counts", "عدّ الضغطات"), w("Your plan does not count taps. NexTap can change it.", "خطتك مش بتعدّ الضغطات. NexTap تقدر تغيّرها.")),
-    part("tour.stats.about", w("Stats", "الإحصائيات"), w("Counted overnight, so today's taps show tomorrow.", "العدّ بيتم بالليل، فضغطات النهارده تظهر بكرة.")),
-    part("tour.stats.taps", w("Last 30 days", "آخر 30 يوماً"), w("How often guests tapped each button and item.", "كل زرار وصنف العملاء داسوا عليه كام مرة.")),
-    part("tour.stats.hours", w("Busy hours", "ساعات الزحمة"), w("When most orders come, so you can plan staff.", "أكتر ساعات بييجي فيها طلبات، عشان تظبط الشغل.")),
+    part("tour.stats.about", w("Page presses", "الضغط على صفحتك"), w("Counted overnight, so today's presses show tomorrow.", "العدّ بيتم بالليل، فضغطات النهارده تظهر بكرة.")),
+    part("tour.stats.taps", w("Last 30 days", "آخر 30 يوماً"), w("How often guests pressed buttons and opened items.", "العملاء داسوا على الزراير وفتحوا الأصناف كام مرة.")),
   ]),
   tour("leads", w("Wi-Fi sign-ups", "تسجيلات الواي فاي"), [
     part("leads.export", w("Export CSV", "تصدير CSV"), w("Downloads these sign-ups as a file to keep.", "بينزّل التسجيلات دي في ملف تحتفظ بيه.")),

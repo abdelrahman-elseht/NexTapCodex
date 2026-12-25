@@ -8,7 +8,9 @@ import { authenticateOwner, resolveOwnerClaims } from "../security/identity";
 import { localOwnerDemo } from "../security/identity";
 import { redeemOwnerInvitation } from "../security/invitations";
 import type { AppVariables, Env } from "../env";
-import { pageTapReport } from "../domain/taps";
+import { pageTapReport, startOfDayIn } from "../domain/taps";
+import { dayIn } from "../domain/order-book";
+import type { D1Database } from "@cloudflare/workers-types";
 import { getOwnerWifiForm, saveOwnerWifiForm, ownerTrackingOptions } from "../domain/owner-features";
 import { DomainError } from "../domain/errors";
 import { updateSection } from "../domain/drafts";
@@ -347,7 +349,8 @@ router.get(owner + "/leads", async (context) => {
   if (denied) return denied;
   const query = leadQuerySchema.parse(context.req.query());
   const pageId = context.req.param("pageId") ?? "";
-  const filter = resolveLeadFilter(query, new Date());
+  const page = await leadPage(context.env.DB, pageId);
+  const filter = resolveLeadFilter(query, new Date(), page.timeZone);
   const where = ["page_id=?", "expires_at>?", ...filter.clauses];
   const bindings: unknown[] = [pageId, new Date().toISOString(), ...filter.bindings];
   if (query.search) {
@@ -360,10 +363,9 @@ router.get(owner + "/leads", async (context) => {
     .all<{ id: string; formId: string; valuesJson: string; createdAt: string; expiresAt: string }>();
   const leads = (rows.results ?? []).map((row) => ({ id: row.id, formId: row.formId,
     values: JSON.parse(row.valuesJson) as Record<string, string>, createdAt: row.createdAt, expiresAt: row.expiresAt }));
-  const form = await context.env.DB.prepare("SELECT id FROM wifi_forms WHERE page_id=?").bind(pageId).first<{ id: string }>();
   await auditOwnerLeadAccess(context, "wifi_lead.search", { count: leads.length, searched: Boolean(query.search),
     filteredByForm: Boolean(query.formId), filteredByDate: Boolean(query.fromUtcDay) });
-  return context.json({ pageId, sources: form ? [{ formId: form.id, label: "Wi-Fi form" }] : [], leads });
+  return context.json({ pageId, sources: page.formId ? [{ formId: page.formId, label: "Wi-Fi form" }] : [], leads });
 });
 
 router.get(owner + "/leads.csv", async (context) => {
@@ -371,7 +373,8 @@ router.get(owner + "/leads.csv", async (context) => {
   if (denied) return denied;
   const query = leadFilterSchema.parse(context.req.query());
   const pageId = context.req.param("pageId") ?? "";
-  const filter = resolveLeadFilter(query, new Date());
+  const page = await leadPage(context.env.DB, pageId);
+  const filter = resolveLeadFilter(query, new Date(), page.timeZone);
   const where = ["page_id=?", "expires_at>?", ...filter.clauses];
   const bindings: unknown[] = [pageId, new Date().toISOString(), ...filter.bindings];
   if (query.search) {
@@ -383,9 +386,7 @@ router.get(owner + "/leads.csv", async (context) => {
     .bind(...bindings).all<{ id: string; valuesJson: string; createdAt: string }>();
   const fields = [...new Set((rows.results ?? []).flatMap((row) => Object.keys(JSON.parse(row.valuesJson) as object)))];
   // Column headings are the labels the owner gave each field (field keys are generated ids); a removed field keeps its key.
-  const form = await context.env.DB.prepare("SELECT fields_json AS fieldsJson FROM wifi_forms WHERE page_id=?").bind(pageId)
-    .first<{ fieldsJson: string }>();
-  const labelByKey = new Map((form ? JSON.parse(form.fieldsJson) as Array<{ name: string; label: string }> : [])
+  const labelByKey = new Map((page.fieldsJson ? JSON.parse(page.fieldsJson) as Array<{ name: string; label: string }> : [])
     .map((field) => [field.name, field.label.trim() || field.name]));
   const csv = [["id", "created_at", ...fields.map((field) => labelByKey.get(field) ?? field)].map(quoteCsvCell).join(","), ...(rows.results ?? []).map((row) => {
     const values = JSON.parse(row.valuesJson) as Record<string, string>;
@@ -417,7 +418,16 @@ router.delete(owner + "/leads/:leadId", async (context) => {
   return context.body(null, 204);
 });
 
-function resolveLeadFilter(query: { formId?: string | undefined; fromUtcDay?: string | undefined; throughUtcDay?: string | undefined }, now: Date): { clauses: string[]; bindings: string[] } {
+/** The page's Wi-Fi form, if any, with the café's time zone: one read for both. */
+async function leadPage(db: D1Database, pageId: string): Promise<{ formId: string | null; fieldsJson: string | null; timeZone: string }> {
+  const row = await db.prepare("SELECT p.timezone AS timeZone, f.id AS formId, f.fields_json AS fieldsJson FROM business_pages p LEFT JOIN wifi_forms f ON f.page_id=p.id WHERE p.id=?")
+    .bind(pageId).first<{ timeZone: string | null; formId: string | null; fieldsJson: string | null }>();
+  return { formId: row?.formId ?? null, fieldsJson: row?.fieldsJson ?? null, timeZone: row?.timeZone || "Africa/Cairo" };
+}
+
+// The days are the café's own calendar days (the parameter names are older than that). One day of slack each side lets a
+// phone in another time zone ask for its own last seven days; nothing outside the form's retention is kept anyway.
+function resolveLeadFilter(query: { formId?: string | undefined; fromUtcDay?: string | undefined; throughUtcDay?: string | undefined }, now: Date, timeZone: string): { clauses: string[]; bindings: string[] } {
   const clauses: string[] = [];
   const bindings: string[] = [];
   if (query.formId) { clauses.push("form_id=?"); bindings.push(query.formId); }
@@ -426,11 +436,12 @@ function resolveLeadFilter(query: { formId?: string | undefined; fromUtcDay?: st
     const from = new Date(`${query.fromUtcDay}T00:00:00.000Z`);
     const through = new Date(`${query.throughUtcDay}T00:00:00.000Z`);
     const days = Math.floor((through.getTime() - from.getTime()) / 86400000) + 1;
-    const today = new Date(`${now.toISOString().slice(0, 10)}T00:00:00.000Z`);
-    const earliest = new Date(today.getTime() - 6 * 86400000);
-    if (days < 1 || days > 7 || through > today || from < earliest) throw new DomainError("invalid_lead_date_range", 400);
+    const today = new Date(`${dayIn(now.getTime(), timeZone)}T00:00:00.000Z`);
+    const earliest = new Date(today.getTime() - 7 * 86400000), latest = new Date(today.getTime() + 86400000);
+    if (!(days >= 1 && days <= 7) || through > latest || from < earliest) throw new DomainError("invalid_lead_date_range", 400);
     clauses.push("created_at>=?", "created_at<?");
-    bindings.push(from.toISOString(), new Date(through.getTime() + 86400000).toISOString());
+    const next = new Date(through.getTime() + 86400000).toISOString().slice(0, 10);
+    bindings.push(new Date(startOfDayIn(query.fromUtcDay, timeZone)).toISOString(), new Date(startOfDayIn(next, timeZone)).toISOString());
   }
   return { clauses, bindings };
 }

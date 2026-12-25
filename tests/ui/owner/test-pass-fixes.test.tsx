@@ -1,4 +1,4 @@
-// Covers the owner fixes from the Dec 12 phone test pass: update bar position, Schedules editor closed on open, plain labels, the action menu, media rows, errors, invites and analytics numbers.
+// Covers the owner fixes from the Dec 12 phone test pass: update bar position, Schedules editor closed on open, plain labels, the action menu, media rows, errors and invites.
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -8,8 +8,6 @@ import { BranchOnlyNote, navGroups, paletteFromNavigation } from "@/apps/owner/w
 import { mediaDetails, mediaTitle } from "@/apps/owner/screens/media";
 import { ownerErrorText } from "@/apps/owner/error-text";
 import { capabilityLabel, deliveryText } from "@/apps/owner/screens/collaborators";
-import { AnalyticsReportView, NotInPlan, reportRows, trackingNames } from "@/apps/owner/screens/analytics-report";
-import type { TrackingOptions } from "@/apps/owner/screens/tracking/tracking-model";
 
 describe("update bar", () => {
   it("sits at the bottom, above the phone's bottom bar, so it covers neither the bar nor the top menu", () => {
@@ -89,38 +87,5 @@ describe("action menu", () => {
       actions.at(-1)?.onSelect();
       expect(go).toHaveBeenCalledWith(groups.at(-1)?.items.at(-1)?.href);
     }
-  });
-});
-
-describe("analytics numbers", () => {
-  const options = { enabled: true, requiredTier: 3, groups: [
-    { id: "contact", label: { en: "Contact", ar: "تواصل" }, options: [{ id: "whatsapp", kind: "action", label: { en: "WhatsApp", ar: "واتساب" } }] },
-    { id: "products", label: { en: "Products", ar: "منتجات" }, options: [{ id: "p1", kind: "product", label: { en: "Latte", ar: "لاتيه" }, title: { en: "Iced latte", ar: "لاتيه مثلج" } }] },
-  ] } as TrackingOptions;
-
-  it("shows counts with names owners recognise, biggest first", () => {
-    const rows = reportRows({ status: "available", report: { actions: [{ action: "whatsapp", count: 3 }], products: [{ productId: "p1", count: 12 }] } }, trackingNames(options, "en"), "en");
-    expect(rows).toEqual([{ key: "product:p1", name: "Iced latte", count: 12 }, { key: "action:whatsapp", name: "WhatsApp", count: 3 }]);
-    const html = renderToStaticMarkup(<AnalyticsReportView rows={rows} locale="en" />);
-    expect(html).toContain("Iced latte");
-    expect(html).toContain(">12<");
-    expect(html).toContain("The first numbers show the morning after your first taps.");
-  });
-
-  it("says which day the nightly totals reach", () => {
-    const html = renderToStaticMarkup(<AnalyticsReportView rows={[{ key: "action:whatsapp", name: "WhatsApp", count: 0 }]} locale="en" countedThrough="2026-12-14" />);
-    expect(html).toContain("Counted through December 14. Today&#x27;s taps show tomorrow morning.");
-  });
-
-  it("says plainly when numbers aren't connected, instead of a raw status", () => {
-    expect(reportRows({ status: "unavailable" }, new Map(), "en")).toBeNull();
-    const html = renderToStaticMarkup(<AnalyticsReportView rows={null} locale="en" />);
-    expect(html).toContain("Numbers aren&#x27;t connected yet");
-    expect(html).not.toContain("unavailable");
-  });
-
-  it("says which tier counts taps when the plan has no analytics pack", () => {
-    const html = renderToStaticMarkup(<NotInPlan tier={3} locale="en" />);
-    expect(html).toContain("Tap counts come with tier 3");
   });
 });

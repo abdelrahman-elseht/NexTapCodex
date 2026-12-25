@@ -1,8 +1,9 @@
 // Owner screen "Sales", the second view of Order history (docs/specs/ui-refactor/SALES_SCREEN.md): a range and a week day,
 // money, orders and the change, money by day, the week's busy times, and rows that each open their own part. The open part
 // is in the address (#sales/items), so the phone's Back button closes it. Numbers come from ../order-history/sales.ts; one
-// read holds every range but "All", which is read when it is first pressed.
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+// read holds every range but "All", which is read when it is first pressed. "Page presses" (#sales/presses) is the one part
+// that is not about orders: ../order-history/presses.tsx reads it, so it opens with no orders at all.
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/apps/shared/components/ui/button";
 import { EmptyState, LoadingState } from "@/apps/shared/data-state";
@@ -20,13 +21,14 @@ import { adviceCopy } from "../order-history/advice/copy";
 import AdvicePage, { ADVICE_VIEWS } from "../order-history/advice/page";
 import { pathFor } from "../ui";
 import { offerHash } from "./live-editor/editors/offer-start";
+import PagePresses, { pressesCopy } from "../order-history/presses";
 
 /** A read this young is used again when the page is shown again. */
 const FRESH_MS = 60_000;
 const DATES = 8, TOP = 3, SOLD = 8;
 export type SalesCache = MutableRefObject<Map<string, { at: number; data: SalesData }>>;
 
-export default function Sales({ businessId, pageId, locale, cache }: ContextProps & { cache: SalesCache }) {
+export default function Sales({ businessId, pageId, locale, cache, presses }: ContextProps & { cache: SalesCache; presses: boolean }) {
   const t = salesCopy[locale];
   const [range, setRange] = useState<SalesRange>("30");
   const [weekday, setWeekday] = useState<number | null>(null);
@@ -36,6 +38,10 @@ export default function Sales({ businessId, pageId, locale, cache }: ContextProp
   const [failed, setFailed] = useState(false);
   const wanted = useRef(key);
   wanted.current = key;
+  const { hash, state } = useLocation();
+  const [, part = "", ...rest] = hash.slice(1).split("/");
+  // the presses are not about orders, so no orders are read for them
+  const reads = part !== "presses";
 
   const read = useCallback(async (force = false) => {
     const kept = cache.current.get(key);
@@ -48,16 +54,14 @@ export default function Sales({ businessId, pageId, locale, cache }: ContextProp
       if (wanted.current === key) setLoaded({ key, data });
     } catch { if (wanted.current === key) setFailed(true); }
   }, [businessId, pageId, all, key, cache]);
-  useEffect(() => { setFailed(false); void read(); }, [read]);
+  useEffect(() => { setFailed(false); if (reads) void read(); }, [read, reads]);
   useEffect(() => {
-    const seen = () => { if (document.visibilityState === "visible") void read(); };
+    const seen = () => { if (reads && document.visibilityState === "visible") void read(); };
     document.addEventListener("visibilitychange", seen);
     return () => document.removeEventListener("visibilitychange", seen);
-  }, [read]);
+  }, [read, reads]);
 
-  const { hash, state } = useLocation();
   const navigate = useNavigate();
-  const [, part = "", ...rest] = hash.slice(1).split("/");
   let itemKey = "";
   try { itemKey = decodeURIComponent(rest.join("/")); } catch { /* a broken address shows the list */ }
   const open = (next: string) => navigate({ hash: `sales/${next}` }, { state: { fromSales: true } });
@@ -78,7 +82,21 @@ export default function Sales({ businessId, pageId, locale, cache }: ContextProp
       <Button type="button" variant="outline" onClick={() => void read(true)}>{t.retry}</Button>
     </div>
   );
-  if (!data) return error || <LoadingState />;
+  if (part === "presses") {
+    return (
+      <section data-sales-part={part}>
+        <button type="button" className="min-h-11 text-sm text-muted-foreground" onClick={() => back("sales")}>
+          <span aria-hidden="true">‹</span> {t.sales}
+        </button>
+        <h2 className="mb-3 text-2xl font-semibold tracking-tight">{pressesCopy[locale].title}</h2>
+        <div data-help="tour.sales.presses"><PagePresses businessId={businessId} pageId={pageId} locale={locale} /></div>
+      </section>
+    );
+  }
+  // the last row of Sales, there with no orders too and when the orders cannot be read
+  const pressesLine = presses ? <Line name={pressesCopy[locale].title} under={pressesCopy[locale].under} onPress={() => open("presses")} /> : null;
+  const alone = pressesLine && <ul className="mt-6 border-t">{pressesLine}</ul>;
+  if (!data) return error ? <>{error}{alone}</> : <LoadingState />;
 
   if (part === "todo") {
     const view = ADVICE_VIEWS.find((each) => each === itemKey) ?? "";
@@ -122,7 +140,7 @@ export default function Sales({ businessId, pageId, locale, cache }: ContextProp
     );
   }
 
-  if (!data.since && !data.days.some((day) => day.orders > 0)) return <>{error}<EmptyState title={t.empty} description={t.emptyBody} /></>;
+  if (!data.since && !data.days.some((day) => day.orders > 0)) return <>{error}<EmptyState title={t.empty} description={t.emptyBody} />{alone}</>;
 
   const compared = range === "7" || range === "30" ? range : null;
   const before = compared ? summaryBefore(data, range, weekday) : null;
@@ -152,8 +170,8 @@ export default function Sales({ businessId, pageId, locale, cache }: ContextProp
         ))}
       </div>
       {error}
-      {stale ? (!failed && <div className="mt-4"><LoadingState /></div>) : !some ? (
-        <p className="py-6 text-sm text-muted-foreground">{weekday === null ? t.emptyRange : t.emptyWeekday(weekday)}</p>
+      {stale ? <>{!failed && <div className="mt-4"><LoadingState /></div>}{alone}</> : !some ? (
+        <><p className="py-6 text-sm text-muted-foreground">{weekday === null ? t.emptyRange : t.emptyWeekday(weekday)}</p>{alone}</>
       ) : (
         <>
           <div className="mt-5">
@@ -169,7 +187,7 @@ export default function Sales({ businessId, pageId, locale, cache }: ContextProp
           {weekday === null && range !== "today"
             ? <WholeWeek key={range} data={data} range={range} days={days} sum={sum} currency={currency} locale={locale} />
             : <OneDay key={`${range} ${weekday}`} data={data} weekday={weekday} days={days} sum={sum} currency={currency} locale={locale} />}
-          <Rows sum={sum} t={t} currency={currency} locale={locale} onOpen={open} />
+          <Rows sum={sum} t={t} currency={currency} locale={locale} onOpen={open} last={pressesLine} />
         </>
       )}
     </section>
@@ -287,7 +305,7 @@ function OneDay({ data, weekday, days, sum, currency, locale }: Shown & { weekda
   );
 }
 
-function Rows({ sum, t, currency, locale, onOpen }: { sum: Summary; t: SalesCopy; currency: string; locale: Locale; onOpen: (part: string) => void }) {
+function Rows({ sum, t, currency, locale, onOpen, last }: { sum: Summary; t: SalesCopy; currency: string; locale: Locale; onOpen: (part: string) => void; last: ReactNode }) {
   const first = [...sum.items.values()].sort((a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name))[0];
   const offer = sum.offers[0];
   const lost = sum.lost.cancelled.orders + sum.lost.waiting.orders;
@@ -305,6 +323,7 @@ function Rows({ sum, t, currency, locale, onOpen }: { sum: Summary; t: SalesCopy
     <ul className="mt-6 border-t">
       {rows.map(([part, name, under]) => <Line key={part} name={name} under={under} onPress={() => onOpen(part)}
         value={part === "lost" && moneySum(lostMoney) > 0 ? <span className={TONE_TEXT.bad}><bdi>{lostAmounts}</bdi></span> : undefined} />)}
+      {last}
     </ul>
   );
 }
