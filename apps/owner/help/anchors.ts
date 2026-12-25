@@ -98,7 +98,7 @@ export const ANCHORS = [
   "loyalty.new-pin", "loyalty.staff", "loyalty.pin-input", "loyalty.pin-save", "loyalty.tables-input", "loyalty.tables-save", "loyalty.no-staff",
   "loyalty.no-manager", "loyalty.no-phones", "loyalty.phones", "loyalty.remove-phone", "loyalty.remove", "loyalty.remove-confirm",
   "loyalty.fix-phone", "loyalty.fix-find", "loyalty.fix-card", "loyalty.fix-confirm",
-  "collaborators.email", "collaborators.people", "collaborators.access", "collaborators.access-save", "collaborators.invites",
+  "collaborators.open", "collaborators.email", "collaborators.people", "collaborators.access", "collaborators.access-save", "collaborators.invites",
   "collaborators.nobody", "collaborators.no-invites",
   // Parts that only a page tour names (help/topics/tours.ts).
   "tour.how", "tour.quick", "tour.home.status", "tour.home.today", "tour.home.orders", "tour.home.copy", "tour.home.jobs",

@@ -44,6 +44,7 @@ export const PICTURE_SIZES: Readonly<Record<string, readonly [width: number, hei
   "collaborators_collaborators-email": [780, 476],
   "collaborators_collaborators-invite": [780, 476],
   "collaborators_collaborators-invites": [780, 476],
+  "collaborators_collaborators-open": [780, 476],
   "collaborators_collaborators-people": [780, 476],
   "leads_leads-confirm": [780, 476],
   "leads_leads-export": [780, 476],

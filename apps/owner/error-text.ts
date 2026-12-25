@@ -18,7 +18,7 @@ const known: Record<string, Words> = {
   business_not_found: { en: "This business couldn't be found.", ar: "تعذّر العثور على هذا النشاط." },
   invalid_email: { en: "Enter a valid email address.", ar: "أدخل بريدًا إلكترونيًا صحيحًا." },
   invitation_delivery_unavailable: { en: "Invitations can't be emailed yet because email sending isn't set up.", ar: "لا يمكن إرسال الدعوات بالبريد بعد لأن إرسال البريد غير مُعد." },
-  delivery_unavailable: { en: "The invitation was made, but the email couldn't be sent. Try Resend later.", ar: "تم إنشاء الدعوة لكن تعذّر إرسال البريد. جرّب إعادة الإرسال لاحقًا." },
+  delivery_unavailable: { en: "The invitation was made, but the email couldn't be sent. Try Send again later.", ar: "تم إنشاء الدعوة لكن تعذّر إرسال البريد. جرّب إعادة الإرسال لاحقًا." },
   invitation_invalid: { en: "This invitation is no longer valid.", ar: "هذه الدعوة لم تعد صالحة." },
   invalid_timezone: { en: "Choose a valid time zone, like Africa/Cairo.", ar: "اختر منطقة زمنية صحيحة، مثل Africa/Cairo." },
   invalid_weekly_hours: { en: "Check the opening hours: each day needs a start before its end, with no overlaps.", ar: "راجع مواعيد العمل: يجب أن يبدأ كل يوم قبل نهايته دون تداخل." },

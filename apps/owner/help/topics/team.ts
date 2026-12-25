@@ -3,7 +3,7 @@ import type { Topic } from "../types";
 import { busy, go, saving, step, w, worksNow } from "./steps";
 
 const onScreen = { screen: "collaborators" } as const;
-const toPeople = go("collaborators", "collaborators.invite", w("Open People & access", "افتح «الأشخاص والصلاحيات»"),
+const toPeople = go("collaborators", "collaborators.open", w("Open People & access", "افتح «الأشخاص والصلاحيات»"),
   w("Tap People & access.", "دوس «الأشخاص والصلاحيات»."));
 const sending = busy(w("Sending now", "بيتبعت دلوقتي"), w("Sending…", "بيتبعت…"));
 
@@ -12,17 +12,19 @@ export const inviteMember: Topic = {
   title: w("Invite someone to help", "ادعي حد يساعدك"),
   steps: [
     toPeople,
+    step("see", "collaborators.open", w("Invite someone", "ادعي حد"), w("Tap Invite someone.", "دوس «دعوة شخص»."),
+      { ...onScreen, appears: "collaborators.email" }),
     step("fill", "collaborators.email", w("Type their email", "اكتب إيميله"), w("Type their email address.", "اكتب الإيميل بتاعه."),
       { ...onScreen, shot: { value: "sara@example.com" } }),
     step("done", "collaborators.invite", w("Send it", "ابعتها"), w("Tap Send invitation.", "دوس «إرسال الدعوة»."), { ...onScreen,
       note: w("They see nothing until you give them access", "مش هيشوف حاجة غير لما تديله صلاحية"), unseen: true,
       busy: sending,
-      failed: w("Not sent. Read why. Under Invitations you can tap Resend.", "متبعتتش. اقرا السبب. من «الدعوات» تقدر تدوس «إعادة الإرسال».") }),
+      failed: w("Not sent. Read why. Under Waiting to join, tap Send again.", "متبعتتش. اقرا السبب. من «في انتظار الانضمام» دوس «إعادة الإرسال».") }),
   ],
   done: {
     sent: { title: w("Invitation sent to {value}", "الدعوة اتبعتت لـ {value}"), plain: w("Invitation sent", "الدعوة اتبعتت") },
-    saved: { title: w("Invitation saved. Check the message under the button", "الدعوة اتحفظت. بص على الرسالة تحت الزرار"),
-      plain: w("Invitation saved. Check the message under the button", "الدعوة اتحفظت. بص على الرسالة تحت الزرار") },
+    saved: { title: w("Invitation saved. Check the message under their email", "الدعوة اتحفظت. بص على الرسالة تحت إيميله"),
+      plain: w("Invitation saved. Check the message under their email", "الدعوة اتحفظت. بص على الرسالة تحت إيميله") },
     published: { title: w("Invitation sent", "الدعوة اتبعتت"), plain: w("Invitation sent", "الدعوة اتبعتت") },
   },
 };
@@ -38,12 +40,12 @@ export const memberAccess: Topic = {
   },
   steps: [
     toPeople,
-    step("see", "collaborators.people", w("Choose the person", "اختار الشخص"), w("Tap Manage page access under their email.", "دوس «إدارة صلاحيات الصفحة» تحت إيميله."),
+    step("see", "collaborators.people", w("Choose the person", "اختار الشخص"), w("Tap their email.", "دوس على إيميله."),
       { ...onScreen, appears: "collaborators.access" }),
-    step("tap", "collaborators.access", w("Tick what they can do", "علّم على اللي يقدر يعمله"), w("Tick what they can do.", "علّم على اللي يقدر يعمله."), { ...onScreen,
-      next: w("Also tick See this page. Then tap Next.", "وعلّم كمان على «رؤية هذه الصفحة». وبعدين دوس «التالي»."),
-      careful: w("Always tick See this page.", "لازم تعلّم على «رؤية هذه الصفحة».") }),
-    step("done", "collaborators.access-save", w("Save it", "احفظ"), w("Tap Save page access.", "دوس «حفظ صلاحيات الصفحة»."), { ...onScreen, ...saving,
+    step("tap", "collaborators.access", w("Choose what they can do", "اختار يقدر يعمل إيه"),
+      w("Tap Admin, Menu or Look only, or use the switches.", "دوس «مدير» أو «القائمة» أو «اطلاع فقط»، أو استخدم المفاتيح."),
+      { ...onScreen, next: w("Then tap Next.", "وبعدين دوس «التالي».") }),
+    step("done", "collaborators.access-save", w("Save it", "احفظ"), w("Tap Save.", "دوس «حفظ»."), { ...onScreen, ...saving,
       note: w("It works right away", "بيشتغل على طول") }),
   ],
   done: worksNow(w("Page access saved", "الصلاحيات اتحفظت")),
@@ -51,23 +53,24 @@ export const memberAccess: Topic = {
 
 export const inviteAgain: Topic = {
   id: "invite-again",
-  title: w("Resend or cancel an invitation", "إعادة إرسال الدعوة أو إلغاؤها"),
+  title: w("Send an invitation again, or cancel it", "إعادة إرسال الدعوة أو إلغاؤها"),
   missing: {
     when: "collaborators.no-invites", offer: "invite-member",
     title: w("No invitation is waiting", "مفيش دعوة مستنية"), body: w("Send one first.", "ابعت دعوة الأول."), action: w("Invite someone", "ادعي حد"),
   },
   steps: [
     toPeople,
-    step("done", "collaborators.invites", w("Resend or revoke", "ابعتها تاني أو الغيها"), w("Tap Resend, or Revoke to cancel it.", "دوس «إعادة الإرسال»، أو «إلغاء» عشان تلغيها."), {
+    step("done", "collaborators.invites", w("Send again or cancel", "ابعتها تاني أو الغيها"),
+      w("Tap Send again, or Cancel invite.", "دوس «إعادة الإرسال»، أو «إلغاء الدعوة»."), {
       ...onScreen, busy: sending,
-      note: w("Revoke stops that invitation's link", "«إلغاء» بيوقف لينك الدعوة دي"),
-      failed: w("Not done. Read why near the top, then try again.", "متمّتش. اقرا السبب فوق وحاول تاني."),
+      note: w("Cancel invite stops that invitation's link", "«إلغاء الدعوة» بيوقف لينك الدعوة دي"),
+      failed: w("Not done. Read why under their email, then try again.", "متمّتش. اقرا السبب تحت إيميله وحاول تاني."),
     }),
   ],
   done: {
     sent: { title: w("Invitation sent again", "الدعوة اتبعتت تاني"), plain: w("Invitation sent again", "الدعوة اتبعتت تاني") },
-    saved: { title: w("Done. Check the message under Send invitation", "تمام. بص على الرسالة تحت «إرسال الدعوة»"),
-      plain: w("Done. Check the message under Send invitation", "تمام. بص على الرسالة تحت «إرسال الدعوة»") },
+    saved: { title: w("Done. Check the message under their email", "تمام. بص على الرسالة تحت إيميله"),
+      plain: w("Done. Check the message under their email", "تمام. بص على الرسالة تحت إيميله") },
     published: { title: w("Done", "تمام"), plain: w("Done", "تمام") },
   },
 };

@@ -256,11 +256,11 @@ Inventory: `loyaltyteam.md`.
 | L-5 | Turning loyalty off with stamped customers gives no warning | Missing | 1 | B | round 2 |
 | L-6 | "Fix the boxes marked in red" with no red box when the minimum is too high | Feedback | 2 | B | round 2 |
 | L-7 | "Last 14 days" shows an all-time card count; days without stamps are missing | Misleading | 2 | B, C | A6-F3, A6-F4 |
-| T-1 | No "Remove from team"; every permission must be unticked | Missing | 1 | B | T1-4 |
-| T-2 | An expired invitation looks waiting | Misleading | 1 | B | T1-2 |
-| T-3 | Results of Resend, Revoke and Save access show at the top | Feedback | 1 | B | T1-1 |
+| T-1 | Done, not live (as "Stop all access"; a person stays listed). No "Remove from team"; every permission must be unticked | Missing | 1 | B | T1-4 |
+| T-2 | Done, not live. An expired invitation looks waiting | Misleading | 1 | B | T1-2 |
+| T-3 | Done, not live. Results of Resend, Revoke and Save access show at the top | Feedback | 1 | B | T1-1 |
 | T-4 | Access removed while working: "Reload" does not help; no way to ask the owner | Missing | 2 | B | T3 |
-| T-5 | Build first. Taking a helper's orders away leaves their connected phone getting every new order. List the phones with Remove in the same step ([spec](TEAM_SIGNIN_SCREEN.md)) | Missing | 1 | Local test | TEAM_SIGNIN_SCREEN |
+| T-5 | Done, not live. Build first. Taking a helper's orders away leaves their connected phone getting every new order. List the phones with Remove in the same step ([spec](TEAM_SIGNIN_SCREEN.md)) | Missing | 1 | Local test | TEAM_SIGNIN_SCREEN |
 | G-1 | Sign-in problems share one title; a lost connection reads as a bad invitation | Misleading | 1 | B | A1-1, A2-1 |
 | G-2 | Signed out while working: typed text is lost | Missing | 1 | B | S3-1 |
 | G-3 | No account page: change email or phone, sign out other devices | Missing | 2 | C | M-7 |

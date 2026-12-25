@@ -2,7 +2,7 @@
 
 Purpose: What the owner chose for the People & access page, sign-in messages, the account page and Help (T-1 to T-4, G-1 to G-4, K-1 to K-3 in [TASKS.md](TASKS.md)).
 
-Boundary: Designs only, nothing built. Build T-5 first. What the pages hold today: [loyalty, team, help, sign-in](inventory/loyaltyteam.md).
+Boundary: The Team page, a person's page and T-5 are built (`apps/owner/screens/collaborators.tsx`, `screens/team/`), not live. Sign-in, the account page and Help are designs only. What the pages hold today: [loyalty, team, help, sign-in](inventory/loyaltyteam.md).
 
 ## Where this stands (2026-12-25)
 
@@ -31,7 +31,7 @@ The design, with no database or server change:
 - The app cannot tell whose phone is whose (a subscription stores no person), so it lists every connected phone with its name and date and a "Remove" button. The owner's own phone is shown as staying. "Done" closes.
 - It uses the existing list and remove requests, only when this happens. With no other phone connected, the sheet does not open.
 - A phone can keep ringing for up to a minute after removal (`sendPager` keeps its list 60 seconds).
-- Still open, read in code, not tried: an owner app left open keeps its live connection for orders that rang no phone until it reloads (access is checked when it connects, `routes/order-live-staff.ts`). What a phone already saved stays on it.
+- An owner app left open hears of orders that rang no phone for up to a minute more: an older live connection is closed and must pass the checks again (`order-book-unrung.ts`, read in code). What a phone already saved stays on it.
 
 ## Team page
 
@@ -44,6 +44,14 @@ The owner then asked for it to be clearer, and accepted this on 2026-12-25:
 - "Waiting to join" apart from "Did not join in time". An ended invite offers "Send a new invite" (the existing invite request; the Worker refuses Resend once it has ended).
 - Revoked and accepted invites under one closed line. The result of Send again and Cancel invite shows on its own row.
 - A removed membership (`active` = 0) stays listed and says so.
+
+As built (2026-12-25), beyond the choices above:
+
+- "?" at the title opens "How to do this" and "Show me this page". "Invite someone" opens a sheet with the email box.
+- A person with orders reads "Sees orders, money and customers' numbers"; with Wi-Fi sign-ups only, "Sees Wi-Fi sign-ups. No orders or money".
+- A role reads as turned off up to 3 switches for Admin and 2 for Menu; beyond that it is "Custom", naming what is on.
+- Save keeps the person's page open and says "Saved". Leaving with a moved switch asks first.
+- "Stop all access" is for this page; a helper with access on another page is told so.
 
 ## One person's page
 

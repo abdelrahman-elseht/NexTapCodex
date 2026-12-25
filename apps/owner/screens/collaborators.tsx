@@ -1,486 +1,230 @@
-// Owner route screen; route behavior and markup are kept local to this module.
-// Owns owner workspace navigation and route composition; feature APIs and screens live in this module.
-import { dateClockTime } from "@/apps/shared/clock";
-import { useEffect, useState, type FormEvent } from "react";
-import { Shield } from "lucide-react";
-import { EmptyState, LoadingState, ErrorState } from "@/apps/shared/data-state";
+// Owns the People & access route ("Who helps you?"): the team read, its requests, and which of the list or one helper's page
+// shows. The rules are team/model.ts, the views team/team-list.tsx and team/person-view.tsx. Owner only (the Worker refuses others).
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { CircleHelp, X } from "lucide-react";
+import { LoadingState, ErrorState } from "@/apps/shared/data-state";
 import { Button } from "@/apps/shared/components/ui/button";
-import { Alert, AlertDescription, AlertTitle } from "@/apps/shared/components/ui/alert";
-import { Badge } from "@/apps/shared/components/ui/badge";
-import { expectedBusinessGrantRevision, ownerBusinessRequest } from "../api";
-import { labels, asError, PageHeader, Frame } from "../ui";
-import type { ContextProps } from "../types";
 import { Input } from "@/apps/shared/components/ui/input";
-import { Skeleton } from "@/apps/shared/components/ui/skeleton";
-import { arCount, enCount } from "@/apps/shared/plural";
+import { SheetTitle } from "@/apps/shared/components/ui/sheet";
+import { expectedBusinessGrantRevision, ownerBusinessRequest } from "../api";
+import { asError, ShowPage, textLink } from "../ui";
+import { LeaveGuard } from "../leave-guard";
+import type { ContextProps } from "../types";
+import { BottomSheet } from "./catalog/sheet-parts";
+import { draftOf, grantsOn, hasOtherPages, sameGrants, toSave, type Draft, type Invitation, type Person } from "./team/model";
+import { PersonView } from "./team/person-view";
 import { RemovePhones, takesOrdersAway } from "./team/remove-phones";
+import { TeamList, type RowNote } from "./team/team-list";
+import { deliveryText, teamWords } from "./team/words";
 
-const accessCount = (count: number, locale: "en" | "ar") => locale === "en" ? `${enCount(count, "kind")} of access on this page`
-  : `${arCount(count, ["صلاحية واحدة", "صلاحيتان", "صلاحيات", "صلاحية"])} على هذه الصفحة`;
+export { capabilityLabel, deliveryText } from "./team/words";
+
+type Team = { collaborators: Person[]; invitations: Invitation[] };
+type State = "idle" | "saving" | "saved" | "failed";
+// An opened person keeps the page's address and lives in the history's state, so Back returns to the list.
+const personScreen = (pathname: string, state: unknown) => `${pathname}#${(state as { person?: string } | null)?.person ?? ""}`;
 
 export default function Collaborators({ businessId, pageId, locale }: ContextProps) {
-  const [data, setData] = useState<{
-    collaborators: Array<{
-      membershipId: string;
-      membershipRevision: number;
-      email: string;
-      active: boolean;
-      grants: Array<{ pageId: string; capability: string; active: boolean }>;
-    }>;
-    invitations: Array<{
-      invitationId: string;
-      invitedEmailKey: string;
-      expiresAt: string;
-      revokedAt: string | null;
-      redeemedAt: string | null;
-    }>;
-  } | null>(null);
-  const [loading, setLoading] = useState(true);
+  const t = teamWords[locale];
+  const navigate = useNavigate();
+  const location = useLocation();
+  const personId = (location.state as { person?: string } | null)?.person ?? null;
+  const [data, setData] = useState<Team | null>(null);
   const [error, setError] = useState<Error | null>(null);
-  const [email, setEmail] = useState("");
-  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const [email, setEmail] = useState("");
+  const [inviteError, setInviteError] = useState("");
   // For the lessons: "sent" only when the email was confirmed; "saved" when the invitation exists and the email does not yet.
   const [inviteState, setInviteState] = useState("idle");
-  // For the lessons: what Save page access, Resend and Revoke last did.
-  const [accessState, setAccessState] = useState("idle");
   const [inviteRowState, setInviteRowState] = useState("idle");
-  const [selectedMember, setSelectedMember] = useState("");
-  const [grantChoices, setGrantChoices] = useState<string[]>([]);
+  const [notes, setNotes] = useState<Record<string, RowNote>>({});
+  const [cancelled, setCancelled] = useState<Record<string, "waiting" | "late">>({});
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [accessState, setAccessState] = useState<State>("idle");
+  const [accessError, setAccessError] = useState("");
   // Set after a save takes a helper's orders away: their phone keeps ringing until the owner removes it.
   const [removePhones, setRemovePhones] = useState(false);
-  async function load() {
-    setLoading(true);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const lastPerson = useRef<string | null>(null);
+
+  async function load(): Promise<Team | null> {
     setError(null);
     try {
-      setData(await ownerBusinessRequest(businessId, "/collaborators"));
+      const team = await ownerBusinessRequest<Team>(businessId, "/collaborators");
+      setData(team);
+      return team;
     } catch (e) {
       setError(asError(e));
-    } finally {
-      setLoading(false);
+      return null;
     }
   }
   useEffect(() => {
+    setData(null);
     void load();
   }, [businessId]);
+
+  const person = data?.collaborators.find((one) => one.membershipId === personId) ?? null;
+  const saved = person ? grantsOn(person, pageId) : [];
+  const shown = draft ?? draftOf(saved);
+  const changed = person !== null && draft !== null && !sameGrants(toSave(draft), saved);
+  useEffect(() => {
+    setDraft(null);
+    setAccessState("idle");
+    setAccessError("");
+    if (person) { lastPerson.current = person.membershipId; headingRef.current?.focus(); return; }
+    if (lastPerson.current) document.getElementById(`person-${lastPerson.current}`)?.focus();
+    lastPerson.current = null;
+  }, [person?.membershipId, pageId]);
+
+  async function save(capabilities: string[]) {
+    if (!person) return;
+    const id = person.membershipId, before = saved;
+    setBusy(true);
+    setAccessState("saving");
+    setAccessError("");
+    try {
+      await ownerBusinessRequest(businessId, `/collaborators/${encodeURIComponent(id)}/grants`, {
+        method: "PUT",
+        headers: { "x-expected-grant-revision": expectedBusinessGrantRevision(businessId) },
+        body: JSON.stringify({ pageId, expectedMembershipRevision: person.membershipRevision, capabilities }),
+      });
+      setAccessState("saved");
+      if (takesOrdersAway(before, capabilities)) setRemovePhones(true);
+      await load();
+      setDraft(null);
+    } catch (e) {
+      setAccessState("failed");
+      setAccessError(asError(e).message);
+      // The answer can be lost after the save was made: what is stored now decides whether their phone needs removing.
+      const now = (await load())?.collaborators.find((one) => one.membershipId === id);
+      if (now && takesOrdersAway(before, grantsOn(now, pageId))) setRemovePhones(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const note = (key: string, value: RowNote) => setNotes((all) => ({ ...all, [key]: value }));
+  const sentNote = (status: string): RowNote => ({ text: status === "sent" ? `${t.sentNow} ✓` : deliveryText(status, locale) });
+
+  /** A new invitation: from the sheet, or in place of one that ended. */
+  async function send(to: string) {
+    setInviteState("saving");
+    const response = await ownerBusinessRequest<{ deliveryStatus: string }>(businessId, "/collaborator-invitations",
+      { method: "POST", body: JSON.stringify({ email: to }) });
+    setInviteState(response.deliveryStatus === "sent" ? "sent" : "saved");
+    note(to.trim().toLowerCase(), sentNote(response.deliveryStatus));
+  }
+
   async function invite(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
-    setNotice("");
-    setInviteState("saving");
+    setInviteError("");
     try {
-      const response = await ownerBusinessRequest<{ deliveryStatus: string }>(
-        businessId,
-        "/collaborator-invitations",
-        { method: "POST", body: JSON.stringify({ email }) },
-      );
-      setNotice(
-        response.deliveryStatus === "sent"
-          ? locale === "en"
-            ? "Invitation sent. They can't see anything until you give them page access."
-            : "تم إرسال الدعوة. لن يرى المدعو شيئًا حتى تمنحه صلاحية على الصفحة."
-          : deliveryText(response.deliveryStatus, locale),
-      );
-      setInviteState(response.deliveryStatus === "sent" ? "sent" : "saved");
+      await send(email);
       setEmail("");
-      await load();
+      setInviting(false);
     } catch (e) {
       setInviteState("failed");
-      setNotice(asError(e).message);
-      // The list may be out of date (someone else changed it, or the email step failed after the invite was made): reload it.
-      await load();
+      setInviteError(asError(e).message);
     } finally {
+      // The list may be out of date either way: the invite can be made while the email step fails.
+      await load();
       setBusy(false);
     }
   }
-  async function revoke(id: string) {
+
+  async function onRow(invitation: Invitation, work: () => Promise<void>) {
     setBusy(true);
     setInviteRowState("saving");
+    note(invitation.invitedEmailKey, { text: t.sending });
     try {
-      await ownerBusinessRequest(
-        businessId,
-        `/collaborator-invitations/${encodeURIComponent(id)}`,
-        { method: "DELETE" },
-      );
-      setNotice(locale === "en" ? "Invitation revoked." : "تم إلغاء الدعوة.");
-      setInviteRowState("saved");
-      await load();
+      await work();
     } catch (e) {
       setInviteRowState("failed");
-      setNotice(asError(e).message);
-      await load();
+      note(invitation.invitedEmailKey, { text: asError(e).message, bad: true });
     } finally {
+      await load();
       setBusy(false);
     }
   }
-  async function resend(id: string) {
-    setBusy(true);
-    setInviteRowState("saving");
-    try {
-      const result = await ownerBusinessRequest<{ deliveryStatus: string }>(
-        businessId,
-        `/collaborator-invitations/${encodeURIComponent(id)}/resend`,
-        { method: "POST", body: JSON.stringify({}) },
-      );
-      setNotice(result.deliveryStatus === "sent"
-        ? (locale === "en" ? "Invitation sent again." : "تمت إعادة إرسال الدعوة.")
-        : deliveryText(result.deliveryStatus, locale));
-      setInviteRowState(result.deliveryStatus === "sent" ? "sent" : "saved");
-      await load();
-    } catch (e) {
-      setInviteRowState("failed");
-      setNotice(asError(e).message);
-      await load();
-    } finally {
-      setBusy(false);
-    }
-  }
-  const capabilities = [
-    "page:read",
-    "page:edit",
-    "page:publish",
-    "media:upload",
-    "catalog:products_edit",
-    "catalog:taxonomy_edit",
-    "catalog:offers_edit",
-    "tracking:manage",
-    "leads:read",
-    "leads:export",
-    "leads:delete",
-    "schedule:manage",
-    "loyalty:manage",
-  ];
-  async function saveGrants(
-    person: NonNullable<typeof data>["collaborators"][number],
-  ) {
-    setBusy(true);
-    setAccessState("saving");
-    try {
-      await ownerBusinessRequest(
-        businessId,
-        `/collaborators/${encodeURIComponent(person.membershipId)}/grants`,
-        {
-          method: "PUT",
-          headers: {
-            "x-expected-grant-revision": expectedBusinessGrantRevision(businessId),
-          },
-          body: JSON.stringify({
-            pageId,
-            expectedMembershipRevision: person.membershipRevision,
-            capabilities: grantChoices,
-          }),
-        },
-      );
-      setNotice(
-        locale === "en" ? "Page access updated." : "تم تحديث صلاحيات الصفحة.",
-      );
-      setAccessState("saved");
-      if (takesOrdersAway(person.grants.filter((grant) => grant.pageId === pageId && grant.active).map((grant) => grant.capability), grantChoices)) setRemovePhones(true);
-      setSelectedMember("");
-      await load();
-    } catch (e) {
-      setAccessState("failed");
-      setNotice(asError(e).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  const invitations = data?.invitations ?? [];
-  const nobodyMark = data && !data.collaborators.length ? { help: "collaborators.nobody" } : {};
-  const noInvitesMark = data && !invitations.some((one) => !one.revokedAt && !one.redeemedAt) ? { help: "collaborators.no-invites" } : {};
+  const path = (invitation: Invitation) => `/collaborator-invitations/${encodeURIComponent(invitation.invitationId)}`;
+  const sendAgain = (invitation: Invitation) => onRow(invitation, async () => {
+    const result = await ownerBusinessRequest<{ deliveryStatus: string }>(businessId, `${path(invitation)}/resend`, { method: "POST", body: JSON.stringify({}) });
+    note(invitation.invitedEmailKey, sentNote(result.deliveryStatus));
+    setInviteRowState(result.deliveryStatus === "sent" ? "sent" : "saved");
+  });
+  const sendNew = (invitation: Invitation) => onRow(invitation, async () => {
+    await send(invitation.invitedEmailKey);
+    setInviteRowState("sent");
+  });
+  const cancel = (invitation: Invitation, place: "waiting" | "late") => onRow(invitation, async () => {
+    await ownerBusinessRequest(businessId, path(invitation), { method: "DELETE" });
+    setCancelled((all) => ({ ...all, [invitation.invitationId]: place }));
+    setInviteRowState("saved");
+  });
+
+  const open = (id: string) => navigate({ pathname: location.pathname, search: location.search }, { state: { person: id } });
+
   return (
-    <div data-testid="owner-main" data-page="owner-collaborators" data-help-report="collaborators.access-save" data-help-state={accessState}>
-      <PageHeader
-        title={labels[locale].collaborators}
-        description={
-          locale === "en"
-            ? "Invite people to help with your business. After they join, choose which pages they can use."
-            : "ادعُ أشخاصاً لمساعدتك في نشاطك. بعد انضمامهم، اختر الصفحات التي يمكنهم استخدامها."
-        }
-      />
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Frame title={locale === "en" ? "Invite collaborator" : "دعوة متعاون"}>
-          <form className="grid gap-3" data-quick-action="invite" data-help={noInvitesMark.help} onSubmit={invite}>
-            <label data-help="collaborators.email" className="grid gap-1 text-sm">
-              {locale === "en" ? "Email address" : "عنوان البريد الإلكتروني"}
-              <Input
-                type="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </label>
-            <p data-help={nobodyMark.help} className="text-xs text-muted-foreground">
-              {locale === "en"
-                ? "They get no access until they accept the invite and you choose what they can do on this page."
-                : "لا يحصل المدعو على أي صلاحية حتى يقبل الدعوة وتختار ما يمكنه فعله في هذه الصفحة."}
-            </p>
-            <Button type="submit" data-help="collaborators.invite" data-help-state={inviteState} disabled={busy || !email.trim()}>
-              {locale === "en" ? "Send invitation" : "إرسال الدعوة"}
+    <div data-testid="owner-main" data-page="owner-collaborators">
+      <LeaveGuard locale={locale} screenOf={personScreen}
+        unsaved={(to) => changed && to !== personScreen(location.pathname, location.state)} />
+      {/* The invite button's sheet closes when it is sent, so the lesson hears the answer here. */}
+      <span hidden data-help-report="collaborators.invite" data-help-state={inviteState} />
+      {person && (
+        <PersonView locale={locale} email={person.email} active={Boolean(person.active)} otherPages={hasOtherPages(person, pageId)}
+          draft={shown} onDraft={(next) => { setDraft(next); setAccessState("idle"); }} changed={changed} hasAccess={saved.length > 0}
+          state={accessState} error={accessError} busy={busy} headingRef={headingRef} onBack={() => navigate(-1)}
+          onSave={() => void save(toSave(shown))} onStop={() => { setDraft(draftOf([])); void save([]); }} />
+      )}
+      {/* Kept mounted under a person's page, so nothing is read again on the way back. */}
+      <div hidden={person !== null} className="mx-auto grid w-full max-w-lg gap-3">
+        <div className="grid gap-1">
+          <div className="flex items-center gap-2">
+            <h1 className="min-w-0 flex-1 text-2xl font-semibold tracking-tight">{t.title}</h1>
+            <Button type="button" variant="secondary" size="touch-icon" data-help="tour.how" aria-expanded={help} aria-label={t.help} onClick={() => setHelp(!help)}>
+              <CircleHelp aria-hidden="true" className="size-5" />
             </Button>
-            {notice && (
-              <p role="status" aria-live="polite" className="text-sm">
-                {notice}
-              </p>
-            )}
-          </form>
-        </Frame>
-        <Frame
-          title={
-            locale === "en" ? "Current collaborators" : "المتعاونون الحاليون"
-          }
-          data-help="tour.team.people"
-        >
-          {loading ? (
-            <LoadingState label={locale === "ar" ? "جارٍ تحميل المشاركين" : "Loading collaborators"} />
-          ) : error ? (
-            <ErrorState
-              error={{
-                code: "collaborators_unavailable",
-                message: error.message,
-              }}
-              onRetry={() => void load()}
-            />
-          ) : !data?.collaborators.length ? (
-            <EmptyState
-              title={locale === "en" ? "No collaborators" : "لا يوجد متعاونون"}
-              description={
-                locale === "en"
-                  ? "Only the business owner can manage invitations."
-                  : "يمكن لمالك النشاط فقط إدارة الدعوات."
-              }
-            />
-          ) : (
-            <div className="grid gap-3" data-help="collaborators.people">
-              {data.collaborators.map((person) => (
-                <div
-                  key={person.membershipId}
-                  className="grid gap-1 border-b pb-3"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="break-all text-sm font-medium">
-                      {person.email}
-                    </span>
-                    <Badge variant="secondary">
-                      {person.active
-                        ? locale === "en"
-                          ? "Active"
-                          : "فعال"
-                        : locale === "en"
-                          ? "Inactive"
-                          : "غير فعال"}
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {accessCount(person.grants.filter((grant) => grant.active && grant.pageId === pageId).length, locale)}
-                  </p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setSelectedMember(person.membershipId);
-                      setGrantChoices(
-                        person.grants
-                          .filter(
-                            (grant) => grant.pageId === pageId && grant.active,
-                          )
-                          .map((grant) => grant.capability),
-                      );
-                    }}
-                  >
-                    {locale === "en"
-                      ? "Manage page access"
-                      : "إدارة صلاحيات الصفحة"}
-                  </Button>
-                  {selectedMember === person.membershipId && (
-                    <div data-help="collaborators.access" className="grid gap-2 border-t pt-3">
-                      <p className="text-sm font-medium">
-                        {locale === "en"
-                          ? "What they can do on this page"
-                          : "ما يمكنه فعله في هذه الصفحة"}
-                      </p>
-                      {capabilities.map((capability) => (
-                        <label
-                          key={capability}
-                          className="flex min-h-10 items-center gap-2 text-sm"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={grantChoices.includes(capability)}
-                            onChange={(event) =>
-                              setGrantChoices((current) =>
-                                event.target.checked
-                                  ? withRequiredAccess([...current, capability])
-                                  : current.filter(
-                                      (item) => item !== capability,
-                                    ),
-                              )
-                            }
-                          />
-                          {capabilityLabel(capability, locale)}
-                        </label>
-                      ))}
-                      <p className="text-xs text-muted-foreground">
-                        {locale === "en"
-                          ? "Tick \"See this page\" whenever you give any other access."
-                          : "اختر \"رؤية هذه الصفحة\" عند منح أي صلاحية أخرى."}
-                      </p>
-                      {grantChoices.includes("loyalty:manage") &&
-                        !grantChoices.includes("page:edit") && (
-                          <p className="text-xs text-destructive">
-                            {locale === "en"
-                              ? "Changing loyalty stamps also needs \"Edit the page\"."
-                              : "تعديل أختام الولاء يحتاج أيضًا \"تعديل الصفحة\"."}
-                          </p>
-                        )}
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          type="button"
-                          data-help="collaborators.access-save"
-                          disabled={
-                            busy ||
-                            (grantChoices.length > 0 &&
-                              !grantChoices.includes("page:read")) ||
-                            (grantChoices.includes("loyalty:manage") &&
-                              !grantChoices.includes("page:edit"))
-                          }
-                          onClick={() => void saveGrants(person)}
-                        >
-                          {locale === "en"
-                            ? "Save page access"
-                            : "حفظ صلاحيات الصفحة"}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() => setSelectedMember("")}
-                        >
-                          {locale === "en" ? "Cancel" : "إلغاء"}
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </Frame>
-        <Frame title={locale === "en" ? "Invitations" : "الدعوات"} data-help="tour.team.invites">
-          {loading ? (
-            <Skeleton className="h-10 w-full" />
-          ) : !invitations.length ? (
-            <EmptyState
-              title={
-                locale === "en"
-                  ? "No pending invitations"
-                  : "لا توجد دعوات معلقة"
-              }
-              description={
-                locale === "en"
-                  ? "Invites you send show here, with whether they arrived and were accepted."
-                  : "تظهر هنا الدعوات التي أرسلتها، وهل وصلت وقُبلت."
-              }
-            />
-          ) : (
-            <div className="grid gap-3" data-help="collaborators.invites" data-help-state={inviteRowState}>
-              {invitations.map((invitation) => (
-                <div
-                  key={invitation.invitationId}
-                  className="grid gap-2 border-b pb-3"
-                >
-                  <p className="break-all text-sm font-medium">
-                    {invitation.invitedEmailKey}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {invitation.revokedAt
-                      ? locale === "en"
-                        ? "Revoked"
-                        : "ملغاة"
-                      : invitation.redeemedAt
-                        ? locale === "en"
-                          ? "Accepted"
-                          : "تم القبول"
-                        : `${locale === "en" ? "Expires" : "تنتهي"} ${dateClockTime(invitation.expiresAt, locale === "ar" ? "ar" : "en", { dateStyle: "medium" })}`}
-                  </p>
-                  {!invitation.revokedAt && !invitation.redeemedAt && (
-                    <div className="flex gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => void resend(invitation.invitationId)}
-                      >
-                        {locale === "en" ? "Resend" : "إعادة الإرسال"}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => void revoke(invitation.invitationId)}
-                      >
-                        {locale === "en" ? "Revoke" : "إلغاء"}
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </Frame>
+          </div>
+          {help && <div className="flex flex-wrap gap-x-4">
+            <Link to="../help?for=people" relative="path" className={textLink}>{t.how}</Link>
+            <ShowPage />
+          </div>}
+        </div>
+        {error && <ErrorState error={{ code: "collaborators_unavailable", message: error.message }} onRetry={() => void load()} />}
+        {!data ? !error && <LoadingState label={t.loading} /> : (
+          <TeamList locale={locale} pageId={pageId} people={data.collaborators} invitations={data.invitations} now={Date.now()} busy={busy}
+            notes={notes} cancelled={cancelled} inviteRowState={inviteRowState} onOpen={open}
+            onSendAgain={(one) => void sendAgain(one)} onSendNew={(one) => void sendNew(one)} onCancel={(one, place) => void cancel(one, place)} />
+        )}
+        <div data-editor-footer className="sticky bottom-[var(--nx-bar,0px)] bg-background py-2">
+          <Button type="button" size="touch-lg" className="w-full text-base" data-help="collaborators.open" data-quick-action="invite"
+            onClick={() => { setInviteError(""); setInviteState("idle"); setInviting(true); }}>{t.invite}</Button>
+        </div>
       </div>
+      {inviting && (
+        <BottomSheet locale={locale} onClose={() => setInviting(false)}>
+          <form className="grid gap-3 px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))]" onSubmit={invite}>
+            <div className="flex items-center gap-3">
+              <SheetTitle className="flex-1 text-lg font-semibold">{t.invite}</SheetTitle>
+              <Button type="button" variant="secondary" size="touch-icon" aria-label={t.close} onClick={() => setInviting(false)}><X aria-hidden="true" className="size-5" /></Button>
+            </div>
+            <label data-help="collaborators.email" className="grid gap-1 text-sm">
+              {t.email}
+              <Input type="email" autoComplete="email" required dir="ltr" className="h-12 text-base" value={email} onChange={(e) => setEmail(e.target.value)} />
+            </label>
+            <p className="text-sm text-muted-foreground">{t.hint}</p>
+            {inviteError && <p role="alert" className="text-sm text-destructive">{inviteError}</p>}
+            <Button type="submit" size="touch-lg" className="w-full text-base" data-help="collaborators.invite" data-help-state={inviteState} disabled={busy || !email.trim()}>
+              {t.send}
+            </Button>
+          </form>
+        </BottomSheet>
+      )}
       {removePhones && <RemovePhones businessId={businessId} pageId={pageId} locale={locale} onClose={() => setRemovePhones(false)} />}
-      <Alert className="mt-4">
-        <Shield aria-hidden="true" />
-        <AlertTitle>
-          {locale === "en" ? "Access stays explicit" : "تظل الصلاحيات محددة"}
-        </AlertTitle>
-        <AlertDescription>
-          {locale === "en"
-            ? "A new team member starts with no access. Give each person only what they need on this page."
-            : "يبدأ عضو الفريق الجديد بلا صلاحيات. امنح كل شخص ما يحتاجه فقط في هذه الصفحة."}
-        </AlertDescription>
-      </Alert>
     </div>
   );
-}
-
-
-const capabilityNames: Record<string, { en: string; ar: string }> = {
-  "page:read": { en: "See this page", ar: "رؤية هذه الصفحة" },
-  "page:edit": { en: "Edit the page", ar: "تعديل الصفحة" },
-  "page:publish": { en: "Publish changes", ar: "نشر التغييرات" },
-  "media:upload": { en: "Upload photos", ar: "رفع الصور" },
-  "catalog:products_edit": { en: "Edit menu items", ar: "تعديل أصناف القائمة" },
-  "catalog:taxonomy_edit": { en: "Edit menu categories", ar: "تعديل فئات القائمة" },
-  "catalog:offers_edit": { en: "Edit offers", ar: "تعديل العروض" },
-  "tracking:manage": { en: "See analytics", ar: "رؤية التحليلات" },
-  "leads:read": { en: "See Wi-Fi sign-ups", ar: "رؤية تسجيلات الواي فاي" },
-  "leads:export": { en: "Download Wi-Fi sign-ups", ar: "تنزيل تسجيلات الواي فاي" },
-  "leads:delete": { en: "Delete Wi-Fi sign-ups", ar: "حذف تسجيلات الواي فاي" },
-  "schedule:manage": { en: "Manage schedules", ar: "إدارة الجداول" },
-  // the program (on or off, stamps per free item, the free item) and fixing a guest's stamp count; cashier PINs, phones in
-  // cashier mode and removing a guest's card stay the owner's (routes/owner-loyalty.ts)
-  "loyalty:manage": { en: "Change loyalty stamps and fix a guest's count", ar: "تعديل أختام الولاء وتصحيح أختام عميل" },
-};
-
-/** Ticking loyalty stamps also ticks "See this page" and "Edit the page": the loyalty screen sits behind page editing, and
- *  the Worker refuses the set otherwise (page_read_required, page_edit_required). Other ticks add nothing. */
-export function withRequiredAccess(choices: string[]): string[] {
-  if (!choices.includes("loyalty:manage")) return choices;
-  return [...new Set(["page:read", "page:edit", ...choices])];
-}
-
-/** Plain name for a page access code such as "page:read". */
-export function capabilityLabel(capability: string, locale: "en" | "ar"): string {
-  return capabilityNames[capability]?.[locale] ?? (locale === "en" ? "Other access" : "صلاحية أخرى");
-}
-
-/** What happened to the invitation email when it was not confirmed as sent. */
-export function deliveryText(status: string, locale: "en" | "ar"): string {
-  if (status === "pending") return locale === "en" ? "Invitation saved. The email is on its way." : "تم حفظ الدعوة. البريد في الطريق.";
-  return locale === "en" ? "We couldn't confirm the email was sent. Try Resend." : "تعذّر تأكيد إرسال البريد. جرّب إعادة الإرسال.";
 }

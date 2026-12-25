@@ -6,7 +6,7 @@ import { findMarked, goTo, marked, reveal, settle } from "./browser.mjs";
 const PRESS = {
   "loyalty.pin-input": /New PIN|رقم جديد/,
   "loyalty.tables-input": /^(Tables|الطاولات)$/,
-  "collaborators.access": /Manage page access|إدارة صلاحيات/,
+  "collaborators.access": /@/,
   "schedules.form": /New schedule|جدول جديد|^(Edit|تحرير)$/,
   "schedules.confirm": /Cancel schedule|إلغاء الجدول/,
   "leads.confirm": /^(Delete|حذف)/,
@@ -126,7 +126,7 @@ async function act(page, step, { preview, where }) {
     return;
   }
   if (step.kind === "tap") {
-    if (step.anchor === "offers.products" || step.anchor === "schedules.offer") return choose(page, step.anchor, where);
+    if (step.anchor === "offers.products" || step.anchor === "schedules.offer" || step.anchor === "collaborators.access") return choose(page, step.anchor, where);
     // The offer sheet's Save works only once a kind of offer is chosen: pick percent off and give it a number.
     if (step.anchor === "catalog.offer") {
       await page.locator('[data-help="catalog.offer"]').getByRole("radio").nth(1).click();

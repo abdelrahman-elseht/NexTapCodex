@@ -115,9 +115,9 @@ export const tours: readonly Topic[] = [
     part("tour.requests.status", w("Request status", "حالة الطلب"), w("See here whether NexTap approved your request.", "هنا تعرف NexTap وافقت على طلبك ولا لسه.")),
   ]),
   tour("collaborators", w("People & access", "الأشخاص والصلاحيات"), [
-    part("collaborators.email", w("Email", "البريد"), w("Type the email of someone who helps you.", "اكتب إيميل اللي بيساعدك في الشغل.")),
-    part("collaborators.invite", w("Send invitation", "إرسال الدعوة"), w("They can do nothing until you choose what.", "مش هيقدر يعمل حاجة غير لما تختارله صلاحياته.")),
-    part("tour.team.people", w("Your team", "فريقك"), w("Here you choose what each person can do.", "من هنا تحدد كل واحد يقدر يعمل إيه.")),
+    part("tour.how", w("Help", "المساعدة"), w("Tap the question mark for the steps of each job.", "دوس على علامة الاستفهام تشوف خطوات كل حاجة.")),
+    part("collaborators.open", w("Invite someone", "دعوة شخص"), w("They can do nothing until you choose what.", "مش هيقدر يعمل حاجة غير لما تختارله صلاحياته.")),
+    part("tour.team.people", w("Your team", "فريقك"), w("Tap a person to choose what they can do.", "من هنا تحدد كل واحد يقدر يعمل إيه.")),
     part("tour.team.invites", w("Invitations", "الدعوات"), w("Who you invited. Send again or cancel here.", "مين دعوته، وتقدر تبعت تاني أو تلغي.")),
   ]),
   tour("usage", w("Plan & usage", "الخطة والاستخدام"), [

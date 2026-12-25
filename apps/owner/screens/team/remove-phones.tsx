@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { SheetTitle } from "@/apps/shared/components/ui/sheet";
-import { dateClockTime } from "@/apps/shared/clock";
 import { BottomSheet } from "../catalog/sheet-parts";
 import { listPagerDevices, pagerErrorCode, removePagerDevice, type PagerDevice } from "../../pager-devices";
 import { phoneName } from "../pager-sections";
@@ -71,7 +70,7 @@ export function RemovePhones({ businessId, pageId, locale, onClose }: { business
               <span className="truncate font-medium"><bdi>{device.thisDevice ? t.yours : phoneName(device, index, locale)}</bdi></span>
               <span className="text-sm text-muted-foreground">
                 {device.thisDevice ? t.stays
-                  : [`${t.connected} ${dateClockTime(device.createdAt, locale, { day: "numeric", month: "short" })}`, ...(device.quiet ? [t.quiet] : [])].join(" · ")}
+                  : [`${t.connected} ${new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { day: "numeric", month: "short" }).format(new Date(device.createdAt))}`, ...(device.quiet ? [t.quiet] : [])].join(" · ")}
               </span>
               {state[device.id] === "failed" && <span role="alert" className="text-sm text-destructive">{t.failed}</span>}
             </span>
