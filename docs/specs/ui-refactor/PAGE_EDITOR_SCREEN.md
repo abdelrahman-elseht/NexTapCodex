@@ -121,6 +121,7 @@ The owner: by default use the number already in use; elsewhere it is a switch, o
 
 - Read as: every place that would ask for a phone or WhatsApp number again shows the switch instead. Today those are the card button and the page's own button (WhatsApp, Call, SMS). A new place that asks for one does the same.
 - The page's number is today's rule: for WhatsApp the page's WhatsApp number, else its phone; for Call and SMS its phone. With several numbers, the first of that kind.
+- On: the number box stays in view, with the page's number in grey, not editable, so the owner can check it (the owner). Off: the same box opens for another number. A page with no number yet: the switch is off and the box is open (proposed).
 - On: store no number, so a later change to the page's number follows. Off and left empty: the same as on.
 - Payments are not switched by this: there the number is typed once and ticked for each use, so money never goes to a number the owner did not tick.
 
