@@ -3,7 +3,7 @@
 // Excludes Telegram transport (telegram-api.ts) and conversation (webhook.ts and the bot layers).
 import type { D1Database } from "@cloudflare/workers-types";
 import type { OwnerActor } from "../env";
-import { authorizeOwnerPage, ownerCapabilityModule } from "../security/authorization";
+import { authorizeOwnerPage, ownerCapabilityModule, pageFenceSql } from "../security/authorization";
 import { digestInvitationToken } from "../security/invitation-tokens";
 import { DomainError } from "../domain/errors";
 
@@ -134,12 +134,12 @@ export async function botMay(db: D1Database, person: BotPerson, capability: stri
   if (!moduleId) return false;
   const fences = await db.prepare(`SELECT m.grant_revision, s.grant_revision AS service_revision, a.revision AS assignment_revision,
       ma.revision AS module_revision,
-      (SELECT revision FROM owner_page_grants g WHERE g.membership_id=m.id AND g.page_id=? AND g.capability=?) AS page_grant_revision
+      ${pageFenceSql("m.id", "a.page_id")} AS page_grant_revision
     FROM owner_memberships m JOIN owner_service_settings s ON s.business_id=m.business_id
     JOIN owner_page_assignment_state a ON a.page_id=?
     JOIN owner_page_module_assignments ma ON ma.page_id=a.page_id AND ma.module_id=?
     WHERE m.id=? AND m.business_id=?`)
-    .bind(person.pageId, capability, person.pageId, moduleId, person.membershipId, person.businessId)
+    .bind(person.pageId, moduleId, person.membershipId, person.businessId)
     .first<{ grant_revision: number; service_revision: number; assignment_revision: number; module_revision: number; page_grant_revision: number | null }>();
   if (!fences) return false;
   const result = await authorizeOwnerPage(db, { actor: person.actor, businessId: person.businessId, pageId: person.pageId, capability,

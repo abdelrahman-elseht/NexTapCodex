@@ -5,6 +5,12 @@ import { ownerDelegableCapabilities } from "../domain/owner-grants";
 
 export const ownerCapabilityModule: Readonly<Record<string, string>> = ownerDelegableCapabilities;
 
+/** A collaborator's page fence: one number for all their grants on the page, so the app can learn it from discovery or any
+ * answer and send it to every route. It is only a staleness check beside the membership's grant_revision (which every
+ * grant change also moves); whether a route is allowed is decided by that capability's own active grant. */
+export const pageFenceSql = (membershipId: string, pageId: string): string =>
+  `(SELECT MAX(revision) FROM owner_page_grants f WHERE f.membership_id = ${membershipId} AND f.page_id = ${pageId})`;
+
 export interface OwnerAuthorizationInput {
   actor: OwnerActor;
   businessId: string;
@@ -42,8 +48,8 @@ export async function authorizeOwnerPage(db: D1Database, input: OwnerAuthorizati
       s.enabled AS service_enabled, s.grant_revision AS service_revision,
       p.id AS page_id, p.business_id, p.deleted_at, p.archived_at,
       a.revision AS assignment_revision, ma.assigned, ma.revision AS module_revision,
-      g.revision AS page_grant_revision, g.active AS page_grant_active,
-      read_grant.revision AS page_read_revision, read_grant.active AS page_read_active
+      g.active AS page_grant_active, read_grant.active AS page_read_active,
+      ${pageFenceSql("m.id", "p.id")} AS page_fence
     FROM owner_identities i
     JOIN owner_memberships m ON m.identity_id = i.id AND m.business_id = ? AND m.active = 1
     JOIN owner_service_settings s ON s.business_id = m.business_id AND s.enabled = 1
@@ -59,8 +65,7 @@ export async function authorizeOwnerPage(db: D1Database, input: OwnerAuthorizati
       service_enabled: number; service_revision: number; page_id: string; business_id: string;
       deleted_at: string | null; archived_at: string | null;
       assignment_revision: number; assigned: number; module_revision: number;
-      page_grant_revision: number | null; page_grant_active: number | null;
-      page_read_revision: number | null; page_read_active: number | null;
+      page_grant_active: number | null; page_read_active: number | null; page_fence: number | null;
     }>();
   if (!row || row.service_enabled !== 1) return { allowed: false };
   // Only a member of this business learns that the page is gone; the owner app shows that as not found.
@@ -73,7 +78,7 @@ export async function authorizeOwnerPage(db: D1Database, input: OwnerAuthorizati
 
   const owner = row.membership_kind === "owner";
   if (!owner && (row.page_read_active !== 1 || row.page_grant_active !== 1)) return { allowed: false };
-  if (!owner && row.page_grant_revision !== input.expectedPageGrantRevision) return { allowed: false, staleRevision: true };
+  if (!owner && row.page_fence !== input.expectedPageGrantRevision) return { allowed: false, staleRevision: true };
   if (owner && input.expectedPageGrantRevision !== undefined && input.expectedPageGrantRevision !== 0) return { allowed: false };
   return {
     allowed: true,
@@ -81,7 +86,7 @@ export async function authorizeOwnerPage(db: D1Database, input: OwnerAuthorizati
     serviceRevision: row.service_revision,
     assignmentRevision: row.assignment_revision,
     moduleRevision: row.module_revision,
-    pageGrantRevision: owner ? 0 : row.page_grant_revision ?? 0,
+    pageGrantRevision: owner ? 0 : row.page_fence ?? 0,
   };
 }
 

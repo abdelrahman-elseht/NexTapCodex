@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, ReceiptText } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
-import { grantsOn, invitationPlace, standing, type Invitation, type Locale, type Person } from "./model";
+import { emailNotSent, grantsOn, invitationPlace, standing, type Invitation, type Locale, type Person } from "./model";
 import { countLine, standingText, teamWords } from "./words";
 
 /** What the last Send again or Cancel did, under the row it was pressed on. */
@@ -35,9 +35,9 @@ export function TeamList(p: Props) {
         return (
           <li key={one.invitationId} data-invitation={one.invitedEmailKey} className="grid gap-1 border-b py-2">
             <span className="break-all font-semibold"><bdi>{one.invitedEmailKey}</bdi></span>
-            <span className={cn("text-sm", where === "late" ? "text-destructive" : "text-muted-foreground")}>
+            <span className={cn("text-sm", where === "late" || emailNotSent(one) ? "text-destructive" : "text-muted-foreground")}>
               {where === "late" ? `${t.ended} ${day(one.expiresAt, p.locale)}${p.locale === "ar" ? " " : ", "}${t.notJoined}`
-                : [one.createdAt && `${t.sent} ${day(one.createdAt, p.locale)}`, `${t.ends} ${day(one.expiresAt, p.locale)}`].filter(Boolean).join(" · ")}
+                : [emailNotSent(one) ? t.unsent : one.createdAt && `${t.sent} ${day(one.createdAt, p.locale)}`, `${t.ends} ${day(one.expiresAt, p.locale)}`].filter(Boolean).join(" · ")}
             </span>
             {note && <span role="status" className={cn("text-sm font-semibold", note.bad && "text-destructive")}>{note.text}</span>}
             {!gone && <span className="flex flex-wrap gap-2">

@@ -85,6 +85,8 @@ export interface OwnerInvitationListRow {
   createdAt: string;
   revokedAt: string | null;
   redeemedAt: string | null;
+  /** The last email for it: only "sent" reached the mail service. Null when no email was ever queued. */
+  deliveryStatus: string | null;
 }
 
 /** Persists only a one-time token digest and returns the secret for delivery by a trusted caller. */
@@ -198,7 +200,8 @@ export async function digestOwnerInvitationToken(token: string): Promise<string>
 export async function listOwnerInvitations(db: D1Database, businessId: string): Promise<OwnerInvitationListRow[]> {
   // Aliased to the camelCase fields of OwnerInvitationListRow, which the staff and owner screens read.
   const rows = await db.prepare(`SELECT token_digest AS invitationId, business_id AS businessId, invited_email_key AS invitedEmailKey,
-      membership_kind AS membershipKind, expires_at AS expiresAt, created_at AS createdAt, revoked_at AS revokedAt, redeemed_at AS redeemedAt
+      membership_kind AS membershipKind, expires_at AS expiresAt, created_at AS createdAt, revoked_at AS revokedAt, redeemed_at AS redeemedAt,
+      (SELECT status FROM invitation_delivery_outbox o WHERE o.invitation_id = token_digest ORDER BY o.created_at DESC LIMIT 1) AS deliveryStatus
     FROM owner_invitations WHERE business_id = ? ORDER BY created_at DESC LIMIT 100`).bind(businessId).all<OwnerInvitationListRow>();
   return rows.results ?? [];
 }

@@ -68,7 +68,7 @@ describe("owner draft page API", () => {
     await env.DB.prepare("UPDATE owner_memberships SET membership_kind='staff' WHERE id='om'").run();
     await env.DB.prepare("INSERT INTO owner_page_grants(membership_id,business_id,page_id,capability,revision,updated_at) VALUES('om','b','p','page:read',1,'now')").run();
     response = await app.request(path, { headers }, env);
-    expect(await response.json()).toEqual({ isLocalDemoOwner: false, displayName: null, businesses: [{ businessId: "b", name: "Business", membershipKind: "staff", fences: { grantRevision: 3, serviceRevision: 2 },
+    expect(await response.json()).toEqual({ isLocalDemoOwner: false, displayName: null, businesses: [{ businessId: "b", name: "Business", membershipKind: "staff", fences: { grantRevision: 3, serviceRevision: 2, pageGrantRevisions: { p: 1 } },
       pages: [{ pageId: "p", pageKind: "main", title: "Page", slug: "page", operatesInStore: false, capabilities: ["page:read"] }] }] });
 
     await env.DB.prepare("UPDATE owner_memberships SET active=0 WHERE id='om'").run();
