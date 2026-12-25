@@ -123,7 +123,7 @@ export function offerConflict(productIds: readonly string[], window: { startsAtU
     const shared = other.draft.productIds.filter((id) => productIds.includes(id));
     if (shared.length === 0) continue;
     const names = shared.map(productName).join(pick(locale, ", ", "، "));
-    const offerName = other.draft.title || other.draft.productIds.map(productName).join(pick(locale, " + ", " + "));
+    const offerName = (locale === "ar" && other.draft.titleAr) || other.draft.title || other.draft.productIds.map(productName).join(pick(locale, " + ", " + "));
     return pick(locale,
       `${names} is already in the offer "${offerName}". Remove it there or end that offer first, so its text and price still match.`,
       `${names} موجود بالفعل في عرض "${offerName}". أزله من هناك أو أنهِ ذلك العرض أولًا، حتى يبقى نصه وسعره مطابقين.`);

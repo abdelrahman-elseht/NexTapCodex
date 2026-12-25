@@ -1,5 +1,5 @@
 // Owns "What is in the offer?": the menu with photos and prices, one tap a tick. An item in another offer running at the
-// same time cannot be ticked, since a product is in one offer at a time.
+// same time cannot be ticked, since a product is in one offer at a time; its row names that offer and opens it.
 import { useState } from "react";
 import { Check, Search } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -18,8 +18,8 @@ const ITEMS_MAX = 50;
 
 export function OfferItems({ ctx, products, picked, taken, unit, onUse, onBack }: {
   ctx: EditorContext; products: readonly CatalogProduct[]; picked: readonly string[];
-  /** Items in another offer that runs at the same time, with that offer's name. */
-  taken: ReadonlyMap<string, string>; unit: string;
+  /** Items in another offer that runs at the same time: that offer's name, and how to open it here when the card can. */
+  taken: ReadonlyMap<string, { name: string; open?: (() => void) | undefined }>; unit: string;
   onUse: (productIds: string[]) => void; onBack: () => void;
 }) {
   const { locale } = ctx;
@@ -44,13 +44,15 @@ export function OfferItems({ ctx, products, picked, taken, unit, onUse, onBack }
         const on = ids.includes(product.id), other = taken.get(product.id);
         return <li key={product.id} className="border-b">
           <button type="button" aria-pressed={on} disabled={!on && other !== undefined} onClick={() => toggle(product.id)}
-            className="flex min-h-16 w-full items-center gap-3 py-2 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-55">
+            className="flex min-h-16 w-full items-center gap-3 py-2 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60">
             <ProductThumb businessId={ctx.businessId} pageId={ctx.pageId} locale={locale} product={product} className="size-12" />
             <span className="grid min-w-0 flex-1"><span dir="auto" className="break-words text-sm font-semibold">{nameOf(product, locale)}</span>
               {product.priceMinor !== null && <span className="text-xs text-muted-foreground tabular-nums">{money(product.priceMinor)} {unit}</span>}
-              {other !== undefined && <span className="break-words text-xs text-muted-foreground">{pick(locale, `Already in “${other}”`, `موجود في «${other}»`)}</span>}</span>
+              {other && <span className="break-words text-xs text-muted-foreground">{pick(locale, `Already in “${other.name}”`, `موجود في «${other.name}»`)}{!other.open && pick(locale, ". Change it on the item in Products.", ". غيّره من الصنف في المنتجات.")}</span>}</span>
             <span aria-hidden="true" className={cn("flex size-7 shrink-0 items-center justify-center rounded-full border-2", on ? "border-foreground bg-foreground text-background" : "border-input")}>{on && <Check className="size-4" />}</span>
           </button>
+          {other?.open && <Button type="button" variant="link" className="-mt-1 ms-15 h-auto min-h-11 whitespace-normal px-0 text-start font-semibold underline" onClick={other.open}>
+            {pick(locale, `Open “${other.name}”`, `افتح «${other.name}»`)}</Button>}
         </li>;
       })}
     </ul>

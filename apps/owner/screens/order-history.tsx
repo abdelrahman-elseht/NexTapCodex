@@ -44,7 +44,8 @@ const copy = {
     title: "Order history",
     description: "Your sales and orders.",
     view: "Orders or sales", orders: "Orders", sales: "Sales",
-    ranges: { today: "Today", "7": "7 days", "30": "30 days", all: "All" } as Record<Range, string>,
+    ranges: { today: "Today", "7": "7 days", "30": "30 days" },
+    keptRange: (days: number) => `${days} days`,
     counts: (orders: number, cancelled: number, ignored: number, waiting: number, unpriced: number) => [enCount(orders, "order"),
       cancelled && `${cancelled} cancelled`, ignored && `${ignored} ignored`, waiting && `${waiting} not confirmed`, unpriced && `${unpriced} without a price`].filter(Boolean).join(" · "),
     basis: "From confirmed orders, delivery fees included.",
@@ -64,7 +65,8 @@ const copy = {
     title: "سجل الطلبات",
     description: "المبيعات والطلبات.",
     view: "الطلبات أو المبيعات", orders: "الطلبات", sales: "المبيعات",
-    ranges: { today: "اليوم", "7": "7 أيام", "30": "30 يومًا", all: "الكل" } as Record<Range, string>,
+    ranges: { today: "اليوم", "7": "7 أيام", "30": "30 يومًا" },
+    keptRange: (days: number) => `${days} يومًا`,
     counts: (orders: number, cancelled: number, ignored: number, waiting: number, unpriced: number) => [arCount(orders, ["طلب واحد", "طلبان", "طلبات", "طلبًا"]),
       cancelled && `ملغي: ${cancelled}`, ignored && `تم تجاهله: ${ignored}`, waiting && `لم يُؤكَّد: ${waiting}`, unpriced && `بدون سعر: ${unpriced}`].filter(Boolean).join(" · "),
     basis: "من الطلبات المؤكَّدة، شاملة رسوم التوصيل.",
@@ -118,6 +120,9 @@ export default function OrderHistory(props: ContextProps) {
     </div>
   );
 }
+
+/** What the button says before the café's answer names it (the Worker's ORDER_RECORD_DAYS). */
+const KEPT_DAYS = 45;
 
 function Orders({ businessId, pageId, locale }: ContextProps) {
   const t = copy[locale];
@@ -227,7 +232,9 @@ function Orders({ businessId, pageId, locale }: ContextProps) {
 
   if (!data && !failed) return <LoadingState />;
 
-  const sum = data ? totals(data.days, from) : null;
+  // The widest choice is the days full orders are kept, so its button says that number and its money covers no more.
+  const keptDays = data?.keptDays ?? KEPT_DAYS;
+  const sum = data ? totals(data.days, range === "all" ? shiftDay(today, 1 - keptDays) : from) : null;
   const currency = data?.days.flatMap((day) => Object.keys(day.money))[0] ?? data?.orders.find((order) => order.prices)?.prices!.currency;
   const amounts = sum ? Object.entries(sum.money) : [];
   const big = amounts.length ? amounts.map(([code, minor]) => money(minor, code, locale)).join(" · ") : currency ? money(0, currency, locale) : null;
@@ -250,7 +257,7 @@ function Orders({ businessId, pageId, locale }: ContextProps) {
         <>
           <div className="grid grid-cols-4 gap-2" role="group" aria-label={t.title} data-help="tour.orders.range">
             {RANGES.map((key) => (
-              <Button key={key} type="button" className="h-11" variant={range === key ? "default" : "secondary"} aria-pressed={range === key} data-quick-action={key === "today" ? "today" : undefined} onClick={() => setRange(key)}>{t.ranges[key]}</Button>
+              <Button key={key} type="button" className="h-11" variant={range === key ? "default" : "secondary"} aria-pressed={range === key} data-quick-action={key === "today" ? "today" : undefined} onClick={() => setRange(key)}>{key === "all" ? t.keptRange(keptDays) : t.ranges[key]}</Button>
             ))}
           </div>
           {sum && (

@@ -15,7 +15,7 @@ import { OfferCard, offerStartsLine } from "./offer-card";
 import type { EditorContext } from "./photo-picker";
 import { endOffer, listOffers, offerConflict, offerWindowFor, readOfferPage, saveOffer, type OfferPage, type OfferSchedule } from "./offers-api";
 import { followDone } from "./done-result";
-import { windowFromChoice } from "./offer-fields";
+import { localInputToUtc } from "@/apps/shared/schedule-time";
 import { comboStart } from "./offer-combo";
 import { DraftError, draftFor, formFor, type Editing } from "./offer-draft";
 import { OfferForm } from "./offer-form";
@@ -98,17 +98,19 @@ export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel 
     const refuse = (message: string, at?: DraftError["at"]) => { setProblem({ message, at }); return false; };
     const now = new Date();
     let draft: OfferSchedule["draft"];
-    let timing: ReturnType<typeof windowFromChoice> | undefined;
     try {
       draft = draftFor(editing, catalog!.products, locale);
-      timing = editing.endsAt ? windowFromChoice({ mode: "price", amount: "", badge: null, endsAt: editing.endsAt }, now, locale) : undefined;
     } catch (reason) {
       return refuse(asError(reason).message, reason instanceof DraftError ? reason.at : "card");
     }
     // A product can be in one offer only. Saving used to take it out of the other offer silently, which left that offer's
     // title, description and price describing items it no longer had; now the owner chooses what to change.
+    // A new end is typed on the café's clock, as the card says.
+    const typed = editing.endsAt ? localInputToUtc(editing.endsAt, page.timezone) : null;
+    const timing = typed ? { endsAtUtc: typed } : undefined;
     const offerWindow = offerWindowFor(editing.offer, timing, now);
-    if (Date.parse(offerWindow.endsAtUtc) <= Date.parse(offerWindow.startsAtUtc)) return refuse(pick(locale, "The offer must end after it starts and after now.", "يجب أن ينتهي العرض بعد بدايته وبعد الآن."));
+    const end = Date.parse(offerWindow.endsAtUtc);
+    if (typed === "" || (typed && (end <= now.getTime() || end <= Date.parse(offerWindow.startsAtUtc)))) return refuse(pick(locale, "The offer must end after it starts and after now.", "يجب أن ينتهي العرض بعد بدايته وبعد الآن."));
     const conflict = offerConflict(draft.productIds, offerWindow, offers!, editing.offer?.id ?? null, productName, locale);
     if (conflict) return refuse(conflict);
     const form = formOpened.current;
@@ -163,7 +165,7 @@ export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel 
     const saved = editing.offer;
     return (
       <OfferForm key={formOpened.current} ctx={ctx} products={catalog.products} offers={offers} page={page} editing={editing} setEditing={setEditing}
-        note={note} problem={problem} onBack={() => { setEditing(null); setAsking(null); }} onSave={save}
+        note={note} problem={problem} onBack={() => { setEditing(null); setAsking(null); }} onSave={save} onOpen={startEdit}
         ending={saved && <OfferCard bare locale={locale} offer={saved} name={saved.draft.title ?? ""} products="" summary=""
           asking={asking?.id === saved.id} ending={ending} error={asking?.id === saved.id ? asking.error : null}
           onAsk={() => ask(saved.id)} onKeep={() => ask(null)} onEnd={() => void end(saved)} />} />

@@ -10,7 +10,7 @@ The owner first picked daily sales money with the list on each phone, then the s
 
 ## Page
 
-- Today, 7 days, 30 days, All. The chosen one is dark with white text.
+- Today, 7 days, 30 days, 45 days (the days full orders are kept, so it is not read as everything since the start; its money covers those days). The chosen one is dark with white text. The Sales view keeps "All": daily totals stay, so its "All" is every saved day.
 - The money large, one line under it (orders, cancelled, ignored, not confirmed, without a price), then "From confirmed orders, delivery fees included."
 - One quiet line per order: where and who, items, amount and time. Cancelled and ignored ones are grey and say so.
 - A pressed line opens in place: items with options, note, address, offers, total, WhatsApp Chat and Call, and "Open order" for 24 hours, then a line that says so. One at a time.

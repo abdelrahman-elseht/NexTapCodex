@@ -5,7 +5,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
-import { dateClockTime } from "@/apps/shared/clock";
+import { dateClockTime, zoneWords } from "@/apps/shared/clock";
+import { localInputToUtc } from "@/apps/shared/schedule-time";
 import { cn } from "@/apps/shared/utils";
 import { plainDigits, priceProblem, readHundredths } from "@/apps/owner/number-text";
 import { TONE_TEXT } from "@/apps/owner/order-history/change";
@@ -29,7 +30,7 @@ import { PhotoPicker, imageUrl, type EditorContext } from "./photo-picker";
 
 type View = { name: "card" | "more" | "line" | "add" } | { name: "items"; from: "card" | "more" } | { name: "group"; id: string };
 
-export function OfferForm({ ctx, products, offers, page, editing, setEditing, note, problem, onBack, onSave, ending }: {
+export function OfferForm({ ctx, products, offers, page, editing, setEditing, note, problem, onBack, onSave, onOpen, ending }: {
   ctx: EditorContext; products: CatalogProduct[]; offers: readonly OfferSchedule[]; page: OfferPage;
   editing: Editing; setEditing: (next: Editing) => void;
   /** What Sales filled in, said at the top. */
@@ -38,6 +39,8 @@ export function OfferForm({ ctx, products, offers, page, editing, setEditing, no
   problem: { message: string; at?: DraftError["at"] | undefined } | null;
   /** Back to the list of offers. */
   onBack: () => void; onSave: () => Promise<boolean>;
+  /** Leaves this card for another offer's, the one that already holds an item. */
+  onOpen: (offer: OfferSchedule) => void;
   /** How a saved offer is ended, shown under "Name and more". */
   ending: ReactNode;
 }) {
@@ -45,11 +48,14 @@ export function OfferForm({ ctx, products, offers, page, editing, setEditing, no
   const unit = currencyLabel(ctx.currency, locale);
   const [view, setView] = useState<View>(() => !editing.offer && !editing.productIds.length ? { name: "items", from: "card" } : { name: "card" });
   const [opened] = useState(() => JSON.stringify(editing));
-  const [leaving, setLeaving] = useState(false);
+  // Typed work is asked about first: what is being left for (the list, or another offer's card).
+  const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
   const [endsOpen, setEndsOpen] = useState(false);
   const set = (patch: Partial<Editing>) => setEditing({ ...editing, ...patch });
   const card = () => setView({ name: "card" });
-  const back = () => { if (JSON.stringify(editing) !== opened) setLeaving(true); else onBack(); };
+  const leaveFor = (go: () => void) => { if (JSON.stringify(editing) !== opened) setLeaving({ go }); else go(); };
+  const back = () => leaveFor(onBack);
+  const discard = leaving && <DiscardLine locale={locale} onKeep={() => setLeaving(null)} onDiscard={leaving.go} />;
 
   // A refused save goes to the view that holds what is wrong.
   useEffect(() => {
@@ -70,17 +76,20 @@ export function OfferForm({ ctx, products, offers, page, editing, setEditing, no
 
   if (view.name === "items") {
     const run = offerWindowFor(editing.offer, undefined, new Date());
-    const taken = new Map<string, string>();
+    const taken = new Map<string, { name: string; open?: (() => void) | undefined }>();
     for (const other of offers) {
       const starts = other.startsAtUtc ? Date.parse(other.startsAtUtc) : -Infinity, ends = other.endsAtUtc ? Date.parse(other.endsAtUtc) : Infinity;
       if (other.id === editing.offer?.id || !(starts < Date.parse(run.endsAtUtc) && ends > Date.parse(run.startsAtUtc))) continue;
-      for (const id of other.draft.productIds) taken.set(id, other.draft.title || pick(locale, "another offer", "عرض آخر"));
+      const name = (locale === "ar" && other.draft.titleAr) || other.draft.title || pick(locale, "another offer", "عرض آخر");
+      // The card opens one-price offers; a percent off one item is changed where it was made.
+      const open = other.draft.discount.type === "price" ? () => leaveFor(() => onOpen(other)) : undefined;
+      for (const id of other.draft.productIds) taken.set(id, { name, open });
     }
     const leave = () => { if (view.from === "more") setView({ name: "more" }); else if (editing.productIds.length) card(); else back(); };
     return escape(<>
       <OfferItems ctx={ctx} products={products} picked={editing.productIds} taken={taken} unit={unit} onBack={leave}
         onUse={(ids) => { setEditing(withItems(editing, ids, products)); setView({ name: view.from }); }} />
-      {leaving && <DiscardLine locale={locale} onKeep={() => setLeaving(false)} onDiscard={onBack} />}
+      {discard}
     </>, leave);
   }
   if (view.name === "add" || view.name === "group") {
@@ -108,9 +117,11 @@ export function OfferForm({ ctx, products, offers, page, editing, setEditing, no
   const limit = orderLimit(editing.options, locale);
   const Next = locale === "ar" ? ChevronLeft : ChevronRight;
   const saved = editing.offer?.endsAtUtc;
-  const written = (at: string | number, zone?: string) => dateClockTime(at, locale, { day: "numeric", month: "short" }, zone);
-  const endsShown = editing.endsAt && !Number.isNaN(Date.parse(editing.endsAt)) ? written(Date.parse(editing.endsAt))
-    : saved ? written(saved, page.timezone) : pick(locale, "After 7 days", "بعد ٧ أيام");
+  // Every time on the card is the café's own clock, and says whose it is.
+  const typedEnd = editing.endsAt ? localInputToUtc(editing.endsAt, page.timezone) : "";
+  const zone = zoneWords(page.timezone, locale);
+  const written = (at: string) => `${dateClockTime(at, locale, { day: "numeric", month: "short" }, page.timezone)} ${zone}`;
+  const endsShown = typedEnd ? written(typedEnd) : saved ? written(saved) : pick(locale, "After 7 days", "بعد ٧ أيام");
   // Picking a shape starts its own words; the same one tapped again keeps what is typed.
   const sticker = (badge: OfferBadge) => { if (badge !== editing.badge) set({ badge, autoBadge: false, ...(isOfferStickerKind(badge) ? { stickerText: defaultOfferStickerText(badge) } : {}) }); };
 
@@ -150,13 +161,12 @@ export function OfferForm({ ctx, products, offers, page, editing, setEditing, no
       {editing.badge === "sticker" && <PhotoPicker ctx={ctx} slot="sticker" label={pick(locale, "Sticker image", "صورة الشارة")} image={editing.stickerAssetId ? { src: "", mediaAssetId: editing.stickerAssetId, alt: pick(locale, "Offer sticker", "شارة العرض") } : null} alt={pick(locale, "Offer sticker", "شارة العرض")} onChange={(next) => set({ stickerAssetId: next.mediaAssetId })} />}
       <QuietLine label={pick(locale, "Ends", "ينتهي")} value={endsShown} help="offers.ends" open={endsOpen} onToggle={() => setEndsOpen((open) => !open)}>
         <Input type="datetime-local" aria-label={pick(locale, "Ends", "ينتهي")} value={editing.endsAt} className="h-11" onChange={(event) => set({ endsAt: event.target.value })} />
-        <p className="mt-1 text-xs text-muted-foreground">{saved ? pick(locale, "Empty keeps the end it has.", "فارغ يعني أن يبقى موعده كما هو.") : pick(locale, "Empty means it ends after 7 days.", "فارغ يعني أنه ينتهي بعد ٧ أيام.")}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{pick(locale, `Type it in ${zone}.`, `اكتب الوقت ${zone}.`)} {saved ? pick(locale, "Empty keeps the end it has.", "فارغ يعني أن يبقى موعده كما هو.") : pick(locale, "Empty means it ends after 7 days.", "فارغ يعني أنه ينتهي بعد ٧ أيام.")}</p>
       </QuietLine>
       {editing.options.map((group) => <GroupBox key={group.id} bundle businessId={ctx.businessId} pageId={ctx.pageId} locale={locale} currency={unit} group={group} products={products} onEdit={() => setView({ name: "group", id: group.id })} />)}
       {(limit.blocked || limit.warning) && <p role="status" className={cn("text-sm", limit.blocked ? "text-destructive" : "text-muted-foreground")}>{limit.blocked ?? limit.warning}</p>}
       <Button type="button" variant="outline" data-help="offers.add-more" className={addButton} onClick={() => setView({ name: "add" })}><Plus aria-hidden="true" />{pick(locale, "Add to this offer", "أضف لهذا العرض")}</Button>
     </SheetFrame>
-    {leaving ? <DiscardLine locale={locale} onKeep={() => setLeaving(false)} onDiscard={onBack} />
-      : <EditorFooter locale={locale} only={pick(locale, "Save offer", "احفظ العرض")} error={null} failure={problem ? { message: problem.message } : null} canDelete={false} onCancel={back} onDone={onSave} onDelete={() => undefined} />}
+    {discard || <EditorFooter locale={locale} only={pick(locale, "Save offer", "احفظ العرض")} error={null} failure={problem ? { message: problem.message } : null} canDelete={false} onCancel={back} onDone={onSave} onDelete={() => undefined} />}
   </>, back);
 }

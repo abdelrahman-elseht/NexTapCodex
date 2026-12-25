@@ -100,7 +100,6 @@ export const PICTURE_SIZES: Readonly<Record<string, readonly [width: number, hei
   "pages_editor-done": [780, 476],
   "pages_editor-fields": [780, 476],
   "pages_field-bundle-price": [780, 476],
-  "pages_field-bundle-title": [780, 476],
   "pages_field-page-currency": [780, 476],
   "pages_hours-special": [780, 476],
   "pages_identity-cover": [780, 476],
