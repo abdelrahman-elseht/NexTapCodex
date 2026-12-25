@@ -51,7 +51,9 @@ describe("pager push payload", () => {
     const payload = formatPagerPayload({ tableNumber: "12", customerName: "ع".repeat(40), items: Array.from({ length: 40 }, (_, i) => ({ name: `طبق ${i} ${"ممتاز ".repeat(8)}`, quantity: 1 })) });
     const value = JSON.parse(new TextDecoder().decode(payload)) as { items: Array<{ n: string }>; truncated?: number };
     expect(value.truncated).toBeGreaterThan(0);
-    expect(value.items.at(-1)?.n).toContain(`+${value.truncated} more items`);
+    // the count is its own field, for each screen to say in its own language: no name carries it
+    expect(value.truncated).toBe(40 - value.items.length);
+    expect(value.items.every((item) => !item.n.includes("more items"))).toBe(true);
     expect(payload.byteLength + 103).toBeLessThanOrEqual(4096);
   });
 

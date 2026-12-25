@@ -23,7 +23,8 @@ import { OrderBill, OrderLines, orderHeading, orderMoney } from "./order-lines";
 import { CancelStep, minutesLeft, readyMessage, readyProblem, readyText, useReady, type MadeCalls } from "./order-made";
 import { answeredState, markAnswered, markKeptOrder } from "./order-record";
 import { stampedText } from "./order-stamp";
-import { MADE_FOR_MS, readPagerOrder, type MarkPagerOrder, type OrderStampStep, type PagerOrder, type PagerOrderItem, type StampPagerOrder } from "./pager-order";
+import { MADE_FOR_MS, readPagerOrder, type MarkPagerOrder, type OrderStampStep, type PagerOrder, type StampPagerOrder } from "./pager-order";
+import { useWholeOrder, type ReadLines } from "./whole-order";
 
 /** A second tap of a double tap would land on the button that took the first one's place. */
 const SETTLE_MS = 500;
@@ -32,7 +33,7 @@ const STEPS = ["new", "making", "ready"] as const;
 type Props = { locale: "en" | "ar"; onMark?: MarkPagerOrder; onStamp?: StampPagerOrder | undefined; onStep?: OrderStampStep | undefined;
   /** Ready and Cancel on a confirmed order, and the check as the page opens. */ made?: MadeCalls | undefined;
   /** All the lines of an order whose notification was cut short (order-history/server.ts wholeItems). */
-  whole?: ((order: PagerOrder) => Promise<PagerOrderItem[] | null>) | undefined;
+  whole?: ReadLines | undefined;
   /** Any address under the order's `/owner/businesses/<id>/pages/<id>`, for that business's late-order minutes; the current one. */ pageUrl?: string };
 
 export function OrderPage(props: Props) {
@@ -50,15 +51,8 @@ function OpenOrder({ order, locale, onMark, onStamp, onStep, made, whole, pageUr
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const ready = useReady(order, made?.ready);
-  const [rest, setRest] = useState<PagerOrderItem[] | null>(null);
-  const askedRest = useRef(false);
-  useEffect(() => {
-    if (!order.truncated || !whole || askedRest.current) return;
-    askedRest.current = true;
-    void whole(order).then(setRest, () => undefined);
-  }, []);
   // what the screen lists: the whole order once it is read, else what the notification carried
-  const lines = useMemo(() => rest ? { ...order, items: rest, truncated: 0 } : order, [order, rest]);
+  const lines = useWholeOrder(order, whole);
   const { status, stampedBefore, stamped, cancelled, main, ignore, canStamp, typed, isConfirmed, cancelledHere, lateOrder, lateMinutes, now, doneAt, readyAt, gotAt } = card;
 
   // "‹ Orders": back to the screen it was opened on. A notification lands on Pager devices, which holds no orders, so from

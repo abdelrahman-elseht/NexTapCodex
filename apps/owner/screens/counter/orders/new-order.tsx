@@ -60,7 +60,7 @@ export function NewOrder({ entry, again, place, now, lateMinutes, onAnswered }: 
         {late && <LateBadge locale={locale} />}
         <span>{sinceText(entry.at, now, ar)}</span>
       </OrderHead>
-      {order ? (!order.cancelled || order.items.length > 0) && <Items order={order} locale={locale} money={details} />
+      {order ? (!order.cancelled || order.items.length > 0) && <Items order={order} locale={locale} money={details} base={base} />
         : entry.body && <p className="text-lg break-words whitespace-pre-line">{entry.body}</p>}
       {status && <p role="status" className="rounded-md bg-muted p-2 text-sm font-medium">{customerWords(status)}</p>}
       {order && !cancelled && <>

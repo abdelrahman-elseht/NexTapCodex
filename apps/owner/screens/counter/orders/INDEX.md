@@ -1,6 +1,6 @@
 # Cashier phone: Orders
 
-Parent: [cashier mode](../INDEX.md). The New, Making and Ready tabs. One order is open at a time, the others are rows. No new server call: confirm, ignore, ready, cancel, stamp and group steps are the ones the order card uses (`../../order-card-state.ts`).
+Parent: [cashier mode](../INDEX.md). The New, Making and Ready tabs. One order is open at a time, the others are rows. Confirm, ignore, ready, cancel, stamp and group steps are the ones the order card uses (`../../order-card-state.ts`). The one read of its own is the rest of an order too big for its notification (`../../whole-order.ts`), for the open order only.
 
 - `tabs.ts`: which tab each order is in, from the ring's lists, the phone's order history, what this screen did, held answers and an opened link. An order is in one tab at most.
 - `held-answer.ts`: Confirm and Ignore are held 5 seconds for Undo; sent early by the next answer or a flush; never sent twice; a failed send stays with its reason. `answers.ts` sends them (`keepalive`), records the reply and flushes on a hidden or closing page. An unsent answer is only in memory, so after a reload the order is unanswered.

@@ -43,6 +43,9 @@ export const masked = (phone: string) => `${phone.slice(0, 3)}•••${phone.s
 /** "2× Flat white, 1× Croissant" */
 export const itemsLine = (order: PagerOrder, locale: Locale) => order.items.map((item) => `${item.q}× ${item.n}`).join(locale === "ar" ? "، " : ", ");
 
+/** What a row says under its items when the notification could not carry them all. */
+export const moreItems = (n: number, locale: Locale) => locale === "ar" ? `و${arCount(n, ["صنف آخر", "صنفان آخران", "أصناف أخرى", "صنفًا آخر"])}` : `+${enCount(n, "more item")}`;
+
 export const tabName: Record<Tab, Record<Locale, string>> = {
   new: { en: "New", ar: "جديد" }, making: { en: "Making", ar: "قيد التحضير" }, ready: { en: "Ready", ar: "جاهز" },
 };
