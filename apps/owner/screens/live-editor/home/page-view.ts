@@ -2,15 +2,15 @@
 // "Your page" in the menu always opens it.
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
-/** home: "What do you want to change?". more, contact, photos: its lists. edit, see: the page itself. */
-export const PAGE_VIEWS = ["home", "more", "contact", "photos", "edit", "see"] as const;
+/** home: "What do you want to change?". more, contact, photos: its lists. identity: "Name, logo and cover". edit, see: the page itself. */
+export const PAGE_VIEWS = ["home", "more", "contact", "photos", "identity", "edit", "see"] as const;
 export type PageView = (typeof PAGE_VIEWS)[number];
 
 export function pageViewOf(value: string | null): PageView {
   return (PAGE_VIEWS as readonly string[]).includes(value ?? "") ? value as PageView : "home";
 }
 
-export function usePageViewAddress(): { view: PageView; onView: (next: PageView) => void } {
+export function usePageViewAddress(): { view: PageView; onView: (next: PageView | "back") => void } {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -19,6 +19,12 @@ export function usePageViewAddress(): { view: PageView; onView: (next: PageView)
     view,
     onView(next) {
       const depth = (location.state as { pageDepth?: number } | null)?.pageDepth ?? 0;
+      // One step back: the screen that led here, or the first screen when the address was opened directly.
+      if (next === "back") {
+        if (depth > 0) void navigate(-1);
+        else setParams({}, { replace: true });
+        return;
+      }
       // Back to the first screen: undo the steps that led here, so the phone's own Back then leaves Pages.
       if (next === "home") {
         if (depth > 0) void navigate(-depth);

@@ -1,6 +1,6 @@
 # UI refactor: the full task list
 
-Status: **reading finished; section 0 fixed on 2026-12-24 (F-4 last); cashier page, one-order screen, waiter page, connected phones, order history, Products list, Home, menu styles and the page editor's first screen chosen (see [CASHIER.md](CASHIER.md), [ORDER_SCREEN.md](ORDER_SCREEN.md), [WAITER_SCREEN.md](WAITER_SCREEN.md), [PHONES_SCREEN.md](PHONES_SCREEN.md), [HISTORY_SCREEN.md](HISTORY_SCREEN.md), [PRODUCTS_SCREEN.md](PRODUCTS_SCREEN.md), [HOME_SCREEN.md](HOME_SCREEN.md), [MENUS.md](MENUS.md) and [PAGE_EDITOR_SCREEN.md](PAGE_EDITOR_SCREEN.md)), no other design approved.** The owner chooses each design from pictures first.
+Status: **reading finished; section 0 fixed on 2026-12-24 (F-4 last); cashier page, one-order screen, waiter page, connected phones, order history, Products list, Home, menu styles and the page editor's screens chosen (see [CASHIER.md](CASHIER.md), [ORDER_SCREEN.md](ORDER_SCREEN.md), [WAITER_SCREEN.md](WAITER_SCREEN.md), [PHONES_SCREEN.md](PHONES_SCREEN.md), [HISTORY_SCREEN.md](HISTORY_SCREEN.md), [PRODUCTS_SCREEN.md](PRODUCTS_SCREEN.md), [HOME_SCREEN.md](HOME_SCREEN.md), [MENUS.md](MENUS.md) and [PAGE_EDITOR_SCREEN.md](PAGE_EDITOR_SCREEN.md)), no other design approved.** The owner chooses each design from pictures first.
 
 Read on: staging of 2026-12-24 (merge `985be2c2`), locally, at 390 px, and where noted 320 px and 1280 px, in English and Arabic.
 
@@ -196,7 +196,7 @@ Keep: Sold out is 2 presses and live at once; the Save button on a product row a
 
 Inventory: `editor.md`.
 
-Step 1 of [PAGE_EDITOR_SCREEN.md](PAGE_EDITOR_SCREEN.md) is built (not live): first screen, several days at once, publish states. It covers E-1 (the style card is in the page view only) and the closed-days part of E-10. The rest is open.
+Step 1 of [PAGE_EDITOR_SCREEN.md](PAGE_EDITOR_SCREEN.md) is built (not live): first screen, several days at once, publish states. "Name, logo and cover" and "Photos" are built too. Step 1 covers E-1 (the style card is in the page view only) and the closed-days part of E-10; Photos covers the photo part of E-10 (Undo). The rest is open.
 
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
@@ -260,6 +260,7 @@ Inventory: `loyaltyteam.md`.
 | T-2 | An expired invitation looks waiting | Misleading | 1 | B | T1-2 |
 | T-3 | Results of Resend, Revoke and Save access show at the top | Feedback | 1 | B | T1-1 |
 | T-4 | Access removed while working: "Reload" does not help; no way to ask the owner | Missing | 2 | B | T3 |
+| T-5 | Build first. Taking a helper's orders away leaves their connected phone getting every new order. List the phones with Remove in the same step ([spec](TEAM_SIGNIN_SCREEN.md)) | Missing | 1 | Local test | TEAM_SIGNIN_SCREEN |
 | G-1 | Sign-in problems share one title; a lost connection reads as a bad invitation | Misleading | 1 | B | A1-1, A2-1 |
 | G-2 | Signed out while working: typed text is lost | Missing | 1 | B | S3-1 |
 | G-3 | No account page: change email or phone, sign out other devices | Missing | 2 | C | M-7 |

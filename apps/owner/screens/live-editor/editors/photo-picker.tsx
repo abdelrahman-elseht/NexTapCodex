@@ -1,13 +1,14 @@
 // Owns choosing a private media photo for one profile image field: pick from the page library or upload a new file.
 // Excludes card layout and the media screen (screens/media.tsx); uses the owner media endpoints and upload preparation.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { ImagePlus } from "lucide-react";
-import { ownerGet, ownerPath, ownerRequest, ownerRequestErrorCode } from "@/apps/owner/api";
-import { COMPANION_SLOTS, OwnerMediaUploadError, PHOTO_SLOT_PIXELS, prepareOwnerPhoto, type PhotoSlot } from "@/apps/owner/media-upload";
+import { ownerGet, ownerPath, ownerRequestErrorCode } from "@/apps/owner/api";
+import { COMPANION_SLOTS, OwnerMediaUploadError, PHOTO_SLOT_PIXELS, type PhotoSlot } from "@/apps/owner/media-upload";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { cn } from "@/apps/shared/utils";
 import { PhotoCropScreen, type CropRect } from "./photo-crop-screen";
+import { uploadPhoto } from "./photo-upload";
 import { pick, type Locale } from "../copy";
 import type { ProfileImage } from "../profile-model";
 import type { OfferStart } from "./offer-start";
@@ -37,6 +38,7 @@ function fitsSlot(asset: LibraryAsset, slot: PhotoSlot): boolean {
 type CropStep = { file: File; card?: CropRect };
 
 const ALLOWED_TYPES = ["image/avif", "image/webp"] as const;
+const ACCEPTED = "image/png,image/jpeg,image/webp,image/avif,image/gif";
 /** Raster formats the browser can decode and compress; SVG and others are refused before processing. */
 const UPLOAD_TYPES = ["image/png", "image/jpeg", "image/webp", "image/avif", "image/gif"] as const;
 
@@ -107,7 +109,7 @@ export function imageUrl(ctx: EditorContext, image: ProfileImage | null): string
  * item-window crop (its window file is centred on the card crop), for a photo no item window shows, such as a category's.
  * look: how the chosen photo and its button sit (absent: a thumbnail beside the button). "wide" is a banner with the button
  * on it, as on a product's page; "tile" is one square to press, as in the new product window, with `beside` next to it. */
-export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLabel, windowCrop = true, look, beside }: {
+export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLabel, windowCrop = true, look, beside, active = false, onShown, onFailed }: {
   ctx: EditorContext;
   label: string;
   image: ProfileImage | null;
@@ -116,8 +118,14 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
   onChange: (next: ProfileImage) => void;
   libraryLabel?: string;
   windowCrop?: boolean;
-  look?: "wide" | "tile" | undefined;
+  /** inline: no thumbnail and no panel to open; an upload button over the owner's photos, for a row that is open (`active`). */
+  look?: "wide" | "tile" | "inline" | undefined;
   beside?: ReactNode;
+  active?: boolean;
+  /** What the field shows now, for a caller that draws it: the new photo while it uploads (`sending`), else the saved one. */
+  onShown?: (url: string, sending: boolean) => void;
+  /** Told when an upload did not go through; the reason is shown by the picker itself. */
+  onFailed?: () => void;
 }) {
   const { locale } = ctx;
   const [open, setOpen] = useState(false);
@@ -133,6 +141,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
   useEffect(() => () => { if (pendingUrl) URL.revokeObjectURL(pendingUrl); }, [pendingUrl]);
   const cropFile = cropStep?.file ?? null;
   const chooseButton = useRef<HTMLButtonElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const wasCropping = useRef(false);
   // A saved photo id carries no content type, which sets the preview extension; the library supplies it.
   const needsType = Boolean(image?.mediaAssetId && !image.mediaContentType);
@@ -140,13 +149,16 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
   const url = imageUrl(ctx, image && knownType && isAllowedType(knownType) ? { ...image, mediaContentType: knownType } : image);
 
   useEffect(() => {
-    if ((!open && !needsType) || assets) return;
+    if ((!open && !active && !needsType) || assets) return;
     let cancelled = false;
     ownerGet<{ assets: LibraryAsset[] }>(ctx.businessId, ctx.pageId, "/media")
       .then((result) => { if (!cancelled) setAssets(result.assets); })
       .catch(() => { if (!cancelled) setAssets([]); if (!cancelled) setMessage(pick(locale, "Your photo library could not load. Try again or upload a photo.", "تعذر تحميل مكتبة الصور. حاول مرة أخرى أو ارفع صورة.")); });
     return () => { cancelled = true; };
-  }, [open, needsType, assets, ctx.businessId, ctx.pageId, locale]);
+  }, [open, active, needsType, assets, ctx.businessId, ctx.pageId, locale]);
+  const shownRef = useRef(onShown);
+  shownRef.current = onShown;
+  useEffect(() => shownRef.current?.(pendingUrl || url, Boolean(pendingUrl)), [pendingUrl, url]);
 
   useEffect(() => {
     if (cropFile) wasCropping.current = true;
@@ -181,19 +193,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
     }).catch(() => undefined);
     const uploaded = startUpload();
     try {
-      const prepared = await prepareOwnerPhoto(file, slot, crop, windowCrop);
-      setMessage(pick(locale, "Uploading photo…", "جارٍ رفع الصورة…"));
-      const payload = new FormData();
-      payload.set("slot", prepared.slot);
-      payload.set("photo", prepared.photo.blob, prepared.photo.fileName);
-      if (prepared.photo.preview) payload.set("preview", prepared.photo.preview);
-      if (prepared.companion) payload.set("companion", prepared.companion.blob, prepared.companion.fileName);
-      // The cover's or logo's JPEG copy for link previews (WhatsApp shows no AVIF or WebP); absent when the browser made none.
-      if (prepared.share) payload.set("share", prepared.share.blob, prepared.share.fileName);
-      const created = await ownerRequest<LibraryAsset>(ownerPath(ctx.businessId, ctx.pageId, "/media"), {
-        method: "POST",
-        body: payload,
-      });
+      const created = await uploadPhoto(ctx, file, slot, crop, windowCrop, () => setMessage(pick(locale, "Uploading photo…", "جارٍ رفع الصورة…")));
       markFreshUpload(created.id);
       // The editor was closed while this uploaded: nothing will use the photo, so don't keep it.
       if (!mounted.current) { void removeFreshUploads(ctx.businessId, ctx.pageId, [created.id]); return; }
@@ -201,6 +201,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
       choose(created);
     } catch (error) {
       setMessage(uploadFailureText(error, locale));
+      onFailed?.();
     } finally {
       uploaded();
       if (uploadRun.current === run) uploadRun.current += 1;
@@ -208,6 +209,49 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
       setPendingUrl("");
     }
   }
+
+  function pickFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+    void photoFileProblem(file, locale).then((problem) => {
+      setMessage(problem ?? "");
+      if (!problem && mounted.current) setCropStep({ file });
+    });
+  }
+
+  /** The owner's photos that fit this spot; pressing one uses it. */
+  const library = (columns: string) => {
+      const fitting = assets?.filter((asset) => fitsSlot(asset, slot)) ?? null;
+      return fitting === null ? (
+      <p className="text-sm text-muted-foreground">{pick(locale, "Loading your photos…", "جارٍ تحميل صورك…")}</p>
+    ) : fitting.length === 0 ? (
+      <p className="text-sm text-muted-foreground">{pick(locale, "No photos yet. Upload one above.", "لا توجد صور بعد. ارفع صورة من الأعلى.")}</p>
+    ) : (
+      <ul className={cn("grid gap-2", columns)}>
+        {fitting.map((asset) => {
+          const selected = image?.mediaAssetId === asset.id;
+          return (
+            <li key={asset.id}>
+              <button
+                type="button"
+                aria-label={pick(locale, "Use this photo", "استخدام هذه الصورة")}
+                aria-pressed={selected}
+                onClick={() => choose(asset)}
+                className={cn("block aspect-square w-full overflow-hidden rounded-lg border-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50", selected ? "border-primary" : "border-transparent")}
+              >
+                <img
+                  src={imageUrl(ctx, { src: "", alt, mediaAssetId: asset.id, mediaContentType: isAllowedType(asset.contentType) ? asset.contentType : undefined })}
+                  alt=""
+                  className="size-full object-cover"
+                />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  };
 
   const picture = pendingUrl ? <img src={pendingUrl} alt="" aria-busy="true" className="size-full animate-pulse object-cover" />
     : url ? <img src={url} alt="" className="size-full object-cover" /> : <ImagePlus aria-hidden="true" className="size-6 text-muted-foreground" />;
@@ -217,7 +261,15 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
   return (
     <div className={cn("grid gap-2", look === "tile" && "content-start")} data-help={`photo.${slot}`}>
       <span className={cn("text-sm font-medium", look && "sr-only")}>{label}</span>
-      {look === "tile" ? <div className="flex items-start gap-3"><button ref={chooseButton} type="button" aria-expanded={open} aria-label={chooseWords} onClick={press}
+      {look === "inline" ? <div className="grid gap-3">
+        <input ref={fileInput} type="file" accept={ACCEPTED} disabled={busy} className="sr-only" tabIndex={-1} aria-hidden="true" onChange={pickFile} />
+        <Button ref={chooseButton} type="button" size="touch-lg" className="w-full font-semibold" disabled={busy} onClick={() => fileInput.current?.click()}>
+          {pick(locale, "Take or upload a photo", "التقط أو ارفع صورة")}
+        </Button>
+        {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
+        <span className="text-sm text-muted-foreground">{pick(locale, "Your photos", "صورك")}</span>
+        {library("grid-cols-4")}
+      </div> : look === "tile" ? <div className="flex items-start gap-3"><button ref={chooseButton} type="button" aria-expanded={open} aria-label={chooseWords} onClick={press}
         className={cn("flex size-24 shrink-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-xl bg-muted text-xs font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50", !url && !pendingUrl && "border border-dashed border-input bg-transparent")}>
         {url || pendingUrl ? picture : <>{picture}<span>{pick(locale, "Add photo", "أضف صورة")}</span></>}
       </button><div className="grid min-w-0 flex-1 gap-2">{beside}</div></div>
@@ -233,52 +285,14 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
         <div className="grid gap-3 rounded-xl border p-3">
           <label className="grid gap-1.5 text-sm">
             {pick(locale, "Upload a new photo", "رفع صورة جديدة")}
-            <Input type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif" disabled={busy} onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = "";
-              if (!file) return;
-              void photoFileProblem(file, locale).then((problem) => {
-                setMessage(problem ?? "");
-                if (!problem && mounted.current) setCropStep({ file });
-              });
-            }} />
+            <Input type="file" accept={ACCEPTED} disabled={busy} onChange={pickFile} />
           </label>
           {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
           {libraryLabel && <span className="text-sm">{libraryLabel}</span>}
-          {(() => {
-            const fitting = assets?.filter((asset) => fitsSlot(asset, slot)) ?? null;
-            return fitting === null ? (
-            <p className="text-sm text-muted-foreground">{pick(locale, "Loading your photos…", "جارٍ تحميل صورك…")}</p>
-          ) : fitting.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{pick(locale, "No photos yet. Upload one above.", "لا توجد صور بعد. ارفع صورة من الأعلى.")}</p>
-          ) : (
-            <ul className="grid grid-cols-3 gap-2">
-              {fitting.map((asset) => {
-                const selected = image?.mediaAssetId === asset.id;
-                return (
-                  <li key={asset.id}>
-                    <button
-                      type="button"
-                      aria-label={pick(locale, "Use this photo", "استخدام هذه الصورة")}
-                      aria-pressed={selected}
-                      onClick={() => choose(asset)}
-                      className={cn("block aspect-square w-full overflow-hidden rounded-lg border-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50", selected ? "border-primary" : "border-transparent")}
-                    >
-                      <img
-                        src={imageUrl(ctx, { src: "", alt, mediaAssetId: asset.id, mediaContentType: isAllowedType(asset.contentType) ? asset.contentType : undefined })}
-                        alt=""
-                        className="size-full object-cover"
-                      />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          );
-          })()}
+          {library("grid-cols-3")}
         </div>
       )}
-      {!open && message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
+      {!open && look !== "inline" && message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
       {cropStep && !cropStep.card && <PhotoCropScreen key="card" file={cropStep.file} slot={slot} locale={locale} onCancel={() => setCropStep(null)} onConfirm={(crop) => {
         if (slot === "catalog" && windowCrop) { setCropStep({ file: cropStep.file, card: crop }); return; }
         setCropStep(null);

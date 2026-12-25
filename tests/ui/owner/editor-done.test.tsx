@@ -21,6 +21,8 @@ vi.mock("react", async (original) => ({
   },
   useRef: (initial: unknown) => react.slot(() => ({ current: initial }))[1],
   useEffect: () => undefined,
+  // No router around the screen here; leaving it is tested in leave-guard.test.ts.
+  useContext: () => null,
   useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read(),
 }));
 

@@ -35,7 +35,7 @@ export const openProduct = step("see", "catalog.list", w("Open the item", "اف�
   { appears: "catalog.product.words", screen: "catalog", shot: { ring: "catalog.product.open" } });
 
 /** A tap on a part's row on Pages, which opens its window. */
-export const openPart = (section: Exclude<PageSection, "top-picks" | "catalog-categories" | "visitor-messages">, appears: Anchor, name: Words, say: Words): Step =>
+export const openPart = (section: Exclude<PageSection, "top-picks" | "catalog-categories" | "visitor-messages" | "gallery">, appears: Anchor, name: Words, say: Words): Step =>
   step("see", `part.${section}`, name, say, { appears, screen: "pages" });
 
 /** Something on Pages to look at or fill in freely, then Next. */

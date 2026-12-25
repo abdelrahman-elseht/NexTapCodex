@@ -76,13 +76,15 @@ export function useSoldOut({ businessId, pageId, productId, until, locale, onCha
 export function SoldOutSwitch(props: {
   businessId: string; pageId: string; productId: string; until: string | null | undefined; locale: Locale;
   onChange?: (until: string | null) => void;
+  /** Says nothing until the switch is on or has just answered, where room matters. */
+  brief?: boolean;
 }) {
   const { locale } = props;
   const { soldOut, busy, note, failed, state, toggle } = useSoldOut(props);
   return (
     <div className="grid gap-1" aria-busy={busy} data-help="catalog.product.sold-out" data-help-state={state}>
       <SwitchRow checked={soldOut} onCheckedChange={(next) => void toggle(next)} label={pick(locale, "Sold out today", "نفد اليوم")} />
-      <p role={failed ? "alert" : "status"} className={failed ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>
+      <p role={failed ? "alert" : "status"} hidden={props.brief && !note && !soldOut} className={failed ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>
         {note || pick(locale, "Guests see it as sold out and can't order it. It comes back by itself at 4 AM.", "يراه العملاء نافدًا ولا يمكنهم طلبه. يعود تلقائيًا الساعة 4 صباحًا.")}
       </p>
     </div>

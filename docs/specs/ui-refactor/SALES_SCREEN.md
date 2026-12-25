@@ -89,7 +89,7 @@ As built: `#sales/todo`, one file per suggestion in `apps/owner/order-history/ad
 - Ordered alone: the last 30 days, the item alone at least 10 times and the second item with it at least 3 times. Meal offers are left out.
 - Quiet hours: 4 weeks of daily totals; only week days with sales in 3 of them; a two hour slot under 60% of the other days.
 - "a month" is used when 30 days of sales exist; before that "so far".
-- "Make an offer" opens the offer form in the page editor already filled in (`#offers=…`, `editors/offer-start.ts`): two items make a new bundle with both chosen and a title from their names, and the owner types the price; a quiet day and hours make a new checkout offer (under the charges) with the day and hours set, and the owner types the percent. An item no longer on the menu leaves the bundle empty and says which. Nothing is saved until Done, and guests see it only after Publish.
+- "Make an offer" opens the offer card in the page editor already filled in (`#offers=…`, `editors/offer-start.ts`): two items make a new bundle with both chosen and a title from their names, and the owner types the price; a quiet day and hours make a new checkout offer (under the charges) with the day and hours set, and the owner types the percent. An item no longer on the menu leaves the bundle empty and says which. Nothing is saved until Save offer (Done for a checkout offer), and guests see it only after Publish.
 - Each suggestion has a tone: money being lost (red, minus), a chance to earn (green, plus), take a look (amber) or only to know (grey). The open one says the tone in words, then what was seen, then what to do about it. Under each amount, words say what the money is ("not confirmed, in 30 days"), not only the time.
 - Every sentence says its amount and over what time. Money an offer could bring is never rounded up. On the Arabic page an item still on the menu has its Arabic name; a meal offer or a deleted item keeps the name the guest saw.
 
@@ -116,3 +116,11 @@ The day rows (`page_order_days`, [order-day-summary.ts](../../../workers/phase1-
 ## Not included
 
 Profit (NexTap has no item cost). Price-drop offers on a single item are not marked on an order.
+
+## The offer card (built 2026-12-25)
+
+The owner found the old offer form hard and long, and chose one card from drawings (`design/offer-form/5-one-card-*.png`): a new offer asks which items, then shows the card with its name, photo and sticker filled in, so typing the price is enough. Name and more (both languages, sticker words, tags, ready time, crossed-out price, ending the offer) sits behind "Edit". Code: `apps/owner/screens/live-editor/editors/offer-form.tsx` (see that folder's index).
+
+- The card shows one photo, as the customer page does: the offer's own, else the first item's.
+- The saved offer's shape is unchanged. A line for something not on the menu uses the offer's "Includes" list the customer page already reads (12 lines at most).
+- A new offer can set its end date; left empty it ends after 7 days, as before.

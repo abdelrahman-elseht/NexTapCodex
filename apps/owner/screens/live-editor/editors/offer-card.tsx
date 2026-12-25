@@ -28,12 +28,14 @@ export function offerStartsLine(offer: Pick<OfferSchedule, "state" | "startsAtUt
 
 type Props = {
   locale: Locale; offer: OfferSchedule; name: string; products: string; summary: string;
+  /** Only the way to end it, as "Name and more" shows it under the offer's own fields. */
+  bare?: boolean;
   starts?: string | null | undefined;
   asking: boolean; ending: boolean; error: string | null;
   onEdit?: (() => void) | undefined; onAsk: () => void; onKeep: () => void; onEnd: () => void;
 };
 
-export function OfferCard({ locale, offer, name, products, summary, starts, asking, ending, error, onEdit, onAsk, onKeep, onEnd }: Props) {
+export function OfferCard({ locale, offer, name, products, summary, starts, asking, ending, error, onEdit, onAsk, onKeep, onEnd, bare }: Props) {
   const keep = useRef<HTMLButtonElement>(null);
   const endOfferButton = useRef<HTMLButtonElement>(null);
   const returning = useRef(false);
@@ -56,18 +58,18 @@ export function OfferCard({ locale, offer, name, products, summary, starts, aski
 
   const question = `offer-end-${offer.id}`;
   return (
-    <div className="grid gap-2 rounded-lg border p-3" data-help="offers.card" data-help-item={offer.id} onKeyDown={asking ? (event) => {
+    <div className={bare ? "grid gap-2" : "grid gap-2 rounded-lg border p-3"} data-help="offers.card" data-help-item={offer.id} onKeyDown={asking ? (event) => {
       if (event.key !== "Escape") return;
       // Escape answers Keep; without this it would close the whole offers window.
       event.preventDefault();
       event.stopPropagation();
       keepOffer();
     } : undefined}>
-      <div className="flex items-center justify-between gap-2 text-sm">
+      {!bare && <div className="flex items-center justify-between gap-2 text-sm">
         {/* the card leads with the offer's own title, as guests see it; the products follow */}
         <span className="grid min-w-0"><span className="font-medium">{name}</span>{products && <span className="truncate text-xs text-muted-foreground">{products}</span>}</span>
         <span className="tabular-nums">{summary}</span>
-      </div>
+      </div>}
       {asking ? (
         <div data-help="offers.end.confirm" className="grid gap-2">
           <div key="question" className="grid gap-1 border-t pt-3">
@@ -85,7 +87,7 @@ export function OfferCard({ locale, offer, name, products, summary, starts, aski
         {starts && <p key="starts" className="text-sm font-medium">{starts}</p>}
         <div key="actions" className="flex gap-2">
           {onEdit && <Button type="button" variant="outline" className="min-h-11 flex-1" onClick={onEdit}>{pick(locale, "Edit", "تعديل")}</Button>}
-          <Button ref={endOfferButton} type="button" variant="ghost" className="min-h-11 flex-1" onClick={onAsk}>{pick(locale, "End offer", "إنهاء العرض")}</Button>
+          <Button ref={endOfferButton} type="button" variant={bare ? "secondary" : "ghost"} className={bare ? "min-h-12 flex-1 font-semibold text-destructive hover:text-destructive" : "min-h-11 flex-1"} onClick={onAsk}>{bare ? pick(locale, "End this offer", "أنهِ هذا العرض") : pick(locale, "End offer", "إنهاء العرض")}</Button>
         </div>
         </>
       )}

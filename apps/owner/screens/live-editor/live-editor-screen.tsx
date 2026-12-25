@@ -17,6 +17,8 @@ import { EditorErrorBoundary } from "./editor-error-boundary";
 import { Button } from "@/apps/shared/components/ui/button";
 import { editValidation } from "./validation";
 import { MorphDialog } from "./morph-dialog";
+import { useCloseWarning, useLeaveAsk } from "./leave-ask";
+import { uploadsInFlight } from "./fresh-uploads";
 import { ownerPath } from "@/apps/owner/api";
 import { PreviewFrame, type PreviewHandle } from "./preview-frame";
 import { appendBlankItem, isListSection, moveItem, moveSection, removeItem, setSectionHidden } from "./model-updates";
@@ -33,6 +35,8 @@ import { slowPublishText, useSlowPublish } from "@/apps/owner/publish-feedback";
 import { PageHome } from "./home/page-home";
 import { PagePublishBar } from "./home/publish-bar";
 import type { PageView } from "./home/page-view";
+import { IdentityScreen } from "./identity/identity-screen";
+import { PhotosScreen } from "./photos/photos-screen";
 
 type DialogState = {
   open: boolean;
@@ -62,7 +66,7 @@ type Props = ContextProps & {
   onToggleLocale: () => void;
   /** The open part, when the address holds it (home/pages-route.tsx); without it the screen keeps it itself. */
   view?: PageView;
-  onView?: (view: PageView) => void;
+  onView?: (view: PageView | "back") => void;
   onProducts?: () => void;
 };
 
@@ -73,7 +77,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   const backgroundReloadRef = useRef<number | null>(null);
   const [ownView, setOwnView] = useState<PageView>("home");
   const view = addressView ?? ownView;
-  const setView = onView ?? setOwnView;
+  const setView = onView ?? ((next: PageView | "back") => setOwnView(next === "back" ? "home" : next));
   /** The page itself is on screen (to edit on it, or as customers see it); otherwise one of the lists is. */
   const onPage = view === "edit" || view === "see";
   const mode: PreviewMode = view === "see" ? "customer" : "edit";
@@ -96,6 +100,15 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   const draft = useProfileDraft({ businessId, pageId, locale, onDraftChanged: () => reloadPreviews() });
   const slowPublish = useSlowPublish(draft.publishing);
   const { model, commit } = draft;
+  // The screens that save by themselves change the page as it is when the change lands, such as after a long upload.
+  const latestModel = useRef(model);
+  latestModel.current = model;
+  const updateModel = (change: (current: ProfileModel) => ProfileModel) => {
+    if (!latestModel.current) return Promise.resolve(false);
+    return commit(latestModel.current = change(latestModel.current));
+  };
+  /** The row "Name, logo and cover" opens on, when Photos sends the owner there for the cover. */
+  const [identityStart, setIdentityStart] = useState<"cover" | undefined>(undefined);
   // Before the Publish that starts ordering times, one short notice.
   const timesNotice = useOrderTimesNotice({ businessId, pageId, locale, flush: draft.flush, onChangeTimes: () => openSectionFromIssue("order-modes") });
   // Edit shows the page with Edit pills and example content; Customer view is the same draft rendered exactly as the
@@ -169,6 +182,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
       setDialog({ open: true, section: external, index: null, isNew: message.action === "add", origin, working: model, item, context: message.context, saved: false, validationVisible: false, visit: ++visits.current });
       return;
     }
+    if (message.section === "profile-hero") return setView("identity");
+    if (message.section === "gallery") return setView("photos");
     if (!isEditableSection(message.section)) return;
     const index = typeof message.item === "number" ? message.item : null;
     if (message.action === "add") {
@@ -183,6 +198,11 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   function closeDialog() {
     setDialog((current) => (current ? { ...current, open: false } : current));
   }
+
+  // The window's X, edge and Escape ask first when typed changes would be lost.
+  const leave = useLeaveAsk(dialog, model ?? null, locale, closeDialog);
+  // A save that failed or is on its way, and a photo still uploading, would be lost by a reload or a closed tab.
+  useCloseWarning(() => draft.status === "saving" || draft.hasUnsaved() || uploadsInFlight() > 0);
 
   /** Done waits for the save. Saved: after a list item the window returns to that section's list so the next card needs no
    *  new tap, other sections close. Not saved: the window stays with what was typed and says why, and Done tries again. */
@@ -219,6 +239,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
 
   /** Scrolls the preview to a section the publish check reported and opens its editor. */
   function openSectionFromIssue(section: string, offerStart?: OfferStart | null) {
+    if (section === "profile-hero") return setView("identity");
+    if (section === "gallery") return setView("photos");
     if (onPage) {
       setMode("edit");
       editFrame()?.contentDocument?.querySelector(`[data-edit-section="${section}"]`)?.scrollIntoView({ block: "center" });
@@ -226,6 +248,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
     openPart(section, offerStart);
   }
 
+  /** A part with a screen of its own, drawn in place of the first screen and its lists. */
+  const ownScreen = !onPage && (view === "identity" || view === "photos") && model && !draft.loadError ? view : null;
   const publishNow = () => void timesNotice.guard(() => void draft.publish());
   /** A self-saving editor wrote something customers do not see yet. */
   const externalSaved = (section: string) => { setSavedSection(section); draft.markUnpublished(); };
@@ -247,9 +271,27 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   const overview = active !== null && active.index === null && isListSection(active.section);
   const title = active ? (overview ? listTitle(active.section, locale) : sectionTitle(active.section, locale, active.isNew)) : "";
 
+  /** The bar under the first screen, its lists and the screens that save by themselves. */
+  const publishBar = (extra: { onUndo?: (() => void) | undefined; onRetry?: (() => void) | undefined; savedText?: string | undefined } = {}) => (
+    <PagePublishBar locale={locale} status={draft.status} waiting={draft.unpublished} neverPublished={draft.draft?.publishedRevision === null && draft.publishState !== "published"}
+      savedSection={savedSection} publishing={draft.publishing || timesNotice.checking} slow={slowPublish} publishState={draft.publishState} issue={draft.publishIssue}
+      notice={draft.notice} conflict={draft.conflict} liveUrl={draft.liveUrl} onPublish={publishNow} onOpen={openSectionFromIssue}
+      onKeepMine={() => void draft.keepMine()} onTakeLatest={draft.takeLatest} onDismiss={draft.dismissNotice} {...extra} />
+  );
+
   return (
     <div data-testid="owner-main" data-page="owner-pages" data-help="pages.screen" className="relative -m-4 flex h-[calc(100dvh-var(--nx-bar,0px))] min-h-0 flex-col sm:-m-6 md:h-[calc(100dvh-3.5rem)]">
-      {!onPage && (
+      {ownScreen === "identity" && model && (
+        <IdentityScreen start={identityStart} ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }} model={model} onCommit={commit}
+          onBack={() => { setIdentityStart(undefined); setView("back"); }} onSecondLanguage={() => openPart("profile-hero")}
+          bar={(saved) => publishBar({ ...saved, onRetry: () => void commit(model) })} />
+      )}
+      {ownScreen === "photos" && model && (
+        <PhotosScreen ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }} model={model} update={updateModel}
+          onBack={() => setView("back")} onCover={() => { setIdentityStart("cover"); setView("identity"); }} publishShown={draft.unpublished} troubled={draft.status === "error" || draft.conflict}
+          bar={(saved) => publishBar({ ...saved, onRetry: () => void commit(model) })} />
+      )}
+      {!onPage && !ownScreen && (
         <>
           <div className="min-h-0 flex-1 overflow-y-auto">
             {draft.loadError ? (
@@ -270,12 +312,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
                 samples={samples} styleWaiting={styleWaiting} onView={setView} onOpen={openPart} onToggleLocale={onToggleLocale} onProducts={onProducts} />
             )}
           </div>
-          {model && !draft.loadError && (
-            <PagePublishBar locale={locale} status={draft.status} waiting={draft.unpublished} neverPublished={draft.draft?.publishedRevision === null && draft.publishState !== "published"}
-              savedSection={savedSection} publishing={draft.publishing || timesNotice.checking} slow={slowPublish} publishState={draft.publishState} issue={draft.publishIssue}
-              notice={draft.notice} conflict={draft.conflict} liveUrl={draft.liveUrl} onPublish={publishNow} onOpen={openSectionFromIssue}
-              onKeepMine={() => void draft.keepMine()} onTakeLatest={draft.takeLatest} onDismiss={draft.dismissNotice} />
-          )}
+          {model && !draft.loadError && publishBar()}
         </>
       )}
       {/* The page stays loaded behind the lists, so it opens at once and can say which parts are examples. */}
@@ -397,7 +434,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
           origin={active.origin}
           title={title}
           locale={locale}
-          onRequestClose={closeDialog}
+          onRequestClose={leave.request}
           onClosed={() => {
             setDialog(null);
             if (ringAfterClose.current) { ringAfterClose.current = false; setRingPublish(true); }
@@ -405,19 +442,22 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
           }}
         >
           {isExternalSection(active.section) ? (
+            <div className="contents" onInput={leave.typed}>
             <ExternalEditor
               section={active.section}
               ctx={{ businessId, pageId, locale, currency: pageCurrency(model), presetId: draft.draft?.businessTypePresetId ?? null, ...(model.orderDeals ? { orderDeals: model.orderDeals as NonNullable<EditorContext["orderDeals"]> } : {}), ...(active.offerStart ? { offerStart: active.offerStart } : {}) }}
               item={active.item}
               context={active.context}
-              onDraftRevision={(revision, patch) => { setSavedSection(active.section); draft.adoptDraftRevision(revision, patch); }}
+              onDraftRevision={(revision, patch) => { leave.stored(); setSavedSection(active.section); draft.adoptDraftRevision(revision, patch); }}
               onOpenSection={openSectionFromIssue}
               // A save that answers after its window was closed must not close the one open now.
-              onSaved={() => { externalSaved(active.section); if (shownRef.current?.visit === active.visit) closeDialog(); reloadPreviews(); }}
-              onChanged={() => { externalSaved(active.section); reloadPreviews(); }}
+              onSaved={() => { leave.stored(); externalSaved(active.section); if (shownRef.current?.visit === active.visit) closeDialog(); reloadPreviews(); }}
+              onChanged={() => { leave.stored(); externalSaved(active.section); reloadPreviews(); }}
               onShowPublish={() => { ringAfterClose.current = true; closeDialog(); }}
               onCancel={closeDialog}
+              onLeftCard={leave.stored}
             />
+            </div>
           ) : (
           <>
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
@@ -478,6 +518,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
           )}
         </MorphDialog>
       )}
+      {leave.question}
       {timesNotice.sheet}
       <DoneReport />
     </div>

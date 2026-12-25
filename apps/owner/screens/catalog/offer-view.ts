@@ -31,10 +31,10 @@ export function customerPays(choice: Pick<OfferChoice, "mode" | "amount">, price
 }
 
 /** "Sun" within a week, else "12 Jan", in the device's time like the date boxes of the offer sheet. */
-export function shortDay(utc: string, locale: Locale, now: number): string {
+export function shortDay(utc: string, locale: Locale, now: number, timeZone?: string): string {
   const at = new Date(utc);
   const near = Math.abs(at.getTime() - now) < 6 * 86_400_000;
-  return new Intl.DateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", near ? { weekday: locale === "ar" ? "long" : "short" } : { day: "numeric", month: "short" }).format(at);
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { ...(near ? { weekday: locale === "ar" ? "long" : "short" } : { day: "numeric", month: "short" }), ...(timeZone ? { timeZone } : {}) }).format(at);
 }
 
 /** The price a product's own offer gives right now; null when none runs or it cannot be told from the product. */
@@ -46,14 +46,14 @@ export function offerPrice(offer: OfferSchedule | null, priceMinor: number | nul
 export type OfferCell = { label: string; value: string };
 
 /** The row's Offer part: its value, and when it runs or why customers do not see it yet. */
-export function offerCell(offer: OfferSchedule | null, priceMinor: number | null, locale: Locale, now = Date.now()): OfferCell {
+export function offerCell(offer: OfferSchedule | null, priceMinor: number | null, locale: Locale, timeZone?: string, now = Date.now()): OfferCell {
   const name = text(locale, "Offer", "العرض");
   if (!offer) return { label: name, value: "+" };
   const later = Boolean(offer.startsAtUtc && Date.parse(offer.startsAtUtc) > now);
   const when = offer.state === "draft" ? text(locale, "not published", "غير منشور")
-    : later ? text(locale, `from ${shortDay(offer.startsAtUtc!, locale, now)}`, `من ${shortDay(offer.startsAtUtc!, locale, now)}`)
+    : later ? text(locale, `from ${shortDay(offer.startsAtUtc!, locale, now, timeZone)}`, `من ${shortDay(offer.startsAtUtc!, locale, now, timeZone)}`)
       : offer.onPage === false ? text(locale, "not published", "غير منشور")
-        : offer.endsAtUtc ? text(locale, `until ${shortDay(offer.endsAtUtc, locale, now)}`, `حتى ${shortDay(offer.endsAtUtc, locale, now)}`) : "";
+        : offer.endsAtUtc ? text(locale, `until ${shortDay(offer.endsAtUtc, locale, now, timeZone)}`, `حتى ${shortDay(offer.endsAtUtc, locale, now, timeZone)}`) : "";
   const pays = discounted(offer, priceMinor);
   const value = !isOwnOffer(offer) ? text(locale, "Bundle", "مجموعة")
     : offer.draft.discount.type === "percent" ? text(locale, `${offer.draft.discount.value}% off`, `خصم ${offer.draft.discount.value}%`)

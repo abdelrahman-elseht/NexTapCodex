@@ -17,9 +17,12 @@ Boundary: A list of what exists, what is wrong and what is proposed. It approves
 - [Home, spec](HOME_SCREEN.md): the owner's chosen mix for Home; not built.
 - [Menus, spec](MENUS.md): the owner's chosen bottom bar, and where every old menu entry goes; not built.
 - [Sales page, spec](SALES_SCREEN.md): the owner's chosen charts and sections; built, not deployed.
+- [Analytics, spec](ANALYTICS_SCREEN.md): page presses become a line in Sales (chosen); not built.
 - [AUTO_MESSAGES.md](AUTO_MESSAGES.md): proposed later step, automatic WhatsApp messages with the café's own Meta account.
-- [Page editor, spec](PAGE_EDITOR_SCREEN.md): the owner's chosen first screen, contacts, links and quick buttons; not built.
+- [Page editor, spec](PAGE_EDITOR_SCREEN.md): every screen of the owner's page as chosen; first screen, hours and name, logo and cover built, not live.
+- [Loyalty stamps page, spec](LOYALTY_SCREEN.md): three tabs chosen, the rest being chosen; not built.
 - [Orders that ring no phone, spec](UNRUNG_ORDERS.md): approved and built (2026-12-24, not live).
+- [Team, sign-in and Help, spec](TEAM_SIGNIN_SCREEN.md): the Team page's shape chosen, the rest being drawn; not built.
 - [Onboarding, decisions so far](ONBOARDING.md): paused.
 
 Reading the inventory: it describes staging of 2026-12-24. "Reviewer corrections" and "Reviewer notes" at the end of a file win over its text. Picture, spec and log names point to local working files that are not in the repository. All names and numbers in it are test data.

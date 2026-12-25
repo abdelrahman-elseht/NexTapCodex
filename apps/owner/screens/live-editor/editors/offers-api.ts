@@ -4,7 +4,7 @@ import { ownerGet, ownerPost, ownerPut } from "@/apps/owner/api";
 import type { EditorContext } from "./photo-picker";
 import { pick } from "../copy";
 import type { OfferStickerText } from "@/workers/phase1-foundation/src/domain/offer-stickers";
-import type { CatalogDetails, CatalogOption } from "@/apps/owner/screens/catalog/catalog-model";
+import { pageLanguageOfDraft, type CatalogDetails, type CatalogOption, type Locale } from "@/apps/owner/screens/catalog/catalog-model";
 
 export type OfferBadge = "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker";
 /** "price" is one fixed price (minor units) over all listed products; "fixed" is an amount off one product, kept for existing offers. */
@@ -18,8 +18,8 @@ export type OfferDraft = {
   /** Sticker text in both languages for a text sticker kind; the kind's default is used when absent. */
   stickerText?: OfferStickerText;
   imageAssetId?: string; stickerAssetId?: string;
-  /** Tags and facts shown in the bundle's item window (the product details shape). */
-  details?: Pick<CatalogDetails, "tags" | "facts">;
+  /** What the bundle's item window shows: tags, facts, its own "Includes" lines, photos (the product details shape). */
+  details?: CatalogDetails;
   /** The bundle's own option groups (a choice of items), in the product option shape. */
   options?: CatalogOption[];
 };
@@ -56,12 +56,14 @@ export async function listOffers(ctx: EditorContext): Promise<OfferSchedule[]> {
 }
 
 /** What the offers list says about a later offer: whether the page was ever published, and the clock it runs on. */
-export type OfferPage = { neverPublished: boolean; timezone: string };
+export type OfferPage = { neverPublished: boolean; timezone: string; pageLanguage?: Locale | undefined };
+
+type PageDraft = NonNullable<Parameters<typeof pageLanguageOfDraft>[0]>;
 
 export async function readOfferPage(ctx: EditorContext): Promise<OfferPage> {
-  const page = await ownerGet<{ publishedRevision?: number | null; timezone?: string }>(ctx.businessId, ctx.pageId, "/draft")
+  const page = await ownerGet<PageDraft & { publishedRevision?: number | null; timezone?: string }>(ctx.businessId, ctx.pageId, "/draft")
     .catch(() => null);
-  return { neverPublished: page?.publishedRevision === null, timezone: page?.timezone || "Africa/Cairo" };
+  return { neverPublished: page?.publishedRevision === null, timezone: page?.timezone || "Africa/Cairo", pageLanguage: pageLanguageOfDraft(page) };
 }
 
 /** The start and end to save. A chosen window wins; otherwise a future start is kept (so an edit does not start a scheduled offer early) and the end is kept or set 7 days out. */
@@ -121,7 +123,7 @@ export function offerConflict(productIds: readonly string[], window: { startsAtU
     const shared = other.draft.productIds.filter((id) => productIds.includes(id));
     if (shared.length === 0) continue;
     const names = shared.map(productName).join(pick(locale, ", ", "، "));
-    const offerName = other.draft.title || other.draft.productIds.map(productName).join(pick(locale, " + ", " + "));
+    const offerName = (locale === "ar" && other.draft.titleAr) || other.draft.title || other.draft.productIds.map(productName).join(pick(locale, " + ", " + "));
     return pick(locale,
       `${names} is already in the offer "${offerName}". Remove it there or end that offer first, so its text and price still match.`,
       `${names} موجود بالفعل في عرض "${offerName}". أزله من هناك أو أنهِ ذلك العرض أولًا، حتى يبقى نصه وسعره مطابقين.`);
