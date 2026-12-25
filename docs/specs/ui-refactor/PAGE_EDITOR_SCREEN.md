@@ -22,7 +22,8 @@ Map: [State](#state-of-each-choice) · [Why](#why) · [First screen](#first-scre
 | Photos: every photo in view with its extra photos (drawing A), several photos picked at once, saving by itself with Undo | Chosen by the owner |
 | Services, reviews, locations, questions: one list under the live part of the page, a card opens in place (drawing A) | Chosen by the owner |
 | The card turns to its back while its back is edited; the button is named by the owner (never "Book now button" in the editor), with its place and a ready message that can be changed | Asked for by the owner |
-| How those two changes are drawn (pictures 24 and 25) | Sent, **not answered yet** |
+| How those two changes are drawn (pictures 24 and 25) | Approved by the owner |
+| A switch "Use your page's number", on to begin with; off opens a box for another number | Asked for by the owner |
 | Page style and words, ordering and offers | **Not drawn yet** |
 
 Turned down first: the real page with Edit marks, a list of all parts, and the page above its fields. Reason: hard to use, buttons compete, nothing to focus on.
@@ -108,11 +109,20 @@ The owner: do not call it "Book now button", since the owner can change its name
 - The folded row is "Button on the card" and shows its name and place, such as "Book now · WhatsApp". The button is always on the back of the card; there is no off switch.
 - "Words on the button": up to 18 characters. Empty means the page's own words ("Book now").
 - "It opens": WhatsApp, Call, SMS, Email or Link, and "Use the same as your other cards" (today's "Same as page").
-- The number, email or link. An empty number means the page's number; email and link must be filled.
+- **The number:** a switch "Use your page's number", with that number shown, **on to begin with** (the owner). Off opens a box for another number. Email and link have their own box, which must be filled.
 - WhatsApp, SMS and Email have a message. The box **starts filled** with the ready words, which the owner can change, with "+ Business name", "+ Service", "+ Price", "+ Branch", "+ Page link", "Use the first words again", and the message the guest will send shown under it. Today's ready messages stay, folded. Email also has a subject. Call and Link send no message.
 - If the message is left as the ready words, store nothing, so the card keeps following the page's message.
 
 Read in the code, not run: the button's words, the five places, the number or link, the message with those words and the live example all exist today (`editors/cta-fields.tsx`). New: the card turns, the box starts filled instead of showing grey text, and the name of the section.
+
+## The number switch
+
+The owner: by default use the number already in use; elsewhere it is a switch, on to begin with, and turning it off opens the number.
+
+- Read as: every place that would ask for a phone or WhatsApp number again shows the switch instead. Today those are the card button and the page's own button (WhatsApp, Call, SMS). A new place that asks for one does the same.
+- The page's number is today's rule: for WhatsApp the page's WhatsApp number, else its phone; for Call and SMS its phone. With several numbers, the first of that kind.
+- On: store no number, so a later change to the page's number follows. Off and left empty: the same as on.
+- Payments are not switched by this: there the number is typed once and ticked for each use, so money never goes to a number the owner did not tick.
 
 ## Orange Cash
 
