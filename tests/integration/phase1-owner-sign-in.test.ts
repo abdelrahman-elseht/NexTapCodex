@@ -135,6 +135,12 @@ describe("owner sign-in by emailed code", () => {
     expect(await answer.json()).toEqual({ signedOutOthers: true });
     expect(answer.headers.get("set-cookie")).toBeNull();
     expect(await Promise.all([lost, mine, somebody].map(signedIn))).toEqual([false, true, true]);
+    // The lost phone is told it was signed out, so it clears everything; still so after the owner signs in once more.
+    await signIn("owner@example.test");
+    const told = await app.request("/owner/discovery", { headers: { cookie: lost } }, env);
+    expect([told.status, await told.json()]).toEqual([401, { error: "unauthorized", signedOut: true }]);
+    const unknown = await app.request("/owner/discovery", { headers: { cookie: `__Host-nextap_owner_session=${"a".repeat(43)}` } }, env);
+    expect([unknown.status, await unknown.json()]).toEqual([401, { error: "unauthorized" }]);
     // A phone that was signed out cannot sign anyone out.
     expect((await signOutOthers(lost)).status).toBe(401);
     expect(await signedIn(mine)).toBe(true);

@@ -103,6 +103,8 @@ export interface OwnerActor {
 export interface AppVariables {
   actor: StaffActor;
   ownerActor?: OwnerActor;
+  /** Set by security/identity.ts when the request's session cookie was ended by a sign-out. */
+  sessionSignedOut?: boolean;
   // Set by routes/owner-counter.ts when this phone is in cashier mode (its cookie matches an active lock).
   counterLock?: CounterLock;
   /** The counter phone's café tier, read by routes/owner-counter.ts requireCounter. */
