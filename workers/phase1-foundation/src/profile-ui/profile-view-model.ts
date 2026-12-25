@@ -179,6 +179,8 @@ export interface BusinessProfileViewModel {
   contactEntries?: ContactEntry[];
   /** What else "Add to contacts" saves (site/site-saved-contact.ts). */
   savedContact?: { hours?: boolean; description?: boolean; note?: string };
+  /** The time zone the owner picked. The owner's publish moves the page's clock (business_pages.timezone) and the hours to it. */
+  cafeTimeZone?: string;
   /** The owner's own line at the bottom of the page. */
   footerText?: string;
   /** ISO code of the business currency (domain/profile-visitor-settings.ts lists the choices); absent means EGP. */

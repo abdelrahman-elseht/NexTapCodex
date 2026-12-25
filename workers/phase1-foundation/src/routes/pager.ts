@@ -188,6 +188,10 @@ router.post("/api/pager/:slug", async (c) => {
   // written and no phone rings: the guest's page shows the server's lines and totals and asks for Confirm again (with a new
   // idempotency key, as this one wrote nothing).
   if (priced && totals && order.expectTotalMinor !== undefined && (priced.totalMinor !== order.expectTotalMinor || priced.lines.some((line) => line.problem))) {
+    // With every line refused, the page would drop them all and hide its own message with the empty cart. Answer with words
+    // it shows and keep the cart; `closed` makes it take a new id, as this one wrote nothing.
+    const [first] = priced.lines;
+    if (first && priced.lines.every((line) => line.problem)) return c.json({ error: "not_orderable", closed: true, message: notOrderable(first, asked === "ar" || asked === "en" ? asked : language) }, 429);
     return c.json({ error: "prices_changed", lines: priced.lines, totals }, 409);
   }
   const push = c.env.VAPID_PUBLIC_KEY && c.env.VAPID_PRIVATE_KEY && c.env.VAPID_SUBJECT
@@ -231,7 +235,9 @@ router.post("/api/pager/:slug", async (c) => {
     ...(priced && totals ? { offerMinors: priced.offers.map((offer) => offer.minor), prices: totals } : {}),
     items: priced ? priced.lines.map((line) => ({ name: line.name, quantity: line.quantity, ...(line.options ? { options: line.options } : {}),
       ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}) }))
-      : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) };
+      : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}),
+        // a page from before lines carried item ids: nothing could be priced or checked, and staff are told on each line
+        ...(wantsPrice ? {} : { problem: "unchecked" as const }) })) };
   const orders = orderBook(c.env, page.pageId);
   const guard = await orders.guard({ readyInMinutes: readyIn, groupMembers: groupMembersJson(members), table: guardTable, device: await deviceKey(page.pageId, phoneId, ip), address: await addressKey(page.pageId, ip), newDevice,
     repeatKey: await repeatKey(page.pageId, guardTable, order.items), orderId, limits: { tableWaitingMax: page.tableWaitingMax, phoneGapMinutes: page.phoneGapMinutes },
@@ -268,6 +274,13 @@ router.post("/api/pager/:slug", async (c) => {
  * rings. Anyone else's copy of the id, an order still on its way, or one that never went through answers 429 as before.
  * Retries count only on their own key ("replay:", 6 a minute per order id), so a flood of one id stays a few reads.
  */
+/** Why an order with no line that can be taken was not sent, in the guest page's language. */
+function notOrderable(line: { name: string; problem?: string }, language: "en" | "ar"): string {
+  if (line.problem === "option") return language === "ar" ? `لم يُرسل الطلب. اختيارات «${line.name}» تغيّرت: حدّث الصفحة، ثم احذفه وأضفه من جديد، أو اسأل فريق العمل.`
+    : `Not sent. The choices for ${line.name} need picking again: reload the page, remove it and add it again, or ask the staff.`;
+  return language === "ar" ? `لم يُرسل الطلب. «${line.name}» غير متاح الآن، احذفه من طلبك.` : `Not sent. ${line.name} is not available now. Remove it from your order.`;
+}
+
 async function orderRetry(c: Context<App>, input: { slug: string; ip: string; orderId: string; phone: string | null }): Promise<Response> {
   const refused = () => c.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });
   if (!(await c.env.PAGER_PHONE_LIMITER!.limit({ key: `replay:${input.orderId}` })).success) return refused();

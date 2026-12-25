@@ -76,6 +76,8 @@ export type ProfileModel = {
   openingHours: ProfileHours[];
   /** The week the page works "Open now" out from (editors/hours-model.ts writes it with openingHours); weekday 0 is Sunday. */
   openingWeek?: OpeningWeek | undefined;
+  /** The time zone the owner picked (editors/hours-days.ts pickTimezone); their publish moves the page's clock to it. */
+  cafeTimeZone?: string | undefined;
   /** Special dates that replace a day's hours, YYYY-MM-DD inclusive; no hours means closed all day. */
   openingExceptions?: OpeningException[] | undefined;
   branches: ProfileBranch[];

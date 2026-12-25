@@ -242,6 +242,23 @@ describe("what a publish carries", () => {
   describe("a live page", () => {
     beforeEach(async () => { await ok(publishPage("baseline")); });
 
+    it("moves the page's clock to the zone the owner picked, at their publish and not before", async () => {
+      const zone = async () => (await DB.prepare("SELECT timezone FROM business_pages WHERE id='sp'").first<{ timezone: string }>())!.timezone;
+      const draft = (path: string, value: string) => DB.prepare(
+        `UPDATE page_sections SET content_json = json_set(content_json, '${path}', ?) WHERE page_id='sp'`).bind(value).run();
+      // Hours in another zone with no pick (a page from before): the clock stays as it was.
+      await draft("$.openingWeek.timezone", "Asia/Dubai");
+      await ok(publishPage("no-pick"));
+      expect(await zone()).toBe("Africa/Cairo");
+      expect((await live()).profile).toMatchObject({ pageTimeZone: "Africa/Cairo", openingWeek: { timezone: "Asia/Dubai" } });
+
+      await draft("$.cafeTimeZone", "Asia/Riyadh");
+      expect(await zone()).toBe("Africa/Cairo");
+      await ok(publishPage("picked"));
+      expect(await zone()).toBe("Asia/Riyadh");
+      expect((await live()).profile).toMatchObject({ pageTimeZone: "Asia/Riyadh", openingWeek: { timezone: "Asia/Riyadh" } });
+    });
+
     it("keeps an unpublished running offer and notice out of every publish the owner did not ask for", async () => {
       await inEditor("mine", "coffee", 10);
       await ownerPlan("note", "announcement", notice("Not yet published notice"), {}, { inEditor: true });
