@@ -8,7 +8,8 @@ Boundary: The Team page, a person's page and T-5 are built (`apps/owner/screens/
 
 - Approved: T-5 phone removal, the Team page, one person's page with roles (built).
 - Approved, to build (2026-12-25): G-2, sign-in opens over the page so typed text stays (below).
-- Still to draw, one screen at a time: T-4; G-1 sign-in messages; G-3 account page (chosen below, not built); G-4 cashier phone picker (chosen below, not built); K-1 (works today, below); K-2 (chosen below, not built); K-3 (formal Arabic, chosen below).
+- Chosen, to build (2026-12-25): G-3 account page, G-4 cashier phone picker, K-2 lesson after a failed save, K-3 formal Arabic (all below). K-1 already works.
+- Still to draw, one screen at a time: T-4; G-1 sign-in messages.
 
 ## Signed out while typing (G-2), approved by the owner 2026-12-25
 
