@@ -172,13 +172,13 @@
 
   // The Details line of an order: the address for delivery, otherwise the old cart's wording for the order type.
   const DETAILS = {
-    en: { dine_in: 'Served at your table', pickup: 'The business will confirm pickup time.', at: 'Pickup' },
-    ar: { dine_in: 'تُقدَّم على طاولتك', pickup: 'سيؤكد النشاط التجاري وقت الاستلام.', at: 'استلام' },
+    en: { dine_in: 'Served at your table', pickup: 'The business will confirm pickup time.', at: 'Pickup,' },
+    ar: { dine_in: 'تُقدَّم على طاولتك', pickup: 'سيؤكد النشاط التجاري وقت الاستلام.', at: 'استلام،' },
   };
-  // delivery: the address; pickup: "Pickup, <time>" once the customer has entered a time (the business note until then); on-site: the table note
+  // delivery: the address; pickup: "Pickup, <time>" (the label carries its language's comma, here and in site-messages.ts) once the customer has entered a time (the business note until then); on-site: the table note
   const detailsText = (modeId, language, address, pickupTime = '', words = {}) => {
     if (modeId === 'delivery') return address;
-    if (modeId === 'pickup' && pickupTime) return `${words.pickupLabel || (DETAILS[language] ?? DETAILS.en).at}, ${pickupTime}`;
+    if (modeId === 'pickup' && pickupTime) return `${words.pickupLabel || (DETAILS[language] || DETAILS.en).at} ${pickupTime}`;
     return (modeId === 'dine_in' ? words.tableNote : words.pickupNote) || (DETAILS[language] ?? DETAILS.en)[modeId];
   };
 
