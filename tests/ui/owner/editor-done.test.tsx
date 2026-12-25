@@ -93,7 +93,7 @@ describe("Done in a page editor window", () => {
   const retype = (body: string) => { const now = editing()!; now.onChange({ ...now.model, update: { ...now.model.update!, message: body } }); screen(); };
 
   it("keeps the window until the save answers, then closes it", async () => {
-    tap("update"); retype("New");
+    tap("opening-hours"); retype("New");
     const answer = slowSave();
     const done = footer().onDone();
     expect(dialog()!.props.open).toBe(true);
@@ -103,7 +103,7 @@ describe("Done in a page editor window", () => {
   });
 
   it("stays with the typed text and the reason when the save fails, and closes on the next try", async () => {
-    tap("update"); retype("New");
+    tap("opening-hours"); retype("New");
     draft.commit.mockResolvedValueOnce(false);
     await footer().onDone();
     expect(dialog()!.props.open).toBe(true);
@@ -116,7 +116,7 @@ describe("Done in a page editor window", () => {
   });
 
   it("asks which version to keep when the page was saved elsewhere", async () => {
-    tap("update"); retype("Mine");
+    tap("opening-hours"); retype("Mine");
     draft.commit.mockImplementationOnce(async () => { draft.conflict = true; return false; });
     await footer().onDone();
     expect(footer().failure?.choices?.map((choice) => choice.label)).toEqual(["Keep my change", "Use the other version"]);
@@ -133,13 +133,19 @@ describe("Done in a page editor window", () => {
     expect(named(screen(), "ContactScreen")).toBeDefined();
   });
 
-  it("leaves a window opened meanwhile alone when a closed one's save answers", async () => {
+  it("opens Today's news as its own screen, with no window", () => {
     tap("update");
+    expect(dialog()).toBeUndefined();
+    expect(named(screen(), "NewsScreen")).toBeDefined();
+  });
+
+  it("leaves a window opened meanwhile alone when a closed one's save answers", async () => {
+    tap("opening-hours"); retype("Changed");
     const answer = slowSave();
     const done = footer().onDone();
     footer().onCancel();
     expect(dialog()!.props.open).toBe(false);
-    tap("update"); retype("Typed in the second window");
+    tap("opening-hours"); retype("Typed in the second window");
     answer(true);
     await done;
     expect(dialog()!.props.open).toBe(true);
@@ -147,7 +153,7 @@ describe("Done in a page editor window", () => {
   });
 
   it("keeps what was typed while the save ran", async () => {
-    tap("update");
+    tap("opening-hours"); retype("Changed");
     const answer = slowSave();
     const done = footer().onDone();
     retype("Typed during the save");

@@ -9,7 +9,6 @@ import { HeroEditor } from "./hero-editor";
 import { HoursEditor } from "./hours-editor";
 import { ReviewEditor } from "./review-editor";
 import type { EditorProps } from "./types";
-import { UpdateEditor } from "./update-editor";
 import { FooterLogoEditor } from "./footer-logo-editor";
 import { isExternalSection } from "./external-editor";
 import { VisitorMessagesEditor } from "./visitor-messages-editor";
@@ -91,7 +90,6 @@ function sectionBody(section: string, props: EditorProps) {
   switch (section) {
     case "profile-hero": return <HeroEditor {...props} />;
     case "profile-footer": return <FooterLogoEditor {...props} />;
-    case "update": return <UpdateEditor {...props} />;
     case "services": return <CardItemEditor {...props} section="services" />;
     case "reviews": return <ReviewEditor {...props} />;
     case "about": return <AboutEditor {...props} />;

@@ -41,6 +41,8 @@ import { ListScreen } from "./lists/list-screen";
 import { CheckoutOffersScreen } from "./checkout-offers/offers-screen";
 import { isListView } from "./lists/list-kinds";
 import { AboutScreen } from "./about/about-screen";
+import { NewsScreen } from "./news/news-screen";
+import type { Access } from "@/apps/owner/destinations";
 import { OrderingScreen, type OrderingAsk } from "./ordering/ordering-screen";
 import { WifiScreen } from "./wifi/wifi-screen";
 import { wifiWrites } from "./wifi/wifi-writes";
@@ -71,12 +73,14 @@ type DialogState = {
   offerStart?: OfferStart;
   /** Opening hours: how many days are picked, said on the window's button. */
   days?: number;
+  /** Opening hours opened for today: the special days are open. */
+  special?: boolean;
 };
 
 
 /** Parts with a screen of their own instead of a window. */
-const SCREEN_OF: Partial<Record<string, PageView>> = { about: "about", wifi: "wifi", "order-modes": "ordering", "order-charges": "checkout-offers" };
-const OWN_SCREENS: ReadonlySet<PageView> = new Set(["identity", "photos", "checkout-offers", "about", "wifi", "wifi-ask", "ordering", "ordering-delivery", "ordering-tax", "ordering-service", "ordering-times"]);
+const SCREEN_OF: Partial<Record<string, PageView>> = { update: "news", about: "about", wifi: "wifi", "order-modes": "ordering", "order-charges": "checkout-offers" };
+const OWN_SCREENS: ReadonlySet<PageView> = new Set(["identity", "photos", "checkout-offers", "news", "about", "wifi", "wifi-ask", "ordering", "ordering-delivery", "ordering-tax", "ordering-service", "ordering-times"]);
 
 type Props = ContextProps & {
   onToggleLocale: () => void;
@@ -84,12 +88,14 @@ type Props = ContextProps & {
   view?: PageView;
   onView?: (view: PageView | "back") => void;
   onProducts?: () => void;
+  /** A team member's switches on this page; null or nothing for the owner. */
+  access?: Access;
 };
 
 /** The "Page style and words" screen a part of the page opens. */
 const lookViewOf = (section: string) => (section === "page-labels" ? "words" : section === "visitor-messages" ? "messages" : null);
 
-export default function LiveEditor({ businessId, pageId, locale, onToggleLocale, view: addressView, onView, onProducts }: Props) {
+export default function LiveEditor({ businessId, pageId, locale, onToggleLocale, view: addressView, onView, onProducts, access = null }: Props) {
   const editRef = useRef<PreviewHandle>(null);
   const customerRef = useRef<PreviewHandle>(null);
   const frameBoxRef = useRef<HTMLDivElement>(null);
@@ -373,6 +379,13 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
           onSaved={() => setSavedSection(ownScreen)} onBack={() => { setListStart(undefined); setView("back"); }} publishShown={draft.unpublished} troubled={draft.status === "error" || draft.conflict}
           bar={(saved) => publishBar({ ...saved, onRetry: () => void commit(model) })} />
       )}
+      {ownScreen === "news" && model && (
+        <NewsScreen ctx={screenCtx} model={model} saving={{ ...profileSaving, onSaved: () => setSavedSection("update") }} trouble={draftTrouble()} access={access}
+          pageZone={draft.draft?.timezone} onBack={() => setView("back")}
+          onOpenHours={() => setDialog({ open: true, section: "opening-hours", index: null, isNew: false, origin: null, working: latestModel.current ?? model, item: null, context: null, saved: false, validationVisible: false, visit: ++visits.current, special: true })}
+          publish={{ run: publishNow, state: draft.publishState, publishing: draft.publishing || timesNotice.checking, slow: slowPublish, unpublished: draft.unpublished,
+            neverPublished: draft.draft?.publishedRevision === null && draft.publishState !== "published", issue: draft.publishIssue, onOpen: openSectionFromIssue }} />
+      )}
       {ownScreen === "about" && model && (
         <AboutScreen ctx={screenCtx} model={model} saving={profileSaving} trouble={draftTrouble()} onBack={() => setView("back")} onSaved={() => setSavedSection("about")}
           onLanguage={() => setView("language")} />
@@ -600,6 +613,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
                   onChange={(working) => setDialog((current) => (current ? { ...current, working, ...(contactWindow ? { validationVisible: true } : {}) } : current))}
                   onPickedDays={(days) => setDialog((current) => (current ? { ...current, days } : current))}
                   onFieldTouched={() => setDialog({ ...active, validationVisible: true })}
+                  {...(active.special ? { startSpecial: true } : {})}
                 />
               </EditorErrorBoundary>
             )}

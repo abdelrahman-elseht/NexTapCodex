@@ -16,6 +16,8 @@ export type EditorProps = {
   onFieldTouched?: () => void;
   /** Opening hours: how many days are picked, for the window's button. */
   onPickedDays?: (count: number) => void;
+  /** Opening hours: opened for today, so "Holiday or special day" is already open. */
+  startSpecial?: boolean;
   /** Services: which of the card's own screens is open. */
   part?: CardPart;
   onPart?: (part: CardPart) => void;
