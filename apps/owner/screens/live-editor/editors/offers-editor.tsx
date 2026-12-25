@@ -83,7 +83,8 @@ export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel,
     return product ? product.title[locale] || product.title.en || product.title.ar : id;
   };
   const summary = (offer: OfferSchedule) => offer.draft.discount.type === "percent" ? `-${offer.draft.discount.value}%`
-    : offer.draft.discount.type === "price" ? pick(locale, "Bundle price", "سعر الحزمة") : pick(locale, "Amount off", "قيمة الخصم");
+    : offer.draft.discount.type === "fixed" ? pick(locale, "Amount off", "قيمة الخصم")
+    : offer.draft.productIds.length === 1 ? pick(locale, "New price", "سعر جديد") : pick(locale, "Bundle price", "سعر الحزمة");
 
   function startEdit(offer: OfferSchedule | null) {
     formOpened.current += 1;
@@ -101,7 +102,7 @@ export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel,
     const now = new Date();
     let draft: OfferSchedule["draft"];
     try {
-      draft = draftFor(editing, catalog!.products, locale);
+      draft = draftFor(editing, catalog!.products, locale, page.pageLanguage);
     } catch (reason) {
       return refuse(asError(reason).message, reason instanceof DraftError ? reason.at : "card");
     }
@@ -166,7 +167,7 @@ export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel,
   if (editing) {
     const saved = editing.offer;
     return (
-      <OfferForm key={formOpened.current} ctx={ctx} products={catalog.products} offers={offers} page={page} editing={editing} setEditing={setEditing}
+      <OfferForm key={formOpened.current} ctx={ctx} products={catalog.products} offers={offers} page={page} editing={editing} setEditing={(next) => setEditing((now) => now && (typeof next === "function" ? next(now) : next))}
         note={note} problem={problem} onBack={() => { setEditing(null); setAsking(null); onLeftCard?.(); }} onSave={save} onOpen={(offer) => { startEdit(offer); onLeftCard?.(); }}
         ending={saved && <OfferCard bare locale={locale} offer={saved} name={saved.draft.title ?? ""} products="" summary=""
           asking={asking?.id === saved.id} ending={ending} error={asking?.id === saved.id ? asking.error : null}

@@ -47,9 +47,10 @@ export function applyOfferEffectsToCatalog(catalog: PublishedCatalog, effects: S
     const discount = productDiscount(offer, catalog.products);
     if (!discount) bundles.push({ ...offer, endsAtUtc: effect.endsAtUtc });
     else {
-      // A new price keeps its deal card too, which opens the item itself; none once the price is already that low.
+      // A new price keeps its deal card too, which opens the item itself; none once the price is already that low. The card
+      // crosses out the item's price, which is what makes the page draw the sticker.
       const card = offer.discount.type === "price" && discount.value > 0;
-      if (card) bundles.push({ ...offer, item: offer.productIds[0]!, endsAtUtc: effect.endsAtUtc });
+      if (card) bundles.push({ ...offer, item: offer.productIds[0]!, priceMinorBefore: offer.discount.value + discount.value, endsAtUtc: effect.endsAtUtc });
       const stickerText = offerStickerTextFor(offer.badge, offer.stickerText);
       const copy: ProductOffer = { discount, badge: offer.badge, endsAtUtc: effect.endsAtUtc, ...(offer.title ? { title: offer.title } : {}), ...(offer.description ? { description: offer.description } : {}), stickerText };
       for (const id of offer.productIds) offers.set(id, copy);

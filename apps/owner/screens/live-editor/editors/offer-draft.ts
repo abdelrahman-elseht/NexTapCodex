@@ -3,6 +3,7 @@
 // Pure; the screens are offers-editor.tsx and offer-form.tsx.
 import { plainDigits, priceHint, readHundredths, readWhole } from "@/apps/owner/number-text";
 import type { CatalogOption, CatalogProduct, Localized } from "@/apps/owner/screens/catalog/catalog-model";
+import { isOneProductOffer } from "@/workers/phase1-foundation/src/domain/offer-kind";
 import { OFFER_STICKER_TEXT_MAX, defaultOfferStickerText, isOfferStickerKind, parseOfferStickerText, type OfferStickerText } from "@/workers/phase1-foundation/src/domain/offer-stickers";
 import { pick, type Locale } from "../copy";
 import { TEXT_LIMITS, offerDescriptionMax } from "../text-limits";
@@ -148,7 +149,7 @@ function extraLines(includes: readonly OfferLine[], productIds: readonly string[
  * size chart), plus the "Includes" list. That list replaces the items' names on the customer page, so a line of the
  * owner's own is saved after them.
  */
-export function draftFor(editing: Editing, products: readonly CatalogProduct[], locale: Locale): OfferDraft {
+export function draftFor(editing: Editing, products: readonly CatalogProduct[], locale: Locale, pageLanguage: Locale = "en"): OfferDraft {
   const before = editing.autoBefore ? oldPrice(editing, products) : null;
   const { details: form, ...draft } = bundleDraftFrom({
     ...editing, ...(editing.autoBefore ? { priceBefore: before === null ? "" : String(before / 100) } : {}),
@@ -174,7 +175,30 @@ export function draftFor(editing: Editing, products: readonly CatalogProduct[], 
     ...(facts.length ? { facts } : {}),
     ...(includes ? { includes } : {}),
   };
-  return Object.keys(details).length ? { ...draft, details } : draft;
+  const whole = Object.keys(details).length ? { ...draft, details } : draft;
+  // A crossed-out price the owner typed is the offer's own; the worked-out one is only the item's price.
+  return editing.productIds.length === 1 && (editing.autoBefore || whole.priceMinorBefore === undefined)
+    ? newPrice(whole, products, locale, pageLanguage) ?? whole : whole;
+}
+
+/**
+ * One item with nothing of the offer's own, saved as that product's new price (offer-kind.ts): guests then open the item
+ * itself, with its choices. Null when the offer has content of its own. Such an offer holds one name and one text, so
+ * they are the ones in the page's language.
+ */
+function newPrice(whole: OfferDraft, products: readonly CatalogProduct[], locale: Locale, pageLanguage: Locale): OfferDraft | null {
+  const { title, titleAr, description, descriptionAr, priceMinorBefore: _worked, ...rest } = whole;
+  const words = (main: string | undefined, arabic: string | undefined) => (pageLanguage === "ar" && arabic) || main;
+  const name = words(title, titleAr), text = words(description, descriptionAr);
+  const plain: OfferDraft = { ...rest, ...(name ? { title: name } : {}), ...(text ? { description: text } : {}) };
+  const price = products.find((product) => product.id === plain.productIds[0])?.priceMinor;
+  // an item with no price of its own can only be sold at the offer's
+  if (price === null || price === undefined || !isOneProductOffer(plain)) return null;
+  // Guests would see nothing at all: there is no lower price to show.
+  if (plain.discount.value >= price) {
+    throw new DraftError(pick(locale, `Type a price lower than ${(price / 100).toFixed(2)}, what the item costs now.`, `اكتب سعرًا أقل من ${(price / 100).toFixed(2)}، وهو سعر الصنف الآن.`), "card");
+  }
+  return plain;
 }
 
 /** The "Ready in" minutes saved on an offer, as the owner typed them; empty when the offer has none. */
@@ -193,8 +217,9 @@ export function formFor(offer: OfferSchedule | null, products: readonly CatalogP
     titleAr: offer?.draft.titleAr ?? "", descriptionAr: offer?.draft.descriptionAr ?? "",
     price: offer?.draft.discount.type === "price" ? String(offer.draft.discount.value / 100) : "",
     priceBefore: before === undefined ? "" : String(before / 100),
-    // A saved offer keeps its crossed-out price as it is, or none, unless it already was the items' cost.
-    autoBefore: !offer || (before !== undefined && before === itemsSum(productIds, products)),
+    // A saved offer keeps its crossed-out price as it is, or none, unless it already was the items' cost, or is one item's
+    // new price, which never stores one.
+    autoBefore: !offer || (before !== undefined && before === itemsSum(productIds, products)) || isOneProductOffer(offer.draft),
     autoTitle: !offer, autoBadge: !offer,
     badge, stickerText: offer?.draft.stickerText ?? defaultOfferStickerText(isOfferStickerKind(badge) ? badge : "discount"),
     stickerAssetId: offer?.draft.stickerAssetId, imageAssetId: offer?.draft.imageAssetId,

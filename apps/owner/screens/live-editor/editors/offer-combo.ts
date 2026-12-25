@@ -8,14 +8,15 @@ type MenuItem = { id: string; title: { en?: string; ar?: string } };
 
 /** A name made of the items' names, in each language that has them all; too long for a title, the offer is "Combo". */
 export function comboNames(menu: ReadonlyArray<MenuItem>): { title: string; titleAr: string } {
-  const joined = (names: Array<string | undefined>, short: string) => {
+  const joined = (names: Array<string | undefined>, short: { combo: string; one: string }) => {
     if (names.some((name) => !name)) return "";
     const title = names.join(" + ");
-    return title.length <= TEXT_LIMITS.offerTitle.max ? title : short;
+    // a name too long for a title: several items are a "Combo", one item alone is an "Offer"
+    return title.length <= TEXT_LIMITS.offerTitle.max ? title : names.length > 1 ? short.combo : short.one;
   };
   return {
-    title: joined(menu.map((product) => product.title.en || product.title.ar), "Combo"),
-    titleAr: joined(menu.map((product) => product.title.ar), "كومبو"),
+    title: joined(menu.map((product) => product.title.en || product.title.ar), { combo: "Combo", one: "Offer" }),
+    titleAr: joined(menu.map((product) => product.title.ar), { combo: "كومبو", one: "عرض" }),
   };
 }
 
