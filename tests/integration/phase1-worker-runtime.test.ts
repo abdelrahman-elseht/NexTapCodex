@@ -3,6 +3,8 @@ import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
+import { contentPrint } from "../../workers/phase1-foundation/src/domain/content-print";
+import { updateSection } from "../../workers/phase1-foundation/src/domain/drafts";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { safeRequestPath } from "../../workers/phase1-foundation/src/security/redaction";
 
@@ -174,9 +176,20 @@ describe("Phase 1 Worker runtime boundary", () => {
     const editedPreview = await app.request("/local/preview/page-runtime-001", { headers: authHeaders }, env);
     expect(await editedPreview.text()).toContain("Updated through the Worker API.");
 
+    // A save sent as the page closes follows one that had not answered (apps/owner saves-on-way.ts): taken when that one is
+    // what is stored, refused after anyone else's save.
+    const following = (after: string[], content: unknown) => updateSection(env.DB, { businessId: "biz-runtime-001", pageId: "page-runtime-001",
+      sectionKind: "profile-view", content, expectedRevision: 1, after, actorId: "test-admin" });
+    await expect(following([contentPrint(profile)], profile)).rejects.toMatchObject({ code: "revision_conflict" });
+    await expect(following([contentPrint(editedProfile)], editedProfile)).resolves.toBe(3);
+    const putBack = await app.request("/admin/businesses/biz-runtime-001/pages/page-runtime-001/sections/profile-view", {
+      method: "PUT", headers: authHeaders, body: JSON.stringify({ expectedRevision: 3, content: editedProfile }),
+    }, env);
+    expect(putBack.status).toBe(200);
+
     const published = await app.request("/admin/businesses/biz-runtime-001/pages/page-runtime-001/publish", {
       method: "POST", headers: authHeaders,
-      body: JSON.stringify({ expectedDraftRevision: 2, operationId: "publish-runtime-001", idempotencyKey: "publish-runtime-001" }),
+      body: JSON.stringify({ expectedDraftRevision: 4, operationId: "publish-runtime-001", idempotencyKey: "publish-runtime-001" }),
     }, env);
     expect(published.status).toBe(200);
     const publication = await published.json() as { version: number; htmlKey: string; manifestKey: string };

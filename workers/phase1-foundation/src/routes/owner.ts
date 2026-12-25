@@ -264,10 +264,10 @@ router.get(owner + "/preview/context", async (context) => {
 router.put(owner + "/sections/:sectionKind", async (context) => {
   const denied = await authorizeOwnerRoute(context, "page:edit");
   if (denied) return denied;
-  const body = await input(context, z.object({ expectedRevision: revision, content: z.unknown() }).strict());
+  const body = await input(context, z.object({ expectedRevision: revision, content: z.unknown(), after: z.array(z.string().max(40)).min(1).max(16).optional() }).strict());
   const result = await updateSection(context.env.DB, { businessId: context.req.param("businessId") ?? "",
     pageId: context.req.param("pageId") ?? "", sectionKind: context.req.param("sectionKind") ?? "",
-    content: body.content, expectedRevision: body.expectedRevision, actorId: context.get("ownerActor")!.identityId,
+    content: body.content, expectedRevision: body.expectedRevision, after: body.after, actorId: context.get("ownerActor")!.identityId,
     // a collaborator can edit the page but not where guests send money or the fees on an order
     ownerOnlyFieldsLocked: !await isBusinessOwner(context) });
   return context.json({ revision: result });

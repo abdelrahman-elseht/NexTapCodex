@@ -1,6 +1,8 @@
 // Owns the order message as the "WhatsApp messages" screen draws it: each line as WhatsApp shows it, with the parts the
-// owner can rename and the parts that come from the order, and the lines an example delivery order does not have. All 15
-// renamable parts are in one of the two. Excludes the stored words and the page's own message builder (cart-order.js).
+// owner can rename and the parts that come from the order, and the lines an example delivery order does not have. Not shown:
+// the dine-in and service words, which nobody reads (an order at the table sends no message, and its receipt has its own
+// words for both); what the owner saved for them stays. The table note is shown on the guest's receipt, so it stays here.
+// Excludes the stored words and the page's own message builder (cart-order.js).
 import type { VisitorMessageKey } from "@/workers/phase1-foundation/src/domain/profile-visitor-settings";
 import { EXAMPLE_ORDER } from "../editors/visitor-messages";
 import type { PageLanguage } from "../translations/translation-fields";
@@ -28,12 +30,10 @@ export function orderLines(language: PageLanguage, currency: string): { shown: O
       { id: "total", pieces: labelled("total", order(money(14_000))) },
     ],
     others: [
-      { id: "dine_in", pieces: labelled("mode", word("dine_in")) },
       { id: "tableNote", pieces: labelled("details", word("tableNote")) },
       { id: "pickup", pieces: labelled("mode", word("pickup")) },
       { id: "pickupNote", pieces: labelled("details", word("pickupNote")) },
       { id: "pickupLabel", pieces: labelled("details", word("pickupLabel")).concat(order(language === "ar" ? "، 5:00 م" : ", 5:00 PM")) },
-      { id: "service", pieces: [word("service"), order(` (12%): ${money(1_440)}`)] },
       { id: "taxes", pieces: [word("taxes"), order(` (14%): ${money(1_882)}`)] },
     ],
   };

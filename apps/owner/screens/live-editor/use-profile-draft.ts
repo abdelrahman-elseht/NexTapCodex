@@ -1,5 +1,5 @@
 // Owns loading, queued saving, and revision fencing of the profile-view draft for the live editor and the setup wizard.
-// The live editor saves every edit at once. With `autosaveMs` (the wizard) edits are saved that long after the last change, only when the draft differs from what was last saved,
+// The live editor saves every edit at once, one at a time; one made as the page is closed or hidden does not wait its turn (saves-on-way.ts). With `autosaveMs` (the wizard) edits are saved that long after the last change, only when the draft differs from what was last saved,
 // and at once on `flush` (a step change, a hidden tab or a closing page, the last two with keepalive); a 409 then reloads the draft from the server instead of overwriting it.
 // Excludes rendering, preview frame control, and editor state; saves go through the owner API only.
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -12,6 +12,7 @@ import { pick, type Locale } from "./copy";
 import { mergeDraft } from "./merge-draft";
 import type { ProfileModel } from "./profile-model";
 import { removeFreshUploads, unusedFreshUploads } from "./fresh-uploads";
+import { createSavesOnWay } from "./saves-on-way";
 import { normalizeProfileModel } from "./profile-normalize";
 import { publishEverything, publishIssueFrom, type PublishIssue } from "./publish";
 
@@ -47,6 +48,11 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
   const signedOutRef = useRef(false);
   const sequenceRef = useRef(0);
   const queueRef = useRef<Promise<void>>(Promise.resolve());
+  // What the page closing or hiding needs: the saves not answered yet, the one still waiting its turn, and whether it is closing.
+  const onWayRef = useRef<ReturnType<typeof createSavesOnWay> | null>(null);
+  const onWay = (onWayRef.current ??= createSavesOnWay());
+  const waitingRef = useRef<ProfileModel | null>(null);
+  const closingRef = useRef(false);
   // Publish stops on these: how many saves failed, what the last failure said, and (without auto-save, whose saver keeps
   // its own) the edit still only on this screen. `clash`: the owner has yet to choose between it and another phone's.
   const failureRef = useRef<{ count: number; message: string }>({ count: 0, message: "" });
@@ -69,6 +75,7 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
       throw new Error(pick(localeRef.current, "This page has no editable profile content.", "لا يحتوي هذا الملف على محتوى قابل للتحرير."));
     }
     revisionRef.current = next.draftRevision;
+    onWay.forget();
     unsavedRef.current = null; // the screen shows the server's version again
     const loaded = normalizeProfileModel(section.content, next.direction);
     baseRef.current = loaded;
@@ -102,6 +109,8 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
     if (sequence !== null && sequence !== sequenceRef.current) return false;
     // Saving checks only the section being edited (the dialog does that). Completeness is checked at publish.
     setStatus("saving");
+    const sending = onWay.start(content, revisionRef.current);
+    const body = { expectedRevision: sending.expectedRevision, content, ...(sending.after ? { after: sending.after } : {}) };
     /** Says why the save failed, and remembers it for Publish. */
     const failed = (message: string, clash = false) => {
       failureRef.current = { count: failureRef.current.count + 1, message };
@@ -114,9 +123,11 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
       setNotice(message);
     };
     try {
-      const body = { expectedRevision: revisionRef.current, content };
       const result = await ownerPut<{ revision: number }>(businessId, pageId, "/sections/profile-view", body, { keepalive: (keepalive || !autosaverRef.current) && keepaliveFits(JSON.stringify(body)) });
-      revisionRef.current = result.revision;
+      revisionRef.current = Math.max(revisionRef.current, result.revision);
+      const newer = sending.newer();
+      sending.settled();
+      if (newer) { markUnpublished(); return newer; }
       baseRef.current = content;
       signedOutRef.current = false;
       unsavedRef.current = null;
@@ -126,6 +137,9 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
       onDraftChangedRef.current?.();
       return true;
     } catch (error) {
+      const newer = sending.newer();
+      if (error instanceof OwnerConflictError) sending.settled();
+      if (newer) return newer;
       if (error instanceof OwnerConflictError) {
         // Over the plan's photo limit is also a 409, but nothing changed elsewhere: say so (e2e Dec 15).
         const overLimit = error.code === "image_count_limit_exceeded";
@@ -168,14 +182,43 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
   }, [businessId, pageId, locale, applyDraft]);
   persistRef.current = persist;
 
-  /** Queues a save. The queue waits for the answer, so the next save and Publish start from the revision it returns. */
+  /** Queues a save. The queue waits for the answer, so the next save and Publish start from the revision it returns. As the
+   *  page is closed or hidden the queue may never move again, so the save leaves at once (saves-on-way.ts). */
   const send = useCallback((content: ProfileModel): Promise<boolean> => {
     sequenceRef.current += 1;
     const sequence = sequenceRef.current;
-    const outcome = queueRef.current.then(() => persist(sequence, content));
+    if (onWay.unknown() && (closingRef.current || globalThis.document?.visibilityState === "hidden")) {
+      waitingRef.current = null;
+      const outcome = persist(sequence, content);
+      onWay.newest(outcome);
+      queueRef.current = Promise.all([queueRef.current, outcome]).then(() => undefined);
+      return outcome;
+    }
+    waitingRef.current = content;
+    const outcome = queueRef.current.then(() => {
+      if (waitingRef.current === content) waitingRef.current = null;
+      return persist(sequence, content);
+    });
     queueRef.current = outcome.then(() => undefined);
     return outcome;
-  }, [persist]);
+  }, [persist, onWay]);
+
+  // Closing or hiding the page sends the save still waiting its turn. Heard before the screens' own page-leave saves
+  // (capture), so what they send then leaves at once too.
+  useEffect(() => {
+    const push = () => { if (waitingRef.current && onWay.unknown()) void send(waitingRef.current); };
+    const closing = () => { closingRef.current = true; push(); };
+    const hidden = () => { if (document.visibilityState === "hidden") push(); };
+    const shown = () => { closingRef.current = false; };
+    window.addEventListener("pagehide", closing, true);
+    window.addEventListener("pageshow", shown);
+    document.addEventListener("visibilitychange", hidden, true);
+    return () => {
+      window.removeEventListener("pagehide", closing, true);
+      window.removeEventListener("pageshow", shown);
+      document.removeEventListener("visibilitychange", hidden, true);
+    };
+  }, [send, onWay]);
 
   /** Shows the edit at once and saves it privately after earlier saves finish. */
   const commit = useCallback((next: ProfileModel): Promise<boolean> => {
@@ -231,6 +274,7 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
   /** Other endpoints that write the profile draft (order types, Wi-Fi network) return the new draft revision; adopt it so the next save is not fenced out. */
   const adoptDraftRevision = useCallback((revision: number, patch?: Partial<ProfileModel>) => {
     revisionRef.current = revision;
+    onWay.forget();
     if (patch && baseRef.current) baseRef.current = { ...baseRef.current, ...patch };
     markUnpublished();
     // What that endpoint wrote into the profile is taken into this screen's copy, or its next save would write the old value back.
@@ -250,6 +294,7 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
     const theirs = section?.content ? normalizeProfileModel(section.content, conflict.latest.direction) : null;
     const next = theirs && baseRef.current ? mergeDraft(baseRef.current, mine, theirs) : mine;
     baseRef.current = theirs ?? baseRef.current;
+    onWay.forget();
     revisionRef.current = conflict.latest.draftRevision;
     return commit(next);
   }, [conflict, commit]);
