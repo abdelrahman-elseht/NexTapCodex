@@ -84,7 +84,7 @@ export default function Sales({ businessId, pageId, locale, cache }: ContextProp
     return (
       <section data-sales-part="todo">
         <button type="button" className="min-h-11 text-sm text-muted-foreground" onClick={() => back(view ? "sales/todo" : "sales")}>
-          <span aria-hidden="true" className="inline-block rtl:-scale-x-100">‹</span> {view ? words.title : t.sales}
+          <span aria-hidden="true">‹</span> {view ? words.title : t.sales}
         </button>
         <h2 className="mb-1 text-2xl font-semibold tracking-tight">{view ? { orders: words.neverTitle, message: words.stoppedTitle, once: words.onceTitle, busy: words.busyPage, unsold: words.unsoldTitle }[view] : words.title}</h2>
         {error}
@@ -104,7 +104,7 @@ export default function Sales({ businessId, pageId, locale, cache }: ContextProp
     return (
       <section data-sales-part={part}>
         <button type="button" className="min-h-11 text-sm text-muted-foreground" onClick={() => back(part === "item" ? "sales/items" : "sales")}>
-          <span aria-hidden="true" className="inline-block rtl:-scale-x-100">‹</span> {part === "item" ? t.items : t.sales}
+          <span aria-hidden="true">‹</span> {part === "item" ? t.items : t.sales}
         </button>
         <h2 className="mb-3 text-2xl font-semibold tracking-tight" dir="auto">{title}</h2>
         {error}

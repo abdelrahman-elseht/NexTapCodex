@@ -29,10 +29,10 @@ export type AdviceInput = { advice: AdviceAnswer; data: SalesData; currency: str
   /** Phone numbers this phone was told not to message. */
   skipped: ReadonlySet<string> };
 
-/** One thing to do: what it is worth, one sentence and one button. `amount` is in the café's currency, 0 when unknown;
- * `unit` says over what time ("a month", "in 30 days"). The sentence says the amount and the time too. `place`: a part with no
- * amount to rank, shown as one line above the others or under "More". */
-export type Advice = { kind: "do"; id: string; amount: number; unit: string; place?: "above" | "more"; line: string; button: string } & (
+/** One thing to do: what it is worth, a short title for its line, one sentence and one button. `amount` is in the café's
+ * currency, 0 when unknown or when it has none; `unit` says over what time ("a month", "in 30 days"). The sentence says the
+ * amount and the time too. */
+export type Advice = { kind: "do"; id: string; amount: number; unit: string; title: string; line: string; button: string } & (
   { go: "orders" | "message" | "once" | "busy" | "unsold" | "phones" } | { go: "item"; key: string } | { go: "offers"; start: OfferStart });
 /** Not enough data yet: when it will be ready, never a guess. */
 export type Waiting = { kind: "wait"; id: string; title: string; when: string };

@@ -1,5 +1,5 @@
 // Owns the "What to do" page under Sales (docs/specs/ui-refactor/SALES_SCREEN.md): one read of the full orders when it is
-// opened, the suggestions drawn one under the other with the biggest amounts first and the rest under "More", and the lists
+// opened, the suggestions with the biggest amount open and the others one line each, so there is no long scroll, and the lists
 // their buttons open: the orders never confirmed, the people to message one at a time on WhatsApp, what sells at the busy
 // time and what does not sell. Nothing sends or changes by itself.
 import { useCallback, useEffect, useState } from "react";
@@ -24,6 +24,8 @@ export const ADVICE_VIEWS: readonly AdviceView[] = ["orders", "message", "once",
 type Props = { businessId: string; pageId: string; locale: Locale; data: SalesData; currency: string; view: AdviceView;
   onOpen: (view: AdviceView) => void; onOffers: (start: OfferStart) => void; onItem: (key: string) => void; onPhones: () => void };
 
+/** This many show before "more": the open one and three lines. */
+const SHOWN = 4;
 const DAY_MS = 86_400_000;
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
 
@@ -32,7 +34,9 @@ export default function AdvicePage({ businessId, pageId, locale, data, currency,
   const [advice, setAdvice] = useState<AdviceAnswer | null>(null);
   const [failed, setFailed] = useState(false);
   const [skipped, setSkipped] = useState(() => skippedPhones(pageId));
-  const [showMore, setShowMore] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  // the one opened suggestion; undefined: the first one, as the page opens
+  const [chosen, setChosen] = useState<string | null | undefined>(undefined);
   const read = useCallback(() => {
     let live = true;
     setFailed(false); setAdvice(null);
@@ -88,36 +92,53 @@ export default function AdvicePage({ businessId, pageId, locale, data, currency,
   );
 
   const age = data.since ? Math.max(0, daysBetween(data.since, data.today)) : 0;
-  const { above, todo, more, later } = suggest({ advice, data, currency, locale, age, itemName, skipped });
-  const open = (card: Advice) => card.go === "offers" ? onOffers(card.start) : card.go === "item" ? onItem(card.key)
+  const { list, later } = suggest({ advice, data, currency, locale, age, itemName, skipped });
+  const go = (card: Advice) => card.go === "offers" ? onOffers(card.start) : card.go === "item" ? onItem(card.key)
     : card.go === "phones" ? onPhones() : onOpen(card.go);
-  const draw = (card: Advice, main: boolean) => (
-    <div key={card.id} className="border-b py-4 last:border-b-0" data-advice={card.id}>
-      {card.amount > 0 && <p className="text-3xl font-semibold tracking-tight tabular-nums">{money(card.amount, currency, locale)}
-        <span className="ms-2 text-sm font-normal text-muted-foreground">{card.unit}</span></p>}
-      <p className="mt-1">{card.line}</p>
-      <Button type="button" className="mt-3 h-auto min-h-11 w-full whitespace-normal py-2" variant={main ? "default" : "secondary"} onClick={() => open(card)}>{card.button}</Button>
-    </div>
-  );
-  // With nothing to do yet, what is coming is the page; otherwise it waits under "More" with the rest.
-  const hidden = todo.length ? more.length + later.length : more.length;
-  const waits = later.length > 0 && (!todo.length || showMore) && (
+  const openId = chosen === undefined ? list[0]?.id ?? null : chosen;
+  const draw = (card: Advice, first: boolean) => {
+    const open = card.id === openId;
+    const body = (
+      <>
+        <p className="mt-1">{card.line}</p>
+        <Button type="button" className="mt-3 h-auto min-h-11 w-full whitespace-normal py-2" onClick={() => go(card)}>{card.button}</Button>
+      </>
+    );
+    // the most valuable one, open: its amount large and no line above it
+    if (open && first) return (
+      <div key={card.id} className="border-b pb-4 last:border-b-0" data-advice={card.id}>
+        {card.amount > 0 && <p className="text-3xl font-semibold tracking-tight tabular-nums">{money(card.amount, currency, locale)}
+          <span className="ms-2 text-sm font-normal text-muted-foreground">{card.unit}</span></p>}
+        {body}
+      </div>
+    );
+    return (
+      <div key={card.id} className="border-b last:border-b-0" data-advice={card.id}>
+        <button type="button" aria-expanded={open} className="flex min-h-12 w-full items-center gap-3 py-1 text-start" onClick={() => setChosen(open ? null : card.id)}>
+          <span className="min-w-0 flex-1"><span className="block text-sm font-semibold leading-snug">{card.title}</span>
+            {card.unit && <span className="block text-xs text-muted-foreground">{card.unit}</span>}</span>
+          {card.amount > 0 && <span className="text-sm font-semibold whitespace-nowrap tabular-nums">{money(card.amount, currency, locale)}</span>}
+          <span aria-hidden="true" className={open ? "rotate-90 text-muted-foreground rtl:-rotate-90" : "text-muted-foreground"}>›</span>
+        </button>
+        {open && <div className="pb-4">{body}</div>}
+      </div>
+    );
+  };
+  // With nothing to do yet, what is coming is the page; otherwise it waits behind "more" with the rest.
+  const hidden = list.length ? Math.max(0, list.length - SHOWN) + later.length : 0;
+  const waits = later.length > 0 && (!list.length || showAll) && (
     <ul>{later.map((each) => <li key={each.id} className="flex justify-between gap-3 border-b py-4" data-advice={each.id}>
       <span className="font-semibold">{each.title}</span><span className="text-muted-foreground">{each.when}</span></li>)}</ul>
   );
   return (
     <>
       {unread}
-      {above.map((card) => (
-        <button key={card.id} type="button" data-advice={card.id} className="mb-1 flex min-h-12 w-full items-center justify-between gap-3 rounded-lg bg-muted px-3 py-2 text-start text-sm" onClick={() => open(card)}>
-          <span>{card.line}</span><span aria-hidden="true" className="text-muted-foreground rtl:-scale-x-100">›</span>
-        </button>
-      ))}
-      {!todo.length && !more.length && !above.length && <p className="py-2 text-sm text-muted-foreground">{later.length ? t.early : t.nothing}</p>}
-      {todo.map((card, index) => draw(card, index === 0))}
-      {showMore && more.map((card) => draw(card, false))}
+      {!list.length && <p className="py-2 text-sm text-muted-foreground">{later.length ? t.early : t.nothing}</p>}
+      {(showAll ? list : list.slice(0, SHOWN)).map((card, index) => draw(card, index === 0))}
       {waits}
-      {hidden > 0 && <Button type="button" variant="ghost" className="min-h-11 w-full" aria-expanded={showMore} onClick={() => setShowMore(!showMore)}>{showMore ? t.less : t.more(hidden)}</Button>}
+      {hidden > 0 && <Button type="button" variant="ghost" className="min-h-11 w-full" aria-expanded={showAll}
+        // showing all closes the open one to a line, so the lines fit one screen; showing fewer opens the first again
+        onClick={() => { setShowAll(!showAll); setChosen(showAll ? undefined : null); }}>{showAll ? t.less : t.more(hidden)}</Button>}
     </>
   );
 }

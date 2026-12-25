@@ -13,7 +13,7 @@ const slow: Suggestion = ({ advice, currency, locale, age }) => {
   const found = advice.slow;
   if (!found) return null;
   const amount = found.money[currency] ?? 0;
-  return { kind: "do", id: "slow", amount, unit: t.in30Days,
+  return { kind: "do", id: "slow", amount, unit: t.in30Days, title: t.slowName(hour(found.hour, locale), hour(found.hour + 2, locale)),
     line: t.slowLine(hour(found.hour, locale), hour(found.hour + 2, locale), found.minutes, found.cancelled, amount ? money(amount, currency, locale) : ""), button: t.addPhone, go: "phones" };
 };
 export default slow;

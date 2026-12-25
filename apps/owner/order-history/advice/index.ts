@@ -12,16 +12,12 @@ import type { Advice, AdviceInput, Suggestion, Waiting } from "./types";
 import unsold from "./unsold";
 import waiting from "./waiting";
 
-const SUGGESTIONS: readonly Suggestion[] = [busy, waiting, stopped, together, quiet, falling, slow, once, price, offer, unsold];
-/** This many of those with an amount show at first. */
-const SHOWN = 4;
+/** The last three have no amount, so they come in this order after the ranked ones. */
+const SUGGESTIONS: readonly Suggestion[] = [waiting, stopped, together, quiet, falling, slow, once, price, offer, unsold, busy];
 
-/** What there is to do: the line above, the biggest amounts, the others (under "More") and what is not ready yet. */
-export function suggest(input: AdviceInput): { above: Advice[]; todo: Advice[]; more: Advice[]; later: Waiting[] } {
+/** What there is to do, the biggest amounts first, and what is not ready yet. */
+export function suggest(input: AdviceInput): { list: Advice[]; later: Waiting[] } {
   const found = SUGGESTIONS.map((each) => each(input));
-  const done = found.filter((each): each is Advice => each?.kind === "do");
-  const ranked = done.filter((each) => !each.place).sort((a, b) => b.amount - a.amount);
-  return { above: done.filter((each) => each.place === "above"), todo: ranked.slice(0, SHOWN),
-    more: [...ranked.slice(SHOWN), ...done.filter((each) => each.place === "more")],
+  return { list: found.filter((each): each is Advice => each?.kind === "do").sort((a, b) => b.amount - a.amount),
     later: found.filter((each): each is Waiting => each?.kind === "wait") };
 }

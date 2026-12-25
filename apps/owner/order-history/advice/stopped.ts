@@ -12,7 +12,7 @@ const stopped: Suggestion = ({ advice, currency, locale, age, skipped }) => {
   const people = advice.stopped.filter((person) => !skipped.has(person.phone));
   if (!people.length) return null;
   const amount = people.reduce((sum, person) => sum + (person.monthly[currency] ?? 0), 0);
-  return { kind: "do", id: "stopped", amount, unit: t.aMonth,
+  return { kind: "do", id: "stopped", amount, unit: t.aMonth, title: t.stoppedName(people.length),
     line: t.stoppedLine(people.length, amount ? money(amount, currency, locale) : ""), button: t.message, go: "message" };
 };
 export default stopped;

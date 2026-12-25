@@ -45,7 +45,19 @@ const en = {
   changeOffer: "Change or stop it",
   unsoldTitle: "Items not selling", seeThem: "See them", unsoldNote: "A newly added item can be in this list.",
   unsoldLine: (n: number) => `${enCount(n, "item")} did not sell in the last 30 days.`,
-  more: (n: number) => `More (${n})`, less: "Less",
+  more: (n: number) => `${n} more`, less: "Less",
+  // the short title of each suggestion's line
+  waitingName: (n: number) => `${enCount(n, "order")} not confirmed`,
+  stoppedName: (n: number) => `${enCount(n, "regular")} stopped ordering`,
+  togetherName: (item: string, partner: string) => `Offer: ${item} + ${partner}`,
+  quietName: (day: number, from: string, to: string) => `Quiet: ${dayNames.en.long[day]} ${from} to ${to}`,
+  fallingName: (item: string) => `${item} is selling less`,
+  slowName: (from: string, to: string) => `Long waits, ${from} to ${to}`,
+  onceName: (n: number) => `${enCount(n, "person", "people")} ordered only once`,
+  priceName: (step: string, item: string) => `Raise ${item} by ${step}`,
+  offerName: (name: string) => `“${name}” is barely used`,
+  unsoldName: (n: number) => `${enCount(n, "item")} did not sell`,
+  busyName: (day: number, from: string, to: string) => `Busy: ${dayNames.en.long[day]} ${from} to ${to}`,
 };
 // Arabic money ends with its own full stop ("ج.م."), so a sentence that ends in money takes no second one.
 const stop = (sentence: string) => sentence.replace(/(\.\u200f?)\.$/, "$1");
@@ -96,7 +108,18 @@ const ar: typeof en = {
   changeOffer: "عدّله أو أوقفه",
   unsoldTitle: "أصناف لا تُباع", seeThem: "شاهدها", unsoldNote: "قد تظهر في القائمة أصناف أُضيفت حديثًا.",
   unsoldLine: (n) => arCount(n, ["صنف واحد لم يُبع في آخر 30 يومًا.", "صنفان لم يُباعا في آخر 30 يومًا.", "أصناف لم تُبع في آخر 30 يومًا.", "صنفًا لم يُبع في آخر 30 يومًا."]),
-  more: (n) => `المزيد (${n})`, less: "أقل",
+  more: (n) => `${n} أخرى`, less: "أقل",
+  waitingName: (n) => arCount(n, ["طلب واحد لم يُؤكد", "طلبان لم يُؤكدا", "طلبات لم تُؤكد", "طلبًا لم تُؤكد"]),
+  stoppedName: (n) => arCount(n, ["عميل دائم توقف", "عميلان دائمان توقفا", "عملاء دائمين توقفوا", "عميلًا دائمًا توقفوا"]),
+  togetherName: (item, partner) => `عرض: ${item} + ${partner}`,
+  quietName: (day, from, to) => `هدوء: ${dayNames.ar.long[day]} من ${from} إلى ${to}`,
+  fallingName: (item) => `مبيعات ${item} تتراجع`,
+  slowName: (from, to) => `انتظار طويل من ${from} إلى ${to}`,
+  onceName: (n) => arCount(n, ["شخص واحد طلب مرة واحدة", "شخصان طلبا مرة واحدة", "أشخاص طلبوا مرة واحدة", "شخصًا طلبوا مرة واحدة"]),
+  priceName: (step, item) => `زيادة ${step} على ${item}`,
+  offerName: (name) => `عرض «${name}» قليل الاستخدام`,
+  unsoldName: (n) => arCount(n, ["صنف واحد لم يُبع", "صنفان لم يُباعا", "أصناف لم تُبع", "صنفًا لم يُبع"]),
+  busyName: (day, from, to) => `الزحام: ${dayNames.ar.long[day]} من ${from} إلى ${to}`,
 };
 export type AdviceCopy = typeof en;
 export const adviceCopy: Record<Locale, AdviceCopy> = { en, ar };

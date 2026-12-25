@@ -17,6 +17,6 @@ const unsold: Suggestion = ({ data, locale, age }) => {
   if (age < DAYS) return { kind: "wait", id: "unsold", title: t.unsoldTitle, when: t.inWeeks(Math.ceil((DAYS - age) / 7)) };
   const names = unsoldNames(data, locale);
   if (!names.length) return null;
-  return { kind: "do", id: "unsold", amount: 0, unit: "", place: "more", line: t.unsoldLine(names.length), button: t.seeThem, go: "unsold" };
+  return { kind: "do", id: "unsold", amount: 0, unit: "", title: t.unsoldName(names.length), line: t.unsoldLine(names.length), button: t.seeThem, go: "unsold" };
 };
 export default unsold;

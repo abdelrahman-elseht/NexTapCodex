@@ -17,7 +17,7 @@ const price: Suggestion = ({ data, currency, locale, age, itemName }) => {
   // whole units of money, one at least
   const step = Math.max(100, Math.round(best.minor / best.quantity * STEP / 100) * 100);
   const amount = step * best.quantity;
-  return { kind: "do", id: "price", amount, unit: t.aMonth,
+  return { kind: "do", id: "price", amount, unit: t.aMonth, title: t.priceName(money(step, currency, locale), itemName({ id: best.id, name: best.name })),
     line: t.priceLine(money(step, currency, locale), itemName({ id: best.id, name: best.name }), money(amount, currency, locale)), button: t.openItem, go: "item", key: best.key };
 };
 export default price;

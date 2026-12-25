@@ -84,7 +84,7 @@ export function Line({ name, under, value, valueUnder, onPress, open, children }
             {value !== undefined && <span className="font-semibold">{value}</span>}
             {valueUnder && <span className="text-sm text-muted-foreground">{valueUnder}</span>}
           </span>
-          {onPress && open === undefined && <span aria-hidden="true" className="text-muted-foreground rtl:-scale-x-100">›</span>}
+          {onPress && open === undefined && <span aria-hidden="true" className="text-muted-foreground">›</span>}
         </span>
       )}
     </>

@@ -93,13 +93,13 @@ const input = (advice: Partial<AdviceAnswer>, over: Partial<AdviceInput> = {}, s
 
 describe("the suggestions", () => {
   it("puts the most valuable first, each with one sentence", () => {
-    const { todo, later } = suggest(input({ confirmed: 340,
+    const { list, later } = suggest(input({ confirmed: 340,
       waiting: { orders: 28, money: { EGP: 256_000 }, peak: { hour: 14, orders: 19 }, list: [] },
       stopped: [{ name: "Mona", phone: "0100", orders: 5, lastDay: "2027-01-01", monthly: { EGP: 190_000 } }],
       together: { item: { name: "Latte" }, orders: 340, partner: { name: "Croissant", minor: 4_500, currency: "EGP" } } }));
     expect(later).toEqual([]);
     // each sentence says how much and over what time
-    expect(todo.map((card) => [card.id, card.amount, card.unit, card.line])).toEqual([
+    expect(list.map((card) => [card.id, card.amount, card.unit, card.line])).toEqual([
       ["waiting", 256_000, "in 30 days", "28 orders worth EGP\u00a02,560 were not confirmed in the last 30 days. 19 of them came between 2 PM and 4 PM."],
       ["stopped", 190_000, "a month", "1 regular customer stopped ordering. They used to pay about EGP\u00a01,900 a month."],
       ["together", 153_000, "in 30 days", "340 orders in the last 30 days had Latte and nothing else. If 1 in 10 of them adds Croissant, that is EGP\u00a01,530 more."],
@@ -107,22 +107,22 @@ describe("the suggestions", () => {
   });
 
   it("never rounds up money the owner might gain", () => {
-    const { todo } = suggest(input({ confirmed: 200, together: { item: { name: "Latte" }, orders: 106, partner: { name: "Croissant", minor: 6_000, currency: "EGP" } } }));
-    expect(todo.find((card) => card.id === "together")?.amount).toBe(63_600);
+    const { list } = suggest(input({ confirmed: 200, together: { item: { name: "Latte" }, orders: 106, partner: { name: "Croissant", minor: 6_000, currency: "EGP" } } }));
+    expect(list.find((card) => card.id === "together")?.amount).toBe(63_600);
   });
 
   it("says when a part will be ready instead of guessing, and nothing at all when there is nothing to do", () => {
     const early = suggest(input({ confirmed: 12 }, { age: 3 }));
-    expect([early.todo, early.later.map((each) => [each.id, each.when])]).toEqual([[], [["busy", "In 3 weeks"], ["stopped", "In 3 weeks"], ["together", "At 100 orders"],
-      ["quiet", "In 4 weeks"], ["falling", "In 8 weeks"], ["slow", "In 2 weeks"], ["once", "In 3 weeks"], ["price", "In 4 weeks"], ["unsold", "In 4 weeks"]]]);
+    expect([early.list, early.later.map((each) => [each.id, each.when])]).toEqual([[], [["stopped", "In 3 weeks"], ["together", "At 100 orders"],
+      ["quiet", "In 4 weeks"], ["falling", "In 8 weeks"], ["slow", "In 2 weeks"], ["once", "In 3 weeks"], ["price", "In 4 weeks"], ["unsold", "In 4 weeks"], ["busy", "In 3 weeks"]]]);
     const even = suggest(input({ confirmed: 500 }, { data: { today: "2027-01-31", hour: 12, since: "2026-12-01", menu: [],
       days: month.map((each) => day(each.day, { 9: 50_000, 14: 41_000 })) } }));
-    expect([even.todo, even.later]).toEqual([[], []]);
+    expect([even.list, even.later]).toEqual([[], []]);
   });
 
   it("leaves out people this phone was told not to message", () => {
     const stopped = [{ name: "Mona", phone: "0100", orders: 5, lastDay: "2027-01-01", monthly: { EGP: 1_000 } }];
-    expect(suggest(input({ stopped, confirmed: 200 }, { skipped: new Set(["0100"]) })).todo.map((card) => card.id)).toEqual(["quiet"]);
+    expect(suggest(input({ stopped, confirmed: 200 }, { skipped: new Set(["0100"]) })).list.map((card) => card.id)).toEqual(["quiet"]);
   });
 });
 
@@ -142,15 +142,16 @@ describe("the suggestions from the daily totals", () => {
   const made = () => suggest(input({ offers: [{ id: "d1", kind: "order_off", on: true, pct: 10 }] },
     { data: { today: "2027-01-31", hour: 12, since: "2026-12-01", days: weeks, menu } as SalesData }));
 
-  it("shows the four biggest amounts, keeps busy hours above them and the rest under More", () => {
-    const { above, todo, more } = made();
-    expect(above.map((card) => card.line)).toEqual(["Monday 8 AM to 10 AM is your busy time: you usually sell 4 × Cheesecake then."]);
-    expect(todo.length).toBeLessThanOrEqual(4);
-    expect(more.map((card) => card.id)).toEqual(expect.arrayContaining(["offer", "unsold"]));
+  it("orders by amount with the ones without an amount last, each with a short title for its line", () => {
+    const { list } = made(), amounts = list.map((card) => card.amount);
+    expect(amounts).toEqual([...amounts].sort((a, b) => b - a));
+    expect(list.slice(-3).map((card) => [card.id, card.title])).toEqual([["offer", "“Tuesday deal” is barely used"], ["unsold", "1 item did not sell"], ["busy", "Busy: Monday 8 AM to 10 AM"]]);
+    expect(list.at(-1)?.line).toBe("Monday 8 AM to 10 AM is your busy time: you usually sell 4 × Cheesecake then.");
+    expect(list.find((card) => card.id === "falling")?.title).toBe("Latte is selling less");
   });
 
   it("finds the item that fell, a small price step on the best seller, the barely used offer and what never sold", () => {
-    const all = [...made().todo, ...made().more];
+    const all = made().list;
     const line = (id: string) => all.find((card) => card.id === id)?.line;
     expect(line("falling")).toBe("Latte sold 56 in the last 4 weeks, down from 112 in the 4 before: EGP\u00a03,920 less.");
     expect(line("price")).toBe("EGP\u00a05 more on Cheesecake would bring about EGP\u00a0600 more a month, if sales stay the same.");

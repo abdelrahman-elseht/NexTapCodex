@@ -71,7 +71,7 @@ Limits to keep in the words:
 - Unsold items: when an item was added is not saved, so a new one can be in the list. No button hides or deletes them in one press.
 - Slow hour: a guest cancel keeps no cancel time in the saved order, so say how long confirmed orders of that hour waited and, beside it, how many guests cancelled; never that they cancelled because they waited. The amount is what those cancelled orders were worth. A café that presses Confirm late looks slow.
 
-Only the 4 biggest amounts show at first; a "More" row opens the others. Parts with no amount are not ranked: busy hours is one line above the four, and the barely used offer and unsold items are under "More" (the build's choice, not the owner's).
+So there is no long scroll (chosen by the owner, 2026-12-25, from three drawings in `design/history/arrange/`): the biggest amount is open with its sentence and button, the next three are one line each (a short title, the amount and its period), and "N more" opens the rest as lines, closing the open one. Pressing a line opens it in place, one at a time. Parts with no amount come last: the barely used offer, unsold items, busy hours.
 
 Too little data shows when the part will be ready, never a guess. Words never say one thing causes another. `ignored` means staff marked the order fake: it is not an unanswered or lost order.
 
@@ -89,7 +89,7 @@ As built: `#sales/todo`, one file per suggestion in `apps/owner/order-history/ad
 
 The seven more, as built (they differ from the table above where said):
 
-- Busy hours: the coming day's busiest two hours over the same week day in the last 4 weeks, one line above the four; "See what sells then" lists the items.
+- Busy hours: the coming day's busiest two hours over the same week day in the last 4 weeks; "See what sells then" lists the items.
 - Selling less: the last 4 weeks against the 4 before (not 30 days), sold 10 or more before and 70% or less now; needs 8 weeks.
 - Slow hours: in the last 30 days, two hours with 5 confirmed orders and 3 guest cancels, a usual wait of 5 minutes or more and half again the other hours'.
 - Ordered once: one confirmed order in the kept days and no order for 14 days; the list shows the 100 who paid most.

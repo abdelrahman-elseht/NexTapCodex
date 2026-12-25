@@ -15,7 +15,7 @@ const together: Suggestion = ({ advice, currency, locale, itemName }) => {
   if (!found || found.partner.currency !== currency) return null;
   const item = itemName(found.item), partner = itemName(found.partner);
   const amount = Math.floor(found.orders * found.partner.minor / ONE_IN);
-  return { kind: "do", id: "together", amount, unit: t.in30Days,
+  return { kind: "do", id: "together", amount, unit: t.in30Days, title: t.togetherName(item, partner),
     line: t.togetherLine(found.orders, item, partner, money(amount, currency, locale)), button: t.makeOffer(item, partner),
     go: "offers", start: { kind: "combo", items: [{ ...(found.item.id ? { id: found.item.id } : {}), name: item },
       { ...(found.partner.id ? { id: found.partner.id } : {}), name: partner }] } };

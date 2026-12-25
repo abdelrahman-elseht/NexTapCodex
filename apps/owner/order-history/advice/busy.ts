@@ -1,6 +1,5 @@
 // Suggestion: the busiest two hours of the coming day, as the same week day went over the last 4 weeks, and what sells most
-// then, so the café can have it ready. Today while those hours are still ahead, otherwise tomorrow. One line above the
-// others: it has no amount.
+// then, so the café can have it ready. Today while those hours are still ahead, otherwise tomorrow. It has no amount.
 import { addDays, hourOrders, SLOT_HOURS, weekdayOf, type SalesData } from "../sales";
 import { hour } from "../sales-copy";
 import { adviceCopy } from "./copy";
@@ -42,7 +41,7 @@ const busy: Suggestion = ({ data, locale, age, itemName }) => {
   if (age < need) return { kind: "wait", id: "busy", title: t.busyTitle, when: t.inWeeks(Math.ceil((need - age) / 7)) };
   const found = comingBusy(data), top = found?.items[0];
   if (!found || !top || top.quantity < 2) return null;
-  return { kind: "do", id: "busy", amount: 0, unit: "", place: "above",
+  return { kind: "do", id: "busy", amount: 0, unit: "", title: t.busyName(found.weekday, hour(found.from, locale), hour(found.from + SLOT_HOURS, locale)),
     line: t.busyLine(found.weekday, hour(found.from, locale), hour(found.from + SLOT_HOURS, locale), top.quantity, itemName(top)), button: t.seeBusy, go: "busy" };
 };
 export default busy;
