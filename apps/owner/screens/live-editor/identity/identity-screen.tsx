@@ -16,7 +16,8 @@ import { typedRating } from "./typed-rating";
 import { useCloseWarning } from "../leave-ask";
 import { PagePicture, type PicturePartSpec } from "../picture/page-picture";
 import { TOP_CUT } from "../picture/picture-html";
-import { secondTextShown } from "../translations/translation-fields";
+import { LanguageSwitch, languagesShown, pageIn } from "../translations/language-view";
+import { translatedText, withTranslation, type PageLanguage } from "../translations/translation-fields";
 
 type PicturePart = "cover" | "logo" | "name" | "location" | "rating";
 type TextRow = "name" | "location" | "rating";
@@ -32,14 +33,19 @@ const MARKS: Record<Row, { help: string }> = {
 };
 const isText = (row: Row | null): row is TextRow => row === "name" || row === "location" || row === "rating";
 
+/** The words written once per language, as fields of the page. */
+const WORDS = {
+  name: { id: "businessName", spot: [], field: "businessName", label: ["Name", "الاسم"] as [string, string] },
+  location: { id: "location", spot: [], field: "location", label: ["Location", "الموقع"] as [string, string] },
+  status: { id: "openStatus", spot: [], field: "openStatus", label: ["Open status", "حالة الفتح"] as [string, string] },
+};
+
 export type IdentityScreenProps = {
   ctx: EditorContext;
   model: ProfileModel;
   /** Saves the whole profile; true when the server took it. */
   onCommit: (next: ProfileModel) => Promise<boolean>;
   onBack: () => void;
-  /** Today's window, which holds the second language's words. */
-  onSecondLanguage: () => void;
   /** The row open on arrival. */
   start?: PicturePart | undefined;
   /** The bar under the screen; `onUndo` is there while the last change here can be taken back. */
@@ -48,7 +54,7 @@ export type IdentityScreenProps = {
   unsaved?: (() => boolean) | undefined;
 };
 
-export function IdentityScreen({ ctx, model, onCommit, onBack, onSecondLanguage, start, bar, unsaved }: IdentityScreenProps) {
+export function IdentityScreen({ ctx, model, onCommit, onBack, start, bar, unsaved }: IdentityScreenProps) {
   const { locale } = ctx;
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const [open, setOpen] = useState<Row | null>(start ?? null);
@@ -62,6 +68,23 @@ export function IdentityScreen({ ctx, model, onCommit, onBack, onSecondLanguage,
   const modelRef = useRef(model);
   modelRef.current = model;
   const heading = useRef<HTMLHeadingElement>(null);
+  const languages = languagesShown(model);
+  const [picked, setPicked] = useState<PageLanguage | null>(null);
+  const language = picked && languages.includes(picked) ? picked : languages[0]!;
+  /** Writing the language the page is not written in: the name, location and status have their own words there. */
+  const foreign = language !== model.language;
+  /** A row with a box to type in. The status words of the second language are typed; the page's own are picked. */
+  const boxed = (row: Row | null): row is TextRow | "status" => isText(row) || (foreign && row === "status");
+  const current = (page: ProfileModel, row: TextRow | "status"): string => {
+    if (row === "rating") return String(page.rating ?? "");
+    if (foreign) return translatedText(page, WORDS[row], language);
+    return String((row === "status" ? page.openStatus : page[FIELD[row]]) ?? "");
+  };
+  /** The page with one box's words written where this language keeps them. */
+  const written = (page: ProfileModel, row: TextRow | "status", value: string): ProfileModel => {
+    if (row !== "rating" && foreign) return withTranslation(page, WORDS[row], language, value);
+    return { ...page, [row === "status" ? "openStatus" : FIELD[row]]: value };
+  };
 
   function save(row: Row, patch: Partial<ProfileModel>) {
     const current = modelRef.current;
@@ -85,12 +108,17 @@ export function IdentityScreen({ ctx, model, onCommit, onBack, onSecondLanguage,
 
   /** Saves what is in the open text box; false when it cannot be saved as typed. */
   function saveTyped(): boolean {
-    if (!isText(open)) return true;
+    if (!boxed(open)) return true;
     const value = open === "rating" ? typedRating(typed) : typed.trim();
     if (value === null) { setError(t("Type a number from 1 to 5, such as 4.8.", "اكتب رقمًا من 1 إلى 5، مثل 4.8.")); return false; }
-    if (open === "name" && !value) { setError(t("Enter the business name.", "أدخل اسم النشاط.")); return false; }
+    // The second language may stay empty: guests then read the page's own name.
+    if (open === "name" && !value && !foreign) { setError(t("Enter the business name.", "أدخل اسم النشاط.")); return false; }
     setError("");
-    save(open, { [FIELD[open]]: value });
+    if (open !== "rating" && foreign) {
+      if (value !== current(modelRef.current, open) || unsaved?.()) save(open, { i18n: written(modelRef.current, open, value).i18n });
+      return true;
+    }
+    save(open, { [open === "status" ? "openStatus" : FIELD[open]]: value });
     return true;
   }
   // The phone's own Back leaves without the box losing focus first.
@@ -99,12 +127,18 @@ export function IdentityScreen({ ctx, model, onCommit, onBack, onSecondLanguage,
   useEffect(() => () => { leaving.current(); }, []);
   useEffect(() => { heading.current?.focus(); }, []);
   // Still in the box, so saved nowhere yet.
-  useCloseWarning(() => isText(open) && typed.trim() !== String(modelRef.current[FIELD[open]] ?? ""));
+  useCloseWarning(() => boxed(open) && typed.trim() !== current(modelRef.current, open));
 
   function show(row: Row | null) {
     setError("");
-    setTyped(isText(row) ? String(modelRef.current[FIELD[row]] ?? "") : "");
+    setTyped(boxed(row) ? current(modelRef.current, row) : "");
     setOpen(row);
+  }
+  function switchTo(next: PageLanguage) {
+    if (!saveTyped()) return;
+    setError("");
+    setOpen(null);
+    setPicked(next);
   }
   /** A row or a part of the picture pressed: its row opens, or closes when it was open. */
   function press(row: Row) {
@@ -115,7 +149,9 @@ export function IdentityScreen({ ctx, model, onCommit, onBack, onSecondLanguage,
 
   // What the picture shows: the saved page plus what is being typed, when it could be saved.
   const typedValue = open === "rating" ? typedRating(typed) : typed;
-  const drawn = isText(open) && typedValue !== null && (open !== "name" || typedValue.trim()) ? { ...model, [FIELD[open]]: typedValue } : model;
+  const typing = boxed(open);
+  const page = boxed(open) && typedValue !== null && (open !== "name" || foreign || typedValue.trim()) ? written(model, open, typedValue) : model;
+  const drawn = languages.length > 1 ? pageIn(page, language) : page;
   const hasHours = Boolean(model.openingWeek?.intervals?.length || model.openingExceptions?.length);
   const presets = STATUS_PRESETS[model.language === "ar" ? "ar" : "en"];
   const statuses = model.openStatus && !presets.includes(model.openStatus) ? [...presets, model.openStatus] : presets;
@@ -134,15 +170,15 @@ export function IdentityScreen({ ctx, model, onCommit, onBack, onSecondLanguage,
     rating: t("Rating", "التقييم"), status: t("Open or closed", "مفتوح أو مغلق"),
   };
   const values: Partial<Record<Row, ReactNode>> = {
-    name: model.businessName, location: model.location || t("Not set", "غير محدد"),
+    name: (foreign ? current(model, "name") : model.businessName) || t("Not written", "لم يُكتب"),
+    location: (foreign ? current(model, "location") : model.location) || (foreign ? t("Not written", "لم يُكتب") : t("Not set", "غير محدد")),
     rating: model.rating ? <span className="inline-flex items-center gap-1"><Star aria-hidden="true" className="size-4 fill-current" />{model.rating}</span> : t("Not set", "غير محدد"),
-    status: model.openStatus || presets[0],
+    status: foreign ? current(model, "status") || t("Not written", "لم يُكتب") : model.openStatus || presets[0],
     ...Object.fromEntries((["cover", "logo"] as const).map((slot) => [slot, thumbs[slot].sending ? t("Uploading", "جارٍ الرفع")
       : thumbs[slot].url ? <img src={thumbs[slot].url} alt="" className={cn("h-11 object-cover", slot === "logo" ? "w-11 rounded-full" : "w-16 rounded-md")} />
         : <ImagePlus aria-hidden="true" className="size-6" />])),
   };
   const rows: Row[] = ["cover", "logo", "name", "location", "rating", ...(hasHours ? [] : ["status" as const])];
-  const typing = isText(open);
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="page-identity">
@@ -155,20 +191,25 @@ export function IdentityScreen({ ctx, model, onCommit, onBack, onSecondLanguage,
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto" data-help="identity.fields">
         <div className="mx-auto grid w-full max-w-[430px] grid-cols-1 gap-3 px-4 py-3">
-          <PagePicture businessId={ctx.businessId} pageId={ctx.pageId} locale={locale} model={drawn} cut={TOP_CUT} testId="identity-picture" help="identity.picture"
+          <PagePicture key={language} businessId={ctx.businessId} pageId={ctx.pageId} locale={locale} model={drawn} cut={TOP_CUT} testId="identity-picture" help="identity.picture"
             title={t("The top of your page", "أعلى صفحتك")} parts={pictureParts} pending={pending} onPress={press}
             marked={open && open !== "status" ? open : null} maxHeight={typing ? "30dvh" : "max(180px, min(42dvh, calc(100dvh - 440px)))"} />
           {!open && <p className="text-center text-sm text-muted-foreground">{t("Press the picture or a line to change it", "اضغط على الصورة أو على سطر لتغييره")}</p>}
-          {isText(open) && (
+          {languages.length > 1 && !typing && <LanguageSwitch locale={locale} value={language} languages={languages} onChange={switchTo} />}
+          {boxed(open) && (
             <form className="grid gap-1.5" onSubmit={(event) => { event.preventDefault(); if (saveTyped()) show(null); }}>
-              <label htmlFor={`identity-${open}`} className="text-sm text-muted-foreground">{titles[open]}</label>
-              <Input id={`identity-${open}`} data-help={`identity.${open}-box`} autoFocus dir={open === "rating" ? "ltr" : "auto"} enterKeyHint="done"
+              <label htmlFor={`identity-${open}`} className="text-sm text-muted-foreground">
+                {titles[open]}{foreign && open !== "rating" && ` ${language === "ar" ? t("in Arabic", "بالعربية") : t("in English", "بالإنجليزية")}`}
+              </label>
+              <Input id={`identity-${open}`} data-help={`identity.${open}-box`} autoFocus dir={open === "rating" ? "ltr" : foreign ? (language === "ar" ? "rtl" : "ltr") : "auto"} enterKeyHint="done"
                 inputMode={open === "rating" ? "decimal" : "text"} className="h-14 text-lg" value={typed} aria-invalid={Boolean(error)}
                 onChange={(event) => { setError(""); setTyped(open === "rating" ? plainBox(event.currentTarget) : event.currentTarget.value); }}
                 onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); show(null); } }} onBlur={saveTyped} />
               {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : (
                 <p className="text-sm text-muted-foreground">
-                  {open === "rating" ? t("From 1 to 5. Leave empty to hide it. Press Done to save.", "من 1 إلى 5. اتركه فارغًا لإخفائه. اضغط «تم» للحفظ.") : t("Press Done on the keyboard to save.", "اضغط «تم» في لوحة المفاتيح للحفظ.")}
+                  {open === "rating" ? t("From 1 to 5. Leave empty to hide it. Press Done to save.", "من 1 إلى 5. اتركه فارغًا لإخفائه. اضغط «تم» للحفظ.")
+                    : foreign ? t("Left empty, guests read the other language's words. Press Done to save.", "إن تركته فارغًا يقرأ العملاء الكلام باللغة الأخرى. اضغط «تم» للحفظ.")
+                      : t("Press Done on the keyboard to save.", "اضغط «تم» في لوحة المفاتيح للحفظ.")}
                 </p>
               )}
             </form>
@@ -187,7 +228,7 @@ export function IdentityScreen({ ctx, model, onCommit, onBack, onSecondLanguage,
                   <span className="ms-auto flex min-w-0 justify-end truncate text-muted-foreground"><bdi className="truncate">{values[row]}</bdi></span>
                   {open === row ? <ChevronDown aria-hidden="true" className="size-4 shrink-0" /> : <ChevronRight aria-hidden="true" className="size-4 shrink-0 rtl:-scale-x-100" />}
                 </button>
-                {row === "status" && open === row && (
+                {row === "status" && open === row && !foreign && (
                   <div className="pb-3">
                     <Segmented label={titles.status} value={model.openStatus || presets[0]!} options={statuses.map((value) => ({ value, label: value }))}
                       onChange={(openStatus) => save("status", { openStatus })} />
@@ -208,11 +249,6 @@ export function IdentityScreen({ ctx, model, onCommit, onBack, onSecondLanguage,
               </li>
             ))}
           </ul>
-          {secondTextShown(model) && !typing && (
-            <Button type="button" variant="outline" className="min-h-11" onClick={onSecondLanguage}>
-              {model.language === "ar" ? t("English text for the name and location", "النص الإنجليزي للاسم والموقع") : t("Arabic text for the name and location", "النص العربي للاسم والموقع")}
-            </Button>
-          )}
           {undone && <p role="status" className="text-center text-sm text-muted-foreground">{t("Undone.", "تم التراجع.")}</p>}
         </div>
       </div>

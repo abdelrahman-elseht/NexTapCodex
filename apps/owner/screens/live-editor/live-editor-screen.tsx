@@ -351,7 +351,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
     <div data-testid="owner-main" data-page="owner-pages" data-help="pages.screen" className="relative -m-4 flex h-[calc(100dvh-var(--nx-bar,0px))] min-h-0 flex-col sm:-m-6 md:h-[calc(100dvh-3.5rem)]">
       {ownScreen === "identity" && model && (
         <IdentityScreen start={identityStart} unsaved={draft.hasUnsaved} ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }} model={model} onCommit={commit}
-          onBack={() => { setIdentityStart(undefined); setView("back"); }} onSecondLanguage={() => openPart("profile-hero")}
+          onBack={() => { setIdentityStart(undefined); setView("back"); }}
           bar={(saved) => publishBar({ ...saved, onRetry: () => void commit(model) })} />
       )}
       {ownScreen === "photos" && model && (

@@ -111,7 +111,9 @@ export default function TranslatePanel({ section, ctx, model, index, onChange, o
     <>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         <p className="mb-4 text-sm text-muted-foreground">
-          {target === "ar"
+          {section === "services"
+            ? pick(locale, "Write how each line reads in the other language. A card with no name there is not shown to those guests.", "اكتب كل سطر باللغة الأخرى. البطاقة التي بلا اسم فيها لا تظهر لمن يقرأ بها.")
+            : target === "ar"
             ? pick(locale, "Write how each line reads in Arabic. Empty boxes show your English text to visitors.", "اكتب كل سطر بالعربية. الخانات الفارغة تعرض للزوار النص الإنجليزي.")
             : pick(locale, "Write how each line reads in English. Empty boxes show your Arabic text to visitors.", "اكتب كل سطر بالإنجليزية. الخانات الفارغة تعرض للزوار النص العربي.")}
         </p>

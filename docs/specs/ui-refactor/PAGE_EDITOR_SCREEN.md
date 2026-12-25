@@ -114,7 +114,7 @@ Built on 2026-12-25, not live ([identity](../../../apps/owner/screens/live-edito
 
 - The upload bar moves but shows no percentage: the app cannot measure how much has been sent.
 - The button says "Publish", as on the first screen, not "Publish changes".
-- The "Page language" row moved to [Page style and words](#page-style-and-words). With the Arabic and English button on, a button here still opens today's window for the second language's name and location.
+- The "Page language" row moved to [Page style and words](#page-style-and-words). When guests see two languages, an "English | العربية" switch changes which one the name, location and status rows write; no second window.
 - While a box or a photo row is open there is no Publish button, so only one main button shows. A picked photo closes its row.
 - The picture includes the page's top bar with the name.
 
@@ -322,7 +322,7 @@ Built on 2026-12-25, not live: ordering with tax, service and order times ([orde
 - These screens have no Publish button: Done saves what is left and goes back, where Publish is. A press saves at once, a typed box when it is left. There is no Undo here.
 - Currency is a closed line on the delivery, tax and service screens. Percent or one amount is a two-way choice under table service.
 - 14% and 12% are filled in only for pages priced in Egyptian pounds, and only when the owner presses Yes. A page set up with different tax per order type keeps them until the owner types a new number.
-- About in two languages (asked by the owner): one screen with a switch, العربية and English, each with its own title and words, and the picture in the language being written. A language left empty hides About for guests reading it (the one-language-per-view rule). A closed line shows the page's language and opens that choice.
+- About in two languages (asked by the owner): one screen with a switch, العربية and English, each with its own title and words, and the picture in the language being written. A language left empty hides About for guests reading it (the one-language-per-view rule). A closed line shows the page's language and opens that choice. The same switch is on name and location and on each open list card (services, reviews, locations, questions); word suggestions stay as a button under the second language's boxes.
 - The Wi-Fi password is shown as typed, as on the guest's window.
 
 ### Tax and service

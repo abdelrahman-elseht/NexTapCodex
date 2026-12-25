@@ -4,9 +4,8 @@
 // languages has a named place for each, and the picture shows the one being written. Excludes drawing the picture
 // (../picture) and choosing the page's language (../look/, `onLanguage`).
 import { useEffect, useMemo, useRef, useState } from "react";
-import { otherLanguage, translatedProfile, type PageLanguage } from "@/workers/phase1-foundation/src/domain/profile-translations";
+import { otherLanguage, type PageLanguage } from "@/workers/phase1-foundation/src/domain/profile-translations";
 import { pick } from "../copy";
-import { Segmented } from "../editors/controls";
 import type { EditorContext } from "../editors/photo-picker";
 import { useCloseWarning } from "../leave-ask";
 import { PagePicture } from "../picture/page-picture";
@@ -15,6 +14,7 @@ import type { ProfileModel } from "../profile-model";
 import { TextBox, ValueLine, WordsBox } from "../question-screen/answers";
 import { QuestionScreen } from "../question-screen/question-screen";
 import { useProfileSave, type ProfileSaving } from "../question-screen/use-profile-save";
+import { LanguageSwitch, languageName, pageIn } from "../translations/language-view";
 import { guestLanguageOf, translatedText, withTranslation, type TranslatableField } from "../translations/translation-fields";
 
 /** The title guests see when the owner wrote none (site-profile-bands.ts aboutBand). */
@@ -119,9 +119,9 @@ export function AboutScreen({ ctx, model, saving, trouble, onBack, onSaved, onLa
   const hidden = (model.hiddenSections ?? []).includes("about");
   // The picture is the page as guests reading this language get it.
   const drawn = useMemo(() => {
-    const page = translatedProfile(withAboutIn(model, language, { title: shown.title, body: shown.body }), language);
+    const page = pageIn(withAboutIn(model, language, { title: shown.title, body: shown.body }), language);
     return {
-      ...page, languageSwitch: false, guestLanguage: language,
+      ...page,
       about: { ...page.about, body: shown.body.trim() || NOTHING_YET },
       // A hidden part is still shown here, to the owner.
       ...(page.hiddenSections ? { hiddenSections: page.hiddenSections.filter((id) => id !== "about") } : {}),
@@ -133,7 +133,7 @@ export function AboutScreen({ ctx, model, saving, trouble, onBack, onSaved, onLa
   const ar = language === "ar";
   const other = two ? otherLanguage(language) : null;
   const otherEmpty = other !== null && !(typed[other] ?? aboutIn(model, other)).body.trim();
-  const named = (value: PageLanguage) => (value === "ar" ? t("Arabic", "العربية") : t("English", "الإنجليزية"));
+  const named = (value: PageLanguage) => languageName(value, locale);
   const inArabic = (value: PageLanguage) => (value === "ar" ? "بالعربية" : "بالإنجليزية");
 
   return (
@@ -143,9 +143,7 @@ export function AboutScreen({ ctx, model, saving, trouble, onBack, onSaved, onLa
         title={t("Your About part", "جزء «عن المكان» في صفحتك")} maxHeight={two ? "max(130px, 28dvh)" : "max(150px, 34dvh)"} />}
       onDone={async () => { const ok = await saveTyped(); if (ok) onBack(); return ok; }}>
       {hidden && <p role="status" className="text-sm text-muted-foreground">{t("This part is hidden, so guests do not see it now.", "هذا الجزء مخفي، لذلك لا يراه العملاء الآن.")}</p>}
-      {two && <Segmented label={t("Language of these words", "لغة هذا الكلام")} value={language}
-        options={languages.map((value) => ({ value, label: value === "ar" ? "العربية" : "English" }))}
-        onChange={(next) => { void saveTyped(); setChosen(next); }} />}
+      {two && <LanguageSwitch locale={locale} value={language} languages={languages} onChange={(next) => { void saveTyped(); setChosen(next); }} />}
       <TextBox id="about-heading" help="field.about-heading" label={two ? (ar ? t("Title in Arabic", "العنوان بالعربية") : t("Title in English", "العنوان بالإنجليزية")) : t("Title", "العنوان")}
         dir={ar ? "rtl" : "ltr"} lang={language} value={shown.title} enterKeyHint="done"
         onChange={(event) => type({ title: event.target.value })} onBlur={() => void saveTyped()}

@@ -108,6 +108,25 @@ function sectionSpots(section: string, index: number | null): Array<{ spot: Spot
   }
 }
 
+/** What a list card shows a box for in the second language, whether it has words yet or not. */
+const ON_CARD: Record<string, string[]> = {
+  services: ["title", "description", "points", "actionLabel"], reviews: ["quote", "author", "note"],
+  branches: ["name", "address"], faq: ["question", "answer"],
+};
+
+/** The boxes of one list card in the second language: those above, and any other text the card already holds. */
+export function cardFields(model: ProfileModel, section: string, index: number): TranslatableField[] {
+  const target = otherLanguage(model.language);
+  return sectionSpots(section, index).flatMap(({ spot, fields }) => {
+    const holder = at(model, spot);
+    if (!holder) return [];
+    return fields
+      .filter((candidate) => (spot.length === 2 && ON_CARD[section]?.includes(candidate.field))
+        || text(holder[candidate.field]).trim() || readTranslation(model, spot, candidate.field, target).trim())
+      .map((candidate) => ({ id: [...spot, candidate.field].join("."), spot, ...candidate }));
+  });
+}
+
 /** The section's text that has something to translate: the page's own text, or a translation already written. */
 export function translatableFields(model: ProfileModel, section: string, index: number | null): TranslatableField[] {
   const target = otherLanguage(model.language);
