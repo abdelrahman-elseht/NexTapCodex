@@ -127,6 +127,8 @@ describe("server order price", () => {
     expect(priced.lines.map((entry) => [entry.name, entry.problem ?? entry.lineMinor])).toEqual([
       ["tea en", 4800], ["cake en", "sold_out"], ["hidden en", "gone"], ["loose en", "gone"], ["nope (guest)", "gone"], ["tea en", "gone"],
       ["latte en", "sold_out"], ["latte en", "sold_out"], ["latte en", "option"], ["waffle en", 7000]]);
+    // a choice that ran out is named apart from an item that did (the guest's refusal says which)
+    expect(priced.lines.map((entry) => entry.soldChoice).filter(Boolean)).toEqual(["Extras: Syrup", "Extras: cake en"]);
     // tea at its live offer price (24.00), waffle at its full price (its offer ended); pickup: 14% tax only
     expect(priced).toMatchObject({ subtotalMinor: 11800, taxMinor: 1652, totalMinor: 13452, currency: "EGP" });
   });
