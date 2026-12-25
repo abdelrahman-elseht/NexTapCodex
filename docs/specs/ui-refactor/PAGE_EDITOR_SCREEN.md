@@ -27,7 +27,10 @@ Map: [State](#state-of-each-choice) · [Built](#built-step-1) · [Why](#why) · 
 | Page style and words: the five-row screen, language, words in one list (drawing A), the order message changed on the message itself, time zone search | Approved by the owner |
 | Where the page style is picked once setup is left behind | **Asked by the owner, not decided** |
 | Ordering, fees and tax, About, Wi-Fi, move or hide parts, first drawing (pictures 32 to 35) | **Turned down** by the owner: they had to stop to work out what a screen wanted |
-| Ordering and fees drawn again, one question at a time (picture 40) | Sent, **not answered yet** |
+| Ordering and fees drawn again, one question at a time (picture 40) | **Approved** by the owner, with the two changes below |
+| Order icons are the customer page's own (knife, moped, bag) | Asked for by the owner |
+| Tax is 14% and can be changed, with a note about the law; the same for service | Asked for by the owner |
+| The wording of the two notes (pictures 41 and 42) | Sent, **not answered yet** |
 | About, Wi-Fi and parts drawn again | **Not sent yet**; one at a time, after ordering |
 | Offers at checkout | **Not drawn**; waits for the new "Make an offer" form |
 
@@ -159,14 +162,21 @@ Who and when: the owner, mostly while setting up, later to change a word or the 
 
 ## Ordering, About, Wi-Fi and parts
 
-**Proposed, not answered yet.** The first drawing was turned down as not easy. The rule from that: **each screen asks one everyday question in its title, shows today's answer in plain words, and has one thing to do; rare things are closed lines that show their value.** Picture 40.
+**Ordering is approved; About, Wi-Fi and parts are still proposed.** The first drawing was turned down as not easy. The rule from that: **each screen asks one everyday question in its title, shows today's answer in plain words, and has one thing to do; rare things are closed lines that show their value.** Pictures 40 to 42.
 
-- **Ordering:** "How do people get their order?" Three big cards to press: delivery, at a table, pick up. Under them one line each, with the value: "Delivery price: 20 EGP", "Tax: 14%", "Table service: None", "Order times: While you are open". Today's rules stay: at least one way on, only the ways the business type offers, the warnings about hours.
+- **Ordering:** "How do people get their order?" Three big cards to press: delivery, at a table, pick up, with the customer page's own icons (`cart-order.js` `ICONS`: `site-icon-moped`, `site-icon-knife`, `site-icon-bag`); the build uses those symbols, not new ones. Under them one line each, with the value: "Delivery price: 20 EGP", "Tax: 14%", "Table service: None", "Order times: While you are open". Today's rules stay: at least one way on, only the ways the business type offers, the warnings about hours.
 - **A money line, pressed:** the guest's bill of a 100 order on top, with that line lit, then one question ("How much is delivery?" with a big number and "Free delivery"; "Do you add tax?" with No or Yes). Which orders are taxed is a closed line. Percent or flat table service, and currency, still need their place; not drawn.
 - **Order times, pressed (not sent yet):** "When do you take orders?" While we are open, day and night, or chosen times; "Stop a bit before closing" closed. Off is the card on the first screen.
 - **About:** the live part, heading, description.
 - **Wi-Fi:** network name, password, open network, ask visitors for details; their boxes folded. Today's days-kept setting and box types stay.
 - **Move or hide parts:** all 14 movable parts in one list, a switch to show or hide, a press for "Move up" and "Move down".
+
+### Tax and service
+
+- **Start values:** tax 14% on, as setup already does (`DEFAULT_TAX`); table service off, 12 filled in when turned on. Both can be changed. Proposed: these and the notes show only for a page priced in Egyptian pounds, and saved values are never overwritten.
+- **Notes (proposed wording).** Tax: "14% is Egypt's VAT rate. Add it only if your business is registered for VAT. Ask your accountant." / «14% هي ضريبة القيمة المضافة في مصر. أضفها فقط إذا كان نشاطك مسجلًا في الضريبة، واسأل محاسبك.» Service: "12% is common, not a legal rate. Only licensed tourist places are clearly allowed to charge it." / «12% نسبة شائعة وليست محددة بقانون. المسموح له بوضوح هو المنشآت السياحية المرخصة فقط.» Never write that either number is required by law.
+- **What the sources say (read 2026-12-25; not legal advice):** the Tax Authority's [May 2025 statement](https://www.eta.gov.eg/ar/news/twdh-khdw-almtam-walkafyhat-almhddt-bqrarat-wzyr-almalyt-ldrybt-alqymt-almdaft): licensed tourist restaurants pay 14% VAT; others only if they reach the registration threshold and are in a mall, compound, tourist site or airport, are a chain or known brand, serve through apps or websites, or take a service charge or give tourist-style service. The threshold is reported as 500,000 EGP a year ([2022 report](https://www.youm7.com/story/2022/4/13/%D8%A7%D9%84%D8%B6%D8%B1%D8%A7%D8%A6%D8%A8-%D8%AD%D8%AF-%D8%A7%D9%84%D8%AA%D8%B3%D8%AC%D9%8A%D9%84-%D8%A8%D8%A7%D9%84%D8%B6%D8%B1%D9%8A%D8%A8%D8%A9-%D8%B9%D9%84%D9%89-%D8%A7%D9%84%D9%82%D9%8A%D9%85%D8%A9-%D8%A7%D9%84%D9%85%D8%B6%D8%A7%D9%81%D8%A9-500-%D8%A3%D9%84%D9%81-%D8%AC%D9%86%D9%8A%D9%87/5726582)). No law found that sets a service rate. A tourism chamber officer says only licensed tourist places may charge it ([2025](https://www.elbalad.news/6689186)); the restaurants' trade division has disputed a consumer protection warning against it ([report](https://www.cairo24.com/1638480)). Advertised prices are expected to include tax and service ([2022](https://almalnews.com/1335818/%C2%AB%D8%AD%D9%85%D8%A7%D9%8A%D8%A9-%D8%A7%D9%84%D9%85%D8%B3%D8%AA%D9%87%D9%84%D9%83%C2%BB-%D9%8A%D8%B7%D8%A7%D9%84%D8%A8-%D8%A7%D9%84%D9%85%D8%B7%D8%A7%D8%B9%D9%85-%D9%88%D8%A7%D9%84%D9%83%D8%A7%D9%81%D9%8A%D9%87%D8%A7%D8%AA-%D8%A8%D8%A7%D9%84%D8%A5%D8%B9%D9%84%D8%A7%D9%86-%D8%B9%D9%86/)).
+- **The bill, unchanged:** tax is counted on items plus service; the delivery price is not taxed (`domain/order-charges.ts`). No official text was found either way on those two points.
 
 ## Orange Cash
 
