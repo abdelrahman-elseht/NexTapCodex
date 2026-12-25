@@ -40,10 +40,11 @@ describe("what stays on the phone", () => {
     vi.stubGlobal("window", { location: { assign: vi.fn() } });
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline"); }));
     const { session } = await fresh();
-    await session.signOutOwner();
+    expect(await session.signOutOwner()).toBe(false);
+    expect(window.location.assign).not.toHaveBeenCalled();
     expect(rows).toEqual(onPhone());
     vi.stubGlobal("fetch", vi.fn(async () => json({ signedOut: true })));
-    await session.signOutOwner();
+    expect(await session.signOutOwner()).toBe(true);
     expect(Object.keys(rows).sort()).toEqual(kept);
     expect(session.isSignedOut()).toBe(true);
   });
@@ -108,5 +109,33 @@ describe("signed out with a page open", () => {
     window.dispatchEvent(new Event("popstate"));
     expect(heard).toHaveBeenCalledTimes(1);
     stopHearing();
+  });
+});
+
+describe("what signing out says of the orders on this phone", () => {
+  const order = (id: string | undefined, pageId = "p") => ({ id, pageId, receivedAt: Date.now() });
+  async function compared(kept: unknown[], answer: () => Promise<unknown>) {
+    vi.resetModules();
+    vi.doMock("../../../apps/owner/order-history/store", () => ({ listAllKeptOrders: async () => kept }));
+    vi.doMock("../../../apps/owner/order-history/server", () => ({ loadHistory: answer }));
+    vi.doMock("../../../apps/owner/api", () => ({ ownerRequest: async () => ({ businesses: [{ businessId: "b", pages: [{ pageId: "p" }] }] }) }));
+    return (await import("../../../apps/owner/sign-out/phone-only")).phoneOrders();
+  }
+  afterEach(() => { vi.doUnmock("../../../apps/owner/order-history/store"); vi.doUnmock("../../../apps/owner/order-history/server"); vi.doUnmock("../../../apps/owner/api"); });
+
+  it.each([
+    ["an order of a listed day is compared by its id", [order("here"), order("lost")], { orders: [{ id: "here" }], more: null }, 1, true],
+    ["every order listed", [order("here")], { orders: [{ id: "here" }], more: null }, 0, true],
+    ["a day that could not be read", [order("lost")], { orders: [], more: null, failed: ["2026-12-24"] }, 1, false],
+    ["older days left out of the answer", [order("old")], { orders: [], more: "2026-12-01" }, 1, false],
+    ["an order without an id, and a page the account no longer has", [order(undefined), order("x", "gone")], { orders: [], more: null }, 2, true],
+  ])("%s", async (_name, kept, answer, missing, sure) => {
+    const found = await compared(kept, async () => answer);
+    expect([found.orders.length, found.missing, found.sure]).toEqual([kept.length, missing, sure]);
+  });
+
+  it("counts every order when the account cannot be asked", async () => {
+    const found = await compared([order("a"), order("b")], async () => { throw new TypeError("offline"); });
+    expect([found.missing, found.sure]).toEqual([2, false]);
   });
 });

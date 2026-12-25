@@ -1,35 +1,39 @@
-// Owns finding the orders that exist only on this phone, so signing out can say so before it removes them: the account no
-// longer lists them (older than it keeps), or it could not be asked. Reads Order history once per page with orders here.
+// Owns what signing out must say about this phone's orders: all of them (what the download holds, as the download reminder
+// does) and how many the account is not known to hold, compared by order id. Reads Order history once per page with orders.
 import { ownerRequest } from "../api";
-import { loadHistory, olderOnPhone } from "../order-history/server";
+import { loadHistory } from "../order-history/server";
 import { listAllKeptOrders, type KeptOrder } from "../order-history/store";
 
-/** `checked` false: the account could not be asked, so every order not known to be there is counted. */
-export type PhoneOnly = { orders: KeptOrder[]; checked: boolean };
+/** `missing`: orders the account's answer does not list. `sure`: it listed everything, so those are only on this phone;
+ * false when a day could not be read, older days were not in the answer, or the account could not be asked. */
+export type PhoneOrders = { orders: KeptOrder[]; missing: number; sure: boolean };
 type Businesses = { businesses: Array<{ businessId: string; pages: Array<{ pageId: string }> }> };
 
 const WAIT_MS = 8000;
 
-async function compare(kept: KeptOrder[]): Promise<PhoneOnly> {
+async function compare(kept: KeptOrder[]): Promise<PhoneOrders> {
   const { businesses } = await ownerRequest<Businesses>("/owner/discovery");
-  let checked = true;
-  const orders: KeptOrder[] = [];
+  let missing = 0, sure = true;
   for (const pageId of new Set(kept.map((order) => order.pageId))) {
     const mine = kept.filter((order) => order.pageId === pageId);
     const business = businesses.find((one) => one.pages.some((page) => page.pageId === pageId));
     // a page this account no longer has: nothing holds its orders for them
-    if (!business) { orders.push(...mine); continue; }
+    if (!business) { missing += mine.length; continue; }
     try {
       const answer = await loadHistory(business.businessId, pageId);
-      orders.push(...olderOnPhone(mine, answer.since, answer.orders));
-    } catch { orders.push(...mine); checked = false; }
+      const listed = new Set(answer.orders.map((order) => order.id));
+      const unlisted = mine.filter((order) => !order.id || !listed.has(order.id)).length;
+      missing += unlisted;
+      // an order not listed may still be on a day the answer left out
+      if (unlisted && (answer.more !== null || answer.failed?.length)) sure = false;
+    } catch { missing += mine.length; sure = false; }
   }
-  return { orders: orders.sort((a, b) => b.receivedAt - a.receivedAt), checked };
+  return { orders: kept, missing, sure };
 }
 
-export async function phoneOnlyOrders(): Promise<PhoneOnly> {
+export async function phoneOrders(): Promise<PhoneOrders> {
   const kept = await listAllKeptOrders().catch(() => []);
-  if (!kept.length) return { orders: [], checked: true };
-  const unknown: PhoneOnly = { orders: kept, checked: false };
-  return Promise.race([compare(kept).catch(() => unknown), new Promise<PhoneOnly>((done) => setTimeout(() => done(unknown), WAIT_MS))]);
+  if (!kept.length) return { orders: [], missing: 0, sure: true };
+  const unknown: PhoneOrders = { orders: kept, missing: kept.length, sure: false };
+  return Promise.race([compare(kept).catch(() => unknown), new Promise<PhoneOrders>((done) => setTimeout(() => done(unknown), WAIT_MS))]);
 }

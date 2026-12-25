@@ -81,15 +81,15 @@ export function useOwnSignedInLine(shown: boolean): void {
   }, [shown]);
 }
 
-/** Ends this phone's session, clears the phone and starts the app again on the sign-in screen. Buttons go through
- * sign-out/use-sign-out.tsx, which first says what only this phone has. */
-export async function signOutOwner(): Promise<void> {
+/** Ends this phone's session, clears the phone and starts the app again on the sign-in screen. False when the Worker did
+ * not end it (offline): the phone then stays signed in, keeps everything and stays on the page. Buttons go through
+ * sign-out/use-sign-out.tsx, which first says what may be only on this phone. */
+export async function signOutOwner(): Promise<boolean> {
   const answer = await fetch("/owner/sign-out", { method: "POST", credentials: "same-origin" }).catch(() => null);
-  // Only when the Worker ended it: offline this phone stays signed in and keeps what it has.
-  if (answer && (answer.ok || answer.status === 401)) {
-    // from here nothing more is sent, and a late answer cannot mark the phone signed in
-    signedOut = true;
-    await clearDevice("all");
-  }
+  if (!answer || !(answer.ok || answer.status === 401)) return false;
+  // from here nothing more is sent, and a late answer cannot mark the phone signed in
+  signedOut = true;
+  await clearDevice("all");
   window.location.assign("/owner/");
+  return true;
 }
