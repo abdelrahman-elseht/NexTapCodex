@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Button } from "@/apps/shared/components/ui/button";
 import { setCounterPhone } from "../../counter-mode";
+import { showCafe } from "../../order-history/safety";
 import { CashierWork } from "./cashier-work";
 import { counterBase, counterCall, type Answer, type CounterState, type Lock } from "./counter-api";
 import { CashierHeader } from "./header";
@@ -38,6 +39,7 @@ export default function CashierApp({ locale, setLocale, onLeave }: Props) {
   }, [onLeave]);
   useEffect(() => { void load(); }, [load]);
 
+  if (lock?.locked && !lock.otherAccount) showCafe(lock.pageId);
   const ready = lock?.locked && !lock.otherAccount && state ? lock : null;
   // Help comes before a failed reload: its pages are on the phone already, so they stay readable offline.
   const work = ready && state!.signedIn && !leaving && (!loadError || help);

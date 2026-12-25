@@ -46,6 +46,11 @@ const zoneKey = (pageId: string) => `nextap-cafe-zone:${pageId}`;
 export const cafeZone = (pageId: string): string | undefined => read(zoneKey(pageId)) ?? undefined;
 export const keepCafeZone = (pageId: string, timeZone: string): void => write(zoneKey(pageId), timeZone);
 
+let shown = "";
+/** The page the screen is about: its order and card times are on that café's clock. */
+export const showCafe = (pageId: string): void => { shown = pageId; };
+export const shownZone = (): string | undefined => shown ? cafeZone(shown) : undefined;
+
 const exportedKey = (pageId: string) => `nextap-orders-exported:${pageId}`;
 const remindedKey = (pageId: string) => `nextap-orders-reminded:${pageId}`;
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };

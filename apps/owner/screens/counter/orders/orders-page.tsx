@@ -11,6 +11,7 @@ import type { Place } from "./requests";
 import type { Entry, Tab } from "./tabs";
 import type { Orders } from "./use-orders";
 import { emptyText, tabName, type Locale } from "./words";
+import { CafeTimes } from "../../../order-history/cafe-times";
 
 /** Kept by the screen above, so another page and back shows the same order. */
 export type OrdersView = { tab: Tab | null; open: Partial<Record<Tab, string | undefined>> };
@@ -127,6 +128,7 @@ export function OrdersPage({ orders, place, view, setView, show, onShown, again,
             </ul>
           )}
       </div>
+      {list.length > 0 && <CafeTimes locale={locale} />}
     </div>
   );
 }

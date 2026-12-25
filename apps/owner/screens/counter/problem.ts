@@ -1,10 +1,12 @@
 // What a cashier reads when a cashier-screen request fails (routes/owner-counter.ts error codes), in English and Arabic.
 import { clockTime } from "@/apps/shared/clock";
 import { arCount, enCount } from "@/apps/shared/plural";
+import { shownZone } from "../../order-history/safety";
 import { minimumRefusal } from "../loyalty-minimum";
 import type { Answer, CardView } from "./counter-api";
 
-export const clock = (iso: string, ar: boolean) => clockTime(iso, ar ? "ar" : "en");
+/** On the café's clock, not the phone's. */
+export const clock = (iso: string, ar: boolean) => clockTime(iso, ar ? "ar" : "en", shownZone());
 
 export function problem(answer: Answer<unknown>, ar: boolean, rewardName: string): string {
   if (answer.ok) return "";
