@@ -30,6 +30,10 @@ export type PublishBarProps = {
   onKeepMine: () => void;
   onTakeLatest: () => void;
   onDismiss: () => void;
+  /** The last change on this screen can be taken back (screens that save by themselves). */
+  onUndo?: (() => void) | undefined;
+  /** A failed save can be sent again (screens with no window whose button does it). */
+  onRetry?: (() => void) | undefined;
 };
 
 export function PagePublishBar(props: PublishBarProps) {
@@ -42,8 +46,10 @@ export function PagePublishBar(props: PublishBarProps) {
   // Read by a screen reader, and by the lesson that would otherwise wait for a Publish button.
   if (!show) return <span className="sr-only" data-help="pages.live">{t("Nothing new to publish.", "لا يوجد جديد للنشر.")}</span>;
   const saved = savedWords(props.savedSection, locale);
+  const undo = status === "saving" || status === "error" ? undefined : props.onUndo;
   const line = status === "saving" ? t("Saving…", "جارٍ الحفظ…")
     : status === "error" ? t("Not saved yet", "لم يُحفظ بعد")
+      : undo ? t("Saved. Customers don't see it yet.", "تم الحفظ. العملاء لا يرونه بعد.")
       : props.neverPublished ? t("Your page is not online yet. Publish it for customers to see it.", "صفحتك ليست على الإنترنت بعد. انشرها ليراها العملاء.")
         : saved ? `${saved} ${t("Customers see it after you publish.", "يراه العملاء بعد النشر.")}`
           : t("You have changes customers don't see yet.", "عندك تعديلات لم يرها العملاء بعد.");
@@ -72,6 +78,8 @@ export function PagePublishBar(props: PublishBarProps) {
                 <Button type="button" className="min-h-11" onClick={props.onKeepMine}>{t("Keep my change", "احتفظ بتعديلي")}</Button>
                 <Button type="button" variant="outline" className="min-h-11" onClick={props.onTakeLatest}>{t("Use the other version", "استخدم النسخة الأخرى")}</Button>
               </>
+            ) : status === "error" && props.onRetry ? (
+              <Button type="button" variant="outline" className="min-h-11" onClick={props.onRetry}>{t("Try again", "حاول مرة أخرى")}</Button>
             ) : (
               <Button type="button" variant="ghost" className="min-h-11" onClick={props.onDismiss}>{t("Close", "إغلاق")}</Button>
             )}
@@ -90,10 +98,13 @@ export function PagePublishBar(props: PublishBarProps) {
         ) : (waiting || publishing || status === "saving") && (
           <>
             {!issue && !conflict && (
-              <p role="status" aria-live="polite" className="text-center text-sm text-balance text-muted-foreground">
-                {saved && status !== "saving" && status !== "error" && !props.neverPublished && <Check aria-hidden="true" className="me-1.5 inline size-4 align-text-bottom" />}
-                <span>{line}</span>
-              </p>
+              <div className="flex items-center justify-center gap-2">
+                <p role="status" aria-live="polite" className="text-center text-sm text-balance text-muted-foreground">
+                  {(saved || undo) && status !== "saving" && status !== "error" && (undo || !props.neverPublished) && <Check aria-hidden="true" className="me-1.5 inline size-4 align-text-bottom" />}
+                  <span>{line}</span>
+                </p>
+                {undo && <Button type="button" variant="link" className="min-h-11 shrink-0 px-1 font-semibold underline" data-help="identity.undo" onClick={undo}>{t("Undo", "تراجع")}</Button>}
+              </div>
             )}
             <Button type="button" size="touch-lg" className="w-full text-base font-semibold" data-help="pages.publish" data-help-state={publishState}
               disabled={publishing} aria-busy={publishing} onClick={props.onPublish}>

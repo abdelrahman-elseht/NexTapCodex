@@ -196,7 +196,7 @@ Keep: Sold out is 2 presses and live at once; the Save button on a product row a
 
 Inventory: `editor.md`.
 
-Step 1 of [PAGE_EDITOR_SCREEN.md](PAGE_EDITOR_SCREEN.md) is built (not live): first screen, several days at once, publish states. It covers E-1 (the style card is in the page view only) and the closed-days part of E-10. The rest is open.
+Step 1 of [PAGE_EDITOR_SCREEN.md](PAGE_EDITOR_SCREEN.md) is built (not live): first screen, several days at once, publish states. "Name, logo and cover" is built too. Step 1 covers E-1 (the style card is in the page view only) and the closed-days part of E-10. The rest is open.
 
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|

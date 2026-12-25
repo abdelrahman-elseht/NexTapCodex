@@ -7,26 +7,30 @@ const change = (id: string, title: Words, open: Step, fill: Step, save: Step = s
   ({ id, title, steps: [goPages(), open, fill, save, publishPage()], done: published });
 
 const part = (section: Parameters<typeof openPart>[0], name: Words, say: Words) => openPart(section, "editor.fields", name, say);
-const hero = part("profile-hero", { en: "Open the top of your page", ar: "افتح أول الصفحة" },
-  { en: "Tap Name, logo and cover.", ar: "دوس «الاسم والشعار والغلاف» في صفحتك." });
 const hours = part("opening-hours", { en: "Open your hours", ar: "افتح المواعيد" },
   { en: "Tap Opening hours.", ar: "دوس «ساعات العمل»." });
 const contact = part("contact-actions", { en: "Open the contact buttons", ar: "افتح أزرار التواصل" },
   { en: "Tap Call, WhatsApp, directions, reviews.", ar: "دوس «الاتصال وواتساب والاتجاهات والتقييم»." });
 
-export const pageName = change("page-name", { en: "Change your business name or area", ar: "تغيير اسم النشاط أو المكان" }, hero,
-  look("editor.fields", { en: "Change the words", ar: "غيّر الكلام" },
-    { en: "Change the name or the location, then tap Next.", ar: "غيّر اسم النشاط أو الموقع، وبعدين دوس «التالي»." }));
+/** Name, logo and cover saves by itself: the owner changes it on that screen, then Publish. */
+const identity = (id: string, title: Words, name: Words, say: Words, more: Partial<Step> = {}): Topic =>
+  ({ id, title, steps: [goPages(), openPart("profile-hero", "identity.fields", { en: "Open the top of your page", ar: "افتح أول الصفحة" },
+    { en: "Tap Name, logo and cover.", ar: "دوس «الاسم والشعار والغلاف» في صفحتك." }), look("identity.fields", name, say, more), publishPage()], done: published });
 
-const photo = (slot: "logo" | "cover", title: Words): Step => look(`photo.${slot}`, title,
-  { en: "Change the photo here, then tap Next.", ar: "غيّر الصورة من هنا، وبعدين دوس «التالي»." },
-  { fine: { en: "Pick one of your photos or upload a new one.", ar: "اختار من صورك أو ارفع صورة جديدة." } });
+export const pageName = identity("page-name", { en: "Change your business name or area", ar: "تغيير اسم النشاط أو المكان" },
+  { en: "Change the words", ar: "غيّر الكلام" },
+  { en: "Tap Name or Location, type, press Done on the keyboard, then tap Next.", ar: "دوس «الاسم» أو «الموقع»، اكتب، ودوس «تم» في الكيبورد، وبعدين «التالي»." },
+  { line: { en: "It saves by itself. Undo brings the old words back.", ar: "بيتحفظ لوحده. «تراجع» بيرجّع الكلام القديم." }, shot: { ring: "identity.name" } });
 
-export const pageLogo = change("page-logo", { en: "Change your logo", ar: "تغيير اللوجو" }, hero,
-  photo("logo", { en: "Change the logo", ar: "غيّر الشعار" }));
+export const pageLogo = identity("page-logo", { en: "Change your logo", ar: "تغيير اللوجو" },
+  { en: "Change the logo", ar: "غيّر الشعار" },
+  { en: "Tap Logo, pick one of your photos or upload a new one, then tap Next.", ar: "دوس «الشعار»، اختار من صورك أو ارفع صورة جديدة، وبعدين «التالي»." },
+  { line: { en: "It saves by itself. Undo brings the old photo back.", ar: "بيتحفظ لوحده. «تراجع» بيرجّع الصورة القديمة." }, shot: { ring: "identity.logo" } });
 
-export const pageCover = change("page-cover", { en: "Change your cover photo", ar: "تغيير صورة الغلاف" }, hero,
-  photo("cover", { en: "Change the cover", ar: "غيّر الغلاف" }));
+export const pageCover = identity("page-cover", { en: "Change your cover photo", ar: "تغيير صورة الغلاف" },
+  { en: "Change the cover", ar: "غيّر الغلاف" },
+  { en: "Tap Cover photo, pick one of your photos or upload a new one, then tap Next.", ar: "دوس «صورة الغلاف»، اختار من صورك أو ارفع صورة جديدة، وبعدين «التالي»." },
+  { line: { en: "It saves by itself. Undo brings the old photo back.", ar: "بيتحفظ لوحده. «تراجع» بيرجّع الصورة القديمة." }, shot: { ring: "identity.cover" } });
 
 export const pageHours = change("page-hours", { en: "Change your opening hours", ar: "تغيير مواعيد العمل" }, hours,
   look("editor.fields", { en: "Set the times", ar: "حدد المواعيد" },

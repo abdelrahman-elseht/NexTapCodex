@@ -43,7 +43,7 @@ First screen, hours and publish states, on 2026-12-25; not live. Code: [live edi
 
 - The other parts keep today's windows, opened from the lists behind "Phone and links", "Photos" and "Everything else". "Move, hide or edit on the page" opens today's page view.
 - Publish shows on the first screen and its lists only while customers are behind (`unpublishedChanges` in the draft read: page content, menu, style, stamps program, Wi-Fi form). The page view keeps its Publish button at all times.
-- Saving is today's: the window's one button saves. Saving by itself with Undo is approved for the name, logo and cover screen and for Photos only.
+- The parts not redrawn yet save as today: the window's one button. Name, logo and cover saves by itself with Undo; the same is approved for Photos and the four lists, not built.
 
 Differences from the drawings, to confirm with the owner:
 
@@ -93,6 +93,14 @@ The owner picked "a picture and a list" over a form, and asked for it to be bett
 - Rating is one typed number from 1 to 5, not stars plus ten buttons. Empty hides it.
 - Open or closed comes from the hours. The manual choices show only when no hours are set.
 - Guest page language moves to "Page style and words".
+
+Built on 2026-12-25, not live ([identity](../../../apps/owner/screens/live-editor/identity/INDEX.md)). No customer page change. Differences from the drawings, to confirm with the owner:
+
+- The upload bar moves but shows no percentage: the app cannot measure how much has been sent.
+- The button says "Publish", as on the first screen, not "Publish changes".
+- A "Page language" row stays here until "Page style and words" is built. With the Arabic and English button on, it also opens today's window for the second language's name and location.
+- While a box or a photo row is open there is no Publish button, so only one main button shows. A picked photo closes its row.
+- The picture includes the page's top bar with the name.
 
 ## Photos
 

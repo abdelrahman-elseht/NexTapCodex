@@ -60,11 +60,12 @@ test.describe("owner cover photo crop and upload", () => {
     await openLiveEditor(page);
     const frame = page.frameLocator('[data-testid="live-editor-preview"]');
     await frame.locator('[data-edit-section="profile-hero"]').first().click();
-    const editor = page.getByRole("dialog").filter({ hasNot: page.locator('[aria-label="Crop photo"]') }).first();
-    await expect(editor.getByText("Cover photo", { exact: true })).toBeVisible();
-    await editor.getByRole("button", { name: /^(Choose photo|Change photo)$/ }).nth(1).click();
+    // The top of the page opens "Name, logo and cover"; the cover's row holds the picker and saves by itself.
+    const identity = page.getByTestId("page-identity");
+    await identity.locator('[data-help="identity.cover"]').click();
+    const coverInput = identity.locator('[data-help="photo.cover"] input[type="file"]');
 
-    const crop = await chooseFile(page, sourceJpeg);
+    const crop = await chooseFile(page, sourceJpeg, coverInput);
     await expectCropFrame(crop, "cover", mobile);
     await collectText(page, seenText);
     await page.screenshot({ path: `${evidenceDir}/${info.project.name}-crop-before.png` });
@@ -114,7 +115,7 @@ test.describe("owner cover photo crop and upload", () => {
     await expect(crop).toBeHidden();
     expect(posts.length, "Escape does not upload").toBe(0);
 
-    const second = await chooseFile(page, sourceJpeg);
+    const second = await chooseFile(page, sourceJpeg, coverInput);
     await second.getByRole("button", { name: "Zoom in" }).click();
     await second.getByRole("button", { name: "Zoom in" }).click();
     await expectCovered(second);
@@ -136,8 +137,10 @@ test.describe("owner cover photo crop and upload", () => {
     expect(asset.companionAssetId ?? null, "no companion for a cover").toBeNull();
     await info.attach("multipart-parts", { body: JSON.stringify(parts), contentType: "application/json" });
 
-    await page.getByRole("button", { name: "Done", exact: true }).click();
-    await expect(page.getByText("Uploading photo…")).toHaveCount(0);
+    // The row's small picture becomes the upload. The second project uploads the same bytes, which the server keeps as
+    // one photo, so there may be nothing new to save: wait for the saved page to hold it, not for a "Saved" mark.
+    await expect(identity.locator('[data-help="identity.cover"] img')).toHaveAttribute("src", new RegExp(asset.id));
+    await expect.poll(async () => (await page.request.get(customerPreviewUrl, { headers: staffHeaders })).text()).toContain(asset.id);
     await collectText(page, seenText);
     for (const text of seenText) expect(text, "owner-visible text").not.toMatch(forbiddenOwnerText);
 
@@ -285,8 +288,8 @@ async function makeSourceJpeg(page: Page): Promise<FilePayload> {
   return { name: "source-3000x2000.jpg", mimeType: "image/jpeg", buffer: Buffer.from(base64, "base64") };
 }
 
-async function chooseFile(page: Page, file: string | FilePayload): Promise<Locator> {
-  await page.getByLabel("Upload a new photo").setInputFiles(file);
+async function chooseFile(page: Page, file: string | FilePayload, input: Locator = page.getByLabel("Upload a new photo")): Promise<Locator> {
+  await input.setInputFiles(file);
   const crop = page.getByRole("dialog", { name: "Crop photo" });
   await expect(crop).toBeVisible();
   await expect.poll(() => crop.locator('div[style*="aspect-ratio"] img').first().evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);

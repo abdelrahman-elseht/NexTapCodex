@@ -32,6 +32,7 @@ import { slowPublishText, useSlowPublish } from "@/apps/owner/publish-feedback";
 import { PageHome } from "./home/page-home";
 import { PagePublishBar } from "./home/publish-bar";
 import type { PageView } from "./home/page-view";
+import { IdentityScreen } from "./identity/identity-screen";
 
 type DialogState = {
   open: boolean;
@@ -59,7 +60,7 @@ type Props = ContextProps & {
   onToggleLocale: () => void;
   /** The open part, when the address holds it (home/pages-route.tsx); without it the screen keeps it itself. */
   view?: PageView;
-  onView?: (view: PageView) => void;
+  onView?: (view: PageView | "back") => void;
   onProducts?: () => void;
 };
 
@@ -70,7 +71,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   const backgroundReloadRef = useRef<number | null>(null);
   const [ownView, setOwnView] = useState<PageView>("home");
   const view = addressView ?? ownView;
-  const setView = onView ?? setOwnView;
+  const setView = onView ?? ((next: PageView | "back") => setOwnView(next === "back" ? "home" : next));
   /** The page itself is on screen (to edit on it, or as customers see it); otherwise one of the lists is. */
   const onPage = view === "edit" || view === "see";
   const mode: PreviewMode = view === "see" ? "customer" : "edit";
@@ -166,6 +167,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
       setDialog({ open: true, section: external, index: null, isNew: message.action === "add", origin, working: model, item, context: message.context, saved: false, validationVisible: false, visit: ++visits.current });
       return;
     }
+    if (message.section === "profile-hero") return setView("identity");
     if (!isEditableSection(message.section)) return;
     const index = typeof message.item === "number" ? message.item : null;
     if (message.action === "add") {
@@ -216,6 +218,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
 
   /** Scrolls the preview to a section the publish check reported and opens its editor. */
   function openSectionFromIssue(section: string) {
+    if (section === "profile-hero") return setView("identity");
     if (onPage) {
       setMode("edit");
       editFrame()?.contentDocument?.querySelector(`[data-edit-section="${section}"]`)?.scrollIntoView({ block: "center" });
@@ -242,9 +245,22 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   const overview = active !== null && active.index === null && isListSection(active.section);
   const title = active ? (overview ? listTitle(active.section, locale) : sectionTitle(active.section, locale, active.isNew)) : "";
 
+  /** The bar under the first screen, its lists and the screens that save by themselves. */
+  const publishBar = (extra: { onUndo?: (() => void) | undefined; onRetry?: (() => void) | undefined } = {}) => (
+    <PagePublishBar locale={locale} status={draft.status} waiting={draft.unpublished} neverPublished={draft.draft?.publishedRevision === null && draft.publishState !== "published"}
+      savedSection={savedSection} publishing={draft.publishing || timesNotice.checking} slow={slowPublish} publishState={draft.publishState} issue={draft.publishIssue}
+      notice={draft.notice} conflict={draft.conflict} liveUrl={draft.liveUrl} onPublish={publishNow} onOpen={openSectionFromIssue}
+      onKeepMine={() => void draft.keepMine()} onTakeLatest={draft.takeLatest} onDismiss={draft.dismissNotice} {...extra} />
+  );
+
   return (
     <div data-testid="owner-main" data-page="owner-pages" data-help="pages.screen" className="relative -m-4 flex h-[calc(100dvh-var(--nx-bar,0px))] min-h-0 flex-col sm:-m-6 md:h-[calc(100dvh-3.5rem)]">
-      {!onPage && (
+      {!onPage && view === "identity" && model && !draft.loadError && (
+        <IdentityScreen ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }} model={model} onCommit={commit}
+          onBack={() => setView("back")} onSecondLanguage={() => openPart("profile-hero")}
+          bar={(saved) => publishBar({ ...saved, onRetry: () => void commit(model) })} />
+      )}
+      {!onPage && !(view === "identity" && model && !draft.loadError) && (
         <>
           <div className="min-h-0 flex-1 overflow-y-auto">
             {draft.loadError ? (
@@ -265,12 +281,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
                 samples={samples} styleWaiting={styleWaiting} onView={setView} onOpen={openPart} onToggleLocale={onToggleLocale} onProducts={onProducts} />
             )}
           </div>
-          {model && !draft.loadError && (
-            <PagePublishBar locale={locale} status={draft.status} waiting={draft.unpublished} neverPublished={draft.draft?.publishedRevision === null && draft.publishState !== "published"}
-              savedSection={savedSection} publishing={draft.publishing || timesNotice.checking} slow={slowPublish} publishState={draft.publishState} issue={draft.publishIssue}
-              notice={draft.notice} conflict={draft.conflict} liveUrl={draft.liveUrl} onPublish={publishNow} onOpen={openSectionFromIssue}
-              onKeepMine={() => void draft.keepMine()} onTakeLatest={draft.takeLatest} onDismiss={draft.dismissNotice} />
-          )}
+          {model && !draft.loadError && publishBar()}
         </>
       )}
       {/* The page stays loaded behind the lists, so it opens at once and can say which parts are examples. */}
