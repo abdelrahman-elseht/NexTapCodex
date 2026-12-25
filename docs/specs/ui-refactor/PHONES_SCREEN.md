@@ -19,12 +19,12 @@ Two other shapes were shown and not chosen: one page with phones first, and a ta
 |---|---|
 | Connect this device | Phones tab, the one large button "Connect this phone"; quiet "Connect again" once connected |
 | Why it cannot connect (iPhone, blocked, unsupported, plan) | Next to that button |
-| Connected devices, tables, date added, Remove | One row per phone with its tables; the date, name, tables, Save and Remove open in the phone's own view. Back returns to the list, and so does the browser's Back |
+| Connected devices, tables, date added, Remove | One row per phone with its tables; the date, name, tables, Save and Remove open in the phone's own view. Back returns to the list, and so does the browser's Back. With something typed and not saved, leaving that view asks first |
 | Send test ring | Phones tab, as text under the list |
 | Shared and uncovered tables | Under the list, with which phone rings |
 | Keep within your plan | Top of the Phones tab |
 | Stop orders, counter mode (sound, choices), number of tables, ready time, late after, order limits | Order settings tab, one line each with its value; one opens at a time, in place, with its own Save |
-| + button: Connect this device, Send test ring, Counter mode | Same entries; each opens the right tab |
+| + button: Connect this device, Send test ring, Counter mode | On wider screens, same entries; each opens the right tab. Phones have the bottom bar instead, and the page's own buttons |
 | Lessons and page tour | Updated to the two tabs, with new pictures |
 
 ## Which phone rings
