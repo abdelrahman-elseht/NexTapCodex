@@ -6,6 +6,6 @@ Parent: [live editor](../INDEX.md). This folder owns "Page style and words" and 
 - `style-screen.tsx` (loaded when opened) with `use-style-choice.ts` and `style-copy.ts`: setup's style screen without its steps, "Use this style", locked once chosen.
 - `language-screen.tsx`: Arabic, English or both, and the parts with no text in the other language.
 - `words-screen.tsx`, `words-list.ts`: the 29 renamable words in four tabs. `words-picture.tsx`, `word-places.ts`: the page above them, on the word's tab, marked, changing as it is typed.
-- `messages-screen.tsx`, `order-lines.ts`: the order message as it arrives, all 15 parts pressable. `card-message-screen.tsx`: the card button for all cards.
+- `messages-screen.tsx`, `order-lines.ts`: the order message as it arrives, each part someone reads pressable (the dine-in and service words are not shown; the saved ones are kept). `card-message-screen.tsx`: the card button for all cards.
 - `zone-screen.tsx`, `zones.ts`: the time zone by city.
 - `frame.tsx`, `line-fields.tsx`, `use-line-box.ts`, `use-saved-change.ts`, `words-store.ts`: the frame, the word boxes and saving.
