@@ -699,6 +699,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     background: rgb(var(--g-base));
     color: var(--white);
   }
+  .offer-img[src=""] { visibility: hidden; }
   .offer-img {
     position: absolute;
     top: 0;

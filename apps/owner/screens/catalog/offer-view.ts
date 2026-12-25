@@ -3,6 +3,7 @@
 // waits for a publish. Reads the same offer records as the page editor (../live-editor/editors/offers-api.ts).
 import type { OfferSchedule } from "../live-editor/editors/offers-api";
 import type { OfferChoice } from "../live-editor/editors/offer-fields";
+import { isOneProductOffer } from "@/workers/phase1-foundation/src/domain/offer-kind";
 import { readHundredths, readWhole } from "@/apps/owner/number-text";
 import type { Locale } from "./catalog-model";
 
@@ -15,11 +16,7 @@ export const offerFor = (offers: readonly OfferSchedule[], productId: string): O
 
 /** Made for this product alone with only what the product sheet can hold. Anything more was built in the Offers editor,
  *  and saving it from here would drop that, or change the other products' offer. */
-export function isOwnOffer(offer: OfferSchedule): boolean {
-  const draft = offer.draft;
-  return draft.productIds.length === 1 && !draft.titleAr && !draft.descriptionAr && draft.priceMinorBefore === undefined
-    && !draft.stickerText && !draft.stickerAssetId && !draft.imageAssetId && !draft.details && !draft.options?.length;
-}
+export const isOwnOffer = (offer: OfferSchedule): boolean => isOneProductOffer(offer.draft);
 
 const discounted = (offer: OfferSchedule, priceMinor: number | null) => offer.draft.discount.type === "price" ? offer.draft.discount.value
   : priceMinor === null ? null
