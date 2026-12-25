@@ -62,6 +62,8 @@ export const ANCHORS = [
   "editor.done", "editor.close", "editor.add",
   /** The fields of the open editor window (each editor's own box). */
   "editor.fields",
+  /** Name, logo and cover: its picture and rows (live-editor/identity/). */
+  "identity.fields", "identity.name", "identity.logo", "identity.cover",
   /** The Pages preview's box, the two buttons above it for words no part owns, and the special dates of the hours window. */
   "pages.preview", "pages.labels", "pages.messages", "hours.special",
   /** The one time choice of the page's style (plan-template.tsx): `template.set` says it was made before this visit. */

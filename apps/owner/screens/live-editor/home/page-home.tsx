@@ -141,7 +141,7 @@ export function PageHome(props: PageHomeProps) {
       {view === "photos" && (
         <Group>
           <Row help="part.gallery" {...part("gallery", photoCount(model.gallery.length, locale))} />
-          <Row help="part.profile-hero" {...part("profile-hero", undefined, t("Cover photo and logo", "صورة الغلاف والشعار"))} />
+          <Row help="part.profile-hero" {...part("profile-hero", undefined, t("Cover photo and logo", "صورة الغلاف والشعار"))} onPress={() => onView("identity")} />
         </Group>
       )}
       {view === "more" && <Everything {...props} part={part} />}
@@ -157,7 +157,7 @@ function Everything({ businessId, locale, model, samples, onView, onOpen, onProd
   return (
     <>
       <Group title={t("Your page", "صفحتك")}>
-        <Row help="part.profile-hero" {...part("profile-hero", model.businessName, t("Name, logo and cover", "الاسم والشعار والغلاف"))} />
+        <Row help="part.profile-hero" {...part("profile-hero", model.businessName, t("Name, logo and cover", "الاسم والشعار والغلاف"))} onPress={() => onView("identity")} />
         <Row help="part.add-contact" {...part("add-contact", undefined, t("Saved contact", "جهة الاتصال المحفوظة"))} />
         <Row help="part.about" {...part("about", firstWords(model.about.body, locale, ["Not written yet", "لم تُكتب بعد"]), sectionTitle("about", locale, false))} />
         <Row help="part.services" {...part("services", cardCount(samples.has("services") ? 0 : model.services.length, locale))} />
