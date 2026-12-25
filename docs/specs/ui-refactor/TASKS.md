@@ -401,7 +401,7 @@ Each step: pictures to choose from, spec, build, tests, real pictures in both la
 3. ~~Do we start saving daily sales totals (a database change)?~~ Decided 2026-12-24: yes, then full orders for 45 days, see [HISTORY_SCREEN.md](HISTORY_SCREEN.md). Built, not deployed.
 4. ~~No staff phone connected (F-4)~~ Decided 2026-12-24, see section 0.
 5. Help and app Arabic: formal or everyday? Answered 2026-12-25: formal and simple ([spec](TEAM_SIGNIN_SCREEN.md)).
-6. Should a waiter's "Done" be seen by the cashier and other waiters (O-50, O-53)?
+6. Should a waiter's "Done" be seen by the cashier and other waiters (O-50, O-53)? Coordinator's choice, 2026-12-25 (the owner can change it): no, it stays on that waiter's phone and the page says so. To build with X-8.
 
 ## Browser tests that already failed
 
