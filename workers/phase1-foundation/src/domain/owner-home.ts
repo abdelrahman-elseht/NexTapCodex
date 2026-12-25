@@ -7,7 +7,8 @@ import { tierHasFeature, type PlanFeature } from "./entitlements";
 import { DomainError } from "./errors";
 import { operatingPageCondition } from "./operating-pages";
 import { dayIn, hourIn } from "./order-book";
-import { summarise, type SavedOrder } from "./order-records";
+import { summarise } from "./order-day-summary";
+import type { SavedOrder } from "./order-records";
 import { readOrderStops } from "./order-stops";
 
 export type HomeSummary = {

@@ -198,7 +198,8 @@ describe("cashier scan of an order code, priced by the server", () => {
     expect((await scan({ items: [{ name: "Latte", quantity: 2, options }] })).status).toBe(201);
     const history = await (await call(page + "/pager/history")).json() as { orders: Array<{ sale: { items: unknown[]; prices: { subtotal: number; tax: number; total: number } } }> };
     // 2 x (50.00 + 10.00 + 5.00 + 15.00) = 160.00, tax 14% = 22.40
-    expect(history.orders.map((order) => order.sale.items)).toEqual([[{ n: "Latte", q: 2, o: options, p: 16000 }]]);
+    // with the item's id and what each option added, for the sales totals
+    expect(history.orders.map((order) => order.sale.items)).toEqual([[{ n: "Latte", q: 2, o: options, p: 16000, k: expect.any(String), om: [2000, 1000, 3000, 0] }]]);
     expect(history.orders[0]!.sale.prices).toMatchObject({ subtotal: 16000, tax: 2240, total: 18240 });
   });
 });

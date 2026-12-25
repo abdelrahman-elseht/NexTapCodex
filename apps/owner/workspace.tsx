@@ -465,6 +465,7 @@ function OwnerWorkspace({
         onStep={(orderId, step, body) => ownerRequest<{ groupStamped?: number }>(ownerPath(businessId, pageId, `/loyalty/orders/${encodeURIComponent(orderId)}/${step}`),
           { method: "POST", body: JSON.stringify(body) }).then((answer) => ({ ok: true as const, groupStamped: answer.groupStamped }),
           (error: unknown) => ({ ok: false as const, error: ownerRequestErrorCode(error) }))}
-        made={orderCalls} /></ScreenBoundary>}
+        made={orderCalls}
+        whole={(order) => import("./order-history/server").then((history) => history.wholeItems(businessId, pageId, order))} /></ScreenBoundary>}
   </>);
 }

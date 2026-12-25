@@ -26,6 +26,7 @@ export const tours: readonly Topic[] = [
   ]),
   tour("order-history", w("Order history", "سجل الطلبات"), [
     HELP_LINK,
+    part("tour.orders.view", w("Orders or Sales", "الطلبات أو المبيعات"), w("Sales shows what sells and when.", "«المبيعات» بتعرض إيه اللي بيتباع وإمتى.")),
     part("tour.orders.range", w("Choose days", "اختار الأيام"), w("Pick which days of orders you want to see.", "اختار طلبات أنهي أيام عايز تشوفها.")),
     part("tour.orders.list", w("Orders", "الطلبات"), w("Your orders. Tap one to see everything in it.", "طلباتك. دوس على أي واحد تشوف كل تفاصيله.")),
     part("tour.orders.save", w("Download orders", "تنزيل الطلبات"), w("Saves these orders as a file.", "بينزّل الطلبات دي في ملف.")),

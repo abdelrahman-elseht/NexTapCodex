@@ -315,6 +315,23 @@ describe("waiter scan page: one order open, the rest a line each", () => {
   });
 });
 
+describe("waiter scan page: a choice too long for the code", () => {
+  it("ends with …, on the order and in the bill", async () => {
+    const value = "Whole grain bread baked fresh with toasted sesame seeds and local thyme";
+    const data = { ...siteData, catalog: { ...siteData.catalog, products: [...siteData.catalog.products,
+      { id: "roll", productCode: "roll", title: { en: "Roll" }, position: 2, imageAssetId: null, categoryIds: ["drinks"], priceMinor: 4000,
+        options: [{ id: "bread", title: { en: "Bread" }, selection: "single", values: [{ label: { en: value }, priceMinorDelta: 700 }] }] }] } };
+    const sent = `Bread: ${value}`.slice(0, 60);
+    const view = page({}, data);
+    expect(await view.take(code({ i: ID, t: "4", l: [["Roll", 1, [sent]]], a: now() }))).toBe("Order added.");
+    const marked = `${sent.slice(0, 59).trimEnd()}…`;
+    expect(view.open()).toContain(marked);
+    const bill = cashierWindow(view);
+    expect(bill).toContain(marked);
+    expect(bill).toContain("47.00 EGP");
+  });
+});
+
 describe("waiter scan page: already with the cashier", () => {
   const order = { i: ID, t: "4", l: [["Tea", 1, []]] };
   const unknown = "Not known if the cashier has it. Check with them.";
