@@ -4,6 +4,7 @@
 // An Arabic page (model language "ar") is the same document with dir="rtl", site-rtl.css, Tajawal, and the Arabic copy.
 
 import { siteBodyOverlaysMarkup } from "./site-body-overlays";
+import { wallets, walletWindows } from "./site-wallet-window";
 import { siteBodyProfileRawMarkup } from "./site-body-profile-raw";
 import { sitePreloaderMarkup } from "./site-body-preloader";
 import { sitePageColor } from "./site-page-color";
@@ -239,6 +240,7 @@ export function renderSitePage(input: BusinessProfileViewModel, options: { edito
   const overlayCopy = { ...(search ? { [BUILT_IN_SEARCH_PLACEHOLDER]: search } : {}), ...labelCopy(model.labels, SCRIPT_LABEL_GROUPS) };
   let overlays = localizeStaticMarkup(siteBodyOverlaysMarkup, language, overlayCopy).replace('aria-label="Northside Coffee catalog"', `aria-label="${escapeHtml(catalogLabel)}"`);
   if (editor) overlays = editorOverlays(overlays);
+  overlays = walletWindows(overlays, wallets(pageModel));
   if (!catalogEnabled) overlays = overlays.replace('<div class="page" id="page-catalog">', '<div class="page" id="page-catalog" hidden>')
     .replace('<button class="tab" type="button" data-index="1"', '<button class="tab" type="button" hidden data-index="1"');
   if (!cartEnabled) overlays = overlays.replace('<div class="page" id="page-cart">', '<div class="page" id="page-cart" hidden>')

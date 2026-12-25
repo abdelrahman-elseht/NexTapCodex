@@ -130,17 +130,17 @@
   })();
 
 
-  // Add to contacts: the tick shows and a contact card (FN and ADR from the business name and location in the data
-  // attributes) downloads as <name>.vcf, e.g. northside-coffee.vcf.
+  // Add to contacts: the tick shows and a contact card downloads as <name>.vcf, e.g. northside-coffee.vcf. The card is
+  // the one written at publish (data-vcard); a page without it gets one from the name, phone and location attributes.
   (() => {
     const button = document.querySelector('.contacts-btn');
     if (!button) return;
     const esc = (text) => text.replace(/[\\;,]/g, (c) => `\\${c}`);
     button.addEventListener('click', () => {
       button.classList.add('is-added');
-      const { vcardName: name = '', vcardPhone: phone = '', vcardAddress: address = '' } = button.dataset;
+      const { vcardName: name = '', vcardPhone: phone = '', vcardAddress: address = '', vcard } = button.dataset;
       const card = ['BEGIN:VCARD', 'VERSION:3.0', `FN:${esc(name)}`, `ORG:${esc(name)}`, phone && `TEL;TYPE=WORK:${esc(phone)}`, address && `ADR;TYPE=WORK:;;${esc(address)};;;;`, 'END:VCARD'];
-      const url = URL.createObjectURL(new Blob([card.filter(Boolean).join('\r\n')], { type: 'text/vcard' }));
+      const url = URL.createObjectURL(new Blob([(vcard || card.filter(Boolean).join('\n')).replace(/\n/g, '\r\n')], { type: 'text/vcard' }));
       const link = Object.assign(document.createElement('a'), { href: url, download: `${name.toLowerCase().replace(/\W+/g, '-').replace(/^-|-$/g, '') || 'contact'}.vcf` });
       document.body.append(link);
       link.click();

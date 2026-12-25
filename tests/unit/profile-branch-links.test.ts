@@ -41,11 +41,17 @@ describe("branch tap links", () => {
     expect(card).toContain('alt="A"');
   });
 
-  it("spreads fewer than five quick actions across the row and keeps the demo's five at their pitch", () => {
-    const lefts = (html: string) => [...html.matchAll(/<a class="qa"[^>]*style="left:([\d.]+)px;/g)].map((m) => Number(m[1]));
-    expect(lefts(renderSiteProfileBody(northsideDemoProfile))).toEqual([0, 72, 144, 216, 288]);
+  // Five to a row, every row filling the width: the style sheet lays them out (.qa-flow), so no button carries a position.
+  it("puts the quick actions in a flowing row with no placed positions", () => {
+    const tiles = (html: string) => [...html.matchAll(/<a class="qa"[^>]*>/g)].map((m) => m[0]);
+    const five = renderSiteProfileBody(northsideDemoProfile);
+    expect(five).toContain('<section class="quick quick-flow"');
+    expect(five).toContain('<div class="qa-row qa-flow">');
+    expect(tiles(five)).toHaveLength(5);
     const three: typeof northsideDemoProfile = { ...northsideDemoProfile, actions: { ...northsideDemoProfile.actions, reviews: "" } };
     delete three.wifi;
-    expect(lefts(renderSiteProfileBody(three))).toEqual([0, 145, 290]);
+    const shown = tiles(renderSiteProfileBody(three));
+    expect(shown).toHaveLength(3);
+    expect([...tiles(five), ...shown].join("")).not.toContain("style=");
   });
 });

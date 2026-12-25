@@ -4,6 +4,7 @@ import type { OrderDeal } from "../domain/order-deals";
 import type { PageLoyalty } from "../domain/loyalty-page-line";
 import type { CatalogProductDetails } from "../domain/catalog";
 import type { PageCurrency, VisitorMessages } from "../domain/profile-visitor-settings";
+import type { ContactEntry } from "../domain/profile-contacts";
 import type { ProfileLabels } from "../domain/profile-labels";
 import type { ProfileCta } from "../domain/profile-cta";
 import type { OrderTimes } from "../domain/order-times";
@@ -174,6 +175,12 @@ export interface BusinessProfileViewModel {
   faqs: Array<{ question: string; answer: string }>;
   payments: ProfileImage[];
   vodafoneCash?: { number: string };
+  /** Every number and link, with where each shows (domain/profile-contacts.ts); absent reads the fields above. */
+  contactEntries?: ContactEntry[];
+  /** What else "Add to contacts" saves (site/site-saved-contact.ts). */
+  savedContact?: { hours?: boolean; description?: boolean; note?: string };
+  /** The owner's own line at the bottom of the page. */
+  footerText?: string;
   /** ISO code of the business currency (domain/profile-visitor-settings.ts lists the choices); absent means EGP. */
   currency?: PageCurrency;
   /** The owner's own wording of the messages visitors send (Book now, the WhatsApp order); unset parts use the defaults. */

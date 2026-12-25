@@ -5,12 +5,15 @@
 import { branchHref, escapeHtml, safeHref } from "../profile-view-model";
 import type { BusinessProfileViewModel, ProfileImage, ProfileService } from "../profile-view-model";
 import { paymentMethod, socialPlatform } from "../../domain/profile-tracking";
+import { contactEntries, contactHref, hasContactList, isLinkKind, isPaymentKind, kindName, type ContactEntry } from "../../domain/profile-contacts";
+import { contactIconSvg } from "../../domain/profile-contact-icons";
 import { analyticsAttr, inlineStart, openStatusParts, paragraphsOf, siteGlyph, siteImageSources, sitePreviewClass, sitePreviewStyle, starCount } from "./site-profile-helpers";
 import { addCard, itemAttr, publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
 import { pageCopy } from "./site-copy";
 import { groupOpeningHours } from "./opening-hours-groups";
 import { openingScheduleData } from "./opening-schedule";
 import { serviceCtaLink } from "./site-cta";
+import { isWalletKind, walletWindowId, wallets, type Wallet } from "./site-wallet-window";
 
 type Model = BusinessProfileViewModel;
 
@@ -135,22 +138,33 @@ function galleryBand(model: Model, ed: EditorMarks): string {
 
 function socialBand(model: Model, ed: EditorMarks): string {
   const copy = pageCopy(model);
-  if (!model.socialLinks.length && !ed.on) return "";
-  const tiles = model.socialLinks.map((link, index) => {
+  // With the owner's list, a link that already has its own button above is not shown a second time here.
+  const stored = hasContactList(model);
+  const links = stored ? contactEntries(model).filter((entry) => isLinkKind(entry.kind)) : [];
+  const buttons = new Set(links.filter((entry) => entry.buttons).map((entry) => contactHref(entry)));
+  const shown = model.socialLinks.map((link, index) => ({ link, index })).filter(({ link }) => !buttons.has(link.href));
+  if (!shown.length && !ed.on) return "";
+  const many = shown.length > 4;
+  const tiles = shown.map(({ link, index }) => {
     const platform = socialPlatform({ href: link.href, icon: link.label });
     const icon = ["instagram", "facebook", "tiktok"].includes(platform) ? platform : undefined;
+    const kind = icon ? undefined : links.find((entry) => contactHref(entry) === link.href)?.kind;
     const handle = link.handle?.trim();
     const label = escapeHtml(link.label);
     const name = handle ? `${link.label}: ${handle}` : link.label;
     return [
-      `<a class="social"${itemAttr(ed, index)} href="${safeHref(link.href)}" aria-label="${escapeHtml(name)}"${analyticsAttr(model.analyticsActions, `social:${socialPlatform(link)}`)}>`,
+      `<a class="social"${itemAttr(ed, index)} href="${safeHref(link.href)}" aria-label="${escapeHtml(name)}"${many ? ' style="flex:1 0 calc(25% - 6px)"' : ""}${analyticsAttr(model.analyticsActions, `social:${socialPlatform(link)}`)}>`,
       `<span dir="auto" class="s-label">${label}</span>`,
       handle ? `<span dir="auto" class="s-handle">${escapeHtml(handle)}</span>` : "",
-      icon ? `<svg class="s-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#site-icon-${icon}"/></svg>` : "",
+      icon ? `<svg class="s-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#site-icon-${icon}"/></svg>`
+        : kind ? contactIconSvg(kind, "s-icon") : "",
       "</a>",
     ].join("");
   }).join("");
-  return `<section class="band"${sectionAttrs(ed, "social-links", true)} style="height:142px; padding-bottom:24px; background:var(--primary);"><h2 class="h2 pop-sb" style="color:var(--white);">${copy("Social links")}</h2><div style="display:flex; gap:8px; width:358px; height:58px;">${tiles}${addCard(ed, "is-flex-row")}</div></section>`;
+  // More than four links take a second row.
+  const size = many ? "min-height:142px" : "height:142px";
+  const row = many ? "flex-wrap:wrap; width:358px" : "width:358px; height:58px";
+  return `<section class="band"${sectionAttrs(ed, "social-links", true)} style="${size}; padding-bottom:24px; background:var(--primary);"><h2 class="h2 pop-sb" style="color:var(--white);">${copy("Social links")}</h2><div style="display:flex; gap:8px; ${row};">${tiles}${addCard(ed, "is-flex-row")}</div></section>`;
 }
 
 function hoursBand(model: Model, ed: EditorMarks): string {
@@ -212,21 +226,65 @@ function faqBand(model: Model, ed: EditorMarks): string {
   return `<section class="band" id="faq-band"${sectionAttrs(ed, "faq", true)} style="min-height:288px; background:var(--secondary); color:var(--primary);"><h2 class="h2 pop-sb">${copy("FAQs")}</h2><div class="faq" id="faq">${items}${addCard(ed, "")}</div></section>`;
 }
 
-// A "Vodafone Cash" payments entry opens the Vodafone window once a wallet number is set (the same rule as the older renderer).
+const payIcon = (body: string) => `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+const spriteIcon = (name: "vodafone" | "instapay") => payIcon(`<use href="#site-icon-${name}"/>`);
+
+/** A tile that opens its wallet's window (site-wallet-window.ts). */
+function walletTile(wallet: Wallet, index: number, model: Model): string {
+  const tracking = analyticsAttr(model.analyticsActions, `pay:${wallet.method}`);
+  return `<button class="pay" type="button" data-md-trigger aria-controls="${walletWindowId(index)}" aria-haspopup="dialog" aria-label="${escapeHtml(wallet.name)}"${tracking}>${wallet.icon}<span dir="auto">${escapeHtml(wallet.label)}</span></button>`;
+}
+
+/** One way to pay from the owner's list that is not a wallet: a link opens; other text is copied by a tap. */
+function paymentTile(entry: ContactEntry, model: Model): string {
+  const language = model.language === "ar" ? "ar" : "en";
+  const method = kindName(entry.kind, language);
+  const own = entry.name?.trim() ?? "";
+  const name = own ? `${method} · ${own}` : method;
+  const tracking = analyticsAttr(model.analyticsActions, `pay:${paymentMethod(kindName(entry.kind, "en"))}`);
+  const icon = entry.kind === "vodafone-cash" ? spriteIcon("vodafone") : entry.kind === "instapay" ? spriteIcon("instapay") : contactIconSvg(entry.kind);
+  const value = entry.value.trim();
+  const inner = `${icon}<span dir="auto">${escapeHtml(own || method)}</span>`;
+  if (!isWalletKind(entry.kind) && /^https:\/\//i.test(value)) return `<a class="pay" href="${safeHref(value)}" target="_blank" rel="noopener" aria-label="${escapeHtml(name)}"${tracking}>${inner}</a>`;
+  if (!isWalletKind(entry.kind) && value) return `<button class="pay" type="button" data-copy="${escapeHtml(value)}" aria-label="${escapeHtml(`${name}: ${value}`)}"${tracking}>${inner}</button>`;
+  return `<div class="pay"${tracking}>${inner}</div>`;
+}
+
+// A method from the older `payments` field.
+function fieldPaymentTile(image: ProfileImage, model: Model): string {
+  const method = paymentMethod(image.alt);
+  // The method is read from the name, which may be Arabic (paymentMethod keeps Latin letters only): both spellings get the icon.
+  const icon = method === "instapay" || /إنستاباي/.test(image.alt) ? "instapay" : method === "vodafone_cash" || /فودافون/.test(image.alt) ? "vodafone" : undefined;
+  return `<div class="pay"${analyticsAttr(model.analyticsActions, `pay:${method}`)}>${icon ? spriteIcon(icon) : ""}<span dir="auto">${escapeHtml(image.alt)}</span></div>`;
+}
+
+/** The tiles in order: the owner's list, or the older field, where "Vodafone Cash" opens the window once a number is set. */
+function paymentTiles(model: Model): string[] {
+  const open = wallets(model);
+  if (!hasContactList(model)) {
+    return model.payments.map((image) => (open.length && ["vodafone cash", "فودافون كاش"].includes(image.alt.trim().toLowerCase())
+      ? walletTile(open[0]!, 0, model) : fieldPaymentTile(image, model)));
+  }
+  // Methods the list does not know stay as they were written.
+  const known = /^\s*(instapay|إنستاباي|vodafone cash|فودافون كاش)\s*$/i;
+  return [
+    ...contactEntries(model).filter((entry) => isPaymentKind(entry.kind)).map((entry) => {
+      const index = open.findIndex((wallet) => wallet.entryId === entry.id);
+      return index < 0 ? paymentTile(entry, model) : walletTile(open[index]!, index, model);
+    }),
+    ...model.payments.filter((image) => !known.test(image.alt)).map((image) => fieldPaymentTile(image, model)),
+  ];
+}
+
 function paymentBand(model: Model, ed: EditorMarks): string {
   const copy = pageCopy(model);
-  const methods = model.payments.map((image) => {
-    const tracking = analyticsAttr(model.analyticsActions, `pay:${paymentMethod(image.alt)}`);
-    if (model.vodafoneCash && ["vodafone cash", "فودافون كاش"].includes(image.alt.trim().toLowerCase())) {
-      return `<button class="pay" type="button" data-md-trigger aria-controls="vf-sheet" aria-haspopup="dialog"${tracking}><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><use href="#site-icon-vodafone"/></svg><span>${copy("Vodafone Cash")}</span></button>`;
-    }
-    const method = paymentMethod(image.alt);
-    // The method is read from the name, which may be Arabic (paymentMethod keeps Latin letters only): both spellings get the icon.
-    const icon = method === "instapay" || /إنستاباي/.test(image.alt) ? "instapay" : method === "vodafone_cash" || /فودافون/.test(image.alt) ? "vodafone" : undefined;
-    return `<div class="pay"${tracking}>${icon ? `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><use href="#site-icon-${icon}"/></svg>` : ""}<span dir="auto">${escapeHtml(image.alt)}</span></div>`;
-  });
+  const methods = paymentTiles(model);
   if (!methods.length && !ed.on) return hiddenBand("payment-band");
-  return `<section class="band" id="payment-band"${sectionAttrs(ed, "payment-options", true)} style="height:115px; background:var(--primary);"><h2 class="h2 pop-sb" style="color:var(--white);">${copy("Payment options")}</h2><div style="display:flex; gap:8px; width:358px; height:39px;">${methods.join("")}${addCard(ed, "is-flex-row")}</div></section>`;
+  // More than three ways to pay take more rows.
+  const many = methods.length > 3;
+  const size = many ? "min-height:115px" : "height:115px";
+  const row = many ? "flex-wrap:wrap; width:358px" : "width:358px; height:39px";
+  return `<section class="band${many ? " pay-rows" : ""}" id="payment-band"${sectionAttrs(ed, "payment-options", true)} style="${size}; background:var(--primary);"><h2 class="h2 pop-sb" style="color:var(--white);">${copy("Payment options")}</h2><div style="display:flex; gap:8px; ${row};">${methods.join("")}${addCard(ed, "is-flex-row")}</div></section>`;
 }
 
 // Band builders by the section ids the owner's sectionOrder and hiddenSections use. Default order is the prototype's.

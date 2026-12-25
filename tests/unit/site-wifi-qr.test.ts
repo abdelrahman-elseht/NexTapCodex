@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 // Loads the Wi-Fi window script without a DOM: with no site data it returns before any window code runs, after exposing the payload builder.
 const script = new URL("../../workers/phase1-foundation/public/profile-assets/site/windows.js", import.meta.url);
-const context = createContext({ document: { getElementById: () => null }, TextEncoder });
+const context = createContext({ document: { getElementById: () => null, querySelectorAll: () => [] }, TextEncoder });
 runInContext(readFileSync(script, "utf8"), context);
 const payload = (context as unknown as { SiteWifiPayload: { build(ssid: string, pass: string): string; modules(payload: string): number } }).SiteWifiPayload;
 const build = payload.build;
