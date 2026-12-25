@@ -10,7 +10,7 @@ Parent: [specs index](INDEX.md). Tasks L-1 to L-7 in [TASKS.md](TASKS.md) sectio
 | Customer found: one press saves, with Undo | Approved |
 | Move a card to a new number, owner app only | Approved (rules below are for the build) |
 | Stamp card tab, "What is free?", a rule opened (`6-card-{en,ar}.png`) | Approved (2026-12-25) |
-| Cashiers tab: add, rename, turn off, new PIN, locked cashier (L-2, L-3); cashier phones | To draw |
+| Cashiers tab: add, rename, turn off, new PIN, locked cashier (L-2, L-3); cashier phones | Approved (2026-12-25) |
 | Customers tab: last 14 days with zero days, stamps to check (L-7) | To draw in full (in the tab picture only) |
 | First visit and stamps off, with the tabs | To draw |
 
@@ -22,6 +22,15 @@ Pictures and scripts are outside the repo, in the project files `design/loyalty/
 - "What is free?": stamps needed (2 to 20), name in English and Arabic, the card updates as you change; says what happens to cards already stamped (fewer or more needed).
 - Every change saves by itself (same `PUT /loyalty/settings`), "Saved" with Undo; "Your page changes when you publish" (with a way to Your page) only when the page's line or group choice changes.
 - L-6: a wrong value turns its own box red with the reason (smallest order: up to 1,000,000) and is not saved.
+
+## Cashiers tab (approved by the owner, 2026-12-25)
+
+Pictures `cashiers-{options,cases}-{en,ar}.png` (`draw-cashiers.mjs`), option 1.
+
+- One line per person with their job (and tables for a waiter); a name opens its own small page. Turned-off people under one closed line. "Add a cashier" is the main button, then "Cashier phones".
+- A person's page: name, job (Cashier or Manager), tables (only where the page takes table orders), "Give a new PIN", "Turn off". Name, job and tables save by themselves with "Saved" and Undo.
+- A locked cashier shows above the tabs, on every tab, with the time the lock ends (cafe time) and "Give a new PIN".
+- Turning off the only manager asks first. With no manager, "Make this phone a cashier phone" says "Add a manager first".
 
 ## Who and why
 
