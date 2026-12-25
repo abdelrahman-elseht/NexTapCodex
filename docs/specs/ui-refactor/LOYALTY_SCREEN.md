@@ -12,7 +12,8 @@ Parent: [specs index](INDEX.md). Tasks L-1 to L-7 in [TASKS.md](TASKS.md) sectio
 | Stamp card tab, "What is free?", a rule opened (`6-card-{en,ar}.png`) | Approved (2026-12-25); built, not live ("What is free?" follows the older drawing and changes when the new one is picked) |
 | Staff tab: add, rename, turn off, new PIN, locked cashier (L-2, L-3); cashier phones | Approved (2026-12-25) |
 | Customers tab: last 14 days with zero days, stamps to check (L-7) | To draw in full (in the tab picture only) |
-| First visit and stamps off, with the tabs | To draw |
+| First visit and stamps off, with the tabs | Approved (2026-12-25) |
+| "What is free?": the free item picked from the menu | Asked, waiting for the owner's pick |
 
 Pictures and scripts are outside the repo, in the project files `design/loyalty/` (`parts.mjs` holds the shared look).
 
@@ -31,6 +32,16 @@ Pictures `cashiers-{options,cases}-{en,ar}.png` (`draw-cashiers.mjs`), option 1.
 - A person's page: name, job (Cashier or Manager), tables (only where the page takes table orders), "Give a new PIN", "Turn off". Name, job and tables save by themselves with "Saved" and Undo.
 - A locked cashier shows above the tabs, on every tab, with the time the lock ends (cafe time) and "Give a new PIN".
 - Turning off the only manager asks first. With no manager, "Make this phone a cashier phone" says "Add a manager first".
+
+## First visit and stamps off (approved by the owner, 2026-12-25)
+
+Pictures `first-visit-{en,ar}.png` (option 1) and `stamps-off-{en,ar}.png` (`draw-first.mjs`).
+
+- The three tabs show from the start. With stamps never on and no cards, the page opens on Stamp card: one heading and sentence, the empty card with "Change", and "Turn stamps on".
+- After turning on: the normal Stamp card tab, "No customer has a card yet", and while there is no staff a line "Add staff to stamp at the counter" that opens the Staff tab.
+- Turning stamps off saves at once, says how many customers keep their stamps, with Undo.
+- Customers tab while off: says stamps are off and that the stamps are kept, "Turn stamps on", and a line to delete a customer's card (number box, asks first).
+- The free item itself is being redrawn (the owner wants it picked from the menu): build "What is free?" after that pick.
 
 ## Who and why
 
