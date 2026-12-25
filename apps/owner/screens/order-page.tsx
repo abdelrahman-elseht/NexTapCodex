@@ -200,9 +200,12 @@ function OpenOrder({ order, locale, onMark, onStamp, onStep, made, whole, pageUr
               : act === "ready" ? (ar ? "جاهز، نبّه العميل" : "Ready, tell the guest") : ar ? "إغلاق" : "Close"}
           </Button>
           {order.id && onMark && main && ignore && (
-            <Button type="button" variant="link" size="touch" className="justify-self-end px-0 text-base text-foreground" data-testid="order-ignore" disabled={busy} onClick={() => void mark("ignore")}>
-              {ar ? "تجاهل" : "Ignore"}
-            </Button>
+            <div className="grid justify-items-end">
+              <Button type="button" variant="link" size="touch" className="px-0 text-base text-foreground" data-testid="order-ignore" aria-describedby="order-ignore-means" disabled={busy} onClick={() => void mark("ignore")}>
+                {ar ? "تجاهل" : "Ignore"}
+              </Button>
+              <p id="order-ignore-means" className="-mt-2 text-xs text-muted-foreground">{ar ? "للطلب الوهمي. لا يُحسب في المبيعات." : "For a fake order. Not counted in sales."}</p>
+            </div>
           )}
           {order.id && made && (isConfirmed || cancelledHere) && within && (
             // once cancelled, what became of the order reads before the Close button

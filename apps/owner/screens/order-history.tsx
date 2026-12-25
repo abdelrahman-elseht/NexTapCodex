@@ -51,7 +51,7 @@ const copy = {
     listed: (days: number) => `Orders, last ${days} days`,
     today: "Today", yesterday: "Yesterday", onPhone: "Older orders on this phone",
     state: { cancelled: "Cancelled", byGuest: "Cancelled by guest", ignored: "Ignored", waiting: "Not confirmed" },
-    flag: "Check: it may be spam.", chat: "Chat", call: "Call", whatsapp: "WhatsApp", open: "Open order",
+    flag: "Check: it may be spam.", chat: "Chat", call: "Call", whatsapp: "WhatsApp", open: "Open order", closed: "Orders can be opened for 24 hours only.",
     download: "Download orders", share: "Share", getting: "Getting the orders…", ready: "Ready. Press Share again.", more: "Show more",
     lastDownload: (at: string) => `Last downloaded on this phone: ${at}`,
     empty: "No orders yet", emptyBody: "Orders appear here as your guests send them.", emptyToday: "No orders today.", emptyRange: "No orders in these days.",
@@ -71,7 +71,7 @@ const copy = {
     listed: (days: number) => `طلبات آخر ${days} يومًا`,
     today: "اليوم", yesterday: "أمس", onPhone: "طلبات أقدم على هذا الهاتف",
     state: { cancelled: "ملغي", byGuest: "ألغاه العميل", ignored: "تم تجاهله", waiting: "لم يُؤكَّد" },
-    flag: "تحقق: قد يكون طلبًا مزعجًا.", chat: "محادثة", call: "اتصال", whatsapp: "واتساب", open: "فتح الطلب",
+    flag: "تحقق: قد يكون طلبًا مزعجًا.", chat: "محادثة", call: "اتصال", whatsapp: "واتساب", open: "فتح الطلب", closed: "يمكن فتح الطلب خلال 24 ساعة فقط.",
     download: "تنزيل الطلبات", share: "مشاركة", getting: "جارٍ جلب الطلبات…", ready: "جاهز. اضغط «مشاركة» مرة أخرى.", more: "عرض المزيد",
     lastDownload: (at: string) => `آخر تنزيل على هذا الهاتف: ${at}`,
     empty: "لا توجد طلبات بعد", emptyBody: "تظهر الطلبات هنا عندما يرسلها العملاء.", emptyToday: "لا توجد طلبات اليوم.", emptyRange: "لا توجد طلبات في هذه الأيام.",
@@ -344,6 +344,7 @@ export function OrderRow({ order, locale, open, onToggle, heading = null }: { or
             {order.id && Date.now() - order.receivedAt < MADE_FOR_MS && (
               <Button type="button" variant="secondary" className="h-11 w-full" onClick={() => navigate({ hash: pagerOrderHash(order) })}>{t.open}</Button>
             )}
+            {Date.now() - order.receivedAt >= MADE_FOR_MS && <p className="text-sm text-muted-foreground">{t.closed}</p>}
           </div>
         )}
       </li>

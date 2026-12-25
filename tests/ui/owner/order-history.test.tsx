@@ -31,7 +31,10 @@ describe("owner order history row", () => {
     const html = render(fromServer(server(), "p"), "en", true);
     for (const part of ["Large", "Oat", "No sugar", "Total"]) expect(html).toContain(part);
     expect(html).not.toContain("Open order");
-    expect(render(fromServer(server({ at: Date.now() - 60_000 }), "p"), "en", true)).toContain("Open order");
+    expect(html).toContain("Orders can be opened for 24 hours only.");
+    const fresh = render(fromServer(server({ at: Date.now() - 60_000 }), "p"), "en", true);
+    expect(fresh).toContain("Open order");
+    expect(fresh).not.toContain("24 hours");
   });
 
   it("says in grey why an order is not a sale", () => {

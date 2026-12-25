@@ -15,7 +15,7 @@ A page of its own, in the shape of the [cashier page](CASHIER.md):
 - Items with their options, then the note.
 - Two quiet lines that open in place: the loyalty stamp, and the bill.
 - One main button at the bottom: "Confirm order · total", then "Ready, tell the guest" once confirmed. The page stays open after Confirm. Once ready, the page says what reached the guest and the button closes it.
-- Under it, as plain text: "Ignore" before Confirm, "Cancel order" (asks first) after.
+- Under it, as plain text: "Ignore" before Confirm, "Cancel order" (asks first) after. A small line under "Ignore" says what it is for: "For a fake order. Not counted in sales." The cashier's New card has the same line.
 - Delivery and pickup: address, building, instructions, offers, and the guest's number with WhatsApp and Call, on the page itself. Warnings come above the items.
 
 Not chosen: the bill and the loyalty number always open on the page, and a sheet over the screen the owner was on.
