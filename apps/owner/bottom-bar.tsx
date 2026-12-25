@@ -63,8 +63,8 @@ export function BottomBar({ businessId, pageId, screen, locale, runsPager, acces
   const current = openTab(screen, shown);
   return (
     <nav data-owner-bar aria-label={locale === "en" ? "Main menu" : "القائمة الرئيسية"}
-      className="fixed inset-x-0 bottom-0 z-30 border-t bg-background px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] md:hidden">
-      <ul className="mx-auto flex max-w-lg gap-1">
+      className="fixed inset-x-0 bottom-0 z-30 border-t bg-background px-1 pt-1.5 min-[360px]:px-2 pb-[calc(0.375rem+env(safe-area-inset-bottom))] md:hidden">
+      <ul className="mx-auto flex max-w-lg gap-0.5 min-[360px]:gap-1">
         {shown.map((tab) => {
           const active = tab.screen === current;
           return (
@@ -74,7 +74,7 @@ export function BottomBar({ businessId, pageId, screen, locale, runsPager, acces
                 className={cn("grid min-h-13 place-content-center justify-items-center gap-0.5 rounded-xl px-0.5 text-center text-xs leading-tight font-medium transition-transform select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97] motion-reduce:transform-none",
                   active ? "bg-foreground text-background" : "text-foreground active:bg-muted")}>
                 <tab.icon aria-hidden="true" className="size-5" />
-                <span className="max-w-full">{locale === "en" ? tab.en : tab.ar}</span>
+                <span className="max-w-full whitespace-nowrap">{locale === "en" ? tab.en : tab.ar}</span>
               </Link>
             </li>
           );

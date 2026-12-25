@@ -69,7 +69,7 @@ export function useOrderModes(ctx: EditorContext, writes: DraftWrites, onSaved: 
       try {
         await writesRef.current.flush();
         const result = await ownerPut<{ draftRevision: number; orderModes: Mode[]; orderTimes: OrderTimes }>(businessId, pageId, "/order-modes",
-          { expectedRevision: writesRef.current.savedRevision(), orderModes: next.orderModes, orderTimes: next.orderTimes });
+          { expectedRevision: writesRef.current.savedRevision(), orderModes: next.orderModes, orderTimes: next.orderTimes }, { keepalive: true });
         stored.current = { orderModes: result.orderModes, orderTimes: result.orderTimes };
         writesRef.current.adoptDraftRevision(result.draftRevision, stored.current);
         onSaved();

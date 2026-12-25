@@ -215,6 +215,7 @@ Who and when: the owner, mostly while setting up, later to change a word or the 
 Built on 2026-12-25, not live ([look](../../../apps/owner/screens/live-editor/look/INDEX.md)). No customer page change and no migration. Differences and choices, to confirm with the owner:
 
 - Words and messages show in the language guests see first. With both languages, each box has a second box for the other language, and the picture stays in the first one.
+- "Words on your page" leads with the app's own language when guests can read it (the tester, 2026-12-25): each row names the other language's word, the two boxes are named, and the picture follows the first box.
 - The order message shows one delivery example. The seven parts it does not use are under "Lines for other orders", closed.
 - The card button message has a second box for the other language instead of the translate button.
 - "Everything else" has one row, "Page style and words".

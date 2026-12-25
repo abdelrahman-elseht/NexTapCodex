@@ -11,6 +11,7 @@ import type { OrderStops } from "@/workers/phase1-foundation/src/domain/order-st
 import type { OrderTimes } from "@/workers/phase1-foundation/src/domain/order-times";
 import { pick, type Locale } from "../copy";
 import { useCloseWarning, useLeaveAsk } from "../leave-ask";
+import { useSaveOnPageLeave } from "../use-save-on-page-leave";
 import type { ProfileModel } from "../profile-model";
 import { ChoiceCard, ValueLine } from "../question-screen/answers";
 import { QuestionScreen, type SaveState } from "../question-screen/question-screen";
@@ -64,6 +65,7 @@ export function TimesScreen({ locale, data, on, times, stops, save, onSave, onBa
   write.current = onSave;
   const sent = useRef(false);
   useEffect(() => () => { if (pending.current && !sent.current) void write.current(pending.current); }, []);
+  useSaveOnPageLeave(() => pending.current && !sent.current && write.current(pending.current));
   const leave = useLeaveAsk({ open: true, visit: 1, working: NOTHING }, NOTHING, locale, onBack);
   useEffect(() => { if (next === null) leave.typed(); else leave.stored(); });
   useCloseWarning(() => changed);

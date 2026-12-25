@@ -8,6 +8,7 @@ import { plainBox, readWhole } from "@/apps/owner/number-text";
 import { pick, type Locale } from "../copy";
 import { Segmented, SwitchRow } from "../editors/controls";
 import { useCloseWarning, useLeaveAsk } from "../leave-ask";
+import { useSaveOnPageLeave } from "../use-save-on-page-leave";
 import type { ProfileModel } from "../profile-model";
 import { TextBox, ValueLine } from "../question-screen/answers";
 import { QuestionScreen, type SaveState } from "../question-screen/question-screen";
@@ -49,6 +50,7 @@ export function WifiAsk({ locale, language, form, state, save, settled, picture,
   const leaving = useRef(() => {});
   leaving.current = () => { if (changed && good) void commit(); };
   useEffect(() => () => { leaving.current(); }, []);
+  useSaveOnPageLeave(() => leaving.current());
   const leave = useLeaveAsk({ open: true, visit: 1, working: NOTHING }, NOTHING, locale, onBack);
   useEffect(() => { if (changed && !good) leave.typed(); else leave.stored(); });
   useCloseWarning(() => changed);

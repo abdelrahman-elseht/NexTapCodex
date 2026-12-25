@@ -14,6 +14,7 @@ import { PhotoPicker, type EditorContext } from "../editors/photo-picker";
 import type { ProfileModel } from "../profile-model";
 import { typedRating } from "./typed-rating";
 import { useCloseWarning } from "../leave-ask";
+import { useSaveOnPageLeave } from "../use-save-on-page-leave";
 import { PagePicture, type PicturePartSpec } from "../picture/page-picture";
 import { TOP_CUT } from "../picture/picture-html";
 import { LanguageSwitch, languagesShown, pageIn } from "../translations/language-view";
@@ -125,6 +126,7 @@ export function IdentityScreen({ ctx, model, onCommit, onBack, start, bar, unsav
   const leaving = useRef(saveTyped);
   leaving.current = saveTyped;
   useEffect(() => () => { leaving.current(); }, []);
+  useSaveOnPageLeave(() => { if (boxed(open) && typed.trim() !== current(modelRef.current, open)) saveTyped(); });
   useEffect(() => { heading.current?.focus(); }, []);
   // Still in the box, so saved nowhere yet.
   useCloseWarning(() => boxed(open) && typed.trim() !== current(modelRef.current, open));

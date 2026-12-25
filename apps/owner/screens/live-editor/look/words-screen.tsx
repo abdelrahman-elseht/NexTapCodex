@@ -7,7 +7,7 @@ import { pick } from "../copy";
 import { Segmented } from "../editors/controls";
 import { footerWordDefault, LABEL_NAMES, labelDefault } from "../editors/page-labels";
 import { ChoiceRow, DoneFooter, Footer, LookFrame, RowList, type LookProps } from "./frame";
-import { LineFields, shownWords, type Line } from "./line-fields";
+import { LineFields, shownWords, type Languages, type Line } from "./line-fields";
 import { useLineBox } from "./use-line-box";
 import { WORD_TABS, WORDS, type Word, type WordTab } from "./words-list";
 import { WordsPicture } from "./words-picture";
@@ -38,17 +38,22 @@ function lineOf({ ctx, model, word }: { ctx: LookProps["ctx"]; model: LookProps[
   };
 }
 
+/** The words' two languages, the app's own first when guests can read it; a page with one language has only that one. */
+function wordLanguages(ctx: LookProps["ctx"], model: LookProps["model"]): Languages {
+  const { main, second } = shownLanguages(model);
+  return second === ctx.locale ? { main: second, second: main } : { main, second };
+}
+
 /** Every word as the page reads with what is stored and what is being typed. */
-function textsOf(ctx: LookProps["ctx"], model: LookProps["model"], typed: Record<string, string> = {}) {
-  const { main } = shownLanguages(model);
+function textsOf(ctx: LookProps["ctx"], model: LookProps["model"], typed: Record<string, string> = {}, language = wordLanguages(ctx, model).main) {
   return Object.fromEntries(WORDS.map((word) => {
     const line = lineOf({ ctx, model, word });
-    return [word.id, shownWords(model, line, main, typed).trim() || line.first(main)];
+    return [word.id, shownWords(model, line, language, typed).trim() || line.first(language)];
   })) as Partial<Record<LabelId, string>>;
 }
 
 function Picture({ ctx, model, tab, word, typed }: Pick<LookProps, "ctx" | "model"> & { tab: WordTab; word: LabelId | null; typed?: Record<string, string> }) {
-  const { main } = shownLanguages(model);
+  const { main } = wordLanguages(ctx, model);
   return (
     <WordsPicture businessId={ctx.businessId} pageId={ctx.pageId} locale={ctx.locale} model={model} language={main} tab={tab} word={word}
       texts={textsOf(ctx, model, typed)} drawnBookNow={textsOf(ctx, model).bookNow ?? ""} />
@@ -59,8 +64,10 @@ function WordRows(props: LookProps & { tab: WordTab; onTab: (tab: WordTab) => vo
   const { ctx, model, tab } = props;
   const locale = ctx.locale;
   const t = (en: string, ar: string) => pick(locale, en, ar);
-  const { main } = shownLanguages(model);
+  const { main, second } = wordLanguages(ctx, model);
   const texts = textsOf(ctx, model);
+  const others = second && textsOf(ctx, model, {}, second);
+  const spoken = (words: Partial<Record<LabelId, string>>, id: LabelId) => SPOKEN[words[id] ?? ""] ?? words[id];
   return (
     <LookFrame locale={locale} title={t("Words on your page", "الكلمات على صفحتك")} testId="page-words" onBack={props.onBack}
       footer={<Footer props={props} label={t("See my page", "عرض صفحتي")} onPress={props.onSee} />}>
@@ -71,7 +78,14 @@ function WordRows(props: LookProps & { tab: WordTab; onTab: (tab: WordTab) => vo
       <RowList help="editor.fields">
         {WORDS.filter((word) => word.tab === tab).map((word) => (
           <ChoiceRow key={word.id} onPress={() => props.onOpen(word.id)} valueDir="auto"
-            title={<span dir="auto" lang={main} className="block truncate text-start rtl:text-right">{SPOKEN[texts[word.id] ?? ""] ?? texts[word.id]}</span>}
+            title={<>
+              <span dir="auto" lang={main} className="block truncate text-start rtl:text-right">{spoken(texts, word.id)}</span>
+              {second && others && (
+                <span className="block truncate text-sm font-normal text-muted-foreground">
+                  {second === "ar" ? t("Arabic", "بالعربية") : t("English", "بالإنجليزية")}: <bdi lang={second}>{spoken(others, word.id)}</bdi>
+                </span>
+              )}
+            </>}
             value={<span aria-label={t(LABEL_NAMES[word.id].en, LABEL_NAMES[word.id].ar)}>{t(...word.where)}</span>} />
         ))}
       </RowList>
@@ -83,8 +97,11 @@ function WordRows(props: LookProps & { tab: WordTab; onTab: (tab: WordTab) => vo
 function WordBox(props: LookProps & { word: Word; tab: WordTab; onClose: () => void }) {
   const { ctx, model, word } = props;
   const locale = ctx.locale;
-  const languages = shownLanguages(model);
-  const lines = [lineOf({ ctx, model, word })];
+  const languages = wordLanguages(ctx, model);
+  const line = lineOf({ ctx, model, word });
+  // With two languages the first box says which one it is, as the second one does.
+  const named = languages.main === "ar" ? pick(locale, "in Arabic", "بالعربية") : pick(locale, "in English", "بالإنجليزية");
+  const lines = [languages.second ? { ...line, label: `${line.label} ${named}` } : line];
   const box = useLineBox({ model, languages, lines, saved: props.saved, what: "page-labels", locale });
   const close = () => { if (box.finish()) props.onClose(); };
   return (

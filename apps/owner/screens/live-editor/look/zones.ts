@@ -16,7 +16,8 @@ const COMMON = ["Africa/Cairo", "Asia/Riyadh", "Asia/Dubai", "Asia/Kuwait", "Asi
 
 export function allZones(current: string): string[] {
   const known = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : COMMON;
-  return known.includes(current) ? known : [current, ...known];
+  // The browser's list leaves UTC out, and a page set to it must be able to go back.
+  return [...new Set([current, ...known, "UTC"])];
 }
 
 export function cityName(zone: string, locale: Locale): string {

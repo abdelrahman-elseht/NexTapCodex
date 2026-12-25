@@ -11,6 +11,7 @@ import { Chips, Segmented } from "../editors/controls";
 import { CURRENCY_CHOICES, CURRENCY_NAMES, currencyLabel, pageCurrency, withCurrency } from "../editors/currency";
 import type { EditorContext } from "../editors/photo-picker";
 import { useCloseWarning, useLeaveAsk } from "../leave-ask";
+import { useSaveOnPageLeave } from "../use-save-on-page-leave";
 import type { ProfileModel } from "../profile-model";
 import { ChoiceCard, TextBox, ValueLine } from "../question-screen/answers";
 import { QuestionScreen, type SaveState } from "../question-screen/question-screen";
@@ -90,6 +91,7 @@ export function PriceScreen({ ctx, what, on, booking, model, save, settle, state
   leaving.current = () => { if (typed) void saveTyped(); };
   // The phone's own Back leaves without the box losing focus first. A save that failed is not sent again from here.
   useEffect(() => () => { leaving.current(); }, []);
+  useSaveOnPageLeave(() => leaving.current());
   const leave = useLeaveAsk({ ...SHOWN, working: model }, model, locale, onBack);
   useEffect(() => { if (typed && bad) leave.typed(); else leave.stored(); });
   useCloseWarning(() => typed);

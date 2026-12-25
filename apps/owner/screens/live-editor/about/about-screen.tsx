@@ -8,6 +8,7 @@ import { otherLanguage, type PageLanguage } from "@/workers/phase1-foundation/sr
 import { pick } from "../copy";
 import type { EditorContext } from "../editors/photo-picker";
 import { useCloseWarning } from "../leave-ask";
+import { useSaveOnPageLeave } from "../use-save-on-page-leave";
 import { PagePicture } from "../picture/page-picture";
 import type { PictureCut } from "../picture/picture-html";
 import type { ProfileModel } from "../profile-model";
@@ -113,6 +114,7 @@ export function AboutScreen({ ctx, model, saving, trouble, onBack, onSaved, onLa
   leaving.current = () => { if (touched) void saveTyped(); };
   // The phone's own Back leaves without the box losing focus first. A save that failed is not sent again from here.
   useEffect(() => () => { leaving.current(); }, []);
+  useSaveOnPageLeave(() => leaving.current());
   useCloseWarning(() => touched);
 
   const empty = !shown.body.trim();

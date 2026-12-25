@@ -104,7 +104,7 @@ export function useWifi(ctx: EditorContext, writes: WifiWrites, onSaved: () => v
       const qrSvg = wifiCode(value);
       await writesRef.current.flush();
       const result = await ownerPut<{ draftRevision: number }>(businessId, pageId, "/wifi-network",
-        { expectedRevision: writesRef.current.savedRevision(), ...value, qrSvg });
+        { expectedRevision: writesRef.current.savedRevision(), ...value, qrSvg }, { keepalive: true });
       stored.current.network = value;
       setNetwork((current) => current && { ...current, ...value });
       writesRef.current.adoptNetwork(result.draftRevision, { ...value, qrSvg });
@@ -118,7 +118,7 @@ export function useWifi(ctx: EditorContext, writes: WifiWrites, onSaved: () => v
       const now = stored.current.form!;
       if (JSON.stringify({ ...value, revision: now.revision }) === JSON.stringify(now)) return;
       const result = await ownerPut<{ revision?: number }>(businessId, pageId, "/wifi-form",
-        { expectedRevision: now.revision, enabled: value.enabled, retentionDays: value.retentionDays, fields: value.fields });
+        { expectedRevision: now.revision, enabled: value.enabled, retentionDays: value.retentionDays, fields: value.fields }, { keepalive: true });
       // The next save must name the revision the server holds now.
       const fresh = typeof result?.revision === "number" ? { ...value, revision: result.revision } : await ownerGet<WifiForm>(businessId, pageId, "/wifi-form");
       stored.current.form = fresh;

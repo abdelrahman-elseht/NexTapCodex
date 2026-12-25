@@ -188,7 +188,8 @@ describe("wizard wiring", () => {
   });
 
   it("sends the draft section with keepalive only when it fits, and on a 409 reloads it from the server without writing over it", () => {
-    expect(draft).toContain("{ keepalive: keepalive && keepaliveFits(JSON.stringify(body)) }");
+    // The live editor (no saver) always asks for it, so a box saved as the page is left still arrives.
+    expect(draft).toContain("{ keepalive: (keepalive || !autosaverRef.current) && keepaliveFits(JSON.stringify(body)) }");
     const branch = draft.slice(draft.indexOf("if (!overLimit && autosaverRef.current)"), draft.indexOf("if (!overLimit) {"));
     expect(branch).toContain("applyDraft(latest)");
     expect(branch).toContain("return false;");

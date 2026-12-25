@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { clearDone, followDone } from "../editors/done-result";
 import { useCloseWarning } from "../leave-ask";
+import { useSaveOnPageLeave } from "../use-save-on-page-leave";
 import type { Locale } from "../copy";
 import type { ProfileModel } from "../profile-model";
 import { wordsProblem, withTyped, type Languages, type Line, type Typed } from "./line-fields";
@@ -34,6 +35,7 @@ export function useLineBox({ model, languages, lines, saved, what, locale }: {
   const finishRef = useRef(finish);
   finishRef.current = finish;
   useEffect(() => { clearDone(); return () => { finishRef.current(false); }; }, []);
+  useSaveOnPageLeave(() => finishRef.current(false));
 
   return { typed, problem, finish, type: (key: string, text: string) => setTyped((current) => ({ ...current, [key]: text })) };
 }
