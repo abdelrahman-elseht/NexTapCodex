@@ -2,7 +2,19 @@
 
 Purpose: What the owner chose for the People & access page, sign-in messages, the account page and Help (T-1 to T-4, G-1 to G-4, K-1 to K-3 in [TASKS.md](TASKS.md)).
 
-Boundary: Designs only, nothing built. What the pages hold today: [loyalty, team, help, sign-in](inventory/loyaltyteam.md).
+Boundary: Designs only, nothing built. Build T-5 first. What the pages hold today: [loyalty, team, help, sign-in](inventory/loyaltyteam.md).
+
+## Build first: level 1 fix, taking orders away must take the phone too (T-5)
+
+Confirmed 2026-12-25 on a local test copy (real routes, real migrations, pushes captured): a helper with `page:edit` connected a phone; the owner removed all access. The helper was then refused history and could not connect again, but **the next order was still pushed to that phone**. Removing the phone with `DELETE /owner/businesses/:businessId/pages/:pageId/pager/subscriptions/:id` stopped it.
+
+The design, with no database or server change:
+
+- After a save that takes "Orders, money, edit page" away (by a switch, a role or "Stop all access"), a sheet opens: "Remove their phone. It keeps getting orders until you remove it here."
+- The app cannot tell whose phone is whose (a subscription stores no person), so it lists every connected phone with its name and date and a "Remove" button. The owner's own phone is shown as staying. "Done" closes.
+- It uses the existing list and remove requests, only when this happens. With no other phone connected, the sheet does not open.
+- A phone can keep ringing for up to a minute after removal (`sendPager` keeps its list 60 seconds).
+- Still open, read in code, not tried: an owner app left open keeps its live connection for orders that rang no phone until it reloads (access is checked when it connects, `routes/order-live-staff.ts`). What a phone already saved stays on it.
 
 ## Team page
 
@@ -18,12 +30,18 @@ The owner then asked for it to be clearer. Proposed, not yet answered:
 
 ## One person's page
 
-Proposed, not yet answered: switches in plain words, "Save", and "Stop all access" (saves an empty set; the existing request). Every permission of today stays reachable under "More".
+Asked by the owner 2026-12-25: switches, so one person does not get everything, and roles that switch them on, each still changeable. Drawn as below, not yet approved:
+
+- Three roles on top: **Admin** (all 13 permissions), **Menu** (menu items, categories, offers, photos), **Look only** (see the page). Picking one sets the switches.
+- The switches: "Orders, money, edit page" (`page:edit`), "Publish changes", "Menu items", "Menu categories", "Offers", "Photos", "Loyalty stamps", "Stats", "Planned changes", and "Wi-Fi sign-ups" with See, Download, Delete. "See the page" (`page:read`) is on whenever anything else is.
+- A role is not saved: it is worked out from the switches (no database change). A role with some switched off reads "Admin, 1 turned off"; any other set reads "Custom". The Team page line shows the role and whether the person sees orders and money.
+- "Loyalty stamps" turns "Orders, money, edit page" on, as the Worker requires.
+- "Save" (the existing request) and "Stop all access" (saves an empty set). Inviting people, cashier PINs, cashier phones and removing a guest's card stay the owner's.
 
 ## Who gets orders (read in code, 2026-12-25)
 
 - Order history, Sales, money, Stop orders and Pager devices need `page:edit` on the page. A helper without it gets none of them.
 - A helper with `page:edit` reads the same server copy as the owner. Nothing is stored again per person. Their phone keeps its own copy only if it is connected to ring.
 - Below tier 4 only one phone rings (`phonesForTier`), so a helper adds no ring. On tier 4 each connected phone adds one push for each order it rings for.
-- A connected phone is not tied to a person (`pager_push_subscriptions`). Taking access away does not stop it ringing; someone must remove it on Pager devices.
+- A connected phone is not tied to a person (`pager_push_subscriptions`): see T-5 above.
 - A permission for orders apart from page editing needs a database migration (the CHECK list on `owner_page_grants`) and a server change.

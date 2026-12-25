@@ -260,6 +260,7 @@ Inventory: `loyaltyteam.md`.
 | T-2 | An expired invitation looks waiting | Misleading | 1 | B | T1-2 |
 | T-3 | Results of Resend, Revoke and Save access show at the top | Feedback | 1 | B | T1-1 |
 | T-4 | Access removed while working: "Reload" does not help; no way to ask the owner | Missing | 2 | B | T3 |
+| T-5 | Build first. Taking a helper's orders away leaves their connected phone getting every new order. List the phones with Remove in the same step ([spec](TEAM_SIGNIN_SCREEN.md)) | Missing | 1 | Local test | TEAM_SIGNIN_SCREEN |
 | G-1 | Sign-in problems share one title; a lost connection reads as a bad invitation | Misleading | 1 | B | A1-1, A2-1 |
 | G-2 | Signed out while working: typed text is lost | Missing | 1 | B | S3-1 |
 | G-3 | No account page: change email or phone, sign out other devices | Missing | 2 | C | M-7 |
