@@ -12,6 +12,7 @@ import { staffApi } from "../../staff-api";
 import { AsyncRegion as Region, failed, useRequest } from "../../staff-state";
 import { formatStaffDate } from "../../staff-labels";
 import { ConfirmDeleteDialog } from "../shared";
+import { NoRight, useAllowed } from "../../staff-rights";
 
 type Locale = "en" | "ar";
 export type InvitationState = "accepted" | "cancelled" | "expired" | "pending";
@@ -43,6 +44,7 @@ export function deliveryMessage(status: string, locale: Locale, resent = false):
 }
 
 export function InvitationList({ businessId, locale }: { businessId: string; locale: Locale }) {
+  const canEdit = useAllowed("edit");
   const ar = locale === "ar";
   const invitations = useRequest((signal) => staffApi.ownerInvitations(businessId, signal), `owner-invitations:${businessId}`);
   const [email, setEmail] = useState("");
@@ -100,8 +102,8 @@ export function InvitationList({ businessId, locale }: { businessId: string; loc
   return <div className="grid gap-4">
     <form className="grid max-w-md gap-3" onSubmit={invite}>
       <label className="grid gap-1 text-sm" htmlFor="owner-invitation-email">{ar ? "البريد الإلكتروني للمالك" : "Owner email"}<Input id="owner-invitation-email" type="email" autoComplete="off" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-      <Button type="submit" className="justify-self-start" disabled={pending !== null || revision === null}><MailPlus aria-hidden="true" />{pending === "invite" ? (ar ? "جارٍ الإرسال…" : "Sending…") : (ar ? "دعوة مالك" : "Invite owner")}</Button>
-    </form>
+      <Button type="submit" className="justify-self-start" disabled={!canEdit || pending !== null || revision === null}><MailPlus aria-hidden="true" />{pending === "invite" ? (ar ? "جارٍ الإرسال…" : "Sending…") : (ar ? "دعوة مالك" : "Invite owner")}</Button>
+    <NoRight right="edit" does={["manage invitations", "بإدارة الدعوات"]} locale={locale} /></form>
     {message && <div className="flex flex-wrap items-center gap-2"><p role={message.error ? "alert" : "status"} className={message.error ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>{message.text}</p>
       {message.error && <Button type="button" size="sm" variant="outline" onClick={invitations.reload}><RefreshCw aria-hidden="true" />{ar ? "تحديث القائمة" : "Refresh list"}</Button>}</div>}
     <Region state={invitations.state} retry={invitations.reload} empty={empty}>{(result) => result.invitations.length ? <ul className="grid gap-3">{result.invitations.map((item) => {
@@ -112,8 +114,8 @@ export function InvitationList({ businessId, locale }: { businessId: string; loc
           <span className="text-muted-foreground">{invitationDetail(item, state, locale)}</span>
         </div>
         {state === "pending" && <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" variant="outline" disabled={pending !== null} onClick={() => void resend(item)}><Send aria-hidden="true" />{pending === item.invitationId ? (ar ? "جارٍ الإرسال…" : "Sending…") : (ar ? "إرسال مرة أخرى" : "Send again")}</Button>
-          <Button type="button" size="sm" variant="ghost" disabled={pending !== null} onClick={() => { setCancelError(""); setCancelTarget(item); }}><XCircle aria-hidden="true" />{ar ? "إلغاء الدعوة" : "Cancel invitation"}</Button>
+          <Button type="button" size="sm" variant="outline" disabled={!canEdit || pending !== null} onClick={() => void resend(item)}><Send aria-hidden="true" />{pending === item.invitationId ? (ar ? "جارٍ الإرسال…" : "Sending…") : (ar ? "إرسال مرة أخرى" : "Send again")}</Button>
+          <Button type="button" size="sm" variant="ghost" disabled={!canEdit || pending !== null} onClick={() => { setCancelError(""); setCancelTarget(item); }}><XCircle aria-hidden="true" />{ar ? "إلغاء الدعوة" : "Cancel invitation"}</Button>
         </div>}
       </li>;
     })}</ul> : empty}</Region>

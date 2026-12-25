@@ -43,7 +43,8 @@ export function StaffErrorState({ error, onRetry, locale }: { error: StaffFailur
     {error.support
       ? <p className="text-xs text-muted-foreground">{ar ? "للدعم" : "For support"}: <bdi>{error.support}</bdi></p>
       : error.requestId && <p className="text-xs text-muted-foreground">{ar ? "رقم الطلب" : "Request ID"}: <bdi>{error.requestId}</bdi></p>}
-    <Button type="button" onClick={onRetry} variant="outline" size="lg"><RefreshCw aria-hidden="true" />{ar ? "إعادة المحاولة" : "Retry"}</Button>
+    {/* Asking again cannot give a right: the button stays, grey, and the words above say who to ask. */}
+    <Button type="button" onClick={onRetry} disabled={error.code === "forbidden"} variant="outline" size="lg"><RefreshCw aria-hidden="true" />{ar ? "إعادة المحاولة" : "Retry"}</Button>
   </div>;
 }
 

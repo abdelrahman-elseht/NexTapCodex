@@ -12,6 +12,7 @@ import { DEFAULT_QR_STYLE, isDefaultQrStyle, QR_LOGO_SIZE_STEPS, qrColorsMayNotS
 import { quoteCsvCell } from "@/workers/phase1-foundation/src/routes/csv";
 import { staffApi, type StaffQrShare } from "../staff-api";
 import { AsyncRegion as Region, failed, useRequest } from "../staff-state";
+import { NoRight, useAllowed } from "../staff-rights";
 
 const SAMPLE_URL = "https://nextap.example/b/sample-page";
 
@@ -24,6 +25,7 @@ export default function QrStyleCard({ businessId, locale }: { businessId: string
 }
 
 function QrStyleEditor({ businessId, value, locale, onSaved }: { businessId: string; value: StaffQrShare; locale: "en" | "ar"; onSaved: () => void }) {
+  const canEdit = useAllowed("edit");
   const ar = locale === "ar";
   const [draft, setDraft] = useState<QrStyle>(value.style);
   const [logo, setLogo] = useState<QrLogoImage | null>(null);
@@ -120,10 +122,11 @@ function QrStyleEditor({ businessId, value, locale, onSaved }: { businessId: str
     <p className="text-xs text-muted-foreground">{ar ? "حجم الشعار يصغر تلقائيًا في الروابط الطويلة حتى يبقى الرمز قابلًا للقراءة. الروابط الطويلة جدًا تظهر بدون شعار." : "The logo shrinks by itself on longer links so the code still scans. Very long links show no logo."}</p>
     {qrColorsMayNotScan(draft.colors) && <p className="text-sm text-amber-700 dark:text-amber-400">{ar ? "هذه الألوان فاتحة على الأبيض، وقد لا تقرأها بعض الكاميرات. جرّبها بهاتف قبل الطباعة." : "These colours are light on white, so some cameras may not read them. Scan it with a phone before printing."}</p>}
     <div className="flex flex-wrap items-center gap-3">
-      <Button type="button" disabled={pending || !changed} onClick={() => void save()}>{pending ? (ar ? "جارٍ الحفظ…" : "Saving…") : ar ? "حفظ شكل QR" : "Save QR look"}</Button>
+      <Button type="button" disabled={!canEdit || pending || !changed} onClick={() => void save()}>{pending ? (ar ? "جارٍ الحفظ…" : "Saving…") : ar ? "حفظ شكل QR" : "Save QR look"}</Button>
       <Button type="button" variant="outline" disabled={pending || isDefaultQrStyle(draft)} onClick={() => setDraft(DEFAULT_QR_STYLE)}>{ar ? "الرجوع للشكل الافتراضي" : "Back to default look"}</Button>
       {status && <p role="status" className="text-sm text-muted-foreground">{status}</p>}
     </div>
+    <NoRight right="edit" does={["change the QR look", "بتغيير شكل رمز QR"]} locale={locale} />
     <div className="grid gap-3 border-t pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">{ar ? "تنزيل رموز الصفحات" : "Page QR downloads"}</h3>

@@ -18,13 +18,19 @@ vi.mock("@/apps/staff/features/staff-state", async (original) => ({
   ...(await original<typeof import("@/apps/staff/features/staff-state")>()),
   useRequest: () => ({ state: { status: "success", data: current }, reload: vi.fn() }),
 }));
-vi.mock("@/apps/staff/features/screens/business-settings", () => ({ BusinessSettings: () => null }));
 
 function render(locale: "en" | "ar" = "en") {
   return renderToStaticMarkup(<LocaleProvider locale={locale}><MemoryRouter initialEntries={["/business/biz"]}><Routes><Route path="/business/:businessId" element={<BusinessWorkspace />} /></Routes></MemoryRouter></LocaleProvider>);
 }
 
 describe("staff overview unpublished changes cue", () => {
+  it("leaves the settings to the Settings screen and links to it", () => {
+    current = overview([page("main", "Main Page", false)]);
+    const html = render();
+    expect(html).toContain('href="/business/biz/settings"');
+    expect(html).not.toContain("Danger zone");
+  });
+
   it("names the pages whose draft is ahead, next to the Page published activity line", () => {
     current = overview([page("main", "Main Page", true), page("branch", "Branch One", false)]);
     const html = render();

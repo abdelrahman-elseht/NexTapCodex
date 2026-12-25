@@ -7,6 +7,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/apps/shared
 import { staffApi, type StaffSlugRequest } from "../../staff-api";
 import { AsyncRegion as Region, failed, useRequest } from "../../staff-state";
 import { Field, StillNeeded } from "../shared";
+import { NoRight, useAllowed } from "../../staff-rights";
 
 type Decision = "approved" | "rejected";
 
@@ -49,6 +50,7 @@ function Addresses({ entry }: { entry: StaffSlugRequest }) {
 }
 
 export function SlugDecision({ businessId, locale, onChanged }: { businessId: string; locale: "en" | "ar"; onChanged: () => void }) {
+  const canDecide = useAllowed("address-requests");
   const query = useRequest((signal) => staffApi.slugRequests(businessId, signal), `slug-requests:${businessId}`);
   const [asked, setAsked] = useState<{ entry: StaffSlugRequest; decision: Decision } | null>(null);
   const [reason, setReason] = useState(""); const [message, setMessage] = useState(""); const [error, setError] = useState(""); const [pending, setPending] = useState(false);
@@ -72,6 +74,7 @@ export function SlugDecision({ businessId, locale, onChanged }: { businessId: st
   const empty = <EmptyState title={text.empty} description={text.emptyWhy} />;
   const title = (entry: StaffSlugRequest) => entry.pageTitle ?? text.deleted;
   return <div className="grid max-w-lg gap-4">
+    <NoRight right="address-requests" does={["answer address requests", "بالرد على طلبات تغيير العنوان"]} locale={locale} />
     {message && <p role="status" className="text-sm font-medium">{message}</p>}
     <Region state={query.state} retry={query.reload} empty={empty}>{(result) => result.requests.length ? <ul className="grid">{result.requests.map((entry) => <li key={entry.id} className="grid gap-1 border-t py-3 text-sm">
       <span className="text-base font-semibold"><bdi>{title(entry)}</bdi></span>
@@ -80,8 +83,8 @@ export function SlugDecision({ businessId, locale, onChanged }: { businessId: st
       {entry.reason && <span>{text.owner}: <bdi>{entry.reason}</bdi></span>}
       {entry.decisionReason && <span className="text-muted-foreground">{text.decided}: <bdi>{entry.decisionReason}</bdi></span>}
       {entry.status === "pending" && <div className="grid grid-cols-2 gap-2 pt-2">
-        <Button type="button" size="touch-lg" onClick={() => ask(entry, "approved")}>{text.approve}</Button>
-        <Button type="button" size="touch-lg" variant="secondary" onClick={() => ask(entry, "rejected")}>{text.reject}</Button>
+        <Button type="button" disabled={!canDecide} size="touch-lg" onClick={() => ask(entry, "approved")}>{text.approve}</Button>
+        <Button type="button" disabled={!canDecide} size="touch-lg" variant="secondary" onClick={() => ask(entry, "rejected")}>{text.reject}</Button>
       </div>}
     </li>)}</ul> : empty}</Region>
     <Sheet open={asked !== null} onOpenChange={(open) => { if (!open && !pending) setAsked(null); }}>

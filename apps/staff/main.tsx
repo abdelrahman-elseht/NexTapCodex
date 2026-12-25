@@ -9,6 +9,7 @@ import { Building2, CircleHelp, FileCog, LayoutDashboard } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { staffLabels, type StaffLocale } from "./features/staff-labels";
 import { staffNavigationFor } from "./features/staff-navigation";
+import { StaffRights } from "./features/staff-rights";
 import "@/components/styles.css";
 
 const BusinessWorkspace = lazy(() => import("./features/screens/workspace-overview").then((module) => ({ default: module.BusinessWorkspace })));
@@ -66,13 +67,13 @@ function StaffApplication() {
     { id: "profile", group: labels.shell.actionGroups[3], label: labels.shell.actions[3], onSelect: () => navigate(activeBusinessId ? `/business/${activeBusinessId}/profile` : "/"), icon: <FileCog aria-hidden="true" /> },
     { id: "help", group: labels.shell.actionGroups[4], label: labels.shell.actions[4], onSelect: () => { globalThis.location.href = "mailto:support@nextap.com"; }, icon: <CircleHelp aria-hidden="true" /> },
   ];
-  return <LocaleProvider locale={locale}>
+  return <LocaleProvider locale={locale}><StaffRights>
     <AppShell applicationName="NexTap Staff" navigation={navigation} identity={null} actions={actions}>
       <div className="mb-5 flex justify-end"><Button type="button" variant="ghost" size="sm" aria-label={locale === "en" ? labels.shell.switchArabic : labels.shell.switchEnglish} onClick={() => setLocale((current) => current === "en" ? "ar" : "en")}>{locale === "en" ? "العربية" : "English"}</Button></div>
       {/* A screen that crashes or whose file will not load says so; the menu stays, and another screen clears it. */}
       <ScreenBoundary resetKey={location.pathname} menu><StaffRoutes /></ScreenBoundary>
     </AppShell>
-  </LocaleProvider>;
+  </StaffRights></LocaleProvider>;
 }
 
 createRoot(document.getElementById("root")!).render(

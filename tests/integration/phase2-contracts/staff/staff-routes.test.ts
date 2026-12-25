@@ -397,6 +397,14 @@ describe("Phase 2 staff routes", () => {
     expect(noRead.status).toBe(200);
   });
 
+  it("tells a signed-in staff member their own role and rights, and refuses anyone else", async () => {
+    const as = (subject: string) => app.request("/admin/me", { headers: { ...adminHeaders, "x-local-test-staff": subject } }, env);
+    expect(await (await as("staff-editor")).json()).toEqual({ role: "editor", capabilities: ["read", "edit", "media"], addressRequests: false });
+    await env.DB.prepare("INSERT INTO staff_slug_capabilities(subject,granted_by,granted_at) VALUES ('staff-admin','staff-admin','2026-12-01T00:00:00Z')").run();
+    expect(await (await as("staff-admin")).json()).toMatchObject({ role: "administrator", addressRequests: true });
+    expect((await as("nobody")).status).toBeGreaterThanOrEqual(401);
+  });
+
   it("restricts staff access administration and atomically fences audited role changes", async () => {
     const denied = await app.request("/admin/staff-access", { headers: { ...adminHeaders, "x-local-test-staff": "staff-auditor" } }, env);
     expect(denied.status).toBe(403);

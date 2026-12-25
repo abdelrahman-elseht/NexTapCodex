@@ -11,6 +11,7 @@ import { presetNames } from "./presentation";
 import { failed, useRequest } from "./staff-state";
 import { planTierLabel } from "./staff-wording";
 import { StillNeeded } from "./screens/shared";
+import { NoRight, useAllowed } from "./staff-rights";
 
 const newBusinessSetupKey = "nextap.staff.new-business-setup";
 type NewBusinessSetup = { name: string; tier: "T1" | "T2" | "T3" | "T4"; pageTitle: string; slug: string; timezone: string; ownerEmail: string; businessId: string; pageCreated: boolean; invitationCreated: boolean; invitationKey: string; complete: boolean };
@@ -23,6 +24,7 @@ function restoreNewBusinessSetup(): Partial<NewBusinessSetup> {
 
 function CreateBusiness({ onAnother }: { onAnother: () => void }) {
   const locale = useLocale(); const ar = locale === "ar";
+  const canEdit = useAllowed("edit");
   const [restored] = useState(restoreNewBusinessSetup);
   const [name, setName] = useState(restored.name ?? "");
   const [tier, setTier] = useState<"T1" | "T2" | "T3" | "T4">(restored.tier ?? "T1");
@@ -64,11 +66,14 @@ function CreateBusiness({ onAnother }: { onAnother: () => void }) {
     }
     let mainPageReady = pageCreated;
     let createdBusinessId = businessId;
+    // Whether the business exists by now: a failure after that must say so, or staff create it again.
+    let businessMade = Boolean(businessId);
     try {
       if (!createdBusinessId) {
         createdBusinessId = `biz-${crypto.randomUUID()}`;
         const result = await staffApi.createBusiness({ businessId: createdBusinessId, name: name.trim(), imagePlanTier: tier });
         createdBusinessId = result.data.businessId;
+        businessMade = true;
         setBusinessId(createdBusinessId);
       }
       if (!pageCreated) {
@@ -97,12 +102,12 @@ function CreateBusiness({ onAnother }: { onAnother: () => void }) {
     } catch (error) {
       const { code, message } = failed(error, locale);
       if (!mainPageReady && /^(slug_reserved|invalid_slug)$/.test(code)) {
-        setStatus(locale === "ar" ? "عنوان الصفحة مستخدم أو غير صالح. اختر عنوانًا آخر ثم أعد المحاولة." : "That page address is taken or not valid. Choose another address and try again.");
+        setStatus(locale === "ar" ? "تم إنشاء النشاط، والناقص صفحته فقط: عنوان الصفحة مستخدم أو غير صالح. اختر عنوانًا آخر ثم أعد المحاولة." : "The business was created; only its page is missing. That page address is taken or not valid. Choose another address and try again.");
         return;
       }
       setStatus(mainPageReady
         ? locale === "ar" ? "تم إنشاء النشاط وصفحته الرئيسية، لكن تعذر إرسال دعوة المالك. أعد المحاولة لإكمال الدعوة." : "Business and main page created, but the owner invitation could not be completed. Retry to finish the invitation."
-        : businessId ? locale === "ar" ? "تم إنشاء النشاط، لكن تعذر إعداد الصفحة الرئيسية. أعد المحاولة للمتابعة." : "Business created, but its main page could not be set up. Retry to continue." : message
+        : businessMade ? locale === "ar" ? "تم إنشاء النشاط، والناقص صفحته فقط: تعذر إعدادها. أعد المحاولة للمتابعة." : "The business was created; only its page is missing, it could not be set up. Retry to continue." : message
       );
     }
     finally { setPending(false); }
@@ -123,8 +128,9 @@ function CreateBusiness({ onAnother }: { onAnother: () => void }) {
     </details>
     <label className="grid gap-2 text-sm font-medium" htmlFor="new-owner-email">{locale === "ar" ? "البريد الإلكتروني للمالك (اختياري)" : "Owner email (optional)"}<Input id="new-owner-email" type="text" inputMode="email" autoComplete="email" value={ownerEmail} onChange={(event) => setOwnerEmail(event.target.value)} maxLength={320} disabled={Boolean(invitationKey) || invitationCreated || complete} /><span className="text-xs text-muted-foreground">{locale === "ar" ? "إذا أضفت بريداً، تُرسل الدعوة بعد إنشاء الصفحة." : "The invitation is sent once the page is created."}</span></label>
     {status && <p className="text-sm" role="status">{status}</p>}
-    <Button type="submit" size="touch-lg" disabled={pending || complete || (!businessId && !name.trim()) || (!pageCreated && (!pageTitle.trim() || !slug.trim() || !timezone.trim() || !presetId))}><Building2 aria-hidden="true" />{pending ? (locale === "ar" ? "جارٍ الإعداد…" : "Setting up…") : locale === "ar" ? complete ? "تم إعداد النشاط" : pageCreated ? "إعادة محاولة الدعوة" : businessId ? "إعادة محاولة الصفحة الرئيسية" : "إنشاء النشاط والصفحة" : complete ? "Setup complete" : pageCreated ? "Retry owner invitation" : businessId ? "Retry main page" : "Create business and page"}</Button>
-    {!pending && !complete && <StillNeeded locale={locale} items={[
+    <Button type="submit" size="touch-lg" disabled={!canEdit || pending || complete || (!businessId && !name.trim()) || (!pageCreated && (!pageTitle.trim() || !slug.trim() || !timezone.trim() || !presetId))}><Building2 aria-hidden="true" />{pending ? (locale === "ar" ? "جارٍ الإعداد…" : "Setting up…") : locale === "ar" ? complete ? "تم إعداد النشاط" : pageCreated ? "إعادة محاولة الدعوة" : businessId ? "إعادة محاولة الصفحة الرئيسية" : "إنشاء النشاط والصفحة" : complete ? "Setup complete" : pageCreated ? "Retry owner invitation" : businessId ? "Retry main page" : "Create business and page"}</Button>
+    <NoRight right="edit" does={["create a business", "بإنشاء نشاط"]} locale={locale} />
+    {canEdit && !pending && !complete && <StillNeeded locale={locale} items={[
       !businessId && !name.trim() && (locale === "ar" ? "اسم النشاط التجاري" : "business name"),
       !pageCreated && !presetId && (locale === "ar" ? "نوع النشاط" : "business type"),
       !pageCreated && !pageTitle.trim() && (locale === "ar" ? "اسم الصفحة" : "page name"),

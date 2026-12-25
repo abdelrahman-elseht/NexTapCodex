@@ -1,6 +1,7 @@
 /** Staff business directory with responsive mobile records and desktop ReUI grid. Creating a business is new-business.tsx. */
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { NoRight, useAllowed } from "./staff-rights";
 import { useTable, type ColumnDef } from "@tanstack/react-table";
 import { Building2, Plus, Search } from "lucide-react";
 import { useLocale } from "@/apps/shared/locale";
@@ -21,6 +22,7 @@ const branchesLabel = (count: number | undefined, ar: boolean) => count === unde
   : ar ? arCount(count, ["فرع واحد", "فرعان", "فروع", "فرعًا"]) : enCount(count, "branch", "branches");
 
 export function BusinessDirectory() {
+  const canCreate = useAllowed("edit");
   const locale = useLocale(); const ar = locale === "ar";
   const labels = staffLabels[locale].directory;
   const [query, setQuery] = useState("");
@@ -39,7 +41,8 @@ export function BusinessDirectory() {
     : <EmptyState title={ar ? "لا توجد نشاطات تجارية بعد" : "No businesses yet"} description={ar ? "أنشئ نشاطاً تجارياً للبدء." : "Create a business to begin the setup."} />;
   const table = useTable({ features: dataGridFeatures, data: records, columns, getRowId: (business) => business.businessId });
   return <div className="grid min-w-0 grid-cols-1 gap-6">
-    <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-xl font-semibold tracking-tight">{labels.title}</h1><Button size="touch-lg" className="w-full sm:w-auto" nativeButton={false} render={<Link to="/new-business" />}><Plus aria-hidden="true" />{labels.newBusiness}</Button></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-xl font-semibold tracking-tight">{labels.title}</h1><Button size="touch-lg" className="w-full sm:w-auto" {...(canCreate ? { nativeButton: false, render: <Link to="/new-business" /> } : { disabled: true })}><Plus aria-hidden="true" />{labels.newBusiness}</Button></div>
+    <NoRight right="edit" does={["create a business", "بإنشاء نشاط"]} locale={locale} />
     <div className="grid min-w-0 grid-cols-1 gap-3">
       <label className="relative block max-w-lg" htmlFor="staff-business-search"><Search className="pointer-events-none absolute start-3 top-2.5 size-4 text-muted-foreground" aria-hidden="true" /><Input id="staff-business-search" className="ps-9" placeholder={ar ? "الاسم أو النشاط…" : "Search businesses…"} value={query} onChange={(event) => setQuery(event.target.value)} type="search" /></label>
       <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} />{ar ? "عرض الأنشطة المؤرشفة" : "Show archived businesses"}</label>

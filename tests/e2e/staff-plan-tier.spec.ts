@@ -12,7 +12,7 @@ test("staff assigns a plan tier with an audited reason and the owner sees the ne
   const target = before.tier === 3 ? 4 : 3;
 
   await proxyLocalWorker(page, { "x-local-test-staff": "test-admin" });
-  await page.goto(`http://127.0.0.1:4193/business/${businessId}`);
+  await page.goto(`http://127.0.0.1:4193/business/${businessId}/settings`);
   const tierGroup = page.getByRole("group", { name: "Choose tier" });
   await expect(tierGroup).toBeVisible();
   const update = page.getByRole("button", { name: "Update plan" });
