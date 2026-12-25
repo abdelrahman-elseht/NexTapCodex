@@ -85,7 +85,7 @@ beforeEach(() => {
   react.slots.clear();
   draft.commit.mockReset();
   draft.conflict = false;
-  draft.model = normalizeProfileModel({ about: { heading: "About", body: "Old" }, services: [{ id: "s1", title: "Latte", description: "", image: { src: "x.webp", alt: "Latte" }, price: "" }] }, "ltr");
+  draft.model = normalizeProfileModel({ about: { heading: "About", body: "Old" }, socialLinks: [{ label: "Instagram", href: "https://instagram.com/x" }] }, "ltr");
 });
 
 describe("Done in a page editor window", () => {
@@ -128,7 +128,7 @@ describe("Done in a page editor window", () => {
   });
 
   it("goes back to the list after a list card is saved, not before", async () => {
-    tap("services", 0);
+    tap("social-links", 0);
     const answer = slowSave();
     const done = footer().onDone();
     expect(editing()).toBeDefined();

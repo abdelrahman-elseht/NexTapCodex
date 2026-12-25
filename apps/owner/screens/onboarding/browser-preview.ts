@@ -40,7 +40,8 @@ export function needsNewContext(model: ProfileModel, context: PreviewContext, as
   return false;
 }
 
-export type DrawOptions = { template?: string | null; lang?: string | null; /** The wizard's language: the page opens in it. */ viewer?: "en" | "ar" | null };
+export type DrawOptions = { template?: string | null; lang?: string | null; /** The wizard's language: the page opens in it. */ viewer?: "en" | "ar" | null;
+  /** False draws the owner's editing view, where an empty part shows examples. */ customer?: boolean };
 export type BrowserPreview = {
   /** True once the context and the drawing code are here: frames may draw from `draw`. False while loading, and for good after a failure (frames use the Worker). */
   ready: boolean;
@@ -99,7 +100,7 @@ export function useBrowserPreview({ active, model, businessId, pageId }: { activ
     if (!context || !render) return null;
     try {
       return render.previewPageHtml(model as unknown as Parameters<Renderer["previewPageHtml"]>[0], context, {
-        customer: true, lang: options.lang ?? null, template: options.template ?? null, viewer: options.viewer ?? null, languageSwitchHref: languageSwitchHash,
+        customer: options.customer ?? true, lang: options.lang ?? null, template: options.template ?? null, viewer: options.viewer ?? null, languageSwitchHref: languageSwitchHash,
       });
     } catch { return null; }
   }, [context, render, model]);

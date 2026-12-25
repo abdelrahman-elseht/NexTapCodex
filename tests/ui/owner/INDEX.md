@@ -25,6 +25,7 @@ It excludes Worker route/domain acceptance, shared runtime tests, and cross-role
 - `editor-number-boxes.test.tsx`: order charges, checkout offers and card price boxes typed key by key and pasted.
 - `order-page-whole.test.tsx`: a very big order cut short by its notification is read in full once from order history; a whole order asks for nothing; the "more items" line stays when that read cannot be made.
 - `unrung-window.test.tsx`: when the window about an order that rang no phone opens: saved values on screen do not hold it, typing that is not saved does, until the save.
+- `list-cards.test.ts`: how a list screen saves its cards: a new card once complete, move, remove, Undo, a save sent again.
 - `editor-done.test.tsx`: Done in the page editor windows (invalid box, waiting for the save, failure and retry, a late answer).
 - `leave-guard.test.ts`: when leaving unsaved typing asks first.
 - `loyalty-settings.test.ts`: Loyalty stamps screen input rules (leading zeros, Arabic digits, number ranges, 4 to 6 digit PINs).

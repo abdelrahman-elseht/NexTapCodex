@@ -3,9 +3,12 @@
 import type { EditorContext } from "./photo-picker";
 import type { ProfileModel } from "../profile-model";
 
+/** A service card's own screens: its back, and the button on it. */
+export type CardPart = "back" | "button" | null;
+
 export type EditorProps = {
   ctx: EditorContext;
-  /** The working copy of the whole profile model; editors change it through onChange and the screen saves it on Done. */
+  /** The working copy of the whole profile model; editors change it through onChange and the screen saves it. */
   model: ProfileModel;
   /** Index of the card being edited for list sections; null for whole-section editors. */
   index: number | null;
@@ -13,6 +16,9 @@ export type EditorProps = {
   onFieldTouched?: () => void;
   /** Opening hours: how many days are picked, for the window's button. */
   onPickedDays?: (count: number) => void;
+  /** Services: which of the card's own screens is open. */
+  part?: CardPart;
+  onPart?: (part: CardPart) => void;
 };
 
 export type { EditorContext };

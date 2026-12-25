@@ -111,7 +111,7 @@ export function imageUrl(ctx: EditorContext, image: ProfileImage | null): string
  * item-window crop (its window file is centred on the card crop), for a photo no item window shows, such as a category's.
  * look: how the chosen photo and its button sit (absent: a thumbnail beside the button). "wide" is a banner with the button
  * on it, as on a product's page; "tile" is one square to press, as in the new product window, with `beside` next to it. */
-export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLabel, windowCrop = true, look, beside, active = false, onShown, onFailed }: {
+export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLabel, windowCrop = true, look, beside, caption = false, active = false, onShown, onFailed }: {
   ctx: EditorContext;
   label: string;
   image: ProfileImage | null;
@@ -123,6 +123,8 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
   /** inline: no thumbnail and no panel to open; an upload button over the owner's photos, for a row that is open (`active`). */
   look?: "wide" | "tile" | "inline" | undefined;
   beside?: ReactNode;
+  /** tile: "Choose photo" or "Change photo" written under the square. */
+  caption?: boolean;
   active?: boolean;
   /** What the field shows now, for a caller that draws it: the new photo while it uploads (`sending`), else the saved one. */
   onShown?: (url: string, sending: boolean) => void;
@@ -271,10 +273,10 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
         {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
         <span className="text-sm text-muted-foreground">{pick(locale, "Your photos", "صورك")}</span>
         {library("grid-cols-4")}
-      </div> : look === "tile" ? <div className="flex items-start gap-3"><button ref={chooseButton} type="button" aria-expanded={open} aria-label={chooseWords} onClick={press}
+      </div> : look === "tile" ? <div className="flex items-start gap-3"><div className="grid shrink-0 justify-items-center"><button ref={chooseButton} type="button" aria-expanded={open} aria-label={chooseWords} onClick={press}
         className={cn("flex size-24 shrink-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-xl bg-muted text-xs font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50", !url && !pendingUrl && "border border-dashed border-input bg-transparent")}>
         {url || pendingUrl ? picture : <>{picture}<span>{pick(locale, "Add photo", "أضف صورة")}</span></>}
-      </button><div className="grid min-w-0 flex-1 gap-2">{beside}</div></div>
+      </button>{caption && <Button type="button" variant="link" className="min-h-11 px-0 font-semibold text-foreground underline" tabIndex={-1} aria-hidden="true" onClick={press}>{chooseWords}</Button>}</div><div className="grid min-w-0 flex-1 gap-2">{beside}</div></div>
       : look === "wide" ? <div className="relative">
         <div className="flex h-40 w-full items-center justify-center overflow-hidden rounded-2xl bg-muted">{picture}</div>
         <Button ref={chooseButton} type="button" variant="secondary" size="touch" className="absolute end-3 bottom-3 bg-background shadow-sm" aria-expanded={open} onClick={press}>{chooseWords}</Button>

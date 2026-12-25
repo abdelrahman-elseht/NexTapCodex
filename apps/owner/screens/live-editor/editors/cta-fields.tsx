@@ -1,12 +1,16 @@
 // Owns the Book now picker shared by the page default (visitor-messages-editor.tsx) and each service (card-item-editor.tsx):
-// where the button sends the guest, its number, email or link, an email's subject, and the message with one-tap
-// placeholders, ready-made starts and a live example. Excludes storing the values (callers pass them in and out) and the
-// rules (cta.ts). A service may follow the page default ("Same as page"), which keeps its choice unset.
+// where the button sends the guest, "Use your page's number" or another one, an email address or link, an email's subject,
+// and the message, which starts filled with the ready words, with one-tap placeholders, ready-made starts and a live
+// example. Excludes storing the values (callers pass them in and out) and the rules (cta.ts). A service may follow the
+// page default ("your other cards"), which keeps its choice unset; a message left as the ready words is not stored.
+import { useRef, useState } from "react";
+import { plainBox } from "@/apps/owner/number-text";
+import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { MAX_VISITOR_MESSAGE_LENGTH } from "@/workers/phase1-foundation/src/domain/profile-visitor-settings";
 import { pick, type Locale } from "../copy";
 import type { ProfileModel, ProfileService } from "../profile-model";
-import { AutoTextarea, Field, Segmented } from "./controls";
+import { AutoTextarea, Field, Segmented, SwitchRow } from "./controls";
 import {
   MAX_CTA_SUBJECT_LENGTH, PLACEHOLDERS, STARTERS, TARGET_NAMES, ctaProblem, exampleMessage, fallbackAddress, hasMessage,
   withCtaPart, type CtaTarget, type ProfileCta,
@@ -42,26 +46,37 @@ export function CtaFields({ locale, model, kind, cta, onCta, message, onMessage,
   const fallback = fallbackAddress(model, to, kind === "service" ? page : undefined);
   const messageId = `${idPrefix}-message`;
 
-  const options = [
-    ...(kind === "service" ? [{ value: "page" as const, label: pick(locale, "Same as page", "مثل الصفحة") }] : []),
-    ...TARGETS.map((value) => ({ value, label: pick(locale, ...TARGET_NAMES[value]) })),
-  ];
-  const choose = (value: CtaTarget | "page") => {
-    // following the page keeps the service's own message, which still applies
-    if (value === "page") { onCta(withCtaPart(withCtaPart(cta, "to", undefined), "address", undefined)); return; }
+  const options = TARGETS.map((value) => ({ value, label: pick(locale, ...TARGET_NAMES[value]) }));
+  // The number switch: on uses the page's number and stores none, so a later change to it follows. A page with no number
+  // has nothing to use, so the box is open.
+  const [another, setAnother] = useState(() => Boolean(cta?.address?.trim()));
+  const usesPage = !another && Boolean(fallback);
+  const choose = (value: CtaTarget) => {
+    if (value === to && !following) return;
     // a new target starts with an empty address, so a phone number never ends up as a link
+    setAnother(false);
     onCta(withCtaPart(withCtaPart(cta, "to", value), "address", value === cta?.to ? cta?.address : ""));
   };
+  const follow = () => {
+    setAnother(false);
+    // following the page keeps the service's own message, which still applies
+    onCta(withCtaPart(withCtaPart(cta, "to", undefined), "address", undefined));
+  };
+
+  // The message box starts filled with the ready words; only words of the owner's own are stored.
+  const [typed, setTyped] = useState<string | null>(null);
+  const shownMessage = typed ?? (message || messageDefault);
+  const write = (text: string) => { setTyped(text); onMessage(text === messageDefault ? "" : text); };
+  const replace = (text: string) => { setTyped(null); onMessage(text); };
+  const boxUsed = useRef(false);
 
   // Puts a placeholder where the cursor is, or at the end, and keeps the cursor after it.
   const insert = (token: string) => {
     const box = document.getElementById(messageId) as HTMLTextAreaElement | null;
-    // an empty box starts from the wording it shows, with the placeholder added at its end
-    const base = message || messageDefault;
-    const start = message ? box?.selectionStart ?? base.length : base.length;
-    const end = message ? box?.selectionEnd ?? base.length : base.length;
-    const next = `${base.slice(0, start)}${token}${base.slice(end)}`.slice(0, MAX_VISITOR_MESSAGE_LENGTH);
-    onMessage(next);
+    const base = shownMessage;
+    const start = boxUsed.current ? box?.selectionStart ?? base.length : base.length;
+    const end = boxUsed.current ? box?.selectionEnd ?? base.length : base.length;
+    replace(`${base.slice(0, start)}${token}${base.slice(end)}`.slice(0, MAX_VISITOR_MESSAGE_LENGTH));
     requestAnimationFrame(() => {
       box?.focus();
       box?.setSelectionRange(start + token.length, start + token.length);
@@ -69,45 +84,52 @@ export function CtaFields({ locale, model, kind, cta, onCta, message, onMessage,
   };
 
   const addressField = () => {
-    if (following) return null;
     const id = `${idPrefix}-address`;
-    const [label, hint] = to === "email"
-      ? [pick(locale, "Email address", "البريد الإلكتروني"), undefined]
-      : to === "link"
-        ? [pick(locale, "Booking link", "رابط الحجز"), pick(locale, "A booking page or form, starting with https://.", "صفحة أو نموذج حجز يبدأ بـ https://.")]
-        : [to === "whatsapp" ? pick(locale, "WhatsApp number", "رقم واتساب") : pick(locale, "Phone number", "رقم الهاتف"),
-          fallback ? pick(locale, "Leave empty to use your page's number.", "اتركه فارغًا لاستخدام رقم صفحتك.") : undefined];
+    if (to === "email" || to === "link") {
+      if (following) return null;
+      const [label, hint] = to === "email"
+        ? [pick(locale, "Email address", "البريد الإلكتروني"), undefined]
+        : [pick(locale, "Booking link", "رابط الحجز"), pick(locale, "A booking page or form, starting with https://.", "صفحة أو نموذج حجز يبدأ بـ https://.")];
+      return (
+        <Field id={id} label={label} {...(hint ? { hint } : {})} {...(problem ? { error: problem } : {})}>
+          <Input id={id} dir="ltr" className="h-11 text-base" inputMode={to === "email" ? "email" : "url"} autoComplete="off"
+            value={cta?.address ?? ""} placeholder={to === "link" ? "https://" : ""} onChange={(event) => onCta(withCtaPart(cta, "address", event.target.value))} />
+        </Field>
+      );
+    }
     return (
-      <Field id={id} label={label} {...(hint ? { hint } : {})} {...(problem ? { error: problem } : {})}>
-        <Input
-          id={id}
-          dir="ltr"
-          className="h-11 text-base"
-          inputMode={to === "email" ? "email" : to === "link" ? "url" : "tel"}
-          autoComplete="off"
-          value={cta?.address ?? ""}
-          placeholder={fallback || (to === "link" ? "https://" : "")}
-          onChange={(event) => onCta(withCtaPart(cta, "address", event.target.value))}
-        />
-      </Field>
+      <>
+        {fallback && (
+          <SwitchRow label={pick(locale, "Use your page's number", "استخدم رقم صفحتك")} checked={usesPage}
+            onCheckedChange={(on) => { setAnother(!on); if (on) onCta(withCtaPart(cta, "address", undefined)); }} />
+        )}
+        <Field id={id} label={to === "whatsapp" ? pick(locale, "WhatsApp number", "رقم واتساب") : pick(locale, "Phone number", "رقم الهاتف")}
+          {...(problem && !usesPage ? { error: problem } : {})}>
+          <Input id={id} dir="ltr" className="h-11 text-base rtl:text-right" inputMode="tel" autoComplete="off" disabled={usesPage}
+            value={usesPage ? fallback : cta?.address ?? ""}
+            // A number of the card's own goes with its own target, so it is checked as that kind of number.
+            onChange={(event) => onCta(withCtaPart(withCtaPart(cta, "to", to), "address", plainBox(event.currentTarget)))} />
+        </Field>
+      </>
     );
   };
 
-  const template = message.trim() ? message : messageDefault;
+  const template = shownMessage.trim() ? shownMessage : messageDefault;
   const showMessage = hasMessage(to);
   const subjectId = `${idPrefix}-subject`;
 
   return (
     <div className="grid gap-4">
       <div className="grid gap-1.5">
-        <p className="text-sm font-medium">{pick(locale, "Book now sends the guest to", "زر الحجز يرسل العميل إلى")}</p>
-        <Segmented label={pick(locale, "Book now sends the guest to", "زر الحجز يرسل العميل إلى")}
-          value={following ? "page" : to} options={options} onChange={choose} />
-        {following && (
-          <p className="text-xs text-muted-foreground">
-            {pick(locale, `Uses the page setting: ${TARGET_NAMES[pageTarget][0]}.`, `يستخدم إعداد الصفحة: ${TARGET_NAMES[pageTarget][1]}.`)}
-          </p>
-        )}
+        <p className="text-sm font-medium">{pick(locale, "It opens", "يفتح")}</p>
+        <Segmented label={pick(locale, "It opens", "يفتح")} value={to} options={options} onChange={choose} />
+        {kind === "service" && (following ? (
+          <p className="text-xs text-muted-foreground">{pick(locale, "The same as your other cards.", "نفس اختيار باقي البطاقات.")}</p>
+        ) : (
+          <Button type="button" variant="link" className="min-h-11 justify-self-start px-0 font-semibold text-foreground underline" onClick={follow}>
+            {pick(locale, "Use the same as your other cards", "استخدم نفس اختيار باقي البطاقات")}
+          </Button>
+        ))}
       </div>
       {addressField()}
       {!following && to === "email" && (
@@ -121,10 +143,11 @@ export function CtaFields({ locale, model, kind, cta, onCta, message, onMessage,
       {showMessage ? (
         <div className="grid gap-3">
           <Field id={messageId} label={pick(locale, "Message", "الرسالة")}
-            hint={pick(locale, "Leave it empty to use the wording shown. Tap a word below to add it.", "اتركها فارغة لاستخدام النص الظاهر. اضغط كلمة بالأسفل لإضافتها.")}
-            counter={{ value: message, max: MAX_VISITOR_MESSAGE_LENGTH }}>
+            hint={pick(locale, "Tap a word below to add it.", "اضغط كلمة بالأسفل لإضافتها.")}
+            counter={{ value: shownMessage, max: MAX_VISITOR_MESSAGE_LENGTH }}>
             <AutoTextarea id={messageId} dir={dir} lang={language} rows={2} maxLength={MAX_VISITOR_MESSAGE_LENGTH}
-              value={message} placeholder={messageDefault} onChange={(event) => onMessage(event.target.value)} />
+              value={shownMessage} onChange={(event) => write(event.target.value)}
+              onFocus={() => { boxUsed.current = true; }} onBlur={() => setTyped(null)} />
           </Field>
           <div role="group" aria-label={pick(locale, "Add to the message", "أضف إلى الرسالة")} className="flex flex-wrap gap-2">
             {PLACEHOLDERS.map((item) => (
@@ -134,11 +157,16 @@ export function CtaFields({ locale, model, kind, cta, onCta, message, onMessage,
               </button>
             ))}
           </div>
+          {message && (
+            <Button type="button" variant="link" className="min-h-11 justify-self-start px-0 font-semibold text-foreground underline" onClick={() => replace("")}>
+              {pick(locale, "Use the first words again", "ارجع للكلام الأول")}
+            </Button>
+          )}
           <details className="text-sm">
             <summary className="flex min-h-11 cursor-pointer items-center font-medium">{pick(locale, "Start from a ready message", "ابدأ من رسالة جاهزة")}</summary>
             <div className="grid gap-2 pt-1">
               {STARTERS[language].map((starter) => (
-                <button key={starter} type="button" dir={dir} lang={language} onClick={() => onMessage(starter)}
+                <button key={starter} type="button" dir={dir} lang={language} onClick={() => replace(starter)}
                   className="min-h-11 rounded-lg border px-3 py-2 text-start outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
                   {starter}
                 </button>

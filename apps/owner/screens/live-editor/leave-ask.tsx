@@ -37,11 +37,11 @@ export function useLeaveAsk(shown: OpenWindow | null, saved: ProfileModel | null
     typed: () => { if (shown) typedIn.current = shown.visit; },
     stored: () => { typedIn.current = -1; },
     request: () => { if (latest.current()) setAsk({ go: close }); else close(); },
-    question: ask && <Question locale={locale} onStay={() => setAsk(null)} onLeave={() => { setAsk(null); typedIn.current = -1; ask.go(); }} />,
+    question: ask && <LeaveQuestion locale={locale} onStay={() => setAsk(null)} onLeave={() => { setAsk(null); typedIn.current = -1; ask.go(); }} />,
   };
 }
 
-function Question({ locale, onStay, onLeave }: { locale: Locale; onStay: () => void; onLeave: () => void }) {
+export function LeaveQuestion({ locale, onStay, onLeave }: { locale: Locale; onStay: () => void; onLeave: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (dialog.current && !dialog.current.open) dialog.current.showModal?.(); }, []);
   return (

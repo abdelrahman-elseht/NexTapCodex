@@ -1,6 +1,7 @@
 // Owns the bottom of the Pages lists: what waits to be published, the one Publish button, what a publish answered, and
 // the questions a save can ask (another phone changed the page). The button is there only while something waits.
 // Excludes publishing itself (../publish.ts, ../use-profile-draft.ts) and the page views, which keep their top bar.
+import type { ReactNode } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { PublishingLabel, slowPublishText } from "@/apps/owner/publish-feedback";
@@ -26,6 +27,10 @@ export type PublishBarProps = {
   conflict: boolean;
   liveUrl: string | null;
   onPublish: () => void;
+  /** A quieter button that sits above Publish. */
+  extra?: ReactNode;
+  /** Only why a save did not happen and what to do about it, for a footer that has its own main button. */
+  problemOnly?: boolean;
   onOpen: (section: string) => void;
   onKeepMine: () => void;
   onTakeLatest: () => void;
@@ -55,6 +60,23 @@ export function PagePublishBar(props: PublishBarProps) {
       : props.neverPublished ? t("Your page is not online yet. Publish it for customers to see it.", "صفحتك ليست على الإنترنت بعد. انشرها ليراها العملاء.")
         : saved ? `${saved} ${t("Customers see it after you publish.", "يراه العملاء بعد النشر.")}`
           : t("You have changes customers don't see yet.", "عندك تعديلات لم يرها العملاء بعد.");
+  const trouble = (problem || conflict) && (
+    <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-2 text-sm">
+      {/* Wide buttons drop to their own line instead of squeezing the words into a column. */}
+      <span className="min-w-48 flex-1">{problem}</span>
+      {conflict ? (
+        <>
+          <Button type="button" className="min-h-11" onClick={props.onKeepMine}>{t("Keep my change", "احتفظ بتعديلي")}</Button>
+          <Button type="button" variant="outline" className="min-h-11" onClick={props.onTakeLatest}>{t("Use the other version", "استخدم النسخة الأخرى")}</Button>
+        </>
+      ) : status === "error" && props.onRetry ? (
+        <Button type="button" variant="outline" className="min-h-11" onClick={props.onRetry}>{t("Try again", "حاول مرة أخرى")}</Button>
+      ) : (
+        <Button type="button" variant="ghost" className="min-h-11" onClick={props.onDismiss}>{t("Close", "إغلاق")}</Button>
+      )}
+    </div>
+  );
+  if (props.problemOnly) return trouble || null;
   return (
     <div className="shrink-0 border-t bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]" data-testid="page-bar">
       <div className="mx-auto grid w-full max-w-[430px] gap-2">
@@ -72,21 +94,7 @@ export function PagePublishBar(props: PublishBarProps) {
             )}
           </div>
         )}
-        {(problem || conflict) && (
-          <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="min-w-0 flex-1">{problem}</span>
-            {conflict ? (
-              <>
-                <Button type="button" className="min-h-11" onClick={props.onKeepMine}>{t("Keep my change", "احتفظ بتعديلي")}</Button>
-                <Button type="button" variant="outline" className="min-h-11" onClick={props.onTakeLatest}>{t("Use the other version", "استخدم النسخة الأخرى")}</Button>
-              </>
-            ) : status === "error" && props.onRetry ? (
-              <Button type="button" variant="outline" className="min-h-11" onClick={props.onRetry}>{t("Try again", "حاول مرة أخرى")}</Button>
-            ) : (
-              <Button type="button" variant="ghost" className="min-h-11" onClick={props.onDismiss}>{t("Close", "إغلاق")}</Button>
-            )}
-          </div>
-        )}
+        {trouble}
         {props.slow && <p role="status" className="text-center text-sm">{slowPublishText(locale)}</p>}
         {published ? (
           <div data-help="pages.publish" data-help-state="published" className="grid justify-items-center gap-1 text-sm">
@@ -108,6 +116,7 @@ export function PagePublishBar(props: PublishBarProps) {
                 {undo && <Button type="button" variant="link" className="min-h-11 shrink-0 px-1 font-semibold underline" data-help="identity.undo" onClick={undo}>{t("Undo", "تراجع")}</Button>}
               </div>
             )}
+            {props.extra}
             <Button type="button" size="touch-lg" className="w-full text-base font-semibold" data-help="pages.publish" data-help-state={publishState}
               disabled={publishing} aria-busy={publishing} onClick={props.onPublish}>
               {publishing ? <PublishingLabel locale={locale} /> : t("Publish", "نشر")}

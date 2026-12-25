@@ -34,6 +34,8 @@ export function pictureDocument(html: string, cut: PictureCut): Document | null 
   const part = doc.querySelector(cut.target);
   if (!part) return null;
   doc.querySelector("#preloader")?.remove();
+  // Drawn with examples (an empty list): the editor's own "+ Add" cards are not part of the picture.
+  for (const card of doc.querySelectorAll(".nextap-editor-add-card")) card.remove();
   doc.documentElement.removeAttribute("data-loading");
   for (const script of doc.querySelectorAll("script")) if (!KEEP_SCRIPT.test(script.getAttribute("src") ?? "")) script.remove();
   removeBeside(doc, part, "nextElementSibling", () => false);

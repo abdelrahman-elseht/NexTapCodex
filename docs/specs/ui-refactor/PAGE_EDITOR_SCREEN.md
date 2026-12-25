@@ -49,7 +49,7 @@ First screen, hours and publish states, on 2026-12-25; not live. Code: [live edi
 
 - The other parts keep today's windows, opened from the lists behind "Phone and links", "Photos" and "Everything else". "Move, hide or edit on the page" opens today's page view.
 - Publish shows on the first screen and its lists only while customers are behind (`unpublishedChanges` in the draft read: page content, menu, style, stamps program, Wi-Fi form). The page view keeps its Publish button at all times.
-- The parts not redrawn yet save as today: the window's one button. Name, logo and cover and Photos save by themselves with Undo; the same is approved for the four lists, not built.
+- The parts not redrawn yet save as today: the window's one button. Name, logo and cover, Photos and the four lists save by themselves with Undo.
 
 Closing an editor window by X, its edge or Escape, or leaving with Back, asks "Leave without saving?" when typed changes are not saved (added 2026-12-25). Cancel does not ask. A reload or closing the tab also warns while a save failed, is on its way, a photo is uploading, or a name is still in its box.
 
@@ -149,6 +149,17 @@ One pattern for the four lists.
 - **Location photo:** the page can show one, but today's editor has no way to choose it, so such a location shows the cover photo. Check the upload path before building.
 - **Back title box:** today's editor has it, but the service card on the customer page never shows it (the back shows the service name). It leaves the editor; a stored value stays. Told to the owner.
 - **The card turns:** opening "Back of the card" or "Button on the card" turns that card in the picture to its back, with the customer page's own flip and timing (and no motion when the phone asks for less). Closing it turns it back.
+
+Built on 2026-12-25, not live ([lists](../../../apps/owner/screens/live-editor/lists/INDEX.md)), with the card button and the number switch below. It replaces today's four list windows. No customer page change. Differences from the drawings, to confirm with the owner:
+
+- Both service screens are titled "Services", as drawn; the other cards are titled "Review", "Location" and "Question".
+- The button says "Publish", as on the other screens. "Add" is the main button only while nothing waits to be published.
+- A new card has no "Move up", "Move down" or "Remove" until it is saved. Back leaves it, and nothing is added.
+- "Saved" with "Undo" shows on the card only for a save that worked. A failed or clashing save shows why, with its buttons, above "Done".
+- A location with its own photo also has "Use the cover photo instead".
+- The phone's own Back leaves the list, not only the open card; what was typed is saved first.
+- A hidden part is still drawn, with a line saying customers do not see it.
+- The number switch also shows for the page's own button (Button messages).
 
 ## The button on a service card
 
@@ -335,7 +346,7 @@ Not in today's editor and not added: older versions, taking the page offline. Un
 ## Build order
 
 1. Built, not live: first screen, opening hours, publish states; name, logo and cover.
-2. Photos; services, reviews, locations and questions.
+2. Built, not live: Photos; services, reviews, locations and questions.
 3. Phone and links, saved contact, bottom of page, payments.
 4. Quick button rows on the customer page, as its own step, with tests of older pages.
 5. Page style and words, with picking the style.

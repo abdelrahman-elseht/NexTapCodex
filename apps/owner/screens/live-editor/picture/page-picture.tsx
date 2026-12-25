@@ -33,11 +33,15 @@ export type PagePictureProps<Part extends string> = {
   pending?: ReadonlyArray<{ selector: string; url: string }>;
   maxHeight: string;
   onPress?: (part: Part) => void;
+  /** Draw the part with its example cards, for a list that is still empty. */
+  examples?: boolean;
+  /** Shows the open card in the drawn part (slid to it, turned over); runs after each drawing and when it changes. */
+  arrange?: ((doc: Document) => void) | undefined;
 };
 
 const NO_PARTS: ReadonlyArray<never> = [];
 
-export function PagePicture<Part extends string>({ businessId, pageId, locale, model, cut, testId, help, title, parts = NO_PARTS, marked, pending = NO_PARTS, maxHeight, onPress }: PagePictureProps<Part>) {
+export function PagePicture<Part extends string>({ businessId, pageId, locale, model, cut, testId, help, title, parts = NO_PARTS, marked, pending = NO_PARTS, maxHeight, onPress, examples = false, arrange }: PagePictureProps<Part>) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const preview = useBrowserPreview({ active: true, model, businessId, pageId });
   const frame = useRef<HTMLIFrameElement>(null);
@@ -51,6 +55,8 @@ export function PagePicture<Part extends string>({ businessId, pageId, locale, m
   const uploading = pending.length > 0;
   const partsRef = useRef(parts);
   partsRef.current = parts;
+  const arrangeRef = useRef(arrange);
+  arrangeRef.current = arrange;
   const pendingKey = pending.map((photo) => photo.url).join(" ");
   const pendingRef = useRef(pending);
   pendingRef.current = pending;
@@ -71,7 +77,7 @@ export function PagePicture<Part extends string>({ businessId, pageId, locale, m
   const ready = preview.ready;
   useEffect(() => {
     if (!ready) return;
-    const html = draw();
+    const html = draw({ customer: !examples });
     const next = html ? pictureDocument(html, cut) : null;
     if (!next) { if (!first) setBroken(true); return; }
     setBroken(false);
@@ -83,8 +89,19 @@ export function PagePicture<Part extends string>({ businessId, pageId, locale, m
       const image = shown.querySelector<HTMLImageElement>(selector);
       if (image) { image.removeAttribute("srcset"); image.src = url; }
     }
+    arrangeRef.current?.(shown);
     measure();
-  }, [ready, draw, cut, first, loaded, pendingKey, measure]);
+  }, [ready, draw, cut, first, loaded, pendingKey, examples, measure]);
+
+  // Another card opened or turned over in a picture already on screen. It is measured again once it has moved.
+  useEffect(() => {
+    const shown = frame.current?.contentDocument;
+    if (!loaded || !arrange || !shown) return;
+    arrange(shown);
+    measure();
+    const timer = window.setTimeout(measure, 800);
+    return () => window.clearTimeout(timer);
+  }, [arrange, loaded, measure]);
 
   // The box follows the phone's width, and stays under `maxHeight` of the screen.
   useEffect(() => {
@@ -108,7 +125,7 @@ export function PagePicture<Part extends string>({ businessId, pageId, locale, m
       <div ref={box} dir="ltr" data-help={help} className="relative overflow-hidden rounded-2xl bg-muted" style={{ maxHeight, width: PAGE_WIDTH * scale, height: height * scale }} aria-busy={!loaded}>
         {first && (
           <iframe ref={frame} srcDoc={first} sandbox="allow-scripts allow-same-origin" tabIndex={-1} data-testid={testId} title={title} frameBorder="0"
-            onLoad={() => { setLoaded(true); measure(); void frame.current?.contentDocument?.fonts?.ready.then(measure); }}
+            onLoad={() => { setLoaded(true); if (frame.current?.contentDocument) arrangeRef.current?.(frame.current.contentDocument); measure(); void frame.current?.contentDocument?.fonts?.ready.then(measure); }}
             className="pointer-events-none absolute top-0 left-0 block border-0" style={{ width: PAGE_WIDTH, height, transform: `scale(${scale})`, transformOrigin: "top left" }} />
         )}
         {loaded && rects.map((rect) => {

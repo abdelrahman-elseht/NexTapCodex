@@ -1,7 +1,7 @@
 // Owns the owner Pages route: the Edit and Customer view preview iframes, bridge events, the section and card editor
 // dialogs, and saving.
 // Excludes rendering the public page (the Worker renders it) and per-section field markup (editors/ owns it).
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { EmptyState, ErrorState, LoadingState } from "@/apps/shared/data-state";
 import { labels } from "@/apps/owner/ui";
 import type { ContextProps } from "@/apps/owner/types";
@@ -37,6 +37,8 @@ import { PagePublishBar } from "./home/publish-bar";
 import type { PageView } from "./home/page-view";
 import { IdentityScreen } from "./identity/identity-screen";
 import { PhotosScreen } from "./photos/photos-screen";
+import { ListScreen } from "./lists/list-screen";
+import { isListView } from "./lists/list-kinds";
 
 type DialogState = {
   open: boolean;
@@ -107,6 +109,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
     if (!latestModel.current) return Promise.resolve(false);
     return commit(latestModel.current = change(latestModel.current));
   };
+  /** The card a list screen opens with, when the owner pressed it on the page. */
+  const [listStart, setListStart] = useState<number | "new" | undefined>(undefined);
   /** The row "Name, logo and cover" opens on, when Photos sends the owner there for the cover. */
   const [identityStart, setIdentityStart] = useState<"cover" | undefined>(undefined);
   // Before the Publish that starts ordering times, one short notice.
@@ -149,9 +153,16 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
     setDialog({ open: true, section, index, isNew, origin, working, item: null, context: null, saved: false, validationVisible: false, visit: ++visits.current, ...(offerStart ? { offerStart } : {}) });
   }
 
+  /** A list of cards has a screen of its own. */
+  function openList(section: PageView, card?: number | "new") {
+    setListStart(card);
+    setView(section);
+  }
+
   /** A list row's window: the part's editor, or its list of cards. */
   function openPart(section: string, offerStart?: OfferStart | null) {
     if (!model) return;
+    if (isListView(section)) return openList(section);
     if (isExternalSection(section)) {
       setDialog({ open: true, section, index: null, isNew: false, origin: null, working: model, item: null, context: null, saved: false, validationVisible: false, visit: ++visits.current, ...(offerStart ? { offerStart } : {}) });
       return;
@@ -184,6 +195,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
     }
     if (message.section === "profile-hero") return setView("identity");
     if (message.section === "gallery") return setView("photos");
+    if (isListView(message.section)) return openList(message.section, message.action === "add" ? "new" : typeof message.item === "number" ? message.item : undefined);
     if (!isEditableSection(message.section)) return;
     const index = typeof message.item === "number" ? message.item : null;
     if (message.action === "add") {
@@ -241,6 +253,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   function openSectionFromIssue(section: string, offerStart?: OfferStart | null) {
     if (section === "profile-hero") return setView("identity");
     if (section === "gallery") return setView("photos");
+    if (isListView(section)) return openList(section);
     if (onPage) {
       setMode("edit");
       editFrame()?.contentDocument?.querySelector(`[data-edit-section="${section}"]`)?.scrollIntoView({ block: "center" });
@@ -249,7 +262,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   }
 
   /** A part with a screen of its own, drawn in place of the first screen and its lists. */
-  const ownScreen = !onPage && (view === "identity" || view === "photos") && model && !draft.loadError ? view : null;
+  const ownScreen = !onPage && (view === "identity" || view === "photos" || isListView(view)) && model && !draft.loadError ? view : null;
   const publishNow = () => void timesNotice.guard(() => void draft.publish());
   /** A self-saving editor wrote something customers do not see yet. */
   const externalSaved = (section: string) => { setSavedSection(section); draft.markUnpublished(); };
@@ -272,11 +285,11 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   const title = active ? (overview ? listTitle(active.section, locale) : sectionTitle(active.section, locale, active.isNew)) : "";
 
   /** The bar under the first screen, its lists and the screens that save by themselves. */
-  const publishBar = (extra: { onUndo?: (() => void) | undefined; onRetry?: (() => void) | undefined; savedText?: string | undefined } = {}) => (
+  const publishBar = (more: { onUndo?: (() => void) | undefined; onRetry?: (() => void) | undefined; savedText?: string | undefined; extra?: ReactNode; problemOnly?: boolean } = {}) => (
     <PagePublishBar locale={locale} status={draft.status} waiting={draft.unpublished} neverPublished={draft.draft?.publishedRevision === null && draft.publishState !== "published"}
       savedSection={savedSection} publishing={draft.publishing || timesNotice.checking} slow={slowPublish} publishState={draft.publishState} issue={draft.publishIssue}
       notice={draft.notice} conflict={draft.conflict} liveUrl={draft.liveUrl} onPublish={publishNow} onOpen={openSectionFromIssue}
-      onKeepMine={() => void draft.keepMine()} onTakeLatest={draft.takeLatest} onDismiss={draft.dismissNotice} {...extra} />
+      onKeepMine={() => void draft.keepMine()} onTakeLatest={draft.takeLatest} onDismiss={draft.dismissNotice} {...more} />
   );
 
   return (
@@ -289,6 +302,11 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
       {ownScreen === "photos" && model && (
         <PhotosScreen ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }} model={model} update={updateModel}
           onBack={() => setView("back")} onCover={() => { setIdentityStart("cover"); setView("identity"); }} publishShown={draft.unpublished} troubled={draft.status === "error" || draft.conflict}
+          bar={(saved) => publishBar({ ...saved, onRetry: () => void commit(model) })} />
+      )}
+      {ownScreen && isListView(ownScreen) && model && (
+        <ListScreen key={ownScreen} section={ownScreen} start={listStart} ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }} model={model} update={updateModel}
+          onSaved={() => setSavedSection(ownScreen)} onBack={() => { setListStart(undefined); setView("back"); }} publishShown={draft.unpublished} troubled={draft.status === "error" || draft.conflict}
           bar={(saved) => publishBar({ ...saved, onRetry: () => void commit(model) })} />
       )}
       {!onPage && !ownScreen && (

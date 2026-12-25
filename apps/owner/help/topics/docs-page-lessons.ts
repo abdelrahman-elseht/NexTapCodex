@@ -45,7 +45,7 @@ export const pageLessonDocs: HelpDoc[] = [
     { en: "faq common questions answer add", ar: "سؤال أسئلة اسئلة شائعة جواب اجابة" }),
   doc(details.pagePayments, { en: "choose how guests can pay", ar: "أحدد طرق الدفع" },
     { en: "payment methods pay cash visa card instapay vodafone cash", ar: "دفع الدفع كاش فيزا انستاباي فودافون كاش طرق" }),
-  doc(lists.pageBranch, { en: "add a branch", ar: "أضيف فرع" }, { en: "branch branches location second shop address", ar: "فرع الفرع فروع عنوان محل تاني" }),
+  doc(lists.pageBranch, { en: "add a location", ar: "أضيف فرع" }, { en: "branch branches location locations second shop address", ar: "فرع الفرع فروع عنوان محل تاني" }),
   doc(details.pageButtonTexts, { en: "change the words on buttons and titles", ar: "أغيّر الكلام اللي على الأزرار والعناوين" },
     { en: "button text title heading words labels rename", ar: "كلام نص نصوص زرار أزرار عنوان عناوين" }),
   { ...messages, steps: messages.steps.map((step, index) => (index === 2 ? { ...step, tips: [
