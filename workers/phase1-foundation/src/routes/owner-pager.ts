@@ -41,10 +41,10 @@ export async function authorizeBranch(context: Context<App>, feature?: PlanFeatu
 }
 
 router.get(owner + "/pager/subscriptions", async (context) => {
-  const denied = await authorizeBranch(context);
-  if (denied) return denied;
+  const access = await branchAccess(context);
+  if ("denied" in access) return access.denied;
   const pageId = context.req.param("pageId") ?? "";
-  const [subscriptions, tableCount, counterRingRemote] = await Promise.all([listPagerSubscriptions(context.env.DB, pageId), pagerTableCount(context.env.DB, pageId),
+  const [subscriptions, tableCount, counterRingRemote] = await Promise.all([listPagerSubscriptions(context.env.DB, pageId, access.planTier), pagerTableCount(context.env.DB, pageId),
     counterRingsRemote(context.env.DB, pageId)]);
   return context.json({ subscriptions, tableCount, counterRingRemote, vapidPublicKey: context.env.VAPID_PUBLIC_KEY ?? null });
 });

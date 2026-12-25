@@ -4,7 +4,7 @@ export const ringCopy = {
   en: {
     title: "Counter mode",
     about: "Keep the owner app open on the counter phone. A new order rings on a loop until someone taps it, and the screen stays on.",
-    needsDevice: "Connect this device above first. Counter mode rings for the orders this phone receives.",
+    needsDevice: "Connect this phone first, in the Phones tab. Counter mode rings for the orders this phone receives.",
     turnOn: "Turn on counter mode",
     turnOff: "Turn off",
     on: "Counter mode is on. Keep this app open on screen.",
@@ -70,7 +70,7 @@ export const ringCopy = {
   ar: {
     title: "وضع الكاونتر",
     about: "اترك تطبيق المالك مفتوحًا على هاتف الكاونتر. يرن كل طلب جديد بشكل متكرر حتى يضغط عليه أحد، وتبقى الشاشة مضاءة.",
-    needsDevice: "اربط هذا الجهاز أولًا من الأعلى. يرن وضع الكاونتر للطلبات التي تصل إلى هذا الهاتف.",
+    needsDevice: "اربط هذا الهاتف أولًا من تبويب الهواتف. يرن وضع الكاونتر للطلبات التي تصل إلى هذا الهاتف.",
     turnOn: "تشغيل وضع الكاونتر",
     turnOff: "إيقاف",
     on: "وضع الكاونتر يعمل. أبقِ التطبيق مفتوحًا على الشاشة.",

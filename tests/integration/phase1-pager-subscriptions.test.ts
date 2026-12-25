@@ -85,6 +85,19 @@ describe("owner pager subscriptions", () => {
     expect(deletedAgain.status).toBe(204);
   });
 
+  it("marks the phones the plan never rings, by the rule sending uses", async () => {
+    const add = (id: string, createdAt: string) => env.DB.prepare(`INSERT INTO pager_push_subscriptions (id,page_id,endpoint,p256dh,auth,created_at,updated_at)
+      VALUES (?,'pager-branch',?,'key','auth',?,?)`).bind(id, `https://push.example.test/${id}`, createdAt, createdAt).run();
+    await add("b-second", "2026-01-02T00:00:00.000Z");
+    await add("a-third", "2026-01-03T00:00:00.000Z");
+    await add("c-first", "2026-01-01T00:00:00.000Z");
+    const quiet = async () => ((await (await app.request(base, { headers: ownerHeaders }, env)).json()) as { subscriptions: Array<{ id: string; quiet?: boolean }> })
+      .subscriptions.map((phone) => [phone.id, phone.quiet === true]);
+    expect(await quiet()).toEqual([["c-first", false], ["b-second", false], ["a-third", false]]);
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='pager-business'").run();
+    expect(await quiet()).toEqual([["c-first", false], ["b-second", true], ["a-third", true]]);
+  });
+
   it("connects phones from tier 3, one phone below tier 4, and waiter sections only on tier 4", async () => {
     const tier = (planTier: string) => env.DB.prepare("UPDATE businesses SET plan_tier=? WHERE id='pager-business'").bind(planTier).run();
     const connect = (device: string) => app.request(base, { method: "POST", headers: ownerHeaders,
