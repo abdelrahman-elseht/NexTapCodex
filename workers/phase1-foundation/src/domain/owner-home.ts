@@ -6,6 +6,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { tierHasFeature, type PlanFeature } from "./entitlements";
 import { DomainError } from "./errors";
 import { operatingPageCondition } from "./operating-pages";
+import { CATALOG_BEHIND_SQL, PAGE_BEHIND_SQL } from "./page-behind";
 import { dayIn, hourIn } from "./order-book";
 import { summarise } from "./order-day-summary";
 import type { SavedOrder } from "./order-records";
@@ -43,12 +44,8 @@ export async function readOwnerHome(db: D1Database, book: { history(): Promise<S
   const row = await db.prepare(`SELECT p.draft_revision AS draftRevision, p.availability_state AS availability, p.published_publication_id AS published,
       p.timezone, b.plan_tier AS planTier, CASE WHEN ${operatingPageCondition("p")} THEN 1 ELSE 0 END AS operates, m.membership_kind AS kind,
       (SELECT group_concat(g.capability) FROM owner_page_grants g WHERE g.membership_id=m.id AND g.business_id=b.id AND g.page_id=p.id AND g.active=1) AS capabilities,
-      CASE WHEN EXISTS (SELECT 1 FROM page_sections s WHERE s.page_id=p.id AND s.section_kind='profile-view'
-        AND CASE WHEN s.published_content_json IS NOT NULL THEN s.content_json!=s.published_content_json
-          ELSE COALESCE((SELECT json_extract(pp.snapshot_json,'$.draftRevision') FROM page_publications pp WHERE pp.id=p.published_publication_id),-1)!=p.draft_revision END)
-        THEN 1 ELSE 0 END AS pageChanged,
-      CASE WHEN EXISTS (SELECT 1 FROM page_catalogs pc WHERE pc.page_id=p.id AND pc.revision!=pc.published_revision
-        AND EXISTS (SELECT 1 FROM catalog_products cp WHERE cp.page_id=p.id)) THEN 1 ELSE 0 END AS catalogChanged,
+      (${PAGE_BEHIND_SQL}) AS pageChanged,
+      (${CATALOG_BEHIND_SQL}) AS catalogChanged,
       (SELECT COUNT(*) FROM catalog_sold_out so WHERE so.page_id=p.id AND so.until_utc>?) AS soldOut,
       (SELECT COUNT(*) FROM pager_push_subscriptions ps LEFT JOIN counter_locks l ON l.id=ps.counter_lock_id
         WHERE ps.page_id=p.id AND (ps.counter_lock_id IS NULL OR l.revoked_at IS NULL)) AS phones

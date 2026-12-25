@@ -150,6 +150,8 @@ export interface PublishedOffer {
   badge: "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null; stickerText?: OfferStickerText; endsAtUtc: string;
   /** Tags and facts shown in the bundle window, and its option groups (the same shape as a product's). */
   details?: CatalogProductDetails; options?: unknown[];
+  /** A new price on one item: the card is how customers notice it, and pressing it opens this item, not a bundle. */
+  item?: string;
 }
 
 export interface PublishedCatalog {

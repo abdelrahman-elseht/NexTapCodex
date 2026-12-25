@@ -32,7 +32,7 @@ export const productOffer: Topic = {
   id: "product-offer", title: w("Put one item on offer", "عمل عرض على صنف"), done: changed,
   missing: [{ ...(noProducts as Lack), body: w("Add one first, then make its offer.", "ضيف منتج الأول، وبعدين اعمل عرضه.") }, {
     when: "catalog.offer.shared", title: w("This offer is shared", "العرض ده مشترك"),
-    body: w("It holds more than this one item. Close this, and change it on Pages.", "فيه أكتر من الصنف ده. اقفل الشباك، وغيّره من «الصفحات»."),
+    body: w("It holds more than this one item. Close this, and change it on Your page, in Offers.", "فيه أكتر من الصنف ده. اقفل الشباك، وغيّره من «صفحتك»، في «العروض»."),
   }],
   steps: [
     goProducts(),

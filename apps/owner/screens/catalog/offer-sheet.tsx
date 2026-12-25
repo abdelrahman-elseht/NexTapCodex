@@ -62,8 +62,8 @@ export function OfferSheet({ businessId, pageId, locale, currency, product, offe
           <p>{offer.draft.productIds.length > 1
             ? text(locale, `This product is in an offer with other products: ${offer.draft.productIds.filter((id) => id !== product.id).map(productName).join(", ")}.`, `هذا المنتج في عرض مع منتجات أخرى: ${offer.draft.productIds.filter((id) => id !== product.id).map(productName).join("، ")}.`)
             : text(locale, "This offer was made in the Offers editor and holds more than this sheet can.", "هذا العرض أُنشئ من محرر العروض ويحمل أكثر مما تعرضه هذه النافذة.")}</p>
-          <p className="text-muted-foreground">{text(locale, "Change it on Pages: press the menu in the preview, then Offers.", "غيّره من «الصفحات»: اضغط القائمة في المعاينة ثم «العروض».")}</p>
-          <Link to={pathFor(businessId, pageId, "pages")} className="inline-flex min-h-11 w-fit items-center font-medium underline underline-offset-4">{text(locale, "Open Pages", "افتح الصفحات")}</Link>
+          <p className="text-muted-foreground">{text(locale, "Change it on Your page, in Offers.", "غيّره من «صفحتك»، في «العروض».")}</p>
+          <Link to={`${pathFor(businessId, pageId, "pages")}#offers`} className="inline-flex min-h-11 w-fit items-center font-medium underline underline-offset-4">{text(locale, "Open Offers", "افتح العروض")}</Link>
         </div> : <>
           <Segmented label={text(locale, "Offer", "العرض")} value={choice.mode} onChange={(mode) => set({ mode })} options={[
             { value: "none", label: text(locale, "No offer", "بلا عرض") },

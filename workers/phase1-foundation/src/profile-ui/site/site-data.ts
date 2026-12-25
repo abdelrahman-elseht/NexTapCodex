@@ -40,6 +40,8 @@ export interface SiteBundleOffer {
   endsAtUtc: string;
   /** Tags and facts of the bundle's item window (the product details shape). */
   details?: CatalogProductDetails;
+  /** A new price on one item: the card opens this item (catalog-data.js). */
+  item?: string;
   /** The bundle's own option groups (a choice of items, not of one product); empty when none. */
   options?: SiteOptionGroup[];
   /** The bundle window's photos, as SiteCatalogProduct.photos (the first is the bundle's own image). */
