@@ -1,0 +1,215 @@
+# Start here: carry on the NexTap UI/UX refactor
+
+Parent: [INDEX.md](INDEX.md). Written 2026-12-26, about 22:00 Cairo time. Branch head then: `5b813252`.
+
+This page is enough to carry on with only the repository. Where it differs from [the earlier prompt](../handoff-2026-12-26/PROMPT.md), this page is newer. **Trust `git log` over any status written here.**
+
+- [Prompt to paste to a new agent](#prompt-to-paste-to-a-new-agent)
+- [Status](#status-keep-this-part-up-to-date)
+- [The goal](#the-goal)
+- [How the owner wants the work run](#how-the-owner-wants-the-work-run)
+- [Design taste](#design-taste)
+- [Hard limits](#hard-limits)
+- [New café setup](#new-café-setup)
+- [Lessons and Help](#lessons-and-help)
+- [Final full test](#final-full-test)
+- [Real phone checks](#real-phone-checks)
+- [Going live](#going-live)
+- [Smaller open items](#smaller-open-items)
+
+## Prompt to paste to a new agent
+
+```
+Continue the NexTap UI/UX refactor from where it stopped.
+Repository: github.com/abdelrahman-elseht/NexTapCodex, branch claude/uiux-refactoring.
+First read docs/runbooks/handoff-2026-12-26-evening/START_HERE.md, then run git log
+and compare it with the Status part.
+My design method: github.com/abdelrahman-elseht/ui-ux-refactoring-skill (read only, use it
+for every screen). Animated parts to reuse: github.com/abdelrahman-elseht/components.
+Answer me in simple, short English, even when I write in Arabic.
+Before you change anything, tell me in a few lines what is done, what is next and what you
+need from me, then wait for my OK.
+```
+
+## Status (keep this part up to date)
+
+**Every session that finishes a piece updates this part, in the same commit as its work.** The setup pieces have their own status table in [ONBOARDING.md](../../specs/ui-refactor/ONBOARDING.md#build-plan-and-status).
+
+Nothing on the branch is live. "Tested" means in a local copy, never on a real phone.
+
+### Done
+
+| What | State |
+|---|---|
+| Guest, staff and owner screens | Built and tested (screens head `a4673a42`) |
+| Out-of-date browser tests | Updated (`d059189f`); the ones still failing are listed under [Final full test](#final-full-test) |
+| Lessons and Help | All written and tested. Last fixes `81139bbc` **not retested** |
+| Cut Arabic word at the bottom of guest pages (`6ca511af`) | Tested, passes. Not on iPhone |
+| Photo fix on staging | Merged and deployed. The "known staging bug" in the earlier prompt is gone |
+| New café setup: drawings and choices | All three parts approved |
+| New café setup: build plan | Written, pieces 0 and A to P |
+
+### Running when this was written
+
+If these stopped, only what was pushed exists. Look at `git log`.
+
+| Job | Where it was |
+|---|---|
+| Setup piece 0 (the shared frame and the Home card) | Being built |
+| Last lesson fixes | Pushed `81139bbc`. Still checking two points: in Arabic, a two-item bundle keeps only one tick in the picker; the product list of a planned offer shows English names. If no newer commit mentions them, check them |
+
+### Left, in order
+
+1. Build the new setup, piece by piece, in the waves of the [build plan](../../specs/ui-refactor/ONBOARDING.md#build-plan-and-status). Each piece is then tried by a separate session.
+2. [Short lesson retest](#lessons-and-help).
+3. Remake all Help pictures once. Items 2 and 3 can run beside item 1.
+4. Setup lessons and their pictures, with the switch from the old setup (piece P).
+5. [Final full test](#final-full-test).
+6. [Real phone checks](#real-phone-checks), with the owner.
+7. [Go live](#going-live), only when the owner says so.
+
+### Waiting for the owner
+
+| Question | Until answered |
+|---|---|
+| Read 25 menu photos in setup, not 20? About half a US cent more per new café, once | Stays 20 |
+| "Another way" under "Write your own way" costs one reader call each press. Add it? | Left out |
+| Did "the background of the services" mean the back of a service card, or its colour? | The back is drawn |
+| Three waiter features, yes or no: O-51 alert on a phone that only has the waiter page; O-55 a new or lost waiter phone starts empty; O-57 a table calls the waiter or asks for the bill | Not built |
+| Warn when the loyalty free item leaves the menu? Needs a database change | Not built |
+| On a phone, the bottom bar covers the lower edge of the big word at the end of a guest page. Fix it? | Not fixed |
+| NFC card links on the live system (see [Going live](#going-live)) may need DNS or routing | Ask before building |
+
+The landing page is paused until the owner asks. See section 14 of [the earlier prompt](../handoff-2026-12-26/PROMPT.md).
+
+## The goal
+
+Redo the whole UI/UX of NexTap (guest, staff and owner screens, Help, and new café setup) so an ordinary café owner or cashier gets it without help. **Nothing the product does today may get lost.**
+
+## How the owner wants the work run
+
+- They write in Egyptian Arabic, often by voice. Answer in **simple, short English**, with small tables where they help. Keep messages very short.
+- The main session plans, hands out, checks and reports. It does not code. It guards against drift and regressions.
+- One fresh session per job, none running very long. A long one writes where it stopped and a fresh one continues.
+- A strong model at high effort for code and drawings. A small, fast model at high effort for tests and read-only work.
+- At most 4 build sessions at once. Test sessions can run beside them.
+- **The session that builds a screen never tests it.** Another one uses it like a café owner and a customer; bugs go back to the builder; then retest.
+- Two sessions never edit the same files. Pull before you start and before every push.
+- Show options as pictures of real screens, at phone size, in English and Arabic, with real café words (never "Line 1"). Send pictures early and often.
+- With each choice, first say who sees the screen, when, and what is wrong today. At most two options, and your recommendation. Build a new design only after they pick. Record each pick in its spec the same day.
+- Do not ask again for pictures of things already chosen.
+- Check in the running app before you say what it does. Say what was checked, what failed and what was not checked.
+- No work they did not ask for.
+
+## Design taste
+
+- One everyday question or goal per screen, one main button, nothing competing with it.
+- Compact: related things close together, small tags, no wasted space, no big half-empty page, no long scrolling. Rare things are closed lines that show their current value.
+- Plain words. A number example where a choice needs one. Ranges say what they cover ("45 days", not "All").
+- Numbers: one big number and one everyday sentence. Ask "what will I do tomorrow, and what is it worth in pounds?"
+- Show the real result while they edit. Changes save by themselves with "Saved" and Undo where that suits. Editable things look like boxes with a pencil.
+- Suggestions can be ticked, several at once, edited, and there is always "add my own".
+- White space, no cards inside cards, no coloured badges, one row open at a time, chosen items dark with white text, flat buttons that react. Existing tokens and shared parts only.
+- Reuse the built screens' parts and ideas, shorter, so everything feels like one product. No new pattern where one exists.
+- English and Arabic are equal, right to left included. Formal, simple Arabic in the app and Help: «النادل», «العميل / العملاء», «الكاشير», «أرني الطريقة». Only café voice samples and guest reviews may be Egyptian.
+- Cashier screens: assume the cashier knows nothing about phones.
+- Optimised micro-animations that give correct feedback. Never drop or re-time an animation of the guest page.
+
+## Hard limits
+
+- Work only on `claude/uiux-refactoring`. Never `main`, `staging` or `release/staging`. No pull request, merge or deploy unless the owner asks.
+- No option that changes the architecture or adds cost. Get the most from data already saved and requests already made. An exception needs a calculation proving no added cost and low risk, and the owner still prefers to avoid it.
+- No database migration, remote resource, DNS, real customer data, real invitation or live AI call without asking.
+- Guest page script limits are nearly full (`scripts/customer-view-baseline.json`): `cart.js` 11,870 and `cart-order.js` 2,926 have no byte left, `group-cart.js` 8,910. Raising one needs the owner's own OK.
+- The staff app's first file stays small: do not statically import `staff-api` or `staff-state` from `main.tsx` or `staff-rights.tsx`.
+- The repository is public: no personal names, emails, secrets, customer data, AI names, co-author lines or session links in anything pushed. Do not rewrite history.
+- Commit author and committer: `NexTap <dev@nextap.invalid>` (set `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME`, `GIT_COMMITTER_EMAIL`). Check `git log --format=fuller` before every push.
+
+## New café setup
+
+The plan, the choices and the piece status are in **[ONBOARDING.md](../../specs/ui-refactor/ONBOARDING.md)**. The approved pictures, one per screen:
+
+| Part | Pictures |
+|---|---|
+| 1. Your page | [SCREENS_PART1.md](SCREENS_PART1.md) |
+| 2. Your menu | [SCREENS_PART2.md](SCREENS_PART2.md) |
+| 3. Orders and people | [SCREENS_PART3.md](SCREENS_PART3.md) |
+| Everything setup asks for, on one page | [EVERYTHING.md](EVERYTHING.md) |
+
+**Tax starts switched off.** The drawings show it on; the drawings are wrong there.
+
+What the owner said while planning it:
+
+- An owner alone finishes in 15 to 20 minutes (a 10-hour job today by hand). The reader prepares everything; the owner checks, changes or skips, and can come back any time. Every step also works without it.
+- Publishing is the owner's choice at each checkpoint.
+- No menu language question: NexTap writes both Arabic and English, in the tone of the café's own posts.
+- The first drawing got 3 out of 10: rushed, things missing, below the quality of the earlier screens. Check a screen against [Design taste](#design-taste) before showing it.
+- Search and AI-search text (structured data, sitemap, `llms.txt`) is background work for later, not part of setup.
+
+Drawing scripts, if a screen must be redrawn: [drawing/](drawing/README.md). Today's setup wizard: `apps/owner/screens/onboarding/INDEX.md`.
+
+## Lessons and Help
+
+All lessons and Help documents are written. To write or fix one, read "A good lesson" in `apps/owner/help/topics/INDEX.md`, use the exact button words, and give every nothing-to-do state a `missing` entry.
+
+**Retest `81139bbc`** (a separate session, English and Arabic):
+
+- Special day: the last step names the button "Save".
+- Contact numbers lesson with no number left.
+- Delete an item: Publish during the 10-second Undo window.
+- The "waiting order" Help document names the real button.
+- Change a planned offer: Next stays on an unfinished form, and the buttons can be tapped.
+- The two open points under [Status](#running-when-this-was-written).
+
+**Never tested yet:** in Arabic, planning an offer to the end, moving a section, empty numbers, empty sign-ups and choosing a page style; in both, empty planned changes and Wi-Fi not in the plan. "Sharing turned off" can only be set by NexTap staff.
+
+Possibly still open, wording only: the tax message could say 0 to 100; the sign-ups message for a range older than 7 days is misleading; the "leave cashier mode" document does not mention "Which manager?".
+
+**Then remake the pictures once:** `node scripts/help-shots.mjs` (over 30 minutes in a cloud container).
+
+- Treat every existing page-editor, product, loyalty, cashier and team picture as out of date. Many steps have none (loyalty, offers at checkout).
+- `--topic <id>` does one lesson. It never deletes an unused picture: remove the two `.webp` files and the line in `record.ts` by hand. It can rewrite shared `overview_nav-*` pictures.
+- `scripts/help-shots/walk.mjs` may stop at lessons that need typing before Save shows (not tried).
+- Two tests in `tests/unit/help-pictures.test.ts` fail until this is done.
+
+## Final full test
+
+Before going live: everything together, compared with the start commit `24da8a90` (nothing lost). How to run it: sections 11 and 12 of [the earlier prompt](../handoff-2026-12-26/PROMPT.md).
+
+- Full gate `npm run check:all` (20 to 30 minutes for the tests alone), then `npm run build:apps` and `npm run check:bundle-budget`.
+- The whole browser set, one file per run for `site-templates-pick`. These fail the same way on `24da8a90`: `leads-inbox`, `media-real-compression`, `public-offline`, `staff-directory`, `journey-edge` F1. Flaky: `journey-j10` receipt contrast, `journey-j6b` "a send that fails" (run it alone), `journey-edge` E7 (depends on the clock).
+- Sign out with a real cookie session; "Stop the ring" with a test order; move and hide by a helper without publish rights, a new empty business and an Arabic guest page; a timed run of the guest page animations.
+- Loyalty when its data is slow or fails; a very long order message; "free item ready" after the last Confirm; a never-published page; helper views; Sales with real numbers in Arabic at 320 px; a long English business name in the Arabic header.
+- Tasks not settled, no bug seen: O-9, O-16, O-23 (at 1280 px), O-33, O-34, O-35, O-39, O-60 (priced orders), O-61, O-64, O-66 in [TASKS.md](../../specs/ui-refactor/TASKS.md).
+
+## Real phone checks
+
+Never done: real phones, iPhone or Safari, screen readers, real emails, real WhatsApp, a deployed copy, live AI.
+
+- Ring, and alerts with the ring off; the cashier camera on an iPhone and an Android; a photo of a code; scanning a printed pale gold QR code.
+- On the red ring screen: Confirm with the total, a cancelled order, a repeated order (they need real orders).
+- A real photo upload; the Arabic big footer word on a published page.
+- The Orange Cash code once on an Orange line.
+
+## Going live
+
+Only when the owner says so.
+
+1. Build the live NFC card link first. Cards are made with `<public address>/c/<token>`, but only `/local/live/c/:token` exists (`routes/domain.ts`), which works on a test computer only. No card may be handed out before this.
+2. Database migration `0058_order_history`.
+3. The staff Worker, then the owner Worker and app together (Worker before app).
+4. Publish every live café page again: older published pages keep the old scripts and the old offer price rule, and ask for item choices only after their next publish.
+
+`release/staging` changes only by a pull request the owner merges, and a push there starts a staging deploy. Merging it into the work branch conflicts in `apps/owner/screens/media.tsx` and `routes/owner-media.ts` (keep the work branch's item name column and the live-page column). The old pull request #46 to `main` must not be merged. The owner also needs to give real plan names, prices and the WhatsApp number (landing page).
+
+## Smaller open items
+
+- Missing-name message on an Arabic page: tried for a product only.
+- A stale delivery or pickup page still sends a line that sold out meanwhile; staff see it flagged.
+- Check that a real new café gets Cairo time in Opening hours (a test page showed UTC).
+- "Publishes not finished" in the staff app is always empty: nothing writes `publication_candidates`.
+- "Last downloaded" in Order history shows only on the 45-day view. Ask if that is wanted.
+- Red ring screen: a checkout offer has no "Offer price" mark under the item; the "add the stamp later" line shows on an order with no number.
+- Arabic Sales: the range and the weekday "All" both read «الكل», and short weekday names are hard to read.
+- Asked of nobody yet: waiter card search (O-54); waiters seeing each other's work (O-53, adds server reads); telling the cashier when a guest tries to cancel after Confirm (O-8); which phone rang (O-41, stored change); taking a page offline.
+- Left out on purpose: staff S-13, S-14 undo, S-15, N-8; branches shown together; a typed order code; who changed what.

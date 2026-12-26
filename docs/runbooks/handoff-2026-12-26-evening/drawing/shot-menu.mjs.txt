@@ -1,0 +1,25 @@
+// Real menu page and item window sections, for the part 2 drawings.
+import { createRequire } from "node:module";
+import { open } from "./serve.mjs";
+const { chromium } = createRequire(import.meta.url)("playwright");
+const b = await chromium.launch();
+for (const l of ["en", "ar"]) {
+  const page = async () => { const p = await open(b, `menu-${l}`, { height: 844 }); await p.locator('.tabbar button[data-index="1"]').click(); await p.waitForTimeout(3000); return p; };
+  const p = await page();
+  await p.addStyleTag({ content: ".tabbar{display:none!important}" });
+  await p.screenshot({ path: `sec/menu-top-${l}.png` });
+  const h = p.getByText(l === "ar" ? "تصفّح الأقسام" : "Browse categories").first();
+  const r = (await h.count()) ? await h.boundingBox() : { y: 225 };
+  console.log(l, r);
+  await p.screenshot({ path: `sec/menu-cats-${l}.png`, clip: { x: 0, y: l === "ar" ? 217 : (r?.y ?? 229) - 16, width: 390, height: 112 } });
+  for (const [name, id] of [["item", 0], ["croissant", "croissant"]]) {
+    const q = await page();
+    const name_ = l === "ar" ? (id === 0 ? "فلات وايت" : "كرواسون بالزبدة") : (id === 0 ? "Flat white" : "Butter croissant");
+    const btn = q.locator(`button[aria-label*="${name_}"]`).first();
+    await btn.scrollIntoViewIfNeeded(); await btn.click(); await q.waitForTimeout(2500);
+    const box = await q.evaluate(() => { const all = [...document.querySelectorAll("dialog[open], [role=dialog], .morph-dialog, .md-panel")].filter((e) => e.getBoundingClientRect().height > 200); let e = all[0]; if (!e) return null; e = e.querySelector(".md-panel, .md-sheet, .md-card, .md-surface") || [...e.querySelectorAll("*")].find((x) => { const b = x.getBoundingClientRect(); return b.width > 300 && b.width < 389 && b.height > 300; }) || e; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, cls: e.tagName + "." + e.className }; });
+    console.log(name, box);
+    if (box) await q.screenshot({ path: `sec/win-${name}-${l}.png`, clip: { x: box.x, y: box.y, width: box.width, height: box.height } });
+  }
+}
+await b.close();

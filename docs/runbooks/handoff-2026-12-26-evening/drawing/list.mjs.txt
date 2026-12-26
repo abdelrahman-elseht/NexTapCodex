@@ -1,0 +1,83 @@
+// Everything a café page, menu and ordering can have, and where setup asks for it. Run: node list.mjs out
+import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+
+const { chromium } = createRequire(import.meta.url)("playwright");
+const out = process.argv[2] ?? "out";
+const mod = (p) => readFileSync(new URL(`node_modules/${p}`, import.meta.url)).toString("base64");
+const fonts = [400, 600, 700].map((w) => ["latin", "arabic"].map((s) => `@font-face{font-family:Plex;font-weight:${w};unicode-range:${s === "arabic" ? "U+0600-06FF" : "U+0000-05FF,U+2000-22FF"};src:url(data:font/woff2;base64,${mod(`@fontsource/ibm-plex-sans${s === "arabic" ? "-arabic" : ""}/files/ibm-plex-sans${s === "arabic" ? "-arabic" : ""}-${s}-${w}-normal.woff2`)}) format("woff2")}`).join("")).join("");
+
+// [what, step, we fill it, you can] as [en, ar]
+const groups = [
+  { t: ["Part 1 · Your page", "الجزء 1 · صفحتك"], rows: [
+    [["Name in Arabic and English", "الاسم بالعربية والإنجليزية"], "2", ["From your photos", "من صورك"], ["Change it", "تغيّره"]],
+    [["Logo and cover photo", "الشعار وصورة الغلاف"], "1, 2", ["Your photos", "صورك"], ["Swap them", "تبدّلها"]],
+    [["Place under the name, rating", "المكان تحت الاسم، التقييم"], "2", ["From your posts", "من منشوراتك"], ["Edit, or leave empty", "تعدّل أو تتركه"]],
+    [["Page look and colours", "شكل الصفحة وألوانها"], "3", ["From logo and posts", "من الشعار والمنشورات"], ["Any look, any colour", "أي شكل وأي لون"]],
+    [["Hours, closed days, holidays, clock", "المواعيد والإجازات والتوقيت"], "4", ["From your posts", "من منشوراتك"], ["Set many days at once", "تضبط أيامًا معًا"]],
+    [["Phone, WhatsApp, other numbers", "الهاتف وواتساب وأرقام أخرى"], "5", ["From your posts", "من منشوراتك"], ["Check, add, give each a use", "تراجع وتضيف وتحدد استخدامها"]],
+    [["Address, map, branches", "العنوان والخريطة والفروع"], "5", ["From your posts", "من منشوراتك"], ["Add branches", "تضيف فروعًا"]],
+    [["Wi-Fi name and password", "اسم الواي فاي وكلمة السر"], "5", ["You type it", "تكتبه أنت"], ["Add or skip", "تضيف أو تتخطى"]],
+    [["Social links", "روابط التواصل"], "5", ["From your posts", "من منشوراتك"], ["Add any", "تضيف أي رابط"]],
+    [["InstaPay, Vodafone and Orange Cash, bank", "إنستاباي وفودافون وأورنج كاش والبنك"], "5", ["From your posts", "من منشوراتك"], ["Add, change", "تضيف وتغيّر"]],
+    [["Tone of voice", "أسلوب الكلام"], "6", ["3 written from your posts", "3 مكتوبة من منشوراتك"], ["Pick 1 or 2, edit, write own", "تختار وتعدّل أو تكتب بنفسك"]],
+    [["Language guests see first", "اللغة التي يراها العميل أولًا"], "6", ["Arabic", "العربية"], ["Change it", "تغيّرها"]],
+    [["Services: photo, back, price, button, message", "الخدمات: الصورة والظهر والسعر والزر والرسالة"], "7", ["From posts, plus ideas", "من المنشورات مع أفكار"], ["Tick, edit, add your own", "تختار وتعدّل وتضيف"]],
+    [["Questions and answers (FAQ)", "الأسئلة الشائعة"], "8", ["Suggested", "مقترحة"], ["Tick, edit, add your own", "تختار وتعدّل وتضيف"]],
+    [["About, gallery, reviews", "عن المقهى والمعرض وآراء العملاء"], "9", ["Written, your photos", "نكتبها، ومن صورك"], ["Edit, add", "تعدّل وتضيف"]],
+    [["Button words and section titles", "كلام الأزرار وعناوين الأقسام"], "10", ["Ready, in your tone", "جاهزة بأسلوبك"], ["Change any", "تغيّر أيًّا منها"]],
+    [["WhatsApp messages", "رسائل واتساب"], "10", ["Ready", "جاهزة"], ["Change lines", "تغيّر السطور"]],
+    [["Bottom: big word, line, links, small logo", "أسفل الصفحة: الكلمة والسطر والروابط والشعار"], "10", ["Ready", "جاهز"], ["Change", "تغيّر"]],
+    [["Contact saved on a guest's phone", "ما يُحفظ في هاتف العميل"], "10", ["Ready", "جاهز"], ["Change", "تغيّر"]],
+    [["Order of page parts, today's news", "ترتيب الأجزاء وخبر اليوم"], ["End", "الآخر"], ["Ready", "جاهز"], ["Move, hide, write", "ترتّب وتخفي وتكتب"]],
+  ] },
+  { t: ["Part 2 · Your menu", "الجزء 2 · قائمتك"], rows: [
+    [["Categories: names, photo, order", "الأقسام: الاسم والصورة والترتيب"], "1", ["From menu photos, plus ideas", "من صور القائمة مع أفكار"], ["Rename, add, merge", "تسمّي وتضيف وتدمج"]],
+    [["Items: name, description, price", "الأصناف: الاسم والوصف والسعر"], "3", ["From photos, we write", "من الصور، ونكتب الوصف"], ["Fix any", "تصحّح أي شيء"]],
+    [["Flavours as one item", "النكهات صنف واحد"], "2", ["Joined for you", "ندمجها لك"], ["Separate them", "تفصلها"]],
+    [["Sizes, extras, choices", "الأحجام والإضافات والاختيارات"], "4", ["Suggested", "مقترحة"], ["Edit, add your own", "تعدّل وتضيف"]],
+    [["Tags, facts, what's inside, more photos, item code, own fields", "علامات ومعلومات ومكونات وصور ورمز الصنف وخانات خاصة"], "3b", ["Tags suggested", "نقترح العلامات"], ["Fill what you want", "تملأ ما تريد"]],
+    [["Item photos", "صور الأصناف"], "5", ["You send by category, we place", "ترسلها بالقسم ونوزعها"], ["Move; unsure ones we ask", "تنقل، وغير المؤكد نسألك"]],
+    [["Preparation time per group", "وقت التحضير لكل مجموعة"], "6", ["Suggested", "مقترح"], ["Change", "تغيّره"]],
+  ] },
+  { t: ["Part 3 · Orders and people", "الجزء 3 · الطلبات والناس"], rows: [
+    [["At the table, pick up, delivery, order times", "على الطاولة والاستلام والتوصيل ومواعيد الطلب"], "1", ["Suggested", "مقترح"], ["Switch on or off", "تشغّل أو توقف"]],
+    [["Delivery price, tax, service, currency", "سعر التوصيل والضريبة والخدمة والعملة"], "1, 2", ["EGP, 14% tax, no service", "جنيه، ضريبة 14%، بلا خدمة"], ["Turn off or on, type yours", "تشغّل وتوقف وتكتب قيمك"]],
+    [["WhatsApp that gets the orders", "رقم واتساب الذي يستلم الطلبات"], "3", ["Your main number", "رقمك الأساسي"], ["Change", "تغيّره"]],
+    [["Ringing phones, tables, counter", "رنين الهواتف والطاولات والكاونتر"], "1, 3", ["Ready settings", "إعدادات جاهزة"], ["Set, connect phones", "تضبط وتربط الهواتف"]],
+    [["Extra 5 minutes, late after, order limits", "دقائق إضافية ووقت التأخير وحدود الطلب"], "4", ["Ready, explained", "جاهزة ومشروحة"], ["Change", "تغيّرها"]],
+    [["Offers, also at checkout", "العروض، ومنها عند الدفع"], "5", ["2 or 3 suggested", "نقترح 2 أو 3"], ["Edit, make your own", "تعدّل أو تنشئ عرضك"]],
+    [["Loyalty stamp card", "بطاقة الولاء"], "6", ["Reward suggested", "نقترح المكافأة"], ["Change or skip", "تغيّر أو تتخطى"]],
+    [["Cashiers, waiters (name + PIN), helpers (email)", "الكاشير والنادل (اسم ورقم سري) والمساعدون (إيميل)"], "7", ["You", "أنت"], ["Add or skip", "تضيف أو تتخطى"]],
+  ] },
+];
+const left = [
+  [["Stop orders, sold out today", "إيقاف الطلبات، نفد اليوم"], ["For a busy day, not for setup", "لوقت الازدحام وليست للتجهيز"]],
+  [["Planned changes", "التغييرات المجدولة"], ["Later, from Home", "لاحقًا من الرئيسية"]],
+  [["Sales, order history, customers, Wi-Fi sign-ups", "المبيعات وسجل الطلبات والعملاء والمشتركون"], ["Empty until you have guests", "فارغة حتى يأتي العملاء"]],
+  [["Page link, plan, QR look", "رابط الصفحة والباقة وشكل رمز QR"], ["Set by NexTap", "تضبطها NexTap"]],
+  [["Text for Google and AI search", "نص محركات البحث"], ["Written in the background, later", "نكتبه لاحقًا في الخلفية"]],
+  [["Telegram bot", "بوت تيليجرام"], ["Later, if you want it", "لاحقًا إن أردت"]],
+  [["Size chart", "جدول المقاسات"], ["Clothes shops only", "لمحلات الملابس فقط"]],
+];
+
+const b = await chromium.launch();
+const page = await b.newPage({ deviceScaleFactor: 2, viewport: { width: 900, height: 700 } });
+for (const i of [0, 1]) {
+  const l = i ? "ar" : "en";
+  const c = (x) => (Array.isArray(x) ? x[i] : x);
+  const head = [["What", "ماذا"], ["Screen", "الشاشة"], ["We fill it with", "نملأه من"], ["You can", "تقدر"]].map((x) => `<th>${c(x)}</th>`).join("");
+  const html = `<!doctype html><html dir="${i ? "rtl" : "ltr"}"><meta charset="utf-8"><style>${fonts}
+  *{box-sizing:border-box;margin:0;padding:0}body{font-family:Plex,sans-serif;background:#fff;color:#111;padding:26px;width:900px;font-size:15px;line-height:1.4}
+  h1{font-size:26px;margin-bottom:4px}p{color:#555;margin-bottom:6px}h2{font-size:18px;margin:22px 0 6px}
+  table{width:100%;border-collapse:collapse;table-layout:fixed}th{font-size:12.5px;color:#666;font-weight:600;text-align:start;padding:0 8px 5px;border-bottom:2px solid #111}
+  td{padding:6px 8px;border-bottom:1px solid #e6e6e4;vertical-align:top}td:first-child{font-weight:600}td.n{text-align:center;color:#555}tr:nth-child(even) td{background:#f7f7f6}
+  </style><h1>${c(["Everything in the new café setup", "كل ما في تجهيز المقهى الجديد"])}</h1>
+  <p>${c(["All three parts are drawn. The number is the screen inside its part. Every screen can be skipped and opened again.", "الأجزاء الثلاثة مرسومة. الرقم هو رقم الشاشة داخل جزئها. كل شاشة يمكن تخطيها والرجوع إليها."])}</p>
+  ${groups.map((g) => `<h2>${c(g.t)}</h2><table><colgroup><col style="width:42%"><col style="width:8%"><col style="width:25%"><col style="width:25%"></colgroup><tr>${head}</tr>${g.rows.map(([w, s, f, y]) => `<tr><td>${c(w)}</td><td class="n">${c(s)}</td><td>${c(f)}</td><td>${c(y)}</td></tr>`).join("")}</table>`).join("")}
+  <h2>${c(["Not in setup, and why", "ليست في التجهيز، ولماذا"])}</h2><table><colgroup><col style="width:50%"><col style="width:50%"></colgroup>${left.map(([w, y]) => `<tr><td>${c(w)}</td><td>${c(y)}</td></tr>`).join("")}</table></html>`;
+  await page.setContent(html);
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: `${out}/everything-${l}.png`, fullPage: true });
+}
+await b.close();

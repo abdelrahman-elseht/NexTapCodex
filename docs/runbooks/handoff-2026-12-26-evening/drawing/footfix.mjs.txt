@@ -1,0 +1,10 @@
+// The big Arabic word at the bottom is cut on today's real page; the drawing shows it whole.
+import { createRequire } from "node:module";
+import { open } from "./serve.mjs";
+const { chromium } = createRequire(import.meta.url)("playwright");
+const b = await chromium.launch();
+const p = await open(b, "classic-ar", { height: 1600 });
+await p.addStyleTag({ content: ".tabbar{display:none!important}.footer-word{overflow:visible!important;padding-bottom:22px!important}" });
+const el = p.locator("#page-home footer").first(); await el.scrollIntoViewIfNeeded(); await p.waitForTimeout(2500);
+const r = await el.boundingBox(); console.log(r.height, await el.evaluate((e) => e.scrollHeight)); await el.evaluate((e) => { e.style.height = "auto"; e.style.minHeight = "0"; e.style.overflow = "visible"; }); await p.waitForTimeout(400); const q = await el.boundingBox(); console.log(q.height); await p.setViewportSize({ width: 390, height: 1600 }); await el.screenshot({ path: "sec/footer-ar.png" });
+await b.close();

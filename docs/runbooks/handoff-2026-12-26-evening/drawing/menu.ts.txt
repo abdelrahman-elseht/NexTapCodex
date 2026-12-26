@@ -1,0 +1,32 @@
+import { writeFileSync } from "node:fs";
+import { renderSitePage } from "../NexTapCodex/workers/phase1-foundation/src/profile-ui/site/render-site-page";
+import { base } from "./model";
+
+const t = (en: string, ar: string) => ({ en, ar });
+const cats = [["coffee", "Coffee", "قهوة", "flat-white-card"], ["cold", "Cold drinks", "مشروبات باردة", "iced-caramel-card"], ["bakery", "Bakery", "مخبوزات", "croissant-card"], ["breakfast", "Breakfast", "فطار", "focaccia-card"]] as const;
+const choice = (en: string, ar: string, priceMinorDelta = 0) => ({ label: t(en, ar), ...(priceMinorDelta ? { priceMinorDelta } : {}) });
+const size = { id: "size", title: t("Size", "الحجم"), selection: "single", required: true, values: [choice("Small", "صغير"), choice("Large", "كبير", 2000)] };
+const milk = { id: "milk", title: t("Milk", "الحليب"), selection: "single", values: [choice("Full cream", "كامل الدسم"), choice("Oat", "شوفان", 1500), choice("Almond", "لوز", 1500)] };
+const extras = { id: "extras", title: t("Extras", "إضافات"), selection: "multi", max: 2, values: [choice("Extra shot", "شوت إضافي", 2000), choice("Vanilla", "فانيليا", 1000)] };
+const flavour = { id: "flavour", title: t("Flavour", "النكهة"), selection: "single", required: true, values: [choice("Plain", "سادة"), choice("Chocolate", "شوكولاتة", 1000), choice("Almond", "لوز", 1500)] };
+const items: Array<[string, string, string, string, number, string | null, any[], string, string]> = [
+  ["flat", "coffee", "Flat white", "فلات وايت", 95, "flat-white-card", [size, milk, extras], "Double espresso with steamed milk.", "دبل إسبريسو مع حليب مبخر."],
+  ["capp", "coffee", "Cappuccino", "كابتشينو", 90, "latte-art-card", [size, milk], "Espresso, milk and soft foam.", "إسبريسو وحليب ورغوة ناعمة."],
+  ["esp", "coffee", "Espresso", "إسبريسو", 45, "espresso-bar-card", [], "A short, strong shot.", "شوت قوي وقصير."],
+  ["pour", "coffee", "Pour over", "قهوة مقطرة", 120, "pour-over-card", [], "Slow drip, single origin.", "تقطير على مهل من محصول واحد."],
+  ["iced", "cold", "Iced caramel latte", "لاتيه كراميل مثلج", 110, "iced-caramel-card", [], "Cold milk, espresso and caramel.", "حليب بارد وإسبريسو وكراميل."],
+  ["croissant", "bakery", "Butter croissant", "كرواسون بالزبدة", 52, "croissant-card", [flavour], "Baked every morning.", "يُخبز كل صباح."],
+  ["bun", "bakery", "Cardamom bun", "لفائف الهيل", 56, "morning-bun-card", [], "Soft and spiced.", "طرية ومتبلة."],
+  ["cloud", "bakery", "Pistachio cloud", "سحابة الفستق", 85, "pistachio-cloud-card", [], "Cream and pistachio.", "كريمة وفستق."],
+  ["focaccia", "breakfast", "Focaccia sandwich", "ساندوتش فوكاتشا", 112, "focaccia-card", [], "Tomato, mozzarella, basil.", "طماطم وموتزاريلا وريحان."],
+  ["eggs", "breakfast", "Eggs and halloumi", "بيض وحلومي", 140, "focaccia-gallery", [], "Two eggs, grilled halloumi.", "بيضتان وحلومي مشوي."],
+];
+const catalog: any = {
+  pageId: "p", revision: 1,
+  categories: cats.map(([id, en, ar, img], position) => ({ id, title: { en, ar }, position, imageAssetId: img })),
+  products: items.map(([id, cat, en, ar, price, img, options, den, dar], position) => ({
+    id, productCode: id, title: { en, ar }, description: { en: den, ar: dar }, options, position, statusLabels: {}, imageAssetId: img, categoryIds: [cat], priceMinor: price * 100,
+    details: { facts: [{ label: t("Ready in", "جاهز خلال"), value: cat === "breakfast" ? t("20 min", "20 دقيقة") : t("10 min", "10 دقيقة") }] },
+  })),
+};
+for (const ar of [false, true]) writeFileSync(`www/menu-${ar ? "ar" : "en"}.html`, renderSitePage(base(ar), { siteTemplateId: "classic", catalog }));
