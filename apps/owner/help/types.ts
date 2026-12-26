@@ -31,6 +31,10 @@ export interface Step {
   appears?: Anchor;
   /** `see`: only a NEW `appears` counts (a new product, category, cashier or offer). `appears` is one of ITEM_ANCHORS. */
   fresh?: true;
+  /** Stays on this step while its control is away, with `via` saying what to do: never sent back to an earlier one (a
+   *  Save that shows only after a change, a Publish that waits for a delete's Undo). On a `fill` step the value also
+   *  counts when its box closed as it was left. */
+  holds?: true;
   /** `see`, without `appears`: done when the lit control is gone (the owner closed its window). */
   gone?: true;
   /** `tap`: what happens next cannot be seen (a share sheet, print, a download, a photo picker, the browser's own

@@ -196,9 +196,10 @@ function settle(start: State, topics: Topics): State {
     }
     const now = stateOf(world, step);
     // Done closes its window while it saves, or after it: the answer still counts.
-    // A step that leads to a screen is never sent back: its menu is on every screen, so no earlier step opens it.
+    // A step that leads to a screen is never sent back: its menu is on every screen, so no earlier step opens it. Nor
+    // is one that holds.
     const lit = step.light ?? step.anchor;
-    if (!step.opens && !has(world, lit) && !answers(now, state.seen) && !state.waiting && !unknown(world, lit)) {
+    if (!step.opens && !step.holds && !has(world, lit) && !answers(now, state.seen) && !state.waiting && !unknown(world, lit)) {
       // Back to the earliest step that opens what this one needs (the product was closed, the list reloaded).
       const earlier = topic.steps.findIndex((one, index) => index < state.step && one.kind === "see" && one.appears !== undefined
         && !has(world, one.appears) && !unknown(world, one.appears));
@@ -206,7 +207,7 @@ function settle(start: State, topics: Topics): State {
     }
     // Counted only once the control that makes a new one is on screen, so a list still loading is not "new".
     if (step.fresh && state.before === null && has(world, step.anchor)) state = { ...state, before: listed };
-    if (step.kind === "fill" && state.filled?.step === state.step && state.filled.item === world.item && has(world, step.anchor)) { state = advance(state, topic); continue; }
+    if (step.kind === "fill" && state.filled?.step === state.step && state.filled.item === world.item && (has(world, step.anchor) || step.holds)) { state = advance(state, topic); continue; }
     if (now !== null) {
       if (SUCCESS.has(now) && now !== state.seen) {
         state = advance({ ...state, checkpoint: state.step + 1, filled: null, outcome: now as State["outcome"] }, topic);
