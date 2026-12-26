@@ -49,12 +49,13 @@ Nothing on the branch is live. "Tested" means in a local copy, never on a real p
 | New café setup: drawings and choices | All three parts approved |
 | New café setup: build plan | Written, pieces 0 and A to P |
 | Setup piece 0 (the shared frame and the Home card) | Built and pushed (`3fcb2929`). Walked locally by the builder, English and Arabic, at 390 and 320 px. Its Home card is switched off until piece P, so staging does not show it. Tested separately; what it found is fixed (old open page writing over newer work, the position lost after today's setup, typed text lost on leaving a screen), **fixes not retested** |
+| Setup piece A (`send`, and reading the photos) | Built (`06c7a689`). Walked locally by the builder, English and Arabic, at 390 and 320 px, with made-up reader answers. Not tried with a real photo reading, a real menu PDF or a real phone. Photo files are not kept after a reload (names and results are, in that browser only). **Separate test not done** |
 | Setup piece C (`hours` and `reach`) | Built (`58a84a70`). Walked locally by the builder, English and Arabic, at 390 and 320 px, with nothing read and with read values put in by hand. Not tried with a real photo reading or a real phone. **Separate test not done**. The repository copies of `pictures/hours.ar.webp`, `reach.ar.webp` and `reach-add-number.ar.webp` show other screens; use the English ones for the layout |
 | Setup piece E (`services` and `questions`) | Built (`2998cde7`). Walked locally by the builder, English and Arabic, at 390 px (the services list also at 320 px), with nothing read and with read services put in by hand. Not tried with a real photo reading, the wording call, a photo upload or a real phone. Separate test done; its three findings (card back picture, no picture with nothing read, one-language question note) are fixed in `8951ef70`, **fixes not retested** |
 
 ### Running
 
-Pieces A and G of wave 1 are separate sessions; see the status table in the build plan.
+Piece G is the last of wave 1; see the status table in the build plan.
 
 Last lesson fixes: finished. A two-item bundle keeps both ticks (walked in English and Arabic, with and without the lesson; no change needed). Arabic product names in a planned offer are fixed in `ccc1ab09`.
 
