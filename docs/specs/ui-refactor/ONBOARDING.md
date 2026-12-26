@@ -58,7 +58,7 @@ Pieces of one wave can run at the same time: each changes only its own screen fi
 
 ## The frame each screen sits in
 
-Folder `apps/owner/screens/setup/` (see its `INDEX.md`). Until piece P it opens only at `/owner/businesses/:businessId/pages/:pageId/setup/new`; nothing in the app links to it except Home's card for someone already in it.
+Folder `apps/owner/screens/setup/` (see its `INDEX.md`). Until piece P it opens only at `/owner/businesses/:businessId/pages/:pageId/setup/new`; nothing in the app links to it. Home's card for someone already in it is built but switched off (`NEW_SETUP_LIVE` in `screens/onboarding/home-cards.tsx`), because this branch goes to staging before the setup is complete. Only piece P turns it on; to try the card, set it true on your own machine and do not commit that.
 
 - One screen is one file, `screens/<id>.tsx`, with a default export. A piece edits only its own; `screens/index.ts`, `frame.tsx`, `flow.ts` and `copy.ts` are the frame's.
 - `useSetup()` (`step.tsx`) gives the screen: `ctx`, `plan`, the page draft (`model`, `update`, `draft`), field statuses (`fields`, `setFields`, `confirm`), `aiAvailable`, and `go`, `save`.
@@ -98,7 +98,7 @@ Paths are under `apps/owner/screens/` unless they start with another folder. The
 | M | `pager-devices.tsx`, `apps/owner/pager-devices.ts`, `live-editor/contact/` | The WhatsApp message preview; the three steps to connect the counter phone (no connect by QR); test ring; what a smaller plan shows instead |
 | N | `live-editor/checkout-offers/`, `onboarding/offers.ts`, `use-offers.ts`, `loyalty-parts/stamp-card.tsx`, `rule-pages.tsx` | Offer ideas as fixed patterns filled from the menu; "give both or only the bigger one" |
 | O | `loyalty-parts/staff.tsx`, `staff-pages.tsx`, `collaborators.tsx`, `team/`, `help/` | Cashiers and waiters by name and PIN, helpers by email (no invite by phone), who to trust with admin; the last checkpoint's list; lesson rows after publishing |
-| P | | `/setup` opens the new one, today's wizard and its tests go, Home's old card and checklist, Help lessons and their pictures, TASKS.md, and a check against `inventory/` that nothing today's setup did is lost. Also: while the page is unpublished, Home's own "Publish your page" button competes with the setup card |
+| P | | `/setup` opens the new one, today's wizard and its tests go, Home's old card and checklist, Help lessons and their pictures, TASKS.md, and a check against `inventory/` that nothing today's setup did is lost. Turns `NEW_SETUP_LIVE` on. Also: while the page is unpublished, Home's own "Publish your page" button competes with the setup card |
 
 ## Open for the owner
 

@@ -16,11 +16,16 @@ export type ChecklistItem = { id: "menu" | "hours" | "wifi" | "qr"; route: strin
 const hiddenKey = (pageId: string) => `nextap.owner.setup-checklist-hidden.${pageId}`;
 export const qrSeenKey = (pageId: string) => `nextap.owner.qr-opened.${pageId}`;
 
+/** False until the new setup (screens/setup) is complete and replaces today's (piece P in ONBOARDING.md). While false,
+ *  no card or link leads to it and Home treats everyone as before, even someone who opened it by its address. */
+const NEW_SETUP_LIVE: boolean = false;
+const inNewSetup = (progress: Progress, live: boolean) => live && Boolean(progress.resume.setup);
+
 /** The wizard opens by itself only while the page is neither finished nor live (existing pages are never forced into it). */
-export const wizardIsDue = (progress: Progress | null): boolean => Boolean(progress && progress.completedAt === null && !progress.published && !progress.resume.setup);
-export const resumeCardIsDue = (progress: Progress | null): boolean => Boolean(progress && progress.completedAt === null && progress.published && progress.step !== "welcome" && !progress.resume.setup);
-/** Someone part way through the new setup (screens/setup) gets its card instead. */
-export const setupCardIsDue = (progress: Progress | null): boolean => Boolean(progress && progress.completedAt === null && progress.resume.setup);
+export const wizardIsDue = (progress: Progress | null, live = NEW_SETUP_LIVE): boolean => Boolean(progress && progress.completedAt === null && !progress.published && !inNewSetup(progress, live));
+export const resumeCardIsDue = (progress: Progress | null, live = NEW_SETUP_LIVE): boolean => Boolean(progress && progress.completedAt === null && progress.published && progress.step !== "welcome" && !inNewSetup(progress, live));
+/** Someone part way through the new setup gets its card instead, once it is live. */
+export const setupCardIsDue = (progress: Progress | null, live = NEW_SETUP_LIVE): boolean => Boolean(progress && progress.completedAt === null && inNewSetup(progress, live));
 
 /** `folded`: one line with the count, opened by a press; Home uses it once setup is finished, so it stays quiet there. */
 export function Checklist({ t, items, hrefs, onHide, onQr, folded = false }: { t: OnboardingCopy; items: ChecklistItem[]; hrefs: Record<string, string>; onHide: () => void; onQr: () => void; folded?: boolean }) {

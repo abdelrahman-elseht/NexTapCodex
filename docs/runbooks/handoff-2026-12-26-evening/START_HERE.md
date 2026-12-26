@@ -48,7 +48,7 @@ Nothing on the branch is live. "Tested" means in a local copy, never on a real p
 | Photo fix on staging | Merged and deployed. The "known staging bug" in the earlier prompt is gone |
 | New café setup: drawings and choices | All three parts approved |
 | New café setup: build plan | Written, pieces 0 and A to P |
-| Setup piece 0 (the shared frame and the Home card) | Built and pushed (`3fcb2929`). Walked locally by the builder, English and Arabic, at 390 and 320 px. **Separate test not done** |
+| Setup piece 0 (the shared frame and the Home card) | Built and pushed (`3fcb2929`). Walked locally by the builder, English and Arabic, at 390 and 320 px. Its Home card is switched off until piece P, so staging does not show it. **Separate test not done** |
 
 ### Running
 

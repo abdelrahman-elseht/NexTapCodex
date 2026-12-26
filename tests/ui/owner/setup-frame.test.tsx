@@ -61,12 +61,17 @@ describe("new setup: saving and Home", () => {
     expect(progressPatch(next, setupSnapshot(saved, position, saved.fields, true))).toEqual({ merge: true, step: "done" });
   });
 
-  it("offers this setup to someone part way through it, and never opens today's over it", () => {
+  it("shows nothing of this setup on Home while it is unfinished: today's behaves as before", () => {
     const part = normalizeProgress({ step: "welcome", resume: { setup: position } });
-    expect([wizardIsDue(part), resumeCardIsDue(part), setupCardIsDue(part)]).toEqual([false, false, true]);
-    expect(setupCardIsDue(normalizeProgress({ step: "done", completedAt: "2026-12-26T10:00:00Z", resume: { setup: position } }))).toBe(false);
-    expect(setupCardIsDue(saved)).toBe(false);
-    expect(wizardIsDue(saved)).toBe(true);
+    expect([wizardIsDue(part), resumeCardIsDue(part), setupCardIsDue(part)]).toEqual([true, false, false]);
+  });
+
+  it("once live, offers this setup to someone part way through it, and never opens today's over it", () => {
+    const part = normalizeProgress({ step: "welcome", resume: { setup: position } });
+    expect([wizardIsDue(part, true), resumeCardIsDue(part, true), setupCardIsDue(part, true)]).toEqual([false, false, true]);
+    expect(setupCardIsDue(normalizeProgress({ step: "done", completedAt: "2026-12-26T10:00:00Z", resume: { setup: position } }), true)).toBe(false);
+    expect(setupCardIsDue(saved, true)).toBe(false);
+    expect(wizardIsDue(saved, true)).toBe(true);
   });
 
   it("says what comes next, in both languages", () => {
