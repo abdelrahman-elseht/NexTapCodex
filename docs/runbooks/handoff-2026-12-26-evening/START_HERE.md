@@ -50,7 +50,7 @@ Nothing on the branch is live. "Tested" means in a local copy, never on a real p
 | New café setup: build plan | Written, pieces 0 and A to P |
 | Setup piece 0 (the shared frame and the Home card) | Built and pushed (`3fcb2929`). Walked locally by the builder, English and Arabic, at 390 and 320 px. Its Home card is switched off until piece P, so staging does not show it. **Separate test not done** |
 | Setup piece C (`hours` and `reach`) | Built (`58a84a70`). Walked locally by the builder, English and Arabic, at 390 and 320 px, with nothing read and with read values put in by hand. Not tried with a real photo reading or a real phone. **Separate test not done**. The repository copies of `pictures/hours.ar.webp`, `reach.ar.webp` and `reach-add-number.ar.webp` show other screens; use the English ones for the layout |
-| Setup piece E (`services` and `questions`) | Built. Walked locally by the builder, English and Arabic, at 390 px (the services list also at 320 px), with nothing read and with read services put in by hand. Not tried with a real photo reading, the wording call, a photo upload or a real phone. **Separate test not done** |
+| Setup piece E (`services` and `questions`) | Built (`2998cde7`). Walked locally by the builder, English and Arabic, at 390 px (the services list also at 320 px), with nothing read and with read services put in by hand. Not tried with a real photo reading, the wording call, a photo upload or a real phone. **Separate test not done** |
 
 ### Running
 
