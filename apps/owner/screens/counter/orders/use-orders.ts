@@ -26,19 +26,22 @@ export function useOrders({ base, pageId, linked }: { base: string; pageId: stri
   const [history, setHistory] = useState<KeptOrder[] | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
-  // Read again on each mark, as a new order rings (the service worker kept it), on return, and now and then for the quiet
-  // ones that ring nothing ("table orders only") and for the times shown.
+  // Read again on each mark, as a new order rings or the service worker says it kept one that rings nothing, on return,
+  // and now and then for the times shown.
   useEffect(() => {
     let current = true;
     const read = () => void listKeptSince(pageId, Date.now() - LOOK_BACK_MS).then(
       (rows) => { if (current) { setHistory(rows); setNow(Date.now()); } },
       () => { if (current) { setHistory((rows) => rows ?? []); setNow(Date.now()); } });
     const shown = () => { if (document.visibilityState === "visible") { void askWhenWaiting(base); read(); } };
+    // an order kept while nothing rings: the service worker says so (public/pager-sw.js). Only this phone's store is read.
+    const kept = (event: MessageEvent) => { if ((event.data as { type?: unknown } | null)?.type === "nextap-order-kept") read(); };
     read();
+    navigator.serviceWorker?.addEventListener("message", kept);
     window.addEventListener(KEPT_CHANGED, read);
     document.addEventListener("visibilitychange", shown);
     const timer = setInterval(read, 20_000);
-    return () => { current = false; window.removeEventListener(KEPT_CHANGED, read); document.removeEventListener("visibilitychange", shown); clearInterval(timer); };
+    return () => { current = false; navigator.serviceWorker?.removeEventListener("message", kept); window.removeEventListener(KEPT_CHANGED, read); document.removeEventListener("visibilitychange", shown); clearInterval(timer); };
   }, [base, pageId, ring.orders]);
   useEffect(() => { void askWhenWaiting(base); }, [base]);
 
