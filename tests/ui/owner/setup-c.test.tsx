@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
+import { emptyStatuses } from "@/apps/owner/screens/onboarding/types";
+import { firstPick, halfSet, valueOf, weekLine, writeHours } from "@/apps/owner/screens/setup/screens/hours-pick";
+import { addEntries, groupsOf, mainBoxes, numberIn, spaced, statusesAfter, writeAddress, writeMain } from "@/apps/owner/screens/setup/screens/reach-contacts";
+import { contactEntries, newContactEntry } from "@/workers/phase1-foundation/src/domain/profile-contacts";
+
+const empty = () => ({
+  language: "en", businessName: "Dar El Bon", location: "Maadi", contact: { phone: "" }, actions: { directions: "" },
+  openingHours: [], socialLinks: [], payments: [], branches: [],
+}) as unknown as ProfileModel;
+const EVERY = [0, 1, 2, 3, 4, 5, 6];
+const times = (start: string, end: string) => ({ open: true, start, end });
+const allWeek = () => writeHours(empty(), empty(), { days: EVERY, value: times("08:00", "01:00") });
+
+describe("new setup, hours", () => {
+  it("opens with every day picked and no time the owner did not set", () => {
+    expect(firstPick(empty())).toEqual({ days: EVERY, value: { open: true, start: "", end: "" } });
+    expect(weekLine(empty(), "en")).toBe("Not set yet");
+  });
+
+  it("saves nothing while only one of the two times is set", () => {
+    const pick = { days: EVERY, value: times("08:00", "") };
+    const before = empty();
+    expect(halfSet(pick)).toBe(true);
+    expect(writeHours(before, before, pick)).toBe(before);
+  });
+
+  it("writes the picked days on Cairo's clock and says the week, Saturday first", () => {
+    const week = allWeek();
+    expect(week.openingWeek?.timezone).toBe("Africa/Cairo");
+    expect(weekLine(week, "en")).toBe("Every day, 8 AM to 1 AM");
+    const friday = writeHours(week, week, { days: [4], value: times("14:00", "01:00") });
+    expect(weekLine(friday, "en")).toBe("Sat to Thu, 8 AM to 1 AM; Friday, 2 PM to 1 AM");
+    expect(weekLine(friday, "ar")).toContain("الجمعة");
+    // the days that share their hours are the ones picked next time
+    expect(firstPick(friday).days).toEqual([0, 1, 2, 3, 5, 6]);
+    expect(valueOf(friday, 4)).toMatchObject({ start: "14:00" });
+  });
+
+  it("keeps the other days when the picked ones close, and has no hours when none is open", () => {
+    const week = allWeek();
+    const closed = writeHours(week, week, { days: [4], value: { open: false, start: "08:00", end: "01:00" } });
+    expect(weekLine(closed, "en")).toBe("Sat to Thu, 8 AM to 1 AM; Friday, Closed");
+    const never = writeHours(week, week, { days: EVERY, value: { open: false, start: "08:00", end: "01:00" } });
+    expect(never.openingHours).toEqual([]);
+    expect(never.openingWeek).toBeUndefined();
+  });
+});
+
+describe("new setup, how people reach you", () => {
+  const typed = () => writeMain(empty(), "both", "01001234567");
+
+  it("has one box until calls and WhatsApp differ", () => {
+    expect(mainBoxes(empty())).toEqual([{ key: "both", value: "" }]);
+    expect(mainBoxes(typed()).map((box) => box.key)).toEqual(["both"]);
+    expect(mainBoxes(writeMain(typed(), "whatsapp", "01198765432")).map((box) => box.key)).toEqual(["calls", "whatsapp"]);
+  });
+
+  it("gives a mobile WhatsApp, not a landline", () => {
+    const kinds = (model: ProfileModel) => contactEntries(model).map((entry) => entry.kind).filter((kind) => kind !== "location");
+    expect(kinds(typed())).toEqual(["mobile", "whatsapp"]);
+    expect(kinds(writeMain(empty(), "both", "0225251234"))).toEqual(["mobile"]);
+  });
+
+  it("reads what is typed, and shows a mobile in three groups of digits", () => {
+    expect(numberIn("both", "010 0123 4567")).toEqual({ value: "01001234567" });
+    expect(numberIn("both", "  ")).toEqual({ value: "" });
+    expect(numberIn("both", "12")).toHaveProperty("problem");
+    expect(spaced("01001234567")).toBe("010 0123 4567");
+    expect(spaced("+201001234567")).toBe("010 0123 4567");
+    expect(spaced("0225251234")).toBe("0225251234");
+  });
+
+  it("groups what is added, the main number staying in its box", () => {
+    const added = addEntries(typed(), [newContactEntry("vodafone-cash", "01001234567"), newContactEntry("instagram", "https://www.instagram.com/darelbon/"), newContactEntry("mobile", "01198765432")]);
+    const groups = groupsOf(added);
+    expect(groups.pay.map((entry) => entry.kind)).toEqual(["vodafone-cash"]);
+    expect(groups.follow.map((entry) => entry.kind)).toEqual(["instagram"]);
+    expect(groups.numbers.map((entry) => entry.value)).toEqual(["01198765432"]);
+    expect(mainBoxes(added)).toEqual([{ key: "both", value: "01001234567" }]);
+  });
+
+  it("writes the address and leaves unsure numbers unsure until confirmed", () => {
+    const placed = writeAddress(typed(), "12 Road 9, Maadi");
+    expect(placed.addressText).toBe("12 Road 9, Maadi");
+    expect(statusesAfter({ ...emptyStatuses(), phone: "unsure" }, placed)).toMatchObject({ phone: "unsure", whatsapp: "ok", address: "ok" });
+    expect(statusesAfter({ ...emptyStatuses(), phone: "ok" }, empty())).toMatchObject({ phone: "empty", address: "empty" });
+  });
+});

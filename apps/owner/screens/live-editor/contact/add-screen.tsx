@@ -26,8 +26,10 @@ const PROBLEMS: Record<Problem, [string, string]> = {
 /** The same number or link twice as the same kind is not added again. */
 const already = (list: ContactEntry[], next: ContactEntry) => list.some((entry) => entry.kind === next.kind && entry.value.trim() !== "" && (contactHref(entry) || entry.value) === (contactHref(next) || next.value));
 
-export function AddScreen({ locale, entries, payments, onBack, onAdd }: {
+export function AddScreen({ locale, entries, payments, onBack, onAdd, title }: {
   locale: Locale;
+  /** The header's words; "Add" when left out. */
+  title?: string;
   entries: ContactEntry[];
   /** Opened from "How customers pay": only ways to pay. */
   payments: boolean;
@@ -92,7 +94,7 @@ export function AddScreen({ locale, entries, payments, onBack, onAdd }: {
       : picked === "bank" ? t("Account number or IBAN", "رقم الحساب أو IBAN") : t("Paste the link or type your account name", "الصق الرابط أو اكتب اسم حسابك");
 
   return (
-    <Screen locale={locale} title={t("Add", "إضافة")} testId="contact-add" help="contact.add" onBack={() => guard.leave(onBack)}
+    <Screen locale={locale} title={title ?? t("Add", "إضافة")} testId="contact-add" help="contact.add" onBack={() => guard.leave(onBack)}
       footer={
         <MainButton>
           {full && <p role="alert" className="text-center text-sm text-destructive">{t("The list is full. Remove one first.", "القائمة ممتلئة. احذف واحدًا أولاً.")}</p>}

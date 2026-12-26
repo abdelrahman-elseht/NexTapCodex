@@ -8,6 +8,7 @@ Parent: [owner screens index](../INDEX.md). Spec, approved design and build stat
 - `reading.tsx`: the photos and what was read from them, held above the screens (the shape is below). `reading-store.ts`: the browser's copy of it. `reading-files.ts`: size and count limits, PDF pages as photos.
 - `copy.ts`: the frame's words. A screen's words live with the screen.
 - `screens/`: one file per screen, plus `index.ts` (the list) and `not-built.tsx` (what an unbuilt screen shows).
+- "hours" and "reach" (piece C) keep their rules apart: `screens/hours-pick.ts` (which days, what is written, the week in words) and `screens/reach-contacts.ts` (the main number, the groups, adding), both pure, with `screens/reach-place.tsx` (address, branches, Wi-Fi) and `screens/setup-row.tsx` (the one-line row).
 
 ## What `useReading()` gives a screen
 

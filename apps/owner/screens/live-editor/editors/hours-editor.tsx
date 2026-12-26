@@ -4,7 +4,7 @@
 // ../look/zone-screen.tsx) on the guest's phone (open-status.js). Mapping: hours-model.ts; several days at once: hours-days.ts.
 // DayRows and TimePair are the older row-per-day controls, still used by order times and the update banner.
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Pencil } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { wallTime } from "@/apps/shared/clock";
@@ -48,10 +48,11 @@ export function TimePair({ locale, label, start, end, onChange }: { locale: Loca
 }
 
 /** A large time box that opens the phone's own list, written with AM and PM (ص and م). */
-function TimeBox({ locale, caption, label, value, onChange }: { locale: Locale; caption: string; label: string; value: string; onChange: (next: string) => void }) {
+function TimeBox({ locale, caption, label, value, onChange, pen }: { locale: Locale; caption: string; label: string; value: string; onChange: (next: string) => void; pen?: boolean }) {
   const choices = !value || QUARTERS.includes(value) ? QUARTERS : [...QUARTERS, value].sort();
   return (
-    <label className="grid min-w-0 gap-0.5 rounded-xl border px-3 pt-2 pb-1 focus-within:ring-3 focus-within:ring-ring/50">
+    <label className="relative grid min-w-0 gap-0.5 rounded-xl border px-3 pt-2 pb-1 focus-within:ring-3 focus-within:ring-ring/50">
+      {pen && <Pencil aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2" />}
       <span className="text-xs text-muted-foreground">{caption}</span>
       <select aria-label={label} className="h-10 w-full appearance-none bg-transparent text-xl font-semibold tabular-nums outline-none min-[360px]:text-2xl" value={value} onChange={(event) => onChange(event.target.value)}>
         {!value && <option value="">--:--</option>}
@@ -61,14 +62,14 @@ function TimeBox({ locale, caption, label, value, onChange }: { locale: Locale; 
   );
 }
 
-function TimeBoxes({ locale, of, start, end, onChange }: { locale: Locale; of: string; start: string; end: string; onChange: (patch: { start?: string; end?: string }) => void }) {
+export function TimeBoxes({ locale, of, start, end, onChange, pen }: { locale: Locale; of: string; start: string; end: string; onChange: (patch: { start?: string; end?: string }) => void; /** A pencil in each box. */ pen?: boolean }) {
   const note = overnightNote(locale, start, end);
   const named = (word: string) => (of ? `${of} ${word}` : word);
   return (
     <div className="grid gap-1">
       <div className="grid grid-cols-2 gap-2">
-        <TimeBox locale={locale} caption={pick(locale, "Opens", "يفتح")} label={named(pick(locale, "Opens", "يفتح"))} value={start} onChange={(next) => onChange({ start: next })} />
-        <TimeBox locale={locale} caption={pick(locale, "Closes", "يغلق")} label={named(pick(locale, "Closes", "يغلق"))} value={end} onChange={(next) => onChange({ end: next })} />
+        <TimeBox locale={locale} caption={pick(locale, "Opens", "يفتح")} label={named(pick(locale, "Opens", "يفتح"))} value={start} pen={pen ?? false} onChange={(next) => onChange({ start: next })} />
+        <TimeBox locale={locale} caption={pick(locale, "Closes", "يغلق")} label={named(pick(locale, "Closes", "يغلق"))} value={end} pen={pen ?? false} onChange={(next) => onChange({ end: next })} />
       </div>
       {note && <p className="text-xs text-muted-foreground">{note}</p>}
     </div>
@@ -88,7 +89,7 @@ function Line({ title, value, open, onToggle }: { title: string; value: string; 
   );
 }
 
-function SpecialDates({ locale, model, timezone, onChange }: { locale: Locale; model: ProfileModel; timezone: string; onChange: (next: ProfileModel) => void }) {
+export function SpecialDates({ locale, model, timezone, onChange }: { locale: Locale; model: ProfileModel; timezone: string; onChange: (next: ProfileModel) => void }) {
   const rows = specialRowsFrom(model);
   const save = (next: SpecialRow[]) => onChange(withSpecialRows(model, next));
   const update = (index: number, patch: Partial<SpecialRow>) => save(rows.map((row, position) => (position === index ? { ...row, ...patch } : row)));
