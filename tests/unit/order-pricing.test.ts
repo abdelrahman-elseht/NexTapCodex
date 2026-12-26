@@ -133,6 +133,12 @@ describe("server order price", () => {
     expect(priced).toMatchObject({ subtotalMinor: 11800, taxMinor: 1652, totalMinor: 13452, currency: "EGP" });
   });
 
+  it("marks a line sold at an offer price, a meal offer included, and not one whose offer ended", () => {
+    const line = (id: string) => ({ id, name: id, quantity: 1 });
+    const priced = priceOrder(sourceOf({ deals: [] }), [line("tea"), line("__bundle_offer_0"), line("waffle"), line("cookie")], { mode: "pickup", now: NOW, timeZone: "UTC", language: "en" })!;
+    expect(priced.lines.map((entry) => [entry.lineMinor, entry.offer ?? false])).toEqual([[2400, true], [6000, true], [3500, false], [2000, false]]);
+  });
+
   it("takes option lines in either language, cut at 60 characters as the guest's request cuts them", () => {
     const long = Array.from("A very long option group title that goes on and on: and an even longer choice name that passes sixty").slice(0, 60).join("");
     const priced = priceOrder(sourceOf({ deals: [] }), [{ id: "long", name: "x", quantity: 1, options: [long] }, { id: "latte", name: "x", quantity: 1, options: ["الحجم: كبير", "Extras: cookie en"] },

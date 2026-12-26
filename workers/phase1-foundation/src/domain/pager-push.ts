@@ -4,8 +4,8 @@ import { encryptPush, vapidAuthorization } from "./pager-crypto";
 import { pagerRecipients } from "./pager-tables";
 import { tierHasFeature } from "./entitlements";
 // A priced order (domain/order-pricing.ts) gives each line its price for the quantity (`p`, in minor units) or, for a line
-// the page no longer offers, why (`x`: gone, sold_out, option or not_on_menu); unpriced orders (an old guest page) carry neither.
-export type PagerItem = { name: string; quantity: number; options?: string[]; minor?: number; problem?: "gone" | "sold_out" | "option" | "not_on_menu" | "unchecked" };
+// the page no longer offers, why (`x`: gone, sold_out, option or not_on_menu); unpriced orders (an old guest page) carry neither. `d: 1`: the line is at an offer price.
+export type PagerItem = { name: string; quantity: number; options?: string[]; minor?: number; problem?: "gone" | "sold_out" | "option" | "not_on_menu" | "unchecked"; offer?: boolean };
 /** A priced order's totals in minor units, sent as `pr` {s, sv, tx, df, t, c}: subtotal before offers, service, tax, delivery
  * fee, total after every offer, and the currency. The offers (`of`) then carry their amounts in `om`, in the same order. */
 export type PagerPrices = { subtotalMinor: number; serviceMinor: number; taxMinor: number; deliveryFeeMinor: number; totalMinor: number; currency: string };
@@ -24,11 +24,13 @@ export type PagerPrices = { subtotalMinor: number; serviceMinor: number; taxMino
 // kind "cancel": the guest cancelled waiting order `o` of table `table` (or a delivery or pickup order, `m`).
 // readyInMinutes (`ri`): the guest's countdown after a confirm (the longest item time plus the owner's minutes), so staff see the same one.
 export type PagerMessage = { kind?: "pager" | "test" | "cancel"; businessId?: string; pageId?: string; orderId?: string; flagged?: boolean; tableNumber?: string; customerName?: string; note?: string; offers?: string[]; offerMinors?: number[]; prices?: PagerPrices; items?: PagerItem[];
-  mode?: "delivery" | "pickup"; phone?: string; details?: string; building?: string; instructions?: string; stamp?: boolean; stampByPhone?: boolean; counterQuiet?: boolean; repeat?: boolean; groupStamps?: number; readyInMinutes?: number };
+  mode?: "delivery" | "pickup"; phone?: string; details?: string; building?: string; instructions?: string; stamp?: boolean; stampByPhone?: boolean; counterQuiet?: boolean; repeat?: boolean; groupStamps?: number; readyInMinutes?: number;
+  /** How the customer's loyalty card stood before this order, sent as `lc` [stamps, needed, ready, taken]. */
+  card?: { stamps: number; needed: number; ready: number; taken: number } };
 const pageRef = (message: PagerMessage) => message.businessId && message.pageId ? { b: message.businessId, p: message.pageId } : {};
 const orderRef = (message: PagerMessage) => ({ ...(message.orderId ? { o: message.orderId } : {}), ...(message.flagged ? { f: 1 } : {}),
   ...(message.mode ? { m: message.mode } : {}), ...(message.phone ? { ph: message.phone } : {}), ...(message.details ? { ad: message.details } : {}),
-  ...(message.building ? { bu: message.building } : {}), ...(message.instructions ? { di: message.instructions } : {}), ...(message.stamp ? { s: 1 } : {}), ...(message.stampByPhone ? { l: 1 } : {}), ...(message.counterQuiet ? { q: 1 } : {}),
+  ...(message.building ? { bu: message.building } : {}), ...(message.instructions ? { di: message.instructions } : {}), ...(message.stamp ? { s: 1 } : {}), ...(message.card ? { lc: [message.card.stamps, message.card.needed, message.card.ready, message.card.taken] } : {}), ...(message.stampByPhone ? { l: 1 } : {}), ...(message.counterQuiet ? { q: 1 } : {}),
   ...(message.repeat ? { r: 1 } : {}), ...(message.groupStamps ? { g: message.groupStamps } : {}), ...(message.readyInMinutes ? { ri: message.readyInMinutes } : {}), ...(message.offers?.length ? { of: message.offers } : {}),
   ...(message.offers?.length && message.offerMinors?.length === message.offers.length ? { om: message.offerMinors } : {}),
   ...(message.prices ? { pr: { s: message.prices.subtotalMinor, ...(message.prices.serviceMinor ? { sv: message.prices.serviceMinor } : {}),
@@ -36,13 +38,13 @@ const orderRef = (message: PagerMessage) => ({ ...(message.orderId ? { o: messag
     t: message.prices.totalMinor, c: message.prices.currency } } : {}) });
 export function formatPagerPayload(message: PagerMessage): Uint8Array {
   const items = [...(message.items ?? [])];
-  const base = { v: 1, kind: message.kind ?? "pager", ...pageRef(message), ...orderRef(message), ...(message.kind === "test" ? {} : { at: Date.now(), table: message.tableNumber ?? "", ...(message.customerName ? { name: message.customerName } : {}), items: [] as Array<{ n: string; q: number; o?: string[]; p?: number; x?: string }> }), ...(message.note ? { note: message.note } : {}) };
+  const base = { v: 1, kind: message.kind ?? "pager", ...pageRef(message), ...orderRef(message), ...(message.kind === "test" ? {} : { at: Date.now(), table: message.tableNumber ?? "", ...(message.customerName ? { name: message.customerName } : {}), items: [] as Array<{ n: string; q: number; o?: string[]; p?: number; x?: string; d?: 1 }> }), ...(message.note ? { note: message.note } : {}) };
   if (message.kind === "cancel") return new TextEncoder().encode(JSON.stringify({ v: 1, kind: "cancel", ...pageRef(message), ...(message.orderId ? { o: message.orderId } : {}),
     ...(message.mode ? { m: message.mode } : { table: message.tableNumber ?? "" }) }));
   if (message.kind === "test") return new TextEncoder().encode(JSON.stringify({ v: 1, kind: "test", ...pageRef(message), note: "Test ring / اختبار الرنين" }));
   for (let count = items.length; count >= 0; count--) {
     const visible = items.slice(0, count).map((i) => ({ n: i.name, q: i.quantity, ...(i.options?.length ? { o: i.options } : {}),
-      ...(i.minor !== undefined ? { p: i.minor } : {}), ...(i.problem ? { x: i.problem } : {}) }));
+      ...(i.minor !== undefined ? { p: i.minor } : {}), ...(i.problem ? { x: i.problem } : {}), ...(i.offer ? { d: 1 as const } : {}) }));
     const remain = items.length - count;
     // the totals stay whole when lines are cut: `truncated` counts the lines left out, and each screen says it in its own language
     const candidate = { ...base, items: visible, ...(remain ? { truncated: remain } : {}) };

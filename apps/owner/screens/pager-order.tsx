@@ -8,8 +8,10 @@ import { useNavigate } from "react-router-dom";
 import { clipWords } from "../clip-words";
 import type { ConfirmOutcome, StampOutcome } from "./order-stamp";
 
-/** A priced order's line (routes/pager.ts): `p` its price for the quantity in minor units, or `x` why the page no longer offers it. */
-export type PagerOrderItem = { n: string; q: number; o?: string[]; p?: number; x?: "gone" | "sold_out" | "option" | "not_on_menu" | "unchecked" };
+/** A priced order's line (routes/pager.ts): `p` its price for the quantity in minor units, or `x` why the page no longer offers it; `d` sold at an
+ * offer price. */
+export type PagerOrderItem = { n: string; q: number; o?: string[]; p?: number; x?: "gone" | "sold_out" | "option" | "not_on_menu" | "unchecked"; d?: 1 };
+export type CardStanding = { stamps: number; needed: number; ready: number; taken: number };
 /** A priced order's totals in minor units, from the published menu (`pr` in the push): staff charge `total`. */
 export type PagerOrderPrices = { subtotal: number; service: number; tax: number; delivery: number; total: number; currency: string };
 export type PagerOrder = { table: string; name: string; items: PagerOrderItem[]; note: string; truncated: number; receivedAt: number;
@@ -24,6 +26,7 @@ export type PagerOrder = { table: string; name: string; items: PagerOrderItem[];
   /** The delivery form's building / floor / apartment line, kept apart from the street and area in `details`. */ building?: string;
   /** The guest's delivery instructions (gate code, landmark), kept apart from the address. */ instructions?: string;
   /** Staff can stamp this order with one tap (loyalty was on when it came). */ stamp?: boolean;
+  /** The customer's loyalty card before this order (`lc`): stamps toward the next free item, items ready and taken. */ card?: CardStanding;
   /** A table order with no number, loyalty on: staff can type the guest's WhatsApp number to stamp it. */ stampByPhone?: boolean;
   /** A group order: its stamp also stamps this many other guests' cards (names never come to staff). */ groupStamps?: number;
   /** The guest's countdown after a confirm, in minutes (`ri`). */ readyInMinutes?: number;
@@ -69,7 +72,7 @@ export function cleanPagerOrder(raw: Record<string, unknown>): PagerOrder {
     const quantity = Number(entry.q);
     const problem = entry.x === "gone" || entry.x === "sold_out" || entry.x === "option" || entry.x === "not_on_menu" || entry.x === "unchecked" ? entry.x as NonNullable<PagerOrderItem["x"]> : null;
     return [{ n: text(entry.n, 120), q: Number.isInteger(quantity) && quantity > 0 && quantity < 100 ? quantity : 1, ...(options.length ? { o: options } : {}),
-      ...(problem ? { x: problem } : minor(entry.p) ? { p: entry.p } : {}) }];
+      ...(problem ? { x: problem } : minor(entry.p) ? { p: entry.p, ...(entry.d === 1 ? { d: 1 as const } : {}) } : {}) }];
   }) : [];
   const offerList = Array.isArray(raw.offers) ? raw.offers.slice(0, 5).map((line) => text(line, 80)) : [];
   const offers = offerList.filter(Boolean);
@@ -85,9 +88,12 @@ export function cleanPagerOrder(raw: Record<string, unknown>): PagerOrder {
   const details = mode ? text(raw.details, 200) : "";
   const building = mode === "delivery" ? text(raw.building, 100) : "";
   const instructions = mode === "delivery" ? text(raw.instructions, 100) : "";
+  const stood = raw.card && typeof raw.card === "object" ? raw.card as Record<string, unknown> : null;
+  const card = stood && ["stamps", "needed", "ready", "taken"].every((key) => minor(stood[key])) && (stood.needed as number) > 0
+    ? { stamps: stood.stamps as number, needed: stood.needed as number, ready: stood.ready as number, taken: stood.taken as number } : null;
   return { table: text(raw.table, 12), name: text(raw.name, 40), items, note: text(raw.note, 100), truncated: Math.max(0, Math.min(40, Number(raw.truncated) || 0)), receivedAt: Number.isFinite(receivedAt) ? receivedAt : Date.now(),
     ...(id ? { id } : {}), ...(raw.flagged === true ? { flagged: true } : {}), ...(raw.repeat === true ? { repeat: true } : {}),
-    ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(details ? { details } : {}), ...(building ? { building } : {}), ...(instructions ? { instructions } : {}), ...(phone && id && raw.stamp === true ? { stamp: true } : {}), ...(offers.length ? { offers } : {}),
+    ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(details ? { details } : {}), ...(building ? { building } : {}), ...(instructions ? { instructions } : {}), ...(phone && id && raw.stamp === true ? { stamp: true } : {}), ...(offers.length ? { offers } : {}), ...(card && id ? { card } : {}),
     ...(offerMinors ? { offerMinors } : {}), ...(prices ? { prices } : {}),
     ...(!mode && !phone && id && raw.stampByPhone === true ? { stampByPhone: true } : {}),
     ...(!mode && id && Number.isInteger(raw.groupStamps) && (raw.groupStamps as number) > 0 && (raw.groupStamps as number) <= 30 ? { groupStamps: raw.groupStamps as number } : {}),

@@ -230,7 +230,7 @@ router.post(counter + "/orders/scan", async (context) => {
     // the same push as a priced guest order (routes/pager.ts): line prices or flags, the offers with amounts, the totals
     ...(priced && totals ? { ...(priced.offers.length ? { offers: priced.offers.map((offer) => offer.label), offerMinors: priced.offers.map((offer) => offer.minor) } : {}), prices: totals } : {}),
     items: priced ? priced.lines.map((line) => ({ name: line.name, quantity: line.quantity, ...(line.options ? { options: line.options } : {}),
-      ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}) }))
+      ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}), ...(line.offer ? { offer: true } : {}) }))
       : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) };
   const orders = orderBook(env, lock.pageId);
   const taken = await orders.takeScanned({ readyInMinutes: readyIn, table: order.tableNumber, orderId, device: await deviceKey(lock.pageId, `staff:${lock.id}`, ""), claim: stamp, timeZone: page.timezone,

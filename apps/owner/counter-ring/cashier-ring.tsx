@@ -4,7 +4,8 @@
 // mistake: the open one stays put when another arrives, and the main button rests a second whenever it comes to mean another
 // order. An order that needs a person first (flagged, a repeat, a group) only opens in New. The first press stops the sound;
 // it rings again if orders still wait after a quiet while. No request of its own beyond New's: the rest of an order too big
-// for its notification is read while it is open. The owner's own phone keeps counter-ring-host.tsx's ring.
+// for its notification is read while it is open. One the guest cancelled while it rang says so where Confirm was, until a
+// press goes on. The owner's own phone keeps counter-ring-host.tsx's ring.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { OrderWarnings } from "../screens/order-card-parts";
@@ -20,7 +21,7 @@ import { ringCopy } from "./copy";
 import { isLate, useLateMinutes, useLateTick } from "./late";
 import { placeOf, RingLines, RingOrder } from "./ring-order";
 import { ringKind, ringQueue } from "./ring-queue";
-import { dismissOrders, hush, retrySound, ringAgain, silence, useCounterRing, type CounterOrder } from "./store";
+import { dismissOrders, forgetCalledOff, hush, retrySound, ringAgain, silence, useCounterRing, type CounterOrder } from "./store";
 import { TapGate } from "./tap-gate";
 
 /** A tap meant for what was on screen before the ring covered it is not an answer. */
@@ -54,8 +55,11 @@ export default function CashierRing({ locale }: { locale: "en" | "ar" }) {
   const location = useLocation();
   const minutesOf = useLateMinutes(state.orders.map((order) => order.url));
   useLateTick(state.orders, minutesOf);
-  const queue = ringQueue(state.orders, holding, records);
-  const shown = Boolean(state.wanted && state.ringing && queue.length);
+  const queue = ringQueue(state.orders, holding, records, state.calledOff);
+  const calledOff = new Set(state.calledOff.map((order) => order.tag));
+  // a cancelled order keeps the screen up after the sound stopped for want of anything to answer
+  const up = state.wanted && (state.ringing || state.calledOff.length > 0);
+  const shown = Boolean(up && queue.length);
 
   const [picked, setPicked] = useState<string | null>(null);
   const [all, setAll] = useState(false);
@@ -82,7 +86,7 @@ export default function CashierRing({ locale }: { locale: "en" | "ar" }) {
     return () => clearTimeout(timer);
   }, [shown]);
   // nothing left to answer (the last was confirmed, or another phone answered it): the screen is done
-  useEffect(() => { if (state.wanted && state.ringing && !queue.length) silence(); }, [state.wanted, state.ringing, queue.length]);
+  useEffect(() => { if (up && !queue.length) silence(); }, [up, queue.length]);
   useEffect(() => {
     if (!shown || !quiet) return;
     const timer = setTimeout(() => {
@@ -104,9 +108,15 @@ export default function CashierRing({ locale }: { locale: "en" | "ar" }) {
   const ar = locale === "ar", t = ringCopy[locale];
   const tr = (en: string, arabic: string) => (ar ? arabic : en);
   const failedOf = (order: CounterOrder) => { const id = linesOf(order)?.id; return id ? holding.failed.find((item) => item.id === id) : undefined; };
-  const warningOf = (order: CounterOrder) => { const failed = failedOf(order); return failed && problemText(failed.problem, ar); };
+  const warningOf = (order: CounterOrder) => {
+    if (calledOff.has(order.tag)) return tr("Cancelled", "ملغي");
+    const failed = failedOf(order);
+    return failed && problemText(failed.problem, ar);
+  };
   const draft = lines ? records.get(keyOf(lines)) : undefined;
-  const kind = ringKind(open, lines, { signedIn: Boolean(staff && page), gone: failedOf(open)?.problem === "gone", typed: Boolean(draft?.phone || draft?.group) });
+  const cancelled = calledOff.has(open.tag);
+  const kind = cancelled ? "cancelled" : ringKind(open, lines, { signedIn: Boolean(staff && page), gone: failedOf(open)?.problem === "gone", typed: Boolean(draft?.phone || draft?.group) });
+  const live = queue.filter((order) => !calledOff.has(order.tag)).length;
   const others = queue.filter((order) => order.tag !== open.tag);
   const stamp = staff?.loyalty && lines?.stamp ? {} : undefined;
   const settled = () => Date.now() - since.current >= SETTLE_MS;
@@ -131,24 +141,32 @@ export default function CashierRing({ locale }: { locale: "en" | "ar" }) {
   const undo = () => {
     const back = answers.undo();
     if (!back) return;
-    setPicked(state.orders.find((order) => order.tag.endsWith(back.id))?.tag ?? null);
+    setPicked([...state.orders, ...state.calledOff].find((order) => order.tag.endsWith(back.id))?.tag ?? null);
     stopSound();
   };
   const pick = (tag: string) => { if (!settled()) return; stopSound(); setPicked(tag); };
   const stopRinging = () => { dismissOrders([open.tag]); if (others.length) stopSound(); else silence(); };
   const later = () => { if (settled()) silence(); };
+  const next = () => {
+    forgetCalledOff(open.tag);
+    if (!others.length) { silence(); return; }
+    stopSound();
+    setPicked(null);
+  };
 
   const total = lines?.prices ? orderMoney(lines.prices.total, lines.prices.currency, locale) : "";
   const confirmLabel = !lines ? "" : lines.mode === "delivery" ? tr("Confirm delivery", "تأكيد طلب التوصيل")
     : lines.mode === "pickup" ? tr("Confirm pickup", "تأكيد طلب الاستلام") : tr(`Confirm ${placeOf(lines, locale)}`, `تأكيد ${placeOf(lines, locale)}`);
   const held = holding.held;
-  const news = after === null ? undefined : [...notices].reverse().find((notice) => notice.n > after && notice.kind !== "stamped" && notice.kind !== "ready" && notice.kind !== "cancelled");
+  // a plain "Stamped" is not news here, unless it says the customer now has a free item (loyalty) to be given
+  const news = after === null ? undefined : [...notices].reverse().find((notice) => notice.n > after && notice.kind !== "ready" && notice.kind !== "cancelled"
+    && (notice.kind !== "stamped" || notice.card.rewardsReady > 0));
   const bar = "shrink-0 rounded-xl bg-neutral-950 px-4 text-base font-semibold text-white";
   return (
     <div role="alertdialog" aria-modal="true" aria-labelledby="counter-ring-title" dir={ar ? "rtl" : "ltr"} onPointerDownCapture={touched} onKeyDownCapture={touched}
       className="fixed inset-0 z-[100] flex flex-col gap-3 bg-red-600 px-4 text-white [@media(max-height:700px)]:gap-2"
       style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))", paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
-      <p id="counter-ring-title" className="shrink-0 text-center text-3xl leading-tight font-bold [@media(max-height:700px)]:text-2xl">{queue.length === 1 ? t.newOrder : t.orders(queue.length)}</p>
+      <p id="counter-ring-title" className="shrink-0 text-center text-3xl leading-tight font-bold [@media(max-height:700px)]:text-2xl">{live === 0 ? tr("Order cancelled", "طلب ملغي") : live === 1 ? t.newOrder : t.orders(live)}</p>
       <div className="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col gap-3 overflow-y-auto [@media(max-height:700px)]:gap-2">
         {held && (
           <div key={held.id} className={`${bar} relative flex min-h-12 items-center justify-between gap-3 overflow-hidden pe-1`} data-testid="ring-undo-bar">
@@ -161,7 +179,7 @@ export default function CashierRing({ locale }: { locale: "en" | "ar" }) {
           </div>
         )}
         {news && <p key={news.n} className={`${bar} py-2`} role="alert" data-testid="ring-notice">{noticeText(news, ar)}</p>}
-        <RingOrder key={open.tag} order={open} lines={whole} locale={locale} late={isLate(open, minutesOf(open.url))} warning={warningOf(open)}
+        <RingOrder key={open.tag} order={open} lines={whole} locale={locale} late={!cancelled && isLate(open, minutesOf(open.url))} warning={cancelled ? undefined : warningOf(open)}
           before={lines && (lines.repeat || lines.flagged) ? <div data-ring-part className="grid gap-2 [&_p]:text-base [&_p]:font-semibold"><OrderWarnings order={lines} ar={ar} /></div> : undefined}>
           {kind === "confirm" && stamp && lines?.phone && <p data-ring-part className="text-lg font-semibold">{tr("Also adds 1 stamp to ", "يضيف أيضًا ختمًا إلى ")}<span dir="ltr">{masked(lines.phone)}</span></p>}
           {kind === "confirm" && staff?.loyalty && lines?.stampByPhone && <p data-ring-part className="text-lg font-semibold">{tr("You can add the stamp after, in Making.", "يمكنك إضافة الختم بعد ذلك من قيد التحضير.")}</p>}
@@ -171,7 +189,13 @@ export default function CashierRing({ locale }: { locale: "en" | "ar" }) {
       </div>
       <div className="mx-auto grid w-full max-w-md shrink-0 gap-2">
         {state.blocked && <button type="button" onClick={() => void retrySound()} className="min-h-11 text-base underline">{t.tapForSound}</button>}
-        {kind === "confirm" ? (
+        {kind === "cancelled" ? (
+          <>
+            <p role="alert" className="rounded-2xl bg-white px-4 py-3 text-center text-2xl leading-tight font-extrabold text-red-700 [@media(max-height:700px)]:py-2 [@media(max-height:700px)]:text-xl" data-testid="ring-cancelled">
+              {tr("The customer cancelled this order", "ألغى العميل هذا الطلب")}</p>
+            <MainButton key={`${open.tag}:cancelled`} testId="ring-next" onPress={next}>{others.length ? tr("Next order", "الطلب التالي") : tr("Close", "إغلاق")}</MainButton>
+          </>
+        ) : kind === "confirm" ? (
           <MainButton key={`${open.tag}:confirm`} testId="ring-confirm" onPress={confirm}>
             <span>{confirmLabel}</span>{total && <bdi className="text-lg [@media(max-height:700px)]:text-base">{total}</bdi>}
           </MainButton>
@@ -180,7 +204,7 @@ export default function CashierRing({ locale }: { locale: "en" | "ar" }) {
         ) : (
           <MainButton key={`${open.tag}:stop`} testId="ring-stop" onPress={stopRinging}>{t.stop}</MainButton>
         )}
-        {(kind !== "stop" || others.length > 0) && (
+        {kind !== "cancelled" && (kind !== "stop" || others.length > 0) && (
           <button type="button" className={`${press} min-h-14 border-2 border-white text-xl [@media(max-height:700px)]:min-h-11 [@media(max-height:700px)]:text-lg`} data-testid="ring-later" onClick={later}>{tr("Later", "لاحقًا")}</button>
         )}
       </div>

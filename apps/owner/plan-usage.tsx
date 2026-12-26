@@ -2,7 +2,7 @@
 // of counted photos (plan-photos.tsx) at `#photos`, so the phone's Back returns here.
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { PlanPhotos } from "@/apps/owner/plan-photos";
+import { PlanPhotos, type Group } from "@/apps/owner/plan-photos";
 import { Alert } from "@/apps/shared/components/ui/alert";
 import { Badge } from "@/apps/shared/components/ui/badge";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -84,7 +84,9 @@ export function OwnerPlanUsage({ businessId, pageId, locale }: { businessId: str
       if ((location.state as { fromPlan?: boolean } | null)?.fromPlan) void navigate(-1);
       else void navigate({ search: location.search }, { replace: true });
     };
-    return <PlanPhotos businessId={businessId} pageId={pageId} locale={locale} limit={ready.imageLimit} fullest={ready.imageUsage} onBack={back} />;
+    // The places the plan locks, so their photos get no "Open": Products and categories, and Offers.
+    const closed: Group[] = [...(ready.entitlements?.catalog === false ? ["products", "categories"] as const : []), ...(ready.entitlements?.features?.offers === false ? ["offers"] as const : [])];
+    return <PlanPhotos businessId={businessId} pageId={pageId} locale={locale} limit={ready.imageLimit} fullest={ready.imageUsage} closed={closed} onBack={back} />;
   }
   const openPhotos = () => void navigate({ search: location.search, hash: "#photos" }, { state: { fromPlan: true } });
 

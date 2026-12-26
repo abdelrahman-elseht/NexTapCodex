@@ -56,6 +56,46 @@ describe("the cashier's red screen", () => {
     expect(html).not.toContain("opacity-75"); // nothing faded on this screen
   });
 
+  it("shows each priced item's amount beside it, and none on an order without prices", async () => {
+    const priced = await load();
+    // 2 lattes at 90 with an add-on, one line amount; the offer and fees are only in the button's total
+    await priced.ring({ items: [{ n: "Latte", q: 2, o: ["Milk: Oat"], p: 18000 }, { n: "Croissant", q: 1, p: 4500 }, { n: "Cake", q: 1, x: "sold_out" }],
+      prices: { subtotal: 22500, service: 0, tax: 0, delivery: 0, total: 22500, currency: "EGP" } });
+    for (const [locale, latte] of [["en", /EGP\s180\.00/], ["ar", /١٨٠٫٠٠/]] as const) {
+      const html = priced.render(locale);
+      expect(count(html, 'data-testid="ring-price"')).toBe(2);
+      expect(text(html)).toMatch(latte);
+    }
+    const bare = await load();
+    await bare.ring({ items: [{ n: "Latte", q: 2 }] });
+    expect(bare.render()).not.toContain('data-testid="ring-price"');
+  });
+
+  it("writes the offers with what each takes off, above the items, and marks an item at an offer price", async () => {
+    const { ring, render } = await load();
+    await ring({ items: [{ n: "Latte", q: 2, p: 18000, d: 1 }, { n: "Croissant", q: 1, p: 4500 }], offers: ["Ten percent", "Free delivery"], offerMinors: [2250, 2500],
+      prices: { subtotal: 22500, service: 0, tax: 0, delivery: 2500, total: 20250, currency: "EGP" } });
+    const html = render();
+    expect(text(html)).toMatch(/Offers Ten percent −EGP\s22\.50 Free delivery −EGP\s25\.00/);
+    expect(html.indexOf("Ten percent")).toBeLessThan(html.indexOf("Latte"));
+    expect(count(html, 'data-testid="ring-on-offer"')).toBe(1);
+    expect(text(html)).toContain("Latte Offer price");
+    expect(text(render("ar"))).toContain("سعر العرض");
+  });
+
+  it("says how the customer's card stands: free items taken, stamps and a ready one; a new card in words", async () => {
+    const known = await load();
+    await known.ring({ card: { stamps: 3, needed: 8, ready: 1, taken: 2 } });
+    expect(text(known.render())).toContain("Free items taken: 2 · Stamps 3 of 8 1 free item ready");
+    expect(text(known.render("ar"))).toContain("هدايا أخذها: 2 · الأختام 3 من 8");
+    const fresh = await load();
+    await fresh.ring({ card: { stamps: 0, needed: 8, ready: 0, taken: 0 } });
+    expect(text(fresh.render())).toContain("New to stamps");
+    const none = await load();
+    await none.ring();
+    expect(none.render()).not.toContain('data-testid="order-card-line"');
+  });
+
   it("lists the others oldest first, three lines and then how many more", async () => {
     const { ring, render } = await load();
     for (let n = 0; n < 7; n += 1) await ring();

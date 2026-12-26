@@ -42,6 +42,17 @@ describe("photos that count toward the limit", () => {
     expect(list(7)).toContain("You can add 2 more");
   });
 
+  it("has no Open for a photo the plan cannot reach, and says to message NexTap", () => {
+    const html = renderToStaticMarkup(<MemoryRouter><PhotoList photos={photos} locale="en" limit={4} fullest={5} closed={["products", "categories", "offers"]}
+      link={(to) => `/p/${to}`} thumb={() => ""} /></MemoryRouter>);
+    expect(html).not.toContain("/p/catalog");
+    expect(html).not.toContain("/p/pages#offers");
+    expect(html).toContain('href="/p/pages?view=photos"');
+    expect(html).toContain("To remove them, message NexTap.");
+    expect(html).toContain("https://wa.me/");
+    expect(list(4)).not.toContain("message NexTap");
+  });
+
   it("offers the list only over the limit", () => {
     const plan = (imageUsage: number): PlanUsage => ({ tier: 2, revision: 1, imageUsage, imageLimit: 65, entitlements: { catalog: true, cart: true } });
     const shown = (usage: number) => renderToStaticMarkup(<PlanDetails plan={plan(usage)} businessId="b" locale="en" onPhotos={() => {}} />).includes("See which photos to remove");

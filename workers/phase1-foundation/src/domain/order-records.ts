@@ -12,8 +12,9 @@ export const KEEP_CONTACTS = true;
 export const PART_BYTES = 1_000_000;
 
 /** `k`: the menu item's id; `m`: the line is a meal offer, these are the items in it; `om`: what each option of `o` added to
- * the line's price. All three are for the sales totals (order-day-summary.ts) and are missing on an unpriced order. */
-export type RecordLine = { n: string; q: number; o?: string[]; p?: number; x?: string; k?: string; m?: string[]; om?: number[] };
+ * the line's price. All three are for the sales totals (order-day-summary.ts) and are missing on an unpriced order. `d`: sold
+ * at an offer price, as the push says it. */
+export type RecordLine = { n: string; q: number; o?: string[]; p?: number; x?: string; k?: string; m?: string[]; om?: number[]; d?: 1 };
 export type RecordPrices = { subtotal: number; service: number; tax: number; delivery: number; total: number; currency: string };
 /** What was ordered; the same names as the owner app's order (screens/pager-order.tsx), so its card reads it unchanged. */
 export type OrderSale = { table: string; mode?: "delivery" | "pickup"; items: RecordLine[]; offers?: string[]; offerIds?: string[]; offerMinors?: number[]; prices?: RecordPrices;
@@ -36,7 +37,7 @@ export type SentOrder = {
   tableNumber?: string | undefined; mode?: "delivery" | "pickup" | undefined; customerName?: string | undefined; phone?: string | undefined; details?: string | undefined;
   building?: string | undefined; instructions?: string | undefined; note?: string | undefined; offers?: string[] | undefined; offerMinors?: number[] | undefined;
   prices?: { subtotalMinor: number; serviceMinor: number; taxMinor: number; deliveryFeeMinor: number; totalMinor: number; currency: string } | undefined;
-  items: Array<{ name: string; quantity: number; options?: string[] | undefined; minor?: number | undefined; problem?: string | undefined }>;
+  items: Array<{ name: string; quantity: number; options?: string[] | undefined; minor?: number | undefined; problem?: string | undefined; offer?: boolean | undefined }>;
   stamp?: boolean | undefined; stampByPhone?: boolean | undefined; groupStamps?: number | undefined; readyInMinutes?: number | null | undefined;
 };
 /** What the server's pricing knows of an order and the push does not carry (order-pricing.ts PricedOrder.detail): `lines`
@@ -50,7 +51,7 @@ export function orderRecord(sent: SentOrder, detail?: SoldDetail): OrderRecord {
       const line = detail?.lines[at];
       return { n: item.name, q: item.quantity, ...(item.options?.length ? { o: item.options } : {}), ...(item.minor !== undefined ? { p: item.minor } : {}),
         ...(item.problem ? { x: item.problem } : line?.members ? { m: line.members } : line?.id ? { k: line.id } : {}),
-        ...(line?.optionMinors?.some((minor) => minor) ? { om: line.optionMinors } : {}) };
+        ...(line?.optionMinors?.some((minor) => minor) ? { om: line.optionMinors } : {}), ...(item.offer ? { d: 1 as const } : {}) };
     }),
     ...(sent.offers?.length ? { offers: sent.offers, ...(detail?.offerIds.length === sent.offers.length ? { offerIds: detail.offerIds } : {}), ...(sent.offerMinors?.length === sent.offers.length ? { offerMinors: sent.offerMinors } : {}) } : {}),
     ...(prices ? { prices: { subtotal: prices.subtotalMinor, service: prices.serviceMinor, tax: prices.taxMinor, delivery: prices.deliveryFeeMinor, total: prices.totalMinor,

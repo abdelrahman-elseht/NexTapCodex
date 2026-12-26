@@ -374,6 +374,103 @@ test("J6b an order the customer cancelled is never shown as confirmed", async ({
   }
 });
 
+test("J6b on the red screen a customer's cancel takes the place of Confirm, told or refused", async ({ browser, request }) => {
+  test.slow();
+  pushed = 0;
+  const { cafe, sink, context, page, sent } = await counter(browser, request);
+  const cancel = async (orderId: string) => {
+    const answer = await request.post(`${WORKER}/api/pager/${cafe.slug}/cancel`, { data: { orderId } });
+    expect(answer.status(), await answer.text()).toBe(200);
+  };
+  /** What the service worker says to the open app when the cancel notification arrives (public/pager-sw.js). */
+  const tell = (orderId: string) => page.evaluate((id) => { navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "nextap-order-marks", cancelled: [id] } })); }, orderId);
+  try {
+    const ana = await order(page, cafe, sink, "1", "Ana");
+    const ben = await order(page, cafe, sink, "2", "Ben");
+    await armRing(page);
+    const { screen, box, confirm } = red(page);
+    const said = page.getByTestId("ring-cancelled"), next = page.getByTestId("ring-next");
+    await expect(box).toContainText("Ana");
+
+    await cancel(ana);
+    await tell(ana);
+    await expect(said).toContainText("The customer cancelled this order");
+    await expect(box).toContainText("Ana");
+    await expect(confirm).toHaveCount(0);
+    await expect(page.getByTestId("ring-later")).toHaveCount(0);
+    await expect(screen).toContainText("New order");
+    await shot(page, SPEC, "00d-red-screen-cancelled");
+    await next.click();
+    await expect(box).toContainText("Ben");
+    await expect(said).toHaveCount(0);
+
+    // not told: the server refuses the press, and the screen says the same words
+    await order(page, cafe, sink, "3", "Cara");
+    await cancel(ben);
+    await expect(confirm).toContainText("Confirm Table 2");
+    await confirm.click();
+    await expect(box).toContainText("Cara");
+    await expect(page.getByTestId("ring-notice")).toContainText("The customer cancelled this order.", { timeout: 12_000 });
+    expect(sent.map((one) => one.id)).toEqual([ben]);
+
+    // the only one: the screen stays until the press, which closes it
+    const cara = await page.evaluate(() => new Promise<string>((done) => {
+      indexedDB.open("nextap-orders", 1).onsuccess = (event) => {
+        const rows = (event.target as IDBOpenDBRequest).result.transaction("orders").objectStore("orders").getAll();
+        rows.onsuccess = () => done((rows.result as Array<{ k: string; name?: string }>).find((row) => row.name === "Cara")!.k);
+      };
+    }));
+    await cancel(cara);
+    await tell(cara);
+    await expect(said).toBeVisible();
+    await expect(screen).toContainText("Order cancelled");
+    await expect(next).toHaveText("Close");
+    await next.click();
+    await expect(screen).toBeHidden();
+    expect(sent.map((one) => one.id)).toEqual([ben]);
+  } finally {
+    await context.close().catch(() => {});
+    await sink.close();
+  }
+});
+
+test("J6b the red screen writes the customer's card, the offers, an offer price, and a free item the Confirm finds ready", async ({ browser, request }) => {
+  test.slow();
+  pushed = 0;
+  const { cafe, sink, context, page } = await counter(browser, request);
+  // the Worker's answer for a customer whose card is full (the card's own rules are J7's)
+  await page.route(/\/counter\/orders\/[0-9a-f-]{36}$/, (route) => route.request().method() !== "POST" ? route.fallback()
+    : route.fulfill({ json: { stamp: { ok: true, card: { firstName: null, stamps: 8, stampsNeeded: 8, rewardsReady: 1 } } } }));
+  try {
+    const answer = await sendGuestOrder(cafe.slug, { table: "4", name: "Salma", phone: "01012345678" });
+    expect(answer.status, answer.text).toBe(202);
+    const push = (await waitForPushes(sink, ++pushed))[0]!.payload;
+    // the Worker read the number's card for staff: none yet; the screen below shows one that has been used
+    expect(push.lc).toEqual([0, expect.any(Number), 0, 0]);
+    const offered = { ...push, lc: [3, 8, 0, 2], items: [{ n: "Spanish latte", q: 2, o: ["Size: Large"], p: 19000, d: 1 }, { n: "Butter croissant", q: 1, p: 4500 }],
+      of: ["Morning offer 10%"], om: [2350], pr: { s: 23500, t: 21150, c: "EGP" } } as typeof push;
+    await keepAsWorker(page, cafe, offered);
+    await deliverToCounter(page, cafe, offered);
+    await order(page, cafe, sink, "7", "Omar");
+    await armRing(page);
+    const { box, confirm } = red(page);
+    await expect(box).toContainText("Free items taken: 2 · Stamps 3 of 8");
+    await expect(page.getByTestId("ring-offers")).toContainText("Morning offer 10%");
+    await expect(page.getByTestId("ring-offers")).toContainText("23.50");
+    await expect(page.getByTestId("ring-on-offer")).toHaveCount(1);
+    await expect(confirm).toContainText("211.50");
+    await expect(confirm).toBeEnabled();
+    await shot(page, SPEC, "00e-red-screen-offers");
+    await confirm.click();
+    await expect(box).toContainText("Omar");
+    await expect(page.getByTestId("ring-notice")).toContainText("free item ready", { timeout: 12_000 });
+    await shot(page, SPEC, "00f-red-screen-free-item");
+  } finally {
+    await context.close().catch(() => {});
+    await sink.close();
+  }
+});
+
 test("J6b a tier 3 cashier phone confirms orders and has no Stamps", async ({ browser, request }) => {
   test.slow();
   pushed = 0;

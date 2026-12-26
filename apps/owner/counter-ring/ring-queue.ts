@@ -6,13 +6,16 @@ import { keyOf, linesOf } from "../screens/counter/orders/tabs";
 import type { PagerOrder } from "../screens/pager-order";
 import { queueOf, type CounterOrder } from "./store";
 
-/** The orders that still wait, oldest first. Out: one whose answer is held or on its way, one answered (here, or on another
- * phone by the opening check), and one closed in New. A failed send is back in, so it is never lost. */
-export function ringQueue<P>(orders: CounterOrder[], holding: Holding<P>, records: ReadonlyMap<string, OrderRecord>): CounterOrder[] {
+/** The orders on the screen, oldest first: those that still wait, and those the guest cancelled while it rang, which stay
+ * until a press. Out: one whose answer is held or on its way, one answered (here, or on another phone by the opening check),
+ * and one closed in New. A failed send is back in, so it is never lost. */
+export function ringQueue<P>(orders: CounterOrder[], holding: Holding<P>, records: ReadonlyMap<string, OrderRecord>, calledOff: CounterOrder[] = []): CounterOrder[] {
   const onItsWay = new Set([holding.held, ...holding.sending].map((item) => item?.id));
-  return queueOf(orders).filter((order) => {
+  const off = new Set(calledOff.map((order) => order.tag));
+  const waiting = queueOf(orders).filter((order) => order.answeredAt === undefined && !off.has(order.tag));
+  return [...waiting, ...calledOff].sort((a, b) => a.at - b.at).filter((order) => {
     const lines = linesOf(order);
-    if (order.answeredAt !== undefined || (lines?.id && onItsWay.has(lines.id))) return false;
+    if (lines?.id && onItsWay.has(lines.id)) return false;
     const marks = lines ? records.get(keyOf(lines))?.marks : undefined;
     return !marks?.state && !marks?.closedAt;
   });

@@ -93,7 +93,7 @@ Inventory: `cashier.md`, `waiter-and-pager.md`, `ownerhome.md` §8 to §10.
 | O-4 | "Being made" shows no items; opening is needed to see them | Missing | 1 | B | follow-up 4 |
 | O-5 | An open order appears as a card and again in the list; the reopened card offers Confirm and Ignore again | Duplicate | 1 | B | C10-a |
 | O-6 | A new order replaces the open one with no message | Misleading | 1 | B | follow-up 5 |
-| O-7 | Customer cancels while it rings: the ring vanishes with no word | Missing | 1 | B | C7-a |
+| O-7 | Done, not live: the cashier's red screen keeps the order and says the customer cancelled, with one button to go on (the owner's own ring still closes). Customer cancels while it rings: the ring vanishes with no word | Missing | 1 | B | C7-a |
 | O-8 | Customer tries to cancel after confirm: refused, cashier not told | Missing | 2 | B | follow-up 6 |
 | O-9 | Done, not live, checked 2026-12-26: cancelling is in the opened order on purpose ([spec](CASHIER.md), Ready: "Picked up" and "Cancel order" within 24 hours); a row only opens it. After Ready the row only says "Close"; cancelling from the list is gone | Missing | 1 | B | C11-a |
 | O-10 | Alerts blocked: "Turn on" does nothing and does not say how to allow them. Nothing warns when alerts are off and the app is closed | Missing | 1 | B, C | C5-a, C5-b |
@@ -256,7 +256,7 @@ The owner's condition: no added cost. No new saved data, no database change, no 
 - "Open" goes to the place where the photo is removed. A product already has "Remove photo" (P-15).
 - The plan number is the fullest page's. With branches the list is the open page's: say so when that page is not the one over.
 
-Built (`apps/owner/plan-photos.tsx`): the list reads `GET /media?counted`, the limit's own rule on the page's photo uses (`domain/counted-photos.ts`), in place of telling logo and cover apart by size, so a logo also shown in the gallery is listed, and each photo names every place that keeps it. A product's extra photos and choice photos are removed on the product page, under "More photos".
+Built (`apps/owner/plan-photos.tsx`): the list reads `GET /media?counted`, the limit's own rule on the page's photo uses (`domain/counted-photos.ts`), in place of telling logo and cover apart by size, so a logo also shown in the gallery is listed, and each photo names every place that keeps it. A photo the plan cannot reach (tier 1: products and offers) has no "Open"; the list says to message NexTap. A product's extra photos and choice photos are removed on the product page, under "More photos".
 
 **H-10, no QR before the page is live.** For a new owner before the first publish, or a page that was turned off: today the code prints anyway under one small warning.
 

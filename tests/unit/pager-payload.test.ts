@@ -47,6 +47,14 @@ describe("pager push payload", () => {
     expect(value.items.at(-1)).toMatchObject({ p: 10000 });
     expect(payload.byteLength + 103).toBeLessThanOrEqual(4096);
   });
+  it("marks a line sold at an offer price, and no other", () => {
+    const value = JSON.parse(new TextDecoder().decode(formatPagerPayload({ tableNumber: "4", items: [{ name: "Tea", quantity: 1, minor: 2400, offer: true }, { name: "Cake", quantity: 1, minor: 4500 }] }))) as { items: Array<{ d?: number }> };
+    expect(value.items.map((item) => item.d)).toEqual([1, undefined]);
+  });
+  it("carries how the customer's loyalty card stood", () => {
+    const value = JSON.parse(new TextDecoder().decode(formatPagerPayload({ tableNumber: "4", card: { stamps: 3, needed: 8, ready: 1, taken: 2 }, items: [] }))) as { lc?: number[] };
+    expect(value.lc).toEqual([3, 8, 1, 2]);
+  });
   it("truncates whole lines and counts omitted items", () => {
     const payload = formatPagerPayload({ tableNumber: "12", customerName: "ع".repeat(40), items: Array.from({ length: 40 }, (_, i) => ({ name: `طبق ${i} ${"ممتاز ".repeat(8)}`, quantity: 1 })) });
     const value = JSON.parse(new TextDecoder().decode(payload)) as { items: Array<{ n: string }>; truncated?: number };
