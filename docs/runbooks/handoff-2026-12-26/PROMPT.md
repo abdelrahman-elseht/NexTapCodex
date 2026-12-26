@@ -1,6 +1,6 @@
 # Prompt to continue the NexTap UI/UX refactor
 
-State written on 2026-12-26 at about 07:15 Cairo time. Branch head then: `37d61821`. Trust the branch over this file. It replaces the prompt of 2026-12-25.
+State written on 2026-12-26 at about 07:15 Cairo time. Branch head then: `86d48b21`. The handover zip was made just before the two last results below; this file and `reports/` are newer than it. Trust the branch over this file. It replaces the prompt of 2026-12-25.
 
 You continue the UI/UX refactor of NexTap: the `NexTapCodex` repository, branch `claude/uiux-refactoring`. The guest, staff and owner screens are built. **You start with onboarding (new café setup), the last screens, in the same style and method as the screens already built.** Nothing the product does today may get lost. Nothing on this branch is live.
 
@@ -10,13 +10,11 @@ Do not start over and do not redo finished work. Work was still running when thi
 
 | Running piece | What to look for |
 |---|---|
-| Test of the new Cards screen (`6c9b3225`) | Pass or bugs |
 | Test of the ring-off change (`1a8c02c4`): a new order shows under "New" at once | Pass or bugs (`reports/cashier-test.md`) |
 | Publish with the internet cut, from Home and Products | Pass or bugs |
-| Browser set, 44 files at `8462298b`: 26 passed, 18 failed; 11 still failed alone | Which failures are new, compared with `24da8a90` |
 | Photo fix for staging, on its own branch from `release/staging` | Approved to prepare, not to merge |
 
-Then fix any real bug they found, and start onboarding (section 7).
+Then fix any real bug they found, do the test-code work in section 8 step 1, and start onboarding (section 7). The new Cards screen and the whole browser set are already checked (section 6).
 
 ## 1. Read first, in this order
 
@@ -82,10 +80,10 @@ Also fixed and tested since the last prompt: photos changed but not published no
 
 | Piece | State when this was written |
 |---|---|
-| Staff card screen, option 1 (a short row per card, a sheet) | Built and pushed (`6c9b3225`). The list shows a short code (first 8 characters of the batch plus the card number), the sheet shows the full number, search finds both. Test running |
+| Staff card screen, option 1 (a short row per card, a sheet) | Built (`6c9b3225`) and passed its separate test. The list shows a short code (first 8 characters of the batch plus the card number), the sheet shows the full number, search finds both. Not checked: the Arabic conflict message, retired cards, 1440 px. Decided: editors and publishers keep the blocked screen |
 | Ring off | Built and pushed (`1a8c02c4`): a new order shows under "New" on the cashier phone at once. Test running. Left as it is: on the owner's phone with the ring off, an open Orders screen shows a new order only when reopened, because making it live would add a server read per order |
 | Publish with the connection cut | On the news screen it works. From Home and Products: being tested |
-| Whole browser test set | 11 of 44 files still failed when run alone; causes being sorted |
+| Whole browser test set, at `8462298b` | No new real bugs. 26 of 44 files passed in the set; 11 still fail alone, some of them already on `24da8a90`. Full list: `reports/full-browser-run.md` |
 | Photo fix alone, for staging | Being prepared. Merging needs the owner's yes |
 
 ## 7. FIRST: onboarding (new café setup)
@@ -144,7 +142,9 @@ Start the Worker and the owner app (section 11) with `NEXTAP_LOCAL_BROWSER_IDENT
 
 ## 8. Then, in this order
 
-1. **Real bugs from the browser run**, and separate tests of the staff card screen and the ring-off change (see the top of this file).
+1. **Test code only (no product change), after checking the ring-off test** (`reports/full-browser-run.md`):
+   - Update the tests the redesign made old: `analytics-settings` and `journey-j8` (`/analytics` now opens Sales); the `journey-j8` CSV step (History has 7, 30 and 45 days, no "All"); `journey-j3` ("Cashier phone" needs an exact match; its loyalty checks after that line did not run, so run them).
+   - Stop video saving from failing tests in the test helper (`tests/e2e/journey-helpers.ts`).
 2. **Lessons, Help and their pictures.** Ask the owner first which model to use. Lessons only teach features that exist. Missing from them: "Sold out today", the waiter link, the new page editor steps, the new setup. Then remake the pictures once: `node scripts/help-shots.mjs` (over 30 minutes in the cloud; `--topic <id>` for one lesson). Two tests in `tests/unit/help-pictures.test.ts` fail until then.
 3. **Ask yes or no:** three waiter features (O-51: an alert for a new order on a phone that only has the waiter page; O-55: a new or lost waiter phone starts empty; O-57: a table calls the waiter or asks for the bill) and a warning when the loyalty free item leaves the menu (needs a database change).
 4. **NFC card links on the live system.** Staff make cards and the download writes `<public address>/c/<token>` into the tag and the QR (`domain/manufacturing.ts`), but only `/local/live/c/:token` exists (`routes/domain.ts`), which works on a test computer only. The same on the start commit. Build the live link before any card is handed out. It may need DNS or routing, so ask first.
@@ -209,7 +209,7 @@ The landing page stays paused (section 14).
 |---|---|
 | Types, lint, architecture, docs, file budget, encoding, stories, customer view, bundle budget | All passed at `8462298b` |
 | Unit and UI tests, full run | At `7594ce11` (2026-12-25): 4,301 tests, only the 2 Help-picture tests failed. Not re-run in full since; run it first |
-| Browser set | See the top of this file |
+| Browser set at `8462298b` | No new real bugs; some old tests to update (section 8, step 1) |
 
 **Fail already on the start commit `24da8a90`, so not caused by this work:** `journey-edge` E7, E8 at 320 px and F1; `leads-inbox`; `site-templates-guest-page` "Arabic prices stay on one line" (320, 390); `journey-j10-templates-across` (receipt contrast); `site-templates-staff` (desktop); staff `staff-directory` (language switch) and `staff-full-journey` (timeout). Check any other failure against that commit before blaming new work.
 
