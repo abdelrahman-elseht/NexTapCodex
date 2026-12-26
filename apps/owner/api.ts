@@ -265,8 +265,11 @@ async function sendOwnerRequest<T>(
     if (error instanceof ApiRequestError && error.status === 403) {
       const businessId = businessIdOf(path), pageId = /\/pages\/([^/?]+)/.exec(path)?.[1];
       if (businessId && pageId && isAccessOff(businessId, decodeURIComponent(pageId))) {
-        if ((init.method ?? "GET") !== "GET") noteRefusedSave(businessId, decodeURIComponent(pageId));
-        throw new OwnerAccessError(403, ownerErrorText("access_off", ""), error.code);
+        const saving = (init.method ?? "GET") !== "GET";
+        if (saving) noteRefusedSave(businessId, decodeURIComponent(pageId));
+        // One code, so no screen words it its own way. The bar already says why (access-off/cover.tsx): a refused save
+        // only says what became of it.
+        throw new OwnerAccessError(403, ownerErrorText(saving ? "access_off_save" : "access_off", ""), "access_off");
       }
       throw new OwnerAccessError(403, ownerErrorText(error.code === "stale_revision" || error.code === "feature_not_entitled" || error.code.startsWith("needs_publish_") ? error.code : "forbidden", ""), error.code);
     }

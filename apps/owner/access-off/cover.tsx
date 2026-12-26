@@ -1,6 +1,7 @@
 // Covers an open page once its helper's access was turned off: first the clear screen; "Back to what I typed" shows the
 // page as it was, with the same words and button in a bar at the bottom. Another screen brings the clear screen back.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "@/apps/shared/components/ui/button";
 import { ownerRequest } from "../api";
 import { ownerEmail, ownerTyped } from "../session";
 import { useSignOut } from "../sign-out/use-sign-out";
@@ -40,8 +41,29 @@ export default function AccessOffCover({ locale, businessId, pageId, name, refus
     return "back" as const;
   }
 
-  // The top layer, so a window already open does not hide the bar.
-  const lift = useCallback((element: HTMLDivElement | null) => { if (element && !element.matches("[popover]:popover-open")) element.showPopover?.(); }, []);
+  const [again, setAgain] = useState<"idle" | "checking" | "still" | "offline">("idle");
+  async function checkFromBar() {
+    setAgain("checking");
+    const answer = await check();
+    setAgain(answer === "back" ? "idle" : answer);
+  }
+
+  // The top layer, so a window already open does not hide the bar. Its height is told to the page (--nx-access-bar,
+  // ../phone.css), so windows and pinned buttons end above it and it covers none of them.
+  const [bar, setBar] = useState<HTMLDivElement | null>(null);
+  const lift = useCallback((element: HTMLDivElement | null) => {
+    if (element && !element.matches("[popover]:popover-open")) element.showPopover?.();
+    setBar(element);
+  }, []);
+  useEffect(() => {
+    if (!bar) return;
+    const root = document.documentElement;
+    const tell = () => { root.style.setProperty("--nx-access-bar", `${bar.offsetHeight}px`); root.setAttribute("data-access-bar", ""); };
+    tell();
+    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(tell);
+    watch?.observe(bar);
+    return () => { watch?.disconnect(); root.style.removeProperty("--nx-access-bar"); root.removeAttribute("data-access-bar"); };
+  }, [bar]);
 
   return (<>
     {covering && (
@@ -53,9 +75,14 @@ export default function AccessOffCover({ locale, businessId, pageId, name, refus
     )}
     {!open && (
       <div ref={lift} popover="manual" data-testid="owner-access-off-bar"
-        className="fixed inset-x-0 top-auto bottom-[var(--nx-bar,0px)] z-50 m-0 mx-auto grid h-fit w-full max-w-md gap-2 border-0 border-t bg-background p-3 text-center text-foreground">
-        <p role="alert" className="text-sm text-destructive">{refused ? words[locale].barNotSaved : words[locale].bar}</p>
-        <AskOwnerButton locale={locale} name={name} email={email} />
+        className="fixed inset-x-0 top-auto bottom-[calc(var(--nx-bar,0px)-var(--nx-access-bar,0px))] z-50 m-0 mx-auto grid h-fit w-full max-w-md gap-2 border-0 border-t bg-background p-3 text-center text-foreground">
+        <p role="alert" className="text-sm text-destructive">{again === "still" ? words[locale].still : again === "offline" ? words[locale].offline : words[locale].bar}</p>
+        <div className="grid grid-cols-2 gap-2">
+          <AskOwnerButton locale={locale} name={name} email={email} />
+          <Button type="button" variant="secondary" size="touch-lg" className="w-full text-base" disabled={again === "checking"} onClick={() => void checkFromBar()}>
+            {again === "checking" ? words[locale].checking : words[locale].check}
+          </Button>
+        </div>
       </div>
     )}
     {leave.sheet}

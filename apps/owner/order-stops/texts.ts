@@ -1,6 +1,7 @@
 // The pure part of "Stop orders" on the owner app's screens: which lines the card shows, when a stop has ended, the
 // café's clock and every English and Arabic word. Excludes requests (sources.ts) and what is drawn (order-stops-card.tsx,
 // stop-sheet.tsx). "Open" here only means not stopped, not that the café is open by its hours.
+import { zoneWords } from "@/apps/shared/clock";
 import { BEGUN_BEFORE_MS, type OrderStops, type OrderStopType, type StopDuration } from "@/workers/phase1-foundation/src/domain/order-stops";
 
 export type Locale = "en" | "ar";
@@ -55,7 +56,7 @@ export function lateArrivals(stops: OrderStops, now: number): { types: OrderStop
 }
 
 export function lateText(late: { types: OrderStopType[]; until: number }, locale: Locale, timezone: string, booking: boolean): string {
-  const at = cafeClock(late.until, locale, timezone);
+  const at = `${cafeClock(late.until, locale, timezone)} ${zoneWords(timezone, locale)}`;
   const delivery = late.types.includes("delivery"), pickup = late.types.includes("pickup");
   if (locale === "en") {
     const what = delivery && pickup ? (booking ? "delivery or booking" : "delivery or pickup") : delivery ? "delivery" : booking ? "booking" : "pickup";
@@ -81,7 +82,7 @@ export function statusText(stop: Stop | null, locale: Locale, timezone: string):
   const en = locale === "en";
   if (!stop) return en ? "Open" : "مفتوح";
   if (stop.until === null) return en ? "Stopped until you turn it on" : "متوقف حتى تشغّله";
-  const at = cafeClock(stop.until, locale, timezone);
+  const at = `${cafeClock(stop.until, locale, timezone)} ${zoneWords(timezone, locale)}`;
   return en ? `Stopped until ${at}` : `متوقف حتى الساعة ${at}`;
 }
 

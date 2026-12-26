@@ -20,7 +20,6 @@ export const words = {
     others: "Open another business",
     signOut: "Sign out",
     bar: "The owner turned off your access.",
-    barNotSaved: "The owner turned off your access. Not saved.",
     message: (name: string | null, email: string) =>
       `Hi, I can't get into NexTap${name ? ` for ${name}` : ""} any more. Can you turn my access on again? My email is ${email}.`,
   },
@@ -41,7 +40,6 @@ export const words = {
     others: "فتح نشاط آخر",
     signOut: "تسجيل الخروج",
     bar: "أوقف صاحب النشاط صلاحيتك.",
-    barNotSaved: "أوقف صاحب النشاط صلاحيتك. لم يتم الحفظ.",
     message: (name: string | null, email: string) =>
       `مرحبًا، لم أعد أستطيع الدخول إلى NexTap${name ? ` في \u2068${name}\u2069` : ""}. هل يمكنك تشغيل صلاحيتي مرة أخرى؟ بريدي الإلكتروني \u2068${email}\u2069.`,
   },
