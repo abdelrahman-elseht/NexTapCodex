@@ -378,7 +378,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
     denied: t.denied,
   };
   const line = (id: string): LineState => ({ open: openLine === id, onToggle: () => setOpenLine(openLine === id ? null : id) });
-  const tabs: Array<{ id: Tab; label: string; help?: string }> = [{ id: "phones", label: devices ? `${t.phonesTab} · ${devices.length}` : t.phonesTab },
+  const tabs: Array<{ id: Tab; label: string; help?: string }> = [{ id: "phones", label: devices ? `${t.phonesTab} · ${devices.length}` : t.phonesTab, ...(tab === "settings" ? { help: "pager.tab-phones" } : {}) },
     { id: "settings", label: t.settingsTab, help: "pager.tab-settings" }];
   const onTabKeys = (event: KeyboardEvent) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;

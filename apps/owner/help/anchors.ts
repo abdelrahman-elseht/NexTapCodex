@@ -96,11 +96,13 @@ export const ANCHORS = [
   "loyalty.cashiers", "loyalty.cashier", "loyalty.add-cashier", "loyalty.counter-mode",
   /** `.ios`: an iPhone tab, which gets no notifications. `.blocked`: notifications are blocked. */
   "counter.ios", "counter.blocked", "pager.ios", "pager.blocked",
-  /** The waiter page line on Pager devices (screens/waiter-link.tsx): the line, its QR code and its Copy link button. */
-  "pager.waiter", "pager.waiter-qr", "pager.waiter-copy",
+  /** The waiter page line on Pager devices (screens/waiter-link.tsx): the line, its QR code and its row of link buttons.
+   *  `waiter-none`: read, and there is no waiter page. `tab-phones` is there only while the other tab is open. */
+  "pager.waiter", "pager.waiter-qr", "pager.waiter-send", "pager.waiter-none", "pager.tab-phones",
   "counter.nav-orders", "counter.nav-stamps", "counter.nav-more",
-  /** Sold out today on the cashier phone: its row under More, its page, and the item button (`data-help-state` saved once sold out). */
-  "counter.sold-out", "counter.sold-out.page", "counter.sold-out.toggle", "counter.alerts", "counter.ring", "counter.ring-on", "counter.phone", "counter.stamp", "counter.find", "counter.card",
+  /** Sold out today on the cashier phone: its row under More, its page, what it says when there is nothing to mark, and the
+   *  item button (`data-help-state` saved once sold out here). */
+  "counter.sold-out", "counter.sold-out.page", "counter.sold-out.unpublished", "counter.sold-out.empty", "counter.sold-out.toggle", "counter.alerts", "counter.ring", "counter.ring-on", "counter.phone", "counter.stamp", "counter.find", "counter.card",
   "counter.new-guest", "counter.name", "counter.name-field", "counter.name-save",
   "pager.tabs", "pager.tab-settings", "pager.line-counter", "pager.line-tables", "pager.connect", "pager.counter", "pager.test", "pager.connected", "pager.counter-on", "pager.tables", "pager.tables-save", "pager.limits",
   // Cashiers, cashier mode and stamps (screens/loyalty.tsx, screens/loyalty-parts/). `loyalty.is-on`/`is-off`: whether the

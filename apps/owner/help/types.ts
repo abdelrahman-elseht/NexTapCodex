@@ -22,6 +22,9 @@ export interface Step {
   /** Help pictures only (scripts/help-shots.mjs): the control to ring when it is not `anchor` (one row of a lit list),
    *  and what is typed into a `fill` step before its picture (`Words`: each language's pictures type their own). */
   shot?: { ring?: Anchor; value?: string | Words };
+  /** Lit instead of `anchor`, which stays the control the step follows: the whole list, so any row's button can be used.
+   *  With `data-help-item` on those buttons the one tapped is followed. */
+  light?: Anchor;
   /** `tap`: the control that counts, when it differs from the lit one (any item of a lit list). */
   on?: Anchor;
   /** `see`: the marker whose arrival completes the step. A step whose marker is already there is skipped. */
@@ -140,6 +143,8 @@ export interface HelpDoc {
   /** Everyday words people type, both languages (help/search.ts). */
   words: Words;
   need?: Need;
+  /** Listed under its screen, but does not by itself put that screen forward on Help home. */
+  aside?: true;
   /** Shown in Help on the cashier phone too, to whoever can do it there; its `lesson`, if any, runs only there.
    *  `stamps`: stamps are on. `manager`: the signed-in person is a manager. `camera`: the phone can scan codes. */
   counter?: { stamps?: true; manager?: true; camera?: true };

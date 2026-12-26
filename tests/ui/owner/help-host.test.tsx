@@ -193,7 +193,7 @@ describe("what the owner reads", () => {
     expect(html).not.toContain('data-state="past"');
   });
 
-  it.each([["en", "Step 3 of 4", "Close the lesson", "Show all steps"], ["ar", "خطوة 3 من 4", "اقفل الدرس", "كل الخطوات"]] as const)("names the bar's ticks and buttons in %s", (locale, step, close, all) => {
+  it.each([["en", "Step 3 of 4", "Close the lesson", "Show all steps"], ["ar", "خطوة 3 من 4", "أغلق الدرس", "كل الخطوات"]] as const)("names the bar's ticks and buttons in %s", (locale, step, close, all) => {
     const html = renderToStaticMarkup(<Bar topic={changePrice} current={2} short="x" locale={locale} thin={false} onExpand={nothing} onClose={nothing} />);
     for (const label of [step, close, all]) expect(html).toContain(`aria-label="${label}"`);
     expect(html.match(/data-state="past"/g)).toHaveLength(2);
@@ -210,13 +210,13 @@ describe("what the owner reads", () => {
     for (const part of ["Delete Tea?", "You lose its price.", "Guests see it until you publish", "To keep it, tap the X below."]) expect(html).toContain(part);
   });
 
-  it.each([["en", "Not yet, I have more changes"], ["ar", "لسه، عندي تعديلات تانية"]] as const)("puts Not yet inside the publish bubble in %s", (locale, label) => {
+  it.each([["en", "Not yet, I have more changes"], ["ar", "ليس بعد، لدي تعديلات أخرى"]] as const)("puts Not yet inside the publish bubble in %s", (locale, label) => {
     const html = renderToStaticMarkup(<Bubble locale={locale} place={null} onGoTo={nothing} onLater={nothing} text={{ say: "Publish now?" }} />);
     expect(html).toContain(`>${label}</button>`);
     expect(renderToStaticMarkup(<Bubble locale={locale} place={null} onGoTo={nothing} text={{ say: "Publish now?" }} />)).not.toContain(label);
   });
 
-  it.each([["en", "Saved. Only you see it", "When you’re ready, tap Publish changes on Products."], ["ar", "اتحفظ. انت بس اللي شايفه", "لما تخلص، دوس «نشر التغييرات» في «المنتجات»."]] as const)(
+  it.each([["en", "Saved. Only you see it", "When you’re ready, tap Publish changes on Products."], ["ar", "تم الحفظ. أنت فقط من يراه", "لما تخلص، دوس «نشر التغييرات» في «المنتجات»."]] as const)(
     "ends a lesson left unpublished with the publish step unticked, in %s", (locale, title, line) => {
       const publish = changePrice.steps[3]!;
       expect(endingTitle(changePrice, "later", "5", locale)).toBe(title);

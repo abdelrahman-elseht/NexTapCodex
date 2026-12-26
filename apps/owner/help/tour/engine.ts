@@ -197,7 +197,8 @@ function settle(start: State, topics: Topics): State {
     const now = stateOf(world, step);
     // Done closes its window while it saves, or after it: the answer still counts.
     // A step that leads to a screen is never sent back: its menu is on every screen, so no earlier step opens it.
-    if (!step.opens && !has(world, step.anchor) && !answers(now, state.seen) && !state.waiting && !unknown(world, step.anchor)) {
+    const lit = step.light ?? step.anchor;
+    if (!step.opens && !has(world, lit) && !answers(now, state.seen) && !state.waiting && !unknown(world, lit)) {
       // Back to the earliest step that opens what this one needs (the product was closed, the list reloaded).
       const earlier = topic.steps.findIndex((one, index) => index < state.step && one.kind === "see" && one.appears !== undefined
         && !has(world, one.appears) && !unknown(world, one.appears));
@@ -290,7 +291,8 @@ export function view(state: State, topics: Topics) {
   const after = state.waiting ? step.next : undefined;
   const via = step.via && (step.via.over ? has(world, step.via.anchor) : !has(world, step.anchor)) ? step.via : undefined;
   // A via that is a part of the preview can be on another tab or behind Customer view, so it has a way of its own.
-  const hidden = detour(world, step.anchor) ?? (via && ((via.over ? null : detour(world, via.anchor)) ?? via));
+  const lit = step.light ?? step.anchor;
+  const hidden = detour(world, lit) ?? (via && ((via.over ? null : detour(world, via.anchor)) ?? via));
   const loading = arriving(world, step)
     // The preview's own box too: lit after the preview loaded, it is scrolled to where it ends up.
     || (world.preview === "loading" && (inPreview(step.anchor) || step.anchor === "pages.preview"));
@@ -303,7 +305,7 @@ export function view(state: State, topics: Topics) {
     topic, step,
     wrong: Boolean(wrong),
     parts: topic.tour ? partsOf(topic, world) : [],
-    anchor: wrong ? WRONG_BOX : loading ? null : hidden ? hidden.anchor : step.anchor,
+    anchor: wrong ? WRONG_BOX : loading ? null : hidden ? hidden.anchor : lit,
     say: after ?? failed ?? (busy ? busy.say : hidden ? hidden.say : step.say),
     note: after || failed ? undefined : busy ? busy.note : step.note && (state.value === null && step.noteNoValue ? step.noteNoValue : step.note),
     unseen: Boolean(busy ? busy.unseen : step.unseen),

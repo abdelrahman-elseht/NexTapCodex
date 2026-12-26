@@ -11,7 +11,7 @@ export const step = (kind: StepKind, anchor: Anchor, name: Words, say: Words, mo
 
 // Going to a screen.
 
-const MENU = { anchor: "nav.menu" as const, say: w("Tap More.", "دوس «المزيد».") };
+const MENU = { anchor: "nav.menu" as const, say: w("Tap More.", "اضغط «المزيد».") };
 
 /** Opens a screen from the menu: the side menu, or on a phone the bottom bar, with More first for a screen that is not on
  *  the bar. Done when `appears` is there. */
@@ -19,7 +19,7 @@ export const go = (screen: string, appears: Anchor, name: Words, say: Words, mor
   step("see", `nav.${screen}` as Anchor, name, say, { appears, opens: screen, via: MENU, ...more });
 
 export const goProducts = (appears: Anchor = "catalog.list") =>
-  go("catalog", appears, w("Go to Products", "روح للمنتجات"), w("Tap Products.", "دوس «المنتجات»."));
+  go("catalog", appears, w("Go to Products", "افتح «المنتجات»"), w("Tap Products.", "اضغط «المنتجات»."));
 export const goPages = (more: Partial<Step> = {}) =>
   go("pages", "pages.screen", w("Go to Your page", "روح لصفحتك"), w("Tap Your page.", "دوس «صفحتك»."), more);
 export const goMedia = () => go("media", "media.screen", w("Go to Media", "روح للوسائط"), w("Tap Media.", "دوس «الوسائط»."));
@@ -51,7 +51,7 @@ export const closeWindow = step("see", "editor.close", w("Close the window", "ا
 
 // Saving and publishing: what a `done` step says while the app works, and when it could not.
 
-const WAIT = w("Wait a moment.", "استنى لحظة.");
+const WAIT = w("Wait a moment.", "انتظر لحظة.");
 const UNSEEN = w("Guests do not see it yet", "العملاء لسه مش شايفينه");
 const SAVING = w("Saving…", "بيتحفظ…");
 const NOT_SAVED = w("Not saved. Read why, then try again.", "متحفظش. اقرا السبب وحاول تاني.");
@@ -166,9 +166,9 @@ export const scheduled: NonNullable<Topic["done"]> = { ...published, sent: endin
 
 export const noProducts: NonNullable<Topic["missing"]> = {
   when: "catalog.empty", offer: "add-product",
-  title: w("You have no products yet", "لسه ما عندكش منتجات"),
-  body: w("Add one first, then come back to this.", "ضيف منتج الأول، وبعدين نكمل."),
-  action: w("Add a product first", "ضيف منتج الأول"),
+  title: w("You have no products yet", "لا توجد منتجات بعد"),
+  body: w("Add one first, then come back to this.", "أضف منتجًا أولًا، ثم أكمل."),
+  action: w("Add a product first", "أضف منتجًا أولًا"),
 };
 
 export const noCategory = (body: Words): NonNullable<Topic["missing"]> => ({

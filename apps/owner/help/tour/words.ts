@@ -10,21 +10,21 @@ const en = {
   later: "Not yet, I have more changes", savedOnly: "Saved. Only you see it",
 };
 const ar: typeof en = {
-  start: "ابدأ", notNow: "مش دلوقتي", done: "تمام", resume: "كمّل", stop: "وقّف", resumeTitle: "نكمّل: {title}؟",
-  close: "اقفل الدرس", closeTour: "اقفل الجولة", showAll: "كل الخطوات", hideAll: "اخفي الخطوات",
-  back: "رجوع", next: "التالي", goTo: "روح للزرار", stepOf: "خطوة {n} من {total}", count: "{n} من {total}",
-  offline: "انشر صفحتك الأول، وبعدين العملاء يشوفوه",
-  later: "لسه، عندي تعديلات تانية", savedOnly: "اتحفظ. انت بس اللي شايفه",
+  start: "ابدأ", notNow: "ليس الآن", done: "تم", resume: "أكمل", stop: "إيقاف", resumeTitle: "هل نكمل: {title}؟",
+  close: "أغلق الدرس", closeTour: "أغلق الجولة", showAll: "كل الخطوات", hideAll: "إخفاء الخطوات",
+  back: "رجوع", next: "التالي", goTo: "انتقل إلى الزر", stepOf: "خطوة {n} من {total}", count: "{n} من {total}",
+  offline: "انشر صفحتك أولًا ليظهر ذلك للعملاء",
+  later: "ليس بعد، لدي تعديلات أخرى", savedOnly: "تم الحفظ. أنت فقط من يراه",
 };
 export const hostWords: Record<Locale, typeof en> = { en, ar };
 
 /** Said on the way back to a part of the preview, whatever the lesson (engine.ts). */
 export const detourWords: Record<"tab" | "back" | "part.more" | "part.contact" | "part.look", Words> = {
-  back: { en: "Tap Back.", ar: "دوس «رجوع»." },
-  "part.more": { en: "Tap Everything else.", ar: "دوس «كل الباقي»." },
-  "part.contact": { en: "Tap Phone and links.", ar: "دوس «الأرقام والروابط»." },
+  back: { en: "Tap Back.", ar: "اضغط «رجوع»." },
+  "part.more": { en: "Tap Everything else.", ar: "اضغط «كل الباقي»." },
+  "part.contact": { en: "Tap Phone and links.", ar: "اضغط «الأرقام والروابط»." },
   "part.look": { en: "Tap Page style and words.", ar: "اضغط «شكل الصفحة والكلام»." },
-  tab: { en: "Tap this tab at the bottom.", ar: "دوس على التبويب ده تحت." },
+  tab: { en: "Tap this tab at the bottom.", ar: "اضغط على هذا التبويب بالأسفل." },
 };
 
 /** A save stopped by a box the page marked wrong (K-2), with the button named as it reads on that screen. */

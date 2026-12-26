@@ -1,7 +1,7 @@
 // "Sold out today" under More on the cashier phone (docs/specs/ui-refactor/CASHIER.md): the menu by category, one button
 // with words per item, and a search. Written for a cashier who knows nothing about phones. SoldOutToast is the line with
 // Undo that the bottom bar shows after a change. The state and requests are use-sold-out.ts.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
@@ -30,6 +30,8 @@ export function menuGroups(menu: SoldMenu, query: string, ar: boolean) {
 export function SoldOutPage({ ar, soldOut, onBack }: { ar: boolean; soldOut: SoldOut; onBack: () => void }) {
   const tr = (en: string, arabic: string) => (ar ? arabic : en);
   const [query, setQuery] = useState("");
+  // For the lesson: only an item marked on this visit says it was saved.
+  const marked = useRef(new Set<string>());
   const { menu, loadFailed, saving, problems } = soldOut;
   const Back = ar ? ChevronRight : ChevronLeft;
   const groups = menu ? menuGroups(menu, query, ar) : [];
@@ -47,8 +49,8 @@ export function SoldOutPage({ ar, soldOut, onBack }: { ar: boolean; soldOut: Sol
         </div>
       )}
       {!menu && !loadFailed && <p className="text-sm text-muted-foreground" role="status">{tr("Loading…", "جارٍ التحميل…")}</p>}
-      {menu && !menu.published && <p className="text-sm" data-testid="sold-out-unpublished">{tr("The customer page is not published yet. Ask the owner to publish it.", "صفحة العملاء لم تُنشر بعد. اطلب من المالك نشرها.")}</p>}
-      {menu?.published && menu.products.length === 0 && <p className="text-sm">{tr("There are no items on the menu yet.", "لا توجد أصناف في القائمة بعد.")}</p>}
+      {menu && !menu.published && <p className="text-sm" data-testid="sold-out-unpublished" data-help="counter.sold-out.unpublished">{tr("The customer page is not published yet. Ask the owner to publish it.", "صفحة العملاء لم تُنشر بعد. اطلب من المالك نشرها.")}</p>}
+      {menu?.published && menu.products.length === 0 && <p className="text-sm" data-help="counter.sold-out.empty">{tr("There are no items on the menu yet.", "لا توجد أصناف في القائمة بعد.")}</p>}
       {menu && menu.products.length > 0 && (
         <div className="relative">
           <Search aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -74,7 +76,9 @@ export function SoldOutPage({ ar, soldOut, onBack }: { ar: boolean; soldOut: Sol
                       {out && <span className="block text-sm font-medium text-destructive">{tr("Sold out until 4 AM", "نفد حتى الساعة 4 صباحًا")}</span>}
                     </span>
                     <Button type="button" variant={out ? "default" : "outline"} size="touch" className="shrink-0" disabled={busy}
-                      data-testid="sold-out-toggle" data-help="counter.sold-out.toggle" data-help-state={busy ? "saving" : out ? "saved" : undefined} onClick={() => void soldOut.set(item, !out)}>
+                      data-testid="sold-out-toggle" data-help="counter.sold-out.toggle" data-help-item={item.id}
+                      data-help-state={busy ? "saving" : !marked.current.has(item.id) ? undefined : problem ? "failed" : out ? "saved" : undefined}
+                      onClick={() => { marked.current.add(item.id); void soldOut.set(item, !out); }}>
                       {busy ? tr("Saving…", "جارٍ الحفظ…") : out ? tr("Sell again", "إعادة البيع") : tr("Sold out", "نفد")}
                     </Button>
                   </div>

@@ -143,7 +143,7 @@ Keep each `data-help` marker on the control that does the same job, and `data-he
 
 ## 11. Open points
 
-- Arabic wording: buttons in the app use formal Arabic, Help uses simple Egyptian Arabic and quotes button names exactly as shown.
+- Arabic wording (owner, 2026-12-25, K-3): formal and simple Arabic in Help and lessons, as in the app, quoting button names exactly as shown. Topics not yet rewritten are still in Egyptian Arabic.
 
 ## 12. Screens the lessons touch (owner decision 2026-12-23)
 

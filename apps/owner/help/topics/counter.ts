@@ -51,20 +51,26 @@ export const counterName: Topic = {
 export const counterSoldOut: Topic = {
   id: "counter-sold-out",
   counter: true,
-  title: w("Sold out today, on the cashier phone", "نفد اليوم، على موبايل الكاشير"),
+  title: w("Sold out today, on the cashier phone", "«نفد اليوم» من هاتف الكاشير"),
+  missing: [
+    { when: "counter.sold-out.unpublished", title: w("The customer page is not published", "صفحة العملاء غير منشورة"),
+      body: w("Ask the owner to publish it, then start again.", "اطلب من المالك نشرها، ثم ابدأ من جديد.") },
+    { when: "counter.sold-out.empty", title: w("The menu has no items", "لا توجد أصناف في القائمة"),
+      body: w("Ask the owner to add items and publish them.", "اطلب من المالك إضافة الأصناف ونشرها.") },
+  ],
   steps: [
-    step("see", "counter.nav-more", w("Tap More", "دوس «المزيد»"), w("Tap More, at the bottom.", "دوس «المزيد» تحت."), { appears: "counter.sold-out" }),
-    step("see", "counter.sold-out", w("Open Sold out today", "افتح «نفد اليوم»"), w("Tap Sold out today.", "دوس «نفد اليوم»."), {
-      appears: "counter.sold-out.page", fine: w("It shows how many items are sold out.", "بيوريك عدد الأصناف اللي خلصت."),
-    }),
-    step("done", "counter.sold-out.toggle", w("Mark the item", "علّم الصنف"), w("Tap Sold out on the item.", "دوس «نفد» جنب الصنف."), {
-      note: w("Customers see it at once", "العملاء بيشوفوه على طول"),
-      busy: busy(w("Saving now", "بيتحفظ دلوقتي"), w("Saving…", "بيتحفظ…")),
-      failed: w("Not saved. Press again.", "متحفظش. اضغط تاني."),
-      fine: w("It comes back by itself at 4 AM. Or tap Sell again.", "بيرجع لوحده الساعة 4 الفجر. أو دوس «إعادة البيع»."),
+    step("see", "counter.nav-more", w("Tap More", "اضغط «المزيد»"), w("Tap More, at the bottom.", "اضغط «المزيد» بالأسفل."), { appears: "counter.sold-out" }),
+    step("see", "counter.sold-out", w("Open Sold out today", "افتح «نفد اليوم»"), w("Tap Sold out today.", "اضغط «نفد اليوم»."), { appears: "counter.sold-out.page" }),
+    step("done", "counter.sold-out.toggle", w("Mark the item", "حدد الصنف"), w("Tap Sold out next to the item that ran out.", "اضغط «نفد» بجانب الصنف الذي انتهى."), {
+      light: "counter.sold-out.page",
+      note: w("Customers see it at once", "يظهر للعملاء فورًا"),
+      busy: busy(w("Saving now", "جارٍ الحفظ الآن"), w("Saving…", "جارٍ الحفظ…")),
+      failed: w("Not done. Read the line under the item.", "لم يكتمل. اقرأ السطر أسفل الصنف."),
+      fine: w("Wrong item? Tap Sell again.", "صنف خطأ؟ اضغط «إعادة البيع»."),
+      line: w("It comes back by itself at 4 AM.", "يعود للبيع تلقائيًا الساعة 4 صباحًا."),
     }),
   ],
-  done: worksNow(w("Sold out. Customers can't order it now", "نفد. العملاء مش هيقدروا يطلبوه دلوقتي")),
+  done: worksNow(w("Sold out. Customers can’t order it now", "تم. لا يمكن للعملاء طلبه الآن")),
 };
 
 export const counterRing: Topic = {

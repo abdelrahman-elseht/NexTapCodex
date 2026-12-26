@@ -1,6 +1,6 @@
 // Products lessons for one item: add, change, hide, sold out, delete, move, copy and order.
 import type { Topic } from "../types";
-import { change, changed, done, goProducts, noProducts, onlyYou, openProduct, publishProducts, published, saveProduct, step, w } from "./steps";
+import { change, changed, done, ending, goProducts, noProducts, onlyYou, openProduct, publishProducts, published, saveProduct, step, w } from "./steps";
 
 const lesson = (id: string, title: Topic["title"], steps: Topic["steps"], more: Partial<Topic> = {}): Topic =>
   ({ id, title, steps, done: changed, missing: noProducts, ...more });
@@ -76,26 +76,25 @@ export const hideProduct = lesson("hide-product", w("Hide an item", "إخفاء 
   saveProduct, publishProducts(),
 ]);
 
+/** Marks one item sold out on the Products list, any row of it, and ends there: selling it again is only pointed at. */
 export const soldOut = lesson("sold-out", w("Sold out today", "نفد اليوم"), [
   goProducts(),
-  done("catalog.product.sold-out", "catalog", w("Turn on Sold out", "شغّل «نفد اليوم»"),
-    w("Turn on Sold out today under the item.", "شغّل «نفد اليوم» تحت الصنف."), {
-      busy: { say: w("Wait a moment.", "استنى لحظة."), note: w("Saving now", "بيتحفظ دلوقتي"), short: w("Saving…", "بيتحفظ…") },
-      failed: w("Not saved. Read why, then try again.", "متحفظش. اقرا السبب وحاول تاني."),
-      fine: w("It turns itself off at 4 in the morning.", "بيرجع لوحده الساعة ٤ الفجر."),
-      line: w("On a published page, guests see it right away.", "لو صفحتك منشورة، العملاء بيشوفوه على طول."),
+  done("catalog.product.sold-out", "catalog", w("Turn on Sold out", "تفعيل «نفد»"),
+    w("Turn on Sold out for the item that ran out.", "فعّل «نفد» للصنف الذي انتهى."), {
+      light: "catalog.list", shot: { ring: "catalog.product.sold-out" },
+      busy: { say: w("Wait a moment.", "انتظر لحظة."), note: w("Saving now", "جارٍ الحفظ الآن"), short: w("Saving…", "جارٍ الحفظ…") },
+      failed: w("Not saved. Read why, then try again.", "لم يُحفظ. اقرأ السبب ثم حاول مرة أخرى."),
+      fine: w("It turns itself off at 4 AM.", "يعود للبيع تلقائيًا الساعة 4 صباحًا."),
+      line: w("On a published page, customers see it at once.", "إذا كانت صفحتك منشورة، يظهر ذلك للعملاء فورًا."),
     }),
-  step("see", "catalog.sold-out-today", w("Open the list", "افتح القايمة"), w("Tap Sold out today.", "دوس «نفد اليوم»."),
-    { screen: "catalog", appears: "catalog.sold-out.sheet",
-      fine: w("This line shows only while something is sold out.", "السطر ده بيظهر بس لما يكون فيه صنف خلص.") }),
-  step("tap", "catalog.sold-out.again", w("Sell it again", "ارجعه للبيع"), w("Tap Sell again.", "دوس «إعادة البيع»."),
-    { screen: "catalog", next: w("It is for sale again. Tap Next.", "رجع للبيع. دوس «التالي»."),
-      line: w("With two or more sold out, the button at the bottom says Sell all 2 again, and sells them all at once.",
-        "لو فيه صنفين أو أكتر خلصوا، الزرار اللي تحت بيرجعهم كلهم للبيع مرة واحدة.") }),
+  step("read", "catalog.sold-out-today", w("Selling it again", "إعادة البيع"),
+    w("To sell it again later, use Sold out today.", "لإعادة بيعه لاحقًا، استخدم «نفد اليوم»."),
+    { screen: "catalog", fine: w("Open it, then tap Sell again.", "افتحه، ثم اضغط «إعادة البيع».") }),
 ], {
   done: {
-    ...published,
-    saved: { title: w("Saved. Publish the page again so guests see it", "اتحفظ. انشر الصفحة تاني عشان العملاء يشوفوه"), plain: w("Saved. Publish the page again so guests see it", "اتحفظ. انشر الصفحة تاني عشان العملاء يشوفوه") },
+    published: ending(w("Sold out. Customers can’t order it now", "تم. لا يمكن للعملاء طلبه الآن")),
+    sent: ending(w("Sold out. Customers will see it in a few minutes", "تم. سيظهر للعملاء بعد دقائق")),
+    saved: ending(w("Saved. Publish your page again so customers see it", "تم الحفظ. انشر صفحتك مرة أخرى ليظهر للعملاء")),
   },
 });
 

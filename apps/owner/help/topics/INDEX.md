@@ -23,4 +23,11 @@ Cashier-phone lessons have no pictures yet (the picture script walks the owner a
 
 A bubble's `note` gets the crossed-out eye only with `unseen`. A lesson that saves nothing ends with its `done.saved` title.
 
-Words: about 12 per step at most; button names exactly as the app shows them in that language; Arabic in simple Egyptian.
+Words: about 12 per step at most; button names exactly as the app shows them in that language; Arabic formal and simple (owner, 2026-12-25; older lessons still to be rewritten), customers «العملاء», waiter «النادل» / «النُدُل», «الرابط» and «الرمز».
+
+A good lesson (`sold-out`, `counter-sold-out`, `waiter-link` are the examples):
+- One goal, and it ends with that goal done. Never make the person undo it; point at the way back with a `read` step or a `fine` line.
+- Any row can be used: `light` the whole list, keep `anchor` on the row's button, and give each button or row `data-help-item`.
+- Only what was done now counts: a control that was already on before the lesson must not report success.
+- Every state with nothing to do has a `missing` entry and a marker on what the screen says then (empty, not published, feature not there). Without it the lesson hangs or goes in circles.
+- Walk it in the app with: the first item already in that state, others in it, an empty menu, an unpublished page, table orders off, the phone's other tab open.

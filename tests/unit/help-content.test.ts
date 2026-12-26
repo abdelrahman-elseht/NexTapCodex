@@ -28,9 +28,9 @@ const OWNER_DOCS = ["planned-changes", "planned-edit", "planned-cancel", "share-
 const TIER_1 = [...PAGE_LESSONS, ...OWNER_DOCS, "edit", "install", "undo", "people", "member-access", "invite-again", "missing-button", "old-page"];
 const TIER_2 = ["change-price", "sold-out", "order-times", "order-types", "order-charges", "whatsapp-messages", "missing-item", "old-price",
   "add-product", "product-words", "product-photo", "hide-product", "delete-product", "move-product", "copy-product", "order-products",
-  "product-choices", "sold-out-choice", "product-details", "add-category", "rename-category", "move-category", "delete-category",
+  "product-choices", "sold-out-choice", "waiter-link", "product-details", "add-category", "rename-category", "move-category", "delete-category",
   "publish-products", "make-offer", "change-offer", "plan-offer", "end-offer", "product-offer", "ready-time"];
-const TIER_3 = ["stats", "stop-orders", "new-order", "ring", "allow-notifications", "ready", "pager", "waiter-link", "sold-out-counter", "history", "sales", "cashiers", "cashier-mode", "change-pin", "cashier-off", "counter-phone-off", "pin", "cashier-prices", "no-ring", "order-waiting", "old-orders",
+const TIER_3 = ["stats", "stop-orders", "new-order", "ring", "allow-notifications", "ready", "pager", "sold-out-counter", "history", "sales", "cashiers", "cashier-mode", "change-pin", "cashier-off", "counter-phone-off", "pin", "cashier-prices", "no-ring", "order-waiting", "old-orders",
   "fake-order", "cancel-order", "counter-ring", "counter-sign-out", "counter-leave", "table-count"];
 const TIER_4 = ["stamp", "counter-stamp", "free-code", "undo-stamp", "new-guest", "counter-name", "loyalty-setup", "free-item", "minimum-order", "stamp-limits", "group-stamps", "fix-stamps", "remove-guest", "stamps-off",
   "waiter-tables", "no-stamp"];
@@ -124,7 +124,9 @@ describe("who sees what", () => {
     ];
     // Below tier 4 the cashier phone is set up on the screen the menu calls Loyalty stamps, so that name is true there.
     const screenName = ["Open Loyalty stamps", "افتح «أختام الولاء»", "Without stamps, the screen that opens is called Cashier phone.", "من غير أختام، الشاشة اللي بتفتح اسمها «هاتف الكاشير».",
-      "The owner can also tap Turn off next to the phone, in Loyalty stamps.", "والمالك يقدر كمان يدوس «إيقاف» جنب الموبايل من «أختام الولاء»."];
+      "The owner can also tap Turn off next to the phone, in Loyalty stamps.", "والمالك يقدر كمان يدوس «إيقاف» جنب الموبايل من «أختام الولاء».",
+      // The menu has Pager devices wherever the page serves in store, from the Menu plan: its waiter page line is there.
+      "Tap Pager devices.", "اضغط «أجهزة الاستدعاء»."];
     const shown = (doc: HelpDoc) => pairs([doc.title, doc.job, doc.answer, doc.steps.map((one) => [one.title, one.line, one.careful, one.tips, one.platforms])]);
     const wrong = [1, 2, 3, 4].flatMap((tier) => visibleDocs(helpDocs, at(tier)).flatMap((doc) => shown(doc).flatMap(({ en, ar }) =>
       [en, ar].flatMap((text) => named.filter(([feature, word]) => tier < defaultFeatureTiers[feature] && !screenName.includes(text) && word.test(text))

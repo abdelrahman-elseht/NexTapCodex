@@ -7,6 +7,8 @@ import { connectPhone, counterMode, tableCount, waiterLink } from "./pager";
 import { onePhoneRings, w } from "./steps";
 
 const OWNER: Need = { ...ORDERS, owner: true };
+/** The waiter page comes with the Menu plan, before live orders do. */
+const WAITER_PAGE: Need = { feature: "waiterScan", store: true };
 /** Waiter tables are the top plan's (screens/loyalty.tsx); the number of tables comes with the pager (ORDERS, pager-devices.tsx). */
 const TABLES: Need = { feature: "staffExtras", store: true };
 
@@ -77,9 +79,9 @@ export const pagerDoc: HelpDoc = {
 };
 
 export const waiterLinkDoc: HelpDoc = {
-  id: "waiter-link", screen: "orders", need: ORDERS, lesson: waiterLink.id,
+  id: "waiter-link", screen: "orders", need: WAITER_PAGE, aside: true, lesson: waiterLink.id,
   title: waiterLink.title,
-  job: w("give the waiter page to a waiter", "أعطي صفحة النادل للويتر"),
+  job: w("give the waiter page to a waiter", "مشاركة صفحة النادل مع النادل"),
   words: w("waiter page link qr code send copy scan order share ويتر جرسون نادل لينك رابط صفحة كود QR انسخ ابعت مسح", "ويتر جرسون نادل لينك رابط صفحة كود QR انسخ ابعت مسح طلب"),
   steps: fromLesson(waiterLink),
 };

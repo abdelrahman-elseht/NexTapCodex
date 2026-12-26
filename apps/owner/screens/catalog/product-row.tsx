@@ -102,7 +102,8 @@ export function ProductRow({ businessId, pageId, locale, product, boxes, currenc
         <span className={cellLabel}>{text(locale, "Ready in", "جاهز خلال")}</span>
         <span className={cellValue}>{room ? prepShown : text(locale, "6 facts, full", "المعلومات ممتلئة")}</span>
       </button>}
-      <div className="flex min-h-14 flex-[1_0_auto] items-center justify-between gap-1 rounded-lg bg-muted ps-3 pe-1" aria-busy={soldOut.busy} data-help="catalog.product.sold-out" data-help-state={soldOut.state}
+      <div className="flex min-h-14 flex-[1_0_auto] items-center justify-between gap-1 rounded-lg bg-muted ps-3 pe-1" aria-busy={soldOut.busy} data-help="catalog.product.sold-out"
+        data-help-state={soldOut.soldOut || soldOut.state === "saving" || soldOut.state === "failed" ? soldOut.state : "idle"}
         data-quick-action={quickAction ? "sold-out" : undefined}>
         <span aria-hidden="true" className="w-9 text-xs leading-4 text-muted-foreground">{text(locale, "Sold out", "نفد")}</span>
         <Switch checked={soldOut.soldOut} onCheckedChange={(next) => void soldOut.toggle(next)} label={text(locale, `Sold out today: ${title}`, `نفد اليوم: ${title}`)} />

@@ -135,7 +135,7 @@ export const counterPhoneDocs: HelpDoc[] = [
 export const counterSoldOutDoc: HelpDoc = {
   id: "sold-out-counter", screen: "orders", need: ORDERS, counter: {}, lesson: counterSoldOut.id,
   title: counterSoldOut.title,
-  job: w("mark an item sold out on the cashier phone", "أقول إن صنف خلص من موبايل الكاشير"),
+  job: w("mark an item sold out on the cashier phone", "تحديد صنف انتهى من هاتف الكاشير"),
   words: w("sold out finished not available stock gone today cashier more", "خلص نفد خلصان مش موجود مفيش مخزون النهارده كاشير المزيد صنف"),
   steps: fromLesson(counterSoldOut),
 };

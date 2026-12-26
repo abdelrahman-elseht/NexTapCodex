@@ -42,7 +42,8 @@ export function WaiterLink({ businessId, pageId, locale, open, onToggle }: LineS
     return () => { current = false; };
   }, [open, address]);
 
-  if (!address) return null;
+  // read, and there is none: the lesson says why (nothing is drawn)
+  if (!address) return share && <span className="sr-only" data-help="pager.waiter-none" />;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(address);
@@ -64,9 +65,9 @@ export function WaiterLink({ businessId, pageId, locale, open, onToggle }: LineS
             {picture && <img src={picture} width={220} height={220} alt={tr("QR code for the waiter page", "رمز QR لصفحة النادل")} />}
           </div>
           <p dir="ltr" className="w-full break-all rounded-md bg-muted px-3 py-2 text-sm">{address}</p>
-          <div className="flex flex-wrap justify-center gap-2">
+          <div className="flex flex-wrap justify-center gap-2" data-help="pager.waiter-send">
             {typeof navigator.share === "function" && <Button type="button" size="touch" variant="outline" onClick={send}><Share2 aria-hidden="true" />{tr("Send the link", "إرسال الرابط")}</Button>}
-            <Button type="button" size="touch" variant="outline" data-help="pager.waiter-copy" onClick={() => void copy()}><Copy aria-hidden="true" />{tr("Copy link", "نسخ الرابط")}</Button>
+            <Button type="button" size="touch" variant="outline" onClick={() => void copy()}><Copy aria-hidden="true" />{tr("Copy link", "نسخ الرابط")}</Button>
           </div>
           {status && <p role="status" className="text-sm text-muted-foreground">{status}</p>}
         </div>

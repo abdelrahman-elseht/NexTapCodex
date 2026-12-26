@@ -51,7 +51,7 @@ describe("help topics", () => {
   it("names only markers that are on the owner app", () => {
     const used = [
       ...Object.values(topics).flatMap((topic) => [
-        ...topic.steps.flatMap((step) => [step.anchor, step.on, step.appears, step.via?.anchor, step.shot?.ring]),
+        ...topic.steps.flatMap((step) => [step.anchor, step.light, step.on, step.appears, step.via?.anchor, step.shot?.ring]),
         ...[topic.missing ?? []].flat().map((lack) => lack.when),
       ]),
       ...helpDocs.flatMap((doc) => doc.steps.flatMap((step) => [step.shot?.ring, ...(step.shot?.open ?? [])])),
