@@ -37,7 +37,9 @@ describe("help topics", () => {
     if (kind === "page") return name in PAGE_SECTIONS || /^page\.(toolbar(\.(up|down|hide))?|tab\.(home|catalog|cart))$/.test(anchor);
     if (kind === "field") return app.includes("data-help={`field.${id}`}") && app.includes(`id="${name}"`);
     if (kind === "photo") return app.includes("data-help={`photo.${slot}`}") && app.includes(`slot="${name}"`);
-    return [`data-help="${anchor}"`, `help="${anchor}"`, `help: "${anchor}"`].some((written) => app.includes(written));
+    // or chosen between two on one line: data-help={off ? "share.off" : "share.locked"}
+    return [`data-help="${anchor}"`, `help="${anchor}"`, `help: "${anchor}"`].some((written) => app.includes(written))
+      || new RegExp(`data-help=\\{[^\\n]*"${anchor.replaceAll(".", "\\.")}"`).test(app);
   };
 
   it("lists exactly the side menu's screens as menu markers", () => {

@@ -56,8 +56,9 @@ export interface State {
   moved?: boolean;
   /** A save failed on a marked box and the lesson went to it: once fixed it asks for the save again, not for the reason. */
   fixing?: boolean;
-  /** `offline`: published, but the page itself never was, so guests see nothing yet. `later`: the owner said "Not yet". */
-  outcome: "saved" | "published" | "sent" | "offline" | "later" | null;
+  /** `offline`: published, but the page itself never was, so guests see nothing yet. `later`: the owner said "Not yet".
+   *  `other`: saved by someone who may not publish. */
+  outcome: "saved" | "published" | "sent" | "offline" | "later" | "other" | null;
   /** Lessons to return to after one offered for a missing thing. */
   stack: readonly string[];
   world: World;
@@ -181,6 +182,10 @@ function settle(start: State, topics: Topics): State {
     const jump = state.jump === null ? undefined : topic.steps[state.jump];
     if (jump && world.screen === jump.screen && has(world, jump.anchor)) { state = { ...at(state, topic, state.jump!), jump: null }; continue; }
     const step = topic.steps[state.step]!;
+    // Someone who may not publish has no button to press: what they changed is saved, and someone else publishes it.
+    if (step.or && has(world, step.or) && (!step.screen || world.screen === step.screen)) {
+      return { ...state, status: "done", outcome: "other", filled: null, jump: null };
+    }
     // The typed value is lost with the screen, so it has to be typed again after coming back.
     if (step.screen && world.screen !== step.screen) return { ...state, status: "paused", filled: null };
     // A preview that is reloading says nothing yet about what is on it.

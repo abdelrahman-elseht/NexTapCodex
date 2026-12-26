@@ -21,13 +21,13 @@ export const go = (screen: string, appears: Anchor, name: Words, say: Words, mor
 export const goProducts = (appears: Anchor = "catalog.list") =>
   go("catalog", appears, w("Go to Products", "افتح «المنتجات»"), w("Tap Products.", "اضغط «المنتجات»."));
 export const goPages = (more: Partial<Step> = {}) =>
-  go("pages", "pages.screen", w("Go to Your page", "روح لصفحتك"), w("Tap Your page.", "دوس «صفحتك»."), more);
-export const goMedia = () => go("media", "media.screen", w("Go to Media", "روح للوسائط"), w("Tap Media.", "دوس «الوسائط»."));
+  go("pages", "pages.screen", w("Go to Your page", "افتح «صفحتك»"), w("Tap Your page.", "اضغط «صفحتك»."), more);
+export const goMedia = () => go("media", "media.screen", w("Go to Media", "افتح «الوسائط»"), w("Tap Media.", "اضغط «الوسائط»."));
 export const goPlanned = () =>
   go("schedules", "schedules.new", w("Planned changes", "تغييرات مجدولة"), w("Tap Planned changes.", "اضغط «تغييرات مجدولة»."));
 /** A screen named only as the side menu names it. */
 export const goTo = (screen: string, appears: Anchor, menu: Words) => go(screen, appears,
-  w(`Go to ${menu.en}`, `روح لـ«${menu.ar}»`), w(`Tap ${menu.en}.`, `دوس «${menu.ar}».`), { short: w("Open it", "افتحها") });
+  w(`Go to ${menu.en}`, `افتح «${menu.ar}»`), w(`Tap ${menu.en}.`, `اضغط «${menu.ar}».`), { short: w("Open it", "افتحها") });
 
 // Looking and changing.
 
@@ -52,26 +52,26 @@ export const closeWindow = step("see", "editor.close", w("Close the window", "أ
 // Saving and publishing: what a `done` step says while the app works, and when it could not.
 
 const WAIT = w("Wait a moment.", "انتظر لحظة.");
-const UNSEEN = w("Guests do not see it yet", "العملاء لسه مش شايفينه");
-const SAVING = w("Saving…", "بيتحفظ…");
-const NOT_SAVED = w("Not saved. Read why, then try again.", "متحفظش. اقرا السبب وحاول تاني.");
+const UNSEEN = w("Guests do not see it yet", "العملاء لا يرونه بعد");
+const SAVING = w("Saving…", "جارٍ الحفظ…");
+const NOT_SAVED = w("Not saved. Read why, then try again.", "لم يُحفظ. اقرأ السبب ثم حاول مرة أخرى.");
 
 /** What a `done` step says while the app works: a note on what is happening, and the short name in the bar. */
 export const busy = (note: Words, short: Words) => ({ say: WAIT, note, short });
 
 /** For a job that works as soon as it is saved. */
-export const saving = { busy: { say: WAIT, note: w("Saving now", "بيتحفظ دلوقتي"), short: SAVING }, failed: NOT_SAVED };
+export const saving = { busy: { say: WAIT, note: w("Saving now", "يُحفظ الآن"), short: SAVING }, failed: NOT_SAVED };
 /** For a change only the owner sees until Publish. */
 export const savingDraft = { busy: { say: WAIT, note: UNSEEN, short: SAVING, unseen: true as const }, failed: NOT_SAVED };
 export const publishing = {
-  busy: { say: WAIT, note: UNSEEN, short: w("Publishing…", "بيتنشر…"), unseen: true as const },
-  failed: w("Read what the screen says, then try again.", "اقرا الرسالة اللي على الشاشة وحاول تاني."),
+  busy: { say: WAIT, note: UNSEEN, short: w("Publishing…", "جارٍ النشر…"), unseen: true as const },
+  failed: w("Read what the screen says, then try again.", "اقرأ الرسالة التي على الشاشة ثم حاول مرة أخرى."),
 };
 
 // A note saying someone does not see it yet goes with `unseen`, which crosses out its eye.
-export const onlyYou = { note: w("Only you will see it", "انت بس اللي هتشوفه"), unseen: true as const };
-const notSent = { note: w("Only you see it so far", "لسه انت بس اللي شايفه"), unseen: true as const };
-const KEPT = w("It is saved for you only. Guests do not see it yet.", "بيتحفظ ليك انت بس. العملاء لسه مش شايفينه.");
+export const onlyYou = { note: w("Only you will see it", "أنت فقط من سيراه"), unseen: true as const };
+const notSent = { note: w("Only you see it so far", "أنت فقط من يراه حتى الآن"), unseen: true as const };
+const KEPT = w("It is saved for you only. Guests do not see it yet.", "يُحفظ لك فقط. العملاء لا يرونه بعد.");
 
 /** A `done` step that saves something only the owner sees until Publish. */
 export const done = (anchor: Anchor, screen: string, name: Words, say: Words, more: Partial<Step> = {}): Step =>
@@ -86,22 +86,28 @@ export const saveAfter = (control: Anchor, say = w("Change something first. Save
   ({ ...saveProduct, via: { anchor: control, say } });
 
 /** The Done button of a window on Pages. */
-export const saveWindow = done("editor.done", "pages", w("Save it", "احفظ"), w("Tap Done.", "دوس «تم»."), { ...onlyYou, line: KEPT });
+export const saveWindow = done("editor.done", "pages", w("Save it", "احفظ"), w("Tap Done.", "اضغط «تم»."), { ...onlyYou, line: KEPT });
+
+/** Fill in a whole screen, then its one button (Done, Save or Add): the screen is lit, and the save answers. */
+export const fillAndSave = (area: Anchor, name: Words, say: Words, more: Partial<Step> = {}): Step =>
+  done("editor.done", "pages", name, say, { light: area, room: true, shot: { ring: "editor.done" }, ...onlyYou, line: KEPT, ...more });
 
 /** The opening hours window's button names how many days it saves. */
-export const saveHours = done("editor.done", "pages", w("Save it", "احفظ"), w("Tap the Save button.", "دوس على زرار الحفظ."), { ...onlyYou, line: KEPT });
+export const saveHours = done("editor.done", "pages", w("Save it", "احفظ"), w("Tap the Save button.", "اضغط زر الحفظ."), { ...onlyYou, line: KEPT });
 
-/** The step that reaches guests from Pages; the owner may answer "Not yet". */
+/** The step that reaches guests from Pages; the owner may answer "Not yet". A helper who may not publish has no button:
+ *  the step ends as saved where the screen says who has to publish it. */
 export const publishPage = (more: Partial<Step> = {}): Step => done("pages.publish", "pages", w("Publish", "انشر"),
-  w("Publish now? Tap Publish.", "تنشر دلوقتي؟ دوس «نشر»."), {
+  w("Publish now? Tap Publish.", "هل تنشر الآن؟ اضغط «نشر»."), {
     ...publishing,
     ...notSent,
+    or: "pages.ask-publisher",
     // The button is there only while something waits.
-    via: { anchor: "pages.live", say: w("Nothing new to publish. Change something first.", "مفيش جديد يتنشر. غيّر حاجة الأول.") },
-    fine: w("This sends all your saved changes.", "ده هينشر كل تعديلاتك المحفوظة."),
-    line: w("Now guests see your changes.", "دلوقتي العملاء بيشوفوا تعديلاتك."),
-    careful: w("This sends all your saved page changes, not only this one.", "ده بينشر كل تعديلات الصفحة المحفوظة، مش التعديل ده بس."),
-    later: w("When you’re ready, tap Publish on Your page.", "لما تخلص، دوس «نشر» في «صفحتك»."),
+    via: { anchor: "pages.live", say: w("Nothing new to publish. Change something first.", "لا يوجد جديد للنشر. غيّر شيئًا أولًا.") },
+    fine: w("This sends all your saved changes.", "ينشر هذا كل تعديلاتك المحفوظة."),
+    line: w("Now guests see your changes.", "الآن يرى العملاء تعديلاتك."),
+    careful: w("This sends all your saved page changes, not only this one.", "ينشر هذا كل تعديلات الصفحة المحفوظة، وليس هذا التعديل فقط."),
+    later: w("When you’re ready, tap Publish on Your page.", "عندما تنتهي، اضغط «نشر» في «صفحتك»."),
     ...more,
   });
 
@@ -151,21 +157,21 @@ export const worksNow = (title: Words) => ({ published: ending(title), sent: end
 
 /** The ending of a job that reaches guests by Publish. */
 export const published: NonNullable<Topic["done"]> = {
-  published: ending(w("Guests see it now", "العملاء شايفينه دلوقتي")),
-  sent: ending(w("Guests will see it in a few minutes", "العملاء هيشوفوه بعد كام دقيقة")),
-  saved: ending(w("Saved. Only you see it", "اتحفظ. انت بس اللي شايفه")),
+  published: ending(w("Guests see it now", "يراه العملاء الآن")),
+  sent: ending(w("Guests will see it in a few minutes", "سيراه العملاء خلال دقائق")),
+  saved: ending(w("Saved. Only you see it", "تم الحفظ. أنت فقط من يراه")),
 };
 
 /** For a change to something guests may already see, where "they see it now" would not say what. */
 export const changed: NonNullable<Topic["done"]> = {
   ...published,
-  published: ending(w("Published. Guests see your change", "اتنشر. العملاء بيشوفوا تعديلك")),
-  sent: ending(w("Guests will see your change in a few minutes", "العملاء هيشوفوا تعديلك بعد كام دقيقة")),
+  published: ending(w("Published. Guests see your change", "تم النشر. يرى العملاء تعديلك")),
+  sent: ending(w("Guests will see your change in a few minutes", "سيرى العملاء تعديلك خلال دقائق")),
 };
 
 /** How a planned change ends. Weekly hours and anything starting now show at once; a page not online yet ends with the
  *  host's own words. */
-export const scheduled: NonNullable<Topic["done"]> = { ...published, sent: ending(w("Planned. It starts by itself", "اتجدول. هيبدأ لوحده")) };
+export const scheduled: NonNullable<Topic["done"]> = { ...published, sent: ending(w("Planned. It starts by itself", "تمت الجدولة. سيبدأ وحده")) };
 
 // Nothing to work on: say so and offer the lesson that makes it.
 

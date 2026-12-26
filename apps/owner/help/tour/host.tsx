@@ -127,6 +127,9 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
 
   // Before anything is measured or focused: Help inside the modal window, or back on the page. The window then keeps
   // room under it for the lesson bar.
+  // Under a screen lit whole, room is kept for the bubble too (not over the keyboard, which leaves too little).
+  const roomy = Boolean(now?.step.room) && !measure.keyboard;
+  const under = roomy && size.bubble ? size.bar + size.bubble + 2 * GAP : size.bar;
   const inside = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     const dialog = modal.current;
@@ -139,7 +142,7 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
     if (root.parentNode !== (home ?? document.body)) (home ?? document.body).appendChild(root);
     if (home) {
       home.setAttribute("data-help-inside", "");
-      home.style.setProperty("--nx-help-bar", `${size.bar}px`);
+      home.style.setProperty("--nx-help-bar", `${under}px`);
     }
   });
   useEffect(() => () => {
@@ -151,7 +154,7 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
     const page = document.documentElement;
     if (running && size.bar && !aside) {
       page.setAttribute("data-help-bar", "");
-      page.style.setProperty("--nx-help-bar", `${size.bar}px`);
+      page.style.setProperty("--nx-help-bar", `${under}px`);
     } else page.removeAttribute("data-help-bar");
   });
   useEffect(() => () => { document.documentElement.removeAttribute("data-help-bar"); }, []);
@@ -172,7 +175,7 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
   // Beside a bar of buttons the bubble clears the whole bar, without an arrow: it would point at the button in between.
   const keep = target ? measure.keep : undefined;
   const beside = target && size.bubble ? place(keep ?? target, { width: size.width, height: size.bubble }, area, above) : null;
-  const spot = beside && keep ? { ...beside, arrow: null } : beside;
+  const spot = beside && (keep || roomy) ? { ...beside, arrow: null } : beside;
   // Waiting for Next with nothing left to light (a button that became a spinner): the bubble stays, above the bar.
   const loose = running && !measure.aside && !target && now?.next
     ? { top: area.bottom - size.bubble - GAP, left: Math.max((area.width - size.width) / 2, 0), arrow: null, arrowLeft: 0, offScreen: false } : null;
@@ -252,8 +255,9 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
         : <Bar topic={shown} current={current} short={now.short[locale]} locale={locale} thin={measure.keyboard} lift={lift} barRef={bar} onExpand={() => setExpanded(true)} onClose={stop} />)}
       {state.status === "ready" && <Sheet title={topic.title[locale]} steps={topic.steps} current={-1} locale={locale}
         primary={{ label: words.start, onClick: () => dispatch({ type: "start" }) }} secondary={{ label: words.notNow, onClick: stop }} />}
-      {state.status === "done" && <Sheet icon={state.outcome === "later" ? "unseen" : "seen"} title={endingTitle(topic, state.outcome, state.value, locale)}
-        steps={topic.steps} {...(state.outcome === "later" ? { current: state.step, unticked: true, line: now.step.later?.[locale] } : { current: total })}
+      {state.status === "done" && <Sheet icon={state.outcome === "later" || state.outcome === "other" ? "unseen" : "seen"} title={endingTitle(topic, state.outcome, state.value, locale)}
+        steps={topic.steps} {...(state.outcome === "later" || state.outcome === "other"
+          ? { current: state.step, unticked: true, line: state.outcome === "later" ? now.step.later?.[locale] : undefined } : { current: total })}
         locale={locale} primary={{ label: words.done, onClick: finish }} />}
       {state.status === "missing" && lack && (!measure.aside || measure.modal) && <Sheet title={lack.title[locale]} body={lack.body[locale]} locale={locale}
         primary={further ? { label: lack.action![locale], onClick: further } : { label: words.done, onClick: stop }}

@@ -140,6 +140,7 @@ export function PhotosScreen({ ctx, model, update, onBack, onCover, publishShown
                   );
                 })}
               </ul>
+              {full && <span className="sr-only" data-help="photos.full">{t("The gallery is full.", "المعرض ممتلئ.")}</span>}
               {!full && (
                 <>
                   <Button type="button" variant="link" className="min-h-11 justify-self-start px-0 underline" aria-expanded={fromBefore} data-help="photos.before" onClick={() => setFromBefore(!fromBefore)}>

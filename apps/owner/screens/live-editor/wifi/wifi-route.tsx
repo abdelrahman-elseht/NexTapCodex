@@ -3,14 +3,16 @@
 import { useState } from "react";
 import { ErrorState, LoadingState } from "@/apps/shared/data-state";
 import type { ContextProps } from "@/apps/owner/types";
+import type { Access } from "@/apps/owner/destinations";
 import { pick } from "../copy";
 import { DoneReport } from "../editors/done-result";
 import type { ProfileModel } from "../profile-model";
+import { MayPublish } from "../question-screen/question-screen";
 import { useProfileDraft } from "../use-profile-draft";
 import { wifiWrites } from "./wifi-writes";
 import { WifiScreen } from "./wifi-screen";
 
-export default function WifiRoute({ businessId, pageId, locale }: ContextProps) {
+export default function WifiRoute({ businessId, pageId, locale, access = null }: ContextProps & { access?: Access }) {
   const draft = useProfileDraft({ businessId, pageId, locale, onDraftChanged: () => undefined });
   const [asking, setAsking] = useState(false);
   return (
@@ -20,9 +22,11 @@ export default function WifiRoute({ businessId, pageId, locale }: ContextProps) 
       ) : !draft.model ? (
         <div className="flex flex-1 items-center justify-center p-4"><LoadingState label={pick(locale, "Loading Wi-Fi", "جارٍ تحميل الواي فاي")} /></div>
       ) : (
+        <MayPublish.Provider value={!access || access.has("page:publish")}>
         <WifiScreen ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }} model={draft.model as ProfileModel}
           writes={wifiWrites(draft, () => draft.model)} asking={asking} onAsk={() => setAsking(true)} onBackFromAsk={() => setAsking(false)}
           onSaved={() => undefined} />
+        </MayPublish.Provider>
       )}
       <DoneReport />
     </div>

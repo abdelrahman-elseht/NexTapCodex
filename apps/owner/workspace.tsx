@@ -441,6 +441,7 @@ function OwnerWorkspace({
               businessId={businessId}
               pageId={pageId}
               locale={locale}
+              access={access}
             /></Suspense>
           }
         />

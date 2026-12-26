@@ -44,6 +44,7 @@ import { NewsScreen } from "./news/news-screen";
 import { useReplaceOldNews } from "./news/use-replace-old-news";
 import type { Access } from "@/apps/owner/destinations";
 import { OrderingScreen, type OrderingAsk } from "./ordering/ordering-screen";
+import { MayPublish } from "./question-screen/question-screen";
 import { WifiScreen } from "./wifi/wifi-screen";
 import { wifiWrites } from "./wifi/wifi-writes";
 import { ArrangeHeader, ArrangeToast } from "./arrange/arrange-bar";
@@ -391,6 +392,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
           publish={{ run: publishNow, state: draft.publishState, publishing: draft.publishing || timesNotice.checking, slow: slowPublish, unpublished: draft.unpublished,
             neverPublished: draft.draft?.publishedRevision === null && draft.publishState !== "published", issue: draft.publishIssue, live: draft.liveUpdate, onOpen: openSectionFromIssue }} old={oldNews} />
       )}
+      <MayPublish.Provider value={canPublish}>
       {ownScreen === "about" && model && (
         <AboutScreen ctx={screenCtx} model={model} saving={profileSaving} trouble={draftTrouble()} onBack={() => setView("back")} onSaved={() => setSavedSection("about")}
           onLanguage={() => setView("language")} />
@@ -405,6 +407,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
           onAsk={(ask) => setView(`ordering-${ask}`)} onBack={() => setView("back")} onSaved={() => setSavedSection("ordering")}
           onOffers={() => setView("checkout-offers")} onOpenHours={() => openPart("opening-hours")} />
       )}
+      </MayPublish.Provider>
       {ownScreen && isContactView(ownScreen) && model && (
         <ContactScreen view={ownScreen} ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }} model={model} update={updateModel}
           onSaved={setSavedSection} onBack={() => { setAdding(false); setView("back"); }} onView={(next) => { setAdding(false); setView(next); }} publishShown={draft.unpublished}

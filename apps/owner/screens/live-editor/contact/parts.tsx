@@ -12,11 +12,11 @@ import { pick, type Locale } from "../copy";
 import { Switch } from "../editors/controls";
 import { LeaveQuestion, useCloseWarning } from "../leave-ask";
 
-export function Screen({ locale, title, onBack, testId, footer, children }: { locale: Locale; title: string; onBack: () => void; testId: string; footer: ReactNode; children: ReactNode }) {
+export function Screen({ locale, title, onBack, testId, footer, children, help }: { locale: Locale; title: string; onBack: () => void; testId: string; footer: ReactNode; children: ReactNode; help?: string }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [title]);
   return (
-    <div className="flex h-full min-h-0 flex-col" data-testid={testId}>
+    <div className="flex h-full min-h-0 flex-col" data-testid={testId} data-help={help}>
       <header className="flex shrink-0 items-center gap-1 px-3 pt-2">
         <Button type="button" variant="ghost" size="touch-icon" data-help="part.back" aria-label={pick(locale, "Back", "رجوع")} onClick={onBack}>
           <ChevronLeft aria-hidden="true" className="rtl:-scale-x-100" />

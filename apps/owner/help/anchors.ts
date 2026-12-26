@@ -73,6 +73,18 @@ export const ANCHORS = [
   "editor.done", "editor.close", "editor.add",
   /** The fields of the open editor window (each editor's own box). */
   "editor.fields",
+  /** Whole screens, lit while the owner fills them in and presses their one button (Done, Save or Add). */
+  "question.screen", "look.screen", "list.screen", "contact.entry", "contact.add",
+  /** The Undo of a screen that saves by itself: there once something was saved on this visit. */
+  "identity.undo",
+  /** Where someone who may not publish reads who has to (home/publish-bar.tsx, news/). */
+  "pages.ask-publisher",
+  /** Today's news is on the page or on its way to guests. */
+  "news.live",
+  /** Nothing to work on: no number yet, a full gallery, no unused photo, a page that is not live or is turned off. */
+  "contact.none", "photos.full", "media.none", "share.locked", "share.off",
+  /** The "You ask" line of the Wi-Fi screen. */
+  "wifi.asked", "wifi.form-switch",
   /** Name, logo and cover: its picture and rows (live-editor/identity/). */
   "identity.fields", "identity.name", "identity.logo", "identity.cover",
   /** Photos: its "Add photos" button (live-editor/photos/). */

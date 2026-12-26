@@ -8,6 +8,7 @@ const en = {
   back: "Back", next: "Next", goTo: "Go to it", stepOf: "Step {n} of {total}", count: "{n} of {total}",
   offline: "Publish your page first, then guests see it",
   later: "Not yet, I have more changes", savedOnly: "Saved. Only you see it",
+  otherPublishes: "Saved. Someone who can publish has to publish it",
 };
 const ar: typeof en = {
   start: "ابدأ", notNow: "ليس الآن", done: "تم", resume: "أكمل", stop: "إيقاف", resumeTitle: "هل نكمل: {title}؟",
@@ -15,6 +16,7 @@ const ar: typeof en = {
   back: "رجوع", next: "التالي", goTo: "انتقل إلى الزر", stepOf: "خطوة {n} من {total}", count: "{n} من {total}",
   offline: "انشر صفحتك أولًا ليظهر ذلك للعملاء",
   later: "ليس بعد، لدي تعديلات أخرى", savedOnly: "تم الحفظ. أنت فقط من يراه",
+  otherPublishes: "تم الحفظ. يلزم أن ينشره من له صلاحية النشر",
 };
 export const hostWords: Record<Locale, typeof en> = { en, ar };
 
@@ -49,6 +51,7 @@ export const shownValue = (typed: string) => /^\d+(\.\d+)?$/.test(typed.trim()) 
  *  may replace only `later`, when part of what was saved already works (`done.later`), still without that claim. */
 export function endingTitle(topic: Topic, outcome: State["outcome"], value: string | null, locale: Locale) {
   if (outcome === "offline") return hostWords[locale].offline;
+  if (outcome === "other") return hostWords[locale].otherPublishes;
   if (outcome === "later") return topic.done?.later?.plain[locale] ?? hostWords[locale].savedOnly;
   // A lesson that saves nothing (connecting a phone) still ends with what is true now: its `saved` ending.
   const ending = topic.done?.[outcome ?? "saved"];

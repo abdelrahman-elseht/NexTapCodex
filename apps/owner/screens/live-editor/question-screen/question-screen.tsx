@@ -1,7 +1,7 @@
 // Owns the shell of a "one question" screen of Your page (ordering, About, Wi-Fi; docs/specs/ui-refactor/PAGE_EDITOR_SCREEN.md):
 // the way back, the picture and the question above the answers, and at the bottom what became of the last save and the one
 // Done button. Excludes the answers themselves and saving (each screen saves its own).
-import { useEffect, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
 import { Check, ChevronLeft } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { followDone } from "../editors/done-result";
@@ -17,6 +17,9 @@ export type SaveState = {
   onKeepMine?: (() => void) | undefined;
   onTakeLatest?: (() => void) | undefined;
 };
+
+/** False for a helper without "Publish changes": their save must not promise that they publish it. */
+export const MayPublish = createContext(true);
 
 export function QuestionScreen({ locale, testId, name, onBack, picture, title, sub, children, foot, action, onDone, save, trouble }: {
   locale: Locale;
@@ -43,6 +46,7 @@ export function QuestionScreen({ locale, testId, name, onBack, picture, title, s
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [title]);
+  const mayPublish = useContext(MayPublish);
   const busy = useRef(false);
   function done() {
     if (busy.current) return;
@@ -52,7 +56,7 @@ export function QuestionScreen({ locale, testId, name, onBack, picture, title, s
     void answer.catch(() => false).then(() => { busy.current = false; });
   }
   return (
-    <div className="flex h-full min-h-0 flex-col" data-testid={testId}>
+    <div className="flex h-full min-h-0 flex-col" data-testid={testId} data-help="question.screen">
       {onBack && (
         <header className="flex shrink-0 items-center gap-1 px-3 pt-2">
           <Button type="button" variant="ghost" size="touch-icon" data-help="part.back" aria-label={t("Back", "رجوع")} onClick={onBack}>
@@ -88,7 +92,8 @@ export function QuestionScreen({ locale, testId, name, onBack, picture, title, s
           ) : save.status !== "idle" && (
             <p role="status" aria-live="polite" className="flex items-center justify-center gap-1.5 text-center text-sm text-muted-foreground">
               {save.status === "saved" && <Check aria-hidden="true" className="size-4 shrink-0" />}
-              {save.status === "saving" ? t("Saving…", "جارٍ الحفظ…") : t("Saved. Customers see it after you publish.", "تم الحفظ. يراه العملاء بعد النشر.")}
+              {save.status === "saving" ? t("Saving…", "جارٍ الحفظ…") : mayPublish ? t("Saved. Customers see it after you publish.", "تم الحفظ. يراه العملاء بعد النشر.")
+                : t("Saved. Someone who can publish has to publish it.", "تم الحفظ. يلزم أن ينشره من له صلاحية النشر.")}
             </p>
           ))}
           {action ?? (

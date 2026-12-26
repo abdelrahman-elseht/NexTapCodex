@@ -1,6 +1,7 @@
 // Owns saving a change made on the contact screens, saying so, and taking the last one back. Only the fields a change
 // touched are put back, so an Undo never takes anything else with it. Excludes the screens and the server call (update).
 import { useRef, useState } from "react";
+import { clearDone, followDone } from "../editors/done-result";
 import { pick, type Locale } from "../copy";
 import type { ProfileModel } from "../profile-model";
 
@@ -31,7 +32,10 @@ export function useContactSave({ model, update, onSaved, locale }: { model: Prof
       .map((key): [string, unknown] => [key, now[key]]);
     if (!before.length) return true;
     setLast(null); setUndone(false); setBusy(true);
-    const saved = await update((current) => (modelRef.current = change(current)));
+    const answer = update((current) => (modelRef.current = change(current)));
+    // For lessons (help/): the button pressed is gone by the time the server answers.
+    followDone(answer);
+    const saved = await answer;
     setBusy(false);
     if (saved) { setLast({ text: text ?? pick(locale, "Saved.", "تم الحفظ."), before }); onSaved(); }
     return saved;
@@ -45,5 +49,5 @@ export function useContactSave({ model, update, onSaved, locale }: { model: Prof
 
   /** What the Publish bar shows about the last change. */
   const barProps = last ? { onUndo: () => void undo(), savedText: `${last.text} ${pick(locale, "Customers don't see it yet.", "العملاء لا يرونه بعد.")}` } : {};
-  return { save, undone, busy, barProps, forget: () => { setLast(null); setUndone(false); } };
+  return { save, undone, busy, barProps, forget: () => { setLast(null); setUndone(false); clearDone(); } };
 }

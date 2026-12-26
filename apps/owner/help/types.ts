@@ -25,10 +25,15 @@ export interface Step {
   /** Lit instead of `anchor`, which stays the control the step follows: the whole list, so any row's button can be used.
    *  With `data-help-item` on those buttons the one tapped is followed. */
   light?: Anchor;
+  /** The lit area is a whole screen: while the bubble shows, the screen ends above it, so it covers no button. */
+  room?: true;
   /** `tap`: the control that counts, when it differs from the lit one (any item of a lit list). */
   on?: Anchor;
   /** `see`: the marker whose arrival completes the step. A step whose marker is already there is skipped. */
   appears?: Anchor;
+  /** The step also ends, as saved and not published, when this is on screen: what the app says to someone who may not
+   *  publish, where the button would be. */
+  or?: Anchor;
   /** `see`: only a NEW `appears` counts (a new product, category, cashier or offer). `appears` is one of ITEM_ANCHORS. */
   fresh?: true;
   /** Stays on this step while its control is away, with `via` saying what to do: never sent back to an earlier one (a

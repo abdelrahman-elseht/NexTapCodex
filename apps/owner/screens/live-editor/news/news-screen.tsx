@@ -419,8 +419,8 @@ export function NewsScreen({ ctx, model, saving, trouble, publish, old, access, 
   const inLanguage = (language: PageLanguage) => (language === "ar" ? t("Also in Arabic", "وبالعربية أيضًا") : t("Also in English", "وبالإنجليزية أيضًا"));
   const timedOff = !canPlan || !canPublish || planned === null;
 
-  const line = (words: string, done = false) => (
-    <p role="status" aria-live="polite" className="flex items-center justify-center gap-1.5 text-center text-sm text-balance text-muted-foreground">
+  const line = (words: string, done = false, mark?: { help: string }) => (
+    <p data-help={mark?.help} role="status" aria-live="polite" className="flex items-center justify-center gap-1.5 text-center text-sm text-balance text-muted-foreground">
       {done && <Check aria-hidden="true" className="size-4 shrink-0" />}{words}
     </p>
   );
@@ -434,7 +434,7 @@ export function NewsScreen({ ctx, model, saving, trouble, publish, old, access, 
     <>
       {publish.issue && <p role="alert" className="text-center text-sm text-destructive">{publish.issue.message}</p>}
       {shownNow && line(sent!.online ? t("Guests see it now.", "يراه العملاء الآن.")
-        : t("Saved. Your page is not online yet, so guests see it after you publish your page.", "تم الحفظ. صفحتك ليست على الإنترنت بعد، لذلك يراه العملاء بعد نشرها."), true)}
+        : t("Saved. Your page is not online yet, so guests see it after you publish your page.", "تم الحفظ. صفحتك ليست على الإنترنت بعد، لذلك يراه العملاء بعد نشرها."), true, { help: "news.live" })}
       {behind && canPublish && (
         <div role="alert" className="flex flex-wrap items-center justify-center gap-2 text-sm text-destructive">
           <p>{t("An older news is still behind this one.", "ما زال خبر أقدم خلف هذا الخبر.")}</p>
@@ -480,7 +480,7 @@ export function NewsScreen({ ctx, model, saving, trouble, publish, old, access, 
         : old?.ending ? line(t("Removing the old news…", "جارٍ إزالة الخبر القديم…"))
         : published ? line(!canPlan ? t("Published. If a news with an end is showing, yours shows after it.", "تم النشر. إذا كان خبر بموعد انتهاء ظاهرًا، يظهر خبرك بعده.")
           : onShow ? t("Published. Guests still see the news above.", "تم النشر. ما زال العملاء يرون الخبر أعلاه.")
-            : t("Published. Guests see it now.", "تم النشر. يراه العملاء الآن."), true)
+            : t("Published. Guests see it now.", "تم النشر. يراه العملاء الآن."), true, { help: "news.live" })
           : removed ? (
             <div className="flex items-center justify-center gap-2">
               {line(canPublish ? t("Removed. Guests stop seeing it after you publish.", "تم الحذف. يختفي من صفحتك بعد النشر.")
@@ -488,8 +488,8 @@ export function NewsScreen({ ctx, model, saving, trouble, publish, old, access, 
               <Button type="button" variant="link" className="min-h-11 shrink-0 px-1 font-semibold underline" onClick={undoRemove}>{t("Undo", "تراجع")}</Button>
             </div>
           ) : state.status === "saved" ? line(canPublish ? t("Saved. Customers see it after you publish.", "تم الحفظ. يراه العملاء بعد النشر.")
-              : t("Saved. Someone who can publish has to publish it.", "تم الحفظ. يلزم أن ينشره من له صلاحية النشر."), true)
-            : !canPublish && waiting ? line(t("Someone who can publish has to publish it.", "يلزم أن ينشره من له صلاحية النشر.")) : null}
+              : t("Saved. Someone who can publish has to publish it.", "تم الحفظ. يلزم أن ينشره من له صلاحية النشر."), true, canPublish ? undefined : { help: "pages.ask-publisher" })
+            : !canPublish && waiting ? line(t("Someone who can publish has to publish it.", "يلزم أن ينشره من له صلاحية النشر."), false, { help: "pages.ask-publisher" }) : null}
       {canPublish && (waiting || publish.publishing) && !published
         ? main(publish.publishing ? <PublishingLabel locale={locale} /> : t("Publish", "نشر"), () => void saveTyped().then((ok) => { if (ok) publish.run(); }), publish.publishing)
         : main(t("Done", "تم"), () => void done())}

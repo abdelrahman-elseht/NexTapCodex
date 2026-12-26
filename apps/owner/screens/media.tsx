@@ -45,17 +45,21 @@ export default function Media({ businessId, pageId, locale }: ContextProps) {
   useEffect(() => {
     void load();
   }, [businessId, pageId]);
+  const [deleteState, setDeleteState] = useState("idle"); // told to lessons (help/)
   async function remove(asset: LibraryAsset) {
     if (deleting) return;
     if (!window.confirm(en ? "Delete this photo? This can't be undone." : "حذف هذه الصورة؟ لا يمكن التراجع عن ذلك.")) return;
     setDeleting(asset.id);
+    setDeleteState("saving");
     setNotice("");
     try {
       await ownerRequest<void>(ownerPath(businessId, pageId, `/media/${encodeURIComponent(asset.id)}`), { method: "DELETE" });
       setAssets((current) => current.filter((item) => item.id !== asset.id));
       setNotice(en ? "Photo deleted." : "تم حذف الصورة.");
+      setDeleteState("saved");
     } catch (e) {
       setNotice(asError(e).message);
+      setDeleteState("failed");
     } finally {
       setDeleting("");
     }
@@ -112,6 +116,9 @@ export default function Media({ businessId, pageId, locale }: ContextProps) {
           </ul>
         )}
       </Frame>
+      {/* For lessons (help/): the pressed button is gone once its photo is deleted, and there may be none to delete. */}
+      <span hidden data-help-report="tour.media.delete" data-help-state={deleteState} />
+      {!loading && !error && !assets.some((asset) => asset.referencesCount === 0 && !asset.onLivePage) && <span className="sr-only" data-help="media.none">{en ? "No unused photo." : "لا توجد صورة غير مستخدمة."}</span>}
     </div>
   );
 }

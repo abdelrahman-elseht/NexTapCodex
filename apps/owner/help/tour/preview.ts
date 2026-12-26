@@ -128,10 +128,11 @@ export function frameRect(frame: HTMLIFrameElement) {
   return { box, scale: box.width / (frame.contentWindow?.innerWidth || box.width || 1) };
 }
 
-/** What the preview shows: its frame, less its bottom navigation for anything that is not in it. */
+/** What the preview shows: its frame, less its bottom navigation for anything that is not in it (nor in the part's
+ *  toolbar, which covers that navigation). */
 export function frameVisible(frame: HTMLIFrameElement, element: Element): Visible {
   const { box, scale } = frameRect(frame);
-  const tabs = element.closest(".tabbar") ? null : frame.contentDocument?.querySelector(".tabbar")?.getBoundingClientRect();
+  const tabs = element.closest(".tabbar, .nextap-editor-toolbar") ? null : frame.contentDocument?.querySelector(".tabbar")?.getBoundingClientRect();
   return { top: box.top, left: box.left, right: box.right, bottom: tabs?.height ? Math.min(box.bottom, box.top + tabs.top * scale) : box.bottom };
 }
 

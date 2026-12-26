@@ -152,7 +152,7 @@ function Network({ ctx, onBack, onAsk, wifi, picture }: WifiScreenProps & { wifi
                 label={t("Ask guests for their details first", "اطلب بيانات العميل أولًا")} />
             </div>
             {form.enabled && (
-              <button type="button" data-help="wifi.form" onClick={() => { void saveTyped(); onAsk(); }}
+              <button type="button" data-help="wifi.asked" onClick={() => { void saveTyped(); onAsk(); }}
                 className="flex min-h-12 w-full items-center gap-2 rounded-xl border-2 border-input px-3 text-start font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
                 <span className="min-w-0 flex-1 truncate">{asks ? t(`You ask: ${asks}`, `تطلب: ${asks}`) : t("You ask: nothing yet", "تطلب: لا شيء بعد")}</span>
                 <Pencil aria-hidden="true" className="size-5 shrink-0" />

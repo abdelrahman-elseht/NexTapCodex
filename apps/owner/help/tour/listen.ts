@@ -61,7 +61,11 @@ export function useOwnerActions({ active, item, dispatch, onEscape, remeasure }:
     };
     const key = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented) latest.current.onEscape();
-      if (event.key === "Enter" && field.current?.element === event.target && field.current.element.tagName === "INPUT") field.current.element.blur();
+      if (event.key === "Enter" && field.current?.element === event.target && field.current.element.tagName === "INPUT") {
+        // Left after the key has done its own work: a box in a form (the name on "Your page") submits with it first.
+        const box = field.current.element;
+        setTimeout(() => box.blur(), 0);
+      }
     };
     document.addEventListener("click", click, true);
     document.addEventListener("focusin", focusIn, true);

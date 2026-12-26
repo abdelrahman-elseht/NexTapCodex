@@ -69,7 +69,7 @@ export function EntryScreen({ locale, entry, phone, orders, second, canMoveUp, c
   const inOther = second === "ar" ? t("in Arabic", "بالعربية") : t("in English", "بالإنجليزية");
 
   return (
-    <Screen locale={locale} title={kindName(entry.kind, locale)} testId="contact-entry" onBack={() => guard.leave(onBack)}
+    <Screen locale={locale} title={kindName(entry.kind, locale)} testId="contact-entry" help="contact.entry" onBack={() => guard.leave(onBack)}
       footer={dirty ? (
         <MainButton>
           {problem && <p role="alert" className="text-center text-sm text-destructive">{t(HINTS[problem][0], HINTS[problem][1])}</p>}

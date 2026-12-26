@@ -154,7 +154,7 @@ export function ListScreen({ section, ctx, model, update, onSaved, onBack, start
   const action = "h-12 font-semibold";
 
   return (
-    <div ref={root} className="flex h-full min-h-0 flex-col" data-testid={`page-list-${section}`}>
+    <div ref={root} className="flex h-full min-h-0 flex-col" data-testid={`page-list-${section}`} data-help="list.screen">
       <header className="flex shrink-0 items-center gap-1 px-3 pt-2">
         <Button type="button" variant="ghost" size="touch-icon" data-help={card ? "editor.close" : "part.back"} aria-label={t("Back", "رجوع")} disabled={Boolean(card) && uploading} onClick={back}>
           <ChevronLeft aria-hidden="true" className="rtl:-scale-x-100" />

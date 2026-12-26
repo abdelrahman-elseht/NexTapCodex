@@ -88,8 +88,9 @@ export function NumbersScreen({ payments, startAdding, locale, model, update, on
     );
   }
 
+  // Adding opens a new save: an earlier answer is not about it.
   const add = (quiet: boolean) => (
-    <Button type="button" size="touch-lg" variant={quiet ? "secondary" : "default"} className="w-full text-base font-semibold" data-help={ADD_MARK[payments ? "payments" : "contact"].help} onClick={() => setOpen({ page: "add" })}>
+    <Button type="button" size="touch-lg" variant={quiet ? "secondary" : "default"} className="w-full text-base font-semibold" data-help={ADD_MARK[payments ? "payments" : "contact"].help} onClick={() => { saving.forget(); setOpen({ page: "add" }); }}>
       <Plus aria-hidden="true" />{t("Add", "إضافة")}
     </Button>
   );
@@ -107,7 +108,7 @@ export function NumbersScreen({ payments, startAdding, locale, model, update, on
       }>
       {!payments && <p className="text-muted-foreground">{t("Add it once, then choose where it shows.", "أضفه مرة واحدة، ثم اختر أين يظهر.")}</p>}
       {shown.length === 0 && others.length === 0 && (
-        <p className="rounded-xl bg-muted px-3 py-3 text-center text-sm text-muted-foreground">
+        <p data-help={payments ? undefined : "contact.none"} className="rounded-xl bg-muted px-3 py-3 text-center text-sm text-muted-foreground">
           {payments ? t("No ways to pay yet. Customers see none on your page.", "لا توجد طرق دفع بعد. لا يرى العملاء أيًا منها.") : t("No numbers or links yet.", "لا توجد أرقام أو روابط بعد.")}
         </p>
       )}

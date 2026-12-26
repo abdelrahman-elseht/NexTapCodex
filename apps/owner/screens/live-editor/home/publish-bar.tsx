@@ -129,7 +129,7 @@ export function PagePublishBar(props: PublishBarProps) {
               <div className="flex items-center justify-center gap-2">
                 <p role="status" aria-live="polite" className="text-center text-sm text-balance text-muted-foreground">
                   {(saved || undo) && status !== "saving" && status !== "error" && (undo || !canPublish || !props.neverPublished) && <Check aria-hidden="true" className="me-1.5 inline size-4 align-text-bottom" />}
-                  <span>{line}</span>
+                  <span data-help={canPublish || status === "saving" || status === "error" ? undefined : "pages.ask-publisher"}>{line}</span>
                 </p>
                 {undo && <Button type="button" variant="link" className="min-h-11 shrink-0 px-1 font-semibold underline" data-help="identity.undo" onClick={undo}>{t("Undo", "تراجع")}</Button>}
               </div>

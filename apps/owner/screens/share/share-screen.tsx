@@ -184,7 +184,7 @@ export default function ShareScreen({ businessId, pageId, locale, pages, mayEdit
 /** What stands where the code would be while the page is not live. */
 function NoCode({ turnedOff, en }: { turnedOff: boolean; en: boolean }) {
   return (
-    <div data-testid="share-no-code" style={{ width: QR_SIZE, height: QR_SIZE }} className="grid content-center justify-items-center gap-2 rounded-lg bg-muted p-4 text-center">
+    <div data-testid="share-no-code" data-help={turnedOff ? "share.off" : "share.locked"} style={{ width: QR_SIZE, height: QR_SIZE }} className="grid content-center justify-items-center gap-2 rounded-lg bg-muted p-4 text-center">
       <Lock aria-hidden="true" className="size-8 text-foreground" />
       <p className="font-semibold text-foreground">{turnedOff ? (en ? "Your page is turned off" : "صفحتك متوقفة") : en ? "No QR code yet" : "لا يوجد رمز QR بعد"}</p>
       <p className="text-xs text-muted-foreground">{turnedOff

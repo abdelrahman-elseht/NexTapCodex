@@ -92,7 +92,7 @@ export function AddScreen({ locale, entries, payments, onBack, onAdd }: {
       : picked === "bank" ? t("Account number or IBAN", "رقم الحساب أو IBAN") : t("Paste the link or type your account name", "الصق الرابط أو اكتب اسم حسابك");
 
   return (
-    <Screen locale={locale} title={t("Add", "إضافة")} testId="contact-add" onBack={() => guard.leave(onBack)}
+    <Screen locale={locale} title={t("Add", "إضافة")} testId="contact-add" help="contact.add" onBack={() => guard.leave(onBack)}
       footer={
         <MainButton>
           {full && <p role="alert" className="text-center text-sm text-destructive">{t("The list is full. Remove one first.", "القائمة ممتلئة. احذف واحدًا أولاً.")}</p>}
