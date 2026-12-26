@@ -59,7 +59,8 @@ function Fact({ label, value, dir }: { label: string; value: string; dir?: "ltr"
 
 /** The order as the cashier's red screen lists it (../counter-ring/ring-order.tsx), dark on white with nothing faded: the
  * note first on yellow, `before` (the warnings), each item with its quantity in a column of its own and its choices under it,
- * then address, pickup time and offers. No prices. */
+ * then address, pickup time and offers. On a priced order each item's amount (quantity and choices included) stands at the
+ * screen's end of its line, whatever language the item is in, so the prices read as one column. No bill. */
 export function OrderSlip({ order, locale, before }: { order: PagerOrder; locale: "en" | "ar"; before?: ReactNode }) {
   const t = words[locale];
   return (
@@ -69,13 +70,16 @@ export function OrderSlip({ order, locale, before }: { order: PagerOrder; locale
       {order.items.length ? (
         <ul className="grid gap-3 [@media(max-height:700px)]:gap-2">
           {order.items.map((item, index) => (
-            <li key={index} dir="auto" data-ring-item className="grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-baseline gap-x-1 text-start">
-              <span className="text-xl font-extrabold tabular-nums [@media(max-height:700px)]:text-lg" dir="ltr">{item.q}×</span>
-              <div className="min-w-0 break-words">
-                <p className="text-xl font-bold [@media(max-height:700px)]:text-lg">{item.n}</p>
-                {item.x ? <p className="text-base font-bold text-red-700">⚠ {t[item.x]}</p> : null}
-                {item.o?.length ? <ul className="text-lg [@media(max-height:700px)]:text-base">{item.o.map((option, at) => <li key={at} dir="auto" className="text-start">{option}</li>)}</ul> : null}
+            <li key={index} data-ring-item className="flex min-w-0 items-start gap-2">
+              <div dir="auto" className="grid min-w-0 flex-1 grid-cols-[2.75rem_minmax(0,1fr)] items-baseline gap-x-1 text-start">
+                <span className="text-xl font-extrabold tabular-nums [@media(max-height:700px)]:text-lg" dir="ltr">{item.q}×</span>
+                <div className="min-w-0 break-words">
+                  <p className="text-xl font-bold [@media(max-height:700px)]:text-lg">{item.n}</p>
+                  {item.x ? <p className="text-base font-bold text-red-700">⚠ {t[item.x]}</p> : null}
+                  {item.o?.length ? <ul className="text-lg [@media(max-height:700px)]:text-base">{item.o.map((option, at) => <li key={at} dir="auto" className="text-start">{option}</li>)}</ul> : null}
+                </div>
               </div>
+              {item.p !== undefined && order.prices && <bdi className="shrink-0 text-lg font-semibold whitespace-nowrap tabular-nums [@media(max-height:700px)]:text-base" data-testid="ring-price">{orderMoney(item.p, order.prices.currency, locale)}</bdi>}
             </li>
           ))}
         </ul>

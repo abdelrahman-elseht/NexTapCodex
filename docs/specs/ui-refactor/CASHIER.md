@@ -28,7 +28,7 @@ Picked by the owner on 2026-12-26; built the same day, **not live** (not yet tri
 
 **Look.** The screen stays red with the count as its title. The open order is a solid white box with dark text, no faded or see-through text:
 - A dark block with "Table" small and the number very large, the name beside it (delivery and pickup: the word in the block). The Late badge stays.
-- The note first, on yellow, so a long order never hides it. Then each item with its quantity in its own column and its choices under it, worded as today ("Size: Large"). Item warnings, order warnings, the loyalty stamp lines, address, building, instructions, pickup time and offers all stay. No item prices or bill.
+- The note first, on yellow, so a long order never hides it. Then each item with its quantity in its own column and its choices under it, worded as today ("Size: Large"). Item warnings, order warnings, the loyalty stamp lines, address, building, instructions, pickup time and offers all stay. On a priced order each item shows its price at the other end of its line, quantity and add-ons included, the same amounts as the order's own page (owner, 2026-12-26); delivery, tax, service and offers are only in the total on the button. An order without prices shows none. No bill.
 - The other waiting orders are one line each in a white box under it, oldest first: table (bold), name, number of items. Three lines, then "+N more orders", which shows them all.
 - "Confirm Table 4" with the total under it, dark with white text; the word follows the order ("Confirm delivery", "Confirm pickup"). Under it "Later", a white outline.
 - A long order scrolls inside its box and says how many items are below. The lines and buttons stay in sight.

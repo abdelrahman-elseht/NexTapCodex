@@ -56,6 +56,21 @@ describe("the cashier's red screen", () => {
     expect(html).not.toContain("opacity-75"); // nothing faded on this screen
   });
 
+  it("shows each priced item's amount beside it, and none on an order without prices", async () => {
+    const priced = await load();
+    // 2 lattes at 90 with an add-on, one line amount; the offer and fees are only in the button's total
+    await priced.ring({ items: [{ n: "Latte", q: 2, o: ["Milk: Oat"], p: 18000 }, { n: "Croissant", q: 1, p: 4500 }, { n: "Cake", q: 1, x: "sold_out" }],
+      prices: { subtotal: 22500, service: 0, tax: 0, delivery: 0, total: 22500, currency: "EGP" } });
+    for (const [locale, latte] of [["en", /EGP\s180\.00/], ["ar", /١٨٠٫٠٠/]] as const) {
+      const html = priced.render(locale);
+      expect(count(html, 'data-testid="ring-price"')).toBe(2);
+      expect(text(html)).toMatch(latte);
+    }
+    const bare = await load();
+    await bare.ring({ items: [{ n: "Latte", q: 2 }] });
+    expect(bare.render()).not.toContain('data-testid="ring-price"');
+  });
+
   it("lists the others oldest first, three lines and then how many more", async () => {
     const { ring, render } = await load();
     for (let n = 0; n < 7; n += 1) await ring();
