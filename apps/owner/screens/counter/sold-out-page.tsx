@@ -34,7 +34,7 @@ export function SoldOutPage({ ar, soldOut, onBack }: { ar: boolean; soldOut: Sol
   const Back = ar ? ChevronRight : ChevronLeft;
   const groups = menu ? menuGroups(menu, query, ar) : [];
   return (
-    <div className="grid gap-3" data-testid="cashier-sold-out">
+    <div className="grid gap-3" data-testid="cashier-sold-out" data-help="counter.sold-out.page">
       <Button type="button" variant="ghost" size="touch" className="justify-self-start -ms-3" data-testid="sold-out-back" onClick={onBack}>
         <Back aria-hidden="true" className="size-5" />{tr("Back", "رجوع")}
       </Button>
@@ -74,7 +74,7 @@ export function SoldOutPage({ ar, soldOut, onBack }: { ar: boolean; soldOut: Sol
                       {out && <span className="block text-sm font-medium text-destructive">{tr("Sold out until 4 AM", "نفد حتى الساعة 4 صباحًا")}</span>}
                     </span>
                     <Button type="button" variant={out ? "default" : "outline"} size="touch" className="shrink-0" disabled={busy}
-                      data-testid="sold-out-toggle" onClick={() => void soldOut.set(item, !out)}>
+                      data-testid="sold-out-toggle" data-help="counter.sold-out.toggle" data-help-state={busy ? "saving" : out ? "saved" : undefined} onClick={() => void soldOut.set(item, !out)}>
                       {busy ? tr("Saving…", "جارٍ الحفظ…") : out ? tr("Sell again", "إعادة البيع") : tr("Sold out", "نفد")}
                     </Button>
                   </div>

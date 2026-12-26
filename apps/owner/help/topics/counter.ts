@@ -47,6 +47,26 @@ export const counterName: Topic = {
   done: worksNow(w("The name is saved", "الاسم اتحفظ")),
 };
 
+/** Sold out today on the cashier phone (screens/counter/sold-out-page.tsx). Any signed-in cashier may do it (CASHIER.md). */
+export const counterSoldOut: Topic = {
+  id: "counter-sold-out",
+  counter: true,
+  title: w("Sold out today, on the cashier phone", "نفد اليوم، على موبايل الكاشير"),
+  steps: [
+    step("see", "counter.nav-more", w("Tap More", "دوس «المزيد»"), w("Tap More, at the bottom.", "دوس «المزيد» تحت."), { appears: "counter.sold-out" }),
+    step("see", "counter.sold-out", w("Open Sold out today", "افتح «نفد اليوم»"), w("Tap Sold out today.", "دوس «نفد اليوم»."), {
+      appears: "counter.sold-out.page", fine: w("It shows how many items are sold out.", "بيوريك عدد الأصناف اللي خلصت."),
+    }),
+    step("done", "counter.sold-out.toggle", w("Mark the item", "علّم الصنف"), w("Tap Sold out on the item.", "دوس «نفد» جنب الصنف."), {
+      note: w("Customers see it at once", "العملاء بيشوفوه على طول"),
+      busy: busy(w("Saving now", "بيتحفظ دلوقتي"), w("Saving…", "بيتحفظ…")),
+      failed: w("Not saved. Press again.", "متحفظش. اضغط تاني."),
+      fine: w("It comes back by itself at 4 AM. Or tap Sell again.", "بيرجع لوحده الساعة 4 الفجر. أو دوس «إعادة البيع»."),
+    }),
+  ],
+  done: worksNow(w("Sold out. Customers can't order it now", "نفد. العملاء مش هيقدروا يطلبوه دلوقتي")),
+};
+
 export const counterRing: Topic = {
   id: "counter-ring",
   counter: true,

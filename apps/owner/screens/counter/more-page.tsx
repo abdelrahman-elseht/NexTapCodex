@@ -11,14 +11,15 @@ import { typeName } from "../../order-stops/texts";
 import { Button } from "@/apps/shared/components/ui/button";
 import { arCount, enCount } from "@/apps/shared/plural";
 import { cn } from "@/apps/shared/utils";
+import type { Anchor } from "../../help/anchors";
 import { SoldOutPage } from "./sold-out-page";
 import type { Alerts } from "./use-alerts";
 import type { SoldOut } from "./use-sold-out";
 import type { Stops } from "./use-stops";
 
-function Row({ label, detail, onPress, open, testId, danger }: { label: string; detail?: ReactNode; onPress: () => void; open?: boolean; testId: string; danger?: boolean }) {
+function Row({ label, detail, onPress, open, testId, danger, help }: { label: string; detail?: ReactNode; onPress: () => void; open?: boolean; testId: string; danger?: boolean; help?: Anchor }) {
   return (
-    <button type="button" data-testid={testId} aria-expanded={open} onClick={onPress}
+    <button type="button" data-testid={testId} data-help={help} aria-expanded={open} onClick={onPress}
       className="flex min-h-14 w-full items-center justify-between gap-3 py-2 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
       <span className="min-w-0 text-base font-medium">{label}</span>
       <span className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
@@ -62,7 +63,7 @@ export function MorePage({ ar, base, name, alerts, turnOn, stops, open, onOpen, 
           {open === "stops" && <div className="pb-3"><OrderStopsCard locale={ar ? "ar" : "en"} source={stopsSource} /></div>}
         </section>
       )}
-      <Row testId="more-sold-out" label={tr("Sold out today", "نفد اليوم")} onPress={() => { onOpen("sold-out"); window.scrollTo?.(0, 0); }}
+      <Row testId="more-sold-out" help="counter.sold-out" label={tr("Sold out today", "نفد اليوم")} onPress={() => { onOpen("sold-out"); window.scrollTo?.(0, 0); }}
         detail={soldOut.count ? (ar ? arCount(soldOut.count, ["صنف واحد", "صنفان", "أصناف", "صنفًا"]) : enCount(soldOut.count, "item")) : undefined} />
       <section>
         <Row testId="more-alerts" label={tr("Alerts and ring", "التنبيهات والرنين")} open={open === "alerts"} onPress={() => toggle("alerts")} danger={off || !ring.wanted}

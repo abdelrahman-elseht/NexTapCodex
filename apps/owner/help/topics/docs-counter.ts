@@ -2,7 +2,7 @@
 // cashier mode shows (help/counter.ts) and what the owner finds under Orders and cashiers. Facts follow
 // screens/counter/ and order-made.tsx (the cashier phone), order-page.tsx and order-history/made-orders.tsx (the owner's phone).
 import type { HelpDoc } from "../types";
-import { counterName, counterRing, counterStamp } from "./counter";
+import { counterName, counterRing, counterSoldOut, counterStamp } from "./counter";
 import { fromLesson } from "./from-lesson";
 import { ORDERS, STAMPS } from "./needs";
 import { w } from "./steps";
@@ -131,3 +131,11 @@ export const counterPhoneDocs: HelpDoc[] = [
     ],
   },
 ];
+
+export const counterSoldOutDoc: HelpDoc = {
+  id: "sold-out-counter", screen: "orders", need: ORDERS, counter: {}, lesson: counterSoldOut.id,
+  title: counterSoldOut.title,
+  job: w("mark an item sold out on the cashier phone", "أقول إن صنف خلص من موبايل الكاشير"),
+  words: w("sold out finished not available stock gone today cashier more", "خلص نفد خلصان مش موجود مفيش مخزون النهارده كاشير المزيد صنف"),
+  steps: fromLesson(counterSoldOut),
+};

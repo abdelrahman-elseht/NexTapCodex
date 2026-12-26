@@ -17,7 +17,7 @@ export const menuDocs: HelpDoc[] = [
     id: "sold-out", screen: "catalog", need: { feature: "catalog" }, lesson: soldOut.id,
     title: soldOut.title,
     job: { en: "mark an item sold out", ar: "أقول إن صنف خلص" },
-    words: { en: "sold out finished not available stock gone today", ar: "خلص نفد خلصان مش موجود مفيش مخزون النهارده صنف" },
+    words: { en: "sold out finished not available stock gone today list sell again", ar: "خلص نفد خلصان مش موجود مفيش مخزون النهارده صنف القايمة إعادة البيع رجعه للبيع" },
     steps: fromLesson(soldOut, { 2: { tips: [{ en: "It turns itself off at 4 in the morning the next day, so you don't have to remember.", ar: "بيرجع لوحده الساعة ٤ الفجر تاني يوم، فمش لازم تفتكر." }] } }),
   },
   lessonDoc(productOffer, "catalog", { en: "offer discount percent off new price start end product item deal", ar: "عرض خصم تخفيض سعر جديد بداية نهاية صنف منتج" },

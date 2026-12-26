@@ -22,6 +22,8 @@ export const ANCHORS = [
   "catalog.publish",
   "catalog.empty",
   "catalog.product.sold-out",
+  /** "Sold out today" for the whole menu (screens/catalog/sold-out-today.tsx): its line, the sheet and its "Sell again" buttons. */
+  "catalog.sold-out-today", "catalog.sold-out.sheet", "catalog.sold-out.again",
   /** The Products list: its Add button, the search box, a row's Offer and Ready in parts, and the way back from a
    *  product's page or the add form. */
   "catalog.add", "catalog.search", "catalog.product.offer", "catalog.product.ready", "catalog.product.ready.input", "catalog.back",
@@ -94,7 +96,11 @@ export const ANCHORS = [
   "loyalty.cashiers", "loyalty.cashier", "loyalty.add-cashier", "loyalty.counter-mode",
   /** `.ios`: an iPhone tab, which gets no notifications. `.blocked`: notifications are blocked. */
   "counter.ios", "counter.blocked", "pager.ios", "pager.blocked",
-  "counter.nav-orders", "counter.nav-stamps", "counter.alerts", "counter.ring", "counter.ring-on", "counter.phone", "counter.stamp", "counter.find", "counter.card",
+  /** The waiter page line on Pager devices (screens/waiter-link.tsx): the line, its QR code and its Copy link button. */
+  "pager.waiter", "pager.waiter-qr", "pager.waiter-copy",
+  "counter.nav-orders", "counter.nav-stamps", "counter.nav-more",
+  /** Sold out today on the cashier phone: its row under More, its page, and the item button (`data-help-state` saved once sold out). */
+  "counter.sold-out", "counter.sold-out.page", "counter.sold-out.toggle", "counter.alerts", "counter.ring", "counter.ring-on", "counter.phone", "counter.stamp", "counter.find", "counter.card",
   "counter.new-guest", "counter.name", "counter.name-field", "counter.name-save",
   "pager.tabs", "pager.tab-settings", "pager.line-counter", "pager.line-tables", "pager.connect", "pager.counter", "pager.test", "pager.connected", "pager.counter-on", "pager.tables", "pager.tables-save", "pager.limits",
   // Cashiers, cashier mode and stamps (screens/loyalty.tsx, screens/loyalty-parts/). `loyalty.is-on`/`is-off`: whether the

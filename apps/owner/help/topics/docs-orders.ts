@@ -1,8 +1,8 @@
 // Orders, the cashier phone and loyalty stamps. Facts follow screens/pager-devices.tsx, order-page.tsx, order-made.tsx,
 // screens/counter/, loyalty.tsx, counter-ring/copy.ts and order-history/.
 import type { HelpDoc } from "../types";
-import { cashierDocs, cashiersDoc, pagerDoc, ringDoc, tableDoc } from "./docs-cashiers";
-import { cancelOrderDoc, counterPhoneDocs, counterStampDocs, fakeOrderDoc } from "./docs-counter";
+import { cashierDocs, cashiersDoc, pagerDoc, ringDoc, tableDoc, waiterLinkDoc } from "./docs-cashiers";
+import { cancelOrderDoc, counterPhoneDocs, counterSoldOutDoc, counterStampDocs, fakeOrderDoc } from "./docs-counter";
 import { loyaltyDocs, loyaltySetupDoc } from "./docs-loyalty";
 import { ORDERS, STAMPS } from "./needs";
 
@@ -111,7 +111,9 @@ export const orderDocs: HelpDoc[] = [
   },
   ...counterStampDocs,
   ...counterPhoneDocs,
+  counterSoldOutDoc,
   pagerDoc,
+  waiterLinkDoc,
   tableDoc,
   {
     id: "history", screen: "orders", need: ORDERS, related: "old-orders",

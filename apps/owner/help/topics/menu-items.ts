@@ -76,13 +76,22 @@ export const hideProduct = lesson("hide-product", w("Hide an item", "إخفاء 
   saveProduct, publishProducts(),
 ]);
 
-export const soldOut = lesson("sold-out", w("An item runs out", "صنف خلص"), [
+export const soldOut = lesson("sold-out", w("Sold out today", "نفد اليوم"), [
   goProducts(),
-  done("catalog.product.sold-out", "catalog", w("Sold out today", "نفد اليوم"),
-    w("Turn on Sold out, under the item. A published page shows it at once.", "شغّل «نفد» تحت الصنف. لو صفحتك منشورة، بيظهر على طول."), {
+  done("catalog.product.sold-out", "catalog", w("Turn on Sold out", "شغّل «نفد اليوم»"),
+    w("Turn on Sold out today under the item.", "شغّل «نفد اليوم» تحت الصنف."), {
+      busy: { say: w("Wait a moment.", "استنى لحظة."), note: w("Saving now", "بيتحفظ دلوقتي"), short: w("Saving…", "بيتحفظ…") },
+      failed: w("Not saved. Read why, then try again.", "متحفظش. اقرا السبب وحاول تاني."),
       fine: w("It turns itself off at 4 in the morning.", "بيرجع لوحده الساعة ٤ الفجر."),
-      line: w("On a published page, guests see it right away. You can also do this from the item on your page.", "لو صفحتك منشورة، العملاء بيشوفوه على طول. وممكن تعملها كمان من الصنف في صفحتك."),
+      line: w("On a published page, guests see it right away.", "لو صفحتك منشورة، العملاء بيشوفوه على طول."),
     }),
+  step("see", "catalog.sold-out-today", w("Open the list", "افتح القايمة"), w("Tap Sold out today.", "دوس «نفد اليوم»."),
+    { screen: "catalog", appears: "catalog.sold-out.sheet",
+      fine: w("This line shows only while something is sold out.", "السطر ده بيظهر بس لما يكون فيه صنف خلص.") }),
+  step("tap", "catalog.sold-out.again", w("Sell it again", "ارجعه للبيع"), w("Tap Sell again.", "دوس «إعادة البيع»."),
+    { screen: "catalog", next: w("It is for sale again. Tap Next.", "رجع للبيع. دوس «التالي»."),
+      line: w("With two or more sold out, the button at the bottom says Sell all 2 again, and sells them all at once.",
+        "لو فيه صنفين أو أكتر خلصوا، الزرار اللي تحت بيرجعهم كلهم للبيع مرة واحدة.") }),
 ], {
   done: {
     ...published,

@@ -43,6 +43,23 @@ export const counterMode: Topic = {
   done: worksNow(w("Counter mode is on. Keep this app open", "وضع الكاونتر شغال. سيب التطبيق مفتوح")),
 };
 
+/** The waiter page's link and QR code, given to a waiter (waiter-link.tsx). Shown only where the page takes table orders. */
+export const waiterLink: Topic = {
+  id: "waiter-link",
+  title: w("Give the waiter page to a waiter", "ابعت صفحة النادل للويتر"),
+  steps: [
+    toPager(),
+    step("see", "pager.waiter", w("Open Waiter page", "افتح «صفحة النادل»"), w("Tap Waiter page.", "دوس «صفحة النادل»."), { ...onScreen,
+      appears: "pager.waiter-copy", fine: w("This line shows only when your page takes table orders.", "السطر ده بيظهر بس لو صفحتك بتاخد طلبات على الطاولات.") }),
+    step("read", "pager.waiter-qr", w("Look at the code and the link", "بص على الكود واللينك"), w("The waiter scans this code. Tap Next.", "النادل بيمسح الكود ده. دوس «التالي»."), { ...onScreen,
+      fine: w("The waiter can also open the link. There is no sign-in.", "النادل يقدر يفتح اللينك كمان. مفيش تسجيل دخول.") }),
+    step("tap", "pager.waiter-copy", w("Copy the link", "انسخ اللينك"), w("Tap Copy link.", "دوس «نسخ الرابط»."), { ...onScreen,
+      next: w("Send it to the waiter, then tap Next.", "ابعته للنادل، وبعدين دوس «التالي»."),
+      careful: w("Anyone with this link can open the waiter page. Give it only to your waiters.", "أي حد معاه اللينك يقدر يفتح صفحة النادل. ابعته لنوابك بس."),
+    }),
+  ],
+};
+
 export const tableCount: Topic = {
   id: "table-count",
   title: w("Number of tables", "عدد الطاولات"),

@@ -56,17 +56,17 @@ export function WaiterLink({ businessId, pageId, locale, open, onToggle }: LineS
 
   return (
     <div className="border-t" data-testid="waiter-link">
-      <SettingLine id="waiter" name={tr("Waiter page", "صفحة النادل")} value={tr("Link and QR code", "رابط ورمز QR")} open={open} onToggle={onToggle}>
+      <SettingLine id="waiter" data-help="pager.waiter" name={tr("Waiter page", "صفحة النادل")} value={tr("Link and QR code", "رابط ورمز QR")} open={open} onToggle={onToggle}>
         <div className="grid justify-items-center gap-3 text-center">
           <p className="text-sm">{tr("The waiter scans this with their phone. The page opens, and there they scan the customer's order code.",
             "يمسح النادل هذا الرمز بهاتفه فتفتح الصفحة، ومنها يمسح كود طلب العميل.")}</p>
-          <div className="rounded-xl border bg-white p-2" style={{ width: 238, height: 238 }}>
+          <div className="rounded-xl border bg-white p-2" style={{ width: 238, height: 238 }} data-help="pager.waiter-qr">
             {picture && <img src={picture} width={220} height={220} alt={tr("QR code for the waiter page", "رمز QR لصفحة النادل")} />}
           </div>
           <p dir="ltr" className="w-full break-all rounded-md bg-muted px-3 py-2 text-sm">{address}</p>
           <div className="flex flex-wrap justify-center gap-2">
             {typeof navigator.share === "function" && <Button type="button" size="touch" variant="outline" onClick={send}><Share2 aria-hidden="true" />{tr("Send the link", "إرسال الرابط")}</Button>}
-            <Button type="button" size="touch" variant="outline" onClick={() => void copy()}><Copy aria-hidden="true" />{tr("Copy link", "نسخ الرابط")}</Button>
+            <Button type="button" size="touch" variant="outline" data-help="pager.waiter-copy" onClick={() => void copy()}><Copy aria-hidden="true" />{tr("Copy link", "نسخ الرابط")}</Button>
           </div>
           {status && <p role="status" className="text-sm text-muted-foreground">{status}</p>}
         </div>

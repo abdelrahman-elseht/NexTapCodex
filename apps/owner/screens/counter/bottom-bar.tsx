@@ -56,7 +56,7 @@ export function BottomBar({ ar, page, onPage, stamps, orders, onScreen, onShow, 
   const nav = [
     { id: "orders" as const, label: tr("Orders", "الطلبات"), Icon: ClipboardList, help: "counter.nav-orders" },
     ...(stamps ? [{ id: "stamps" as const, label: tr("Stamps", "الأختام"), Icon: Stamp, help: "counter.nav-stamps" }] : []),
-    { id: "more" as const, label: tr("More", "المزيد"), Icon: Menu, help: undefined },
+    { id: "more" as const, label: tr("More", "المزيد"), Icon: Menu, help: "counter.nav-more" as const },
   ];
   return (
     <div className="sticky bottom-0 z-40 mt-auto border-t bg-background" style={{ paddingBottom: "env(safe-area-inset-bottom)" }} data-testid="cashier-bottom">

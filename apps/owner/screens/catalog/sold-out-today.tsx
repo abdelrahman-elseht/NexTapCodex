@@ -56,7 +56,7 @@ export function SoldOutToday({ businessId, pageId, locale, products, onSelling, 
 
   if (!soldOut.length) return null;
   return <>
-    <button type="button" data-testid="sold-out-today" aria-haspopup="dialog" onClick={() => { setNote({ words: "", failed: false }); setOpen(true); }}
+    <button type="button" data-testid="sold-out-today" data-help="catalog.sold-out-today" aria-haspopup="dialog" onClick={() => { setNote({ words: "", failed: false }); setOpen(true); }}
       className="mt-2 flex min-h-12 w-full items-center justify-between gap-3 rounded-lg bg-muted px-3 text-start text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.99]">
       <span className="font-semibold">{text(locale, "Sold out today", "نفد اليوم")} · <span className="tabular-nums">{soldOut.length}</span></span>
       <span className="flex items-center gap-1 text-muted-foreground">{text(locale, "See all", "عرض الكل")}<Next aria-hidden="true" className="size-4" /></span>
@@ -69,11 +69,11 @@ export function SoldOutToday({ businessId, pageId, locale, products, onSelling, 
           {busy === "all" ? <Loader2 aria-hidden="true" className="size-5 motion-safe:animate-spin" /> : sellAllLabel(soldOut.length, locale)}
         </Button>}>
         <SheetDescription className="text-sm text-muted-foreground">{text(locale, "Customers can’t order these. They come back by themselves at 4 AM.", "لا يمكن للعملاء طلبها. تعود وحدها الساعة 4 صباحًا.")}</SheetDescription>
-        <ul className="grid divide-y">
+        <ul className="grid divide-y" data-help="catalog.sold-out.sheet">
           {soldOut.map((product) => <li key={product.id} className="flex items-center gap-3 py-2">
             <ProductThumb businessId={businessId} pageId={pageId} locale={locale} product={product} className="size-12" />
             <span className="min-w-0 flex-1 break-words text-sm font-semibold">{nameOf(product, locale)}</span>
-            <Button type="button" variant="outline" size="touch" className="shrink-0 font-semibold" disabled={Boolean(busy)} focusableWhenDisabled={busy === product.id}
+            <Button type="button" variant="outline" size="touch" className="shrink-0 font-semibold" data-help="catalog.sold-out.again" disabled={Boolean(busy)} focusableWhenDisabled={busy === product.id}
               aria-label={text(locale, `Sell ${nameOf(product, locale)} again`, `إعادة بيع ${nameOf(product, locale)}`)}
               onClick={() => void sell(product.id, [product.id], () => setSoldOut(businessId, pageId, product.id, false))}>
               {busy === product.id ? <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" /> : text(locale, "Sell again", "إعادة البيع")}

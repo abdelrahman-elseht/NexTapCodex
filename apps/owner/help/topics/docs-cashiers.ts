@@ -3,7 +3,7 @@ import type { HelpDoc, Need } from "../types";
 import { addCashier, cashierMode, cashierOff, changePin, counterPhoneOff, waiterTables } from "./cashiers";
 import { fromLesson } from "./from-lesson";
 import { ORDERS } from "./needs";
-import { connectPhone, counterMode, tableCount } from "./pager";
+import { connectPhone, counterMode, tableCount, waiterLink } from "./pager";
 import { onePhoneRings, w } from "./steps";
 
 const OWNER: Need = { ...ORDERS, owner: true };
@@ -74,6 +74,14 @@ export const pagerDoc: HelpDoc = {
       tips: [{ ...w("Connect every phone that should get orders. Each phone is connected on its own.", "وصّل كل موبايل المفروض يستقبل الطلبات. كل موبايل لوحده."), need: { feature: "staffExtras" } }],
     },
   }),
+};
+
+export const waiterLinkDoc: HelpDoc = {
+  id: "waiter-link", screen: "orders", need: ORDERS, lesson: waiterLink.id,
+  title: waiterLink.title,
+  job: w("give the waiter page to a waiter", "أعطي صفحة النادل للويتر"),
+  words: w("waiter page link qr code send copy scan order share ويتر جرسون نادل لينك رابط صفحة كود QR انسخ ابعت مسح", "ويتر جرسون نادل لينك رابط صفحة كود QR انسخ ابعت مسح طلب"),
+  steps: fromLesson(waiterLink),
 };
 
 export const ringDoc: HelpDoc = {
