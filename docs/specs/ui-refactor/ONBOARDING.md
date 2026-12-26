@@ -1,6 +1,6 @@
 # Onboarding, owner's decisions so far
 
-Status: **part 1 drawn a second time on 2026-12-26 and waiting for the owner; parts 2 and 3 not drawn yet. Nothing is built.** Step 10 in [TASKS.md](TASKS.md). The pictures and their scripts are not in the repository (project folder `design/onboarding/round-2/`). Where the sections below differ, [Decided on 2026-12-26](#decided-on-2026-12-26) and [the second drawing](#part-1-second-drawing-proposed-not-approved) win.
+Status: **the second drawing of part 1 was accepted on 2026-12-26; part 2 is drawn and waiting for the owner; part 3 is not drawn yet. Nothing is built.** Step 10 in [TASKS.md](TASKS.md). The pictures and their scripts are not in the repository (project folder `design/onboarding/round-2/`). Where the sections below differ, [Decided on 2026-12-26](#decided-on-2026-12-26) and [the second drawing](#part-1-second-drawing-accepted) and [part 2](#part-2-drawing-proposed-not-approved) win.
 
 ## Decided
 
@@ -66,7 +66,9 @@ The owner gave it 3 out of 10. It felt rushed, things were missing (the question
 - Related things close together, nothing competing, no big half-empty page.
 - Several options can be ticked; every suggestion can be edited; "add my own" wherever options are offered, the tone of voice included.
 
-## Part 1, second drawing (proposed, not approved)
+## Part 1, second drawing (accepted)
+
+The owner answered "good" on 2026-12-26. Not answered: whether "the background of the services" meant the back of a service card (drawn) or its colour.
 
 The café page inside each picture is drawn by the guest page's own renderer with made-up details, in Arabic and English.
 
@@ -86,7 +88,7 @@ The café page inside each picture is drawn by the guest page's own renderer wit
 
 Also drawn: the windows (add a number, own voice, own question, review), the live page with its QR code, coming back later from Home, while photos are read, a photo that is too big or unreadable, and both ways without the AI reader.
 
-**Still to draw.** Part 2: categories; items (flavours as one item, sizes, extras, details); choices; photos by category; preparation time per group; checkpoint. Part 3: ways to order, hours, delivery price, tax, service and currency; who gets orders, phones, tables, extra minutes, late time and limits; offers; loyalty; who works with you; checkpoint and "Show me how".
+**Still to draw.** Part 3: ways to order, hours, delivery price, tax, service and currency; who gets orders, phones, tables, extra minutes, late time and limits; offers; loyalty; who works with you; checkpoint and "Show me how".
 
 **Not in setup:** stopping orders and "sold out today" (for a busy day); planned changes (later, from Home); sales, order history, customers and Wi-Fi sign-ups (empty at the start); page link, plan and QR look (set by NexTap); search text (background work, later); Telegram (later, optional); size chart (clothes shops only).
 
@@ -101,6 +103,32 @@ Also drawn: the windows (add a number, own voice, own question, review), the liv
 - PDF upload, and no database change.
 - Found while drawing: on the guest page an Arabic word at the bottom (the big footer word) is cut at its lower edge. The picture shows it whole.
 
+## Part 2 drawing (proposed, not approved)
+
+The menu pieces in the pictures are drawn by the guest page's own renderer with a made-up menu. It reuses the built Products screen, product card, group window, category window and add window.
+
+| Screen | One question | On it |
+|---|---|---|
+| 1 | Are these your sections? | Read from the menu photos; rename, order; suggested sections say which items move; add your own |
+| 2 | One item, several flavours? | Joined families with each flavour's price, untick to keep apart, join others yourself |
+| 3 | Check names and prices | One tab per section; unclear prices first; add an item; choose several (move, price, hide, delete). A row opens the product card |
+| 4 | What can guests choose? | Groups per section, from the menu or suggested; the owner types every price; which items get them; add your own |
+| 5 | Add photos of your items | By section, many at once; a big section in two upload groups, one switch makes them real sections. An unsure photo asks "which item is this?" |
+| 6 | How long to make? | One time for each group of sections; an item that takes longer |
+| End | Your menu is ready | The real menu; "Publish now" or "Keep going to orders" |
+
+Also drawn: the windows, "as guests see it", while the menu is read, a page that is not clear, and both ways without the AI reader.
+
+**New, to check before building** (not in today's code):
+
+- Flavours joined without a press (today the owner taps to merge).
+- Suggested sections, and which items move into them.
+- Splitting a big section into upload groups.
+- Choosing several items at once.
+- Picking which items get a group of choices (today a group goes on the whole section).
+- Ready lists of common café items for setup without the reader (fixed lists, no cost).
+- Time choices stay as the code has them: 10, 15, 20, 25, 30, 45 minutes.
+
 ## Waiting for the owner
 
-1. Comments on part 1, before part 2 is drawn.
+1. Comments on part 2, before part 3 is drawn.
