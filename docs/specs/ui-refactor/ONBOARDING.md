@@ -1,6 +1,6 @@
 # Onboarding, owner's decisions so far
 
-Status: **the second drawing of part 1 was accepted on 2026-12-26; part 2 is drawn and waiting for the owner; part 3 is not drawn yet. Nothing is built.** Step 10 in [TASKS.md](TASKS.md). The pictures and their scripts are not in the repository (project folder `design/onboarding/round-2/`). Where the sections below differ, [Decided on 2026-12-26](#decided-on-2026-12-26) and [the second drawing](#part-1-second-drawing-accepted) and [part 2](#part-2-drawing-proposed-not-approved) win.
+Status: **the second drawing of part 1 was accepted on 2026-12-26; part 2 was liked the same day; part 3 is drawn and waiting for the owner. Nothing is built.** Step 10 in [TASKS.md](TASKS.md). The pictures and their scripts are not in the repository (project folder `design/onboarding/round-2/`). Where the sections below differ, [Decided on 2026-12-26](#decided-on-2026-12-26) and [the second drawing](#part-1-second-drawing-accepted) [part 2](#part-2-drawing-liked) and [part 3](#part-3-drawing-proposed-not-approved) win.
 
 ## Decided
 
@@ -88,8 +88,6 @@ The café page inside each picture is drawn by the guest page's own renderer wit
 
 Also drawn: the windows (add a number, own voice, own question, review), the live page with its QR code, coming back later from Home, while photos are read, a photo that is too big or unreadable, and both ways without the AI reader.
 
-**Still to draw.** Part 3: ways to order, hours, delivery price, tax, service and currency; who gets orders, phones, tables, extra minutes, late time and limits; offers; loyalty; who works with you; checkpoint and "Show me how".
-
 **Not in setup:** stopping orders and "sold out today" (for a busy day); planned changes (later, from Home); sales, order history, customers and Wi-Fi sign-ups (empty at the start); page link, plan and QR look (set by NexTap); search text (background work, later); Telegram (later, optional); size chart (clothes shops only).
 
 **To check before building:**
@@ -101,9 +99,11 @@ Also drawn: the windows (add a number, own voice, own question, review), the liv
 - Reading colours from screenshots on the phone (no AI cost) without picking up the app's own white and blue.
 - Menu photos: 25 was chosen; the code reads 20. Five more cost about half a US cent per new café, once.
 - PDF upload, and no database change.
-- Found while drawing: on the guest page an Arabic word at the bottom (the big footer word) is cut at its lower edge. The picture shows it whole.
+- Found while drawing: on the guest page an Arabic word at the bottom (the big footer word) is cut at its lower edge. The picture shows it whole. Fixed since (6ca511af).
 
-## Part 2 drawing (proposed, not approved)
+## Part 2 drawing (liked)
+
+The owner answered "nice" on 2026-12-26 after seeing the pictures, with no changes. Joining flavours into one item and suggesting sections were the owner's own requests.
 
 The menu pieces in the pictures are drawn by the guest page's own renderer with a made-up menu. It reuses the built Products screen, product card, group window, category window and add window.
 
@@ -129,6 +129,32 @@ Also drawn: the windows, "as guests see it", while the menu is read, a page that
 - Ready lists of common café items for setup without the reader (fixed lists, no cost).
 - Time choices stay as the code has them: 10, 15, 20, 25, 30, 45 minutes.
 
+## Part 3 drawing (proposed, not approved)
+
+The bill and checkout pieces in the pictures are the guest page's own, with a made-up menu. The screens are shorter versions of the built Ordering, Staff phones, checkout offers, Stamp card, Staff and Team screens. They use no AI.
+
+| Screen | One question | On it |
+|---|---|---|
+| 1 | How do people get their order? | At a table, delivery, pick up (several); number of tables; delivery price or free; when orders are taken |
+| 2 | What is added to the bill? | A real delivery bill; 14% tax with its note; table service off (its note shows when turned on); which orders pay tax; currency |
+| 3 | Where do new orders reach you? | The page's WhatsApp with the message that arrives; set up the counter phone; test ring; whether delivery and pick up ring too |
+| 4 | When is an order ready? | The longest item plus extra minutes; the time when no item has one; when an order turns red; limits against fake orders |
+| 5 | Give guests an offer? | Ideas from the menu with a money example, tick several, edit, make your own; give both or only the bigger one; the real bill |
+| 6 | Reward your regulars? | Stamp card, stamps needed, what is free, the words at checkout, rules |
+| 7 | Who works with you? | Cashiers, managers and waiters by name and PIN; helpers by email as Admin, Menu or Look only; who to trust with which |
+| End | Your café is ready | What is done, what is left; "Publish now" or see the page first |
+| Live | You are live | QR code, link, lessons |
+
+Also drawn: chosen order times, table service, connecting the counter phone, changing and making an offer, stamp rules, adding a cashier or waiter, inviting a helper, and screen 3 on a plan without the ringing phone.
+
+**By plan** (from the code): a ringing counter phone, one cashier and one manager from tier 3; stamps, more cashiers, waiter tables, more phones, order limits and late orders on tier 4. A smaller plan skips what it does not have.
+
+**To check before building:**
+
+- Offer ideas are fixed patterns filled from the menu, so no new cost.
+- The counter phone is connected on that phone, by signing in there. There is no connect-by-QR, and the drawing shows none.
+- Every value saves through the calls the built screens already use; no database change.
+
 ## Waiting for the owner
 
-1. Comments on part 2, before part 3 is drawn.
+1. Comments on part 3.
