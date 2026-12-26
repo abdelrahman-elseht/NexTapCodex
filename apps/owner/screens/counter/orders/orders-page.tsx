@@ -10,7 +10,7 @@ import { OrderRow, useLeaving } from "./order-rows";
 import type { Place } from "./requests";
 import type { Entry, Tab } from "./tabs";
 import type { Orders } from "./use-orders";
-import { emptyText, tabName, type Locale } from "./words";
+import { emptyNoAlerts, emptyText, tabName, type Locale } from "./words";
 import { CafeTimes } from "../../../order-history/cafe-times";
 
 /** Kept by the screen above, so another page and back shows the same order. */
@@ -30,11 +30,12 @@ function useWide() {
   return wide;
 }
 
-export function OrdersPage({ orders, place, view, setView, show, onShown, again, notice, scan }: {
+export function OrdersPage({ orders, place, view, setView, show, onShown, again, notice, scan, noAlerts }: {
   orders: Orders; place: Place; view: OrdersView; setView: (change: (view: OrdersView) => OrdersView) => void;
   /** An order to open (a notification, Undo, a line at the foot), until it is on screen. */ show: string | null; onShown: () => void;
   /** Changes when a notification is opened again, so the Worker is asked again. */ again: number;
   /** Lines above the tabs: alerts off, orders stopped. */ notice?: ReactNode; /** "Scan order", at the top of New. */ scan?: ReactNode;
+  /** This phone has no alerts, so new orders may never reach it. */ noAlerts?: boolean;
 }) {
   const { ar, base } = place, locale: Locale = ar ? "ar" : "en";
   const { tabs, ready, now, session } = orders;
@@ -112,7 +113,7 @@ export function OrdersPage({ orders, place, view, setView, show, onShown, again,
       <div role="tabpanel" id="orders-panel" aria-labelledby={`orders-tab-${tab}`} className="grid gap-2">
         {tab === "new" && scan}
         {!list.length ? <p className="py-8 text-center text-muted-foreground" data-testid="orders-empty">
-          {ready ? emptyText[tab][locale] : ar ? "جارٍ التحميل…" : "Loading…"}</p>
+          {ready ? (noAlerts && tab === "new" ? emptyNoAlerts[locale] : emptyText[tab][locale]) : ar ? "جارٍ التحميل…" : "Loading…"}</p>
           : wide ? (
             <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-6">
               <ul className="grid divide-y">{rows.map(({ entry, leaving }) => <li key={entry.key} className={cn("nx-row", leaving && "nx-row-out")} inert={leaving}><div className="min-h-0">{row(entry)}</div></li>)}</ul>

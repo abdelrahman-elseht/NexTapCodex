@@ -105,6 +105,7 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
         ) : page === "orders" ? (
           <OrdersPage orders={orders} place={place} view={view} setView={setView} show={show} onShown={() => setShow(null)} again={linked?.at ?? 0}
             notice={<StatusLines ar={ar} alerts={alerts} tables={tables} turnOn={turnOn} onAllow={() => go("more", "alerts")} stops={stops} onStops={() => go("more", "stops")} />}
+            noAlerts={alerts === "off" || alerts === "failed" || alerts === "blocked" || alerts === "ios"}
             scan={<OrderCodeScan ar={ar} base={base} onSignedOut={onSignedOut} />} />
         ) : page === "stamps" && loyalty ? (
           <div className="mx-auto max-w-md"><StampsPage ar={ar} state={state} stamps={stamps} /></div>
