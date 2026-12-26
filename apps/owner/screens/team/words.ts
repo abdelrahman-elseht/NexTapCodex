@@ -48,6 +48,8 @@ export const teamWords = {
     save: "Save", saving: "Saving…", saved: "Saved", stop: "Stop all access",
     otherPages: "They also have access on another page of yours. Open that page to change it.",
     inactive: "Access is off for this person.",
+    ownerOnly: "Only the owner can invite people", ownerOnlyBody: "Ask the owner to invite them, or to change what someone can do.",
+    ownerOnlyMessage: (email: string | null) => `Hi, I can't invite people in NexTap. Can you help?${email ? ` My email is ${email}.` : ""}`,
   },
   ar: {
     title: "من يساعدك؟", help: "المساعدة", how: "كيف أفعل هذا", loading: "جارٍ تحميل فريقك",
@@ -66,6 +68,8 @@ export const teamWords = {
     save: "حفظ", saving: "جارٍ الحفظ…", saved: "تم الحفظ", stop: "إيقاف كل الصلاحيات",
     otherPages: "له صلاحيات على صفحة أخرى عندك. افتح تلك الصفحة لتغييرها.",
     inactive: "صلاحيات هذا الشخص متوقفة.",
+    ownerOnly: "صاحب النشاط وحده يدعو الأشخاص", ownerOnlyBody: "اطلب من صاحب النشاط دعوتهم، أو تغيير ما يمكن لأي شخص فعله.",
+    ownerOnlyMessage: (email: string | null) => `مرحبًا، لا أستطيع دعوة أشخاص في NexTap. هل يمكنك المساعدة؟${email ? ` بريدي الإلكتروني \u2068${email}\u2069.` : ""}`,
   },
 } as const;
 

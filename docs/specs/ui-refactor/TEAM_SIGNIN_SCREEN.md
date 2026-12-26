@@ -71,6 +71,7 @@ The owner then asked for it to be clearer, and accepted this on 2026-12-25:
 - Title "Who helps you?", then the count of helpers and of people waiting to join.
 - One line per person: what they can change, and whether they see orders and money.
 - "Waiting to join" apart from "Did not join in time". An ended invite offers "Send a new invite" (the existing invite request; the Worker refuses Resend once it has ended).
+- Someone who is not the owner and opens this page's address sees "Only the owner can invite people", "Ask the owner" (WhatsApp with a ready message) and no form. The Worker refuses them everything on it (`tests/integration/phase2-contracts/owner/owner-collaborator-invite-denials.test.ts`).
 - Revoked and accepted invites under one closed line. The result of Send again and Cancel invite shows on its own row.
 - A removed membership (`active` = 0) stays listed and says so.
 
