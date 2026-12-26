@@ -1,38 +1,51 @@
 // Guest page lessons that add to a list on the page, each on its own screen: gallery photos, then one card for a service, a
-// question or a location.
-import type { Step, Topic, Words } from "../types";
-import { goPages, look, openPart, published, publishPage, saveWindow, step, w } from "./steps";
+// review, a question or a location.
+import type { Topic, Words } from "../types";
+import { fillAndSave, goPages, openPart, published, publishPage, step, w } from "./steps";
 
-const add = (button: Words): Step => ({
-  kind: "see", anchor: "editor.add", appears: "editor.fields", screen: "pages",
-  title: { en: "Add a new one", ar: "ضيف واحد جديد" }, short: { en: "Add", ar: "إضافة" }, say: { en: `Tap ${button.en}.`, ar: `دوس «${button.ar}».` },
-});
+type Section = Parameters<typeof openPart>[0];
 
-const addCard = (id: string, title: Words, section: Parameters<typeof openPart>[0], open: { name: Words; say: Words }, button: Words, fill: Words): Topic => ({
+const addCard = (id: string, title: Words, section: Section, name: Words, say: Words, button: Words, fill: Words): Topic => ({
   id, title, done: published,
-  steps: [goPages(), openPart(section, "editor.add", open.name, open.say), add(button),
-    look("editor.fields", { en: "Fill it in", ar: "املا البيانات" }, fill,
-      { fine: { en: "Next shows when nothing is missing.", ar: "«التالي» بيظهر لما مفيش حاجة ناقصة." } }),
-    saveWindow, publishPage()],
+  steps: [
+    goPages(),
+    openPart(section, "editor.add", name, say),
+    step("see", "editor.add", w("Add a new one", "أضف واحدًا"), w(`Tap ${button.en}.`, `اضغط «${button.ar}».`), { appears: "editor.fields", screen: "pages" }),
+    fillAndSave("list.screen", w("Fill it in and save", "املأ البيانات واحفظ"), fill,
+      { fine: w("The line by Done says what is missing.", "السطر فوق «تم» يوضح ما ينقص.") }),
+    publishPage(),
+  ],
 });
 
 export const pageGallery: Topic = {
-  id: "page-gallery", title: { en: "Add gallery photos", ar: "ضيف صور للمعرض" }, done: published,
-  steps: [goPages(),
-    step("see", "part.photos", w("Open your photos", "افتح الصور"), w("Tap Photos.", "دوس «الصور»."), { appears: "photos.add", screen: "pages" }),
-    look("photos.add", w("Add your photos", "ضيف صورك"), w("Tap Add photos, pick one or more, wait for them to show, then tap Next.", "دوس «إضافة صور»، اختار صورة أو أكتر، استنى لحد ما يظهروا، وبعدين دوس «التالي»."),
-      { line: w("They save by themselves. Undo takes them back.", "بيتحفظوا لوحدهم. «تراجع» بيشيلهم.") }),
-    publishPage()],
+  id: "page-gallery", title: w("Add gallery photos", "أضف صورًا للمعرض"), done: published,
+  steps: [
+    goPages(),
+    step("see", "part.photos", w("Open your photos", "افتح الصور"), w("Tap Photos.", "اضغط «الصور»."), { appears: "photos.add", screen: "pages" }),
+    step("see", "photos.add", w("Add your photos", "أضف صورك"), w("Tap Add photos, then pick one or more.", "اضغط «إضافة صور»، ثم اختر صورة أو أكثر."),
+      { appears: "identity.undo", screen: "pages", line: w("They save by themselves. Undo takes them back.", "تُحفظ وحدها. «تراجع» يزيلها.") }),
+    publishPage(),
+  ],
+  missing: {
+    when: "photos.full", offer: "",
+    title: w("Your gallery is full", "المعرض ممتلئ"),
+    body: w("Remove a photo first, then add the new one.", "احذف صورة أولًا، ثم أضف الجديدة."),
+    action: w("Done", "تم"),
+  },
 };
 
-export const pageService = addCard("page-service", { en: "Add a service", ar: "ضيف خدمة" }, "services",
-  { name: { en: "Open your services", ar: "افتح الخدمات" }, say: { en: "Tap Services.", ar: "دوس «الخدمات»." } },
-  { en: "Add a service", ar: "إضافة خدمة" }, { en: "Add a photo and a name, then tap Next.", ar: "ضيف صورة واسم، وبعدين دوس «التالي»." });
+export const pageService = addCard("page-service", w("Add a service", "أضف خدمة"), "services",
+  w("Open your services", "افتح الخدمات"), w("Tap Services.", "اضغط «الخدمات»."),
+  w("Add a service", "إضافة خدمة"), w("Add a photo and a name, then tap Done.", "أضف صورة واسمًا، ثم اضغط «تم»."));
 
-export const pageQuestion = addCard("page-question", { en: "Add a common question", ar: "ضيف سؤال شائع" }, "faq",
-  { name: { en: "Open the questions", ar: "افتح الأسئلة" }, say: { en: "Tap Questions.", ar: "دوس «الأسئلة»." } },
-  { en: "Add a question", ar: "إضافة سؤال" }, { en: "Type the question and the answer, then tap Next.", ar: "اكتب السؤال والجواب، وبعدين دوس «التالي»." });
+export const pageReview = addCard("page-review", w("Add a customer review", "أضف تقييم عميل"), "reviews",
+  w("Open your reviews", "افتح التقييمات"), w("Tap Reviews.", "اضغط «التقييمات»."),
+  w("Add a review", "إضافة تقييم"), w("Type what they said and their name, then tap Done.", "اكتب ما قاله العميل واسمه، ثم اضغط «تم»."));
 
-export const pageBranch = addCard("page-branch", { en: "Add a location", ar: "ضيف فرع" }, "branches",
-  { name: { en: "Open your locations", ar: "افتح الفروع" }, say: { en: "Tap Locations.", ar: "دوس «الفروع»." } },
-  { en: "Add a location", ar: "إضافة فرع" }, { en: "Type the name and the address, then tap Next.", ar: "اكتب اسم الفرع والعنوان، وبعدين دوس «التالي»." });
+export const pageQuestion = addCard("page-question", w("Add a common question", "أضف سؤالًا شائعًا"), "faq",
+  w("Open the questions", "افتح الأسئلة"), w("Tap Questions.", "اضغط «الأسئلة»."),
+  w("Add a question", "إضافة سؤال"), w("Type the question and the answer, then tap Done.", "اكتب السؤال والإجابة، ثم اضغط «تم»."));
+
+export const pageBranch = addCard("page-branch", w("Add a location", "أضف فرعًا"), "branches",
+  w("Open your locations", "افتح الفروع"), w("Tap Locations.", "اضغط «الفروع»."),
+  w("Add a location", "إضافة فرع"), w("Type the name and the address, then tap Done.", "اكتب اسم الفرع والعنوان، ثم اضغط «تم»."));

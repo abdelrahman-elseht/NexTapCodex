@@ -21,7 +21,8 @@ const byId = (context: HelpContext, id: string) => visibleDocs(helpDocs, context
 
 // The guest page lessons (help/topics/docs-page-lessons.ts). `page-style` is the owner's own job, like `people`.
 const PAGE_LESSONS = ["page-name", "page-logo", "page-cover", "page-hours", "page-special-day", "page-contact", "page-links", "page-gallery", "page-service",
-  "page-question", "page-payments", "page-branch", "page-button-texts", "page-move-section", "page-style", "page-guest-view", "page-publish", "page-delete-photo"];
+  "page-question", "page-payments", "page-branch", "page-button-texts", "page-move-section", "page-style", "page-guest-view", "page-publish", "page-delete-photo",
+  "page-news", "page-about", "page-review"];
 // The owner's own screens (help/topics/docs-owner.ts): planned changes, sharing, Wi-Fi, and the short ones.
 const OWNER_DOCS = ["planned-changes", "planned-edit", "planned-cancel", "share-link", "share", "page-link", "wifi", "wifi-details", "signups", "signup-delete",
   "my-plan", "switch-page", "language", "sign-out", "app-update"];

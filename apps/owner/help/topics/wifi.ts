@@ -1,32 +1,27 @@
 // Guest Wi-Fi lessons: the network, the details visitors are asked for (they end in Pages, where Publish is), and the
 // sign-ups. NexTap turns visitor Wi-Fi on; where the screen says it is not, the lesson says so and stops.
-import type { Step, Topic } from "../types";
-import { busy, done, goPages, goTo, publishPage, published, saveWindow, w, worksNow } from "./steps";
+import type { Topic } from "../types";
+import { busy, done, fillAndSave, goPages, goTo, publishPage, published, step, w, worksNow } from "./steps";
 
 const openWifi = goTo("wifi", "wifi.network", w("Wi-Fi setup", "إعداد Wi-Fi"));
-/** The Wi-Fi screen's Done saves a draft, as a window on Pages does. */
-const saveWifi: Step = { ...saveWindow, screen: "wifi" };
 const locked: NonNullable<Topic["missing"]> = {
   when: "wifi.locked", offer: "",
-  title: { en: "Visitor Wi-Fi is not open here", ar: "واي فاي العملاء مش متاح هنا" },
-  body: { en: "Read the reason on the screen. NexTap turns visitor Wi-Fi on.", ar: "اقرا السبب في الشاشة. NexTap هي اللي بتشغل واي فاي العملاء." },
-  action: { en: "Contact NexTap", ar: "تواصل مع NexTap" },
+  title: w("Your plan has no guest Wi-Fi", "خطتك لا تشمل واي فاي العملاء"),
+  body: w("To add it, contact NexTap.", "لإضافته، تواصل مع NexTap."),
+  action: w("Contact NexTap", "تواصل مع NexTap"),
 };
 
 export const wifiNetwork: Topic = {
   id: "wifi",
-  title: { en: "Set up guest Wi-Fi", ar: "ظبط واي فاي العملاء" },
+  title: w("Set up guest Wi-Fi", "إعداد واي فاي العملاء"),
   steps: [
     openWifi,
-    {
-      kind: "read", anchor: "wifi.section", screen: "wifi",
-      title: { en: "Type the network", ar: "اكتب الشبكة" }, short: { en: "Network", ar: "الشبكة" },
-      say: { en: "Type the network name and password, then tap Next.", ar: "اكتب «اسم الشبكة» و«كلمة المرور»، وبعدين دوس «التالي»." },
-      fine: { en: "No password? Tap It has no password.", ar: "من غير باسورد؟ دوس «الشبكة بلا كلمة مرور»." },
-    },
-    saveWifi,
+    fillAndSave("question.screen", w("Type the network", "اكتب الشبكة"),
+      w("Type the network name and password, then tap Done.", "اكتب «اسم الشبكة» و«كلمة المرور»، ثم «تم»."),
+      { screen: "wifi", fine: w("No password? Tap It has no password.", "بلا كلمة مرور؟ اضغط «الشبكة بلا كلمة مرور».") }),
     goPages(),
-    publishPage(),
+    // Your page takes a moment to show its Publish: the lesson waits there instead of going back to Wi-Fi.
+    publishPage({ holds: true }),
   ],
   done: published,
   missing: locked,
@@ -34,79 +29,68 @@ export const wifiNetwork: Topic = {
 
 export const wifiDetails: Topic = {
   id: "wifi-details",
-  title: { en: "Ask visitors for details", ar: "اطلب بيانات من العملاء" },
+  title: w("Ask guests for their details", "طلب بيانات العملاء"),
   steps: [
     openWifi,
-    {
-      kind: "read", anchor: "wifi.ask", screen: "wifi",
-      title: { en: "Turn it on", ar: "شغّلها" }, short: { en: "Turn it on", ar: "شغّل" },
-      say: { en: "Turn on Ask guests for their details first, then tap Next.", ar: "شغّل «اطلب بيانات العميل أولًا»، وبعدين دوس «التالي»." },
-    },
-    {
-      kind: "read", anchor: "wifi.form", screen: "wifi",
-      title: { en: "Add what you ask for", ar: "ضيف اللي هتطلبه" }, short: { en: "Add fields", ar: "الحقول" },
-      say: { en: "Tap You ask, then Add a question. Name it, then tap Next.", ar: "دوس «تطلب»، وبعدين «إضافة سؤال». سمّيه، وبعدين دوس «التالي»." },
-      careful: { en: "Answers are deleted after the days you choose there, from 1 to 7.", ar: "الإجابات بتتمسح بعد الأيام اللي بتختارها هناك، من ١ لـ ٧." },
-    },
-    saveWifi,
+    step("see", "wifi.form-switch", w("Turn it on", "شغّله"), w("Turn on Ask guests for their details first.", "شغّل «اطلب بيانات العميل أولًا»."),
+      { appears: "wifi.asked", screen: "wifi" }),
+    step("see", "wifi.asked", w("Open what you ask", "افتح ما تطلبه"), w("Tap You ask.", "اضغط «تطلب»."), { appears: "wifi.form", screen: "wifi" }),
+    fillAndSave("question.screen", w("Add your questions", "أضف أسئلتك"),
+      w("Tap Add a question, name it, then tap Done.", "اضغط «إضافة سؤال»، وسمّه، ثم «تم»."), {
+        screen: "wifi",
+        careful: w("Answers are deleted after the days you choose there, from 1 to 7.", "تُحذف الإجابات بعد المدة التي تختارها هناك، من 1 إلى 7 أيام."),
+      }),
     goPages(),
-    publishPage(),
+    // Your page takes a moment to show its Publish: the lesson waits there instead of going back to Wi-Fi.
+    publishPage({ holds: true }),
   ],
   done: published,
   missing: locked,
 };
 
 const openSignups = goTo("leads", "leads.export", w("Wi-Fi sign-ups", "تسجيلات الواي فاي"));
-const DAYS = { en: "Only the days in From and Through are listed, seven at most.", ar: "بيظهر بس الأيام اللي في «من» و«إلى»، وأكترها ٧." };
+const DAYS = w("Only the days in From and Through are listed, seven at most.", "تظهر فقط الأيام بين «من» و«إلى»، و7 أيام على الأكثر.");
+const none: NonNullable<Topic["missing"]> = {
+  when: "leads.empty", offer: "",
+  title: w("No sign-ups in these days", "لا توجد تسجيلات في هذه الأيام"),
+  body: w("Change From and Through to look further.", "غيّر «من» و«إلى» لترى أيامًا أخرى."),
+  action: w("Done", "تم"),
+};
 
 export const signups: Topic = {
   id: "signups",
-  title: { en: "See and download Wi-Fi sign-ups", ar: "شوف ونزّل تسجيلات الواي فاي" },
+  title: w("See and download Wi-Fi sign-ups", "رؤية تسجيلات الواي فاي وتنزيلها"),
   steps: [
     openSignups,
-    {
-      kind: "read", anchor: "leads.list", screen: "leads",
-      title: { en: "Look at the sign-ups", ar: "شوف التسجيلات" }, short: { en: "Look", ar: "شوف" },
-      say: { en: "Look at the sign-ups, then tap Next.", ar: "بص على التسجيلات، وبعدين دوس «التالي»." },
-      fine: DAYS,
-    },
-    {
-      kind: "tap", anchor: "leads.export", screen: "leads",
-      title: { en: "Download the file", ar: "نزّل الملف" }, short: { en: "Download", ar: "نزّل" },
-      say: { en: "Tap Export CSV.", ar: "دوس «تصدير CSV»." },
-      next: { en: "Look in your downloads, then tap Next.", ar: "بص في التنزيلات، وبعدين دوس «التالي»." },
-      line: { en: "The file opens in Excel or Google Sheets.", ar: "الملف بيفتح في Excel أو Google Sheets." },
-    },
+    step("read", "leads.list", w("Look at the sign-ups", "اطّلع على التسجيلات"), w("Look at the sign-ups, then tap Next.", "اطّلع على التسجيلات، ثم اضغط «التالي»."),
+      { screen: "leads", fine: DAYS }),
+    step("tap", "leads.export", w("Download the file", "نزّل الملف"), w("Tap Export CSV.", "اضغط «تصدير CSV»."), {
+      screen: "leads",
+      next: w("Look in your downloads, then tap Next.", "انظر في التنزيلات، ثم اضغط «التالي»."),
+      line: w("The file opens in Excel or Google Sheets.", "يفتح الملف في Excel أو Google Sheets."),
+    }),
   ],
+  missing: none,
 };
 
 export const signupDelete: Topic = {
   id: "signup-delete",
-  title: { en: "Delete a Wi-Fi sign-up", ar: "امسح تسجيل واي فاي" },
+  title: w("Delete a Wi-Fi sign-up", "حذف تسجيل واي فاي"),
   steps: [
     openSignups,
-    {
-      kind: "see", anchor: "leads.list", appears: "leads.confirm", screen: "leads",
-      title: { en: "Pick the sign-up", ar: "اختار التسجيل" }, short: { en: "Pick it", ar: "اختار" },
-      say: { en: "Tap Delete next to the sign-up.", ar: "دوس «حذف» جنب التسجيل." },
-      fine: { en: "On a phone, swipe the list sideways to see Delete.", ar: "على الموبايل، اسحب القايمة بالجنب عشان تشوف «حذف»." },
-    },
-    done("leads.confirm", "leads", w("Confirm", "أكّد"), w("Tap Confirm delete.", "دوس «تأكيد الحذف»."), {
-      careful: w("A deleted sign-up cannot be brought back. Download the file first if you need it.", "التسجيل الممسوح مش بيرجع. لو محتاجه، نزّل الملف الأول."),
+    step("see", "leads.list", w("Pick the sign-up", "اختر التسجيل"), w("Tap Delete next to the sign-up.", "اضغط «حذف» بجانب التسجيل."),
+      { appears: "leads.confirm", screen: "leads" }),
+    done("leads.confirm", "leads", w("Confirm", "أكّد"), w("Tap Confirm delete.", "اضغط «تأكيد الحذف»."), {
+      careful: w("A deleted sign-up cannot be brought back. Download the file first if you need it.", "التسجيل المحذوف لا يمكن استرجاعه. نزّل الملف أولًا إن احتجت إليه."),
       risky: {
-        title: w("Tap Confirm delete.", "دوس «تأكيد الحذف»."),
-        lose: w("This sign-up is deleted for good.", "التسجيل ده هيتمسح نهائي."),
-        keep: w("To keep it, tap Cancel.", "لو عايز تسيبه، دوس «إلغاء»."),
+        title: w("Tap Confirm delete.", "اضغط «تأكيد الحذف»."),
+        lose: w("This sign-up is deleted for good.", "يُحذف هذا التسجيل نهائيًا."),
+        keep: w("To keep it, tap Cancel.", "للاحتفاظ به، اضغط «إلغاء»."),
       },
-      busy: busy(w("Deleting it", "بيتمسح"), w("Deleting…", "بيتمسح…")),
-      failed: w("Not deleted. Read why, then try again.", "متمسحش. اقرا السبب وحاول تاني."),
+      busy: busy(w("Deleting it", "جارٍ الحذف"), w("Deleting…", "جارٍ الحذف…")),
+      failed: w("Not deleted. Read why, then try again.", "لم يُحذف. اقرأ السبب ثم حاول مرة أخرى."),
     }),
   ],
-  done: worksNow(w("The sign-up is deleted", "التسجيل اتمسح")),
-  missing: {
-    when: "leads.empty", offer: "",
-    title: { en: "No sign-ups to delete", ar: "مفيش تسجيلات تتمسح" },
-    body: { en: "None are listed for these days. Change From and Through to look further.", ar: "مفيش حاجة في الأيام دي. غيّر «من» و«إلى» لو عايز تدور." },
-    action: { en: "Done", ar: "تمام" },
-  },
+  done: worksNow(w("The sign-up is deleted", "تم حذف التسجيل")),
+  missing: none,
 };
