@@ -1,0 +1,34 @@
+// The words of the "voice" screen of the new setup (piece D), in both languages. Excludes the voices' own lines
+// (voice-lines.ts).
+import type { Locale } from "../../onboarding/types";
+
+const en = {
+  title: "How should we sound?", sub: "Tick one or two. Press the pencil to change words.", readySub: "Ready sentences with your name. Change any word.",
+  reading: "Reading your posts. These sentences change when it is done.", closest: "Closest to your posts", write: "Write my page like this",
+  change: (name: string) => `Change the words: ${name}`, own: "Write your own way", ownSub: "A few lines, the way you talk", yourWay: "Your way",
+  chips: "More voices",
+  language: (name: string): string => `Guests see ${name} first`, other: (name: string): string => `${name} is one press away`,
+  only: (name: string): string => `Guests see ${name} only`, onlySub: "Press to show both languages",
+  languages: { ar: "Arabic", en: "English" }, languageTitle: "Language guests see",
+  sheet: {
+    ownHelp: "A few lines like you talk. They go on your page as you write them.",
+    ownHelpReader: "A few lines like you talk. They go on your page as you write them, and we write your service cards the same way.",
+    in: { ar: "In Arabic", en: "In English" }, optional: "You can leave one language empty.", use: "Use my way", done: "Done", first: "Use the first words again", close: "Close",
+  },
+};
+export type VoiceCopy = typeof en;
+const ar: VoiceCopy = {
+  title: "كيف نتكلم باسمك؟", sub: "اختر واحدة أو اثنتين، واضغط القلم لتغيير الكلام.", readySub: "جمل جاهزة باسمك، وغيّر أي كلمة.",
+  reading: "نقرأ منشوراتك. ستتغير هذه الجمل عند الانتهاء.", closest: "الأقرب لمنشوراتك", write: "اكتب صفحتي هكذا",
+  change: (name) => `تغيير الكلام: ${name}`, own: "اكتب بطريقتك", ownSub: "بضعة أسطر كما تتكلم", yourWay: "طريقتك",
+  chips: "أساليب أخرى",
+  language: (name) => `يرى العملاء ${name} أولًا`, other: (name) => `و${name} بضغطة واحدة`,
+  only: (name) => `يرى العملاء ${name} فقط`, onlySub: "اضغط لإظهار اللغتين",
+  languages: { ar: "العربية", en: "الإنجليزية" }, languageTitle: "لغة العملاء",
+  sheet: {
+    ownHelp: "بضعة أسطر كما تتكلم، وتظهر في صفحتك كما تكتبها.",
+    ownHelpReader: "بضعة أسطر كما تتكلم. تظهر في صفحتك كما تكتبها، ونكتب بطاقات خدماتك مثلها.",
+    in: { ar: "بالعربية", en: "بالإنجليزية" }, optional: "يمكنك ترك إحدى اللغتين فارغة.", use: "استخدم طريقتي", done: "تم", first: "استخدم الكلمات الأولى", close: "إغلاق",
+  },
+};
+export const voiceCopy = (locale: Locale): VoiceCopy => (locale === "ar" ? ar : en);

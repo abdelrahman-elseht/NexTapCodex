@@ -24,6 +24,9 @@ const aboutText = z.object({ heading: text.optional(), body: text }).strict();
 const customService = z.object({ title: text, description: text, actionLabel: z.string().max(100).optional() }).strict();
 export const brandFinishSchema = z.object({
   tone: z.enum(TONES),
+  /** A second picked voice blended into the wording, and the owner's own lines as a sample of how they talk (setup's voice screen). */
+  mix: z.enum(TONES).optional(),
+  like: z.string().max(900).optional(),
   language: z.object({ primary: language, second: language.nullable(), set: z.boolean() }).strict(),
   about: z.union([
     z.object({ option: aboutText.extend({ i18n: z.object({ ar: aboutText.partial().strict(), en: aboutText.partial().strict() }).partial().strict().optional() }).strict() }).strict(),
@@ -74,6 +77,8 @@ export async function finishBrand(models: { decision: DecisionModel; vision: Vis
   const aboutTexts = "option" in body.about
     ? [body.about.option.heading, body.about.option.body, ...Object.values(body.about.option.i18n ?? {}).flatMap((entry) => [entry?.heading, entry?.body])]
     : [body.about.custom.heading, body.about.custom.body];
+  // the owner's sample lines are read by the writer too, so they go through the same guard call
+  aboutTexts.push(body.like);
   const serviceTexts = body.services.custom.flatMap((card) => [card.title, card.description]) // a short button label is never sent to a model;
   const filled = (list: Array<string | undefined>) => list.filter((value): value is string => Boolean(value?.trim()));
   const [aboutVerdict, servicesVerdict] = await Promise.all([guarded(models.decision, filled(aboutTexts)), guarded(models.decision, filled(serviceTexts))]);
@@ -121,7 +126,8 @@ export async function finishBrand(models: { decision: DecisionModel; vision: Vis
   if (polish || cards.length) {
     try {
       copy = await models.vision.writeBrandCopy({ businessName: context.businessName.slice(0, 120), tones: [tone], languages: second ? [primary, second] : [primary],
-        amenities: [], ownerText: polish && ownBody ? [withoutDeliveryApps(ownBody)] : [], about: polish, services: cards.map((id) => ({ id, name: FACT_WORDS[id]! })), limits },
+        amenities: [], ownerText: polish && ownBody ? [withoutDeliveryApps(ownBody)] : [], about: polish,
+        ...(body.mix ? { mix: body.mix } : {}), ...(body.like?.trim() ? { like: withoutDeliveryApps(body.like) } : {}), services: cards.map((id) => ({ id, name: FACT_WORDS[id]! })), limits },
       { batch: body.batch });
     } catch (error) {
       if (!(error instanceof ModelUnavailableError)) throw error;
