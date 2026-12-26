@@ -49,10 +49,11 @@ Nothing on the branch is live. "Tested" means in a local copy, never on a real p
 | New café setup: drawings and choices | All three parts approved |
 | New café setup: build plan | Written, pieces 0 and A to P |
 | Setup piece 0 (the shared frame and the Home card) | Built and pushed (`3fcb2929`). Walked locally by the builder, English and Arabic, at 390 and 320 px. Its Home card is switched off until piece P, so staging does not show it. **Separate test not done** |
+| Setup piece C (`hours` and `reach`) | Built (`58a84a70`). Walked locally by the builder, English and Arabic, at 390 and 320 px, with nothing read and with read values put in by hand. Not tried with a real photo reading or a real phone. **Separate test not done**. The repository copies of `pictures/hours.ar.webp`, `reach.ar.webp` and `reach-add-number.ar.webp` show other screens; use the English ones for the layout |
 
 ### Running
 
-Nothing of the setup is being built. Pieces A, C, E and G can start now, at the same time.
+Pieces A, E and G of wave 1 are separate sessions; see the status table in the build plan.
 
 Last lesson fixes: finished. A two-item bundle keeps both ticks (walked in English and Arabic, with and without the lesson; no change needed). Arabic product names in a planned offer are fixed in `ccc1ab09`.
 
