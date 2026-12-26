@@ -75,6 +75,14 @@ export async function setProductSoldOut(db: D1Database, input: {
   return { soldOutUntilUtc: until };
 }
 
+/** "Sell all again": the listed items (and any that already turned themselves off) in one statement. Only the listed
+ *  ones, so an item a cashier marked after the list was opened stays sold out. */
+export async function clearSoldOut(db: D1Database, input: { businessId: string; pageId: string; productIds: readonly string[]; now: Date }): Promise<void> {
+  await db.prepare(`DELETE FROM catalog_sold_out WHERE page_id=? AND (until_utc<=? OR product_id IN (SELECT value FROM json_each(?)))
+    AND EXISTS (SELECT 1 FROM business_pages WHERE id=catalog_sold_out.page_id AND business_id=? AND deleted_at IS NULL)`)
+    .bind(input.pageId, input.now.toISOString(), JSON.stringify(input.productIds), input.businessId).run();
+}
+
 /** The page's items that are sold out at `now`, with when each turns itself off. */
 export async function loadSoldOut(db: D1Database, pageId: string, now: Date): Promise<Map<string, string>> {
   const rows = await db.prepare("SELECT product_id, until_utc FROM catalog_sold_out WHERE page_id=? AND until_utc>?")

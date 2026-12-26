@@ -11,7 +11,7 @@ import type { ContextProps } from "../../types";
 import { CategorySheet } from "./category-sheet";
 import { addSuggestedFieldRequest, duplicateProduct, notOnGuestMenu, parseCatalogPriceMinor, saveCatalogDraftRequest, pageLanguageOfDraft, toCatalogPayload, validateCatalogDraft, validateOwnerCatalog, type CatalogCategory, type CatalogDraft, type CatalogProduct, type CustomField, type Locale, type OptionGroup } from "./catalog-model";
 import { ProductPage } from "./product-page";
-import { ChangedElsewhere, content, keepTypedSince, sendDraft, useProductSaves } from "./save-changes";
+import { ChangedElsewhere, content, keepPhotoTypes, keepTypedSince, sendDraft, useProductSaves } from "./save-changes";
 import { changedElsewhereText, changedProducts, mergeDraft } from "./merge-draft";
 import { LeaveGuard } from "../../leave-guard";
 import { SuggestedFields, type FieldSuggestion } from "./suggested-fields";
@@ -28,6 +28,8 @@ import { addButton } from "./sheet-parts";
 import { headingOf, ProductList, ProductsHeader } from "./product-list";
 import { nameOf, ProductRow } from "./product-row";
 import { PublishBar, waitingLine } from "./publish-bar";
+import { SoldOutToday } from "./sold-out-today";
+import { useHeldDelete, type HeldDelete } from "./use-held-delete";
 import { useOffers } from "./use-offers";
 import { useView } from "./use-view";
 
@@ -41,6 +43,8 @@ type PageDraft = { publishedRevision?: number | null; timezone?: string };
 const LIST_SAVE = "list";
 /** What the lessons read from the Publish button for each way a publish ends (publish-status.tsx). */
 const publishStates = { live: "published", delayed: "sent", not_published: "offline", failed: "failed", unconfirmed: "failed" } as const;
+/** A delete that could not be sent after the screen was left, said when it is opened again. */
+const notDeleted = new Map<string, { en: string; ar: string }>();
 const emptyDefinitions: Definitions = { customFields: [], optionGroups: [] };
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
 /** What a publish would send, to tell whether the screen holds newer changes. "Sold out today" saves by itself, so it is left out. */
@@ -48,8 +52,9 @@ const draftContent = (catalog: CatalogDraft) => JSON.stringify([catalog.categori
 
 /** The menu comes with tier 2; on tier 1 the screen says so instead of loading what the Worker refuses. */
 export default function Catalog(props: ContextProps) {
+  // One editor per page: switching page leaves it, which sends a delete still held for Undo.
   return <FeatureGate businessId={props.businessId} feature="catalog" locale={props.locale} page="owner-catalog" title={labels[props.locale].catalog}>
-    <CatalogEditor {...props} /></FeatureGate>;
+    <CatalogEditor key={`${props.businessId}/${props.pageId}`} {...props} /></FeatureGate>;
 }
 
 function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
@@ -89,6 +94,10 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   // What the server holds, and a window with something typed: leaving asks while the screen holds more than that.
   const storedContent = useRef("");
   const storedCategories = useRef<CatalogDraft["categories"]>([]);
+  const storedRevision = useRef(0);
+  // The screen as last drawn, for what answers after a request.
+  const drawn = useRef<CatalogResponse | null>(null);
+  drawn.current = catalog;
   const windowTyped = useRef(false);
   // Products with a number box that holds something else (product-page.tsx).
   const badNumbers = useRef(new Set<string>());
@@ -106,12 +115,14 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const unseen = useRef(new Set<string>());
   const unanswered = useRef(new Set<string>());
   const publishState = publication.state === "publishing" || publication.of === catalog ? publication.state : "idle";
+  const hold = useHeldDelete(sendDelete);
 
   const productName = (id: string) => { const found = catalog?.products.find((product) => product.id === id); return found ? nameOf(found, locale) : id; };
   // The café's own clock, as the page draft names it: offer times are typed and shown on it (the offer card does the same).
   const [timeZone, setTimeZone] = useState("Africa/Cairo");
   const offers = useOffers({ businessId, pageId, locale, timeZone, productName, saveMenu: async () => {
-    if (!catalog || !unsavedMenu()) return null;
+    // A delete still held goes with an offer's save, alone when nothing else waits.
+    if (!catalog || !unsavedMenu()) { await hold.flush(); return null; }
     if (badIds().size) return text(locale, "Fix the number marked in red first.", "صحّح الرقم المحدد بالأحمر أولًا.");
     let reason = "";
     return await saveDraft(catalog, (words) => { reason = words; }) ? null : reason;
@@ -133,7 +144,9 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
       setCatalog(value); setDefinitions(defs); setPageLanguage(pageLanguageOfDraft(page)); setTimeZone(page.timezone || "Africa/Cairo"); setPublishedRevision(value.publishedRevision);
       setCurrency(pageCurrency(page.sections?.find((section) => section.kind === "profile-view")?.content as { currency?: unknown } | undefined));
       unpublishedPage.current = page.publishedRevision === null;
-      storedProducts.current = value.products; storedCategories.current = value.categories;
+      storedProducts.current = value.products; storedCategories.current = value.categories; storedRevision.current = value.revision;
+      const left = notDeleted.get(`${businessId}/${pageId}`);
+      if (left) { notDeleted.delete(`${businessId}/${pageId}`); setNotice(left[locale]); }
       // No menu published yet: none is seen. A draft that matches the published menu shows which ones are not on it.
       unseen.current = new Set(value.publishedRevision === 0 ? value.products.map((product) => product.id)
         : value.revision === value.publishedRevision ? notOnGuestMenu(value.products) : []);
@@ -147,25 +160,33 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
     if (!catalog) return;
     // One request at a time: a second tap sends nothing.
     await publishOnce(async () => {
-      setPublishing(true); setNotice(""); setPublishOutcome(null); setPublication({ state: "publishing", of: catalog });
-      const outcome = await catalogPublishOutcome(() => ownerPost<CatalogPublishAnswer>(businessId, pageId, "/catalog/publish", { expectedRevision: catalog.revision }), savedContent.current);
+      // A delete still held goes first, so it is in what is published; one that cannot be sent says so and nothing is.
+      if ((hold.held || hold.sending()) && !await hold.flush()) return;
+      setPublishing(true); setNotice(""); setPublishOutcome(null); setPublication({ state: "publishing", of: drawn.current });
+      const revision = storedRevision.current;
+      const outcome = await catalogPublishOutcome(() => ownerPost<CatalogPublishAnswer>(businessId, pageId, "/catalog/publish", { expectedRevision: revision }), savedContent.current);
       if (outcome.kind !== "failed") {
         // With no answer the menu may be live, so only a product no publish would show still counts as unseen.
         const missing = notOnGuestMenu(storedProducts.current);
         if (outcome.kind !== "unconfirmed") unpublishedPage.current = outcome.kind === "not_published";
         unseen.current = new Set(outcome.kind === "unconfirmed" ? missing.filter((id) => unseen.current.has(id)) : missing);
         if (!unpublishedPage.current) saves.draftPublished();
-        if (outcome.kind !== "unconfirmed") { setPublishedRevision(catalog.revision); setChanged([]); await offers.read(); }
+        if (outcome.kind !== "unconfirmed") { setPublishedRevision(revision); setChanged([]); await offers.read(); }
       }
       // Said as it is: a menu with nothing on it (all deleted, hidden or in no category) is not "your customers see it".
       const empty = notOnGuestMenu(storedProducts.current).length === storedProducts.current.length;
-      setPublishOutcome(empty && (outcome.kind === "live" || outcome.kind === "delayed") ? { ...outcome, empty } : outcome); setPublishing(false); setPublication({ state: publishStates[outcome.kind], of: catalog });
+      setPublishOutcome(empty && (outcome.kind === "live" || outcome.kind === "delayed") ? { ...outcome, empty } : outcome); setPublishing(false); setPublication({ state: publishStates[outcome.kind], of: drawn.current });
     });
   }
 
   /** `refused`: a product's own Save button, which says the outcome itself, so the page's notice stays empty. */
-  async function saveDraft(next: CatalogResponse, refused?: (reason: string) => void): Promise<boolean> {
+  async function saveDraft(typed: CatalogResponse, refused?: (reason: string) => void): Promise<boolean> {
     const say = refused ?? setNotice;
+    // A delete still held goes with this save, and Undo ends. Should the save not happen, the delete is sent by itself.
+    const carried = hold.take();
+    const alone = () => { if (carried) void hold.deliver(carried); };
+    if (hold.sending()) await hold.sending();
+    const next = hold.gone.size ? { ...typed, products: typed.products.filter((product) => !hold.gone.has(product.id)) } : typed;
     const issues = validateCatalogDraft(next, locale, pageLanguage);
     // Its box already says why; the draft still holds the number from before, which must not be saved for it.
     for (const product of next.products) if (badNumbers.current.has(product.id)) issues[`${product.id}:numbers`] = "number";
@@ -175,53 +196,99 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
     if (blocked) {
       say(text(locale, blocked === 1 ? "Nothing was saved: 1 product needs a fix first. Press its name." : `Nothing was saved: ${blocked} products need a fix first. Press each name.`, blocked === 1 ? "لم يُحفظ شيء: يوجد منتج واحد يحتاج إلى تعديل أولًا. اضغط على اسمه." : `لم يُحفظ شيء: يجب تعديل ${arCount(blocked, ["منتج واحد", "منتجين", "منتجات", "منتجًا"])} أولًا. اضغط على كل اسم.`));
       if (refused) setNotice(""); else setBlockedSave((count) => count + 1);
+      alone();
       return false;
     }
     // Checked as it will be sent: a blank second-language line is left out, not refused.
     const invalidCustomField = validateOwnerCatalog(toCatalogPayload(next), definitions, locale, pageLanguage);
-    if (invalidCustomField) { if (refused) setNotice(""); say(invalidCustomField); return false; }
+    if (invalidCustomField) { if (refused) setNotice(""); say(invalidCustomField); alone(); return false; }
     setSaving(true); setNotice(""); setPublishOutcome(null);
     const sentFrom = catalog!;
     try {
       const result = await sendDraft<CatalogResponse>({
-        draft: next, revision: sentFrom.revision, unanswered: unanswered.current,
+        draft: next, revision: storedRevision.current, unanswered: unanswered.current,
         put: (revision) => saveCatalogDraftRequest<CatalogResponse>((path, body) => ownerPut(businessId, pageId, path, body), revision, next),
         read: () => ownerGet<CatalogResponse>(businessId, pageId, "/catalog"),
       });
       // A product this save adds is on no published menu yet.
       for (const product of result.products) if (!sentFrom.products.some((before) => before.id === product.id)) unseen.current.add(product.id);
-      const before = { categories: storedCategories.current, products: storedProducts.current };
-      setChanged((names) => [...new Set([...names, ...changedNames(before, result, locale)])]);
-      storedProducts.current = result.products; storedCategories.current = result.categories;
-      savedContent.current = draftContent(result); storedContent.current = content(result);
-      setCatalog((now) => keepTypedSince(result, sentFrom, now)); saves.draftSaved();
+      nowStored(result);
+      setCatalog((now) => keepTypedSince(keepPhotoTypes(result, next, now ?? sentFrom), sentFrom, now)); saves.draftSaved();
       if (refused) setValidationErrors({}); else setNotice(text(locale, "Catalog draft saved.", "تم حفظ مسودة الكتالوج."));
+      if (carried) await endOfferOf(carried.id);
       return true;
     } catch (reason) {
       if (reason instanceof ChangedElsewhere) say(loadChanges(sentFrom, reason.stored as CatalogResponse));
       else say(asError(reason).message);
+      alone();
     }
     finally { setSaving(false); }
     return false;
+  }
+
+  /** Keeps what the server now holds, and names what that save changed. */
+  function nowStored(result: CatalogResponse) {
+    const before = { categories: storedCategories.current, products: storedProducts.current };
+    setChanged((names) => [...new Set([...names, ...changedNames(before, result, locale)])]);
+    storedProducts.current = result.products; storedCategories.current = result.categories; storedRevision.current = result.revision;
+    savedContent.current = draftContent(result); storedContent.current = content(result);
+  }
+
+  /** A deleted product's own offer ends with it; the delete stands even when that fails. */
+  async function endOfferOf(id: string) {
+    await offers.endFor(id).catch((reason) => setNotice(text(locale, `Deleted, but its offer is still there: ${asError(reason).message}`, `تم الحذف، لكن العرض لا يزال موجودًا: ${asError(reason).message}`)));
+  }
+
+  /** The held delete's own save: the stored menu without that product, so it saves nothing else typed on the screen. */
+  async function sendDelete({ id, name }: HeldDelete): Promise<boolean> {
+    const stored = { categories: storedCategories.current, products: storedProducts.current.filter((product) => product.id !== id) };
+    setSaving(true); setPublishOutcome(null);
+    try {
+      const result = await sendDraft<CatalogResponse>({
+        draft: stored, revision: storedRevision.current, unanswered: unanswered.current,
+        put: (revision) => saveCatalogDraftRequest<CatalogResponse>((path, body) => ownerPut(businessId, pageId, path, body), revision, stored),
+        read: () => ownerGet<CatalogResponse>(businessId, pageId, "/catalog"),
+      });
+      nowStored(result);
+      setCatalog((now) => now && { ...now, revision: result.revision, ...(result.publishedRevision === undefined ? {} : { publishedRevision: result.publishedRevision }), products: now.products.filter((product) => product.id !== id) });
+      saves.draftSaved();
+    } catch (reason) {
+      hold.gone.delete(id);
+      const elsewhere = reason instanceof ChangedElsewhere;
+      if (elsewhere) loadChanges(drawn.current!, reason.stored as CatalogResponse);
+      const why = elsewhere ? null : asError(reason).message;
+      const words = { en: `${name} was not deleted. ${why ?? "Your products were changed somewhere else. Delete it again."}`,
+        ar: `لم يُحذف «${name}». ${why ?? "تغيّرت المنتجات من مكان آخر. احذفه مرة أخرى."}` };
+      if (hold.left.current) notDeleted.set(`${businessId}/${pageId}`, words); else setNotice(words[locale]);
+      return false;
+    }
+    finally { setSaving(false); }
+    await endOfferOf(id);
+    return true;
   }
 
   /** Someone else saved first: their draft is loaded with what was typed here kept on top, so the next press saves both. */
   function loadChanges(sentFrom: CatalogResponse, stored: CatalogResponse): string {
     const base = { categories: storedCategories.current, products: storedProducts.current };
     const { both, gone } = mergeDraft(base, sentFrom, stored);
-    storedProducts.current = stored.products; storedCategories.current = stored.categories;
+    storedProducts.current = stored.products; storedCategories.current = stored.categories; storedRevision.current = stored.revision;
     savedContent.current = draftContent(stored); storedContent.current = content(stored);
     setCatalog((now) => mergeDraft(base, now ?? sentFrom, stored).draft);
     setValidationErrors({});
     return changedElsewhereText(locale, both.map((product) => nameOf(product, locale)), gone.map((product) => nameOf(product, locale)));
   }
 
-  function changeList(of: string, products: CatalogProduct[], after?: () => Promise<void>) {
+  function changeList(of: string, products: CatalogProduct[]) {
     setListed({ of, state: "saving" });
-    void saveDraft({ ...catalog!, products }).then(async (saved) => {
-      setListed({ of, state: saved ? "saved" : "failed" });
-      if (saved) await after?.();
-    });
+    void saveDraft({ ...catalog!, products }).then((saved) => setListed({ of, state: saved ? "saved" : "failed" }));
+  }
+
+  /** Delete: the product leaves the screen now and is sent after the 10 seconds of Undo (use-held-delete.ts). */
+  function remove(product: CatalogProduct) {
+    view.close();
+    setNotice(""); setPublishOutcome(null);
+    setListed({ of: "catalog.product.delete.confirm", state: "saved" });
+    hold.hold({ id: product.id, name: nameOf(product, locale) });
   }
 
   /** "Add and next" keeps the window open for another; "Add and close" returns to the list. */
@@ -280,15 +347,20 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
     finally { setSaving(false); }
   }
 
-  const products = catalog?.products ?? [];
+  const products = (catalog?.products ?? []).filter((product) => !hold.gone.has(product.id));
   const ids = new Set(products.map((product) => product.id));
   function badIds() {
     return new Set([...badCards, ...Object.keys(boxes).filter((id) => priceBoxProblem(boxes[id], locale) || prepBoxProblem(boxes[id], locale))].filter((id) => ids.has(id)));
   }
   function unsavedMenu() {
-    return catalog !== null && (badIds().size > 0 || content(catalog) !== storedContent.current);
+    if (catalog === null) return false;
+    if (badIds().size > 0) return true;
+    if (!hold.gone.size) return content(catalog) !== storedContent.current;
+    // A deleted product is not "typed and not saved", whatever was typed on it.
+    const kept = (list: CatalogProduct[]) => list.filter((product) => !hold.gone.has(product.id));
+    return content({ ...catalog, products: kept(catalog.products) }) !== content({ categories: storedCategories.current, products: kept(storedProducts.current) });
   }
-  const unsaved = () => catalog !== null && (newProductTyped(newProduct) || windowTyped.current || unsavedMenu() || offers.unsaved(catalog.products));
+  const unsaved = () => catalog !== null && (newProductTyped(newProduct) || windowTyped.current || unsavedMenu() || offers.unsaved(products));
 
   function changeProduct(updated: CatalogProduct) {
     setCatalog((current) => {
@@ -347,7 +419,9 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
     {loading ? <LoadingState label={locale === "ar" ? "جارٍ تحميل الكتالوج" : "Loading catalog"} /> : error || !catalog ? <ErrorState error={{ code: "catalog_load_failed", message: error?.message ?? "" }} onRetry={() => void load()} /> : <>
       {/* One column that may be narrower than its content, so the sideways category tabs scroll instead of widening the page. */}
       <div hidden={!onList} className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <ProductList locale={locale} products={products} categories={catalog.categories} untitled={untitled} query={query} onQuery={setQuery} tab={tab} onTab={setTab}
+        <ProductList above={<SoldOutToday businessId={businessId} pageId={pageId} locale={locale} products={products} onDone={setNotice}
+            onSelling={(sold) => setCatalog((current) => current && { ...current, products: current.products.map((item) => sold.includes(item.id) ? { ...item, soldOutUntilUtc: null } : item) })} />}
+          locale={locale} products={products} categories={catalog.categories} untitled={untitled} query={query} onQuery={setQuery} tab={tab} onTab={setTab}
           onAddHere={add} onEditCategory={(id) => setCategoryOpen({ id })} onNewCategory={() => setCategoryOpen({ id: null })}
           row={(product, first, putIn) => <ProductRow key={product.id} putIn={putIn} businessId={businessId} pageId={pageId} locale={locale} product={product} currency={unit} boxes={boxes[product.id]}
             offer={offers.offers ? offerCell(offers.offerOf(product.id), product.priceMinor, locale, timeZone) : null} needsTitle={untitled.has(product.id)} quickAction={first}
@@ -368,11 +442,8 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
           unseenByGuests={unpublishedPage.current || unseen.current.has(product.id)}
           offerNote={offers.offerOf(product.id) && isOwnOffer(offers.offerOf(product.id)!) ? text(locale, "Its offer ends too.", "وسينتهي عرضه أيضًا.") : undefined}
           onBadNumber={(id, bad) => { if (bad) badNumbers.current.add(id); else badNumbers.current.delete(id); setBadCards((now) => bad === now.includes(id) ? now : bad ? [...now, id] : now.filter((entry) => entry !== id)); }}
-          onDuplicate={() => { const copy = duplicateProduct(product, new Set(catalog.products.map((item) => item.productCode))); changeList("catalog.product.duplicate", [...catalog.products.slice(0, index + 1), copy, ...catalog.products.slice(index + 1)]); }}
-          onDelete={() => changeList("catalog.product.delete.confirm", catalog.products.filter((item) => item.id !== product.id), async () => {
-            view.close();
-            await offers.endFor(product.id).catch((reason) => setNotice(text(locale, `Deleted, but its offer is still there: ${asError(reason).message}`, `تم الحذف، لكن العرض لا يزال موجودًا: ${asError(reason).message}`)));
-          })} />
+          onDuplicate={() => { const copy = duplicateProduct(product, new Set(catalog.products.map((item) => item.productCode))); changeList("catalog.product.duplicate", [...products.slice(0, index + 1), copy, ...products.slice(index + 1)]); }}
+          onDelete={() => remove(product)} />
       </div>)}
       {view.adding && !openProduct && <AddProductWindow businessId={businessId} pageId={pageId} locale={locale} pageLanguage={pageLanguage} currency={unit} value={newProduct}
         categories={catalog.categories} products={products} saving={saving} state={added} message={addMessage.text} problem={addMessage.problem} wrong={addMessage}
@@ -386,12 +457,13 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
         status={<CatalogPublishStatus businessId={businessId} pageId={pageId} locale={locale} publishing={publishing} outcome={publishOutcome} newerChanges={publishOutcome !== null && "sent" in publishOutcome && draftContent(catalog) !== publishOutcome.sent} />}
         extra={openProduct && <Button type="button" variant="outline" data-help="catalog.product.options.add" className={addButton} onClick={() => setFlow({ productId: openProduct.id })}><Plus aria-hidden="true" />{text(locale, "Add to this item", "أضف إلى هذا الصنف")}</Button>}
         saved={barSave?.status === "saved" && !barSave.published}
+        undo={hold.held && { name: hold.held.name, onUndo: () => { hold.undo(); setListed({ of: "catalog.product.delete.confirm", state: "idle" }); } }}
         save={toSave ? { state: barSave, disabled: saving || badIds().size > 0 || openTitleMissing, also: alsoSaved.map((product) => nameOf(product, locale)), problem: badIds().size ? text(locale, "Fix the number marked in red first.", "صحّح الرقم المحدد بالأحمر أولًا.") : openTitleMissing ? text(locale, "This item needs a name first.", "هذا الصنف يحتاج إلى اسم أولًا.") : "", onSave: () => void saves.run(saveKey, (refused) => saveDraft(catalog, refused)) } : null}
         publish={!unsavedMenu() && (menuWaiting || offerWaiting.length || publishing) ? { state: publishState, busy: publishing, disabled: saving || publishing, waiting: waitingLine(waiting, locale), onPublish: () => void publish() } : null} />
       {sheetProduct && <OfferSheet businessId={businessId} pageId={pageId} locale={locale} currency={unit} product={sheetProduct} productName={productName}
         timeZone={timeZone} offer={offers.offerOf(sheetProduct.id)} choice={offers.choiceOf(sheetProduct)} onChoice={(choice) => offers.type(sheetProduct.id, choice)}
-        busy={offers.busy} error={offers.error} onClose={offers.close}
-        onSave={() => { setPublishOutcome(null); setPublication({ state: "idle", of: null }); void offers.save(sheetProduct); }} />}
+        busy={offers.busy || saving} error={offers.error} onClose={offers.close}
+        onSave={() => { setPublishOutcome(null); setPublication({ state: "idle", of: null }); void hold.flush().then(() => offers.save(sheetProduct)); }} />}
     </>}
   </div>;
 }

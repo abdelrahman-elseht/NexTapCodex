@@ -2,7 +2,7 @@
 // /catalog/products/:id/sold-out), which republishes the live page, and says in one line what guests now see.
 // Excludes the catalog draft: the switch is live state, so it never waits for Done, Save or Publish.
 import { useState } from "react";
-import { ownerPut } from "@/apps/owner/api";
+import { ownerPost, ownerPut } from "@/apps/owner/api";
 import { asError } from "@/apps/owner/ui";
 import { pick, type Locale } from "../copy";
 import { SwitchRow } from "./controls";
@@ -17,6 +17,11 @@ export function isSoldOutNow(until: string | null | undefined, now = Date.now())
 export function setSoldOut(businessId: string, pageId: string, productId: string, soldOut: boolean): Promise<SoldOutResult> {
   return ownerPut<SoldOutResult>(businessId, pageId, `/catalog/products/${encodeURIComponent(productId)}/sold-out`,
     { soldOut, idempotencyKey: crypto.randomUUID() });
+}
+
+/** "Sell all again": these items back on sale with one request and one republish. */
+export function sellAllAgain(businessId: string, pageId: string, productIds: string[]): Promise<SoldOutResult> {
+  return ownerPost<SoldOutResult>(businessId, pageId, "/catalog/sold-out/clear", { productIds, idempotencyKey: crypto.randomUUID() });
 }
 
 /** What a lesson is told: live for guests; kept until the page is published (never published); kept, but the page could
@@ -70,7 +75,10 @@ export function useSoldOut({ businessId, pageId, productId, until, locale, onCha
     }
   }
 
-  return { soldOut, busy, note, failed, state, toggle };
+  // The line speaks of what this switch last did: once the product says otherwise ("Sell all again"), it is dropped.
+  const said = set && !busy && set.over !== until ? "" : note;
+
+  return { soldOut, busy, note: said, failed, state, toggle };
 }
 
 export function SoldOutSwitch(props: {

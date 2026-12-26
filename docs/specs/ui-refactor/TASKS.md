@@ -172,11 +172,11 @@ Inventory: `products.md`. Chosen shape, built (not live): [PRODUCTS_SCREEN.md](P
 | P-3 | No search or filter; 100 products are 10,698 px long; rows have no photo | Missing | 1 | B | P1 |
 | P-4 | One price is 4 presses with Publish, and no way to change many. Put price on the row | Speed | 1 | B | P2 |
 | P-5 | Moving a product from place 40 to 1 is 39 presses | Speed | 2 | C | R7 |
-| P-6 | **Chosen 2026-12-26, not built** ([spec](PRODUCTS_SCREEN.md); the other end time and the Actions button are not part of it). Sold out: no list of today's items, no "all back", no other end time than 4 AM; "Mark items sold out" in Actions only scrolls | Missing | 1 | B | P8, R2 |
+| P-6 | **Built 2026-12-26, needs a separate test** ([spec](PRODUCTS_SCREEN.md); the other end time and the Actions button are not part of it). Sold out: no list of today's items, no "all back", no other end time than 4 AM; "Mark items sold out" in Actions only scrolls | Missing | 1 | B | P8, R2 |
 | P-7 | Two product editors and two category editors with different fields and rules. Aim for one; the field comparison is in the inventory | Duplicate | 1 | B, C | P1, P7, P15 to P18 |
 | P-8 | The open product is about 2 screens, with everything at one level | Crowded | 1 | B | R7 |
 | P-9 | Products, Add product, Categories and Suggested fields share one long page; Add is below the whole list | Crowded | 1 | B | P1, P5 |
-| P-10 | **Chosen 2026-12-26, not built** ([spec](PRODUCTS_SCREEN.md)). No undo after delete; "You can't get it back" | Missing | 1 | B | P1 |
+| P-10 | **Built 2026-12-26, needs a separate test** ([spec](PRODUCTS_SCREEN.md)). No undo after delete; "You can't get it back" | Missing | 1 | B | P1 |
 | P-11 | **Done 2026-12-26, not live:** the other changes are loaded, what was typed is kept on top (a field changed in both places is named), and pressing again saves. Changed by someone else: "Not saved. Try again" cannot work, no Reload button, typing is lost | Misleading | 1 | B | P2 |
 | P-12 | **Done, checked 2026-12-26:** the add window says the limit is 300. At 300 products the add only says "Something went wrong"; the limit is never shown | Misleading | 1 | B | P1 |
 | P-13 | **Done 2026-12-26, not live:** one Save still saves everything; a product's page now names the other products it will save. Saving one product also saves unfinished edits on others | Misleading | 2 | C | P2 |
@@ -377,7 +377,7 @@ Screens or places that do not exist today. Each needs the owner's yes before it 
 | X-1 | One order, on its own | Owner, cashier | Orders open on a settings page | O-30 to O-34 |
 | X-2 | Is everything ready? (page live, phones ringing, orders open) | Owner | Orders can be refused without anyone knowing | H-1, F-4 |
 | X-3 | End of day: orders, money, cancelled | Owner | Asked daily, not answered | O-60, O-61, N-4 |
-| X-4 | Sold out today | Owner, cashier | On the cashier phone since 2026-12-25 (O-21), not live; owner list chosen 2026-12-26, not built | O-21, P-6 |
+| X-4 | Sold out today | Owner, cashier | On the cashier phone since 2026-12-25 (O-21), not live; owner list built 2026-12-26, needs a test | O-21, P-6 |
 | X-5 | Older versions and undo for the page | Owner | A mistake cannot be taken back | E-3 |
 | X-6 | Order types, times and charges, from the menu | Owner | Hidden behind the cart | E-4 |
 | X-7 | My account | Owner | Email, phone, other devices | G-3 |

@@ -1,5 +1,6 @@
 // Owns the one large button at the bottom of the Products page, which is always the next step: save what was typed, then
-// publish what waits. Nothing is shown when nothing waits. The result of a publish is said above it.
+// publish what waits. Nothing is shown when nothing waits. The result of a publish is said above it, and "Undo" after a
+// delete sits on top.
 import type { ReactNode } from "react";
 import { Loader2, RotateCw } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -49,15 +50,23 @@ type Props = {
   extra?: ReactNode;
   /** The last thing done here was a save: the line says so before what waits. */
   saved?: boolean;
+  /** A delete still held: who it was, and the way back (use-held-delete.ts). */
+  undo?: { name: string; onUndo: () => void } | null;
 };
 
-export function PublishBar({ locale, status, statusShown, save, publish, extra, saved }: Props) {
+export function PublishBar({ locale, status, statusShown, save, publish, extra, saved, undo }: Props) {
   const shown = statusShown || save !== null || publish !== null || Boolean(extra);
   // Just signed in again over this page: the save that was refused is not "failed" any more, only still to be pressed.
   const back = useSignedInAgain() && save !== null;
   useOwnSignedInLine(back);
   const saving = save?.state?.status === "saving", failed = !back && save?.state?.status === "failed";
-  return <div className={shown ? "sticky bottom-[var(--nx-bar,0px)] z-30 -mx-4 -mb-4 mt-4 border-t bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:-mx-6 sm:-mb-6 sm:px-6" : undefined} data-testid="catalog-bar">
+  return <div className={shown || undo ? "sticky bottom-[var(--nx-bar,0px)] z-30 -mx-4 -mb-4 mt-4 sm:-mx-6 sm:-mb-6" : undefined}>
+    {/* Kept in place for a screen reader, so the words are read when they appear. */}
+    <div role="status">{undo && <div className="mx-3 mb-2 flex items-center gap-3 rounded-xl bg-foreground py-2 pe-2 ps-4 text-background shadow-lg">
+      <span className="min-w-0 flex-1 break-words text-sm font-semibold">{text(locale, `${undo.name} deleted`, `تم حذف «${undo.name}»`)}</span>
+      <Button type="button" variant="ghost" size="touch" data-testid="undo-delete" className="shrink-0 bg-background/15 font-semibold text-background hover:bg-background/25 hover:text-background" onClick={undo.onUndo}>{text(locale, "Undo", "تراجع")}</Button>
+    </div>}</div>
+    <div className={shown ? "border-t bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6" : undefined} data-testid="catalog-bar">
     {status}
     {extra && <div className={save || publish ? "mb-2" : undefined}>{extra}</div>}
     {save ? <div className="grid gap-1.5">
@@ -81,5 +90,6 @@ export function PublishBar({ locale, status, statusShown, save, publish, extra, 
     </div>}
     {/* Read by a screen reader, and by the lesson that would otherwise wait for a Publish button. */}
     {!save && !publish && <span className="sr-only" data-help="catalog.nothing-waiting">{text(locale, "Nothing waits to be published.", "لا يوجد ما ينتظر النشر.")}</span>}
+    </div>
   </div>;
 }

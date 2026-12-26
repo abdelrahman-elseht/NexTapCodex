@@ -137,6 +137,27 @@ describe("owner Sold out today switch", () => {
     expect((await env.DB.prepare("SELECT COUNT(*) AS rows FROM catalog_sold_out WHERE page_id='np'").first<{ rows: number }>())?.rows).toBe(0);
   });
 
+  it("puts the listed items back on sale with one request, leaving one marked since the list was opened", async () => {
+    const products = ["latte", "mocha", "bun"].map((id) => ({ id, productCode: id, title: { en: id, ar: "شاي" }, options: [], priceMinor: 100, visible: true, priceVisible: true }));
+    expect((await app.request("/admin/businesses/nb/pages/np/catalog", { method: "PUT", headers: staff, body: JSON.stringify({ expectedRevision: 1, products }) }, env)).status).toBe(200);
+    expect((await app.request("/admin/businesses/nb/pages/np/catalog/publish", { method: "POST", headers: staff, body: JSON.stringify({ expectedRevision: 2 }) }, env)).status).toBe(200);
+    expect((await app.request("/admin/businesses/nb/pages/np/publish", { method: "POST", headers: staff,
+      body: JSON.stringify({ expectedDraftRevision: 1, operationId: "first-publish", idempotencyKey: "first-publish" }) }, env)).status).toBe(200);
+    for (const id of ["latte", "mocha", "bun"]) {
+      expect((await app.request(`${base}/catalog/products/${id}/sold-out`, { method: "PUT", headers: owner,
+        body: JSON.stringify({ soldOut: true, idempotencyKey: `mark-${id}` }) }, env)).status).toBe(200);
+    }
+    const publications = async () => (await env.DB.prepare("SELECT COUNT(*) AS rows FROM page_publications WHERE page_id='np'").first<{ rows: number }>())!.rows;
+    const before = await publications();
+    // "bun" was marked after the owner opened the list, so it is not named.
+    const cleared = await app.request(`${base}/catalog/sold-out/clear`, { method: "POST", headers: owner,
+      body: JSON.stringify({ productIds: ["latte", "mocha"], idempotencyKey: "sell-all" }) }, env);
+    expect(cleared.status).toBe(200);
+    expect(await cleared.json()).toMatchObject({ soldOutUntilUtc: null, live: true });
+    expect(await publications()).toBe(before + 1);
+    expect((await siteData()).catalog?.products.filter((product) => product.soldOutUntilUtc).map((product) => product.id)).toEqual(["bun"]);
+  });
+
   // Job 7: a sold-out toggle or a tier change republished the owner's unsaved draft edits along with it.
   it("keeps unpublished draft edits off the live page when sold out or the tier changes, until a real Publish", async () => {
     expect((await app.request("/admin/businesses/nb/pages/np/catalog", { method: "PUT", headers: staff,

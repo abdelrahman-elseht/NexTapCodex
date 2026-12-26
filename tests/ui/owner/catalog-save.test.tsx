@@ -506,8 +506,8 @@ describe("the top of a product's page", () => {
 });
 
 describe("the delete question", () => {
-  const STILL_SEEN = "Guests still see it until you publish. You can’t get it back.";
-  const GONE = "You can’t get it back.";
+  const STILL_SEEN = "Guests still see it until you publish. You can undo right after.";
+  const GONE = "You can undo right after.";
   const tea = (patch: Partial<CatalogProduct> = {}) => product("tea", { title: { en: "Iced latte", ar: "لاتيه مثلج" }, categoryIds: ["c"], ...patch });
   const question = (id: string) => ({
     title: words(inCard(id, named("AlertDialogTitle"))), body: words(inCard(id, named("AlertDialogDescription"))),
@@ -524,7 +524,7 @@ describe("the delete question", () => {
 
   it.each([
     ["en", "Delete Iced latte?", STILL_SEEN],
-    ["ar", "هل تريد حذف «لاتيه مثلج»؟", "سيظل العملاء يرونه حتى تنشر. ولا يمكنك استرجاعه."],
+    ["ar", "هل تريد حذف «لاتيه مثلج»؟", "سيظل العملاء يرونه حتى تنشر. ويمكنك التراجع بعد الحذف مباشرة."],
   ] as const)("names the product and says guests keep seeing a published one (%s)", async (language, title, body) => {
     await openWith([tea()], { language });
     expect(question("tea")).toEqual({ title, body });
@@ -555,3 +555,75 @@ describe("the delete question", () => {
     expect(question(copy).body).toBe(STILL_SEEN);
   });
 });
+
+describe("Undo after deleting a product", () => {
+  const listed = () => draw().filter((element) => String(element.props["data-testid"]).startsWith("row-")).map((element) => String(element.props["data-testid"]).slice(4));
+  const undo = () => draw().find((element) => element.props["data-testid"] === "undo-delete");
+  const sent = () => api.ownerPut.mock.calls.map((call) => (call[3] as { products: CatalogProduct[] }).products.map((entry) => `${entry.id}:${entry.priceMinor}`));
+  function remove(id: string) {
+    shown.product = id;
+    press(inCard(id, named("AlertDialogAction")));
+  }
+  const two = async () => open([product("tea"), product("cake")]);
+
+  it("takes the product off the screen, sends nothing for 10 seconds, then sends the delete once", async () => {
+    await two();
+    remove("tea");
+    expect(listed()).toEqual(["cake"]);
+    expect(undo()).toBeDefined();
+    await wait(9_999);
+    expect(api.ownerPut).not.toHaveBeenCalled();
+    await wait(1);
+    expect(sent()).toEqual([["cake:500"]]);
+    expect(listed()).toEqual(["cake"]);
+    expect(undo()).toBeUndefined();
+  });
+
+  it("keeps the product on Undo, with nothing sent", async () => {
+    await two();
+    remove("tea");
+    press(undo()!);
+    await wait(20_000);
+    expect(api.ownerPut).not.toHaveBeenCalled();
+    expect(listed()).toEqual(["tea", "cake"]);
+  });
+
+  it("goes with another save, in the same request", async () => {
+    await two();
+    remove("tea");
+    change("cake");
+    press(view("cake").button);
+    await wait(20_000);
+    expect(sent()).toEqual([["cake:600"]]);
+  });
+
+  it("does not save what is typed on another product when its 10 seconds end", async () => {
+    await two();
+    change("cake");
+    remove("tea");
+    await wait(10_000);
+    expect(sent()).toEqual([["cake:500"]]);
+    expect(view("cake").price.props.value).toBe("6");
+    expect(view("cake").line).toBe("Not saved yet.");
+  });
+
+  it("sends the first delete when a second product is deleted, which gets its own 10 seconds", async () => {
+    await two();
+    remove("tea");
+    remove("cake");
+    await wait(0);
+    expect(sent()).toEqual([["cake:500"]]);
+    await wait(10_000);
+    expect(sent()).toEqual([["cake:500"], []]);
+  });
+
+  it("brings the product back and says so when the delete cannot be sent", async () => {
+    await two();
+    api.ownerPut.mockRejectedValue(new Error("Couldn't reach NexTap."));
+    remove("tea");
+    await wait(10_000);
+    expect(listed()).toEqual(["tea", "cake"]);
+    expect(pageNotice()).toBe("tea was not deleted. Couldn't reach NexTap.");
+  });
+});
+

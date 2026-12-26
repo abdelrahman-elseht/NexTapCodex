@@ -54,6 +54,20 @@ export async function sendDraft<T extends Stored>({ draft, revision, unanswered,
 }
 
 /**
+ * A save's answer names each photo without its type (only reading the menu adds it), and a photo with no type is not
+ * drawn: the types known on screen are put back.
+ */
+export function keepPhotoTypes<T extends Stored>(saved: T, ...shown: CatalogDraft[]): T {
+  const types = new Map(shown.flatMap((draft) => [...draft.products, ...draft.categories])
+    .flatMap((item) => item.imageAssetId && item.imageContentType ? [[item.imageAssetId, item.imageContentType] as const] : []));
+  const typed = <I extends CatalogDraft["products"][number] | CatalogDraft["categories"][number]>(item: I): I => {
+    const type = item.imageAssetId ? types.get(item.imageAssetId) : undefined;
+    return type && !item.imageContentType ? { ...item, imageContentType: type } : item;
+  };
+  return { ...saved, categories: saved.categories.map(typed), products: saved.products.map(typed) };
+}
+
+/**
  * The stored draft, keeping what the owner changed on screen while the request ran (that was not sent), and each
  * product's "Sold out today", which a save's answer does not carry. A switch used during the save is such a change, so
  * what it set wins.

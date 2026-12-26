@@ -100,10 +100,10 @@ export const deleteProduct = lesson("delete-product", w("Delete an item", "حذ�
   done("catalog.product.delete.confirm", "catalog", w("Confirm", "أكّد"), w("Tap Delete to remove it.", "دوس «حذف» عشان يتمسح."), {
     risky: {
       title: w("Delete {item}? Tap Delete.", "تمسح {item}؟ دوس «حذف»."),
-      lose: w("It is gone for good. If guests see it, they still do until you publish.", "هيتمسح على طول ومش هيرجع. لو العملاء شايفينه، هيفضل عندهم لحد ما تنشر."),
+      lose: w("You can tap Undo for 10 seconds. If guests see it, they still do until you publish.", "تقدر تدوس «تراجع» خلال 10 ثواني. لو العملاء شايفينه، هيفضل عندهم لحد ما تنشر."),
       keep: w("Your other items stay. Tap Cancel to keep it.", "باقي الأصناف زي ما هي. دوس «إلغاء» لو عايز تسيبه."),
     },
-    careful: w("A deleted item cannot be brought back. To stop selling it for a while, hide it instead.", "الصنف الممسوح مش بيرجع. لو هتوقف بيعه فترة، اخفيه أحسن."),
+    careful: w("After 10 seconds a deleted item cannot be brought back. To stop selling it for a while, hide it instead.", "بعد 10 ثواني الصنف الممسوح مش بيرجع. لو هتوقف بيعه فترة، اخفيه أحسن."),
     failed: w("Not deleted. Read why at the top, then try again.", "متمسحش. اقرا السبب فوق وحاول تاني."),
   }),
   publishProducts(),

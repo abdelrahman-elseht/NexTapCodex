@@ -38,7 +38,7 @@ Refused: opening the whole product card empty, and choosing several photos first
 - "Edit" on a heading opens that category: both names, photo, move up, move down, delete. "+ New category" sits under the last heading.
 - Deleting a category that has products first asks which category they move to (today it only refuses).
 
-## Sold out list and Undo after delete (chosen 2026-12-26, not built)
+## Sold out list and Undo after delete (chosen and built 2026-12-26)
 
 The owner's condition: no added cost. No new saved data, no database change, no added read or write in normal use.
 
@@ -47,13 +47,15 @@ The owner's condition: no added cost. No new saved data, no database change, no 
 - One line above the first category, only when something is sold out: "Sold out today · 3", "See all".
 - It opens a bottom sheet: "Customers can’t order these. They come back by themselves at 4 AM.", then photo, name and "Sell again" per item, and one button "Sell all 3 again" (the number is the real count).
 - The list comes from `GET /catalog`, which already carries `soldOutUntilUtc`.
-- "Sell all" is one new request that clears the page's sold-out rows and republishes the live page once, with the same rights as the single switch. Today each switch is its own request and republish. Do not loop the single request.
+- "Sell all" is one request (`POST /catalog/sold-out/clear`) that names the items in the sheet, clears their rows in one delete and republishes the live page once, with the same rights as the single switch. Never loop the single request. Naming them keeps an item a cashier marks while the sheet is open. With one item there is no "Sell all" button.
 
 **Undo after deleting a product (P-10).** For the owner, after a wrong press.
 
 - The delete question stays. "You can’t get it back" becomes "You can undo right after".
 - After Delete the product leaves the list and a bar says "Cardamom bun deleted" with "Undo" for 10 seconds.
-- The delete is held on the phone and nothing is sent until the 10 seconds end, so Undo keeps the photo, offer, sold out mark and choices as they were. Another save sends the delete with it and ends Undo. If the app is closed inside the 10 seconds, the product stays.
+- The delete is held on the phone and nothing is sent until the 10 seconds end, so Undo keeps the photo, offer, sold out mark and choices as they were. If the app is closed inside the 10 seconds, the product stays.
+- Ends Undo and sends the delete at once: saving the menu (the delete goes in the same request), saving an offer, Publish (delete first, then publish), deleting a second product (it gets its own 10 seconds) and leaving the Products screen. The sold-out switch saves only itself, so Undo stays.
+- At the end of the 10 seconds only the deletion is saved; things typed on other products stay unsaved. A delete that cannot be sent (no connection) brings the product back and says it was not deleted.
 
 ## The offer sticker (chosen in the offer sheet)
 

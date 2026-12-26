@@ -53,9 +53,11 @@ type Props = {
   query: string; onQuery: (query: string) => void; tab: string; onTab: (tab: string) => void;
   /** `putIn`: the categories offered to a product that is in none. */
   row: (product: CatalogProduct, first: boolean, putIn?: { id: string; name: string }[]) => ReactNode;
+  /** What stands above the first category: "Sold out today". */
+  above?: ReactNode;
 };
 
-export function ProductList({ locale, products, categories, untitled, query, onQuery, tab, onTab, onAddHere, onEditCategory, onNewCategory, row }: Props) {
+export function ProductList({ locale, products, categories, untitled, query, onQuery, tab, onTab, onAddHere, onEditCategory, onNewCategory, row, above }: Props) {
   const chosen = categories.some((category) => category.id === tab) ? tab : "all";
   const searching = Boolean(query.trim());
   const found = products.filter((product) => matches(product, query) && (chosen === "all" || product.categoryIds?.includes(chosen)));
@@ -99,6 +101,7 @@ export function ProductList({ locale, products, categories, untitled, query, onQ
           className={cn("min-h-11 shrink-0 rounded-lg px-4 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.97]",
             chosen === entry.id ? "bg-foreground text-background" : "hover:bg-muted")}>{entry.name}</button>)}
     </div>}
+    {above}
     {unseen.length > 0 && <section className="mt-3" aria-label={text(locale, "Customers don’t see these", "العملاء لا يرون هذه")}>
       <h2 className="text-sm font-semibold">{text(locale, "Customers don’t see these", "العملاء لا يرون هذه")}</h2>
       {unseen.map((product) => row(product, product.id === first, product.categoryIds?.length ? undefined : categories.map((category) => ({ id: category.id, name: nameOfCategory(category) }))))}
