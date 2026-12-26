@@ -1,6 +1,7 @@
 // The cashier orders page's words in English and formal Arabic, and how it says time and a masked number.
 import { clockTime } from "@/apps/shared/clock";
 import { arCount, enCount } from "@/apps/shared/plural";
+import { shownZone } from "../../../order-history/safety";
 import { orderHeading } from "../../order-lines";
 import type { PagerOrder } from "../../pager-order";
 import type { SendProblem } from "./held-answer";
@@ -12,7 +13,8 @@ const minutes = (n: number, ar: boolean) => ar ? arCount(n, ["دقيقة واح�
 /** After «منذ» and «متأخر» the dual takes its other form. */
 const by = (n: number, ar: boolean) => ar ? arCount(n, ["دقيقة واحدة", "دقيقتين", "دقائق", "دقيقة"]) : `${n} min`;
 const ago = (n: number, ar: boolean) => ar ? `منذ ${by(n, ar)}` : `${n} min ago`;
-export const clock = (at: number, ar: boolean) => clockTime(at, ar ? "ar" : "en");
+/** On the café's clock, not the phone's. */
+export const clock = (at: number, ar: boolean) => clockTime(at, ar ? "ar" : "en", shownZone());
 
 /** "Just now", "6 min ago", or the time once it is over an hour old. */
 export function sinceText(at: number, now: number, ar: boolean): string {

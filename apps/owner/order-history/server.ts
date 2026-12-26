@@ -3,6 +3,7 @@
 // orders the read does not list; also the whole of a very big order for its page. Pure but for the two reads.
 import { ownerGet } from "../api";
 import { cleanPagerOrder, type PagerOrder, type PagerOrderItem } from "../screens/pager-order";
+import { cafeZone, keepCafeZone } from "./safety";
 import type { KeptOrder, KeptState } from "./store";
 
 export type ServerOrder = {
@@ -15,8 +16,11 @@ export type ServerOrder = {
 export type ServerDay = { day: string; orders: number; confirmed: number; cancelled: number; ignored: number; money: Record<string, number>; unpriced: number };
 export type HistoryAnswer = { today: string; timeZone?: string; keptDays: number; days?: ServerDay[]; since?: string | null; orders: ServerOrder[]; more: string | null; failed?: string[] };
 
-export const loadHistory = (businessId: string, pageId: string, before?: string) =>
-  ownerGet<HistoryAnswer>(businessId, pageId, `/pager/history${before ? `?before=${before}` : ""}`);
+export const loadHistory = async (businessId: string, pageId: string, before?: string) => {
+  const answer = await ownerGet<HistoryAnswer>(businessId, pageId, `/pager/history${before ? `?before=${before}` : ""}`);
+  if (answer.timeZone) keepCafeZone(pageId, answer.timeZone);
+  return answer;
+};
 
 /** All the lines of a very big order, which one notification cannot carry (the Worker's domain/pager-push.ts cuts them),
  * from the orders the café keeps. For a cut order only. Null when the order is not there or has no more lines; throws when
@@ -62,7 +66,7 @@ export function phoneDay(at: number): string {
   const date = new Date(at);
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
-/** The café's calendar day of a time, the one the history's days are on; the phone's own until a read names the zone. */
+/** The café's calendar day of a time, the one the history's days are on; the phone's own until a read has named the zone. */
 export const cafeDay = (at: number, timeZone: string | undefined): string =>
   timeZone ? new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at) : phoneDay(at);
 /** The first day of a range ending today; empty for "all". */
@@ -89,7 +93,7 @@ export type HistoryRead = { timeZone?: string | undefined; since: string | null;
 export function onlyOnPhone(kept: readonly KeptOrder[], read: HistoryRead | null): HistoryRow[] {
   const listed = new Set(read?.orders.map((order) => order.id));
   return kept.flatMap((order): HistoryRow[] => {
-    const day = cafeDay(order.receivedAt, read?.timeZone), row = { ...order, day };
+    const day = cafeDay(order.receivedAt, read?.timeZone ?? cafeZone(order.pageId)), row = { ...order, day };
     if (order.id && listed.has(order.id)) return [];
     // the history has no full order at all, or none this old
     if (!read?.since || day < read.since) return [row];

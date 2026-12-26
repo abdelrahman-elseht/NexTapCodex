@@ -1,6 +1,6 @@
 import { scheduleSummaryLines } from "@/apps/staff/features/screens/operations/schedule-summary";
 import { describe, expect, it } from "vitest";
-import { datedFormValues, datedTimes, nextDay } from "@/apps/staff/features/screens/operations/schedule-form";
+import { datedFormValues, datedTimes, draftMissing, nextDay } from "@/apps/staff/features/screens/operations/schedule-form";
 
 const cairo = "Africa/Cairo";
 
@@ -39,5 +39,14 @@ describe("staff schedule summary dates", () => {
     const [line] = scheduleSummaryLines({ kind: "announcement", state: "scheduled", draft: null, cancelledAt: null,
       startsAtUtc: "2027-01-05T22:30:00.000Z", endsAtUtc: null, timezone: "Africa/Cairo" }, "en");
     expect(line).toContain("Jan 6, 2027");
+  });
+});
+
+describe("what keeps Save draft grey", () => {
+  const announcement = (en: string, ar: string) => JSON.stringify({ message: { en, ar } });
+  it("names each empty announcement language and the time zone", () => {
+    expect(draftMissing("announcement", announcement("Open late", "  "), cairo, "en")).toEqual(["the announcement in Arabic"]);
+    expect(draftMissing("announcement", "", "", "en")).toEqual(["the announcement in English", "the announcement in Arabic", "the time zone"]);
+    expect(draftMissing("announcement", announcement("Open late", "مفتوح"), cairo, "en")).toEqual([]);
   });
 });

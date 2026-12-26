@@ -8,10 +8,10 @@ export const staffNavigation: NavigationGroup[] = [
     { id: "directory", label: "Business directory", href: "/", icon: Building2 },
     { id: "overview", label: "Overview", href: "/business/:businessId", icon: LayoutDashboard },
     { id: "branches", label: "Branches & pages", href: "/business/:businessId/branches", icon: Files },
-    { id: "profile", label: "Profile factory", href: "/business/:businessId/profile", icon: FileCog },
+    { id: "profile", label: "Page details", href: "/business/:businessId/profile", icon: FileCog },
   ] },
   { id: "operations", label: "Operations", items: [
-    { id: "grants", label: "Owner grants", href: "/business/:businessId/grants", icon: Users },
+    { id: "grants", label: "Owner invitations", href: "/business/:businessId/grants", icon: Users },
     { id: "media", label: "Media", href: "/business/:businessId/media", icon: PackageSearch },
     { id: "publish", label: "Schedules & publish", href: "/business/:businessId/schedules", icon: Radio },
     { id: "analytics", label: "Analytics", href: "/business/:businessId/analytics", icon: ChartNoAxesCombined },

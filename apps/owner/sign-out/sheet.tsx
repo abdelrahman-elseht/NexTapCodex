@@ -4,6 +4,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { SheetTitle } from "@/apps/shared/components/ui/sheet";
 import { enCount } from "@/apps/shared/plural";
 import { buildOrderCsv, localStamp } from "../order-history/csv";
+import { cafeZone } from "../order-history/safety";
 import { markExported, prefersShare, saveCsv } from "../order-history/safety";
 import { BottomSheet } from "../screens/catalog/sheet-parts";
 import type { PhoneOrders } from "./phone-only";
@@ -38,7 +39,7 @@ export default function SignOutSheet({ locale, found, onSignOut, onClose }: { lo
   const download = async () => {
     try {
       // built and handed over in the tap itself: iPhone shares a file only from there
-      const file = new File([buildOrderCsv(found.orders, locale)], `orders-${localStamp(Date.now()).slice(0, 10)}.csv`, { type: "text/csv;charset=utf-8" });
+      const file = new File([buildOrderCsv(found.orders, locale)], `orders-${localStamp(Date.now(), cafeZone(found.orders[0]?.pageId ?? "")).slice(0, 10)}.csv`, { type: "text/csv;charset=utf-8" });
       if (!(await saveCsv(file, prefersShare()))) return;
       // every order is in the file, so the download reminder has nothing left to say
       for (const order of found.orders) markExported(order.pageId, newest(found.orders, order.pageId));

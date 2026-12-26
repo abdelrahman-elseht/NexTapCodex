@@ -1,6 +1,7 @@
 // Owns the live editor top bar: page title, saved or view state, language toggle, the Edit / Customer view switch, and whole-page publish.
 // The offers window can ring Publish: the rest of the screen dims, as in a lesson, until the next tap or key.
-// One row on every width; the switch is icon-only on mobile. Excludes draft state and publishing logic; the screen passes state and handlers.
+// One row where there is room; where the title would be squeezed (a phone, or a narrow window) the buttons go on a second
+// row under it. The switch is icon-only on mobile. Excludes draft state and publishing logic; the screen passes state and handlers.
 import { useEffect, useRef } from "react";
 import { ChevronLeft, Eye, Pencil } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -50,50 +51,52 @@ export function TopBar({ locale, title, status, mode, publishing, publishState =
     { id: "customer" as const, help: "pages.view.customer", Icon: Eye, label: pick(locale, "Customer view", "عرض العميل"), title: pick(locale, "See the page exactly as customers will", "شاهد الصفحة كما سيراها العملاء تمامًا") },
   ];
   return (
-    <header className="flex items-center gap-2 border-b px-3 py-2 md:px-4">
+    <header className="flex flex-wrap items-center gap-2 border-b px-3 py-2 md:px-4">
       {onBack && (
         <Button type="button" variant="ghost" size="touch-icon" className="shrink-0" data-help="part.back" aria-label={pick(locale, "Back", "رجوع")} onClick={onBack}>
           <ChevronLeft aria-hidden="true" className="rtl:-scale-x-100" />
         </Button>
       )}
-      <div className="grid min-w-0 flex-1">
+      <div className="grid min-w-0 flex-[1_1_9rem]">
         <h1 dir="auto" className="truncate text-base font-semibold tracking-tight md:text-lg">{title}</h1>
         <p role="status" aria-live="polite" className={cn("truncate text-xs", status === "error" ? "text-destructive" : "text-muted-foreground")}>
           {subtitle}
         </p>
       </div>
-      <Button type="button" variant="outline" className="min-h-11 shrink-0 px-3" onClick={onToggleLocale} lang={locale === "en" ? "ar" : "en"}>
-        {locale === "en" ? "العربية" : "English"}
-      </Button>
-      <div role="group" data-help="pages.view" aria-label={pick(locale, "Page view", "عرض الصفحة")} className="flex shrink-0 rounded-lg border p-0.5">
-        {modes.map(({ id, help, Icon, label, title: hint }) => (
-          <Button
-            key={id}
-            type="button"
-            variant={mode === id ? "secondary" : "ghost"}
-            className="min-h-10 min-w-10 gap-1.5 px-2.5"
-            aria-pressed={mode === id}
-            aria-label={hint}
-            title={hint}
-            data-mode={id}
-            data-help={help}
-            onClick={() => { if (mode !== id) onModeChange(id); }}
-          >
-            <Icon aria-hidden="true" />
-            <span className="hidden sm:inline">{label}</span>
-          </Button>
-        ))}
+      <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
+        <Button type="button" variant="outline" className="min-h-11 shrink-0 px-3" onClick={onToggleLocale} lang={locale === "en" ? "ar" : "en"}>
+          {locale === "en" ? "العربية" : "English"}
+        </Button>
+        <div role="group" data-help="pages.view" aria-label={pick(locale, "Page view", "عرض الصفحة")} className="flex shrink-0 rounded-lg border p-0.5">
+          {modes.map(({ id, help, Icon, label, title: hint }) => (
+            <Button
+              key={id}
+              type="button"
+              variant={mode === id ? "secondary" : "ghost"}
+              className="min-h-10 min-w-10 gap-1.5 px-2.5"
+              aria-pressed={mode === id}
+              aria-label={hint}
+              title={hint}
+              data-mode={id}
+              data-help={help}
+              onClick={() => { if (mode !== id) onModeChange(id); }}
+            >
+              <Icon aria-hidden="true" />
+              <span className="hidden sm:inline">{label}</span>
+            </Button>
+          ))}
+        </div>
+        {/* Takes the next tap, over the preview frame too (its own taps never reach this document). */}
+        {ringPublish && <div aria-hidden="true" data-testid="publish-ring-catcher" className="fixed inset-0 z-[59]" onClick={onRingDone} />}
+        <Button ref={publish} type="button" data-help="pages.publish" data-help-state={publishState} data-ring={ringPublish || undefined}
+          className={cn("min-h-11 shrink-0 motion-reduce:transition-none", ringPublish && "relative z-[60] shadow-[0_0_0_6px_var(--background),0_0_0_200vmax_rgb(0_0_0/0.55)]")}
+          aria-label={publishing ? publishingText(locale) : pick(locale, "Publish whole page", "نشر الصفحة كاملة")} onClick={() => { onRingDone?.(); onPublish(); }} disabled={disabled || publishing} aria-busy={publishing}>
+          {publishing ? <PublishingLabel locale={locale} /> : <>
+            <span className="sm:hidden">{pick(locale, "Publish", "نشر")}</span>
+            <span className="hidden sm:inline">{pick(locale, "Publish whole page", "نشر الصفحة كاملة")}</span>
+          </>}
+        </Button>
       </div>
-      {/* Takes the next tap, over the preview frame too (its own taps never reach this document). */}
-      {ringPublish && <div aria-hidden="true" data-testid="publish-ring-catcher" className="fixed inset-0 z-[59]" onClick={onRingDone} />}
-      <Button ref={publish} type="button" data-help="pages.publish" data-help-state={publishState} data-ring={ringPublish || undefined}
-        className={cn("min-h-11 shrink-0 motion-reduce:transition-none", ringPublish && "relative z-[60] shadow-[0_0_0_6px_var(--background),0_0_0_200vmax_rgb(0_0_0/0.55)]")}
-        aria-label={publishing ? publishingText(locale) : pick(locale, "Publish whole page", "نشر الصفحة كاملة")} onClick={() => { onRingDone?.(); onPublish(); }} disabled={disabled || publishing} aria-busy={publishing}>
-        {publishing ? <PublishingLabel locale={locale} /> : <>
-          <span className="sm:hidden">{pick(locale, "Publish", "نشر")}</span>
-          <span className="hidden sm:inline">{pick(locale, "Publish whole page", "نشر الصفحة كاملة")}</span>
-        </>}
-      </Button>
     </header>
   );
 }

@@ -13,6 +13,7 @@ import { Badge } from "@/apps/shared/components/ui/badge";
 import { Button } from "@/apps/shared/components/ui/button";
 import { clockTime } from "@/apps/shared/clock";
 import { isCounterPhone } from "../counter-mode";
+import { cafeZone } from "../order-history/safety";
 import { OrderKind, OrderLines } from "../screens/order-lines";
 import { readConfirm, stampedText, stampProblem, type ConfirmOutcome, type ConfirmReply, type StampOutcome } from "../screens/order-stamp";
 import { readPagerOrder, type PagerOrder } from "../screens/pager-order";
@@ -181,7 +182,11 @@ function OwnerRing({ locale }: { locale: "en" | "ar" }) {
   useLateTick(everyOrder, minutesOf);
   const lateOf = (order: CounterOrder) => isLate(order, minutesOf(order.url));
   if (!state.wanted) return null;
-  const time = (at: number) => clockTime(at, locale === "ar" ? "ar" : "en");
+  // each order's time on its own café's clock: one phone can ring for more than one place
+  const time = (order: CounterOrder) => {
+    const page = order.url ? /\/pages\/([^/#]+)/.exec(order.url)?.[1] : undefined;
+    return clockTime(order.at, locale === "ar" ? "ar" : "en", page ? cafeZone(decodeURIComponent(page)) : undefined);
+  };
   const queue = queueOf(state.orders);
   // An order card is open on the page (it has Done, Ignore and Stamp): the queue steps aside so the card is fully visible.
   const cardOpen = location.hash.startsWith("#order=");
@@ -215,7 +220,7 @@ function OwnerRing({ locale }: { locale: "en" | "ar" }) {
                     <span className="grid size-7 shrink-0 place-items-center rounded-full bg-white text-sm font-bold text-red-700 tabular-nums">{index + 1}</span>
                     <Heading order={order} size="text-xl" locale={locale} late={lateOf(order)} onRed />
                   </span>
-                  <span className="shrink-0 text-sm opacity-80" dir="ltr">{time(order.at)}</span>
+                  <span className="shrink-0 text-sm opacity-80" dir="ltr">{time(order)}</span>
                 </span>
                 <OrderBody order={order} locale={locale} max={3} onRed />
               </li>
@@ -280,7 +285,7 @@ function OwnerRing({ locale }: { locale: "en" | "ar" }) {
           <div key={current.tag} ref={slideIn} className="grid min-h-0 gap-3 overflow-y-auto overscroll-contain p-3" data-testid="counter-current">
             <div className="flex items-center justify-between gap-3">
               <Heading order={current} size="text-lg" locale={locale} late={lateOf(current)} />
-              <span className="shrink-0 text-xs text-muted-foreground" dir="ltr">{t.position(1, list.length)} · {time(current.at)}</span>
+              <span className="shrink-0 text-xs text-muted-foreground" dir="ltr">{t.position(1, list.length)} · {time(current)}</span>
             </div>
             <OrderBody order={current} locale={locale} large />
             <Button type="button" size="touch" className="w-full" onClick={() => open(current)}>{openLabel(current)}</Button>
@@ -289,7 +294,7 @@ function OwnerRing({ locale }: { locale: "en" | "ar" }) {
           <ol className="grid min-h-0 gap-2 overflow-y-auto overflow-x-hidden overscroll-contain p-3">
             {shown === "earlier" && <p className="text-xs text-muted-foreground">{t.swipeHelp}</p>}
             {shown === "earlier" ? list.map((order) => (
-              <EarlierRow key={order.tag} order={order} locale={locale} late={lateOf(order)} time={time(order.at)}
+              <EarlierRow key={order.tag} order={order} locale={locale} late={lateOf(order)} time={time(order)}
                 onStamp={(stamp) => tellStamp(order, stamp)} onOpen={() => { setView(null); if (order.url) navigate(order.url); }} />
             )) : list.map((order, index) => (
               <li key={order.tag} className="grid min-w-0 gap-2 rounded-lg bg-muted/60 p-3">
@@ -298,7 +303,7 @@ function OwnerRing({ locale }: { locale: "en" | "ar" }) {
                     {shown === "new" && <span className="grid size-6 shrink-0 place-items-center rounded-full bg-foreground text-xs font-bold text-background tabular-nums">{index + 1}</span>}
                     <Heading order={order} size="text-base" locale={locale} late={lateOf(order)} />
                   </span>
-                  <span className="shrink-0 text-xs text-muted-foreground" dir="ltr">{time(order.at)}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground" dir="ltr">{time(order)}</span>
                 </div>
                 <OrderBody order={order} locale={locale} />
                 <Button type="button" size="touch" className="justify-self-start" onClick={() => {

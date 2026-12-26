@@ -14,7 +14,7 @@ export type StaffFailure = ApiError & { summary?: string; support?: string };
 const each = (codes: string, en: string, ar: string): Record<string, Words> => Object.fromEntries(codes.split(" ").map((code) => [code, [en, ar] as const]));
 
 const signIn: Words = ["Cloudflare Access sign-in is required. Sign in, then retry.", "يلزم تسجيل الدخول عبر Cloudflare Access. سجّل الدخول ثم أعد المحاولة."];
-const noAccess: Words = ["Your staff account does not have access to this business or operation. Ask a NexTap administrator to review your grant.", "حسابك في فريق NexTap لا يملك صلاحية لهذا النشاط أو هذه العملية. اطلب من مسؤول NexTap مراجعة صلاحيتك."];
+const noAccess: Words = ["Your staff account does not have access to this business or operation. Ask a NexTap administrator for access.", "حسابك في فريق NexTap لا يملك صلاحية لهذا النشاط أو هذه العملية. اطلب من مسؤول NexTap مراجعة صلاحيتك."];
 const gone: Words = ["This business or page is no longer available in your current staff scope.", "هذا النشاط أو هذه الصفحة لم تعد متاحة ضمن نطاقك الحالي."];
 const statusWords: Record<number, Words> = { 401: signIn, 403: noAccess, 404: gone };
 const general: Words = ["Something went wrong. Try again, and if it keeps happening send NexTap the code shown.", "حدث خطأ. أعد المحاولة، وإن تكرر فأرسل إلى NexTap الرمز الظاهر."];
