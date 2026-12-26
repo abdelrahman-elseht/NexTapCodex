@@ -44,6 +44,8 @@ let focused: string;
 const onSaved = vi.fn();
 const onChanged = vi.fn();
 const onShowPublish = vi.fn();
+/** False: someone who may not publish. */
+let mayPublish = true;
 /** What `/draft` says about the page: published or not, and its time zone. */
 let page: { publishedRevision: number | null; timezone: string };
 
@@ -66,7 +68,7 @@ function draw(): Element[] {
     found.push(element);
     Object.entries(element.props).forEach(([name, value]) => { if (name !== "ref") walk(value, `${path}.${name}`); });
   };
-  walk(<OffersEditor ctx={{ businessId: "b1", pageId: "p1", locale }} onSaved={onSaved} onChanged={onChanged} onShowPublish={onShowPublish} onCancel={() => undefined} />, "");
+  walk(<OffersEditor ctx={{ businessId: "b1", pageId: "p1", locale }} onSaved={onSaved} onChanged={onChanged} onShowPublish={mayPublish ? onShowPublish : undefined} onCancel={() => undefined} />, "");
   // As React does: refs are attached before the effects run.
   for (const element of found) {
     const ref = element.props.ref as { current: unknown } | undefined;
@@ -113,7 +115,7 @@ async function confirm(title: string) {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  react.slots.clear(); effectDeps = new Map(); focused = "";
+  react.slots.clear(); effectDeps = new Map(); focused = ""; mayPublish = true;
   onSaved.mockReset(); onChanged.mockReset(); onShowPublish.mockReset(); api.ownerGet.mockReset(); api.ownerPost.mockReset(); api.ownerPut.mockReset();
   api.ownerPost.mockResolvedValue({});
   api.ownerPut.mockResolvedValue({ revision: 3, generation: 3 });
@@ -229,6 +231,16 @@ describe("after saving an offer", () => {
     (link(language)!.props.onClick as () => void)();
     expect(onShowPublish).toHaveBeenCalledTimes(1);
   });
+
+  it.each([["en", "Guests don’t see it yet. Someone who can publish has to publish it."], ["ar", "لا يراه العملاء بعد. يلزم أن ينشره من له صلاحية النشر."]] as const)(
+    "points someone who may not publish to who can, with no link to a button (%s)", async (language, line) => {
+      mayPublish = false;
+      await open([offer("Morning")], language);
+      await save("Morning", language);
+      expect(all()).toContain(line);
+      expect(all()).not.toContain(LINE[language]);
+      expect(link(language)).toBeUndefined();
+    });
 
   it("drops the line when the next change starts", async () => {
     await open([offer("Morning")]);

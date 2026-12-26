@@ -33,6 +33,16 @@ describe("the bar under See my page", () => {
     expect(bar({ waiting: false })).not.toContain("pages.publish");
   });
 
+  it("gives someone who may not publish no button, only who has to publish, in both languages", () => {
+    const html = bar({ canPublish: false, ring: true, before: "Add a number first." });
+    expect(html).not.toContain("pages.publish");
+    expect(html).not.toContain("publish-ring-catcher");
+    expect(html).not.toContain("Add a number first.");
+    expect(html).toContain("Someone who can publish has to publish it.");
+    expect(bar({ canPublish: false, locale: "ar" })).toContain("يلزم أن ينشره من له صلاحية النشر.");
+    expect(bar({ canPublish: false, savedSection: "opening-hours", neverPublished: true })).toContain("Opening hours saved. Someone who can publish has to publish it.");
+  });
+
   it("points Publish out when asked", () => {
     expect(bar()).not.toContain("publish-ring-catcher");
     const ringed = bar({ ring: true });
