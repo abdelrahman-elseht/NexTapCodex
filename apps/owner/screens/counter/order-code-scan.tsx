@@ -38,7 +38,7 @@ export function fromBase45(text: string): Uint8Array | null {
 const text = (value: unknown, max: number) => (typeof value === "string" ? Array.from(value.trim()).slice(0, max).join("") : "");
 /** The most lines one order (and so one code) may have: the order routes' limit. */
 export const MAX_CODE_LINES = 40;
-type PricedLine = { name: string; quantity: number; options?: string[]; lineMinor?: number; problem?: "gone" | "sold_out" | "option" | "not_on_menu" };
+type PricedLine = { name: string; quantity: number; options?: string[]; lineMinor?: number; problem?: "gone" | "sold_out" | "option" | "not_on_menu"; offer?: true };
 /** The server's priced view of a scanned order (routes/owner-counter.ts): lines, totals and offers in minor units. */
 export type ScanPrices = { lines?: PricedLine[]; totals?: { subtotalMinor: number; serviceMinor: number; taxMinor: number; deliveryFeeMinor: number; totalMinor: number; currency: string };
   offers?: Array<{ label: string; minor: number }> };
@@ -49,7 +49,7 @@ export function pricedScan(order: ScannedOrder, prices: ScanPrices): PagerOrder 
   const t = prices.totals;
   return cleanPagerOrder({ table: order.tableNumber, name: order.customerName ?? "", note: order.note ?? "",
     items: prices.lines.map((line) => ({ n: line.name, q: line.quantity, ...(line.options ? { o: line.options } : {}), ...(line.lineMinor !== undefined ? { p: line.lineMinor } : {}),
-      ...(line.problem ? { x: line.problem } : {}) })),
+      ...(line.problem ? { x: line.problem } : {}), ...(line.offer ? { d: 1 } : {}) })),
     prices: { subtotal: t.subtotalMinor, service: t.serviceMinor, tax: t.taxMinor, delivery: t.deliveryFeeMinor, total: t.totalMinor, currency: t.currency },
     ...(prices.offers?.length ? { offers: prices.offers.map((offer) => offer.label), offerMinors: prices.offers.map((offer) => offer.minor) } : {}) });
 }

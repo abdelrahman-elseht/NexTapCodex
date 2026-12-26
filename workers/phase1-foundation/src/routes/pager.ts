@@ -238,7 +238,7 @@ router.post("/api/pager/:slug", async (c) => {
     ...(!remote && !claim && page.loyaltyOn === 1 ? { stampByPhone: true } : {}), ...(order.note ? { note: order.note } : {}), ...(offers.length ? { offers } : {}),
     ...(priced && totals ? { offerMinors: priced.offers.map((offer) => offer.minor), prices: totals } : {}),
     items: priced ? priced.lines.map((line) => ({ name: line.name, quantity: line.quantity, ...(line.options ? { options: line.options } : {}),
-      ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}) }))
+      ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}), ...(line.offer ? { offer: true } : {}) }))
       : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}),
         // a page from before lines carried item ids: nothing could be priced or checked, and staff are told on each line
         ...(wantsPrice ? {} : { problem: "unchecked" as const }) })) };

@@ -28,7 +28,9 @@ export type PricingSource = { products: Product[]; categories: Array<{ id: strin
 export type PricingItem = { id?: string | undefined; name: string; quantity: number; options?: string[] | undefined };
 export type PricedLine = { name: string; quantity: number; options?: string[]; lineMinor?: number; problem?: "gone" | "sold_out" | "option";
   /** When a choice, not the item itself, is what sold out: that "Group: Choice" as the request sent it. */
-  soldChoice?: string };
+  soldChoice?: string;
+  /** A priced line sold at an offer price (the item's own live offer, or a meal offer), so staff read that it is one. */
+  offer?: true };
 /** subtotalMinor: the priced lines before offers. Total = subtotal + service + tax + delivery fee - every offer's minor
  * (free delivery is an offer worth the fee). discountMinor: the item and whole-order offers, without free delivery. */
 export type PricedOrder = { lines: PricedLine[]; offers: Array<{ id: string; label: string; minor: number }>; subtotalMinor: number; discountMinor: number;
@@ -215,7 +217,8 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
     // 20 x 20.05 at 50% is 200.50, not 20 x 10.03
     const major = Math.round(((bundle ? bundle.priceMinor : exactPriceOf(product!)) / 100 + deltaMinor / 100) * item.quantity * 100) / 100;
     const unitMinor = major * 100 / item.quantity;
-    lines.push({ ...base, ...(labels.length ? { options: labels } : {}), name, lineMinor: Math.round(unitMinor * item.quantity) });
+    const offer = bundle || Number.isSafeInteger(liveOffer(product!)?.priceMinorAfter) ? { offer: true as const } : {};
+    lines.push({ ...base, ...(labels.length ? { options: labels } : {}), name, lineMinor: Math.round(unitMinor * item.quantity), ...offer });
     if (optionMinors.length) sold[sold.length - 1] = { ...sold[sold.length - 1], optionMinors };
     priced.push({ productId: item.id!, priceMinor: unitMinor, qty: item.quantity });
   }

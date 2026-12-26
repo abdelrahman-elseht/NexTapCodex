@@ -12,11 +12,11 @@ import type { ReactNode } from "react";
 
 const words = {
   en: { table: (t: string) => `Table ${t}`, delivery: "Delivery", pickup: "Pickup", address: "Delivery address", building: "Building / floor / apartment", pickupTime: "Pickup", instructions: "Delivery instructions",
-    note: "Note", offers: "Offers", none: "No items in this order.", more: (n: number) => `${enCount(n, "more item")} did not fit in the notification.`,
+    note: "Note", offers: "Offers", onOffer: "Offer price", none: "No items in this order.", more: (n: number) => `${enCount(n, "more item")} did not fit in the notification.`,
     gone: "No longer on the menu, not in the total", not_on_menu: "Not on the menu, not in the total", sold_out: "Sold out, not in the total", option: "A choice is missing or not on the menu, not in the total. Ask the customer.", unchecked: "Price and choices not checked. Ask the customer.",
     subtotal: "Subtotal", service: "Service", tax: "Tax", deliveryFee: "Delivery fee", total: "Total" },
   ar: { table: (t: string) => `طاولة ${t}`, delivery: "توصيل", pickup: "استلام", address: "عنوان التوصيل", building: "المبنى / الطابق / الشقة", pickupTime: "الاستلام", instructions: "تعليمات التوصيل",
-    note: "ملاحظة", offers: "العروض", none: "لا توجد أصناف في هذا الطلب.", more: (n: number) => `لم تتسع الرسالة لعرض ${arCount(n, ["صنف آخر", "صنفين آخرين", "أصناف أخرى", "صنفًا آخر"])}.`,
+    note: "ملاحظة", offers: "العروض", onOffer: "سعر العرض", none: "لا توجد أصناف في هذا الطلب.", more: (n: number) => `لم تتسع الرسالة لعرض ${arCount(n, ["صنف آخر", "صنفين آخرين", "أصناف أخرى", "صنفًا آخر"])}.`,
     gone: "لم يعد في القائمة، ليس في الإجمالي", not_on_menu: "ليس في القائمة، ليس في الإجمالي", sold_out: "نفد، ليس في الإجمالي", option: "اختيار ناقص أو ليس في القائمة، ليس في الإجمالي. راجع العميل.", unchecked: "لم يتم التحقق من السعر والاختيارات. راجع العميل.",
     subtotal: "المجموع الفرعي", service: "الخدمة", tax: "الضريبة", deliveryFee: "رسوم التوصيل", total: "الإجمالي" },
 };
@@ -58,14 +58,28 @@ function Fact({ label, value, dir }: { label: string; value: string; dir?: "ltr"
 }
 
 /** The order as the cashier's red screen lists it (../counter-ring/ring-order.tsx), dark on white with nothing faded: the
- * note first on yellow, `before` (the warnings), each item with its quantity in a column of its own and its choices under it,
- * then address, pickup time and offers. On a priced order each item's amount (quantity and choices included) stands at the
+ * note first on yellow, then the offers and discounts on green with their amounts (above the items, so a long order never
+ * hides them), `before` (the warnings), each item with its quantity in a column of its own, "Offer price" on a discounted
+ * one and its choices under it, then address and pickup time. On a priced order each item's amount (quantity and choices included) stands at the
  * screen's end of its line, whatever language the item is in, so the prices read as one column. No bill. */
 export function OrderSlip({ order, locale, before }: { order: PagerOrder; locale: "en" | "ar"; before?: ReactNode }) {
   const t = words[locale];
   return (
     <div className="grid min-w-0 gap-3 text-start [@media(max-height:700px)]:gap-2">
       {order.note && <p data-ring-part className="rounded-lg bg-amber-200 px-3 py-2 text-lg break-words [@media(max-height:700px)]:py-1 [@media(max-height:700px)]:text-base"><span className="font-extrabold">{t.note}: </span><span dir="auto">{order.note}</span></p>}
+      {order.offers?.length ? (
+        <div data-ring-part data-testid="ring-offers" className="rounded-lg bg-emerald-100 px-3 py-2 text-lg text-emerald-950 [@media(max-height:700px)]:py-1 [@media(max-height:700px)]:text-base">
+          <p className="font-extrabold">{t.offers}</p>
+          <ul>
+            {order.offers.map((line, at) => (
+              <li key={at} className="flex items-start gap-2">
+                <span className="min-w-0 flex-1 break-words" dir="auto">{line}</span>
+                {order.offerMinors && order.prices && <bdi className="shrink-0 font-semibold whitespace-nowrap tabular-nums">−{orderMoney(order.offerMinors[at]!, order.prices.currency, locale)}</bdi>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {before}
       {order.items.length ? (
         <ul className="grid gap-3 [@media(max-height:700px)]:gap-2">
@@ -75,6 +89,7 @@ export function OrderSlip({ order, locale, before }: { order: PagerOrder; locale
                 <span className="text-xl font-extrabold tabular-nums [@media(max-height:700px)]:text-lg" dir="ltr">{item.q}×</span>
                 <div className="min-w-0 break-words">
                   <p className="text-xl font-bold [@media(max-height:700px)]:text-lg">{item.n}</p>
+                  {item.d ? <p><span className="rounded-md bg-emerald-100 px-2 text-base font-bold text-emerald-950" data-testid="ring-on-offer">{t.onOffer}</span></p> : null}
                   {item.x ? <p className="text-base font-bold text-red-700">⚠ {t[item.x]}</p> : null}
                   {item.o?.length ? <ul className="text-lg [@media(max-height:700px)]:text-base">{item.o.map((option, at) => <li key={at} dir="auto" className="text-start">{option}</li>)}</ul> : null}
                 </div>
@@ -85,12 +100,11 @@ export function OrderSlip({ order, locale, before }: { order: PagerOrder; locale
         </ul>
       ) : <p>{t.none}</p>}
       {order.truncated > 0 && <p data-ring-part>{t.more(order.truncated)}</p>}
-      {order.details || order.building || order.instructions || order.offers?.length ? (
+      {order.details || order.building || order.instructions ? (
         <div data-ring-part className="grid gap-2 text-lg">
           {order.details && <Fact label={order.mode === "pickup" ? t.pickupTime : t.address} value={order.details} />}
           {order.building && <Fact label={t.building} value={order.building} />}
           {order.instructions && <Fact label={t.instructions} value={order.instructions} />}
-          {order.offers?.length ? <Fact label={t.offers} value={offerText(order, locale)} /> : null}
         </div>
       ) : null}
     </div>

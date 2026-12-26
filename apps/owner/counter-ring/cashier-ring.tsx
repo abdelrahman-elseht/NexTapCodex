@@ -158,7 +158,9 @@ export default function CashierRing({ locale }: { locale: "en" | "ar" }) {
   const confirmLabel = !lines ? "" : lines.mode === "delivery" ? tr("Confirm delivery", "تأكيد طلب التوصيل")
     : lines.mode === "pickup" ? tr("Confirm pickup", "تأكيد طلب الاستلام") : tr(`Confirm ${placeOf(lines, locale)}`, `تأكيد ${placeOf(lines, locale)}`);
   const held = holding.held;
-  const news = after === null ? undefined : [...notices].reverse().find((notice) => notice.n > after && notice.kind !== "stamped" && notice.kind !== "ready" && notice.kind !== "cancelled");
+  // a plain "Stamped" is not news here, unless it says the customer now has a free item (loyalty) to be given
+  const news = after === null ? undefined : [...notices].reverse().find((notice) => notice.n > after && notice.kind !== "ready" && notice.kind !== "cancelled"
+    && (notice.kind !== "stamped" || notice.card.rewardsReady > 0));
   const bar = "shrink-0 rounded-xl bg-neutral-950 px-4 text-base font-semibold text-white";
   return (
     <div role="alertdialog" aria-modal="true" aria-labelledby="counter-ring-title" dir={ar ? "rtl" : "ltr"} onPointerDownCapture={touched} onKeyDownCapture={touched}

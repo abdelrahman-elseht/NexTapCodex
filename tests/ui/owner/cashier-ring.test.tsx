@@ -71,6 +71,18 @@ describe("the cashier's red screen", () => {
     expect(bare.render()).not.toContain('data-testid="ring-price"');
   });
 
+  it("writes the offers with what each takes off, above the items, and marks an item at an offer price", async () => {
+    const { ring, render } = await load();
+    await ring({ items: [{ n: "Latte", q: 2, p: 18000, d: 1 }, { n: "Croissant", q: 1, p: 4500 }], offers: ["Ten percent", "Free delivery"], offerMinors: [2250, 2500],
+      prices: { subtotal: 22500, service: 0, tax: 0, delivery: 2500, total: 20250, currency: "EGP" } });
+    const html = render();
+    expect(text(html)).toMatch(/Offers Ten percent −EGP\s22\.50 Free delivery −EGP\s25\.00/);
+    expect(html.indexOf("Ten percent")).toBeLessThan(html.indexOf("Latte"));
+    expect(count(html, 'data-testid="ring-on-offer"')).toBe(1);
+    expect(text(html)).toContain("Latte Offer price");
+    expect(text(render("ar"))).toContain("سعر العرض");
+  });
+
   it("lists the others oldest first, three lines and then how many more", async () => {
     const { ring, render } = await load();
     for (let n = 0; n < 7; n += 1) await ring();
