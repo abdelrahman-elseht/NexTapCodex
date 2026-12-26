@@ -98,8 +98,8 @@ Inventory: `cashier.md`, `waiter-and-pager.md`, `ownerhome.md` §8 to §10.
 | O-9 | After Ready the row only says "Close"; cancelling from the list is gone | Missing | 1 | B | C11-a |
 | O-10 | Alerts blocked: "Turn on" does nothing and does not say how to allow them. Nothing warns when alerts are off and the app is closed | Missing | 1 | B, C | C5-a, C5-b |
 | O-11 | Done, not live ([spec](CASHIER.md)): a photo of the code, and steps to allow the camera. Camera refused: no way to type an order code or free-item code | Missing | 1 | B | C14-a, C15-a |
-| O-12 | "Got it" does not confirm; say what happens next | Misleading | 1 | B | feedback F22 |
-| O-13 | "Ring gate" is a yellow page with no button; "Turn on ring" and "Turn on" alerts compete | Purpose | 2 | B | C3-a |
+| O-12 | Done, not live ([words](CASHIER.md)). "Got it" does not confirm; say what happens next | Misleading | 1 | B | feedback F22 |
+| O-13 | Done, not live ([words](CASHIER.md)). "Ring gate" is a yellow page with no button; "Turn on ring" and "Turn on" alerts compete | Purpose | 2 | B | C3-a |
 | O-14 | Confirm and Ignore act at once with no undo | Missing | 2 | B | C10-b |
 | O-15 | "Ignore (fake order)" is on every order | Words | 2 | B | ownerhome §8 |
 | O-16 | The "Not confirmed" pill covers "Find card"; the queue window covers the stamp fields | Layout | 2 | B | C3-c, C9-a |

@@ -25,6 +25,13 @@ A bottom bar with three pages: **Orders**, **Stamps**, **More**. Stamps is absen
 ### Ring
 Full red screen with the order large: "Confirm order" is the main button, "Later" leaves it in New and stops the sound. Several orders: "N new orders" and one button, "See the orders". The tap that lets the phone play sound stays, with its reason.
 
+Words (O-12, O-13, built 2026-12-26, not live). Every ring button says what it does:
+
+- The tap screen keeps taking a tap anywhere, and draws "Turn on ring" as a button.
+- A test ring, or an order that arrived without its number: "Stop ringing", on the cashier's ring and the owner's. In New the same order says "Remove from list".
+- The owner's ring over one order says "Open order". In the owner's waiting list, an order with no page to open says "Remove from list".
+- More, Alerts and ring: one line says what each of the two buttons is for, the alerts first. On Orders only one of the two lines shows at a time.
+
 ### Stamps
 Number, minimum-bill box, "Add stamp"; then Find card, Scan free-item code, How stamps work. Everything after a card is found stays as it is. A known customer with no name reads "Customer •••456", not "New guest".
 

@@ -229,7 +229,7 @@ function OwnerRing({ locale }: { locale: "en" | "ar" }) {
         )}
         <button type="button" onClick={() => (single ? open(queue[0]!) : silence())}
           className="mx-auto shrink-0 rounded-full bg-white px-10 py-5 text-2xl font-bold text-red-700 shadow-lg outline-none focus-visible:ring-4 focus-visible:ring-white/70">
-          {single ? t.gotIt : t.showQueue}
+          {!single ? t.showQueue : queue[0]!.url ? t.openOrder : t.stop}
         </button>
         {state.blocked && (
           <button type="button" onClick={() => void retrySound()} className="shrink-0 text-base underline">{t.tapForSound}</button>
@@ -268,7 +268,7 @@ function OwnerRing({ locale }: { locale: "en" | "ar" }) {
     const history = historyOf(list[0]);
     const heading = shown === "new" ? t.waiting(list.length) : t.earlierTitle;
     const current = shown === "new" && !all ? list[0] : undefined;
-    const openLabel = (order: CounterOrder) => (!order.url ? t.gotIt : linesOf(order)?.stamp ? t.openStamp : t.open);
+    const openLabel = (order: CounterOrder) => (!order.url ? t.removeFromList : linesOf(order)?.stamp ? t.openStamp : t.open);
     const sheet = (
       <div role="region" aria-label={heading} dir={dir} data-testid="counter-sheet"
         className={`fixed inset-x-2 bottom-2 z-[90] flex flex-col overflow-hidden rounded-xl border bg-card shadow-xl ${tall ? "max-h-[85dvh]" : "max-h-[60dvh]"}`}

@@ -3,6 +3,7 @@
 // so a stray tap at the counter can't silence orders.
 import { Button } from "@/apps/shared/components/ui/button";
 import { tap, TapHit } from "../haptic";
+import { ringCopy } from "./copy";
 import { turnCounterRingOn, useCounterRing } from "./store";
 
 export function CounterRingButton({ locale }: { locale: "en" | "ar" }) {
@@ -12,8 +13,8 @@ export function CounterRingButton({ locale }: { locale: "en" | "ar" }) {
   // After the app reopens, the ring's own bar at the top asks for the tap.
   if (state.wanted) return null;
   return (
-    <Button type="button" data-help="counter.ring" variant="outline" size="sm" className="relative" onClick={() => { tap(); void turnCounterRingOn(); }}>
-      {ar ? "تشغيل الرنين" : "Turn on ring"}
+    <Button type="button" data-help="counter.ring" variant="outline" size="touch" className="relative" onClick={() => { tap(); void turnCounterRingOn(); }}>
+      {ringCopy[locale].turnOnRing}
       <TapHit />
     </Button>
   );

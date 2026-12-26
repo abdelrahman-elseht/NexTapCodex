@@ -51,8 +51,9 @@ describe("counter mode screen", () => {
     const markup = render();
     expect(markup).toContain('data-testid="counter-tap-gate"');
     expect(markup.match(/Tap anywhere to turn the ring on/g)).toHaveLength(1);
+    expect(markup).toContain(">Turn on ring</span>"); // drawn as a button, so the yellow page reads as one tap
     expect(markup).not.toContain("waiting");
-    expect(render("ar")).toContain("اضغط في أي مكان لتشغيل الجرس");
+    expect(render("ar")).toContain("اضغط في أي مكان لتشغيل الرنين");
     expect(button()).toBe("");
     expect(card()).toContain("Counter mode is on.");
     expect(card()).not.toMatch(/Turn on ring|Turn ring on|Turn on counter mode|Tap anywhere/);
@@ -66,7 +67,7 @@ describe("counter mode screen", () => {
     expect(markup).toContain('role="alertdialog"');
     expect(markup).toContain("Table 4 · Mona");
     expect(markup).toContain("2 × Latte");
-    expect(markup).toContain("Got it");
+    expect(markup).toContain(">Open order</button>"); // the button says where the tap leads (O-12)
     await store.receiveOrder(order("b", "Table 5"), () => undefined);
     markup = render();
     expect(markup).toContain("2 new orders");
@@ -177,6 +178,14 @@ describe("counter mode screen", () => {
     const regular = renderCard({});
     expect(regular.match(/role="note"/g)).toHaveLength(1);
     expect(regular).not.toContain(tableNote);
+  });
+
+  it("says the only thing a test ring's button does: stop ringing", async () => {
+    const { store, render } = await load(true);
+    await store.turnCounterRingOn();
+    await store.receiveOrder(store.readOrderMessage({ type: "nextap-pager-order", tag: "test", title: "Test ring", body: "Test", url: null, test: true }, origin)!, () => undefined);
+    expect(render()).toContain(">Stop ringing</button>");
+    expect(render("ar")).toContain(">إيقاف الرنين</button>");
   });
 
   for (const count of [10, 15]) {

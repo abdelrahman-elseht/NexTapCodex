@@ -2,6 +2,7 @@
 // and leaving cashier mode. One row each, divided by thin lines.
 import { useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
+import { ringCopy } from "../../counter-ring/copy";
 import { CounterRingButton } from "../../counter-ring/ring-button";
 import { useCounterRing } from "../../counter-ring/store";
 import { OrderStopsCard } from "../../order-stops/order-stops-card";
@@ -71,14 +72,15 @@ export function MorePage({ ar, base, name, alerts, turnOn, stops, open, onOpen, 
             {alerts === "on" && <p>{tr("Order alerts are on for this phone.", "تنبيهات الطلبات تعمل على هذا الهاتف.")}</p>}
             {alerts === "none" && <p>{tr("This browser cannot show order alerts. Keep this screen open to hear the ring.", "هذا المتصفح لا يعرض تنبيهات الطلبات. اترك هذه الشاشة مفتوحة لتسمع الرنين.")}</p>}
             {(alerts === "off" || alerts === "failed") && <>
-              <p>{alerts === "failed" ? tr("Order alerts are off on this phone.", "تنبيهات الطلبات متوقفة على هذا الهاتف.") : tr("Get order alerts on this phone.", "استلم تنبيهات الطلبات على هذا الهاتف.")}</p>
+              <p>{alerts === "failed" ? tr("Order alerts are off on this phone.", "تنبيهات الطلبات متوقفة على هذا الهاتف.") : tr("Alerts tell this phone about new orders. Without them it will not ring.", "التنبيهات تُبلغ هذا الهاتف بالطلبات الجديدة، ومن دونها لا يرن.")}</p>
               <Button type="button" size="touch" data-help="counter.alerts" onClick={() => void turnOn()}>{tr("Turn on alerts", "تشغيل التنبيهات")}</Button>
             </>}
             {alerts === "blocked" && <p data-help="counter.blocked">{tr("Notifications are blocked. Allow them in the browser's settings for this site, then reload this page.",
               "الإشعارات محظورة. اسمح بها من إعدادات المتصفح لهذا الموقع، ثم أعد تحميل الصفحة.")}</p>}
             {alerts === "ios" && <p data-help="counter.ios">{tr("On iPhone, alerts need the app on the Home Screen: tap Share, then Add to Home Screen, and open it from there.",
               "على آيفون تحتاج التنبيهات إلى إضافة التطبيق إلى الشاشة الرئيسية: اضغط مشاركة، ثم إضافة إلى الشاشة الرئيسية، وافتحه من هناك.")}</p>}
-            {ring.wanted ? <p data-testid="ring-on">{tr("The ring is on.", "الرنين يعمل.")}</p> : <CounterRingButton locale={ar ? "ar" : "en"} />}
+            {ring.wanted ? <p data-testid="ring-on">{tr("The ring is on.", "الرنين يعمل.")}</p>
+              : <><p>{ringCopy[ar ? "ar" : "en"].ringAboutCashier}</p><CounterRingButton locale={ar ? "ar" : "en"} /></>}
           </div>
         )}
       </section>

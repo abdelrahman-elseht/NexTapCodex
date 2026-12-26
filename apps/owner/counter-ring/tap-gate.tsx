@@ -12,6 +12,8 @@ export function TapGate({ locale, waiting }: { locale: "en" | "ar"; waiting: num
       <span className="text-3xl font-bold leading-tight">{t.tapAnywhere}</span>
       {waiting > 0 && <span className="text-xl font-semibold">{t.waiting(waiting)}</span>}
       <span className="max-w-sm text-base">{t.tapWhy}</span>
+      {/* drawn as a button so it reads as one; the whole screen takes the tap */}
+      <span data-testid="counter-tap-gate-button" className="mt-2 rounded-2xl bg-amber-950 px-8 py-4 text-2xl font-bold text-white shadow-lg">{t.turnOnRing}</span>
     </button>
   );
 }

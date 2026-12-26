@@ -89,7 +89,7 @@ export function NewOrder({ entry, again, place, now, lateMinutes, onAnswered }: 
         {answerable && card.ignore && <Button type="button" variant="link" size="touch" className={textButton} data-testid="ignore-order" aria-describedby={`${at}-ignore`} onClick={() => press("ignore")}>{ar ? "تجاهل" : "Ignore"}</Button>}
         {!answerable && (entry.linked || cancelled || entry.test || !order?.id) && (
           <Button type="button" variant="outline" size="touch" data-testid="close-order" onClick={() => { closeEntry(entry); onAnswered(); }}>
-            {!order?.id || entry.test ? (ar ? "تم" : "Got it") : ar ? "إغلاق" : "Close"}
+            {!order?.id || entry.test ? (ar ? "إزالة من القائمة" : "Remove from list") : ar ? "إغلاق" : "Close"}
           </Button>
         )}
       </div>

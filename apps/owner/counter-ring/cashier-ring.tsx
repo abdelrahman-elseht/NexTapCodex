@@ -62,7 +62,7 @@ export default function CashierRing({ locale }: { locale: "en" | "ar" }) {
     answerOrder("done", { base: `${page}counter`, order: lines, stamp, group: 0, phone: "" });
     open();
   };
-  const gotIt = () => { if (settled()) { dismissOrders([order.tag]); silence(); } };
+  const stopRinging = () => { if (settled()) { dismissOrders([order.tag]); silence(); } };
   const total = lines?.prices ? orderMoney(lines.prices.total, lines.prices.currency, locale) : "";
   return (
     <div role="alertdialog" aria-modal="true" aria-labelledby="counter-ring-title" dir={ar ? "rtl" : "ltr"}
@@ -94,7 +94,7 @@ export default function CashierRing({ locale }: { locale: "en" | "ar" }) {
           </button>
           <button type="button" className={`${big} border-2 border-white text-xl`} data-testid="ring-later" onClick={() => { if (settled()) silence(); }}>{tr("Later", "لاحقًا")}</button>
         </> : !lines?.id || order.test ? (
-          <button type="button" className={`${big} bg-white text-red-700 shadow-lg`} data-testid="ring-got-it" onClick={gotIt}>{t.gotIt}</button>
+          <button type="button" className={`${big} bg-white text-red-700 shadow-lg`} data-testid="ring-stop" onClick={stopRinging}>{t.stop}</button>
         ) : <>
           <button type="button" className={`${big} bg-white text-red-700 shadow-lg`} data-testid="ring-open" onClick={() => { if (settled()) open(lines.id); }}>{tr("Open order", "فتح الطلب")}</button>
           <button type="button" className={`${big} border-2 border-white text-xl`} data-testid="ring-later" onClick={() => { if (settled()) silence(); }}>{tr("Later", "لاحقًا")}</button>
