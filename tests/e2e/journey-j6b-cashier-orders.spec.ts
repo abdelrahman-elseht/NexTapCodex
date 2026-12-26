@@ -374,6 +374,66 @@ test("J6b an order the customer cancelled is never shown as confirmed", async ({
   }
 });
 
+test("J6b on the red screen a customer's cancel takes the place of Confirm, told or refused", async ({ browser, request }) => {
+  test.slow();
+  pushed = 0;
+  const { cafe, sink, context, page, sent } = await counter(browser, request);
+  const cancel = async (orderId: string) => {
+    const answer = await request.post(`${WORKER}/api/pager/${cafe.slug}/cancel`, { data: { orderId } });
+    expect(answer.status(), await answer.text()).toBe(200);
+  };
+  /** What the service worker says to the open app when the cancel notification arrives (public/pager-sw.js). */
+  const tell = (orderId: string) => page.evaluate((id) => { navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "nextap-order-marks", cancelled: [id] } })); }, orderId);
+  try {
+    const ana = await order(page, cafe, sink, "1", "Ana");
+    const ben = await order(page, cafe, sink, "2", "Ben");
+    await armRing(page);
+    const { screen, box, confirm } = red(page);
+    const said = page.getByTestId("ring-cancelled"), next = page.getByTestId("ring-next");
+    await expect(box).toContainText("Ana");
+
+    await cancel(ana);
+    await tell(ana);
+    await expect(said).toContainText("The customer cancelled this order");
+    await expect(box).toContainText("Ana");
+    await expect(confirm).toHaveCount(0);
+    await expect(page.getByTestId("ring-later")).toHaveCount(0);
+    await expect(screen).toContainText("New order");
+    await shot(page, SPEC, "00d-red-screen-cancelled");
+    await next.click();
+    await expect(box).toContainText("Ben");
+    await expect(said).toHaveCount(0);
+
+    // not told: the server refuses the press, and the screen says the same words
+    await order(page, cafe, sink, "3", "Cara");
+    await cancel(ben);
+    await expect(confirm).toContainText("Confirm Table 2");
+    await confirm.click();
+    await expect(box).toContainText("Cara");
+    await expect(page.getByTestId("ring-notice")).toContainText("The customer cancelled this order.", { timeout: 12_000 });
+    expect(sent.map((one) => one.id)).toEqual([ben]);
+
+    // the only one: the screen stays until the press, which closes it
+    const cara = await page.evaluate(() => new Promise<string>((done) => {
+      indexedDB.open("nextap-orders", 1).onsuccess = (event) => {
+        const rows = (event.target as IDBOpenDBRequest).result.transaction("orders").objectStore("orders").getAll();
+        rows.onsuccess = () => done((rows.result as Array<{ k: string; name?: string }>).find((row) => row.name === "Cara")!.k);
+      };
+    }));
+    await cancel(cara);
+    await tell(cara);
+    await expect(said).toBeVisible();
+    await expect(screen).toContainText("Order cancelled");
+    await expect(next).toHaveText("Close");
+    await next.click();
+    await expect(screen).toBeHidden();
+    expect(sent.map((one) => one.id)).toEqual([ben]);
+  } finally {
+    await context.close().catch(() => {});
+    await sink.close();
+  }
+});
+
 test("J6b a tier 3 cashier phone confirms orders and has no Stamps", async ({ browser, request }) => {
   test.slow();
   pushed = 0;

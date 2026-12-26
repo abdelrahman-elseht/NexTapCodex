@@ -88,7 +88,7 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
   const place = { base, ar, pageTitle: state.pageTitle, loyalty, onSignedOut };
   const helping = help !== null;
   // orders that rang no phone (docs/specs/ui-refactor/UNRUNG_ORDERS.md)
-  const unrung = useCashierUnrung({ ar, base, orders, alerts, turnOn, hold: helping || (ring.ringing && queueOf(ring.orders).length > 0),
+  const unrung = useCashierUnrung({ ar, base, orders, alerts, turnOn, hold: helping || ring.calledOff.length > 0 || (ring.ringing && queueOf(ring.orders).length > 0),
     onAllow: () => go("more", "alerts"), onSee: () => { go("orders"); setView((last) => ({ tab: "new", open: last.open })); } });
 
   return (

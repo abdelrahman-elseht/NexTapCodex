@@ -78,6 +78,22 @@ describe("an order the guest cancelled, in counter mode", () => {
     const state = store.getCounterState();
     expect([state.orders, state.ringing]).toEqual([[], false]);
     expect(state.handled.map((order) => typeof order.answeredAt)).toEqual(["number", "number"]);
+    // both were cancelled while it rang: kept for the cashier's screen until it is closed
+    expect(state.calledOff.map((order) => order.tag)).toEqual([`pager-4-1-${first}`, `pager-4-1-${second}`]);
+    store.forgetCalledOff(`pager-4-1-${first}`);
+    expect(store.getCounterState().calledOff.map((order) => order.tag)).toEqual([`pager-4-1-${second}`]);
+    store.silence();
+    expect(store.getCounterState().calledOff).toEqual([]);
+  });
+
+  it("keeps nothing for the red screen when the ring was already closed", async () => {
+    const cancelled = new Set<string>();
+    const { store, mark } = await counter(cancelled);
+    await store.receiveOrder(message(first), () => undefined);
+    store.silence();
+    cancelled.add(first);
+    await mark();
+    expect([store.getCounterState().orders, store.getCounterState().calledOff]).toEqual([[], []]);
   });
 });
 

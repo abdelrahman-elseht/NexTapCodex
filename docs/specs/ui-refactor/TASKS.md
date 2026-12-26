@@ -93,7 +93,7 @@ Inventory: `cashier.md`, `waiter-and-pager.md`, `ownerhome.md` §8 to §10.
 | O-4 | "Being made" shows no items; opening is needed to see them | Missing | 1 | B | follow-up 4 |
 | O-5 | An open order appears as a card and again in the list; the reopened card offers Confirm and Ignore again | Duplicate | 1 | B | C10-a |
 | O-6 | A new order replaces the open one with no message | Misleading | 1 | B | follow-up 5 |
-| O-7 | Customer cancels while it rings: the ring vanishes with no word | Missing | 1 | B | C7-a |
+| O-7 | Done, not live: the cashier's red screen keeps the order and says the customer cancelled, with one button to go on (the owner's own ring still closes). Customer cancels while it rings: the ring vanishes with no word | Missing | 1 | B | C7-a |
 | O-8 | Customer tries to cancel after confirm: refused, cashier not told | Missing | 2 | B | follow-up 6 |
 | O-9 | Done, not live, checked 2026-12-26: cancelling is in the opened order on purpose ([spec](CASHIER.md), Ready: "Picked up" and "Cancel order" within 24 hours); a row only opens it. After Ready the row only says "Close"; cancelling from the list is gone | Missing | 1 | B | C11-a |
 | O-10 | Alerts blocked: "Turn on" does nothing and does not say how to allow them. Nothing warns when alerts are off and the app is closed | Missing | 1 | B, C | C5-a, C5-b |
