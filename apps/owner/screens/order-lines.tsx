@@ -6,17 +6,18 @@
 // longer offers (left out of the total), the offers with their amounts and the totals staff charge.
 // Colours are inherited, so the same lines read on the red ringing screen and on a white card; only the sold-out line is
 // amber, and `onRed` (the red ringing screen) turns it into bold inherited white text.
-import type { PagerOrder } from "./pager-order";
+import type { CardStanding, PagerOrder } from "./pager-order";
 import { arCount, enCount } from "@/apps/shared/plural";
 import type { ReactNode } from "react";
+import { Gift } from "lucide-react";
 
 const words = {
   en: { table: (t: string) => `Table ${t}`, delivery: "Delivery", pickup: "Pickup", address: "Delivery address", building: "Building / floor / apartment", pickupTime: "Pickup", instructions: "Delivery instructions",
-    note: "Note", offers: "Offers", onOffer: "Offer price", none: "No items in this order.", more: (n: number) => `${enCount(n, "more item")} did not fit in the notification.`,
+    note: "Note", offers: "Offers", onOffer: "Offer price", taken: (n: number) => `Free items taken: ${n}`, stamps: (n: number, of: number) => `Stamps ${n} of ${of}`, ready: (n: number) => `${enCount(n, "free item")} ready`, newCard: "New to stamps", none: "No items in this order.", more: (n: number) => `${enCount(n, "more item")} did not fit in the notification.`,
     gone: "No longer on the menu, not in the total", not_on_menu: "Not on the menu, not in the total", sold_out: "Sold out, not in the total", option: "A choice is missing or not on the menu, not in the total. Ask the customer.", unchecked: "Price and choices not checked. Ask the customer.",
     subtotal: "Subtotal", service: "Service", tax: "Tax", deliveryFee: "Delivery fee", total: "Total" },
   ar: { table: (t: string) => `طاولة ${t}`, delivery: "توصيل", pickup: "استلام", address: "عنوان التوصيل", building: "المبنى / الطابق / الشقة", pickupTime: "الاستلام", instructions: "تعليمات التوصيل",
-    note: "ملاحظة", offers: "العروض", onOffer: "سعر العرض", none: "لا توجد أصناف في هذا الطلب.", more: (n: number) => `لم تتسع الرسالة لعرض ${arCount(n, ["صنف آخر", "صنفين آخرين", "أصناف أخرى", "صنفًا آخر"])}.`,
+    note: "ملاحظة", offers: "العروض", onOffer: "سعر العرض", taken: (n: number) => `هدايا أخذها: ${n}`, stamps: (n: number, of: number) => `الأختام ${n} من ${of}`, ready: (n: number) => `هدايا جاهزة: ${n}`, newCard: "جديد على الأختام", none: "لا توجد أصناف في هذا الطلب.", more: (n: number) => `لم تتسع الرسالة لعرض ${arCount(n, ["صنف آخر", "صنفين آخرين", "أصناف أخرى", "صنفًا آخر"])}.`,
     gone: "لم يعد في القائمة، ليس في الإجمالي", not_on_menu: "ليس في القائمة، ليس في الإجمالي", sold_out: "نفد، ليس في الإجمالي", option: "اختيار ناقص أو ليس في القائمة، ليس في الإجمالي. راجع العميل.", unchecked: "لم يتم التحقق من السعر والاختيارات. راجع العميل.",
     subtotal: "المجموع الفرعي", service: "الخدمة", tax: "الضريبة", deliveryFee: "رسوم التوصيل", total: "الإجمالي" },
 };
@@ -51,6 +52,20 @@ function Option({ text }: { text: string }) {
   const cut = text.lastIndexOf(": ");
   if (cut <= 0) return <span className="font-medium">{text}</span>;
   return <><span className="opacity-75">{text.slice(0, cut)}: </span><span className="font-medium">{text.slice(cut + 2)}</span></>;
+}
+
+/** The customer's loyalty card before this order: the free items they have taken, their stamps, and a ready free item. */
+export function CardLine({ card, locale }: { card: CardStanding; locale: "en" | "ar" }) {
+  const t = words[locale];
+  return (
+    <p data-testid="order-card-line" className="flex max-w-full items-start gap-1.5 text-base leading-snug font-semibold [@media(max-height:700px)]:text-sm">
+      <Gift aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      <span className="min-w-0 break-words">
+        {card.taken || card.stamps || card.ready ? <><span className="font-extrabold">{t.taken(card.taken)}</span> · {t.stamps(card.stamps, card.needed)}</> : t.newCard}
+        {card.ready > 0 && <span className="ms-1 inline-block rounded-md bg-amber-200 px-1.5 font-extrabold text-neutral-950">{t.ready(card.ready)}</span>}
+      </span>
+    </p>
+  );
 }
 
 function Fact({ label, value, dir }: { label: string; value: string; dir?: "ltr" }) {
@@ -123,6 +138,7 @@ export function OrderLines({ order, locale, large = false, max, onRed = false, r
   const money = (minor: number) => orderMoney(minor, prices?.currency ?? "EGP", locale);
   return (
     <div className={`grid min-w-0 gap-2 text-start ${large ? "text-xl" : roomy ? "text-lg" : "text-sm"}`}>
+      {roomy && order.card && <CardLine card={order.card} locale={locale} />}
       {items.length ? (
         <ul className={`grid ${large ? "gap-3" : "gap-1.5"}`}>
           {items.map((item, index) => (

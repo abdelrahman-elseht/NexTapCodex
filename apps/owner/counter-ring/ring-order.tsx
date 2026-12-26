@@ -4,7 +4,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { arCount, enCount } from "@/apps/shared/plural";
-import { orderHeading, OrderSlip } from "../screens/order-lines";
+import { CardLine, orderHeading, OrderSlip } from "../screens/order-lines";
 import { linesOf } from "../screens/counter/orders/tabs";
 import type { PagerOrder } from "../screens/pager-order";
 import { ringCopy } from "./copy";
@@ -66,6 +66,7 @@ export function RingOrder({ order, lines, locale, late, warning, before, childre
         {lines && <Place lines={lines} locale={locale} />}
         <div className="grid min-w-0 flex-1 justify-items-start gap-1">
           {(!lines || lines.name) && <p className="max-w-full text-2xl font-bold break-words" dir="auto">{lines ? lines.name : titleOf(order, locale)}</p>}
+          {lines?.card && <CardLine card={lines.card} locale={locale} />}
           {late && <LateBadge locale={locale} />}
         </div>
       </div>

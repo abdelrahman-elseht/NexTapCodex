@@ -434,7 +434,7 @@ test("J6b on the red screen a customer's cancel takes the place of Confirm, told
   }
 });
 
-test("J6b the red screen writes the offers, an offer price, and a free item the Confirm finds ready", async ({ browser, request }) => {
+test("J6b the red screen writes the customer's card, the offers, an offer price, and a free item the Confirm finds ready", async ({ browser, request }) => {
   test.slow();
   pushed = 0;
   const { cafe, sink, context, page } = await counter(browser, request);
@@ -442,16 +442,19 @@ test("J6b the red screen writes the offers, an offer price, and a free item the 
   await page.route(/\/counter\/orders\/[0-9a-f-]{36}$/, (route) => route.request().method() !== "POST" ? route.fallback()
     : route.fulfill({ json: { stamp: { ok: true, card: { firstName: null, stamps: 8, stampsNeeded: 8, rewardsReady: 1 } } } }));
   try {
-    const answer = await sendGuestOrder(cafe.slug, { table: "4", name: "Salma" });
+    const answer = await sendGuestOrder(cafe.slug, { table: "4", name: "Salma", phone: "01012345678" });
     expect(answer.status, answer.text).toBe(202);
     const push = (await waitForPushes(sink, ++pushed))[0]!.payload;
-    const offered = { ...push, items: [{ n: "Spanish latte", q: 2, o: ["Size: Large"], p: 19000, d: 1 }, { n: "Butter croissant", q: 1, p: 4500 }],
+    // the Worker read the number's card for staff: none yet; the screen below shows one that has been used
+    expect(push.lc).toEqual([0, expect.any(Number), 0, 0]);
+    const offered = { ...push, lc: [3, 8, 0, 2], items: [{ n: "Spanish latte", q: 2, o: ["Size: Large"], p: 19000, d: 1 }, { n: "Butter croissant", q: 1, p: 4500 }],
       of: ["Morning offer 10%"], om: [2350], pr: { s: 23500, t: 21150, c: "EGP" } } as typeof push;
     await keepAsWorker(page, cafe, offered);
     await deliverToCounter(page, cafe, offered);
     await order(page, cafe, sink, "7", "Omar");
     await armRing(page);
     const { box, confirm } = red(page);
+    await expect(box).toContainText("Free items taken: 2 · Stamps 3 of 8");
     await expect(page.getByTestId("ring-offers")).toContainText("Morning offer 10%");
     await expect(page.getByTestId("ring-offers")).toContainText("23.50");
     await expect(page.getByTestId("ring-on-offer")).toHaveCount(1);

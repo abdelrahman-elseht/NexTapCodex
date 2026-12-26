@@ -83,6 +83,19 @@ describe("the cashier's red screen", () => {
     expect(text(render("ar"))).toContain("سعر العرض");
   });
 
+  it("says how the customer's card stands: free items taken, stamps and a ready one; a new card in words", async () => {
+    const known = await load();
+    await known.ring({ card: { stamps: 3, needed: 8, ready: 1, taken: 2 } });
+    expect(text(known.render())).toContain("Free items taken: 2 · Stamps 3 of 8 1 free item ready");
+    expect(text(known.render("ar"))).toContain("هدايا أخذها: 2 · الأختام 3 من 8");
+    const fresh = await load();
+    await fresh.ring({ card: { stamps: 0, needed: 8, ready: 0, taken: 0 } });
+    expect(text(fresh.render())).toContain("New to stamps");
+    const none = await load();
+    await none.ring();
+    expect(none.render()).not.toContain('data-testid="order-card-line"');
+  });
+
   it("lists the others oldest first, three lines and then how many more", async () => {
     const { ring, render } = await load();
     for (let n = 0; n < 7; n += 1) await ring();

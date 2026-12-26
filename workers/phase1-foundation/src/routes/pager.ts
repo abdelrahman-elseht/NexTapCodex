@@ -11,6 +11,7 @@ import { orderRecord } from "../domain/order-records";
 import { verifiedOfferLines } from "../domain/order-deals";
 import { isBookingType } from "../domain/business-type-wording";
 import { closedOrder } from "../domain/order-closed";
+import { cardStanding } from "../domain/loyalty-standing";
 import { orderPrepMinutes, priceOrder, type PricedLine, pricingSource, PRICING_PATHS, stampTotalMinor } from "../domain/order-pricing";
 import { readyInMinutes } from "../domain/late-order";
 import { operatingPageCondition } from "../domain/operating-pages";
@@ -132,7 +133,7 @@ router.post("/api/pager/:slug", async (c) => {
   // An unpriced order with offers reads the page's checkout offers instead: the published ones, or the draft's on the demo
   // page that takes orders before it is published (the demo page reads both, as it may have no published page yet).
   // The published ordering plan and the running stops come in the same read (domain/order-closed.ts).
-  const page = await c.env.DB.prepare(`SELECT p.id AS pageId,p.business_id AS businessId,b.plan_tier AS planTier,ps.table_count AS tableCount,cs.ring_remote AS ringRemote,lp.enabled AS loyaltyOn,lp.group_stamps AS groupStamps,
+  const page = await c.env.DB.prepare(`SELECT p.id AS pageId,p.business_id AS businessId,b.plan_tier AS planTier,ps.table_count AS tableCount,cs.ring_remote AS ringRemote,lp.enabled AS loyaltyOn,lp.group_stamps AS groupStamps,lp.stamps_needed AS stampsNeeded,
       bcs.table_waiting_max AS tableWaitingMax,bcs.phone_gap_minutes AS phoneGapMinutes,bcs.ready_buffer_minutes AS readyBuffer,bcs.default_ready_minutes AS defaultReady,p.timezone AS timezone,p.language AS language,
       CASE WHEN ?4=1 THEN json_extract(pp.snapshot_json,${PRICING_PATHS.map((path) => `'${path}'`).join(",")}) END AS pricing,
       json_extract(pp.snapshot_json,'$.profile.orderPlan') AS orderPlan,json_extract(pp.snapshot_json,'$.profile.language') AS shownLanguage,os.stops_json AS stops,
@@ -146,7 +147,7 @@ router.post("/api/pager/:slug", async (c) => {
     LEFT JOIN loyalty_programs lp ON lp.business_id=p.business_id LEFT JOIN business_counter_settings bcs ON bcs.business_id=p.business_id
     LEFT JOIN page_publications pp ON pp.id=p.published_publication_id LEFT JOIN page_order_stops os ON os.page_id=p.id
     WHERE s.slug=?1 AND ${operatingPageCondition("p")} AND (p.published_publication_id IS NOT NULL OR ?2=1) AND p.deleted_at IS NULL
-      AND p.availability_state='available' AND b.status='active'`).bind(slug, demoPage ? 1 : 0, order.offers?.length ? 1 : 0, wantsPrice ? 1 : 0).first<{ pageId: string; businessId: string; planTier: string | null; tableCount: number | null; ringRemote: number | null; loyaltyOn: number | null; groupStamps: string | null;
+      AND p.availability_state='available' AND b.status='active'`).bind(slug, demoPage ? 1 : 0, order.offers?.length ? 1 : 0, wantsPrice ? 1 : 0).first<{ pageId: string; businessId: string; planTier: string | null; tableCount: number | null; ringRemote: number | null; loyaltyOn: number | null; groupStamps: string | null; stampsNeeded: number | null;
       tableWaitingMax: number | null; phoneGapMinutes: number | null; readyBuffer: number | null; defaultReady: number | null; timezone: string | null; language: string | null; pricing: string | null; deals: string | null; orderPlan: string | null; shownLanguage: string | null; stops: string | null; presetId: string | null }>();
   if (!page) return c.json({ error: "not_found" }, 404);
   // Live orders to the cashier are tier 3 and up; a tier 2 page's cart never calls this route (it shows the waiter's order
@@ -224,6 +225,9 @@ router.post("/api/pager/:slug", async (c) => {
   // With a number and loyalty on, the order's claim (for the one-tap stamp) rides on the order's own row and the guest's
   // phone gets its private card token (domain/loyalty-guest.ts). Without the loyalty secret the order still goes, without stamps.
   const claim = phone && page.loyaltyOn === 1 ? await orderClaim(c.env, { businessId: page.businessId, phone, name: order.customerName ?? "" }) : null;
+  // For staff: how that customer's card stands before this order, free items taken included (owner, 2026-12-26). One row
+  // read; when it fails the order goes without it.
+  const card = claim && page.stampsNeeded ? await cardStanding(c.env.DB, page.businessId, claim.key, page.stampsNeeded).catch(() => null) : null;
   // The guest's countdown after a confirm, from the menu already read for the prices. With no item time, or an unpriced order
   // (no menu read, so no time known), the café's default time.
   const readyIn = readyInMinutes(source ? orderPrepMinutes(source, order.items) : null, page.readyBuffer, page.defaultReady);
@@ -233,7 +237,7 @@ router.post("/api/pager/:slug", async (c) => {
     ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.details ? { details: order.details } : {}),
     ...(order.mode === "delivery" && order.building ? { building: order.building } : {}),
     ...(order.mode === "delivery" && order.instructions ? { instructions: order.instructions } : {}),
-    ...(claim ? { stamp: true } : {}), ...(group ? { groupStamps: group } : {}),
+    ...(claim ? { stamp: true } : {}), ...(card ? { card } : {}), ...(group ? { groupStamps: group } : {}),
     // A table order with no number, with loyalty on: staff can type the guest's number on its card to stamp it.
     ...(!remote && !claim && page.loyaltyOn === 1 ? { stampByPhone: true } : {}), ...(order.note ? { note: order.note } : {}), ...(offers.length ? { offers } : {}),
     ...(priced && totals ? { offerMinors: priced.offers.map((offer) => offer.minor), prices: totals } : {}),

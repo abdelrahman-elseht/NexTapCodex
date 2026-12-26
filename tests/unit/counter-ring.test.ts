@@ -223,6 +223,14 @@ describe("pager service worker and counter mode", () => {
     expect((pickup.options.data as { order: Record<string, unknown> }).order.phone).toBeUndefined();
   });
 
+  it("carries the customer's loyalty card (`lc`) into the order card, and drops one that does not read", async () => {
+    const id = "0d4b7c1e-2f3a-4b5c-8d6e-7f8091a2b3c4";
+    const shown = await loadWorker([]).push({ ...payload, o: id, lc: [3, 8, 1, 2] });
+    expect((shown.options.data as { order: Record<string, unknown> }).order.card).toEqual({ stamps: 3, needed: 8, ready: 1, taken: 2 });
+    const broken = await loadWorker([]).push({ ...payload, o: id, lc: [3, 0, 1, 2] });
+    expect((broken.options.data as { order: Record<string, unknown> }).order.card).toBeUndefined();
+  });
+
   it("marks a table order for a stamp by typed number (`l`), and never a delivery order", async () => {
     const id = "0d4b7c1e-2f3a-4b5c-8d6e-7f8091a2b3c4";
     const table = await loadWorker([]).push({ ...payload, o: id, l: 1 });
