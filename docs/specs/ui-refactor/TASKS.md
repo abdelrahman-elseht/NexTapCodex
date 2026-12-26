@@ -233,11 +233,11 @@ Inventory: `ownerhome.md`. Chosen shapes, built and not live: [Home](HOME_SCREEN
 | H-6 | Done, not live. If the business list fails, orders disappear from Home and the menu with no message | Misleading | 1 | B | §10 |
 | H-7 | Done, not live. The side menu, + menu and Actions overlap. Decide what each is for | Duplicate | 1 | B | §1 to §5 |
 | H-8 | Many businesses: no search; switching drops you on Home | Missing | 2 | B, C | §4 |
-| H-9 | Stopped orders: no reminder away from Home; "Rest of today" ends at 4 AM and does not say so | Missing | 2 | B | §7 |
+| H-9 | "Rest of today" done, not live (it names 4 AM and the café's clock). Open: a reminder away from Home (not built, no new reminder). Stopped orders: no reminder away from Home; "Rest of today" ends at 4 AM and does not say so | Missing | 2 | B | §7 |
 | H-10 | Share, print and download stay on while the page is not live | Misleading | 1 | B | §11 |
-| H-11 | Wi-Fi form has no privacy line for customers | Missing | 1 | C | §12 |
-| H-12 | Wi-Fi sign-ups: date cut at 390 px, UTC dates, raw errors; "Wi-Fi setup" and "Wi-Fi sign-ups" are apart | Layout | 2 | B | §12 |
-| H-13 | Page link: raw "approved", raw timestamp, new address not shown, no preview | Words | 2 | B | §13 |
+| H-11 | Done, not live (one line in the form; pages get it at their next publish). Wi-Fi form has no privacy line for customers | Missing | 1 | C | §12 |
+| H-12 | Done, not live (café's days and times; rows stack on a phone; "Wi-Fi setup" and the sign-ups link to each other). Wi-Fi sign-ups: date cut at 390 px, UTC dates, raw errors; "Wi-Fi setup" and "Wi-Fi sign-ups" are apart | Layout | 2 | B | §12 |
+| H-13 | Words, date and new address done, not live. Open: no preview of the address before sending. Page link: raw "approved", raw timestamp, new address not shown, no preview | Words | 2 | B | §13 |
 | H-14 | Plan & usage holds the page style picker | Purpose | 1 | B | §14 |
 | H-15 | Over the photo limit: "remove 19 first" with no list of which | Missing | 2 | B | §14 |
 | H-16 | "Tier 1" to "Tier 4" do not say what the owner gets | Words | 2 | B | §14 |
@@ -267,7 +267,7 @@ Inventory: `loyaltyteam.md`.
 | G-4 | Cashier phone picker with many businesses has no search | Crowded | 2 | B | L4-1 |
 | K-1 | A lesson does not continue after a reload | Missing | 2 | B | round 2 |
 | K-2 | After a failed save the lesson can point at the wrong box | Misleading | 2 | B | H6-1 |
-| K-3 | Help Arabic is everyday Arabic, the app is formal. Choose one | Words | 2 | B | round 2 |
+| K-3 | App screens done, not live. Open: Help and lesson texts, the lesson offer bar included. Help Arabic is everyday Arabic, the app is formal. Choose one | Words | 2 | B | round 2 |
 
 ## 7 Numbers (analytics)
 

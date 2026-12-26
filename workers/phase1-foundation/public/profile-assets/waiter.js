@@ -40,7 +40,7 @@
     cashier: 'رقم واتساب الكاشير', save: 'حفظ', change: 'تغيير رقم الكاشير', badNumber: 'اكتب رقمًا صحيحًا.',
     note: 'ملاحظة', order: 'طلب طاولة {t}', name: 'الاسم', phone: 'الرقم', offer: 'عرض',
     paste: 'أو الصق نص الكود (من تطبيق الكاميرا مثلًا)', add: 'إضافة الطلب', photo: 'التقط صورة للكود',
-    help: 'مساعدة', noHelp: 'المساعدة ما فتحتش. راجع النت وحاول تاني.',
+    help: 'مساعدة', noHelp: 'تعذر فتح المساعدة. تحقق من الإنترنت وحاول مرة أخرى.',
   } : {
     camera: 'Point the camera at the order code.', noCamera: 'The camera cannot open here. Allow the camera for this page and try again.',
     old: 'This order code is more than 3 hours old, so it was not added. Ask the guest to order again.',

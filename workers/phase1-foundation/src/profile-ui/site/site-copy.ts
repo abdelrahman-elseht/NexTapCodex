@@ -148,6 +148,7 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Added {qty} to cart": "تمت إضافة {qty} إلى السلة",
   "Copied": "تم النسخ",
   "Your name": "اسمك",
+  "Your details go to {name}. NexTap deletes them within 7 days.": "تصل بياناتك إلى {name}، وتحذفها NexTap خلال 7 أيام.",
   "We could not submit the form. Your entries are still here; please try again.": "تعذر إرسال النموذج. بياناتك ما زالت هنا، فحاول مرة أخرى.",
   "Your cart is empty": "سلتك فارغة",
   "Add something from the menu and it will show up here.": "أضف شيئًا من القائمة وسيظهر هنا.",

@@ -57,7 +57,9 @@ const utcDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
 }, "invalid_utc_day");
 const leadFilterSchema = z.object({ search: z.string().max(100).optional(), formId: identifier.optional(),
   fromUtcDay: utcDay.optional(), throughUtcDay: utcDay.optional() }).strict();
-const leadQuerySchema = leadFilterSchema.extend({ limit: z.coerce.number().int().min(1).max(100).default(50) });
+// lastDays: the last N days on the café's own calendar, for a screen that does not know the café's day yet.
+const leadQuerySchema = leadFilterSchema.extend({ limit: z.coerce.number().int().min(1).max(100).default(50),
+  lastDays: z.coerce.number().int().min(1).max(7).optional() });
 export function scope(context: APIContext) { return { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "", actorId: context.get("actor").subject }; }
 const router = new Hono<App>();
 router.use("/owner/businesses/:businessId/*", async (context, next) => {
@@ -356,7 +358,9 @@ router.get(owner + "/leads", async (context) => {
   const query = leadQuerySchema.parse(context.req.query());
   const pageId = context.req.param("pageId") ?? "";
   const page = await leadPage(context.env.DB, pageId);
-  const filter = resolveLeadFilter(query, new Date(), page.timeZone);
+  const now = new Date();
+  const days = query.lastDays && !query.fromUtcDay && !query.throughUtcDay ? lastDaysIn(query.lastDays, now, page.timeZone) : null;
+  const filter = resolveLeadFilter(days ? { ...query, fromUtcDay: days.from, throughUtcDay: days.through } : query, now, page.timeZone);
   const where = ["page_id=?", "expires_at>?", ...filter.clauses];
   const bindings: unknown[] = [pageId, new Date().toISOString(), ...filter.bindings];
   if (query.search) {
@@ -371,7 +375,8 @@ router.get(owner + "/leads", async (context) => {
     values: JSON.parse(row.valuesJson) as Record<string, string>, createdAt: row.createdAt, expiresAt: row.expiresAt }));
   await auditOwnerLeadAccess(context, "wifi_lead.search", { count: leads.length, searched: Boolean(query.search),
     filteredByForm: Boolean(query.formId), filteredByDate: Boolean(query.fromUtcDay) });
-  return context.json({ pageId, sources: page.formId ? [{ formId: page.formId, label: "Wi-Fi form" }] : [], leads });
+  return context.json({ pageId, sources: page.formId ? [{ formId: page.formId, label: "Wi-Fi form" }] : [], leads,
+    timeZone: page.timeZone, today: dayIn(now.getTime(), page.timeZone), ...(days ? { days } : {}) });
 });
 
 router.get(owner + "/leads.csv", async (context) => {
@@ -429,6 +434,12 @@ async function leadPage(db: D1Database, pageId: string): Promise<{ formId: strin
   const row = await db.prepare("SELECT p.timezone AS timeZone, f.id AS formId, f.fields_json AS fieldsJson FROM business_pages p LEFT JOIN wifi_forms f ON f.page_id=p.id WHERE p.id=?")
     .bind(pageId).first<{ timeZone: string | null; formId: string | null; fieldsJson: string | null }>();
   return { formId: row?.formId ?? null, fieldsJson: row?.fieldsJson ?? null, timeZone: row?.timeZone || "Africa/Cairo" };
+}
+
+/** The last `count` days ending today on the café's calendar. */
+function lastDaysIn(count: number, now: Date, timeZone: string): { from: string; through: string } {
+  const through = dayIn(now.getTime(), timeZone);
+  return { from: new Date(Date.parse(`${through}T00:00:00.000Z`) - (count - 1) * 86400000).toISOString().slice(0, 10), through };
 }
 
 // The days are the café's own calendar days (the parameter names are older than that). One day of slack each side lets a
