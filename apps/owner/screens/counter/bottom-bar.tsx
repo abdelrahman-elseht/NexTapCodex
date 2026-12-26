@@ -5,35 +5,14 @@ import { useEffect, useRef, useState } from "react";
 import { ClipboardList, Menu, Stamp } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
-import { stampedText, stampProblem } from "../order-stamp";
-import { cancelledText, readyText } from "../order-made";
-import { customerWords } from "../order-words";
 import { answers } from "./orders/answers";
-import { closeNotice, type ShownNotice } from "./orders/session";
+import { noticeText, serious } from "./orders/notice-text";
+import { closeNotice } from "./orders/session";
 import type { Orders } from "./orders/use-orders";
 import { newCame, placeName, problemText } from "./orders/words";
 
 export type Page = "orders" | "stamps" | "more";
 const NEW_LINE_MS = 6000;
-
-export function noticeText(notice: ShownNotice, ar: boolean): string {
-  const place = placeName(notice.order, ar ? "ar" : "en");
-  const say = (text: string) => `${place} · ${customerWords(text)}`;
-  switch (notice.kind) {
-    case "already": return say(ar ? `تم تأكيده بالفعل${notice.by ? ` بواسطة ${notice.by}` : ""}.` : `Already confirmed${notice.by ? ` by ${notice.by}` : ""}.`);
-    case "ignored_elsewhere": return say(ar ? "تم تجاهله من هاتف آخر." : "Ignored on another phone.");
-    case "guest_cancelled": return say(ar ? "ألغى العميل هذا الطلب." : "The customer cancelled this order.");
-    case "staff_cancelled": return say(ar ? "ألغى الموظفون هذا الطلب." : "Staff cancelled this order.");
-    case "no_stamp": return say(`${ar ? "تم التأكيد بدون ختم." : "Confirmed, no stamp."} ${stampProblem(notice.error, ar, notice.nextStampAt)}`);
-    case "stamped": return say(stampedText(notice.card, ar));
-    // the order says the rest; here only what needs doing
-    case "ready": return say(notice.answer.open || notice.answer.told ? readyText(notice.answer, ar, notice.order)
-      : ar ? "جاهز، لكن لم يصل تنبيه للعميل." : "Ready, but the customer was not told.");
-    case "cancelled": return say(cancelledText(notice, ar));
-  }
-}
-const serious = (notice: ShownNotice) => notice.kind === "no_stamp" || notice.kind === "guest_cancelled" || notice.kind === "staff_cancelled"
-  || (notice.kind === "ready" && !notice.answer.open && !notice.answer.told);
 
 export function BottomBar({ ar, page, onPage, stamps, orders, onScreen, onShow, above }: {
   ar: boolean; page: Page; onPage: (page: Page) => void; /** Absent on a plan without loyalty. */ stamps: boolean; orders: Orders;

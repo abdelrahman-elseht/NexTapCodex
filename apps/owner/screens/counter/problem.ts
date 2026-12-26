@@ -12,6 +12,7 @@ export function problem(answer: Answer<unknown>, ar: boolean, rewardName: string
   if (answer.ok) return "";
   const at = typeof answer.body.lockedUntil === "string" ? clock(answer.body.lockedUntil, ar) : "";
   const card = answer.body.card as CardView | undefined;
+  const signedOut: [string, string] = ["Your sign-in ended. Sign in again.", "انتهى تسجيل دخولك. سجّل الدخول مرة أخرى."];
   const messages: Record<string, [string, string]> = {
     wrong_pin: ["Wrong PIN.", "الرقم السري غير صحيح."],
     pin_locked: [`Too many wrong PINs. Try again at ${at}.`, `محاولات خاطئة كثيرة. حاول مرة أخرى الساعة ${at}.`],
@@ -27,7 +28,9 @@ export function problem(answer: Answer<unknown>, ar: boolean, rewardName: string
     not_enough_stamps: ["Not enough stamps for a free item yet.", "الأختام لا تكفي لهدية بعد."],
     card_code_invalid: ["This code is not for this place, or it no longer works.", "هذا الكود ليس لهذا المكان، أو لم يعد صالحًا."],
     card_not_found: ["No card found for this customer.", "لا توجد بطاقة لهذا العميل."],
-    offline: ["No connection, or your sign-in expired. Try again.", "لا يوجد اتصال، أو انتهى تسجيل الدخول. حاول مرة أخرى."],
+    // "offline" is a request that never got an answer; an ended sign-in is the Worker saying so (O-19)
+    offline: ["No connection. Check the internet, then try again.", "لا يوجد اتصال. تأكد من الإنترنت، ثم حاول مرة أخرى."],
+    unauthorized: signedOut, counter_required: signedOut, cashier_sign_in_required: signedOut,
   };
   const minimum = minimumRefusal(answer.error, answer.body, ar);
   if (minimum) return minimum;

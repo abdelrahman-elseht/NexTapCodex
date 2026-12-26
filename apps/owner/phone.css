@@ -20,7 +20,7 @@
 
 /* The cashier screen (screens/counter/): an order opens in place, a row that leaves folds away, a line at the foot rises,
  * and the Undo bar shows its five seconds running out (held-answer.ts HOLD_MS). All still for less motion. */
-.nx-hold { display: none; }
+.nx-hold, .nx-lock { display: none; }
 @media (prefers-reduced-motion: no-preference) {
   .nx-open { animation: nx-screen-in 0.18s cubic-bezier(0.2, 0, 0, 1) backwards; }
   .nx-rise { animation: nx-screen-in 0.18s cubic-bezier(0.2, 0, 0, 1) backwards; }
@@ -31,6 +31,9 @@
   .nx-row-out > div { overflow: hidden; }
   .nx-hold { display: block; transform-origin: left; animation: nx-hold 5s linear forwards; }
   [dir="rtl"] .nx-hold { transform-origin: right; }
+  /* The red screen's Confirm resting for a second as the next order opens (counter-ring/cashier-ring.tsx). */
+  .nx-lock { display: block; transform-origin: left; animation: nx-hold 1s linear forwards; }
+  [dir="rtl"] .nx-lock { transform-origin: right; }
 }
 @keyframes nx-row-out { from { grid-template-rows: 1fr; opacity: 1; } to { grid-template-rows: 0fr; opacity: 0; } }
 @keyframes nx-hold { to { transform: scaleX(0); } }

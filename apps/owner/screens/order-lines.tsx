@@ -8,6 +8,7 @@
 // amber, and `onRed` (the red ringing screen) turns it into bold inherited white text.
 import type { PagerOrder } from "./pager-order";
 import { arCount, enCount } from "@/apps/shared/plural";
+import type { ReactNode } from "react";
 
 const words = {
   en: { table: (t: string) => `Table ${t}`, delivery: "Delivery", pickup: "Pickup", address: "Delivery address", building: "Building / floor / apartment", pickupTime: "Pickup", instructions: "Delivery instructions",
@@ -54,6 +55,42 @@ function Option({ text }: { text: string }) {
 
 function Fact({ label, value, dir }: { label: string; value: string; dir?: "ltr" }) {
   return <p className="break-words"><span className="font-semibold">{label}: </span><span dir={dir ?? "auto"}>{value}</span></p>;
+}
+
+/** The order as the cashier's red screen lists it (../counter-ring/ring-order.tsx), dark on white with nothing faded: the
+ * note first on yellow, `before` (the warnings), each item with its quantity in a column of its own and its choices under it,
+ * then address, pickup time and offers. No prices. */
+export function OrderSlip({ order, locale, before }: { order: PagerOrder; locale: "en" | "ar"; before?: ReactNode }) {
+  const t = words[locale];
+  return (
+    <div className="grid min-w-0 gap-3 text-start [@media(max-height:700px)]:gap-2">
+      {order.note && <p data-ring-part className="rounded-lg bg-amber-200 px-3 py-2 text-lg break-words [@media(max-height:700px)]:py-1 [@media(max-height:700px)]:text-base"><span className="font-extrabold">{t.note}: </span><span dir="auto">{order.note}</span></p>}
+      {before}
+      {order.items.length ? (
+        <ul className="grid gap-3 [@media(max-height:700px)]:gap-2">
+          {order.items.map((item, index) => (
+            <li key={index} dir="auto" data-ring-item className="grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-baseline gap-x-1 text-start">
+              <span className="text-xl font-extrabold tabular-nums [@media(max-height:700px)]:text-lg" dir="ltr">{item.q}×</span>
+              <div className="min-w-0 break-words">
+                <p className="text-xl font-bold [@media(max-height:700px)]:text-lg">{item.n}</p>
+                {item.x ? <p className="text-base font-bold text-red-700">⚠ {t[item.x]}</p> : null}
+                {item.o?.length ? <ul className="text-lg [@media(max-height:700px)]:text-base">{item.o.map((option, at) => <li key={at} dir="auto" className="text-start">{option}</li>)}</ul> : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : <p>{t.none}</p>}
+      {order.truncated > 0 && <p data-ring-part>{t.more(order.truncated)}</p>}
+      {order.details || order.building || order.instructions || order.offers?.length ? (
+        <div data-ring-part className="grid gap-2 text-lg">
+          {order.details && <Fact label={order.mode === "pickup" ? t.pickupTime : t.address} value={order.details} />}
+          {order.building && <Fact label={t.building} value={order.building} />}
+          {order.instructions && <Fact label={t.instructions} value={order.instructions} />}
+          {order.offers?.length ? <Fact label={t.offers} value={offerText(order, locale)} /> : null}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 /** The order's lines. `large` is for the full-screen ringing view; `max` shows only the first items (a list row); `onRed` is for lines drawn on the red ringing screen.
