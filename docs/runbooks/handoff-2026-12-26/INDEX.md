@@ -17,5 +17,6 @@ Parent: [runbooks](../INDEX.md). Where the UI/UX refactor stands, and what comes
   - [staff-app-test.md](reports/staff-app-test.md)
   - [todays-news-test.md](reports/todays-news-test.md)
 - `tools/drawing/`: scripts for these drawings (copy without `.txt`).
+- [zip/](zip/INDEX.md): the full handover pack as one zip in parts, with the join command and checksum.
 
 Older handoffs: [2026-12-25](../handoff-2026-12-25/INDEX.md), [2026-12-24](../handoff-2026-12-24/).

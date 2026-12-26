@@ -311,3 +311,57 @@ Local test data only. No product code changed, nothing pushed.
 - Page quick-actions per row restored to 5. Page restored to available.
 
 Pictures are with the owner's files.
+
+---
+
+# Cards screen, 2026-12-26 (commit 6c9b3225, claude/uiux-refactoring)
+
+Local test data only. No product code changed, nothing pushed. Stack restarted for this round (worker and staff dev server on 4193).
+
+## Real bugs
+
+None found in the Cards screen.
+
+## Passed
+
+1. **One short row per card, no overflow.** Rows show a short code (for example 0159A7A7-0001) with the page and batch, and a state badge. EN and AR at 320 and 390 px: no horizontal overflow, no row overflow. The sheet shows the full number (BATCH-…-0001, about 45 characters) on its own line, LTR in AR, with no overflow at 320 px. Pictures: c6-en-320-list.png, s8-card3-en-A-manage.png (older), c6-*-sheet.png.
+2. **Assign by page name.** The page picker shows the page name ("Synthetic Profile"). Assign needs a reason (the hint "Still needed: …" shows until both are set). The sheet asks "Point this card at this page?" and then "Assign the card". One assignment request per confirm. A double press on "Assign the card" sent ONE request (EN 390 and AR 320). "Not now" sends no request. The list then shows the new state ("Opens Synthetic Profile"). Observed: assigning an inactive card makes it active.
+3. **Replace.** "Replace card" on an active, assigned card. The replacement picker lists only unassigned inactive cards. Reason needed. Confirm "Replace this card?" then "Replace". One request on double press (EN 390, AR 320). Old card becomes disabled and keeps the page; new card is active and assigned to the same page. Message "Card replaced." / "تم استبدال البطاقة."
+4. **Deactivate.** "Deactivate card" with reason. Confirm disabled until the reason is typed (hint "Still needed: the reason."). Confirm sends one request on double press (EN 390, AR 320). State shows "Deactivated". AR confirm text: "تأكيد التعطيل", body "تتوقف البطاقة عن فتح صفحتها، ولا يمكن تشغيلها مرة أخرى من هنا."
+5. **Filters and search.** State filter: All states, Not in use, Active, Deactivated, Retired. "Deactivated" shows only the four disabled cards. Page filter: All pages, Synthetic Profile, and the branches; a branch with no cards shows "No matching cards". Search by short code: "6E37A6EB" finds two cards, lower case "6e37a6eb-0002" finds one, full serial finds one, "zzzz" shows "No matching cards".
+6. **Deactivated cards cannot be assigned or changed.** A disabled card's sheet shows only "Not now" and "This card is turned off for good and cannot be changed." (AR: "هذه البطاقة متوقفة ولا يمكن تغييرها."). No assign, replace or deactivate buttons. Replacement lists never offer disabled cards. Active cards keep working. Retired cards: no UI to make one and none local; the server refuses (domain/cards.ts line 86).
+7. **Double press.** Assign, replace and deactivate each sent one request on a double press (EN 390; assign and deactivate also AR 320).
+8. **Another person changed the card first (EN 390).** Another person disabled the card; then "Deactivate card" from the stale view gave: "This record changed after it was loaded. The list was refreshed; choose it again and retry." Nothing overwritten: the card stayed disabled with the other person's state and revision.
+9. **Rights (item 6).** Editor and publisher: the whole card screen is blocked with a message that names who to ask. EN (editor): "Your role (Editor) can't see or change cards. Ask someone with the Inventory role or an administrator." AR (editor): "دورك (محرر) لا يسمح بعرض البطاقات أو تغييرها. اطلب من موظف بدور إدارة المخزون أو مسؤول." Inventory role: all three actions on (Replace, Deactivate on; Assign is grey only because the page and reason are not set yet).
+
+## Partly checked
+
+- Item 4 in AR: one run of the stale deactivate showed the sheet already refreshed to the other person's "turned off" state, not a message. So no conflict message was seen in AR (EN shows the message). The data was not overwritten. Not repeated: no spare active card left.
+
+## Small notes (not bugs)
+
+- In the sheet for a card already on Synthetic Profile, the hint reads "Still needed: another page, the reason." That is correct (you need to choose another page to assign), but "another page" may read oddly. Wording only.
+- No role can reach a grey button on this screen: the list needs the Inventory right, so editor and publisher get the blocked screen instead of greys. This is what the server enforces (routes/staff-admin.ts line 222). Question for the coordinator below.
+
+## Checked earlier (f8f140ba round, not repeated)
+
+- Plain words "Page details" and "Owner invitations"; grey Save draft naming the missing Arabic announcement; typed business name kept on Back and Forward. All passed in the S-8 round above.
+
+## Not checked
+
+- Retired card (no UI, no local retired card).
+- Arabic conflict message on the Cards sheet (see Partly checked).
+- Editor (EN and AR) and publisher (EN) confirmed blocked. Publisher in AR and auditor on Cards not run this round (earlier rounds: auditor blocked too).
+- Staff with the Inventory right at 1440 px (layout not checked at 1440).
+
+## Questions for the coordinator
+
+- Should editor and publisher see the Cards list read-only? Today the list needs the Inventory right, so they only see the blocked message and no grey buttons. Current behaviour matches the server rule; the request asked for grey buttons.
+- Should the Assign hint say "a different page" when the card is already on that page?
+
+## Local data left behind (test only)
+
+- Cards in the local D1 are mostly disabled now (the tests replaced and deactivated them). Active: none. Inactive: none after the last test.
+- Page quick-actions unchanged since the S-8 round. Page available.
+
+Pictures are with the owner's files.

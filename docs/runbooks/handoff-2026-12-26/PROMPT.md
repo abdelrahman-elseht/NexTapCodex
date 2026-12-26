@@ -28,6 +28,7 @@ Then fix any real bug they found, and start onboarding (section 7).
 6. `git log --oneline -80`, to see what was pushed after this file.
 
 Short paths below: `reports/` and `tools/` are inside `docs/runbooks/handoff-2026-12-26/`; spec names in capitals are in `docs/specs/ui-refactor/`; `domain/` and `routes/` are under `workers/phase1-foundation/src/`. Older tools and pictures are still in `docs/runbooks/handoff-2026-12-25/`.
+The full handover pack (every drawing at full size, test screenshots, scripts, the paused landing page and the stand photos) is in `docs/runbooks/handoff-2026-12-26/zip/`, as one zip cut into parts. The owner chose to publish it. Join it only outside the repository and do not commit its contents again.
 
 ## 2. How to work with the owner
 
@@ -224,7 +225,7 @@ Order: database migration `0058_order_history`, then the staff Worker, then the 
 
 ## 14. The landing page (paused)
 
-Paused by the owner; do not continue until they ask. Its files are not in this repository: the owner has them. Real plan prices and the WhatsApp number are needed from the owner first.
+Paused by the owner; do not continue until they ask. Its files are in the handover zip under `landing-page/`, with a README. Real plan prices and the WhatsApp number are needed from the owner first.
 
 ## 15. What only the owner can do
 
@@ -236,3 +237,23 @@ Paused by the owner; do not continue until they ask. Its files are not in this r
 ## Start
 
 Read section 1, check what was pushed since this file, and send the owner one short message: what is finished, the two onboarding questions with their pictures, and anything else that waits for them.
+
+## 16. The handover pack (zip in parts)
+
+In `docs/runbooks/handoff-2026-12-26/zip/`: four parts, `nextap-handoff.zip.part-00` to `part-03`, about 142 MB joined. Join them outside the repository and check the checksum.
+
+Linux or Mac, from that folder:
+
+```
+cat nextap-handoff.zip.part-* > /tmp/nextap-handoff.zip
+sha256sum /tmp/nextap-handoff.zip
+```
+
+Windows (Command Prompt), from that folder:
+
+```
+copy /b nextap-handoff.zip.part-00+nextap-handoff.zip.part-01+nextap-handoff.zip.part-02+nextap-handoff.zip.part-03 %TEMP%\nextap-handoff.zip
+certutil -hashfile %TEMP%\nextap-handoff.zip SHA256
+```
+
+SHA-256 of the joined zip: `3cfdf713d1d00add894c7eec59f6fe73cdc1318accea6b1facac295feea52544`
