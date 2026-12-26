@@ -1,0 +1,68 @@
+// NexTap staff app, the card screen (rest of S-8): typed page IDs, a card ID box and a revision number.
+// Run: node draw-cards.mjs <out folder>. Needs ../loyalty/parts.mjs copied beside it as ./parts.mjs.
+import { group as baseGroup, icon, render, shot as baseShot } from "./parts.mjs";
+
+const rtl = (t) => (/[\u0600-\u06FF]/.test(t) ? `<bdi dir="rtl">${t}</bdi>` : t);
+const group = (title, why, shots) => baseGroup(rtl(title), rtl(why), shots);
+const shot = (caption, inner) => baseShot(rtl(caption), inner);
+const ltr = (t) => `<bdi dir="ltr">${t}</bdi>`;
+
+const staff = (l, body, over = "") => `<div class="phone" dir="${l === "ar" ? "rtl" : "ltr"}">
+  <div class="status"><span>9:41</span><span>▮▮▮ 82%</span></div>
+  <div class="top"><span class="flip" style="display:flex">${icon("panel-left", 19)}</span><span class="lang" style="font-weight:600">${l === "en" ? "Actions" : "الإجراءات"}</span></div>
+  <div class="body" style="padding-top:14px">${body}</div>${over}</div>`;
+const sheet = (inner) => `<div class="shade"><div class="sheet">${inner}</div></div>`;
+const head = (title, sub) => `<b style="font-size:22px">${title}</b><div style="font-size:14px;color:#666;margin-top:2px">${sub}</div>`;
+const badge = (t, dark) => `<span style="font-size:12px;font-weight:600;border-radius:999px;padding:3px 10px;flex:none;background:${dark ? "#171717" : "#f0f0ee"};color:${dark ? "#fff" : "#333"}">${t}</span>`;
+const field = (label, value, extra = "") => `<label style="margin:10px 0 5px;font-size:14px">${label}</label><div class="box" style="height:44px;font-size:15px;font-weight:400"><span>${value}</span>${extra}</div>`;
+const down = () => icon("chevron-down", 18);
+const needed = (t) => `<div style="font-size:13px;color:#666;margin-top:8px;line-height:1.5">${t}</div>`;
+const small = (t) => `<span class="btn small" style="height:36px;font-size:14px;padding:0 12px">${t}</span>`;
+
+const words = {
+  en: {
+    title: "Cards", sub: "Nile Corner", search: "Search serial or batch", state: "State", all: "All states", page: "Page", anyPage: "All pages", pageId: "Assigned page ID",
+    opens: (p) => `Opens ${p}`, none: "Not set to a page", batch: ltr("B-12"), main: "Nile Corner", branch: "Zamalek branch",
+    inUse: "Active", free: "Not in use", off: "Deactivated", point: "Page this card opens", reason: "Reason (kept in the record)", assign: "Assign card", replace: "Replace card", stop: "Deactivate card", close: "Not now",
+    needReason: "Still needed: the reason.", manage: "Manage", cancel: "Cancel",
+    nowCardId: "Card ID", nowTarget: "Target page ID", nowRev: "Expected card revision", nowReason: "Audit reason", nowRow: "batch B-12 · Nile Corner · revision 3", code: "card-7f3a9c21", pageCode: "page-5f3e5fda-b9ee",
+    detail: (s) => `${s} · batch ${ltr("B-12")}`,
+  },
+  ar: {
+    title: "البطاقات", sub: "Nile Corner", search: "بحث بالرقم أو الدفعة", state: "الحالة", all: "كل الحالات", page: "الصفحة", anyPage: "كل الصفحات", pageId: "معرف الصفحة",
+    opens: (p) => `تفتح ${p}`, none: "غير مسندة لصفحة", batch: ltr("B-12"), main: "Nile Corner", branch: "فرع الزمالك",
+    inUse: "نشطة", free: "غير مستخدمة", off: "معطّلة", point: "الصفحة التي تفتحها البطاقة", reason: "السبب (يُحفظ في السجل)", assign: "إسناد البطاقة", replace: "استبدال البطاقة", stop: "تعطيل البطاقة", close: "ليس الآن",
+    needReason: "ينقص: السبب.", manage: "إدارة", cancel: "إلغاء",
+    nowCardId: "معرف البطاقة", nowTarget: "معرف الصفحة المستهدفة", nowRev: "إصدار البطاقة المتوقع", nowReason: "سبب التدقيق", nowRow: `الدفعة ${ltr("B-12")} · Nile Corner · الإصدار 3`, code: ltr("card-7f3a9c21"), pageCode: ltr("page-5f3e5fda-b9ee"),
+    detail: (s) => `${s} · الدفعة ${ltr("B-12")}`,
+  },
+};
+
+const cards = (t) => [[ltr("NT-000123"), t.inUse, t.opens(t.main), true], [ltr("NT-000124"), t.inUse, t.opens(t.branch), true], [ltr("NT-000125"), t.free, t.none, false], [ltr("NT-000126"), t.off, t.opens(t.main), false]];
+const filters = (t) => `${head(t.title, t.sub)}${field(t.search, "", icon("search", 18))}<div style="display:flex;gap:10px"><div style="flex:1">${field(t.state, t.all, down())}</div><div style="flex:1">${field(t.page, t.anyPage, down())}</div></div>`;
+const tapRow = ([serial, state, opens, dark], t) => `<div class="line"><div><b>${serial}</b><small>${t.detail(opens)}</small></div><span style="display:flex;gap:8px;align-items:center">${badge(state, dark)}<span class="flip" style="display:flex;color:#666">${icon("chevron-right", 18)}</span></span></div>`;
+const list = (t) => `${filters(t)}<div style="margin-top:12px">${cards(t).map((c) => tapRow(c, t)).join("")}</div>`;
+const cardSheet = (t) => sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">${ltr("NT-000123")}</h3>${badge(t.inUse, true)}</div><p style="margin:4px 0 0">${t.detail(t.opens(t.main))}</p>${field(t.point, t.branch, down())}${field(t.reason, "")}<div class="btn main off mt">${t.assign}</div>${needed(t.needReason)}<div class="btn mt">${icon("refresh-cw", 18)}${t.replace}</div><div class="btn mt" style="color:#b3261e">${t.stop}</div><div style="text-align:center;font-weight:600;margin-top:14px">${t.close}</div>`);
+const inline = (t) => {
+  const all = cards(t);
+  const row = ([serial, state, opens, dark], open) => `<div style="border-bottom:1px solid #e8e8e6;padding:6px 0"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:15px">${serial}</b>${badge(state, dark)}</div><div style="font-size:13px;color:#666;margin:2px 0 8px">${t.detail(opens)}</div><div style="display:flex;gap:8px">${small(open ? t.cancel : t.manage)}${dark ? small(t.replace) : ""}</div>${open ? `${field(t.point, t.branch, down())}${field(t.reason, "")}<div class="btn main off mt">${t.assign}</div>${needed(t.needReason)}<div class="btn mt" style="color:#b3261e">${t.stop}</div>` : ""}</div>`;
+  return `${filters(t)}<div style="margin-top:0">${row(all[0], true)}${row(all[1], false)}</div>`;
+};
+const today = (t) => `${head(t.title, t.sub)}${field(t.pageId, "")}<div style="border-bottom:1px solid #e8e8e6;padding:10px 0"><b style="font-size:15px">${ltr("NT-000123")} · ${t.inUse}</b><div style="font-size:13px;color:#666;margin:2px 0 8px">${t.nowRow}</div><div style="display:flex;gap:8px">${small(t.manage)}${small(t.replace)}</div></div>${field(t.nowCardId, t.code)}${field(t.nowTarget, t.pageCode)}${field(t.nowRev, ltr("3"))}${field(t.nowReason, "")}<div class="btn off mt">${t.assign}</div>`;
+
+const page = (l) => { const t = words[l], a = l === "en"; return `<div class="row">${group(a ? "Today" : "اليوم",
+  a ? "You type page IDs, and see a card ID and a revision number." : "تكتب معرّف الصفحة، وترى معرّف البطاقة ورقم الإصدار.", [
+    shot(a ? "After Manage" : "بعد الضغط على إدارة", staff(l, today(t))),
+  ])}${group(a ? "Option 1 (I recommend it): tap a card, a sheet opens" : "الاختيار 1 (أنصح به): اضغط البطاقة فتفتح لوحة",
+  a ? "Pages are picked by name. One short row per card." : "تختار الصفحة باسمها. سطر قصير لكل بطاقة.", [
+    shot(a ? "1. The list" : "1. القائمة", staff(l, list(t))),
+    shot(a ? "2. One card" : "2. بطاقة واحدة", staff(l, list(t), cardSheet(t))),
+  ])}${group(a ? "Option 2: it opens inside the list" : "الاختيار 2: تفتح داخل القائمة",
+  a ? "Pages by name too. Buttons stay on each row." : "الصفحة باسمها أيضًا. تبقى الأزرار على كل سطر.", [
+    shot(a ? "After Manage" : "بعد الضغط على إدارة", staff(l, inline(t))),
+  ])}</div>`; };
+
+await render([
+  ["s8-cards-en", "S-8. The card screen asks for page IDs and shows numbers nobody needs (NexTap staff)", page("en")],
+  ["s8-cards-ar", "S-8. شاشة البطاقات تطلب معرّفات الصفحات وتعرض أرقامًا لا يحتاجها أحد (فريق NexTap)", page("ar")],
+].map(([name, title, content]) => [name, rtl(title), content]), process.argv[2]);
