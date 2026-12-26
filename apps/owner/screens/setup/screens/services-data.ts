@@ -64,11 +64,13 @@ export function withName(card: ProfileService, option: ServiceOption, language: 
   return { ...card, i18n: { ...(card as Translated).i18n, [other]: { ...texts, title: option[other] } } } as ProfileService;
 }
 
-/** The wording request for up to three of the reader's cards: today's setup's body with all of them. Its About line is only
- *  asked for by the route, which refuses the whole request over a quote or a < > in it, so those are taken out. */
+/** The wording request for up to three of the reader's cards: today's setup's body with all of them, always in Arabic and
+ *  English (the card's own words in the page's language, the other beside them), whether or not anything was read. Its About
+ *  line is only asked for by the route, which refuses the whole request over a quote or a < > in it, so those are taken out. */
 export function wordingBody(model: ProfileModel, suggestion: BrandSuggestion | null, options: readonly ServiceOption[]) {
   const about = (model.about?.body?.trim() || model.businessName).replace(/[<>"`\\\p{Cc}]/gu, " ");
-  return { ...finishBody(model, suggestion, options[0]!.id, about), services: { ids: options.map((option) => option.id), custom: [] } };
+  const language = { primary: model.language, second: otherOf(model.language), set: false };
+  return { ...finishBody(model, suggestion, options[0]!.id, about), language, services: { ids: options.map((option) => option.id), custom: [] } };
 }
 
 export type ServiceRow = { id: string; card: ProfileService; on: boolean; /** Ticked by itself and not on the page yet: Continue adds it. */ pending: boolean; option: ServiceOption | undefined };

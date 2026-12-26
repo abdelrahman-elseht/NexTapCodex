@@ -47,6 +47,7 @@ describe("new setup: services", () => {
     for (const suggestion of [read, null]) {
       const body = brandFinishSchema.parse(wordingBody(model, suggestion, options));
       expect(body.services.ids).toEqual([...CARD_SERVICES]);
+      expect(body.language).toEqual({ primary: "en", second: "ar", set: false });
       expect(isPlainLabel((body.about as { custom: { body: string } }).custom.body.replace(/\s+/g, " "))).toBe(true);
     }
   });
