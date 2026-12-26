@@ -15,6 +15,8 @@ export interface PageQrTarget {
   url: string | null;
   /** The page is published, available and its business active, so the address opens a profile today. */
   live: boolean;
+  /** Set only when the page is turned off, which the owner cannot undo by publishing. */
+  turnedOff?: true;
 }
 
 export interface BusinessQrShare {
@@ -48,12 +50,13 @@ export async function getBusinessQrShare(env: Env, businessId: string, pageId?: 
   if (!brand) throw new DomainError("business_not_found", 404);
   const rows = await env.DB.prepare(`SELECT p.id, p.page_kind, p.title, p.slug,
       CASE WHEN p.published_publication_id IS NOT NULL AND p.availability_state='available' AND b.status='active'
-        AND b.archived_at IS NULL THEN 1 ELSE 0 END AS live
+        AND b.archived_at IS NULL THEN 1 ELSE 0 END AS live,
+      p.availability_state<>'available' AS turnedOff
     FROM business_pages p JOIN businesses b ON b.id=p.business_id
     WHERE p.business_id=? AND p.deleted_at IS NULL AND p.archived_at IS NULL AND (? IS NULL OR p.id=?)
     ORDER BY CASE p.page_kind WHEN 'main' THEN 0 ELSE 1 END, p.title COLLATE NOCASE, p.id`)
     .bind(businessId, pageId ?? null, pageId ?? null)
-    .all<{ id: string; page_kind: string; title: string; slug: string; live: number }>();
+    .all<{ id: string; page_kind: string; title: string; slug: string; live: number; turnedOff: number }>();
   const extension = brand.logo_type === "image/webp" ? ".webp" : brand.logo_type === "image/avif" ? ".avif" : null;
   return {
     businessName: brand.name,
@@ -61,6 +64,6 @@ export async function getBusinessQrShare(env: Env, businessId: string, pageId?: 
     revision: brand.revision,
     logoFile: brand.logo_id && extension ? brand.logo_id + extension : null,
     pages: rows.results.map((row) => ({ pageId: row.id, pageKind: row.page_kind, title: row.title, slug: row.slug,
-      url: canonicalProfileUrl(env, row.slug), live: row.live === 1 })),
+      url: canonicalProfileUrl(env, row.slug), live: row.live === 1, ...(row.turnedOff === 1 ? { turnedOff: true as const } : {}) })),
   };
 }
