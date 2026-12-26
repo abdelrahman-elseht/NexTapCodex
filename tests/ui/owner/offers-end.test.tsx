@@ -34,6 +34,8 @@ import type { Locale } from "@/apps/owner/screens/live-editor/copy";
 type Element = ReactElement<Record<string, unknown>>;
 const OWN = new Set(["OffersEditor", "OfferCard"]);
 const PAST = "2000-01-01T00:00:00.000Z", FUTURE = "2999-01-01T00:00:00.000Z";
+/** The line every running card carries: the day FUTURE falls on in Cairo. */
+const RUNS = "Ends on 1 Jan";
 
 let locale: Locale;
 let effectDeps: Map<string, unknown[]>;
@@ -145,7 +147,7 @@ describe("ending an offer", () => {
     const event = { key: "Escape", preventDefault: vi.fn(), stopPropagation: vi.fn() };
     if (answer === "Keep") press("Morning", "Keep");
     else (card("Morning").props.onKeyDown as (pressed: typeof event) => void)(event);
-    expect(paragraphs("Morning")).toEqual([]);
+    expect(paragraphs("Morning")).toEqual([RUNS]);
     expect(focused).toBe("End offer");
     expect(button("Morning", "Edit")).toBeDefined();
     expect(api.ownerPost).not.toHaveBeenCalled();
@@ -158,7 +160,7 @@ describe("ending an offer", () => {
     press("Morning", "End offer");
     draw();
     press("Evening", "End offer");
-    expect(paragraphs("Morning")).toEqual([]);
+    expect(paragraphs("Morning")).toEqual([RUNS]);
     expect(paragraphs("Evening")[0]).toBe("End this offer now?");
     expect(focused).toBe("Keep");
   });
@@ -182,7 +184,7 @@ describe("ending an offer", () => {
     // No other card can ask while this one is ending.
     press("Evening", "End offer");
     expect(paragraphs("Morning")[0]).toBe("End this offer now?");
-    expect(paragraphs("Evening")).toEqual([]);
+    expect(paragraphs("Evening")).toEqual([RUNS]);
     expect(onSaved).not.toHaveBeenCalled();
     answer();
     await wait(0);
@@ -236,11 +238,18 @@ describe("after saving an offer", () => {
     expect(all()).not.toContain(LINE.en);
   });
 
+  it.each([["en", "Ends on 1 Jan"], ["ar", "ينتهي يوم 1 يناير"]] as const)(
+    "says on each card which day the offer ends (%s)", async (language, ends) => {
+      await open([offer("Morning"), offer("Open", { endsAtUtc: null })], language);
+      expect(paragraphs("Morning")).toEqual([ends]);
+      expect(paragraphs("Open")).toEqual([]);
+    });
+
   it.each([["en", "Starts by itself on 30 Dec"], ["ar", "هيبدأ لوحده يوم 30 ديسمبر"]] as const)(
     "dates a later offer on its card in the page's time zone, without the line (%s)", async (language, starts) => {
       await open([offer("Box", { state: "scheduled", startsAtUtc: LATER }), offer("Morning")], language);
-      expect(paragraphs("Box")).toEqual([starts]);
-      expect(paragraphs("Morning")).toEqual([]);
+      expect(paragraphs("Box")[0]).toBe(starts);
+      expect(paragraphs("Morning")).toHaveLength(1);
       await save("Box", language);
       expect(all()).not.toContain(LINE[language]);
       expect(link(language)).toBeUndefined();
@@ -250,7 +259,7 @@ describe("after saving an offer", () => {
     "does not promise a later offer by itself on a page never published (%s)", async (language, starts) => {
       page = { publishedRevision: null, timezone: "Africa/Cairo" };
       await open([offer("Box", { state: "scheduled", startsAtUtc: LATER })], language);
-      expect(paragraphs("Box")).toEqual([starts]);
+      expect(paragraphs("Box")[0]).toBe(starts);
     });
 
   it("closes as before when the saved list cannot be read again", async () => {

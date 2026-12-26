@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { UPDATE_BAR_CLASS, UpdateBar } from "@/apps/owner/app-update";
 import { roleLabel } from "@/apps/owner/ui";
 import { BranchOnlyNote, navGroups, paletteFromNavigation } from "@/apps/owner/workspace";
-import { mediaDetails, mediaTitle } from "@/apps/owner/screens/media";
+import { mediaDetails, mediaName } from "@/apps/owner/screens/media";
 import { ownerErrorText } from "@/apps/owner/error-text";
 import { capabilityLabel, deliveryText } from "@/apps/owner/screens/collaborators";
 
@@ -48,7 +48,10 @@ describe("plain owner words", () => {
   });
 
   it("names media files and their use without raw content types", () => {
-    expect(mediaTitle("image/webp", 0, "en")).toBe("Photo 1 (WebP)");
+    const card = { width: 350, height: 440 };
+    expect(mediaName({ ...card, itemTitle: '{"en":"Latte","ar":"لاتيه"}' }, "ar")).toBe("لاتيه");
+    expect(mediaName({ ...card, itemTitle: '{"en":"Latte"}' }, "ar")).toBe("Latte");
+    expect(mediaName({ ...card, itemTitle: null }, "en")).toBe("Item photo");
     expect(mediaDetails({ byteLength: 12_288, referencesCount: 2 }, "en")).toBe("12 KB · used in 2 places");
     expect(mediaDetails({ byteLength: 10, referencesCount: 0 }, "en")).toBe("1 KB · not used on the page");
   });

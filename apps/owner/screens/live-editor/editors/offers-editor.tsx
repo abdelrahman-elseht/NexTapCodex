@@ -11,7 +11,7 @@ import { OwnerConflictError } from "@/apps/owner/api";
 import { asError } from "@/apps/owner/ui";
 import { pick } from "../copy";
 import { loadCatalog, type CatalogState } from "./catalog-api";
-import { OfferCard, offerStartsLine } from "./offer-card";
+import { OfferCard, offerEndsLine, offerStartsLine } from "./offer-card";
 import type { EditorContext } from "./photo-picker";
 import { isOneProductOffer } from "@/workers/phase1-foundation/src/domain/offer-kind";
 import { offerChoicesOverLimit } from "@/workers/phase1-foundation/src/domain/offer-options";
@@ -199,7 +199,7 @@ export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel,
         const names = offer.draft.productIds.map(productName).join(pick(locale, ", ", "، "));
         return (
           <OfferCard key={offer.id} locale={locale} offer={offer} name={(locale === "ar" && offer.draft.titleAr) || offer.draft.title || names} products={offer.draft.title ? names : ""} summary={summary(offer)}
-            starts={offerStartsLine(offer, page, locale)} blocked={blocked(offer)} asking={asking?.id === offer.id} ending={ending} error={asking?.id === offer.id ? asking.error : null}
+            starts={offerStartsLine(offer, page, locale)} ends={offerEndsLine(offer, page, locale)} blocked={blocked(offer)} asking={asking?.id === offer.id} ending={ending} error={asking?.id === offer.id ? asking.error : null}
             onEdit={offer.draft.discount.type === "price" ? () => startEdit(offer) : undefined}
             onAsk={() => ask(offer.id)} onKeep={() => ask(null)} onEnd={() => void end(offer)} />
         );

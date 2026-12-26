@@ -26,18 +26,28 @@ export function offerStartsLine(offer: Pick<OfferSchedule, "state" | "startsAtUt
     : pick(locale, `Starts by itself on ${date}`, `هيبدأ لوحده يوم ${date}`);
 }
 
+/** The day an offer ends, on the café's clock; null when it has no end. */
+export function offerEndsLine(offer: Pick<OfferSchedule, "endsAtUtc">, page: OfferPage, locale: Locale): string | null {
+  const end = offer.endsAtUtc ? Date.parse(offer.endsAtUtc) : NaN;
+  if (Number.isNaN(end)) return null;
+  const date = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB",
+    { day: "numeric", month: locale === "ar" ? "long" : "short", timeZone: page.timezone }).format(end);
+  return pick(locale, `Ends on ${date}`, `ينتهي يوم ${date}`);
+}
+
 type Props = {
   locale: Locale; offer: OfferSchedule; name: string; products: string; summary: string;
   /** Only the way to end it, as "Name and more" shows it under the offer's own fields. */
   bare?: boolean;
   starts?: string | null | undefined;
+  ends?: string | null | undefined;
   /** Why guests cannot order it, when they cannot. */
   blocked?: string | null | undefined;
   asking: boolean; ending: boolean; error: string | null;
   onEdit?: (() => void) | undefined; onAsk: () => void; onKeep: () => void; onEnd: () => void;
 };
 
-export function OfferCard({ locale, offer, name, products, summary, starts, blocked, asking, ending, error, onEdit, onAsk, onKeep, onEnd, bare }: Props) {
+export function OfferCard({ locale, offer, name, products, summary, starts, ends, blocked, asking, ending, error, onEdit, onAsk, onKeep, onEnd, bare }: Props) {
   const keep = useRef<HTMLButtonElement>(null);
   const endOfferButton = useRef<HTMLButtonElement>(null);
   const returning = useRef(false);
@@ -88,6 +98,7 @@ export function OfferCard({ locale, offer, name, products, summary, starts, bloc
         <>
         {blocked && <p key="blocked" className="text-sm font-medium text-destructive">{blocked}</p>}
         {starts && <p key="starts" className="text-sm font-medium">{starts}</p>}
+        {ends && <p key="ends" className="text-sm text-muted-foreground">{ends}</p>}
         <div key="actions" className="flex gap-2">
           {onEdit && <Button type="button" variant="outline" className="min-h-11 flex-1" onClick={onEdit}>{pick(locale, "Edit", "تعديل")}</Button>}
           <Button ref={endOfferButton} type="button" variant={bare ? "secondary" : "ghost"} className={bare ? "min-h-12 flex-1 font-semibold text-destructive hover:text-destructive" : "min-h-11 flex-1"} onClick={onAsk}>{bare ? pick(locale, "End this offer", "أنهِ هذا العرض") : pick(locale, "End offer", "إنهاء العرض")}</Button>

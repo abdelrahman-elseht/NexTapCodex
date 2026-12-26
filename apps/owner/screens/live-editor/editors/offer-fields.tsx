@@ -138,7 +138,7 @@ export function OfferFields({ locale, unit, value, onChange, timeZone }: { local
           <Field id="offer-starts" label={pick(locale, "Starts", "يبدأ")} hint={`${zoneWords(timeZone, locale)}. ${pick(locale, "Empty means now.", "فارغ يعني الآن.")}`}>
             <Input id="offer-starts" type="datetime-local" value={value.startsAt ?? ""} onChange={(event) => onChange({ ...value, startsAt: event.target.value })} className="min-h-11" />
           </Field>
-          <Field id="offer-ends" label={pick(locale, "Ends", "ينتهي")} hint={`${zoneWords(timeZone, locale)}. ${pick(locale, "Empty means 7 days later.", "فارغ يعني بعد 7 أيام.")}`}>
+          <Field id="offer-ends" label={pick(locale, "Ends", "ينتهي")} hint={`${zoneWords(timeZone, locale)}. ${pick(locale, "If empty, the offer ends after 7 days.", "إذا تركته فارغًا ينتهي العرض بعد 7 أيام.")}`}>
             <Input id="offer-ends" type="datetime-local" value={value.endsAt ?? ""} onChange={(event) => onChange({ ...value, endsAt: event.target.value })} className="min-h-11" />
           </Field>
         </div>

@@ -144,6 +144,25 @@ describe("owner photo upload and delete routes", () => {
     expect(assets).toEqual([expect.objectContaining({ id: body.id, companionAssetId: body.companionAssetId })]);
   });
 
+  it("names a library photo after the item that uses it, else after the category", async () => {
+    // three different sizes, so the same bytes are not stored once
+    const upload = async (slot: string, width: number, height: number) =>
+      (await (await postMedia("nb", "np", photoForm({ photo: avifBlob(await solidAvif(width, height)), slot }))).json() as { id: string }).id;
+    const ofItem = await upload("catalog", cardSize.width, cardSize.height);
+    const ofCategory = await upload("gallery", gallerySize.width, gallerySize.height);
+    const unused = await upload("logo", 222, 222);
+    const reference = (media: string, key: string) => env.DB.prepare("INSERT INTO page_media_references(page_id,media_asset_id,reference_key,created_at) VALUES('np',?,?,'now')").bind(media, key);
+    await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO page_catalogs(page_id,revision,updated_at) VALUES('np',1,'now')"),
+      env.DB.prepare(`INSERT INTO catalog_products(id,page_id,product_code,title_json,options_json,position) VALUES('latte','np','latte','{"en":"Latte"}','[]',0)`),
+      env.DB.prepare(`INSERT INTO catalog_categories(id,page_id,title_json,position) VALUES('coffee','np','{"en":"Coffee"}',0)`),
+      reference(ofItem, "catalog:latte"), reference(ofItem, "catalog:category:coffee"), reference(ofCategory, "catalog:category:coffee"),
+    ]);
+    const listed = await app.request("/owner/businesses/nb/pages/np/media", { headers: owner }, env);
+    const assets = (await listed.json() as { assets: Array<{ id: string; itemTitle: string | null }> }).assets;
+    expect(Object.fromEntries(assets.map((asset) => [asset.id, asset.itemTitle]))).toEqual({ [ofItem]: '{"en":"Latte"}', [ofCategory]: '{"en":"Coffee"}', [unused]: null });
+  });
+
   it("stores several photos in one request (the wizard's matched photos), each checked on its own so a bad one fails only itself", async () => {
     const card = await solidAvif(cardSize.width, cardSize.height);
     const window = await solidAvif(windowSize.width, windowSize.height);

@@ -53,6 +53,7 @@ Refused: opening the whole product card empty, and choosing several photos first
 - Planned changes offers are percent or amount off on each picked product: guests see them on the product's card in the menu, not in the offers row. Changing the discount type keeps the number typed. Publish says they show "on its items in the menu". An amount or percent off has no choice limit: each item asks its own.
 - A guest order whose every line is refused is answered 429 `not_orderable` with words the guest page shows, and the cart is kept (the 409 would empty it and hide its message). An order with a line that has no item id (a page from before server pricing) is delivered unpriced with every line marked `unchecked`: "Price and choices not checked. Ask the customer."
 - Empty start means now. Empty end means 7 days after the start. The end must be after the start and after now.
+- Built 2026-12-26 (words only, P-23 and P-16): each card in the page editor's Offers list says "Ends on 2 Jan" (the café's day). The Photo library names a photo after the item that uses it, else the category, else what it is for; the name comes in the same media list request. The delete question says "Delete this photo?".
 - Title up to 80 characters, text up to 160, one sticker.
 
 ## Built as proposed, the owner has not answered
