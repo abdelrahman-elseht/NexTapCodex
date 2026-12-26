@@ -6,6 +6,7 @@ Parent: [owner screens index](../INDEX.md). Spec, approved design and build stat
 - `frame.tsx`: header, bottom bar and the list of steps. `step.tsx`: what a screen is given (`useSetup`) and what it tells the frame (`useStepFrame`).
 - `checkpoint.tsx`, `published.tsx`, `page-preview.tsx`: the end of a part and the real page. `home-card.tsx`: Home's "Finish setting up", off until piece P (`NEW_SETUP_LIVE`).
 - `reading.tsx`: the photos and what was read from them, held above the screens (the shape is below). `reading-store.ts`: the browser's copy of it. `reading-files.ts`: size and count limits, PDF pages as photos.
+- "send" (piece A): `screens/send.tsx` (the owner's name, the four tiles, what went wrong), `screens/send-tile.tsx` (a tile, its small pictures, the list of picked photos), `screens/send-copy.ts` (words).
 - `copy.ts`: the frame's words. A screen's words live with the screen.
 - `screens/`: one file per screen, plus `index.ts` (the list) and `not-built.tsx` (what an unbuilt screen shows).
 - "hours" and "reach" (piece C) keep their rules apart: `screens/hours-pick.ts` (which days, what is written, the week in words) and `screens/reach-contacts.ts` (the main number, the groups, adding), both pure, with `screens/reach-place.tsx` (address, branches, Wi-Fi) and `screens/setup-row.tsx` (the one-line row).

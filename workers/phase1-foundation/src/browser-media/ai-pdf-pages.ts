@@ -6,6 +6,38 @@ import { AI_IMAGE_MAX_SIDE } from "../domain/ai-image-limits";
 import { makeAiReadingCopy, type AiReadingCopy } from "./ai-reading-copy";
 
 export const AI_PDF_MAX_PAGES = 20;
+
+// pdf.js places every letter itself, and a canvas takes its writing direction from the page it is on: on an Arabic screen each letter would be drawn
+// to the left of its place and the menu would reach the reader garbled. Every canvas pdf.js draws on is told to go left to right.
+type Surface = { canvas: HTMLCanvasElement | null; context: CanvasRenderingContext2D | null };
+export class LeftToRightCanvases {
+  create(width: number, height: number): Surface {
+    const canvas = globalThis.document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (context) context.direction = "ltr";
+    return { canvas, context };
+  }
+  /** A new size clears the context's settings, the direction with them. */
+  reset(surface: Surface, width: number, height: number): void {
+    if (!surface.canvas) return;
+    surface.canvas.width = width;
+    surface.canvas.height = height;
+    if (surface.context) surface.context.direction = "ltr";
+  }
+  /** The page's own canvas, which pdf.js asks for without an alpha channel. */
+  getNoAlphaContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null {
+    const context = canvas.getContext("2d", { alpha: false });
+    if (context) context.direction = "ltr";
+    return context;
+  }
+  destroy(surface: Surface): void {
+    if (surface.canvas) surface.canvas.width = surface.canvas.height = 0;
+    surface.canvas = null;
+    surface.context = null;
+  }
+}
 export type AiPdfPages = { pages: AiReadingCopy[]; totalPages: number; truncated: boolean };
 
 /** The scale that draws a page of `width` x `height` PDF points with its long side at the AI limit (small pages are scaled up: PDF points are not pixels). */
@@ -23,7 +55,7 @@ export async function makePdfReadingCopies(file: Blob, options: { maxPages?: num
   if (typeof OffscreenCanvas === "undefined") throw new Error("ai_pdf_unsupported");
   const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc ||= new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
-  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), CanvasFactory: LeftToRightCanvases });
   const document = await task.promise;
   try {
     const { count, truncated } = pdfPagesToRead(document.numPages, options.maxPages);
@@ -36,6 +68,7 @@ export async function makePdfReadingCopies(file: Blob, options: { maxPages?: num
         const canvas = new OffscreenCanvas(Math.max(1, Math.floor(viewport.width)), Math.max(1, Math.floor(viewport.height)));
         const context = canvas.getContext("2d", { alpha: false });
         if (!context) throw new Error("ai_pdf_unsupported");
+        context.direction = "ltr";
         // A PDF page is transparent until drawn on: white, as on paper.
         context.fillStyle = "#fff";
         context.fillRect(0, 0, canvas.width, canvas.height);
