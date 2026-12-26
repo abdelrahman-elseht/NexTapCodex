@@ -52,14 +52,25 @@ export function record(spec: string, test: string, data: Record<string, unknown>
   appendFileSync(join(EVIDENCE_ROOT, "results.jsonl"), `${JSON.stringify({ at: new Date().toISOString(), spec, test, ...data })}\n`);
 }
 
+/** Saves a finished recording (close its page first). The recording is evidence only: if it cannot be saved, the test goes on,
+ *  says so in the log and gets null. */
+export async function keepRecording(video: ReturnType<Page["video"]>, path: string): Promise<string | null> {
+  if (!video) return null;
+  try {
+    await video.saveAs(path);
+    return path;
+  } catch (error) {
+    console.warn(`Recording ${path} was not saved: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
+    return null;
+  }
+}
+
 /** Closes the page and saves its recording as <name>.webm in the spec's evidence folder (the runner converts it with ffmpeg). */
 export async function saveVideo(page: Page, spec: string, name: string): Promise<string | null> {
   const video = page.video();
   await page.close();
   if (!video) return null;
-  const path = join(evidenceDir(spec), `${safe(name)}.webm`);
-  await video.saveAs(path);
-  return path;
+  return keepRecording(video, join(evidenceDir(spec), `${safe(name)}.webm`));
 }
 
 export const uid = (prefix = "e") => `${prefix}${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-3)}`;

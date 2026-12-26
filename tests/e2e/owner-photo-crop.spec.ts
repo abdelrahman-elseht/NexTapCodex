@@ -3,6 +3,7 @@
 import { expect, test, type ConsoleMessage, type Locator, type Page, type Request, type Response } from "@playwright/test";
 import { mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { keepRecording } from "./journey-helpers";
 import { pickTemplateOnce, proxyLocalWorker } from "./local-worker";
 import { evidenceRoot, samplePhotoFolder } from "../fixtures/photo-samples/paths";
 import { PHOTO_SLOT_PIXELS, photoSlotByteCap, type PhotoSlot } from "../../workers/phase1-foundation/src/domain/media-slots";
@@ -155,7 +156,7 @@ test.describe("owner cover photo crop and upload", () => {
     if (mobile) {
       mkdirSync(evidenceDir, { recursive: true });
       await page.close();
-      await page.video()?.saveAs(`${evidenceDir}/crop.webm`);
+      await keepRecording(page.video(), `${evidenceDir}/crop.webm`);
     }
   });
 

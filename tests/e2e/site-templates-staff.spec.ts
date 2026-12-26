@@ -3,6 +3,7 @@
 // and the select with the keyboard only. Restores the template it found when it ends. Local staff identity only.
 // Run: npx.cmd playwright test -c tests/e2e/playwright.config.ts tests/e2e/site-templates-staff.spec.ts --project=desktop-chromium --workers=1
 import { expect, test, type Page } from "@playwright/test";
+import { keepRecording } from "./journey-helpers";
 import {
   BIZ, GROUP_NAMES, GROUP_ORDER, PAGE, SLUG, STAFF_ORIGIN, WORKER, evidenceDir, expectNoFindings, expectedPrimary, guestFacts, observe,
   ownerPalettes, routeStaffApp, saveJson, templateById, templatesOf,
@@ -34,7 +35,7 @@ async function saveBrand(page: Page) {
 async function republishUntil(page: Page, matches: (html: string) => boolean, why: string) {
   await page.goto(`${STAFF_ORIGIN}/business/${BIZ}/profile?pageId=${PAGE}`);
   await page.getByRole("button", { name: "Publish saved draft" }).click();
-  await expect(page.getByText("Request accepted", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("Customers see the new version now.", { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect.poll(async () => matches(await (await page.request.get(`${WORKER}/b/${SLUG}`)).text()), { timeout: 120_000, intervals: [2000], message: why }).toBe(true);
 }
 
@@ -115,7 +116,7 @@ test("staff changes the page template: select order, neon disables the palette, 
   }
   const video = page.video();
   await page.close();
-  await video?.saveAs(`${shots}/staff-flow.webm`);
+  await keepRecording(video, `${shots}/staff-flow.webm`);
 });
 
 test("the Page template select works with the keyboard only and shows a focus ring", async ({ page }) => {

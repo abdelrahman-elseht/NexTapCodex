@@ -71,8 +71,8 @@ test("J8 order history lists the received orders once each and the CSV file hold
     await expect(main.getByRole("button", { name: /Aya/ })).toHaveCount(1);
     await shot(page, SPEC, "01-order-history");
 
-    // The app counts a download as "last downloaded" only when it holds every order since the previous one; the default "Today" range does not on a first download, so pick "All".
-    await page.getByRole("button", { name: "All", exact: true }).click();
+    // The app counts a download as "last downloaded" only when it holds every order since the previous one; the default "Today" range does not on a first download, so pick the widest, "45 days".
+    await page.getByRole("button", { name: "45 days", exact: true }).click();
     const downloading = page.waitForEvent("download");
     await page.locator('[data-quick-action="export-csv"]').click();
     const download = await downloading;
@@ -199,9 +199,11 @@ test("J8 analytics: tier 3 reports its 30 days, tier 2 is told which tier brings
   const report = await ownerApi(request, three).get<{ status: string }>("/tracking/report?lastDays=30");
   expect(report.status, report.text).toBe(200);
   expect(report.json.status).toBe("available");
+  // The old address moves to "Page presses", a part of Sales.
   await openOwner(page, ownerRoute(three, "analytics"));
-  await expect(page.getByTestId("owner-main")).toHaveAttribute("data-page", "owner-analytics", { timeout: 20_000 });
-  await expect(page.getByTestId("owner-main")).toContainText("Last 30 days");
+  await expect(page).toHaveURL(/\/order-history#sales\/presses$/, { timeout: 20_000 });
+  await expect(page.getByTestId("owner-main")).toHaveAttribute("data-page", "owner-order-history", { timeout: 20_000 });
+  await expect(page.getByTestId("owner-presses")).toContainText("Last 30 days", { timeout: 20_000 });
   await shot(page, SPEC, "08-analytics-tier-3");
   const two = await createCafe(request, { tier: 2, menu: 4, name: `Analytics 2 ${uid()}` });
   const locked = await ownerApi(request, two).get<{ status: string; requiredTier?: number }>("/tracking/report?lastDays=30");

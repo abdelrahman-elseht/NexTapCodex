@@ -4,6 +4,7 @@
 // NEEDS A FRESH LOCAL WORKER: the seeded business has one pick to give. Run alone: npx.cmd playwright test -c tests/e2e/playwright.config.ts
 // tests/e2e/site-templates-pick.spec.ts --project=desktop-chromium --workers=1. Tests run in order and depend on each other.
 import { expect, test, type BrowserContext, type Page, type Request } from "@playwright/test";
+import { keepRecording } from "./journey-helpers";
 import {
   BIZ, BRIEF_ORDER, SLUG, TEMPLATE_COUNT, WORKER, ownerId, cardSwatch, cardTab, closeDialog, counterOf, dialogOf, editorUrl, evidenceDir, expectFreshBusiness, expectNoFindings,
   expectedPrimary, guestFacts, nextButton, observe, openEditor, openTemplate, ownerPalettes, previewFacts, saveJson, templateById, useButton, waitPreviewLoaded,
@@ -115,7 +116,7 @@ test("1 owner picks espresso: failed save keeps the pick, a triple tap sends one
   expectNoFindings(findings, [/requestfailed: PUT .*site-template/, /console: Failed to load resource/]);
   const video = page.video();
   await page.close();
-  await video?.saveAs(`${shots}/owner-pick-flow.webm`);
+  await keepRecording(video, `${shots}/owner-pick-flow.webm`);
 });
 
 test("2 a second pick through the API answers 409 template_already_chosen and changes nothing", async ({ page }) => {
@@ -160,8 +161,9 @@ test("4 publish: the guest page shows espresso (colour, heading font and its fil
   const expected = expectedPrimary("espresso");
   await page.setViewportSize({ width: 390, height: 844 });
   await openEditor(page);
-  await page.goto(editorUrl);
-  await page.getByRole("button", { name: "Publish whole page" }).click();
+  // Publish sits on the first screen of "Your page", and only once something customers do not see yet: here, the picked template.
+  await page.goto(editorUrl.split("?")[0]!);
+  await page.getByTestId("page-bar").getByRole("button", { name: "Publish", exact: true }).click();
   await expect.poll(async () => (await (await page.request.get(`${WORKER}/b/${SLUG}`)).text()).includes(`--primary:${expected.shown}`), { timeout: 120_000, intervals: [1500], message: "the published page never carried the espresso colour" }).toBe(true);
   const rows: Record<string, unknown> = {};
   for (const lang of ["en", "ar"] as const) {
