@@ -5,6 +5,24 @@ Parent: [owner screens index](../INDEX.md). Spec, approved design and build stat
 - `setup-route.tsx`: the route. `use-setup.ts`: the state and saving. `flow.ts`: which screens a plan has and how they are walked (pure; the names are the Worker's `domain/setup-screens.ts`).
 - `frame.tsx`: header, bottom bar and the list of steps. `step.tsx`: what a screen is given (`useSetup`) and what it tells the frame (`useStepFrame`).
 - `checkpoint.tsx`, `published.tsx`, `page-preview.tsx`: the end of a part and the real page. `home-card.tsx`: Home's "Finish setting up", off until piece P (`NEW_SETUP_LIVE`).
-- `reading.tsx`: what was read from photos (empty until the "send" screen is built).
+- `reading.tsx`: the photos and what was read from them, held above the screens (the shape is below). `reading-store.ts`: the browser's copy of it. `reading-files.ts`: size and count limits, PDF pages as photos.
 - `copy.ts`: the frame's words. A screen's words live with the screen.
 - `screens/`: one file per screen, plus `index.ts` (the list) and `not-built.tsx` (what an unbuilt screen shows).
+
+## What `useReading()` gives a screen
+
+Photos are read as they arrive, while the owner moves on, so every value can change under an open screen. Without the reader, or before anything is sent, it is all empty.
+
+| Field | What it is |
+|---|---|
+| `suggestion` | `BrandSuggestion` or null: template ids, voice (`tone`), service cards to tick, About options, language |
+| `menu`, `menuPhotoNames` | `MenuReading` or null (rows, add-ons, csv, what each photo gave). Call `menuTaken()` once it is in the menu |
+| `busy`, `socialBusy`, `menuBusy` | something is uploading or being read; the screenshots; the menu photos |
+| `socialFailed`, `menuFailed` | that reading did not come back |
+| `socialCount`, `menuCount` | photos of each kind |
+| `logoColours` | hex colours of the logo, read on the phone |
+| `socialFiles` | the screenshots as files, this visit only (for colours read on the phone) |
+| `found` | page details filled from the photos (`nameAr`, `area`, `phone`, …): the "from your posts" mark |
+| `hoursHint` | hours as printed, when they could not be made into a week |
+
+Names, place, numbers and hours are already written into the draft, marked unsure where they are (`fields`), and only where the page was empty. `useUploads()` (the tiles and their adding) is for the "send" screen.

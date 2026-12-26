@@ -1,9 +1,18 @@
-// Owns what was read from the owner's photos, for the screens that show it (piece A of docs/specs/ui-refactor/ONBOARDING.md
-// fills this: the uploads and the reading live here, above the screens, so a reading goes on while the owner moves on).
-// Until then nothing has been read, and every screen takes its without-photos way.
-import { createContext, useContext, type ReactNode } from "react";
+// Owns the photos of the new setup and what was read from them (piece A of docs/specs/ui-refactor/ONBOARDING.md). It sits
+// above the screens, so uploading and reading go on while the owner moves on. The uploads and the calls are today's setup's
+// own (onboarding/use-photo-intake.ts: a reading starts by itself as photos arrive, plans with the reader only). What the
+// reader found fills only details that are still empty. `useReading()` is for every screen; `useUploads()` for "send".
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { logoColoursOf } from "@/workers/phase1-foundation/src/browser-media/logo-colours-canvas";
+import { pickAboutOption, withAboutOption } from "../onboarding/about";
 import type { MenuReading } from "../onboarding/api";
-import type { BrandSuggestion } from "../onboarding/types";
+import { applyReading, holdsOwnText, PAGE_FIELDS, QUICK_FIELDS, statusOf, withBilingualPage, withStatus } from "../onboarding/fields";
+import { resumePhotoOf } from "../onboarding/resume";
+import type { BrandSuggestion, ResumePhotos, TextFieldKey } from "../onboarding/types";
+import { usePhotoIntake, type IntakeResult, type PhotoItem } from "../onboarding/use-photo-intake";
+import { bySize, isPdf, megabytes, MENU_PHOTOS_MAX, pdfPhotos, SOCIAL_PHOTOS_MAX } from "./reading-files";
+import { mergeMenu, readSaved, writeSaved } from "./reading-store";
+import { useSetup } from "./step";
 
 export type Reading = {
   /** The menu photos' reading, waiting to be taken into the menu; null when there is none. */
@@ -11,14 +20,223 @@ export type Reading = {
   menuPhotoNames: string[];
   /** Colours, voices, services and About the reader suggests. */
   suggestion: BrandSuggestion | null;
-  /** Photos are still being read. */
+  /** A photo is being uploaded or read. */
   busy: boolean;
+  /** The screenshots are being read (names, numbers, hours, then the suggestion). */
+  socialBusy: boolean;
+  /** The menu photos are being read. */
+  menuBusy: boolean;
+  /** The last reading of each kind did not come back. */
+  socialFailed: boolean;
+  menuFailed: boolean;
+  socialCount: number;
+  menuCount: number;
+  /** The colours of the logo, read on this phone. */
+  logoColours: string[];
+  /** The screenshots picked on this visit (empty after a reload). */
+  socialFiles: File[];
+  /** Page details that were filled from the photos. */
+  found: TextFieldKey[];
+  /** Opening hours as printed, when they could not be turned into a week. */
+  hoursHint: string;
+  /** The menu step has taken `menu` into the menu. */
+  menuTaken: () => void;
 };
 
-const NOTHING: Reading = { menu: null, menuPhotoNames: [], suggestion: null, busy: false };
+export type Tile = "logo" | "cover" | "social" | "menu";
+/** Why some picked files were not added. */
+export type Notice =
+  | { tile: Tile; kind: "tooBig"; count: number; mb: number }
+  | { tile: "social" | "menu"; kind: "full"; count: number; max: number }
+  | { tile: "menu"; kind: "pdfFailed" }
+  | { tile: "menu"; kind: "pdfPages"; read: number; total: number };
+
+export type Uploads = {
+  /** The reader can run (plan and configuration). */
+  ai: boolean;
+  logo: PhotoItem | null; cover: PhotoItem | null; social: PhotoItem[]; menu: PhotoItem[];
+  addLogo: (file: File | undefined) => void; addCover: (file: File | undefined) => void;
+  addSocial: (files: File[]) => void; addMenu: (files: File[]) => void;
+  removeSocial: (id: string) => void; removeMenu: (id: string) => void;
+  retry: () => void;
+  openingPdf: boolean;
+  notices: Notice[];
+};
+
+const NOTHING: Reading = {
+  menu: null, menuPhotoNames: [], suggestion: null, busy: false, socialBusy: false, menuBusy: false, socialFailed: false, menuFailed: false,
+  socialCount: 0, menuCount: 0, logoColours: [], socialFiles: [], found: [], hoursHint: "", menuTaken: () => undefined,
+};
 const ReadingContext = createContext<Reading>(NOTHING);
+const UploadsContext = createContext<Uploads | null>(null);
 export const useReading = () => useContext(ReadingContext);
+export function useUploads(): Uploads {
+  const uploads = useContext(UploadsContext);
+  if (!uploads) throw new Error("useUploads is used outside the setup frame");
+  return uploads;
+}
+
+const DETAILS = [...PAGE_FIELDS, ...QUICK_FIELDS] as readonly TextFieldKey[];
 
 export function ReadingProvider({ children }: { children: ReactNode }) {
-  return <ReadingContext.Provider value={NOTHING}>{children}</ReadingContext.Provider>;
+  const setup = useSetup();
+  const latest = useRef(setup);
+  latest.current = setup;
+  const { businessId, pageId } = setup;
+  const store = typeof localStorage === "undefined" ? null : localStorage;
+  const [first] = useState(() => readSaved(store, businessId, pageId));
+  const [suggestion, setSuggestion] = useState(first.suggestion);
+  const [menu, setMenu] = useState(first.menu);
+  const [menuPhotoNames, setMenuPhotoNames] = useState(first.menuPhotoNames);
+  const [hoursHint, setHoursHint] = useState(first.hoursHint);
+  const [found, setFound] = useState(first.found);
+  const [logoColours, setLogoColours] = useState(first.logoColours);
+  /** The reading of menu pages whose photos a reload let go. */
+  const earlier = useRef({ menu: first.menu, names: first.menuPhotoNames });
+  const items = useRef<PhotoItem[]>([]);
+  const hadMenu = useRef(false);
+
+  const onResult = useCallback(({ reading, suggestion: next }: IntakeResult) => {
+    const { update, fields, setFields, model } = latest.current;
+    if (next) setSuggestion(next);
+    if (!model || (!reading && !next)) return;
+    let filled: TextFieldKey[] = [];
+    let after = fields;
+    let hint = "";
+    update((base) => {
+      // whatever the page already holds is the owner's, however it got there
+      const known = DETAILS.reduce((list, key) => (statusOf(list, key) === "empty" && holdsOwnText(base, key) ? withStatus(list, key, "ok") : list), fields);
+      const outcome = reading ? applyReading(base, known, reading) : { model: base, fields: known, hoursHint: "" };
+      after = outcome.fields;
+      hint = outcome.hoursHint;
+      filled = DETAILS.filter((key) => statusOf(known, key) === "empty" && statusOf(outcome.fields, key) !== "empty");
+      // the About of the voice the reader chose, while the owner has written none; a fresh page is written in both languages first
+      const option = next ? pickAboutOption(next.aboutOptions, next.tone) : null;
+      const prepared = option && !outcome.model.businessName.trim() ? withBilingualPage(outcome.model) : outcome.model;
+      const language = next?.languageChoice?.primary;
+      return withAboutOption(prepared, option && (!language || language === prepared.language) ? option : null);
+    });
+    if (!reading) return;
+    setFields((current) => filled.reduce((list, key) => (statusOf(list, key) === "empty" ? withStatus(list, key, after[key]) : list), current));
+    setHoursHint(hint);
+    setFound((current) => [...new Set([...current, ...filled])]);
+  }, []);
+
+  const onMenu = useCallback((reading: MenuReading | null) => {
+    // every page was taken away: nothing to take into the menu
+    if (!items.current.length) {
+      if (!hadMenu.current) return;
+      earlier.current = { menu: null, names: [] };
+      setMenu(null); setMenuPhotoNames([]);
+      return;
+    }
+    // a reading that did not come back keeps the one already held
+    if (!reading) return;
+    const kept = items.current.some((item) => !item.file) ? earlier.current : null;
+    const names = items.current.filter((item) => item.file).map((item) => item.name);
+    setMenu(kept?.menu ? mergeMenu(kept.menu, reading) : reading);
+    setMenuPhotoNames(kept?.menu ? [...kept.names, ...names] : names);
+  }, []);
+
+  const intake = usePhotoIntake({
+    businessId, pageId, businessAlt: setup.model.businessName, ai: setup.aiAvailable, restored: first.photos,
+    arabicFirst: !setup.model.businessName.trim() || setup.model.language === "ar",
+    onLogo: (logo) => latest.current.update((model) => ({ ...model, logo })),
+    onCover: (cover) => latest.current.update((model) => ({ ...model, cover })),
+    onResult, onMenu,
+  });
+  items.current = intake.menu;
+  if (intake.menu.length) hadMenu.current = true;
+
+  const logoFile = intake.logo?.file;
+  useEffect(() => {
+    if (!logoFile) return;
+    let current = true;
+    void logoColoursOf(logoFile).then((colours) => { if (current) setLogoColours(colours); }, () => undefined);
+    return () => { current = false; };
+  }, [logoFile]);
+
+  // Only what was uploaded or read is kept: a reload lets the files go, so a photo not read yet must not look sent.
+  const kept = useRef<ResumePhotos>(first.photos);
+  useEffect(() => {
+    const single = (item: PhotoItem | null, before: ResumePhotos["logo"]) => (item?.state === "ready" ? resumePhotoOf(item) : item?.state === "reading" ? before : undefined);
+    const many = (list: PhotoItem[], before: ResumePhotos["menu"]) => (list.some((item) => item.state === "reading") ? before
+      : list.filter((item) => item.state === "used" || item.state === "unusable").map(resumePhotoOf));
+    const logo = single(intake.logo, kept.current.logo);
+    const cover = single(intake.cover, kept.current.cover);
+    const social = many(intake.social, kept.current.social);
+    const pages = many(intake.menu, kept.current.menu);
+    kept.current = { ...(logo ? { logo } : {}), ...(cover ? { cover } : {}), ...(social?.length ? { social } : {}), ...(pages?.length ? { menu: pages } : {}) };
+    writeSaved(store, businessId, pageId, { suggestion, menu, menuPhotoNames, hoursHint, found, logoColours, photos: kept.current });
+  }, [store, businessId, pageId, suggestion, menu, menuPhotoNames, hoursHint, found, logoColours, intake.logo, intake.cover, intake.social, intake.menu]);
+
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const [opening, setOpening] = useState(0);
+  /** PDF pages on their way, so two picks never pass the limit together. */
+  const promised = useRef(0);
+  const intakeNow = useRef(intake);
+  intakeNow.current = intake;
+  /** A new pick clears what was said about that tile, then says what of this one was left out. */
+  const say = useCallback((tile: Tile, ...next: Notice[]) => setNotices((current) => [...current.filter((notice) => notice.tile !== tile), ...next]), []);
+  const sizeNotice = (tile: Tile, tooBig: File[]): Notice[] => (tooBig.length ? [{ tile, kind: "tooBig", count: tooBig.length, mb: megabytes(tooBig[0]!.size) }] : []);
+
+  const addSingle = useCallback((tile: "logo" | "cover", file: File | undefined) => {
+    if (!file) return;
+    const { fits, tooBig } = bySize([file]);
+    say(tile, ...sizeNotice(tile, tooBig));
+    if (fits[0]) void (tile === "logo" ? intakeNow.current.addLogo : intakeNow.current.addCover)(fits[0]);
+  }, [say]);
+
+  const addSocial = useCallback((files: File[]) => {
+    const { fits, tooBig } = bySize(files);
+    const room = Math.max(0, SOCIAL_PHOTOS_MAX - intakeNow.current.social.length);
+    say("social", ...sizeNotice("social", tooBig), ...(fits.length > room ? [{ tile: "social" as const, kind: "full" as const, count: fits.length - room, max: SOCIAL_PHOTOS_MAX }] : []));
+    intakeNow.current.addSocial(fits.slice(0, room));
+  }, [say]);
+
+  const addMenu = useCallback(async (files: File[]) => {
+    const { fits, tooBig } = bySize(files);
+    const pictures = fits.filter((file) => !isPdf(file));
+    const room = () => Math.max(0, MENU_PHOTOS_MAX - intakeNow.current.menu.length - promised.current);
+    const free = room();
+    const full = (count: number): Notice => ({ tile: "menu", kind: "full", count, max: MENU_PHOTOS_MAX });
+    say("menu", ...sizeNotice("menu", tooBig), ...(pictures.length > free ? [full(pictures.length - free)] : []));
+    intakeNow.current.addMenu(pictures.slice(0, free));
+    let left = free - Math.min(free, pictures.length);
+    for (const pdf of fits.filter(isPdf)) {
+      if (!left) { setNotices((current) => [...current, full(1)]); continue; }
+      const asked = left;
+      promised.current += asked;
+      setOpening((count) => count + 1);
+      try {
+        const { photos, totalPages } = await pdfPhotos(pdf, asked);
+        intakeNow.current.addMenu(photos);
+        left -= photos.length;
+        if (totalPages > photos.length) setNotices((current) => [...current, { tile: "menu", kind: "pdfPages", read: photos.length, total: totalPages }]);
+      } catch {
+        setNotices((current) => [...current, { tile: "menu", kind: "pdfFailed" }]);
+      } finally {
+        promised.current -= asked;
+        setOpening((count) => count - 1);
+      }
+    }
+  }, [say]);
+
+  const menuTaken = useCallback(() => { earlier.current = { menu: null, names: [] }; setMenu(null); setMenuPhotoNames([]); }, []);
+
+  const ai = setup.aiAvailable;
+  // photos waiting out the short settling moment count as being read
+  const socialBusy = ai && intake.social.length > 0 && (intake.phase === "reading" || (intake.phase === "idle" && intake.reading && !intake.menuWaiting));
+  const socialFiles = useMemo(() => intake.social.flatMap((item) => item.file ?? []), [intake.social]);
+  const reading: Reading = {
+    menu, menuPhotoNames, suggestion, busy: intake.reading || opening > 0, socialBusy, menuBusy: intake.menuWaiting,
+    socialFailed: intake.phase === "failed", menuFailed: intake.menuPhase === "failed", socialCount: intake.social.length, menuCount: intake.menu.length,
+    logoColours, socialFiles, found, hoursHint, menuTaken,
+  };
+  const uploads: Uploads = {
+    ai, logo: intake.logo, cover: intake.cover, social: intake.social, menu: intake.menu,
+    addLogo: (file) => addSingle("logo", file), addCover: (file) => addSingle("cover", file), addSocial, addMenu: (files) => void addMenu(files),
+    removeSocial: intake.removeSocial, removeMenu: intake.removeMenu, retry: intake.retry, openingPdf: opening > 0, notices,
+  };
+  return <ReadingContext.Provider value={reading}><UploadsContext.Provider value={uploads}>{children}</UploadsContext.Provider></ReadingContext.Provider>;
 }
