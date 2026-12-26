@@ -1,0 +1,220 @@
+// New café setup, part 2 "Your menu". Run here: node draw2.mjs <out folder>. Menu sections are the real guest page (sec/*.png, menu.ts).
+import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+import { icon, sec, photo, phone, render } from "./kit.mjs";
+
+const { chromium } = createRequire(import.meta.url)("playwright");
+const out = process.argv[2] ?? "out";
+const size = (name) => { const b = readFileSync(new URL(`sec/${name}.png`, import.meta.url)); return [b.readUInt32BE(16) / 2, b.readUInt32BE(20) / 2]; };
+
+const make = (l) => {
+  const ar = l === "ar";
+  const t = (en, a) => (ar ? a : en);
+  const chev = `<span class="flip">${icon("chevron-right", 19)}</span>`;
+  const pen = `<span class="pen">${icon("pencil", 15)}</span>`;
+  const tick = (on) => `<span class="tick ${on ? "on" : ""}">${on ? icon("check", 16) : ""}</span>`;
+  const step = (n) => ({ step: n, of: 6, part: t(`Your menu · <b>${n} of 6</b>`, `قائمتك · <b>${n} من 6</b>`) });
+  const head = (h, s) => `<div class="h">${h}</div>${s ? `<div class="s">${s}</div>` : ""}<div class="gap"></div>`;
+  const skip = t("Skip for now", "تخطَّ الآن");
+  const next = t("Continue", "متابعة");
+  const egp = t("EGP", "جنيه");
+  const row = (lead, title, sub, end = chev, style = "") => `<div class="row" style="${style}">${lead}<div class="t"><b>${title}</b>${sub ? `<small>${sub}</small>` : ""}</div><span class="end">${end}</span></div>`;
+  const ic = (n) => `<span class="ic">${icon(n, 20)}</span>`;
+  const label = (a, b = "") => `<div class="label"><span>${a}</span><small>${b}</small></div>`;
+  const add = (text, style = "") => `<div class="add" style="${style}">${icon("plus", 18)}${text}</div>`;
+  const th = (name, s = 44) => (name ? `<img class="th" style="width:${s}px;height:${s}px" src="${photo(name)}">` : `<span class="ic" style="width:${s}px;height:${s}px;color:#999">${icon("image", 19)}</span>`);
+  /** A piece of a real item window or page picture, cut from y to y+h (the picture's own css pixels). */
+  const shot = (name, w, y, h, extra = "", radius = 16) => { const [sw] = size(`${name}-${l}`); const k = w / sw; return `<div class="real" style="width:${w}px;height:${h * k}px;border-radius:${radius}px"><img src="${sec(`${name}-${l}`)}" style="width:${w}px;margin-top:${-y * k}px">${extra}</div>`; };
+  const price = (v, state = "") => `<span style="width:84px;height:40px;border-radius:12px;border:${state === "warn" ? "2px solid #b4571f" : "1px solid #c9c9c7"};background:${state === "warn" ? "#fdf1e8" : "#fff"};display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:600;${v ? "color:#111" : "color:#999;font-weight:400"}">${v || "+"}</span>`;
+  const tabs = (on, names) => `<div style="display:flex;gap:4px;white-space:nowrap;overflow:hidden;margin:0 -16px;padding:0 16px">${names.map((n, i) => `<span class="chip ${i === on ? "on" : ""}" style="flex:none">${n}</span>`).join("")}</div>`;
+  const cats = [t("Coffee", "قهوة"), t("Cold drinks", "مشروبات باردة"), t("Bakery", "مخبوزات"), t("Breakfast", "فطار")];
+  const sheet = (parent, title, inner, btn) => parent.replace(/<\/div>\s*$/, `<div class="shade"><div class="sheet"><h3>${title}<span class="sq">${icon("x", 18)}</span></h3>${inner}${btn ? `<div class="btn main" style="margin-top:14px">${btn}</div>` : ""}</div></div></div>`);
+  const input = (small, value, strong = false) => `<div class="box ${strong ? "strong" : ""}" style="min-height:46px;padding:4px 12px"><div class="t"><small>${small}</small><b style="font-size:15px" dir="auto">${value}</b></div></div>`;
+  const seg = (items, on) => `<div class="seg">${items.map((x, i) => `<span class="${i === on ? "on" : ""}">${x}</span>`).join("")}</div>`;
+
+  // 1 · Categories
+  const catRow = (img, name, other, n) => row(`<span style="color:#aaa;display:flex">${icon("grip-vertical", 18)}</span>${th(img)}`, name, `<span dir="auto">${other}</span> · ${n}`, pen, "min-height:58px;gap:10px");
+  const categories = () => phone(l, { ...step(1), main: t("These are right", "الأقسام صحيحة"), quiet: skip,
+    body: `${head(t("Are these your sections?", "هل هذه أقسام قائمتك؟"), t("Read from your 3 menu pages: 63 items.", "قرأنا 3 صفحات من قائمتك: 63 صنفًا."))}
+    ${shot("menu-cats", 358, 0, 112)}<div style="height:4px"></div>
+    ${catRow("flat-white-card", cats[0], t("قهوة", "Coffee"), t("12 items", "12 صنفًا"))}
+    ${catRow("iced-caramel-card", cats[1], t("مشروبات باردة", "Cold drinks"), t("8 items", "8 أصناف"))}
+    ${catRow("croissant-card", cats[2], t("مخبوزات", "Bakery"), t("9 items", "9 أصناف"))}
+    ${catRow("focaccia-card", cats[3], t("فطار", "Breakfast"), t("34 items", "34 صنفًا"))}
+    ${label(t("Ideas for you", "أفكار لك"), t("Tick to add", "علّم للإضافة"))}
+    ${row(tick(true), t("Sweets", "حلويات"), t("Moves 3 cakes here from Bakery", "ننقل إليه 3 كيكات من المخبوزات"), pen, "min-height:52px")}
+    ${row(tick(false), t("Fresh juice", "عصائر طازجة"), t("Moves 2 juices from Cold drinks", "ننقل إليه عصيرين من المشروبات الباردة"), pen, "min-height:52px")}
+    <div style="height:8px"></div>${add(t("Add your own section", "أضف قسمًا من عندك"))}` });
+
+  // 2 · Flavours joined into one item
+  const fchip = (name, p) => `<span class="chip" style="height:32px;padding:0 8px;font-size:13px">${name}${p ? ` <b style="font-weight:600">${p}</b>` : ""}</span>`;
+  const family = (on, name, was, chips) => `<div class="say ${on ? "on" : ""}">${tick(on)}<div class="t"><div class="who" style="font-size:15px"><span>${name}</span></div><p style="font-size:12.5px;color:#666">${was}</p><div class="chips" style="margin-top:6px">${chips}</div></div>${pen}</div>`;
+  const flavours = () => phone(l, { ...step(2), main: t("Keep the ticked ones joined", "أبقِ المختارة مدمجة"), quiet: skip,
+    body: `${head(t("One item, several flavours?", "صنف واحد بعدة نكهات؟"), t("Untick to keep them as separate items.", "أزل العلامة لتبقى أصنافًا منفصلة."))}
+    ${shot("win-croissant", 358, l === "ar" ? 250 : 258, l === "ar" ? 98 : 94)}
+    <div style="height:10px"></div>
+    ${family(true, t("Butter croissant", "كرواسون بالزبدة"), t("3 lines on your menu", "3 سطور في قائمتك"), [fchip(t("Plain", "سادة"), "52"), fchip(t("Chocolate", "شوكولاتة"), "62"), fchip(t("Almond", "لوز"), "67")].join(""))}
+    ${family(true, t("Iced latte", "لاتيه مثلج"), t("3 lines on your menu", "3 سطور في قائمتك"), [fchip(t("Vanilla", "فانيليا"), "100"), fchip(t("Caramel", "كراميل"), "110"), fchip(t("Hazelnut", "بندق"), "110")].join(""))}
+    ${family(false, t("Cheesecake", "تشيز كيك"), t("2 lines on your menu", "سطران في قائمتك"), [fchip(t("Blueberry", "توت"), "95"), fchip(t("Lotus", "لوتس"), "105")].join(""))}
+    ${add(t("Join items yourself", "ادمج أصنافًا بنفسك"))}` });
+
+  // 3 · Names and prices
+  const item = (img, name, sub, p, state) => row(th(img, 42), name, sub, price(p, state), "min-height:56px");
+  const items = () => phone(l, { ...step(3), main: t("Prices are right", "الأسعار صحيحة"), quiet: skip,
+    body: `${head(t("Check names and prices", "راجع الأسماء والأسعار"))}${tabs(0, [t("Coffee 12", "قهوة 12"), t("Cold drinks 8", "باردة 8"), t("Bakery 6", "مخبوزات 6"), t("Sweets 3", "حلويات 3"), t("Breakfast 34", "فطار 34")])}
+    <div class="warn" style="margin-top:10px;background:#fdf1e8;color:#8a3f10;display:flex;justify-content:space-between;align-items:center;gap:8px"><b>${t("2 prices were hard to read", "سعران لم يظهرا بوضوح")}</b><span style="display:flex;gap:4px;align-items:center">${icon("image", 15)}${t("See the page", "شاهد الصفحة")}</span></div>
+    ${item("pour-over-card", t("Pour over", "قهوة مقطرة"), t("Slow drip, single origin", "تقطير على مهل"), t("120?", "120؟"), "warn")}
+    ${item("", t("Mocha", "موكا"), t("Espresso, cocoa and milk", "إسبريسو وكاكاو وحليب"), t("105?", "105؟"), "warn")}
+    ${item("flat-white-card", t("Flat white", "فلات وايت"), t("Double espresso, milk", "دبل إسبريسو وحليب"), "95")}
+    ${item("latte-art-card", t("Cappuccino", "كابتشينو"), t("Espresso, milk, foam", "إسبريسو وحليب ورغوة"), "90")}
+    ${item("espresso-bar-card", t("Espresso", "إسبريسو"), t("A short, strong shot", "شوت قوي وقصير"), "45")}
+    ${item("", t("Latte", "لاتيه"), t("Espresso and steamed milk", "إسبريسو وحليب مبخر"), "90")}
+    ${item("", t("Americano", "أمريكانو"), t("Espresso and hot water", "إسبريسو وماء ساخن"), "70")}
+    <div class="tiles g" style="margin-top:8px">${add(t("Add an item", "أضف صنفًا"))}<div class="add">${icon("list-checks", 18)}${t("Choose several", "اختر عدة")}</div></div>` });
+
+  // 3b · One item, as on the built product page
+  const group = (name, tag, rule, choices) => `<div class="box" style="display:block;padding:10px 12px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;align-items:center"><span style="display:flex;gap:8px;align-items:center"><b>${name}</b><span class="chip" style="height:24px;font-size:12px;border-radius:12px;${tag[1] ? "background:#171717;color:#fff" : ""}">${tag[0]}</span></span><span style="display:flex;gap:4px;align-items:center;font-size:14px;font-weight:600">${t("Edit", "تعديل")}${chev}</span></div><small>${rule}</small><div style="display:flex;gap:18px;margin-top:4px;font-size:14px">${choices.map((c) => `<span style="display:flex;gap:6px;align-items:center"><i style="width:15px;height:15px;border-radius:${tag[1] ? "50%" : "5px"};border:1.5px solid #bbb"></i>${c}</span>`).join("")}</div></div>`;
+  const oneItem = () => phone(l, { part: t("Flat white", "فلات وايت"), main: t("Done", "تم"),
+    body: `<div style="position:relative"><img src="${photo("flat-white-gallery")}" style="width:100%;height:88px;object-fit:cover;border-radius:16px;display:block"><span class="chip" style="position:absolute;bottom:8px;inset-inline-end:8px;background:#fff">${icon("camera", 15)}${t("Change photo", "غيّر الصورة")}</span></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px"><b style="font-size:21px">${t("Flat white", "فلات وايت")}</b><b style="font-size:19px">95 ${egp}</b></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin:2px 0 10px"><span class="s" style="margin:0">${t("Double espresso with steamed milk.", "دبل إسبريسو مع حليب مبخر.")}</span>${pen}</div>
+    ${group(t("Size", "الحجم"), [t("Required", "مطلوب"), true], t("Choose 1", "يختار 1"), [t("Small", "صغير"), t("Large +20", "كبير +20")])}
+    ${group(t("Milk", "الحليب"), [t("Optional", "اختياري"), true], t("Choose 1", "يختار 1"), [t("Oat +15", "شوفان +15"), t("Almond", "لوز")])}
+    ${group(t("Extras", "إضافات"), [t("Optional", "اختياري"), false], t("Choose up to 2", "يختار حتى 2"), [t("Extra shot +20", "شوت +20"), t("Vanilla +10", "فانيليا +10")])}
+    <div class="add" style="background:#fff;border:1px dashed #aaa">${icon("plus", 18)}${t("Add to this item", "أضف إلى هذا الصنف")}</div>
+    <div style="height:4px"></div>
+    ${row(ic("tag"), t("Tags and more info", "العلامات ومعلومات أكثر"), t("Hot · Contains milk", "ساخن · يحتوي على حليب"), chev, "min-height:50px")}
+    ${row(ic("images"), t("More photos", "صور أكثر"), t("None yet", "لا يوجد بعد"), `<span class="pen">${icon("plus", 17)}</span>`, "min-height:50px")}
+    ${row(ic("folder"), t("Section, visibility, code", "القسم والظهور والرمز"), t("Coffee · shown to guests", "قهوة · يراه العملاء"), chev, "min-height:50px")}` });
+
+  // 4 · Choices and extras per section
+  const cprice = (v) => v === "0" ? `<span style="min-width:64px;height:32px;display:flex;align-items:center;justify-content:center;font-size:13px;color:#666">${t("same price", "بنفس السعر")}</span>` : `<span style="min-width:64px;height:32px;padding:0 6px;border-radius:10px;border:${v ? "1px solid #c9c9c7" : "1.5px dashed #999"};display:flex;align-items:center;justify-content:center;font-size:13.5px;${v ? "font-weight:600" : "color:#777"}">${v ? `+${v}` : t("+ price", "+ السعر")}</span>`;
+  const sugg = (on, name, note, lines) => `<div class="say ${on ? "on" : ""}" style="margin-bottom:8px">${tick(on)}<div class="t"><div class="who" style="font-size:15px;align-items:center"><span>${name}</span><span style="font-size:12px">${note}</span></div>${lines.map(([c, p]) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0;font-size:14.5px"><span>${c}</span>${cprice(p)}</div>`).join("")}</div>${pen}</div>`;
+  const choices = () => phone(l, { ...step(4), main: t("Add the ticked ones", "أضف المختارة"), quiet: skip,
+    body: `${head(t("What can guests choose?", "ماذا يختار العميل؟"), t("Type the prices. We never guess them.", "اكتب الأسعار بنفسك، لا نخمّنها أبدًا."))}${tabs(0, [cats[0], cats[1], cats[2], t("Sweets", "حلويات"), cats[3]])}<div style="height:10px"></div>
+    ${sugg(true, t("Size", "الحجم"), t("From your menu", "من قائمتك"), [[t("Small", "صغير"), "0"], [t("Large", "كبير"), "20"]])}
+    ${sugg(true, t("Milk", "الحليب"), t("Suggested", "مقترح"), [[t("Oat", "شوفان"), "15"], [t("Almond", "لوز"), ""]])}
+    ${sugg(false, t("Extras", "إضافات"), t("Suggested", "مقترح"), [[t("Extra shot", "شوت إضافي"), ""], [t("Vanilla", "فانيليا"), ""]])}
+    ${row(ic("coffee"), t("Goes on 10 of 12 coffees", "تُضاف إلى 10 من 12 قهوة"), t("Not on Espresso, Pour over", "ليس على الإسبريسو والمقطرة"), chev, "min-height:52px")}
+    <div style="height:8px"></div>${add(t("Add your own choice", "أضف اختيارًا من عندك"))}` });
+
+  // 5 · Photos per section
+  const bar = (done, total) => `<span style="display:block;height:5px;border-radius:3px;background:#e2e2e0;margin-top:8px"><i style="display:block;height:5px;border-radius:3px;background:#171717;width:${(done / total) * 100}%"></i></span>`;
+  const ptile = (imgs, name, done, total) => `<div class="tile" style="padding:10px"><div style="display:flex;gap:4px;height:44px">${imgs.map((i) => `<img src="${photo(i)}" style="width:44px;height:44px;border-radius:9px;object-fit:cover">`).join("")}<span style="width:44px;height:44px;border-radius:9px;background:#fff;display:flex;align-items:center;justify-content:center">${icon("plus", 20)}</span></div><b style="margin-top:8px">${name}</b><small>${t(`${done} of ${total} have a photo`, `${done} من ${total} لها صورة`)}</small>${bar(done, total)}</div>`;
+  const photos = () => phone(l, { ...step(5), main: next, quiet: skip,
+    body: `${head(t("Add photos of your items", "أضف صور أصنافك"), t("One section at a time, many photos at once. We put each on its item.", "قسمًا بعد قسم، وعدة صور معًا. نضع كل صورة على صنفها."))}
+    <div class="tiles">
+      ${ptile(["flat-white-card", "latte-art-card", "pour-over-card"], cats[0], 9, 12)}
+      ${ptile(["iced-caramel-card"], cats[1], 5, 8)}
+      ${ptile(["croissant-card", "morning-bun-card", "pistachio-cloud-card"], cats[2], 6, 6)}
+      ${ptile([], t("Sweets", "حلويات"), 0, 3)}
+    </div>
+    ${label(t("Breakfast has 34 items, so it is in 2 groups", "الفطار 34 صنفًا، فقسمناه مجموعتين"))}
+    <div class="tiles">
+      ${ptile(["focaccia-card"], t("Eggs and plates", "البيض والأطباق"), 2, 18)}
+      ${ptile([], t("Sandwiches", "الساندوتشات"), 0, 16)}
+    </div>
+    <div style="height:8px"></div>
+    ${row(ic("folder-tree"), t("Make these 2 real sections", "اجعلهما قسمين حقيقيين"), t("Off: guests see one Breakfast", "مغلق: يرى العميل فطارًا واحدًا"), `<span class="sw no"></span>`, "min-height:52px")}
+    ${row(ic("camera"), t("Good photo tips", "نصائح لصورة جيدة"), t("Up to 20 MB each", "حتى 20 ميجابايت للصورة"))}` });
+
+  // 5b · Unsure photo
+  const cand = (on, img, name, note = "") => `<div class="box ${on ? "strong" : ""}" style="margin-bottom:8px;min-height:56px">${th(img, 40)}<div class="t"><b>${name}</b>${note ? `<small>${note}</small>` : ""}</div>${tick(on)}</div>`;
+  const which = () => phone(l, { ...step(5), main: t("Yes, it is this one", "نعم، هو هذا"), quiet: t("Decide later", "قرّر لاحقًا"),
+    body: `${head(t("Which item is this?", "أي صنف هذا؟"), t("Photo 1 of 3 we are not sure of.", "الصورة 1 من 3 غير المؤكدة."))}
+    <img src="${photo("focaccia-gallery")}" style="width:100%;height:204px;object-fit:cover;border-radius:16px;display:block;margin-bottom:10px">
+    ${cand(true, "focaccia-card", t("Focaccia sandwich", "ساندوتش فوكاتشا"), t("Our best guess", "الأقرب في رأينا"))}
+    ${cand(false, "", t("Halloumi sandwich", "ساندوتش حلومي"))}
+    ${row(ic("search"), t("Another item", "صنف آخر"), "", chev, "min-height:48px")}
+    ${row(ic("type"), t("Type what it is", "اكتب ما هو"), t("We add it to the menu", "نضيفه إلى القائمة"), chev, "min-height:48px")}
+    ${row(ic("ban"), t("Not on the menu", "ليس في القائمة"), t("Keep it for your gallery", "نحتفظ بها للمعرض"), chev, "min-height:48px")}` });
+
+  // 6 · Time to make, per group of sections
+  const times = (on) => `<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:8px">${[10, 15, 20, 25, 30, 45].map((m) => `<span class="chip ${m === on ? "on" : ""}" style="padding:0">${m}</span>`).join("")}</div>`;
+  const tgroup = (name, sub, on) => `<div class="box" style="display:block;padding:10px 12px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;align-items:center"><span><b>${name}</b><small>${sub}</small></span><b style="font-size:19px">${on} ${t("min", "دقيقة")}</b></div>${times(on)}</div>`;
+  const time = () => phone(l, { ...step(6), main: t("These times are right", "الأوقات مناسبة"), quiet: skip,
+    body: `${head(t("How long to make?", "كم يستغرق التحضير؟"), t("Guests see it on each item.", "يراه العميل على كل صنف."))}
+    ${shot("win-croissant", 358, l === "ar" ? 176 : 182, l === "ar" ? 52 : 58)}<div style="height:10px"></div>
+    ${tgroup(t("Drinks", "المشروبات"), t("Coffee, Cold drinks", "القهوة، المشروبات الباردة"), 10)}
+    ${tgroup(t("Bakery and sweets", "المخبوزات والحلويات"), t("Ready made, only warmed", "جاهزة، نسخّنها فقط"), 10)}
+    ${tgroup(t("Kitchen", "المطبخ"), t("Breakfast", "الفطار"), 20)}
+    ${row(ic("shuffle"), t("Move a section to another group", "انقل قسمًا إلى مجموعة أخرى"), "", chev, "min-height:48px")}
+    ${row(ic("timer"), t("An item that takes longer", "صنف يستغرق وقتًا أطول"), t("None", "لا يوجد"), chev, "min-height:48px")}` });
+
+  // Checkpoint
+  const ready = () => phone(l, { bar: false, part: t("Your menu · <b>part 2 of 3</b>", "قائمتك · <b>الجزء 2 من 3</b>"),
+    footHtml: `<div class="foot"><div class="btn main">${t("Publish now", "انشر الآن")}</div><div class="btn">${t("Keep going to orders", "أكمل إلى الطلبات")}</div></div>`,
+    body: `${head(t("Your menu is ready", "قائمتك جاهزة"), t("This is what guests will see. Press to try it.", "هذا ما سيراه العملاء. اضغط لتجرّبها."))}<div style="display:flex;justify-content:center">${shot("menu-top", 214, 0, 760)}</div>
+    <div style="height:8px"></div>
+    ${row(ic("layout-grid"), t("5 sections, 63 items", "5 أقسام، 63 صنفًا"), t("Change names, prices, order", "عدّل الأسماء والأسعار والترتيب"))}
+    ${row(ic("image"), t("41 items have no photo", "41 صنفًا بلا صورة"), t("Add them any time", "أضفها في أي وقت"))}` });
+
+  // Windows
+  const catWindow = () => sheet(categories(), cats[0], `${input(t("Name in English", "الاسم بالإنجليزية"), "Coffee", true)}<div style="height:8px"></div>${input(t("Name in Arabic", "الاسم بالعربية"), "قهوة")}
+    ${label(t("Photo on the section", "صورة القسم"))}<div style="display:flex;gap:6px">${["flat-white-card", "latte-art-card", "pour-over-card", "espresso-bar-card"].map((p, i) => `<img src="${photo(p)}" style="width:64px;height:64px;border-radius:12px;object-fit:cover;${i === 0 ? "outline:2.5px solid #111;outline-offset:2px" : ""}">`).join("")}<span class="ic" style="width:64px;height:64px">${icon("plus", 22)}</span></div>
+    ${label(t("Place · 1 of 4", "الترتيب · 1 من 4"))}<div class="tiles"><div class="add">${icon("arrow-up", 17)}${t("Up", "لأعلى")}</div><div class="add">${icon("arrow-down", 17)}${t("Down", "لأسفل")}</div></div>
+    ${row(ic("merge"), t("Merge into another section", "ادمجه في قسم آخر"), "", chev, "min-height:48px;margin-top:6px")}
+    ${row(ic("trash-2"), t("Delete section", "احذف القسم"), t("We ask where its items go", "نسألك أين تذهب أصنافه"), chev, "min-height:48px")}`, t("Save", "حفظ"));
+  const pick = (on, img, name, p) => row(`${tick(on)}${th(img, 40)}`, name, "", `${p} ${egp}`, "min-height:52px");
+  const several = () => phone(l, { ...step(3), footHtml: `<div class="foot"><div style="text-align:center;font-size:14px;font-weight:600;margin-bottom:8px">${t("3 chosen", "اخترت 3")}</div><div class="tiles" style="--n:4">${[["folder-input", t("Move", "انقل")], ["coins", t("Price", "السعر")], ["eye-off", t("Hide", "أخفِ")], ["trash-2", t("Delete", "احذف")]].map(([i, x]) => `<div class="tile" style="align-items:center;padding:10px 4px">${icon(i, 21)}<b>${x}</b></div>`).join("")}</div><div class="quiet">${t("Cancel", "إلغاء")}</div></div>`,
+    body: `${head(t("Choose several", "اختر عدة أصناف"))}${tabs(0, [t("Coffee 12", "قهوة 12"), t("Cold drinks 8", "باردة 8"), t("Bakery 6", "مخبوزات 6"), t("Sweets 3", "حلويات 3"), t("Breakfast 34", "فطار 34")])}<div style="height:6px"></div>
+    ${pick(false, "flat-white-card", t("Flat white", "فلات وايت"), 95)}${pick(true, "latte-art-card", t("Cappuccino", "كابتشينو"), 90)}${pick(true, "", t("Latte", "لاتيه"), 90)}${pick(true, "", t("Mocha", "موكا"), 105)}${pick(false, "espresso-bar-card", t("Espresso", "إسبريسو"), 45)}${pick(false, "pour-over-card", t("Pour over", "قهوة مقطرة"), 120)}${pick(false, "", t("Americano", "أمريكانو"), 70)}${pick(false, "", t("Macchiato", "ماكياتو"), 60)}${pick(false, "", t("Cortado", "كورتادو"), 75)}` });
+  const newItem = () => sheet(items(), t("New item", "صنف جديد"), `<div style="display:flex;gap:8px"><span class="ic" style="width:100px;height:100px;flex-direction:column;font-size:12px;gap:4px">${icon("image-plus", 24)}${t("Add photo", "أضف صورة")}</span><div style="flex:1;display:flex;flex-direction:column;gap:8px">${input(t("Name in English", "الاسم بالإنجليزية"), "Cortado", true)}${input(t("Name in Arabic", "الاسم بالعربية"), "كورتادو")}</div></div>
+    <div style="height:8px"></div>${input(t("Price", "السعر"), `75 ${egp}`)}
+    ${label(t("Section", "القسم"))}<div class="chips">${cats.map((c, i) => `<span class="chip ${i === 0 ? "on" : ""}">${c}</span>`).join("")}</div>
+    <div style="height:10px"></div>${add(t("Add options, extras or items", "أضف خيارات أو إضافات أو أصنافًا"))}`, t("Add and next", "أضف وانتقل للتالي"));
+  const groupWindow = () => sheet(choices(), t("Milk", "الحليب"), `${input(t("Group name", "اسم المجموعة"), t("Milk", "الحليب"))}
+    ${label(t("Must the guest pick?", "هل يجب على العميل الاختيار؟"))}${seg([t("No, can skip", "لا، يمكنه التخطي"), t("Yes", "نعم")], 0)}
+    ${label(t("How many?", "كم اختيارًا؟"))}${seg([t("Only one", "واحد فقط"), t("More than one", "أكثر من واحد")], 0)}
+    <div style="height:6px"></div>
+    ${[[t("Oat", "شوفان"), "15"], [t("Almond", "لوز"), ""]].map(([n, p]) => row("", n, "", `${cprice(p)}${icon("x", 17)}`, "min-height:48px")).join("")}
+    <div class="tiles" style="margin-top:8px">${add(t("Type a choice", "اكتب اختيارًا"))}${add(t("From your menu", "من قائمتك"))}</div>`, t("Done", "تم"));
+  const adding = () => sheet(oneItem(), t("What are you adding?", "ماذا تضيف؟"), [["circle-dot", t("A choice they must make", "اختيار لا بد منه"), t("Like size. They pick before ordering.", "مثل الحجم، يختاره قبل الطلب.")], ["square-check", t("Extras", "إضافات"), t("Like an extra shot. They can skip.", "مثل شوت إضافي، يمكنه التخطي.")], ["croissant", t("Items from your menu", "أصناف من قائمتك"), t("Like a croissant with the coffee.", "مثل كرواسون مع القهوة.")]].map(([i, a, b]) => `<div class="box" style="margin-bottom:8px;min-height:68px">${ic(i)}<div class="t"><b>${a}</b><small>${b}</small></div>${chev}</div>`).join(""), "");
+  const whichItems = () => sheet(choices(), t("Which coffees get these?", "أي قهوة تأخذ هذه؟"), `${row(tick(false), t("All 12 coffees", "كل الـ12 قهوة"), "", "", "min-height:48px")}
+    ${[["flat-white-card", t("Flat white", "فلات وايت"), true], ["latte-art-card", t("Cappuccino", "كابتشينو"), true], ["", t("Latte", "لاتيه"), true], ["espresso-bar-card", t("Espresso", "إسبريسو"), false], ["pour-over-card", t("Pour over", "قهوة مقطرة"), false], ["", t("Mocha", "موكا"), true]].map(([img, n, on]) => row(`${tick(on)}${th(img, 36)}`, n, "", "", "min-height:48px")).join("")}`, t("Done", "تم"));
+  const tagsWindow = () => sheet(oneItem(), t("Tags and more info", "العلامات ومعلومات أكثر"), `${label(t("Tags", "العلامات"), t("Tick any", "اختر ما يناسب"))}<div class="chips">${[[t("Hot", "ساخن"), 1], [t("Contains milk", "يحتوي على حليب"), 1], [t("New", "جديد"), 0], [t("Best seller", "الأكثر طلبًا"), 0], [t("Vegan", "نباتي"), 0]].map(([x, on]) => `<span class="chip ${on ? "on" : ""}">${x}</span>`).join("")}<span class="chip add">${icon("plus", 15)}${t("Your own", "من عندك")}</span></div>
+    ${label(t("More info", "معلومات أكثر"))}${input(t("Size", "الحجم"), t("180 ml", "180 مل"))}
+    ${label(t("Comes with", "يأتي معه"))}${input(t("One thing per line", "كل شيء في سطر"), t("A small biscuit", "بسكويتة صغيرة"))}
+    <div style="height:8px"></div>${add(t("Add your own line", "أضف سطرًا من عندك"))}`, t("Done", "تم"));
+  const asGuests = () => phone(l, { part: t("As guests see it", "كما يراه العميل"), main: t("Looks right", "هذا مناسب"), quiet: t("Change something", "غيّر شيئًا"),
+    body: `<div style="display:flex;justify-content:center">${shot("win-item", 290, 0, size(`win-item-${l}`)[1])}</div>` });
+
+  // Other cases
+  const reading = () => phone(l, { ...step(1), main: next, quiet: skip,
+    body: `${head(t("Are these your sections?", "هل هذه أقسام قائمتك؟"))}<div class="box" style="margin-bottom:8px"><span class="spin"></span><div class="t"><b>${t("Reading your menu: page 2 of 3", "نقرأ قائمتك: صفحة 2 من 3")}</b><small>${t("You can start with what is ready.", "يمكنك البدء بما هو جاهز.")}</small></div></div>
+    ${catRow("flat-white-card", cats[0], t("قهوة", "Coffee"), t("12 items", "12 صنفًا"))}${catRow("iced-caramel-card", cats[1], t("مشروبات باردة", "Cold drinks"), t("8 items", "8 أصناف"))}
+    ${[0, 1, 2].map(() => row(`<span style="width:44px;height:44px;border-radius:12px;background:#f0f0ee"></span>`, `<span class="shim" style="width:150px"></span>`, `<span class="shim" style="width:90px"></span>`, "")).join("")}
+    <div style="height:8px"></div>${add(t("Add your own section", "أضف قسمًا من عندك"))}<div style="height:8px"></div>
+    ${row(ic("keyboard"), t("Type items while you wait", "اكتب أصنافًا أثناء الانتظار"), t("We never change what you typed", "لا نغيّر ما كتبته"))}
+    ${row(ic("circle-play"), t("Show me how", "أرني الطريقة"), t("A short lesson", "درس قصير"))}` });
+  const unreadable = () => sheet(categories(), t("One page was not clear", "صفحة لم تظهر بوضوح"), `<div class="warn" style="margin-bottom:10px">${t("Page 3 is blurry. We read pages 1 and 2.", "الصفحة 3 غير واضحة. قرأنا الصفحتين 1 و2.")}</div>
+    ${row(ic("camera"), t("Take page 3 again", "صوّر الصفحة 3 مرة أخرى"), t("Flat on a table, in daylight", "مستوية على طاولة، في ضوء النهار"))}
+    ${row(ic("keyboard"), t("Type its items", "اكتب أصنافها"), "")}
+    ${row(ic("chevrons-right"), t("Go on without it", "أكمل بدونها"), "")}`, "");
+  const byHand = () => phone(l, { ...step(1), main: next, quiet: skip,
+    body: `${head(t("Add your menu", "أضف قائمتك"), t("Without reading photos.", "بدون قراءة الصور."))}
+    <div class="tiles">${[["keyboard", t("Type items", "اكتب الأصناف"), t("One after another", "واحدًا تلو الآخر")], ["clipboard-paste", t("Paste a list", "الصق قائمة"), t("From Excel or notes", "من إكسل أو الملاحظات")]].map(([i, a, b]) => `<div class="tile" style="padding:14px 12px">${icon(i, 24)}<b style="margin-top:8px">${a}</b><small>${b}</small></div>`).join("")}</div>
+    ${label(t("Ready sections for a café", "أقسام جاهزة للمقهى"), t("Tick yours", "اختر ما عندك"))}
+    ${[[true, cats[0], t("12 common items to tick", "12 صنفًا شائعًا تختار منها")], [true, cats[1], t("8 common items to tick", "8 أصناف شائعة تختار منها")], [true, cats[2], t("9 common items to tick", "9 أصناف شائعة تختار منها")], [false, cats[3], t("10 common items to tick", "10 أصناف شائعة تختار منها")], [false, t("Sweets", "حلويات"), t("6 common items to tick", "6 أصناف شائعة تختار منها")], [false, t("Sandwiches", "ساندوتشات"), t("7 common items to tick", "7 أصناف شائعة تختار منها")]].map(([on, a, b]) => row(tick(on), a, b, chev, "min-height:54px")).join("")}
+    ${add(t("Add your own section", "أضف قسمًا من عندك"))}` });
+  const byHandPhotos = () => phone(l, { ...step(5), main: next, quiet: skip,
+    body: `${head(t("Add photos of your items", "أضف صور أصنافك"), t("Press + beside an item.", "اضغط + بجانب الصنف."))}${tabs(0, cats)}<div style="height:6px"></div>
+    ${[["flat-white-card", t("Flat white", "فلات وايت")], ["latte-art-card", t("Cappuccino", "كابتشينو")], ["", t("Latte", "لاتيه")], ["espresso-bar-card", t("Espresso", "إسبريسو")], ["", t("Mocha", "موكا")], ["pour-over-card", t("Pour over", "قهوة مقطرة")], ["", t("Americano", "أمريكانو")], ["", t("Macchiato", "ماكياتو")]].map(([img, n]) => row(th(img), n, "", img ? t("Change", "غيّر") : `<span class="pen">${icon("plus", 17)}</span>`, "min-height:56px")).join("")}` });
+
+  return { categories, flavours, items, oneItem, choices, photos, which, time, ready, catWindow, several, newItem, groupWindow, adding, whichItems, tagsWindow, asGuests, reading, unreadable, byHand, byHandPhotos };
+};
+
+const pages = [];
+for (const l of ["en", "ar"]) {
+  const s = make(l);
+  const L = l === "en" ? "English" : "Arabic";
+  pages.push({ name: `part2-flow-${l}`, cols: 3, title: `New café setup · part 2, your menu (${L})`, lead: "Drawings. The menu pieces inside them are the real guest page, with a made-up menu.",
+    shots: [["1. Sections", "", s.categories()], ["2. Flavours", "", s.flavours()], ["3. Names and prices", "", s.items()], ["3b. One item", "press a row", s.oneItem()], ["4. Choices and extras", "", s.choices()],
+      ["5. Item photos", "", s.photos()], ["5b. Unsure photo", "", s.which()], ["6. Time to make", "", s.time()], ["7. Check, then publish", "", s.ready()]] });
+  pages.push({ name: `part2-more-${l}`, title: `Part 2: the other views (${L})`, lead: "What opens when you press something, and what happens when things go differently.",
+    shots: [["A section", "screen 1", s.catWindow()], ["Choose several", "screen 3", s.several()], ["Add an item", "screen 3", s.newItem()], ["Add to an item", "screen 3b", s.adding()],
+      ["Edit a choice", "screen 4", s.groupWindow()], ["Which items get it", "screen 4", s.whichItems()], ["Tags and info", "screen 3b", s.tagsWindow()], ["As guests see it", "", s.asGuests()],
+      ["While the menu is read", "", s.reading()], ["A page not clear", "", s.unreadable()], ["Without AI: the menu", "", s.byHand()], ["Without AI: photos", "", s.byHandPhotos()]] });
+}
+const only = process.argv[3];
+await render(chromium, only ? pages.filter((p) => p.name === only) : pages, out);

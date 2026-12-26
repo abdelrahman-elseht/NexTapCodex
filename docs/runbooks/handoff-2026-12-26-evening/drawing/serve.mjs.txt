@@ -1,0 +1,16 @@
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { extname } from "node:path";
+export const PUB = "../NexTapCodex/workers/phase1-foundation/public";
+const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".avif": "image/avif", ".webp": "image/webp", ".woff2": "font/woff2", ".json": "application/json", ".png": "image/png" };
+export async function open(browser, name, { height = 844, width = 390 } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  await page.route("http://site.test/**", (route) => {
+    const path = decodeURIComponent(new URL(route.request().url()).pathname);
+    const file = [`www${path}`, `${PUB}${path}`].find((f) => existsSync(f) && statSync(f).isFile());
+    return file ? route.fulfill({ body: readFileSync(file), contentType: types[extname(file)] ?? "application/octet-stream" }) : route.fulfill({ status: 404, body: "" });
+  });
+  await page.goto(`http://site.test/${name}.html`);
+  await page.waitForTimeout(3500);
+  return page;
+}

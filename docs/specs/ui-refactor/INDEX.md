@@ -23,7 +23,7 @@ Boundary: A list of what exists, what is wrong and what is proposed. It approves
 - [Loyalty stamps page, spec](LOYALTY_SCREEN.md): three tabs chosen, the rest being chosen; not built.
 - [Orders that ring no phone, spec](UNRUNG_ORDERS.md): approved and built (2026-12-24, not live).
 - [Team, sign-in and Help, spec](TEAM_SIGNIN_SCREEN.md): the Team page is built, keeping typed text is approved, the rest being drawn; not live.
-- [Onboarding, decisions so far](ONBOARDING.md): paused.
+- [New café setup](ONBOARDING.md): the approved design and the build plan, with each piece's status.
 
 Drawings: where a spec names a picture "in the project files", a copy of the chosen ones is in [the 2026-12-25 handoff](../../runbooks/handoff-2026-12-25/PICTURES.md). The onboarding drawings are in [the 2026-12-26 handoff](../../runbooks/handoff-2026-12-26/PICTURES.md). The newest open work is in [its prompt](../../runbooks/handoff-2026-12-26/PROMPT.md).
 

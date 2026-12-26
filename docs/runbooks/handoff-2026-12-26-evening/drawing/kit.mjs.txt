@@ -1,0 +1,150 @@
+// Shared look for the new café setup drawings (round 2). Made-up café, real page sections (sec/*.png).
+import { readFileSync } from "node:fs";
+
+const deps = new URL(".", import.meta.url).pathname;
+const file = (p) => readFileSync(`${deps}${p}`);
+const mod = (p) => file(`node_modules/${p}`);
+const face = (family, p, weight, range) =>
+  `@font-face{font-family:"${family}";font-weight:${weight};src:url(data:font/woff2;base64,${mod(p).toString("base64")}) format("woff2");unicode-range:${range}}`;
+const fonts = [400, 500, 600, 700].map((w) =>
+  face("Plex", `@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-${w}-normal.woff2`, w, "U+0000-00FF,U+2000-206F,U+2212")
+  + face("Plex", `@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-${w}-normal.woff2`, w, "U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFF")).join("");
+
+export const icon = (name, size = 20) =>
+  mod(`lucide-static/icons/${name}.svg`).toString("utf8").replace(/<!--.*?-->/s, "").replace(/width="24"/, `width="${size}"`).replace(/height="24"/, `height="${size}"`);
+const uri = (path, type) => `data:${type};base64,${file(path).toString("base64")}`;
+export const sec = (name) => uri(`sec/${name}.png`, "image/png");
+export const photo = (name) => `data:image/avif;base64,${readFileSync(`../NexTapCodex/workers/phase1-foundation/public/profile-assets/site/assets/${name}.avif`).toString("base64")}`;
+export const logo = uri("www/darelbon-logo.svg", "image/svg+xml");
+export const qr = () => uri("qr.png", "image/png");
+
+const css = `
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Plex,sans-serif;background:#f1f1ef;color:#0d0d0d;padding:32px;width:max-content;-webkit-font-smoothing:antialiased}
+h1{font-size:30px;font-weight:700;margin-bottom:4px}
+.lead{font-size:17px;color:#444;margin-bottom:26px}
+.grid{display:grid;grid-template-columns:repeat(var(--cols,4),390px);gap:34px 30px}
+.cap{font-size:17px;font-weight:700;margin-bottom:10px;width:390px;height:24px;white-space:nowrap}
+.cap small{font-weight:400;color:#666;font-size:14px;margin-inline-start:6px}
+.phone{width:390px;height:844px;background:#fff;border:1px solid #d4d4d2;border-radius:32px;overflow:hidden;position:relative;display:flex;flex-direction:column}
+.status{display:flex;justify-content:space-between;direction:ltr;padding:9px 24px 2px;font-size:13px;color:#333;flex:none}
+.top{display:grid;grid-template-columns:44px 1fr auto;gap:10px;align-items:center;height:54px;padding:0 16px;flex:none}
+.top .where{font-size:14px;color:#555;text-align:center}
+.top .where b{color:#111;font-weight:600}
+.sq{width:40px;height:40px;border-radius:12px;background:#f4f4f4;display:flex;align-items:center;justify-content:center;flex:none}
+[dir=rtl] .flip{transform:scaleX(-1)}
+.flip{display:flex}
+.lang{border:1px solid #e2e2e0;border-radius:12px;padding:8px 12px;font-size:14px;justify-self:end}
+.bar{display:flex;gap:4px;padding:0 16px;flex:none}
+.bar i{flex:1;height:4px;border-radius:2px;background:#e6e6e4}.bar i.on{background:#171717}
+.body{flex:1;padding:14px 16px 0;overflow:hidden;min-height:0}
+.foot{padding:10px 16px 14px;border-top:1px solid #ececea;flex:none}
+.btn{height:52px;border-radius:14px;background:#f4f4f4;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:600;font-size:16px}
+.btn.main{background:#171717;color:#fff}
+.btn+.btn{margin-top:8px}
+.quiet{height:30px;display:flex;align-items:center;justify-content:center;color:#666;font-size:14.5px;margin-bottom:-6px;margin-top:2px}
+.h{font-size:25px;font-weight:700;line-height:1.3;letter-spacing:-.2px}
+[dir=rtl] .h{letter-spacing:0}
+.s{font-size:14.5px;color:#555;line-height:1.5;margin-top:4px}
+.gap{height:12px}
+.g{margin-top:14px}
+.label{font-size:13.5px;font-weight:600;color:#555;margin:14px 0 6px;display:flex;justify-content:space-between;align-items:center}
+.label small{font-weight:400}
+.real{border-radius:16px;overflow:hidden;position:relative;flex:none;box-shadow:0 0 0 1px rgba(0,0,0,.08)}
+.real img{display:block;width:100%}
+.hl{position:absolute;border:2.5px solid #111;border-radius:12px;box-shadow:0 0 0 2px #fff}
+.row{display:flex;align-items:center;gap:12px;min-height:54px;border-bottom:1px solid #ececea;padding:6px 0}
+.row:last-child{border-bottom:0}
+.row .t{flex:1;min-width:0}
+.row b{display:block;font-size:15.5px;font-weight:600;line-height:1.35}
+.row small{display:block;font-size:13.5px;color:#666;line-height:1.4}
+.row .end{display:flex;align-items:center;gap:8px;color:#444;font-size:14px;flex:none}
+.ic{width:40px;height:40px;border-radius:12px;background:#f4f4f4;display:flex;align-items:center;justify-content:center;flex:none}
+.th{width:44px;height:44px;border-radius:12px;object-fit:cover;flex:none}
+.box{border:1px solid #c9c9c7;border-radius:14px;padding:8px 12px;display:flex;align-items:center;gap:10px;min-height:52px}
+.box.strong{border:1.5px solid #171717}
+.box .t{flex:1;min-width:0}
+.box small{display:block;font-size:12.5px;color:#666;line-height:1.35}
+.box b{display:block;font-size:16px;font-weight:600;line-height:1.4}
+.box svg{flex:none;color:#333}
+.tiles{display:grid;grid-template-columns:repeat(var(--n,2),1fr);gap:8px}
+.tile{background:#f4f4f4;border-radius:16px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;min-width:0;position:relative}
+.tile b{font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile small{font-size:12.5px;color:#555;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{height:38px;padding:0 12px;border-radius:12px;background:#f4f4f4;display:flex;align-items:center;justify-content:center;gap:6px;font-size:14px;white-space:nowrap}
+.chip.on{background:#171717;color:#fff;font-weight:600}
+.chip.add{background:#fff;border:1px dashed #b9b9b6}
+.days{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.days .chip{height:42px;padding:0;font-size:13px}
+.seg{display:flex;gap:4px;background:#f4f4f4;border-radius:14px;padding:4px}
+.seg span{flex:1;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:14px;white-space:nowrap}
+.seg .on{background:#171717;color:#fff;font-weight:600}
+.tick{width:24px;height:24px;border-radius:8px;border:1.5px solid #b9b9b6;flex:none;display:flex;align-items:center;justify-content:center}
+.tick.on{background:#171717;border-color:#171717;color:#fff}.tick.on svg{color:#fff!important}
+.sw{width:46px;height:28px;border-radius:14px;background:#171717;position:relative;flex:none}
+.sw::after{content:"";position:absolute;width:22px;height:22px;border-radius:50%;background:#fff;top:3px;inset-inline-end:3px}
+.sw.no{background:#e3e3e1}.sw.no::after{inset-inline-end:auto;inset-inline-start:3px;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.add{height:44px;border-radius:14px;background:#f4f4f4;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:600;font-size:14.5px}
+.pen{width:30px;height:30px;border-radius:10px;background:#fff;box-shadow:0 0 0 1px #d6d6d3;display:flex;align-items:center;justify-content:center;flex:none;color:#111}
+.say{border:1px solid #dededc;border-radius:16px;padding:10px 12px;margin-bottom:8px;display:flex;gap:10px}
+.say.on{border:2px solid #171717;padding:9px 11px}
+.say .t{flex:1;min-width:0}
+.say .who{font-size:13px;font-weight:600;display:flex;justify-content:space-between;gap:8px;margin-bottom:3px}
+.say .who span+span{font-weight:400;color:#666}
+.say p{font-size:14.5px;line-height:1.45}
+.say p+p{color:#555;font-size:13.5px;margin-top:2px}
+.colors{display:flex;gap:16px}
+.colors .grp{display:flex;flex-direction:column;gap:6px}
+.colors .grp>span{font-size:12.5px;color:#555;white-space:nowrap}
+.colors .grp>div{display:flex;gap:8px}
+.colors i{width:36px;height:36px;border-radius:50%;display:block;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+.colors i.on{outline:2.5px solid #111;outline-offset:2px}
+.bubble{background:#dcf8c6;border-radius:14px 14px 4px 14px;padding:10px 12px;font-size:14px;line-height:1.7;color:#14210f}
+.bubble u{text-decoration-style:dotted;text-underline-offset:4px}
+.wa{background:#efe7dd;border-radius:16px;padding:10px}
+.note{background:#f4f4f4;border-radius:14px;padding:10px 12px;font-size:13.5px;line-height:1.55;color:#333;display:flex;gap:8px}
+.note svg{flex:none;margin-top:2px}
+.warn{background:#fbeceb;color:#8f1e17;border-radius:14px;padding:10px 12px;font-size:13.5px;line-height:1.5}
+.shade{position:absolute;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end}
+.sheet{width:100%;background:#fff;border-radius:26px 26px 0 0;padding:18px 16px 18px}
+.sheet h3{font-size:19px;font-weight:700;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center}
+.shim{display:block;height:11px;border-radius:6px;background:linear-gradient(90deg,#eee,#f7f7f6,#eee);margin-top:7px}
+.spin{width:18px;height:18px;border-radius:50%;border:2.5px solid #ddd;border-top-color:#111;flex:none}
+.done{color:#1d6b3a;display:flex;flex:none}
+`;
+
+export const phone = (l, { step, of = 9, part, back = true, body, main, mainSecond, quiet, bar = true, footHtml }) => `
+<div class="phone" dir="${l === "ar" ? "rtl" : "ltr"}">
+  <div class="status"><span>9:41</span><span>▮▮▮ 82%</span></div>
+  <div class="top">${back ? `<span class="sq"><span class="flip">${icon("chevron-left", 22)}</span></span>` : "<span></span>"}
+    <span class="where">${part ?? ""}</span><span class="lang">${l === "ar" ? "English" : "العربية"}</span></div>
+  ${bar && step !== undefined ? `<div class="bar">${Array.from({ length: of }, (_, i) => `<i class="${i < step ? "on" : ""}"></i>`).join("")}</div>` : ""}
+  <div class="body">${body}</div>
+  ${footHtml ?? (main ? `<div class="foot"><div class="btn main">${main}</div>${mainSecond ? `<div class="btn">${mainSecond}</div>` : ""}${quiet ? `<div class="quiet">${quiet}</div>` : ""}</div>` : "")}
+</div>`;
+
+export async function render(chromium, pages, outDir) {
+  const browser = await chromium.launch();
+  const tab = await browser.newPage({ deviceScaleFactor: 2, viewport: { width: 900, height: 700 } });
+  for (const { name, title, lead, cols = 4, shots } of pages) {
+    const html = `<!doctype html><meta charset="utf-8"><style>${fonts}${css}</style><h1>${title}</h1><p class="lead">${lead}</p>
+      <div class="grid" style="--cols:${cols}">${shots.map(([cap, note, inner]) => `<div><div class="cap">${cap}${note ? `<small>${note}</small>` : ""}</div>${inner}</div>`).join("")}</div>`;
+    await tab.setContent(html);
+    await tab.evaluate(() => document.fonts.ready);
+    await tab.waitForTimeout(300);
+    const report = await tab.evaluate(() => [...document.querySelectorAll(".phone")].flatMap((p, i) => {
+      const body = p.querySelector(".body"); if (!body) return [];
+      const last = body.lastElementChild?.getBoundingClientRect().bottom ?? 0;
+      const free = Math.round(body.getBoundingClientRect().bottom - last);
+      const out = [];
+      if (body.scrollHeight > body.clientHeight + 1) out.push(`${i + 1}: cut ${body.scrollHeight - body.clientHeight}`);
+      else if (free > 90) out.push(`${i + 1}: empty ${free}`);
+      for (const el of p.querySelectorAll(".chip,.tile b,.tile small,.seg span,.cap")) if (el.scrollWidth > el.clientWidth + 1) out.push(`${i + 1}: clipped "${el.textContent.trim().slice(0, 30)}"`);
+      return out;
+    }));
+    await tab.screenshot({ path: `${outDir}/${name}.png`, fullPage: true });
+    console.log(name, report.length ? report.join(" | ") : "fits");
+  }
+  await browser.close();
+}

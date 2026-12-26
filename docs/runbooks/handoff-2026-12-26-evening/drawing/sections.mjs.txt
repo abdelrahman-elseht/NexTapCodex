@@ -1,0 +1,27 @@
+import { createRequire } from "node:module";
+import { open } from "./serve.mjs";
+const { chromium } = createRequire(import.meta.url)("playwright");
+const b = await chromium.launch();
+for (const l of ["en", "ar"]) {
+  const p = await open(b, `classic-${l}`, { height: 1600 });
+  await p.addStyleTag({ content: ".tabbar{display:none!important}" });
+  await p.screenshot({ path: `sec/top-${l}.png`, clip: { x: 0, y: 0, width: 390, height: 691 } });
+  await p.screenshot({ path: `sec/hero-${l}.png`, clip: { x: 0, y: 0, width: 390, height: 460 } });
+  const shot = async (sel, name, nth = 0) => { const el = p.locator(sel).nth(nth); await el.scrollIntoViewIfNeeded(); await p.waitForTimeout(700); await el.screenshot({ path: `sec/${name}-${l}.png` }); };
+  const bands = ["services", "reviews", "about", "gallery", "social", "hours", "locations", "faq", "pay"];
+  for (let i = 0; i < bands.length; i++) await shot("#page-home section.band", bands[i], i);
+  { const el = p.locator("#page-home .quick").first(); await el.evaluate((e) => e.scrollIntoView({ block: "center" })); await p.waitForTimeout(900); const r = await el.boundingBox(); await p.screenshot({ path: `sec/quick-${l}.png`, clip: { x: 0, y: r.y - 8, width: 390, height: r.height + 8 } }); }
+  await shot("#page-home .update", "news");
+  await shot("#page-home footer", "footer");
+  await p.locator("#page-home .flip-hit").first().click(); await p.waitForTimeout(1500);
+  await shot("#page-home section.band", "services-back", 0);
+  await p.locator(".faq-q").first().click(); await p.waitForTimeout(1500);
+  await shot("#page-home section.band", "faq-open", 7);
+  for (const t of ["espresso", "olive", "ember", "cobalt"]) {
+    const q = await open(b, `${t}-${l}`);
+    await q.screenshot({ path: `sec/style-${t}-${l}.png`, clip: { x: 0, y: 0, width: 390, height: 691 } });
+  }
+  const s = await open(b, `classic-${l}`);
+  await s.screenshot({ path: `sec/style-classic-${l}.png`, clip: { x: 0, y: 0, width: 390, height: 691 } });
+}
+await b.close();
