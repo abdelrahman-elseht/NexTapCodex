@@ -18,6 +18,7 @@ A bottom bar with three pages: **Orders**, **Stamps**, **More**. Stamps is absen
 - **Ready:** the order, how long it has been ready, whether the customer was told, WhatsApp when there is a number and they were not, "Picked up" to close it, and Cancel within its time limit.
 - "Scan order" stays at the top of New.
 - A new order while one is open is added to the list and rings; it never replaces the open one or anything typed. A small line says a new order came.
+- With the ring off, a new order joins New as soon as this phone has saved it, without a ring screen or sound (2026-12-26). The service worker says it saved one; only the phone's own store is read, so nothing more is asked of the server.
 - Customer cancelled while it waited: the row says so and leaves when closed.
 - Every warning and field of today's card stays: repeat, flagged, group order with its stepper, loyalty number, prices, offers, address, building, instructions, note, call and WhatsApp, already answered by someone else.
 - Empty tabs say what will appear there.

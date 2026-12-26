@@ -227,6 +227,10 @@ self.addEventListener("push", (event) => {
     let ringing = false;
     try { ringing = quiet ? false : await askOpenAppToRing({ type: "nextap-pager-order", tag, title, body: body || words.order, url: data.open, test: isTest }); }
     catch { ringing = false; }
+    // Nothing rings for it, so an open cashier screen is told the order is kept and lists it at once (orders/use-orders.ts)
+    // instead of at its next read.
+    // `false`: saved, and not cancelled (keepOrder); nothing is said when this phone could not or may not keep it.
+    const told = !ringing && kept ? kept.then((said) => said === false ? tellOpenApps({ type: "nextap-order-kept" }) : undefined).catch(() => undefined) : null;
     await self.registration.showNotification(title, {
       body: body || words.order,
       dir: ar ? "rtl" : "auto",
@@ -242,6 +246,7 @@ self.addEventListener("push", (event) => {
     // cancelled while this one was on its way to the screen
     if (orderId && calledOff.has(orderId)) for (const shownOne of await self.registration.getNotifications()) if (shownOne.tag === tag) shownOne.close();
     await kept;
+    await told;
   })());
 });
 

@@ -107,13 +107,13 @@ function fakeIndexedDb() {
   };
 }
 
-function loadWorker(indexedDB: unknown, bodies: string[] = []) {
+function loadWorker(indexedDB: unknown, bodies: string[] = [], answer: "ringing" | "off" = "off") {
   const handlers: Record<string, (event: Record<string, unknown>) => void> = {};
   const notifications: string[] = [], tags: string[] = [], told: unknown[] = [], asked: unknown[] = [], opened: string[] = [], datas: unknown[] = [];
   const open = { url: `${origin}/owner/`, visibilityState: "visible", postMessage: (message: { type?: string }, ports?: unknown[]) => {
     if (message.type !== "nextap-pager-order") { told.push(message); return; }
     asked.push(message);
-    (ports?.[0] as MessagePort).postMessage("off");
+    (ports?.[0] as MessagePort).postMessage(answer);
   } };
   const self = {
     addEventListener: (name: string, handler: (event: Record<string, unknown>) => void) => { handlers[name] = handler; },
@@ -167,6 +167,15 @@ describe("pager orders kept on the phone by the service worker", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({ k: id(1), id: id(1), b: "biz1", p: "page1", table: "4", name: "Mona", note: "No sugar" });
     expect(rows[1]).toMatchObject({ k: id(2), p: "page2", mode: "delivery", phone: "01012345678", details: "12 Nile St", stamp: true });
+  });
+
+  it("tells the open app an order is kept only when nothing rings for it, so a list with the ring off shows it at once", async () => {
+    for (const [answer, told] of [["off", [{ type: "nextap-order-kept" }]], ["ringing", []]] as const) {
+      const idb = fakeIndexedDb(), sw = loadWorker(idb, [], answer);
+      await sw.push(tableOrder);
+      expect(idb.rows()).toHaveLength(1); // kept before the app hears of it
+      expect(sw.told).toEqual(told);
+    }
   });
 
   it("keeps an order that rang no phone like a pushed one, once, and shows no notification", async () => {
@@ -383,7 +392,7 @@ describe("a guest's cancel reaches the staff phone", () => {
     await sw.push(cancel);
     expect(await rows()).toMatchObject([{ id: id(1), name: "Mona", state: "cancelled", byGuest: true }]);
     expect(await store.keptOrderMarks(id(1))).toEqual({ state: "cancelled", byGuest: true });
-    expect(sw.told).toEqual([{ type: "nextap-order-marks", cancelled: [id(1)] }]);
+    expect(sw.told).toEqual([{ type: "nextap-order-kept" }, { type: "nextap-order-marks", cancelled: [id(1)] }]);
     expect(sw.notifications.at(-1)).toBe("Table 4: guest cancelled");
   });
 
