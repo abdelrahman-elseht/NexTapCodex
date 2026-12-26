@@ -27,13 +27,22 @@ export function waitingLine(names: string[], locale: Locale): string {
   return text(locale, `Waiting to be published: ${shown}${more > 0 ? ` and ${more} more` : ""}.`, `في انتظار النشر: ${shown}${more > 0 ? ` و${more} غيرها` : ""}.`);
 }
 
+/** "Not saved yet." and, on a product's page, whose other changes go with it. */
+function notSavedYet(locale: Locale, also: string[]): string {
+  if (!also.length) return text(locale, "Not saved yet.", "لم يُحفظ بعد.");
+  const names = also.slice(0, 2).join(text(locale, ", ", "، "));
+  const more = also.length - 2;
+  return text(locale, `Not saved yet. Also saves your changes to ${names}${more > 0 ? ` and ${more} more` : ""}.`, `لم يُحفظ بعد. وستُحفظ معه تعديلات: ${names}${more > 0 ? ` و${more} غيرها` : ""}.`);
+}
+
 type Props = {
   locale: Locale;
   /** What the last publish answered. */
   status: ReactNode;
   statusShown: boolean;
   /** Null: nothing typed waits to be saved. */
-  save: { state: SaveState | undefined; disabled: boolean; problem: string; onSave: () => void } | null;
+  /** `also`: other products this press would save too, by name. */
+  save: { state: SaveState | undefined; disabled: boolean; problem: string; also?: string[]; onSave: () => void } | null;
   /** Null: nothing saved waits to be published. */
   publish: { state: string; busy: boolean; disabled: boolean; waiting: string; onPublish: () => void } | null;
   /** The one thing a product's page adds to, above Save: "+ Add to this item". */
@@ -54,7 +63,7 @@ export function PublishBar({ locale, status, statusShown, save, publish, extra, 
     {save ? <div className="grid gap-1.5">
       <p aria-live="polite" className={cn("text-center text-sm", failed || save.problem ? "text-destructive" : "text-muted-foreground")}>
         {save.problem || (back ? text(locale, "Signed in again. Press Save changes.", "تم تسجيل الدخول. اضغط «حفظ التغييرات».")
-          : save.state?.status === "failed" ? notSavedLine(locale, save.state.reason) : text(locale, "Not saved yet.", "لم يُحفظ بعد."))}
+          : save.state?.status === "failed" ? notSavedLine(locale, save.state.reason) : notSavedYet(locale, save.also ?? []))}
       </p>
       <Button type="button" size="touch-lg" variant={failed ? "outline" : "default"} data-help="catalog.product.save" data-help-state={save.state?.status ?? "idle"}
         className={cn("w-full text-base font-semibold", failed && "border-destructive text-destructive hover:text-destructive")}

@@ -240,7 +240,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
         <OptionGroupsEditor locale={locale} groups={options} setGroups={setOptions} items={catalog.products} excludeId={productId} photoCtx={ctx} />
         <OfferFields locale={locale} unit={unit} value={offer} onChange={setOffer} timeZone={timeZone} />
         <SwitchRow checked={visible} onCheckedChange={setVisible} label={pick(locale, "Show on the page", "إظهار في الصفحة")} />
-        {!isNew && <SoldOutSwitch businessId={ctx.businessId} pageId={ctx.pageId} productId={productId} until={existing?.soldOutUntilUtc} locale={locale} />}
+        {!isNew && <SoldOutSwitch brief businessId={ctx.businessId} pageId={ctx.pageId} productId={productId} until={existing?.soldOutUntilUtc} locale={locale} />}
       </div>
       <EditorFooter
         locale={locale}

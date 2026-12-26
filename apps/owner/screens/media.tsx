@@ -66,8 +66,8 @@ export default function Media({ businessId, pageId, locale }: ContextProps) {
         title={labels[locale].media}
         data-help="tour.media.about"
         description={en
-          ? "Add a photo from where it goes (an item, the cover, the logo) so it gets the right crop. Here you can see your photos and delete the ones you don't use."
-          : "أضف الصورة من مكانها (صنف، الغلاف، الشعار) لتأخذ القص المناسب. هنا ترى صورك وتحذف غير المستخدمة."}
+          ? "Add a photo from where it goes (an item, the cover, the logo) so it gets the right crop. Here you delete unused photos. To delete a used one, first change it where it is used."
+          : "أضف الصورة من مكانها (صنف، الغلاف، الشعار) لتأخذ القص المناسب. هنا تحذف الصور غير المستخدمة. لحذف صورة مستخدمة، غيّرها أولًا من مكانها."}
       />
       {notice && (
         <p role="status" className="mb-3 text-sm">

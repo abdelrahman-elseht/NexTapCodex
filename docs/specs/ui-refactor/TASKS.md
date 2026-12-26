@@ -74,7 +74,7 @@ Built once, then used by every slice.
 | U-5 | One state line: live / changes not published / not live, and one Publish | 1 | "Saved privately" is unclear; "Publish products" and the page's Publish are two buttons |
 | U-6 | Empty, loading, failed and offline states with a reason and one next step | 2 | "Reload" is advised with no button; the preview has no retry |
 | U-7 | The floating + covers rows, numbers and text on phones | 2 | Home, Products, Stats, Loyalty, order card |
-| U-8 | The first-visit tour card covers the main button | 2 | Pager, Share, Pages |
+| U-8 | **Done on Products 2026-12-26, not live** (the card waits while the screen has bottom buttons); Pager, Share and Pages not changed. The first-visit tour card covers the main button | 2 | Pager, Share, Pages |
 | U-9 | One word for one thing, one Arabic register, café time everywhere | 2 | "Open" is a state and a button; Stats/Analytics; Ring/Alerts; UTC dates; mixed formal and everyday Arabic |
 | U-10 | Locks and permissions say what is locked, why, and how to ask | 2 | Members and lower tiers see actions they cannot use; the lock card has no contact button |
 | U-11 | Spinners respect reduced motion; tap targets at least 44 px; 320 px and 200% text without cut words | 3 | Some do not |
@@ -166,8 +166,8 @@ Inventory: `products.md`. Chosen shape, built (not live): [PRODUCTS_SCREEN.md](P
 
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
-| P-1 | "Published. Your customers see it now." shows for an empty menu, and beside "Your newest changes are not included" | Misleading | 1 | B | P1, P4 |
-| P-2 | "Guests see it as sold out" is written under every product, sold out or not | Misleading | 1 | B | P8 |
+| P-1 | **Done 2026-12-26, not live:** a menu with nothing to show says so. "Published. Your customers see it now." shows for an empty menu, and beside "Your newest changes are not included" | Misleading | 1 | B | P1, P4 |
+| P-2 | **Done 2026-12-26, not live:** nothing is said while the switch is off, on the product page and in the page editor's item window. "Guests see it as sold out" is written under every product, sold out or not | Misleading | 1 | B | P8 |
 | P-3 | No search or filter; 100 products are 10,698 px long; rows have no photo | Missing | 1 | B | P1 |
 | P-4 | One price is 4 presses with Publish, and no way to change many. Put price on the row | Speed | 1 | B | P2 |
 | P-5 | Moving a product from place 40 to 1 is 39 presses | Speed | 2 | C | R7 |
@@ -176,12 +176,12 @@ Inventory: `products.md`. Chosen shape, built (not live): [PRODUCTS_SCREEN.md](P
 | P-8 | The open product is about 2 screens, with everything at one level | Crowded | 1 | B | R7 |
 | P-9 | Products, Add product, Categories and Suggested fields share one long page; Add is below the whole list | Crowded | 1 | B | P1, P5 |
 | P-10 | No undo after delete; "You can't get it back" | Missing | 1 | B | P1 |
-| P-11 | Changed by someone else: "Not saved. Try again" cannot work, no Reload button, typing is lost | Misleading | 1 | B | P2 |
-| P-12 | At 300 products the add only says "Something went wrong"; the limit is never shown | Misleading | 1 | B | P1 |
-| P-13 | Saving one product also saves unfinished edits on others | Misleading | 2 | C | P2 |
-| P-14 | An empty choice blocks the whole save with a message that names nothing | Bug | 2 | B | P7 |
-| P-15 | A photo can be replaced but not removed; every new photo needs two crops with no reason shown | Missing | 1 | B | P12, P13 |
-| P-16 | Photos are all "Item photo"; a used photo has no Delete, no reason and no link to where it is used | Misleading | 1 | B | P14 |
+| P-11 | **Done 2026-12-26, not live:** the other changes are loaded, what was typed is kept on top (a field changed in both places is named), and pressing again saves. Changed by someone else: "Not saved. Try again" cannot work, no Reload button, typing is lost | Misleading | 1 | B | P2 |
+| P-12 | **Done, checked 2026-12-26:** the add window says the limit is 300. At 300 products the add only says "Something went wrong"; the limit is never shown | Misleading | 1 | B | P1 |
+| P-13 | **Done 2026-12-26, not live:** one Save still saves everything; a product's page now names the other products it will save. Saving one product also saves unfinished edits on others | Misleading | 2 | C | P2 |
+| P-14 | **Done, checked 2026-12-26:** the choice window names what is missing and drops empty rows. An empty choice blocks the whole save with a message that names nothing | Bug | 2 | B | P7 |
+| P-15 | **Done 2026-12-26, not live:** "Remove photo" and our own upload button; the second crop says what it is for. A photo can be replaced but not removed; every new photo needs two crops with no reason shown | Missing | 1 | B | P12, P13 |
+| P-16 | **Done 2026-12-26, not live:** photos are named after their item and the library says why a used one has no Delete. Open: no link to the place that uses it. Photos are all "Item photo"; a used photo has no Delete, no reason and no link to where it is used | Misleading | 1 | B | P14 |
 | P-17 | The add form needs both languages, the page editor only one | Duplicate | 2 | C | P5 |
 | P-18 | A category with products cannot be deleted and offers no way to move them; categories save separately with no unsaved mark | Missing | 2 | B, C | P6 |
 | P-19 | Menu import is hidden inside the page editor | Missing | 2 | C | P19 |

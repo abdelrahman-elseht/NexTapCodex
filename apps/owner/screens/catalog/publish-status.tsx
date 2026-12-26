@@ -6,9 +6,9 @@ import { ownerRequestErrorCode } from "../../api";
 import { asError, pathFor } from "../../ui";
 import type { Locale } from "./catalog-model";
 
-/** `sent` is the saved menu that was published, so later changes can be pointed out. */
+/** `sent` is the saved menu that was published, so later changes can be pointed out. `empty`: nothing in it is shown to guests. */
 export type CatalogPublishOutcome =
-  | { kind: "live" | "delayed" | "not_published"; url: string | null; sent: string }
+  | { kind: "live" | "delayed" | "not_published"; url: string | null; sent: string; empty?: true }
   | { kind: "failed"; reason: string }
   | { kind: "unconfirmed"; lost?: true };
 
@@ -38,8 +38,12 @@ export function CatalogPublishStatus({ businessId, pageId, locale, publishing, o
   return <div aria-live="polite" data-testid="catalog-publish-status" className={shown ? "mb-3 grid gap-1 text-sm" : "sr-only"}>
     {publishing && <p className="sr-only">{publishingText(locale)}</p>}
     {slow && <p>{slowPublishText(locale)}</p>}
-    {outcome?.kind === "live" && <p className="font-medium">{t("Published. Your customers see it now.", "تم النشر. يراه عملاؤك الآن.")}</p>}
-    {outcome?.kind === "delayed" && <p className="font-medium">{t("Published. Your customers may see it in a few minutes.", "تم النشر. قد يستغرق ظهوره للعملاء بضع دقائق.")}</p>}
+    {outcome?.kind === "live" && <p className="font-medium">{outcome.empty
+      ? t("Published. Your menu now shows no products to customers.", "تم النشر. قائمتك الآن لا تعرض أي منتج للعملاء.")
+      : t("Published. Your customers see it now.", "تم النشر. يراه عملاؤك الآن.")}</p>}
+    {outcome?.kind === "delayed" && <p className="font-medium">{outcome.empty
+      ? t("Published. In a few minutes your menu will show no products to customers.", "تم النشر. خلال بضع دقائق لن تعرض قائمتك أي منتج للعملاء.")
+      : t("Published. Your customers may see it in a few minutes.", "تم النشر. قد يستغرق ظهوره للعملاء بضع دقائق.")}</p>}
     {outcome?.kind === "not_published" && <>
       <p className="font-medium">{t("Products saved for your page. Customers can't see them until you publish the page.", "حُفظت المنتجات لصفحتك. لن يراها العملاء حتى تنشر الصفحة.")}</p>
       <Link className={linkClass} to={pathFor(businessId, pageId, "pages")}>{t("Publish your page", "انشر الصفحة")}</Link>

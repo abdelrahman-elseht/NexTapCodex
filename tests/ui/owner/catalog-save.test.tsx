@@ -343,16 +343,30 @@ describe("a save the server refuses as out of date", () => {
       expect(stored.products[0]!.priceMinor).toBe(900);
     });
 
-  it("never writes over someone else's change, keeps what was typed and says what to do", async () => {
+  const loaded = "Your products were changed somewhere else. Those changes are loaded now and yours are kept. Press again to save.";
+
+  it("writes nothing over someone else's change at first: loads it, keeps what was typed, and saves both on the next press", async () => {
+    await open([product("tea"), product("cake")]);
+    api.ownerPut.mockImplementation(fenced);
+    stored = { ...stored, revision: 2, products: [product("tea"), product("cake", { priceMinor: 900 })] };
+    type(view("tea").price, "7.25");
+    await save("tea");
+    expect(view("tea")).toMatchObject({ state: "failed", line: `Not saved. ${loaded}` });
+    expect(view("tea").price.props.value).toBe("7.25");
+    expect(view("cake").price.props.value).toBe("9.00");
+    expect(stored.revision).toBe(2);
+    await save("tea");
+    expect(view("tea").state).toBe("saved");
+    expect(stored).toMatchObject({ revision: 3, products: [{ priceMinor: 725 }, { priceMinor: 900 }] });
+  });
+
+  it("names a product changed in both places before this screen's price goes over the other one", async () => {
     await open([product("tea")]);
     api.ownerPut.mockImplementation(fenced);
     stored = { ...stored, revision: 2, products: [product("tea", { priceMinor: 600 })] };
     type(view("tea").price, "7.25");
-    for (let presses = 0; presses < 2; presses += 1) {
-      await save("tea");
-      expect(view("tea")).toMatchObject({ state: "failed", line: "Not saved. Products changed elsewhere. Note your changes, reload, and make them again." });
-    }
-    expect(view("tea").price.props.value).toBe("7.25");
+    await save("tea");
+    expect(view("tea").line).toBe(`Not saved. ${loaded} Changed in both places, yours is shown: tea.`);
     expect(stored).toMatchObject({ revision: 2, products: [{ priceMinor: 600 }] });
   });
 });

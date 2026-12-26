@@ -88,7 +88,7 @@ export function ProductPage(props: ProductPageProps) {
 
   // One column that may be narrower than its content, so a long value on a quiet line is cut, not pushed off the screen.
   return <div role="group" aria-label={product.productCode} className="grid grid-cols-[minmax(0,1fr)] gap-3" data-testid={`product-${product.productCode}`} data-help="catalog.product" data-help-item={product.id}>
-    <PhotoPicker ctx={{ businessId, pageId, locale }} slot="catalog" look="wide" label={text(locale, "Photo", "الصورة")} alt={title}
+    <PhotoPicker ctx={{ businessId, pageId, locale }} slot="catalog" look="wide" removable label={text(locale, "Photo", "الصورة")} alt={title}
       image={product.imageAssetId ? { src: "", alt: title, mediaAssetId: product.imageAssetId, ...(product.imageContentType ? { mediaContentType: product.imageContentType } : {}) } : null}
       onChange={(next) => set({ imageAssetId: next.mediaAssetId ?? null, imageContentType: next.mediaContentType ?? null })} />
 
