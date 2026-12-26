@@ -60,10 +60,11 @@ export function readyMinutesProblem(typed: string, locale: Locale): string | nul
 }
 
 export function bundleDraftFrom(value: Pick<Editing, "productIds" | "title" | "description" | "price"> & Partial<Pick<Editing, "titleAr" | "descriptionAr" | "badge" | "stickerAssetId" | "priceBefore" | "stickerText" | "imageAssetId" | "tags" | "readyMinutes" | "options">>, locale: Locale, badge: OfferDraft["badge"] = value.badge ?? null): OfferDraft {
-  const title = value.title.trim();
+  // A name typed only in the Arabic box is the offer's name.
+  const title = value.title.trim() || (value.titleAr ?? "").trim();
   // NaN (not a clear number) fails the checks below.
   const priceMinor = readHundredths(value.price) ?? Number.NaN;
-  if (!title) throw new DraftError(pick(locale, "Enter an offer title.", "أدخل عنوان العرض."), "more");
+  if (!title) throw new DraftError(pick(locale, "Type the offer name.", "اكتب اسم العرض."), "more");
   if (title.length > TEXT_LIMITS.offerTitle.max) throw new DraftError(pick(locale, `Use at most ${TEXT_LIMITS.offerTitle.max} characters for the title.`, `استخدم ${TEXT_LIMITS.offerTitle.max} حرفًا للعنوان كحد أقصى.`), "more");
   // A two-line title leaves one line for the description on the offer card.
   const descriptionMax = offerDescriptionMax(title);

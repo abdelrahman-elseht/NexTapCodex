@@ -82,7 +82,8 @@ describe("live editor catalog forms", () => {
   it("builds a fixed-price bundle draft from title, description, products and bundle price", () => {
     expect(bundleDraftFrom({ title: " Morning pair ", description: "Coffee and pastry", productIds: ["coffee", "pastry"], price: "125.50" }, "en"))
       .toEqual({ title: "Morning pair", description: "Coffee and pastry", productIds: ["coffee", "pastry"], discount: { type: "price", value: 12_550 }, badge: null });
-    expect(() => bundleDraftFrom({ title: "", description: "", productIds: ["coffee"], price: "10" }, "en")).toThrow("Enter an offer title.");
+    expect(() => bundleDraftFrom({ title: "", description: "", productIds: ["coffee"], price: "10" }, "en")).toThrow("Type the offer name.");
+    expect(bundleDraftFrom({ title: "", titleAr: " عرض الصبح ", description: "", productIds: ["coffee"], price: "10" }, "ar")).toMatchObject({ title: "عرض الصبح", titleAr: "عرض الصبح" });
     expect(() => bundleDraftFrom({ title: "Offer", description: "", productIds: [], price: "10" }, "en")).toThrow();
   });
 
