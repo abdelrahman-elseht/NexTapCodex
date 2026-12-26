@@ -38,7 +38,7 @@ Status is one of: not started, in progress, done (with its commit). "Done" means
 |---|---|---|---|---|
 | 0 | The frame and the Home card | all, as empty screens | 0 | done (`3fcb2929`); tested separately, its three finds fixed by the builder, fixes not retested |
 | A | Send your photos, and reading them | `send` | 1 | done (`06c7a689`); walked locally by the builder, English and Arabic, at 390 and 320 px, with made-up reader answers; separate test not done |
-| C | Opening hours and how people reach you | `hours`, `reach` | 1 | done (`58a84a70`); walked locally by the builder, English and Arabic, at 390 and 320 px; separate test not done |
+| C | Opening hours and how people reach you | `hours`, `reach` | 1 | done (`58a84a70`); tested separately, fixes in `de294458` not retested |
 | E | Services and questions | `services`, `questions` | 1 | done (`2998cde7`); walked locally by the builder, English and Arabic at 390 px, the list at 320 px; separate test done, its three findings fixed (`8951ef70`), fixes not retested |
 | G | Sections and flavours | `sections`, `flavours` | 1 | not started |
 | B | Your café and its look | `cafe`, `look` | 2 | not started |
