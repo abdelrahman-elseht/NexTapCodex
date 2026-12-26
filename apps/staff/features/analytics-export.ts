@@ -19,7 +19,13 @@ export function tapColumns(days: TapDay[], options: TapNameOptions | null, local
   }
   const totals = new Map<string, number>();
   for (const day of days) for (const { key, count } of day.counts) totals.set(key, (totals.get(key) ?? 0) + count);
-  const unnamed = (key: string) => key.startsWith("product:") ? (locale === "ar" ? "صنف من القائمة" : "Menu item") : locale === "ar" ? "ضغطة زر" : "Button tap";
+  // With the names read, a key without one has left the page. Without them nothing may be called deleted.
+  const unnamed = (key: string) => {
+    const [en, ar] = key.startsWith("product:")
+      ? options ? ["Deleted or hidden item", "صنف محذوف أو مخفي"] : ["Item (name not loaded)", "صنف (تعذر تحميل اسمه)"]
+      : options ? ["Removed button", "زر محذوف"] : ["Button (name not loaded)", "زر (تعذر تحميل اسمه)"];
+    return locale === "ar" ? ar! : en!;
+  };
   return [...totals].sort((a, b) => b[1] - a[1]).map(([key]) => ({ key, name: names.get(key) || unnamed(key) }));
 }
 

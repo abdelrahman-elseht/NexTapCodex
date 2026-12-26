@@ -26,24 +26,24 @@ const roleNames: Record<StaffRole, [string, string]> = {
 };
 
 const capabilityNames: Record<string, [string, string]> = {
-  read: ["read", "القراءة"],
-  edit: ["edit", "التعديل"],
-  media: ["media", "الوسائط"],
-  publish: ["publish", "النشر"],
-  inventory: ["inventory", "المخزون"],
-  export: ["export", "التصدير"],
-  delete: ["delete", "الحذف"],
-  "entitlement:manage": ["plans and features", "إدارة الاستحقاقات"],
-  "leads:read": ["read leads", "قراءة العملاء المحتملين"],
-  "leads:export": ["export leads", "تصدير العملاء المحتملين"],
-  "palettes:manage": ["manage color palettes", "إدارة لوحات الألوان"],
+  read: ["see businesses and pages", "عرض الأنشطة والصفحات"],
+  edit: ["change business and page details", "تعديل بيانات الأنشطة والصفحات"],
+  media: ["add and delete photos", "رفع الصور وحذفها"],
+  publish: ["publish and turn off pages", "نشر الصفحات وإيقافها"],
+  inventory: ["make and assign cards", "إنشاء البطاقات وربطها بالصفحات"],
+  export: ["download card files and see recovery", "تنزيل ملفات البطاقات وعرض الاسترداد"],
+  delete: ["delete Wi-Fi sign-ups", "حذف تسجيلات الواي فاي"],
+  "entitlement:manage": ["change plans and archive businesses", "تغيير الخطط وأرشفة الأنشطة"],
+  "leads:read": ["see Wi-Fi sign-ups", "عرض تسجيلات الواي فاي"],
+  "leads:export": ["download Wi-Fi sign-ups", "تنزيل تسجيلات الواي فاي"],
+  "palettes:manage": ["add and change colour sets", "إضافة مجموعات الألوان وتعديلها"],
 };
 
 const pick = (pair: [string, string], locale: AccessLocale) => pair[locale === "ar" ? 1 : 0];
 export const roleLabel = (role: StaffRole, locale: AccessLocale) => pick(roleNames[role], locale);
 export const capabilityLabel = (capability: string, locale: AccessLocale) => capabilityNames[capability] ? pick(capabilityNames[capability], locale) : capability;
 export const capabilityList = (capabilities: readonly string[], locale: AccessLocale) =>
-  capabilities.map((capability) => capabilityLabel(capability, locale)).join(locale === "ar" ? "، " : ", ");
+  capabilities.map((capability) => capabilityLabel(capability, locale)).join(" · ");
 
 export type RowLimits = {
   /** The signed-in administrator's own row: the Worker refuses self demotion or deactivation. */

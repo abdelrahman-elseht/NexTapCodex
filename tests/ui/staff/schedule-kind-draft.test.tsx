@@ -73,3 +73,16 @@ describe("staff schedule form, open or closed for dates", () => {
     expect(draw().find((element) => typeof element.props.products === "object" && element.props.kind === "announcement")!.props.value).toBe(typed);
   });
 });
+
+describe("staff schedule form, the page's own clock", () => {
+  it("reads a new change's times on the picked page's time zone, not the browser's or always Cairo's", async () => {
+    change((element) => element.props.label === "Page" && typeof element.props.onChange === "function", "p1");
+    (draw().find((element) => element.props.label === "Page")!.props.onChange as (id: string, zone: string) => void)("p2", "Asia/Riyadh");
+    (draw().find((element) => typeof element.props.onClick === "function" && JSON.stringify(element.props.children).includes("New planned change"))!.props.onClick as () => void)();
+    chooseKind("availability_override");
+    change((element) => element.props.id === "schedule-start", "2027-01-05T09:00");
+    change((element) => element.props.id === "schedule-end", "2027-01-05T17:00");
+    await (forms()[0]!.props.onSubmit as (submitted: unknown) => Promise<void>)(event);
+    expect(api.saveSchedule.mock.calls[0]![3]).toMatchObject({ timezone: "Asia/Riyadh", startsAtUtc: "2027-01-05T06:00:00.000Z", endsAtUtc: "2027-01-05T14:00:00.000Z" });
+  });
+});

@@ -38,7 +38,7 @@ test("administrator manages staff access with audited, revision-safe role change
     await expect(page.getByText("test-auditor", { exact: true })).toBeVisible();
     await expect(page.getByLabel("Role for test-auditor")).toHaveValue(auditor.role);
     await expect(auditorCard).toContainText(auditor.active ? "Active" : "Inactive");
-    await expect(auditorCard).toContainText("Can: read, read leads");
+    await expect(auditorCard).toContainText("Can: see businesses and pages · see Wi-Fi sign-ups");
     // Each change goes through a confirm dialog that says what it adds or removes and asks for the audit reason.
     const confirmChange = async (reason: string) => {
       const dialog = page.getByRole("alertdialog");
@@ -96,13 +96,13 @@ test("administrator manages staff access with audited, revision-safe role change
 
     // The rejected stale write leaves the concurrent role, active status, and capabilities intact.
     await expect(page.getByLabel("Role for test-auditor")).toHaveValue("inventory");
-    await expect(auditorCard.getByText("Can: read, inventory, export")).toBeVisible();
+    await expect(auditorCard.getByText("Can: see businesses and pages · make and assign cards · download card files and see recovery")).toBeVisible();
     expect(await currentRecord()).toMatchObject(inventoryRecord);
 
     // A fresh write demonstrates role-derived capabilities.
     await saveRole("editor", "E2E capability verification");
     await expect(updated).toHaveText("Staff access updated.");
-    await expect(auditorCard.getByText("Can: read, edit, media")).toBeVisible();
+    await expect(auditorCard.getByText("Can: see businesses and pages · change business and page details · add and delete photos")).toBeVisible();
 
     if (!auditor.active) {
       await toggle("Activate", "E2E activate before status change verification");
@@ -112,10 +112,10 @@ test("administrator manages staff access with audited, revision-safe role change
     await toggle("Deactivate", "E2E status change verification");
     await expect(updated).toHaveText("Staff access updated.");
     await expect(auditorCard).toContainText("Inactive");
-    await expect(auditorCard.getByText("Can: read, edit, media")).toBeVisible();
+    await expect(auditorCard.getByText("Can: see businesses and pages · change business and page details · add and delete photos")).toBeVisible();
     await toggle("Activate", "E2E restore synthetic staff access");
     await expect(updated).toHaveText("Staff access updated.");
-    await expect(auditorCard.getByText("Can: read, edit, media")).toBeVisible();
+    await expect(auditorCard.getByText("Can: see businesses and pages · change business and page details · add and delete photos")).toBeVisible();
 
     // The administrator's own row cannot be demoted or deactivated from the screen.
     const adminCard = page.locator('[data-slot="card"]').filter({ has: page.getByRole("heading", { name: "test-admin" }) });

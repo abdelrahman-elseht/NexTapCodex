@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/apps/shared/components/ui/alert-dialog";
 import { staffApi, type StaffSchedule } from "../../staff-api";
 import { AsyncRegion as Region, useRequest } from "../../staff-state";
+import { zoneWords } from "@/apps/shared/clock";
 import { Field, PageSelector, StillNeeded, operationError } from "../shared";
 import { ConfirmSheet } from "../confirm-sheet";
 import { NoRight, useAllowed } from "../../staff-rights";
@@ -29,6 +30,8 @@ function unpublishedPage(data: unknown): boolean {
 
 export function PageSchedules({ businessId, locale }: { businessId: string; locale: "en" | "ar" }) {
   const [selectedPageId, setSelectedPageId] = useState("");
+  // The picked page's own clock: a new change's times are typed and read on it.
+  const [pageZone, setPageZone] = useState("Africa/Cairo");
   const schedules = useRequest((signal) => selectedPageId ? staffApi.schedules(businessId, selectedPageId, signal) : Promise.resolve({ data: [] as StaffSchedule[] }), `schedules:${businessId}:${selectedPageId}`);
   const ar = locale === "ar";
   // Products for the offer picker; a page without a catalog simply offers none.
@@ -49,8 +52,8 @@ export function PageSchedules({ businessId, locale }: { businessId: string; loca
   const missing = draftMissing(kind, draft, timezone, locale);
   async function save(event: FormEvent) { event.preventDefault(); if (!selectedPageId) return; const id = scheduleId || crypto.randomUUID(); if (kind === "offer" && validateOfferDraft(parseDraft(draft)).length) { setFormMessage(ar ? "أصلح حقول العرض قبل الحفظ." : "Fix the offer fields before saving."); return; } const dated = kind === "weekly_hours" || (kind === "announcement" && !start && !end) ? null : datedTimes({ allDay, start, end, timezone }, locale); if (dated && "problem" in dated) { setFormMessage(dated.problem); return; } setPending(true); setFormMessage(""); try { const current = records.find((record) => record.id === id); const payload = { kind, expectedRevision: Number(current?.revision ?? 0), expectedGeneration: Number(current?.generation ?? 0), timezone, allDay: Boolean(dated) && allDay, draft: JSON.parse(draft) as unknown, ...(dated ?? {}), idempotencyKey: crypto.randomUUID() }; await staffApi.saveSchedule(businessId, selectedPageId, id, payload); edit(null); setListMessage(ar ? "حُفظت المسودة. انشرها من القائمة." : "Draft saved. Publish it from the list."); schedules.reload(); closeForm(); } catch (error) { setFormMessage(operationError(error, ar, schedules.reload)); } finally { setPending(false); } }
   /** Loads a schedule into the editor, or clears it for a new one (null). */
-  function edit(record: StaffSchedule | null) {
-    setTyped({}); setScheduleId(record?.id ?? ""); setKind(record?.kind ?? "announcement"); setTimezone(record?.timezone ?? "Africa/Cairo"); setAllDay(record?.allDay ?? false);
+  function edit(record: StaffSchedule | null, zone = pageZone) {
+    setTyped({}); setScheduleId(record?.id ?? ""); setKind(record?.kind ?? "announcement"); setTimezone(record?.timezone ?? zone); setAllDay(record?.allDay ?? false);
     const times = record ? datedFormValues(record) : { start: "", end: "" }; setStart(times.start); setEnd(times.end);
     setDraft(record && record.draft !== null && record.draft !== undefined ? JSON.stringify(record.draft) : ""); setListMessage(""); setFormMessage("");
   }
@@ -58,7 +61,7 @@ export function PageSchedules({ businessId, locale }: { businessId: string; loca
   // Only while the form is still the address: Back may have left it during a save.
   function closeForm() { if (new URLSearchParams(globalThis.location?.search ?? "?change").has("change")) navigate(-1); }
   /** Another page starts from an empty form, so words typed for one page are never saved to another. */
-  function choosePage(next: string) { if (next === selectedPageId) return; edit(null); setSelectedPageId(next); }
+  function choosePage(next: string, zone = "Africa/Cairo") { if (next === selectedPageId) return; edit(null, zone); setPageZone(zone); setSelectedPageId(next); }
   /** Another kind starts from what its boxes show (open or closed shows Closed), or from the edited schedule's own draft. */
   function chooseKind(next: typeof kind) {
     const record = records.find((item) => item.id === scheduleId && item.kind === next);
@@ -83,7 +86,7 @@ export function PageSchedules({ businessId, locale }: { businessId: string; loca
       {!pending && canEdit && <StillNeeded locale={locale} items={missing} />}
       {rights}
       {formMessage && <p role="status" className="text-sm text-muted-foreground">{formMessage}</p>}
-      <p className="text-xs text-muted-foreground">{ar ? "يُحفظ كمسودة. انشره من القائمة." : "Saved as a draft. Publish it from the list."}</p>
+      <p className="text-xs text-muted-foreground">{ar ? "الحفظ لا ينشره. انشره من القائمة." : "Saving does not publish it. Publish it from the list."}</p>
     </form>
   </div>;
   return <><div className="grid gap-4"><PageSelector businessId={businessId} label={ar ? "الصفحة" : "Page"} locale={locale} value={selectedPageId} onChange={choosePage} />
@@ -91,7 +94,7 @@ export function PageSchedules({ businessId, locale }: { businessId: string; loca
       <Button type="button" size="touch-lg" className="w-full sm:w-auto sm:justify-self-start" disabled={!canEdit} onClick={() => { if (scheduleId) edit(null); openForm("new"); }}><Plus aria-hidden="true" />{ar ? "تغيير مجدول جديد" : "New planned change"}</Button>
       {rights}
       {listMessage && <p role="status" className="text-sm text-muted-foreground">{listMessage}</p>}
-      <section className="grid gap-2"><h2 className="text-sm font-semibold">{ar ? "التغييرات المجدولة" : "Planned changes"}</h2><Region state={schedules.state} retry={schedules.reload} empty={<EmptyState title={ar ? "لا توجد تغييرات مجدولة" : "No planned changes"} description={ar ? "أضف تغييرًا من زر «تغيير مجدول جديد»." : "Add one with New planned change."} />}>{(data) => Array.isArray(data) && data.length ? <ul className="grid gap-3">{data.map((record) => <li key={String(record.id)} className="grid gap-2 border-b pb-3 text-sm last:border-0"><div className="flex flex-wrap items-center justify-between gap-3"><div className="grid gap-1"><span className="font-medium">{scheduleKindLabel(record.kind, locale)} · {scheduleStateLabel(record.state, locale)}</span><ul className="grid gap-0.5">{scheduleSummaryLines(record, locale).map((line, index) => <li key={index} dir="auto">{line}</li>)}</ul>{record.kind !== "weekly_hours" && <span className="text-xs text-muted-foreground">{ar ? "بتوقيت" : "Times in"} <bdi>{String(record.timezone)}</bdi></span>}</div><div className="flex flex-wrap gap-2">{record.state !== "cancelled" && record.state !== "completed" && <><Button type="button" size="touch" variant="outline" disabled={pending || !canEdit} onClick={() => { edit(record); openForm(record.id); }}>{ar ? "تعديل" : "Edit"}</Button><Button type="button" size="touch" variant="outline" disabled={pending || !canPublish} onClick={() => setPublishTarget(record)}>{ar ? "نشر الجدول" : "Publish schedule"}</Button><Button type="button" size="touch" variant="destructive" disabled={pending || !canEdit || (record.state === "active" && !canPublish)} onClick={() => setCancelTarget(record)}>{ar ? "إلغاء الجدول" : "Cancel schedule"}</Button></>}</div></div></li>)}</ul> : <EmptyState title={ar ? "لا توجد تغييرات مجدولة" : "No planned changes"} description={ar ? "أضف تغييرًا من زر «تغيير مجدول جديد»." : "Add one with New planned change."} />}</Region></section>
+      <section className="grid gap-2"><h2 className="text-sm font-semibold">{ar ? "التغييرات المجدولة" : "Planned changes"}</h2><Region state={schedules.state} retry={schedules.reload} empty={<EmptyState title={ar ? "لا توجد تغييرات مجدولة" : "No planned changes"} description={ar ? "أضف تغييرًا من زر «تغيير مجدول جديد»." : "Add one with New planned change."} />}>{(data) => Array.isArray(data) && data.length ? <ul className="grid gap-3">{data.map((record) => <li key={String(record.id)} className="grid gap-2 border-b pb-3 text-sm last:border-0"><div className="flex flex-wrap items-center justify-between gap-3"><div className="grid gap-1"><span className="font-medium">{scheduleKindLabel(record.kind, locale)} · {scheduleStateLabel(record.state, locale)}</span><ul className="grid gap-0.5">{scheduleSummaryLines(record, locale).map((line, index) => <li key={index} dir="auto">{line}</li>)}</ul>{record.kind !== "weekly_hours" && <span className="text-xs text-muted-foreground">{zoneWords(String(record.timezone), locale)}</span>}</div><div className="flex flex-wrap gap-2">{record.state !== "cancelled" && record.state !== "completed" && <><Button type="button" size="touch" variant="outline" disabled={pending || !canEdit} onClick={() => { edit(record); openForm(record.id); }}>{ar ? "تعديل" : "Edit"}</Button><Button type="button" size="touch" variant="outline" disabled={pending || !canPublish} onClick={() => setPublishTarget(record)}>{ar ? "نشر الجدول" : "Publish schedule"}</Button><Button type="button" size="touch" variant="destructive" disabled={pending || !canEdit || (record.state === "active" && !canPublish)} onClick={() => setCancelTarget(record)}>{ar ? "إلغاء الجدول" : "Cancel schedule"}</Button></>}</div></div></li>)}</ul> : <EmptyState title={ar ? "لا توجد تغييرات مجدولة" : "No planned changes"} description={ar ? "أضف تغييرًا من زر «تغيير مجدول جديد»." : "Add one with New planned change."} />}</Region></section>
     </>}
     </div><ConfirmSheet open={publishTarget !== null} locale={locale} title={ar ? "نشر هذا التغيير المجدول؟" : "Publish this planned change?"} confirm={ar ? "نشره" : "Publish it"}
       onClose={() => setPublishTarget(null)} onConfirm={() => { if (publishTarget) void publish(publishTarget); }}>

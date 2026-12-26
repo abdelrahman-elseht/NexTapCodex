@@ -271,17 +271,17 @@ Inventory: `loyaltyteam.md`.
 
 ## 7 Numbers (analytics)
 
-Inventory: `analytics.md`. Owner side built 2026-12-25 ([ANALYTICS_SCREEN.md](ANALYTICS_SCREEN.md)): N-1, N-2, N-3, N-6 done, N-7 done for the owner app; open: an all-branches view (N-5, needs a new read), the staff app (N-7, N-8).
+Inventory: `analytics.md`. Owner side built 2026-12-25 ([ANALYTICS_SCREEN.md](ANALYTICS_SCREEN.md)): N-1, N-2, N-3, N-6 done, N-7 done for the owner app; open: an all-branches view (N-5, needs a new read) and N-8 (staff app). The staff app's part of N-1, N-6 and N-7 is words only, built 2026-12-26; its Wi-Fi sign-up date filter still counts UTC days and says so.
 
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
-| N-1 | "Phone 40" is taps, "Espresso 55" is card opens. Say so in the label | Misleading | 1 | B | A1-F1, A1-F2 |
+| N-1 | "Phone 40" is taps, "Espresso 55" is card opens. Say so in the label | Misleading | 1 | B | A1-F1, A1-F2 | Done, not live |
 | N-2 | Busiest hours count ignored and cancelled orders | Misleading | 1 | C | A2-F1 |
 | N-3 | "Last 7 days" includes today, which has no numbers until tomorrow | Misleading | 2 | B | A1-F4, A2-F2 |
 | N-4 | No "today", no comparison, no choice of days, no download | Missing | 1 | B | M1 to M4 |
 | N-5 | Main page of a chain shows no orders; no all-branches view | Missing | 2 | B, C | A2-F3, M7 |
-| N-6 | Deleted items read "Menu item"; Arabic zero looks like a dot; + covers numbers | Layout | 2 | B | A1-F15, A1-F9 |
-| N-7 | Owner, staff and sign-ups use three different day clocks | Misleading | 2 | B | A1-F19 |
+| N-6 | Deleted items read "Menu item"; Arabic zero looks like a dot; + covers numbers | Layout | 2 | B | A1-F15, A1-F9 | Done, not live |
+| N-7 | Owner, staff and sign-ups use three different day clocks | Misleading | 2 | B | A1-F19 | Done, not live |
 | N-8 | Staff Analytics is per business, only three buttons, and exports them | Misleading | 2 | B | A3-F3, A3-F7 |
 
 What the data allows:
@@ -302,6 +302,8 @@ Inventory: `staffapp.md`.
 Plain bugs fixed 2026-12-25 (no design change): S-8 (dropdowns, page kind and visibility, sign-up field names; card rows and number fields still wait for a design), S-11, S-12 (publish and visibility lines), S-15 (the old link is said to stop; a delivered state needs new data), S-16 (business directory), S-17. Also: saved lines that vanished with the reload, "Load more" replacing the cards, and staff search by role word. The rest of this table waits for the owner's picks.
 
 Plain words finished 2026-12-25 (no design change): the screen "Profile factory" is **Page details** and "Owner grants" is **Owner invitations**; server, slug, revision and grant words are gone from staff screens; a change recorded without a name reads "Page changed", not an ID; a card that is turned off can no longer be offered for assigning, and turning one off says it cannot be turned on again here. From the separate test: **Save draft** stays grey and names an empty announcement language or time zone, and a business name typed but not saved survives leaving Settings and coming back.
+
+Gaps closed 2026-12-26 (words and the shared parts only): S-7, a new change no longer reads "Saved as a draft"; S-8, what a role can do reads as plain actions, not permission names; N-1, the staff tap report says a press is not a call or a sale; N-6, a button or item that left the page reads "Removed button" or "Deleted or hidden item", as in the owner app; N-7, the report says its days are counted on the page's own clock and names it; S-17, a new planned change starts on the picked page's time zone (not always Cairo) and the list names the zone in words. S-10 was rechecked with an auditor: each button is grey with its line, and the service refuses the writes. Locally, `NEXTAP_LOCAL_BROWSER_IDENTITY=staff` makes every request an administrator, so check roles without it. Not yet checked by a separate tester.
 
 Picked 2026-12-26, S-8, the card screen: one short row per card (serial, the page it opens, batch, state); a press opens a bottom sheet with **Page this card opens** (by name), the reason, **Assign card**, **Replace card**, **Deactivate card** and **Not now**. Each of the three asks first, in the same sheet. The card ID and revision boxes go (the app fills them), and the list filters by page name. Not picked: the same fields opening inside the list. Built 2026-12-26.
 
@@ -335,17 +337,17 @@ Picked 2026-12-25, S-10, no right: an action the staff role may not use stays vi
 | S-4 | A failed publish has no repair button; Recovery is read-only | Missing | 1 | B | S30, S31, S77 |
 | S-5 | Overview repeats all of Settings (about 2,800 px) | Duplicate | 1 | B | S13, S16, S27 |
 | S-6 | Business list and the full create form share one page | Competing | 1 | B | S6 |
-| S-7 | The schedule form is always open; "New schedule" is a title | Competing | 1 | B | S57 |
-| S-8 | Permissions, page kinds, card states, fields and IDs appear as raw English codes, in Arabic too | Words | 1 | B | S43, S18, S66, S69 to S71, S80 |
+| S-7 | The schedule form is always open; "New schedule" is a title | Competing | 1 | B | S57 | Done, not live |
+| S-8 | Permissions, page kinds, card states, fields and IDs appear as raw English codes, in Arabic too | Words | 1 | B | S43, S18, S66, S69 to S71, S80 | Done, not live |
 | S-9 | Grey buttons with no reason | Feedback | 2 | B | S7, S26, S46, S58, S79 |
-| S-10 | People without the right see full forms, then "forbidden" | Misleading | 2 | B | S10 |
+| S-10 | People without the right see full forms, then "forbidden" | Misleading | 2 | B | S10 | Done, not live |
 | S-11 | Order charges card disappears when it fails to load | Misleading | 2 | C | S34 |
 | S-12 | "Publish accepted" and "Guests see it after the next publish" do not match what happens | Misleading | 2 | B | S22, S33 |
 | S-13 | No list of cafés that need help today (failed publish, expired invite, waiting link request) | Missing | 1 | B | missing 7 |
 | S-14 | No undo or filter in the audit log; a card turned off cannot be turned on | Missing | 2 | B, C | S72, S83, S84 |
 | S-15 | Invitations: no delivered state; the old link's fate is not said | Missing | 2 | B, C | S49, S50 |
 | S-16 | 390 px: search and long names run past the card | Layout | 2 | B | S8 |
-| S-17 | Changing the schedule kind drops typed text; dates use the browser's zone | Bug | 2 | C | S60, S61 |
+| S-17 | Changing the schedule kind drops typed text; dates use the browser's zone | Bug | 2 | C | S60, S61 | Done, not live |
 
 ## Missing screens
 

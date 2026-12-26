@@ -14,14 +14,16 @@ const options = { groups: [{ options: [
 describe("staff tap report export", () => {
   it("has a day per row and a column per tapped button or item, most tapped first, with safe names", () => {
     const columns = tapColumns(days, options, "en");
-    expect(columns.map((column) => column.name)).toEqual(["Phone", "WhatsApp", "=Latte", "Menu item"]);
-    expect(buildAnalyticsCsv(days, columns, "en")).toBe('\uFEFF"Day","Phone","WhatsApp","\'=Latte","Menu item"\r\n'
+    expect(columns.map((column) => column.name)).toEqual(["Phone", "WhatsApp", "=Latte", "Deleted or hidden item"]);
+    expect(buildAnalyticsCsv(days, columns, "en")).toBe('\uFEFF"Day","Phone","WhatsApp","\'=Latte","Deleted or hidden item"\r\n'
       + '"2026-12-01","0","2","1","0"\r\n"2026-12-02","4","0","0","1"\r\n');
   });
 
   it("uses Arabic names, and plain words when the names could not be read", () => {
-    expect(buildAnalyticsCsv(days, tapColumns(days, options, "ar"), "ar")).toContain('"اليوم","هاتف","واتساب","لاتيه","صنف من القائمة"');
-    expect(tapColumns(days, null, "en").map((column) => column.name)).toEqual(["Button tap", "Button tap", "Menu item", "Menu item"]);
+    expect(buildAnalyticsCsv(days, tapColumns(days, options, "ar"), "ar")).toContain('"اليوم","هاتف","واتساب","لاتيه","صنف محذوف أو مخفي"');
+    expect(tapColumns(days, null, "en").map((column) => column.name)).toEqual(["Button (name not loaded)", "Button (name not loaded)", "Item (name not loaded)", "Item (name not loaded)"]);
+    // the names were read and these are not among them: they have left the page
+    expect(tapColumns(days, { groups: [] }, "ar").map((column) => column.name)).toEqual(["زر محذوف", "زر محذوف", "صنف محذوف أو مخفي", "صنف محذوف أو مخفي"]);
   });
 
   it("shows days as readable dates and fills in the last 7 days of the café's calendar", () => {
