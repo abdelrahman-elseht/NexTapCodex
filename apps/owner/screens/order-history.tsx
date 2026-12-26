@@ -49,6 +49,7 @@ const copy = {
     counts: (orders: number, cancelled: number, ignored: number, waiting: number, unpriced: number) => [enCount(orders, "order"),
       cancelled && `${cancelled} cancelled`, ignored && `${ignored} ignored`, waiting && `${waiting} not confirmed`, unpriced && `${unpriced} without a price`].filter(Boolean).join(" · "),
     basis: "From confirmed orders, delivery fees included.",
+    noTotal: (orders: number) => `${enCount(orders, "order")} on this phone only, so there is no total.`,
     listed: (days: number) => `Orders, last ${days} days`, times: (zone: string) => `Times are ${zone}.`,
     today: "Today", yesterday: "Yesterday", onPhone: "Only on this phone",
     state: { cancelled: "Cancelled", byGuest: "Cancelled by guest", ignored: "Ignored", waiting: "Not confirmed" },
@@ -71,6 +72,7 @@ const copy = {
     counts: (orders: number, cancelled: number, ignored: number, waiting: number, unpriced: number) => [arCount(orders, ["طلب واحد", "طلبان", "طلبات", "طلبًا"]),
       cancelled && `ملغي: ${cancelled}`, ignored && `تم تجاهله: ${ignored}`, waiting && `لم يُؤكَّد: ${waiting}`, unpriced && `بدون سعر: ${unpriced}`].filter(Boolean).join(" · "),
     basis: "من الطلبات المؤكَّدة، شاملة رسوم التوصيل.",
+    noTotal: (orders: number) => `${arCount(orders, ["طلب واحد", "طلبان", "طلبات", "طلبًا"])} على هذا الهاتف فقط، لذلك لا يوجد إجمالي.`,
     listed: (days: number) => `طلبات آخر ${days} يومًا`, times: (zone: string) => `الأوقات ${zone}.`,
     today: "اليوم", yesterday: "أمس", onPhone: "على هذا الهاتف فقط",
     state: { cancelled: "ملغي", byGuest: "ألغاه العميل", ignored: "تم تجاهله", waiting: "لم يُؤكَّد" },
@@ -246,6 +248,8 @@ function Orders({ businessId, pageId, locale }: ContextProps) {
   const amounts = sum ? Object.entries(sum.money) : [];
   const big = amounts.length ? amounts.map(([code, minor]) => money(minor, code, locale)).join(" · ") : currency ? money(0, currency, locale) : null;
   const nothing = !(data?.days.length) && !rows.length && !kept.length;
+  // the café counted none of what is listed: "EGP 0, 0 orders" above those orders would read as no orders at all
+  const onlyHere = sum?.orders === 0 && complete && phoneOnly.length > 0;
   const dayName = (day: string) => day === today ? t.today : day === shiftDay(today, -1) ? t.yesterday
     : new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(Date.parse(`${day}T00:00:00Z`));
   const visible = rows.slice(0, shown);
@@ -267,7 +271,8 @@ function Orders({ businessId, pageId, locale }: ContextProps) {
               <Button key={key} type="button" className="h-11" variant={range === key ? "default" : "secondary"} aria-pressed={range === key} data-quick-action={key === "today" ? "today" : undefined} onClick={() => setRange(key)}>{key === "all" ? t.keptRange(keptDays) : t.ranges[key]}</Button>
             ))}
           </div>
-          {sum && (
+          {onlyHere && <p className="mt-5 text-sm text-muted-foreground">{t.noTotal(phoneOnly.length)}</p>}
+          {sum && !onlyHere && (
             <section className="mt-5">
               {big && <p className="text-4xl font-semibold tracking-tight tabular-nums">{big}</p>}
               <p className="mt-1 text-sm text-muted-foreground">{t.counts(sum.orders, sum.cancelled, sum.ignored, sum.waiting, big ? sum.unpriced : 0)}</p>
