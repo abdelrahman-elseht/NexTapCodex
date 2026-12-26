@@ -24,7 +24,26 @@ A bottom bar with three pages: **Orders**, **Stamps**, **More**. Stamps is absen
 - Empty tabs say what will appear there.
 
 ### Ring
-Full red screen with the order large: "Confirm order" is the main button, "Later" leaves it in New and stops the sound. Several orders: "N new orders" and one button, "See the orders". The tap that lets the phone play sound stays, with its reason.
+Picked by the owner on 2026-12-26, **not built**. Today one order has "Confirm order" and "Later", and two or more show only "N new orders" with "See the orders". The new screen confirms one order after another without leaving it. Pictures (project files): `design/red-screen/3-A-with-lines-*` (behaviour), `4-easier-to-read-*`, number 1 (look).
+
+**Look.** The screen stays red with the count as its title. The open order is a solid white box with dark text, no faded or see-through text:
+- A dark block with "Table" small and the number very large, the name beside it (delivery and pickup: the word in the block). The Late badge stays.
+- The note first, on yellow, so a long order never hides it. Then each item with its quantity in its own column and its choices under it, worded as today ("Size: Large"). Item warnings, order warnings, the loyalty stamp lines, address, building, instructions, pickup time and offers all stay. No item prices or bill.
+- The other waiting orders are one line each in a white box under it, oldest first: table (bold), name, number of items. Three lines, then "+N more orders", which shows them all.
+- "Confirm Table 4" with the total under it, dark with white text; the word follows the order ("Confirm delivery", "Confirm pickup"). Under it "Later", a white outline.
+- A long order scrolls inside its box and says how many items are below. The lines and buttons stay in sight.
+
+**Behaviour.**
+- The oldest order is open. Pressing a line opens that order in the box and the previous one goes back to its line, as in New.
+- After Confirm the next order opens by itself. A dark bar under the title says "Table 4 confirmed" with Undo (5 seconds, the last answer only, as in New). After the last one, the Orders page with the usual Undo bar. A send that fails goes back to New with its reason.
+- Each time the open order changes, Confirm is dimmed for 1 second, so a double press never confirms the next one.
+- A new order only adds a line and raises the count. The open order and the buttons do not move.
+- The sound stops at the first press on Confirm or a line. It rings again if orders still wait and nothing is pressed for 20 seconds. "Later" leaves all of them in New and stops the sound.
+- An order that needs a person first (flagged, repeat, group), or no signed-in cashier: the main button is "Open order" instead of Confirm. The other lines can still be pressed.
+- A test ring or an order without its number: "Stop ringing", as today.
+- No new request or server change: an order too big for its notification is read when it is open, as New does.
+
+The owner's own phone keeps its ring ("Open order"). The tap that lets the phone play sound stays, with its reason.
 
 Words (O-12, O-13, built 2026-12-26, not live). Every ring button says what it does:
 

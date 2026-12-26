@@ -12,7 +12,7 @@ test("approved canonical URL retains its alias and a colliding slug leaves state
   await page.getByLabel("New link name").fill(candidate);
   await page.getByLabel("Reason").fill("Verify canonical URL and retained alias.");
   await page.getByRole("button", { name: "Send request" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "URL change request sent." })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Request sent." })).toBeVisible();
   await page.unrouteAll({ behavior: "wait" });
   await proxyLocalWorker(page, { "x-local-test-staff": "test-admin" });
   await page.goto("http://127.0.0.1:4193/business/biz-test-001/slug-review");

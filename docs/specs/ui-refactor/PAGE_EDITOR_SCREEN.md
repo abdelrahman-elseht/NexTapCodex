@@ -48,7 +48,7 @@ Turned down first: the real page with Edit marks, a list of all parts, and the p
 First screen, hours and publish states, on 2026-12-25; not live. Code: [live editor](../../../apps/owner/screens/live-editor/INDEX.md), [first screen](../../../apps/owner/screens/live-editor/home/INDEX.md). No customer page change and no migration.
 
 - The other parts keep today's windows, opened from the lists behind "Phone and links", "Photos" and "Everything else". "Move, hide or edit on the page" opens today's page view.
-- Publish shows on the first screen and its lists only while customers are behind (`unpublishedChanges` in the draft read: page content, menu, style, stamps program, Wi-Fi form). The page view keeps its Publish button at all times.
+- Publish shows on the first screen and its lists only while customers are behind (`unpublishedChanges` in the draft read: page content, menu, style, stamps program, Wi-Fi form). "See my page" has the way back, the page and the same bottom bar, so Publish shows there only after a change (built this way 2026-12-26; it had kept an Edit / Customer view switch and a Publish button at the top).
 - The parts not redrawn yet save as today: the window's one button. Name, logo and cover, Photos and the four lists save by themselves with Undo.
 
 Closing an editor window by X, its edge or Escape, or leaving with Back, asks "Leave without saving?" when typed changes are not saved (added 2026-12-25). Cancel does not ask. A reload or closing the tab also warns while a save failed, is on its way, a photo is uploading, or a name is still in its box.
@@ -56,7 +56,7 @@ Closing an editor window by X, its edge or Escape, or leaving with Back, asks "L
 Differences from the drawings, to confirm with the owner:
 
 - Rows show the first photo or a plain icon, not a small piece of the page.
-- The hours window also has a "Time zone" line.
+- The hours window had a "Time zone" line. Removed 2026-12-26: the zone is under Page style and words.
 - Days picked together get one time. A day that already has two times keeps both unless it is picked; the window cannot add a second time.
 
 ## Why

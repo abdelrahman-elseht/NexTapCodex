@@ -29,6 +29,7 @@ import { OwnerConflictError } from "@/apps/owner/api";
 import type { Program } from "@/apps/owner/screens/counter/counter-api";
 import type { Saved } from "@/apps/owner/screens/loyalty-parts/bits";
 import { Customers } from "@/apps/owner/screens/loyalty-parts/customers";
+import { Staff } from "@/apps/owner/screens/loyalty-parts/staff";
 import { PersonPage } from "@/apps/owner/screens/loyalty-parts/staff-pages";
 import { AskSheet, LockedStaff, PinSheet, type Cashier } from "@/apps/owner/screens/loyalty-parts/staff-shared";
 import { useProgramSave } from "@/apps/owner/screens/loyalty-parts/use-program-save";
@@ -213,5 +214,30 @@ describe("a locked cashier", () => {
     const give = draw(cashiers).find((element) => typeof element.props.onClick === "function" && words(element) === "Give a new PIN")!;
     (give.props.onClick as () => void)();
     expect(draw(cashiers).find((element) => element.type === PinSheet)!.props.person).toMatchObject({ id: "Omar" });
+  });
+});
+
+describe("turning off a cashier phone", () => {
+  const draw = () => {
+    react.index = 0;
+    return inside(Staff({ ...place, settings: { cashiers: [manager("m1")], phones: [{ id: "lock1", label: "Front counter", cashierName: null, createdAt: "2026-12-26T00:00:00.000Z" }] },
+      extras: false, reload: async () => {}, view: null, person: null, openView: () => {}, back: () => {}, drop: () => {}, tell }) as Element);
+  };
+  const press = () => (draw().find((element) => element.props["data-help"] === "loyalty.phone-off")!.props.onClick as () => void)();
+  const sheet = () => draw().find((element) => element.type === AskSheet);
+
+  it("asks first, naming the phone, and Keep on sends nothing", () => {
+    press();
+    expect(sheet()!.props).toMatchObject({ title: "Turn off cashier mode on “Front counter”?", yes: "Turn off", no: "Keep on" });
+    (sheet()!.props.onClose as () => void)();
+    expect(sheet()).toBeUndefined();
+    expect(api.ownerRequest).not.toHaveBeenCalled();
+  });
+
+  it("turns it off after Turn off", async () => {
+    press();
+    (sheet()!.props.onYes as () => void)(); await settle();
+    expect(api.ownerRequest.mock.calls.map((call) => [call[0], call[1]])).toEqual([["/owner/businesses/b1/pages/p1/loyalty/counter-phones/lock1", { method: "DELETE" }]]);
+    expect(sheet()).toBeUndefined();
   });
 });

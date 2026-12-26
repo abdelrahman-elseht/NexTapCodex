@@ -28,8 +28,8 @@ describe("staff access rules shown on the screen", () => {
     const lines = changeConsequences(record("bo", "editor"), { role: "inventory", active: true }, "en");
     expect(lines).toEqual([
       "Role: Editor → Inventory.",
-      "Adds: inventory, export.",
-      "Removes: edit, media.",
+      "Adds: make and assign cards · download card files and see recovery.",
+      "Removes: change business and page details · add and delete photos.",
       "The reason is saved in the audit log.",
     ]);
     const arabic = changeConsequences(record("bo", "editor"), { role: "editor", active: false }, "ar");
@@ -43,7 +43,7 @@ describe("staff access rules shown on the screen", () => {
   });
 
   it("uses plain words for capabilities and errors in both languages", () => {
-    expect(capabilityList(["entitlement:manage", "leads:read"], "en")).toBe("plans and features, read leads");
+    expect(capabilityList(["entitlement:manage", "leads:read"], "en")).toBe("change plans and archive businesses · see Wi-Fi sign-ups");
     expect(accessErrorCopy("last_administrator", "ar")).toBe("يجب الإبقاء على مسؤول نشط واحد على الأقل.");
     expect(accessErrorCopy("something_new", "en")).toBe("Staff access could not be updated. Refresh the list and try again.");
   });
@@ -58,7 +58,7 @@ describe("staff access list", () => {
     expect(html).toContain("This is you. Only another administrator can change your role or deactivate you.");
     expect(html).toContain("1 active of 2");
     expect(html).toContain('aria-label="Role for test-auditor"');
-    expect(html).toContain("Can: read, read leads");
+    expect(html).toContain("Can: see businesses and pages · see Wi-Fi sign-ups");
     expect(html.indexOf("test-admin")).toBeLessThan(html.indexOf("test-auditor"));
   });
 

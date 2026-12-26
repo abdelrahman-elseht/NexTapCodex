@@ -161,9 +161,9 @@ test("4 publish: the guest page shows espresso (colour, heading font and its fil
   const expected = expectedPrimary("espresso");
   await page.setViewportSize({ width: 390, height: 844 });
   await openEditor(page);
-  // Publish sits on the first screen of "Your page", and only once something customers do not see yet: here, the picked template.
-  await page.goto(editorUrl.split("?")[0]!);
-  await page.getByTestId("page-bar").getByRole("button", { name: "Publish", exact: true }).click();
+  // "See my page": the pressed page (editorUrl) has no Publish button.
+  await page.goto(editorUrl.replace("view=edit", "view=see"));
+  await page.locator('[data-help="pages.publish"]').click();
   await expect.poll(async () => (await (await page.request.get(`${WORKER}/b/${SLUG}`)).text()).includes(`--primary:${expected.shown}`), { timeout: 120_000, intervals: [1500], message: "the published page never carried the espresso colour" }).toBe(true);
   const rows: Record<string, unknown> = {};
   for (const lang of ["en", "ar"] as const) {

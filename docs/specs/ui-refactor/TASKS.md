@@ -95,7 +95,7 @@ Inventory: `cashier.md`, `waiter-and-pager.md`, `ownerhome.md` §8 to §10.
 | O-6 | A new order replaces the open one with no message | Misleading | 1 | B | follow-up 5 |
 | O-7 | Customer cancels while it rings: the ring vanishes with no word | Missing | 1 | B | C7-a |
 | O-8 | Customer tries to cancel after confirm: refused, cashier not told | Missing | 2 | B | follow-up 6 |
-| O-9 | After Ready the row only says "Close"; cancelling from the list is gone | Missing | 1 | B | C11-a |
+| O-9 | Done, not live, checked 2026-12-26: cancelling is in the opened order on purpose ([spec](CASHIER.md), Ready: "Picked up" and "Cancel order" within 24 hours); a row only opens it. After Ready the row only says "Close"; cancelling from the list is gone | Missing | 1 | B | C11-a |
 | O-10 | Alerts blocked: "Turn on" does nothing and does not say how to allow them. Nothing warns when alerts are off and the app is closed | Missing | 1 | B, C | C5-a, C5-b |
 | O-11 | Done, not live ([spec](CASHIER.md)): a photo of the code, and steps to allow the camera. Camera refused: no way to type an order code or free-item code | Missing | 1 | B | C14-a, C15-a |
 | O-12 | Done, not live ([words](CASHIER.md)). "Got it" does not confirm; say what happens next | Misleading | 1 | B | feedback F22 |
@@ -106,7 +106,7 @@ Inventory: `cashier.md`, `waiter-and-pager.md`, `ownerhome.md` §8 to §10.
 | O-17 | Newest order last and below the fold in the ring and the list. Keep oldest first for making; show that a new one came | Missing | 2 | B | C8-b |
 | O-18 | A known customer without a name reads "New guest" | Misleading | 2 | B | C17-a |
 | O-19 | No internet and an ended sign-in share one message; say the order is not confirmed yet | Misleading | 2 | B | C17-b |
-| O-20 | Done, not live: a line under the new stop says until when one can still arrive, also under the closed row on Pager devices (chosen 2026-12-25). After "Stop orders" a delivery or pickup is still taken for 2 minutes, by design. Say so | Misleading | 2 | C | corrections |
+| O-20 | Done, not live, seen in the running app 2026-12-26: a line under the new stop says until when one can still arrive, also under the closed row on Pager devices (chosen 2026-12-25). After "Stop orders" a delivery or pickup is still taken for 2 minutes, by design. Say so | Misleading | 2 | C | corrections |
 | O-21 | Done, not live. No sold-out control on the cashier phone | Missing | 2 | B | missing 7 |
 | O-22 | Done, not live. The flag text says "this phone"; the rule is by address | Words | 3 | C | follow-up 6 |
 | O-23 | At 1280 px the queue is one stretched column | Layout | 2 | B | follow-up 10 |
@@ -125,7 +125,7 @@ Keep: typed numbers survive a ring; orders stay for the next shift; oldest first
 | O-34 | Done, not live. Orders older than 24 h hide Ready and Cancel with no reason | Missing | 2 | B | P-F28 |
 | O-35 | With counter mode off, a new order changes nothing on the owner's page; with it on, the ring covers the screen, even while typing | Missing | 1 | B | ownerhome §7 |
 | O-36 | Done, not live ([spec](PHONES_SCREEN.md)). Pager devices has four separate Saves plus limits, tables, ready times and stop orders on one page | Crowded | 1 | B | feedback part 5 |
-| O-37 | Turning cashier mode off asks nothing and opens the full app | Missing | 1 | B | Help spec list |
+| O-37 | Done, not live (2026-12-26): the owner's "Turn off" beside a cashier phone asks first. On the cashier phone itself "Leave cashier mode" already needs a manager's PIN. Turning cashier mode off asks nothing and opens the full app | Missing | 1 | B | Help spec list |
 | O-38 | Done, not live: the two lines are "Ready time" and "Late after". Two "minutes" settings for ready time read alike | Words | 2 | B | P-F11 |
 | O-39 | Done on the owner's phones page, not live. Blocked or unsupported phone: button is grey with the reason elsewhere | Feedback | 2 | B | P-F2 |
 | O-40 | Part done: shared tables are said under the phones list, not on each row; a waiter's tables can still be set on Loyalty too. Shared tables are not marked on the phone's row; waiter tables may be set in two places | Duplicate | 2 | B, C | P-F24, W-F11 |
@@ -196,21 +196,21 @@ Keep: Sold out is 2 presses and live at once; the Save button on a product row a
 
 Inventory: `editor.md`.
 
-Step 1 of [PAGE_EDITOR_SCREEN.md](PAGE_EDITOR_SCREEN.md) is built (not live): first screen, several days at once, publish states. "Name, logo and cover", "Photos" and the four lists (services, reviews, locations, questions) are built too. Step 1 covers E-1 (the style card is in the page view only) and the closed-days part of E-10; Photos covers the photo part of E-10 (Undo). The rest is open.
+Step 1 of [PAGE_EDITOR_SCREEN.md](PAGE_EDITOR_SCREEN.md) is built (not live): first screen, several days at once, publish states. "Name, logo and cover", "Photos" and the four lists (services, reviews, locations, questions) are built too. Step 1 covers E-1 (the style card is in the page view only) and the closed-days part of E-10; Photos covers the photo part of E-10 (Undo). E-2, E-6, E-8 and E-11 are marked in the table. The other rows are not marked here.
 
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
 | E-1 | On first open the style picker takes about 500 px on a phone; on a computer the preview starts at y 770 of 800 | Crowded | 1 | B | E-F3 |
-| E-2 | Edit never shows which changes are not live yet; "Saved privately" reads as finished | Misleading | 1 | B | E-F2 |
+| E-2 | Done, not live. Edit never shows which changes are not live yet; "Saved privately" reads as finished | Misleading | 1 | B | E-F2 |
 | E-3 | No undo, no older version, no way to take the page offline, no way to change the style again | Missing | 1 | B, C | E-F8 |
 | E-4 | Order types, times and charges are reached only by putting an item in the cart | Purpose | 1 | B | round 3 |
 | E-5 | The order-times question comes before "this page is not ready" | Misleading | 2 | B | E-F6 |
-| E-6 | Publish failed or changed elsewhere: no Try again, no Reload button; the top line still says "Saved privately" | Feedback | 1 | B | E-F34, E-F35 |
+| E-6 | Done, not live. Publish failed or changed elsewhere: no Try again, no Reload button; the top line still says "Saved privately" | Feedback | 1 | B | E-F34, E-F35 |
 | E-7 | Preview fails, slow or offline: no message, no retry | Missing | 2 | B | round 2 |
-| E-8 | Phone top bar: language, Edit, Customer view, Publish and Actions compete; icons are 40 px | Competing | 2 | B | E-F4 |
+| E-8 | Done, not live. Phone top bar: language, Edit, Customer view, Publish and Actions compete; icons are 40 px | Competing | 2 | B | E-F4 |
 | E-9 | At 320 px titles and style names are cut; name-window lesson hides its label | Layout | 2 | B | E-F5 |
 | E-10 | Deleting a photo, special date or offer acts at once; "Same hours every day" opens closed days | Feedback | 2 | B, C | E-F13, E-F14 |
-| E-11 | Time zone is a list of about 400 English names with no search | Layout | 2 | B | E-F17 |
+| E-11 | Done, not live. Time zone is a list of about 400 English names with no search | Layout | 2 | B | E-F17 |
 | E-12 | Offers: an unfinished offer looks like a saved one; no preview in the cart; offers end after 7 days with nothing saying so | Misleading | 1 | C, B | E-F19, E-F22, Help list |
 | E-13 | Service card has seven groups; stars and ".0 to .9" chips look like two ratings | Crowded | 2 | B | E-F16, E-F18 |
 | E-14 | Translation: two different counts for missing texts | Misleading | 2 | B | E-F23 |
@@ -233,11 +233,11 @@ Inventory: `ownerhome.md`. Chosen shapes, built and not live: [Home](HOME_SCREEN
 | H-6 | Done, not live. If the business list fails, orders disappear from Home and the menu with no message | Misleading | 1 | B | §10 |
 | H-7 | Done, not live. The side menu, + menu and Actions overlap. Decide what each is for | Duplicate | 1 | B | §1 to §5 |
 | H-8 | Many businesses: no search; switching drops you on Home | Missing | 2 | B, C | §4 |
-| H-9 | Stopped orders: no reminder away from Home; "Rest of today" ends at 4 AM and does not say so | Missing | 2 | B | §7 |
+| H-9 | "Rest of today" done, not live (it names 4 AM and the café's clock). Open: a reminder away from Home (not built, no new reminder). Stopped orders: no reminder away from Home; "Rest of today" ends at 4 AM and does not say so | Missing | 2 | B | §7 |
 | H-10 | Share, print and download stay on while the page is not live | Misleading | 1 | B | §11 |
-| H-11 | Wi-Fi form has no privacy line for customers | Missing | 1 | C | §12 |
-| H-12 | Wi-Fi sign-ups: date cut at 390 px, UTC dates, raw errors; "Wi-Fi setup" and "Wi-Fi sign-ups" are apart | Layout | 2 | B | §12 |
-| H-13 | Page link: raw "approved", raw timestamp, new address not shown, no preview | Words | 2 | B | §13 |
+| H-11 | Done, not live (one line in the form; pages get it at their next publish). Wi-Fi form has no privacy line for customers | Missing | 1 | C | §12 |
+| H-12 | Done, not live (café's days and times; rows stack on a phone; "Wi-Fi setup" and the sign-ups link to each other). Wi-Fi sign-ups: date cut at 390 px, UTC dates, raw errors; "Wi-Fi setup" and "Wi-Fi sign-ups" are apart | Layout | 2 | B | §12 |
+| H-13 | Words, date and new address done, not live. Open: no preview of the address before sending. Page link: raw "approved", raw timestamp, new address not shown, no preview | Words | 2 | B | §13 |
 | H-14 | Plan & usage holds the page style picker | Purpose | 1 | B | §14 |
 | H-15 | Over the photo limit: "remove 19 first" with no list of which | Missing | 2 | B | §14 |
 | H-16 | "Tier 1" to "Tier 4" do not say what the owner gets | Words | 2 | B | §14 |
@@ -267,21 +267,21 @@ Inventory: `loyaltyteam.md`.
 | G-4 | Cashier phone picker with many businesses has no search | Crowded | 2 | B | L4-1 |
 | K-1 | A lesson does not continue after a reload | Missing | 2 | B | round 2 |
 | K-2 | After a failed save the lesson can point at the wrong box | Misleading | 2 | B | H6-1 |
-| K-3 | Help Arabic is everyday Arabic, the app is formal. Choose one | Words | 2 | B | round 2 |
+| K-3 | App screens done, not live. Open: Help and lesson texts, the lesson offer bar included. Help Arabic is everyday Arabic, the app is formal. Choose one | Words | 2 | B | round 2 |
 
 ## 7 Numbers (analytics)
 
-Inventory: `analytics.md`. Owner side built 2026-12-25 ([ANALYTICS_SCREEN.md](ANALYTICS_SCREEN.md)): N-1, N-2, N-3, N-6 done, N-7 done for the owner app; open: an all-branches view (N-5, needs a new read), the staff app (N-7, N-8).
+Inventory: `analytics.md`. Owner side built 2026-12-25 ([ANALYTICS_SCREEN.md](ANALYTICS_SCREEN.md)): N-1, N-2, N-3, N-6 done, N-7 done for the owner app; open: an all-branches view (N-5, needs a new read) and N-8 (staff app). The staff app's part of N-1, N-6 and N-7 is words only, built 2026-12-26; its Wi-Fi sign-up date filter still counts UTC days and says so.
 
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
-| N-1 | "Phone 40" is taps, "Espresso 55" is card opens. Say so in the label | Misleading | 1 | B | A1-F1, A1-F2 |
+| N-1 | "Phone 40" is taps, "Espresso 55" is card opens. Say so in the label | Misleading | 1 | B | A1-F1, A1-F2 | Done, not live |
 | N-2 | Busiest hours count ignored and cancelled orders | Misleading | 1 | C | A2-F1 |
 | N-3 | "Last 7 days" includes today, which has no numbers until tomorrow | Misleading | 2 | B | A1-F4, A2-F2 |
 | N-4 | No "today", no comparison, no choice of days, no download | Missing | 1 | B | M1 to M4 |
 | N-5 | Main page of a chain shows no orders; no all-branches view | Missing | 2 | B, C | A2-F3, M7 |
-| N-6 | Deleted items read "Menu item"; Arabic zero looks like a dot; + covers numbers | Layout | 2 | B | A1-F15, A1-F9 |
-| N-7 | Owner, staff and sign-ups use three different day clocks | Misleading | 2 | B | A1-F19 |
+| N-6 | Deleted items read "Menu item"; Arabic zero looks like a dot; + covers numbers | Layout | 2 | B | A1-F15, A1-F9 | Done, not live |
+| N-7 | Owner, staff and sign-ups use three different day clocks | Misleading | 2 | B | A1-F19 | Done, not live |
 | N-8 | Staff Analytics is per business, only three buttons, and exports them | Misleading | 2 | B | A3-F3, A3-F7 |
 
 What the data allows:
@@ -302,6 +302,8 @@ Inventory: `staffapp.md`.
 Plain bugs fixed 2026-12-25 (no design change): S-8 (dropdowns, page kind and visibility, sign-up field names; card rows and number fields still wait for a design), S-11, S-12 (publish and visibility lines), S-15 (the old link is said to stop; a delivered state needs new data), S-16 (business directory), S-17. Also: saved lines that vanished with the reload, "Load more" replacing the cards, and staff search by role word. The rest of this table waits for the owner's picks.
 
 Plain words finished 2026-12-25 (no design change): the screen "Profile factory" is **Page details** and "Owner grants" is **Owner invitations**; server, slug, revision and grant words are gone from staff screens; a change recorded without a name reads "Page changed", not an ID; a card that is turned off can no longer be offered for assigning, and turning one off says it cannot be turned on again here. From the separate test: **Save draft** stays grey and names an empty announcement language or time zone, and a business name typed but not saved survives leaving Settings and coming back.
+
+Gaps closed 2026-12-26 (words and the shared parts only): S-7, a new change no longer reads "Saved as a draft"; S-8, what a role can do reads as plain actions, not permission names; N-1, the staff tap report says a press is not a call or a sale; N-6, a button or item that left the page reads "Removed button" or "Deleted or hidden item", as in the owner app; N-7, the report says its days are counted on the page's own clock and names it; S-17, a new planned change starts on the picked page's time zone (not always Cairo) and the list names the zone in words. S-10 was rechecked with an auditor: each button is grey with its line, and the service refuses the writes. Locally, `NEXTAP_LOCAL_BROWSER_IDENTITY=staff` makes every request an administrator, so check roles without it. Not yet checked by a separate tester.
 
 Picked 2026-12-26, S-8, the card screen: one short row per card (serial, the page it opens, batch, state); a press opens a bottom sheet with **Page this card opens** (by name), the reason, **Assign card**, **Replace card**, **Deactivate card** and **Not now**. Each of the three asks first, in the same sheet. The card ID and revision boxes go (the app fills them), and the list filters by page name. Not picked: the same fields opening inside the list. Built 2026-12-26.
 
@@ -335,17 +337,17 @@ Picked 2026-12-25, S-10, no right: an action the staff role may not use stays vi
 | S-4 | A failed publish has no repair button; Recovery is read-only | Missing | 1 | B | S30, S31, S77 |
 | S-5 | Overview repeats all of Settings (about 2,800 px) | Duplicate | 1 | B | S13, S16, S27 |
 | S-6 | Business list and the full create form share one page | Competing | 1 | B | S6 |
-| S-7 | The schedule form is always open; "New schedule" is a title | Competing | 1 | B | S57 |
-| S-8 | Permissions, page kinds, card states, fields and IDs appear as raw English codes, in Arabic too | Words | 1 | B | S43, S18, S66, S69 to S71, S80 |
+| S-7 | The schedule form is always open; "New schedule" is a title | Competing | 1 | B | S57 | Done, not live |
+| S-8 | Permissions, page kinds, card states, fields and IDs appear as raw English codes, in Arabic too | Words | 1 | B | S43, S18, S66, S69 to S71, S80 | Done, not live |
 | S-9 | Grey buttons with no reason | Feedback | 2 | B | S7, S26, S46, S58, S79 |
-| S-10 | People without the right see full forms, then "forbidden" | Misleading | 2 | B | S10 |
+| S-10 | People without the right see full forms, then "forbidden" | Misleading | 2 | B | S10 | Done, not live |
 | S-11 | Order charges card disappears when it fails to load | Misleading | 2 | C | S34 |
 | S-12 | "Publish accepted" and "Guests see it after the next publish" do not match what happens | Misleading | 2 | B | S22, S33 |
 | S-13 | No list of cafés that need help today (failed publish, expired invite, waiting link request) | Missing | 1 | B | missing 7 |
 | S-14 | No undo or filter in the audit log; a card turned off cannot be turned on | Missing | 2 | B, C | S72, S83, S84 |
 | S-15 | Invitations: no delivered state; the old link's fate is not said | Missing | 2 | B, C | S49, S50 |
 | S-16 | 390 px: search and long names run past the card | Layout | 2 | B | S8 |
-| S-17 | Changing the schedule kind drops typed text; dates use the browser's zone | Bug | 2 | C | S60, S61 |
+| S-17 | Changing the schedule kind drops typed text; dates use the browser's zone | Bug | 2 | C | S60, S61 | Done, not live |
 
 ## Missing screens
 

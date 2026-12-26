@@ -14,7 +14,7 @@ vi.mock("@/apps/shared/components/ui/sheet", () => ({ Sheet: () => null, SheetCo
   SheetTitle: (props: { children: unknown }) => createElement("h2", null, props.children as string) }));
 
 const form = (locale: "en" | "ar", types: OrderStopType[]) => renderToStaticMarkup(createElement(StopForm,
-  { locale, types, booking: false, busy: false, error: "", onStop: () => undefined, onClose: () => undefined }));
+  { locale, types, timezone: "Africa/Cairo", booking: false, busy: false, error: "", onStop: () => undefined, onClose: () => undefined }));
 const chosen = (html: string) => [...html.matchAll(/<input[^>]*checked=""[^>]*>/g)].map((match) => /value="([^"]+)"/.exec(match[0])![1]);
 const submit = (html: string) => /<button[^>]*type="submit"[^>]*>(.*?)<\/button>/.exec(html)!;
 
@@ -24,10 +24,10 @@ describe("the Stop orders sheet", () => {
     expect(chosen(html)).toEqual(["30_minutes"]);
     expect(submit(html)[0]).toContain('disabled=""');
     expect(submit(html)[1]).toBe("Choose what to stop");
-    for (const label of ["What stops?", "All orders", "On-site", "Delivery", "Until when?", "30 minutes", "Rest of today", "Until I turn it on"]) expect(html).toContain(label);
+    for (const label of ["What stops?", "All orders", "On-site", "Delivery", "Until when?", "30 minutes", "Rest of today (until 4 AM Cairo time)", "Until I turn it on"]) expect(html).toContain(label);
     expect(html).not.toContain("Pickup");
     const arabic = form("ar", ["dine_in", "delivery", "pickup"]);
-    for (const label of ["ما الذي تريد إيقافه؟", "كل الطلبات", "الطلب داخل المكان", "التوصيل", "الاستلام", "حتى متى؟", "30 دقيقة", "بقية اليوم", "حتى أشغّلها"]) expect(arabic).toContain(label);
+    for (const label of ["ما الذي تريد إيقافه؟", "كل الطلبات", "الطلب داخل المكان", "التوصيل", "الاستلام", "حتى متى؟", "30 دقيقة", "بقية اليوم (حتى الساعة 4 ص بتوقيت القاهرة)", "حتى أشغّلها"]) expect(arabic).toContain(label);
   });
 
   it("asks nothing about the type when the page offers one, and the button names it", () => {

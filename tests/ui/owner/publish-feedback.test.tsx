@@ -10,7 +10,7 @@ import { catalogPublishOutcome, CatalogPublishStatus, type CatalogPublishOutcome
 import { ConfirmBody } from "@/apps/owner/screens/onboarding/confirm-sheet";
 import { copyFor } from "@/apps/owner/screens/onboarding/copy";
 import { publishSheet } from "@/apps/owner/screens/onboarding/sheets";
-import { TopBar } from "@/apps/owner/screens/live-editor/top-bar";
+import { PagePublishBar, type PublishBarProps } from "@/apps/owner/screens/live-editor/home/publish-bar";
 import { ApiRequestError } from "@/apps/shared/api-client";
 
 const status = (outcome: CatalogPublishOutcome | null, locale: "en" | "ar" = "en", more: { publishing?: boolean; newerChanges?: boolean } = {}) => renderToStaticMarkup(
@@ -60,11 +60,14 @@ describe("while publishing", () => {
   });
 
   it("disables the page editor's button and says Publishing…", () => {
-    const html = renderToStaticMarkup(<TopBar locale="en" title="Cafe" status="saved" mode="edit" publishing disabled={false} onToggleLocale={() => undefined} onModeChange={() => undefined} onPublish={() => undefined} />);
-    const button = html.match(/<button[^>]*aria-label="Publishing…"[^>]*>/)?.[0];
+    const none = () => undefined;
+    const props: PublishBarProps = { locale: "en", status: "saved", waiting: true, neverPublished: false, savedSection: null, publishing: true, slow: false,
+      publishState: "publishing", issue: null, notice: "", conflict: false, liveUrl: null, onPublish: none, onOpen: none, onKeepMine: none, onTakeLatest: none, onDismiss: none };
+    const html = renderToStaticMarkup(<PagePublishBar {...props} />);
+    const button = html.match(/<button[^>]*data-help="pages.publish"[^>]*>/)?.[0];
     expect(button).toContain('disabled=""');
     expect(button).toContain('aria-busy="true"');
-    expect(html).not.toContain("Publish whole page");
+    expect(html).toContain("Publishing…");
   });
 
   it("shows it inside the setup wizard's publish sheet too, with Cancel off", () => {

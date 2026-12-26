@@ -4,7 +4,7 @@ import type { StaffLocale } from "./staff-labels";
 type Copy = { title: string; subtitle: string };
 const SCREENS: Record<string, { en: Copy; ar: Copy }> = {
   analytics: {
-    en: { title: "Analytics", subtitle: "Daily taps on the page buttons." },
+    en: { title: "Analytics", subtitle: "Daily presses on the page buttons and menu items." },
     ar: { title: "التحليلات", subtitle: "عدد الضغطات اليومية على أزرار الصفحة." },
   },
   grants: {

@@ -3,7 +3,6 @@
 // Excludes rendering the public page (the Worker renders it) and per-section field markup (editors/ owns it).
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { EmptyState, ErrorState, LoadingState } from "@/apps/shared/data-state";
-import { labels } from "@/apps/owner/ui";
 import type { ContextProps } from "@/apps/owner/types";
 import type { BridgeMessage, PreviewRect, SelectContext } from "./bridge-messages";
 import type { EditorContext } from "./editors/photo-picker";
@@ -26,7 +25,7 @@ import { appendBlankItem, isListSection, moveItem, removeItem } from "./model-up
 import { pageCurrency } from "./editors/currency";
 import type { ProfileModel } from "./profile-model";
 import { SampleNote } from "./sample-note";
-import { TopBar, type PreviewMode } from "./top-bar";
+import { TopBar } from "./top-bar";
 import { useProfileDraft } from "./use-profile-draft";
 import { useOrderTimesNotice } from "./order-times-notice";
 import { pick } from "./copy";
@@ -106,8 +105,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   const setView = onView ?? ((next: PageView | "back") => setOwnView(next === "back" ? "home" : next));
   /** The page itself is on screen (to edit on it, or as customers see it); otherwise one of the lists is. */
   const onPage = view === "edit" || view === "see";
-  const mode: PreviewMode = view === "see" ? "customer" : "edit";
-  const setMode = (next: PreviewMode) => setView(next === "customer" ? "see" : "edit");
+  /** "edit": the page to press on, with Edit pills and example content. "customer": as customers will see it. */
+  const mode = view === "see" ? "customer" : "edit";
   const [savedSection, setSavedSection] = useState<string | null>(null);
   const style = useStyleChoice(businessId);
   const [dialog, setDialog] = useState<DialogState | null>(null);
@@ -152,8 +151,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   const timesNotice = useOrderTimesNotice({ businessId, pageId, locale, flush: draft.flush, onChangeTimes: () => setView("ordering-times") });
   // Edit shows the page with Edit pills and example content; Customer view is the same draft rendered exactly as the
   // published page renders it (the Worker's ?view=customer), so it can be tapped through like a customer would.
-  // Both frames start loading with the page, alongside the draft, and stay mounted: switching views only shows the
-  // other frame, so it is instant. Customer view loads once Edit has (or at once if the owner switches first).
+  // Both frames start loading with the page, alongside the draft, and stay mounted: opening either view only shows its
+  // frame, so it is instant. Customer view loads once Edit has (or at once if the owner opens it first).
   const customerMounted = editLoaded || mode === "customer";
   const visibleLoaded = mode === "customer" ? customerLoaded : editLoaded;
 
@@ -310,7 +309,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
     const look = lookViewOf(section);
     if (look) return setView(look);
     if (onPage) {
-      setMode("edit");
+      setView("edit");
       editFrame()?.contentDocument?.querySelector(`[data-edit-section="${section}"]`)?.scrollIntoView({ block: "center" });
     }
     openPart(section, offerStart);
@@ -349,6 +348,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   const publishBar = (more: { onUndo?: (() => void) | undefined; onRetry?: (() => void) | undefined; savedText?: string | undefined; extra?: ReactNode; problemOnly?: boolean } = {}) => (
     <PagePublishBar locale={locale} status={draft.status} waiting={draft.unpublished} neverPublished={draft.draft?.publishedRevision === null && draft.publishState !== "published"}
       savedSection={savedSection} publishing={draft.publishing || timesNotice.checking} slow={slowPublish} publishState={draft.publishState}
+      ring={ringPublish} onRingDone={() => setRingPublish(false)}
       // the refusal for a missing number goes away as soon as one is added
       issue={model && !lacksNumber(model) && draft.publishIssue?.message === needNumberText(locale) ? null : draft.publishIssue}
       notice={draft.notice} conflict={draft.conflict} liveUrl={draft.liveUrl} onPublish={publishNow} onOpen={openSectionFromIssue}
@@ -443,29 +443,15 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
       )}
       {/* The page stays loaded behind the lists, so it opens at once and can say which parts are examples. */}
       <div className={onPage ? "flex min-h-0 flex-1 flex-col" : "pointer-events-none invisible absolute inset-0 flex flex-col overflow-hidden"}>
-      {/* Editing on the page has one line and Done; "See my page" keeps the top bar. */}
+      {/* Editing on the page has one line and Done; "See my page" has the way back, and the publish bar under the page. */}
       {view === "edit" ? (
         <ArrangeHeader locale={locale} panel={arrange.panel} emptyMenu={samples.has("catalog-products")} onBack={() => setView("back")} onProducts={onProducts} />
-      ) : <TopBar
-        locale={locale}
-        title={model?.businessName || labels[locale].pages}
-        status={draft.status}
-        mode={mode}
-        publishing={draft.publishing || timesNotice.checking}
-        publishState={draft.publishState}
-        disabled={!model}
-        onToggleLocale={onToggleLocale}
-        onModeChange={setMode}
-        onPublish={publishNow}
-        onBack={() => setView("home")}
-        ringPublish={ringPublish}
-        onRingDone={() => setRingPublish(false)}
-      />}
+      ) : <TopBar locale={locale} onBack={() => setView("home")} />}
       <div className="relative flex min-h-0 flex-1 justify-center md:pb-4">
-        {onPage && slowPublish && (
+        {view === "edit" && slowPublish && (
           <p role="status" className="absolute inset-x-3 top-2 z-10 rounded-lg bg-background/95 px-3 py-2 text-sm shadow ring-1 ring-foreground/10">{slowPublishText(locale)}</p>
         )}
-        {onPage && draft.publishIssue && (
+        {view === "edit" && draft.publishIssue && (
           <div role="alert" className="absolute inset-x-3 top-2 z-10 grid gap-2 rounded-lg bg-background p-3 text-sm shadow ring-1 ring-foreground/10">
             <p>{draft.publishIssue.message}</p>
             {draft.publishIssue.missingSections.length > 0 && (
@@ -479,7 +465,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
             )}
           </div>
         )}
-        {onPage && draft.notice && (
+        {view === "edit" && draft.notice && (
           <div role="status" aria-live="polite" className="absolute inset-x-3 top-2 z-10 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-background/95 px-3 py-2 text-sm shadow ring-1 ring-foreground/10">
             {/* Wide buttons drop to their own line instead of squeezing the words into a column. */}
             <span className="min-w-48 flex-1">{draft.notice}</span>
@@ -556,6 +542,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
           </div>
         )}
       </div>
+      {view === "see" && model && !draft.loadError && publishBar()}
       </div>
       {active && model && (
         <MorphDialog

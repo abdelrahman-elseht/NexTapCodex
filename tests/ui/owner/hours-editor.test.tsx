@@ -41,10 +41,10 @@ describe("opening hours editor", () => {
     expect(specialRowsProblem([{ ...today, to: "2026-12-01" }], "en")).toBe("The end date must be on or after the start date.");
   });
 
-  it("shows the time zone and the special dates", () => {
+  it("shows the special dates, and leaves the time zone to Page style and words", () => {
     const props = { ctx: { locale: "en" }, model: withRows(blank(), week, "Africa/Cairo"), onChange: () => undefined } as unknown as EditorProps;
     const html = renderToStaticMarkup(<HoursEditor {...props} />);
-    expect(html).toContain("Time zone");
+    expect(html).not.toContain("Time zone");
     expect(html).toContain("Which days?");
     expect(html).toContain("6 PM to 2 AM");
     expect(html).toContain("Holiday or special day");

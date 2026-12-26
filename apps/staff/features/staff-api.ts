@@ -58,7 +58,7 @@ export interface StaffPage {
 
 export interface StaffOverview {
   business: { businessId: string; name: string; status: string; planTier: string | null; revision: number; updatedAt: string };
-  pages: Array<{ pageId: string; parentPageId: string | null; pageKind: string; title: string; slug: string; templateId: string; availabilityState: string; draftRevision: number; revision: number; archivedAt: string | null; publicationVersion: number; updatedAt: string; activeScheduleCount: number; publishedPublicationId: string | null; hasUnpublishedChanges: boolean }>;
+  pages: Array<{ pageId: string; parentPageId: string | null; pageKind: string; title: string; slug: string; templateId: string; availabilityState: string; draftRevision: number; revision: number; archivedAt: string | null; publicationVersion: number; updatedAt: string; activeScheduleCount: number; publishedPublicationId: string | null; hasUnpublishedChanges: boolean; timezone?: string }>;
   recentActivity: Array<{ id: string; actorId: string; operation: string; entityType: string; entityId: string; outcome: string; createdAt: string }>;
   cardsByState: Array<{ state: string; count: number }>;
 }
