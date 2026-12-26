@@ -9,7 +9,7 @@ import { ConfirmSheet, type ConfirmAction } from "../onboarding/confirm-sheet";
 import { pick, type Locale } from "./copy";
 import { publishStartsTimes } from "./editors/order-times-model";
 
-export function noticeContent(locale: Locale, failed: boolean, on: { publish: () => void; change: () => void; cancel: () => void }): { title: string; body: string; actions: ConfirmAction[] } {
+export function noticeContent(locale: Locale, failed: boolean, on: { publish: () => void; change: () => void; cancel: () => void }): { title: string; body: string; actions: ConfirmAction[]; help?: string } {
   const cancel: ConfirmAction = { label: pick(locale, "Cancel", "إلغاء"), variant: "ghost", onPress: on.cancel };
   if (failed) {
     return {
@@ -19,6 +19,7 @@ export function noticeContent(locale: Locale, failed: boolean, on: { publish: ()
     };
   }
   return {
+    help: "pages.publish-times",
     title: pick(locale, "Orders will follow your hours", "ستتبع الطلبات مواعيدك"),
     body: pick(locale, "After you publish, guests can send orders only at each order type's times. Unless you changed them, those are your opening hours.",
       "بعد النشر، يستطيع العملاء إرسال الطلبات في مواعيد كل نوع طلب فقط. وإذا لم تغيّرها فهي مواعيد العمل."),

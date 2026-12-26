@@ -68,13 +68,13 @@ export const ANCHORS = [
   /** "Page style and words" (live-editor/look/), under Everything else: the rows above it are on that screen. */
   "part.look",
   /** Only while nothing on the page waits to be published. */
-  "pages.live",
+  "pages.live", "pages.publish-times",
   /** `editor.done` answers a lesson with saving | saved | failed, also after its window closed (editors/done-result.tsx). */
   "editor.done", "editor.close", "editor.add",
   /** The fields of the open editor window (each editor's own box). */
   "editor.fields",
   /** Whole screens, lit while the owner fills them in and presses their one button (Done, Save or Add). */
-  "question.screen", "look.screen", "list.screen", "contact.entry", "contact.add",
+  "question.screen", "look.words", "look.messages", "list.screen", "contact.entry", "contact.add",
   /** The Undo of a screen that saves by itself: there once something was saved on this visit. */
   "identity.undo",
   /** Where someone who may not publish reads who has to (home/publish-bar.tsx, news/). */

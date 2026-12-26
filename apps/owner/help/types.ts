@@ -47,9 +47,12 @@ export interface Step {
    *  or ending may claim it was finished. */
   next?: Words;
   /** Lit instead while `anchor` is not on screen (the closed side menu, a window not opened yet). `over`: lit while the
-   *  via itself is on screen, for a window that covers `anchor` (its X, before the Publish button behind it). `alone`:
-   *  its words say all there is to say, so the step's `note` is left out with them. */
-  via?: { anchor: Anchor; say: Words; over?: true; alone?: true };
+   *  via itself is on screen, for a window that covers `anchor` (its X, before the Publish button behind it). */
+  via?: { anchor: Anchor; say: Words; over?: true };
+  /** Lit while it is on screen: a question the app puts up before the control does its work, answered inside it. */
+  ask?: { anchor: Anchor; say: Words };
+  /** Nothing to work on, seen only at this step: the lesson ends on its sheet, as `Topic.missing` does at any step. */
+  lack?: Lack;
   /** The screen (route segment) this step happens on; leaving it pauses the lesson. */
   screen?: string;
   /** The screen this step leads to; while it loads nothing is lit. */

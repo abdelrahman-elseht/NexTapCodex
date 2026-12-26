@@ -23,8 +23,10 @@ export type LookProps = {
   bar: (options: BarOptions) => ReactNode;
 };
 
-export function LookFrame({ locale, title, testId, onBack, children, footer, stillId = "" }: {
+export function LookFrame({ locale, title, testId, onBack, children, footer, stillId = "", help }: {
   locale: Locale; title: ReactNode; testId: string; onBack: () => void; children: ReactNode; footer: ReactNode;
+  /** Lesson marker of the whole screen, for the screens a lesson fills in. */
+  help?: "look.words" | "look.messages";
   /** Changes when the screen shows something else: the title is read out and the middle starts at its top. */
   stillId?: string;
 }) {
@@ -35,7 +37,7 @@ export function LookFrame({ locale, title, testId, onBack, children, footer, sti
     if (scroller.current) scroller.current.scrollTop = 0;
   }, [stillId]);
   return (
-    <div className="flex h-full min-h-0 flex-col" data-testid={testId} data-help="look.screen">
+    <div className="flex h-full min-h-0 flex-col" data-testid={testId} data-help={help}>
       <header className="flex shrink-0 items-center gap-1 px-3 pt-2">
         <Button type="button" variant="ghost" size="touch-icon" data-help="part.back" aria-label={pick(locale, "Back", "رجوع")} onClick={onBack}>
           <ChevronLeft aria-hidden="true" className="rtl:-scale-x-100" />

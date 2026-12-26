@@ -54,7 +54,7 @@ function Messages(props: LookProps & { others: boolean; onOthers: () => void; on
     </div>
   );
   return (
-    <LookFrame locale={locale} title={t("WhatsApp messages", "رسائل واتساب")} testId="page-messages" onBack={props.onBack}
+    <LookFrame locale={locale} title={t("WhatsApp messages", "رسائل واتساب")} testId="page-messages" help="look.messages" onBack={props.onBack}
       footer={<Footer props={props} label={t("See my page", "عرض صفحتي")} onPress={props.onSee} />}>
       <RowList>
         <ChoiceRow help="look.card-message" title={t("Card button message", "رسالة زر البطاقة")} valueDir="auto"
@@ -88,7 +88,7 @@ function LineBox(props: LookProps & { line: OrderLine; onClose: () => void }) {
   const box = useLineBox({ model, languages, lines, saved: props.saved, what: "visitor-messages", locale });
   const close = () => { if (box.finish()) props.onClose(); };
   return (
-    <LookFrame locale={locale} title={pick(locale, "Order message", "رسالة الطلب")} testId="page-message-line" onBack={close} stillId={line.id}
+    <LookFrame locale={locale} title={pick(locale, "Order message", "رسالة الطلب")} testId="page-message-line" help="look.messages" onBack={close} stillId={line.id}
       footer={<DoneFooter props={props} onDone={close} disabled={Boolean(box.problem)} label={pick(locale, "Done", "تم")} />}>
       <LineFields locale={locale} model={model} languages={languages} lines={lines} typed={box.typed} onType={box.type} onEnter={close} problem={box.problem} />
     </LookFrame>

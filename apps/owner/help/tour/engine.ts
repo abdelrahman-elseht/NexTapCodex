@@ -188,6 +188,7 @@ function settle(start: State, topics: Topics): State {
     }
     // The typed value is lost with the screen, so it has to be typed again after coming back.
     if (step.screen && world.screen !== step.screen) return { ...state, status: "paused", filled: null };
+    if (step.lack && has(world, step.lack.when) && !answers(stateOf(world, step), state.seen)) return { ...state, status: "missing", lack: step.lack };
     // A preview that is reloading says nothing yet about what is on it.
     if (world.preview === "loading" && (inPreview(step.anchor) || inPreview(step.appears))) return state;
     if (step.gone) {
@@ -298,7 +299,8 @@ export function view(state: State, topics: Topics) {
   const via = step.via && (step.via.over ? has(world, step.via.anchor) : !has(world, step.anchor)) ? step.via : undefined;
   // A via that is a part of the preview can be on another tab or behind Customer view, so it has a way of its own.
   const lit = step.light ?? step.anchor;
-  const hidden = detour(world, lit) ?? (via && ((via.over ? null : detour(world, via.anchor)) ?? via));
+  const asked = step.ask && has(world, step.ask.anchor) ? step.ask : undefined;
+  const hidden = asked ?? detour(world, lit) ?? (via && ((via.over ? null : detour(world, via.anchor)) ?? via));
   const loading = arriving(world, step)
     // The preview's own box too: lit after the preview loaded, it is scrolled to where it ends up.
     || (world.preview === "loading" && (inPreview(step.anchor) || step.anchor === "pages.preview"));
@@ -313,14 +315,15 @@ export function view(state: State, topics: Topics) {
     parts: topic.tour ? partsOf(topic, world) : [],
     anchor: wrong ? WRONG_BOX : loading ? null : hidden ? hidden.anchor : lit,
     say: after ?? failed ?? (busy ? busy.say : hidden ? hidden.say : step.say),
-    note: after || failed ? undefined : busy ? busy.note : via?.alone ? undefined : step.note && (state.value === null && step.noteNoValue ? step.noteNoValue : step.note),
+    note: after || failed ? undefined : busy ? busy.note : step.note && (state.value === null && step.noteNoValue ? step.noteNoValue : step.note),
     unseen: Boolean(busy ? busy.unseen : step.unseen),
     // The small line belongs to the step's own control, not to the way there.
     fine: after || busy || failed || hidden ? undefined : step.fine,
     short: wrong ? wrongBoxWords(wrong.number).short : busy ? busy.short : step.short,
     busy: Boolean(busy),
     failed: Boolean(failed),
-    later: canWait(state, step),
+    // Not beside a question of the app's own: a tap outside it would close it.
+    later: !asked && canWait(state, step),
     /** The bubble carries a Next button: the tap counted, or there is only something to look at, and the owner says when
      *  to go on. Not while the Done that follows is switched off. */
     next: (state.waiting || (step.kind === "read" && !topic.tour)) && !unfinished(state, topic),

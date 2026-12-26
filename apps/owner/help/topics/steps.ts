@@ -95,6 +95,14 @@ export const fillAndSave = (area: Anchor, name: Words, say: Words, more: Partial
 /** The opening hours window's button names how many days it saves. */
 export const saveHours = done("editor.done", "pages", w("Save it", "احفظ"), w("Tap the Save button.", "اضغط زر الحفظ."), { ...onlyYou, line: KEPT });
 
+/** Your page shows no Publish: what this lesson did left nothing new, so there is nothing more to do. */
+export const nothingToPublish: Lack = {
+  when: "pages.live", offer: "",
+  title: w("Nothing new to publish", "لا يوجد جديد للنشر"),
+  body: w("Your page already shows your latest changes. Publish comes back after your next change.", "صفحتك تعرض آخر تعديلاتك. يعود زر «نشر» بعد أي تعديل جديد."),
+  action: w("Done", "تم"),
+};
+
 /** The step that reaches guests from Pages; the owner may answer "Not yet". A helper who may not publish has no button:
  *  the step ends as saved where the screen says who has to publish it. */
 export const publishPage = (more: Partial<Step> = {}): Step => done("pages.publish", "pages", w("Publish", "انشر"),
@@ -103,7 +111,9 @@ export const publishPage = (more: Partial<Step> = {}): Step => done("pages.publi
     ...notSent,
     or: "pages.ask-publisher",
     // The button is there only while something waits.
-    via: { anchor: "pages.live", say: w("Nothing new to publish. Change something first.", "لا يوجد جديد للنشر. غيّر شيئًا أولًا."), alone: true },
+    lack: nothingToPublish,
+    // The first publish that starts order times asks before it goes (screens/live-editor/order-times-notice.tsx).
+    ask: { anchor: "pages.publish-times", say: w("Read this, then tap Publish.", "اقرأ الرسالة، ثم اضغط «نشر».") },
     fine: w("This sends all your saved changes.", "ينشر هذا كل تعديلاتك المحفوظة."),
     line: w("Now guests see your changes.", "الآن يرى العملاء تعديلاتك."),
     careful: w("This sends all your saved page changes, not only this one.", "ينشر هذا كل تعديلات الصفحة المحفوظة، وليس هذا التعديل فقط."),

@@ -27,7 +27,7 @@ export const questionDocs: HelpDoc[] = [
     title: { en: "Can a cashier change prices?", ar: "هل يستطيع الكاشير تغيير الأسعار؟" },
     words: { en: "cashier price permission menu offers", ar: "كاشير سعر صلاحية المنيو العروض" },
     answer: [
-      { en: "No. The menu, prices, offers and publishing stay hidden until a manager's PIN is typed.", ar: "لا. تبقى المنيو والأسعار والعروض والنشر مخفية حتى يُكتب رقم المدير السري." },
+      { en: "No. The menu, prices, offers and publishing stay hidden until a manager's PIN is typed.", ar: "لا. تبقى المنيو والأسعار والعروض والنشر مخفية حتى يُدخل المدير رقمه السري." },
       { en: "The cashier sees orders, and can mark an item sold out for today.", ar: "يرى الكاشير الطلبات، ويمكنه تعليم صنف بأنه نفد اليوم." },
       { en: "They can also give stamps.", ar: "ويمكنه أيضًا إضافة الأختام.", need: STAMPS },
     ],

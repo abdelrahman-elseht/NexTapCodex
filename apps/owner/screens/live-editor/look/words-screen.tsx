@@ -69,7 +69,7 @@ function WordRows(props: LookProps & { tab: WordTab; onTab: (tab: WordTab) => vo
   const others = second && textsOf(ctx, model, {}, second);
   const spoken = (words: Partial<Record<LabelId, string>>, id: LabelId) => SPOKEN[words[id] ?? ""] ?? words[id];
   return (
-    <LookFrame locale={locale} title={t("Words on your page", "الكلمات على صفحتك")} testId="page-words" onBack={props.onBack}
+    <LookFrame locale={locale} title={t("Words on your page", "الكلمات على صفحتك")} testId="page-words" help="look.words" onBack={props.onBack}
       footer={<Footer props={props} label={t("See my page", "عرض صفحتي")} onPress={props.onSee} />}>
       <Picture ctx={ctx} model={model} tab={tab} word={null} />
       <div data-help="look.tabs" className="justify-self-center [&_button]:px-3">
@@ -105,7 +105,7 @@ function WordBox(props: LookProps & { word: Word; tab: WordTab; onClose: () => v
   const box = useLineBox({ model, languages, lines, saved: props.saved, what: "page-labels", locale });
   const close = () => { if (box.finish()) props.onClose(); };
   return (
-    <LookFrame locale={locale} title={pick(locale, LABEL_NAMES[word.id].en, LABEL_NAMES[word.id].ar)} testId="page-word" onBack={close} stillId={word.id}
+    <LookFrame locale={locale} title={pick(locale, LABEL_NAMES[word.id].en, LABEL_NAMES[word.id].ar)} testId="page-word" help="look.words" onBack={close} stillId={word.id}
       footer={<DoneFooter props={props} onDone={close} disabled={Boolean(box.problem)} label={pick(locale, "Done", "تم")} />}>
       <Picture ctx={ctx} model={model} tab={props.tab} word={word.id} typed={box.typed} />
       <LineFields locale={locale} model={model} languages={languages} lines={lines} typed={box.typed} onType={box.type} onEnter={close} problem={box.problem} />

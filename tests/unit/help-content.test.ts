@@ -194,6 +194,14 @@ describe("Help search", () => {
     expect(first("فلوس")).toBe("change-price");
   });
 
+  it("reads \"why\" as people say it", () => {
+    const found = (query: string) => search(helpDocs, query).map((doc) => doc.id);
+    expect(found("لماذا").length).toBeGreaterThan(3);
+    expect(found("ليه")).toEqual(found("لماذا"));
+    expect(found("ليش")).toEqual(found("لماذا"));
+    expect(found("ليش الهاتف لا يرن")).toEqual(found("لماذا الهاتف لا يرن"));
+  });
+
   // What two owners typed, and the topic that has to lead (tier 4 unless said).
   it.each([
     ["sold out", "sold-out"], ["خلص", "sold-out"], ["نفد", "sold-out"],

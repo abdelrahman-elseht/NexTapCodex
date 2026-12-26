@@ -79,7 +79,7 @@ export function CardMessageScreen(props: LookProps & { onClose: () => void }) {
   const fallback = businessTypeBookNowMessage(ctx.presetId, other) ?? SITE_MESSAGE_DEFAULTS[other].bookNow;
   const dir = other === "ar" ? "rtl" : "ltr";
   return (
-    <LookFrame locale={locale} title={t("Card button", "زر البطاقة")} testId="page-card-message" onBack={close}
+    <LookFrame locale={locale} title={t("Card button", "زر البطاقة")} testId="page-card-message" help="look.messages" onBack={close}
       footer={<DoneFooter props={props} onDone={close} disabled={problemShown && Boolean(problem)} label={t("Done", "تم")} />}>
       <p className="text-sm text-muted-foreground">{t("For all your cards. A card can have its own.", "لكل بطاقاتك. ويمكن أن يكون لأي بطاقة إعدادها الخاص.")}</p>
       <div data-help="editor.fields" className="grid gap-4">

@@ -6,13 +6,13 @@ import { useSlowPublish } from "@/apps/owner/publish-feedback";
 import { Sheet, SheetContent } from "@/apps/shared/components/ui/sheet";
 
 export type ConfirmAction = { label: string; onPress: () => void; variant?: "default" | "outline" | "ghost"; disabled?: boolean; /** Its work is running: the button shows a spinner. */ busy?: boolean; /** Lesson marker. */ help?: string };
-type BodyProps = { title: string; body: string; actions: ConfirmAction[]; error?: string; /** Shown when a busy action takes long. */ slowText?: string };
+type BodyProps = { title: string; body: string; actions: ConfirmAction[]; error?: string; /** Shown when a busy action takes long. */ slowText?: string; /** Lesson marker of the whole question. */ help?: string };
 
 /** The sheet's content on its own, so it renders (and is tested) without the dialog around it. */
-export function ConfirmBody({ title, body, actions, error, slowText }: BodyProps) {
+export function ConfirmBody({ title, body, actions, error, slowText, help }: BodyProps) {
   const slow = useSlowPublish(actions.some((action) => action.busy));
   return (
-    <div className="grid gap-3 p-5 pb-6" data-testid="confirm-sheet">
+    <div className="grid gap-3 p-5 pb-6" data-testid="confirm-sheet" data-help={help}>
       <h2 id="ob-sheet-title" className="text-lg font-semibold">{title}</h2>
       <p id="ob-sheet-body" className="text-sm leading-relaxed text-muted-foreground">{body}</p>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}

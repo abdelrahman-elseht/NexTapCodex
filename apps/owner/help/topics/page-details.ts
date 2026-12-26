@@ -144,22 +144,25 @@ export const pagePayments: Topic = {
   done: published,
 };
 
-/** "Words on your page" and "WhatsApp messages" are under Page style and words; each line is typed, then Done. */
-const lines = (id: string, title: Words, open: Step, say: Words, more: Partial<Step> = {}): Topic => ({
+/** "Words on your page" and "WhatsApp messages" are under Page style and words; each line is typed, then Done. `screen` is
+ *  the whole of that screen: its marker is nowhere else, so its row is never taken as already tapped. */
+const lines = (id: string, title: Words, open: Step, screen: "look.words" | "look.messages", say: Words, more: Partial<Step> = {}): Topic => ({
   id, title, done: published,
   steps: [
     goPages(), open,
     done("editor.done", "pages", w("Change and save", "غيّر واحفظ"), say,
-      { light: "look.screen", room: true, shot: { ring: "editor.done" }, ...onlyYou, ...more }),
+      { light: screen, room: true, shot: { ring: "editor.done" }, ...onlyYou, ...more }),
     publishPage(),
   ],
 });
 
 export const pageButtonTexts = lines("page-button-texts", w("Change button and title words", "تغيير كلمات الأزرار والعناوين"),
-  row("pages.labels", "look.screen", w("Open the words", "افتح الكلمات"), w("Tap Words on your page.", "اضغط «الكلمات على صفحتك».")),
+  row("pages.labels", "look.words", w("Open the words", "افتح الكلمات"), w("Tap Words on your page.", "اضغط «الكلمات على صفحتك».")),
+  "look.words",
   w("Tap a word, type yours, then tap Done.", "اضغط على كلمة، واكتب كلمتك، ثم اضغط «تم»."));
 
 export const pageButtonMessages = lines("page-button-messages", w("Change the WhatsApp messages", "تغيير رسائل واتساب"),
-  row("pages.messages", "look.screen", w("Open the messages", "افتح الرسائل"), w("Tap WhatsApp messages.", "اضغط «رسائل واتساب».")),
+  row("pages.messages", "look.messages", w("Open the messages", "افتح الرسائل"), w("Tap WhatsApp messages.", "اضغط «رسائل واتساب».")),
+  "look.messages",
   w("Tap a line, change its words, then tap Done.", "اضغط على سطر، وغيّر كلماته، ثم اضغط «تم»."),
   { careful: w("Guests see the message before they press send.", "يرى العميل الرسالة قبل أن يرسلها.") });

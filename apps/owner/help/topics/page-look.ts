@@ -69,12 +69,6 @@ export const pagePublish: Topic = {
   title: w("Publish your page", "انشر صفحتك"),
   steps: [goPages(), publishPage({ say: w("Tap Publish.", "اضغط «نشر».") })],
   done: published,
-  missing: {
-    when: "pages.live", offer: "",
-    title: w("Nothing new to publish", "لا يوجد جديد للنشر"),
-    body: w("Your page already shows your latest changes. Publish comes back after your next change.", "صفحتك تعرض آخر تعديلاتك. يعود زر «نشر» بعد أي تعديل جديد."),
-    action: w("Done", "تم"),
-  },
 };
 
 export const pageDeletePhoto: Topic = {

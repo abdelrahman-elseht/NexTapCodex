@@ -269,16 +269,25 @@ describe("a save stopped by a box the page marks wrong (K-2)", () => {
   });
 });
 
-describe("a way that says it all", () => {
-  it("leaves the step's own line out while that way is shown", () => {
-    const via = { anchor: "catalog.list", say: words("already live") } as const;
-    const lesson = (alone: boolean): Topics => ({
-      live: { id: "live", title: words("t"), steps: [step({ kind: "tap", anchor: "catalog.publish", note: words("not live yet"), via: alone ? { ...via, alone } : via })] },
-    });
-    const gone = (topics: Topics) => [world("catalog", ["catalog.list"]), { type: "open", topicId: "live" } as Event, { type: "start" } as Event]
-      .reduce((current, event) => reduce(current, event, topics), initialState);
-    expect(view(gone(lesson(false)), lesson(false))).toMatchObject({ say: { en: "already live" }, note: { en: "not live yet" } });
-    expect(view(gone(lesson(true)), lesson(true))).toMatchObject({ say: { en: "already live" }, note: undefined });
+describe("a publish step", () => {
+  const nothing = { when: "catalog.empty", offer: "", title: words("Nothing new"), body: words("b"), action: words("Done") } as const;
+  const lesson: Topics = { live: { id: "live", title: words("t"), steps: [
+    step({ kind: "see", anchor: "catalog.list", appears: "catalog.publish" }),
+    step({ kind: "done", anchor: "catalog.publish", lack: nothing, later: words("later"), ask: { anchor: "catalog.category", say: words("read first") } }),
+  ] } };
+  const begin = (present: string[]) => [world("catalog", present), { type: "open", topicId: "live" } as Event, { type: "start" } as Event]
+    .reduce((current, event) => reduce(current, event, lesson), initialState);
+
+  it("ends on its sheet when there is nothing to publish, only once the lesson has reached it", () => {
+    expect(begin(["catalog.empty"])).toMatchObject({ status: "running", step: 0 });
+    expect(begin(["catalog.publish", "catalog.empty"])).toMatchObject({ status: "missing", lack: { title: { en: "Nothing new" } } });
+  });
+
+  it("lights the app's own question while it is up, and offers no \"Not yet\" beside it", () => {
+    const state = { ...begin(["catalog.publish"]), checkpoint: 1 };
+    expect(view(state, lesson)).toMatchObject({ anchor: "catalog.publish", say: { en: "say" }, later: true });
+    const asked = reduce(state, world("catalog", ["catalog.publish", "catalog.category"]), lesson);
+    expect(view(asked, lesson)).toMatchObject({ anchor: "catalog.category", say: { en: "read first" }, later: false });
   });
 });
 
