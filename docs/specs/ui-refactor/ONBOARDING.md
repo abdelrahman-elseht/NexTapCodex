@@ -1,6 +1,6 @@
 # Onboarding, owner's decisions so far
 
-Status: **part 1 drawn on 2026-12-26 and waiting for the owner; parts 2 and 3 not drawn yet. Nothing is built.** Step 10 in [TASKS.md](TASKS.md). The pictures are not in the repository (project folder `design/onboarding/part-1/`). Where the sections below differ, [Decided on 2026-12-26](#decided-on-2026-12-26) wins.
+Status: **part 1 drawn a second time on 2026-12-26 and waiting for the owner; parts 2 and 3 not drawn yet. Nothing is built.** Step 10 in [TASKS.md](TASKS.md). The pictures and their scripts are not in the repository (project folder `design/onboarding/round-2/`). Where the sections below differ, [Decided on 2026-12-26](#decided-on-2026-12-26) and [the second drawing](#part-1-second-drawing-proposed-not-approved) win.
 
 ## Decided
 
@@ -59,37 +59,47 @@ The owner's words while planning. It replaces the earlier proposed flow and its 
 
 Said in reply and not objected to (not an explicit pick): flavours join by themselves with a "Separate" button; 20 MB at most per photo; rare settings (announcement, questions) in a short list on Home; "Show me how" links where people may get stuck.
 
-## Part 1 as drawn (proposed, not approved)
+## The first drawing of part 1 was turned down (2026-12-26)
 
-| Screen | Taken from | What setup changes |
+The owner gave it 3 out of 10. It felt rushed, things were missing (the questions section and the back of the service cards among them), and the screens were below the ones made together before. What they ask for:
+
+- Related things close together, nothing competing, no big half-empty page.
+- Several options can be ticked; every suggestion can be edited; "add my own" wherever options are offered, the tone of voice included.
+
+## Part 1, second drawing (proposed, not approved)
+
+The café page inside each picture is drawn by the guest page's own renderer with made-up details, in Arabic and English.
+
+| Screen | One question | On it |
 |---|---|---|
-| 1 Photos | Setup's first screen today | Adds the 20 MB and 25 menu photo limits. Menu reading runs while part 1 is done |
-| 2 Name, logo and cover | Your page > Name, logo and cover | Filled in, both names on one row. Rating is left for later on Your page |
-| 3 Opening hours | Your page > Opening hours | Filled from the bio. Holiday and special day are left for later |
-| 4 Choose your page style | The same style screen | The "For you" circle becomes two: Logo and Posts |
-| 5 Voice | New | Three voices in Arabic and English; "Write my own" |
-| 6 Phone and links | Your page > Phone and links | The main number on top, checked by the main button |
-| 7 Services | Your page > Services | Ticks on found ones, ideas to add; a row opens the card as built |
-| 8 First checkpoint | Page style and words | Rows: Words, WhatsApp messages, Bottom of your page. "Publish now" or "Keep going" |
-| Windows | Words on your page, the card's button (with the number switch), WhatsApp messages, Bottom of your page, the Add box | None |
-| 9 Live, and coming back | QR and share buttons; Home with today's "finish setting up" card | Next is the menu; the card shows the three parts |
+| 1 | Send us what you have | Owner's name; logo, cover, social screenshots, menu photos or PDF; what gets filled from them |
+| 2 | Is this your café? | The real top of the page; name in both languages, place, logo and cover, rating |
+| 3 | Which look is yours? | The page styles with the café's own name and photo; colours from the logo, from the posts, or any |
+| 4 | When are you open? | The real hours part; several days at once, closed days, holiday, clock |
+| 5 | How do people reach you? | The real buttons; main number; map, branches, Wi-Fi; social links; ways to pay; add a number or link |
+| 6 | How should we sound? | Three voices, tick one or two, edit each, write your own, more voices; language guests see first |
+| 7 | What do you offer? | The card and its back; tick found services, ideas, add your own. A row opens its back: price, three points, button words, where it goes, message |
+| 8 | What do people ask you? | The real questions part; tick suggested ones, edit, add your own |
+| 9 | Show people your place | About, several gallery photos at once, reviews |
+| 10 | Check your words | Tabs: buttons, section titles, WhatsApp messages (both languages), bottom of the page and the saved contact |
+| End | Your page is ready | Move or hide parts, today's news, change anything again; "Publish now" or "Keep going to my menu" |
 
-States drawn: while photos are read, a photo over the size limit, a reading that failed, no AI.
+Also drawn: the windows (add a number, own voice, own question, review), the live page with its QR code, coming back later from Home, while photos are read, a photo that is too big or unreadable, and both ways without the AI reader.
 
-**Without the AI reader** (lower plan, or it fails): screen 1 asks for logo and cover only; names, hours and numbers are typed; the style circles come from the logo and the colours; the voices are ready sentences with the café's name.
+**Still to draw.** Part 2: categories; items (flavours as one item, sizes, extras, details); choices; photos by category; preparation time per group; checkpoint. Part 3: ways to order, hours, delivery price, tax, service and currency; who gets orders, phones, tables, extra minutes, late time and limits; offers; loyalty; who works with you; checkpoint and "Show me how".
 
-**Where today's steps went:** welcome to 1; name and area to 2; hours to 3; style to 4; About to 5 and 8; quick actions to 6; services to 7; home preview and publish to 8; done to 9. Skip, resume, the language switch and the unsaved copy on the phone stay. Nothing is left out.
-
-**To keep when building:** the one-time "are you sure" on the style; Publish asks for confirmation of any value read but not confirmed, and for a name and a number if screen 6 was skipped; a typed value is never overwritten by a later reading.
+**Not in setup:** stopping orders and "sold out today" (for a busy day); planned changes (later, from Home); sales, order history, customers and Wi-Fi sign-ups (empty at the start); page link, plan and QR look (set by NexTap); search text (background work, later); Telegram (later, optional); size chart (clothes shops only).
 
 **To check before building:**
 
-- Voice: today it shapes the About, services and the main button. Titles, bottom words and messages would come from ready lines per voice, at no AI cost.
+- Voice: today one of three voices goes to the reader and shapes About, services and the main button. Mixing two voices and writing from the owner's own lines are small code changes to the same call. Titles, bottom words and messages would come from ready lines per voice.
+- Suggested services, questions and reviews read from posts: whether the existing call can return them, so there is no new cost.
+- Team: cashiers and waiters are added by name and PIN; helpers are invited by email. There is no invite by phone.
 - Writing the café's name in the second language when no photo shows it.
 - Reading colours from screenshots on the phone (no AI cost) without picking up the app's own white and blue.
-- Menu photos: 25 is what the owner chose; the code reads 20. Five more photos cost about half a US cent per new café, once, and only when 21 or more are sent (from the menu reading eval, about 0.8 US cents per ten pages).
+- Menu photos: 25 was chosen; the code reads 20. Five more cost about half a US cent per new café, once.
 - PDF upload, and no database change.
-- The pictures are drawings that follow the built screens, not screenshots of a built setup.
+- Found while drawing: on the guest page an Arabic word at the bottom (the big footer word) is cut at its lower edge. The picture shows it whole.
 
 ## Waiting for the owner
 
