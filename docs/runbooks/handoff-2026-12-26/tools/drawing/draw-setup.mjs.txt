@@ -1,0 +1,203 @@
+// New café setup drawings. Run: DRAW_IMG=<photos folder> node draw-setup.mjs <out folder>
+// Needs parts.mjs beside it (the shared look, from the loyalty drawings).
+import { readFileSync } from "node:fs";
+import { group, icon, render, shot } from "./parts.mjs";
+
+const IMG = process.env.DRAW_IMG ?? "(owner's files) design/landing/src/shared/img";
+const img = (name) => `data:image/webp;base64,${readFileSync(`${IMG}/${name}.webp`).toString("base64")}`;
+const P = { cover: img("bar"), latte: img("latte"), caramel: img("caramel"), croissant: img("croissant"), bun: img("bun"), pistachio: img("pistachio") };
+
+const T = {
+  en: {
+    cafe: "Dar El Bon", lang: "العربية", skip: "Skip for now", part: ["Your page", "Menu", "Orders"], of: (a, b) => `${a} of ${b}`,
+    welcome: "Welcome to NexTap", welcomeSub: "Send your photos and we fill the page for you. You check it after.", yourName: "Your name", mona: "Mona",
+    up: [["Logo", "The circle at the top of your page"], ["Cover photo", "The big picture behind your name"], ["Menu photos or PDF", "We write the items. Up to 25 pages"], ["Screenshot of your Instagram or Facebook", "We read your area and hours"]],
+    add: "Add", added: "Added", continue: "Continue",
+    nameT: "This is the top of your page", nameEn: "Name in English", nameAr: "Name in Arabic", area: "Area", areaV: "Maadi, Road 9", fromNx: "From NexTap", fromPhoto: "From your photos", logo: "Logo", coverW: "Cover", change: "Change",
+    hoursT: "When are you open?", every: "Every day", days: ["Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri"], opens: "Opens", closes: "Closes", am: "8:00 AM", pm: "1:00 AM", cairo: "Cairo time. Past midnight counts as the same day.",
+    styleT: "Choose your page style", full: "See the whole page", colours: ["For you", "Red", "Brown", "Green", "Blue", "Black"], once: "You choose once. After that, NexTap can change it for you.", use: "Use this style",
+    contactT: "How do customers reach you?", wa: "WhatsApp", need: "Needed to publish", phone: "Phone for calls", addr: "Address or map link", addrV: "12 Road 9, Maadi", pay: "InstaPay, Vodafone Cash", social: "Instagram, TikTok, Facebook", none: "Not added", more: "Add more", call: "Call", dir: "Directions",
+    servT: "What else do you offer?", servSub: "Customers see each one as a card. They press it to message you.", serv: [["Catering for events", "Message: I want catering"], ["Book a table", "Message: I want to book"]], addServ: "Add a service", turn: "Turn the card to see the message",
+    ready: "Your page is ready", readySub: "Check it, then publish. You can change anything later.", publish: "Publish my page", later: "Later",
+    live: "Your page is live", addr2: "nextap.pro/b/dar-el-bon", print: "Print the QR code", share: "Share the link", next: "Next: add your menu", done: "Finish later",
+    menuT: "Add your menu", menuSub: "Photos or a PDF of the printed menu. Up to 25 pages.", tips: ["One page in each photo", "Flat, in good light", "The same page only once"], takePhotos: "Choose photos or PDF", typeIt: "Type the items myself", later2: "Photos of each item come after this step.",
+    checkT: "Check your menu", checkSub: "31 items in 4 categories. Press anything to change it.", all: "All", cats: ["Coffee", "Cold", "Bakery"], items: [["Turkish coffee", "35"], ["Cappuccino", "60"], ["Iced caramel latte", "75"], ["Cheese croissant", "55"]], egp: "EGP", addItem: "Add an item", addCat: "Add a category", right: "Looks right",
+    photoT: "Add item photos", photoSub: "Send them all together. We put each one on its item.", choose: "Choose photos", placed: "Where your photos went", isIt: "Is this right?", change2: "Change", noPhoto: "No photo yet", extra: "It is an extra, not an item",
+    optT: "Choices for coffee", optSub: "Customers pick these when they order. Untick what you don't have.", optSize: "Size", sizes: [["Single", ""], ["Double", "+15 EGP"]], optMilk: "Milk", milks: [["Full fat", ""], ["Skimmed", ""], ["Oat", "+20 EGP"]], addOpt: "Add a choice", nextCold: "Next: cold drinks",
+    offT: "An opening offer?", offSub: "This is how a customer sees it.", offName: "Coffee and croissant", offNew: "New price", offOld: "115 EGP", offPrice: "95 EGP", use2: "Add this offer", editIt: "Change it", other: "Other ideas", otherV: "10% off the first week · Free delivery over 200",
+    ordT: "How do customers order?", modes: ["Delivery", "At the table", "Pickup"], fee: "Delivery price", feeV: "20 EGP", tax: "Tax", taxV: "14% added", service: "Service at the table", serviceV: "None", tables: "Number of tables", tablesV: "12", stack: "Two offers on one order", stackV: "Customer gets both", saveOrd: "Continue",
+    allT: "Your menu is ready", allSub: "31 items, 1 offer, orders on WhatsApp.", update: "Publish my menu",
+    liveAll: "Menu and orders are live", liveSub: "The same QR code now opens them.", home: "Go to Home",
+  },
+  ar: {
+    cafe: "دار البن", lang: "English", skip: "تخطَّ الآن", part: ["صفحتك", "المنيو", "الطلبات"], of: (a, b) => `${a} من ${b}`,
+    welcome: "أهلًا بك في NexTap", welcomeSub: "أرسل صورك ونحن نملأ الصفحة، ثم تراجعها.", yourName: "اسمك", mona: "منى",
+    up: [["اللوجو", "الدائرة أعلى صفحتك"], ["صورة الغلاف", "الصورة الكبيرة خلف الاسم"], ["صور المنيو أو ملف PDF", "نكتب الأصناف منها. حتى 25 صفحة"], ["صورة شاشة من إنستجرام أو فيسبوك", "نقرأ منها المنطقة والمواعيد"]],
+    add: "أضف", added: "تمت الإضافة", continue: "متابعة",
+    nameT: "هذا أعلى صفحتك", nameEn: "الاسم بالإنجليزية", nameAr: "الاسم بالعربية", area: "المنطقة", areaV: "المعادي، شارع 9", fromNx: "من NexTap", fromPhoto: "من صورك", logo: "اللوجو", coverW: "الغلاف", change: "تغيير",
+    hoursT: "ما مواعيد العمل؟", every: "كل يوم", days: ["سبت", "أحد", "اثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة"], opens: "يفتح", closes: "يغلق", am: "8:00 ص", pm: "1:00 ص", cairo: "بتوقيت القاهرة. بعد منتصف الليل يُحسب على اليوم نفسه.",
+    styleT: "اختر شكل صفحتك", full: "عرض الصفحة كاملة", colours: ["لك", "أحمر", "بني", "أخضر", "أزرق", "أسود"], once: "تختاره مرة واحدة، وبعدها يغيّره NexTap عند الطلب.", use: "استخدام هذا الشكل",
+    contactT: "كيف يتواصل معك العملاء؟", wa: "واتساب", need: "مطلوب للنشر", phone: "رقم المكالمات", addr: "العنوان أو رابط الخريطة", addrV: "12 شارع 9، المعادي", pay: "إنستاباي وفودافون كاش", social: "إنستجرام وتيك توك وفيسبوك", none: "لم يُضف", more: "إضافة المزيد", call: "اتصال", dir: "الاتجاهات",
+    servT: "ماذا تقدم أيضًا؟", servSub: "تظهر كل خدمة في بطاقة، وبالضغط عليها يراسلك العميل.", serv: [["تجهيز المناسبات", "الرسالة: أريد تجهيز مناسبة"], ["حجز ترابيزة", "الرسالة: أريد الحجز"]], addServ: "إضافة خدمة", turn: "اقلب البطاقة لرؤية الرسالة",
+    ready: "صفحتك جاهزة", readySub: "راجعها ثم انشرها. يمكنك تغيير أي شيء لاحقًا.", publish: "نشر صفحتي", later: "لاحقًا",
+    live: "صفحتك الآن على الإنترنت", addr2: "nextap.pro/b/dar-el-bon", print: "طباعة رمز QR", share: "مشاركة الرابط", next: "التالي: أضف المنيو", done: "أكمل لاحقًا",
+    menuT: "أضف المنيو", menuSub: "صور أو ملف PDF للمنيو المطبوع. حتى 25 صفحة.", tips: ["صفحة واحدة في كل صورة", "مستوية وفي إضاءة جيدة", "لا تكرر الصفحة نفسها"], takePhotos: "اختيار الصور أو ملف PDF", typeIt: "سأكتب الأصناف بنفسي", later2: "صور الأصناف تأتي بعد هذه الخطوة.",
+    checkT: "راجع المنيو", checkSub: "31 صنفًا في 4 أقسام. اضغط على أي شيء لتغييره.", all: "الكل", cats: ["القهوة", "البارد", "المخبوزات"], items: [["قهوة تركي", "35"], ["كابتشينو", "60"], ["آيس لاتيه كراميل", "75"], ["كرواسون بالجبنة", "55"]], egp: "ج.م", addItem: "إضافة صنف", addCat: "إضافة قسم", right: "المنيو صحيح",
+    photoT: "أضف صور الأصناف", photoSub: "أرسلها كلها معًا، ونضع كل صورة على صنفها.", choose: "اختيار الصور", placed: "أين ذهبت صورك", isIt: "هل هذا صحيح؟", change2: "تغيير", noPhoto: "بدون صورة بعد", extra: "إنها إضافة وليست صنفًا",
+    optT: "اختيارات القهوة", optSub: "يختارها العميل وقت الطلب. أزل ما لا يتوفر عندك.", optSize: "الحجم", sizes: [["سنجل", ""], ["دبل", "+15 ج.م"]], optMilk: "اللبن", milks: [["كامل الدسم", ""], ["خالي الدسم", ""], ["شوفان", "+20 ج.م"]], addOpt: "إضافة اختيار", nextCold: "التالي: المشروبات الباردة",
+    offT: "عرض للافتتاح؟", offSub: "هكذا يراه العميل.", offName: "قهوة وكرواسون", offNew: "السعر الجديد", offOld: "115 ج.م", offPrice: "95 ج.م", use2: "إضافة العرض", editIt: "تعديله", other: "أفكار أخرى", otherV: "خصم 10% أول أسبوع · توصيل مجاني فوق 200",
+    ordT: "كيف يطلب العملاء؟", modes: ["توصيل", "في المكان", "استلام"], fee: "سعر التوصيل", feeV: "20 ج.م", tax: "الضريبة", taxV: "تضاف 14%", service: "خدمة الطلب في المكان", serviceV: "بدون", tables: "عدد الترابيزات", tablesV: "12", stack: "عرضان على طلب واحد", stackV: "يحصل العميل على الاثنين", saveOrd: "متابعة",
+    allT: "المنيو جاهز", allSub: "31 صنفًا وعرض واحد، والطلبات على واتساب.", update: "نشر المنيو",
+    liveAll: "المنيو والطلبات على الإنترنت", liveSub: "رمز QR نفسه يفتحها الآن.", home: "الذهاب إلى الرئيسية",
+  },
+};
+
+export const extraCss = `<style>
+.wrap2{display:flex;gap:28px;align-items:flex-start}
+.sfoot{border-top:1px solid #e6e6e4;padding:10px 16px 14px;flex:none}
+.sfoot .btn{height:52px}
+.sfoot .q{height:40px;display:flex;align-items:center;justify-content:center;color:#666;font-size:15px}
+.stop{display:flex;justify-content:space-between;align-items:center;padding:6px 16px 8px;font-weight:600;font-size:17px;flex:none}
+.prog{padding:0 16px 10px;border-bottom:1px solid #e6e6e4;flex:none}
+.prog div{display:flex;gap:5px}.prog i{flex:1;height:4px;border-radius:2px;background:#e3e3e1}.prog i.on{background:#171717}
+.prog small{display:block;font-size:13px;color:#555;margin-top:6px}
+.h{font-size:23px;font-weight:700;margin-bottom:6px;line-height:1.35}
+.s{font-size:15px;color:#555;line-height:1.55;margin-bottom:12px}
+.ph{object-fit:cover;display:block;flex:none}
+.tag{font-size:12px;color:#666;background:#f4f4f4;border-radius:7px;padding:2px 7px;font-weight:400}
+.need{font-size:13px;color:#b3261e;font-weight:600}
+.pill{height:36px;padding:0 12px;border-radius:10px;background:#f4f4f4;display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;flex:none}
+.chips{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.chips span{height:44px;border-radius:10px;background:#f4f4f4;display:flex;align-items:center;justify-content:center;font-size:14px}
+.chips .on{background:#171717;color:#fff;font-weight:600}
+.tick{display:flex;align-items:center;gap:12px;min-height:46px;border-bottom:1px solid #e8e8e6;font-size:16px}
+.tick i{width:24px;height:24px;border-radius:7px;background:#171717;color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+.tick i.off{background:#fff;border:1.5px solid #bbb}
+.tick span{flex:1}.tick small{color:#666;font-size:14px}
+.item{display:flex;gap:12px;align-items:center;min-height:68px;border-bottom:1px solid #e8e8e6}
+.item .t{flex:1;min-width:0}.item b{display:block;font-size:16px}.item small{display:block;font-size:14px;color:#666}
+.item img{width:52px;height:52px;border-radius:10px;object-fit:cover}
+.nophoto{width:52px;height:52px;border-radius:10px;border:1.5px dashed #bbb;display:flex;align-items:center;justify-content:center;color:#999;flex:none}
+</style>`;
+
+const logo = (s = 56) => `<span style="width:${s}px;height:${s}px;border-radius:50%;background:#d9ae58;color:#4a1024;display:flex;align-items:center;justify-content:center;border:3px solid #fff;flex:none">${icon("coffee", Math.round(s * .46))}</span>`;
+const hero = (t, h = 190) => `<div style="position:relative;height:${h}px;border-radius:18px;overflow:hidden;background:#4a1024;flex:none">
+  <img class="ph" src="${P.cover}" style="width:100%;height:100%;opacity:.62">
+  <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#fff">${logo(h > 150 ? 62 : 44)}<b style="font-size:${h > 150 ? 27 : 21}px">${t.cafe}</b>${h > 150 ? `<span style="font-size:14px">${t.areaV}</span>` : ""}</div></div>`;
+
+/** The setup frame: back, café name, language, three-part progress, body, one main button, quiet skip. */
+export function frame(l, { part = null, at = 1, total = 1, body, main, quiet = "", back = true, mainOff = false }) {
+  const t = T[l];
+  const bar = part === null ? "" : `<div class="prog"><div>${Array.from({ length: total }, (_, i) => `<i class="${i < at ? "on" : ""}"></i>`).join("")}</div><small>${t.part[part]} · ${t.of(at, total)}</small></div>`;
+  return `<div class="phone" dir="${l === "ar" ? "rtl" : "ltr"}">
+  <div class="status"><span>9:41</span><span>▮▮▮ 82%</span></div>
+  <div class="stop"><div style="display:flex;gap:10px;align-items:center">${back ? `<span class="sq"><span class="flip" style="display:flex">${icon("chevron-left", 22)}</span></span>` : ""}<bdi>${t.cafe}</bdi></div><span class="lang">${t.lang}</span></div>
+  ${bar || `<div style="border-bottom:1px solid #e6e6e4"></div>`}
+  <div class="body">${body}</div>
+  ${main ? `<div class="sfoot"><div class="btn ${mainOff ? "off" : "main"}">${main}</div>${quiet ? `<div class="q">${quiet}</div>` : ""}</div>` : ""}</div>`;
+}
+
+const row = (title, value, end = icon("pencil", 18), tag = "") => `<div class="line"><div><b>${title} ${tag ? `<span class="tag">${tag}</span>` : ""}</b><small>${value}</small></div>${end}</div>`;
+const pill = (text, ic = "plus") => `<span class="pill">${icon(ic, 15)}${text}</span>`;
+const chev = `<span class="flip" style="display:flex">${icon("chevron-right", 20)}</span>`;
+
+export const S = {
+  welcome: (l) => { const t = T[l]; const icons = ["coffee", "image", "file-text", "instagram"];
+    return frame(l, { back: false, main: t.continue, quiet: t.skip, body: `<div class="h">${t.welcome}</div><div class="s">${t.welcomeSub}</div>
+    <label class="first">${t.yourName}</label><div class="box">${t.mona}</div><div style="height:8px"></div>
+    ${t.up.map(([a, b], i) => `<div class="line" style="min-height:70px"><div style="display:flex;gap:12px;align-items:center"><span class="sq">${icon(["circle-user-round", "image", "book-open", "smartphone"][i], 20)}</span><div><b style="font-size:15px">${a}</b><small style="font-size:13px">${b}</small></div></div>${pill(t.add)}</div>`).join("")}` }); },
+  name: (l) => { const t = T[l];
+    return frame(l, { part: 0, at: 1, total: 5, main: t.continue, quiet: t.skip, body: `<div class="h">${t.nameT}</div>${hero(t, 200)}
+    <div style="display:flex;gap:6px;margin:10px 0 2px">${pill(t.logo, "pencil")}${pill(t.coverW, "pencil")}</div>
+    ${row(t.nameEn, "Dar El Bon", icon("pencil", 18), t.fromNx)}${row(t.nameAr, "دار البن", icon("pencil", 18), t.fromPhoto)}${row(t.area, t.areaV, icon("pencil", 18), t.fromPhoto)}` }); },
+  hours: (l) => { const t = T[l];
+    return frame(l, { part: 0, at: 2, total: 5, main: t.continue, quiet: t.skip, body: `<div class="h">${t.hoursT}</div>
+    <div class="chips"><span class="on">${t.every}</span>${t.days.map((d) => `<span>${d}</span>`).join("")}</div>
+    <div style="display:flex;gap:10px"><div style="flex:1"><label>${t.opens}</label><div class="box">${t.am}${icon("clock", 18)}</div></div><div style="flex:1"><label>${t.closes}</label><div class="box">${t.pm}${icon("clock", 18)}</div></div></div>
+    <div class="hint">${t.cairo}</div>` }); },
+  style: (l) => { const t = T[l]; const dots = ["conic-gradient(#a8182f,#7a3c17,#1d5a33,#2a47b4,#111,#a8182f)", "#a8182f", "#7a3c17", "#1d5a33", "#2a47b4", "#161616"];
+    return frame(l, { part: 0, at: 3, total: 5, main: t.use, quiet: t.skip, body: `<div class="title"><b style="font-size:23px">${t.styleT}</b><span class="sq">${icon("search", 19)}</span></div>
+    ${hero(t, 300)}<div style="display:flex;justify-content:center;margin:10px 0">${pill(t.full, "maximize-2")}</div>
+    <div style="display:flex;justify-content:space-between">${t.colours.map((c, i) => `<div style="text-align:center;font-size:12px;color:#555"><span style="display:block;width:44px;height:44px;border-radius:50%;background:${dots[i]};margin:0 auto 4px;${i === 0 ? "outline:2px solid #111;outline-offset:2px" : ""}"></span>${c}</div>`).join("")}</div>
+    <div class="hint" style="text-align:center">${t.once}</div>` }); },
+  contact: (l) => { const t = T[l];
+    return frame(l, { part: 0, at: 4, total: 5, main: t.continue, body: `<div class="h">${t.contactT}</div>
+    <div style="background:#4a1024;border-radius:14px;padding:10px;display:flex;gap:8px">${[["message-circle", t.wa], ["phone", t.call], ["map-pin", t.dir]].map(([i, w]) => `<span style="flex:1;background:#f8f3ec;color:#4a1024;border-radius:10px;height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px">${icon(i, 19)}${w}</span>`).join("")}</div>
+    <label>${t.wa} <span class="need">· ${t.need}</span></label><div class="box"><bdi dir="ltr">010 0123 4567</bdi>${icon("message-circle", 18)}</div>
+    <div style="height:6px"></div>${row(t.phone, `<bdi dir="ltr">02 2358 1122</bdi>`)}${row(t.addr, t.addrV)}${row(t.pay, t.none, pill(t.add))}${row(t.social, "@darelbon")}
+    <div style="margin-top:10px">${pill(t.more)}</div>` }); },
+  services: (l) => { const t = T[l];
+    return frame(l, { part: 0, at: 5, total: 5, main: t.continue, quiet: t.skip, body: `<div class="h">${t.servT}</div><div class="s">${t.servSub}</div>
+    ${t.serv.map(([a, b], i) => `<div style="border-radius:16px;overflow:hidden;background:#f4f4f4;margin-bottom:10px"><img class="ph" src="${i ? P.bun : P.pistachio}" style="width:100%;height:118px"><div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;gap:8px"><div><b style="display:block">${a}</b><small style="color:#666">${b}</small></div>${icon("rotate-3d", 20)}</div></div>`).join("")}
+    <div class="btn">${icon("plus", 18)}${t.addServ}</div>` }); },
+  ready: (l) => { const t = T[l];
+    return frame(l, { main: t.publish, quiet: t.later, body: `<div class="h">${t.ready}</div><div class="s">${t.readySub}</div>
+    ${hero(t, 230)}<div style="background:#4a1024;border-radius:14px;padding:10px;display:flex;gap:8px;margin-top:8px">${[t.wa, t.call, t.dir].map((w) => `<span style="flex:1;background:#f8f3ec;color:#4a1024;border-radius:10px;height:44px;display:flex;align-items:center;justify-content:center;font-size:13px">${w}</span>`).join("")}</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">${[P.pistachio, P.bun].map((s) => `<img class="ph" src="${s}" style="width:100%;height:130px;border-radius:12px">`).join("")}</div>` }); },
+  live: (l) => { const t = T[l];
+    return frame(l, { back: false, main: t.next, quiet: t.done, body: `<div style="text-align:center;margin-top:8px"><span style="display:inline-flex;width:56px;height:56px;border-radius:50%;background:#171717;color:#fff;align-items:center;justify-content:center">${icon("check", 30)}</span>
+    <div class="h" style="margin-top:10px">${t.live}</div><div class="s"><bdi dir="ltr">${t.addr2}</bdi></div>${qr(200)}</div>
+    <div class="btn mt2">${icon("printer", 18)}${t.print}</div><div class="btn mt">${icon("share-2", 18)}${t.share}</div>` }); },
+  menu: (l) => { const t = T[l];
+    return frame(l, { part: 1, at: 1, total: 5, main: t.takePhotos, quiet: t.typeIt, body: `<div class="h">${t.menuT}</div><div class="s">${t.menuSub}</div>
+    <div style="border:1.5px dashed #bbb;border-radius:16px;height:230px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#777">${icon("book-open", 46)}${icon("image-plus", 26)}</div>
+    <div style="margin-top:14px">${t.tips.map((x) => `<div class="tick" style="border:0;min-height:38px;font-size:15px">${icon("check", 18)}<span>${x}</span></div>`).join("")}</div><div class="hint">${t.later2}</div>` }); },
+  check: (l) => { const t = T[l];
+    return frame(l, { part: 1, at: 2, total: 5, main: t.right, body: `<div class="h">${t.checkT}</div><div class="s">${t.checkSub}</div>
+    <div class="seg"><span class="on">${t.all}</span>${t.cats.map((c) => `<span>${c}</span>`).join("")}</div>
+    ${t.items.map(([a, p]) => `<div class="item"><span class="nophoto">${icon("image", 20)}</span><div class="t"><b>${a}</b><small>${p} ${t.egp}</small></div>${icon("pencil", 18)}</div>`).join("")}
+    <div style="display:flex;gap:6px;margin-top:12px"><div class="btn" style="flex:1">${icon("plus", 18)}${t.addItem}</div><div class="btn" style="flex:1">${icon("plus", 18)}${t.addCat}</div></div>` }); },
+  photos: (l) => { const t = T[l]; const src = [null, P.latte, P.caramel, P.croissant];
+    return frame(l, { part: 1, at: 3, total: 5, main: t.continue, quiet: t.skip, body: `<div class="h">${t.photoT}</div><div class="s">${t.photoSub}</div>
+    <div class="btn">${icon("image-plus", 19)}${t.choose}</div><div class="head">${t.placed}</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px">${t.items.map(([a, p], i) => `<div style="border:1px solid #e8e8e6;border-radius:14px;overflow:hidden">${src[i] ? `<img class="ph" src="${src[i]}" style="width:100%;height:112px">` : `<div style="height:112px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#888;font-size:13px">${icon("image-plus", 24)}${t.noPhoto}</div>`}
+    <div style="padding:8px 10px"><b style="display:block;font-size:14px">${a}</b><small style="color:#666">${p} ${t.egp}${src[i] ? ` · <u>${t.change2}</u>` : ""}</small></div></div>`).join("")}</div>` }); },
+  options: (l) => { const t = T[l]; const tick = ([a, p], on = true) => `<div class="tick"><i class="${on ? "" : "off"}">${on ? icon("check", 16) : ""}</i><span>${a}</span><small><bdi>${p}</bdi></small>${icon("pencil", 17)}</div>`;
+    return frame(l, { part: 1, at: 4, total: 5, main: t.nextCold, quiet: t.skip, body: `<div class="h">${t.optT}</div><div class="s">${t.optSub}</div>
+    <div class="head" style="margin-top:6px">${t.optSize}</div>${t.sizes.map((x) => tick(x)).join("")}
+    <div class="head">${t.optMilk}</div>${t.milks.map((x, i) => tick(x, i !== 1)).join("")}
+    <div style="margin-top:14px">${pill(t.addOpt)}</div>` }); },
+  offer: (l) => { const t = T[l];
+    return frame(l, { part: 1, at: 5, total: 5, main: t.use2, quiet: t.skip, body: `<div class="h">${t.offT}</div><div class="s">${t.offSub}</div>
+    <div style="border-radius:18px;overflow:hidden;background:#4a1024;color:#fff"><div style="display:flex;height:170px"><img class="ph" src="${P.latte}" style="width:50%;height:100%"><img class="ph" src="${P.croissant}" style="width:50%;height:100%"></div>
+    <div style="padding:12px 14px"><b style="font-size:19px;display:block">${t.offName}</b><div style="margin-top:4px"><span style="font-size:13px;opacity:.8">${t.offNew}</span> <b style="font-size:20px;color:#e9c27a">${t.offPrice}</b> <s style="opacity:.6;font-size:14px">${t.offOld}</s></div></div></div>
+    <div class="btn mt">${icon("pencil", 17)}${t.editIt}</div><div style="margin-top:8px">${row(t.other, t.otherV, chev)}</div>` }); },
+  order: (l) => { const t = T[l];
+    return frame(l, { part: 2, at: 1, total: 1, main: t.saveOrd, quiet: t.skip, body: `<div class="h">${t.ordT}</div>
+    <div class="seg">${t.modes.map((m) => `<span class="on">${icon("check", 15)}&nbsp;${m}</span>`).join("")}</div><div style="height:10px"></div>
+    ${row(t.fee, t.feeV)}${row(t.tax, t.taxV)}${row(t.service, t.serviceV)}${row(t.tables, t.tablesV)}${row(t.stack, t.stackV)}` }); },
+  allReady: (l) => { const t = T[l];
+    return frame(l, { main: t.update, quiet: t.later, body: `<div class="h">${t.allT}</div><div class="s">${t.allSub}</div>${hero(t, 130)}
+    <div class="seg" style="margin-top:10px"><span class="on">${t.all}</span>${t.cats.map((c) => `<span>${c}</span>`).join("")}</div>
+    ${[[P.latte, 1], [P.caramel, 2], [P.croissant, 3]].map(([s, i]) => `<div class="item"><img src="${s}"><div class="t"><b>${t.items[i][0]}</b><small>${t.items[i][1]} ${t.egp}</small></div><span class="sq">${icon("plus", 19)}</span></div>`).join("")}` }); },
+  liveAll: (l) => { const t = T[l];
+    return frame(l, { back: false, main: t.home, body: `<div style="text-align:center;margin-top:40px"><span style="display:inline-flex;width:56px;height:56px;border-radius:50%;background:#171717;color:#fff;align-items:center;justify-content:center">${icon("check", 30)}</span>
+    <div class="h" style="margin-top:14px">${t.liveAll}</div><div class="s">${t.liveSub}</div>${qr(210)}<div class="s" style="margin-top:10px"><bdi dir="ltr">${t.addr2}</bdi></div></div>
+    <div class="btn mt2">${icon("printer", 18)}${t.print}</div>` }); },
+};
+
+/** A sample square code, not a real one. */
+function qr(size) {
+  const n = 25; let seed = 7; const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const eye = (x, y) => `<rect x="${x}" y="${y}" width="7" height="7" fill="#111"/><rect x="${x + 1}" y="${y + 1}" width="5" height="5" fill="#fff"/><rect x="${x + 2}" y="${y + 2}" width="3" height="3" fill="#111"/>`;
+  let cells = "";
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (!((x < 8 && (y < 8 || y > n - 9)) || (x > n - 9 && y < 8)) && rnd() > .52) cells += `<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="#111"/>`;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges" direction="ltr">${cells}${eye(0, 0)}${eye(n - 7, 0)}${eye(0, n - 7)}</svg>`;
+}
+
+export const words = T;
+export const parts = { row, pill, chev, hero, qr, P };
+
+const sheet = (l, title, list) => [title[0], title[1], `${extraCss}<div class="wrap2">${list.map(([cap, key]) => shot(cap, S[key](l))).join("")}</div>`];
+
+if (process.argv[1]?.endsWith("draw-setup.mjs")) {
+  await render(["en", "ar"].flatMap((l) => {
+    const c = l === "en"
+      ? ["1. First sign-in", "2. Name and photos", "3. Opening hours", "4. Style", "5. Contact", "6. Services", "7. Check the page", "8. Live, with QR", "9. Menu", "10. Check the menu", "11. Item photos", "12. Choices", "13. Opening offer", "14. Ordering", "15. Publish the menu", "16. Done"]
+      : ["1. أول دخول", "2. الاسم والصور", "3. المواعيد", "4. الشكل", "5. التواصل", "6. الخدمات", "7. مراجعة الصفحة", "8. على الإنترنت مع QR", "9. المنيو", "10. مراجعة المنيو", "11. صور الأصناف", "12. الاختيارات", "13. عرض الافتتاح", "14. الطلبات", "15. نشر المنيو", "16. انتهينا"];
+    const keys = ["welcome", "name", "hours", "style", "contact", "services", "ready", "live", "menu", "check", "photos", "options", "offer", "order", "allReady", "liveAll"];
+    const names = l === "en" ? ["Part 1: your page (start)", "Part 1: your page (go live)", "Part 2: the menu", "Part 3: orders"] : ["الجزء 1: صفحتك (البداية)", "الجزء 1: صفحتك (النشر)", "الجزء 2: المنيو", "الجزء 3: الطلبات"];
+    const cuts = [[0, 4], [4, 8], [8, 13], [13, 16]];
+    return cuts.map(([a, b], i) => sheet(l, [`flow-${i + 1}-${l}`, names[i]], keys.slice(a, b).map((k, j) => [c[a + j], k])));
+  }), process.argv[2]);
+}
