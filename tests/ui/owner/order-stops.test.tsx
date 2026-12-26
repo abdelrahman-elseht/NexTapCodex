@@ -87,7 +87,7 @@ describe("where Stop orders is", () => {
   it("is in How to use, in both languages, for pages that take orders", () => {
     const shown = (store: boolean) => visibleDocs(helpDocs, { plan: null, store, role: "owner", loyaltyOn: null, delivery: null });
     const topic = shown(true).find((doc) => doc.id === "stop-orders")!;
-    expect(topic.title).toEqual({ en: "Stop orders for a while", ar: "وقف الطلبات شوية" });
+    expect(topic.title).toEqual({ en: "Stop orders for a while", ar: "إيقاف الطلبات مؤقتًا" });
     for (const step of topic.steps) expect(step.title.ar).toMatch(/[\u0600-\u06FF]/);
     expect(shown(false).map((doc) => doc.id)).not.toContain("stop-orders");
   });

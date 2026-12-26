@@ -7,7 +7,7 @@ import { helpDocs } from "@/apps/owner/help/topics/docs";
 
 const ids = (can: { stamps: boolean; manager: boolean; camera: boolean }) => counterDocs(helpDocs, can).map((doc) => doc.id);
 const everything = { stamps: true, manager: true, camera: true };
-const ORDER_TOPICS = ["pin", "new-order", "fake-order", "ready", "cancel-order", "stop-orders"];
+const ORDER_TOPICS = ["first-day", "pin", "new-order", "red-screen", "fake-order", "ready", "cancel-order", "stop-orders"];
 const PHONE_TOPICS = ["counter-ring", "counter-sign-out", "counter-leave", "sold-out-counter"];
 // The two a lesson sends a phone to when it gets no notifications.
 const SETUP_TOPICS = ["install", "allow-notifications"];
