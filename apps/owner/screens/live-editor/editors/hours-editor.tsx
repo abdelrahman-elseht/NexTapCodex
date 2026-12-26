@@ -1,7 +1,7 @@
 // Owns the opening hours editor: press the days, set one time for them (or closed), see the week change, then the
-// window's one button saves them. Below the week: special dates (a day off, a holiday, different hours) and the café's time
-// zone, each one line until opened. The page works "Open now" or "Closed now" out from these on the guest's phone
-// (open-status.js). Mapping: hours-model.ts; several days at once: hours-days.ts.
+// window's one button saves them. Below the week: special dates (a day off, a holiday, different hours), one line until
+// opened. The page works "Open now" or "Closed now" out from these and the café's time zone ("Page style and words",
+// ../look/zone-screen.tsx) on the guest's phone (open-status.js). Mapping: hours-model.ts; several days at once: hours-days.ts.
 // DayRows and TimePair are the older row-per-day controls, still used by order times and the update banner.
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
@@ -13,7 +13,7 @@ import type { Anchor } from "../../../help/anchors";
 import { pick, type Locale } from "../copy";
 import type { ProfileModel } from "../profile-model";
 import { Switch } from "./controls";
-import { applyDays, dayValue, daysName, rangesName, weekDays, weekGroups, pickTimezone, writtenAnotherWay, type Day } from "./hours-days";
+import { applyDays, dayValue, daysName, rangesName, weekDays, weekGroups, writtenAnotherWay, type Day } from "./hours-days";
 import { DAY_NAMES, MAX_SPECIAL_DATES, newSpecialRow, specialRowsFrom, specialRowsProblem, timeOf, timezoneOf, withSpecialRows, type DayRow, type SpecialRow } from "./hours-model";
 import type { EditorProps } from "./types";
 
@@ -21,12 +21,6 @@ const inputClass = "h-11 text-base";
 // on a 320 px phone the usual padding cuts AM/PM off
 const timeClass = `${inputClass} max-[359px]:px-1`;
 const QUARTERS = Array.from({ length: 96 }, (_, index) => timeOf(index * 15));
-
-/** Every time zone this browser knows, with the current one first when it is not in the list. */
-function timezoneChoices(current: string): string[] {
-  const known = (Intl as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.("timeZone") ?? [];
-  return known.includes(current) ? known : [current, ...known];
-}
 
 function overnightNote(locale: Locale, start: string, end: string): string {
   if (!start || !end) return ""; // an unset time (the setup wizard's empty hours) says nothing yet
@@ -185,7 +179,6 @@ export function HoursEditor({ ctx, model, onChange, onPickedDays, startSpecial =
   const [picked, setPicked] = useState<number[]>([]);
   const [value, setValue] = useState<DayRow | null>(null);
   const [special, setSpecial] = useState(startSpecial);
-  const [zone, setZone] = useState(false);
   const before = weekDays(base);
   const now = picked.length && value ? before.map((day, row): Day => (picked.includes(row) ? { ranges: value.open ? [{ start: value.start, end: value.end }] : [] } : day)) : before;
   const timezone = timezoneOf(model);
@@ -262,17 +255,6 @@ export function HoursEditor({ ctx, model, onChange, onPickedDays, startSpecial =
         <div data-help="hours.special" className="grid">
           <Line title={pick(locale, "Holiday or special day", "إجازة أو يوم خاص")} value={rows.length ? String(rows.length) : ""} open={specialOpen} onToggle={() => setSpecial(!specialOpen)} />
           {specialOpen && <SpecialDates locale={locale} model={model} timezone={timezone} onChange={onChange} />}
-        </div>
-        <div className="grid border-t">
-          <Line title={pick(locale, "Time zone", "المنطقة الزمنية")} value={timezone.replace(/_/g, " ")} open={zone} onToggle={() => setZone(!zone)} />
-          {zone && (
-            <label className="grid gap-1 pb-2 text-xs text-muted-foreground">
-              <select aria-label={pick(locale, "Time zone", "المنطقة الزمنية")} className="h-11 rounded-md border bg-background px-3 text-base" dir="ltr" value={timezone} onChange={(event) => onChange(pickTimezone(model, event.target.value))}>
-                {timezoneChoices(timezone).map((name) => <option key={name} value={name}>{name.replace(/_/g, " ")}</option>)}
-              </select>
-              {pick(locale, "Your page shows Open now or Closed now by this clock.", "تعرض صفحتك مفتوح الآن أو مغلق الآن حسب هذا التوقيت.")}
-            </label>
-          )}
         </div>
       </div>
     </div>

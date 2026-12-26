@@ -53,7 +53,7 @@ Only the parts that differ are shown: every step also has `title`, `short` and `
 | `page.toolbar`, `page.toolbar.up`, `.down`, `.hide` | the toolbar, or a button of it, for the part tapped last |
 | `page.tab.<home\|catalog\|cart>` | the preview's bottom tabs |
 
-A part on another tab, or behind Customer view, needs no extra step: the bubble leads there ("Tap this tab at the bottom.", "Tap Edit.").
+A part on another tab, or behind Customer view, needs no extra step: the bubble leads there ("Tap this tab at the bottom.", "Tap Back.").
 
 - A tap on the gallery opens the Photos screen (`photos.add`), not a window.
 - Services, reviews and locations keep their + Add card at the end of a swiped row, where a mouse drag opens a card. Tap the section instead: its list screen opens, with its own Add button: `{ kind: "see", anchor: "editor.add", appears: "editor.fields" }`, then `editor.done`, which goes back to the list (nothing to close).

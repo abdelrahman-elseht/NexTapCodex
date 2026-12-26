@@ -196,21 +196,21 @@ Keep: Sold out is 2 presses and live at once; the Save button on a product row a
 
 Inventory: `editor.md`.
 
-Step 1 of [PAGE_EDITOR_SCREEN.md](PAGE_EDITOR_SCREEN.md) is built (not live): first screen, several days at once, publish states. "Name, logo and cover", "Photos" and the four lists (services, reviews, locations, questions) are built too. Step 1 covers E-1 (the style card is in the page view only) and the closed-days part of E-10; Photos covers the photo part of E-10 (Undo). The rest is open.
+Step 1 of [PAGE_EDITOR_SCREEN.md](PAGE_EDITOR_SCREEN.md) is built (not live): first screen, several days at once, publish states. "Name, logo and cover", "Photos" and the four lists (services, reviews, locations, questions) are built too. Step 1 covers E-1 (the style card is in the page view only) and the closed-days part of E-10; Photos covers the photo part of E-10 (Undo). E-2, E-6, E-8 and E-11 are marked in the table. The other rows are not marked here.
 
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
 | E-1 | On first open the style picker takes about 500 px on a phone; on a computer the preview starts at y 770 of 800 | Crowded | 1 | B | E-F3 |
-| E-2 | Edit never shows which changes are not live yet; "Saved privately" reads as finished | Misleading | 1 | B | E-F2 |
+| E-2 | Done, not live. Edit never shows which changes are not live yet; "Saved privately" reads as finished | Misleading | 1 | B | E-F2 |
 | E-3 | No undo, no older version, no way to take the page offline, no way to change the style again | Missing | 1 | B, C | E-F8 |
 | E-4 | Order types, times and charges are reached only by putting an item in the cart | Purpose | 1 | B | round 3 |
 | E-5 | The order-times question comes before "this page is not ready" | Misleading | 2 | B | E-F6 |
-| E-6 | Publish failed or changed elsewhere: no Try again, no Reload button; the top line still says "Saved privately" | Feedback | 1 | B | E-F34, E-F35 |
+| E-6 | Done, not live. Publish failed or changed elsewhere: no Try again, no Reload button; the top line still says "Saved privately" | Feedback | 1 | B | E-F34, E-F35 |
 | E-7 | Preview fails, slow or offline: no message, no retry | Missing | 2 | B | round 2 |
-| E-8 | Phone top bar: language, Edit, Customer view, Publish and Actions compete; icons are 40 px | Competing | 2 | B | E-F4 |
+| E-8 | Done, not live. Phone top bar: language, Edit, Customer view, Publish and Actions compete; icons are 40 px | Competing | 2 | B | E-F4 |
 | E-9 | At 320 px titles and style names are cut; name-window lesson hides its label | Layout | 2 | B | E-F5 |
 | E-10 | Deleting a photo, special date or offer acts at once; "Same hours every day" opens closed days | Feedback | 2 | B, C | E-F13, E-F14 |
-| E-11 | Time zone is a list of about 400 English names with no search | Layout | 2 | B | E-F17 |
+| E-11 | Done, not live. Time zone is a list of about 400 English names with no search | Layout | 2 | B | E-F17 |
 | E-12 | Offers: an unfinished offer looks like a saved one; no preview in the cart; offers end after 7 days with nothing saying so | Misleading | 1 | C, B | E-F19, E-F22, Help list |
 | E-13 | Service card has seven groups; stars and ".0 to .9" chips look like two ratings | Crowded | 2 | B | E-F16, E-F18 |
 | E-14 | Translation: two different counts for missing texts | Misleading | 2 | B | E-F23 |

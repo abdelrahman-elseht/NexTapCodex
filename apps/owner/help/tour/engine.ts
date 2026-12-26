@@ -109,7 +109,7 @@ function detour(world: World, anchor: Anchor): { anchor: Anchor; say: Step["say"
     return anchor !== "part.back" && has(world, "part.back") ? { anchor: "part.back", say: detourWords.back } : null;
   }
   if (!inPreview(anchor)) return null;
-  if (world.preview === "customer") return { anchor: "pages.view.edit", say: detourWords.edit };
+  if (world.preview === "customer") return { anchor: "part.back", say: detourWords.back };
   const panel: PreviewPanel | undefined = PAGE_SECTIONS[anchor.split(".")[1] as PageSection];
   return panel && world.panel && panel !== world.panel ? { anchor: `page.tab.${panel}`, say: detourWords.tab } : null;
 }

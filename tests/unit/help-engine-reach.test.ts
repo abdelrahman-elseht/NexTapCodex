@@ -132,7 +132,7 @@ describe("the preview", () => {
     step({ kind: "see", anchor: "nav.pages", appears: "pages.publish" }),
     step({ kind: "see", anchor: "page.catalog-offers", appears: "offers.add" }),
   ];
-  const here = (patch: Partial<World>) => world(["nav.pages", "pages.publish", "pages.view.edit"], patch);
+  const here = (patch: Partial<World>) => world(["nav.pages", "pages.publish", "part.back"], patch);
 
   it("holds its place while the preview reloads", () => {
     const { run, start } = play([offers[0]!, step({ kind: "tap", anchor: "page.gallery" })], here({}));
@@ -145,7 +145,7 @@ describe("the preview", () => {
   });
 
   it.each([
-    ["Customer view is on", { preview: "customer" as const }, "pages.view.edit"],
+    ["Customer view is on", { preview: "customer" as const }, "part.back"],
     ["the part is on another tab", { panel: "home" as const }, "page.tab.catalog"],
   ])("leads the owner back when %s, without losing the step", (_name, patch, lit) => {
     const { start, topics } = play(offers, here(patch));

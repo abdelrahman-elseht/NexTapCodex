@@ -1,32 +1,42 @@
-// Guards the Pages top bar's two views: Edit (pills and example content) and Customer view (the page as customers will see it).
+// Guards "See my page": the way back and the screen's name on top, no view switch or Publish there, and Publish in the bar
+// under the page only while something waits (ringed after "Show me the Publish button").
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { TopBar, type PreviewMode } from "@/apps/owner/screens/live-editor/top-bar";
+import { PagePublishBar, type PublishBarProps } from "@/apps/owner/screens/live-editor/home/publish-bar";
+import { TopBar } from "@/apps/owner/screens/live-editor/top-bar";
 
-const bar = (mode: PreviewMode, locale: "en" | "ar" = "en") => renderToStaticMarkup(
-  <TopBar locale={locale} title="Northside" status="saved" mode={mode} publishing={false} disabled={false}
-    onToggleLocale={() => undefined} onModeChange={() => undefined} onPublish={() => undefined} />,
-);
+const none = () => undefined;
+const bar = (more: Partial<PublishBarProps> = {}) => renderToStaticMarkup(<PagePublishBar locale="en" status="saved" waiting neverPublished={false} savedSection={null}
+  publishing={false} slow={false} publishState="idle" issue={null} notice="" conflict={false} liveUrl={null}
+  onPublish={none} onOpen={none} onKeepMine={none} onTakeLatest={none} onDismiss={none} {...more} />);
 
-describe("live editor top bar", () => {
-  it("offers Edit and Customer view as one switch, with the open view pressed", () => {
-    const edit = bar("edit");
-    expect(edit).toContain('aria-pressed="true" aria-label="Edit the page"');
-    expect(edit).toContain('aria-pressed="false" aria-label="See the page exactly as customers will"');
-    expect(edit).toContain("Saved privately");
-    const customer = bar("customer");
-    expect(customer).toContain('aria-pressed="true" aria-label="See the page exactly as customers will"');
-    expect(customer).toContain("As customers will see it, with your unpublished changes");
-    expect(customer).not.toContain("Taps do not edit");
+describe("the top of See my page", () => {
+  it("has the way back and the screen's name, in both languages", () => {
+    const html = renderToStaticMarkup(<TopBar locale="en" onBack={none} />);
+    expect(html).toContain('aria-label="Back"');
+    expect(html).toContain("See my page");
+    expect(html.match(/<button/g)).toHaveLength(1);
+    expect(renderToStaticMarkup(<TopBar locale="ar" onBack={none} />)).toContain("عرض صفحتي");
+  });
+});
+
+describe("the bar under See my page", () => {
+  it("says what waits above Publish, and after a failed publish says why, never that it is saved privately", () => {
+    expect(bar()).toContain("You have changes customers don&#x27;t see yet.");
+    const failed = bar({ publishState: "failed", notice: "Couldn't reach NexTap." });
+    expect(failed).toContain("Couldn&#x27;t reach NexTap.");
+    expect(failed).toContain('data-help="pages.publish"');
+    expect(failed).not.toContain("Saved privately");
   });
 
-  it("lets the title follow its own text direction, so an English name in Arabic is not clipped at its start", () => {
-    expect(bar("edit", "ar")).toContain('<h1 dir="auto"');
+  it("has no Publish button while nothing waits", () => {
+    expect(bar({ waiting: false })).not.toContain("pages.publish");
   });
 
-  it("names both views in Arabic", () => {
-    const html = bar("customer", "ar");
-    expect(html).toContain("عرض العميل");
-    expect(html).toContain("كما سيراها العملاء، مع تعديلاتك غير المنشورة");
+  it("points Publish out when asked", () => {
+    expect(bar()).not.toContain("publish-ring-catcher");
+    const ringed = bar({ ring: true });
+    expect(ringed).toContain("publish-ring-catcher");
+    expect(ringed).toContain('data-ring="true"');
   });
 });

@@ -1,9 +1,11 @@
 // Owns the bottom of the Pages lists: what waits to be published, the one Publish button, what a publish answered, and
 // the questions a save can ask (another phone changed the page). The button is there only while something waits.
-// Excludes publishing itself (../publish.ts, ../use-profile-draft.ts) and the page views, which keep their top bar.
-import type { ReactNode } from "react";
+// It is under "See my page" too. The offers window can ring Publish: the rest of the screen dims, as in a lesson, until
+// the next tap or key. Excludes publishing itself (../publish.ts, ../use-profile-draft.ts).
+import { useEffect, useRef, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
+import { cn } from "@/apps/shared/utils";
 import { PublishingLabel, slowPublishText } from "@/apps/owner/publish-feedback";
 import { pick, type Locale } from "../copy";
 import { sectionTitle } from "../editors/section-editor";
@@ -29,6 +31,9 @@ export type PublishBarProps = {
   onPublish: () => void;
   /** What has to be done before Publish can work, said while the button waits. */
   before?: string | undefined;
+  /** Point Publish out, after "Show me the Publish button". */
+  ring?: boolean | undefined;
+  onRingDone?: (() => void) | undefined;
   /** A quieter button that sits above Publish. */
   extra?: ReactNode;
   /** Only why a save did not happen and what to do about it, for a footer that has its own main button. */
@@ -46,7 +51,15 @@ export type PublishBarProps = {
 };
 
 export function PagePublishBar(props: PublishBarProps) {
-  const { locale, status, waiting, publishing, publishState, issue, notice, conflict, liveUrl } = props;
+  const { locale, status, waiting, publishing, publishState, issue, notice, conflict, liveUrl, ring, onRingDone } = props;
+  const publish = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!ring) return;
+    publish.current?.focus();
+    const done = () => onRingDone?.();
+    document.addEventListener("keydown", done);
+    return () => document.removeEventListener("keydown", done);
+  }, [ring]);
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const published = publishState === "published" && !waiting;
   // "Your page is published." is this bar's own line; other notices say why something was not saved.
@@ -120,8 +133,11 @@ export function PagePublishBar(props: PublishBarProps) {
             )}
             {props.before && !issue && <p role="status" className="text-center text-sm text-balance text-destructive">{props.before}</p>}
             {props.extra}
-            <Button type="button" size="touch-lg" className="w-full text-base font-semibold" data-help="pages.publish" data-help-state={publishState}
-              disabled={publishing} aria-busy={publishing} onClick={props.onPublish}>
+            {/* Takes the next tap, over the preview frame too (its own taps never reach this document). */}
+            {ring && <div aria-hidden="true" data-testid="publish-ring-catcher" className="fixed inset-0 z-[59]" onClick={onRingDone} />}
+            <Button ref={publish} type="button" size="touch-lg" data-help="pages.publish" data-help-state={publishState} data-ring={ring || undefined}
+              className={cn("w-full text-base font-semibold motion-reduce:transition-none", ring && "relative z-[60] shadow-[0_0_0_6px_var(--background),0_0_0_200vmax_rgb(0_0_0/0.55)]")}
+              disabled={publishing} aria-busy={publishing} onClick={() => { onRingDone?.(); props.onPublish(); }}>
               {publishing ? <PublishingLabel locale={locale} /> : t("Publish", "نشر")}
             </Button>
           </>
