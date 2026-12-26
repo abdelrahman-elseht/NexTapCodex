@@ -53,6 +53,7 @@ describe("plain owner words", () => {
     expect(mediaTitle("image/webp", 0, "en")).toBe("Photo 1 (WebP)");
     expect(mediaDetails({ byteLength: 12_288, referencesCount: 2 }, "en")).toBe("12 KB · used in 2 places");
     expect(mediaDetails({ byteLength: 10, referencesCount: 0 }, "en")).toBe("1 KB · not used on the page");
+    expect(mediaDetails({ byteLength: 10, referencesCount: 0, onLivePage: 1 }, "en")).toBe("1 KB · on your live page until you publish");
   });
 
   it("turns error codes into sentences and keeps real sentences", () => {

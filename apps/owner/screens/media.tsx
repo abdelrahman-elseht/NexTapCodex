@@ -17,6 +17,8 @@ type LibraryAsset = {
   referencesCount: number;
   width?: number | null;
   height?: number | null;
+  /** The live page shows it, also when the saved draft no longer does. */
+  onLivePage?: number;
 };
 
 export default function Media({ businessId, pageId, locale }: ContextProps) {
@@ -94,7 +96,7 @@ export default function Media({ businessId, pageId, locale }: ContextProps) {
                   </div>
                   <span className="truncate text-sm font-medium">{mediaUse(asset, locale)}</span>
                   <span className="text-xs text-muted-foreground">{mediaDetails(asset, locale)}</span>
-                  {asset.referencesCount === 0 && (
+                  {asset.referencesCount === 0 && !asset.onLivePage && (
                     <Button type="button" size="sm" variant="outline" className="justify-self-start" data-help="tour.media.delete" disabled={Boolean(deleting)}
                       onClick={() => void remove(asset, index)}>
                       <Trash2 aria-hidden="true" />
@@ -148,10 +150,11 @@ export function mediaTitle(contentType: string, index: number, locale: "en" | "a
 }
 
 /** Size and where the photo is used, in plain words. */
-export function mediaDetails(asset: { byteLength: number; referencesCount: number }, locale: "en" | "ar"): string {
+export function mediaDetails(asset: { byteLength: number; referencesCount: number; onLivePage?: number }, locale: "en" | "ar"): string {
   const kb = Math.max(1, Math.round(asset.byteLength / 1024));
   const size = locale === "en" ? `${kb} KB` : `${kb} ك.ب`;
   const uses = asset.referencesCount;
+  if (uses === 0 && asset.onLivePage) return `${size} · ${locale === "en" ? "on your live page until you publish" : "تظهر في صفحتك المنشورة حتى تنشر"}`;
   const used = locale === "en"
     ? uses === 0 ? "not used on the page" : uses === 1 ? "used in 1 place" : `used in ${uses} places`
     : uses === 0 ? "غير مستخدمة في الصفحة" : uses === 1 ? "مستخدمة في مكان واحد" : `مستخدمة في ${uses} أماكن`;

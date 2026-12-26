@@ -5,7 +5,7 @@
 import { Hono, type Context } from "hono";
 import type { AppVariables, Env } from "../env";
 import { DomainError } from "../domain/errors";
-import { deletePrivateMedia, uploadOwnerPhoto, uploadPrivateMedia } from "../domain/media";
+import { deletePrivateMedia, ON_LIVE_PAGE_SQL, uploadOwnerPhoto, uploadPrivateMedia } from "../domain/media";
 import { OWNER_PHOTO_MAX_BYTES, SHARE_IMAGE_MAX_BYTES } from "../domain/media-slots";
 import { authorizeOwnerRoute } from "./owner-route-helpers";
 
@@ -18,7 +18,8 @@ router.get(owner + "/media", async (context) => {
   if (denied) return denied;
   const rows = await context.env.DB.prepare(`SELECT m.id,m.content_type AS contentType,m.byte_length AS byteLength,m.sha256,
     (SELECT rendition_asset_id FROM media_asset_renditions WHERE media_asset_id=m.id) AS companionAssetId,
-    m.width,m.height,m.created_at AS createdAt,(SELECT COUNT(*) FROM page_media_references r WHERE r.media_asset_id=m.id)+(SELECT COUNT(*) FROM business_brand_settings b WHERE b.business_id=m.business_id AND (b.logo_media_asset_id=m.id OR b.cover_media_asset_id=m.id)) AS referencesCount
+    m.width,m.height,m.created_at AS createdAt,(SELECT COUNT(*) FROM page_media_references r WHERE r.media_asset_id=m.id)+(SELECT COUNT(*) FROM business_brand_settings b WHERE b.business_id=m.business_id AND (b.logo_media_asset_id=m.id OR b.cover_media_asset_id=m.id)) AS referencesCount,
+    ${ON_LIVE_PAGE_SQL} AS onLivePage
     FROM media_assets m WHERE m.business_id=? AND m.page_id=? AND m.privacy='private' AND m.deleted_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM media_asset_renditions r WHERE r.rendition_asset_id=m.id)
       AND NOT EXISTS (SELECT 1 FROM media_asset_share_images s WHERE s.share_asset_id=m.id) ORDER BY m.created_at DESC LIMIT 500`)

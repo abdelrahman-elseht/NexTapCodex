@@ -250,6 +250,11 @@ export async function countDistinctPageImages(db: D1Database, pageId: string): P
   return result?.count ?? 0;
 }
 
+/** True for a photo `m` (a media_assets row) that the live page version shows: customers still see it even when the draft has
+ * dropped it, and a republish of that version needs the file. A publication lists its public copies, named `media_<id>_<sha256>`. */
+export const ON_LIVE_PAGE_SQL = `EXISTS (SELECT 1 FROM business_pages bp JOIN publication_media pm ON pm.publication_id = bp.published_publication_id
+  WHERE bp.id = m.page_id AND pm.media_asset_id = 'media_' || m.id || '_' || m.sha256)`;
+
 export async function deletePrivateMedia(
   env: MediaEnvironment,
   scope: MediaScope,
@@ -269,8 +274,9 @@ export async function deletePrivateMedia(
   const ref = await env.DB.prepare(`SELECT 1 AS used FROM page_media_references WHERE page_id = ? AND media_asset_id = ?
     UNION SELECT 1 FROM media_asset_renditions WHERE rendition_asset_id = ?
     UNION SELECT 1 FROM media_asset_share_images WHERE share_asset_id = ?
-    UNION SELECT 1 FROM business_brand_settings WHERE business_id = ? AND (logo_media_asset_id = ? OR cover_media_asset_id = ?) LIMIT 1`)
-    .bind(scope.pageId, assetId, assetId, assetId, scope.businessId, assetId, assetId).first<{ used: number }>();
+    UNION SELECT 1 FROM business_brand_settings WHERE business_id = ? AND (logo_media_asset_id = ? OR cover_media_asset_id = ?)
+    UNION SELECT 1 FROM media_assets m WHERE m.id = ? AND ${ON_LIVE_PAGE_SQL} LIMIT 1`)
+    .bind(scope.pageId, assetId, assetId, assetId, scope.businessId, assetId, assetId, assetId).first<{ used: number }>();
   if (ref) throw new DomainError("media_still_referenced", 409);
   const rendition = await env.DB.prepare(`SELECT m.id,m.object_key FROM media_asset_renditions r JOIN media_assets m ON m.id=r.rendition_asset_id
     WHERE r.media_asset_id=? AND m.business_id=? AND m.page_id=? AND m.privacy='private' AND m.deleted_at IS NULL`)
