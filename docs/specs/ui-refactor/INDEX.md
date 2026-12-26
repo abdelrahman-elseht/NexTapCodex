@@ -25,7 +25,7 @@ Boundary: A list of what exists, what is wrong and what is proposed. It approves
 - [Team, sign-in and Help, spec](TEAM_SIGNIN_SCREEN.md): the Team page is built, keeping typed text is approved, the rest being drawn; not live.
 - [Onboarding, decisions so far](ONBOARDING.md): paused.
 
-Drawings: where a spec names a picture "in the project files", a copy of the chosen ones is in [the 2026-12-25 handoff](../../runbooks/handoff-2026-12-25/PICTURES.md). The newest open work is in [its prompt](../../runbooks/handoff-2026-12-25/PROMPT.md).
+Drawings: where a spec names a picture "in the project files", a copy of the chosen ones is in [the 2026-12-25 handoff](../../runbooks/handoff-2026-12-25/PICTURES.md). The onboarding drawings are in [the 2026-12-26 handoff](../../runbooks/handoff-2026-12-26/PICTURES.md). The newest open work is in [its prompt](../../runbooks/handoff-2026-12-26/PROMPT.md).
 
 Reading the inventory: it describes staging of 2026-12-24. "Reviewer corrections" and "Reviewer notes" at the end of a file win over its text. Picture, spec and log names point to local working files that are not in the repository. All names and numbers in it are test data.
 

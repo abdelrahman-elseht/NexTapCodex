@@ -1,8 +1,22 @@
 # Prompt to continue the NexTap UI/UX refactor
 
-State written on 2026-12-26, about 07:20 Cairo time (draft, waiting for the last results). Branch head then: `2f3e8e66`. Trust the branch over this file. It replaces the prompt of 2026-12-25.
+State written on 2026-12-26 at about 07:15 Cairo time. Branch head then: `942ded6b`. Trust the branch over this file. It replaces the prompt of 2026-12-25.
 
 You continue the UI/UX refactor of NexTap: the `NexTapCodex` repository, branch `claude/uiux-refactoring`. The guest, staff and owner screens are built. **You start with onboarding (new café setup), the last screens, in the same style and method as the screens already built.** Nothing the product does today may get lost. Nothing on this branch is live.
+
+## Continue from the last point reached
+
+Do not start over and do not redo finished work. Work was still running when this was written, so **first check how these ended**: read `git log` on the branch and the newest reports, then update section 6 for yourself.
+
+| Running piece | What to look for |
+|---|---|
+| Test of the new Cards screen (`6c9b3225`) | Pass or bugs |
+| Ring off: a new order shows under "New" at once | Not pushed when this was written |
+| Publish with the internet cut, from Home and Products | Pass or bugs |
+| Browser set, 44 files at `8462298b`: 26 passed, 18 failed; 11 still failed alone | Which failures are new, compared with `24da8a90` |
+| Photo fix for staging, on its own branch from `release/staging` | Approved to prepare, not to merge |
+
+Then fix any real bug they found, and start onboarding (section 7).
 
 ## 1. Read first, in this order
 
@@ -63,15 +77,15 @@ Built, pushed and tried by a separate session in a local copy (not on real phone
 
 Also fixed and tested since the last prompt: photos changed but not published no longer block "Sold out" and timed offers; names in Arabic only save on an Arabic page; cafe time in Order history; typed text and delivery price on the phone's own Back; sold out on the cashier, in the cart, in offers and on a stale page; offer end dates; mistyped loyalty numbers.
 
-**Finished last, read their state here:**
+**The last pieces** (see "Continue from the last point reached" for what is still to check):
 
-| Piece | State |
+| Piece | State when this was written |
 |---|---|
-| Staff card screen, option 1 (a short row per card, a sheet) | Being built. No separate test yet. (draft) |
-| Ring off: a new order shows under "New" at once | Being built. No separate test yet. (draft) |
-| Publish with the connection cut, from Home and Products | Being tested. (draft) |
-| Whole browser test set | First pass: 18 of 44 files failed; many only while saving video. 11 still failed alone; causes being sorted. (draft) |
-| Photo fix alone, prepared for staging | Being prepared on its own branch. Merging needs the owner's yes. (draft) |
+| Staff card screen, option 1 (a short row per card, a sheet) | Built and pushed (`6c9b3225`). The list shows a short code (first 8 characters of the batch plus the card number), the sheet shows the full number, search finds both. Test running |
+| Ring off | Orders reach "New" within about 20 seconds, and the screen says when one may not show (`ea1d4ef2`). Showing them at once is being built |
+| Publish with the connection cut | On the news screen it works. From Home and Products: being tested |
+| Whole browser test set | 11 of 44 files still failed when run alone; causes being sorted |
+| Photo fix alone, for staging | Being prepared. Merging needs the owner's yes |
 
 ## 7. FIRST: onboarding (new café setup)
 
@@ -95,22 +109,24 @@ A new owner meets this at first sign-in: `/owner/businesses/:b/pages/:p/setup`, 
 | 8 | Live, with QR code | Yes | `steps/done.tsx` (end only: share, copy, link to QR) | New screen mid-flow, with the QR shown and printable (pick 1) |
 | 9 | Add your menu | Yes | `steps/menu.tsx` | New look; PDF; typing items inside setup when there is no AI reader (not drawn) |
 | 10 | Check your menu | Yes | the importer's preview, then a checkpoint | New screen; the item window, adding a category, moving items, turning an item into an add-on not drawn |
-| 11 | Item photos | Yes | `steps/media.tsx`, `photo-check.tsx`, `photo-review.tsx` | New look; checking unsure photos, add-ons and flavours not drawn |
-| 12 | Choices per category | Yes | `steps/options.tsx`, `steps/prep-times.tsx` | New look; the item window and "ready in" time not drawn |
+| 11 | Choices per category (drawn as 12) | Yes | `steps/options.tsx`, `steps/prep-times.tsx` | New look; the item window and "ready in" time not drawn |
+| 12 | Item photos (drawn as 11) | Yes | `steps/media.tsx`, `photo-check.tsx`, `photo-review.tsx` | New look; checking unsure photos, add-ons and flavours not drawn |
 | 13 | Opening offer | Yes | `steps/offers.tsx` | New look, with the built offer card; the item window not drawn |
 | 14 | Ordering (order types, delivery, tax, service, tables, two offers) | Yes | `steps/cart.tsx` (tax, service, delivery) | New screen; number of tables is not in setup today; the cart as the customer sees it not drawn |
 | 15 | Publish the menu | Yes | `steps/publish.tsx` | New look; the confirm sheet and the list of skipped steps not drawn |
 | 16 | Done | Yes | `steps/done.tsx` | New look |
 
-**Never drawn, so draw them before building:** loading and AI reading states; errors, lost connection and resume; screens for plans without ordering or without a menu; the menu without the AI reader; the windows and states named in the last column above; the "Finish your page" list exists only inside pick 2's picture.
+### First onboarding work: the drawings, before anything is built
+
+1. **Correct the order in the drawings: choices come before item photos.** The owner decided it, recorded in `ONBOARDING.md`, table "Decided", row E: "Photos | After options and add-ons." The second-round drawings (and the "Proposed flow" table in that file) show photos first; correct both.
+2. **Draw what was never drawn:** loading and AI reading states; errors, lost connection and resume; the menu without the AI reader; screens for plans without ordering or without a menu; the item window; the turned service card; and the other windows and states named in the last column above.
+3. Then build, after the two picks below.
 
 **Nothing may be lost.** Read the wizard's `INDEX.md` first: uploads and AI reading, the one-tap photo check, About, Wi-Fi, the order times notice before Publish, "publish without them", resume after closing, and saving only on a step change (an owner decision that keeps requests low).
 
 ### What the owner already decided
 
 The table in `ONBOARDING.md` ("Decided"): start from round one's option 3; never ask name or location twice; hours on the third screen; style D with an enlargeable preview; every step shows what NexTap chose; per step choices for contact, services, menu, photos, options, offers, cart, publish and QR.
-
-**One conflict to fix in the drawings:** the decision says item photos come after options and add-ons; the drawings put photos (11) before choices (12). Follow the decision, or show both and ask.
 
 ### Ask at the start (picks were never made)
 
@@ -127,7 +143,7 @@ Start the Worker and the owner app (section 11) with `NEXTAP_LOCAL_BROWSER_IDENT
 
 ## 8. Then, in this order
 
-1. **Bugs from the browser run**, and separate tests of the staff card screen and the ring-off change (section 6). (draft: list the real bugs here)
+1. **Real bugs from the browser run**, and separate tests of the staff card screen and the ring-off change (see the top of this file).
 2. **Lessons, Help and their pictures.** Ask the owner first which model to use. Lessons only teach features that exist. Missing from them: "Sold out today", the waiter link, the new page editor steps, the new setup. Then remake the pictures once: `node scripts/help-shots.mjs` (over 30 minutes in the cloud; `--topic <id>` for one lesson). Two tests in `tests/unit/help-pictures.test.ts` fail until then.
 3. **Ask yes or no:** three waiter features (O-51: an alert for a new order on a phone that only has the waiter page; O-55: a new or lost waiter phone starts empty; O-57: a table calls the waiter or asks for the bill) and a warning when the loyalty free item leaves the menu (needs a database change).
 4. **NFC card links on the live system.** Staff make cards and the download writes `<public address>/c/<token>` into the tag and the QR (`domain/manufacturing.ts`), but only `/local/live/c/:token` exists (`routes/domain.ts`), which works on a test computer only. The same on the start commit. Build the live link before any card is handed out. It may need DNS or routing, so ask first.
@@ -188,7 +204,11 @@ The landing page stays paused (section 14).
 
 ## 12. Tests, and the final full test
 
-(draft: test results of the final head go here)
+| Check | Last result |
+|---|---|
+| Types, lint, architecture, docs, file budget, encoding, stories, customer view, bundle budget | All passed at `8462298b` |
+| Unit and UI tests, full run | At `7594ce11` (2026-12-25): 4,301 tests, only the 2 Help-picture tests failed. Not re-run in full since; run it first |
+| Browser set | See the top of this file |
 
 **Fail already on the start commit `24da8a90`, so not caused by this work:** `journey-edge` E7, E8 at 320 px and F1; `leads-inbox`; `site-templates-guest-page` "Arabic prices stay on one line" (320, 390); `journey-j10-templates-across` (receipt contrast); `site-templates-staff` (desktop); staff `staff-directory` (language switch) and `staff-full-journey` (timeout). Check any other failure against that commit before blaming new work.
 
