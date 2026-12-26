@@ -1,6 +1,6 @@
 # Prompt to continue the NexTap UI/UX refactor
 
-State written on 2026-12-26 at about 07:15 Cairo time. Branch head then: `942ded6b`. Trust the branch over this file. It replaces the prompt of 2026-12-25.
+State written on 2026-12-26 at about 07:15 Cairo time. Branch head then: `37d61821`. Trust the branch over this file. It replaces the prompt of 2026-12-25.
 
 You continue the UI/UX refactor of NexTap: the `NexTapCodex` repository, branch `claude/uiux-refactoring`. The guest, staff and owner screens are built. **You start with onboarding (new café setup), the last screens, in the same style and method as the screens already built.** Nothing the product does today may get lost. Nothing on this branch is live.
 
@@ -11,7 +11,7 @@ Do not start over and do not redo finished work. Work was still running when thi
 | Running piece | What to look for |
 |---|---|
 | Test of the new Cards screen (`6c9b3225`) | Pass or bugs |
-| Ring off: a new order shows under "New" at once | Not pushed when this was written |
+| Test of the ring-off change (`1a8c02c4`): a new order shows under "New" at once | Pass or bugs (`reports/cashier-test.md`) |
 | Publish with the internet cut, from Home and Products | Pass or bugs |
 | Browser set, 44 files at `8462298b`: 26 passed, 18 failed; 11 still failed alone | Which failures are new, compared with `24da8a90` |
 | Photo fix for staging, on its own branch from `release/staging` | Approved to prepare, not to merge |
@@ -82,7 +82,7 @@ Also fixed and tested since the last prompt: photos changed but not published no
 | Piece | State when this was written |
 |---|---|
 | Staff card screen, option 1 (a short row per card, a sheet) | Built and pushed (`6c9b3225`). The list shows a short code (first 8 characters of the batch plus the card number), the sheet shows the full number, search finds both. Test running |
-| Ring off | Orders reach "New" within about 20 seconds, and the screen says when one may not show (`ea1d4ef2`). Showing them at once is being built |
+| Ring off | Built and pushed (`1a8c02c4`): a new order shows under "New" on the cashier phone at once. Test running. Left as it is: on the owner's phone with the ring off, an open Orders screen shows a new order only when reopened, because making it live would add a server read per order |
 | Publish with the connection cut | On the news screen it works. From Home and Products: being tested |
 | Whole browser test set | 11 of 44 files still failed when run alone; causes being sorted |
 | Photo fix alone, for staging | Being prepared. Merging needs the owner's yes |
