@@ -19,7 +19,7 @@ Run 2026-12-25 on a local copy: with a helper's access all turned off, Save said
 Drawn (the project's `design/team/helper-access-en.png` and `-ar.png`): 1, one clear screen; 2, better words on the same screen. The owner chose both together. Read as: the clear screen first, then "Back to what I typed" shows the same screen with the better words.
 
 - The clear screen: "You no longer have access", which business, "Your last change was not saved" after a refused save, one main button "Ask the owner" (WhatsApp with a ready message naming the business and the helper's email; the helper picks the chat), and "Check again".
-- "Back to what I typed" (only with something typed): the page as it was, with "The owner turned off your access. Not saved." and "Ask the owner" in a bar at the bottom. Another screen brings the clear screen back. Once the access is given back, "Check again" closes it and the typed text can be saved.
+- "Back to what I typed" (only with something typed): the page as it was, with a bar at the bottom: "The owner turned off your access.", "Ask the owner" and "Check again". The bar sits above the bottom menu and the page, sheets and windows end above it, so it covers no Save button. It is said once: a refused save in the page says only "Not saved.". Another screen brings the clear screen back. Once the access is given back, "Check again" (on either) closes it and the typed text can be saved.
 - Opened again: "You don't have access any more", the email, the same two buttons. This also replaces "This email has no business yet" for a helper on the phone that had seen their access.
 - Added while building, not drawn: "Sign out" at the foot (the screen covers the menus) and "Open another business" for a helper with another page.
 - Turning off only some switches is unchanged: each screen already says there is no access.
@@ -71,6 +71,7 @@ The owner then asked for it to be clearer, and accepted this on 2026-12-25:
 - Title "Who helps you?", then the count of helpers and of people waiting to join.
 - One line per person: what they can change, and whether they see orders and money.
 - "Waiting to join" apart from "Did not join in time". An ended invite offers "Send a new invite" (the existing invite request; the Worker refuses Resend once it has ended).
+- Someone who is not the owner and opens this page's address sees "Only the owner can invite people", "Ask the owner" (WhatsApp with a ready message) and no form. The Worker refuses them everything on it (`tests/integration/phase2-contracts/owner/owner-collaborator-invite-denials.test.ts`).
 - Revoked and accepted invites under one closed line. The result of Send again and Cancel invite shows on its own row.
 - A removed membership (`active` = 0) stays listed and says so.
 

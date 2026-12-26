@@ -4,10 +4,18 @@ import type { ReactNode } from "react";
 import { Loader2, RotateCw } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
+import { ownerErrorText } from "../../error-text";
 import { PublishingLabel } from "../../publish-feedback";
 import { useOwnSignedInLine, useSignedInAgain } from "../../session";
 import type { SaveState } from "./save-changes";
 import type { Locale } from "./catalog-model";
+
+/** "Not saved." and why. A helper whose access was turned off is told why by the bar below (access-off/), so the reason
+ *  there only says it again (api.ts) and is left out. */
+function notSavedLine(locale: Locale, reason: string): string {
+  const words = locale === "en" ? "Not saved." : "متحفظش.";
+  return reason === ownerErrorText("access_off_save", "", locale) ? words : `${words} ${reason}`;
+}
 
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
 
@@ -46,7 +54,7 @@ export function PublishBar({ locale, status, statusShown, save, publish, extra, 
     {save ? <div className="grid gap-1.5">
       <p aria-live="polite" className={cn("text-center text-sm", failed || save.problem ? "text-destructive" : "text-muted-foreground")}>
         {save.problem || (back ? text(locale, "Signed in again. Press Save changes.", "تم تسجيل الدخول. اضغط «حفظ التغييرات».")
-          : save.state?.status === "failed" ? `${text(locale, "Not saved.", "متحفظش.")} ${save.state.reason}` : text(locale, "Not saved yet.", "لسه متحفظش."))}
+          : save.state?.status === "failed" ? notSavedLine(locale, save.state.reason) : text(locale, "Not saved yet.", "لسه متحفظش."))}
       </p>
       <Button type="button" size="touch-lg" variant={failed ? "outline" : "default"} data-help="catalog.product.save" data-help-state={save.state?.status ?? "idle"}
         className={cn("w-full text-base font-semibold", failed && "border-destructive text-destructive hover:text-destructive")}

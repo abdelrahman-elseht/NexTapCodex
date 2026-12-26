@@ -31,9 +31,9 @@ describe("the Orders now card", () => {
     expect(lateArrivals(stops, until)).toBeNull();
     expect(lateArrivals({ dine_in: { from, until: null } }, now)).toBeNull();
     expect(lateText({ types: ["delivery"], until }, "en", "Africa/Cairo", false))
-      .toBe("A delivery a customer was already sending can still arrive until 7:01 PM.");
+      .toBe("A delivery a customer was already sending can still arrive until 7:01 PM Cairo time.");
     expect(lateText({ types: ["delivery", "pickup"], until }, "ar", "Africa/Cairo", true))
-      .toBe("قد يصل طلب توصيل أو حجز كان العميل قد بدأ إرساله، حتى الساعة 7:01 م.");
+      .toBe("قد يصل طلب توصيل أو حجز كان العميل قد بدأ إرساله، حتى الساعة 7:01 م بتوقيت القاهرة.");
   });
 
   it("stays away below the live-order tier unless a type is still stopped, and then offers no stop", () => {
@@ -52,8 +52,8 @@ describe("the Orders now card", () => {
     expect(cafeClock(at, "en", "Africa/Cairo")).toBe("7:30 PM");
     expect(cafeClock(at, "en", "Asia/Riyadh")).toBe("8:30 PM");
     expect(cafeClock(at, "en", "Not/AZone")).toBe("7:30 PM");
-    expect(statusText({ from: 1, until: at }, "en", "Africa/Cairo")).toBe("Stopped until 7:30 PM");
-    expect(statusText({ from: 1, until: at }, "ar", "Africa/Cairo")).toBe("متوقف حتى الساعة 7:30 م");
+    expect(statusText({ from: 1, until: at }, "en", "Africa/Cairo")).toBe("Stopped until 7:30 PM Cairo time");
+    expect(statusText({ from: 1, until: at }, "ar", "Africa/Cairo")).toBe("متوقف حتى الساعة 7:30 م بتوقيت القاهرة");
     expect(statusText({ from: 1, until: null }, "en", "Africa/Cairo")).toBe("Stopped until you turn it on");
     expect(statusText({ from: 1, until: null }, "ar", "Africa/Cairo")).toBe("متوقف حتى تشغّله");
     expect([statusText(null, "en", "Africa/Cairo"), statusText(null, "ar", "Africa/Cairo")]).toEqual(["Open", "مفتوح"]);
