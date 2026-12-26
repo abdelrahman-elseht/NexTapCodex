@@ -42,8 +42,8 @@ describe("new setup: walking the screens", () => {
     expect(advance({ at: "page-ready", passed: [], later: [] }, tier1)).toEqual({ at: "page-ready", passed: ["page"], later: [] });
   });
 
-  it("stays on its screen when another page saved first, and keeps what either passed", () => {
-    expect(rebased({ at: "hours", passed: [], later: ["cafe"] }, { at: "prices", passed: ["page"], later: ["look"] })).toEqual({ at: "hours", passed: ["page"], later: ["look"] });
+  it("goes to the newer screen when another page saved first, and keeps what either passed", () => {
+    expect(rebased({ at: "sections", passed: ["page"], later: ["cafe"] }, { at: "hours", passed: [], later: ["look"] })).toEqual({ at: "hours", passed: ["page"], later: ["look"] });
   });
 
   it("opens where the owner stopped, also after the plan changed", () => {

@@ -95,8 +95,9 @@ export function SetupFrame({ setup, onLocale, onLeave }: { setup: SetupState; on
                   {Array.from({ length: count.total }, (_, index) => <span key={index} data-bar={index < count.index ? "on" : "off"} className={cn("h-1 flex-1 rounded", index < count.index ? "bg-foreground" : "bg-border")} />)}
                 </div>
               )}
+              {setup.elsewhere && <p role="status" data-elsewhere className="rounded-xl bg-muted px-3 py-2 text-center text-sm">{t.elsewhere}</p>}
             </header>
-            <main key={position.at} className="flex flex-1 flex-col gap-3 px-4 pb-4 pt-4">
+            <main key={`${position.at}.${setup.reloads}`} className="flex flex-1 flex-col gap-3 px-4 pb-4 pt-4">
               <Suspense fallback={<LoadingState />}><Screen /></Suspense>
             </main>
             {frame && (
@@ -113,7 +114,7 @@ export function SetupFrame({ setup, onLocale, onLeave }: { setup: SetupState; on
                 {skipLabel && <button type="button" data-footer="skip" onClick={onSkip} className="min-h-12 text-sm text-muted-foreground underline-offset-4 hover:underline">{skipLabel}</button>}
               </footer>
             )}
-            <StepList setup={setup} t={t} open={listed} onClose={() => setListed(false)} onLeave={onLeave} />
+            <StepList setup={setup} t={t} open={listed} onClose={() => setListed(false)} onLeave={() => { setListed(false); onLeave(); }} />
           </div>
         </StepsContext.Provider>
       </StepFrameContext.Provider>

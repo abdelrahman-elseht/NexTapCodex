@@ -42,10 +42,16 @@ export function useSetupState({ businessId, pageId, locale }: { businessId: stri
   const plan = loaded?.plan ?? null;
 
   // What the server holds, and the save of what changed since. The Worker refuses a save when anything else saved in between
-  // (another tab or phone, or today's setup): this page then takes the stored marks and the newest page, and stays where it is.
+  // (another tab or phone, or today's setup): this page then takes the stored position and marks and the newest page, and says so.
   const serverProgress = useRef("");
   const seen = useRef<{ updatedAt: string | null }>({ updatedAt: null });
   const adopt = useRef<(latest: Progress) => void>(() => undefined);
+  const refusals = useRef(0);
+  /** The screen a refused save left this page on, while it is still open; and how often the screen must be drawn afresh. */
+  const [elsewhere, setElsewhere] = useState<SetupScreen | null>(null);
+  const [reloads, setReloads] = useState(0);
+  const here = useRef(position);
+  here.current = position;
   const saver = useMemo(() => createProgressSaver({ businessId, pageId, delayMs: SAVE_ON_STEP_CHANGE, seen: seen.current, onReload: (latest) => adopt.current(latest), onSaved: (saved) => { serverProgress.current = stableJson(saved); } }), [businessId, pageId]);
   adopt.current = (latest) => {
     saver.reset(snapshotOf(latest));
@@ -54,11 +60,15 @@ export function useSetupState({ businessId, pageId, locale }: { businessId: stri
     setLoaded((current) => current && { ...current, progress: latest });
     setFields(latest.fields);
     setDone(latest.completedAt !== null);
+    refusals.current += 1;
     const stored = latest.resume.setup;
-    if (stored) setPosition((current) => rebased(current, stored));
-    // The page may be old too, and a mark is only good for the numbers it was read from.
-    void draft.flush().then(draft.refresh).catch(() => undefined);
+    const next = plan && stored ? openAt(rebased(here.current, stored), plan) : here.current;
+    setPosition(next);
+    setElsewhere(next.at);
+    // The page may be old too, and a mark is only good for the numbers it was read from: the screen starts again from the newest.
+    void draft.flush().then(draft.refresh).then(() => setReloads((count) => count + 1), () => undefined);
   };
+  useEffect(() => { setElsewhere((shown) => (shown === position.at ? shown : null)); }, [position.at]);
 
   useEffect(() => {
     let current = true;
@@ -126,8 +136,12 @@ export function useSetupState({ businessId, pageId, locale }: { businessId: stri
 
   const flushDraft = useRef(draft.flush);
   flushDraft.current = draft.flush;
-  /** Saves what is waiting now. */
-  const save = useCallback(async () => { await Promise.all([saver.flush(), flushDraft.current()]); }, [saver]);
+  /** Saves what is waiting now; false when it was refused because another page had saved first. */
+  const save = useCallback(async () => {
+    const before = refusals.current;
+    await Promise.all([saver.flush(), flushDraft.current()]);
+    return refusals.current === before;
+  }, [saver]);
   // A new part, a checkpoint and the end save at once; within a part the browser's copy holds the edits.
   const mark = loaded ? `${partOf(position.at)}/${isCheckpoint(position.at)}/${position.passed.length}/${done}` : "";
   const lastMark = useRef("");
@@ -159,6 +173,7 @@ export function useSetupState({ businessId, pageId, locale }: { businessId: stri
     aiAvailable: loaded?.progress.aiAvailable ?? false,
     published: loaded?.progress.published ?? false,
     model: draft.model, draft, update, fields, setFields, confirm,
+    elsewhere: elsewhere === position.at, reloads,
     next, skip, back, go, pass, finish, save,
   };
 }

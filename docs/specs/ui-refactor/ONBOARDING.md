@@ -75,7 +75,7 @@ What the frame already does:
 - Back, "Skip for now" (parts 1 and 2) and "Do it later" (part 3), or the screen's own words.
 - A plan shows only its screens: part 2 needs the menu, part 3 the cart too, `offers` needs offers and `stamps` needs loyalty. `arrive`, `ready-time` and `people` always show and say less on a smaller plan.
 - Saving: the draft as the live editor saves it, the position in the progress's `resume.setup` (no migration). It saves when a part ends, at a checkpoint and when the page is left, with a copy in the browser in between, as today's setup does.
-- An old open page never writes over newer work: each save says what it last read, and the Worker refuses it if anything saved since. The page then takes the stored marks and the newest draft, keeps its screen, and saves again from there.
+- An old open page never writes over newer work: each save says what it last read, and the Worker refuses it if anything saved since. The page then goes to the stored screen, takes the stored marks and the newest draft, and says setup was continued on another page. "Finish later" stays on it that once.
 - Checkpoints: the real page, "Publish now" or "Keep going", then the live screen with the link and QR code. Nothing marked unsure is ever published.
 - Home: "Finish setting up", with what comes next. The drawing also said "about 6 minutes"; it is left out because nothing measures it.
 
