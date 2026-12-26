@@ -381,7 +381,7 @@ function OwnerWorkspace({
         />
         <Route
           path="share"
-          element={<Suspense fallback={<LoadingState />}><ShareScreen businessId={businessId} pageId={pageId} locale={locale} pages={activeBusiness?.pages ?? []} /></Suspense>}
+          element={<Suspense fallback={<LoadingState />}><ShareScreen businessId={businessId} pageId={pageId} locale={locale} pages={activeBusiness?.pages ?? []} mayEdit={access === null || access.has("page:edit")} /></Suspense>}
         />
         <Route
           path="pages/*"
@@ -484,7 +484,7 @@ function OwnerWorkspace({
         />
         <Route
           path="usage"
-          element={<Suspense fallback={<LoadingState />}><OwnerPlanUsage businessId={businessId} locale={locale} /></Suspense>}
+          element={<Suspense fallback={<LoadingState />}><OwnerPlanUsage businessId={businessId} pageId={pageId} locale={locale} /></Suspense>}
         />
         <Route
           path="help/*"

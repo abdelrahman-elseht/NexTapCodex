@@ -235,12 +235,12 @@ Inventory: `ownerhome.md`. Chosen shapes, built and not live: [Home](HOME_SCREEN
 | H-7 | Done, not live. The side menu, + menu and Actions overlap. Decide what each is for | Duplicate | 1 | B | §1 to §5 |
 | H-8 | Many businesses: no search; switching drops you on Home | Missing | 2 | B, C | §4 |
 | H-9 | "Rest of today" done, not live (it names 4 AM and the café's clock). Open: a reminder away from Home (not built, no new reminder). Stopped orders: no reminder away from Home; "Rest of today" ends at 4 AM and does not say so | Missing | 2 | B | §7 |
-| H-10 | **Chosen 2026-12-26, not built** (below). Share, print and download stay on while the page is not live | Misleading | 1 | B | §11 |
+| H-10 | Done, not live (below). Share, print and download stay on while the page is not live | Misleading | 1 | B | §11 |
 | H-11 | Done, not live (one line in the form; pages get it at their next publish). Wi-Fi form has no privacy line for customers | Missing | 1 | C | §12 |
 | H-12 | Done, not live (café's days and times; rows stack on a phone; "Wi-Fi setup" and the sign-ups link to each other). Wi-Fi sign-ups: date cut at 390 px, UTC dates, raw errors; "Wi-Fi setup" and "Wi-Fi sign-ups" are apart | Layout | 2 | B | §12 |
 | H-13 | Words, date and new address done, not live. Open: no preview of the address before sending. Page link: raw "approved", raw timestamp, new address not shown, no preview | Words | 2 | B | §13 |
 | H-14 | Plan & usage holds the page style picker | Purpose | 1 | B | §14 |
-| H-15 | **Chosen 2026-12-26, not built** (below). Over the photo limit: "remove 19 first" with no list of which | Missing | 2 | B | §14 |
+| H-15 | Done, not live (below). Over the photo limit: "remove 19 first" with no list of which | Missing | 2 | B | §14 |
 | H-16 | "Tier 1" to "Tier 4" do not say what the owner gets | Words | 2 | B | §14 |
 | H-17 | No activity list (who changed what) | Missing | 2 | B | missing |
 
@@ -256,11 +256,15 @@ The owner's condition: no added cost. No new saved data, no database change, no 
 - "Open" goes to the place where the photo is removed. A product already has "Remove photo" (P-15).
 - The plan number is the fullest page's. With branches the list is the open page's: say so when that page is not the one over.
 
+Built (`apps/owner/plan-photos.tsx`): the list reads `GET /media?counted`, the limit's own rule on the page's photo uses (`domain/counted-photos.ts`), in place of telling logo and cover apart by size, so a logo also shown in the gallery is listed, and each photo names every place that keeps it. Open: a product's extra photos and choice photos are listed, but the product page has no button that removes them.
+
 **H-10, no QR before the page is live.** For a new owner before the first publish, or a page that was turned off: today the code prints anyway under one small warning.
 
 - When `page.live` from `GET /share` is false: no QR picture, no Share, Print, PNG or SVG. In the code's place: "No QR code yet", "Your page is not live. Publish it, then print or download the code."
 - One main button, "Publish your page" (to Your page, as Home's button does). "Copy link" stays. A turned off page is also not live and the owner cannot publish it: if the same share row can say so with no extra read, show Home's "turned off" words and NexTap contact instead.
 - A live page's screen is unchanged.
+
+Built: the turned off words come from the same read (`turnedOff` on the share row). Open: the two Share lessons still expect the buttons, so they need a line for a page that is not live (lessons step).
 
 ## 6 Loyalty, team, sign-in, help
 

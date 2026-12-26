@@ -3,15 +3,17 @@
 // comes from the owner's discovery, so only pages this person can open are offered. On the owner's phone the code forms
 // with the Wi-Fi QR's gold animation and the settled animation stays as the code (no swap). Share sends the QR as a PNG
 // with the link where the phone can share files, else the link alone. Owners cannot change the look here.
+// A page that is not live has no code to print or send, only the way to publish it and Copy link (TASKS.md H-10).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Copy, Download, Printer, Share2 } from "lucide-react";
+import { Copy, Download, Lock, Printer, Share2 } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { ErrorState, LoadingState } from "@/apps/shared/data-state";
 import { qrSymbol, renderBrandedQrSvg, type QrLogoImage } from "@/apps/shared/qr/branded-qr";
 import { absoluteProfileUrl, downloadFile, logoForQr, printQrSheet, qrFileName, svgBlob, svgToPng } from "@/apps/shared/qr/profile-qr-files";
 import type { QrStyle } from "@/workers/phase1-foundation/src/domain/qr-style";
 import { ownerGet, ownerRaw } from "../../api";
+import { contactName, contactUrl } from "../../contact";
 import { asError, Frame, PageHeader, pathFor } from "../../ui";
 import type { DiscoveryPage } from "../../types";
 import { playSwarm, swarmFits } from "./gold-swarm";
@@ -20,12 +22,13 @@ type ShareDetails = {
   businessName: string;
   style: QrStyle;
   logoFile: string | null;
-  page: { pageId: string; pageKind: string; title: string; slug: string; url: string | null; live: boolean };
+  page: { pageId: string; pageKind: string; title: string; slug: string; url: string | null; live: boolean; turnedOff?: boolean };
 };
 
 const QR_SIZE = 240;
 
-export default function ShareScreen({ businessId, pageId, locale, pages }: { businessId: string; pageId: string; locale: "en" | "ar"; pages: DiscoveryPage[] }) {
+/** `mayEdit` false (a team member who cannot change the page) offers no Publish button, as on Home. */
+export default function ShareScreen({ businessId, pageId, locale, pages, mayEdit = true }: { businessId: string; pageId: string; locale: "en" | "ar"; pages: DiscoveryPage[]; mayEdit?: boolean }) {
   const en = locale === "en";
   const [details, setDetails] = useState<ShareDetails | null>(null);
   const [svg, setSvg] = useState<string | null>(null);
@@ -44,7 +47,8 @@ export default function ShareScreen({ businessId, pageId, locale, pages }: { bus
       const share = await ownerGet<ShareDetails>(businessId, pageId, "/share");
       if (!current) return;
       setDetails(share);
-      if (!share.page.url) return;
+      // Not live: nothing is drawn, so there is nothing to print, share or download.
+      if (!share.page.url || share.page.live === false) return;
       let image: QrLogoImage | null = null;
       if (share.style.logo === "business" && share.logoFile) {
         // A missing or unreadable logo leaves the code without one; it still scans.
@@ -59,6 +63,8 @@ export default function ShareScreen({ businessId, pageId, locale, pages }: { bus
   const title = details?.page.title ?? "";
   const otherPages = pages.length > 1 ? pages : [];
   const slug = details?.page.slug ?? "";
+  // Only the server's plain "not live" locks the code; a live page never loses it, also while loading or offline.
+  const locked = details?.page.live === false;
 
   // The PNG is made ahead, when the phone is idle, only where the phone can share files: iPhones only open the share sheet
   // straight from the tap, so there is no time to draw it then.
@@ -113,6 +119,8 @@ export default function ShareScreen({ businessId, pageId, locale, pages }: { bus
     }
   }
 
+  const copyButton = <Button type="button" size="touch" variant="outline" data-help="share.copy" disabled={!address} onClick={() => void copy()}><Copy aria-hidden="true" />{en ? "Copy link" : "نسخ الرابط"}</Button>;
+
   return (
     <div data-testid="owner-main" data-page="owner-share">
       <PageHeader
@@ -139,7 +147,8 @@ export default function ShareScreen({ businessId, pageId, locale, pages }: { bus
         <Frame title={title}>
           <div className="grid gap-5 sm:grid-cols-[auto_1fr] sm:items-start">
             <div data-help="share.qr" className="mx-auto rounded-xl border bg-white p-2" style={{ width: QR_SIZE + 18 }}>
-              {address && svg ? <QrPicture svg={svg} address={address} style={details.style} label={en ? "QR code for " + title : "رمز QR لـ " + title} />
+              {locked ? <NoCode turnedOff={details.page.turnedOff === true} en={en} />
+                : address && svg ? <QrPicture svg={svg} address={address} style={details.style} label={en ? "QR code for " + title : "رمز QR لـ " + title} />
                 : <div style={{ width: QR_SIZE, height: QR_SIZE }} className="grid place-items-center text-center text-xs text-muted-foreground">
                   {address ? (en ? "Drawing…" : "جارٍ الرسم…") : (en ? "No public address yet" : "لا يوجد عنوان عام بعد")}
                 </div>}
@@ -147,21 +156,40 @@ export default function ShareScreen({ businessId, pageId, locale, pages }: { bus
             <div className="grid min-w-0 gap-3">
               {address ? <p dir="ltr" data-help="tour.share.link" className="break-all rounded-md bg-muted px-3 py-2 text-sm">{address}</p>
                 : <p className="text-sm text-muted-foreground">{en ? "This environment has no public page address set up yet, so there is no link or code to share." : "لا يوجد عنوان عام للصفحات في هذه البيئة بعد، لذلك لا يوجد رابط أو رمز للمشاركة."}</p>}
-              {address && !details.page.live && (
-                <p className="text-sm text-amber-700 dark:text-amber-400">{en ? "This page isn't live yet. The link and code will open it once it's published." : "هذه الصفحة غير منشورة بعد. سيفتحها الرابط والرمز بعد نشرها."}</p>
-              )}
               <div data-help="share.actions" className="flex flex-wrap gap-2">
-                <Button type="button" size="touch" data-help="share.share" disabled={!address} onClick={() => void share()}><Share2 aria-hidden="true" />{en ? "Share" : "مشاركة"}</Button>
-                <Button type="button" size="touch" variant="outline" data-help="share.copy" disabled={!address} onClick={() => void copy()}><Copy aria-hidden="true" />{en ? "Copy link" : "نسخ الرابط"}</Button>
-                <Button type="button" size="touch" variant="outline" data-help="share.print" disabled={!svg || !address} onClick={() => svg && address && printQrSheet(svg, title, address, en ? "ltr" : "rtl")}><Printer aria-hidden="true" />{en ? "Print QR" : "طباعة QR"}</Button>
-                <Button type="button" size="touch" variant="outline" data-help="share.png" disabled={!svg} onClick={() => void png()}><Download aria-hidden="true" />PNG</Button>
-                <Button type="button" size="touch" variant="outline" data-help="share.svg" disabled={!svg} onClick={() => svg && downloadFile(qrFileName(details.page.slug, "svg"), svgBlob(svg))}><Download aria-hidden="true" />SVG</Button>
+                {locked ? <>
+                  {details.page.turnedOff ? (
+                    <Button size="touch-lg" className="w-full text-base" nativeButton={false} render={<a href={contactUrl("help", locale)} target="_blank" rel="noreferrer" />}>{contactName[locale]}</Button>
+                  ) : mayEdit && (
+                    <Button size="touch-lg" className="w-full text-base" data-help="share.publish" nativeButton={false} render={<Link to={pathFor(businessId, pageId, "pages")} />}>{en ? "Publish your page" : "انشر صفحتك"}</Button>
+                  )}
+                  {copyButton}
+                </> : <>
+                  <Button type="button" size="touch" data-help="share.share" disabled={!address} onClick={() => void share()}><Share2 aria-hidden="true" />{en ? "Share" : "مشاركة"}</Button>
+                  {copyButton}
+                  <Button type="button" size="touch" variant="outline" data-help="share.print" disabled={!svg || !address} onClick={() => svg && address && printQrSheet(svg, title, address, en ? "ltr" : "rtl")}><Printer aria-hidden="true" />{en ? "Print QR" : "طباعة QR"}</Button>
+                  <Button type="button" size="touch" variant="outline" data-help="share.png" disabled={!svg} onClick={() => void png()}><Download aria-hidden="true" />PNG</Button>
+                  <Button type="button" size="touch" variant="outline" data-help="share.svg" disabled={!svg} onClick={() => svg && downloadFile(qrFileName(details.page.slug, "svg"), svgBlob(svg))}><Download aria-hidden="true" />SVG</Button>
+                </>}
               </div>
               {status && <p role="status" className="text-sm text-muted-foreground">{status}</p>}
             </div>
           </div>
         </Frame>
       )}
+    </div>
+  );
+}
+
+/** What stands where the code would be while the page is not live. */
+function NoCode({ turnedOff, en }: { turnedOff: boolean; en: boolean }) {
+  return (
+    <div data-testid="share-no-code" style={{ width: QR_SIZE, height: QR_SIZE }} className="grid content-center justify-items-center gap-2 rounded-lg bg-muted p-4 text-center">
+      <Lock aria-hidden="true" className="size-8 text-foreground" />
+      <p className="font-semibold text-foreground">{turnedOff ? (en ? "Your page is turned off" : "صفحتك متوقفة") : en ? "No QR code yet" : "لا يوجد رمز QR بعد"}</p>
+      <p className="text-xs text-muted-foreground">{turnedOff
+        ? (en ? "Customers cannot open it. Contact NexTap." : "لا يمكن للعملاء فتحها. تواصل مع NexTap.")
+        : en ? "Your page is not live. Publish it, then print or download the code." : "صفحتك غير منشورة. انشرها ثم اطبع الرمز أو نزّله."}</p>
     </div>
   );
 }

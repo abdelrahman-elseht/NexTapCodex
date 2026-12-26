@@ -1,5 +1,8 @@
-// Owns the owner plan and usage screen. Tier assignment remains a staff action.
+// Owns the owner plan and usage screen. Tier assignment remains a staff action. Over the photo limit it opens the list
+// of counted photos (plan-photos.tsx) at `#photos`, so the phone's Back returns here.
 import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { PlanPhotos } from "@/apps/owner/plan-photos";
 import { Alert } from "@/apps/shared/components/ui/alert";
 import { Badge } from "@/apps/shared/components/ui/badge";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -34,6 +37,7 @@ const copy = {
     nearLimit: "You have used most of your image limit.",
     atLimit: "Image limit reached. New uploads are blocked.",
     overLimit: (extra: number) => `Your page has ${extra} more ${extra === 1 ? "photo" : "photos"} than this plan allows. You can still edit it; to add a photo, remove ${extra + 1} first.`,
+    seePhotos: "See which photos to remove",
     contact: "Contact NexTap to change your plan",
     contactDetail: "Your plan is managed by NexTap. Send us a message and we will get back to you.",
     email: "Email", whatsapp: "WhatsApp",
@@ -48,6 +52,7 @@ const copy = {
     nearLimit: "استخدمت معظم حد الصور.",
     atLimit: "تم الوصول لحد الصور. رفع صور جديدة متوقف.",
     overLimit: (extra: number) => `في صفحتك ${arCount(extra, ["صورة واحدة", "صورتان", "صور", "صورة"])} أكثر مما تسمح به هذه الخطة. يمكنك تعديلها كالمعتاد، ولإضافة صورة احذف ${arCount(extra + 1, ["صورة واحدة", "صورتين", "صور", "صورة"])} أولاً.`,
+    seePhotos: "اعرض الصور لأحذف منها",
     contact: "تواصل مع NexTap لتغيير خطتك",
     contactDetail: "تدير NexTap خطتك. أرسل لنا رسالة وسنعاود التواصل معك.",
     email: "البريد الإلكتروني", whatsapp: "واتساب",
@@ -57,8 +62,11 @@ const copy = {
 
 type PlanCopy = (typeof copy)["en" | "ar"];
 
-export function OwnerPlanUsage({ businessId, locale }: { businessId: string; locale: "en" | "ar" }) {
+export function OwnerPlanUsage({ businessId, pageId, locale }: { businessId: string; pageId: string; locale: "en" | "ar" }) {
   const t = copy[locale];
+  const location = useLocation();
+  const navigate = useNavigate();
+  const showPhotos = location.hash === "#photos";
   const [state, setState] = useState<{ status: "loading" } | { status: "error"; error: ApiError } | { status: "ready"; plan: PlanUsage; businessId: string }>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -69,6 +77,16 @@ export function OwnerPlanUsage({ businessId, locale }: { businessId: string; loc
       .catch((error: unknown) => { if (active) setState({ status: "error", error: { code: "plan_usage_unavailable", message: error instanceof Error ? error.message : "Plan details could not be loaded." } }); });
     return () => { active = false; };
   }, [businessId, attempt]);
+
+  const ready = state.status === "ready" && state.businessId === businessId ? state.plan : null;
+  if (showPhotos && ready && ready.imageLimit !== null) {
+    const back = () => {
+      if ((location.state as { fromPlan?: boolean } | null)?.fromPlan) void navigate(-1);
+      else void navigate({ search: location.search }, { replace: true });
+    };
+    return <PlanPhotos businessId={businessId} pageId={pageId} locale={locale} limit={ready.imageLimit} fullest={ready.imageUsage} onBack={back} />;
+  }
+  const openPhotos = () => void navigate({ search: location.search, hash: "#photos" }, { state: { fromPlan: true } });
 
   return (
     <div data-testid="owner-main" data-page="owner-usage">
@@ -82,7 +100,7 @@ export function OwnerPlanUsage({ businessId, locale }: { businessId: string; loc
       </div>
       {state.status === "loading" && <LoadingState />}
       {state.status === "error" && <ErrorState error={state.error} onRetry={() => setAttempt((value) => value + 1)} />}
-      {state.status === "ready" && state.businessId === businessId && <PlanDetails plan={state.plan} businessId={businessId} locale={locale} />}
+      {ready && <PlanDetails plan={ready} businessId={businessId} locale={locale} onPhotos={openPhotos} />}
     </div>
   );
 }
@@ -105,7 +123,7 @@ function PlanContact({ t, locale }: { t: PlanCopy; locale: "en" | "ar" }) {
   );
 }
 
-export function PlanDetails({ plan, businessId, locale }: { plan: PlanUsage; businessId: string; locale: "en" | "ar" }) {
+export function PlanDetails({ plan, businessId, locale, onPhotos }: { plan: PlanUsage; businessId: string; locale: "en" | "ar"; onPhotos?: () => void }) {
   const t = copy[locale];
   const { entitlements } = plan;
   if (plan.tier === null || !entitlements) return <EmptyState title={t.unset} description={t.unsetDetail} />;
@@ -128,6 +146,9 @@ export function PlanDetails({ plan, businessId, locale }: { plan: PlanUsage; bus
             </div>
           ) : (
             <ImageUsageRing used={plan.imageUsage} limit={plan.imageLimit} t={t} />
+          )}
+          {plan.imageLimit !== null && plan.imageUsage > plan.imageLimit && onPhotos && (
+            <Button type="button" size="touch-lg" className="w-full text-base" data-testid="see-photos" onClick={onPhotos}>{t.seePhotos}</Button>
           )}
         </CardContent>
       </Card>

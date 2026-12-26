@@ -65,6 +65,10 @@ describe("profile QR: owner Share per branch and staff QR look", () => {
     expect(main.headers.get("cache-control")).toBe("private, no-store");
     expect(await main.json()).toEqual({ businessName: "New business", style: DEFAULT_QR_STYLE, logoFile: null,
       page: { pageId: "np", pageKind: "main", title: "Main", slug: "main", url: "/b/main", live: false } });
+    // a page NexTap turned off says so in the same read, so the owner is not told to publish it
+    await env.DB.prepare("UPDATE business_pages SET availability_state='unavailable' WHERE id='np'").run();
+    expect(await (await app.request("/owner/businesses/nb/pages/np/share", { headers: owner }, env)).json()).toMatchObject({ page: { live: false, turnedOff: true } });
+    await env.DB.prepare("UPDATE business_pages SET availability_state='available' WHERE id='np'").run();
     // no published page, so no waiter page to hand out
     expect(await (await app.request("/owner/businesses/nb/pages/np/share?waiter", { headers: owner }, env)).json()).toMatchObject({ waiterUrl: null });
     const branch = await app.request(`/owner/businesses/nb/pages/${await branchId()}/share`, { headers: owner }, env);

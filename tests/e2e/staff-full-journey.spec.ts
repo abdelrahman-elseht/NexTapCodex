@@ -113,7 +113,8 @@ test("staff creates a business, previews and publishes its page, searches media,
   const pageId = mainPage!.pageId;
 
   await page.goto(`${staffOrigin}/business/${createdBusinessId}/profile?pageId=${encodeURIComponent(pageId)}`);
-  await expect(page.getByText(pageId, { exact: true })).toBeVisible();
+  // The screen names the page by its address, not its ID; the preview link below carries the ID.
+  await expect(page.getByRole("definition").filter({ hasText: new RegExp(`^${slug}$`) })).toBeVisible();
   // Base UI's `render` prop outputs an anchor, but its accessible role can vary
   // with the rendered primitive. Identify the preview action by its contract URL.
   const previewLink = page.locator(`a[href="/local/preview/${pageId}"]`);
@@ -127,7 +128,7 @@ test("staff creates a business, previews and publishes its page, searches media,
   const previewPage = await preview;
   await expect(previewPage).toHaveURL(new RegExp(`/local/preview/${pageId}$`));
   await expect(previewPage.getByRole("heading", { level: 1, name: businessName })).toBeVisible();
-  await expect(previewPage.locator("main")).toContainText("Consultation");
+  await expect(previewPage.locator("main.screen")).toContainText("Consultation"); // the catalog and cart layers are <main> too
   await previewPage.close();
 
   await page.getByRole("button", { name: "Publish saved draft" }).click();

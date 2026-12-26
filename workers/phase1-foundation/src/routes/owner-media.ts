@@ -1,9 +1,10 @@
-// Owns the owner's private photo routes for one page: list assets, upload (multipart photo + companion + share + preview, or raw bytes; several photos at once
+// Owns the owner's private photo routes for one page: list assets (or with `?counted`, the ones the plan's limit counts), upload (multipart photo + companion + share + preview, or raw bytes; several photos at once
 // at `/media/batch`) and delete.
 // Excludes storage rules and slot limits (domain/media.ts, domain/media-slots.ts), authorization helpers (owner-route-helpers.ts) and
 // the draft/preview media read (owner.ts). Mounted from owner.ts under its /owner/businesses/:businessId auth middleware.
 import { Hono, type Context } from "hono";
 import type { AppVariables, Env } from "../env";
+import { countedPagePhotos } from "../domain/counted-photos";
 import { DomainError } from "../domain/errors";
 import { deletePrivateMedia, ON_LIVE_PAGE_SQL, uploadOwnerPhoto, uploadPrivateMedia } from "../domain/media";
 import { OWNER_PHOTO_MAX_BYTES, SHARE_IMAGE_MAX_BYTES } from "../domain/media-slots";
@@ -16,6 +17,10 @@ const router = new Hono<App>();
 router.get(owner + "/media", async (context) => {
   const denied = await authorizeOwnerRoute(context, "page:read");
   if (denied) return denied;
+  // `?counted` (Plan & usage, over the photo limit) answers only the photos the limit counts, with where each is used.
+  if (context.req.query("counted") !== undefined) {
+    return context.json({ photos: await countedPagePhotos(context.env.DB, context.req.param("businessId") ?? "", context.req.param("pageId") ?? "") });
+  }
   const rows = await context.env.DB.prepare(`SELECT m.id,m.content_type AS contentType,m.byte_length AS byteLength,m.sha256,
     (SELECT rendition_asset_id FROM media_asset_renditions WHERE media_asset_id=m.id) AS companionAssetId,
     m.width,m.height,m.created_at AS createdAt,(SELECT COUNT(*) FROM page_media_references r WHERE r.media_asset_id=m.id)+(SELECT COUNT(*) FROM business_brand_settings b WHERE b.business_id=m.business_id AND (b.logo_media_asset_id=m.id OR b.cover_media_asset_id=m.id)) AS referencesCount,
