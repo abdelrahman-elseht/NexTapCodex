@@ -52,6 +52,19 @@ body:has([data-testid="counter-pill"]) [data-testid="order-page-foot"] { padding
   html[data-help-bar] [data-owner-bar] { bottom: var(--nx-help-bar); padding-bottom: 0.375rem; }
 }
 
+/* A helper whose access was turned off keeps a bar at the bottom (access-off/cover.tsx; --nx-access-bar is its height).
+ * It adds to --nx-bar, so pinned buttons end above it; windows and sheets, which cover the menu, end above it too. */
+html[data-access-bar] { --nx-bar: var(--nx-access-bar); }
+@media (max-width: 767.98px) {
+  html[data-access-bar]:has([data-owner-bar]):not(:has([data-testid="order-page"])) { --nx-bar: calc(4.25rem + env(safe-area-inset-bottom) + var(--nx-access-bar)); }
+}
+html[data-access-bar] [data-slot="sheet-content"][data-side="bottom"] { bottom: var(--nx-bar); max-height: calc(100dvh - var(--nx-bar)); overflow-y: auto; }
+html[data-access-bar] dialog.md-dialog { padding-bottom: calc(var(--nx-bar) + 0.5rem); }
+html[data-access-bar] .md-surface { max-height: calc(100dvh - var(--nx-bar) - 3rem); }
+@media (min-width: 48rem) {
+  html[data-access-bar] [data-page="owner-pages"], html[data-access-bar] [data-page="owner-wifi"] { height: calc(100dvh - 3.5rem - var(--nx-access-bar)); }
+}
+
 /* The page editor is exactly one screen high (.nx-full, workspace.tsx). Whatever the app puts above it, such as the line
  * about orders that rang no phone, takes its room from the editor, so its bottom buttons stay above the menu. */
 #main-content:has(> .nx-full) { display: flex; flex: none; flex-direction: column; height: calc(100dvh - var(--nx-bar, 0px)); }

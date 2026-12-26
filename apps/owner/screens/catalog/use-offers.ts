@@ -1,7 +1,9 @@
 // Owns the Products page's offers: the list read with the page, what is typed in each product's offer sheet, and saving
 // or ending one with the page editor's own rules and requests (../live-editor/editors/offers-api.ts).
 import { useState } from "react";
-import { OwnerConflictError } from "../../api";
+import { noteRefusedSave } from "../../access-off/store";
+import { OwnerAccessError, OwnerConflictError } from "../../api";
+import { ownerErrorText } from "../../error-text";
 import { asError } from "../../ui";
 import { choiceFrom, draftFromChoice, windowFromChoice, type OfferChoice } from "../live-editor/editors/offer-fields";
 import { endOffer, listOffers, offerConflict, offerWindowFor, saveOffer, type OfferSchedule } from "../live-editor/editors/offers-api";
@@ -74,7 +76,11 @@ export function useOffers({ businessId, pageId, locale, timeZone, productName, s
       // Part of it may have been stored, or another screen changed the offers: what is typed stays, over what is there now.
       await read();
       setState("failed");
-      setError(!(reason instanceof OwnerConflictError) ? asError(reason).message
+      // A helper whose access was turned off may be stopped at the read just before the save: that is a refused save too,
+      // and the bar below already says why (access-off/cover.tsx).
+      const accessOff = reason instanceof OwnerAccessError && reason.code === "access_off";
+      if (accessOff) noteRefusedSave(businessId, pageId);
+      setError(accessOff ? ownerErrorText("access_off_save", "") : !(reason instanceof OwnerConflictError) ? asError(reason).message
         : reason.code === "schedule_overlap" ? text(locale, "Another offer already covers this product at these times. Change the dates, or end the other offer.", "عرض آخر يشمل هذا المنتج في هذه الأوقات. غيّر التواريخ أو أنهِ العرض الآخر.")
           : changedElsewhere);
     } finally {
