@@ -62,7 +62,7 @@ function TimeBox({ locale, caption, label, value, onChange, pen }: { locale: Loc
   );
 }
 
-export function TimeBoxes({ locale, of, start, end, onChange, pen }: { locale: Locale; of: string; start: string; end: string; onChange: (patch: { start?: string; end?: string }) => void; /** A pencil in each box. */ pen?: boolean }) {
+export function TimeBoxes({ locale, of, start, end, onChange, pen, say }: { locale: Locale; of: string; start: string; end: string; onChange: (patch: { start?: string; end?: string }) => void; /** A pencil in each box. */ pen?: boolean; /** Said under the boxes, plainly, in place of the quiet note. */ say?: string }) {
   const note = overnightNote(locale, start, end);
   const named = (word: string) => (of ? `${of} ${word}` : word);
   return (
@@ -71,7 +71,7 @@ export function TimeBoxes({ locale, of, start, end, onChange, pen }: { locale: L
         <TimeBox locale={locale} caption={pick(locale, "Opens", "يفتح")} label={named(pick(locale, "Opens", "يفتح"))} value={start} pen={pen ?? false} onChange={(next) => onChange({ start: next })} />
         <TimeBox locale={locale} caption={pick(locale, "Closes", "يغلق")} label={named(pick(locale, "Closes", "يغلق"))} value={end} pen={pen ?? false} onChange={(next) => onChange({ end: next })} />
       </div>
-      {note && <p className="text-xs text-muted-foreground">{note}</p>}
+      {say ? <p role="status" className="text-sm font-semibold">{say}</p> : note && <p className="text-xs text-muted-foreground">{note}</p>}
     </div>
   );
 }

@@ -19,7 +19,7 @@ import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-mode
 import { useReading } from "../reading";
 import { openingScheduleData } from "@/workers/phase1-foundation/src/profile-ui/site/opening-schedule";
 import { useSetup, useStepFrame } from "../step";
-import { firstPick, halfSet, SATURDAY_FIRST, valueOf, weekLine, writeHours, type DayPick } from "./hours-pick";
+import { firstPick, halfSet, longDayLine, restLine, SATURDAY_FIRST, valueOf, weekLine, writeHours, type DayPick } from "./hours-pick";
 import { SetupRow } from "./setup-row";
 
 /** The page's hours band alone, without the room it keeps on the page. */
@@ -109,7 +109,7 @@ export default function Screen() {
       <h1 className="text-2xl font-semibold">{t("When are you open?", "متى تفتحون؟")}</h1>
       {model.openingHours.length ? (
         <PagePicture businessId={businessId} pageId={pageId} locale={locale} model={model} cut={HOURS_CUT} testId="setup-hours-picture" help="list.picture"
-          title={t("Opening hours on your page", "مواعيد العمل في صفحتك")} maxHeight="8.5rem" arrange={arrange} />
+          title={t("Opening hours on your page", "مواعيد العمل في صفحتك")} maxHeight="none" arrange={arrange} />
       ) : (
         <p className="rounded-2xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
           {hoursHint
@@ -132,8 +132,9 @@ export default function Screen() {
         </div>
       </section>
 
+      {restLine(model, chosen.days, locale) && <p className="text-sm text-muted-foreground" data-rest>{restLine(model, chosen.days, locale)}</p>}
       {!chosen.days.length && <p role="status" className="text-sm text-muted-foreground">{t("Press the days first.", "اختر الأيام أولًا.")}</p>}
-      {chosen.days.length > 0 && chosen.value.open && <TimeBoxes locale={locale} of="" pen start={chosen.value.start} end={chosen.value.end} onChange={retime} />}
+      {chosen.days.length > 0 && chosen.value.open && <TimeBoxes locale={locale} of="" pen say={longDayLine(chosen.value, locale)} start={chosen.value.start} end={chosen.value.end} onChange={retime} />}
 
       <div>
         {chosen.days.length > 0 && (

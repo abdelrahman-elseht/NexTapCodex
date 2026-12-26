@@ -20,7 +20,7 @@ import type { ProfileBranch, ProfileModel } from "@/apps/owner/screens/live-edit
 import { contactEntries, isPaymentKind, withContactEntries, type ContactEntry } from "@/workers/phase1-foundation/src/domain/profile-contacts";
 import { wifiProblem, writeWifi, type WifiForm } from "../../onboarding/wifi";
 import { useSetup, useStepFrame } from "../step";
-import { addEntries, groupsOf, mainBoxes, numberIn, spaced, statusesAfter, writeMain, type MainBox, type MainKey } from "./reach-contacts";
+import { addEntries, groupsOf, mainBoxes, numberIn, numberWords, spaced, statusesAfter, writeMain, type MainBox, type MainKey } from "./reach-contacts";
 import { branchesProblem, NEW_BRANCH, ReachPlace, wifiWords, type PlaceRow } from "./reach-place";
 
 /** The page's row of buttons alone: on the page they overlap the photo above, so here they are moved down into their band. */
@@ -60,7 +60,6 @@ export default function Screen() {
     update((current) => { saved = edit(current); return saved; });
     setFields((now) => statusesAfter(now, saved));
   }
-  const notANumber = () => t("Type the whole number.", "اكتب الرقم كاملاً.");
 
   /** Saves a box's typed number; false when what is typed is not one. */
   function commit(box: MainBox, text: string): boolean {
@@ -86,7 +85,7 @@ export default function Screen() {
     onPrimary: () => {
       for (const box of boxes) {
         const text = typed[box.key];
-        if (text !== undefined && !commit(box, text)) { setHint(notANumber()); return false; }
+        if (text !== undefined && !commit(box, text)) { setHint(numberWords(text, locale)); return false; }
       }
       const wifiWrong = wifi && wifiProblem(wifi);
       if (wifiWrong) { setRow("wifi"); setHint(wifiWords(wifiWrong, locale)); return false; }
@@ -144,13 +143,14 @@ export default function Screen() {
     <div className="grid gap-3">
       <h1 className="text-2xl font-semibold">{t("How do people reach you?", "كيف يصل إليك العملاء؟")}</h1>
       <PagePicture businessId={businessId} pageId={pageId} locale={locale} model={model} cut={BUTTONS_CUT} testId="setup-reach-picture" help="list.picture"
-        title={t("The buttons on your page", "الأزرار في صفحتك")} maxHeight="8.5rem" />
+        title={t("The buttons on your page", "الأزرار في صفحتك")} maxHeight="none" />
 
       <div className="grid gap-2">
         {boxes.map((box) => (
           <MainNumber key={box.key} name={`${boxName[box.key]}${unsure(box.key) ? t(" · check each digit", " · راجع كل رقم") : ""}`} label={boxName[box.key]} saved={box.value}
             typed={typed[box.key]} placeholder={t("Type your number", "اكتب رقمك")}
-            problem={typed[box.key] !== undefined && "problem" in numberIn(box.key, typed[box.key]!) ? notANumber() : ""}
+            // a saved number the photos gave can be wrong too, so it is checked the same way
+            problem={"problem" in numberIn(box.key, typed[box.key] ?? box.value) ? numberWords(typed[box.key] ?? box.value, locale) : ""}
             onType={(text) => { setHint(""); setTyped((now) => ({ ...now, [box.key]: text })); }} onLeave={(text) => commit(box, text)} />
         ))}
         {numbers.length > 0 && <div>{numbers.map(line)}</div>}
@@ -173,7 +173,7 @@ export default function Screen() {
         <SheetContent side="bottom" showCloseButton={false} aria-describedby={undefined} dir={locale === "ar" ? "rtl" : "ltr"} lang={locale} className="mx-auto h-[90svh] w-full max-w-xl gap-0 overflow-hidden rounded-t-2xl p-0 data-[side=bottom]:h-[90svh]">
           <SheetTitle className="sr-only">{sheet?.page === "add" ? t("Add a number or link", "أضف رقمًا أو رابطًا") : t("Change a number or link", "تعديل رقم أو رابط")}</SheetTitle>
           {sheet?.page === "add" && (
-            <AddScreen locale={locale} title={t("Add a number or link", "أضف رقمًا أو رابطًا")} entries={entries} payments={false} onBack={() => setSheet(null)}
+            <AddScreen locale={locale} title={t("Add a number or link", "أضف رقمًا أو رابطًا")} entries={entries} payments={false} numberFirst onBack={() => setSheet(null)}
               onAdd={(added) => { setSheet(null); change((current) => addEntries(current, added)); }} />
           )}
           {entry && (
@@ -210,7 +210,7 @@ function MainNumber({ name, label, saved, typed, placeholder, problem, onType, o
           <span className="text-xs text-muted-foreground">{name}</span>
           <input dir="ltr" type="tel" autoComplete="off" aria-label={label} aria-invalid={Boolean(problem && !editing)} placeholder={placeholder} data-main
             className="w-full min-w-0 bg-transparent text-xl font-bold tabular-nums outline-none placeholder:text-base placeholder:font-normal rtl:text-right"
-            value={typed ?? (editing ? saved : spaced(saved))}
+            value={typed ?? spaced(saved)}
             onFocus={() => setEditing(true)} onChange={(event) => onType(plainBox(event.currentTarget))}
             onBlur={() => { setEditing(false); if (typed !== undefined) onLeave(typed); }}
             onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); } }} />

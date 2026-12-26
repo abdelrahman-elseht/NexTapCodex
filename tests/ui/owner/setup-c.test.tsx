@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import { emptyStatuses } from "@/apps/owner/screens/onboarding/types";
-import { firstPick, halfSet, valueOf, weekLine, writeHours } from "@/apps/owner/screens/setup/screens/hours-pick";
+import { firstPick, halfSet, longDayLine, restLine, valueOf, weekLine, writeHours } from "@/apps/owner/screens/setup/screens/hours-pick";
 import { addEntries, groupsOf, mainBoxes, numberIn, spaced, statusesAfter, writeAddress, writeMain } from "@/apps/owner/screens/setup/screens/reach-contacts";
 import { contactEntries, newContactEntry } from "@/workers/phase1-foundation/src/domain/profile-contacts";
 
@@ -38,6 +38,19 @@ describe("new setup, hours", () => {
     expect(valueOf(friday, 4)).toMatchObject({ start: "14:00" });
   });
 
+  it("says what unticked days keep, so unticking never reads as closing", () => {
+    expect(restLine(allWeek(), EVERY, "en")).toBe("");
+    expect(restLine(allWeek(), [0, 1, 2, 3, 4, 6], "en")).toBe("Unticked days stay as they are: Saturday, 8 AM to 1 AM.");
+    // with no hours yet, whatever is left out ends up closed
+    expect(restLine(empty(), [0, 1, 2, 3, 6], "en")).toBe("Unticked days will show as closed: Saturday, Friday.");
+  });
+
+  it("says a day of 20 hours or more out loud", () => {
+    expect(longDayLine(times("21:00", "21:00"), "en")).toContain("Open 24 hours");
+    expect(longDayLine(times("22:00", "21:00"), "en")).toContain("Open 23 hours");
+    expect(longDayLine(times("08:00", "01:00"), "en")).toBe("");
+  });
+
   it("keeps the other days when the picked ones close, and has no hours when none is open", () => {
     const week = allWeek();
     const closed = writeHours(week, week, { days: [4], value: { open: false, start: "08:00", end: "01:00" } });
@@ -63,10 +76,17 @@ describe("new setup, how people reach you", () => {
     expect(kinds(writeMain(empty(), "both", "0225251234"))).toEqual(["mobile"]);
   });
 
+  it("gives WhatsApp back when a hotline is corrected to a mobile", () => {
+    const corrected = writeMain(writeMain(empty(), "both", "19011"), "calls", "01001234567");
+    expect(mainBoxes(corrected)).toEqual([{ key: "both", value: "01001234567" }]);
+  });
+
   it("reads what is typed, and shows a mobile in three groups of digits", () => {
     expect(numberIn("both", "010 0123 4567")).toEqual({ value: "01001234567" });
     expect(numberIn("both", "  ")).toEqual({ value: "" });
-    expect(numberIn("both", "12")).toHaveProperty("problem");
+    for (const short of ["12", "0100", "010012345"]) expect(numberIn("both", short), short).toHaveProperty("problem");
+    // Egypt's hotlines are five digits
+    expect(numberIn("both", "19011")).toEqual({ value: "19011" });
     expect(spaced("01001234567")).toBe("010 0123 4567");
     expect(spaced("+201001234567")).toBe("010 0123 4567");
     expect(spaced("0225251234")).toBe("0225251234");

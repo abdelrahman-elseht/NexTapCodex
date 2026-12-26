@@ -38,7 +38,9 @@ export function SetupFrame({ setup, onLocale, onLeave }: { setup: SetupState; on
     const hidden = () => { if (document.visibilityState === "hidden") keep(); };
     document.addEventListener("visibilitychange", hidden, true);
     window.addEventListener("pagehide", keep, true);
-    return () => { document.removeEventListener("visibilitychange", hidden, true); window.removeEventListener("pagehide", keep, true); };
+    // the phone's own back, once something in the app links here: the page is not hidden then
+    window.addEventListener("popstate", keep, true);
+    return () => { document.removeEventListener("visibilitychange", hidden, true); window.removeEventListener("pagehide", keep, true); window.removeEventListener("popstate", keep, true); };
   }, [keep]);
   const openSteps = useCallback(() => { keep(); setListed(true); }, [keep]);
   const leaving = useRef(onLeave);

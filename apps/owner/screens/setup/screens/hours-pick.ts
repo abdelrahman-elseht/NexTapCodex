@@ -3,6 +3,7 @@
 // hours-model.ts). Excludes the screen (hours.tsx). Pure: no DOM, no network.
 import { applyDays, dayValue, daysName, hasHours, rangesName, weekDays, writtenAnotherWay } from "@/apps/owner/screens/live-editor/editors/hours-days";
 import { DAY_NAMES, DEFAULT_TIMEZONE, type DayRow } from "@/apps/owner/screens/live-editor/editors/hours-model";
+import { wallTime } from "@/apps/shared/clock";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import type { Locale } from "../../onboarding/types";
 
@@ -46,26 +47,61 @@ export function writeHours(model: ProfileModel, base: ProfileModel, { days, valu
   return { ...next, openingWeek: { ...next.openingWeek, timezone: model.openingWeek?.timezone ?? model.cafeTimeZone ?? DEFAULT_TIMEZONE } };
 }
 
+/** `days` (from SATURDAY_FIRST, in its order) as words: neighbours with the same hours read as one run. */
+function inWords(model: ProfileModel, days: readonly number[], locale: Locale): string {
+  const ar = locale === "ar";
+  const week = weekDays(model);
+  const runs: Array<{ days: number[]; key: string }> = [];
+  for (const day of days) {
+    const key = JSON.stringify(week[day]!.ranges);
+    const last = runs.at(-1);
+    if (last?.key === key && SATURDAY_FIRST.indexOf(day) === SATURDAY_FIRST.indexOf(last.days.at(-1)!) + 1) last.days.push(day); else runs.push({ days: [day], key });
+  }
+  return runs.map((run) => `${names(run.days, locale)}${ar ? "، " : ", "}${rangesName(week[run.days[0]!]!.ranges, locale)}`).join(ar ? "؛ " : "; ");
+}
+
+function names(days: readonly number[], locale: Locale): string {
+  const ar = locale === "ar";
+  if (days.length === 7) return daysName(0, 6, locale);
+  const first = days[0]!, last = days.at(-1)!;
+  if (days.length === 1) return DAY_NAMES[locale][first]!;
+  const short = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const [from, to] = ar ? [DAY_NAMES.ar[first]!, DAY_NAMES.ar[last]!] : [short[first]!, short[last]!];
+  if (days.length === 2) return ar ? `${from} و${to}` : `${from} and ${to}`;
+  return ar ? `${from} إلى ${to}` : `${from} to ${to}`;
+}
+
 /** Every day with the same hours reads as one run, Saturday first: "Sat to Thu, 8 AM to 1 AM; Friday, Closed". */
 export function weekLine(model: ProfileModel, locale: Locale): string {
   const ar = locale === "ar";
   if (!hasHours(model)) return ar ? "لم تُحدد بعد" : "Not set yet";
   if (writtenAnotherWay(model)) return model.openingHours.map((row) => `${row.day} ${row.hours}`).join(ar ? "؛ " : "; ");
-  const week = weekDays(model);
-  const runs: Array<{ days: number[]; key: string }> = [];
-  for (const day of SATURDAY_FIRST) {
-    const key = JSON.stringify(week[day]!.ranges);
-    const last = runs.at(-1);
-    if (last?.key === key) last.days.push(day); else runs.push({ days: [day], key });
+  return inWords(model, SATURDAY_FIRST, locale);
+}
+
+/** What the days that are not ticked keep, so that unticking a day never reads as closing it. "" when all or none are ticked. */
+export function restLine(model: ProfileModel, picked: readonly number[], locale: Locale): string {
+  const rest = SATURDAY_FIRST.filter((day) => !picked.includes(day));
+  if (!picked.length || !rest.length || writtenAnotherWay(model)) return "";
+  const ar = locale === "ar";
+  if (!openWeek(model)) {
+    const list = rest.map((day) => DAY_NAMES[locale][day]).join(ar ? "، " : ", ");
+    return ar ? `الأيام غير المحددة ستظهر مغلقة: ${list}.` : `Unticked days will show as closed: ${list}.`;
   }
-  const short = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-  const names = (days: number[]) => {
-    if (days.length === 7) return daysName(0, 6, locale);
-    const first = days[0]!, last = days.at(-1)!;
-    if (days.length === 1) return DAY_NAMES[locale][first]!;
-    const [from, to] = ar ? [DAY_NAMES.ar[first]!, DAY_NAMES.ar[last]!] : [short[first]!, short[last]!];
-    if (days.length === 2) return ar ? `${from} و${to}` : `${from} and ${to}`;
-    return ar ? `${from} إلى ${to}` : `${from} to ${to}`;
-  };
-  return runs.map((run) => `${names(run.days)}${ar ? "، " : ", "}${rangesName(week[run.days[0]!]!.ranges, locale)}`).join(ar ? "؛ " : "; ");
+  return ar ? `الأيام غير المحددة تبقى كما هي: ${inWords(model, rest, locale)}.` : `Unticked days stay as they are: ${inWords(model, rest, locale)}.`;
+}
+
+/** A day so long that it is more likely a slip, in words; "" for any other. Under 20 hours nothing is said. */
+export function longDayLine({ open, start, end }: DayRow, locale: Locale): string {
+  if (!open || !start || !end) return "";
+  const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+  const length = (minutes(end) - minutes(start) + 1440) % 1440 || 1440;
+  if (length < 20 * 60) return "";
+  const ar = locale === "ar";
+  if (length === 1440) return ar ? "مفتوح 24 ساعة. إن كان هذا خطأ، غيّر أحد الوقتين." : "Open 24 hours. If that is wrong, change one of the times.";
+  const hours = Math.floor(length / 60), rest = length % 60;
+  const [from, to] = [wallTime(start, locale), wallTime(end, locale)];
+  const next = end < start;
+  if (ar) return `مفتوح ${hours} ساعة${rest ? ` و${rest} دقيقة` : ""}، من ${from} حتى ${to}${next ? " في اليوم التالي" : ""}. هل هذا صحيح؟`;
+  return `Open ${hours} hours${rest ? ` ${rest} minutes` : ""}, from ${from} until ${to}${next ? " the next day" : ""}. Is that right?`;
 }

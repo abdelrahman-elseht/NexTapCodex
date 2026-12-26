@@ -2,8 +2,9 @@
 // number's box or boxes, what typing in one saves, which group every other entry is shown in, adding, and the field
 // statuses a change leaves. Excludes the screen (reach.tsx) and reading typed text (the live editor's recognise.ts).
 // Pure: no DOM, no network.
+import { plainDigits } from "@/apps/owner/number-text";
 import { phoneOf, sameNumber } from "@/apps/owner/screens/live-editor/contact/number-help";
-import { phoneDigits, valueFor, type Problem } from "@/apps/owner/screens/live-editor/contact/recognise";
+import { phoneDigits, recognise, valueFor, type Problem } from "@/apps/owner/screens/live-editor/contact/recognise";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import { contactEntries, hasContactList, isLinkKind, isPaymentKind, newContactEntry, withContactEntries, type ContactEntry } from "@/workers/phase1-foundation/src/domain/profile-contacts";
 import { writeField } from "../../onboarding/fields";
@@ -31,15 +32,26 @@ export const spaced = (value: string): string => {
   return /^01\d{9}$/.test(local) ? `${local.slice(0, 3)} ${local.slice(3, 7)} ${local.slice(7)}` : value;
 };
 
+/** A phone as the add window knows one (recognise.ts): an Egyptian mobile or landline, a hotline that starts with 1, or a full number with its country code. */
+const isPhone = (digits: string): boolean => ["mobile", "landline"].includes(recognise(digits)?.kind ?? "");
+
 /** The number a box's text stands for ("" removes it), or why it is not one. */
 export function numberIn(key: MainKey, text: string): { value: string } | { problem: Problem } {
   if (!text.trim()) return { value: "" };
   if (key === "whatsapp") {
     const read = valueFor("whatsapp", text);
-    return "problem" in read ? read : { value: read.value };
+    if ("problem" in read) return read;
+    return /^https?:/i.test(read.value) || isPhone(read.value) ? { value: read.value } : { problem: "number" };
   }
   const digits = phoneDigits(text);
-  return digits ? { value: digits } : { problem: "number" };
+  return digits && isPhone(digits) ? { value: digits } : { problem: "number" };
+}
+
+/** What to say about a number that is not taken: too short is the usual slip. */
+export function numberWords(text: string, locale: "en" | "ar"): string {
+  const short = plainDigits(text).replace(/\D/g, "").length < 10;
+  if (locale === "ar") return short ? "الرقم يبدو ناقصًا. راجعه." : "راجع هذا الرقم.";
+  return short ? "This number looks too short. Check it." : "Check this number.";
 }
 
 /** A main number typed into its box. A new number for "calls and WhatsApp" is both; a landline is for calls only. */
@@ -56,12 +68,18 @@ export function writeMain(model: ProfileModel, key: MainKey, value: string): Pro
       entries = [...entries.slice(0, after), { ...newContactEntry("whatsapp", next), contact: !sameNumber(next, phoneOf(entries)) }, ...entries.slice(after)];
     }
   };
-  if (key === "calls") set("mobile", value);
+  // a mobile has WhatsApp; a short or landline number does not
+  const hasWhatsapp = (number: string) => /^(?:01\d{9}|\+\d{9,15})$/.test(number);
+  const old = firstOf(entries, "mobile")?.value.trim() ?? "";
+  if (key === "calls") {
+    set("mobile", value);
+    // a landline or hotline typed first and corrected to a mobile gets WhatsApp back; a mobile without it was the owner's choice
+    if (old && !hasWhatsapp(old) && hasWhatsapp(value) && !firstOf(entries, "whatsapp")) set("whatsapp", value);
+  }
   else if (key === "whatsapp") set("whatsapp", value);
   else {
     set("mobile", value);
-    // a mobile has WhatsApp; a short or landline number does not
-    set("whatsapp", /^(?:01\d{9}|\+\d{9,15})$/.test(value) ? value : "");
+    set("whatsapp", hasWhatsapp(value) ? value : "");
   }
   return withContactEntries(model, entries);
 }
