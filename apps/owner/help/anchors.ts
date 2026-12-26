@@ -101,7 +101,7 @@ export const ANCHORS = [
   // switch is on.
   "loyalty.is-on", "loyalty.is-off", "loyalty.wait", "loyalty.cap", "loyalty.group", "loyalty.new-name", "loyalty.new-role",
   "loyalty.new-pin", "loyalty.staff", "loyalty.pin-input", "loyalty.tables-input", "loyalty.add-open", "loyalty.pin-open", "loyalty.turn-off", "loyalty.counter-on", "loyalty.no-staff",
-  "loyalty.no-manager", "loyalty.no-phones", "loyalty.phones", "loyalty.remove", "loyalty.remove-confirm",
+  "loyalty.no-manager", "loyalty.no-phones", "loyalty.phones", "loyalty.phone-off", "loyalty.phone-off-confirm", "loyalty.remove", "loyalty.remove-confirm",
   "loyalty.fix-phone", "loyalty.fix-find", "loyalty.fix-card",
   "collaborators.open", "collaborators.email", "collaborators.people", "collaborators.access", "collaborators.access-save", "collaborators.invites",
   "collaborators.nobody", "collaborators.no-invites",

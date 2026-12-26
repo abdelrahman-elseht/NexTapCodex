@@ -31,7 +31,7 @@ Pictures `cashiers-{options,cases}-{en,ar}.png` (`draw-cashiers.mjs`), option 1.
 - One line per person with their job (and tables for a waiter); a name opens its own small page. Turned-off people under one closed line. "Add a cashier" is the main button, then "Cashier phones".
 - A person's page: name, job (Cashier or Manager), tables (only where the page takes table orders), "Give a new PIN", "Turn off". Name, job and tables save by themselves with "Saved" and Undo.
 - A locked cashier shows above the tabs, on every tab, with the time the lock ends (cafe time) and "Give a new PIN".
-- Turning off the only manager asks first. With no manager, "Make this phone a cashier phone" says "Add a manager first".
+- Turning off the only manager asks first. "Turn off" beside a cashier phone asks first too (2026-12-26, O-37), in the same window: it names the phone, says it stops getting order alerts and that a signed-in account on it can use the whole app; "Keep on" leaves it. With no manager, "Make this phone a cashier phone" says "Add a manager first".
 
 ## First visit and stamps off (approved by the owner, 2026-12-25)
 
