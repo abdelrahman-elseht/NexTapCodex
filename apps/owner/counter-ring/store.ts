@@ -31,6 +31,7 @@ export type CounterState = {
   wanted: boolean;
   /** Sound was unlocked by a tap since this app was opened. */
   armed: boolean;
+  /** An order's ring is up: the red screen shows. The cashier's screen can stay up with the sound stopped (hush). */
   ringing: boolean;
   /** The browser refused to play sound (for example after the app came back from the background); one tap fixes it. */
   blocked: boolean;
@@ -98,6 +99,17 @@ export function turnCounterRingOff(): void {
 export function silence(): void {
   ringer.stop();
   update({ ringing: false, blocked: false });
+}
+
+/** A press on the cashier's red screen that leaves it open: the sound stops and the screen stays. */
+export function hush(): void {
+  ringer.stop();
+  update({ blocked: false });
+}
+
+/** Sounds the ring again for orders still on the screen (cashier-ring.tsx, after a quiet while). */
+export async function ringAgain(): Promise<void> {
+  if (state.ringing && state.orders.length) await ring();
 }
 
 /** The window about orders that rang no phone (../unrung/) rings while it is open, where this phone's sound is on and
