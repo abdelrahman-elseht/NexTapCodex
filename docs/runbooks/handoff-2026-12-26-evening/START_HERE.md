@@ -43,7 +43,7 @@ Nothing on the branch is live. "Tested" means in a local copy, never on a real p
 |---|---|
 | Guest, staff and owner screens | Built and tested (screens head `a4673a42`) |
 | Out-of-date browser tests | Updated (`d059189f`); the ones still failing are listed under [Final full test](#final-full-test) |
-| Lessons and Help | All written and tested. Last fixes `81139bbc` **not retested** |
+| Lessons and Help | All written and tested. Last fixes `81139bbc` and `ccc1ab09` **not retested** (builder's own local walk, English and Arabic, at 390 px; Help tests pass except the 2 picture tests) |
 | Cut Arabic word at the bottom of guest pages (`6ca511af`) | Tested, passes. Not on iPhone |
 | Photo fix on staging | Merged and deployed. The "known staging bug" in the earlier prompt is gone |
 | New café setup: drawings and choices | All three parts approved |
@@ -56,7 +56,8 @@ If these stopped, only what was pushed exists. Look at `git log`.
 | Job | Where it was |
 |---|---|
 | Setup piece 0 (the shared frame and the Home card) | Being built |
-| Last lesson fixes | Pushed `81139bbc`. Still checking two points: in Arabic, a two-item bundle keeps only one tick in the picker; the product list of a planned offer shows English names. If no newer commit mentions them, check them |
+
+Last lesson fixes: finished. A two-item bundle keeps both ticks (walked in English and Arabic, with and without the lesson; no change needed). Arabic product names in a planned offer are fixed in `ccc1ab09`.
 
 ### Left, in order
 
@@ -159,7 +160,7 @@ All lessons and Help documents are written. To write or fix one, read "A good le
 - Delete an item: Publish during the 10-second Undo window.
 - The "waiting order" Help document names the real button.
 - Change a planned offer: Next stays on an unfinished form, and the buttons can be tapped.
-- The two open points under [Status](#running-when-this-was-written).
+- An Arabic planned offer lists the products by their Arabic names.
 
 **Never tested yet:** in Arabic, planning an offer to the end, moving a section, empty numbers, empty sign-ups and choosing a page style; in both, empty planned changes and Wi-Fi not in the plan. "Sharing turned off" can only be set by NexTap staff.
 
@@ -204,6 +205,8 @@ Only when the owner says so.
 
 ## Smaller open items
 
+- A bundle or new-price offer opened from Planned changes cannot be saved there: the form only knows percent or amount off, so Save draft stays grey (and Next stays hidden in that lesson) until a type is picked, which changes what the offer is. Seen in a local copy; the old form also had only those two types.
+- The staff app's planned offer form still lists products by their English names on an Arabic screen.
 - Missing-name message on an Arabic page: tried for a product only.
 - A stale delivery or pickup page still sends a line that sold out meanwhile; staff see it flagged.
 - Check that a real new café gets Cairo time in Opening hours (a test page showed UTC).
