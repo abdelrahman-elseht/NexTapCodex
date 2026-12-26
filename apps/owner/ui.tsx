@@ -112,7 +112,7 @@ export function ShowPage() {
   const en = useLocale() === "en";
   return <button type="button" className={textLink} onClick={() => startTour()}>
     <Focus aria-hidden="true" className="size-4" />
-    {en ? "Show me this page" : "وريني الصفحة دي"}
+    {en ? "Show me this page" : "اعرض لي هذه الصفحة"}
   </button>;
 }
 export function PageHeader({

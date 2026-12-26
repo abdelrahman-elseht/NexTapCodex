@@ -37,9 +37,9 @@ describe("publish sheet and the Worker's publish minimum", () => {
       expect(sheet.body).toBe(t.publish.mustConfirm(["contact"]));
     }
     expect(copyFor("en").publish.mustConfirm(["contact"])).toBe("Confirm your phone or WhatsApp number before publishing.");
-    expect(copyFor("ar").publish.mustConfirm(["contact"])).toBe("لازم تأكّد رقم الاتصال أو واتساب قبل ما ننشر.");
+    expect(copyFor("ar").publish.mustConfirm(["contact"])).toBe("يجب تأكيد رقم الاتصال أو واتساب قبل النشر.");
     expect(copyFor("en").publish.mustConfirm(["name", "contact"])).toBe("Confirm your business name and a phone or WhatsApp number before publishing.");
-    expect(copyFor("ar").publish.mustConfirm(["name", "contact"])).toBe("لازم تأكّد اسم النشاط ورقم الاتصال أو واتساب قبل ما ننشر.");
+    expect(copyFor("ar").publish.mustConfirm(["name", "contact"])).toBe("يجب تأكيد اسم النشاط ورقم الاتصال أو واتساب قبل النشر.");
   });
 
   it("keeps both choices when a confirmed number or name stays after the reds are cleared", () => {
@@ -47,7 +47,7 @@ describe("publish sheet and the Worker's publish minimum", () => {
     expect(missingWithoutReds(model, statuses({ phone: "unsure" }))).toEqual([]);
     expect(missingWithoutReds(model, statuses({ whatsapp: "unsure" }))).toEqual([]);
     const sheet = publishSheet(copyFor("ar"), { reds: 1, url: "x", busy: false, blocked: [] }, on);
-    expect(sheet.actions.map((action) => action.label)).toEqual(["راجعهم", "انشر من غيرهم", copyFor("ar").cancel]);
+    expect(sheet.actions.map((action) => action.label)).toEqual(["راجعها", "انشر من دونها", copyFor("ar").cancel]);
   });
 
   it("asks for the name when the only name is unconfirmed", () => {

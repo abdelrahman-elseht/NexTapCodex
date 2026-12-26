@@ -14,7 +14,7 @@ import { AskSheet, JobChoice, onlyManager, patchCashier, PinSheet, type Cashier,
 type Shared = ContextProps & { waiterTables: boolean; reload: () => Promise<unknown>; back: () => void; tell: (saved: Saved | null) => void };
 const label = "grid gap-1 text-sm font-semibold";
 const enter = (event: KeyboardEvent<HTMLInputElement>) => { if (event.key === "Enter") event.currentTarget.blur(); };
-const tablesHint = (ar: boolean) => ar ? "اتركها فارغة لكل الطاولات. مع تحديد طاولات يصبح ويتر وتصله تنبيهاتها فقط."
+const tablesHint = (ar: boolean) => ar ? "اتركها فارغة لكل الطاولات. مع تحديد طاولات يصبح نادلًا وتصله تنبيهاتها فقط."
   : "Leave empty for every table. With tables, they are a waiter and hear only these tables.";
 const noManagerLine = (ar: boolean) => ar ? "بدون مدير لا يستطيع أي رقم سري إخراج الهاتف من وضع الكاشير." : "Without a manager, no PIN can take a phone out of cashier mode.";
 

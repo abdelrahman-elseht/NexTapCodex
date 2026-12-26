@@ -22,7 +22,7 @@ const staffMenuLink = (locale: "en" | "ar") => linksIn(renderToStaticMarkup(<Mem
 describe("the link at the bottom of the side menu", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it.each([["en", "Contact NexTap"], ["ar", "كلّم NexTap"]] as const)("opens the chat of Help's contact button in the owner app (%s)", (locale, words) => {
+  it.each([["en", "Contact NexTap"], ["ar", "تواصل مع NexTap"]] as const)("opens the chat of Help's contact button in the owner app (%s)", (locale, words) => {
     vi.stubGlobal("window", { localStorage: { getItem: (key: string) => (key === "nextap.owner.locale" ? locale : null), setItem: () => undefined } });
     const links = linksIn(renderToStaticMarkup(<MemoryRouter initialEntries={["/owner/businesses/b1/pages/p1/overview"]}><OwnerApplication /></MemoryRouter>));
     const button = linksIn(renderToStaticMarkup(<Contact locale={locale} />))[0]!;

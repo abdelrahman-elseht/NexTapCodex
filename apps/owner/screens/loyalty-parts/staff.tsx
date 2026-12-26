@@ -86,7 +86,7 @@ export function Staff({ businessId, pageId, locale, settings, extras, reload, vi
         {reports}
         <SubHead ar={ar} title={tr("Make this phone a cashier phone", "اجعل هذا الهاتف هاتف كاشير")} onBack={back} />
         <p className="text-sm">{tr("The phone then shows only orders and stamps, and gets order alerts for whoever signs in there: a waiter only for their own tables. Menu, offers and publishing stay hidden until a manager's PIN is entered.",
-          "يعرض الهاتف بعدها الطلبات والأختام فقط، ويستلم تنبيهات الطلبات لمن سجّل الدخول عليه: الويتر لطاولاته فقط. وتبقى القائمة والعروض والنشر مخفية حتى يُدخل المدير رقمه السري.")}</p>
+          "يعرض الهاتف بعدها الطلبات والأختام فقط، ويستلم تنبيهات الطلبات لمن سجّل الدخول عليه: النادل لطاولاته فقط. وتبقى القائمة والعروض والنشر مخفية حتى يُدخل المدير رقمه السري.")}</p>
         <p className="text-sm text-muted-foreground">{tr("For a staff phone, open /owner/staff on it once.", "لهاتف الموظف، افتح ‎/owner/staff‎ عليه مرة واحدة.")}</p>
         <label className="grid gap-1 text-sm font-semibold">{tr("Phone name (you can leave it empty)", "اسم الهاتف (يمكن تركه فارغًا)")}
           <Input className="h-12" value={phoneLabel} maxLength={40} placeholder={tr("Front counter", "الكاشير الأمامي")} onChange={(event) => setPhoneLabel(event.target.value)} /></label>
@@ -123,7 +123,7 @@ export function Staff({ businessId, pageId, locale, settings, extras, reload, vi
       )}
       <Button type="button" size="touch-lg" className="w-full text-base" data-help="loyalty.add-open" onClick={() => { tell(null); openView("add"); }}><Plus aria-hidden="true" />{tr("Add a cashier", "إضافة كاشير")}</Button>
       {!extras && <p className="text-sm text-muted-foreground">{tr("Your plan has one cashier, one manager and one cashier phone. More staff, waiter tables and more phones come with tier 4.",
-        "باقتك فيها كاشير واحد ومدير واحد وهاتف كاشير واحد. عدد أكبر من الموظفين وطاولات الويتر وهواتف أكثر متوفرة في الباقة ٤.")}</p>}
+        "باقتك فيها كاشير واحد ومدير واحد وهاتف كاشير واحد. عدد أكبر من الموظفين وطاولات النُدُل وهواتف أكثر متوفرة في الباقة ٤.")}</p>}
       <div data-help={phonesMark.help}>
         <h2 className="border-b pt-2 pb-1 text-sm text-muted-foreground">{tr("Cashier phones", "هواتف الكاشير")}</h2>
         {settings.phones.length > 0 && (

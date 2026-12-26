@@ -8,10 +8,10 @@ import type { OfferPage, OfferSchedule } from "./offers-api";
 /** What ending takes from guests: an offer they see, one that has not started (or was never published), or one whose time is over. */
 export function endOfferWarning(offer: Pick<OfferSchedule, "state" | "startsAtUtc" | "endsAtUtc">, locale: Locale, now = Date.now()): string {
   if (offer.state === "draft" || offer.state === "scheduled" || (offer.startsAtUtc && Date.parse(offer.startsAtUtc) > now)) {
-    return pick(locale, "It won’t start. You can’t turn it back on.", "مش هيبدأ، ومش هتقدر ترجّعه.");
+    return pick(locale, "It won’t start. You can’t turn it back on.", "لن يبدأ، ولا يمكنك تشغيله مرة أخرى.");
   }
-  if (offer.endsAtUtc && Date.parse(offer.endsAtUtc) <= now) return pick(locale, "You can’t turn it back on.", "مش هتقدر ترجّعه.");
-  return pick(locale, "Guests stop seeing it. You can’t turn it back on.", "العملاء مش هيشوفوه تاني، ومش هتقدر ترجّعه.");
+  if (offer.endsAtUtc && Date.parse(offer.endsAtUtc) <= now) return pick(locale, "You can’t turn it back on.", "لا يمكنك تشغيله مرة أخرى.");
+  return pick(locale, "Guests stop seeing it. You can’t turn it back on.", "لن يراه العملاء بعد ذلك، ولا يمكنك تشغيله مرة أخرى.");
 }
 
 /** When a later offer starts, in the page's time zone; null unless it is published and still waiting. A page that was never
@@ -22,8 +22,8 @@ export function offerStartsLine(offer: Pick<OfferSchedule, "state" | "startsAtUt
   const date = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB",
     { day: "numeric", month: locale === "ar" ? "long" : "short", timeZone: page.timezone }).format(start);
   return page.neverPublished
-    ? pick(locale, `Starts on ${date}. Guests see it once your page is published.`, `هيبدأ يوم ${date}. العملاء هيشوفوه لما صفحتك تتنشر.`)
-    : pick(locale, `Starts by itself on ${date}`, `هيبدأ لوحده يوم ${date}`);
+    ? pick(locale, `Starts on ${date}. Guests see it once your page is published.`, `يبدأ يوم ${date}. يراه العملاء بعد نشر صفحتك.`)
+    : pick(locale, `Starts by itself on ${date}`, `يبدأ تلقائيًا يوم ${date}`);
 }
 
 /** The day an offer ends, on the café's clock; null when it has no end. */
@@ -85,7 +85,7 @@ export function OfferCard({ locale, offer, name, products, summary, starts, ends
       {asking ? (
         <div data-help="offers.end.confirm" className="grid gap-2">
           <div key="question" className="grid gap-1 border-t pt-3">
-            <p id={question} className="text-sm font-medium">{pick(locale, "End this offer now?", "تنهي العرض دلوقتي؟")}</p>
+            <p id={question} className="text-sm font-medium">{pick(locale, "End this offer now?", "هل تريد إنهاء العرض الآن؟")}</p>
             <p id={`${question}-warning`} className="text-balance text-sm text-muted-foreground">{endOfferWarning(offer, locale)}</p>
           </div>
           <div key="answers" className="flex gap-2">

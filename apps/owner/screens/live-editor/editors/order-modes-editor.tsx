@@ -82,7 +82,7 @@ export function OrderModesEditor({ ctx, onDraftRevision, onSaved, onCancel, onOp
       return true;
     } catch (reason) {
       setError(reason instanceof OwnerConflictError
-        ? pick(locale, "The page changed in another tab. Close and open this again.", "الصفحة اتغيرت في تبويب تاني. اقفل ده وافتحه تاني.")
+        ? pick(locale, "The page changed in another tab. Close and open this again.", "تغيّرت الصفحة في تبويب آخر. أغلق هذا ثم افتحه مرة أخرى.")
         : asError(reason).message);
       return false;
     } finally {
@@ -101,7 +101,7 @@ export function OrderModesEditor({ ctx, onDraftRevision, onSaved, onCancel, onOp
         </div>
       </div>
       <EditorFooter locale={locale} failure={error ? { message: error } : null} canDelete={false} onCancel={onCancel} onDone={() => (saving ? undefined : save())} onDelete={() => undefined}
-        error={toSave ? null : pick(locale, `Minutes are a number from 0 to ${MAX_BUFFER}.`, `الدقايق رقم من 0 لـ ${MAX_BUFFER}.`)} />
+        error={toSave ? null : pick(locale, `Minutes are a number from 0 to ${MAX_BUFFER}.`, `الدقائق رقم من 0 إلى ${MAX_BUFFER}.`)} />
     </>
   );
 }

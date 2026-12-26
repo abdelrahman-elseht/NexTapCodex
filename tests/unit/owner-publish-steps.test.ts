@@ -64,7 +64,7 @@ describe("publishEverything", () => {
 
     expect(error).toMatchObject({ step, sent: true });
     expect(publishIssueFrom(error, "en").message).toBe(message);
-    expect(publishIssueFrom(error, "ar").message).toContain("معرفناش نتأكد إنه اتنشر");
+    expect(publishIssueFrom(error, "ar").message).toContain("لم نتمكن من التأكد من النشر");
   });
 
   it("says nothing was published when the catalog could not even be read", async () => {
@@ -103,7 +103,7 @@ describe("publishEverything", () => {
   });
 
   it.each([
-    ["no phone or WhatsApp", { businessName: "Cafe Nile", contact: { phone: "", whatsapp: " " } }, ["contact-actions"], "Before you publish, add a mobile or WhatsApp number.", "قبل النشر، أضف رقم موبايل أو واتساب."],
+    ["no phone or WhatsApp", { businessName: "Cafe Nile", contact: { phone: "", whatsapp: " " } }, ["contact-actions"], "Before you publish, add a mobile or WhatsApp number.", "قبل النشر، أضف رقم محمول أو واتساب."],
     ["no business name", { businessName: " ", contact: { whatsapp: "01012345678" } }, ["profile-hero"], "Your page is not ready to publish yet.", "صفحتك ليست جاهزة للنشر بعد."],
   ])("publishes nothing when the page has %s, so the catalog is not published first", async (_label, content, sections, english, arabic) => {
     answerReads({ revision: 4, publishedRevision: 3, products: [{}] }, { sections: [{ kind: "profile-view", content }] });

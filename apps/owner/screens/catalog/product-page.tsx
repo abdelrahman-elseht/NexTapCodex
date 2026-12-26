@@ -198,9 +198,9 @@ export function ProductPage(props: ProductPageProps) {
     </BottomSheet>}
 
     <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-      <AlertDialogContent><AlertDialogHeader><AlertDialogTitle className="break-words">{text(locale, `Delete ${title}?`, `تحذف «${title}»؟`)}</AlertDialogTitle><AlertDialogDescription>{props.unseenByGuests
-        ? text(locale, "You can’t get it back.", "مش هتقدر ترجّعه.")
-        : text(locale, "Guests still see it until you publish. You can’t get it back.", "العملاء هيفضلوا شايفينه لحد ما تنشر. ومش هتقدر ترجّعه.")}{props.offerNote && ` ${props.offerNote}`}{hosts.length > 0 && ` ${text(locale, `It is a choice on ${hosts.map((host) => nameOf(host, locale)).join(", ")}, which will no longer show it.`, `هو اختيار في ${hosts.map((host) => nameOf(host, locale)).join("، ")}، ولن يظهر فيه بعد الآن.`)}`}</AlertDialogDescription></AlertDialogHeader>
+      <AlertDialogContent><AlertDialogHeader><AlertDialogTitle className="break-words">{text(locale, `Delete ${title}?`, `هل تريد حذف «${title}»؟`)}</AlertDialogTitle><AlertDialogDescription>{props.unseenByGuests
+        ? text(locale, "You can’t get it back.", "لا يمكنك استرجاعه.")
+        : text(locale, "Guests still see it until you publish. You can’t get it back.", "سيظل العملاء يرونه حتى تنشر. ولا يمكنك استرجاعه.")}{props.offerNote && ` ${props.offerNote}`}{hosts.length > 0 && ` ${text(locale, `It is a choice on ${hosts.map((host) => nameOf(host, locale)).join(", ")}, which will no longer show it.`, `هو اختيار في ${hosts.map((host) => nameOf(host, locale)).join("، ")}، ولن يظهر فيه بعد الآن.`)}`}</AlertDialogDescription></AlertDialogHeader>
         <AlertDialogFooter data-help="catalog.product.delete.confirm"><AlertDialogCancel>{text(locale, "Cancel", "إلغاء")}</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={props.onDelete}>{text(locale, "Delete", "حذف")}</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

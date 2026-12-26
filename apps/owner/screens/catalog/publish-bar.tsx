@@ -13,7 +13,7 @@ import type { Locale } from "./catalog-model";
 /** "Not saved." and why. A helper whose access was turned off is told why by the bar below (access-off/), so the reason
  *  there only says it again (api.ts) and is left out. */
 function notSavedLine(locale: Locale, reason: string): string {
-  const words = locale === "en" ? "Not saved." : "متحفظش.";
+  const words = locale === "en" ? "Not saved." : "لم يُحفظ.";
   return reason === ownerErrorText("access_off_save", "", locale) ? words : `${words} ${reason}`;
 }
 
@@ -54,17 +54,17 @@ export function PublishBar({ locale, status, statusShown, save, publish, extra, 
     {save ? <div className="grid gap-1.5">
       <p aria-live="polite" className={cn("text-center text-sm", failed || save.problem ? "text-destructive" : "text-muted-foreground")}>
         {save.problem || (back ? text(locale, "Signed in again. Press Save changes.", "تم تسجيل الدخول. اضغط «حفظ التغييرات».")
-          : save.state?.status === "failed" ? notSavedLine(locale, save.state.reason) : text(locale, "Not saved yet.", "لسه متحفظش."))}
+          : save.state?.status === "failed" ? notSavedLine(locale, save.state.reason) : text(locale, "Not saved yet.", "لم يُحفظ بعد."))}
       </p>
       <Button type="button" size="touch-lg" variant={failed ? "outline" : "default"} data-help="catalog.product.save" data-help-state={save.state?.status ?? "idle"}
         className={cn("w-full text-base font-semibold", failed && "border-destructive text-destructive hover:text-destructive")}
         disabled={save.disabled || saving} focusableWhenDisabled={saving} aria-label={saving ? text(locale, "Saving…", "جارٍ الحفظ…") : undefined} onClick={save.onSave}>
         {saving ? <Loader2 aria-hidden="true" className="size-5 motion-safe:animate-spin" />
-          : failed ? <><RotateCw aria-hidden="true" />{text(locale, "Not saved. Try again", "متحفظش. حاول تاني")}</>
+          : failed ? <><RotateCw aria-hidden="true" />{text(locale, "Not saved. Try again", "لم يُحفظ. حاول مرة أخرى")}</>
             : text(locale, "Save changes", "حفظ التغييرات")}
       </Button>
     </div> : publish && <div className="grid gap-1.5">
-      <p aria-live="polite" className="text-center text-sm text-muted-foreground">{saved ? text(locale, "Saved. Only you see it until you publish.", "اتحفظ. انت بس اللي شايفه لحد ما تنشر.") : publish.waiting}</p>
+      <p aria-live="polite" className="text-center text-sm text-muted-foreground">{saved ? text(locale, "Saved. Only you see it until you publish.", "تم الحفظ. لا يراه غيرك حتى تنشر.") : publish.waiting}</p>
       <Button type="button" size="touch-lg" className="w-full text-base font-semibold" data-help="catalog.publish" data-help-state={publish.state}
         disabled={publish.disabled} aria-busy={publish.busy} onClick={publish.onPublish}>
         {publish.busy ? <PublishingLabel locale={locale} /> : text(locale, "Publish changes", "نشر التغييرات")}

@@ -22,7 +22,7 @@ export type PublishIssue = { message: string; missingSections: string[] };
 /** What the owner has to do when the page has no number to publish with (validatePublishableProfile). */
 export const needNumberText = (locale: Locale) => pick(locale,
   "Before you publish, add a mobile or WhatsApp number. In Phone and links, add it and tick Calls or WhatsApp.",
-  "قبل النشر، أضف رقم موبايل أو واتساب. أضفه في «الأرقام والروابط» وعلّم على «المكالمات» أو «واتساب».");
+  "قبل النشر، أضف رقم محمول أو واتساب. أضفه في «الأرقام والروابط» وعلّم على «المكالمات» أو «واتساب».");
 
 /** Whether publishing would be refused for want of that number, by the same check the Worker runs. */
 export function lacksNumber(model: unknown): boolean {

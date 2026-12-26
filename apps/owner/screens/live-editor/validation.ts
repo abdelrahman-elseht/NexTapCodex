@@ -65,7 +65,7 @@ export function editValidation(section: string, model: ProfileModel, index: numb
     case "contact-actions": {
       const phone = model.contact.phone.trim();
       if (section === "add-contact" && !phone) return pick(locale, "Enter a phone number.", "أدخل رقم الهاتف.");
-      if (phone && !isEgyptianMobile(phone)) return pick(locale, "Enter an Egyptian mobile number, such as 01012345678.", "أدخل رقم موبايل مصري، مثل 01012345678.");
+      if (phone && !isEgyptianMobile(phone)) return pick(locale, "Enter an Egyptian mobile number, such as 01012345678.", "أدخل رقم محمول مصريًا، مثل 01012345678.");
       const whatsapp = (model.contact.whatsapp ?? "").split("https://wa.me/").join("");
       if (model.contact.whatsapp && !isEgyptianMobile(whatsapp)) return pick(locale, "Enter an Egyptian WhatsApp number, such as 01012345678.", "أدخل رقم واتساب مصري، مثل 01012345678.");
       if (section === "contact-actions" && model.actions.directions.trim() && !isHttpUrl(model.actions.directions)) {

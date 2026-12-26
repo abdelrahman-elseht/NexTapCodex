@@ -126,15 +126,15 @@ export function SaveChanges({ state, locale, disabled, onSave }: Props) {
       disabled={disabled || status === "saving"} focusableWhenDisabled={status === "saving"}
       aria-label={status === "saving" ? text("Saving…", "جارٍ الحفظ…") : undefined} onClick={onSave}>
       {status === "saving" ? <Loader2 aria-hidden="true" className="size-5 motion-safe:animate-spin" />
-        : status === "saved" ? <><Check aria-hidden="true" />{text("Saved", "اتحفظ")}</>
-        : failed ? <><RotateCw aria-hidden="true" />{text("Not saved. Try again", "متحفظش. حاول تاني")}</>
+        : status === "saved" ? <><Check aria-hidden="true" />{text("Saved", "تم الحفظ")}</>
+        : failed ? <><RotateCw aria-hidden="true" />{text("Not saved. Try again", "لم يُحفظ. حاول مرة أخرى")}</>
         : text("Save changes", "حفظ التغييرات")}
     </Button>
     {/* The only announcement of a product's save: the page's own notice stays empty for it. */}
     <p aria-live="polite" aria-atomic="true" className={cn("min-h-15 text-center text-sm leading-5 min-[360px]:min-h-10", failed ? "text-destructive" : "text-muted-foreground")}>
-      {state?.status === "saved" && <span className="sr-only">{text("Saved.", "اتحفظ.")} </span>}
-      {onlyYou && <><EyeOff aria-hidden="true" className="me-1.5 inline size-4 align-text-bottom" />{text("Only you see it until you publish", "انت بس اللي شايفه لحد ما تنشر")}</>}
-      {state?.status === "failed" && <><span className="sr-only">{text("Not saved.", "متحفظش.")} </span>{state.reason}</>}
+      {state?.status === "saved" && <span className="sr-only">{text("Saved.", "تم الحفظ.")} </span>}
+      {onlyYou && <><EyeOff aria-hidden="true" className="me-1.5 inline size-4 align-text-bottom" />{text("Only you see it until you publish", "لا يراه غيرك حتى تنشر")}</>}
+      {state?.status === "failed" && <><span className="sr-only">{text("Not saved.", "لم يُحفظ.")} </span>{state.reason}</>}
     </p>
   </div>;
 }

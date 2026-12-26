@@ -15,7 +15,7 @@ const codes: Record<string, [string, string]> = {
     "باقتك فيها كاشير واحد ومدير واحد. أوقف أحدهما لإضافة غيره؛ عدد أكبر من الموظفين متوفر في الباقة ٤."],
   one_phone_below_tier_4: ["Your plan has one cashier phone. Turn the other one off below to use this phone; more phones come with tier 4.",
     "باقتك فيها هاتف كاشير واحد. أوقف الهاتف الآخر بالأسفل لاستخدام هذا الهاتف؛ هواتف أكثر متوفرة في الباقة ٤."],
-  feature_not_entitled: ["Waiter tables come with tier 4.", "طاولات الويتر متوفرة في الباقة ٤."],
+  feature_not_entitled: ["Waiter tables come with tier 4.", "طاولات النُدُل متوفرة في الباقة ٤."],
   loyalty_not_configured: ["Loyalty stamps are not set up on the server yet.", "أختام الولاء غير مُعدّة على الخادم بعد."],
   loyalty_off: ["Stamps are off.", "الأختام متوقفة."],
   invalid_phone: ["Check the phone number.", "راجع رقم الهاتف."],

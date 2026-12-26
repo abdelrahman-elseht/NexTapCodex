@@ -11,9 +11,9 @@ type Locale = "en" | "ar";
 export const SLOW_PUBLISH_MS = 8000;
 
 export const publishingText = (locale: Locale) => locale === "ar" ? "جارٍ النشر…" : "Publishing…";
-export const slowPublishText = (locale: Locale) => locale === "ar" ? "لسه بننشر. سيب الشاشة دي مفتوحة." : "Still publishing. Keep this screen open.";
+export const slowPublishText = (locale: Locale) => locale === "ar" ? "لا يزال النشر جاريًا. اترك هذه الشاشة مفتوحة." : "Still publishing. Keep this screen open.";
 export const publishUnconfirmedText = (locale: Locale) => locale === "ar"
-  ? "معرفناش نتأكد إنه اتنشر، وممكن يكون اتنشر. بص على صفحتك، أو انشر تاني."
+  ? "لم نتمكن من التأكد من النشر، وقد يكون تم. راجع صفحتك، أو انشر مرة أخرى."
   : "We couldn't confirm that it was published; it may have worked. Check your page, or publish again.";
 
 /** The inside of a publish button while it runs. */

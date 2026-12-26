@@ -229,12 +229,12 @@ describe("Save changes changes in place", () => {
     change("tea");
     press(view("tea").button);
     await wait(400);
-    expect(view("tea")).toMatchObject({ state: "saved", line: "اتحفظ. انت بس اللي شايفه لحد ما تنشر." });
+    expect(view("tea")).toMatchObject({ state: "saved", line: "تم الحفظ. لا يراه غيرك حتى تنشر." });
     api.ownerPut.mockRejectedValueOnce(new Error("مفيش اتصال."));
     change("tea", "8");
     press(view("tea").button);
     await wait(400);
-    expect(view("tea")).toMatchObject({ label: "متحفظش. حاول تاني", line: "متحفظش. مفيش اتصال." });
+    expect(view("tea")).toMatchObject({ label: "لم يُحفظ. حاول مرة أخرى", line: "لم يُحفظ. مفيش اتصال." });
   });
 });
 
@@ -510,7 +510,7 @@ describe("the delete question", () => {
 
   it.each([
     ["en", "Delete Iced latte?", STILL_SEEN],
-    ["ar", "تحذف «لاتيه مثلج»؟", "العملاء هيفضلوا شايفينه لحد ما تنشر. ومش هتقدر ترجّعه."],
+    ["ar", "هل تريد حذف «لاتيه مثلج»؟", "سيظل العملاء يرونه حتى تنشر. ولا يمكنك استرجاعه."],
   ] as const)("names the product and says guests keep seeing a published one (%s)", async (language, title, body) => {
     await openWith([tea()], { language });
     expect(question("tea")).toEqual({ title, body });

@@ -21,7 +21,7 @@ export const patchCashier = (businessId: string, pageId: string, id: string, bod
   ownerRequest(ownerPath(businessId, pageId, `/loyalty/cashiers/${encodeURIComponent(id)}`), { method: "PATCH", body: JSON.stringify(body) });
 
 export const jobWords = (cashier: Cashier, ar: boolean): ReactNode => cashier.role === "manager" ? (ar ? "مدير" : "Manager")
-  : cashier.tables ? <>{ar ? "ويتر · طاولات" : "Waiter · tables"} <bdi dir="ltr">{cashier.tables}</bdi></> : ar ? "كاشير" : "Cashier";
+  : cashier.tables ? <>{ar ? "نادل · طاولات" : "Waiter · tables"} <bdi dir="ltr">{cashier.tables}</bdi></> : ar ? "كاشير" : "Cashier";
 
 export const onlyManager = (cashier: Cashier, all: Cashier[]) => cashier.active && cashier.role === "manager"
   && all.filter((one) => one.active && one.role === "manager").length === 1;
