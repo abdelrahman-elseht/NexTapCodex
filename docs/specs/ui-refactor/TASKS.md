@@ -256,7 +256,7 @@ The owner's condition: no added cost. No new saved data, no database change, no 
 - "Open" goes to the place where the photo is removed. A product already has "Remove photo" (P-15).
 - The plan number is the fullest page's. With branches the list is the open page's: say so when that page is not the one over.
 
-Built (`apps/owner/plan-photos.tsx`): the list reads `GET /media?counted`, the limit's own rule on the page's photo uses (`domain/counted-photos.ts`), in place of telling logo and cover apart by size, so a logo also shown in the gallery is listed, and each photo names every place that keeps it. Open: a product's extra photos and choice photos are listed, but the product page has no button that removes them.
+Built (`apps/owner/plan-photos.tsx`): the list reads `GET /media?counted`, the limit's own rule on the page's photo uses (`domain/counted-photos.ts`), in place of telling logo and cover apart by size, so a logo also shown in the gallery is listed, and each photo names every place that keeps it. A photo the plan cannot reach (tier 1: products and offers) has no "Open"; the list says to message NexTap. Open: a product's extra photos and choice photos are listed, but the product page has no button that removes them.
 
 **H-10, no QR before the page is live.** For a new owner before the first publish, or a page that was turned off: today the code prints anyway under one small warning.
 

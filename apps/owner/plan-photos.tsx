@@ -1,19 +1,21 @@
 // Owns "Photos on your page": the open page's photos that count toward the plan's photo limit, grouped by the place
 // they are used, each with "Open" to that place. It is read only when this list is opened (GET /media?counted) and it
-// deletes nothing: a photo is removed where it is used.
+// deletes nothing: a photo is removed where it is used. A photo kept by a place the plan locks (tier 1: products and
+// offers) has no "Open"; the list says to message NexTap.
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, ChevronRight, Image as ImageIcon } from "lucide-react";
+import { ArrowLeft, ChevronRight, Image as ImageIcon, MessageCircle } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { ErrorState, LoadingState } from "@/apps/shared/data-state";
 import { arCount } from "@/apps/shared/plural";
 import { ownerGet, ownerPath } from "@/apps/owner/api";
+import { contactUrl } from "@/apps/owner/contact";
 import { pathFor, textLink } from "@/apps/owner/ui";
 import type { CountedPhoto, CountedPhotoUse } from "@/workers/phase1-foundation/src/domain/counted-photos";
 
 type Locale = "en" | "ar";
 type Words = { en: string; ar: string };
-type Group = "gallery" | "products" | "categories" | "offers" | "services" | "branches" | "payments" | "other";
+export type Group = "gallery" | "products" | "categories" | "offers" | "services" | "branches" | "payments" | "other";
 /** One use of a photo: the list it goes under, where "Open" leads, and its words. */
 type Place = { group: Group; order: number; to: string; name: string; place: string };
 
@@ -62,7 +64,7 @@ function placeOf(use: CountedPhotoUse, locale: Locale): Place {
   return { group: "other", order: 9, to: "pages", name: say({ en: "Photo", ar: "صورة" }), place: say({ en: "Your page", ar: "صفحتك" }) };
 }
 
-export type PhotoRow = Place & { id: string; contentType: string | null; also: string[] };
+export type PhotoRow = Place & { id: string; contentType: string | null; also: string[]; groups: Group[] };
 
 /** Each counted photo once, under the place it is easiest to remove it from, naming every other place that keeps it. */
 export function photoGroups(photos: CountedPhoto[], locale: Locale): Array<{ group: Group; title: string; rows: PhotoRow[] }> {
@@ -71,15 +73,16 @@ export function photoGroups(photos: CountedPhoto[], locale: Locale): Array<{ gro
     const first = places[0]!;
     // A product is named by its title; a page part by where it is.
     const also = places.slice(1).map((other) => other.group === "products" || other.group === "categories" ? other.name : other.place);
-    return { ...first, id: photo.id, contentType: photo.contentType, also: [...new Set(also)].filter((words) => words !== first.name) };
+    return { ...first, id: photo.id, contentType: photo.contentType, also: [...new Set(also)].filter((words) => words !== first.name), groups: places.map((place) => place.group) };
   });
   return groups.map(([group, title]) => ({ group, title: title[locale], rows: rows.filter((row) => row.group === group) }))
     .filter((list) => list.rows.length > 0);
 }
 
-/** `limit` is the plan's; `fullest` is the plan page's number, the fullest page's, which may not be the open one. */
-export function PhotoList({ photos, locale, limit, fullest, link, thumb }: {
-  photos: CountedPhoto[]; locale: Locale; limit: number; fullest: number;
+/** `limit` is the plan's; `fullest` is the plan page's number, the fullest page's, which may not be the open one. `closed`
+ *  names the places this plan cannot open: a photo any of them keeps would still count after removing it elsewhere. */
+export function PhotoList({ photos, locale, limit, fullest, closed = [], link, thumb }: {
+  photos: CountedPhoto[]; locale: Locale; limit: number; fullest: number; closed?: Group[];
   link: (to: string) => string; thumb: (row: PhotoRow) => string;
 }) {
   const en = locale === "en";
@@ -87,6 +90,8 @@ export function PhotoList({ photos, locale, limit, fullest, link, thumb }: {
   const remove = count - limit + 1;
   const room = limit - count;
   const one = ["صورة واحدة", "صورتين", "صور", "صورة"] as const;
+  const lists = photoGroups(photos, locale);
+  const shut = (row: PhotoRow) => row.groups.some((group) => closed.includes(group));
   return (
     <div className="grid gap-4">
       <div className="grid gap-1 rounded-xl bg-muted p-4" data-testid="photos-summary">
@@ -101,8 +106,16 @@ export function PhotoList({ photos, locale, limit, fullest, link, thumb }: {
             ? `Another of your pages has ${fullest}. This list is only for the page you have open.`
             : `لديك صفحة أخرى فيها ${fullest}. هذه القائمة للصفحة المفتوحة فقط.`}</p>
         )}
+        {lists.some((list) => list.rows.some(shut)) && <>
+          <p className="text-sm font-medium" data-testid="photos-closed">{en
+            ? "Your plan cannot open some of these photos. To remove them, message NexTap."
+            : "خطتك لا تتيح فتح بعض هذه الصور. لحذفها، راسل NexTap."}</p>
+          <a href={contactUrl("help", locale)} target="_blank" rel="noreferrer" className={`${textLink} gap-2 font-semibold`}>
+            <MessageCircle aria-hidden="true" className="size-5" />{en ? "Message NexTap" : "راسل NexTap"}
+          </a>
+        </>}
       </div>
-      {photoGroups(photos, locale).map((list) => (
+      {lists.map((list) => (
         <section key={list.group} aria-label={list.title}>
           <h2 className="text-sm font-semibold text-muted-foreground">{list.title} · {list.rows.length}</h2>
           <ul className="divide-y border-b">
@@ -116,10 +129,13 @@ export function PhotoList({ photos, locale, limit, fullest, link, thumb }: {
                   <span dir="auto" className="truncate text-start font-semibold">{row.name}</span>
                   <span className="text-xs text-muted-foreground">{row.place}</span>
                   {row.also.length > 0 && <span className="text-xs font-medium">{en ? "Also used in: " : "مستخدمة أيضًا في: "}{row.also.join(en ? ", " : "، ")}</span>}
+                  {shut(row) && <span className="text-xs font-medium">{en ? "Message NexTap to remove it." : "راسل NexTap لحذفها."}</span>}
                 </span>
-                <Button size="touch" variant="outline" className="shrink-0" nativeButton={false} render={<Link to={link(row.to)} aria-label={en ? `Open ${row.name}` : `فتح ${row.name}`} />}>
-                  {en ? "Open" : "فتح"}<ChevronRight aria-hidden="true" className="rtl:rotate-180" />
-                </Button>
+                {!shut(row) && (
+                  <Button size="touch" variant="outline" className="shrink-0" nativeButton={false} render={<Link to={link(row.to)} aria-label={en ? `Open ${row.name}` : `فتح ${row.name}`} />}>
+                    {en ? "Open" : "فتح"}<ChevronRight aria-hidden="true" className="rtl:rotate-180" />
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
@@ -129,8 +145,8 @@ export function PhotoList({ photos, locale, limit, fullest, link, thumb }: {
   );
 }
 
-export function PlanPhotos({ businessId, pageId, locale, limit, fullest, onBack }: {
-  businessId: string; pageId: string; locale: Locale; limit: number; fullest: number; onBack: () => void;
+export function PlanPhotos({ businessId, pageId, locale, limit, fullest, closed, onBack }: {
+  businessId: string; pageId: string; locale: Locale; limit: number; fullest: number; closed: Group[]; onBack: () => void;
 }) {
   const en = locale === "en";
   const [read, setRead] = useState<{ pageId: string; photos?: CountedPhoto[]; error?: string } | null>(null);
@@ -158,7 +174,7 @@ export function PlanPhotos({ businessId, pageId, locale, limit, fullest, onBack 
       <h1 className="text-xl font-semibold tracking-tight">{en ? "Photos on your page" : "صور صفحتك"}</h1>
       {!shown ? <LoadingState label={en ? "Loading photos" : "جارٍ تحميل الصور"} />
         : !shown.photos ? <ErrorState error={{ code: "media_load_failed", message: shown.error ?? "" }} onRetry={() => setAttempt((value) => value + 1)} />
-          : <PhotoList photos={shown.photos} locale={locale} limit={limit} fullest={fullest} link={(to) => pathFor(businessId, pageId, to)} thumb={thumb} />}
+          : <PhotoList photos={shown.photos} locale={locale} limit={limit} fullest={fullest} closed={closed} link={(to) => pathFor(businessId, pageId, to)} thumb={thumb} />}
     </div>
   );
 }
