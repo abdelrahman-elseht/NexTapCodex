@@ -181,7 +181,7 @@ export function ProductPage(props: ProductPageProps) {
       <SheetFrame locale={locale} title={text(locale, "Name, price and description", "الاسم والسعر والوصف")} onClose={() => setWords(false)} help="catalog.product.words.sheet"
         footer={<Button type="button" size="touch-lg" data-help="catalog.product.words.done" className="w-full text-base font-semibold" onClick={() => setWords(false)}>{text(locale, "Done", "تم")}</Button>}>
         {([language, language === "en" ? "ar" : "en"] as const).map((lang) => <label key={lang} className="grid gap-1 text-sm font-medium">{lang === "en" ? text(locale, "English title", "العنوان بالإنجليزية") : text(locale, "Arabic title", "العنوان بالعربية")}
-          <Input dir={lang === "ar" ? "rtl" : "ltr"} data-help={`catalog.product.title.${lang}`} value={product.title[lang] ?? ""} maxLength={200} className="h-11" aria-invalid={Boolean(errors[`${product.id}:title.${lang}`])} onChange={(event) => set({ title: { ...product.title, [lang]: event.target.value } })} />
+          <Input dir={lang === "ar" ? "rtl" : "ltr"} data-help={`catalog.product.title.${lang}`} value={product.title[lang] ?? ""} maxLength={200} className="h-11" aria-invalid={Boolean(errors[`${product.id}:title.${lang}`])} autoFocus={Boolean(errors[`${product.id}:title.${lang}`])} onChange={(event) => set({ title: { ...product.title, [lang]: event.target.value } })} />
           {errors[`${product.id}:title.${lang}`] && <span className="font-normal text-destructive">{errors[`${product.id}:title.${lang}`]}</span>}
         </label>)}
         <label className="grid gap-1 text-sm font-medium">{text(locale, "Price (optional)", "السعر (اختياري)")}

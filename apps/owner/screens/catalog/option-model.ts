@@ -107,11 +107,12 @@ export function optionFromDraft(draft: GroupDraft, pageLanguage: Locale): Catalo
 export const draftContent = (draft: GroupDraft): string => JSON.stringify([draft.en, draft.ar, draft.required, draft.multi, draft.multi ? draft.max : 0,
   draft.rows.filter((row) => !emptyRow(row)).map((row) => [row.en, row.ar, row.price, row.productId ? row.link : "", row.soldOut, row.productId, row.imageAssetId])]);
 
-export type GroupProblems = { name?: string; rows?: string; row: Record<string, string> };
+/** `unnamed`: the choices whose name is what is missing (a row problem can also be its price). */
+export type GroupProblems = { name?: string; rows?: string; row: Record<string, string>; unnamed: string[] };
 
 /** Why a group cannot be saved, as the server would refuse it (the page's language is required, the other optional). */
 export function groupProblems(draft: GroupDraft, locale: Locale, pageLanguage: Locale | undefined): GroupProblems {
-  const problems: GroupProblems = { row: {} };
+  const problems: GroupProblems = { row: {}, unnamed: [] };
   const named = (value: { en: string; ar: string }) => pageLanguage ? Boolean(value[pageLanguage].trim()) : Boolean(value.en.trim() || value.ar.trim());
   const inLanguage = !pageLanguage ? text(locale, "", "") : pageLanguage === "en" ? text(locale, " in English", " بالإنجليزية") : text(locale, " in Arabic", " بالعربية");
   if (!named(draft)) problems.name = text(locale, `Name this group${inLanguage}.`, `اكتب اسم المجموعة${inLanguage}.`);
@@ -120,7 +121,7 @@ export function groupProblems(draft: GroupDraft, locale: Locale, pageLanguage: L
   for (const row of rows) {
     const amount = row.price.trim() ? readHundredths(row.price) : null;
     const priceUsed = !row.productId || row.link === "other";
-    if (!named(row) && !row.productId) problems.row[row.key] = text(locale, `Name this choice${inLanguage}.`, `اكتب اسم الاختيار${inLanguage}.`);
+    if (!named(row) && !row.productId) { problems.row[row.key] = text(locale, `Name this choice${inLanguage}.`, `اكتب اسم الاختيار${inLanguage}.`); problems.unnamed.push(row.key); }
     else if (priceUsed && (amount === undefined || (amount !== null && amount > PRICE_MAX))) problems.row[row.key] = text(locale, "Price must be at least 0, with up to two decimal places.", "يجب ألا يقل السعر عن 0 وألا يتجاوز منزلتين عشريتين.");
     else if (row.productId && row.link === "other" && !amount) problems.row[row.key] = text(locale, "Type the other price, or choose Free.", "اكتب السعر الآخر، أو اختر «مجانًا».");
   }

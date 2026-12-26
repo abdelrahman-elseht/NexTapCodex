@@ -11,7 +11,7 @@ import { subscribeUploads, uploadsInFlight } from "../live-editor/fresh-uploads"
 import type { CatalogCategory, CatalogOption, CatalogProduct, Locale } from "./catalog-model";
 import { groupSummary, orderLimit } from "./option-model";
 import { OptionFlow } from "./option-flow";
-import { addButton, BottomSheet, SheetFrame } from "./sheet-parts";
+import { addButton, BottomSheet, SheetFrame, useFocusWrong } from "./sheet-parts";
 
 /** `newCategory`: names typed under "+ New", made with the product. */
 export type NewProduct = {
@@ -30,6 +30,8 @@ type Props = {
   value: NewProduct; categories: CatalogCategory[]; products: CatalogProduct[]; saving: boolean; state: string;
   /** What the last press did: added, or why not. */
   message: string; problem: boolean;
+  /** The name the last press found missing: its box is marked and takes the cursor. A new object for each press. */
+  wrong?: { box?: "name" | "category" } | undefined;
   onChange: (next: NewProduct) => void; onAdd: (close: boolean) => void; onClose: () => void;
   onDirty?: ((dirty: boolean) => void) | undefined;
 };
@@ -37,7 +39,7 @@ type Props = {
 /** Written out so the guard test finds the markers a lesson names. */
 const NAME_BOX = { en: { help: "catalog.add-product.en" }, ar: { help: "catalog.add-product.ar" } };
 
-export function AddProductWindow({ businessId, pageId, locale, pageLanguage, currency, value, categories, products, saving, state, message, problem, onChange, onAdd, onClose, onDirty }: Props) {
+export function AddProductWindow({ businessId, pageId, locale, pageLanguage, currency, value, categories, products, saving, state, message, problem, wrong, onChange, onAdd, onClose, onDirty }: Props) {
   const language = pageLanguage ?? locale;
   const [flow, setFlow] = useState<{ groupId?: string } | null>(null);
   const uploads = useSyncExternalStore(subscribeUploads, uploadsInFlight, () => 0);
@@ -51,19 +53,22 @@ export function AddProductWindow({ businessId, pageId, locale, pageLanguage, cur
   const limit = orderLimit(value.options, locale);
   const Next = locale === "ar" ? ChevronLeft : ChevronRight;
   const busy = saving || uploads > 0;
+  const boxes = useFocusWrong(wrong?.box ? wrong : null);
+  const marked = (box: "name" | "category", lang: Locale) => wrong?.box === box && lang === language ? { "aria-invalid": true, "aria-describedby": "add-product-message" } : {};
   const nameBox = (lang: Locale) => <Input key={lang} dir={lang === "ar" ? "rtl" : "ltr"} data-help={NAME_BOX[lang].help} maxLength={200} value={lang === "en" ? value.titleEn : value.titleAr} className="h-11"
     aria-label={lang === "en" ? text(locale, "English title", "العنوان بالإنجليزية") : text(locale, "Arabic title", "العنوان بالعربية")} placeholder={lang === "en" ? "Name in English" : "الاسم بالعربية"}
-    onChange={(event) => set(lang === "en" ? { titleEn: event.target.value } : { titleAr: event.target.value })} />;
+    {...marked("name", lang)} onChange={(event) => set(lang === "en" ? { titleEn: event.target.value } : { titleAr: event.target.value })} />;
   const chip = (on: boolean) => cn("min-h-11 rounded-lg border px-4 text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50", on ? "border-foreground bg-foreground text-background" : "hover:bg-muted");
 
   return <BottomSheet locale={locale} onClose={onClose}>
     <SheetFrame locale={locale} title={text(locale, "New product", "منتج جديد")} onClose={onClose} help="catalog.add-product"
       footer={<>
         {uploads > 0 && <p role="status" className="text-sm text-muted-foreground">{text(locale, "Wait for the photo to finish uploading.", "انتظر حتى ينتهي رفع الصورة.")}</p>}
-        {message && <p role="status" data-help="catalog.add-product.message" className={cn("text-center text-sm", problem ? "text-destructive" : "text-muted-foreground")}>{message}</p>}
+        {message && <p id="add-product-message" role="status" data-help="catalog.add-product.message" className={cn("text-center text-sm", problem ? "text-destructive" : "text-muted-foreground")}>{message}</p>}
         <Button type="button" size="touch-lg" data-help="catalog.add-product.next" className="w-full text-base font-semibold" disabled={busy} onClick={() => onAdd(false)}>{saving ? text(locale, "Adding…", "جارٍ الإضافة…") : text(locale, "Add and next", "إضافة والتالي")}</Button>
         <Button type="button" variant="ghost" size="touch" data-help="catalog.add-product.save" data-help-state={state} className="w-full font-semibold" disabled={busy} onClick={() => onAdd(true)}>{text(locale, "Add and close", "إضافة وإغلاق")}</Button>
       </>}>
+      <div ref={boxes} className="contents">
       <PhotoPicker ctx={{ businessId, pageId, locale }} slot="catalog" look="tile" label={text(locale, "Photo", "الصورة")} alt={name}
         image={value.imageAssetId ? { src: "", alt: name, mediaAssetId: value.imageAssetId, ...(value.imageContentType ? { mediaContentType: value.imageContentType } : {}) } : null}
         onChange={(next) => set({ imageAssetId: next.mediaAssetId ?? null, imageContentType: next.mediaContentType ?? null })}
@@ -84,7 +89,7 @@ export function AddProductWindow({ businessId, pageId, locale, pageLanguage, cur
         </div>
         {value.newCategory && ([language, language === "en" ? "ar" : "en"] as const).map((lang) => <Input key={lang} dir={lang === "ar" ? "rtl" : "ltr"} maxLength={200} value={value.newCategory![lang]} className="h-11"
           aria-label={lang === "en" ? text(locale, "English category name", "اسم الفئة بالإنجليزية") : text(locale, "Arabic category name", "اسم الفئة بالعربية")} placeholder={lang === "en" ? "New category in English" : "الفئة الجديدة بالعربية"}
-          onChange={(event) => set({ newCategory: { ...value.newCategory!, [lang]: event.target.value } })} />)}
+          {...marked("category", lang)} onChange={(event) => set({ newCategory: { ...value.newCategory!, [lang]: event.target.value } })} />)}
       </div>
       <div className="grid">
         {value.options.map((option) => {
@@ -96,6 +101,7 @@ export function AddProductWindow({ businessId, pageId, locale, pageLanguage, cur
         })}
         {(limit.blocked || limit.warning) && <p role="status" className={cn("pt-2 text-sm", limit.blocked ? "text-destructive" : "text-muted-foreground")}>{limit.blocked ?? limit.warning}</p>}
         <Button type="button" variant="outline" data-help="catalog.add-product.options" className={cn(addButton, "mt-3 h-auto whitespace-normal py-2")} onClick={() => setFlow({})}><Plus aria-hidden="true" />{text(locale, "Add options, extras or items", "أضف خيارات أو إضافات أو منتجات")}</Button>
+      </div>
       </div>
     </SheetFrame>
     {flow && <OptionFlow businessId={businessId} pageId={pageId} locale={locale} pageLanguage={pageLanguage} currency={currency} itemId="" itemName={name} products={products}

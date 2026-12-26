@@ -66,7 +66,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   // The open windows: a product's choices, and a category (null id: a new one).
   const [flow, setFlow] = useState<{ productId: string; groupId?: string } | null>(null);
   const [categoryOpen, setCategoryOpen] = useState<{ id: string | null } | null>(null);
-  const [addMessage, setAddMessage] = useState({ text: "", problem: false });
+  const [addMessage, setAddMessage] = useState<{ text: string; problem: boolean; box?: "name" | "category" }>({ text: "", problem: false });
   // For the lessons: what the last "Save category" did.
   const [categorySaved, setCategorySaved] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   // What was saved on this screen since the last publish, by name; after a reload only the server's numbers are known.
@@ -212,18 +212,18 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   async function addProduct(close: boolean) {
     if (!catalog) return;
     const named = (value: { en: string; ar: string }) => Boolean(pageLanguage ? value[pageLanguage] : value.en || value.ar);
-    const fail = (words: string) => { setAddMessage({ text: words, problem: true }); setAdded("failed"); };
+    const fail = (words: string, box?: "name" | "category") => { setAddMessage({ text: words, problem: true, ...(box ? { box } : {}) }); setAdded("failed"); };
     const language = pageLanguage === "ar" ? text(locale, "in Arabic", "بالعربية") : pageLanguage === "en" ? text(locale, "in English", "بالإنجليزية") : "";
     const title = { en: newProduct.titleEn.trim(), ar: newProduct.titleAr.trim() };
     const priceMinor = parseCatalogPriceMinor(newProduct.price);
-    if (!named(title)) return fail(text(locale, `Type the name ${language} first.`, `اكتب الاسم ${language} أولًا.`));
+    if (!named(title)) return fail(text(locale, `Type the name ${language} first.`, `اكتب الاسم ${language} أولًا.`), "name");
     if (priceMinor === undefined) return fail(text(locale, "Price must be at least 0, with up to two decimal places.", "يجب ألا يقل السعر عن 0 وألا يتجاوز منزلتين عشريتين."));
     // Customers only see products inside a category: the typed new one, else the chosen one, else the first.
     let categories = catalog.categories;
     let categoryId = categories.find((category) => category.id === newProduct.categoryId)?.id ?? categories[0]?.id;
     if (newProduct.newCategory) {
       const name = { en: newProduct.newCategory.en.trim(), ar: newProduct.newCategory.ar.trim() };
-      if (!named(name)) return fail(text(locale, `Name the new category ${language}.`, `اكتب اسم الفئة الجديدة ${language}.`));
+      if (!named(name)) return fail(text(locale, `Name the new category ${language}.`, `اكتب اسم الفئة الجديدة ${language}.`), "category");
       const category: CatalogCategory = { id: crypto.randomUUID(), title: name };
       categories = [...categories, category]; categoryId = category.id;
     }
@@ -357,7 +357,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
           })} />
       </div>)}
       {view.adding && !openProduct && <AddProductWindow businessId={businessId} pageId={pageId} locale={locale} pageLanguage={pageLanguage} currency={unit} value={newProduct}
-        categories={catalog.categories} products={products} saving={saving} state={added} message={addMessage.text} problem={addMessage.problem}
+        categories={catalog.categories} products={products} saving={saving} state={added} message={addMessage.text} problem={addMessage.problem} wrong={addMessage}
         onChange={(next) => { setAddMessage({ text: "", problem: false }); setNewProduct(next); }} onAdd={(close) => void addProduct(close)} onClose={view.close} onDirty={(dirty) => { windowTyped.current = dirty; }} />}
       {categoryOpen && <CategorySheet businessId={businessId} pageId={pageId} locale={locale} pageLanguage={pageLanguage} categories={catalog.categories} products={products}
         category={catalog.categories.find((category) => category.id === categoryOpen.id) ?? null} saving={saving} onSave={saveCategories} onClose={() => setCategoryOpen(null)} onDirty={(dirty) => { windowTyped.current = dirty; }} />}

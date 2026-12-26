@@ -8,7 +8,7 @@ import { Input } from "@/apps/shared/components/ui/input";
 import { plainDigits, priceProblem, readHundredths } from "@/apps/owner/number-text";
 import type { CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
 import { money } from "@/apps/owner/screens/catalog/offer-view";
-import { QuietLine, SheetFrame } from "@/apps/owner/screens/catalog/sheet-parts";
+import { QuietLine, SheetFrame, useFocusWrong } from "@/apps/owner/screens/catalog/sheet-parts";
 import { OFFER_STICKER_TEXT_MAX, isOfferStickerKind } from "@/workers/phase1-foundation/src/domain/offer-stickers";
 import { pick, type Locale } from "../copy";
 import { TEXT_LIMITS, offerDescriptionMax } from "../text-limits";
@@ -26,6 +26,9 @@ export function OfferMore({ locale, unit, products, editing, names, set, problem
   ending: ReactNode; onItems: () => void; onBack: () => void;
 }) {
   const [extra, setExtra] = useState(false);
+  // A save refused for the missing name opens this view with the name box marked and the cursor in it.
+  const unnamed = Boolean(problem) && !editing.title.trim() && !editing.titleAr.trim();
+  const boxes = useFocusWrong(unnamed ? problem : null);
   const Next = locale === "ar" ? ChevronLeft : ChevronRight;
   const sum = itemsSum(editing.productIds, products);
   const before = oldPrice(editing, products);
@@ -36,16 +39,18 @@ export function OfferMore({ locale, unit, products, editing, names, set, problem
   const canUseSum = !editing.autoBefore && sum !== null && (typeof price !== "number" || sum > price);
 
   return <SheetFrame locale={locale} inline title={pick(locale, "Name and more", "الاسم والمزيد")} onClose={onBack}
-    footer={<>{problem && <p role="alert" className="text-sm text-destructive">{problem}</p>}
+    footer={<>{problem && <p id="offer-problem" role="alert" className="text-sm text-destructive">{problem}</p>}
       <Button type="button" size="touch-lg" data-help="offers.more.done" className="w-full text-base font-semibold" onClick={onBack}>{pick(locale, "Done", "تم")}</Button></>}>
     <button type="button" data-help="offers.items" onClick={onItems} className="flex min-h-14 items-center gap-3 rounded-xl border px-3 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
       <span className="grid min-w-0 flex-1"><span className="text-sm font-semibold">{pick(locale, "Items", "الأصناف")}</span><span dir="auto" className="truncate text-sm text-muted-foreground">{names}</span></span>
       <Next aria-hidden="true" className="size-4 shrink-0" />
     </button>
+    <div ref={boxes} className="contents">
     <Field id="bundle-title" label={pick(locale, "Name", "الاسم")} counter={{ value: editing.title, max: TEXT_LIMITS.offerTitle.max }}>
-      <Input id="bundle-title" dir="auto" value={editing.title} maxLength={TEXT_LIMITS.offerTitle.max} className="h-11" onChange={(event) => set({ title: event.target.value, autoTitle: false })} /></Field>
+      <Input id="bundle-title" dir="auto" value={editing.title} aria-invalid={unnamed} aria-describedby={unnamed ? "offer-problem" : undefined} maxLength={TEXT_LIMITS.offerTitle.max} className="h-11" onChange={(event) => set({ title: event.target.value, autoTitle: false })} /></Field>
     <Field id="bundle-title-ar" label={pick(locale, "Name in Arabic (optional)", "الاسم بالعربية (اختياري)")} counter={{ value: editing.titleAr, max: TEXT_LIMITS.offerTitle.max }}>
       <Input id="bundle-title-ar" dir="rtl" value={editing.titleAr} maxLength={TEXT_LIMITS.offerTitle.max} className="h-11" onChange={(event) => set({ titleAr: event.target.value, autoTitle: false })} /></Field>
+    </div>
     <Field id="bundle-description" label={pick(locale, "Text under the name (optional)", "نص تحت الاسم (اختياري)")} counter={{ value: editing.description, max: offerDescriptionMax(editing.title) }}>
       <Input id="bundle-description" dir="auto" value={editing.description} maxLength={TEXT_LIMITS.offerDescription.max} className="h-11" onChange={(event) => set({ description: event.target.value })} /></Field>
     <Field id="bundle-description-ar" label={pick(locale, "The same in Arabic (optional)", "نفس النص بالعربية (اختياري)")} counter={{ value: editing.descriptionAr, max: offerDescriptionMax(editing.titleAr) }}>

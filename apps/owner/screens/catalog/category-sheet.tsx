@@ -10,7 +10,7 @@ import { arCount } from "@/apps/shared/plural";
 import { CategoryPhotoField } from "../live-editor/editors/category-photo-field";
 import { subscribeUploads, uploadsInFlight } from "../live-editor/fresh-uploads";
 import type { CatalogCategory, CatalogProduct, Locale } from "./catalog-model";
-import { BottomSheet, DiscardQuestion, SheetFrame } from "./sheet-parts";
+import { BottomSheet, DiscardQuestion, SheetFrame, useFocusWrong } from "./sheet-parts";
 
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
 export const categorySaveBlocked = (saving: boolean, uploads: number): boolean => saving || uploads > 0;
@@ -40,6 +40,9 @@ export function CategorySheet({ businessId, pageId, locale, pageLanguage, catego
   const from = category ? categories.findIndex((entry) => entry.id === category.id) : categories.length;
   const [at, setAt] = useState(from);
   const [error, setError] = useState("");
+  // Counts the presses that found no name in the page's language: the box is marked and takes the cursor.
+  const [unnamed, setUnnamed] = useState(0);
+  const boxes = useFocusWrong(unnamed);
   const [asking, setAsking] = useState(false);
   const [moving, setMoving] = useState(false);
   const [target, setTarget] = useState("");
@@ -64,7 +67,7 @@ export function CategorySheet({ businessId, pageId, locale, pageLanguage, catego
   function save() {
     const title = { en: value.title.en?.trim() ?? "", ar: value.title.ar?.trim() ?? "" };
     if (!(pageLanguage ? title[pageLanguage] : title.en || title.ar)) {
-      setError(language === "en" ? text(locale, "Name it in English.", "اكتب الاسم بالإنجليزية.") : text(locale, "Name it in Arabic.", "اكتب الاسم بالعربية.")); return;
+      setError(language === "en" ? text(locale, "Name it in English.", "اكتب الاسم بالإنجليزية.") : text(locale, "Name it in Arabic.", "اكتب الاسم بالعربية.")); setUnnamed((count) => count + 1); return;
     }
     const next = [...others]; next.splice(at, 0, { ...value, title });
     void commit(next, products);
@@ -73,16 +76,17 @@ export function CategorySheet({ businessId, pageId, locale, pageLanguage, catego
   return <BottomSheet locale={locale} onClose={close}>
     <SheetFrame locale={locale} title={category ? nameOfCategory(category) : text(locale, "New category", "فئة جديدة")} onClose={close} help="catalog.category.sheet"
       footer={<>
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {error && <p id="category-problem" role="alert" className="text-sm text-destructive">{error}</p>}
         {uploads > 0 && <p role="status" className="text-sm text-muted-foreground">{text(locale, "Wait for the photo to finish uploading.", "انتظر حتى ينتهي رفع الصورة.")}</p>}
         <Button type="button" size="touch-lg" data-help="catalog.categories.save" className="w-full text-base font-semibold" disabled={categorySaveBlocked(saving, uploads)} onClick={save}>{saving ? text(locale, "Saving…", "جارٍ الحفظ…") : text(locale, "Save category", "احفظ الفئة")}</Button>
       </>}>
       <div data-help="catalog.category" data-help-item={value.id} className="grid gap-4">
-        <div className="grid gap-1.5">
+        <div ref={boxes} className="grid gap-1.5">
           <span className="text-sm font-medium">{text(locale, "Name", "الاسم")}</span>
           {([language, language === "en" ? "ar" : "en"] as const).map((lang) => <Input key={lang} dir={lang === "ar" ? "rtl" : "ltr"} data-help={NAME_BOX[lang].help} maxLength={200} value={value.title[lang] ?? ""} className="h-11"
             aria-label={lang === "en" ? text(locale, "English category name", "اسم الفئة بالإنجليزية") : text(locale, "Arabic category name", "اسم الفئة بالعربية")} placeholder={lang === "en" ? "In English, like Coffee" : "بالعربية، مثل القهوة"}
-            onChange={(event) => { setError(""); setValue({ ...value, title: { ...value.title, [lang]: event.target.value } }); }} />)}
+            {...(unnamed && lang === language ? { "aria-invalid": true, "aria-describedby": "category-problem" } : {})}
+            onChange={(event) => { setError(""); setUnnamed(0); setValue({ ...value, title: { ...value.title, [lang]: event.target.value } }); }} />)}
         </div>
         <CategoryPhotoField ctx={{ businessId, pageId, locale }} category={value} onChange={setValue} />
         {count > 1 && <div data-help="catalog.category.place" className="grid gap-1.5">

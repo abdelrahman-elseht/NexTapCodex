@@ -1,7 +1,7 @@
 // Owns the pieces the Products sheets and pages share: the bottom window with its title and Close, the quiet line that
 // shows a value and opens in place, the up/down number, and the question before typed work is thrown away. The frame and
 // the question also work `inline`, inside a window that is already open (the offer card in the page editor).
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Minus, Plus, X } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/apps/shared/components/ui/alert-dialog";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -13,6 +13,14 @@ const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : 
 
 /** The one dashed "add" button, so it never competes with the large button under it. */
 export const addButton = "min-h-11 w-full border-dashed text-sm font-semibold";
+
+/** Puts the cursor in the first box marked wrong, each time a press finds one (`asked` changes). Give the ref to an element
+ *  around the boxes (`className="contents"` keeps the layout). */
+export function useFocusWrong(asked: unknown) {
+  const boxes = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (asked) boxes.current?.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus(); }, [asked]);
+  return boxes;
+}
 
 /** `onClose` answers Close, Escape and a press outside; the caller decides whether anything would be lost. */
 export function BottomSheet({ locale, onClose, children }: { locale: Locale; onClose: () => void; children: ReactNode }) {
