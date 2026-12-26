@@ -13,7 +13,7 @@ import type { ContextProps } from "../../types";
 import { Line, SubHead, type LoyaltyView, type Saved } from "./bits";
 import { say } from "./errors";
 import { AddPage, PersonPage } from "./staff-pages";
-import { jobWords, type Cashier, type Phone } from "./staff-shared";
+import { AskSheet, jobWords, type Cashier, type Phone } from "./staff-shared";
 
 type Props = ContextProps & {
   settings: { cashiers: Cashier[]; phones: Phone[] }; extras: boolean; reload: () => Promise<unknown>;
@@ -27,6 +27,8 @@ export function Staff({ businessId, pageId, locale, settings, extras, reload, vi
   const [showOff, setShowOff] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The cashier phone waiting for a yes before it is turned off (O-37): after it, that phone opens the whole owner app.
+  const [asking, setAsking] = useState<Phone | null>(null);
   const [phoneLabel, setPhoneLabel] = useState("");
   // For the lessons: what each thing last did, told after its page has closed too.
   const [state, setState] = useState({ add: "idle", "turn-off": "idle", tables: "idle", pin: "idle", counter: "idle", phone: "idle" });
@@ -47,6 +49,8 @@ export function Staff({ businessId, pageId, locale, settings, extras, reload, vi
   const staffMark = settings.cashiers.length > 0 ? {} : { help: "loyalty.no-staff" as const };
   const managerMark = hasManager ? {} : { help: "loyalty.no-manager" as const };
   const phonesMark = settings.phones.length > 0 ? {} : { help: "loyalty.no-phones" as const };
+
+  const phoneName = (phone: Phone) => phone.label ?? tr("Counter phone", "هاتف كاشير");
 
   const turnOffPhone = async (phone: Phone) => {
     setBusy(true); setError(null); report("phone", "saving");
@@ -70,7 +74,7 @@ export function Staff({ businessId, pageId, locale, settings, extras, reload, vi
     <span hidden data-help-report="loyalty.tables-input" data-help-state={state.tables} />
     <span hidden data-help-report="loyalty.pin-input" data-help-state={state.pin} />
     <span hidden data-help-report="loyalty.counter-on" data-help-state={state.counter} />
-    <span hidden data-help-report="loyalty.phones" data-help-state={state.phone} />
+    <span hidden data-help-report="loyalty.phone-off-confirm" data-help-state={state.phone} />
   </>;
 
   if (opened) {
@@ -130,9 +134,9 @@ export function Staff({ businessId, pageId, locale, settings, extras, reload, vi
           <ul data-help="loyalty.phones">
             {settings.phones.map((phone) => (
               <li key={phone.id} className="flex min-h-14 items-center justify-between gap-3 border-b py-2 text-sm">
-                <span className="min-w-0"><span className="block font-medium break-words">{phone.label ?? tr("Counter phone", "هاتف كاشير")}</span>
+                <span className="min-w-0"><span className="block font-medium break-words">{phoneName(phone)}</span>
                   {phone.cashierName && <span className="block text-muted-foreground">{tr(`Signed in: ${phone.cashierName}`, `مسجّل الدخول: ${phone.cashierName}`)}</span>}</span>
-                <Button type="button" variant="secondary" size="touch" disabled={busy} onClick={() => void turnOffPhone(phone)}>{tr("Turn off", "إيقاف")}</Button>
+                <Button type="button" variant="secondary" size="touch" disabled={busy} data-help="loyalty.phone-off" onClick={() => setAsking(phone)}>{tr("Turn off", "إيقاف")}</Button>
               </li>
             ))}
           </ul>
@@ -144,6 +148,12 @@ export function Staff({ businessId, pageId, locale, settings, extras, reload, vi
         </div>
       </div>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {asking && <AskSheet locale={locale} help="loyalty.phone-off-confirm" busy={busy} onClose={() => setAsking(null)}
+        title={tr(`Turn off cashier mode on “${phoneName(asking)}”?`, `إيقاف وضع الكاشير على «${phoneName(asking)}»؟`)}
+        line={tr("That phone stops getting order alerts. If your account is still signed in on it, whoever holds it can use your whole app.",
+          "لن تصل تنبيهات الطلبات إلى ذلك الهاتف. وإذا كان حسابك لا يزال مفتوحًا عليه، يستطيع من يمسكه استخدام تطبيقك كله.")}
+        yes={tr("Turn off", "إيقاف")} no={tr("Keep on", "إبقاؤه")}
+        onYes={() => { const phone = asking; setAsking(null); void turnOffPhone(phone); }} />}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 // Owns what the Staff tab's parts share: a person as the screen reads them, the change request, the job choice, the sheet
-// that asks before the only manager goes, the PIN sheet, and the locked-cashier box shown above every tab (L-3).
+// that asks before the only manager goes or a cashier phone is turned off, the PIN sheet, and the locked-cashier box shown above every tab (L-3).
 import { useState, type ReactNode } from "react";
 import { Lock } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -7,6 +7,7 @@ import { SheetTitle } from "@/apps/shared/components/ui/sheet";
 import { clockTime, zoneWords } from "@/apps/shared/clock";
 import { cn } from "@/apps/shared/utils";
 import { ownerPath, ownerRequest } from "../../api";
+import type { Anchor } from "../../help/anchors";
 import { BottomSheet } from "../catalog/sheet-parts";
 import { PinPad } from "../counter/pin-pad";
 import type { Saved } from "./bits";
@@ -41,13 +42,13 @@ export function JobChoice({ ar, value, disabled, onChange }: { ar: boolean; valu
   );
 }
 
-export function AskSheet({ locale, title, line, yes, no, busy, onYes, onClose }: { locale: "en" | "ar"; title: string; line: string; yes: string; no: string; busy: boolean; onYes: () => void; onClose: () => void }) {
+export function AskSheet({ locale, title, line, yes, no, busy, onYes, onClose, help }: { locale: "en" | "ar"; title: string; line: string; yes: string; no: string; busy: boolean; onYes: () => void; onClose: () => void; /** Lesson marker on the yes button. */ help?: Anchor }) {
   return (
     <BottomSheet locale={locale} onClose={onClose}>
       <div className="grid gap-3 px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
         <SheetTitle className="text-lg font-semibold">{title}</SheetTitle>
         <p className="text-sm" role="alert">{line}</p>
-        <Button type="button" variant="destructive" size="touch-lg" className="w-full text-base" disabled={busy} onClick={onYes}>{yes}</Button>
+        <Button type="button" variant="destructive" size="touch-lg" className="w-full text-base" data-help={help} disabled={busy} onClick={onYes}>{yes}</Button>
         <Button type="button" variant="secondary" size="touch-lg" className="w-full text-base" onClick={onClose}>{no}</Button>
       </div>
     </BottomSheet>

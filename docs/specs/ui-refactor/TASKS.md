@@ -95,7 +95,7 @@ Inventory: `cashier.md`, `waiter-and-pager.md`, `ownerhome.md` §8 to §10.
 | O-6 | A new order replaces the open one with no message | Misleading | 1 | B | follow-up 5 |
 | O-7 | Customer cancels while it rings: the ring vanishes with no word | Missing | 1 | B | C7-a |
 | O-8 | Customer tries to cancel after confirm: refused, cashier not told | Missing | 2 | B | follow-up 6 |
-| O-9 | After Ready the row only says "Close"; cancelling from the list is gone | Missing | 1 | B | C11-a |
+| O-9 | Done, not live, checked 2026-12-26: cancelling is in the opened order on purpose ([spec](CASHIER.md), Ready: "Picked up" and "Cancel order" within 24 hours); a row only opens it. After Ready the row only says "Close"; cancelling from the list is gone | Missing | 1 | B | C11-a |
 | O-10 | Alerts blocked: "Turn on" does nothing and does not say how to allow them. Nothing warns when alerts are off and the app is closed | Missing | 1 | B, C | C5-a, C5-b |
 | O-11 | Done, not live ([spec](CASHIER.md)): a photo of the code, and steps to allow the camera. Camera refused: no way to type an order code or free-item code | Missing | 1 | B | C14-a, C15-a |
 | O-12 | Done, not live ([words](CASHIER.md)). "Got it" does not confirm; say what happens next | Misleading | 1 | B | feedback F22 |
@@ -106,7 +106,7 @@ Inventory: `cashier.md`, `waiter-and-pager.md`, `ownerhome.md` §8 to §10.
 | O-17 | Newest order last and below the fold in the ring and the list. Keep oldest first for making; show that a new one came | Missing | 2 | B | C8-b |
 | O-18 | A known customer without a name reads "New guest" | Misleading | 2 | B | C17-a |
 | O-19 | No internet and an ended sign-in share one message; say the order is not confirmed yet | Misleading | 2 | B | C17-b |
-| O-20 | Done, not live: a line under the new stop says until when one can still arrive, also under the closed row on Pager devices (chosen 2026-12-25). After "Stop orders" a delivery or pickup is still taken for 2 minutes, by design. Say so | Misleading | 2 | C | corrections |
+| O-20 | Done, not live, seen in the running app 2026-12-26: a line under the new stop says until when one can still arrive, also under the closed row on Pager devices (chosen 2026-12-25). After "Stop orders" a delivery or pickup is still taken for 2 minutes, by design. Say so | Misleading | 2 | C | corrections |
 | O-21 | Done, not live. No sold-out control on the cashier phone | Missing | 2 | B | missing 7 |
 | O-22 | Done, not live. The flag text says "this phone"; the rule is by address | Words | 3 | C | follow-up 6 |
 | O-23 | At 1280 px the queue is one stretched column | Layout | 2 | B | follow-up 10 |
@@ -125,7 +125,7 @@ Keep: typed numbers survive a ring; orders stay for the next shift; oldest first
 | O-34 | Done, not live. Orders older than 24 h hide Ready and Cancel with no reason | Missing | 2 | B | P-F28 |
 | O-35 | With counter mode off, a new order changes nothing on the owner's page; with it on, the ring covers the screen, even while typing | Missing | 1 | B | ownerhome §7 |
 | O-36 | Done, not live ([spec](PHONES_SCREEN.md)). Pager devices has four separate Saves plus limits, tables, ready times and stop orders on one page | Crowded | 1 | B | feedback part 5 |
-| O-37 | Turning cashier mode off asks nothing and opens the full app | Missing | 1 | B | Help spec list |
+| O-37 | Done, not live (2026-12-26): the owner's "Turn off" beside a cashier phone asks first. On the cashier phone itself "Leave cashier mode" already needs a manager's PIN. Turning cashier mode off asks nothing and opens the full app | Missing | 1 | B | Help spec list |
 | O-38 | Done, not live: the two lines are "Ready time" and "Late after". Two "minutes" settings for ready time read alike | Words | 2 | B | P-F11 |
 | O-39 | Done on the owner's phones page, not live. Blocked or unsupported phone: button is grey with the reason elsewhere | Feedback | 2 | B | P-F2 |
 | O-40 | Part done: shared tables are said under the phones list, not on each row; a waiter's tables can still be set on Loyalty too. Shared tables are not marked on the phone's row; waiter tables may be set in two places | Duplicate | 2 | B, C | P-F24, W-F11 |

@@ -125,7 +125,9 @@ export const counterPhoneOff: Topic = {
   },
   steps: [
     ...toStaff("loyalty.cashiers"),
-    step("done", "loyalty.phones", w("Turn the phone off", "وقّف الموبايل"), w("Tap Turn off next to that phone.", "دوس «إيقاف» جنب الموبايل ده."), {
+    step("see", "loyalty.phone-off", w("Choose the phone", "اختار الموبايل"), w("Tap Turn off next to that phone.", "دوس «إيقاف» جنب الموبايل ده."),
+      { ...onScreen, appears: "loyalty.phone-off-confirm", note: w("Nothing is turned off yet", "لسه مفيش حاجة اتوقفت") }),
+    step("done", "loyalty.phone-off-confirm", w("Turn the phone off", "وقّف الموبايل"), w("Tap Turn off.", "دوس «إيقاف»."), {
       ...onScreen, ...saving,
       note: w("That phone opens your owner app again", "الموبايل ده هيفتح تطبيق المالك تاني"),
       careful: w("If you are still signed in on that phone, whoever holds it can use your app. Sign out there.",
