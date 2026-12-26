@@ -34,7 +34,7 @@ export const businessDocs: HelpDoc[] = [
     words: { en: "notifications blocked allow permission settings alerts denied", ar: "اشعارات محظورة متقفلة سماح اذن اعدادات تنبيهات" },
     steps: [{
       title: { en: "Turn notifications on for this app in the settings", ar: "شغّل إشعارات هذا التطبيق من الإعدادات" },
-      line: { en: "Then open the app again and try once more.", ar: "ثم افتح التطبيق من جديد وحاول مرة أخرى." },
+      line: { en: "Then reload this page and try once more.", ar: "ثم أعد تحميل الصفحة وحاول مرة أخرى." },
       platforms: [
         { device: "iphone", how: { en: "Settings, then Notifications, then the app's name, then turn on Allow Notifications.", ar: "«الإعدادات»، ثم «الإشعارات»، ثم اسم التطبيق، وشغّل «السماح بالإشعارات»." } },
         { device: "android", how: { en: "Chrome ⋮ menu, then Settings, Site settings, Notifications, pick the site, then Allow.", ar: "قائمة Chrome ⋮، ثم «الإعدادات»، ثم «إعدادات المواقع»، ثم «الإشعارات»، واختر الموقع، ثم «سماح»." } },
@@ -62,6 +62,7 @@ export const businessDocs: HelpDoc[] = [
         need: ORDERS,
         title: { en: "Leave cashier mode: tap More, then Leave cashier mode, and type a manager PIN", ar: "للخروج من وضع الكاشير: اضغط «المزيد»، ثم «الخروج من وضع الكاشير»، واكتب رقم المدير السري" },
         line: { en: "The owner can also tap Turn off next to the phone, in Loyalty stamps.", ar: "ويمكن للمالك أيضًا ضغط «إيقاف» بجانب الهاتف، من «أختام الولاء»." },
+        tips: [{ en: "With two or more managers, first pick a name under Which manager? With no manager, turn this phone off from another phone.", ar: "عند وجود مديرين أو أكثر، اختر الاسم أولًا تحت «أي مدير؟». وإذا لم يوجد مدير، فأوقف هذا الهاتف من هاتف آخر." }],
       },
       {
         title: { en: "To stop notifications, block them in the phone's settings", ar: "لإيقاف الإشعارات، احظرها من إعدادات الهاتف" },

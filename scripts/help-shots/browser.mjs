@@ -58,13 +58,15 @@ export async function openPhone(browser, { origin, locale, style, unchosen = fal
     delete headers.referer;
     try {
       let url = origin + request.url().slice(APP.length);
-      let postData = request.postData() ?? undefined;
+      // A photo upload is not text: its bytes are passed on as they are.
+      let postData = request.postDataBuffer() ?? undefined;
+      const text = postData?.toString("utf8");
       // Reads are bundled into one POST; anything else that is not a GET changes the demo data.
       if (request.method() !== "GET" && !url.endsWith("/owner/batch")) wrote();
-      const leads = url.includes("UtcDay=") || (postData?.includes("UtcDay=") ?? false);
+      const leads = url.includes("UtcDay=") || (text?.includes("UtcDay=") ?? false);
       if (leads) {
         url = swap(url, realDays());
-        postData = postData && swap(postData, realDays());
+        postData = text && swap(text, realDays());
       }
       const response = await route.fetch({ url, headers, ...(postData === undefined ? {} : { postData }) });
       if (!leads && !unchosen) return await route.fulfill({ response });

@@ -393,6 +393,8 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
           </div>
           {kind !== "weekly_hours" && (
             <div data-help="schedules.times" className="grid gap-3 sm:grid-cols-2">
+              {/* The offer lesson waits here for a start date. */}
+              {startLocal && <span className="sr-only m-0" data-help="schedules.starts-set" />}
               <label className="grid gap-1 text-sm">
                 {locale === "en" ? "Starts" : "يبدأ"}
                 <Input

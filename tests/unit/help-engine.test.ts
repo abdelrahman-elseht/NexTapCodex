@@ -236,6 +236,24 @@ describe("a window that is filled in, then saved", () => {
   });
 });
 
+describe("a tap that waits for something (Step.until)", () => {
+  const dates: Topics = { dates: { id: "dates", title: words("Dates"), steps: [
+    step({ kind: "tap", anchor: "schedules.times", until: "schedules.starts-set", next: words("Set Ends too.") }),
+    step({ kind: "read", anchor: "schedules.form" }),
+  ] } };
+  const send = (state: State, event: Event) => reduce(state, event, dates);
+  const times = (...present: string[]) => world("schedules", ["schedules.times", "schedules.form", ...present]);
+
+  it("keeps its own words, with no Next, until the date is chosen", () => {
+    const tapped = [times(), { type: "open", topicId: "dates" } as Event, { type: "start" } as Event, { type: "tap", anchor: "schedules.times" } as Event].reduce(send, initialState);
+    expect(view(tapped, dates)).toMatchObject({ next: false, say: { en: "say" } });
+    expect(send(tapped, { type: "next" }).step).toBe(0);
+    const chosen = send(tapped, times("schedules.starts-set"));
+    expect(view(chosen, dates)).toMatchObject({ next: true, say: { en: "Set Ends too." } });
+    expect(send(chosen, { type: "next" }).step).toBe(1);
+  });
+});
+
 describe("a save stopped by a box the page marks wrong (K-2)", () => {
   const set: Topic = { id: "set", title: words("Set"), steps: [
     step({ kind: "tap", anchor: "catalog.add-product.price", screen: "catalog", next: words("next") }),

@@ -116,6 +116,8 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const unanswered = useRef(new Set<string>());
   const publishState = publication.state === "publishing" || publication.of === catalog ? publication.state : "idle";
   const hold = useHeldDelete(sendDelete);
+  // A delete answers "saved" at once, so the last one's answer is cleared when a product is opened: the next is new.
+  useEffect(() => { if (view.product) setListed((now) => now.of === "catalog.product.delete.confirm" ? { ...now, state: "idle" } : now); }, [view.product]);
 
   const productName = (id: string) => { const found = catalog?.products.find((product) => product.id === id); return found ? nameOf(found, locale) : id; };
   // The café's own clock, as the page draft names it: offer times are typed and shown on it (the offer card does the same).
@@ -409,6 +411,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
       : <Button type="button" variant="ghost" size="touch" className="mb-2 -ms-3 font-semibold" data-help="catalog.back" onClick={view.close}><Back aria-hidden="true" />{labels[locale].catalog}</Button>}
     {/* What a lesson is told by controls that are gone by the time the answer comes. */}
     <span hidden data-help-report={listed.of} data-help-state={listed.state} />
+    {listed.of === "catalog.product.delete.confirm" && listed.state === "undone" && <span className="sr-only m-0" data-help="catalog.product.delete.undone" />}
     <span hidden data-help-report="catalog.add-product.save" data-help-state={added} />
     <span hidden data-help-report="catalog.categories.save" data-help-state={categorySaved} />
     <span hidden data-help-report="catalog.category.delete.yes" data-help-state={categorySaved} />
@@ -457,7 +460,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
         status={<CatalogPublishStatus businessId={businessId} pageId={pageId} locale={locale} publishing={publishing} outcome={publishOutcome} newerChanges={publishOutcome !== null && "sent" in publishOutcome && draftContent(catalog) !== publishOutcome.sent} />}
         extra={openProduct && <Button type="button" variant="outline" data-help="catalog.product.options.add" className={addButton} onClick={() => setFlow({ productId: openProduct.id })}><Plus aria-hidden="true" />{text(locale, "Add to this item", "أضف إلى هذا الصنف")}</Button>}
         saved={barSave?.status === "saved" && !barSave.published}
-        undo={hold.held && { name: hold.held.name, onUndo: () => { hold.undo(); setListed({ of: "catalog.product.delete.confirm", state: "idle" }); } }}
+        undo={hold.held && { name: hold.held.name, onUndo: () => { hold.undo(); setListed({ of: "catalog.product.delete.confirm", state: "undone" }); } }}
         save={toSave ? { state: barSave, disabled: saving || badIds().size > 0 || openTitleMissing, also: alsoSaved.map((product) => nameOf(product, locale)), problem: badIds().size ? text(locale, "Fix the number marked in red first.", "صحّح الرقم المحدد بالأحمر أولًا.") : openTitleMissing ? text(locale, "This item needs a name first.", "هذا الصنف يحتاج إلى اسم أولًا.") : "", onSave: () => void saves.run(saveKey, (refused) => saveDraft(catalog, refused)) } : null}
         publish={!unsavedMenu() && (menuWaiting || offerWaiting.length || publishing) ? { state: publishState, busy: publishing, disabled: saving || publishing, waiting: waitingLine(waiting, locale), onPublish: () => void publish() } : null} />
       {sheetProduct && <OfferSheet businessId={businessId} pageId={pageId} locale={locale} currency={unit} product={sheetProduct} productName={productName}

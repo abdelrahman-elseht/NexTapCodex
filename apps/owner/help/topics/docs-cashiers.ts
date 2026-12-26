@@ -30,7 +30,10 @@ export const cashierDocs: HelpDoc[] = [
     title: cashierMode.title,
     job: w("turn a phone into a cashier phone", "أجعل الهاتف للكاشير"),
     words: w("cashier mode lock phone counter staff phone hide menu", "وضع الكاشير قفل الهاتف موبايل كاونتر موبايل الموظف اخفاء"),
-    steps: fromLesson(cashierMode, { 4: { careful: [onePhoneRings] } }),
+    steps: fromLesson(cashierMode, {
+      3: { line: w("It is greyed out until you add a manager.", "يبقى الزر باهتًا حتى تضيف مديرًا.") },
+      4: { careful: [onePhoneRings] },
+    }),
   },
   {
     id: "change-pin", screen: "loyalty", need: OWNER, lesson: changePin.id,

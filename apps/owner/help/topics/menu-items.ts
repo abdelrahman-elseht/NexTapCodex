@@ -118,6 +118,10 @@ export const deleteProduct = lesson("delete-product", w("Delete an item", "حذ�
     holds: true,
     // The delete is sent when its Undo ends, and only then does Publish changes show.
     via: { anchor: "catalog.list", say: w("Wait 10 seconds. Publish changes then shows.", "انتظر 10 ثوانٍ حتى يظهر «نشر التغييرات».") },
+    lack: {
+      when: "catalog.product.delete.undone", title: w("The item is back", "عاد الصنف"),
+      body: w("You tapped Undo, so nothing was deleted. To delete an item, start again.", "ضغطت «تراجع»، فلم يُحذف شيء. لحذف صنف، ابدأ من جديد."),
+    },
   }),
 ]);
 

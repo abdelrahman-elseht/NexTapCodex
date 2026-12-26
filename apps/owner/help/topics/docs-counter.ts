@@ -14,9 +14,9 @@ export const firstDayDoc: HelpDoc = {
   words: w("first day start new cashier how to begin shift guide", "اول يوم ابدأ ازاي كاشير جديد وردية شيفت دليل"),
   steps: [
     { title: w("Tap your name and type your PIN", "اضغط على اسمك واكتب رقمك السري") },
-    { title: w("Turn on alerts and the ring", "شغّل التنبيهات والرنين"), line: w("Tap Turn on, then Turn on ring, if you see them.", "اضغط «تشغيل»، ثم «تشغيل الرنين»، إذا ظهرا.") },
+    { title: w("Turn on alerts and the ring", "شغّل التنبيهات والرنين"), line: w("In Orders, tap Turn on, then Turn on ring, if you see them. If you see How to allow or How, tap it and follow the steps.", "في «الطلبات»، اضغط «تشغيل»، ثم «تشغيل الرنين»، إذا ظهرا. وإذا ظهر «طريقة السماح» أو «الطريقة»، فاضغط عليه واتبع الخطوات.") },
     { title: w("A new order: tap Confirm on the red screen", "طلب جديد: اضغط زر التأكيد في الشاشة الحمراء") },
-    { title: w("When it is ready, tap Ready, tell the customer", "عندما يجهز، اضغط «جاهز، أخبر العميل»"), line: w("It is in the Making tab. When they take it, tap Picked up.", "تجده في «قيد التحضير». وعندما يستلمه العميل اضغط «تم الاستلام».") },
+    { title: w("When it is ready, tap Ready, tell the customer", "عندما يجهز، اضغط «جاهز، أخبر العميل»"), line: w("It is in the Making tab, then moves to Ready. When they take it, tap Picked up there.", "تجده في «قيد التحضير»، ثم ينتقل إلى «جاهز». وعندما يستلمه العميل اضغط هناك «تم الاستلام».") },
     { title: w("For a stamp: Stamps, their number, then Add stamp", "للختم: «الأختام»، ثم رقمه، ثم «أضف ختمًا»"), need: STAMPS },
     { title: w("Something ran out: More, then Sold out today", "انتهى صنف: «المزيد»، ثم «نفد اليوم»") },
     { title: w("End of your shift: More, then Change cashier", "نهاية الوردية: «المزيد»، ثم «تغيير الكاشير»") },

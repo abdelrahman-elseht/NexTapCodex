@@ -50,7 +50,7 @@ export const questionDocs: HelpDoc[] = [
       { en: "The app shows a window: how many orders are waiting and why nothing rang. Tap See the orders.", ar: "يعرض التطبيق نافذة: كم طلبًا ينتظر، ولماذا لم يرن أي هاتف. اضغط «عرض الطلبات»." },
       { en: "The cashier phone shows it first. The owner sees it after 3 minutes with no answer, or at once with no cashier phone.", ar: "تظهر على هاتف الكاشير أولًا. ويراها المالك بعد 3 دقائق دون رد، أو فورًا إذا لم يوجد هاتف كاشير." },
       { en: "It shows only while the app is open on screen, so keep it open at the counter.", ar: "لا تظهر إلا والتطبيق مفتوح على الشاشة، فاتركه مفتوحًا على الكاونتر." },
-      { en: "Then turn on alerts, or connect a phone, so the next order rings.", ar: "ثم شغّل التنبيهات أو اربط هاتفًا، ليرن الطلب القادم." },
+      { en: "So the next order rings: tap Turn on alerts on the cashier phone, or Connect a phone on the owner’s phone.", ar: "ليرن الطلب القادم: اضغط «تشغيل التنبيهات» على هاتف الكاشير، أو «توصيل هاتف» على هاتف المالك." },
     ],
   },
   {
@@ -58,7 +58,7 @@ export const questionDocs: HelpDoc[] = [
     title: { en: "Why did the customer get no stamp?", ar: "لماذا لم يحصل العميل على ختم؟" },
     words: { en: "no stamp missing loyalty card minimum wait", ar: "مفيش ختم مخدش ولاء كارت حد ادني انتظار زبون ضيف" },
     answer: [
-      { en: "A stamp needs the customer's WhatsApp number, and one order gets one stamp.", ar: "يحتاج الختم إلى رقم واتساب العميل، ولكل طلب ختم واحد." },
+      { en: "A stamp needs the customer's phone number, and one order gets one stamp.", ar: "يحتاج الختم إلى رقم هاتف العميل، ولكل طلب ختم واحد." },
       { en: "The order may be under your minimum, or too soon after the last stamp on that card. The screen says why.", ar: "ربما الطلب أقل من الحد الأدنى، أو قريب جدًا من آخر ختم على البطاقة نفسها. الشاشة توضح السبب." },
     ],
   },

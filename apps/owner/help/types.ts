@@ -46,6 +46,8 @@ export interface Step {
    *  question), or the owner picks several in the lit part. The tap counts, then these words and a Next button. No step
    *  or ending may claim it was finished. */
   next?: Words;
+  /** `tap` with `next`: the Next button and its words wait for this marker too (a date still to be chosen). */
+  until?: Anchor;
   /** Lit instead while `anchor` is not on screen (the closed side menu, a window not opened yet). `over`: lit while the
    *  via itself is on screen, for a window that covers `anchor` (its X, before the Publish button behind it). */
   via?: { anchor: Anchor; say: Words; over?: true };

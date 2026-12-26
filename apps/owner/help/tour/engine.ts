@@ -129,6 +129,9 @@ function unfinished(state: State, topic: Topic) {
   return next?.kind === "done" && state.world.off?.includes(next.anchor) === true;
 }
 
+/** Tapped, but what the step asked for is not there yet (`Step.until`). */
+const held = (state: State, step: Step | undefined) => step?.until !== undefined && !has(state.world, step.until);
+
 /** A publish step can wait: only after this lesson saved something, and not while it publishes or shows why it failed. */
 function canWait(state: State, step: Step | undefined) {
   const now = stateOf(state.world, step);
@@ -262,7 +265,7 @@ export function reduce(state: State, event: Event, topics: Topics): State {
         const after = partsOf(topic, state.world).find((index) => index > state.step);
         return after === undefined ? { ...initialState, world: state.world } : { ...at(state, topic, after), moved: true };
       }
-      if (!running || !topic || (step?.kind !== "read" && !state.waiting) || unfinished(state, topic)) return state;
+      if (!running || !topic || (step?.kind !== "read" && !state.waiting) || held(state, step) || unfinished(state, topic)) return state;
       return settle(advance(state, topic), topics);
     case "later":
       // The step stays where it is, unticked.
@@ -295,7 +298,7 @@ export function view(state: State, topics: Topics) {
   const step = topic?.steps[state.step];
   if (!topic || !step) return null;
   const { world } = state;
-  const after = state.waiting ? step.next : undefined;
+  const after = state.waiting && !held(state, step) ? step.next : undefined;
   const via = step.via && (step.via.over ? has(world, step.via.anchor) : !has(world, step.anchor)) ? step.via : undefined;
   // A via that is a part of the preview can be on another tab or behind Customer view, so it has a way of its own.
   const lit = step.light ?? step.anchor;
@@ -326,6 +329,6 @@ export function view(state: State, topics: Topics) {
     later: !asked && canWait(state, step),
     /** The bubble carries a Next button: the tap counted, or there is only something to look at, and the owner says when
      *  to go on. Not while the Done that follows is switched off. */
-    next: (state.waiting || (step.kind === "read" && !topic.tour)) && !unfinished(state, topic),
+    next: (state.waiting || (step.kind === "read" && !topic.tour)) && !held(state, step) && !unfinished(state, topic),
   };
 }
