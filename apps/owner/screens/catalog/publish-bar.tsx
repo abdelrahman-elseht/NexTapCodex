@@ -60,7 +60,7 @@ export function PublishBar({ locale, status, statusShown, save, publish, extra, 
   const back = useSignedInAgain() && save !== null;
   useOwnSignedInLine(back);
   const saving = save?.state?.status === "saving", failed = !back && save?.state?.status === "failed";
-  return <div className={shown || undo ? "sticky bottom-[var(--nx-bar,0px)] z-30 -mx-4 -mb-4 mt-4 sm:-mx-6 sm:-mb-6" : undefined}>
+  return <div data-pinned-bar className={shown || undo ? "sticky bottom-[var(--nx-bar,0px)] z-30 -mx-4 -mb-4 mt-4 sm:-mx-6 sm:-mb-6" : undefined}>
     {/* Kept in place for a screen reader, so the words are read when they appear. */}
     <div role="status">{undo && <div className="mx-3 mb-2 flex items-center gap-3 rounded-xl bg-foreground py-2 pe-2 ps-4 text-background shadow-lg">
       <span className="min-w-0 flex-1 break-words text-sm font-semibold">{text(locale, `${undo.name} deleted`, `تم حذف «${undo.name}»`)}</span>

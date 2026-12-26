@@ -53,6 +53,8 @@ body:has([data-testid="counter-pill"]) [data-testid="order-page-foot"] { padding
   html:has([data-owner-bar]):not(:has([data-testid="order-page"])) [data-testid="owner-main"] [data-editor-footer]:not(dialog *) { bottom: var(--nx-bar); margin-bottom: 0 !important; padding-bottom: 0.75rem; }
   /* While a lesson or tour runs, its bar is at the very bottom and the menu sits on top of it, so it can be pointed at. */
   html[data-help-bar] [data-owner-bar] { bottom: var(--nx-help-bar); padding-bottom: 0.375rem; }
+  /* Save and Publish pinned on Products sit above the menu there too, or a lesson lights a button the menu covers. */
+  html[data-help-bar]:has([data-owner-bar]) [data-pinned-bar] { bottom: calc(var(--nx-bar, 0px) + var(--nx-help-bar)); }
 }
 
 /* A helper whose access was turned off keeps a bar at the bottom (access-off/cover.tsx; --nx-access-bar is its height).
