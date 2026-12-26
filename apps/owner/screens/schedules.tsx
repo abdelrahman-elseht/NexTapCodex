@@ -48,7 +48,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
   const [startLocal, setStartLocal] = useState("");
   const [endLocal, setEndLocal] = useState("");
   const [draft, setDraft] = useState<unknown>([]);
-  const [products, setProducts] = useState<Array<{ id: string; title: string }>>([]);
+  const [products, setProducts] = useState<Array<{ id: string; title: { en?: string; ar?: string } }>>([]);
   const [busy, setBusy] = useState(false);
   // For the lessons: what Save draft and Publish schedule last did.
   const [saveState, setSaveState] = useState("idle");
@@ -86,7 +86,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
   useEffect(() => {
     let active = true;
     void ownerGet<{ products: Array<{ id: string; title: { en?: string; ar?: string } }> }>(businessId, pageId, "/catalog").then((result) => {
-      if (active) setProducts(result.products.map((product) => ({ id: product.id, title: product.title.en || product.title.ar || product.id })));
+      if (active) setProducts(result.products);
     }).catch(() => {
       // No catalog (404) or no catalog entitlement: the offer form shows its empty-catalog notice.
       if (active) setProducts([]);
@@ -236,7 +236,9 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
       setBusy(false);
     }
   }
-  const draftFields = <OwnerScheduleDraftFields kind={kind} value={draft} onChange={setDraft} locale={locale} allDay={allDay} products={products} disabled={busy} />;
+  // The offer form's product names, in the language the owner reads.
+  const offerProducts = products.map(({ id, title }) => ({ id, title: (locale === "ar" ? title.ar || title.en : title.en || title.ar) || id }));
+  const draftFields = <OwnerScheduleDraftFields kind={kind} value={draft} onChange={setDraft} locale={locale} allDay={allDay} products={offerProducts} disabled={busy} />;
   // With the editor closed there are no buttons to say it beside, so it is said at the top. Never in both places.
   const topNotice = notice || (editorOpen ? "" : formNotice);
   return (
