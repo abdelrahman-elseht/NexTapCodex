@@ -255,8 +255,8 @@ describe("the bubble's note", () => {
 
 describe("a lesson with nothing to save", () => {
   it.each([
-    [connectPhone, "This phone rings for new orders", "الموبايل ده بيرن للطلبات الجديدة"],
-    [counterMode, "Counter mode is on. Keep this app open", "وضع الكاونتر شغال. سيب التطبيق مفتوح"],
+    [connectPhone, "This phone rings for new orders", "يرن هذا الهاتف للطلبات الجديدة"],
+    [counterMode, "Counter mode is on. Keep this app open", "وضع الكاونتر يعمل. اترك التطبيق مفتوحًا"],
   ])("ends with what is true now, not with its own name", (lesson, en, ar) => {
     expect(endingTitle(lesson, null, null, "en")).toBe(en);
     expect(endingTitle(lesson, null, null, "ar")).toBe(ar);

@@ -18,8 +18,8 @@ const tablesHint = (ar: boolean) => ar ? "اتركها فارغة لكل الط�
   : "Leave empty for every table. With tables, they are a waiter and hear only these tables.";
 const noManagerLine = (ar: boolean) => ar ? "بدون مدير لا يستطيع أي رقم سري إخراج الهاتف من وضع الكاشير." : "Without a manager, no PIN can take a phone out of cashier mode.";
 
-export function PersonPage({ businessId, pageId, locale, person, all, waiterTables, reload, back, tell, report }: Shared & {
-  person: Cashier; all: Cashier[]; report: (what: "turn-off" | "tables" | "pin", state: string) => void;
+export function PersonPage({ businessId, pageId, locale, person, all, waiterTables, noTables, reload, back, tell, report }: Shared & {
+  person: Cashier; noTables: boolean; all: Cashier[]; report: (what: "turn-off" | "tables" | "pin", state: string) => void;
 }) {
   const ar = locale === "ar";
   const tr = (en: string, arabic: string) => (ar ? arabic : en);
@@ -74,6 +74,7 @@ export function PersonPage({ businessId, pageId, locale, person, all, waiterTabl
   return (
     <div className="nx-open grid content-start gap-4" data-testid="loyalty-person">
       <SubHead ar={ar} title={person.name} onBack={back} />
+      {noTables && <span className="sr-only" data-help="loyalty.no-tables" />}
       <label className={label}>{tr("Name", "الاسم")}
         <Input className="h-12" value={name} maxLength={40} aria-invalid={error?.at === "name" || undefined} onChange={(event) => { setName(event.target.value); setError(null); }} onBlur={saveName} onKeyDown={enter} />
         {failed("name")}

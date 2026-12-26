@@ -111,6 +111,7 @@ export const ANCHORS = [
    *  item button (`data-help-state` saved once sold out here). */
   "counter.sold-out", "counter.sold-out.page", "counter.sold-out.unpublished", "counter.sold-out.empty", "counter.sold-out.toggle", "counter.alerts", "counter.ring", "counter.ring-on", "counter.phone", "counter.stamp", "counter.find", "counter.card",
   "counter.new-guest", "counter.name", "counter.name-field", "counter.name-save",
+  "pager.one-phone", "pager.no-tables", "pager.counter-card", "loyalty.no-tables", "loyalty.was-off", "loyalty.customers-off", "loyalty.no-card",
   "pager.tabs", "pager.tab-settings", "pager.line-counter", "pager.line-tables", "pager.connect", "pager.counter", "pager.test", "pager.connected", "pager.counter-on", "pager.tables", "pager.tables-save", "pager.limits",
   // Cashiers, cashier mode and stamps (screens/loyalty.tsx, screens/loyalty-parts/). `loyalty.is-on`/`is-off`: whether the
   // switch is on.

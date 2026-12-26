@@ -470,7 +470,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
               : thisConnected ? <p data-help="pager.connected" className="text-center text-sm text-muted-foreground">{t.ringsHere}</p>
               : lost ? <p role="alert" className="text-sm text-destructive">{t.lost}</p> : null}
             {planLoading ? null : ringLock !== null ? <FeatureLock feature="cashierRing" tier={ringLock} locale={locale} />
-              : staffLock !== null && !thisConnected && (devices?.length ?? 0) >= 1 ? <FeatureLock feature="staffExtras" tier={staffLock} locale={locale} />
+              : staffLock !== null && !thisConnected && (devices?.length ?? 0) >= 1 ? <div data-help="pager.one-phone"><FeatureLock feature="staffExtras" tier={staffLock} locale={locale} /></div>
               : (
                 // Once connected, the button stays for a reconnect (new permission, new phone setup) but reads as the quiet choice.
                 <Button
@@ -494,6 +494,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
 
         <div role="tabpanel" id="pager-panel-settings" aria-labelledby="pager-tab-settings" hidden={tab !== "settings"} className="grid gap-4">
           {!planLoading && ringLock !== null && <FeatureLock feature="cashierRing" tier={ringLock} locale={locale} />}
+          {tables === false && <span className="sr-only" data-help="pager.no-tables" />}
           <div className="border-t empty:hidden">
             <OrderStopsCard locale={locale} source={ownerStopsSource(businessId, pageId)} publishHref={pathFor(businessId, pageId, "pages")}
               frame={(_title, value, children, note) => <SettingLine id="stops" name={t.stopOrders} value={value} note={note} {...line("stops")}>{children}</SettingLine>} />

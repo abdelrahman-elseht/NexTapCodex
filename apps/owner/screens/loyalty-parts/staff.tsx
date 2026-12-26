@@ -78,7 +78,7 @@ export function Staff({ businessId, pageId, locale, settings, extras, reload, vi
   </>;
 
   if (opened) {
-    return <>{reports}<PersonPage key={opened.id} businessId={businessId} pageId={pageId} locale={locale} person={opened} all={settings.cashiers} waiterTables={waiterTables} reload={reload} back={back} tell={tell}
+    return <>{reports}<PersonPage key={opened.id} businessId={businessId} pageId={pageId} locale={locale} person={opened} all={settings.cashiers} waiterTables={waiterTables} noTables={takesTableOrders === false} reload={reload} back={back} tell={tell}
       report={(what, next) => report(what, next)} /></>;
   }
   if (view === "add") {

@@ -159,7 +159,7 @@ const path = (id: string) => `/owner/businesses/b1/pages/p1/loyalty/cashiers/${i
 describe("a person's page on the Staff tab", () => {
   const draw = (all: Cashier[]) => {
     react.index = 0;
-    return inside(PersonPage({ ...place, person: all[0]!, all, waiterTables: false, reload: async () => {}, back: () => {}, tell, report: () => {} }) as Element);
+    return inside(PersonPage({ ...place, person: all[0]!, all, waiterTables: false, noTables: false, reload: async () => {}, back: () => {}, tell, report: () => {} }) as Element);
   };
   const turnOff = async (all: Cashier[]) => { (draw(all).find((element) => element.props["data-help"] === "loyalty.turn-off")!.props.onClick as () => void)(); await settle(); };
   const sheet = (all: Cashier[]) => draw(all).find((element) => element.type === AskSheet);

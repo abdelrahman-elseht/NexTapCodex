@@ -79,7 +79,8 @@ describe("help topics", () => {
 
   // A lesson that needs notifications cannot go on where the phone does not give them: it says what to do there instead.
   it.each([["pager", "pager"], ["counter-ring", "counter"]])("%s tells an iPhone tab and a blocked phone what to do, with a document this phone can open", (id, marker) => {
-    const lacks = [topics[id]!.missing ?? []].flat();
+    // Only what the phone itself refuses; a plan that rings one phone has its own words and no document.
+    const lacks = [topics[id]!.missing ?? []].flat().filter((lack) => lack.when !== "pager.one-phone");
     expect(lacks.map((lack) => [lack.when, lack.doc])).toEqual([[`${marker}.ios`, "install"], [`${marker}.blocked`, "allow-notifications"]]);
     for (const lack of lacks) {
       const doc = helpDocs.find((one) => one.id === lack.doc);

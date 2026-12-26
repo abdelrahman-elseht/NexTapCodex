@@ -28,6 +28,8 @@ export function StampCard({ businessId, pageId, locale, program, cards, view, op
   const ar = locale === "ar";
   const tr = (en: string, arabic: string) => (ar ? arabic : en);
   const { save, state } = useProgramSave({ businessId, pageId, locale, tell, onSaved });
+  // For the lessons: stamps were already off when this tab opened, so "turn them off" has nothing to do.
+  const [wasOff] = useState(!program.enabled);
   // The menu is read once, when "What is free?" or its picker first opens.
   const picking = view === "free" || view === "pick" || view === "start";
   const [asked, setAsked] = useState(picking);
@@ -59,6 +61,7 @@ export function StampCard({ businessId, pageId, locale, program, cards, view, op
     return (
       <div className="grid gap-4" data-help="loyalty.program" data-testid="loyalty-first">
         {report}
+        {wasOff && <span className="sr-only" data-help="loyalty.was-off" />}
         <div className="grid gap-2 pt-2 text-center">
           <h2 className="text-lg font-semibold">{tr("Bring your customers back", "اجعل عملاءك يعودون")}</h2>
           <p className="text-sm text-muted-foreground">{tr(`They collect stamps with their phone number. After ${program.stampsNeeded}, they get ${reward}.`,
@@ -83,6 +86,7 @@ export function StampCard({ businessId, pageId, locale, program, cards, view, op
   return (
     <div className="grid gap-3" data-help="loyalty.program">
       {report}
+      {wasOff && !program.enabled && <span className="sr-only" data-help="loyalty.was-off" />}
       <div data-help="loyalty.on" className="flex items-center justify-between gap-3">
         <div data-help={tickMark.help}>
           <p className="font-semibold">{program.enabled ? tr("Stamps are on", "الأختام مفعّلة") : tr("Stamps are off", "الأختام متوقفة")}</p>

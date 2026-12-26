@@ -68,7 +68,7 @@ export function PagePublishBar(props: PublishBarProps) {
   const problem = publishState === "published" ? "" : notice;
   const show = waiting || publishing || published || Boolean(issue) || Boolean(problem) || conflict || status === "saving";
   // Read by a screen reader, and by the lesson that would otherwise wait for a Publish button.
-  if (!show) return <span className="sr-only" data-help="pages.live">{t("Nothing new to publish.", "لا يوجد جديد للنشر.")}</span>;
+  if (!show) return <span className="sr-only m-0" data-help="pages.live">{t("Nothing new to publish.", "لا يوجد جديد للنشر.")}</span>;
   const saved = savedWords(props.savedSection, locale);
   const undo = status === "saving" || status === "error" ? undefined : props.onUndo;
   const line = status === "saving" ? t("Saving…", "جارٍ الحفظ…")

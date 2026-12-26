@@ -29,7 +29,7 @@ export function CounterRingCard({ locale, connected }: { locale: "en" | "ar"; co
   };
 
   return (
-    <div className="grid justify-items-start gap-3 text-sm" data-testid="counter-ring">
+    <div className="grid justify-items-start gap-3 text-sm" data-testid="counter-ring" data-help="pager.counter-card">
       <p>{t.about}</p>
       {subscribed === false && <p className="text-muted-foreground">{t.needsDevice}</p>}
       <p role="status" className="font-medium">{state.wanted ? t.on : t.off}</p>

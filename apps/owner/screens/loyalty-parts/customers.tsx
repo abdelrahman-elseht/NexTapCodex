@@ -212,7 +212,7 @@ export function Customers({ businessId, pageId, locale, program, summary, view, 
     return (
       <div className="grid gap-4" data-testid="loyalty-off">
         <span hidden data-help-report="loyalty.remove-confirm" data-help-state={state.remove} />
-        <div className="grid gap-2 py-6 text-center">
+        <div className="grid gap-2 py-6 text-center" data-help="loyalty.customers-off">
           <p className="text-lg font-semibold">{tr("Stamps are off", "الأختام متوقفة")}</p>
           <p className="text-sm text-muted-foreground">{!summary || summary.cards === 0 ? tr("No customer has a card yet.", "لا يوجد عميل لديه بطاقة بعد.")
             : ar ? `${arCount(summary.cards, ["عميل واحد لديه", "عميلان لديهما", "عملاء لديهم", "عميلًا لديهم"])} بطاقة. أختامهم محفوظة حتى تشغّل الأختام من جديد.`
@@ -244,7 +244,7 @@ export function Customers({ businessId, pageId, locale, program, summary, view, 
       {failed}
 
       {found?.kind === "none" && (
-        <div className="grid gap-2 py-6 text-center" data-testid="loyalty-no-card">
+        <div className="grid gap-2 py-6 text-center" data-testid="loyalty-no-card" data-help="loyalty.no-card">
           <p className="text-lg font-semibold">{tr("No card for this number", "لا توجد بطاقة لهذا الرقم")}</p>
           <p className="text-sm text-muted-foreground">{tr("A card starts with the first stamp. If they changed their number, search the old one.", "تبدأ البطاقة مع أول ختم. إذا غيّر العميل رقمه، ابحث بالرقم القديم.")}</p>
         </div>

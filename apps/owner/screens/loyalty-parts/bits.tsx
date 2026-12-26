@@ -46,7 +46,7 @@ export type Saved = {
 
 export function SavedBar({ saved, busy, close, onClose }: { saved: Saved; busy: boolean; close: string; onClose: () => void }) {
   return (
-    <div role={saved.failed ? "alert" : "status"} data-testid="loyalty-saved"
+    <div role={saved.failed ? "alert" : "status"} data-testid="loyalty-saved" data-pinned-bar
       className={cn("nx-rise fixed inset-x-3 bottom-[calc(var(--nx-bar,env(safe-area-inset-bottom))+0.75rem)] z-40 mx-auto flex max-w-md items-center gap-2 rounded-xl px-4 py-3 text-sm shadow-lg",
         saved.failed ? "border border-destructive bg-background text-destructive" : "bg-primary text-primary-foreground")}>
       <div className="min-w-0 flex-1">
