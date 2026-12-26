@@ -3,7 +3,7 @@
 import { ownerGet, ownerPost, ownerPut } from "@/apps/owner/api";
 import { utcOffsetAt } from "@/apps/owner/schedule-time";
 import type { EditorContext } from "../editors/photo-picker";
-import type { PlannedChange } from "./news-time";
+import { running, type PlannedChange } from "./news-time";
 
 export async function readPlanned(ctx: EditorContext): Promise<PlannedChange[]> {
   const { schedules } = await ownerGet<{ schedules: PlannedChange[] }>(ctx.businessId, ctx.pageId, "/schedules");
@@ -53,4 +53,11 @@ export async function stopNews(ctx: EditorContext, item: PlannedChange): Promise
     expectedGeneration: item.generation,
     idempotencyKey: crypto.randomUUID(),
   });
+}
+
+/** Ends every news with an end that guests see now, but `keep`; with `startedBy`, only those that began by then. */
+export async function endNews(ctx: EditorContext, { keep, startedBy }: { keep?: string; startedBy?: string } = {}): Promise<void> {
+  const old = running(await readPlanned(ctx), "announcement", new Date())
+    .filter((item) => item.id !== keep && (!startedBy || !item.startsAtUtc || Date.parse(item.startsAtUtc) <= Date.parse(startedBy)));
+  for (const item of old) await stopNews(ctx, item);
 }

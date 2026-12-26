@@ -108,3 +108,10 @@ export function withPlannedWeek(model: ProfileModel, items: readonly PlannedChan
   const week = running(items, "weekly_hours", now).at(-1)?.published;
   return Array.isArray(week) ? { ...model, openingWeek: { timezone: zone, intervals: week as NonNullable<ProfileModel["openingWeek"]>["intervals"] } } : model;
 }
+
+/** The "how long" card and day that a running news' end stands for. */
+export function choiceForEnd(endsAtUtc: string, closingAt: string, zone: string): { howLong: "close" | "day"; day: string } {
+  if (Date.parse(endsAtUtc) === Date.parse(closingAt)) return { howLong: "close", day: "" };
+  const local = utcToLocalInput(endsAtUtc, zone), date = local.slice(0, 10);
+  return { howLong: "day", day: local.slice(11, 16) === "00:00" ? addDays(date, -1) : date };
+}

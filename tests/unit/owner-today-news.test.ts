@@ -3,7 +3,7 @@
 // stored beside it (news-screen.tsx).
 import { describe, expect, it } from "vitest";
 import { closingToday, endOfDay, hasHours, lastNightUntil, rangesOn, running, type PlannedChange } from "@/apps/owner/screens/live-editor/news/news-time";
-import { standingIn, withStanding } from "@/apps/owner/screens/live-editor/news/news-screen";
+import { standingIn, withStanding } from "@/apps/owner/screens/live-editor/news/standing";
 import { normalizeProfileModel } from "@/apps/owner/screens/live-editor/profile-normalize";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 

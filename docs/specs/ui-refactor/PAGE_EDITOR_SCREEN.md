@@ -243,6 +243,7 @@ Built on 2026-12-25, not live ([news](../../../apps/owner/screens/live-editor/ne
 - An end needs "Planned changes" and "Publish changes"; without both the two cards are greyed and the screen says who can.
 - A news with an end has one language (the one in the first box) and everyone sees it, on both pages of a two-language page. The screen says so.
 - The main button says "Done" when there is nothing to publish.
+- **One news at a time (2026-12-26, after testing).** The newest news replaces the one on show. A news with an end that guests see is put in the box with its "how long", so changing its words keeps the end. Publishing changed words with "Until I remove it" ends the news that had an end (from any Publish in the editor), and showing a new one with an end ends the older ones. Only the page's own news comes back afterwards, never an older one with an end. Someone without "Planned changes" can publish their own words, but the news with an end stays until it ends, and the screen says so.
 - The first screen's "Today's news" row still shows the page's own news while a news with an end is on show.
 
 ## Offers at checkout

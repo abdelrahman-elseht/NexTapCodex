@@ -42,6 +42,7 @@ import { CheckoutOffersScreen } from "./checkout-offers/offers-screen";
 import { isListView } from "./lists/list-kinds";
 import { AboutScreen } from "./about/about-screen";
 import { NewsScreen } from "./news/news-screen";
+import { useReplaceOldNews } from "./news/use-replace-old-news";
 import type { Access } from "@/apps/owner/destinations";
 import { OrderingScreen, type OrderingAsk } from "./ordering/ordering-screen";
 import { WifiScreen } from "./wifi/wifi-screen";
@@ -321,6 +322,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   /** What a question screen saves into the draft with. */
   const profileSaving = { onCommit: commit, status: draft.status };
   const screenCtx = { businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null };
+  const oldNews = useReplaceOldNews({ ctx: screenCtx, model, unpublished: draft.unpublished, published: draft.publishState === "published",
+    allowed: !access || (access.has("schedule:manage") && access.has("page:publish")) });
   /** A self-saving editor wrote something customers do not see yet. */
   const externalSaved = (section: string) => { setSavedSection(section); draft.markUnpublished(); };
 
@@ -384,7 +387,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
           pageZone={draft.draft?.timezone} onBack={() => setView("back")}
           onOpenHours={() => setDialog({ open: true, section: "opening-hours", index: null, isNew: false, origin: null, working: latestModel.current ?? model, item: null, context: null, saved: false, validationVisible: false, visit: ++visits.current, special: true })}
           publish={{ run: publishNow, state: draft.publishState, publishing: draft.publishing || timesNotice.checking, slow: slowPublish, unpublished: draft.unpublished,
-            neverPublished: draft.draft?.publishedRevision === null && draft.publishState !== "published", issue: draft.publishIssue, onOpen: openSectionFromIssue }} />
+            neverPublished: draft.draft?.publishedRevision === null && draft.publishState !== "published", issue: draft.publishIssue, onOpen: openSectionFromIssue }} old={oldNews} />
       )}
       {ownScreen === "about" && model && (
         <AboutScreen ctx={screenCtx} model={model} saving={profileSaving} trouble={draftTrouble()} onBack={() => setView("back")} onSaved={() => setSavedSection("about")}
