@@ -19,7 +19,7 @@ What the bubble does beyond lighting the step's control:
 - A step's `light` is lit in place of its `anchor`: a whole list, so any row's button can be tapped; the step still follows the `anchor` (the tapped row's, by `data-help-item`).
 - A step with `room` lights a whole screen: the screen ends above the bubble too, so the bubble covers none of its buttons (not while the keyboard is open).
 - A step's `or` also ends it, as saved and not published: what the app says to someone who may not publish, where the button would be.
-- A step's `via` is lit while its `anchor` is not on screen; with `over: true` it is lit while the via itself is on screen (the X of a window that covers the anchor). A lit way there hides the step's `fine` line.
+- A step's `via` is lit while its `anchor` is not on screen; with `over: true` it is lit while the via itself is on screen (the X of a window that covers the anchor). A lit way there hides the step's `fine` line; with `alone: true` it hides the step's `note` too, for a way whose words say all there is to say.
 - A step with `holds` is never sent back to an earlier step while its control is away: a Save that shows only after a change (also right after the tap that makes the change, before the page redraws), or a Publish that waits for a delete's Undo. Its `via` says what to do.
 - After a failure nothing is blocked and no warning of a risky step is shown: the step's `failed` words and the app's own message are.
 - The "nothing to work on" sheet (`missing`) also shows inside the editor window, and is not shown when this lesson's own job removed the last thing.

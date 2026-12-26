@@ -27,7 +27,7 @@ const PAGE_LESSONS = ["page-name", "page-logo", "page-cover", "page-hours", "pag
 const OWNER_DOCS = ["planned-changes", "planned-edit", "planned-cancel", "share-link", "share", "page-link", "wifi", "wifi-details", "signups", "signup-delete",
   "my-plan", "switch-page", "language", "sign-out", "app-update"];
 const TIER_1 = [...PAGE_LESSONS, ...OWNER_DOCS, "edit", "install", "undo", "people", "member-access", "invite-again", "missing-button", "old-page"];
-const TIER_2 = ["change-price", "sold-out", "order-times", "order-types", "order-charges", "whatsapp-messages", "missing-item", "old-price",
+const TIER_2 = ["change-price", "sold-out", "order-times", "order-types", "order-charges", "checkout-offer", "whatsapp-messages", "missing-item", "old-price",
   "add-product", "product-words", "product-photo", "hide-product", "delete-product", "move-product", "copy-product", "order-products",
   "product-choices", "sold-out-choice", "waiter-link", "product-details", "add-category", "rename-category", "move-category", "delete-category",
   "publish-products", "make-offer", "change-offer", "plan-offer", "end-offer", "product-offer", "ready-time"];
@@ -125,7 +125,7 @@ describe("who sees what", () => {
     ];
     // Below tier 4 the cashier phone is set up on the screen the menu calls Loyalty stamps, so that name is true there.
     const screenName = ["Open Loyalty stamps", "افتح «أختام الولاء»", "Without stamps, the screen that opens is called Cashier phone.", "بدون أختام، يكون اسم الشاشة التي تفتح «هاتف الكاشير».",
-      "The owner can also tap Turn off next to the phone, in Loyalty stamps.", "والمالك يقدر كمان يدوس «إيقاف» جنب الموبايل من «أختام الولاء».",
+      "The owner can also tap Turn off next to the phone, in Loyalty stamps.", "ويمكن للمالك أيضًا ضغط «إيقاف» بجانب الهاتف، من «أختام الولاء».",
       // The menu has Pager devices wherever the page serves in store, from the Menu plan: its waiter page line is there.
       "Tap Pager devices.", "اضغط «أجهزة الاستدعاء»."];
     const shown = (doc: HelpDoc) => pairs([doc.title, doc.job, doc.answer, doc.steps.map((one) => [one.title, one.line, one.careful, one.tips, one.platforms])]);

@@ -268,3 +268,17 @@ describe("a save stopped by a box the page marks wrong (K-2)", () => {
     expect(view(again, only)).toMatchObject({ anchor: "catalog.add-product.save", failed: true, say: { en: "Read why." } });
   });
 });
+
+describe("a way that says it all", () => {
+  it("leaves the step's own line out while that way is shown", () => {
+    const via = { anchor: "catalog.list", say: words("already live") } as const;
+    const lesson = (alone: boolean): Topics => ({
+      live: { id: "live", title: words("t"), steps: [step({ kind: "tap", anchor: "catalog.publish", note: words("not live yet"), via: alone ? { ...via, alone } : via })] },
+    });
+    const gone = (topics: Topics) => [world("catalog", ["catalog.list"]), { type: "open", topicId: "live" } as Event, { type: "start" } as Event]
+      .reduce((current, event) => reduce(current, event, topics), initialState);
+    expect(view(gone(lesson(false)), lesson(false))).toMatchObject({ say: { en: "already live" }, note: { en: "not live yet" } });
+    expect(view(gone(lesson(true)), lesson(true))).toMatchObject({ say: { en: "already live" }, note: undefined });
+  });
+});
+

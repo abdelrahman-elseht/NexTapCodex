@@ -22,9 +22,15 @@ const orderCharges = tipped(doc(orders.orderCharges, { en: "set delivery fee, ta
   { en: "Delivery price shows only when Delivery is on.", ar: "يظهر «سعر التوصيل» فقط عند تشغيل «التوصيل».", need: { setting: "delivery" } },
 ]);
 
+const checkoutOffer = tipped(doc(orders.checkoutOffer, { en: "give money off big orders", ar: "أعمل خصمًا على الطلبات" },
+  { en: "offer discount checkout order money off free delivery percent minimum coupon", ar: "عرض عروض خصم تخفيض الطلب عند الدفع توصيل مجاني نسبة حد ادني" }, CART), [
+  { en: "New offer also gives Free delivery, Free or cheaper items, or Make your own.", ar: "ومن «عرض جديد» أيضًا: «توصيل مجاني»، أو «منتجات مجانية أو أرخص»، أو «اصنع عرضك»." },
+]);
+
 export const pageLessonDocs: HelpDoc[] = [
   orderTypes,
   orderCharges,
+  checkoutOffer,
   doc(details.pageNews, { en: "write today's news", ar: "أكتب خبر اليوم" },
     { en: "today news announcement notice update message banner", ar: "خبر اليوم اخبار أخبار اعلان إعلان تنبيه رسالة" }),
   doc(details.pageAbout, { en: "write about my business", ar: "أكتب نبذة عن نشاطي" },

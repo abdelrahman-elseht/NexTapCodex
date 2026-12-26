@@ -41,7 +41,7 @@ describe("what Help home puts forward", () => {
 });
 
 describe("Help home after a topic address that leads nowhere", () => {
-  it.each([["en", "That help page is not for your plan, or it moved."], ["ar", "صفحة المساعدة دي مش في باقتك، أو اتنقلت."]] as const)("says so (%s)", (locale, line) => {
+  it.each([["en", "That help page is not for your plan, or it moved."], ["ar", "صفحة المساعدة هذه ليست في باقتك، أو نُقلت."]] as const)("says so (%s)", (locale, line) => {
     expect(home(locale, { gone: true })).toContain(line);
     expect(home(locale)).not.toContain(line);
   });

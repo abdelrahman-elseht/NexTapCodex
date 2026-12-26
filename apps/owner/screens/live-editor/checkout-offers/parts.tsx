@@ -9,7 +9,7 @@ import { cn } from "@/apps/shared/utils";
 import { pick, type Locale } from "../copy";
 import type { Bill } from "./offer-model";
 
-export function Screen({ locale, title, note, onBack, footer, children, testId }: {
+export function Screen({ locale, title, note, onBack, footer, children, testId, help }: {
   locale: Locale;
   title: string;
   /** A small line above the title, such as "1 of 2". */
@@ -18,11 +18,13 @@ export function Screen({ locale, title, note, onBack, footer, children, testId }
   footer?: ReactNode;
   children: ReactNode;
   testId: string;
+  /** The marker lessons light the whole screen by. */
+  help?: string | undefined;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [testId]);
   return (
-    <div className="flex h-full min-h-0 flex-col" data-testid={`offers-${testId}`}>
+    <div className="flex h-full min-h-0 flex-col" data-testid={`offers-${testId}`} data-help={help}>
       <header className="shrink-0 px-4 pt-2">
         <div className="mx-auto w-full max-w-[398px]">
           <Button type="button" variant="secondary" size="touch-icon" data-help="part.back" aria-label={pick(locale, "Back", "رجوع")} onClick={onBack}>
@@ -49,7 +51,7 @@ export function Screen({ locale, title, note, onBack, footer, children, testId }
 }
 
 export function MainButton({ children, onClick, disabled, busy, quiet, help }: {
-  children: ReactNode; onClick: () => void; disabled?: boolean; busy?: boolean; quiet?: boolean; help?: string;
+  children: ReactNode; onClick: () => void; disabled?: boolean; busy?: boolean; quiet?: boolean; help?: string | undefined;
 }) {
   return (
     <Button type="button" size="touch-lg" variant={quiet ? "secondary" : "default"} className="w-full text-base font-semibold" data-help={help}
@@ -150,9 +152,9 @@ export function ChoiceCard({ on, title, line, onPress, children }: { on: boolean
 }
 
 /** A card that goes somewhere, with a one-line example. */
-export function GoCard({ icon, title, line, onPress, dashed }: { icon?: ReactNode; title: string; line: string; onPress: () => void; dashed?: boolean }) {
+export function GoCard({ icon, title, line, onPress, dashed, help }: { icon?: ReactNode; title: string; line: string; onPress: () => void; dashed?: boolean; help?: string }) {
   return (
-    <button type="button" onClick={onPress}
+    <button type="button" data-help={help} onClick={onPress}
       className={cn("flex min-h-17 w-full items-center gap-3 rounded-2xl border-2 px-3 py-2 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-muted", dashed && "border-dashed")}>
       {icon && <span aria-hidden="true" className="grid size-13 shrink-0 place-content-center rounded-xl bg-muted">{icon}</span>}
       <span className="grid min-w-0 flex-1">

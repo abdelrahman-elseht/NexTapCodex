@@ -14,7 +14,7 @@ export type OfferRow = { id: string; title: string; state: string; warning?: str
 
 export const stackingWords = (bestOnly: boolean, locale: Locale) => bestOnly ? pick(locale, "Only the bigger one", "الأكبر فقط") : pick(locale, "Guest gets both", "يحصل على الاثنين");
 
-export function OfferList({ locale, rows, bestOnly, onBack, onOpen, onSwitch, onNew, onStacking, note, footer }: {
+export function OfferList({ locale, rows, bestOnly, onBack, onOpen, onSwitch, onNew, onStacking, note, footer, justSaved }: {
   locale: Locale;
   rows: OfferRow[];
   bestOnly: boolean;
@@ -25,6 +25,8 @@ export function OfferList({ locale, rows, bestOnly, onBack, onOpen, onSwitch, on
   onStacking: () => void;
   note?: string | undefined;
   footer?: ReactNode;
+  /** An offer was saved on this visit: a lesson that made the last one goes on to Publish. */
+  justSaved?: boolean;
 }) {
   const say = (en: string, ar: string) => pick(locale, en, ar);
   const full = rows.length >= MAX_ORDER_DEALS;
@@ -52,7 +54,7 @@ export function OfferList({ locale, rows, bestOnly, onBack, onOpen, onSwitch, on
           ))}
         </ul>
       )}
-      {full && <p className="rounded-xl bg-muted px-3 py-2 text-sm">{say(`You have ${MAX_ORDER_DEALS} offers, the most there can be. Delete one to add another.`, `لديك ${MAX_ORDER_DEALS} عرضًا، وهو الحد الأقصى. احذف عرضًا لتضيف غيره.`)}</p>}
+      {full && <p data-help={justSaved ? undefined : "offers.full"} className="rounded-xl bg-muted px-3 py-2 text-sm">{say(`You have ${MAX_ORDER_DEALS} offers, the most there can be. Delete one to add another.`, `لديك ${MAX_ORDER_DEALS} عرضًا، وهو الحد الأقصى. احذف عرضًا لتضيف غيره.`)}</p>}
       {add}
       {rows.length > 0 && <ClosedLine label={say("Two money-off offers on one order", "عرضا خصم على طلب واحد")} value={stackingWords(bestOnly, locale)} onPress={onStacking} />}
     </Screen>
@@ -64,7 +66,7 @@ export function KindScreen({ locale, unit, onBack, onPick }: { locale: Locale; u
   return (
     <Screen testId="kinds" locale={locale} title={say("What do you want to give?", "ماذا تريد أن تقدم؟")} onBack={onBack}>
       <div className="grid gap-3">
-        <GoCard icon={<Percent className="size-6" />} title={say("Money off the order", "خصم على الطلب")} line={say("An order of 320 becomes 288", "طلب بمبلغ 320 يصبح 288")} onPress={() => onPick("money")} />
+        <GoCard help="offers.money" icon={<Percent className="size-6" />} title={say("Money off the order", "خصم على الطلب")} line={say("An order of 320 becomes 288", "طلب بمبلغ 320 يصبح 288")} onPress={() => onPick("money")} />
         <GoCard icon={<MopedIcon className="size-7" />} title={say("Free delivery", "توصيل مجاني")} line={say(`Delivery of 20 ${unit} becomes free`, `توصيل بمبلغ 20 ${unit} يصبح مجانيًا`)} onPress={() => onPick("delivery")} />
         <GoCard icon={<Gift className="size-6" />} title={say("Free or cheaper items", "منتجات مجانية أو أرخص")} line={say("3 coffees, pay for 2", "3 قهوة وتدفع ثمن 2")} onPress={() => onPick("items")} />
         <GoCard dashed icon={<Plus className="size-6" />} title={say("Make your own", "اصنع عرضك")} line={say("Pick what they do and what they get", "اختر ما يفعله العميل وما يحصل عليه")} onPress={() => onPick("own")} />
@@ -92,7 +94,7 @@ export function WhichScreen({ locale, onBack, onPick }: { locale: Locale; onBack
   );
 }
 
-export function StackingScreen({ locale, example, bestOnly, onPick, onBack, onDone, doneWords, busy, note }: {
+export function StackingScreen({ locale, example, bestOnly, onPick, onBack, onDone, doneWords, busy, note, saves }: {
   locale: Locale;
   /** The two offers that meet, worked out both ways; absent when no two can. */
   example?: { amount: string; first: string; second: string; both: string; bigger: string } | undefined;
@@ -102,13 +104,15 @@ export function StackingScreen({ locale, example, bestOnly, onPick, onBack, onDo
   onDone: () => void;
   doneWords: string;
   busy: boolean;
+  /** Its button saves the offer being made. */
+  saves?: boolean;
   /** Why the save did not go through, above the button. */
   note?: ReactNode;
 }) {
   const say = (en: string, ar: string) => pick(locale, en, ar);
   const title = example ? say("A guest can fit both. What should happen?", "قد ينطبق العرضان معًا. ماذا يحدث؟") : say("Two money-off offers on one order", "عرضا خصم على طلب واحد");
   return (
-    <Screen testId="stacking" locale={locale} title={title} onBack={onBack} footer={<>{note}<MainButton busy={busy} onClick={onDone}>{doneWords}</MainButton></>}>
+    <Screen testId="stacking" help={saves ? "offers.editor" : undefined} locale={locale} title={title} onBack={onBack} footer={<>{note}<MainButton help={saves ? "offers.save" : undefined} busy={busy} onClick={onDone}>{doneWords}</MainButton></>}>
       {example && <p className="text-sm">{say(`An order of ${example.amount} fits “${example.first}” and “${example.second}”.`, `طلب بمبلغ ${example.amount} ينطبق عليه «${example.first}» و«${example.second}».`)}</p>}
       <div role="radiogroup" aria-label={title} className="grid gap-2">
         <ChoiceCard on={!bestOnly} title={say("They get both", "يحصل على الاثنين")} line={example?.both} onPress={() => onPick(false)} />

@@ -97,6 +97,9 @@ export const ANCHORS = [
   "media.screen",
   /** `offers.products`: the menu to tick in a new offer; `offers.use`: the button that takes the ticked items. */
   "offers.add", "offers.card", "offers.products", "offers.use",
+  /** "Offers at checkout" (live-editor/checkout-offers/): its line on Ordering, New offer, "Money off the order", the
+   *  offer's screen and its Save offer (which answers with saving | saved | failed), and the list saying it is full. */
+  "ordering.offers", "offers.new", "offers.money", "offers.editor", "offers.save", "offers.full",
   "hours.same", "hours.days",
   "catalog.add-product", "catalog.category", "catalog.category.add", "catalog.categories.save",
   /** `wifi.locked`: the screen says visitor Wi-Fi is not in the plan. */

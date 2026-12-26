@@ -6,7 +6,7 @@ Parent: [Help](../INDEX.md). One topic's steps are the single source for its doc
 - `tours.ts`: one page tour per side-menu screen, 3 to 7 parts in the order they stand, one short sentence each on what the part is for. A new screen in the side menu needs a tour here (`tests/unit/help-tours.test.ts`).
 - `steps.ts`: the steps and endings the lessons share (go to a screen, save, close, publish, planned changes, "nothing to work on"). `from-lesson.ts`: a document's steps from its lesson, plus extra lines, tips or per-phone rows. `needs.ts`: shared needs.
 - Products: `menu.ts` (`change-price`), `menu-items.ts` (one item: add, words, photo, hide, sold out, delete, move, copy, order), `menu-details.ts` (facts and tags, choices, one choice sold out), `menu-categories.ts` (add, rename, order, delete, publish products). Offers: `offers.ts` (make, change, end, plan).
-- Guest page: `page-details.ts` (today's news, About, name, logo and cover, hours, contact, links, payments, words), `page-lists.ts` (add a gallery photo, service, review, question, branch), `page-look.ts` (move or hide, style, guest view, publish, delete a photo), `page-orders.ts` (order types, charges and currency).
+- Guest page: `page-details.ts` (today's news, About, name, logo and cover, hours, contact, links, payments, words), `page-lists.ts` (add a gallery photo, service, review, question, branch), `page-look.ts` (move or hide, style, guest view, publish, delete a photo), `page-orders.ts` (order types, charges and currency, money off at checkout).
 - `planned.ts` (plan, change and cancel a planned change), `sharing.ts` (share the link, QR code, a new page link), `wifi.ts` (network, visitor details, sign-ups).
 - `alerts.ts`: what `pager` and `counter-ring` say when this phone cannot turn alerts on (iPhone outside the Home Screen app, notifications blocked), with the document that has the steps per phone (`install`, `allow-notifications`).
 - `cashiers.ts` (cashiers, waiters, PINs, cashier phones; all live at once), `loyalty.ts` (stamps: what reaches the guest page ends with Publish), `team.ts` (People & access), `pager.ts` (connect a phone, counter mode, number of tables).
@@ -25,7 +25,7 @@ Cashier-phone lessons have no pictures yet (the picture script walks the owner a
 
 A bubble's `note` gets the crossed-out eye only with `unseen`. A lesson that saves nothing ends with its `done.saved` title.
 
-Words: about 12 per step at most; button names exactly as the app shows them in that language; Arabic formal and simple (owner, 2026-12-25; older lessons still to be rewritten), customers «العملاء», waiter «النادل» / «النُدُل», «الرابط» and «الرمز».
+Words: about 12 per step at most; button names exactly as the app shows them in that language; Arabic formal and simple (owner, 2026-12-25; a doc's search `words` stay as people type them), customers «العملاء», waiter «النادل» / «النُدُل», «الرابط» and «الرمز».
 
 A good lesson (`sold-out`, `counter-sold-out`, `waiter-link` are the examples):
 - One goal, and it ends with that goal done. Never make the person undo it; point at the way back with a `read` step or a `fine` line.

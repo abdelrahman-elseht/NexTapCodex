@@ -313,7 +313,7 @@ export function view(state: State, topics: Topics) {
     parts: topic.tour ? partsOf(topic, world) : [],
     anchor: wrong ? WRONG_BOX : loading ? null : hidden ? hidden.anchor : lit,
     say: after ?? failed ?? (busy ? busy.say : hidden ? hidden.say : step.say),
-    note: after || failed ? undefined : busy ? busy.note : step.note && (state.value === null && step.noteNoValue ? step.noteNoValue : step.note),
+    note: after || failed ? undefined : busy ? busy.note : via?.alone ? undefined : step.note && (state.value === null && step.noteNoValue ? step.noteNoValue : step.note),
     unseen: Boolean(busy ? busy.unseen : step.unseen),
     // The small line belongs to the step's own control, not to the way there.
     fine: after || busy || failed || hidden ? undefined : step.fine,

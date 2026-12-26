@@ -103,7 +103,7 @@ export const publishPage = (more: Partial<Step> = {}): Step => done("pages.publi
     ...notSent,
     or: "pages.ask-publisher",
     // The button is there only while something waits.
-    via: { anchor: "pages.live", say: w("Nothing new to publish. Change something first.", "لا يوجد جديد للنشر. غيّر شيئًا أولًا.") },
+    via: { anchor: "pages.live", say: w("Nothing new to publish. Change something first.", "لا يوجد جديد للنشر. غيّر شيئًا أولًا."), alone: true },
     fine: w("This sends all your saved changes.", "ينشر هذا كل تعديلاتك المحفوظة."),
     line: w("Now guests see your changes.", "الآن يرى العملاء تعديلاتك."),
     careful: w("This sends all your saved page changes, not only this one.", "ينشر هذا كل تعديلات الصفحة المحفوظة، وليس هذا التعديل فقط."),
@@ -128,7 +128,7 @@ export const publishProducts = (more: Partial<Step> = {}): Step => done("catalog
 /** One phone rings below the top plan (domain/pager-push.ts phonesForTier). Worded to be true on every plan: a topic's
  *  `need` cannot say "without the feature". */
 export const onePhoneRings = w("Below the top plan only one phone rings for orders. With alerts on, the cashier phone takes it over from yours.",
-  "تحت أعلى باقة، موبايل واحد بس بيرن للطلبات. موبايل الكاشير لو إشعاراته شغالة، بياخد الرنة من موبايلك.");
+  "في الباقات الأقل من الأعلى، يرن هاتف واحد فقط للطلبات. وإذا كانت تنبيهات هاتف الكاشير مفعّلة، تنتقل الرنة إليه من هاتفك.");
 
 // Planned changes: save the draft, then publish the schedule.
 

@@ -109,6 +109,8 @@ export function CheckoutOffersScreen({ ctx, model, update, onSaved, onBack, star
   // ---- leaving an offer with something typed asks first
   const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
   const [saving, setSaving] = useState(false);
+  /** What became of the last offer saved here, told to lessons (help/) after its card closed. */
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const [problem, setProblem] = useState("");
   const unsaved = () => !finished.current && Boolean(editing) && snapshot(editing!.draft, editing!.answers) !== editing!.before;
   const losing = useRef(unsaved);
@@ -128,6 +130,7 @@ export function CheckoutOffersScreen({ ctx, model, update, onSaved, onBack, star
   function openCard(draft: DealDraft, isNew: boolean, at: number, extra: Partial<Editing> = {}) {
     finished.current = false;
     setProblem("");
+    setSaveState("idle");
     setPendingBest(bestOnly);
     setEditing({ draft, shape: shapeOf(draft), isNew, own: false, answers: NO_ANSWERS, before: snapshot(draft, NO_ANSWERS), depth: at, visit: ++visits.current, ...extra });
     push(extra.own ? "own1" : "card");
@@ -164,8 +167,10 @@ export function CheckoutOffersScreen({ ctx, model, update, onSaved, onBack, star
     if (typeof deal === "string") { setProblem(deal); return; }
     if (asksStacking && editing!.isNew && meets(deal)) { push("addup"); return; }
     if (editing!.isNew && deals.length >= MAX_ORDER_DEALS) { setProblem(say(`You already have ${MAX_ORDER_DEALS} offers. Delete one to add another.`, `لديك ${MAX_ORDER_DEALS} عرضًا بالفعل. احذف عرضًا لتضيف غيره.`)); return; }
+    setSaveState("saving");
     const ok = await store((current) => current.some((one) => one.id === deal.id) ? current.map((one) => (one.id === deal.id ? deal : one)) : [...current, deal],
       editing!.isNew && meets(deal) ? pendingBest : undefined);
+    setSaveState(ok ? "saved" : "failed");
     if (ok) { setDeleted(null); toList(); }
     else setProblem(say("Not saved. Try again.", "لم يُحفظ. حاول مرة أخرى."));
   }
@@ -309,15 +314,15 @@ export function CheckoutOffersScreen({ ctx, model, update, onSaved, onBack, star
         const deal = offerToSave();
         const from = stack[depth - 1];
         const other = typeof deal === "string" ? undefined : meets(deal);
-        return <StackingScreen locale={locale} example={typeof deal === "string" ? undefined : stacking(other, deal)} bestOnly={pendingBest} onPick={setPendingBest} onBack={back} busy={saving} note={failed}
+        return <StackingScreen locale={locale} saves={from === "card"} example={typeof deal === "string" ? undefined : stacking(other, deal)} bestOnly={pendingBest} onPick={setPendingBest} onBack={back} busy={saving} note={failed}
           doneWords={from === "check" ? say("Done", "تم") : from === "own2" ? say("Next", "التالي") : say("Save offer", "حفظ العرض")}
           onDone={() => { if (from === "check") back(); else if (from === "own2") push("check"); else void saveOffer(false); }} />;
       }
       return (
-        <Screen testId="card" key={editing.visit} locale={locale} title={cardTitle(editing.shape, draft, locale)} onBack={back}
+        <Screen testId="card" help="offers.editor" key={editing.visit} locale={locale} title={cardTitle(editing.shape, draft, locale)} onBack={back}
           footer={<>
             {failed}
-            <MainButton busy={saving} onClick={() => void saveOffer(true)}>{saving ? say("Saving…", "جارٍ الحفظ…") : say("Save offer", "حفظ العرض")}</MainButton>
+            <MainButton help="offers.save" busy={saving} onClick={() => void saveOffer(true)}>{saving ? say("Saving…", "جارٍ الحفظ…") : say("Save offer", "حفظ العرض")}</MainButton>
             {!editing.isNew && (
               <Button type="button" variant="ghost" className="min-h-11 text-destructive" onClick={remove}>
                 <Trash2 aria-hidden="true" />{say("Delete this offer", "حذف هذا العرض")}
@@ -330,7 +335,7 @@ export function CheckoutOffersScreen({ ctx, model, update, onSaved, onBack, star
       );
     }
     return (
-      <OfferList locale={locale} rows={rows} bestOnly={bestOnly} note={note} onBack={() => { if (depth > 0) void navigate(-depth - 1); else onBack(); }}
+      <OfferList locale={locale} rows={rows} bestOnly={bestOnly} note={note} justSaved={saveState === "saved"} onBack={() => { if (depth > 0) void navigate(-depth - 1); else onBack(); }}
         onOpen={(id) => { setDeleted(null); setNote(""); openCard(nameless(draftOf(deals.find((one) => one.id === id)!)), false, depth + 1); }}
         onSwitch={(id, on) => void store((current) => current.map((one) => (one.id === id ? { ...one, on } : one)))}
         onNew={() => { setDeleted(null); setNote(""); push("kinds"); }}
@@ -348,6 +353,7 @@ export function CheckoutOffersScreen({ ctx, model, update, onSaved, onBack, star
     <div className="flex h-full min-h-0 flex-col" data-testid="checkout-offers">
       <div className="min-h-0 flex-1">{screen()}</div>
       {step === "list" && bar({})}
+      <span hidden data-help-report="offers.save" data-help-state={saveState} />
       {leaving && <LeaveQuestion locale={locale} onStay={() => setLeaving(null)} onLeave={() => { const next = leaving; finished.current = true; setLeaving(null); setEditing(null); next.go(); }} />}
     </div>
   );

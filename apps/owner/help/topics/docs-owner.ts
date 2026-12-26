@@ -38,45 +38,49 @@ export const ownerDocs: HelpDoc[] = [
     { words: { en: "sign ups signups leads visitors list download export csv excel emails phones", ar: "تسجيلات التسجيلات أشوف شوف العملاء اللي سجلوا قايمة تنزيل تصدير اكسل ايميلات ارقام" } }),
   doc("wifi", wifi.signupDelete, { en: "delete a sign-up", ar: "أحذف تسجيلًا" },
     { words: { en: "delete remove erase sign up signup lead visitor data privacy", ar: "مسح امسح حذف تسجيل بيانات عميل خصوصية" } }),
-  short("stats", { en: "See what people press on your page", ar: "شوف العملاء بيدوسوا على إيه في صفحتك" }, { en: "see how my page is doing", ar: "أشوف صفحتي عاملة إيه" },
-    { words: { en: "page presses stats statistics analytics visits taps views buttons items opened numbers report", ar: "الضغط على صفحتك ضغطات احصائيات الإحصائيات إحصاءات زيارات مشاهدات ارقام تقرير الأزرار الأصناف" } }, [
+  short("stats", { en: "See what people press on your page", ar: "معرفة ما يضغط عليه العملاء في صفحتك" }, { en: "see how my page is doing", ar: "أعرف أداء صفحتي" },
+    { words: { en: "page presses stats statistics analytics visits taps views buttons items opened numbers report", ar: "الضغط على صفحتك ضغطات احصائيات الإحصائيات إحصاءات زيارات مشاهدات ارقام تقرير الأزرار الأصناف أشوف صفحتي عاملة ايه" } }, [
       {
-        title: { en: "Open Order history, tap Sales, then Page presses at the bottom", ar: "افتح «سجل الطلبات» ودوس «المبيعات»، وبعدين «الضغط على صفحتك» تحت" },
-        tips: [{ en: "If your page takes no orders, open Page presses in the menu.", ar: "لو صفحتك مش بتاخد طلبات، افتح «الضغط على صفحتك» من القايمة." }],
+        title: { en: "Open Orders, tap Sales, then Page presses at the bottom", ar: "افتح «الطلبات» واضغط «المبيعات»، ثم «الضغط على صفحتك» بالأسفل" },
+        tips: [{ en: "If your page takes no orders, open Page presses in the menu.", ar: "إذا كانت صفحتك لا تستقبل طلبات، افتح «الضغط على صفحتك» من القائمة." }],
       },
       {
-        title: { en: "Read the buttons pressed and the items opened", ar: "اقرا الأزرار اللي اتداس عليها والأصناف اللي اتفتحت" },
-        line: { en: "An opened item is not a sale. Tap Show all to see the rest.", ar: "فتح الصنف مش معناه إنه اتباع. دوس «عرض الكل» تشوف الباقي." },
-        tips: [{ en: "The numbers are counted once a night, so today is not in them yet.", ar: "الأرقام بتتحسب مرة كل ليلة، فالنهارده لسه مش فيها." }],
+        title: { en: "Read the buttons pressed and the items opened", ar: "اقرأ الأزرار التي ضُغط عليها والأصناف التي فُتحت" },
+        line: { en: "An opened item is not a sale. Tap Show all to see the rest.", ar: "فتح الصنف لا يعني أنه بيع. اضغط «عرض الكل» لترى الباقي." },
+        tips: [{ en: "The numbers are counted once a night, so today is not in them yet.", ar: "تُحسب الأرقام مرة كل ليلة، فلا تشمل اليوم بعد." }],
       },
     ], { feature: "analyticsPack" }),
-  short("my-plan", { en: "See your plan and ask to change it", ar: "شوف باقتك واطلب تغييرها" }, { en: "see or change my plan", ar: "أشوف أو أغيّر باقتي" },
-    { words: { en: "plan package subscription upgrade price tier usage whatsapp email contact", ar: "باقة الباقة خطة اشتراك ترقية سعر الاستخدام تواصل واتساب ايميل" } }, [
-      { title: { en: "Open Plan & usage in the menu", ar: "افتح «الخطة والاستخدام» من القايمة" } },
+  short("my-plan", { en: "See your plan and ask to change it", ar: "معرفة باقتك وطلب تغييرها" }, { en: "see or change my plan", ar: "أرى باقتي أو أغيّرها" },
+    { words: { en: "plan package subscription upgrade price tier usage whatsapp email contact", ar: "باقة الباقة خطة اشتراك ترقية سعر الاستخدام تواصل واتساب ايميل أشوف" } }, [
+      { title: { en: "Open Plan & usage in the menu", ar: "افتح «الخطة والاستخدام» من القائمة" } },
       {
-        title: { en: "Tap Contact NexTap to change your plan, then WhatsApp or Email", ar: "دوس «تواصل مع NexTap لتغيير خطتك»، وبعدين «واتساب» أو «البريد الإلكتروني»" },
-        line: { en: "This leaves the app. Your plan changes only when NexTap changes it.", ar: "ده بيخرّجك من التطبيق. باقتك مش بتتغير غير لما NexTap تغيّرها." },
+        title: { en: "Tap Contact NexTap to change your plan, then WhatsApp or Email", ar: "اضغط «تواصل مع NexTap لتغيير خطتك»، ثم «واتساب» أو «البريد الإلكتروني»" },
+        line: { en: "This leaves the app. Your plan changes only when NexTap changes it.", ar: "يخرجك هذا من التطبيق. لا تتغير باقتك إلا عندما تغيّرها NexTap." },
       },
     ]),
-  short("switch-page", { en: "Switch business or page", ar: "غيّر النشاط أو الصفحة" }, { en: "open another business or page", ar: "أفتح نشاط أو صفحة تانية" },
+  short("switch-page", { en: "Switch business or page", ar: "تبديل النشاط أو الصفحة" }, { en: "open another business or page", ar: "أفتح نشاطًا أو صفحة أخرى" },
     { words: { en: "switch change business page branch another account", ar: "تبديل غير النشاط المحل الصفحة الفرع تانية" } }, [
-      { title: { en: "Tap your business name at the top of the screen", ar: "دوس على اسم نشاطك فوق في الشاشة" } },
-      { title: { en: "Tap the business or the page you want", ar: "دوس على النشاط أو الصفحة اللي عايزها" }, line: { en: "It opens at once.", ar: "بيفتح على طول." } },
+      { title: { en: "Tap your business name at the top of the screen", ar: "اضغط على اسم نشاطك في أعلى الشاشة" } },
+      { title: { en: "Tap the business or the page you want", ar: "اضغط على النشاط أو الصفحة التي تريدها" }, line: { en: "It opens at once.", ar: "يفتح فورًا." } },
     ]),
-  short("language", { en: "Change the app's language", ar: "غيّر لغة التطبيق" }, { en: "change the language", ar: "أغيّر اللغة" },
+  short("language", { en: "Change the app's language", ar: "تغيير لغة التطبيق" }, { en: "change the language", ar: "أغيّر اللغة" },
     { words: { en: "language arabic english عربي", ar: "لغة اللغة عربي انجليزي إنجليزي english" } }, [
-      { title: { en: "Tap العربية at the top of the screen", ar: "دوس «English» فوق في الشاشة" }, line: { en: "It changes at once. This is the app only, not your page.", ar: "بتتغير على طول. ده التطبيق بس، مش صفحتك." } },
+      { title: { en: "Tap العربية at the top of the screen", ar: "اضغط «English» في أعلى الشاشة" }, line: { en: "It changes at once. This is the app only, not your page.", ar: "تتغير فورًا. هذه لغة التطبيق فقط، لا لغة صفحتك." } },
     ]),
-  short("sign-out", { en: "Sign out", ar: "تسجيل الخروج" }, { en: "sign out", ar: "أسجّل خروج" },
+  short("sign-out", { en: "Sign out", ar: "تسجيل الخروج" }, { en: "sign out", ar: "أسجّل الخروج" },
     { words: { en: "sign out log out logout exit leave account", ar: "خروج تسجيل الخروج اخرج اطلع الحساب" } }, [
-      { title: { en: "Tap your business name at the top of the screen", ar: "دوس على اسم نشاطك فوق في الشاشة" } },
-      { title: { en: "Tap Sign out", ar: "دوس «تسجيل الخروج»" }, line: { en: "It signs you out at once, without asking.", ar: "بيخرجك على طول من غير ما يسأل." } },
+      { title: { en: "Tap your business name at the top of the screen", ar: "اضغط على اسم نشاطك في أعلى الشاشة" } },
+      {
+        title: { en: "Tap Sign out", ar: "اضغط «تسجيل الخروج»" },
+        line: { en: "It signs you out at once. If some orders are saved only on this phone, it first asks you to download them.",
+          ar: "يخرجك فورًا. وإذا كانت طلبات محفوظة على هذا الهاتف فقط، يطلب منك أولًا تنزيلها." },
+      },
     ]),
-  short("app-update", { en: "Update the app", ar: "حدّث التطبيق" }, { en: "update the app", ar: "أحدّث التطبيق" },
+  short("app-update", { en: "Update the app", ar: "تحديث التطبيق" }, { en: "update the app", ar: "أحدّث التطبيق" },
     { words: { en: "update new version refresh reload app", ar: "تحديث حدث نسخة جديدة التطبيق" } }, [
       {
-        title: { en: "When you see A new version of NexTap is ready, tap Update", ar: "لما تشوف «نسخة جديدة من NexTap جاهزة»، دوس «تحديث»" },
-        line: { en: "The app reloads. Save what you are doing first, or tap Later.", ar: "التطبيق بيفتح من جديد. احفظ شغلك الأول، أو دوس «لاحقًا»." },
+        title: { en: "When you see A new version of NexTap is ready, tap Update", ar: "عندما ترى «نسخة جديدة من NexTap جاهزة»، اضغط «تحديث»" },
+        line: { en: "The app reloads. Save what you are doing first, or tap Later.", ar: "يُعاد فتح التطبيق. احفظ عملك أولًا، أو اضغط «لاحقًا»." },
       },
     ]),
 ];

@@ -37,7 +37,7 @@ export function offerParts(root: Document, screen: string, width: number): numbe
 
 const words = {
   en: { say: (n: number) => `New here? See this page in ${enCount(n, "step")}`, show: "Show me", no: "No thanks" },
-  ar: { say: (n: number) => `أول مرة هنا؟ شوف الصفحة دي في ${arCount(n, ["خطوة واحدة", "خطوتين", "خطوات", "خطوة"])}`, show: "ورّيني", no: "لا، شكرًا" },
+  ar: { say: (n: number) => `أول مرة هنا؟ تعرّف على هذه الصفحة في ${arCount(n, ["خطوة واحدة", "خطوتين", "خطوات", "خطوة"])}`, show: "أرني", no: "لا، شكرًا" },
 };
 
 export default function TourOffer({ screen, locale }: OfferProps) {

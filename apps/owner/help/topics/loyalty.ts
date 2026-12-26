@@ -22,7 +22,7 @@ const publish = (note: Words): Step[] => [
     // Held: while Your page loads there is no Publish yet, and no earlier step of Loyalty can bring one.
     // Nothing of this lesson changed the page: nothing to publish, and nothing more to do.
     holds: true,
-    via: { anchor: "pages.live", say: w("Your page is already up to date. Close the lesson.", "صفحتك محدّثة بالفعل. أغلق الدرس.") } }),
+    via: { anchor: "pages.live", say: w("Your page is already up to date. Close the lesson.", "صفحتك محدّثة بالفعل. أغلق الدرس."), alone: true } }),
 ];
 /** `later`: said after "Not yet", because the saved part already works at the counter. */
 const onPage = (title: Words) => ({ ...worksNow(title), later: {
