@@ -9,6 +9,7 @@ import { pick, type Locale } from "../copy";
 import { countWords } from "../home/part-values";
 import type { ProfileModel } from "../profile-model";
 import { AddScreen } from "./add-screen";
+import { phoneOf } from "./number-help";
 import { EntryScreen } from "./entry-screen";
 import { EntryRow, MainButton, Screen, entryLine } from "./parts";
 import { useContactSave, type Update } from "./use-contact-save";
@@ -73,7 +74,7 @@ export function NumbersScreen({ payments, startAdding, locale, model, update, on
     const group = entries.filter((one) => isPaymentKind(one.kind) === isPaymentKind(entry.kind));
     const at = group.findIndex((one) => one.id === entry.id);
     return (
-      <EntryScreen key={`${entry.id}-${JSON.stringify(entry)}`} locale={locale} entry={entry} orders={entry.id === orders} second={second}
+      <EntryScreen key={`${entry.id}-${JSON.stringify(entry)}`} locale={locale} entry={entry} phone={phoneOf(entries)} orders={entry.id === orders} second={second}
         canMoveUp={at > 0} canMoveDown={at < group.length - 1} onBack={() => setOpen({ page: "list" })} footer={bar(saving.barProps)}
         onSave={(next) => { setOpen({ page: "list" }); void change((list) => list.map((one) => (one.id === next.id ? next : one))); }}
         onMove={(step) => void change((list) => {

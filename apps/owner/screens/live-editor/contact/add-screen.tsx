@@ -11,6 +11,7 @@ import { CONTACT_GROUPS, MAX_CONTACT_ENTRIES, MAX_CONTACT_NAME, MAX_CONTACT_VALU
 import { pick, type Locale } from "../copy";
 import { KindIcon, MainButton, Screen, SwitchLine, useLeaveGuard } from "./parts";
 import { isEgyptMobile, isNumberKind, recognise, valueFor, type Problem, type Recognised } from "./recognise";
+import { MobileHint, SameAsPhone, phoneOf, sameNumber } from "./number-help";
 
 type Use = "calls" | "whatsapp" | "vodafone-cash" | "orange-cash" | "instapay";
 const USES: Use[] = ["calls", "whatsapp", "vodafone-cash", "orange-cash", "instapay"];
@@ -66,6 +67,7 @@ export function AddScreen({ locale, entries, payments, onBack, onAdd }: {
     if (!numbered) return [make(found.kind)];
     return chosen.map((use) => make(use === "calls" ? (found.value.startsWith("01") || found.value.startsWith("+") ? "mobile" : "landline") : use));
   }
+  const phone = picked === "whatsapp" && !entries.some((entry) => entry.kind === "whatsapp" && sameNumber(entry.value, phoneOf(entries))) ? phoneOf(entries) : "";
   const made = built();
   const fresh = made.filter((entry) => !already(entries, entry));
   const full = entries.length + fresh.length > MAX_CONTACT_ENTRIES;
@@ -104,6 +106,8 @@ export function AddScreen({ locale, entries, payments, onBack, onAdd }: {
           value={text} aria-invalid={Boolean(left && problem)} onChange={(event) => { setText(plainBox(event.currentTarget)); setUses(null); setLeft(false); }}
           onBlur={() => setLeft(true)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); setLeft(true); } }} />
         {caption && found && <p className="text-center text-sm text-muted-foreground">{caption}</p>}
+        {picked === "mobile" && !found && <MobileHint locale={locale} centred />}
+        {!text && phone && <SameAsPhone locale={locale} phone={phone} onPress={() => { setText(phone); setUses(null); }} />}
         {left && text.trim() && !found && (
           <p role="alert" className="text-center text-sm text-destructive">{problem ? t(...PROBLEMS[problem]) : t("Type a whole number or link, or pick an icon below.", "اكتب رقمًا أو رابطًا كاملاً، أو اختر أيقونة بالأسفل.")}</p>
         )}

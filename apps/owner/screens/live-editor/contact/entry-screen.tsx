@@ -9,6 +9,7 @@ import { MAX_CONTACT_NAME, MAX_CONTACT_VALUE, isLinkKind, isPaymentKind, kindNam
 import { pick, type Locale } from "../copy";
 import { MainButton, Screen, SwitchLine, useLeaveGuard } from "./parts";
 import { isNumberKind, valueFor } from "./recognise";
+import { MobileHint, SameAsPhone, sameNumber } from "./number-help";
 
 const HINTS = {
   number: ["Type the whole number.", "اكتب الرقم كاملاً."],
@@ -19,9 +20,11 @@ const HINTS = {
 
 type Words = { name?: string | undefined; handle?: string | undefined };
 
-export function EntryScreen({ locale, entry, orders, second, canMoveUp, canMoveDown, onBack, onSave, onMove, onRemove, footer }: {
+export function EntryScreen({ locale, entry, phone, orders, second, canMoveUp, canMoveDown, onBack, onSave, onMove, onRemove, footer }: {
   locale: Locale;
   entry: ContactEntry;
+  /** The page's phone number, for the WhatsApp shortcut; "" when there is none. */
+  phone: string;
   /** Guests' orders go to this WhatsApp number. */
   orders: boolean;
   /** The page's other language, when it has both. */
@@ -78,8 +81,10 @@ export function EntryScreen({ locale, entry, orders, second, canMoveUp, canMoveD
           <span className="text-sm text-muted-foreground">{isNumberKind(entry.kind) ? t("Number", "الرقم") : entry.kind === "email" ? t("Email", "البريد") : entry.kind === "bank" ? t("Account number or IBAN", "رقم الحساب أو IBAN") : t("Link", "الرابط")}</span>
           <Input dir="ltr" autoComplete="off" autoCapitalize="none" inputMode={isNumberKind(entry.kind) ? "tel" : "text"} maxLength={MAX_CONTACT_VALUE} className={box}
             value={value} aria-invalid={Boolean(problem)} onChange={(event) => setValue(plainBox(event.currentTarget))} />
+          {entry.kind === "mobile" && <MobileHint locale={locale} />}
           {orders && <span className="text-sm text-muted-foreground">{t("Orders go to this number.", "الطلبات تصل على هذا الرقم.")}</span>}
         </label>
+        {entry.kind === "whatsapp" && phone && !sameNumber(value, phone) && <SameAsPhone locale={locale} phone={phone} onPress={() => setValue(phone)} />}
         <label className="grid gap-1.5">
           <span className="text-sm text-muted-foreground">{t("Name (optional)", "الاسم (اختياري)")}</span>
           <Input dir="auto" maxLength={MAX_CONTACT_NAME} className={box} placeholder={t("Delivery, Branch 2", "التوصيل، فرع ٢")} value={name} onChange={(event) => setName(event.currentTarget.value)} />

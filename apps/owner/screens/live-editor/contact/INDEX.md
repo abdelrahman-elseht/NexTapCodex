@@ -8,6 +8,7 @@ Parent: [live page editor](../INDEX.md). The four screens of docs/specs/ui-refac
 - `entry-screen.tsx`: one entry: value, names, the three places it shows, move and Remove; Save.
 - `saved-contact-screen.tsx`: what the customer's phone saves and the notes that go with it; Save.
 - `page-bottom-screen.tsx`: the real footer, the big word, the owner's line and the links shown there; Save. The footer logo's window opens from here.
+- `number-help.tsx`: the mobile number hint and the "Same as phone" shortcut for a WhatsApp number. Test: tests/ui/owner/contact-number-help.test.tsx.
 - `recognise.ts`: pure: what typed or pasted text is. Test: tests/unit/owner-contact-recognise.test.ts.
 - `parts.tsx` (frame, icons, row, switch row, leave question) and `use-contact-save.ts` (save and Undo).
 
