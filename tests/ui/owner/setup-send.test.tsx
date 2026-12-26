@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MenuReading } from "@/apps/owner/screens/onboarding/api";
+import { pressedSocialKeyOf, type PhotoItem } from "@/apps/owner/screens/onboarding/use-photo-intake";
 import { bySize, isPdf, MAX_PHOTO_BYTES, megabytes } from "@/apps/owner/screens/setup/reading-files";
 import { mergeMenu, nothingSaved, readSaved, writeSaved } from "@/apps/owner/screens/setup/reading-store";
 
@@ -40,5 +41,15 @@ describe("new setup: sending photos", () => {
     expect(tooBig.map((item) => item.name)).toEqual(["b.jpg"]);
     expect(megabytes(MAX_PHOTO_BYTES + 1)).toBe(21);
     expect([isPdf(file("Menu.PDF", 1, "")), isPdf(file("menu", 1, "application/pdf")), isPdf(file("menu.jpg", 1, "image/jpeg"))]).toEqual([true, true, false]);
+  });
+
+  it("does not send the same screenshots again when only the logo changed, so a press costs nothing new", () => {
+    const item = (id: string, state = "ready") => ({ id, state }) as PhotoItem;
+    const shots = [item("a"), item("b")];
+    expect(pressedSocialKeyOf(shots, item("logo-picked-by-the-reader"))).toBe(pressedSocialKeyOf(shots, null));
+    expect(pressedSocialKeyOf([...shots, item("c")], null)).not.toBe(pressedSocialKeyOf(shots, null));
+    // with no screenshots the logo alone is still read once, when it has uploaded
+    expect(pressedSocialKeyOf([], item("l", "reading"))).toBe("");
+    expect(pressedSocialKeyOf([], item("l"))).not.toBe("");
   });
 });

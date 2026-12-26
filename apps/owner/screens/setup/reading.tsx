@@ -1,6 +1,6 @@
 // Owns the photos of the new setup and what was read from them (piece A of docs/specs/ui-refactor/ONBOARDING.md). It sits
 // above the screens, so uploading and reading go on while the owner moves on. The uploads and the calls are today's setup's
-// own (onboarding/use-photo-intake.ts: a reading starts by itself as photos arrive, plans with the reader only). What the
+// own (onboarding/use-photo-intake.ts, `manual`: nothing is read until "Read my photos" is pressed, plans with the reader only). What the
 // reader found fills only details that are still empty. `useReading()` is for every screen; `useUploads()` for "send".
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { logoColoursOf } from "@/workers/phase1-foundation/src/browser-media/logo-colours-canvas";
@@ -58,6 +58,8 @@ export type Uploads = {
   addLogo: (file: File | undefined) => void; addCover: (file: File | undefined) => void;
   addSocial: (files: File[]) => void; addMenu: (files: File[]) => void;
   removeSocial: (id: string) => void; removeMenu: (id: string) => void;
+  /** "Read my photos": one reading of what changed since the last one. */
+  read: () => void;
   retry: () => void;
   openingPdf: boolean;
   notices: Notice[];
@@ -139,7 +141,7 @@ export function ReadingProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const intake = usePhotoIntake({
-    businessId, pageId, businessAlt: setup.model.businessName, ai: setup.aiAvailable, restored: first.photos,
+    businessId, pageId, businessAlt: setup.model.businessName, ai: setup.aiAvailable, restored: first.photos, manual: true,
     arabicFirst: !setup.model.businessName.trim() || setup.model.language === "ar",
     onLogo: (logo) => latest.current.update((model) => ({ ...model, logo })),
     onCover: (cover) => latest.current.update((model) => ({ ...model, cover })),
@@ -224,19 +226,28 @@ export function ReadingProvider({ children }: { children: ReactNode }) {
 
   const menuTaken = useCallback(() => { earlier.current = { menu: null, names: [] }; setMenu(null); setMenuPhotoNames([]); }, []);
 
+  // The press is held until a logo still uploading and PDF pages still being drawn are in, so one press is one reading.
+  const [asked, setAsked] = useState(false);
+  const logoBusy = intake.logo?.state === "reading";
+  useEffect(() => {
+    if (!asked || opening > 0 || logoBusy) return;
+    setAsked(false);
+    intakeNow.current.read();
+  }, [asked, opening, logoBusy]);
+  const read = useCallback(() => setAsked(true), []);
+
   const ai = setup.aiAvailable;
-  // photos waiting out the short settling moment count as being read
-  const socialBusy = ai && intake.social.length > 0 && (intake.phase === "reading" || (intake.phase === "idle" && intake.reading && !intake.menuWaiting));
+  const socialBusy = ai && intake.social.length > 0 && (asked || intake.phase === "reading");
   const socialFiles = useMemo(() => intake.social.flatMap((item) => item.file ?? []), [intake.social]);
   const reading: Reading = {
-    menu, menuPhotoNames, suggestion, busy: intake.reading || opening > 0, socialBusy, menuBusy: intake.menuWaiting,
+    menu, menuPhotoNames, suggestion, busy: asked || intake.reading || opening > 0, socialBusy, menuBusy: intake.menuWaiting || (ai && asked && intake.menu.length > 0),
     socialFailed: intake.phase === "failed", menuFailed: intake.menuPhase === "failed", socialCount: intake.social.length, menuCount: intake.menu.length,
     logoColours, socialFiles, found, hoursHint, menuTaken,
   };
   const uploads: Uploads = {
     ai, logo: intake.logo, cover: intake.cover, social: intake.social, menu: intake.menu,
     addLogo: (file) => addSingle("logo", file), addCover: (file) => addSingle("cover", file), addSocial, addMenu: (files) => void addMenu(files),
-    removeSocial: intake.removeSocial, removeMenu: intake.removeMenu, retry: intake.retry, openingPdf: opening > 0, notices,
+    removeSocial: intake.removeSocial, removeMenu: intake.removeMenu, read, retry: intake.retry, openingPdf: opening > 0, notices,
   };
   return <ReadingContext.Provider value={reading}><UploadsContext.Provider value={uploads}>{children}</UploadsContext.Provider></ReadingContext.Provider>;
 }

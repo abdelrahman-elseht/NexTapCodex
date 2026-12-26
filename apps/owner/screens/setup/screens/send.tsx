@@ -1,6 +1,7 @@
 // The first screen of the new setup (piece A of docs/specs/ui-refactor/ONBOARDING.md): the owner's name and four tiles for
 // what they have (logo, cover, social screenshots, menu photos or PDF). A plan or a copy without the reader gets the logo
-// and cover only. Excludes the uploading and reading (../reading.tsx), so both go on after "Read my photos".
+// and cover only. Excludes the uploading and reading (../reading.tsx):
+// photos are read once, when "Read my photos" is pressed, and the reading goes on while the owner moves on.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Pencil, RotateCw } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -120,9 +121,9 @@ export default function SendScreen() {
     ...(nameFailed ? { hint: t.nameNotSaved } : {}),
     onPrimary: async () => {
       // a name that will not save is said once; the next press goes on without it
-      if (await owner.save() || nameFailed) return true;
-      setNameFailed(true);
-      return false;
+      if (!await owner.save() && !nameFailed) { setNameFailed(true); return false; }
+      uploads.read();
+      return true;
     },
   });
 

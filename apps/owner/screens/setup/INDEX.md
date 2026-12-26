@@ -15,7 +15,7 @@ Parent: [owner screens index](../INDEX.md). Spec, approved design and build stat
 
 ## What `useReading()` gives a screen
 
-Photos are read as they arrive, while the owner moves on, so every value can change under an open screen. Without the reader, or before anything is sent, it is all empty.
+Photos are read when the owner presses "Read my photos" (one reading per press, only of what changed), and the reading goes on while they move on, so every value can change under an open screen. Without the reader, or before that press, it is all empty.
 
 | Field | What it is |
 |---|---|

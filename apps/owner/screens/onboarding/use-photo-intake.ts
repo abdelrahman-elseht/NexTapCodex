@@ -2,7 +2,7 @@
 // reading that starts by itself as photos arrive (tier 3 and up): the screenshots give the page fields and, with the logo's colours, the
 // style suggestions and service cards; the menu photos give the menu's rows. Each photo's status moves as it is read. Below tier 3 the
 // logo and cover still save and nothing is read. After a reload the tiles come back from what the Worker kept (`restored`: each photo's name and status, no file),
-// so the owner still sees what was read; those photos are never read again. A re-read (a page added) uploads only the new photos: the Worker keeps the earlier ones a few
+// so the owner still sees what was read; those photos are never read again. With `manual` (the new setup) nothing is read until `read()` is called, once per press. A re-read (a page added) uploads only the new photos: the Worker keeps the earlier ones a few
 // hours and is sent their hashes (api.ts readMenuPhotos). Excludes the draft and progress (use-onboarding.ts receives the results) and the layout (steps/welcome.tsx).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { logoColoursOf } from "@/workers/phase1-foundation/src/browser-media/logo-colours-canvas";
@@ -23,6 +23,8 @@ type Options = {
   arabicFirst?: boolean | undefined;
   /** The tiles as the Worker kept them before a reload. */
   restored?: ResumePhotos | undefined;
+  /** Read only when `read()` is called, not as photos arrive: one reading per press, however the photos were picked. */
+  manual?: boolean | undefined;
   onLogo: (image: ProfileImage) => void; onCover: (image: ProfileImage) => void;
   onResult: (result: IntakeResult) => void; onMenu: (reading: MenuReading | null) => void;
 };
@@ -33,6 +35,9 @@ let counter = 0;
 const itemOf = (file: File, state: PhotoState): PhotoItem => ({ id: `p${++counter}`, name: file.name, file, url: URL.createObjectURL(file), state });
 const menuKeyOf = (items: PhotoItem[]) => items.map((item) => item.id).join(",");
 const socialKeyOf = (items: PhotoItem[], logo: PhotoItem | null) => `${menuKeyOf(items)}|${logo?.state === "ready" ? logo.id : ""}`;
+/** What a pressed reading has covered. The logo counts only while it is all there is: beside screenshots, a new logo (the owner's, or one the reader
+ * picked out of a screenshot) must not send the same screenshots again, and its colours are read on the phone anyway. */
+export const pressedSocialKeyOf = (items: PhotoItem[], logo: PhotoItem | null): string => (items.length ? menuKeyOf(items) : logo?.state === "ready" ? `logo:${logo.id}` : "");
 /** Photos are as good as being read from the moment they are added: they wait out a settling moment, then a reading starts on their key. Until then Continue stays off. */
 export const photosWaiting = (input: { ai: boolean; count: number; key: string; started: string }): boolean => input.ai && input.count > 0 && input.key !== input.started;
 const patch = (items: PhotoItem[], id: string, change: Partial<PhotoItem>) => items.map((item) => (item.id === id ? { ...item, ...change } : item));
@@ -58,7 +63,8 @@ export function settleSocialPhotos(items: PhotoItem[], sent: PhotoItem[], readin
   });
 }
 
-export function usePhotoIntake({ businessId, pageId, businessAlt, ai, arabicFirst = false, restored, onLogo, onCover, onResult, onMenu }: Options) {
+export function usePhotoIntake({ businessId, pageId, businessAlt, ai, arabicFirst = false, restored, manual = false, onLogo, onCover, onResult, onMenu }: Options) {
+  const keyOfSocial = manual ? pressedSocialKeyOf : socialKeyOf;
   const [social, setSocial] = useState<PhotoItem[]>(() => (restored?.social ?? []).map((photo, index) => restoredItem(photo, `restored-social-${index}`)));
   const [menu, setMenu] = useState<PhotoItem[]>(() => (restored?.menu ?? []).map((photo, index) => restoredItem(photo, `restored-menu-${index}`)));
   const [logo, setLogo] = useState<PhotoItem | null>(() => (restored?.logo ? restoredItem(restored.logo, "restored-logo") : null));
@@ -81,7 +87,7 @@ export function usePhotoIntake({ businessId, pageId, businessAlt, ai, arabicFirs
   const arabic = useRef(arabicFirst);
   arabic.current = arabicFirst;
   // The photos each reading started on (the key of the list), so photos still waiting out the settling moment count as being read.
-  const [startedSocial, setStartedSocial] = useState(() => socialKeyOf(social, logo));
+  const [startedSocial, setStartedSocial] = useState(() => keyOfSocial(social, logo));
   const [startedMenu, setStartedMenu] = useState(() => menuKeyOf(menu));
   useEffect(() => { alive.current = true; return () => { alive.current = false; urls.current.forEach((url) => URL.revokeObjectURL(url)); }; }, []);
   const track = (item: PhotoItem) => { urls.current.push(item.url); return item; };
@@ -115,7 +121,7 @@ export function usePhotoIntake({ businessId, pageId, businessAlt, ai, arabicFirs
   /** Reads the screenshots (page fields) and, with the logo's colours, asks for the style and service suggestions. */
   const readSocial = useCallback(async () => {
     const { social: shown, logo: logoItem, cover: coverItem } = latest.current;
-    setStartedSocial(socialKeyOf(shown, logoItem));
+    setStartedSocial(keyOfSocial(shown, logoItem));
     // photos restored after a reload have no file: they keep the status they had and are never sent
     const files = shown.filter((item) => item.file);
     const withColours = logoItem?.state === "ready" && colours.current.length > 0;
@@ -142,7 +148,7 @@ export function usePhotoIntake({ businessId, pageId, businessAlt, ai, arabicFirs
     if (reading && coverPick !== undefined && !coverItem && sent[coverPick]) void addSingle(sent[coverPick]!.file!, "cover");
     setPhase(readingFailed || (!reading && !suggestion) ? "failed" : "done");
     callbacks.current.onResult({ reading, suggestion });
-  }, [businessId, pageId, addSingle]);
+  }, [businessId, pageId, addSingle, keyOfSocial]);
 
   /** Reads the menu photos into rows for the menu step's review. */
   const readMenu = useCallback(async () => {
@@ -190,18 +196,26 @@ export function usePhotoIntake({ businessId, pageId, businessAlt, ai, arabicFirs
       if (again.current[kind] && alive.current) { again.current[kind] = false; void run(kind); }
     }
   }, [readSocial, readMenu]);
-  const socialKey = socialKeyOf(social, logo);
+  const socialKey = keyOfSocial(social, logo);
   const menuKey = menuKeyOf(menu);
   useEffect(() => {
-    if (!ai) return;
+    if (!ai || manual) return;
     const timer = window.setTimeout(() => void run("social"), SETTLE_MS);
     return () => window.clearTimeout(timer);
-  }, [ai, socialKey, run]);
+  }, [ai, manual, socialKey, run]);
   useEffect(() => {
-    if (!ai) return;
+    // taking every menu photo away costs nothing and must still empty the menu
+    if (!ai || (manual && latest.current.menu.length)) return;
     const timer = window.setTimeout(() => void run("menu"), SETTLE_MS);
     return () => window.clearTimeout(timer);
-  }, [ai, menuKey, run]);
+  }, [ai, manual, menuKey, run]);
+
+  /** The press: reads what changed since the last reading, or did not come back; the same photos are never sent twice. */
+  const read = useCallback(() => {
+    if (!ai) return;
+    if (socialKey !== startedSocial || phase === "failed") void run("social");
+    if (menuKey !== startedMenu || menuPhase === "failed") void run("menu");
+  }, [ai, socialKey, startedSocial, phase, menuKey, startedMenu, menuPhase, run]);
 
   /** "Try again" on the failed-reading line: reads again whatever failed, with the photos already added. */
   const retry = useCallback(() => {
@@ -210,11 +224,12 @@ export function usePhotoIntake({ businessId, pageId, businessAlt, ai, arabicFirs
   }, [phase, menuPhase, run]);
 
   // Photos added a moment ago are already as good as being read: Continue must not slip past before the reading starts (it would reach its step with nothing).
-  const menuWaiting = photosWaiting({ ai, count: menu.length, key: menuKey, started: startedMenu }) || (ai && menuPhase === "reading");
-  const socialWaiting = photosWaiting({ ai, count: social.length + (logo?.state === "ready" ? 1 : 0), key: socialKey, started: startedSocial });
+  const settling = ai && !manual;
+  const menuWaiting = photosWaiting({ ai: settling, count: menu.length, key: menuKey, started: startedMenu }) || (ai && menuPhase === "reading");
+  const socialWaiting = photosWaiting({ ai: settling, count: social.length + (logo?.state === "ready" ? 1 : 0), key: socialKey, started: startedSocial });
   const reading = menuWaiting || socialWaiting || phase === "reading" || menuPhase === "reading" || logo?.state === "reading" || cover?.state === "reading" || social.some((item) => item.state === "reading") || menu.some((item) => item.state === "reading");
   return {
-    social, menu, logo, cover, phase, menuPhase, menuWaiting, reading, retry, addSocial, addMenu, removeSocial, removeMenu, clearSingle,
+    social, menu, logo, cover, phase, menuPhase, menuWaiting, reading, retry, read, addSocial, addMenu, removeSocial, removeMenu, clearSingle,
     addLogo: (file?: File) => addSingle(file, "logo"), addCover: (file?: File) => addSingle(file, "cover"),
   };
 }
