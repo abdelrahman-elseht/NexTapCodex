@@ -45,5 +45,6 @@ export const words = {
   },
 } as const;
 
-export const askUrl = (locale: Locale, name: string | null, email: string) =>
-  `https://wa.me/?text=${encodeURIComponent(words[locale].message(name, email))}`;
+/** Opens WhatsApp's list of chats with this message ready. */
+export const whatsAppUrl = (message: string) => `https://wa.me/?text=${encodeURIComponent(message)}`;
+export const askUrl = (locale: Locale, name: string | null, email: string) => whatsAppUrl(words[locale].message(name, email));

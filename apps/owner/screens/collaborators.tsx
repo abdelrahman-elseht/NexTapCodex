@@ -7,11 +7,12 @@ import { LoadingState, ErrorState } from "@/apps/shared/data-state";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { SheetTitle } from "@/apps/shared/components/ui/sheet";
-import { expectedBusinessGrantRevision, ownerBusinessRequest } from "../api";
+import { expectedBusinessGrantRevision, OwnerAccessError, ownerBusinessRequest } from "../api";
 import { asError, ShowPage, textLink } from "../ui";
 import { LeaveGuard } from "../leave-guard";
 import type { ContextProps } from "../types";
 import { BottomSheet } from "./catalog/sheet-parts";
+import { OwnerOnly } from "./team/owner-only";
 import { draftOf, grantsOn, hasOtherPages, sameGrants, toSave, type Draft, type Invitation, type Person } from "./team/model";
 import { PersonView } from "./team/person-view";
 import { RemovePhones, takesOrdersAway } from "./team/remove-phones";
@@ -168,6 +169,11 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
 
   const open = (id: string) => navigate({ pathname: location.pathname, search: location.search }, { state: { person: id } });
 
+  // The Worker lets only the business's owner read the team. Anyone else is told who to ask and is given no form.
+  if (!data && error instanceof OwnerAccessError && error.status === 403) {
+    return <div data-testid="owner-main" data-page="owner-collaborators"><OwnerOnly locale={locale} /></div>;
+  }
+
   return (
     <div data-testid="owner-main" data-page="owner-collaborators">
       <LeaveGuard locale={locale} screenOf={personScreen}
@@ -200,10 +206,10 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
             notes={notes} cancelled={cancelled} inviteRowState={inviteRowState} onOpen={open}
             onSendAgain={(one) => void sendAgain(one)} onSendNew={(one) => void sendNew(one)} onCancel={(one, place) => void cancel(one, place)} />
         )}
-        <div data-editor-footer className="sticky bottom-[var(--nx-bar,0px)] bg-background py-2">
+        {(data || error) && <div data-editor-footer className="sticky bottom-[var(--nx-bar,0px)] bg-background py-2">
           <Button type="button" size="touch-lg" className="w-full text-base" data-help="collaborators.open" data-quick-action="invite"
             onClick={() => { setInviteError(""); setInviteState("idle"); setInviting(true); }}>{t.invite}</Button>
-        </div>
+        </div>}
       </div>
       {inviting && (
         <BottomSheet locale={locale} onClose={() => setInviting(false)}>

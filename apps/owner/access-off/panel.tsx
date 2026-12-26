@@ -3,12 +3,14 @@
 import { useState } from "react";
 import { Lock, MessageCircle } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
-import { askUrl, words, type Locale } from "./words";
+import { askUrl, whatsAppUrl, words, type Locale } from "./words";
 
-export function AskOwnerButton({ locale, name, email }: { locale: Locale; name: string | null; email: string }) {
+export function AskOwnerButton({ locale, name, email, message }: { locale: Locale; name: string | null; email: string;
+  /** Ready words for another reason to ask than lost access (screens/team/owner-only.tsx). */
+  message?: string }) {
   return (
     <Button size="touch-lg" className="w-full gap-2 text-base" nativeButton={false}
-      render={<a href={askUrl(locale, name, email)} target="_blank" rel="noreferrer" />}>
+      render={<a href={message ? whatsAppUrl(message) : askUrl(locale, name, email)} target="_blank" rel="noreferrer" />}>
       <MessageCircle aria-hidden="true" />{words[locale].ask}
     </Button>
   );

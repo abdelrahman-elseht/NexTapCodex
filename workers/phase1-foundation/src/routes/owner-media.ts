@@ -18,7 +18,11 @@ router.get(owner + "/media", async (context) => {
   if (denied) return denied;
   const rows = await context.env.DB.prepare(`SELECT m.id,m.content_type AS contentType,m.byte_length AS byteLength,m.sha256,
     (SELECT rendition_asset_id FROM media_asset_renditions WHERE media_asset_id=m.id) AS companionAssetId,
-    m.width,m.height,m.created_at AS createdAt,(SELECT COUNT(*) FROM page_media_references r WHERE r.media_asset_id=m.id)+(SELECT COUNT(*) FROM business_brand_settings b WHERE b.business_id=m.business_id AND (b.logo_media_asset_id=m.id OR b.cover_media_asset_id=m.id)) AS referencesCount
+    m.width,m.height,m.created_at AS createdAt,(SELECT COUNT(*) FROM page_media_references r WHERE r.media_asset_id=m.id)+(SELECT COUNT(*) FROM business_brand_settings b WHERE b.business_id=m.business_id AND (b.logo_media_asset_id=m.id OR b.cover_media_asset_id=m.id)) AS referencesCount,
+    COALESCE((SELECT p.title_json FROM page_media_references r CROSS JOIN catalog_products p ON p.id=substr(r.reference_key,9) AND p.page_id=r.page_id
+        WHERE r.page_id=m.page_id AND r.media_asset_id=m.id AND r.reference_key LIKE 'catalog:%' ORDER BY p.position LIMIT 1),
+      (SELECT c.title_json FROM page_media_references r CROSS JOIN catalog_categories c ON c.id=substr(r.reference_key,18) AND c.page_id=r.page_id
+        WHERE r.page_id=m.page_id AND r.media_asset_id=m.id AND r.reference_key LIKE 'catalog:category:%' ORDER BY c.position LIMIT 1)) AS itemTitle
     FROM media_assets m WHERE m.business_id=? AND m.page_id=? AND m.privacy='private' AND m.deleted_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM media_asset_renditions r WHERE r.rendition_asset_id=m.id)
       AND NOT EXISTS (SELECT 1 FROM media_asset_share_images s WHERE s.share_asset_id=m.id) ORDER BY m.created_at DESC LIMIT 500`)
