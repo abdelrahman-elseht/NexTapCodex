@@ -39,8 +39,8 @@ describe("the order types and times window", () => {
 
   it("says the same in Arabic", () => {
     const html = draw({ locale: "ar", selected: ["delivery", "pickup"] });
-    for (const word of ["الطلب داخل المكان", "التوصيل", "الاستلام", "زي مواعيد العمل", "مواعيد خاصة", "شغال دايمًا", "يبدأ", "يقف", "بعد الفتح", "قبل القفل",
-      "التوصيل النهارده: 9:30 ص إلى 10:30 م", "الاستلام بيتحسب بميعاد الاستلام"]) expect(html).toContain(word);
+    for (const word of ["الطلب داخل المكان", "التوصيل", "الاستلام", "حسب مواعيد العمل", "مواعيد خاصة", "مفعّل دائمًا", "يبدأ", "يتوقف", "بعد الفتح", "قبل الإغلاق",
+      "التوصيل اليوم: 9:30 ص إلى 10:30 م", "يُحسب الاستلام بموعد الاستلام"]) expect(html).toContain(word);
   });
 
   it("draws a type's own week from the hours editor's rows", () => {
@@ -75,7 +75,7 @@ describe("the notice before the Publish that starts ordering times", () => {
 
   it("offers Publish, Change the times and Cancel", () => {
     expect(noticeContent("en", false, on)).toMatchObject({ title: "Orders will follow your hours", actions: [{ label: "Publish" }, { label: "Change the times" }, { label: "Cancel" }] });
-    expect(noticeContent("ar", false, on)).toMatchObject({ title: "الطلبات هتمشي على مواعيدك", actions: [{ label: "نشر" }, { label: "غيّر المواعيد" }, { label: "إلغاء" }] });
+    expect(noticeContent("ar", false, on)).toMatchObject({ title: "ستتبع الطلبات مواعيدك", actions: [{ label: "نشر" }, { label: "غيّر المواعيد" }, { label: "إلغاء" }] });
     expect(noticeContent("en", true, on).actions.map((action) => action.label)).toEqual(["Try again", "Cancel"]);
   });
 

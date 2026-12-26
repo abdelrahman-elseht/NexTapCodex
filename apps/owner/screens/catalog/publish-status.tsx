@@ -37,18 +37,18 @@ export function CatalogPublishStatus({ businessId, pageId, locale, publishing, o
   return <div aria-live="polite" data-testid="catalog-publish-status" className={shown ? "mb-3 grid gap-1 text-sm" : "sr-only"}>
     {publishing && <p className="sr-only">{publishingText(locale)}</p>}
     {slow && <p>{slowPublishText(locale)}</p>}
-    {outcome?.kind === "live" && <p className="font-medium">{t("Published. Your customers see it now.", "اتنشر. العملاء شايفينه دلوقتي.")}</p>}
-    {outcome?.kind === "delayed" && <p className="font-medium">{t("Published. Your customers may see it in a few minutes.", "اتنشر. ممكن ياخد كام دقيقة لحد ما يظهر للعملاء.")}</p>}
+    {outcome?.kind === "live" && <p className="font-medium">{t("Published. Your customers see it now.", "تم النشر. يراه عملاؤك الآن.")}</p>}
+    {outcome?.kind === "delayed" && <p className="font-medium">{t("Published. Your customers may see it in a few minutes.", "تم النشر. قد يستغرق ظهوره للعملاء بضع دقائق.")}</p>}
     {outcome?.kind === "not_published" && <>
-      <p className="font-medium">{t("Products saved for your page. Customers can't see them until you publish the page.", "المنتجات اتحفظت لصفحتك. العملاء مش هيشوفوها غير لما تنشر الصفحة.")}</p>
+      <p className="font-medium">{t("Products saved for your page. Customers can't see them until you publish the page.", "حُفظت المنتجات لصفحتك. لن يراها العملاء حتى تنشر الصفحة.")}</p>
       <Link className={linkClass} to={pathFor(businessId, pageId, "pages")}>{t("Publish your page", "انشر الصفحة")}</Link>
     </>}
-    {outcome?.kind === "failed" && <p className="text-destructive">{t(`Not published. ${outcome.reason} Customers see no change, and your saved products are safe.`, `متنشرش. ${outcome.reason} مفيش حاجة اتغيرت عند العملاء، ومنتجاتك المحفوظة زي ما هي.`)}</p>}
+    {outcome?.kind === "failed" && <p className="text-destructive">{t(`Not published. ${outcome.reason} Customers see no change, and your saved products are safe.`, `لم يتم النشر. ${outcome.reason} لم يتغير شيء عند العملاء، ومنتجاتك المحفوظة كما هي.`)}</p>}
     {outcome?.kind === "unconfirmed" && <>
       <p>{publishUnconfirmedText(locale)}</p>
-      <Link className={linkClass} to={pathFor(businessId, pageId, "share")}>{t("Get your page link", "هات لينك صفحتك")}</Link>
+      <Link className={linkClass} to={pathFor(businessId, pageId, "share")}>{t("Get your page link", "احصل على رابط صفحتك")}</Link>
     </>}
-    {newerChanges && <p>{t("Your newest changes are not included. Save them, then publish again.", "آخر تعديلاتك مش داخلة. احفظها وانشر تاني.")}</p>}
+    {newerChanges && <p>{t("Your newest changes are not included. Save them, then publish again.", "آخر تعديلاتك غير مضمَّنة. احفظها ثم انشر مرة أخرى.")}</p>}
     {(outcome?.kind === "live" || outcome?.kind === "delayed") && outcome.url && <a className={linkClass} href={outcome.url} target="_blank" rel="noopener noreferrer">{t("Open the live page", "افتح الصفحة المنشورة")}</a>}
   </div>;
 }

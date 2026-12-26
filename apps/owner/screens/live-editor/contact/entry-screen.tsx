@@ -12,7 +12,7 @@ import { isNumberKind, valueFor } from "./recognise";
 
 const HINTS = {
   number: ["Type the whole number.", "اكتب الرقم كاملاً."],
-  mobile: ["Wallets need an Egyptian mobile, 11 digits starting with 01.", "المحافظ تحتاج موبايل مصري من 11 رقمًا يبدأ بـ 01."],
+  mobile: ["Wallets need an Egyptian mobile, 11 digits starting with 01.", "المحافظ تحتاج إلى رقم محمول مصري من 11 رقمًا يبدأ بـ 01."],
   email: ["Type the whole email address, like name@example.com.", "اكتب البريد كاملاً، مثل name@example.com."],
   link: ["Paste the whole link.", "الصق الرابط كاملاً."],
 } as const;

@@ -56,7 +56,7 @@ export function OfferItems({ ctx, products, picked, taken, unit, onUse, onBack }
         </li>;
       })}
     </ul>
-    {!shown.length && <p className="text-sm text-muted-foreground">{products.length ? pick(locale, "No product matches this search.", "لا يوجد منتج يطابق البحث.") : pick(locale, "You have no products yet. Add one first.", "لسه ما عندكش منتجات. ضيف منتج الأول.")}</p>}
+    {!shown.length && <p className="text-sm text-muted-foreground">{products.length ? pick(locale, "No product matches this search.", "لا يوجد منتج يطابق البحث.") : pick(locale, "You have no products yet. Add one first.", "ليس لديك منتجات بعد. أضف منتجًا أولًا.")}</p>}
     {count >= ITEMS_MAX && <p role="status" className="text-sm text-muted-foreground">{pick(locale, "An offer can hold up to 50 products.", "يمكن أن يضم العرض حتى 50 منتجًا.")}</p>}
   </SheetFrame>;
 }

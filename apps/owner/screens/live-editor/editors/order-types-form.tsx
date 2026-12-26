@@ -19,10 +19,10 @@ const sideClass = `${selectClass} flex-1 basis-40`;
 const note = "text-sm text-muted-foreground";
 
 const KINDS: Array<[TimesKind | "off", string, string]> = [
-  ["hours", "Follows opening hours", "زي مواعيد العمل"],
+  ["hours", "Follows opening hours", "حسب مواعيد العمل"],
   ["own", "Its own times", "مواعيد خاصة"],
-  ["always", "Always on", "شغال دايمًا"],
-  ["off", "Off", "مقفول"],
+  ["always", "Always on", "مفعّل دائمًا"],
+  ["off", "Off", "متوقف"],
 ];
 
 export function Buffer({ locale, name, label, value, side, sides, onValue, onSide }: {
@@ -34,10 +34,10 @@ export function Buffer({ locale, name, label, value, side, sides, onValue, onSid
     <div className="grid gap-1">
       <label htmlFor={id} className="text-sm font-medium">{label}</label>
       <div className="flex flex-wrap items-center gap-2">
-        <Input id={id} inputMode="numeric" dir="ltr" autoComplete="off" aria-label={`${name}: ${label}, ${pick(locale, "minutes", "بالدقايق")}`}
+        <Input id={id} inputMode="numeric" dir="ltr" autoComplete="off" aria-label={`${name}: ${label}, ${pick(locale, "minutes", "بالدقائق")}`}
           aria-invalid={minutes(value) === null} className="h-11 w-16 shrink-0 text-center text-base" value={value} onChange={(event) => onValue(event.target.value)} />
         <span className={note}>{pick(locale, "min", "دقيقة")}</span>
-        <select className={sideClass} aria-label={`${name}: ${label}, ${sides.map(([, word]) => word).join(pick(locale, " or ", " ولا "))}`} value={side} onChange={(event) => onSide(event.target.value as Side)}>
+        <select className={sideClass} aria-label={`${name}: ${label}, ${sides.map(([, word]) => word).join(pick(locale, " or ", " أو "))}`} value={side} onChange={(event) => onSide(event.target.value as Side)}>
           {sides.map(([key, word]) => <option key={key} value={key}>{word}</option>)}
         </select>
       </div>
@@ -51,15 +51,15 @@ function HoursBuffers({ locale, name, times, onChange }: { locale: Locale; name:
   return (
     <div className="grid gap-2">
       <Button type="button" variant="ghost" className="min-h-11 h-auto justify-self-start whitespace-normal px-0 text-start underline underline-offset-4" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
-        {pick(locale, "Start or stop earlier or later", "ابدأ أو وقّف بدري أو متأخر")}
+        {pick(locale, "Start or stop earlier or later", "ابدأ أو أوقف مبكرًا أو متأخرًا")}
       </Button>
       {open && (
         <div id={id} className="grid gap-3">
           <Buffer locale={locale} name={name} label={pick(locale, "Start", "يبدأ")} value={times.start} side={times.startSide}
             sides={[["after", pick(locale, "after opening", "بعد الفتح")], ["before", pick(locale, "before opening", "قبل الفتح")]]}
             onValue={(start) => onChange({ start })} onSide={(startSide) => onChange({ startSide })} />
-          <Buffer locale={locale} name={name} label={pick(locale, "Stop", "يقف")} value={times.stop} side={times.stopSide}
-            sides={[["before", pick(locale, "before closing", "قبل القفل")], ["after", pick(locale, "after closing", "بعد القفل")]]}
+          <Buffer locale={locale} name={name} label={pick(locale, "Stop", "يتوقف")} value={times.stop} side={times.stopSide}
+            sides={[["before", pick(locale, "before closing", "قبل الإغلاق")], ["after", pick(locale, "after closing", "بعد الإغلاق")]]}
             onValue={(stop) => onChange({ stop })} onSide={(stopSide) => onChange({ stopSide })} />
         </div>
       )}
@@ -88,15 +88,15 @@ export function OrderTypesForm({ locale, data, selected, forms, stops, now, last
   const { plan, emptied, hasHours } = preview(data, timesToSave(data.orderTimes, forms) ?? data.orderTimes, now);
   const names = (mode: OrderMode) => modeName(locale, mode, data.booking);
   const unavailable = ORDER_MODES.filter((mode) => !data.presetOrderModes.includes(mode)).map(names).join(pick(locale, ", ", "، "));
-  if (!offered.length) return <p className={note}>{pick(locale, "This business type offers no order types.", "نوع النشاط ده مفيهوش أنواع طلب.")}</p>;
+  if (!offered.length) return <p className={note}>{pick(locale, "This business type offers no order types.", "هذا النوع من النشاط ليس فيه أنواع طلب.")}</p>;
   return (
     <div className="grid gap-3">
       {!hasHours && (
         <div role="status" className="grid gap-2 rounded-xl border border-amber-500 p-3 text-sm">
-          <p>{pick(locale, "No opening hours yet, so orders are accepted at any time until you add them.", "لسه مفيش مواعيد عمل، فالطلبات بتتقبل في أي وقت لحد ما تضيفها.")}</p>
+          <p>{pick(locale, "No opening hours yet, so orders are accepted at any time until you add them.", "لا توجد مواعيد عمل بعد، لذلك تُقبل الطلبات في أي وقت حتى تضيفها.")}</p>
           {onOpenHours && (
             <Button type="button" variant="outline" className="min-h-11 justify-self-start" onClick={onOpenHours}>
-              {pick(locale, "Add opening hours", "ضيف مواعيد العمل")}
+              {pick(locale, "Add opening hours", "أضف مواعيد العمل")}
             </Button>
           )}
         </div>
@@ -117,11 +117,11 @@ export function OrderTypesForm({ locale, data, selected, forms, stops, now, last
               <h3 className="text-base font-semibold">{name}</h3>
               {on && (
                 <span className={cn("rounded-full px-3 py-0.5 text-xs font-semibold", !stopped && open ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800")}>
-                  {stopped ? pick(locale, "Stopped", "واقف") : open ? pick(locale, "Open now", "مفتوح دلوقتي") : pick(locale, "Closed now", "مقفول دلوقتي")}
+                  {stopped ? pick(locale, "Stopped", "متوقف") : open ? pick(locale, "Open now", "مفتوح الآن") : pick(locale, "Closed now", "مغلق الآن")}
                 </span>
               )}
             </div>
-            <select className={selectClass} aria-label={`${name}: ${pick(locale, "when it takes orders", "بياخد طلبات إمتى")}`} value={on ? times.kind : "off"}
+            <select className={selectClass} aria-label={`${name}: ${pick(locale, "when it takes orders", "متى يستقبل الطلبات")}`} value={on ? times.kind : "off"}
               onChange={(event) => {
                 const value = event.target.value as TimesKind | "off";
                 if (value === "off") return onTurn(mode, false);
@@ -130,35 +130,35 @@ export function OrderTypesForm({ locale, data, selected, forms, stops, now, last
               }}>
               {KINDS.map(([value, english, arabic]) => <option key={value} value={value}>{pick(locale, english, arabic)}</option>)}
             </select>
-            {lastOn === mode && <p role="alert" className="text-sm text-destructive">{pick(locale, "Keep at least one order type on.", "سيب نوع طلب واحد على الأقل شغال.")}</p>}
-            {!on && <p className={note}>{pick(locale, "Guests cannot choose it on your page.", "العملاء مش هيقدروا يختاروه من صفحتك.")}</p>}
+            {lastOn === mode && <p role="alert" className="text-sm text-destructive">{pick(locale, "Keep at least one order type on.", "اترك نوع طلب واحدًا على الأقل مفعّلًا.")}</p>}
+            {!on && <p className={note}>{pick(locale, "Guests cannot choose it on your page.", "لا يستطيع العملاء اختياره من صفحتك.")}</p>}
             {on && mode === "onsite" && !data.liveOrders && (
-              <p className={note}>{pick(locale, "On your plan a table order only shows a code to your waiter, so times do not block it.", "في باقتك طلب الترابيزة بيطلع كود للويتر بس، فالمواعيد مش بتوقفه.")}</p>
+              <p className={note}>{pick(locale, "On your plan a table order only shows a code to your waiter, so times do not block it.", "في باقتك يعرض طلب الطاولة رمزًا للنادل فقط، لذلك لا توقفه المواعيد.")}</p>
             )}
             {on && <p className={note} data-day-line="">{dayLine(locale, name, plan, mode, now)}</p>}
             {on && times.kind === "hours" && hasHours && <HoursBuffers locale={locale} name={name} times={times} onChange={change} />}
             {on && times.kind === "own" && <DayRows locale={locale} dayNames={DAY_NAMES[locale]} rows={rows} onUpdate={updateDay} of={name} />}
             {on && times.kind === "own" && !times.week?.length && (
-              <p role="status" className="text-sm font-medium text-destructive">{pick(locale, "No day is on, so guests cannot order it at all.", "كل الأيام مقفولة، فمحدش هيقدر يطلبه خالص.")}</p>
+              <p role="status" className="text-sm font-medium text-destructive">{pick(locale, "No day is on, so guests cannot order it at all.", "لا يوجد يوم مفعّل، لذلك لن يستطيع أحد طلبه.")}</p>
             )}
             {on && days.length > 0 && (
               <p role="status" className="text-sm font-medium text-destructive">
-                {pick(locale, "This leaves no time for orders on ", "كده مفيش وقت للطلبات يوم ")}{days.map((day) => WEEKDAY_NAMES[locale][day]).join(pick(locale, ", ", " ويوم "))}
+                {pick(locale, "This leaves no time for orders on ", "بهذا لا يبقى وقت للطلبات يوم ")}{days.map((day) => WEEKDAY_NAMES[locale][day]).join(pick(locale, ", ", " ويوم "))}
               </p>
             )}
             {on && mode === "pickup" && (
               <p className={note}>{data.booking
-                ? pick(locale, "A booking is judged by the time the guest picks, not by when they send it. With no time, it is accepted.", "الحجز بيتحسب بالميعاد اللي العميل بيختاره، مش بوقت ما بيبعته. ولو مفيش ميعاد بيتقبل.")
-                : pick(locale, "Pickup is judged by the pickup time the guest picks, not by when they send.", "الاستلام بيتحسب بميعاد الاستلام اللي العميل بيختاره، مش بوقت ما بيبعت.")}</p>
+                ? pick(locale, "A booking is judged by the time the guest picks, not by when they send it. With no time, it is accepted.", "يُحسب الحجز بالموعد الذي يختاره العميل، لا بوقت إرساله. وإذا لم يحدد موعدًا يُقبل.")
+                : pick(locale, "Pickup is judged by the pickup time the guest picks, not by when they send.", "يُحسب الاستلام بموعد الاستلام الذي يختاره العميل، لا بوقت الإرسال.")}</p>
             )}
           </section>
         );
       })}
-      {unavailable && <p className={note}>{pick(locale, `Not offered for this business type: ${unavailable}.`, `مش متاح لنوع النشاط ده: ${unavailable}.`)}</p>}
+      {unavailable && <p className={note}>{pick(locale, `Not offered for this business type: ${unavailable}.`, `غير متاح لهذا النوع من النشاط: ${unavailable}.`)}</p>}
       <ul className="grid gap-1 text-sm text-muted-foreground">
-        <li>{pick(locale, "A day marked closed closes every type, even Always on.", "اليوم المتعلّم مقفول بيقفل كل الأنواع، حتى الشغال دايمًا.")}</li>
-        <li>{pick(locale, "Stop orders closes a type too, even Always on.", "إيقاف الطلبات بيقفل النوع برضه، حتى لو شغال دايمًا.")}</li>
-        <li>{pick(locale, "Guests see this after you publish.", "العملاء هيشوفوا ده بعد النشر.")}</li>
+        <li>{pick(locale, "A day marked closed closes every type, even Always on.", "اليوم المحدد كمغلق يوقف كل الأنواع، حتى المفعّل دائمًا.")}</li>
+        <li>{pick(locale, "Stop orders closes a type too, even Always on.", "«إيقاف الطلبات» يوقف النوع أيضًا، حتى لو كان مفعّلًا دائمًا.")}</li>
+        <li>{pick(locale, "Guests see this after you publish.", "يرى العملاء هذا بعد النشر.")}</li>
       </ul>
     </div>
   );

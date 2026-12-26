@@ -44,9 +44,9 @@ describe.each(["ar", "en"] as Locale[])("the photo confirm lists in %s", (locale
   });
 
   it("has Arabic first-class copy and English for every new string", () => {
-    expect(copyFor("ar").media.change).toBe("غيّر");
-    expect(copyFor("ar").media.notThere).toBe("مش موجود");
-    expect(copyFor("ar").media.extraPhoto("لاتيه")).toBe("صورة كمان لـ لاتيه");
+    expect(copyFor("ar").media.change).toBe("تغيير");
+    expect(copyFor("ar").media.notThere).toBe("غير موجود");
+    expect(copyFor("ar").media.extraPhoto("لاتيه")).toBe("صورة إضافية لـ لاتيه");
     expect(copyFor("en").media.addExtra.length).toBeGreaterThan(0);
     for (const key of ["notThere", "change", "cancelChange", "placedTitle", "reviewTitle", "changeFailed"] as const) expect(copyFor("en").media[key].length).toBeGreaterThan(0);
   });

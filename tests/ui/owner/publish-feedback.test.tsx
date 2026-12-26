@@ -75,7 +75,7 @@ describe("while publishing", () => {
       expect(sheet.actions.every((action) => action.disabled)).toBe(true);
       expect(renderToStaticMarkup(<ConfirmBody {...sheet} />)).toContain("animate-spin");
     }
-    expect(publishSheet(copyFor("ar"), { reds: 0, url: "x", busy: true }, on).slowText).toBe("لسه بننشر. سيب الشاشة دي مفتوحة.");
+    expect(publishSheet(copyFor("ar"), { reds: 0, url: "x", busy: true }, on).slowText).toBe("لا يزال النشر جاريًا. اترك هذه الشاشة مفتوحة.");
   });
 });
 
@@ -83,7 +83,7 @@ describe("when the products publish ends", () => {
   it("says customers see it now, with a link to the live page", async () => {
     const outcome = await answered({ guestPage: "live", publicUrl: "https://nextap.example/b/cafe" });
     expect(status(outcome)).toContain("Published. Your customers see it now.");
-    expect(status(outcome, "ar")).toContain("اتنشر. العملاء شايفينه دلوقتي.");
+    expect(status(outcome, "ar")).toContain("تم النشر. يراه عملاؤك الآن.");
     expect(status(outcome)).toMatch(/href="https:\/\/nextap\.example\/b\/cafe" target="_blank"[^>]*>Open the live page/);
     expect(status(outcome)).not.toContain("not included");
   });
@@ -91,7 +91,7 @@ describe("when the products publish ends", () => {
   it("says when changes on the screen were left out", async () => {
     const outcome = await answered({ guestPage: "live", publicUrl: null });
     expect(status(outcome, "en", { newerChanges: true })).toContain("Your newest changes are not included. Save them, then publish again.");
-    expect(status(outcome, "ar", { newerChanges: true })).toContain("آخر تعديلاتك مش داخلة.");
+    expect(status(outcome, "ar", { newerChanges: true })).toContain("آخر تعديلاتك غير مضمَّنة.");
     expect(status(outcome)).not.toContain("href=");
   });
 
@@ -113,7 +113,7 @@ describe("when the products publish ends", () => {
   it("says it was not published when the Worker refuses, with the reason", async () => {
     const outcome = await refused(new ApiRequestError({ code: "catalog_artifact_write_failed", message: "Something went wrong. Try again." }, 502));
     expect(status(outcome)).toContain("Not published. Something went wrong. Try again. Customers see no change, and your saved products are safe.");
-    expect(status(outcome, "ar")).toContain("متنشرش.");
+    expect(status(outcome, "ar")).toContain("لم يتم النشر.");
     expect((await refused(new OwnerConflictError("revision_conflict"))).kind).toBe("failed");
   });
 
@@ -124,7 +124,7 @@ describe("when the products publish ends", () => {
     expect(html).toContain("may have worked. Check your page, or publish again.");
     expect(html).not.toContain("Not published");
     expect(html).toContain('href="/owner/businesses/b1/pages/p1/share"');
-    expect(status(outcome, "ar")).toContain("معرفناش نتأكد إنه اتنشر");
+    expect(status(outcome, "ar")).toContain("لم نتمكن من التأكد من النشر");
   });
 
   it("counts an answer the Worker did not name as unconfirmed, and a refusal as not", () => {

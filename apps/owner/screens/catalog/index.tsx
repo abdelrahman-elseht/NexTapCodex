@@ -111,7 +111,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const [timeZone, setTimeZone] = useState("Africa/Cairo");
   const offers = useOffers({ businessId, pageId, locale, timeZone, productName, saveMenu: async () => {
     if (!catalog || !unsavedMenu()) return null;
-    if (badIds().size) return text(locale, "Fix the number marked in red first.", "صلّح الرقم المعلّم بالأحمر الأول.");
+    if (badIds().size) return text(locale, "Fix the number marked in red first.", "صحّح الرقم المحدد بالأحمر أولًا.");
     let reason = "";
     return await saveDraft(catalog, (words) => { reason = words; }) ? null : reason;
   } });
@@ -170,7 +170,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
     // Said where the owner looks: the marked fields can sit in a closed product far from the button pressed (browser test 2026-12-21, Save categories on an Arabic page).
     const blocked = new Set(Object.keys(issues).map((key) => key.split(":")[0])).size;
     if (blocked) {
-      say(text(locale, blocked === 1 ? "Nothing was saved: 1 product needs a fix first. Press its name." : `Nothing was saved: ${blocked} products need a fix first. Press each name.`, blocked === 1 ? "متحفظش حاجة: منتج واحد محتاج تعديل الأول. دوس على اسمه." : `متحفظش حاجة: ${arCount(blocked, ["منتج واحد", "منتجين", "منتجات", "منتج"])} محتاجين تعديل الأول. دوس على كل اسم.`));
+      say(text(locale, blocked === 1 ? "Nothing was saved: 1 product needs a fix first. Press its name." : `Nothing was saved: ${blocked} products need a fix first. Press each name.`, blocked === 1 ? "لم يُحفظ شيء: يوجد منتج واحد يحتاج إلى تعديل أولًا. اضغط على اسمه." : `لم يُحفظ شيء: يجب تعديل ${arCount(blocked, ["منتج واحد", "منتجين", "منتجات", "منتجًا"])} أولًا. اضغط على كل اسم.`));
       if (refused) setNotice(""); else setBlockedSave((count) => count + 1);
       return false;
     }
@@ -182,7 +182,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
     try {
       const result = await sendDraft<CatalogResponse>({
         draft: next, revision: sentFrom.revision, unanswered: unanswered.current,
-        changedElsewhere: text(locale, "Products changed elsewhere. Note your changes, reload, and make them again.", "المنتجات اتغيرت من مكان تاني. اكتب تعديلاتك عندك، وحدّث الصفحة، وعدّلها تاني."),
+        changedElsewhere: text(locale, "Products changed elsewhere. Note your changes, reload, and make them again.", "تغيّرت المنتجات من مكان آخر. دوّن تعديلاتك، ثم حدّث الصفحة وأدخلها مرة أخرى."),
         put: (revision) => saveCatalogDraftRequest<CatalogResponse>((path, body) => ownerPut(businessId, pageId, path, body), revision, next),
         read: () => ownerGet<CatalogResponse>(businessId, pageId, "/catalog"),
       });
@@ -239,10 +239,10 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
     setNewProduct({ ...NO_NEW_PRODUCT, categoryId: categoryId ?? "" });
     const added = nameOf(product, locale);
     if (close) {
-      setNotice(text(locale, `Added ${added}. Only you see it until you publish.`, `تمت إضافة ${added}. انت بس اللي شايفه لحد ما تنشر.`));
+      setNotice(text(locale, `Added ${added}. Only you see it until you publish.`, `تمت إضافة ${added}. لا يراه غيرك حتى تنشر.`));
       // Back to the list, where the new product can be seen.
       setQuery(""); setTab("all"); view.close();
-    } else setAddMessage({ text: text(locale, `Added ${added}. Type the next one.`, `تمت إضافة ${added}. اكتب اللي بعده.`), problem: false });
+    } else setAddMessage({ text: text(locale, `Added ${added}. Type the next one.`, `تمت إضافة ${added}. اكتب التالي.`), problem: false });
   }
 
   async function saveCategories(categories: CatalogCategory[], products: CatalogProduct[]): Promise<string | null> {
@@ -250,7 +250,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
     setCategorySaved("saving");
     const saved = await saveDraft({ ...catalog!, categories, products }, (words) => { why = words; });
     setCategorySaved(saved ? "saved" : "failed");
-    return saved ? null : why || text(locale, "Not saved. Try again.", "متحفظش. حاول تاني.");
+    return saved ? null : why || text(locale, "Not saved. Try again.", "لم يُحفظ. حاول مرة أخرى.");
   }
 
   async function addSuggestedField(suggestion: FieldSuggestion) {
@@ -348,12 +348,12 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
           offer={offers.offers ? offerCell(offers.offerOf(product.id), product.priceMinor, locale, timeZone) : null} schedule={offers.offers ? offers.offerOf(product.id) : null}
           offerPays={offerPrice(offers.offerOf(product.id), product.priceMinor)} onOffer={() => offers.open(product.id)}
           unseenByGuests={unpublishedPage.current || unseen.current.has(product.id)}
-          offerNote={offers.offerOf(product.id) && isOwnOffer(offers.offerOf(product.id)!) ? text(locale, "Its offer ends too.", "وعرضه هينتهي كمان.") : undefined}
+          offerNote={offers.offerOf(product.id) && isOwnOffer(offers.offerOf(product.id)!) ? text(locale, "Its offer ends too.", "وسينتهي عرضه أيضًا.") : undefined}
           onBadNumber={(id, bad) => { if (bad) badNumbers.current.add(id); else badNumbers.current.delete(id); setBadCards((now) => bad === now.includes(id) ? now : bad ? [...now, id] : now.filter((entry) => entry !== id)); }}
           onDuplicate={() => { const copy = duplicateProduct(product, new Set(catalog.products.map((item) => item.productCode))); changeList("catalog.product.duplicate", [...catalog.products.slice(0, index + 1), copy, ...catalog.products.slice(index + 1)]); }}
           onDelete={() => changeList("catalog.product.delete.confirm", catalog.products.filter((item) => item.id !== product.id), async () => {
             view.close();
-            await offers.endFor(product.id).catch((reason) => setNotice(text(locale, `Deleted, but its offer is still there: ${asError(reason).message}`, `اتمسح، بس العرض لسه موجود: ${asError(reason).message}`)));
+            await offers.endFor(product.id).catch((reason) => setNotice(text(locale, `Deleted, but its offer is still there: ${asError(reason).message}`, `تم الحذف، لكن العرض لا يزال موجودًا: ${asError(reason).message}`)));
           })} />
       </div>)}
       {view.adding && !openProduct && <AddProductWindow businessId={businessId} pageId={pageId} locale={locale} pageLanguage={pageLanguage} currency={unit} value={newProduct}
@@ -368,7 +368,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
         status={<CatalogPublishStatus businessId={businessId} pageId={pageId} locale={locale} publishing={publishing} outcome={publishOutcome} newerChanges={publishOutcome !== null && "sent" in publishOutcome && draftContent(catalog) !== publishOutcome.sent} />}
         extra={openProduct && <Button type="button" variant="outline" data-help="catalog.product.options.add" className={addButton} onClick={() => setFlow({ productId: openProduct.id })}><Plus aria-hidden="true" />{text(locale, "Add to this item", "أضف إلى هذا الصنف")}</Button>}
         saved={barSave?.status === "saved" && !barSave.published}
-        save={toSave ? { state: barSave, disabled: saving || badIds().size > 0 || openTitleMissing, problem: badIds().size ? text(locale, "Fix the number marked in red first.", "صلّح الرقم المعلّم بالأحمر الأول.") : openTitleMissing ? text(locale, "This item needs a name first.", "الصنف محتاج اسم الأول.") : "", onSave: () => void saves.run(saveKey, (refused) => saveDraft(catalog, refused)) } : null}
+        save={toSave ? { state: barSave, disabled: saving || badIds().size > 0 || openTitleMissing, problem: badIds().size ? text(locale, "Fix the number marked in red first.", "صحّح الرقم المحدد بالأحمر أولًا.") : openTitleMissing ? text(locale, "This item needs a name first.", "هذا الصنف يحتاج إلى اسم أولًا.") : "", onSave: () => void saves.run(saveKey, (refused) => saveDraft(catalog, refused)) } : null}
         publish={!unsavedMenu() && (menuWaiting || offerWaiting.length || publishing) ? { state: publishState, busy: publishing, disabled: saving || publishing, waiting: waitingLine(waiting, locale), onPublish: () => void publish() } : null} />
       {sheetProduct && <OfferSheet businessId={businessId} pageId={pageId} locale={locale} currency={unit} product={sheetProduct} productName={productName}
         timeZone={timeZone} offer={offers.offerOf(sheetProduct.id)} choice={offers.choiceOf(sheetProduct)} onChoice={(choice) => offers.type(sheetProduct.id, choice)}

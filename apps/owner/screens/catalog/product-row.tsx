@@ -59,7 +59,7 @@ export function ProductRow({ businessId, pageId, locale, product, boxes, currenc
   const minutes = prepMinutesOf(product.details), words = prepWordsOf(product.details ?? {}, locale), room = hasPrepRoom(product.details);
   const prepShown = prepError ? boxes!.prep! : words ?? (minutes === null ? "+" : text(locale, `${minutes} min`, `${minutes} دقيقة`));
   const faults = [
-    needsTitle && text(locale, "Needs a title", "محتاج عنوان"),
+    needsTitle && text(locale, "Needs a title", "يحتاج إلى عنوان"),
     !product.categoryIds?.length && text(locale, "Not shown: no category", "لا يظهر: بلا فئة"),
   ].filter(Boolean).join(" · ");
 

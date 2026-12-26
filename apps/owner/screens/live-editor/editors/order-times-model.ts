@@ -118,15 +118,15 @@ export function dayLine(locale: Locale, name: string, plan: OrderPlan, mode: Ord
     if (ahead === 0) special = Boolean(dated) && !windows.length;
     if (!windows.length) continue;
     const spans = [...windows].sort((a, b) => a[0] - b[0]).map(([start, end]) =>
-      start === 0 && end === DAY ? pick(locale, "all day", "طول اليوم")
+      start === 0 && end === DAY ? pick(locale, "all day", "طوال اليوم")
         : `${clock(locale, start)} ${pick(locale, "to", "إلى")} ${clock(locale, end)}`).join(pick(locale, " and ", " و"));
-    if (!ahead) return `${name} ${pick(locale, "today", "النهارده")}: ${spans}`;
+    if (!ahead) return `${name} ${pick(locale, "today", "اليوم")}: ${spans}`;
     const day = `${pick(locale, "", "يوم ")}${WEEKDAY_NAMES[locale][weekday]}: ${spans}`;
-    return special ? `${pick(locale, "Closed today (special date)", "مقفول النهارده (يوم خاص)")}. ${day}`
-      : `${name}: ${pick(locale, "closed today", "مقفول النهارده")}. ${day}`;
+    return special ? `${pick(locale, "Closed today (special date)", "مغلق اليوم (يوم خاص)")}. ${day}`
+      : `${name}: ${pick(locale, "closed today", "مغلق اليوم")}. ${day}`;
   }
-  return special ? pick(locale, "Closed today (special date)", "مقفول النهارده (يوم خاص)")
-    : `${name}: ${pick(locale, "no time open in the next week", "مفيش أي ميعاد مفتوح الأسبوع الجاي")}`;
+  return special ? pick(locale, "Closed today (special date)", "مغلق اليوم (يوم خاص)")
+    : `${name}: ${pick(locale, "no time open in the next week", "لا يوجد موعد مفتوح خلال الأسبوع القادم")}`;
 }
 
 /** Whether the owner's next Publish would start blocking some order by time: the plan has the cart, the live page does

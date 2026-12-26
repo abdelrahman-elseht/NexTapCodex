@@ -17,7 +17,7 @@ const USES: Use[] = ["calls", "whatsapp", "vodafone-cash", "orange-cash", "insta
 
 const PROBLEMS: Record<Problem, [string, string]> = {
   number: ["Type the whole number.", "اكتب الرقم كاملاً."],
-  mobile: ["Wallets need an Egyptian mobile, 11 digits starting with 01.", "المحافظ تحتاج موبايل مصري من 11 رقمًا يبدأ بـ 01."],
+  mobile: ["Wallets need an Egyptian mobile, 11 digits starting with 01.", "المحافظ تحتاج إلى رقم محمول مصري من 11 رقمًا يبدأ بـ 01."],
   email: ["Type the whole email address, like name@example.com.", "اكتب البريد كاملاً، مثل name@example.com."],
   link: ["Paste the whole link.", "الصق الرابط كاملاً."],
 };
@@ -83,7 +83,7 @@ export function AddScreen({ locale, entries, payments, onBack, onAdd }: {
     calls: [t("Calls", "المكالمات"), mobile ? "mobile" : "landline"], whatsapp: [kindName("whatsapp", locale), "whatsapp"],
     "vodafone-cash": [kindName("vodafone-cash", locale), "vodafone-cash"], "orange-cash": [kindName("orange-cash", locale), "orange-cash"], instapay: [kindName("instapay", locale), "instapay"],
   };
-  const caption = numbered ? (mobile ? t("Mobile number", "رقم موبايل") : t("Phone number", "رقم هاتف")) : picked ? kindName(picked, locale) : "";
+  const caption = numbered ? (mobile ? t("Mobile number", "رقم المحمول") : t("Phone number", "رقم هاتف")) : picked ? kindName(picked, locale) : "";
   const groups = CONTACT_GROUPS.filter((group) => !payments || group.id === "payment");
   const placeholder = !picked ? t("Type or paste a number or a link", "اكتب أو الصق رقمًا أو رابطًا")
     : isNumberKind(picked) ? t("Type the number", "اكتب الرقم") : picked === "email" ? "name@example.com"

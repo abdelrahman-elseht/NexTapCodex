@@ -13,15 +13,15 @@ export function noticeContent(locale: Locale, failed: boolean, on: { publish: ()
   const cancel: ConfirmAction = { label: pick(locale, "Cancel", "إلغاء"), variant: "ghost", onPress: on.cancel };
   if (failed) {
     return {
-      title: pick(locale, "Nothing was published", "مفيش حاجة اتنشرت"),
-      body: pick(locale, "We could not check your order times. Check your connection and try again.", "معرفناش نراجع مواعيد الطلبات. اتأكد من النت وجرب تاني."),
-      actions: [{ label: pick(locale, "Try again", "جرب تاني"), onPress: on.publish }, cancel],
+      title: pick(locale, "Nothing was published", "لم يُنشر شيء"),
+      body: pick(locale, "We could not check your order times. Check your connection and try again.", "لم نتمكن من مراجعة مواعيد الطلبات. تحقق من الاتصال بالإنترنت وحاول مرة أخرى."),
+      actions: [{ label: pick(locale, "Try again", "حاول مرة أخرى"), onPress: on.publish }, cancel],
     };
   }
   return {
-    title: pick(locale, "Orders will follow your hours", "الطلبات هتمشي على مواعيدك"),
+    title: pick(locale, "Orders will follow your hours", "ستتبع الطلبات مواعيدك"),
     body: pick(locale, "After you publish, guests can send orders only at each order type's times. Unless you changed them, those are your opening hours.",
-      "بعد النشر، العملاء هيقدروا يبعتوا طلبات بس في مواعيد كل نوع طلب. ولو ما غيرتهاش، هي مواعيد العمل."),
+      "بعد النشر، يستطيع العملاء إرسال الطلبات في مواعيد كل نوع طلب فقط. وإذا لم تغيّرها فهي مواعيد العمل."),
     actions: [{ label: pick(locale, "Publish", "نشر"), onPress: on.publish }, { label: pick(locale, "Change the times", "غيّر المواعيد"), variant: "outline", onPress: on.change }, cancel],
   };
 }

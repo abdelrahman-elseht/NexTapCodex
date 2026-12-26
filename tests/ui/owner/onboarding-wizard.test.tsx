@@ -119,13 +119,13 @@ describe("wizard steps render in Arabic and English", () => {
 
   it("opens in Arabic copy with the owner's welcome and the mockup's wording", () => {
     const ar = copyFor("ar");
-    expect(ar.welcome.title).toBe("أهلاً بيك في NexTap");
-    expect(ar.welcome.body).toBe("شكراً إنك اخترتنا. خلّينا نجهّز صفحتك سوا في دقايق.");
+    expect(ar.welcome.title).toBe("أهلًا بك في NexTap");
+    expect(ar.welcome.body).toBe("شكرًا لاختيارك لنا. لنجهّز صفحتك معًا في دقائق.");
     expect(ar.welcome.nameLabel).toBe("اسمك");
     expect(Object.values(ar.groups)).toEqual(["الصفحة الرئيسية", "الكتالوج", "السلة"]);
-    expect(Object.values(ar.steps)).toEqual(["صفحتك", "التواصل السريع", "الخدمات", "المعاينة", "المنيو", "الصور", "المعاينة", "الأوبشنز", "العروض", "السلة", "المعاينة", "النشر"]);
-    expect(ar.skip).toBe("تخطّي دلوقتي");
-    expect(ar.later).toBe("بعدين");
+    expect(Object.values(ar.steps)).toEqual(["صفحتك", "التواصل السريع", "الخدمات", "المعاينة", "المنيو", "الصور", "المعاينة", "الخيارات", "العروض", "السلة", "المعاينة", "النشر"]);
+    expect(ar.skip).toBe("تخطّي الآن");
+    expect(ar.later).toBe("لاحقًا");
     expect(JSON.stringify(ar)).not.toMatch(/\p{Extended_Pictographic}/u);
   });
 
@@ -148,7 +148,7 @@ describe("wizard steps render in Arabic and English", () => {
       const quiet = render(<WelcomeStep t={t} name="Mona" onName={noop} uploads={uploads({ phase: "done", social: [item("a", "used")] })} />).replaceAll("&#x27;", "'");
       expect(quiet).not.toContain(t.uploads.aiDown);
     }
-    expect(copyFor("ar").uploads.state.failed).toBe("ما قدرناش نقرا الصورة");
+    expect(copyFor("ar").uploads.state.failed).toBe("لم نتمكن من قراءة الصورة");
     expect(copyFor("en").uploads.state.failed).toBe("Couldn't read this photo");
     // the menu photos fail the same way, and the footer's Continue is not blocked by it
     const menuFailed = render(<WelcomeStep t={copyFor("en")} name="Mona" onName={noop} uploads={uploads({ menuPhase: "failed", menu: [item("m", "failed")] })} />);
@@ -252,26 +252,26 @@ describe("services, options, offers and cart steps", () => {
 describe("field statuses", () => {
   const tags = copyFor("ar").page.tags;
   const row = (status: "ok" | "unsure" | "empty", fromPhotos = false) => renderToStaticMarkup(
-    <FieldRow id="x" label="الاسم" value="س" status={status} tags={tags} fromPhotos={fromPhotos} confirmLabel="تمام" onChange={noop} onConfirm={noop} />);
+    <FieldRow id="x" label="الاسم" value="س" status={status} tags={tags} fromPhotos={fromPhotos} confirmLabel="حسنًا" onChange={noop} onConfirm={noop} />);
 
   it("ok has a normal border and the from-photos tag only when the AI filled it", () => {
     expect(row("ok", true)).toContain("من الصور ✓");
     expect(row("ok", true)).toContain("border border-input");
     expect(row("ok")).not.toContain("من الصور ✓");
-    expect(row("ok")).not.toContain("تمام");
+    expect(row("ok")).not.toContain("حسنًا");
   });
   it("unsure has a 2px red border, light red background, its tag and a confirm button", () => {
     const html = row("unsure");
     expect(html).toContain("border-2 border-red-600 bg-red-50");
-    expect(html).toContain("مش متأكدين — راجعها");
-    expect(html).toContain(">تمام<");
+    expect(html).toContain("لسنا متأكدين، راجعها");
+    expect(html).toContain(">حسنًا<");
     expect(html).toContain('aria-invalid="true"');
   });
   it("empty has a 2px dashed yellow border, light yellow background and its tag", () => {
     const html = row("empty");
     expect(html).toContain("border-2 border-dashed border-yellow-600 bg-yellow-50");
-    expect(html).toContain("املاها انت");
-    expect(html).not.toContain(">تمام<");
+    expect(html).toContain("املأها أنت");
+    expect(html).not.toContain(">حسنًا<");
   });
   it("the page step shows each row by its status, and a red field is flagged while its row is closed", () => {
     const t = copyFor("ar");
@@ -391,20 +391,20 @@ describe("footer, skipping and publish", () => {
     const red = model("page", { screen: "name", pageReds: 1 });
     expect(red.disabled).toBe(true);
     expect(red.hint).toBe(t.page.reviewRed);
-    expect(footer("page", { screen: "hours", pageReds: 1 })).toMatch(/text-red-800[^>]*>راجع اللي متعلّم بالأحمر الأول/);
-    expect(model("page", { screen: "name" })).toMatchObject({ kind: "next", label: "كمّل: المواعيد", disabled: false });
-    expect(model("page", { screen: "hours" })).toMatchObject({ kind: "next", label: "كمّل: الشكل", disabled: false });
+    expect(footer("page", { screen: "hours", pageReds: 1 })).toMatch(/text-red-800[^>]*>راجع المحدد بالأحمر أولًا/);
+    expect(model("page", { screen: "name" })).toMatchObject({ kind: "next", label: "تابع: المواعيد", disabled: false });
+    expect(model("page", { screen: "hours" })).toMatchObject({ kind: "next", label: "تابع: الشكل", disabled: false });
     expect(model("page", { screen: "style", templateReady: false })).toMatchObject({ disabled: true, hint: t.page.needStyle });
     expect(model("page", { screen: "style" })).toMatchObject({ disabled: false, hint: "", kind: "template", label: t.styles.use, note: t.styles.once });
     expect(footer("page", { screen: "style" })).toContain(t.styles.once);
-    expect(model("page", { screen: "style", templateChosen: true })).toMatchObject({ kind: "next", label: "كمّل: التواصل السريع" });
+    expect(model("page", { screen: "style", templateChosen: true })).toMatchObject({ kind: "next", label: "تابع: التواصل السريع" });
     expect(model("quick", { quickReds: 2 })).toMatchObject({ disabled: true, hint: t.quick.reviewRed });
     expect(model("cart", { cartBad: true })).toMatchObject({ disabled: true, hint: t.cart.bad });
   });
 
   it("waits for the photos on the welcome step, and needs the owner's name", () => {
     const t = copyFor("ar");
-    expect(model("welcome")).toMatchObject({ kind: "welcome", disabled: false, label: "كمّل: صفحتك" });
+    expect(model("welcome")).toMatchObject({ kind: "welcome", disabled: false, label: "تابع: صفحتك" });
     expect(model("welcome", { name: " " }).disabled).toBe(true);
     expect(model("welcome", { reading: true })).toMatchObject({ disabled: true, hint: t.welcome.reading });
   });
@@ -414,8 +414,8 @@ describe("footer, skipping and publish", () => {
       const shows = !isCheckpoint(step) && step !== "done";
       expect(model(step).showSkip).toBe(shows);
       const html = footer(step);
-      expect(html.includes("تخطّي دلوقتي")).toBe(shows && step !== "publish");
-      expect(html.includes("بعدين")).toBe(step === "publish");
+      expect(html.includes("تخطّي الآن")).toBe(shows && step !== "publish");
+      expect(html.includes("لاحقًا")).toBe(step === "publish");
     }
     expect(STEPS.filter(isCheckpoint)).toEqual(["home_check", "catalog_check", "final_check"]);
   });
@@ -438,8 +438,8 @@ describe("footer, skipping and publish", () => {
   });
 
   it("names the next step on the Continue button", () => {
-    expect(model("quick").label).toBe("كمّل: الخدمات");
-    expect(model("final_check").label).toBe("كمّل: النشر");
+    expect(model("quick").label).toBe("تابع: الخدمات");
+    expect(model("final_check").label).toBe("تابع: النشر");
     expect(footerModel({ ...base, t: copyFor("en"), step: "quick" }).label).toBe("Continue: Services");
     expect(footerModel({ ...base, steps: visibleSteps(false, true), t: copyFor("en"), step: "home_check" }).label).toBe("Continue: Preview");
   });
@@ -451,31 +451,31 @@ describe("confirm sheets", () => {
 
   it("template sheet asks to lock in the chosen style with Confirm and Cancel", () => {
     const html = body(templateSheet(copyFor("ar"), "Olive", false, on));
-    expect(html).toContain("تثبّت شكل Olive؟");
+    expect(html).toContain("هل تريد تثبيت شكل Olive؟");
     // the choice is one-time for the owner; NexTap can change it
-    expect(html).toContain("هتكمّل بالشكل ده. بتختاره مرة واحدة، وبعد كده NexTap بس يقدر يغيّره.");
+    expect(html).toContain("ستتابع بهذا الشكل. تختاره مرة واحدة، وبعدها لا يغيّره إلا NexTap.");
     expect(html).toContain(">تأكيد<");
     expect(html).toContain(">إلغاء<");
   });
 
   it("publish sheet shows the page address and Publish when nothing is red", () => {
     const html = body(publishSheet(copyFor("ar"), { reds: 0, url: "nextap.me/griffin", busy: false }, on));
-    expect(html).toContain("ننشر صفحتك؟");
-    expect(html).toContain("هتظهر للعملاء على nextap.me/griffin، وتقدر تعدّل أي حاجة بعد النشر.");
+    expect(html).toContain("هل ننشر صفحتك؟");
+    expect(html).toContain("ستظهر للعملاء على nextap.me/griffin، ويمكنك تعديل أي شيء بعد النشر.");
     expect(html).toContain(">انشر<");
-    expect(html).not.toContain("انشر من غيرهم");
+    expect(html).not.toContain("انشر من دونها");
     expect(body(publishSheet(copyFor("en"), { reds: 0, url: "nextap.me/griffin", busy: false }, on))).toContain("Publish your page?");
   });
 
   it("publish sheet with red fields says how many and offers Review or Publish without them, never a plain publish", () => {
     const sheet = publishSheet(copyFor("ar"), { reds: 3, url: "x", busy: false }, on);
     const html = body(sheet);
-    expect(html).toContain("فيه 3 حقول لسه مش متأكدين منها.");
-    expect(html).toContain(">راجعهم<");
-    expect(html).toContain(">انشر من غيرهم<");
+    expect(html).toContain("لسنا متأكدين بعد من 3 حقول.");
+    expect(html).toContain(">راجعها<");
+    expect(html).toContain(">انشر من دونها<");
     expect(sheet.actions.map((action) => action.label)).not.toContain(">انشر<");
     expect(sheet.actions.map((action) => action.label)).not.toContain("انشر");
-    expect(publishSheet(copyFor("ar"), { reds: 1, url: "x", busy: false }, on).body).toBe("فيه حقل واحد لسه مش متأكدين منه.");
+    expect(publishSheet(copyFor("ar"), { reds: 1, url: "x", busy: false }, on).body).toBe("يوجد حقل واحد لسنا متأكدين منه بعد.");
   });
 
   it("each button runs its own handler", () => {
@@ -582,8 +582,7 @@ describe("progress and Home", () => {
 describe("copy", () => {
   it.each(locales)("has no filler lines in %s", (locale) => {
     const t = copyFor(locale);
-    // "مقفول" is the plain word for a closed day on the hours screen (design: onboarding-first-screens), not a locked-feature line
-    const text = JSON.stringify({ ...t, page: { ...t.page, hours: { ...t.page.hours, closed: "" } } }, (_key, value) => (typeof value === "function" ? value("x", 2) : value));
+    const text = JSON.stringify(t, (_key, value) => (typeof value === "function" ? value("x", 2) : value));
     for (const pattern of FORBIDDEN) expect(text).not.toMatch(pattern);
   });
 });
