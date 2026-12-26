@@ -144,6 +144,8 @@ export const onePhoneRings = w("Below the top plan only one phone rings for orde
 
 export const saveSchedule = done("schedules.form", "schedules", w("Save the draft", "احفظ المسودة"), w("Tap Save draft, at the bottom.", "اضغط «حفظ المسودة» بالأسفل."), {
   shot: { ring: "schedules.save" },
+  // Only the buttons are lit: with the whole form lit, the bubble sat on them.
+  light: "schedules.actions",
   ...onlyYou,
   line: w("A draft changes nothing for customers.", "المسودة لا تغيّر شيئًا عند العملاء."),
   fine: w("Greyed out? Something above is missing.", "إذا كان الزر باهتًا، فهناك خانة ناقصة أعلاه."),

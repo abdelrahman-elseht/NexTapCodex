@@ -1,7 +1,7 @@
 // Guest page lessons that change one thing on the page: today's news, About, name, logo, cover, hours, contact, payments and
 // words. Screens that save by themselves end their step when Undo appears, so only a change made now counts.
 import type { Step, Topic, Words } from "../types";
-import { done, fillAndSave, goPages, look, onlyYou, openPart, published, publishPage, saveHours, saveWindow, step, w } from "./steps";
+import { done, fillAndSave, goPages, look, onlyYou, openPart, published, publishPage, saveHours, step, w } from "./steps";
 
 /** A row of the first screen or of "Phone and links" that is not a part of the page's own list. */
 const row = (anchor: "part.contact" | "pages.labels" | "pages.messages", appears: Step["anchor"], name: Words, say: Words): Step =>
@@ -84,7 +84,7 @@ export const pageSpecialDay: Topic = {
     look("hours.special", w("Set the special day", "حدد اليوم الخاص"),
       w("Tap Holiday or special day, set it, then tap Next.", "اضغط «إجازة أو يوم خاص»، وحدد اليوم، ثم اضغط «التالي»."),
       { line: w("Closed today or Different hours today sets today at once.", "«مغلق اليوم» أو «مواعيد مختلفة اليوم» يضبط اليوم مباشرة.") }),
-    saveWindow,
+    saveHours,
     publishPage(),
   ],
   done: published,

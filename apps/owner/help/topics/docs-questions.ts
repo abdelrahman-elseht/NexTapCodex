@@ -50,7 +50,7 @@ export const questionDocs: HelpDoc[] = [
       { en: "The app shows a window: how many orders are waiting and why nothing rang. Tap See the orders.", ar: "يعرض التطبيق نافذة: كم طلبًا ينتظر، ولماذا لم يرن أي هاتف. اضغط «عرض الطلبات»." },
       { en: "The cashier phone shows it first. The owner sees it after 3 minutes with no answer, or at once with no cashier phone.", ar: "تظهر على هاتف الكاشير أولًا. ويراها المالك بعد 3 دقائق دون رد، أو فورًا إذا لم يوجد هاتف كاشير." },
       { en: "It shows only while the app is open on screen, so keep it open at the counter.", ar: "لا تظهر إلا والتطبيق مفتوح على الشاشة، فاتركه مفتوحًا على الكاونتر." },
-      { en: "So the next order rings: tap Turn on alerts on the cashier phone, or Connect a phone on the owner’s phone.", ar: "ليرن الطلب القادم: اضغط «تشغيل التنبيهات» على هاتف الكاشير، أو «توصيل هاتف» على هاتف المالك." },
+      { en: "So the next order rings: tap Turn on alerts on the cashier phone, or Connect this phone on the owner’s phone.", ar: "ليرن الطلب القادم: اضغط «تشغيل التنبيهات» على هاتف الكاشير، أو «ربط هذا الهاتف» على هاتف المالك." },
     ],
   },
   {

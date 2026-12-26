@@ -62,7 +62,7 @@ export function PublishBar({ locale, status, statusShown, save, publish, extra, 
   const saving = save?.state?.status === "saving", failed = !back && save?.state?.status === "failed";
   return <div data-pinned-bar className={shown || undo ? "sticky bottom-[var(--nx-bar,0px)] z-30 -mx-4 -mb-4 mt-4 sm:-mx-6 sm:-mb-6" : undefined}>
     {/* Kept in place for a screen reader, so the words are read when they appear. */}
-    <div role="status">{undo && <div className="mx-3 mb-2 flex items-center gap-3 rounded-xl bg-foreground py-2 pe-2 ps-4 text-background shadow-lg">
+    <div role="status">{undo && <div data-help="catalog.product.delete.held" className="mx-3 mb-2 flex items-center gap-3 rounded-xl bg-foreground py-2 pe-2 ps-4 text-background shadow-lg">
       <span className="min-w-0 flex-1 break-words text-sm font-semibold">{text(locale, `${undo.name} deleted`, `تم حذف «${undo.name}»`)}</span>
       <Button type="button" variant="ghost" size="touch" data-testid="undo-delete" className="shrink-0 bg-background/15 font-semibold text-background hover:bg-background/25 hover:text-background" onClick={undo.onUndo}>{text(locale, "Undo", "تراجع")}</Button>
     </div>}</div>

@@ -28,6 +28,8 @@ export type ContactScreenProps = {
 
 type Open = { page: "list" } | { page: "add" } | { page: "entry"; id: string };
 
+// what counts as a number of your own: "Change your phone or WhatsApp number" has nothing to open without one
+const NUMBERS: ReadonlySet<string> = new Set(["mobile", "landline", "whatsapp", "sms"]);
 const METHODS = /^\s*(instapay|إنستاباي|vodafone cash|فودافون كاش)\s*$/i;
 
 // the Help marker of each list's Add button
@@ -112,6 +114,8 @@ export function NumbersScreen({ payments, startAdding, locale, model, update, on
           {payments ? t("No ways to pay yet. Customers see none on your page.", "لا توجد طرق دفع بعد. لا يرى العملاء أيًا منها.") : t("No numbers or links yet.", "لا توجد أرقام أو روابط بعد.")}
         </p>
       )}
+      {/* The number lesson says how to add one when only links are left (an empty list says so above). */}
+      {!payments && shown.length > 0 && !shown.some((one) => NUMBERS.has(one.kind)) && <span className="sr-only m-0" data-help="contact.none" />}
       <ul className="grid grid-cols-1 divide-y border-y" data-help="part.contact-actions">
         {shown.map((one) => (
           <EntryRow key={one.id} locale={locale} entry={one} line={rowLine(one)} onPress={() => { saving.forget(); setOpen({ page: "entry", id: one.id }); }} />

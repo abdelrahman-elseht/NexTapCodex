@@ -116,6 +116,9 @@ export const deleteProduct = lesson("delete-product", w("Delete an item", "حذ�
   }),
   publishProducts({
     holds: true,
+    // While Undo is up the delete is not sent yet, though Publish changes may show for earlier changes: light the Undo
+    // line, so the bubble never covers it.
+    ask: { anchor: "catalog.product.delete.held", say: w("Wait 10 seconds before publishing. Undo brings it back.", "انتظر 10 ثوانٍ قبل النشر. «تراجع» يعيد الصنف.") },
     // The delete is sent when its Undo ends, and only then does Publish changes show.
     via: { anchor: "catalog.list", say: w("Wait 10 seconds. Publish changes then shows.", "انتظر 10 ثوانٍ حتى يظهر «نشر التغييرات».") },
     lack: {

@@ -121,6 +121,8 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
   const endsAtUtc = localInputToUtc(endLocal, timezone);
   const saveProblem = scheduleSaveProblem({ kind, startsAtUtc, endsAtUtc, draft }, locale);
   const overlapWarning = kind === "announcement" ? announcementOverlap(items, { ...(selected ? { id: selected.id } : {}), startsAtUtc, endsAtUtc }, locale) : "";
+  // What Save draft waits for, besides a request on its way.
+  const incomplete = !timezone.trim() || Boolean(saveProblem) || (kind === "offer" && validateOfferDraft(draft).length > 0);
   async function save() {
     if (saveProblem) { setFormNotice(saveProblem); return; }
     if (kind === "offer" && validateOfferDraft(draft).length) { setFormNotice(locale === "en" ? "Fix the offer fields before saving." : "أصلح حقول العرض قبل الحفظ."); return; }
@@ -435,49 +437,54 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
               ? "Saving checks the times and time zone. Nothing changes on your page until you publish."
               : "الحفظ يتحقق من الأوقات والمنطقة الزمنية. لا يتغير شيء في صفحتك حتى تنشر."}
           </p>
-          {saveProblem && (
-            <p className="text-sm text-muted-foreground" data-testid="schedule-save-problem">{saveProblem}</p>
-          )}
-          {overlapWarning && (
-            <p className="text-sm text-amber-700 dark:text-amber-400" data-testid="schedule-overlap">{overlapWarning}</p>
-          )}
-          {formNotice && <p ref={showResult ? scrollToResult : undefined} role="status" aria-live="polite" className="text-sm">{formNotice}</p>}
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              size="touch"
-              data-help="schedules.save"
-              disabled={busy || !timezone.trim() || Boolean(saveProblem) || (kind === "offer" && validateOfferDraft(draft).length > 0)}
-              onClick={() => void save()}
-            >
-              {locale === "en" ? "Save draft" : "حفظ المسودة"}
-            </Button>
-            {selected && (
+          {/* The planned-change lessons show Next only once nothing is missing. */}
+          {!incomplete && <span className="sr-only m-0" data-help="schedules.ready" />}
+          {/* One block, so the lesson's "Save draft" step lights the buttons and what they answer, not the whole long form. */}
+          <div data-help="schedules.actions" className="grid gap-3">
+            {saveProblem && (
+              <p className="text-sm text-muted-foreground" data-testid="schedule-save-problem">{saveProblem}</p>
+            )}
+            {overlapWarning && (
+              <p className="text-sm text-amber-700 dark:text-amber-400" data-testid="schedule-overlap">{overlapWarning}</p>
+            )}
+            {formNotice && <p ref={showResult ? scrollToResult : undefined} role="status" aria-live="polite" className="text-sm">{formNotice}</p>}
+            <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
                 size="touch"
-                variant="outline"
-                data-help="schedules.publish"
-                data-help-state={publishState}
-                disabled={busy || scheduleIsClosed(selected.state)}
-                onClick={() => void publish()}
-                aria-busy={publishing}
+                data-help="schedules.save"
+                disabled={busy || incomplete}
+                onClick={() => void save()}
               >
-                {publishing ? <PublishingLabel locale={locale} /> : locale === "en" ? "Publish schedule" : "نشر الجدول"}
+                {locale === "en" ? "Save draft" : "حفظ المسودة"}
               </Button>
-            )}
-            <Button
-              type="button"
-              size="touch"
-              variant="ghost"
-              onClick={() => {
-                setSelected(null);
-                setNotice(""); setFormNotice("");
-                setEditorOpen(false);
-              }}
-            >
-              {locale === "en" ? "Close editor" : "إغلاق المحرر"}
-            </Button>
+              {selected && (
+                <Button
+                  type="button"
+                  size="touch"
+                  variant="outline"
+                  data-help="schedules.publish"
+                  data-help-state={publishState}
+                  disabled={busy || scheduleIsClosed(selected.state)}
+                  onClick={() => void publish()}
+                  aria-busy={publishing}
+                >
+                  {publishing ? <PublishingLabel locale={locale} /> : locale === "en" ? "Publish schedule" : "نشر الجدول"}
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="touch"
+                variant="ghost"
+                onClick={() => {
+                  setSelected(null);
+                  setNotice(""); setFormNotice("");
+                  setEditorOpen(false);
+                }}
+              >
+                {locale === "en" ? "Close editor" : "إغلاق المحرر"}
+              </Button>
+            </div>
           </div>
           {slowPublish && <p role="status" className="text-sm">{slowPublishText(locale)}</p>}
         </div>

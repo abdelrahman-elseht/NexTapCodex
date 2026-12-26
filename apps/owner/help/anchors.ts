@@ -40,7 +40,7 @@ export const ANCHORS = [
   /** The Up/Down buttons of "Place in the list", shown once its line is opened. */
   "catalog.product.place", "catalog.product.place.moves",
   /** Duplicate, the Up/Down buttons and the delete question answer a lesson with saving | saved | failed (catalog/index.tsx). */
-  "catalog.product.duplicate", "catalog.product.delete", "catalog.product.delete.confirm", "catalog.product.delete.undone",
+  "catalog.product.duplicate", "catalog.product.delete", "catalog.product.delete.confirm", "catalog.product.delete.held", "catalog.product.delete.undone",
   /** `catalog.categories`: the headings on the list. `catalog.category.sheet`: the window of one category.
    *  `.none`: only while there is no category. */
   "catalog.categories", "catalog.category.edit", "catalog.category.sheet", "catalog.category.none",
@@ -54,7 +54,7 @@ export const ANCHORS = [
   "catalog.category.delete.nowhere",
   // The offer lessons (help/topics/offers.ts). The delete-like question of End offer answers with saving | saved | failed.
   "offers.list", "offers.form", "offers.none", "offers.none-editable", "offers.no-products", "offers.end.confirm",
-  "schedules.kind", "schedules.offer", "schedules.times", "schedules.starts-set",
+  "schedules.kind", "schedules.offer", "schedules.times", "schedules.starts-set", "schedules.ready", "schedules.actions",
   // Markers below are used by the Help pictures (scripts/help-shots.mjs).
   "share.qr", "share.actions", "share.share", "share.copy", "share.print", "share.png", "share.svg",
   "pages.publish",
