@@ -9,7 +9,7 @@ const en = {
   whereYouAre: "All steps",
   stepOf: (part: string, n: number, total: number) => `${part} · ${n} of ${total}`,
   partOf: (part: string, n: number, total: number) => (total > 1 ? `${part} · part ${n} of ${total}` : part),
-  parts: { page: "Your page", menu: "Your menu", orders: "Orders and people" } satisfies Record<SetupPart, string>,
+  parts: { page: "Your page", menu: "Your menu", orders: "Orders" } satisfies Record<SetupPart, string>,
   screens: {
     send: "Your photos", cafe: "Your café", look: "Look and colours", hours: "Opening hours", reach: "Numbers, place, pay", voice: "Tone of voice", services: "Services",
     questions: "Questions", place: "About and photos", words: "Buttons and texts", "page-ready": "Check, then publish",
@@ -67,7 +67,7 @@ const ar: SetupCopy = {
   whereYouAre: "كل الخطوات",
   stepOf: (part, n, total) => `${part} · ${n} من ${total}`,
   partOf: (part, n, total) => (total > 1 ? `${part} · الجزء ${n} من ${total}` : part),
-  parts: { page: "صفحتك", menu: "قائمتك", orders: "الطلبات والفريق" },
+  parts: { page: "صفحتك", menu: "قائمتك", orders: "الطلبات" },
   screens: {
     send: "صورك", cafe: "مقهاك", look: "الشكل والألوان", hours: "مواعيد العمل", reach: "الأرقام والمكان والدفع", voice: "أسلوب الكلام", services: "الخدمات",
     questions: "الأسئلة", place: "نبذة وصور", words: "الأزرار والنصوص", "page-ready": "راجع ثم انشر",

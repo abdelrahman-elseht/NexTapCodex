@@ -18,7 +18,19 @@ import { StepsContext, useSetup, useStepFrame } from "./step";
 /** The screen that holds each detail that can be marked unsure. */
 const HOLDS: Record<TextFieldKey, SetupScreen> = { nameAr: "cafe", nameEn: "cafe", area: "cafe", hours: "hours", phone: "reach", whatsapp: "reach", address: "reach" };
 
-export function Checkpoint({ children, preview }: { /** The part's own rows. */ children?: ReactNode; /** Shown instead of the page. */ preview?: ReactNode }) {
+type Props = { /** The part's own rows. */ children?: ReactNode; /** Shown instead of the page. */ preview?: ReactNode };
+
+export function Checkpoint(props: Props) {
+  // Each side sets the bottom bar itself (useStepFrame), so only one of them is mounted.
+  const [published, setPublished] = useState(false);
+  const setup = useSetup();
+  if (!published) return <Ready {...props} onPublished={() => setPublished(true)} />;
+  const parts = partsFor(setup.plan);
+  const part = partOf(setup.position.at);
+  return <Published part={part} following={parts[parts.indexOf(part) + 1]} />;
+}
+
+function Ready({ children, preview, onPublished }: Props & { onPublished: () => void }) {
   const setup = useSetup();
   const { locale, position, plan, model, fields, draft, businessId, pageId } = setup;
   const t = setupCopy(locale);
@@ -26,7 +38,6 @@ export function Checkpoint({ children, preview }: { /** The part's own rows. */ 
   const part = partOf(position.at);
   const parts = partsFor(plan);
   const following = parts[parts.indexOf(part) + 1];
-  const [published, setPublished] = useState(false);
   const [looking, setLooking] = useState(false);
   const [changingTimes, setChangingTimes] = useState(false);
   const notice = useOrderTimesNotice({ businessId, pageId, locale, flush: draft.flush, onChangeTimes: () => setChangingTimes(true) });
@@ -42,7 +53,7 @@ export function Checkpoint({ children, preview }: { /** The part's own rows. */ 
     if (!(await draft.publish())) return;
     setup.pass(part);
     if (!following) setup.finish();
-    setPublished(true);
+    onPublished();
   }
 
   useStepFrame({
@@ -57,7 +68,6 @@ export function Checkpoint({ children, preview }: { /** The part's own rows. */ 
     onPrimary: () => { void notice.guard(() => void publish()); return false; },
   });
 
-  if (published) return <Published part={part} following={following} />;
   return (
     <div className="grid gap-3" data-checkpoint={part}>
       <div className="grid gap-1">

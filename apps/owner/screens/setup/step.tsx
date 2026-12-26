@@ -41,7 +41,8 @@ export const StepsContext = createContext<{ openSteps: () => void; leave: () => 
 
 export const StepFrameContext = createContext<(frame: StepFrame | null) => void>(() => undefined);
 
-/** Call on every render of a screen. The bottom bar shows only once a screen has called it. */
+/** Call on every render of a screen. The bottom bar shows only once a screen has called it. Only one mounted component
+ *  may call it at a time: two would take turns setting the bar and never stop. */
 export function useStepFrame(frame: StepFrame): void {
   const register = useContext(StepFrameContext);
   const latest = useRef(frame);

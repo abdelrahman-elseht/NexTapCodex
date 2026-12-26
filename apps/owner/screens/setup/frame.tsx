@@ -71,7 +71,7 @@ export function SetupFrame({ setup, onLocale, onLeave }: { setup: SetupState; on
                   </button>
                 ) : <span />}
                 <button type="button" onClick={openSteps} aria-haspopup="dialog" aria-label={`${line}. ${t.whereYouAre}`} data-steps className="flex min-h-11 min-w-0 items-center justify-center gap-1 text-sm text-muted-foreground">
-                  <span className="truncate" aria-live="polite">{line}</span>
+                  <span className="min-w-0 text-center leading-tight" aria-live="polite">{line}</span>
                   <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
                 </button>
                 <button type="button" lang={locale === "ar" ? "en" : "ar"} onClick={() => onLocale(locale === "ar" ? "en" : "ar")} className="min-h-11 rounded-[10px] border px-3 text-sm font-medium">
