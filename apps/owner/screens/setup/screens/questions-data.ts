@@ -95,7 +95,7 @@ const en = {
   sheet: {
     new: "Your own question", change: "Change the question", question: "Question", answer: "Answer", add: "Add the question", save: "Save", close: "Close",
     other: (to: Locale): string => (to === "ar" ? "In Arabic" : "In English"), otherNone: "not written",
-    otherHelp: (to: Locale): string => (to === "ar" ? "Without Arabic, Arabic readers see it as written above." : "Without English, English readers see it as written above."),
+    otherHelp: (to: Locale): string => (to === "ar" ? "Without Arabic, the Arabic page shows it in English." : "Without English, the English page shows it in Arabic."),
     needQuestion: "Write the question.", needAnswer: "Write the answer.", twice: "This question is already in the list.",
   },
 };
@@ -107,7 +107,7 @@ const ar: QuestionsCopy = {
   sheet: {
     new: "سؤال من عندك", change: "تعديل السؤال", question: "السؤال", answer: "الإجابة", add: "أضف السؤال", save: "حفظ", close: "إغلاق",
     other: (to) => (to === "ar" ? "بالعربية" : "بالإنجليزية"), otherNone: "لم يُكتب",
-    otherHelp: (to) => (to === "ar" ? "بدون العربية يراه قرّاء العربية كما كتبته بالأعلى." : "بدون الإنجليزية يراه قرّاء الإنجليزية كما كتبته بالأعلى."),
+    otherHelp: (to) => (to === "ar" ? "بدون العربية يظهر السؤال بالإنجليزية في الصفحة العربية." : "بدون الإنجليزية يظهر السؤال بالعربية في الصفحة الإنجليزية."),
     needQuestion: "اكتب السؤال.", needAnswer: "اكتب الإجابة.", twice: "هذا السؤال موجود في القائمة.",
   },
 };

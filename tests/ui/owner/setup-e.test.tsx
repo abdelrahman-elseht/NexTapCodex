@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ProfileModel, ProfileService } from "@/apps/owner/screens/live-editor/profile-model";
 import { faqWith, questionRows, replacedKey, suggestedQuestions, type Faq } from "@/apps/owner/screens/setup/screens/questions-data";
-import { IDEAS, ideaCard, ideaRows, inListOrder, pictureLanguage, serviceRows, withoutStaleReady } from "@/apps/owner/screens/setup/screens/services-data";
+import { exampleCard, IDEAS, ideaCard, ideaRows, inListOrder, pictureLanguage, serviceRows, withoutStaleReady } from "@/apps/owner/screens/setup/screens/services-data";
 import type { ServiceOption } from "@/apps/owner/screens/onboarding/types";
 
 const page = (patch: Record<string, unknown> = {}) => ({ language: "en", services: [], faqs: [], contact: { phone: "", whatsapp: "" }, contactEntries: [], ...patch }) as unknown as ProfileModel;
@@ -30,6 +30,11 @@ describe("new setup: services", () => {
     const card = ideaCard(IDEAS[0]!, "en");
     expect(pictureLanguage(card, "en", "ar")).toBe("ar");
     expect(pictureLanguage({ ...card, points: ["Up to 50 guests"] }, "en", "ar")).toBe("en");
+  });
+
+  it("has an example card to picture while nothing is ticked, also where café ideas make no sense", () => {
+    expect(exampleCard(ideaRows([], [], "restaurant", "en"), "en").title).toBe("Book a table");
+    expect(exampleCard(ideaRows([], [], "retail", "en"), "ar").title).toBe("خدمتك");
   });
 
   it("writes a ready card in both languages and drops the ready translation of a rewritten word", () => {

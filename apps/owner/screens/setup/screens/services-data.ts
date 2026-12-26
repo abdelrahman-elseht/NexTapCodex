@@ -95,6 +95,15 @@ export function inListOrder(cards: readonly ProfileService[], added: ReadonlySet
   return next;
 }
 
+/** The card pictured while none is ticked, so the owner sees what one looks like: the first ready idea, else a bare card. Never saved. */
+export function exampleCard(ideas: readonly IdeaRow[], language: Locale): ProfileService {
+  const idea = ideas.find((row) => row.idea)?.idea;
+  if (idea) return ideaCard(idea, language);
+  const title = servicesCopy(language).yourService;
+  return { id: "svc-example", title, description: "", image: { src: "", alt: title }, cta: { to: "whatsapp" },
+    i18n: { [otherOf(language)]: { title: servicesCopy(otherOf(language)).yourService } } } as ProfileService;
+}
+
 export type IdeaRow = { id: string; title: string; icon: LucideIcon; idea: Idea | undefined; option: ServiceOption | undefined };
 export const IDEAS_SHOWN = 3;
 
@@ -138,7 +147,7 @@ export function rowNote(card: ProfileService, currency: string, locale: Locale):
 }
 
 const en = {
-  title: "What do you offer?", front: "The card", back: "After a tap: its back", found: "Found in your posts", yours: "Your services", ticked: "Ticked = on your page",
+  title: "What do you offer?", front: "The card", example: "Example: the card", yourService: "Your service", back: "After a tap: its back", found: "Found in your posts", yours: "Your services", ticked: "Ticked = on your page",
   ideas: "Ideas for you", own: "Add your own service", writing: "Writing the words…", untitled: "No name yet", open: (name: string) => `Change ${name}`, add: (name: string) => `Add ${name}`,
   view: {
     front: "Front: photo, name", back: "Back", photo: "Photo", name: "Name", description: "Short description", price: "Price", shownAs: "Shown as “From …”", points: "Up to 3 points",
@@ -152,7 +161,7 @@ const en = {
 };
 export type ServicesCopy = typeof en;
 const ar: ServicesCopy = {
-  title: "ماذا تقدمون؟", front: "البطاقة", back: "بعد الضغط: ظهرها", found: "وجدناها في منشوراتك", yours: "خدماتك", ticked: "المختارة تظهر في صفحتك",
+  title: "ماذا تقدمون؟", front: "البطاقة", example: "مثال: البطاقة", yourService: "خدمتك", back: "بعد الضغط: ظهرها", found: "وجدناها في منشوراتك", yours: "خدماتك", ticked: "المختارة تظهر في صفحتك",
   ideas: "أفكار لك", own: "أضف خدمة من عندك", writing: "نكتب الكلام…", untitled: "بدون اسم بعد", open: (name) => `تعديل ${name}`, add: (name) => `أضف ${name}`,
   view: {
     front: "الوجه: الصورة والاسم", back: "الظهر", photo: "الصورة", name: "الاسم", description: "وصف قصير", price: "السعر", shownAs: "يظهر هكذا: «من …»", points: "حتى 3 نقاط",

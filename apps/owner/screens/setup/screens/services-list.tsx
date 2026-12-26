@@ -20,8 +20,8 @@ const back = cardFace(true);
 /** A service card's height over its width (site.css .flip). */
 export const CARD_RATIO = 226 / 323;
 
-export function ServicesList({ rows, ideas, html, hasPicture, writing, onToggle, onOpen, onIdea, onOwn, onContinue }: {
-  rows: ServiceRow[]; ideas: IdeaRow[]; html: string | null; hasPicture: boolean; writing: ReadonlySet<string>;
+export function ServicesList({ rows, ideas, html, hasPicture, example, writing, onToggle, onOpen, onIdea, onOwn, onContinue }: {
+  rows: ServiceRow[]; ideas: IdeaRow[]; html: string | null; hasPicture: boolean; /** The picture is of no card of theirs. */ example: boolean; writing: ReadonlySet<string>;
   onToggle: (row: ServiceRow) => void; onOpen: (row: ServiceRow) => void; onIdea: (idea: IdeaRow) => void; onOwn: () => void; onContinue: () => void;
 }) {
   const { locale, model, ctx } = useSetup();
@@ -34,7 +34,7 @@ export function ServicesList({ rows, ideas, html, hasPicture, writing, onToggle,
       <h1 className="text-2xl font-bold tracking-tight">{t.title}</h1>
       {hasPicture && (
         <div className="grid grid-cols-2 gap-3">
-          {([[front, t.front], [back, t.back]] as const).map(([prepare, caption]) => (
+          {([[front, example ? t.example : t.front], [back, t.back]] as const).map(([prepare, caption]) => (
             <figure key={caption} className="grid gap-1.5">
               <PartPicture html={html} prepare={prepare} ratio={CARD_RATIO} label={caption} />
               <figcaption className="text-center text-sm text-muted-foreground">{caption}</figcaption>

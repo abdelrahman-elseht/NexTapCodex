@@ -56,9 +56,9 @@ function Body({ row, locale, language, taken, onSave, onClose }: { row: Question
           <div className="grid gap-2 pb-3">
             <TextBox id="setup-question-other" label={t.question} dir={otherDir} lang={other} value={second.question} autoComplete="off" onChange={(event) => setSecond({ ...second, question: event.target.value })} />
             <WordsBox id="setup-answer-other" label={t.answer} dir={otherDir} lang={other} value={second.answer} className="min-h-20" onChange={(event) => setSecond({ ...second, answer: event.target.value })} />
-            <p className="text-xs text-muted-foreground">{t.otherHelp(other)}</p>
           </div>
         )}
+        {!(second.question.trim() && second.answer.trim()) && <p className="pb-3 text-xs text-muted-foreground">{t.otherHelp(other)}</p>}
       </div>
       {asked && problem && <p role="alert" className="text-center text-sm text-red-800">{problem}</p>}
       <Button type="button" size="touch" className="h-13 w-full rounded-xl text-base font-semibold" onClick={save}>{row ? t.save : t.add}</Button>

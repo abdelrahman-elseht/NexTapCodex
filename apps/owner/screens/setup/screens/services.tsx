@@ -8,7 +8,7 @@ import { useReading } from "../reading";
 import { useSetup } from "../step";
 import { usePageDrawing } from "./part-picture";
 import { ServiceView } from "./service-view";
-import { ideaCard, ideaRows, serviceRows, servicesCopy, inListOrder, pictureLanguage, type IdeaRow, type ServiceRow } from "./services-data";
+import { ideaCard, ideaRows, serviceRows, servicesCopy, inListOrder, exampleCard, pictureLanguage, type IdeaRow, type ServiceRow } from "./services-data";
 import { ServicesList } from "./services-list";
 import { useUnticked } from "./ticks";
 import { useCardWording } from "./word-cards";
@@ -68,12 +68,12 @@ export default function Screen() {
   const opened = open ? model.services.find((service) => service.id === open.id) ?? open.draft ?? rows.find((row) => row.id === open.id)?.card : undefined;
   const ticked = rows.filter((row) => row.on);
   const first = (ticked.find((row) => row.card.price || row.card.points?.length) ?? ticked[0])?.card;
-  const pictured = opened ?? first;
+  const pictured = opened ?? first ?? exampleCard(ideas, model.language);
   const untitled = servicesCopy(locale).untitled;
-  const previewModel = useMemo<ProfileModel>(() => ({ ...model, services: pictured ? [{ ...pictured, title: pictured.title || untitled }] : [], hiddenSections: [] }), [model, pictured, untitled]);
-  const viewer = pictured ? pictureLanguage(pictured, model.language, locale) : locale;
+  const previewModel = useMemo<ProfileModel>(() => ({ ...model, services: [{ ...pictured, title: pictured.title || untitled }], hiddenSections: [] }), [model, pictured, untitled]);
+  const viewer = pictureLanguage(pictured, model.language, locale);
   const { html, failed } = usePageDrawing({ model: previewModel, businessId, pageId, viewer });
-  const picture = failed || !pictured ? null : html;
+  const picture = failed ? null : html;
 
   // a card opens at its top; going back returns to where the list was
   const listAt = useRef(0);
@@ -90,7 +90,7 @@ export default function Screen() {
   }
   const remember = (then: () => void) => { listAt.current = window.scrollY; then(); };
   return (
-    <ServicesList rows={rows} ideas={ideas} html={picture} hasPicture={Boolean(pictured) && !failed} writing={wording.writing}
+    <ServicesList rows={rows} ideas={ideas} html={picture} hasPicture={!failed} example={!first} writing={wording.writing}
       onToggle={toggle} onOpen={(row) => remember(() => openRow(row))} onIdea={addIdea} onOwn={() => remember(addOwn)} onContinue={addPending} />
   );
 }

@@ -54,8 +54,7 @@ function Frame({ html, prepare, width, shown, onReady, title }: { html: string; 
   return (
     <iframe srcDoc={html} title={title} tabIndex={-1} frameBorder="0" className="pointer-events-none absolute top-0 left-0 block border-0" style={{ ...style, visibility: shown && box ? "visible" : "hidden" }}
       onLoad={(event) => {
-        const frame = event.currentTarget;
-        const doc = frame.contentDocument;
+        const doc = event.currentTarget.contentDocument;
         const target = doc && prepare(doc);
         if (!target) { onReady(null); return; }
         const rect = target.getBoundingClientRect();
@@ -66,9 +65,12 @@ function Frame({ html, prepare, width, shown, onReady, title }: { html: string; 
   );
 }
 
+type Cut = (doc: Document) => HTMLElement | null;
+
 /** The piece `prepare` keeps of the drawn page, at the width of its place; `ratio` (height over width) holds the space
- *  until it is drawn. A redraw shows only once it is ready, so typing never blinks. */
-export function PartPicture({ html, prepare, ratio, label }: { html: string | null; prepare: (doc: Document) => HTMLElement | null; ratio: number; label: string }) {
+ *  until it is drawn. A change of the page or of `prepare` (a card turned over) draws a new frame, shown only once it is
+ *  ready, so typing never blinks; a frame is never cut twice (the page's card does not redraw itself when turned late). */
+export function PartPicture({ html, prepare, ratio, label }: { html: string | null; prepare: Cut; ratio: number; label: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -79,15 +81,19 @@ export function PartPicture({ html, prepare, ratio, label }: { html: string | nu
     resize?.observe(element);
     return () => resize?.disconnect();
   }, []);
-  const [live, setLive] = useState<{ html: string; ratio: number } | null>(null);
-  const frames = [...new Set([live?.html, html].filter((item): item is string => Boolean(item)))];
-  const numbers = useRef(new Map<string, number>());
-  const numberOf = (item: string) => { if (!numbers.current.has(item)) numbers.current.set(item, numbers.current.size + 1); return numbers.current.get(item)!; };
+  const [live, setLive] = useState<{ html: string; prepare: Cut; ratio: number } | null>(null);
+  const isLive = (item: { html: string; prepare: Cut }) => item.html === live?.html && item.prepare === live?.prepare;
+  const frames = [...(live ? [{ html: live.html, prepare: live.prepare }] : []), ...(html && !isLive({ html, prepare }) ? [{ html, prepare }] : [])];
+  // only the frames shown now are remembered, so typing does not pile up old pages
+  const made = useRef(0);
+  const kept = useRef<Array<{ html: string; prepare: Cut; key: number }>>([]);
+  const keyed = frames.map((item) => ({ ...item, key: kept.current.find((old) => old.html === item.html && old.prepare === item.prepare)?.key ?? ++made.current }));
+  kept.current = keyed;
   return (
     <div ref={box} dir="ltr" data-part-picture role="img" aria-label={label} className="relative w-full overflow-hidden rounded-2xl bg-muted" style={{ height: width * (live?.ratio ?? ratio) }}>
-      {frames.map((item) => (
-        <Frame key={numberOf(item)} html={item} prepare={prepare} width={width} title={label} shown={item === live?.html}
-          onReady={(next) => { if (next !== null) setLive({ html: item, ratio: next }); }} />
+      {keyed.map((item) => (
+        <Frame key={item.key} html={item.html} prepare={item.prepare} width={width} title={label} shown={isLive(item)}
+          onReady={(next) => { if (next !== null) setLive({ html: item.html, prepare: item.prepare, ratio: next }); }} />
       ))}
     </div>
   );
