@@ -46,6 +46,7 @@ const Overview = lazy(() => import("./screens/overview"));
 const More = lazy(() => import("./screens/more"));
 const Account = lazy(() => import("./screens/account"));
 const Onboarding = lazy(() => import("./screens/onboarding/onboarding-screen"));
+const NewSetup = lazy(() => import("./screens/setup/setup-route"));
 const ShareScreen = lazy(() => import("./screens/share/share-screen"));
 const LiveEditor = lazy(() => import("./screens/live-editor/home/pages-route"));
 const Catalog = lazy(() => import("./screens/catalog"));
@@ -168,6 +169,8 @@ export function OwnerApplication() {
       <Routes>
         {/* The setup wizard is a full-screen flow of its own, outside the workspace shell. */}
         <Route path="/owner/businesses/:businessId/pages/:pageId/setup" element={<Suspense fallback={<LoadingState />}><Onboarding locale={locale} setLocale={setLocale} /></Suspense>} />
+        {/* The new setup, while it is being built (screens/setup). */}
+        <Route path="/owner/businesses/:businessId/pages/:pageId/setup/new" element={<Suspense fallback={<LoadingState />}><NewSetup locale={locale} setLocale={setLocale} /></Suspense>} />
         <Route
           path="/owner/businesses/:businessId/pages/:pageId/*"
           element={<OwnerWorkspace locale={locale} setLocale={setLocale} />}

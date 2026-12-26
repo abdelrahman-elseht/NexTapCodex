@@ -1,0 +1,99 @@
+// Owns a part's checkpoint: the real page, then "Publish now" or "Keep going". Publishing is the page editor's own (with
+// the notice before ordering times start); a name, a number or a detail still marked unsure stops it, with the way to the
+// screen that fixes it. Excludes each part's own rows (screens/*-ready.tsx) and the screen after publishing (published.tsx).
+import { useContext, useState, type ReactNode } from "react";
+import { ChevronRight, ListChecks } from "lucide-react";
+import { Sheet, SheetContent, SheetTitle } from "@/apps/shared/components/ui/sheet";
+import { Button } from "@/apps/shared/components/ui/button";
+import { useOrderTimesNotice } from "../live-editor/order-times-notice";
+import { allRedKeys, missingWithoutReds } from "../onboarding/fields";
+import { OrderTimesSheet } from "../onboarding/order-times-sheet";
+import { emptyStatuses, type TextFieldKey } from "../onboarding/types";
+import { setupCopy } from "./copy";
+import { headerCount, partOf, partsFor, type SetupScreen } from "./flow";
+import { PagePreview } from "./page-preview";
+import { Published } from "./published";
+import { StepsContext, useSetup, useStepFrame } from "./step";
+
+/** The screen that holds each detail that can be marked unsure. */
+const HOLDS: Record<TextFieldKey, SetupScreen> = { nameAr: "cafe", nameEn: "cafe", area: "cafe", hours: "hours", phone: "reach", whatsapp: "reach", address: "reach" };
+
+export function Checkpoint({ children, preview }: { /** The part's own rows. */ children?: ReactNode; /** Shown instead of the page. */ preview?: ReactNode }) {
+  const setup = useSetup();
+  const { locale, position, plan, model, fields, draft, businessId, pageId } = setup;
+  const t = setupCopy(locale);
+  const { openSteps, leave } = useContext(StepsContext);
+  const part = partOf(position.at);
+  const parts = partsFor(plan);
+  const following = parts[parts.indexOf(part) + 1];
+  const [published, setPublished] = useState(false);
+  const [looking, setLooking] = useState(false);
+  const [changingTimes, setChangingTimes] = useState(false);
+  const notice = useOrderTimesNotice({ businessId, pageId, locale, flush: draft.flush, onChangeTimes: () => setChangingTimes(true) });
+
+  // nothing marked unsure here: this is only what the page does not hold at all
+  const missing = missingWithoutReds(model, emptyStatuses());
+  const reds = allRedKeys(fields);
+  const fixes = [...new Set<SetupScreen>([...missing.map((what) => (what === "name" ? "cafe" as const : "reach" as const)), ...reds.map((key) => HOLDS[key])])];
+  const fixName = (screen: SetupScreen) => (screen === "cafe" ? t.openName : screen === "hours" ? t.openHours : t.openNumbers);
+  const hint = missing.length ? t.missingBasics : reds.length ? t.checkFirst : draft.publishIssue?.message ?? "";
+
+  async function publish() {
+    if (!(await draft.publish())) return;
+    setup.pass(part);
+    if (!following) setup.finish();
+    setPublished(true);
+  }
+
+  useStepFrame({
+    primary: t.publish,
+    disabled: fixes.length > 0,
+    busy: draft.publishing || notice.checking,
+    hint,
+    secondary: following === "menu" || following === "orders" ? { label: t.keepGoing[following], onPress: () => setup.next(position.at) } : undefined,
+    // the last part offers a look at the whole page first; a plan with only the page part offers to stop here
+    skip: following ? null : part === "page" ? t.leave : t.seeFirst,
+    onSkip: part === "page" ? leave : () => setLooking(true),
+    onPrimary: () => { void notice.guard(() => void publish()); return false; },
+  });
+
+  if (published) return <Published part={part} following={following} />;
+  return (
+    <div className="grid gap-3" data-checkpoint={part}>
+      <div className="grid gap-1">
+        <h1 className="text-2xl font-semibold">{t.ready[part]}</h1>
+        <p className="text-sm text-muted-foreground">{t.readyNote[part]}</p>
+      </div>
+      {fixes.length > 0 && (
+        <ul className="grid gap-1.5">
+          {fixes.map((screen) => (
+            <li key={screen}><Button type="button" variant="outline" size="touch" data-fix={screen} className="w-full justify-between" onClick={() => setup.go(screen)}>{fixName(screen)}<ChevronRight aria-hidden="true" className="rtl:rotate-180" /></Button></li>
+          ))}
+        </ul>
+      )}
+      {preview ?? <PagePreview />}
+      <ul className="grid">
+        {children}
+        <li>
+          <button type="button" data-again onClick={openSteps} className="flex min-h-14 w-full items-center gap-3 border-b text-start">
+            <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-muted"><ListChecks className="size-5" /></span>
+            <span className="grid min-w-0 flex-1"><span className="text-sm font-medium">{t.again}</span><span className="text-xs text-muted-foreground">{t.allSteps(headerCount(position.at, plan).total)}</span></span>
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
+          </button>
+        </li>
+      </ul>
+      {notice.sheet}
+      <OrderTimesSheet open={changingTimes} ctx={setup.ctx} onDraftRevision={draft.adoptDraftRevision} onClose={() => setChangingTimes(false)}
+        onOpenHours={() => { setChangingTimes(false); setup.go("hours"); }} />
+      <Sheet open={looking} onOpenChange={setLooking}>
+        <SheetContent side="bottom" showCloseButton={false} aria-describedby={undefined} dir={locale === "ar" ? "rtl" : "ltr"} lang={locale} className="mx-auto data-[side=bottom]:h-[92svh] w-full max-w-xl gap-0 rounded-t-2xl p-0">
+          <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
+            <SheetTitle>{t.preview}</SheetTitle>
+            <Button type="button" variant="ghost" size="touch" onClick={() => setLooking(false)}>{t.close}</Button>
+          </div>
+          {looking && <PagePreview className="min-h-0 flex-1" />}
+        </SheetContent>
+      </Sheet>
+    </div>
+  );
+}

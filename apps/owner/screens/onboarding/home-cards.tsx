@@ -7,6 +7,7 @@ import { Check, ChevronRight, Circle } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { ownerGet } from "@/apps/owner/api";
 import { Frame, pathFor } from "@/apps/owner/ui";
+import { SetupCard } from "../setup/home-card";
 import { getProgress } from "./api";
 import { copyFor, type OnboardingCopy } from "./copy";
 import type { Locale, Progress } from "./types";
@@ -16,8 +17,10 @@ const hiddenKey = (pageId: string) => `nextap.owner.setup-checklist-hidden.${pag
 export const qrSeenKey = (pageId: string) => `nextap.owner.qr-opened.${pageId}`;
 
 /** The wizard opens by itself only while the page is neither finished nor live (existing pages are never forced into it). */
-export const wizardIsDue = (progress: Progress | null): boolean => Boolean(progress && progress.completedAt === null && !progress.published);
-export const resumeCardIsDue = (progress: Progress | null): boolean => Boolean(progress && progress.completedAt === null && progress.published && progress.step !== "welcome");
+export const wizardIsDue = (progress: Progress | null): boolean => Boolean(progress && progress.completedAt === null && !progress.published && !progress.resume.setup);
+export const resumeCardIsDue = (progress: Progress | null): boolean => Boolean(progress && progress.completedAt === null && progress.published && progress.step !== "welcome" && !progress.resume.setup);
+/** Someone part way through the new setup (screens/setup) gets its card instead. */
+export const setupCardIsDue = (progress: Progress | null): boolean => Boolean(progress && progress.completedAt === null && progress.resume.setup);
 
 /** `folded`: one line with the count, opened by a press; Home uses it once setup is finished, so it stays quiet there. */
 export function Checklist({ t, items, hrefs, onHide, onQr, folded = false }: { t: OnboardingCopy; items: ChecklistItem[]; hrefs: Record<string, string>; onHide: () => void; onQr: () => void; folded?: boolean }) {
@@ -95,6 +98,7 @@ export function OnboardingHome({ businessId, pageId, locale }: { businessId: str
   const hrefs = Object.fromEntries(items.map((item) => [item.id, pathFor(businessId, pageId, item.route)]));
   return (
     <div className="mb-4 grid gap-4">
+      {setupCardIsDue(saved.progress) && <SetupCard businessId={businessId} pageId={pageId} locale={locale} position={saved.progress!.resume.setup!} />}
       {resumeCardIsDue(saved.progress) && (
         <Frame title={t.home.resumeTitle} action={<Button nativeButton={false} size="touch" variant="outline" render={<Link to={pathFor(businessId, pageId, "setup")} />}>{t.home.resume}</Button>}>
           <span className="sr-only">{t.home.resumeTitle}</span>
