@@ -9,6 +9,7 @@ Parent: [owner screens index](../INDEX.md). Spec, approved design and build stat
 - `copy.ts`: the frame's words. A screen's words live with the screen.
 - `screens/`: one file per screen, plus `index.ts` (the list) and `not-built.tsx` (what an unbuilt screen shows).
 - "hours" and "reach" (piece C) keep their rules apart: `screens/hours-pick.ts` (which days, what is written, the week in words) and `screens/reach-contacts.ts` (the main number, the groups, adding), both pure, with `screens/reach-place.tsx` (address, branches, Wi-Fi) and `screens/setup-row.tsx` (the one-line row).
+- "services" and "questions" (piece E): `screens/services.tsx` with `services-list.tsx` (the list), `service-view.tsx` (one card, front and back), `word-cards.ts` (the wording of found cards, up to three per request) and `services-data.ts`; `screens/questions.tsx` with `question-sheet.tsx` and `questions-data.ts`. Both use `part-picture.tsx` (a piece of the real page, drawn in the browser) and `ticks.ts` (what the owner unticked, kept on the phone).
 
 ## What `useReading()` gives a screen
 
