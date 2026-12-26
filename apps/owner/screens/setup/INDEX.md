@@ -11,6 +11,7 @@ Parent: [owner screens index](../INDEX.md). Spec, approved design and build stat
 - `screens/`: one file per screen, plus `index.ts` (the list) and `not-built.tsx` (what an unbuilt screen shows).
 - "hours" and "reach" (piece C) keep their rules apart: `screens/hours-pick.ts` (which days, what is written, the week in words) and `screens/reach-contacts.ts` (the main number, the groups, adding), both pure, with `screens/reach-place.tsx` (address, branches, Wi-Fi) and `screens/setup-row.tsx` (the one-line row).
 - "services" and "questions" (piece E): `screens/services.tsx` with `services-list.tsx` (the list), `service-view.tsx` (one card, front and back), `word-cards.ts` (the wording of found cards, up to three per request) and `services-data.ts`; `screens/questions.tsx` with `question-sheet.tsx` and `questions-data.ts`. Both use `part-picture.tsx` (a piece of the real page, drawn in the browser) and `ticks.ts` (what the owner unticked, kept on the phone).
+- "sections" and "flavours" (piece G): `screens/sections.tsx` with `sections-add.tsx` (nothing read), `menu-section-list.tsx`, `menu-chips.tsx` (the guest page's category row), `menu-sheets.tsx` and `menu-fields.tsx`; `screens/flavours.tsx` with `flavour-sheets.tsx`. Rules, pure: `menu-model.ts` (a reading into sections and items, pasted lists, moving and merging), `menu-lists.ts` (section ideas), `menu-ready-sections.ts` (ready café sections), `menu-flavours.ts` (joining and keeping apart). `use-menu.ts` loads and saves.
 
 ## What `useReading()` gives a screen
 
@@ -29,3 +30,16 @@ Photos are read as they arrive, while the owner moves on, so every value can cha
 | `hoursHint` | hours as printed, when they could not be made into a week |
 
 Names, place, numbers and hours are already written into the draft, marked unsure where they are (`fields`), and only where the page was empty. `useUploads()` (the tiles and their adding) is for the "send" screen.
+
+## The menu the setup saves (read before pieces H to K)
+
+It is the ordinary catalog draft the Products screen edits (`GET` and `PUT /catalog`, with its revision); nothing is new in the database.
+
+- A section is a category: `{ id, title: { en, ar }, imageAssetId? }`, in menu order. Ids made here start `setup-`.
+- An item's section is `categoryIds[0]`. `priceMinor` is null until someone types it (a price is never guessed). A published item with no price shows none.
+- Either name can be missing when it is not known; the page's language is always there.
+- Flavours are the option group with id `flavour` (`FLAVOUR_GROUP_ID`): single, required, each choice `{ label, priceMinorDelta?, imageAssetId?, soldOut? }`. The item's `priceMinor` is the lowest flavour's; a delta is what a flavour costs above it.
+
+Use `useMenu()` (`screens/use-menu.ts`): `menu`, `change(fn)` (shows at once, then saves; `fn` must give the same result when run again on a newer menu), `flush()` before moving on, `marks` and `mark(fn)`. Only one mounted component may use it. It also takes a waiting photo reading into the menu, whichever screen is open.
+
+`marks` live only in this browser (`nextap.owner.setup.menu.<business>.<page>`), so no screen may need them to work: `unsure[itemId]` lists `"price"` and `"name"` the reader doubted (the prices screen shows these first); `joined` holds the items each joined item was made of; `apart` the families kept apart.
