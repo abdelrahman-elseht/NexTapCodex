@@ -4,7 +4,7 @@ import { getProfileTemplate } from "../profile-templates";
 import { DomainError } from "./errors";
 import { readIdempotentResult, requestDigest } from "./operations";
 import { sha256Hex } from "./digests";
-import { getCatalogSnapshotByRevision } from "./catalog";
+import { catalogImageIds, getCatalogSnapshotByRevision } from "./catalog";
 import { applySoldOut, loadSoldOut } from "./catalog-sold-out";
 import { derivativeObjectKey, publicDerivativeStatements, writeAndVerify, writePublicDerivatives } from "./publication-media/derivatives";
 import { applyScheduleEffectsToSnapshot, liveOffersOf } from "./schedule-effects";
@@ -118,12 +118,6 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   // (the brand's opens a second one for a moment), so a new read joins a chain (after an await) and does not start one of its own.
   const brandRead = getBusinessBrandSettings(env.DB, page.business_id);
   const contentRead = loadProfileContent(env.DB, page.id, input.source === "live");
-  const mediaRead = (async () => {
-    const [brand, content] = [await brandRead, await contentRead];
-    const brandAssetIds = [brand.logoAssetId, brand.coverAssetId].filter((id): id is string => id !== null);
-    return loadPublicationMedia(env.DB, page.id, page.business_id, brandAssetIds, input.source === "live" ? liveMediaIds(content.json) : []);
-  })();
-  const paletteRead = (async () => classicPaletteColors(env.DB, await brandRead))();
   const revisionRead = (async () => {
     if (!getEntitlements(page.plan_tier).catalog) return 0;
     const row = await env.DB.prepare("SELECT published_revision FROM page_catalogs WHERE page_id = ?")
@@ -134,6 +128,15 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     const revision = await revisionRead;
     return revision > 0 ? getCatalogSnapshotByRevision(env.DB, { businessId: page.business_id, pageId: page.id, revision }) : null;
   })();
+  const mediaRead = (async () => {
+    const [brand, content] = [await brandRead, await contentRead];
+    const brandAssetIds = [brand.logoAssetId, brand.coverAssetId].filter((id): id is string => id !== null);
+    // A republish of the live version keeps the photos it shows, also ones the draft has since replaced: the profile's and the menu's.
+    const catalog = input.source === "live" ? await catalogRead : null;
+    const live = input.source === "live" ? [...liveMediaIds(content.json), ...(catalog ? catalogImageIds(catalog) : [])] : [];
+    return loadPublicationMedia(env.DB, page.id, page.business_id, brandAssetIds, live);
+  })();
+  const paletteRead = (async () => classicPaletteColors(env.DB, await brandRead))();
   const soldOutRead = (async () => await catalogRead ? loadSoldOut(env.DB, page.id, new Date()) : new Map<string, string>())();
   // The schedules this publish puts on the page (publication-schedules.ts): one read, and a planned start's own row after it.
   const effectsRead = loadPublicationSchedules(env.DB, { pageId: page.id,
