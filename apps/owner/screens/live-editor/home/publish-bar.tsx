@@ -1,6 +1,6 @@
 // Owns the bottom of the Pages lists: what waits to be published, the one Publish button, what a publish answered, and
 // the questions a save can ask (another phone changed the page). The button is there only while something waits.
-// It is under "See my page" too. The offers window can ring Publish: the rest of the screen dims, as in a lesson, until
+// Someone who may not publish gets no button, only who has to publish it. It is under "See my page" too. The offers window can ring Publish: the rest of the screen dims, as in a lesson, until
 // the next tap or key. Excludes publishing itself (../publish.ts, ../use-profile-draft.ts).
 import { useEffect, useRef, type ReactNode } from "react";
 import { Check } from "lucide-react";
@@ -29,6 +29,8 @@ export type PublishBarProps = {
   conflict: boolean;
   liveUrl: string | null;
   onPublish: () => void;
+  /** False for a helper without "Publish changes": the server refuses their publish. */
+  canPublish?: boolean | undefined;
   /** What has to be done before Publish can work, said while the button waits. */
   before?: string | undefined;
   /** Point Publish out, after "Show me the Publish button". */
@@ -51,7 +53,7 @@ export type PublishBarProps = {
 };
 
 export function PagePublishBar(props: PublishBarProps) {
-  const { locale, status, waiting, publishing, publishState, issue, notice, conflict, liveUrl, ring, onRingDone } = props;
+  const { locale, status, waiting, publishing, publishState, issue, notice, conflict, liveUrl, ring, onRingDone, canPublish = true } = props;
   const publish = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!ring) return;
@@ -72,6 +74,7 @@ export function PagePublishBar(props: PublishBarProps) {
   const line = status === "saving" ? t("Saving…", "جارٍ الحفظ…")
     : status === "error" ? t("Not saved yet", "لم يُحفظ بعد")
       : undo ? props.savedText ?? t("Saved. Customers don't see it yet.", "تم الحفظ. العملاء لا يرونه بعد.")
+      : !canPublish ? `${saved ? `${saved} ` : ""}${t("Someone who can publish has to publish it.", "يلزم أن ينشره من له صلاحية النشر.")}`
       : props.neverPublished ? t("Your page is not online yet. Publish it for customers to see it.", "صفحتك ليست على الإنترنت بعد. انشرها ليراها العملاء.")
         : saved ? `${saved} ${t("Customers see it after you publish.", "يراه العملاء بعد النشر.")}`
           : t("You have changes customers don't see yet.", "عندك تعديلات لم يرها العملاء بعد.");
@@ -125,21 +128,23 @@ export function PagePublishBar(props: PublishBarProps) {
             {!issue && !conflict && (
               <div className="flex items-center justify-center gap-2">
                 <p role="status" aria-live="polite" className="text-center text-sm text-balance text-muted-foreground">
-                  {(saved || undo) && status !== "saving" && status !== "error" && (undo || !props.neverPublished) && <Check aria-hidden="true" className="me-1.5 inline size-4 align-text-bottom" />}
+                  {(saved || undo) && status !== "saving" && status !== "error" && (undo || !canPublish || !props.neverPublished) && <Check aria-hidden="true" className="me-1.5 inline size-4 align-text-bottom" />}
                   <span>{line}</span>
                 </p>
                 {undo && <Button type="button" variant="link" className="min-h-11 shrink-0 px-1 font-semibold underline" data-help="identity.undo" onClick={undo}>{t("Undo", "تراجع")}</Button>}
               </div>
             )}
-            {props.before && !issue && <p role="status" className="text-center text-sm text-balance text-destructive">{props.before}</p>}
+            {canPublish && props.before && !issue && <p role="status" className="text-center text-sm text-balance text-destructive">{props.before}</p>}
             {props.extra}
             {/* Takes the next tap, over the preview frame too (its own taps never reach this document). */}
-            {ring && <div aria-hidden="true" data-testid="publish-ring-catcher" className="fixed inset-0 z-[59]" onClick={onRingDone} />}
-            <Button ref={publish} type="button" size="touch-lg" data-help="pages.publish" data-help-state={publishState} data-ring={ring || undefined}
-              className={cn("w-full text-base font-semibold motion-reduce:transition-none", ring && "relative z-[60] shadow-[0_0_0_6px_var(--background),0_0_0_200vmax_rgb(0_0_0/0.55)]")}
-              disabled={publishing} aria-busy={publishing} onClick={() => { onRingDone?.(); props.onPublish(); }}>
-              {publishing ? <PublishingLabel locale={locale} /> : t("Publish", "نشر")}
-            </Button>
+            {canPublish && ring && <div aria-hidden="true" data-testid="publish-ring-catcher" className="fixed inset-0 z-[59]" onClick={onRingDone} />}
+            {canPublish && (
+              <Button ref={publish} type="button" size="touch-lg" data-help="pages.publish" data-help-state={publishState} data-ring={ring || undefined}
+                className={cn("w-full text-base font-semibold motion-reduce:transition-none", ring && "relative z-[60] shadow-[0_0_0_6px_var(--background),0_0_0_200vmax_rgb(0_0_0/0.55)]")}
+                disabled={publishing} aria-busy={publishing} onClick={() => { onRingDone?.(); props.onPublish(); }}>
+                {publishing ? <PublishingLabel locale={locale} /> : t("Publish", "نشر")}
+              </Button>
+            )}
           </>
         )}
       </div>

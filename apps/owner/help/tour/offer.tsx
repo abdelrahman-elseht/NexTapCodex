@@ -22,6 +22,8 @@ const TAKEN = [
   '[data-help-state="saving"]', '[data-help-state="publishing"]', '[data-help-state="failed"]',
   // A failure the screen reports. The app's quiet notes use the same role (Alert), so those do not count.
   '[role="alert"]:not([data-slot="alert"])', '[role="status"].text-destructive', 'main [data-slot="skeleton"]',
+  // The Products screen's bottom buttons (Save, Publish, "+ Add to this item"): the card would sit on them.
+  '[data-testid="catalog-bar"] button',
 ].join(",");
 
 /** How many parts the tour has here now, or 0 while the screen is not free for the offer. */

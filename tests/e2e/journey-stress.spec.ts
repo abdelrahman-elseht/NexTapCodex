@@ -170,8 +170,12 @@ test("S-b 30 orders in under a minute from separate guest devices: every accepte
       await expect(page.getByRole("tab", { name: "New 0", exact: true })).toBeVisible({ timeout: 15_000 });
       for (const push of delivered.slice(0, 10)) await deliverToCounter(page, cafe, push.payload);
       await armRing(page);
-      // the ring covers the list after several orders: one button leads to the New tab
-      await page.getByTestId("ring-see").click();
+      // the ring covers the list: the oldest is open, three lines and how many more; "Later" leaves them all in New
+      await expect(page.getByTestId("ring-order")).toHaveCount(1);
+      await expect(page.getByTestId("ring-line")).toHaveCount(3);
+      await expect(page.getByTestId("ring-more")).toContainText("+6 more orders");
+      await page.waitForTimeout(500);
+      await page.getByTestId("ring-later").click();
       await expect(page.getByRole("tab", { name: "New 10", exact: true })).toBeVisible({ timeout: 15_000 });
       await expect(page.getByTestId("late-badge")).toHaveCount(0);
       await page.clock.fastForward(5 * 60_000 + 5_000);
@@ -182,8 +186,11 @@ test("S-b 30 orders in under a minute from separate guest devices: every accepte
       await expect(page.getByRole("tab", { name: "New 11", exact: true })).toBeVisible({ timeout: 10_000 });
       await expect(page.getByTestId("open-order")).toHaveCount(1);
       await expect(page.getByTestId("order-row")).toHaveCount(10);
-      await expect(page.getByTestId("late-badge")).toHaveCount(10);
-      await page.getByTestId("ring-see").click(); // the new order rang: back to the list for the picture
+      await expect(page.locator("#orders-panel").getByTestId("late-badge")).toHaveCount(10);
+      // the red screen is up again with the oldest, late, order open
+      await expect(page.getByTestId("ring-order").getByTestId("late-badge")).toHaveCount(1);
+      await page.waitForTimeout(500);
+      await page.getByTestId("ring-later").click(); // the new order rang: back to the list for the picture
       await shot(page, SPEC, "s-b-late-badges-10-of-11");
       record(SPEC, "s-b-late-badges", { orders: 11, late: 10 });
     } finally {

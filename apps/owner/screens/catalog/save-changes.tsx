@@ -5,7 +5,7 @@ import { Check, EyeOff, Loader2, RotateCw } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
 import { OwnerConflictError } from "../../api";
-import { toCatalogPayload, type CatalogDraft, type Locale } from "./catalog-model";
+import { tidy, toCatalogPayload, type CatalogDraft, type Locale } from "./catalog-model";
 
 /** The shortest time the spinner shows, so a quick save is still seen (owner, 2026-12-23). */
 export const MIN_SAVING_MS = 400;
@@ -17,21 +17,22 @@ type Save = (refused: (reason: string) => void) => Promise<boolean>;
 
 type Stored = CatalogDraft & { revision: number };
 
-const blank = (value: unknown) => value === undefined || value === null || value === "" || (typeof value === "object" && !Object.keys(value).length);
-const tidy = (value: unknown): unknown => Array.isArray(value) ? value.map(tidy)
-  : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, tidy(item)] as const)
-    .filter(([, item]) => !blank(item)).sort(([a], [b]) => a.localeCompare(b)))
-  : value;
+/** The stored draft holds someone else's change, so nothing was written; `stored` is what it holds now (merge-draft.ts). */
+export class ChangedElsewhere<T extends Stored = Stored> extends Error {
+  constructor(readonly stored: T) { super("catalog_changed_elsewhere"); }
+}
+
 /** What a save of this draft would store, so that the Worker's filled-in defaults and key order do not count. */
 export const content = (draft: CatalogDraft) => JSON.stringify(tidy(toCatalogPayload(draft)));
 
 /**
  * Sends the whole draft. A revision refusal can be the owner's own doing (a save that arrived but whose answer was lost),
  * so the stored draft is read: the same as sent is saved; the same as an earlier unanswered save is sent over again on
- * its revision; anything else is someone else's change and is left alone. `unanswered` lives as long as the loaded draft.
+ * its revision; anything else is someone else's change: nothing is written (ChangedElsewhere). `unanswered` lives as
+ * long as the loaded draft.
  */
-export async function sendDraft<T extends Stored>({ draft, revision, unanswered, changedElsewhere, put, read }: {
-  draft: CatalogDraft; revision: number; unanswered: Set<string>; changedElsewhere: string;
+export async function sendDraft<T extends Stored>({ draft, revision, unanswered, put, read }: {
+  draft: CatalogDraft; revision: number; unanswered: Set<string>;
   put: (revision: number) => Promise<T>; read: () => Promise<T>;
 }): Promise<T> {
   const sent = content(draft);
@@ -46,7 +47,7 @@ export async function sendDraft<T extends Stored>({ draft, revision, unanswered,
       const held = content(stored);
       if (held === sent) { unanswered.clear(); return stored; }
       if (stored.revision === from) throw error;
-      if (!unanswered.has(held)) throw new Error(changedElsewhere);
+      if (!unanswered.has(held)) { unanswered.clear(); throw new ChangedElsewhere(stored); }
       from = stored.revision;
     }
   }

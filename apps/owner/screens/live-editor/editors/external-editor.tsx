@@ -24,7 +24,7 @@ type Props = {
   onSaved: () => void;
   /** Offers only: saved with the window left open, and its link to the Publish button. */
   onChanged: () => void;
-  onShowPublish: () => void;
+  onShowPublish?: (() => void) | undefined;
   onCancel: () => void;
   /** Offers only: an offer's card was left, so nothing typed there waits to be saved. */
   onLeftCard?: () => void;

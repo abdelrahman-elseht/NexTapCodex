@@ -38,6 +38,23 @@ Refused: opening the whole product card empty, and choosing several photos first
 - "Edit" on a heading opens that category: both names, photo, move up, move down, delete. "+ New category" sits under the last heading.
 - Deleting a category that has products first asks which category they move to (today it only refuses).
 
+## Sold out list and Undo after delete (chosen 2026-12-26, not built)
+
+The owner's condition: no added cost. No new saved data, no database change, no added read or write in normal use.
+
+**Sold out today (P-6, X-4).** For the owner, at the start or end of the day: today every product has to be scrolled to find which switches are on.
+
+- One line above the first category, only when something is sold out: "Sold out today · 3", "See all".
+- It opens a bottom sheet: "Customers can’t order these. They come back by themselves at 4 AM.", then photo, name and "Sell again" per item, and one button "Sell all 3 again" (the number is the real count).
+- The list comes from `GET /catalog`, which already carries `soldOutUntilUtc`.
+- "Sell all" is one new request that clears the page's sold-out rows and republishes the live page once, with the same rights as the single switch. Today each switch is its own request and republish. Do not loop the single request.
+
+**Undo after deleting a product (P-10).** For the owner, after a wrong press.
+
+- The delete question stays. "You can’t get it back" becomes "You can undo right after".
+- After Delete the product leaves the list and a bar says "Cardamom bun deleted" with "Undo" for 10 seconds.
+- The delete is held on the phone and nothing is sent until the 10 seconds end, so Undo keeps the photo, offer, sold out mark and choices as they were. Another save sends the delete with it and ends Undo. If the app is closed inside the 10 seconds, the product stays.
+
 ## The offer sticker (chosen in the offer sheet)
 
 - Styles: Hot deal, New, Limited, Family deal, Combo, Off, Best seller, or the owner's own picture. Words up to 16 characters in each language.

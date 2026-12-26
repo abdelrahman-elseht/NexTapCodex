@@ -11,7 +11,8 @@ import type { ContextProps } from "../../types";
 import { CategorySheet } from "./category-sheet";
 import { addSuggestedFieldRequest, duplicateProduct, notOnGuestMenu, parseCatalogPriceMinor, saveCatalogDraftRequest, pageLanguageOfDraft, toCatalogPayload, validateCatalogDraft, validateOwnerCatalog, type CatalogCategory, type CatalogDraft, type CatalogProduct, type CustomField, type Locale, type OptionGroup } from "./catalog-model";
 import { ProductPage } from "./product-page";
-import { content, keepTypedSince, sendDraft, useProductSaves } from "./save-changes";
+import { ChangedElsewhere, content, keepTypedSince, sendDraft, useProductSaves } from "./save-changes";
+import { changedElsewhereText, changedProducts, mergeDraft } from "./merge-draft";
 import { LeaveGuard } from "../../leave-guard";
 import { SuggestedFields, type FieldSuggestion } from "./suggested-fields";
 import { createSingleRun } from "../../publish-feedback";
@@ -156,7 +157,9 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
         if (!unpublishedPage.current) saves.draftPublished();
         if (outcome.kind !== "unconfirmed") { setPublishedRevision(catalog.revision); setChanged([]); await offers.read(); }
       }
-      setPublishOutcome(outcome); setPublishing(false); setPublication({ state: publishStates[outcome.kind], of: catalog });
+      // Said as it is: a menu with nothing on it (all deleted, hidden or in no category) is not "your customers see it".
+      const empty = notOnGuestMenu(storedProducts.current).length === storedProducts.current.length;
+      setPublishOutcome(empty && (outcome.kind === "live" || outcome.kind === "delayed") ? { ...outcome, empty } : outcome); setPublishing(false); setPublication({ state: publishStates[outcome.kind], of: catalog });
     });
   }
 
@@ -182,7 +185,6 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
     try {
       const result = await sendDraft<CatalogResponse>({
         draft: next, revision: sentFrom.revision, unanswered: unanswered.current,
-        changedElsewhere: text(locale, "Products changed elsewhere. Note your changes, reload, and make them again.", "تغيّرت المنتجات من مكان آخر. دوّن تعديلاتك، ثم حدّث الصفحة وأدخلها مرة أخرى."),
         put: (revision) => saveCatalogDraftRequest<CatalogResponse>((path, body) => ownerPut(businessId, pageId, path, body), revision, next),
         read: () => ownerGet<CatalogResponse>(businessId, pageId, "/catalog"),
       });
@@ -195,9 +197,23 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
       setCatalog((now) => keepTypedSince(result, sentFrom, now)); saves.draftSaved();
       if (refused) setValidationErrors({}); else setNotice(text(locale, "Catalog draft saved.", "تم حفظ مسودة الكتالوج."));
       return true;
-    } catch (reason) { say(asError(reason).message); }
+    } catch (reason) {
+      if (reason instanceof ChangedElsewhere) say(loadChanges(sentFrom, reason.stored as CatalogResponse));
+      else say(asError(reason).message);
+    }
     finally { setSaving(false); }
     return false;
+  }
+
+  /** Someone else saved first: their draft is loaded with what was typed here kept on top, so the next press saves both. */
+  function loadChanges(sentFrom: CatalogResponse, stored: CatalogResponse): string {
+    const base = { categories: storedCategories.current, products: storedProducts.current };
+    const { both, gone } = mergeDraft(base, sentFrom, stored);
+    storedProducts.current = stored.products; storedCategories.current = stored.categories;
+    savedContent.current = draftContent(stored); storedContent.current = content(stored);
+    setCatalog((now) => mergeDraft(base, now ?? sentFrom, stored).draft);
+    setValidationErrors({});
+    return changedElsewhereText(locale, both.map((product) => nameOf(product, locale)), gone.map((product) => nameOf(product, locale)));
   }
 
   function changeList(of: string, products: CatalogProduct[], after?: () => Promise<void>) {
@@ -294,6 +310,8 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const saveKey = openProduct?.id ?? LIST_SAVE;
   const barSave = saves.states[saveKey];
   const toSave = unsavedMenu() || barSave?.status === "saving" || barSave?.status === "failed";
+  // The one Save sends every product, so a product's page names the others it would save too.
+  const alsoSaved = openProduct && toSave ? changedProducts(storedProducts.current, products).filter((product) => product.id !== openProduct.id) : [];
   const openTitleMissing = openProduct !== null && untitled.has(openProduct.id);
   // Up and Down move a product among the ones listed under the same heading.
   const mates = openProduct && catalog ? products.filter((product) => headingOf(product, catalog.categories) === headingOf(openProduct, catalog.categories)) : [];
@@ -368,7 +386,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
         status={<CatalogPublishStatus businessId={businessId} pageId={pageId} locale={locale} publishing={publishing} outcome={publishOutcome} newerChanges={publishOutcome !== null && "sent" in publishOutcome && draftContent(catalog) !== publishOutcome.sent} />}
         extra={openProduct && <Button type="button" variant="outline" data-help="catalog.product.options.add" className={addButton} onClick={() => setFlow({ productId: openProduct.id })}><Plus aria-hidden="true" />{text(locale, "Add to this item", "أضف إلى هذا الصنف")}</Button>}
         saved={barSave?.status === "saved" && !barSave.published}
-        save={toSave ? { state: barSave, disabled: saving || badIds().size > 0 || openTitleMissing, problem: badIds().size ? text(locale, "Fix the number marked in red first.", "صحّح الرقم المحدد بالأحمر أولًا.") : openTitleMissing ? text(locale, "This item needs a name first.", "هذا الصنف يحتاج إلى اسم أولًا.") : "", onSave: () => void saves.run(saveKey, (refused) => saveDraft(catalog, refused)) } : null}
+        save={toSave ? { state: barSave, disabled: saving || badIds().size > 0 || openTitleMissing, also: alsoSaved.map((product) => nameOf(product, locale)), problem: badIds().size ? text(locale, "Fix the number marked in red first.", "صحّح الرقم المحدد بالأحمر أولًا.") : openTitleMissing ? text(locale, "This item needs a name first.", "هذا الصنف يحتاج إلى اسم أولًا.") : "", onSave: () => void saves.run(saveKey, (refused) => saveDraft(catalog, refused)) } : null}
         publish={!unsavedMenu() && (menuWaiting || offerWaiting.length || publishing) ? { state: publishState, busy: publishing, disabled: saving || publishing, waiting: waitingLine(waiting, locale), onPublish: () => void publish() } : null} />
       {sheetProduct && <OfferSheet businessId={businessId} pageId={pageId} locale={locale} currency={unit} product={sheetProduct} productName={productName}
         timeZone={timeZone} offer={offers.offerOf(sheetProduct.id)} choice={offers.choiceOf(sheetProduct)} onChoice={(choice) => offers.type(sheetProduct.id, choice)}

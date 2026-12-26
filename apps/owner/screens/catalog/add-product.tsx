@@ -69,7 +69,7 @@ export function AddProductWindow({ businessId, pageId, locale, pageLanguage, cur
         <Button type="button" variant="ghost" size="touch" data-help="catalog.add-product.save" data-help-state={state} className="w-full font-semibold" disabled={busy} onClick={() => onAdd(true)}>{text(locale, "Add and close", "إضافة وإغلاق")}</Button>
       </>}>
       <div ref={boxes} className="contents">
-      <PhotoPicker ctx={{ businessId, pageId, locale }} slot="catalog" look="tile" label={text(locale, "Photo", "الصورة")} alt={name}
+      <PhotoPicker ctx={{ businessId, pageId, locale }} slot="catalog" look="tile" removable label={text(locale, "Photo", "الصورة")} alt={name}
         image={value.imageAssetId ? { src: "", alt: name, mediaAssetId: value.imageAssetId, ...(value.imageContentType ? { mediaContentType: value.imageContentType } : {}) } : null}
         onChange={(next) => set({ imageAssetId: next.mediaAssetId ?? null, imageContentType: next.mediaContentType ?? null })}
         beside={<>{nameBox(language)}{nameBox(language === "en" ? "ar" : "en")}</>} />

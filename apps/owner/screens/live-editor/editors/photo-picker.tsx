@@ -4,8 +4,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "r
 import { ImagePlus } from "lucide-react";
 import { ownerGet, ownerPath, ownerRequestErrorCode } from "@/apps/owner/api";
 import { COMPANION_SLOTS, OwnerMediaUploadError, PHOTO_SLOT_PIXELS, type PhotoSlot } from "@/apps/owner/media-upload";
-import { Button } from "@/apps/shared/components/ui/button";
-import { Input } from "@/apps/shared/components/ui/input";
+import { Button, buttonVariants } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
 import { PhotoCropScreen, type CropRect } from "./photo-crop-screen";
 import { uploadPhoto } from "./photo-upload";
@@ -111,7 +110,7 @@ export function imageUrl(ctx: EditorContext, image: ProfileImage | null): string
  * item-window crop (its window file is centred on the card crop), for a photo no item window shows, such as a category's.
  * look: how the chosen photo and its button sit (absent: a thumbnail beside the button). "wide" is a banner with the button
  * on it, as on a product's page; "tile" is one square to press, as in the new product window, with `beside` next to it. */
-export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLabel, windowCrop = true, look, beside, caption = false, active = false, onShown, onFailed }: {
+export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLabel, windowCrop = true, removable = false, look, beside, caption = false, active = false, onShown, onFailed }: {
   ctx: EditorContext;
   label: string;
   image: ProfileImage | null;
@@ -120,6 +119,8 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
   onChange: (next: ProfileImage) => void;
   libraryLabel?: string;
   windowCrop?: boolean;
+  /** "Remove photo" in the panel, for a place that can stand without one. It only takes the photo off this place. */
+  removable?: boolean;
   /** inline: no thumbnail and no panel to open; an upload button over the owner's photos, for a row that is open (`active`). */
   look?: "wide" | "tile" | "inline" | undefined;
   beside?: ReactNode;
@@ -287,10 +288,13 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
       </div>}
       {open && (
         <div className="grid gap-3 rounded-xl border p-3">
-          <label className="grid gap-1.5 text-sm">
+          {/* The browser's own file box is never shown: the button is its label. */}
+          <label className={cn(buttonVariants({ variant: "outline", size: "touch" }), "w-full cursor-pointer font-semibold focus-within:ring-3 focus-within:ring-ring/50", busy && "pointer-events-none opacity-50")}>
             {pick(locale, "Upload a new photo", "رفع صورة جديدة")}
-            <Input type="file" accept={ACCEPTED} disabled={busy} onChange={pickFile} />
+            <input type="file" accept={ACCEPTED} disabled={busy} className="sr-only" onChange={pickFile} />
           </label>
+          {removable && image?.mediaAssetId && !busy && <Button type="button" variant="ghost" size="touch" className="w-full text-destructive hover:text-destructive"
+            onClick={() => { onChange({ src: "", alt }); setMessage(""); setOpen(false); chooseButton.current?.focus(); }}>{pick(locale, "Remove photo", "إزالة الصورة")}</Button>}
           {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
           {libraryLabel && <span className="text-sm">{libraryLabel}</span>}
           {library("grid-cols-3")}

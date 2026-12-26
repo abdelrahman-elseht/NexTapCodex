@@ -74,7 +74,7 @@ Built once, then used by every slice.
 | U-5 | One state line: live / changes not published / not live, and one Publish | 1 | "Saved privately" is unclear; "Publish products" and the page's Publish are two buttons |
 | U-6 | Empty, loading, failed and offline states with a reason and one next step | 2 | "Reload" is advised with no button; the preview has no retry |
 | U-7 | The floating + covers rows, numbers and text on phones | 2 | Home, Products, Stats, Loyalty, order card |
-| U-8 | The first-visit tour card covers the main button | 2 | Pager, Share, Pages |
+| U-8 | **Done on Products 2026-12-26, not live** (the card waits while the screen has bottom buttons); Pager, Share and Pages not changed. The first-visit tour card covers the main button | 2 | Pager, Share, Pages |
 | U-9 | One word for one thing, one Arabic register, café time everywhere | 2 | "Open" is a state and a button; Stats/Analytics; Ring/Alerts; UTC dates; mixed formal and everyday Arabic |
 | U-10 | Locks and permissions say what is locked, why, and how to ask | 2 | Members and lower tiers see actions they cannot use; the lock card has no contact button |
 | U-11 | Spinners respect reduced motion; tap targets at least 44 px; 320 px and 200% text without cut words | 3 | Some do not |
@@ -105,12 +105,13 @@ Inventory: `cashier.md`, `waiter-and-pager.md`, `ownerhome.md` §8 to §10.
 | O-16 | The "Not confirmed" pill covers "Find card"; the queue window covers the stamp fields | Layout | 2 | B | C3-c, C9-a |
 | O-17 | Newest order last and below the fold in the ring and the list. Keep oldest first for making; show that a new one came | Missing | 2 | B | C8-b |
 | O-18 | A known customer without a name reads "New guest" | Misleading | 2 | B | C17-a |
-| O-19 | No internet and an ended sign-in share one message; say the order is not confirmed yet | Misleading | 2 | B | C17-b |
+| O-19 | Done, not live: a request that gets no answer says "No connection", and a sign-in the server refuses says it ended; a held Confirm already said the order is not answered yet. No internet and an ended sign-in share one message; say the order is not confirmed yet | Misleading | 2 | B | C17-b |
 | O-20 | Done, not live, seen in the running app 2026-12-26: a line under the new stop says until when one can still arrive, also under the closed row on Pager devices (chosen 2026-12-25). After "Stop orders" a delivery or pickup is still taken for 2 minutes, by design. Say so | Misleading | 2 | C | corrections |
 | O-21 | Done, not live. No sold-out control on the cashier phone | Missing | 2 | B | missing 7 |
 | O-22 | Done, not live. The flag text says "this phone"; the rule is by address | Words | 3 | C | follow-up 6 |
 | O-23 | At 1280 px the queue is one stretched column | Layout | 2 | B | follow-up 10 |
 | O-24 | Done, not live. PIN digits typed while the server answers are lost | Bug | 3 | C | C2-a |
+| O-25 | Done, not live ([spec](CASHIER.md), "Ring"). With several new orders the red screen only counted them; confirm them one after another without leaving it | Speed | 1 | B | owner, 2026-12-26 |
 
 Keep: typed numbers survive a ring; orders stay for the next shift; oldest first with "Due now"; cancel also takes the stamp back.
 
@@ -166,22 +167,22 @@ Inventory: `products.md`. Chosen shape, built (not live): [PRODUCTS_SCREEN.md](P
 
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
-| P-1 | "Published. Your customers see it now." shows for an empty menu, and beside "Your newest changes are not included" | Misleading | 1 | B | P1, P4 |
-| P-2 | "Guests see it as sold out" is written under every product, sold out or not | Misleading | 1 | B | P8 |
+| P-1 | **Done 2026-12-26, not live:** a menu with nothing to show says so. "Published. Your customers see it now." shows for an empty menu, and beside "Your newest changes are not included" | Misleading | 1 | B | P1, P4 |
+| P-2 | **Done 2026-12-26, not live:** nothing is said while the switch is off, on the product page and in the page editor's item window. "Guests see it as sold out" is written under every product, sold out or not | Misleading | 1 | B | P8 |
 | P-3 | No search or filter; 100 products are 10,698 px long; rows have no photo | Missing | 1 | B | P1 |
 | P-4 | One price is 4 presses with Publish, and no way to change many. Put price on the row | Speed | 1 | B | P2 |
 | P-5 | Moving a product from place 40 to 1 is 39 presses | Speed | 2 | C | R7 |
-| P-6 | Sold out: no list of today's items, no "all back", no other end time than 4 AM; "Mark items sold out" in Actions only scrolls | Missing | 1 | B | P8, R2 |
+| P-6 | **Chosen 2026-12-26, not built** ([spec](PRODUCTS_SCREEN.md); the other end time and the Actions button are not part of it). Sold out: no list of today's items, no "all back", no other end time than 4 AM; "Mark items sold out" in Actions only scrolls | Missing | 1 | B | P8, R2 |
 | P-7 | Two product editors and two category editors with different fields and rules. Aim for one; the field comparison is in the inventory | Duplicate | 1 | B, C | P1, P7, P15 to P18 |
 | P-8 | The open product is about 2 screens, with everything at one level | Crowded | 1 | B | R7 |
 | P-9 | Products, Add product, Categories and Suggested fields share one long page; Add is below the whole list | Crowded | 1 | B | P1, P5 |
-| P-10 | No undo after delete; "You can't get it back" | Missing | 1 | B | P1 |
-| P-11 | Changed by someone else: "Not saved. Try again" cannot work, no Reload button, typing is lost | Misleading | 1 | B | P2 |
-| P-12 | At 300 products the add only says "Something went wrong"; the limit is never shown | Misleading | 1 | B | P1 |
-| P-13 | Saving one product also saves unfinished edits on others | Misleading | 2 | C | P2 |
-| P-14 | An empty choice blocks the whole save with a message that names nothing | Bug | 2 | B | P7 |
-| P-15 | A photo can be replaced but not removed; every new photo needs two crops with no reason shown | Missing | 1 | B | P12, P13 |
-| P-16 | Photos are all "Item photo"; a used photo has no Delete, no reason and no link to where it is used | Misleading | 1 | B | P14 |
+| P-10 | **Chosen 2026-12-26, not built** ([spec](PRODUCTS_SCREEN.md)). No undo after delete; "You can't get it back" | Missing | 1 | B | P1 |
+| P-11 | **Done 2026-12-26, not live:** the other changes are loaded, what was typed is kept on top (a field changed in both places is named), and pressing again saves. Changed by someone else: "Not saved. Try again" cannot work, no Reload button, typing is lost | Misleading | 1 | B | P2 |
+| P-12 | **Done, checked 2026-12-26:** the add window says the limit is 300. At 300 products the add only says "Something went wrong"; the limit is never shown | Misleading | 1 | B | P1 |
+| P-13 | **Done 2026-12-26, not live:** one Save still saves everything; a product's page now names the other products it will save. Saving one product also saves unfinished edits on others | Misleading | 2 | C | P2 |
+| P-14 | **Done, checked 2026-12-26:** the choice window names what is missing and drops empty rows. An empty choice blocks the whole save with a message that names nothing | Bug | 2 | B | P7 |
+| P-15 | **Done 2026-12-26, not live:** "Remove photo" and our own upload button; the second crop says what it is for. A photo can be replaced but not removed; every new photo needs two crops with no reason shown | Missing | 1 | B | P12, P13 |
+| P-16 | **Done 2026-12-26, not live:** photos are named after their item and the library says why a used one has no Delete. Open: no link to the place that uses it. Photos are all "Item photo"; a used photo has no Delete, no reason and no link to where it is used | Misleading | 1 | B | P14 |
 | P-17 | The add form needs both languages, the page editor only one | Duplicate | 2 | C | P5 |
 | P-18 | A category with products cannot be deleted and offers no way to move them; categories save separately with no unsaved mark | Missing | 2 | B, C | P6 |
 | P-19 | Menu import is hidden inside the page editor | Missing | 2 | C | P19 |
@@ -234,14 +235,32 @@ Inventory: `ownerhome.md`. Chosen shapes, built and not live: [Home](HOME_SCREEN
 | H-7 | Done, not live. The side menu, + menu and Actions overlap. Decide what each is for | Duplicate | 1 | B | §1 to §5 |
 | H-8 | Many businesses: no search; switching drops you on Home | Missing | 2 | B, C | §4 |
 | H-9 | "Rest of today" done, not live (it names 4 AM and the café's clock). Open: a reminder away from Home (not built, no new reminder). Stopped orders: no reminder away from Home; "Rest of today" ends at 4 AM and does not say so | Missing | 2 | B | §7 |
-| H-10 | Share, print and download stay on while the page is not live | Misleading | 1 | B | §11 |
+| H-10 | **Chosen 2026-12-26, not built** (below). Share, print and download stay on while the page is not live | Misleading | 1 | B | §11 |
 | H-11 | Done, not live (one line in the form; pages get it at their next publish). Wi-Fi form has no privacy line for customers | Missing | 1 | C | §12 |
 | H-12 | Done, not live (café's days and times; rows stack on a phone; "Wi-Fi setup" and the sign-ups link to each other). Wi-Fi sign-ups: date cut at 390 px, UTC dates, raw errors; "Wi-Fi setup" and "Wi-Fi sign-ups" are apart | Layout | 2 | B | §12 |
 | H-13 | Words, date and new address done, not live. Open: no preview of the address before sending. Page link: raw "approved", raw timestamp, new address not shown, no preview | Words | 2 | B | §13 |
 | H-14 | Plan & usage holds the page style picker | Purpose | 1 | B | §14 |
-| H-15 | Over the photo limit: "remove 19 first" with no list of which | Missing | 2 | B | §14 |
+| H-15 | **Chosen 2026-12-26, not built** (below). Over the photo limit: "remove 19 first" with no list of which | Missing | 2 | B | §14 |
 | H-16 | "Tier 1" to "Tier 4" do not say what the owner gets | Words | 2 | B | §14 |
 | H-17 | No activity list (who changed what) | Missing | 2 | B | missing |
+
+### Chosen 2026-12-26: photo limit list and no QR before the page is live
+
+The owner's condition: no added cost. No new saved data, no database change, no added read or write in normal use.
+
+**H-15, which photos to remove.** For an owner over the plan's limit, for example after moving to a smaller plan: today the message says how many, not which.
+
+- One button under the warning on Plan & usage: "See which photos to remove". `GET /media` is read only when it is pressed.
+- The list: "Remove 5 to add a new one", "You have 69, your plan holds 65. Logo and cover don’t count.", then the photos that count, grouped by place, each with its name, its place and "Open".
+- Counted: used photos (`referencesCount` above 0) other than the logo and cover, told apart by their size (`mediaUse`). To open the exact product, return its id from the same subquery that gives `itemTitle`.
+- "Open" goes to the place where the photo is removed. A product already has "Remove photo" (P-15).
+- The plan number is the fullest page's. With branches the list is the open page's: say so when that page is not the one over.
+
+**H-10, no QR before the page is live.** For a new owner before the first publish, or a page that was turned off: today the code prints anyway under one small warning.
+
+- When `page.live` from `GET /share` is false: no QR picture, no Share, Print, PNG or SVG. In the code's place: "No QR code yet", "Your page is not live. Publish it, then print or download the code."
+- One main button, "Publish your page" (to Your page, as Home's button does). "Copy link" stays. A turned off page is also not live and the owner cannot publish it: if the same share row can say so with no extra read, show Home's "turned off" words and NexTap contact instead.
+- A live page's screen is unchanged.
 
 ## 6 Loyalty, team, sign-in, help
 
@@ -358,7 +377,7 @@ Screens or places that do not exist today. Each needs the owner's yes before it 
 | X-1 | One order, on its own | Owner, cashier | Orders open on a settings page | O-30 to O-34 |
 | X-2 | Is everything ready? (page live, phones ringing, orders open) | Owner | Orders can be refused without anyone knowing | H-1, F-4 |
 | X-3 | End of day: orders, money, cancelled | Owner | Asked daily, not answered | O-60, O-61, N-4 |
-| X-4 | Sold out today | Owner, cashier | On the cashier phone since 2026-12-25 (O-21), not live; no owner list | O-21, P-6 |
+| X-4 | Sold out today | Owner, cashier | On the cashier phone since 2026-12-25 (O-21), not live; owner list chosen 2026-12-26, not built | O-21, P-6 |
 | X-5 | Older versions and undo for the page | Owner | A mistake cannot be taken back | E-3 |
 | X-6 | Order types, times and charges, from the menu | Owner | Hidden behind the cart | E-4 |
 | X-7 | My account | Owner | Email, phone, other devices | G-3 |

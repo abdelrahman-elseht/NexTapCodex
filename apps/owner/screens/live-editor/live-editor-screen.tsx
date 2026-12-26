@@ -318,6 +318,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   /** A part with a screen of its own, drawn in place of the first screen and its lists. */
   const ownScreen = !onPage && (OWN_SCREENS.has(view) || isListView(view) || isContactView(view) || isLookView(view)) && model && !draft.loadError ? view : null;
   const publishNow = () => void timesNotice.guard(() => void draft.publish());
+  /** The server refuses a helper without "Publish changes", so they get no Publish (as on "Today's news"). */
+  const canPublish = !access || access.has("page:publish");
   /** What a question screen saves into the draft with. */
   const profileSaving = { onCommit: commit, status: draft.status };
   const screenCtx = { businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null };
@@ -348,7 +350,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   const publishBar = (more: { onUndo?: (() => void) | undefined; onRetry?: (() => void) | undefined; savedText?: string | undefined; extra?: ReactNode; problemOnly?: boolean } = {}) => (
     <PagePublishBar locale={locale} status={draft.status} waiting={draft.unpublished} neverPublished={draft.draft?.publishedRevision === null && draft.publishState !== "published"}
       savedSection={savedSection} publishing={draft.publishing || timesNotice.checking} slow={slowPublish} publishState={draft.publishState}
-      ring={ringPublish} onRingDone={() => setRingPublish(false)}
+      canPublish={canPublish} ring={ringPublish} onRingDone={() => setRingPublish(false)}
       // the refusal for a missing number goes away as soon as one is added
       issue={model && !lacksNumber(model) && draft.publishIssue?.message === needNumberText(locale) ? null : draft.publishIssue}
       notice={draft.notice} conflict={draft.conflict} liveUrl={draft.liveUrl} onPublish={publishNow} onOpen={openSectionFromIssue}
@@ -568,7 +570,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
               onSaved={() => { leave.stored(); externalSaved(active.section); if (shownRef.current?.visit === active.visit) closeDialog(); reloadPreviews(); }}
               onChanged={() => { leave.stored(); externalSaved(active.section); reloadPreviews(); }}
               // The pressed page has no Publish button: the first screen has it.
-              onShowPublish={() => { ringAfterClose.current = true; closeDialog(); if (view === "edit") setView("back"); }}
+              onShowPublish={canPublish ? () => { ringAfterClose.current = true; closeDialog(); if (view === "edit") setView("back"); } : undefined}
               onCancel={closeDialog}
               onLeftCard={leave.stored}
             />

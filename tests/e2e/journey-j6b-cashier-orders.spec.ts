@@ -1,8 +1,10 @@
-// Journey J6b: the cashier answering orders on the Orders page: one order open and the next in its place, Undo, the send
-// after five seconds or at once (next answer, tab change, hidden page), a send that fails, a new order while a number is
-// being typed, a customer who cancelled, and a tier 3 phone without Stamps.
+// Journey J6b: the cashier answering orders. On the red ringing screen: one order after another, a double press, Undo, a new
+// order meanwhile, a send that fails, another phone first, and when the sound stops and comes back. On the Orders page: one
+// order open and the next in its place, Undo, the send after five seconds or at once (next answer, tab change, hidden
+// page), a send that fails, a new order while a number is being typed, a customer who cancelled, and a tier 3 phone without
+// Stamps.
 import { expect, test, type Page } from "@playwright/test";
-import { armRing, createLiveCafe, createStaff, deliverToCounter, lockCounterPhone, openCounterPhone, ringMessage, setLoyalty, signInCashier } from "./journey-cashier";
+import { armRing, counterApi, createLiveCafe, createStaff, deliverToCounter, lockCounterPhone, openCounterPhone, ringMessage, setLoyalty, signInCashier } from "./journey-cashier";
 import { evidenceDir, isPhoneProject, MOBILE, shot, uid, WORKER, type Cafe } from "./journey-helpers";
 import { sendGuestOrder } from "./journey-guest";
 import { waitForPushes, type PushOrder, type PushSink } from "./journey-push";
@@ -14,12 +16,12 @@ test.beforeEach(() => { test.skip(!isPhoneProject(test.info()), "Journeys run on
 test.beforeAll(() => { evidenceDir(SPEC); });
 
 /** A café with a signed-in cashier on a counter phone, and a way to send a table order to it. */
-async function counter(browser: Parameters<typeof openCounterPhone>[0], request: Parameters<typeof createStaff>[0], options: { tier?: 3 | 4; loyalty?: boolean } = {}) {
+async function counter(browser: Parameters<typeof openCounterPhone>[0], request: Parameters<typeof createStaff>[0], options: { tier?: 3 | 4; loyalty?: boolean; clock?: boolean } = {}) {
   const { cafe, sink } = await createLiveCafe(request, { name: `Orders Cafe ${uid()}`, menu: 4, ...(options.tier ? { tier: options.tier } : {}) });
   const staff = await createStaff(request, cafe);
   if (options.loyalty !== false) await setLoyalty(request, cafe);
   const lock = await lockCounterPhone(request, cafe, "Orders counter");
-  const { context, page } = await openCounterPhone(browser, cafe, lock.token, { ring: true });
+  const { context, page } = await openCounterPhone(browser, cafe, lock.token, { ring: true, clock: options.clock === true });
   await signInCashier(page, staff.cashierName, staff.cashierPin);
   await expect(page.getByTestId("cashier-bottom")).toBeVisible({ timeout: 15_000 });
   /** Every answer the phone really sends, in order. */
@@ -29,7 +31,7 @@ async function counter(browser: Parameters<typeof openCounterPhone>[0], request:
     const action = found && one.method() === "POST" ? (one.postDataJSON() as { action?: string }).action : undefined;
     if (found && (action === "done" || action === "ignore")) sent.push({ id: found[1]!, action });
   });
-  return { cafe, sink, context, page, sent };
+  return { cafe, sink, context, page, sent, token: lock.token };
 }
 
 let pushed = 0;
@@ -64,16 +66,168 @@ async function keepAsWorker(page: Page, cafe: Cafe, push: PushOrder["payload"]) 
 /** Leaves the ringing screen for the Orders page. */
 async function seeOrders(page: Page) {
   await armRing(page);
-  const see = page.getByTestId("ring-see"), later = page.getByTestId("ring-later");
-  await expect(see.or(later)).toBeVisible({ timeout: 10_000 });
+  const later = page.getByTestId("ring-later");
+  await expect(later).toBeVisible({ timeout: 10_000 });
   await page.waitForTimeout(500);
-  await (await see.isVisible() ? see : later).click();
+  await later.click();
   await expect(page.getByRole("alertdialog")).toBeHidden();
 }
+
+/** The red screen's parts. */
+const red = (page: Page) => ({ screen: page.getByRole("alertdialog"), box: page.getByTestId("ring-order"), confirm: page.getByTestId("ring-confirm"),
+  line: (name: string) => page.getByTestId("ring-line").filter({ hasText: name }) });
 
 const open = (page: Page) => page.getByTestId("open-order");
 const press = async (page: Page, testId: string) => { await page.waitForTimeout(400); await page.getByTestId(testId).click(); };
 const tabNamed = (page: Page, name: string) => page.getByRole("tab", { name, exact: true });
+
+test("J6b the red screen confirms one order after another, and never one by a double press or a new arrival", async ({ browser, request }) => {
+  test.slow();
+  pushed = 0;
+  const { cafe, sink, context, page, sent } = await counter(browser, request);
+  try {
+    const ids: string[] = [];
+    for (const [index, name] of ["Ana", "Ben", "Cara", "Dan"].entries()) ids.push(await order(page, cafe, sink, String(index + 1), name));
+    await armRing(page);
+    const { screen, box, confirm, line } = red(page);
+    await expect(screen).toContainText("4 new orders");
+    await expect(box).toContainText("Ana");
+    await expect(page.getByTestId("ring-line")).toHaveCount(3);
+    await expect(confirm).toContainText("Confirm Table 1");
+
+    // two presses on the same spot answer one order: the button rests as the next opens
+    await expect(confirm).toBeEnabled();
+    const spot = (await confirm.boundingBox())!;
+    const [x, y] = [spot.x + spot.width / 2, spot.y + spot.height / 2];
+    await page.mouse.click(x, y);
+    await page.mouse.click(x, y);
+    await expect(box).toContainText("Ben");
+    await expect(confirm).toContainText("Confirm Table 2");
+    await expect(page.getByTestId("ring-undo-bar")).toContainText("Table 1 confirmed");
+    await expect(screen).toContainText("3 new orders");
+    await shot(page, SPEC, "00-red-screen-confirmed");
+    expect(sent).toEqual([]);
+
+    await page.getByTestId("ring-undo").click();
+    await expect(box).toContainText("Ana");
+    await expect(screen).toContainText("4 new orders");
+    await page.waitForTimeout(5_500);
+    expect(sent).toEqual([]);
+
+    // another order only adds to the count: the open one and the button stay where they are
+    await expect(confirm).toBeEnabled();
+    const before = await confirm.boundingBox();
+    await order(page, cafe, sink, "5", "Eva");
+    await expect(screen).toContainText("5 new orders");
+    await expect(box).toContainText("Ana");
+    await expect(confirm).toBeEnabled();
+    expect(await confirm.boundingBox()).toEqual(before);
+    await expect(page.getByTestId("ring-more")).toContainText("+1 more order");
+
+    // a line opens its order and the other goes back to its line
+    await line("Cara").click();
+    await expect(box).toContainText("Cara");
+    await expect(confirm).toContainText("Confirm Table 3");
+    await expect(line("Ana")).toBeVisible();
+
+    // then oldest first; the last one leaves for the Orders page with its Undo
+    await confirm.click();
+    for (const name of ["Ana", "Ben", "Dan", "Eva"]) {
+      await expect(box).toContainText(name);
+      await confirm.click();
+    }
+    await expect(screen).toBeHidden();
+    await expect(page.getByTestId("undo-bar")).toContainText("Table 5 confirmed");
+    await expect(tabNamed(page, "New 0")).toBeVisible();
+    await expect(tabNamed(page, "Making 5")).toBeVisible();
+    await expect.poll(() => sent.length, { timeout: 12_000 }).toBe(5);
+    expect(new Set(sent.map((one) => one.id)).size).toBe(5);
+    expect(sent.every((one) => one.action === "done")).toBe(true);
+  } finally {
+    await context.close().catch(() => {});
+    await sink.close();
+  }
+});
+
+test("J6b on the red screen a send that fails comes back with why, and another phone's answer is said", async ({ browser, request }) => {
+  test.slow();
+  pushed = 0;
+  const { cafe, sink, context, page, token } = await counter(browser, request);
+  try {
+    const ids: string[] = [];
+    for (const [index, name] of ["Ana", "Ben", "Cara", "Dan"].entries()) ids.push(await order(page, cafe, sink, String(index + 1), name));
+    let down = true;
+    await page.route(new RegExp(`/counter/orders/${ids[0]}$`), async (route) => (down && route.request().method() === "POST" && route.request().postData()?.includes("\"done\"")
+      ? route.abort("internetdisconnected") : route.fallback()));
+    await armRing(page);
+    const { screen, box, confirm, line } = red(page);
+    await confirm.click();
+    await expect(box).toContainText("Ben");
+    await confirm.click(); // sends Ana's, which does not arrive
+    await expect(box).toContainText("Cara");
+    await expect(line("Ana")).toContainText("No connection, so the order is not answered yet.");
+    await expect(screen).toContainText("3 new orders");
+    await shot(page, SPEC, "00-red-screen-send-failed");
+
+    // another phone answers Cara first: this one's answer changes nothing, and says who did
+    await expect(confirm).toBeEnabled();
+    const first = await counterApi(request, cafe, token).post(`/orders/${ids[2]}`, { action: "done" });
+    expect([200, 204], first.text).toContain(first.status);
+    await confirm.click();
+    await expect(box).toContainText("Ana");
+    await expect(box).toContainText("No connection");
+    down = false;
+    await confirm.click(); // sends Cara's now, and Ana's is held again
+    await expect(page.getByTestId("ring-notice")).toContainText("Already confirmed");
+    await expect(box).toContainText("Dan");
+    await confirm.click();
+    await expect(screen).toBeHidden();
+    await expect(tabNamed(page, "Making 4")).toBeVisible({ timeout: 12_000 });
+    await expect(tabNamed(page, "New 0")).toBeVisible();
+    await expect(page.getByTestId("send-failed")).toHaveCount(0);
+  } finally {
+    await context.close().catch(() => {});
+    await sink.close();
+  }
+});
+
+test("J6b the red screen's sound stops at a press, comes back when orders are left waiting, and Later keeps them in New", async ({ browser, request }) => {
+  test.slow();
+  pushed = 0;
+  const { cafe, sink, context, page, sent } = await counter(browser, request, { clock: true });
+  try {
+    // what the one ring element was last told: muted is silent
+    await page.evaluate(() => {
+      const muted = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "muted")!;
+      Object.defineProperty(HTMLMediaElement.prototype, "muted", { ...muted,
+        set(value: boolean) { (window as unknown as { ringMuted?: boolean }).ringMuted = value; muted.set!.call(this, value); } });
+    });
+    const silent = () => page.evaluate(() => (window as unknown as { ringMuted?: boolean }).ringMuted);
+    await order(page, cafe, sink, "1", "Ana");
+    await order(page, cafe, sink, "2", "Ben");
+    await armRing(page);
+    const { screen, box, line } = red(page);
+    await expect.poll(silent).toBe(false);
+    await page.waitForTimeout(500);
+    await line("Ben").click();
+    await expect(box).toContainText("Ben");
+    await expect.poll(silent).toBe(true);
+    await page.clock.fastForward(15_000);
+    await expect.poll(silent).toBe(true);
+    await page.clock.fastForward(6_000);
+    await expect.poll(silent).toBe(false);
+    await expect(box).toContainText("Ben");
+
+    await page.getByTestId("ring-later").click();
+    await expect(screen).toBeHidden();
+    await expect.poll(silent).toBe(true);
+    await expect(tabNamed(page, "New 2")).toBeVisible();
+    expect(sent).toEqual([]);
+  } finally {
+    await context.close().catch(() => {});
+    await sink.close();
+  }
+});
 
 test("J6b one press confirms and opens the next; Undo sends nothing; the next answer, a tab or a hidden page sends at once", async ({ browser, request }) => {
   test.slow();

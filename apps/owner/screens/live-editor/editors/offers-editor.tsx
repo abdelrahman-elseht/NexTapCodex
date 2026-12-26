@@ -32,8 +32,8 @@ type Props = {
   onSaved: () => void;
   /** An offer was saved and the window stays: reload the page behind it. */
   onChanged: () => void;
-  /** Close the window and point at the editor's Publish button. */
-  onShowPublish: () => void;
+  /** Close the window and point at the editor's Publish button; absent for someone who may not publish. */
+  onShowPublish?: (() => void) | undefined;
   onCancel: () => void;
   /** An offer's card was left, so nothing typed is waiting: closing the window must not ask. */
   onLeftCard?: (() => void) | undefined;
@@ -190,8 +190,9 @@ export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel,
       {!catalog.products.length && <span data-help="offers.no-products" className="sr-only" />}
       {unseen && (
         <div ref={unseenLine} tabIndex={-1} role="status" className="grid justify-items-start gap-1 outline-none">
-          <p className="flex items-start gap-2 text-sm font-medium"><EyeOff aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><span>{pick(locale, "Guests don’t see it yet. Publish when you’re ready.", "لا يراه العملاء بعد. انشر عندما تكون جاهزًا.")}</span></p>
-          <Button type="button" variant="link" className="ms-4 h-auto min-h-11 whitespace-normal text-start font-semibold underline" onClick={onShowPublish}>{pick(locale, "Show me the Publish button", "اعرض لي زر النشر")}</Button>
+          <p className="flex items-start gap-2 text-sm font-medium"><EyeOff aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><span>{onShowPublish ? pick(locale, "Guests don’t see it yet. Publish when you’re ready.", "لا يراه العملاء بعد. انشر عندما تكون جاهزًا.")
+            : pick(locale, "Guests don’t see it yet. Someone who can publish has to publish it.", "لا يراه العملاء بعد. يلزم أن ينشره من له صلاحية النشر.")}</span></p>
+          {onShowPublish && <Button type="button" variant="link" className="ms-4 h-auto min-h-11 whitespace-normal text-start font-semibold underline" onClick={onShowPublish}>{pick(locale, "Show me the Publish button", "اعرض لي زر النشر")}</Button>}
         </div>
       )}
       {offers.length === 0 && <p data-help="offers.none" className="text-sm text-muted-foreground">{pick(locale, "No offers yet.", "لا توجد عروض بعد.")}</p>}

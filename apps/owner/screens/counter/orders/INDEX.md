@@ -6,6 +6,6 @@ Parent: [cashier mode](../INDEX.md). The New, Making and Ready tabs. One order i
 - `held-answer.ts`: Confirm and Ignore are held 5 seconds for Undo; sent early by the next answer or a flush; never sent twice; a failed send stays with its reason. `answers.ts` sends them (`keepalive`), records the reply and flushes on a hidden or closing page. An unsent answer is only in memory, so after a reload the order is unanswered.
 - `session.ts`: what this screen did to orders, and the notices for the foot. `use-orders.ts`: reads the history (again every 20 s, and at once when `public/pager-sw.js` says it kept an order that rings nothing), re-checks, and runs the background check for orders only the history knows.
 - `orders-page.tsx`: the tabs and the two columns from 900px. `new-order.tsx`, `made-order.tsx`: the open order in New, and in Making and Ready. `open-parts.tsx`, `order-rows.tsx`: heading, items, Details; the other orders as rows.
-- `requests.ts`: the Ready, stamp and group requests for one open order. `words.ts`: English and Arabic lines. `show.ts`: "show this order" from the ring to the page.
+- `notice-text.ts`: the words of a notice, shared with the red screen. `requests.ts`: the Ready, stamp and group requests for one open order. `words.ts`: English and Arabic lines. `show.ts`: "show this order" from the ring to the page.
 
 Tests: `tests/unit/cashier-held-answer.test.ts`, `tests/unit/cashier-order-tabs.test.ts`, `tests/ui/owner/cashier-orders-page.test.tsx`, `tests/e2e/journey-j6b-cashier-orders.spec.ts`.

@@ -24,7 +24,7 @@ A bottom bar with three pages: **Orders**, **Stamps**, **More**. Stamps is absen
 - Empty tabs say what will appear there.
 
 ### Ring
-Picked by the owner on 2026-12-26, **not built**. Today one order has "Confirm order" and "Later", and two or more show only "N new orders" with "See the orders". The new screen confirms one order after another without leaving it. Pictures (project files): `design/red-screen/3-A-with-lines-*` (behaviour), `4-easier-to-read-*`, number 1 (look).
+Picked by the owner on 2026-12-26; built the same day, **not live** (not yet tried on a real phone). Before it, one order had "Confirm order" and "Later", and two or more showed only "N new orders" with "See the orders". This screen confirms one order after another without leaving it. Pictures (project files): `design/red-screen/3-A-with-lines-*` (behaviour), `4-easier-to-read-*`, number 1 (look).
 
 **Look.** The screen stays red with the count as its title. The open order is a solid white box with dark text, no faded or see-through text:
 - A dark block with "Table" small and the number very large, the name beside it (delivery and pickup: the word in the block). The Late badge stays.
@@ -40,7 +40,10 @@ Picked by the owner on 2026-12-26, **not built**. Today one order has "Confirm o
 - A new order only adds a line and raises the count. The open order and the buttons do not move.
 - The sound stops at the first press on Confirm or a line. It rings again if orders still wait and nothing is pressed for 20 seconds. "Later" leaves all of them in New and stops the sound.
 - An order that needs a person first (flagged, repeat, group), or no signed-in cashier: the main button is "Open order" instead of Confirm. The other lines can still be pressed.
-- A test ring or an order without its number: "Stop ringing", as today.
+- A test ring or an order without its number: "Stop ringing", as today. With others waiting it drops that one and the next opens.
+- Confirm on the last one, "Later" and "Open order" close the screen; taps are ignored for a moment after, so a double press does not reach what was underneath.
+- A send that fails comes back as a waiting line with its reason. What another phone already answered is said at the top.
+- "Open order" also shows for an order with a loyalty number or group count typed in New but not sent, and for one the server says can no longer be answered.
 - No new request or server change: an order too big for its notification is read when it is open, as New does.
 
 The owner's own phone keeps its ring ("Open order"). The tap that lets the phone play sound stays, with its reason.
