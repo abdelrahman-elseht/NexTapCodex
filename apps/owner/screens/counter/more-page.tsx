@@ -72,7 +72,7 @@ export function MorePage({ ar, base, name, alerts, turnOn, stops, open, onOpen, 
             {alerts === "on" && <p>{tr("Order alerts are on for this phone.", "تنبيهات الطلبات تعمل على هذا الهاتف.")}</p>}
             {alerts === "none" && <p>{tr("This browser cannot show order alerts. Keep this screen open to hear the ring.", "هذا المتصفح لا يعرض تنبيهات الطلبات. اترك هذه الشاشة مفتوحة لتسمع الرنين.")}</p>}
             {(alerts === "off" || alerts === "failed") && <>
-              <p>{alerts === "failed" ? tr("Order alerts are off on this phone.", "تنبيهات الطلبات متوقفة على هذا الهاتف.") : tr("Alerts tell this phone about new orders. Without them it will not ring.", "التنبيهات تُبلغ هذا الهاتف بالطلبات الجديدة، ومن دونها لا يرن.")}</p>
+              <p>{alerts === "failed" ? tr("Order alerts are off on this phone.", "تنبيهات الطلبات متوقفة على هذا الهاتف.") : tr("Alerts tell this phone about new orders. Without them, orders may not ring or show here.", "التنبيهات تُبلغ هذا الهاتف بالطلبات الجديدة، ومن دونها قد لا يرن ولا تظهر هنا.")}</p>
               <Button type="button" size="touch" data-help="counter.alerts" onClick={() => void turnOn()}>{tr("Turn on alerts", "تشغيل التنبيهات")}</Button>
             </>}
             {alerts === "blocked" && <p data-help="counter.blocked">{tr("Notifications are blocked. Allow them in the browser's settings for this site, then reload this page.",

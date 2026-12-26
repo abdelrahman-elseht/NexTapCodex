@@ -18,15 +18,15 @@ export function StatusLines({ ar, alerts, tables, turnOn, onAllow, stops, onStop
   return (<>
     {alerts === "off" || alerts === "failed" ? (
       <Line testId="staff-alerts">
-        <span className="min-w-0 flex-1 basis-48 font-medium">{tables ? tr(`Alerts for tables ${tables} are off, so orders will not ring.`, `تنبيهات الطاولات ${tables} متوقفة، فلن يرن الهاتف للطلبات.`)
-          : tr("Alerts are off, so orders will not ring.", "التنبيهات متوقفة، فلن يرن الهاتف للطلبات.")}</span>
+        <span className="min-w-0 flex-1 basis-48 font-medium">{tables ? tr(`Alerts for tables ${tables} are off. New orders will not ring and may not show here.`, `تنبيهات الطاولات ${tables} متوقفة. لن يرن الهاتف للطلبات الجديدة، وقد لا تظهر هنا.`)
+          : tr("Alerts are off. New orders will not ring and may not show here.", "التنبيهات متوقفة. لن يرن الهاتف للطلبات الجديدة، وقد لا تظهر هنا.")}</span>
         <Button type="button" size="touch" data-help="counter.alerts" onClick={() => void turnOn()}>{tr("Turn on", "تشغيل")}</Button>
       </Line>
     ) : alerts === "blocked" || alerts === "ios" ? (
       <Line testId="staff-alerts">
         <span className="min-w-0 flex-1 basis-48 font-medium" data-help={alerts === "blocked" ? "counter.blocked" : "counter.ios"}>
-          {alerts === "blocked" ? tr("Alerts are blocked, so orders will not ring.", "التنبيهات محظورة، فلن يرن الهاتف للطلبات.")
-            : tr("Orders will not ring until this app is on the Home Screen.", "لن يرن الهاتف للطلبات حتى تضيف التطبيق إلى الشاشة الرئيسية.")}</span>
+          {alerts === "blocked" ? tr("Alerts are blocked. New orders will not ring and may not show here.", "التنبيهات محظورة. لن يرن الهاتف للطلبات الجديدة، وقد لا تظهر هنا.")
+            : tr("Add this app to the Home Screen. Until then, new orders will not ring and may not show here.", "أضف التطبيق إلى الشاشة الرئيسية. قبل ذلك لن يرن الهاتف للطلبات الجديدة، وقد لا تظهر هنا.")}</span>
         <Button type="button" size="touch" variant="outline" onClick={onAllow}>{alerts === "blocked" ? tr("How to allow", "طريقة السماح") : tr("How", "الطريقة")}</Button>
       </Line>
     ) : !ring.wanted ? (

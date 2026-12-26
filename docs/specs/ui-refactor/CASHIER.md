@@ -36,7 +36,7 @@ Words (O-12, O-13, built 2026-12-26, not live). Every ring button says what it d
 Number, minimum-bill box, "Add stamp"; then Find card, Scan free-item code, How stamps work. Everything after a card is found stays as it is. A known customer with no name reads "Customer •••456", not "New guest".
 
 ### More
-Stop orders (with its state), Sold out today (below), Alerts and ring, Language, Help, Change cashier (sign out), Leave cashier mode (manager PIN). Blocked alerts say how to allow them. While alerts are off, a line on Orders says orders will not ring, with one button.
+Stop orders (with its state), Sold out today (below), Alerts and ring, Language, Help, Change cashier (sign out), Leave cashier mode (manager PIN). Blocked alerts say how to allow them. While alerts are off, a line on Orders says new orders will not ring and may not show here, with one button, and an empty New says to turn alerts on (2026-12-26).
 
 ## Camera will not open (O-11)
 

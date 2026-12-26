@@ -82,6 +82,11 @@ describe("the cashier's Orders page", () => {
     expect(making).toContain("Ready, tell the customer");
     expect(making).toContain("Cancel order");
     expect(page(orders([]))).toContain("New orders appear here.");
+    // without alerts an order can go to another phone only, so New promises nothing (the line above says why)
+    const quiet = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(OrdersPage, { orders: orders([]), place: place(), view: { tab: null, open: {} }, setView: () => undefined,
+      show: null, onShown: () => undefined, again: 0, noAlerts: true })));
+    expect(quiet).toContain("Turn on alerts so new orders show here.");
+    expect(quiet).not.toContain("New orders appear here.");
     expect(page(orders([]), { tab: "ready", open: {} })).toContain("Ready orders appear here until they are picked up.");
     expect(page(orders([kept(order(1), { state: "done", doneAt: NOW, readyAt: NOW })]), { tab: "ready", open: {} })).toContain("Picked up");
   });

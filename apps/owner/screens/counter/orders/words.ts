@@ -58,6 +58,9 @@ export const emptyText: Record<Tab, Record<Locale, string>> = {
   ready: { en: "Ready orders appear here until they are picked up.", ar: "تظهر هنا الطلبات الجاهزة حتى يتم استلامها." },
 };
 
+/** New when this phone has no alerts: an order another phone received never gets here, so nothing is promised. */
+export const emptyNoAlerts: Record<Locale, string> = { en: "Turn on alerts so new orders show here.", ar: "شغّل التنبيهات لتظهر الطلبات الجديدة هنا." };
+
 export const newCame = (n: number, ar: boolean) => !ar ? `${enCount(n, "new order")} came`
   : n === 1 ? "وصل طلب جديد" : n === 2 ? "وصل طلبان جديدان" : `${n <= 10 ? "وصلت" : "وصل"} ${arCount(n, ["طلب جديد", "طلبان جديدان", "طلبات جديدة", "طلبًا جديدًا"])}`;
 
