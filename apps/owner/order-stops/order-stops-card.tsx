@@ -105,7 +105,7 @@ export function OrderStopsCard({ locale, source, publishHref, variant, frame = c
   const lateLine = late && <p data-testid="order-stops-late" className="text-sm text-muted-foreground">{lateText(late, locale, answer.timezone, answer.booking)}</p>;
   const stopSheet = view.kind === "lines" && view.canStop && (
     <StopSheet open={sheet !== false} initial={typeof sheet === "string" ? sheet : undefined} onClose={() => { setSheet(false); setFailed(null); }} locale={locale}
-      types={answer.orderTypes} booking={answer.booking} busy={busy} error={failed ? problemText(failed, locale, true) : ""} onStop={(next) => void change(next)} />
+      types={answer.orderTypes} booking={answer.booking} timezone={answer.timezone} busy={busy} error={failed ? problemText(failed, locale, true) : ""} onStop={(next) => void change(next)} />
   );
   if (variant === "switches") {
     return (

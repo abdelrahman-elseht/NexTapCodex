@@ -13,6 +13,7 @@ import { applyOfferEffectsToCatalog, loadLiveOfferEffects } from "../domain/sche
 import { loadSoldOut, applySoldOut, withSoldOut } from "../domain/catalog-sold-out";
 import { republishLivePage } from "../domain/schedule-republish";
 import { publicPageUrl } from "../domain/public-page-url";
+import { canonicalProfileUrl } from "../domain/qr-share";
 import { assertSlugRequestable, normalizeSlug } from "../domain/pages";
 import { DomainError } from "../domain/errors";
 import { addCatalogItem, editCatalogItem, type CatalogItemChange } from "../domain/catalog-item-edit";
@@ -61,10 +62,14 @@ router.get(owner + "/slug-change-requests", async (context) => {
   const denied = await authorizeOwnerRoute(context, "page:read");
   if (denied) return denied;
   const rows = await context.env.DB.prepare(`SELECT id,page_id AS pageId,requester_id AS requesterId,proposed_slug AS proposedSlug,
-    reason,status,decision_reason AS decisionReason,created_at AS createdAt,decided_at AS decidedAt
+    reason,status,decision_reason AS decisionReason,created_at AS createdAt,decided_at AS decidedAt,
+    (SELECT slug FROM business_pages WHERE id=slug_change_requests.page_id) AS currentSlug,
+    (SELECT timezone FROM business_pages WHERE id=slug_change_requests.page_id) AS timeZone
     FROM slug_change_requests WHERE business_id=? AND page_id=? ORDER BY created_at DESC`)
-    .bind(context.req.param("businessId"), context.req.param("pageId")).all();
-  return context.json({ requests: rows.results ?? [] });
+    .bind(context.req.param("businessId"), context.req.param("pageId")).all<{ proposedSlug: string; status: string; currentSlug: string; timeZone: string | null }>();
+  // The new address, on the approved request whose name the page has now.
+  return context.json({ requests: (rows.results ?? []).map(({ currentSlug, ...row }) => ({ ...row,
+    newUrl: row.status === "approved" && row.proposedSlug === currentSlug ? canonicalProfileUrl(context.env, currentSlug) : null })) });
 });
 
 /** Menu items guests can see, and categories, with no name in each language, for the owner's guest-language choice (none without a menu).

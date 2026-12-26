@@ -22,9 +22,9 @@ test("owner URL requests are reviewed, rejected or approved with the former URL 
   await page.getByLabel("New link name").fill(rejectedSlug);
   await page.getByLabel("Reason").fill("The first URL request is a rejection-path acceptance check.");
   await page.getByRole("button", { name: "Send request" }).click();
-  await expect(ownerRequests).toContainText("URL change request sent.");
+  await expect(ownerRequests).toContainText("Request sent.");
   await expect(ownerRequests).toContainText(rejectedSlug);
-  await expect(ownerRequests).toContainText("pending");
+  await expect(ownerRequests).toContainText("Waiting for NexTap");
 
   await page.getByLabel("New link name").fill(approvedSlug);
   await page.getByLabel("Reason").fill("The second URL request is an approval-path acceptance check.");
@@ -55,9 +55,9 @@ test("owner URL requests are reviewed, rejected or approved with the former URL 
   await expect(ownerRequests).toContainText(approvedSlug);
   const rejectedStatus = ownerRequests.getByText(rejectedSlug, { exact: true }).locator("xpath=../..");
   const approvedStatus = ownerRequests.getByText(approvedSlug, { exact: true }).locator("xpath=../..");
-  await expect(rejectedStatus).toContainText("rejected");
+  await expect(rejectedStatus).toContainText("Not approved");
   await expect(rejectedStatus).toContainText("Rejected during browser acceptance.");
-  await expect(approvedStatus).toContainText("approved");
+  await expect(approvedStatus).toContainText("Approved");
   await expect(approvedStatus).toContainText("Approved during browser acceptance.");
 
   const formerUrl = await page.request.get(`${workerOrigin}/local/live/b/synthetic-profile`);

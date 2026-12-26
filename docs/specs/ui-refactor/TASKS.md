@@ -196,21 +196,21 @@ Keep: Sold out is 2 presses and live at once; the Save button on a product row a
 
 Inventory: `editor.md`.
 
-Step 1 of [PAGE_EDITOR_SCREEN.md](PAGE_EDITOR_SCREEN.md) is built (not live): first screen, several days at once, publish states. "Name, logo and cover", "Photos" and the four lists (services, reviews, locations, questions) are built too. Step 1 covers E-1 (the style card is in the page view only) and the closed-days part of E-10; Photos covers the photo part of E-10 (Undo). The rest is open.
+Step 1 of [PAGE_EDITOR_SCREEN.md](PAGE_EDITOR_SCREEN.md) is built (not live): first screen, several days at once, publish states. "Name, logo and cover", "Photos" and the four lists (services, reviews, locations, questions) are built too. Step 1 covers E-1 (the style card is in the page view only) and the closed-days part of E-10; Photos covers the photo part of E-10 (Undo). E-2, E-6, E-8 and E-11 are marked in the table. The other rows are not marked here.
 
 | ID | Task | Kind | Level | Proof | Ref |
 |---|---|---|---|---|---|
 | E-1 | On first open the style picker takes about 500 px on a phone; on a computer the preview starts at y 770 of 800 | Crowded | 1 | B | E-F3 |
-| E-2 | Edit never shows which changes are not live yet; "Saved privately" reads as finished | Misleading | 1 | B | E-F2 |
+| E-2 | Done, not live. Edit never shows which changes are not live yet; "Saved privately" reads as finished | Misleading | 1 | B | E-F2 |
 | E-3 | No undo, no older version, no way to take the page offline, no way to change the style again | Missing | 1 | B, C | E-F8 |
 | E-4 | Order types, times and charges are reached only by putting an item in the cart | Purpose | 1 | B | round 3 |
 | E-5 | The order-times question comes before "this page is not ready" | Misleading | 2 | B | E-F6 |
-| E-6 | Publish failed or changed elsewhere: no Try again, no Reload button; the top line still says "Saved privately" | Feedback | 1 | B | E-F34, E-F35 |
+| E-6 | Done, not live. Publish failed or changed elsewhere: no Try again, no Reload button; the top line still says "Saved privately" | Feedback | 1 | B | E-F34, E-F35 |
 | E-7 | Preview fails, slow or offline: no message, no retry | Missing | 2 | B | round 2 |
-| E-8 | Phone top bar: language, Edit, Customer view, Publish and Actions compete; icons are 40 px | Competing | 2 | B | E-F4 |
+| E-8 | Done, not live. Phone top bar: language, Edit, Customer view, Publish and Actions compete; icons are 40 px | Competing | 2 | B | E-F4 |
 | E-9 | At 320 px titles and style names are cut; name-window lesson hides its label | Layout | 2 | B | E-F5 |
 | E-10 | Deleting a photo, special date or offer acts at once; "Same hours every day" opens closed days | Feedback | 2 | B, C | E-F13, E-F14 |
-| E-11 | Time zone is a list of about 400 English names with no search | Layout | 2 | B | E-F17 |
+| E-11 | Done, not live. Time zone is a list of about 400 English names with no search | Layout | 2 | B | E-F17 |
 | E-12 | Offers: an unfinished offer looks like a saved one; no preview in the cart; offers end after 7 days with nothing saying so | Misleading | 1 | C, B | E-F19, E-F22, Help list |
 | E-13 | Service card has seven groups; stars and ".0 to .9" chips look like two ratings | Crowded | 2 | B | E-F16, E-F18 |
 | E-14 | Translation: two different counts for missing texts | Misleading | 2 | B | E-F23 |
@@ -233,11 +233,11 @@ Inventory: `ownerhome.md`. Chosen shapes, built and not live: [Home](HOME_SCREEN
 | H-6 | Done, not live. If the business list fails, orders disappear from Home and the menu with no message | Misleading | 1 | B | §10 |
 | H-7 | Done, not live. The side menu, + menu and Actions overlap. Decide what each is for | Duplicate | 1 | B | §1 to §5 |
 | H-8 | Many businesses: no search; switching drops you on Home | Missing | 2 | B, C | §4 |
-| H-9 | Stopped orders: no reminder away from Home; "Rest of today" ends at 4 AM and does not say so | Missing | 2 | B | §7 |
+| H-9 | "Rest of today" done, not live (it names 4 AM and the café's clock). Open: a reminder away from Home (not built, no new reminder). Stopped orders: no reminder away from Home; "Rest of today" ends at 4 AM and does not say so | Missing | 2 | B | §7 |
 | H-10 | Share, print and download stay on while the page is not live | Misleading | 1 | B | §11 |
-| H-11 | Wi-Fi form has no privacy line for customers | Missing | 1 | C | §12 |
-| H-12 | Wi-Fi sign-ups: date cut at 390 px, UTC dates, raw errors; "Wi-Fi setup" and "Wi-Fi sign-ups" are apart | Layout | 2 | B | §12 |
-| H-13 | Page link: raw "approved", raw timestamp, new address not shown, no preview | Words | 2 | B | §13 |
+| H-11 | Done, not live (one line in the form; pages get it at their next publish). Wi-Fi form has no privacy line for customers | Missing | 1 | C | §12 |
+| H-12 | Done, not live (café's days and times; rows stack on a phone; "Wi-Fi setup" and the sign-ups link to each other). Wi-Fi sign-ups: date cut at 390 px, UTC dates, raw errors; "Wi-Fi setup" and "Wi-Fi sign-ups" are apart | Layout | 2 | B | §12 |
+| H-13 | Words, date and new address done, not live. Open: no preview of the address before sending. Page link: raw "approved", raw timestamp, new address not shown, no preview | Words | 2 | B | §13 |
 | H-14 | Plan & usage holds the page style picker | Purpose | 1 | B | §14 |
 | H-15 | Over the photo limit: "remove 19 first" with no list of which | Missing | 2 | B | §14 |
 | H-16 | "Tier 1" to "Tier 4" do not say what the owner gets | Words | 2 | B | §14 |
@@ -267,7 +267,7 @@ Inventory: `loyaltyteam.md`.
 | G-4 | Cashier phone picker with many businesses has no search | Crowded | 2 | B | L4-1 |
 | K-1 | A lesson does not continue after a reload | Missing | 2 | B | round 2 |
 | K-2 | After a failed save the lesson can point at the wrong box | Misleading | 2 | B | H6-1 |
-| K-3 | Help Arabic is everyday Arabic, the app is formal. Choose one | Words | 2 | B | round 2 |
+| K-3 | App screens done, not live. Open: Help and lesson texts, the lesson offer bar included. Help Arabic is everyday Arabic, the app is formal. Choose one | Words | 2 | B | round 2 |
 
 ## 7 Numbers (analytics)
 

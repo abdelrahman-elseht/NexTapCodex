@@ -242,6 +242,14 @@ export function renderSitePage(input: BusinessProfileViewModel, options: { edito
   let overlays = localizeStaticMarkup(siteBodyOverlaysMarkup, language, overlayCopy).replace('aria-label="Northside Coffee catalog"', `aria-label="${escapeHtml(catalogLabel)}"`);
   if (editor) overlays = editorOverlays(overlays);
   overlays = walletWindows(overlays, wallets(pageModel));
+  // The form says where the answers go. A sign-up is kept 7 days at most (routes' retentionDays, domain/owner-features.ts),
+  // so the line stays true when the owner picks fewer days without publishing again.
+  if (model.wifi?.formEnabled) {
+    // "{name}" is filled with itself first, so the name can go in escaped and in its own text direction.
+    const words = escapeHtml(copy("Your details go to {name}. NexTap deletes them within 7 days.", { name: "{name}" }))
+      .replace("{name}", () => `<bdi>${escapeHtml(model.businessName)}</bdi>`);
+    overlays = overlays.replace('<div class="wifi-fields" id="wifi-fields"></div>', (fields) => `${fields}\n          <p class="pay-note" id="wifi-privacy">${words}</p>`);
+  }
   if (!catalogEnabled) overlays = overlays.replace('<div class="page" id="page-catalog">', '<div class="page" id="page-catalog" hidden>')
     .replace('<button class="tab" type="button" data-index="1"', '<button class="tab" type="button" hidden data-index="1"');
   if (!cartEnabled) overlays = overlays.replace('<div class="page" id="page-cart">', '<div class="page" id="page-cart" hidden>')

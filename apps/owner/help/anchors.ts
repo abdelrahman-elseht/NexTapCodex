@@ -48,7 +48,7 @@ export const ANCHORS = [
   "schedules.kind", "schedules.offer", "schedules.times",
   // Markers below are used by the Help pictures (scripts/help-shots.mjs).
   "share.qr", "share.actions", "share.share", "share.copy", "share.print", "share.png", "share.svg",
-  "pages.view", "pages.view.edit", "pages.view.customer", "pages.publish",
+  "pages.publish",
   /** The Pages route (screens/live-editor/home/): `pages.screen` is the whole route, then the rows of its first screen and
    *  lists, and Back. */
   "pages.screen", "part.back", "part.update", "part.opening-hours", "part.photos", "part.contact", "part.more", "part.see",

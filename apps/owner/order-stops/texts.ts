@@ -1,7 +1,7 @@
 // The pure part of "Stop orders" on the owner app's screens: which lines the card shows, when a stop has ended, the
 // café's clock and every English and Arabic word. Excludes requests (sources.ts) and what is drawn (order-stops-card.tsx,
 // stop-sheet.tsx). "Open" here only means not stopped, not that the café is open by its hours.
-import { zoneWords } from "@/apps/shared/clock";
+import { hourName, zoneWords } from "@/apps/shared/clock";
 import { BEGUN_BEFORE_MS, type OrderStops, type OrderStopType, type StopDuration } from "@/workers/phase1-foundation/src/domain/order-stops";
 
 export type Locale = "en" | "ar";
@@ -114,6 +114,13 @@ export const durations: ReadonlyArray<{ id: StopDuration; en: string; ar: string
   { id: "today", en: "Rest of today", ar: "بقية اليوم" },
   { id: "until_on", en: "Until I turn it on", ar: "حتى أشغّلها" },
 ];
+
+/** A duration as the sheet offers it. "Rest of today" ends at 4 AM on the café's clock (domain/order-stops.ts), so it says so. */
+export function durationText(duration: (typeof durations)[number], locale: Locale, timezone: string): string {
+  if (duration.id !== "today") return duration[locale];
+  const at = `${hourName(4, locale)} ${zoneWords(timezone, locale)}`;
+  return locale === "en" ? `${duration.en} (until ${at})` : `${duration.ar} (حتى الساعة ${at})`;
+}
 
 /** After a change, read out by screen readers. */
 export function savedText(change: StopChange, locale: Locale, booking: boolean): string {
