@@ -16,11 +16,12 @@ import { phoneDigits } from "@/apps/owner/screens/live-editor/contact/recognise"
 import { pick } from "@/apps/owner/screens/live-editor/copy";
 import { PagePicture } from "@/apps/owner/screens/live-editor/picture/page-picture";
 import type { PictureCut } from "@/apps/owner/screens/live-editor/picture/picture-html";
-import type { ProfileBranch, ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
+import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import { contactEntries, isPaymentKind, withContactEntries, type ContactEntry } from "@/workers/phase1-foundation/src/domain/profile-contacts";
-import { wifiProblem, writeWifi, type WifiForm } from "../../onboarding/wifi";
+import { wifiProblem, writeWifi } from "../../onboarding/wifi";
 import { useSetup, useStepFrame } from "../step";
 import { addEntries, groupsOf, mainBoxes, numberIn, numberWords, spaced, statusesAfter, writeMain, type MainBox, type MainKey } from "./reach-contacts";
+import { branchMissing, started, unfinishedChanges, useHeld } from "./reach-held";
 import { branchesProblem, NEW_BRANCH, ReachPlace, wifiWords, type PlaceRow } from "./reach-place";
 
 /** The page's row of buttons alone: on the page they overlap the photo above, so here they are moved down into their band. */
@@ -45,10 +46,10 @@ export default function Screen() {
   const { locale, businessId, pageId, model, update, fields, setFields, confirm } = useSetup();
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const [sheet, setSheet] = useState<Opened>(null);
-  const [typed, setTyped] = useState<Partial<Record<MainKey, string>>>({});
-  const [row, setRow] = useState<PlaceRow>(null);
-  const [branch, setBranch] = useState<ProfileBranch | null>(null);
-  const [wifi, setWifi] = useState<WifiForm | null>(null);
+  // what is typed and cannot go on the page yet; the row that holds some opens again
+  const [held, setHeld] = useHeld(businessId, pageId);
+  const { typed, branch, wifi } = held;
+  const [row, setRow] = useState<PlaceRow>(() => (started(branch) || unfinishedChanges(model, held.changed).length ? "branches" : wifi ? "wifi" : null));
   const [hint, setHint] = useState("");
 
   const entries = contactEntries(model);
@@ -66,7 +67,7 @@ export default function Screen() {
     const read = numberIn(box.key, text);
     if ("problem" in read) return false;
     if (read.value !== (phoneDigits(box.value) || box.value)) change((current) => writeMain(current, box.key, read.value));
-    setTyped((now) => { const next = { ...now }; delete next[box.key]; return next; });
+    setHeld((now) => { const next = { ...now.typed }; delete next[box.key]; return { ...now, typed: next }; });
     return true;
   }
 
@@ -76,10 +77,10 @@ export default function Screen() {
     keep: () => {
       for (const box of boxes) { const text = typed[box.key]; if (text !== undefined) commit(box, text); }
       if (wifi && !wifiProblem(wifi)) change((current) => writeWifi(current, wifi));
-      // a new branch counts once it has a name and an address
-      if (branch && branch.name.trim() && branch.address.trim() && !branchesProblem({ ...model, branches: [branch] }, locale)) {
+      // a complete new branch is added; an incomplete one stays held, off the page
+      if (branch && !branchMissing(model, branch, locale)) {
         change((current) => (current.branches.some((one) => one.name === branch.name && one.address === branch.address) ? current : { ...current, branches: [...current.branches, branch] }));
-        setBranch(null);
+        setHeld((now) => ({ ...now, branch: null }));
       }
     },
     onPrimary: () => {
@@ -90,13 +91,14 @@ export default function Screen() {
       const wifiWrong = wifi && wifiProblem(wifi);
       if (wifiWrong) { setRow("wifi"); setHint(wifiWords(wifiWrong, locale)); return false; }
       if (wifi) change((current) => writeWifi(current, wifi));
-      if (branch && (branch.name.trim() || branch.address.trim())) {
-        const problem = branchesProblem({ ...model, branches: [branch] }, locale);
-        if (problem) { setRow("branches"); setHint(problem); return false; }
+      if (started(branch)) {
+        const missing = branchMissing(model, branch, locale);
+        if (missing) { setRow("branches"); setHint(missing); return false; }
         change((current) => ({ ...current, branches: [...current.branches, branch] }));
-        setBranch(NEW_BRANCH);
+        setHeld((now) => ({ ...now, branch: NEW_BRANCH }));
       }
-      const wrong = branchesProblem(model, locale);
+      const unfinished = unfinishedChanges(model, held.changed)[0]?.[1];
+      const wrong = unfinished ? branchMissing(model, unfinished, locale) : branchesProblem(model, locale);
       if (wrong) { setRow("branches"); setHint(wrong); return false; }
       confirm(["phone", "whatsapp", "address"]);
       return true;
@@ -151,14 +153,14 @@ export default function Screen() {
             typed={typed[box.key]} placeholder={t("Type your number", "اكتب رقمك")}
             // a saved number the photos gave can be wrong too, so it is checked the same way
             problem={"problem" in numberIn(box.key, typed[box.key] ?? box.value) ? numberWords(typed[box.key] ?? box.value, locale) : ""}
-            onType={(text) => { setHint(""); setTyped((now) => ({ ...now, [box.key]: text })); }} onLeave={(text) => commit(box, text)} />
+            onType={(text) => { setHint(""); setHeld((now) => ({ ...now, typed: { ...now.typed, [box.key]: text } })); }} onLeave={(text) => commit(box, text)} />
         ))}
         {numbers.length > 0 && <div>{numbers.map(line)}</div>}
       </div>
 
       <section className="grid" aria-label={t("Find you", "للوصول إليك")}>
         <h2 className="text-sm font-semibold">{t("Find you", "للوصول إليك")}</h2>
-        <ReachPlace open={row} setOpen={(next) => { setHint(""); setRow(next); }} branch={branch} setBranch={setBranch} wifi={wifi} setWifi={setWifi} />
+        <ReachPlace open={row} setOpen={(next) => { setHint(""); setRow(next); }} held={held} setHeld={(edit) => { setHint(""); setHeld(edit); }} />
         {places.map(line)}
       </section>
 

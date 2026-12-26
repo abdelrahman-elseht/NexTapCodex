@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import { emptyStatuses } from "@/apps/owner/screens/onboarding/types";
 import { firstPick, halfSet, longDayLine, restLine, valueOf, weekLine, writeHours } from "@/apps/owner/screens/setup/screens/hours-pick";
+import { branchMissing, heldKey, nothingHeld, readHeld, unfinishedChanges, writeHeld } from "@/apps/owner/screens/setup/screens/reach-held";
 import { addEntries, groupsOf, mainBoxes, numberIn, spaced, statusesAfter, writeAddress, writeMain } from "@/apps/owner/screens/setup/screens/reach-contacts";
 import { contactEntries, newContactEntry } from "@/workers/phase1-foundation/src/domain/profile-contacts";
 
@@ -106,5 +107,38 @@ describe("new setup, how people reach you", () => {
     expect(placed.addressText).toBe("12 Road 9, Maadi");
     expect(statusesAfter({ ...emptyStatuses(), phone: "unsure" }, placed)).toMatchObject({ phone: "unsure", whatsapp: "ok", address: "ok" });
     expect(statusesAfter({ ...emptyStatuses(), phone: "ok" }, empty())).toMatchObject({ phone: "empty", address: "empty" });
+  });
+});
+
+describe("new setup, a branch that is not finished", () => {
+  const branch = (name: string, address: string, directionsHref = "") => ({ name, address, directionsHref });
+  const memory = () => {
+    const items = new Map<string, string>();
+    return { items, getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => { items.set(key, value); }, removeItem: (key: string) => { items.delete(key); } };
+  };
+
+  it("says what is missing or wrong", () => {
+    expect(branchMissing(empty(), branch("Zamalek", ""), "en")).toBe("Type the branch's address.");
+    expect(branchMissing(empty(), branch("", "Road 9"), "en")).toBe("Type the branch's name.");
+    expect(branchMissing(empty(), branch("", "", "maps"), "en")).toBe("Type the branch's name and address.");
+    expect(branchMissing(empty(), branch("Zamalek", "Road 9", "maps"), "en")).toBe("The map link must start with https://.");
+    expect(branchMissing(empty(), branch("Zamalek", "Road 9"), "en")).toBeNull();
+    expect(branchMissing(empty(), branch("Zamalek", ""), "ar")).toBe("اكتب عنوان الفرع.");
+  });
+
+  it("keeps what was typed for the next visit, and nothing once there is nothing to keep", () => {
+    const store = memory(), key = heldKey("biz", "page");
+    writeHeld(store, key, { ...nothingHeld(), branch: branch("Zamalek", "", "not a link"), typed: { both: "0100" } });
+    expect(readHeld(store, key)).toMatchObject({ branch: branch("Zamalek", "", "not a link"), typed: { both: "0100" } });
+    writeHeld(store, key, { ...nothingHeld(), branch: branch("", ""), wifi: { ssid: "Dar El Bon", password: "12345678" } });
+    expect(store.items.size).toBe(0);
+  });
+
+  it("applies a held change only to the branch it was made on", () => {
+    const changed = { 0: { was: branch("Zamalek", "26 July St"), next: branch("Zamalek", "") } };
+    const page = (name: string, address: string) => ({ ...empty(), branches: [branch(name, address)] });
+    expect(unfinishedChanges(page("Zamalek", "26 July St"), changed)).toEqual([[0, branch("Zamalek", "")]]);
+    expect(unfinishedChanges(page("Dokki", "Mossadak St"), changed)).toEqual([]);
+    expect(unfinishedChanges(empty(), changed)).toEqual([]);
   });
 });

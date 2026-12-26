@@ -4,8 +4,10 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { ChevronRight, type LucideIcon } from "lucide-react";
 import { cn } from "@/apps/shared/utils";
 
-export function SetupRow({ icon: Icon, title, sub, end, open, onPress, testId, children }: {
+export function SetupRow({ icon: Icon, title, sub, warn, end, open, onPress, testId, children }: {
   icon: LucideIcon; title: string; sub?: string; end?: ReactNode;
+  /** What is missing, said under the row. */
+  warn?: string | undefined;
   /** Set for a row that opens: it then shows the arrow (or `end`) and draws `children` under itself while open. */
   open?: boolean; onPress?: () => void; testId?: string; children?: ReactNode;
 }) {
@@ -20,6 +22,7 @@ export function SetupRow({ icon: Icon, title, sub, end, open, onPress, testId, c
       <span className="grid min-w-0 flex-1 text-start">
         <span className="truncate font-semibold"><bdi>{title}</bdi></span>
         {sub && <span className="text-sm break-words text-muted-foreground"><bdi>{sub}</bdi></span>}
+        {warn && <span role="status" className="text-sm break-words text-destructive">{warn}</span>}
       </span>
     </>
   );

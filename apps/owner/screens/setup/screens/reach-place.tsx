@@ -12,20 +12,21 @@ import { editValidation } from "@/apps/owner/screens/live-editor/validation";
 import { loadWifiEntitled } from "../../onboarding/api";
 import { readWifi, wifiProblem, writeWifi, type WifiForm } from "../../onboarding/wifi";
 import { useSetup } from "../step";
+import { branchMissing, started, unfinishedChanges, withoutChanged, type Held } from "./reach-held";
 import { statusesAfter, writeAddress } from "./reach-contacts";
 import { SetupRow } from "./setup-row";
 
 export type PlaceRow = "address" | "branches" | "wifi" | null;
 export const NEW_BRANCH: ProfileBranch = { name: "", address: "", directionsHref: "" };
 
-/** What is typed here and not saved yet lives in the screen, so its main button can save it or say what is missing. */
+/** What is typed here and not saved yet is held by the screen (reach-held.ts), so its main button can save it or say what
+ *  is missing, and leaving loses nothing. */
 export type PlaceTyped = {
   open: PlaceRow; setOpen: (row: PlaceRow) => void;
-  branch: ProfileBranch | null; setBranch: (next: ProfileBranch | null) => void;
-  wifi: WifiForm | null; setWifi: (next: WifiForm) => void;
+  held: Held; setHeld: (change: (held: Held) => Held) => void;
 };
 
-export function ReachPlace({ open, setOpen, branch, setBranch, wifi, setWifi }: PlaceTyped) {
+export function ReachPlace({ open, setOpen, held, setHeld }: PlaceTyped) {
   const { locale, businessId, pageId, model, update, setFields } = useSetup();
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const toggle = (row: PlaceRow) => setOpen(open === row ? null : row);
@@ -40,6 +41,16 @@ export function ReachPlace({ open, setOpen, branch, setBranch, wifi, setWifi }: 
   const directions = model.actions.directions;
   const place = typed || model.location || (directions ? t("Map link added", "أُضيف رابط الخريطة") : t("Add your address", "أضف عنوانك"));
   const branches = model.branches;
+  const { branch, wifi } = held;
+  const setBranch = (next: ProfileBranch | null) => setHeld((now) => ({ ...now, branch: next }));
+  const setWifi = (next: WifiForm) => setHeld((now) => ({ ...now, wifi: next }));
+  const changed = unfinishedChanges(model, held.changed)[0]?.[1];
+  const unfinished = started(branch) ? branch : changed;
+  const missing = unfinished && branchMissing(model, unfinished, locale);
+  // said under the closed row; opened, the form says it next to the fields
+  const warn = !missing || open === "branches" ? undefined
+    : started(branch) ? t(`Not on your page yet. ${missing}`, `ليس في صفحتك بعد. ${missing}`)
+    : t(`Your change is not on your page yet. ${missing}`, `تعديلك ليس في صفحتك بعد. ${missing}`);
 
   return (
     <div>
@@ -51,13 +62,13 @@ export function ReachPlace({ open, setOpen, branch, setBranch, wifi, setWifi }: 
             setFields((now) => statusesAfter(now, saved));
           }} />
       </SetupRow>
-      <SetupRow icon={Store} title={t("Branches", "الفروع")} testId="branches" open={open === "branches"}
+      <SetupRow icon={Store} title={t("Branches", "الفروع")} testId="branches" open={open === "branches"} warn={warn}
         onPress={() => { if (open !== "branches" && !branches.length && !branch) setBranch(NEW_BRANCH); toggle("branches"); }}
         sub={branches.length ? branches.map((branch) => branch.name).join(t(", ", "، ")) : model.location ? t(`${model.location} only`, `${model.location} فقط`) : t("This place only", "هذا المكان فقط")}
         end={branches.length ? undefined : <Plus aria-hidden="true" className="size-[18px] shrink-0 text-muted-foreground" />}>
-        <Branches draft={branch} setDraft={setBranch} />
+        <Branches held={held} setHeld={setHeld} />
       </SetupRow>
-      {(wifiOffered || Boolean(model.wifi)) && (
+      {(wifiOffered || Boolean(model.wifi) || Boolean(wifi)) && (
         <SetupRow icon={Wifi} title={t("Wi-Fi for guests", "واي فاي للعملاء")} sub={readWifi(model).ssid || t("Not set", "لم يُضبط")} testId="wifi" open={open === "wifi"} onPress={() => toggle("wifi")}>
           <WifiBoxes form={wifi ?? readWifi(model)} setForm={setWifi} />
         </SetupRow>
@@ -85,36 +96,58 @@ export function branchesProblem(model: ProfileModel, locale: "en" | "ar"): strin
   return null;
 }
 
-function Branches({ draft, setDraft }: { draft: ProfileBranch | null; setDraft: (next: ProfileBranch | null) => void }) {
+function Branches({ held, setHeld }: { held: Held; setHeld: PlaceTyped["setHeld"] }) {
   const { locale, ctx, model, update } = useSetup();
   const t = (en: string, ar: string) => pick(locale, en, ar);
-  const [editing, setEditing] = useState<number | null>(null);
+  const pending = new Map(unfinishedChanges(model, held.changed));
+  const [editing, setEditing] = useState<number | null>(() => pending.keys().next().value ?? null);
+  const draft = held.branch;
+  const setDraft = (next: ProfileBranch | null) => setHeld((now) => ({ ...now, branch: next }));
   const drafted: ProfileModel = { ...model, branches: draft ? [draft] : [] };
-  const draftProblem = draft ? editValidation("branches", drafted, 0, locale) : null;
+  const draftMissing = draft && branchMissing(model, draft, locale);
+  const shown: ProfileModel = { ...model, branches: model.branches.map((branch, index) => pending.get(index) ?? branch) };
+  const drop = (index: number) => setHeld((now) => { const changed = { ...now.changed }; delete changed[index]; return { ...now, changed }; });
+  /** A complete change goes on the page; an incomplete one is held, and the page keeps the branch as it was. */
+  const change = (index: number, next: ProfileBranch) => {
+    if (branchMissing(model, next, locale)) {
+      setHeld((now) => ({ ...now, changed: { ...now.changed, [index]: { was: model.branches[index]!, next } } }));
+      return;
+    }
+    update((current) => ({ ...current, branches: current.branches.map((one, position) => (position === index ? next : one)) }));
+    drop(index);
+  };
   return (
     <>
-      {model.branches.map((branch, index) => (
-        <div key={index} className="grid gap-3 rounded-xl bg-muted/60 p-3" data-branch={index}>
-          <button type="button" aria-expanded={editing === index} onClick={() => setEditing(editing === index ? null : index)} className="grid min-h-11 text-start">
-            <span className="font-semibold"><bdi>{branch.name || t("Branch", "فرع")}</bdi></span>
-            <span className="text-sm text-muted-foreground"><bdi>{branch.address}</bdi></span>
-          </button>
-          {editing === index && (
-            <>
-              <BranchEditor ctx={ctx} model={model} index={index} onChange={(next) => update((current) => ({ ...current, branches: next.branches }))} />
-              <Button type="button" variant="ghost" className="min-h-11 justify-self-start text-destructive"
-                onClick={() => { setEditing(null); update((current) => ({ ...current, branches: current.branches.filter((_, position) => position !== index) })); }}>{t("Remove this branch", "احذف هذا الفرع")}</Button>
-            </>
-          )}
-        </div>
-      ))}
+      {shown.branches.map((branch, index) => {
+        const missing = pending.has(index) ? branchMissing(model, branch, locale) : null;
+        return (
+          <div key={index} className="grid gap-3 rounded-xl bg-muted/60 p-3" data-branch={index}>
+            <button type="button" aria-expanded={editing === index} onClick={() => setEditing(editing === index ? null : index)} className="grid min-h-11 text-start">
+              <span className="font-semibold"><bdi>{branch.name || t("Branch", "فرع")}</bdi></span>
+              <span className="text-sm text-muted-foreground"><bdi>{branch.address}</bdi></span>
+            </button>
+            {editing === index && (
+              <>
+                {missing && <p role="alert" className="text-sm text-destructive">{t(`Your page keeps this branch as it was. ${missing}`, `تبقي صفحتك هذا الفرع كما كان. ${missing}`)}</p>}
+                <BranchEditor ctx={ctx} model={shown} index={index} onChange={(next) => change(index, next.branches[index]!)} />
+                {missing && <Button type="button" variant="ghost" className="min-h-11 justify-self-start" onClick={() => drop(index)}>{t("Undo my change", "تراجع عن تعديلي")}</Button>}
+                <Button type="button" variant="ghost" className="min-h-11 justify-self-start text-destructive"
+                  onClick={() => { setEditing(null); update((current) => ({ ...current, branches: current.branches.filter((_, position) => position !== index) })); setHeld((now) => ({ ...now, changed: withoutChanged(now.changed, index) })); }}>{t("Remove this branch", "احذف هذا الفرع")}</Button>
+              </>
+            )}
+          </div>
+        );
+      })}
       {draft ? (
         <div className="grid gap-3" data-branch-new>
-          <p className="text-sm text-muted-foreground">{t("Another branch of yours? Add its name and address.", "لديك فرع آخر؟ أضف اسمه وعنوانه.")}</p>
+          {/* what is missing takes the question's place, above the fields, where it is seen on coming back */}
+          {started(draft) && draftMissing
+            ? <p role="alert" className="text-sm text-destructive">{t(`Not on your page yet. ${draftMissing}`, `ليس في صفحتك بعد. ${draftMissing}`)}</p>
+            : <p className="text-sm text-muted-foreground">{t("Another branch of yours? Add its name and address.", "لديك فرع آخر؟ أضف اسمه وعنوانه.")}</p>}
           <BranchEditor ctx={ctx} model={drafted} index={0} onChange={(next) => setDraft(next.branches[0]!)} />
-          {draft.name.trim() && draft.address.trim() && draftProblem && <p role="alert" className="text-sm text-destructive">{draftProblem}</p>}
-          <Button type="button" size="touch" variant="secondary" className="h-12 text-base font-semibold" disabled={Boolean(draftProblem)}
+          <Button type="button" size="touch" variant="secondary" className="h-12 text-base font-semibold" disabled={Boolean(draftMissing)}
             onClick={() => { update((current) => ({ ...current, branches: [...current.branches, draft] })); setDraft(null); }}>{t("Add this branch", "أضف هذا الفرع")}</Button>
+          {started(draft) && <Button type="button" variant="ghost" className="min-h-11 justify-self-start" onClick={() => setDraft(null)}>{t("Don't add this branch", "لا تضف هذا الفرع")}</Button>}
         </div>
       ) : (
         <Button type="button" size="touch" variant="secondary" className="h-12 text-base font-semibold" onClick={() => setDraft(NEW_BRANCH)}><Plus aria-hidden="true" />{t("Add a branch", "أضف فرعًا")}</Button>
