@@ -1,6 +1,6 @@
 # Onboarding, owner's decisions so far
 
-Status: **drawn again on 2026-12-26; the drawings are proposed and wait for the owner. Nothing is built.** Step 10 in [TASKS.md](TASKS.md). The pictures are not in the repository (project folder `design/onboarding/`).
+Status: **part 1 drawn on 2026-12-26 and waiting for the owner; parts 2 and 3 not drawn yet. Nothing is built.** Step 10 in [TASKS.md](TASKS.md). The pictures are not in the repository (project folder `design/onboarding/part-1/`). Where the sections below differ, [Decided on 2026-12-26](#decided-on-2026-12-26) wins.
 
 ## Decided
 
@@ -40,24 +40,56 @@ A new café on the top plan, made the way the staff app makes one, local copy wi
 
 With the AI reader (plan 3 and up) the first screen also takes social screenshots and menu photos; the reading itself was not run.
 
-## Proposed flow (not approved)
+## Decided on 2026-12-26
 
-| Part | Screens |
+The owner's words while planning. It replaces the earlier proposed flow and its two open choices.
+
+- **Aim:** an owner alone, with no help, finishes in 15 to 20 minutes. The AI prepares; the owner checks, changes or skips. Every AI step also works without it. The owner can stop and come back.
+- **Three parts, each ending at a checkpoint** that shows the real page so far with "Publish now" or "Keep going": 1 your page, 2 your menu, 3 photos and orders.
+- **Colours** are suggested from the logo and from the social photos, even when they differ. The owner can still pick any other.
+- **Social screenshots:** phones, place and the like are read from the bio; the owner can edit.
+- **Words:** NexTap writes Arabic and English (no menu language question). It learns the writing style from the posts, shows a few voices to pick from, and keeps the picked one everywhere.
+- **Also asked in setup:** button words, section titles, how the bottom of the page looks, and each button's WhatsApp message.
+- **Numbers:** one main number is used everywhere; other numbers and links (a different WhatsApp, InstaPay, Vodafone Cash) are added beside it.
+- **Menu (part 2):** the same dish in several flavours is one item with flavours; extras and categories are suggested when missing; a big category is split into smaller groups for uploading photos; preparation time is set per group.
+- **Photos and orders (part 3):** an unsure photo is asked about ("this or that?", another item, or type it); offers and loyalty are explained with an example; delivery price; ringing for delivery and pickup; the 5 extra minutes are explained and can be changed.
+- **Who works with you (part 3):** add the cashier, waiter and others, explaining who should be admin. Only what the plan includes. Check the Team, cashier and waiter code before drawing it.
+- Search and AI-search text is background work for later.
+
+Said in reply and not objected to (not an explicit pick): flavours join by themselves with a "Separate" button; 20 MB at most per photo; rare settings (announcement, questions) in a short list on Home; "Show me how" links where people may get stuck.
+
+## Part 1 as drawn (proposed, not approved)
+
+| Screen | What it does |
 |---|---|
-| 1 Your page | 1 Welcome with photos, 2 Name and photos, 3 Hours, 4 Style, 5 Contact, 6 Services, 7 Check and publish, 8 Live with QR |
-| 2 Menu | 9 Add the menu, 10 Check it, 11 Item photos, 12 Choices per category, 13 Opening offer |
-| 3 Orders | 14 Ordering, 15 Publish the menu, 16 Done |
+| 1 Photos | Owner's name, logo, cover, social screenshots, menu photos or PDF. Menu reading runs while part 1 is done |
+| 2 Top of the page | Names in both languages and area, filled in, on the real top of the page |
+| 3 Hours | Filled from the bio; every day or some days |
+| 4 Look | A (recommended): three looks from the logo and three from the posts under one preview. B: two big looks side by side. "All looks" and search stay |
+| 5 Voice | Three voices, each shown in Arabic and English; the picked one writes About and the other words. "Write my own" |
+| 6 Contact | One main number, checked by the main button; second phone, address, social, payments, Wi-Fi, "Add another" |
+| 7 Services | Found ones ticked, ideas to add; a card turns over to show the message |
+| 8 First checkpoint | The real page; press any words to change them (title, button, message, bottom of the page). "Publish now" or "Keep going" |
+| 9 Live | QR code, print, share; next is the menu. Home shows "Finish setting up" until the three parts are done |
 
-- The name NexTap typed is filled in; each filled value says where it came from and can be edited.
-- WhatsApp or phone is asked as required on screen 5, so Publish is never grey at the end.
-- A step with nothing to show is left out. A part the plan lacks is left out.
-- Built screens are reused (add window, products, offer card, ordering page). Formal Arabic.
-- Without the AI reader, screen 9 leads with typing items in the add window inside setup; the spreadsheet stays as a quiet line.
-- To check before building: PDF upload (screen 9 takes photos only today; reading cost must not rise), and that no database change is needed.
+States drawn: while photos are read, a photo over the size limit, a reading that failed, no AI, coming back later.
+
+**Without the AI reader** (lower plan, or it fails): screen 1 asks for logo and cover only; names, hours and numbers are typed; the look comes from the logo (or "All looks"); the voices are ready sentences with the café's name.
+
+**Where today's steps went:** welcome to 1; name and area to 2; hours to 3; style to 4; About to 5 and 8; quick actions to 6; services to 7; home preview and publish to 8; done to 9. Skip, resume, the language switch and the unsaved copy on the phone stay. Nothing is left out.
+
+**To keep when building:** the one-time "are you sure" on the look; Publish asks for confirmation of any value read but not confirmed, and for a name and a number if screen 6 was skipped; a typed value is never overwritten by a later reading.
+
+**To check before building:**
+
+- Voice: today it shapes the About, services and the main button. Titles, bottom words and messages would come from ready lines per voice, at no AI cost.
+- Writing the café's name in the second language when no photo shows it.
+- Reading colours from screenshots on the phone (no AI cost) without picking up the app's own white and blue.
+- Menu photos: 25 is what the owner chose; the code reads 20. Five more photos cost about half a US cent per new café, once, and only when 21 or more are sent (from the menu reading eval, about 0.8 US cents per ten pages).
+- PDF upload, and no database change.
+- The page preview with pressable words is new; the words, message and number windows already exist in the page editor.
 
 ## Waiting for the owner
 
-The second-round pictures (steps A to P) no longer exist. The flow above follows the table of decisions; two choices are open.
-
-1. **When the page goes live.** 1 (recommended): after part 1, with the QR code; the menu is added after, and Home offers to continue. This moves the first Publish before the menu steps and adds one publish per new café. 2: one run, one publish at the end.
-2. **Where the small settings go** (questions, announcement, bottom words, empty cart words, save contact, loyalty, time between stamps, extra time on orders, lessons). 1 (recommended): a short "Finish your page" list on Home after setup. 2: one more screen inside setup.
+1. Screen 4: A or B.
+2. Comments on part 1, before part 2 is drawn.
