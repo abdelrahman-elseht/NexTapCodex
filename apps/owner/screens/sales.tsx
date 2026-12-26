@@ -162,9 +162,10 @@ export default function Sales({ businessId, pageId, locale, cache, presses }: Co
           <Button key={each} type="button" className="h-11 px-1" variant={range === each ? "default" : "secondary"} aria-pressed={range === each} onClick={() => setRange(each)}>{t.ranges[each]}</Button>
         ))}
       </div>
-      <div className="mt-2 grid grid-cols-[1.3fr_repeat(7,minmax(0,1fr))] gap-1" role="group" aria-label={t.weekLabel}>
+      {/* Arabic day names are whole words, so they take two rows of four; the English short ones fit in one. */}
+      <div className={`mt-2 grid ${locale === "ar" ? "grid-cols-4 gap-2" : "grid-cols-[1.3fr_repeat(7,minmax(0,1fr))] gap-1"}`} role="group" aria-label={t.weekLabel}>
         {[null, ...WEEK].map((day) => (
-          <Button key={day ?? "all"} type="button" className="h-11 min-w-0 px-0 text-xs" variant={weekday === day ? "default" : "secondary"} aria-pressed={weekday === day} onClick={() => setWeekday(day)}>
+          <Button key={day ?? "all"} type="button" className={`h-11 min-w-0 px-0 ${locale === "ar" ? "" : "text-xs"}`} variant={weekday === day ? "default" : "secondary"} aria-pressed={weekday === day} onClick={() => setWeekday(day)}>
             {day === null ? t.all : dayNames[locale].button[day]}
           </Button>
         ))}

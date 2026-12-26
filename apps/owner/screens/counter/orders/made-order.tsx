@@ -4,6 +4,7 @@
 // held or on its way, it only says so.
 import { useEffect, useState } from "react";
 import { Button, buttonVariants } from "@/apps/shared/components/ui/button";
+import { cn } from "@/apps/shared/utils";
 import { whatsappLink } from "../../guest-card-share";
 import { useOrderCard, stampFields, type StampFields } from "../../order-card-state";
 import { asksNumber, GroupStamps, LoyaltyNumberForm, OrderWarnings, StampResult, StampRetry } from "../../order-card-parts";
@@ -83,7 +84,7 @@ function SentOrder({ entry, again, tab, place, now, onAnswered }: Props) {
           {gotAt ? (ar ? "استلم العميل الطلب." : "The customer has it.") : told ? customerWords(readyText(told, ar, order))
             : ar ? "لم يُستلم بعد." : "Not picked up yet."}
         </p>
-        {chat && <a className={buttonVariants({ size: "touch-lg", variant: "outline", className: "w-full text-base" })} href={chat} target="_blank" rel="noreferrer">
+        {chat && <a className={cn(buttonVariants({ size: "touch-lg", variant: "outline", className: "w-full text-base" }))} href={chat} target="_blank" rel="noreferrer">
           {ar ? "إرسال \"طلبك جاهز\" على واتساب" : "Send \"your order is ready\" on WhatsApp"}</a>}
         <Button type="button" size="touch-lg" className="w-full text-base" data-testid="picked-up" onClick={() => { closeEntry(entry); onAnswered(); }}>{ar ? "تم الاستلام" : "Picked up"}</Button>
       </>}

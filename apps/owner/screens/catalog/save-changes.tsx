@@ -64,7 +64,8 @@ export function keepPhotoTypes<T extends Stored>(saved: T, ...shown: CatalogDraf
     const type = item.imageAssetId ? types.get(item.imageAssetId) : undefined;
     return type && !item.imageContentType ? { ...item, imageContentType: type } : item;
   };
-  return { ...saved, categories: saved.categories.map(typed), products: saved.products.map(typed) };
+  const photoTypes = Object.assign({}, ...shown.map((draft) => draft.photoTypes), saved.photoTypes) as NonNullable<CatalogDraft["photoTypes"]>;
+  return { ...saved, categories: saved.categories.map(typed), products: saved.products.map(typed), ...(Object.keys(photoTypes).length ? { photoTypes } : {}) };
 }
 
 /**

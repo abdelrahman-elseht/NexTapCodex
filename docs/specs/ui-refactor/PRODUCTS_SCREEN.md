@@ -20,6 +20,7 @@ Refused first: one product opening in the list, a plain price list and a page pe
 A mix of two drawings: the card with "Edit" on each group, and one button that asks what is being added. Refused: every control on the card at once.
 
 - The page looks like the customer's item window: photo ("Change photo"), name, price, description, then the offer line with its sticker and "Change" (opens the offer sheet).
+- "More photos" (built 2026-12-26, only when there are any): the extra photos and the choice photos, each with "Remove photo", kept by "Save".
 - Each choice group is a box as the customer sees it: name, Required or Optional, "Choose 1" or "Choose up to 2", its choices, and **Edit**.
 - At the bottom: **+ Add to this item**, then "Save".
 - Add asks "What are you adding?": **A choice they must make** (starts as required, one), **Extras** (starts as optional, several), **Items from your menu** (optional).

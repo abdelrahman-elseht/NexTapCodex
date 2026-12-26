@@ -7,6 +7,8 @@ import { MORE_PRODUCT_PHOTOS } from "@/workers/phase1-foundation/src/domain/cata
 const sizeChartOk = (chart: unknown): boolean => { try { validateSizeChart(chart); return true; } catch { return false; } };
 export type Locale = "en" | "ar";
 export type Localized = { en: string; ar: string };
+/** The stored type of each extra or choice photo, from the server, so the preview can be drawn. */
+export type PhotoTypes = Record<string, "image/avif" | "image/webp">;
 /** imageAssetId: the guest menu chip's own photo (absent or null: none); imageContentType: its stored type, from the server, for the editor preview. */
 export type CatalogCategory = { id: string; title: Localized; position?: number; imageAssetId?: string | null; imageContentType?: "image/avif" | "image/webp" | null };
 /** A customer choice group such as Milk with Oat, Dairy, and Almond. A choice with productId is another catalog item (an add-on, or a pick in a combo): the page shows that item's name and photo, and its price unless priceMinorDelta sets one (0 means included). */
@@ -45,7 +47,7 @@ export type CatalogProduct = {
   /** "Sold out today": set by the server while the item is sold out (live state, never sent back in the draft). */
   soldOutUntilUtc?: string | null;
 };
-export type CatalogDraft = { categories: CatalogCategory[]; products: CatalogProduct[] };
+export type CatalogDraft = { categories: CatalogCategory[]; products: CatalogProduct[]; photoTypes?: PhotoTypes | undefined };
 export type CustomField = { id?: string; fieldKey: string; label: Localized; valueType: "text" | "number" | "boolean" | "select" | "multi_select"; required: boolean; optionGroupId?: string | null };
 export type OptionGroup = { id: string; options: Array<{ value: string; label: Localized }> };
 

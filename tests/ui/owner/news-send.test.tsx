@@ -23,9 +23,9 @@ vi.mock("react", async (original) => ({
   useMemo: (make: () => unknown) => make(),
   useEffect: () => undefined,
 }));
-const page = vi.hoisted(() => ({ model: null as unknown, save: vi.fn(async (next: unknown) => { page.model = next; return true; }) }));
+const page = vi.hoisted(() => ({ model: null as unknown, status: "idle", access: null as ReadonlySet<string> | null, save: vi.fn(async (next: unknown) => { page.model = next; return true; }) }));
 vi.mock("@/apps/owner/screens/live-editor/question-screen/use-profile-save", () => ({
-  useProfileSave: () => ({ save: page.save, settle: async () => true, state: { status: "idle" } }),
+  useProfileSave: () => ({ save: page.save, settle: async () => true, state: { status: page.status } }),
 }));
 vi.mock("@/apps/owner/screens/live-editor/use-save-on-page-leave", () => ({ useSaveOnPageLeave: () => undefined }));
 vi.mock("@/apps/owner/screens/live-editor/leave-ask", () => ({ useCloseWarning: () => undefined }));
@@ -51,7 +51,7 @@ function screen(): Element[] {
     found.push(element);
     Object.values(element.props).forEach(walk);
   };
-  walk(NewsScreen({ ctx: { businessId: "b", pageId: "p", locale: "en", presetId: null }, model: page.model as ProfileModel, access: null, onBack: nothing, onOpenHours: nothing,
+  walk(NewsScreen({ ctx: { businessId: "b", pageId: "p", locale: "en", presetId: null }, model: page.model as ProfileModel, access: page.access, onBack: nothing, onOpenHours: nothing,
     saving: { onCommit: async () => true, status: "idle", onSaved: nothing },
     publish: { run: nothing, state: "idle", publishing: false, slow: false, unpublished: false, neverPublished: false, issue: null, live, onOpen: nothing } }) as ReactNode);
   return found;
@@ -72,6 +72,8 @@ const sent = (at: number) => api.showNews.mock.calls[at]![1] as Sent;
 
 beforeEach(() => {
   react.slots.clear();
+  page.status = "idle";
+  page.access = null;
   live = undefined;
   page.model = normalizeProfileModel({ language: "en", businessName: "Kiosk", update: { message: "Fresh bread" } }, "ltr");
   page.save.mockClear();
@@ -121,6 +123,18 @@ describe("Today's news with no answer from NexTap", () => {
     await settle();
     expect(api.endNews).toHaveBeenCalledTimes(2);
     expect(failure().status).toBe("idle");
+  });
+});
+
+describe("Today's news once saved", () => {
+  const lines = () => screen().map((element) => words(element)).join(" ");
+
+  it("tells the owner to publish, and someone who may not publish who has to", () => {
+    page.status = "saved";
+    expect(lines()).toContain("Saved. Customers see it after you publish.");
+    page.access = new Set(["page:edit"]);
+    expect(lines()).toContain("Saved. Someone who can publish has to publish it.");
+    expect(lines()).not.toContain("after you publish");
   });
 });
 

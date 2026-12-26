@@ -5,7 +5,7 @@ import type { AppVariables, Env } from "../env";
 import { configureBranchCatalog } from "../domain/branch-catalogs";
 import { mediaContentTypes } from "../domain/publication-media";
 import { publishCatalogArtifact, rollbackCatalogArtifact } from "../domain/catalog-publication";
-import { getCatalog, getDraftCatalogPreview, saveCatalog, saveCatalogCustomField, saveCatalogOptionGroup, type CatalogProductInput } from "../domain/catalog";
+import { getCatalog, getDraftCatalogPreview, productImageIds, saveCatalog, saveCatalogCustomField, saveCatalogOptionGroup, type CatalogProductInput } from "../domain/catalog";
 import { getBusinessEntitlements } from "../domain/entitlements";
 import { CATALOG_PRODUCT_LIMIT } from "../domain/catalog-limits";
 import { assertCatalogProductCount } from "../domain/catalog-validation";
@@ -139,8 +139,11 @@ router.get(owner + "/catalog", async (context) => {
   // soldOutUntilUtc on items sold out today, so the owner's switches show their state; PUT /catalog ignores it.
   const live = applySoldOut(catalog, await loadSoldOut(context.env.DB, context.req.param("pageId") ?? "", new Date()));
   const businessId = context.req.param("businessId") ?? "";
+  // The types of the extra and choice photos too, so the product page can show them without asking for the library.
+  const others = [...new Set(live.products.flatMap((product) => productImageIds(product).filter((id) => id !== product.imageAssetId)))];
   return context.json({ ...live, categories: await withImageContentTypes(context.env.DB, businessId, live.categories),
-    products: await withImageContentTypes(context.env.DB, businessId, live.products) });
+    products: await withImageContentTypes(context.env.DB, businessId, live.products),
+    ...(others.length ? { photoTypes: Object.fromEntries(await mediaContentTypes(context.env.DB, businessId, others)) } : {}) });
 });
 
 /** Draft catalog for the owner page editor's catalog panel; same JSON shape as the published artifact, read-only. */

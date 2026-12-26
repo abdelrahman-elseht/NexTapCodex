@@ -15,12 +15,13 @@ import { SoldOutSwitch, isSoldOutNow } from "../live-editor/editors/sold-out-swi
 import { PhotoPicker } from "../live-editor/editors/photo-picker";
 import { PrepTimeField } from "../live-editor/editors/prep-time-field";
 import type { OfferSchedule } from "../live-editor/editors/offers-api";
-import type { CatalogCategory, CatalogProduct, CustomField, Locale, OptionGroup } from "./catalog-model";
+import type { CatalogCategory, CatalogProduct, CustomField, Locale, OptionGroup, PhotoTypes } from "./catalog-model";
 import { prepBoxProblem, priceBoxProblem, priceText, typedPrep, typedPrice, type Boxes } from "./boxes";
 import { GroupBox } from "./group-box";
 import { orderLimit } from "./option-model";
 import { money, type OfferCell } from "./offer-view";
 import { nameOf, ProductThumb } from "./product-row";
+import { MorePhotos, morePhotos, morePhotosCount } from "./more-photos";
 import { ProductAdvanced } from "./product-advanced";
 import { BottomSheet, QuietLine, SheetFrame } from "./sheet-parts";
 import { Sticker } from "./sticker";
@@ -31,6 +32,8 @@ export type ProductPageProps = {
   businessId: string; pageId: string; locale: Locale; pageLanguage: Locale | undefined; currency: string;
   product: CatalogProduct; products: CatalogProduct[]; categories: CatalogCategory[];
   fields: CustomField[]; optionGroups: OptionGroup[];
+  /** Stored types of the extra and choice photos. */
+  photoTypes?: PhotoTypes | undefined;
   errors: Record<string, string>; saving: boolean;
   onChange: (product: CatalogProduct) => void; onEdit: () => void; onEditGroup: (groupId: string) => void;
   /** Where it stands among the products it is listed with, counted from 0; Up and Down move it there. */
@@ -85,6 +88,7 @@ export function ProductPage(props: ProductPageProps) {
   const hosts = products.filter((entry) => entry.id !== product.id && entry.options.some((group) => group.values.some((choice) => typeof choice === "object" && "productId" in choice && choice.productId === product.id)));
   const percent = offerPays !== null && product.priceMinor ? Math.round((1 - offerPays / product.priceMinor) * 100) : null;
   const Next = locale === "ar" ? ChevronLeft : ChevronRight;
+  const extras = morePhotos(product, products, locale);
 
   // One column that may be narrower than its content, so a long value on a quiet line is cut, not pushed off the screen.
   return <div role="group" aria-label={product.productCode} className="grid grid-cols-[minmax(0,1fr)] gap-3" data-testid={`product-${product.productCode}`} data-help="catalog.product" data-help-item={product.id}>
@@ -159,6 +163,10 @@ export function ProductPage(props: ProductPageProps) {
         <SwitchRow checked={!product.visible} onCheckedChange={(hidden) => set({ visible: !hidden })} label={text(locale, "Hidden from customers", "مخفي عن العملاء")} />
       </div>
       <ProductAdvanced product={product} locale={locale} language={language} onChange={set} onBad={markBox} fields={props.fields} optionGroups={props.optionGroups} includesError={errors[`${product.id}:includes`]} open={open} onToggle={toggle} />
+      {extras.length > 0 && <QuietLine label={text(locale, "More photos", "صور أخرى")} help="catalog.product.photos" value={morePhotosCount(locale, extras.length)} open={open === "photos"} onToggle={() => toggle("photos")}>
+        {open === "photos" && <MorePhotos businessId={businessId} pageId={pageId} locale={locale} product={product} photos={extras} types={props.photoTypes}
+          onChange={(next) => { onEdit(); onChange(next); }} />}
+      </QuietLine>}
       <QuietLine label={text(locale, "Product code", "رمز المنتج")} help="catalog.product.code" bad={Boolean(codeError)} value={product.productCode || text(locale, "Missing", "ناقص")} open={open === "code" || Boolean(codeError)} onToggle={() => toggle("code")}>
         <p className="mb-2 text-xs text-muted-foreground">{text(locale, "Filled in for you. You can leave it as it is.", "يُملأ تلقائيًا. يمكنك تركه كما هو.")}</p>
         <Input dir="ltr" maxLength={80} value={product.productCode} aria-label={text(locale, "Product code", "رمز المنتج")} aria-invalid={Boolean(codeError)} className="h-11" onChange={(event) => set({ productCode: event.target.value })} />

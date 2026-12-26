@@ -51,7 +51,7 @@ export function WeekGrid({ slots, count, chosen, onChoose, locale, label, name }
   return (
     <div role="group" aria-label={label} className="grid grid-cols-[auto_repeat(7,minmax(0,1fr))] items-center gap-1">
       <span />
-      {WEEK.map((day) => <span key={day} className="text-center text-xs text-muted-foreground" aria-hidden="true">{dayNames[locale].head[day]}</span>)}
+      {WEEK.map((day) => <span key={day} className={`text-center text-muted-foreground ${locale === "ar" ? "text-[10px]" : "text-xs"}`} aria-hidden="true">{dayNames[locale].head[day]}</span>)}
       {slots.map((hour) => [
         <span key={`h${hour}`} className="pe-1 text-xs whitespace-nowrap text-muted-foreground" aria-hidden="true">{hourName(hour, locale)}</span>,
         ...WEEK.map((day) => {

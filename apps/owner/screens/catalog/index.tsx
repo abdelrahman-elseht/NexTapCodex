@@ -435,7 +435,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
         <ProductPage businessId={businessId} pageId={pageId} locale={locale} pageLanguage={pageLanguage} currency={unit} product={product} products={products}
           categories={catalog.categories} fields={definitions.customFields} optionGroups={definitions.optionGroups} errors={validationErrors} saving={saving}
           onChange={changeProduct} onEdit={() => edited(product.id)} onEditGroup={(groupId) => setFlow({ productId: product.id, groupId })}
-          boxes={boxes[product.id] ?? {}} onBoxes={(patch) => typeBoxes(product.id, patch)}
+          photoTypes={catalog.photoTypes} boxes={boxes[product.id] ?? {}} onBoxes={(patch) => typeBoxes(product.id, patch)}
           place={{ at: mates.findIndex((entry) => entry.id === product.id), count: mates.length }} onMove={move}
           offer={offers.offers ? offerCell(offers.offerOf(product.id), product.priceMinor, locale, timeZone) : null} schedule={offers.offers ? offers.offerOf(product.id) : null}
           offerPays={offerPrice(offers.offerOf(product.id), product.priceMinor)} onOffer={() => offers.open(product.id)}

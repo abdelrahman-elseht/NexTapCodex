@@ -4,6 +4,7 @@
 // press send there. The rules are the Worker's (routes/order-made.ts); each screen passes its own requests (madeCalls).
 import { useEffect, useState } from "react";
 import { Button, buttonVariants } from "@/apps/shared/components/ui/button";
+import { cn } from "@/apps/shared/utils";
 import { whatsappLink } from "./guest-card-share";
 import type { PagerOrder } from "./pager-order";
 import { customerWords } from "./order-words";
@@ -98,7 +99,7 @@ export function ReadyStep({ ar, order, ready, readyAt, gotAt, cashier }: { ar: b
         : readyAt ? <p className="text-sm font-medium">{ar ? "جاهز، لم يُستلم بعد." : "Ready, not collected yet."}</p>
         : cashier ? <Button type="button" size="touch-lg" className="w-full text-base" data-testid="cashier-ready" disabled={busy} onClick={() => void press()}>{ar ? "جاهز، أخبر العميل" : "Ready, tell the customer"}</Button>
         : <Button type="button" className="justify-self-start" disabled={busy} onClick={() => void press()}>{ar ? "جاهز، نبّه العميل" : "Ready, tell the guest"}</Button>}
-      {chat && <a className={buttonVariants({ size: "sm", variant: done && !done.open && !done.told ? "default" : "outline", className: "justify-self-start" })} href={chat} target="_blank" rel="noreferrer">
+      {chat && <a className={cn(buttonVariants({ size: "sm", variant: done && !done.open && !done.told ? "default" : "outline", className: "justify-self-start" }))} href={chat} target="_blank" rel="noreferrer">
         {ar ? "إرسال \"طلبك جاهز\" على واتساب" : "Send \"your order is ready\" on WhatsApp"}</a>}
       {error && <p role="alert" className="text-sm text-destructive">{readyProblem(error, ar)}</p>}
     </div>

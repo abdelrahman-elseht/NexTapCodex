@@ -159,7 +159,7 @@ Built on 2026-12-24, not live ([spec](WAITER_SCREEN.md)): O-52, O-58, and the co
 | O-64 | "Check", "Ignored", "Stamped" are not explained; Clear history sits beside Download. **Built 2026-12-24** in part: the states are said in words and Clear is apart from Download | Words | 2 | B | §10 |
 | O-65 | Each phone keeps only the orders it received, so the owner may see none, and the cashier phone has no page for old ones. Showing them everywhere means keeping orders on the server: bring the owner options and costs. **Built 2026-12-24, not deployed** ([HISTORY_SCREEN.md](HISTORY_SCREEN.md)) | Missing | 1 | C | order-history/store.ts |
 | O-66 | The delivery form asked for a name (optional) but the order sent to staff phones dropped it. **Done 2026-12-24:** the name is required and reaches staff; an order from an older saved page without one is still taken | Bug | 1 | B | site/phone.js, site/cart.js |
-| O-67 | Links drawn as buttons (`buttonVariants` without `cn`) lose their outline, so WhatsApp and Call look like plain text. Fixed on the cashier page; other screens remain | Bug | 2 | C | shared button.tsx |
+| O-67 | Links drawn as buttons (`buttonVariants` without `cn`) lose their outline, so WhatsApp and Call look like plain text. Done, not live: the last outline link, "Send your order is ready on WhatsApp" (Orders and cashier), has its line again; WhatsApp and Call on the order page are filled buttons and already looked like buttons | Bug | 2 | C | shared button.tsx |
 
 ## 3 Products, photos, planned changes
 
@@ -256,7 +256,7 @@ The owner's condition: no added cost. No new saved data, no database change, no 
 - "Open" goes to the place where the photo is removed. A product already has "Remove photo" (P-15).
 - The plan number is the fullest page's. With branches the list is the open page's: say so when that page is not the one over.
 
-Built (`apps/owner/plan-photos.tsx`): the list reads `GET /media?counted`, the limit's own rule on the page's photo uses (`domain/counted-photos.ts`), in place of telling logo and cover apart by size, so a logo also shown in the gallery is listed, and each photo names every place that keeps it. Open: a product's extra photos and choice photos are listed, but the product page has no button that removes them.
+Built (`apps/owner/plan-photos.tsx`): the list reads `GET /media?counted`, the limit's own rule on the page's photo uses (`domain/counted-photos.ts`), in place of telling logo and cover apart by size, so a logo also shown in the gallery is listed, and each photo names every place that keeps it. A product's extra photos and choice photos are removed on the product page, under "More photos".
 
 **H-10, no QR before the page is live.** For a new owner before the first publish, or a page that was turned off: today the code prints anyway under one small warning.
 

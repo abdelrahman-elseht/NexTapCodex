@@ -483,10 +483,12 @@ export function NewsScreen({ ctx, model, saving, trouble, publish, old, access, 
             : t("Published. Guests see it now.", "تم النشر. يراه العملاء الآن."), true)
           : removed ? (
             <div className="flex items-center justify-center gap-2">
-              {line(t("Removed. Guests stop seeing it after you publish.", "تم الحذف. يختفي من صفحتك بعد النشر."), true)}
+              {line(canPublish ? t("Removed. Guests stop seeing it after you publish.", "تم الحذف. يختفي من صفحتك بعد النشر.")
+                : t("Removed. Someone who can publish has to publish it.", "تم الحذف. يلزم أن ينشره من له صلاحية النشر."), true)}
               <Button type="button" variant="link" className="min-h-11 shrink-0 px-1 font-semibold underline" onClick={undoRemove}>{t("Undo", "تراجع")}</Button>
             </div>
-          ) : state.status === "saved" ? line(t("Saved. Customers see it after you publish.", "تم الحفظ. يراه العملاء بعد النشر."), true)
+          ) : state.status === "saved" ? line(canPublish ? t("Saved. Customers see it after you publish.", "تم الحفظ. يراه العملاء بعد النشر.")
+              : t("Saved. Someone who can publish has to publish it.", "تم الحفظ. يلزم أن ينشره من له صلاحية النشر."), true)
             : !canPublish && waiting ? line(t("Someone who can publish has to publish it.", "يلزم أن ينشره من له صلاحية النشر.")) : null}
       {canPublish && (waiting || publish.publishing) && !published
         ? main(publish.publishing ? <PublishingLabel locale={locale} /> : t("Publish", "نشر"), () => void saveTyped().then((ok) => { if (ok) publish.run(); }), publish.publishing)
@@ -560,7 +562,7 @@ export function NewsScreen({ ctx, model, saving, trouble, publish, old, access, 
         </p>
       ) : (
         <div className="mt-auto grid gap-1 rounded-xl bg-muted p-3" data-testid="news-today">
-          <p className="text-xs text-muted-foreground">{publish.unpublished ? t("Today, after you publish", "اليوم، بعد النشر") : t("Today guests see", "يرى العملاء اليوم")}</p>
+          <p className="text-xs text-muted-foreground">{publish.unpublished ? (canPublish ? t("Today, after you publish", "اليوم، بعد النشر") : t("Today, after publishing", "اليوم، بعد النشر")) : t("Today guests see", "يرى العملاء اليوم")}</p>
           <p className="text-base font-semibold">{todayWords()}</p>
           <p className="text-xs text-muted-foreground">{t("Closed or different hours today?", "هل أنت مغلق أو بمواعيد مختلفة اليوم؟")}</p>
           <button type="button" data-help="news.hours" onClick={() => { void saveTyped(); onOpenHours(); }}

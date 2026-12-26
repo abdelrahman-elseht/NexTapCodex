@@ -9,7 +9,7 @@ export type Locale = "en" | "ar";
 
 const DAYS = {
   en: { long: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], button: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], head: ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] },
-  ar: { long: ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"], button: ["أحد", "اثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"], head: ["أح", "اث", "ثل", "أر", "خم", "جم", "سب"] },
+  ar: { long: ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"], button: ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"], head: ["أحد", "اثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"] },
 };
 /** The week day without "ال", for "4 أيام ثلاثاء". */
 const bare = (day: number) => DAYS.ar.long[day]!.replace(/^ال/, "");
@@ -86,8 +86,8 @@ const orders = (n: number) => arCount(n, ["طلب واحد", "طلبان", "طل
 const times = (n: number) => arCount(n, ["مرة واحدة", "مرتين", "مرات", "مرة"]);
 const lostArabic = (n: number) => n === 1 ? "طلب واحد لم يكتمل" : n === 2 ? "طلبان لم يكتملا" : `${n} ${n >= 11 ? "طلبًا" : "طلبات"} لم تكتمل`;
 const ar: SalesCopy = {
-  orders: "الطلبات", sales: "المبيعات", view: "الطلبات أو المبيعات", rangeLabel: "الأيام", weekLabel: "يوم الأسبوع", all: "الكل",
-  ranges: { today: "اليوم", "7": "7 أيام", "30": "30 يومًا", all: "الكل" },
+  orders: "الطلبات", sales: "المبيعات", view: "الطلبات أو المبيعات", rangeLabel: "الأيام", weekLabel: "يوم الأسبوع", all: "كل الأيام",
+  ranges: { today: "اليوم", "7": "7 أيام", "30": "30 يومًا", all: "كل المدة" },
   count: orders,
   confirmed: (n) => arCount(n, ["طلب مؤكد واحد", "طلبان مؤكدان", "طلبات مؤكدة", "طلبًا مؤكدًا"]),
   average: (value, some) => some ? `حوالي ${value} للطلب المسعّر` : `حوالي ${value} للطلب`,
